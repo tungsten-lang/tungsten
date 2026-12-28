@@ -479,13 +479,21 @@ subtraction and highest-root labels independently identify the same
 The [independent checks](classical_checks.rb) match all 1,284 classical
 roots against signed vectors paired with their coroots. Coverage includes
 B₂–B₈, C₃–C₈ and D₄–D₈, with the rank-two double bond counted once.
+The [signed inventory checks](signed_checks.rb) apply the arbitrary-rank
+theorem to these 18 diagrams and to each of B, C and D at ranks 9, 12,
+16, 24 and 32. The 15 additional cases compare the resulting counts
+with independent ambient root lists. They skip the full root-pair and
+module searches.
+
 The benchmark recovers 55 minuscule orbits on 2,376 weight lines and
 checks both the coroot criterion and the Weyl dimension product.
 Satori derives the generator relations, highest line, irreducibility
-and matching Cartan weights for each. Every A diagram exercises the
-arbitrary-rank natural module construction. Negative controls include
-truncated lists, repeated rows, a false reflection loop, an incorrect
-node and a lower root substituted for the highest root.
+and matching Cartan weights for each. It certifies 14 symmetric forms,
+15 alternating forms and 26 pairings with dual modules under the Cartan
+and simple generators. Every A diagram exercises the arbitrary-rank
+natural module construction. Negative controls include truncated lists,
+repeated rows, a false reflection loop, a reversed bond, an incorrect
+opposite weight, a changed lowering parity and a false transpose sign.
 
 The Tungsten specs cover [inventory and order](../../spec/dynkin_discovery_spec.w)
 and [fundamental modules](../../spec/fundamental_module_spec.w). Cases

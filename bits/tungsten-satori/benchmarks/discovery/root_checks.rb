@@ -115,6 +115,9 @@ def check_root_data(proof, name, type, n, label)
       abort "wrong #{name} layer #{i}" unless actual.sort == expected[i].sort
     end
   end
+  if proof.include?("+ #{name}.rootCensus ") && type.start_with?("B", "C", "D")
+    check_signed_entries(proof, name, type, canonical, count)
+  end
   permutations = []
   simple.each_key.with_index do |key, i|
     alpha = roots.fetch(key)

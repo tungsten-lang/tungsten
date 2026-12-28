@@ -1,0 +1,285 @@
+import algebra.minuscule_form
+
+-- Interpolate operators on a quotient frame. Each coordinate is a
+-- linear combination of functionals killing the ideal, including on
+-- representatives with no sparsity or choice of normal form.
+-> lift.act (m : ℕ) (p : ℕ → ((ℕ → ℂ) → ℂ)) (M : ℕ → (ℕ → ℂ) → (ℕ → ℂ)) (u x : (ℕ → ℂ)) (b : ℕ) : ℂ :=
+  csum m (fun i => complex.mul (p i u) (M i x b))
+
+prop_structure lift.Linear (P : (ℕ → ℂ) → Prop) (U : (ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ)) :=
+  dual : ∀ x b, cx.Dual P (fun u => U u x b)
+  vector : ∀ u b, cx.Linear (fun x => U u x b)
+
++ lift.sum (P : (ℕ → ℂ) → Prop) (p : ℕ → ((ℕ → ℂ) → ℂ)) (c : ℕ → ℂ) (m : ℕ) :
+    (∀ i < m, cx.Dual P (p i)) → cx.Dual P (fun u => csum m (fun i => complex.mul (p i u) (c i)))
+  intro D
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro u v; rw [← csum.add]
+    apply csum.congr; intro i hi; rw [((D i hi).lin).plus]; ring
+  · intro z u; rw [← csum.scale_left]
+    apply csum.congr; intro i hi; rw [((D i hi).lin).times]; ring
+  intro u dead
+  apply polar.zero; intro i hi; rw [(D i hi).kill u dead,complex.zero_mul]
+
++ lift.interpolate (P : (ℕ → ℂ) → Prop) (m : ℕ) (p : ℕ → ((ℕ → ℂ) → ℂ)) (D : ∀ i < m, cx.Dual P (p i))
+    (M : ℕ → (ℕ → ℂ) → (ℕ → ℂ)) (L : ∀ i < m, ∀ b, cx.Linear (fun x => M i x b)) :
+    lift.Linear P (lift.act m p M)
+  constructor
+  · intro x b; exact lift.sum P p (fun i => M i x b) m D
+  intro u b
+  constructor
+  · intro x y; unfold lift.act; rw [← csum.add]
+    apply csum.congr; intro i hi; rw [(L i hi b).plus]; ring
+  intro z x; unfold lift.act; rw [← csum.scale_left]
+  apply csum.congr; intro i hi; rw [(L i hi b).times]; ring
+
++ lift.compose (P : (ℕ → ℂ) → Prop) (U : (ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ)) (L : lift.Linear P U)
+    (x : (ℕ → ℂ)) (g : ((ℕ → ℂ) → ℂ)) (G : cx.Linear g) : cx.Dual P (fun u => g (U u x))
+  have plus : ∀ u v, U (cx.add u v) x = cx.add (U u x) (U v x) := by
+    intro u v; funext b; exact ((L.dual x b).lin).plus u v
+  have times : ∀ z u, U (cx.mul z u) x = cx.mul z (U u x) := by
+    intro z u; funext b; exact ((L.dual x b).lin).times z u
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro u v; rw [plus,G.plus]
+  · intro z u; rw [times,G.times]
+  intro u dead
+  have eq : U u x = cx.mul complex.zero x := by
+    funext b; rw [cx.mul,complex.zero_mul]; exact (L.dual x b).kill _ dead
+  rw [eq,G.times,complex.zero_mul]
+
+-> lift.law (B : (ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ)) (U : (ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ)) (u v : (ℕ → ℂ)) : Prop :=
+  ∀ x b, U (B u v) x b = complex.sub (U u (U v x) b) (U v (U u x) b)
+
++ lift.skew (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (U : (ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ)) (L : lift.Linear P U)
+    (u v : (ℕ → ℂ)) (X : cx.block n u) (Y : cx.block n v) (H : lift.law B U u v) : lift.law B U v u
+  intro x b
+  rw [S.lie.skew v u Y X,((L.dual x b).lin).times,H x b]; ring
+
++ lift.row (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (m : ℕ) (E : ℕ → (ℕ → ℂ)) (p : ℕ → ((ℕ → ℂ) → ℂ)) (F : cx.Frame n P m E p) (U : (ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ)) (L : lift.Linear P U)
+    (u : (ℕ → ℂ)) (X : cx.block n u) (law : ∀ i < m, lift.law B U u (E i)) :
+    ∀ v, cx.block n v → lift.law B U u v
+  intro v Y x b
+  have A := kill.ad n B P S u X _ (L.dual x b)
+  have C := lift.compose P U L x _ (L.vector u b)
+  have D := L.dual (U u x) b
+  have eq : ∀ i < m, U (B u (E i)) x b = complex.sub (U u (U (E i) x) b) (U (E i) (U u x) b) := by
+    intro i hi; exact law i hi x b
+  have diff : ∀ a b : ℂ, complex.sub a b = complex.add a (complex.mul (complex.neg complex.one) b) := by
+    intro a b; ring
+  rw [diff,← F.expand _ A v Y,← F.expand _ C v Y,← F.expand _ D v Y,← csum.scale_left,← csum.add]
+  apply csum.congr; intro i hi; rw [eq i hi]; ring
+
++ lift.bracket (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (m : ℕ) (E : ℕ → (ℕ → ℂ)) (p : ℕ → ((ℕ → ℂ) → ℂ)) (F : cx.Frame n P m E p) (U : (ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ)) (L : lift.Linear P U)
+    (law : ∀ i < m, ∀ j < m, lift.law B U (E i) (E j)) :
+    ∀ u v, cx.block n u → cx.block n v → lift.law B U u v
+  intro u v X Y
+  have first : ∀ i < m, lift.law B U u (E i) := by
+    intro i hi
+    have row := lift.row n B P S m E p F U L _ (F.inside i hi) (law i hi) u X
+    exact lift.skew n B P S U L (E i) u (F.inside i hi) X row
+  exact lift.row n B P S m E p F U L u X first v Y
+
+-- Invariance propagates along the same linear combinations and
+-- commutators used to reconstruct nonsimple root operators.
+-> lift.skew_pair (d : ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (A D : (ℕ → ℂ) → (ℕ → ℂ)) : Prop :=
+  ∀ x y, complex.add (polar.pair d q c (A x) y) (polar.pair d q c x (D y)) = complex.zero
+
+-> lift.mix (A B : (ℕ → ℂ) → (ℕ → ℂ)) (s : ℂ) (x : (ℕ → ℂ)) : (ℕ → ℂ) := cx.add (A x) (cx.mul s (B x))
+-> lift.commute (A B : (ℕ → ℂ) → (ℕ → ℂ)) (x : (ℕ → ℂ)) : (ℕ → ℂ) :=
+  cx.add (A (B x)) (cx.mul (complex.neg complex.one) (B (A x)))
+
+-> lift.Generated (l : ℕ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ) (A D : (ℕ → ℂ) → (ℕ → ℂ)) : Prop :=
+  ∀ I : ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop,
+    (∀ t, I (strings.cartan l f v t) (strings.cartan l f (polar.other r v) t)) →
+    (∀ i < l, ∀ s, s ≠ 0 → I (strings.op v p i s) (strings.op (polar.other r v) p i s)) →
+    (∀ X Y Z W, I X Y → I Z W → ∀ a, I (lift.mix X Z a) (lift.mix Y W a)) →
+    (∀ X Y Z W, I X Y → I Z W → I (lift.commute X Z) (lift.commute Y W)) → I A D
+
++ lift.neg (d : ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (A D : (ℕ → ℂ) → (ℕ → ℂ)) (H : lift.skew_pair d q c A D) (x y : (ℕ → ℂ)) :
+    polar.pair d q c (A x) y = complex.neg (polar.pair d q c x (D y))
+  have h := H x y
+  have re := congrArg complex.re h
+  have im := congrArg complex.im h
+  simp at re im
+  apply complex.ext <;> simp <;> linarith
+
++ lift.invariant (l : ℕ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ) (d : ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (H : polar.Invariant l f d v p q c r)
+    (A D : (ℕ → ℂ) → (ℕ → ℂ)) (G : lift.Generated l f v p r A D) : lift.skew_pair d q c A D
+  apply G (lift.skew_pair d q c)
+  · intro t x y; exact H.torus t x y
+  · intro i hi s nz x y; exact H.arrow i hi s nz x y
+  · intro X Y Z W U V a x y
+    unfold lift.mix
+    rw [(polar.linear d q c (X x) (Z x) y a).1,(polar.linear d q c (Y y) (W y) x a).2,
+      lift.neg d q c X Y U x y,lift.neg d q c Z W V x y]; ring
+  intro X Y Z W U V x y
+  unfold lift.commute
+  rw [(polar.linear d q c (X (Z x)) (Z (X x)) y _).1,(polar.linear d q c (Y (W y)) (W (Y y)) x _).2,
+    lift.neg d q c X Y U (Z x) y,lift.neg d q c Z W V (X x) y,
+    lift.neg d q c Z W V x (Y y),lift.neg d q c X Y U x (W y)]; ring
+
++ lift.first (d : ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (y : (ℕ → ℂ)) : cx.Linear (fun x => polar.pair d q c x y)
+  constructor
+  · intro x z; unfold polar.pair; rw [← csum.add]
+    apply csum.congr; intro b hb; unfold cx.add; ring
+  intro a x; unfold polar.pair; rw [← csum.scale_left]
+  apply csum.congr; intro b hb; unfold cx.mul; ring
+
++ lift.second (d : ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (x : (ℕ → ℂ)) : cx.Linear (fun y => polar.pair d q c x y)
+  constructor
+  · intro y z; unfold polar.pair; rw [← csum.add]
+    apply csum.congr; intro b hb; unfold cx.add; ring
+  intro a y; unfold polar.pair; rw [← csum.scale_left]
+  apply csum.congr; intro b hb; unfold cx.mul; ring
+
++ lift.preserve (n : ℕ) (P : (ℕ → ℂ) → Prop) (m : ℕ) (E : ℕ → (ℕ → ℂ)) (p : ℕ → ((ℕ → ℂ) → ℂ)) (F : cx.Frame n P m E p)
+    (d : ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (U V : (ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ)) (L : lift.Linear P U) (R : lift.Linear P V)
+    (basis : ∀ i < m, lift.skew_pair d q c (U (E i)) (V (E i))) :
+    ∀ u, cx.block n u → lift.skew_pair d q c (U u) (V u)
+  intro u X x y
+  have A := lift.compose P U L x _ (lift.first d q c y)
+  have D := lift.compose P V R y _ (lift.second d q c x)
+  rw [← F.expand _ A u X,← F.expand _ D u X,← csum.add]
+  apply polar.zero
+  intro i hi
+  rw [lift.neg d q c _ _ (basis i hi) x y]; ring
+
+-- This tests agreement only on the l selected coroots. It applies
+-- to any pair of linear operators with coefficients killing P.
+-> lift.Determined (P T : (ℕ → ℂ) → Prop) (l : ℕ) (x : ℕ → (ℕ → ℂ)) : Prop :=
+  ∀ g h, cx.Dual P g → cx.Dual P h → (∀ i < l, g (x i) = h (x i)) → ∀ u, T u → g u = h u
+
++ lift.determine (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e)
+    (x d : ℕ → (ℕ → ℂ)) (N : ∀ i < l, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i)) :
+    lift.Determined P T l x
+  intro g h G H same u U
+  obtain ⟨F,pair⟩ := weight.units n B P K T R r l e L x d N
+  have axes : ∀ i < l, T (x i) := by
+    intro i hi
+    have real := (N i hi).1.real
+    unfold rs.real at real; exact real.1
+  have inc : ∀ v, P v → T v := by
+    intro v dead
+    apply (zero v).mp
+    refine ⟨S.ideal.inside _ dead,?_⟩
+    intro t live; exact S.ideal.stable t v (R.maximal.split.inside _ live) dead
+  have eq : ∀ v, T v → complex.add (g v) (complex.mul (complex.neg complex.one) (h v)) = complex.zero := by
+    refine weight.separate n P T l x _ R.maximal.split.sub inc R.maximal.split.inside (size.cartan n B P S K T R sys zero r D l e L) axes F pair (fun v => complex.add (g v) (complex.mul (complex.neg complex.one) (h v))) ?_ ?_ ?_
+    · intro a b A B z; simp only [G.lin.plus,G.lin.times,H.lin.plus,H.lin.times]; ring
+    · intro v dead; rw [G.kill _ dead,H.kill _ dead]; ring
+    intro i hi; rw [same i hi]; ring
+  exact roots.cancel _ _ (eq u U)
+
++ lift.torus (P T : (ℕ → ℂ) → Prop) (l : ℕ) (x : ℕ → (ℕ → ℂ)) (sep : lift.Determined P T l x)
+    (f : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (U : (ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ)) (L : lift.Linear P U)
+    (H : ∀ y b, cx.Dual P (fun u => strings.cartan l f v u y b))
+    (axes : ∀ i < l, U (x i) = strings.cartan l f v (x i)) :
+    ∀ u, T u → U u = strings.cartan l f v u
+  intro u A
+  funext y; funext b
+  have same : ∀ i < l, U (x i) y b = strings.cartan l f v (x i) y b := by
+    intro i hi; rw [axes i hi]
+  exact sep _ _ (L.dual y b) (H y b) same u A
+
+-- Two lists of operators, one per frame vector. The self-dual case
+-- has just one list. No law about an arbitrary pair of quotient
+-- elements is required of the candidate.
+-> lift.test (m : ℕ) (E : ℕ → (ℕ → ℂ)) (z : ℕ → ((ℕ → ℂ) → ℂ)) (B : (ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ)) (M : ℕ → (ℕ → ℂ) → (ℕ → ℂ)) : Prop :=
+  (∀ i < m, ∀ b, cx.Linear (fun x => M i x b)) ∧
+  ∀ i < m, ∀ j < m, lift.law B (lift.act m z M) (E i) (E j)
+
+-> lift.Triples (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ) (U V : (ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ)) : Prop :=
+  ∀ i < l, ∃ h y w, fund.Triple n B P T (e i) h y w ∧
+    U y = strings.op v p i 1 ∧ U w = strings.op v p i (-1) ∧
+    V y = strings.op (polar.other r v) p i 1 ∧ V w = strings.op (polar.other r v) p i (-1)
+
+prop_structure lift.Certificate (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (f : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ) (x : ℕ → (ℕ → ℂ)) (m : ℕ) (E : ℕ → (ℕ → ℂ)) (z : ℕ → ((ℕ → ℂ) → ℂ)) (M W : ℕ → (ℕ → ℂ) → (ℕ → ℂ)) :=
+  left : lift.test m E z B M
+  right : lift.test m E z B W
+  self : r ≠ 0 → M = W
+  simple : lift.Triples n B P T l e v p r (lift.act m z M) (lift.act m z W)
+  axes : ∀ i < l, lift.act m z M (x i) = strings.cartan l f v (x i) ∧
+    lift.act m z W (x i) = strings.cartan l f (polar.other r v) (x i)
+  generated : ∀ i < m, lift.Generated l f v p r (lift.act m z M (E i)) (lift.act m z W (E i))
+
+prop_structure lift.Representation (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (U : (ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ)) :=
+  linear : lift.Linear P U
+  bracket : ∀ u v, cx.block n u → cx.block n v → lift.law B U u v
+
+-- The vectors are padded functions. The first d output coordinates
+-- must depend only on the first d input coordinates.
+-> lift.Finite (d : ℕ) (A : (ℕ → ℂ) → (ℕ → ℂ)) : Prop :=
+  ∀ x y, (∀ i < d, x i = y i) → ∀ i < d, A x i = A y i
+
++ lift.mix_finite (d : ℕ) (A B : (ℕ → ℂ) → (ℕ → ℂ)) (X : lift.Finite d A) (Y : lift.Finite d B) (s : ℂ) :
+    lift.Finite d (lift.mix A B s)
+  intro x y eq i hi
+  simp only [lift.mix,cx.add,cx.mul,X x y eq i hi,Y x y eq i hi]
+
++ lift.commute_finite (d : ℕ) (A B : (ℕ → ℂ) → (ℕ → ℂ)) (X : lift.Finite d A) (Y : lift.Finite d B) :
+    lift.Finite d (lift.commute A B)
+  intro x y eq i hi
+  simp only [lift.commute,cx.add,cx.mul,X _ _ (Y x y eq) i hi,Y _ _ (X x y eq) i hi]
+
++ lift.finite (l : ℕ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ) (d : ℕ) (bound : ∀ b < d, ∀ i < l, p b i < d)
+    (A D : (ℕ → ℂ) → (ℕ → ℂ)) (G : lift.Generated l f v p r A D) : lift.Finite d A ∧ lift.Finite d D
+  have op : ∀ w i, i < l → ∀ s, lift.Finite d (strings.op w p i s) := by
+    intro w i hi s x y eq b hb
+    simp only [strings.op,eq _ (bound b hb i hi)]
+  have diag : ∀ w t, lift.Finite d (strings.cartan l f w t) := by
+    intro w t x y eq b hb; simp only [strings.cartan,eq b hb]
+  apply G (fun X Y => lift.Finite d X ∧ lift.Finite d Y)
+  · intro t; exact ⟨diag _ _,diag _ _⟩
+  · intro i hi s nz; exact ⟨op _ i hi s,op _ i hi s⟩
+  · intro X Y Z W a b z
+    exact ⟨lift.mix_finite d X Z a.1 b.1 z,lift.mix_finite d Y W a.2 b.2 z⟩
+  intro X Y Z W a b
+  exact ⟨lift.commute_finite d X Z a.1 b.1,lift.commute_finite d Y W a.2 b.2⟩
+
++ lift.descend (n : ℕ) (P : (ℕ → ℂ) → Prop) (m : ℕ) (E : ℕ → (ℕ → ℂ)) (z : ℕ → ((ℕ → ℂ) → ℂ)) (F : cx.Frame n P m E z)
+    (d : ℕ) (U : (ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ)) (L : lift.Linear P U) (finite : ∀ i < m, lift.Finite d (U (E i))) :
+    ∀ u, cx.block n u → lift.Finite d (U u)
+  intro u H x y eq b hb
+  rw [← F.expand _ (L.dual x b) u H,← F.expand _ (L.dual y b) u H]
+  apply csum.congr
+  intro i hi; rw [finite i hi x y eq b hb]
+
+prop_structure lift.Extension (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (f : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ) (d : ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (U V : (ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ)) :=
+  left : lift.Representation n B P U
+  right : lift.Representation n B P V
+  self : r ≠ 0 → U = V
+  simple : lift.Triples n B P T l e v p r U V
+  cartan : ∀ t, T t → U t = strings.cartan l f v t ∧ V t = strings.cartan l f (polar.other r v) t
+  finite : ∀ u, cx.block n u → lift.Finite d (U u) ∧ lift.Finite d (V u)
+  invariant : ∀ u, cx.block n u → lift.skew_pair d q c (U u) (V u)
+
++ lift.construct (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (m : ℕ) (E : ℕ → (ℕ → ℂ)) (z : ℕ → ((ℕ → ℂ) → ℂ)) (F : cx.Frame n P m E z)
+    (M : ℕ → (ℕ → ℂ) → (ℕ → ℂ)) (C : lift.test m E z B M) : lift.Representation n B P (lift.act m z M)
+  have L := lift.interpolate P m z F.dual M C.1
+  exact ⟨L,lift.bracket n B P S m E z F _ L C.2⟩
+
++ lift.extend (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (f : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ) (d : ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (x : ℕ → (ℕ → ℂ)) (S : cx.Simple n B P) (sep : lift.Determined P T l x)
+    (a : ℕ → ℕ → ℝ) (A : strings.Action n B P T l e a f d v p) (D : strings.Action n B P T l e a f d (polar.other r v) p)
+    (H : polar.Invariant l f d v p q c r) (m : ℕ) (E : ℕ → (ℕ → ℂ)) (z : ℕ → ((ℕ → ℂ) → ℂ)) (F : cx.Frame n P m E z) (M W : ℕ → (ℕ → ℂ) → (ℕ → ℂ))
+    (C : lift.Certificate n B P T l e f v p r x m E z M W) :
+    lift.Extension n B P T l e f v p r d q c (lift.act m z M) (lift.act m z W)
+  have U := lift.construct n B P S m E z F M C.left
+  have V := lift.construct n B P S m E z F W C.right
+  refine ⟨U,V,?_,C.simple,?_,?_,?_⟩
+  · intro self; rw [C.self self]
+  · intro t ht
+    have left : ∀ i < l, lift.act m z M (x i) = strings.cartan l f v (x i) := by intro i hi; exact (C.axes i hi).1
+    have right : ∀ i < l, lift.act m z W (x i) = strings.cartan l f (polar.other r v) (x i) := by intro i hi; exact (C.axes i hi).2
+    exact ⟨lift.torus P T l x sep f v _ U.linear A.dual left t ht,
+      lift.torus P T l x sep f (polar.other r v) _ V.linear D.dual right t ht⟩
+  · have bound : ∀ b < d, ∀ i < l, p b i < d := by intro b hb i hi; exact (A.paths b hb i hi).1
+    have fin : ∀ i < m, lift.Finite d (lift.act m z M (E i)) ∧ lift.Finite d (lift.act m z W (E i)) := by
+      intro i hi; exact lift.finite l f v p r d bound _ _ (C.generated i hi)
+    intro u block
+    exact ⟨lift.descend n P m E z F d _ U.linear (by intro i hi; exact (fin i hi).1) u block,
+      lift.descend n P m E z F d _ V.linear (by intro i hi; exact (fin i hi).2) u block⟩
+  have basis : ∀ i < m, lift.skew_pair d q c (lift.act m z M (E i)) (lift.act m z W (E i)) := by
+    intro i hi
+    exact lift.invariant l f v p r d q c H _ _ (C.generated i hi)
+  intro u X
+  exact lift.preserve n P m E z F d q c _ _ U.linear V.linear basis u X

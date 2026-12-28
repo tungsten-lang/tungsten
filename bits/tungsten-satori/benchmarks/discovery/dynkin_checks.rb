@@ -3,6 +3,7 @@
 require "matrix"
 require_relative "fundamental_checks"
 require_relative "inventory_checks"
+require_relative "signed_checks"
 
 # These coordinates are evaluations on simple coroots. Recover the
 # pairing independently from the trace form, including on non-simple
@@ -281,6 +282,8 @@ def check_dynkin_families(satori, path)
   lines = ["import algebra.sl2_diagram"]
   adjoints = []
   orbits = {}
+  signs = []
+  signed = 0
   classical = 0
   pairs = ROOT_TYPES.sum do |type, (dim, count, _, matrix)|
     simple = matrix.transpose
@@ -314,8 +317,14 @@ def check_dynkin_families(satori, path)
     end
     inventory_proof(lines, "diagram.#{type}", recovered, inventory, node)
     check_natural_path(lines, "diagram.#{type}", ordered) if type.start_with?("A")
+    if type.start_with?("B", "C", "D")
+      signed_proof(lines, type, ordered, count)
+      signed += 1
+    end
     orbits[type] = check_short_orbits(recovered, labels) do |node, orbit|
-      orbit_proof(lines, "diagram.#{type}node#{node}", recovered, node, orbit)
+      name = "diagram.#{type}node#{node}"
+      orbit_proof(lines, name, recovered, node, orbit)
+      signs << polar_proof(lines, name, recovered, node, orbit)
     end
     dynkin_proof(lines, "diagram.#{type}", recovered, heights)
     rows = Matrix.rows(weights)
@@ -326,6 +335,10 @@ def check_dynkin_families(satori, path)
     "D8" => [16,128,128], "E6" => [27,27], "E7" => [56], "E8" => [] }.each do |type, dims|
     abort "wrong #{type} orbits" unless orbits.fetch(type) == dims
   end
+  signed += high_rank_proofs(lines)
+  abort "wrong pairing census" unless signs.tally == { 1 => 14, -1 => 15, 0 => 26 }
+  puts "Checked #{signed} signed systems up to rank 32"
+  puts "Found #{signs.count(1)} symmetric, #{signs.count(-1)} alternating and #{signs.count(0)} dual pairings"
   puts "Matched #{classical} signed classical roots"
   puts "Recognized #{adjoints.size} fundamental adjoints by root subtraction"
   File.write(path, lines.join("\n") + "\n")
@@ -334,6 +347,8 @@ def check_dynkin_families(satori, path)
     out.scan(/^✓ diagram\.\w+quotient /).size == ROOT_TYPES.size &&
     out.scan(/^✓ diagram\.\w+adjoint /).size == adjoints.size &&
     out.scan(/^✓ diagram\.\w+action /).size == orbits.values.sum(&:size) &&
+    out.scan(/^✓ diagram\.\w+signed /).size == signed &&
+    out.scan(/^✓ diagram\.\w+paired /).size == signs.size &&
     out.scan(/^✓ diagram\.\w+labels /).size == orbits.values.sum(&:size) &&
     out.scan(/^✓ diagram\.\w+natural /).size == ROOT_TYPES.keys.count { |type| type.start_with?("A") } &&
     out.scan(/^✓ diagram\.\w+dimension /).size == ROOT_TYPES.size

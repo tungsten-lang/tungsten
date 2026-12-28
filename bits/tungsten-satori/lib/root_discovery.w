@@ -450,6 +450,13 @@
       layer.push(id)
       remaining.delete(key)
 
+  -> classical_order()
+    if !@kind.starts_with?("D")
+      return @chain
+    order = @chain.dup()
+    tip = order.pop()
+    order.reverse + [tip]
+
   -> classical_inventory(coords)
     linear = @kind.starts_with?("A")
     short = @kind.starts_with?("B")
@@ -457,10 +464,7 @@
     fork = @kind.starts_with?("D")
     if !linear && !short && !long && !fork
       return
-    order = @chain.dup()
-    if fork
-      tip = order.pop()
-      order = order.reverse + [tip]
+    order = classical_order()
     remaining = {}
     coords.each -> (id,col) remaining[col.join(",")] = id
     rank = order.size

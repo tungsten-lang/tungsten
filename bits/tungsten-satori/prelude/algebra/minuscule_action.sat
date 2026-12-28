@@ -1,0 +1,83 @@
+import algebra.quotient_labels
+
+-- Index the weight lines by the actual traversal. The i-th reflection
+-- is an involution. Fixed lines have zero label and no incident arrow.
+-> strings.paths (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) : Prop :=
+  ∀ b < d, ∀ i < l, p b i < d ∧ p (p b i) i = b ∧ mini.short (v b i) ∧
+    v (p b i) i = 0-v b i ∧ ∀ j < l, v (p b i) j = v b j + v b i*a j i
+
+-> strings.op (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (i : ℕ) (s : ℝ) (x : (ℕ → ℂ)) (b : ℕ) : ℂ :=
+  if v b i = s then x (p b i) else complex.zero
+
+-> strings.cartan (l : ℕ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (t x : (ℕ → ℂ)) (b : ℕ) : ℂ :=
+  complex.mul (stock.form l f (mini.pad l (v b)) t) (x b)
+
++ strings.twice (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (H : strings.paths l a d v p)
+    (b : ℕ) (hb : b < d) (i : ℕ) (hi : i < l) (s : ℝ) (x : (ℕ → ℂ)) :
+    strings.op v p i s (strings.op v p i (0-s) x) b = if v b i = s then x b else complex.zero
+  obtain ⟨_,back,_,neg,law⟩ := H b hb i hi
+  unfold strings.op
+  by_cases hit : v b i = s
+  · rw [if_pos hit,neg,hit,if_pos (by rfl),back,if_pos (by rfl)]
+  simp only [if_neg hit]
+
++ strings.local (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (a : ℕ → ℕ → ℝ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (C : weight.Chart n B P T l e (mini.matrix l a) f)
+    (H : strings.paths l a d v p) (i : ℕ) (hi : i < l) (u : ((ℕ → ℂ) → ℂ)) (h y z : (ℕ → ℂ))
+    (A : fund.Triple n B P T u h y z) (same : base.same T (e i) u) (x : (ℕ → ℂ)) (b : ℕ) (hb : b < d) :
+    complex.sub (strings.op v p i 1 (strings.op v p i (-1) x) b)
+      (strings.op v p i (-1) (strings.op v p i 1 x) b) = strings.cartan l f v h x b
+  have r := strings.twice l a d v p H b hb i hi 1 x
+  have s := strings.twice l a d v p H b hb i hi (-1) x
+  have pos : (0:ℝ)-(-1) = 1 := by ring
+  have neg : (0:ℝ)-1 = -1 := by ring
+  rw [pos] at s
+  rw [neg] at r
+  have val := (C (mini.pad l (v b))).2.1 i hi u h y z A same
+  rw [r,s,strings.cartan,val,mini.pad,if_pos hi]
+  obtain one | zero | minus := (H b hb i hi).2.2.1
+  · rw [if_pos one,if_neg (by linarith),one]; apply complex.ext <;> simp <;> ring
+  · rw [if_neg (by linarith),if_neg (by linarith),zero]; apply complex.ext <;> simp <;> ring
+  rw [if_neg (by linarith),if_pos minus,minus]; apply complex.ext <;> simp <;> ring
+
++ strings.edge (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (a : ℕ → ℕ → ℝ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (C : weight.Chart n B P T l e (mini.matrix l a) f)
+    (H : strings.paths l a d v p) (i : ℕ) (hi : i < l) (s : ℝ) (t : (ℕ → ℂ)) (ht : T t)
+    (x : (ℕ → ℂ)) (b : ℕ) (hb : b < d) :
+    complex.sub (strings.cartan l f v t (strings.op v p i s x) b)
+      (strings.op v p i s (strings.cartan l f v t x) b) =
+      complex.mul (complex.mul (complex.of_real s) (e i t)) (strings.op v p i s x b)
+  unfold strings.op strings.cartan
+  by_cases hit : v b i = s
+  · have lab := (H b hb i hi).2.2.2.2
+    rw [hit] at lab
+    have law := (C (mini.pad l (v b))).2.2 i hi s t ht
+    rw [← mini.lift l a i s (v b) (v (p b i)) lab] at law
+    simp only [if_pos hit]
+    rw [← law]; ring
+  simp only [if_neg hit]; ring
+
+prop_structure strings.Action (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (a : ℕ → ℕ → ℝ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) :=
+  chart : weight.Chart n B P T l e (mini.matrix l a) f
+  paths : strings.paths l a d v p
+  dual : ∀ x b, cx.Dual P (fun u => strings.cartan l f v u x b)
+  torus : ∀ u t x, strings.cartan l f v t (strings.cartan l f v u x) = strings.cartan l f v u (strings.cartan l f v t x)
+  arrow : ∀ i < l, ∀ s t, T t → ∀ x, ∀ b < d,
+    complex.sub (strings.cartan l f v t (strings.op v p i s x) b) (strings.op v p i s (strings.cartan l f v t x) b) =
+      complex.mul (complex.mul (complex.of_real s) (e i t)) (strings.op v p i s x b)
+  triple : ∀ i < l, ∀ u h y z, fund.Triple n B P T u h y z → base.same T (e i) u → ∀ x, ∀ b < d,
+    complex.sub (strings.op v p i 1 (strings.op v p i (-1) x) b)
+      (strings.op v p i (-1) (strings.op v p i 1 x) b) = strings.cartan l f v h x b
+
++ strings.build (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (a : ℕ → ℕ → ℝ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (C : weight.Chart n B P T l e (mini.matrix l a) f)
+    (H : strings.paths l a d v p) : strings.Action n B P T l e a f d v p
+  refine ⟨C,H,?_,?_,?_,?_⟩
+  · intro x b
+    have D := (C (mini.pad l (v b))).1
+    refine ⟨⟨?_,?_⟩,?_⟩
+    · intro u t; simp only [strings.cartan,D.lin.plus]; ring
+    · intro z t; simp only [strings.cartan,D.lin.times]; ring
+    intro t dead; rw [strings.cartan,D.kill _ dead,complex.zero_mul]
+  · intro u t x; funext b; unfold strings.cartan; ring
+  · intro i hi s t ht x b hb
+    exact strings.edge n B P T l e a f d v p C H i hi s t ht x b hb
+  intro i hi u h y z A same x b hb
+  exact strings.local n B P T l e a f d v p C H i hi u h y z A same x b hb

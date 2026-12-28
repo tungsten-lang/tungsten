@@ -1,0 +1,219 @@
+import algebra.minuscule_action
+
+-- r = 1 for a symmetric form, -1 for alternating, 0 for the pairing
+-- with the opposite module. The latter uses the same row indices.
+-> polar.other (r : ℝ) (v : ℕ → (ℕ → ℝ)) (b i : ℕ) : ℝ := if r = 0 then 0-v b i else v b i
+
+-> polar.check (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (r : ℝ) : Prop :=
+  ((0 < d ∧ ((r = 0 ∧ ∀ b < d, ∃ i < l, v b i ≠ 0-v 0 i) ∨ r = 1 ∨ r = -1)) ∧ strings.paths l a d v p) ∧
+  ∀ b < d, q b < d ∧ q (q b) = b ∧ c b*c b = 1 ∧ (r = 0 ∨ c (q b) = r*c b) ∧
+    ∀ i < l, polar.other r v (q b) i = 0-v b i ∧ p (q b) i = q (p b i) ∧
+      (v b i ≠ 0 → c (p b i) = 0-c b)
+
+-- A pairing with the dual would also work for a self-dual orbit.
+-- Certify the choice by testing membership of the opposite highest weight.
++ polar.classify (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (r : ℝ) (C : polar.check l a d v p q c r) :
+    r ≠ 0 ↔ ∃ b < d, ∀ i < l, v b i = 0-v 0 i
+  constructor
+  · intro self
+    have row := C.2 0 C.1.1.1
+    refine ⟨q 0,row.1,?_⟩
+    intro i hi
+    have label := (row.2.2.2.2 i hi).1
+    rw [polar.other,if_neg self] at label
+    exact label
+  intro found zero
+  obtain ⟨b,hb,eq⟩ := found
+  obtain dual | pos | neg := C.1.1.2
+  · obtain ⟨i,hi,diff⟩ := dual.2 b hb
+    exact diff (eq i hi)
+  · linarith
+  linarith
+
+-> polar.pair (d : ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (x y : (ℕ → ℂ)) : ℂ :=
+  csum d (fun b => complex.mul (complex.of_real (c b)) (complex.mul (x b) (y (q b))))
+
++ polar.reindex (d : ℕ) (q : ℕ → ℕ) (bound : ∀ b < d, q b < d) (back : ∀ b < d, q (q b) = b)
+    (f : ℕ → ℂ) : csum d (fun b => f (q b)) = csum d f
+  set a := (fun i j => if j = q i then f j else complex.zero) with da
+  have row : csum d (fun b => f (q b)) = csum d (fun i => csum d (a i)) := by
+    apply csum.congr
+    intro i hi; rw [da,stock.single d (q i) f (bound i hi)]
+  have swap : csum d (fun i => csum d (a i)) = csum d (fun j => csum d (fun i => a i j)) := by
+    apply complex.ext
+    · simp; exact sum_below.swap.real (fun i j => complex.re (a i j)) d d
+    simp; exact sum_below.swap.real (fun i j => complex.im (a i j)) d d
+  rw [row,swap]
+  apply csum.congr
+  intro j hj
+  have col := stock.single d (q j) (fun i => f j) (bound j hj)
+  rw [← col]
+  apply csum.congr
+  intro i hi
+  by_cases hit : j = q i
+  · have eq : i = q j := by rw [hit,back _ hi]
+    rw [da,if_pos hit,if_pos eq]
+  have no : i ≠ q j := by intro eq; apply hit; rw [eq,back _ hj]
+  rw [da,if_neg hit,if_neg no]
+
++ polar.zero (d : ℕ) (f : ℕ → ℂ) (H : ∀ b < d, f b = complex.zero) : csum d f = complex.zero
+  induction d with H d ih H
+  · rw [csum.zero]
+  rw [succ_eq_add_one.nat] at H ⊢
+  rw [csum.succ,ih (by intro i hi; exact H i (by omega)),H d (by omega),complex.add_zero]
+
++ polar.linear (d : ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (x y z : (ℕ → ℂ)) (s : ℂ) :
+    polar.pair d q c (cx.add x (cx.mul s y)) z =
+      complex.add (polar.pair d q c x z) (complex.mul s (polar.pair d q c y z)) ∧
+    polar.pair d q c z (cx.add x (cx.mul s y)) =
+      complex.add (polar.pair d q c z x) (complex.mul s (polar.pair d q c z y))
+  unfold polar.pair
+  constructor
+  · rw [← csum.scale_left,← csum.add]
+    apply csum.congr; intro b hb; unfold cx.add cx.mul; ring
+  rw [← csum.scale_left,← csum.add]
+  apply csum.congr; intro b hb; unfold cx.add cx.mul; ring
+
++ polar.perfect (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (r : ℝ) (C : polar.check l a d v p q c r) (x : (ℕ → ℂ)) (b : ℕ) (hb : b < d) :
+    polar.pair d q c x (fun j => if q j = b then complex.of_real (c b) else complex.zero) = x b ∧
+    polar.pair d q c (fun j => if j = q b then complex.of_real (c (q b)) else complex.zero) x = x b
+  have all := C.2
+  obtain ⟨bound,back,unit,sign,edges⟩ := all b hb
+  have norm : ∀ i < d, complex.mul (complex.of_real (c i)) (complex.of_real (c i)) = complex.one := by
+    intro i hi
+    have h := (all i hi).2.2.1
+    apply complex.ext <;> simp <;> linarith
+  unfold polar.pair
+  constructor
+  · have pick := stock.single d b (fun j => x j) hb
+    rw [← pick]
+    apply csum.congr
+    intro j hj
+    rw [(all j hj).2.1]
+    by_cases hit : j = b
+    · simp only [if_pos hit]; rw [hit,complex.mul_comm (x b),← complex.mul_assoc,norm _ hb,complex.one_mul]
+    simp only [if_neg hit]; ring
+  have pick := stock.single d (q b) (fun j => x b) bound
+  rw [← pick]
+  apply csum.congr
+  intro j hj
+  by_cases hit : j = q b
+  · simp only [if_pos hit]; rw [hit,back,← complex.mul_assoc,norm _ bound,complex.one_mul]
+  simp only [if_neg hit]; ring
+
++ polar.symmetry (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (r : ℝ) (C : polar.check l a d v p q c r) (self : r ≠ 0) (x y : (ℕ → ℂ)) :
+    polar.pair d q c y x = complex.mul (complex.of_real r) (polar.pair d q c x y)
+  have all := C.2
+  unfold polar.pair
+  rw [← polar.reindex d q (by intro b hb; exact (all b hb).1) (by intro b hb; exact (all b hb).2.1)
+    (fun b => complex.mul (complex.of_real (c b)) (complex.mul (y b) (x (q b)))),← csum.scale_left]
+  apply csum.congr
+  intro b hb
+  obtain ⟨h,back,u,tag,step⟩ := all b hb
+  obtain zero | sign := tag
+  · contradiction
+  rw [back,sign]; apply complex.ext <;> simp <;> ring
+
++ polar.alternating (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (r : ℝ) (C : polar.check l a d v p q c r) (alt : r = -1) (x : (ℕ → ℂ)) :
+    polar.pair d q c x x = complex.zero
+  have eq := polar.symmetry l a d v p q c r C (by intro h; linarith) x x
+  rw [alt] at eq
+  have re := congrArg complex.re eq
+  have im := congrArg complex.im eq
+  simp at re im
+  apply complex.ext <;> simp <;> linarith
+
++ polar.dual (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (r : ℝ) (C : polar.check l a d v p q c r) :
+    strings.paths l a d (polar.other r v) p
+  have path := C.1.2
+  intro b hb i hi
+  obtain ⟨bound,back,short,neg,move⟩ := path b hb i hi
+  by_cases zero : r = 0
+  · refine ⟨bound,back,?_,?_,?_⟩
+    · simp only [polar.other,if_pos zero]
+      obtain x | x | x := short
+      · right; right; rw [x]; ring
+      · right; left; rw [x]; ring
+      left; rw [x]; ring
+    · simp only [polar.other,if_pos zero,neg]
+    intro j hj; simp only [polar.other,if_pos zero,move j hj]; ring
+  simp only [polar.other,if_neg zero]
+  exact path b hb i hi
+
++ polar.torus (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (r : ℝ) (C : polar.check l a d v p q c r)
+    (f : ℕ → ((ℕ → ℂ) → ℂ)) (t x y : (ℕ → ℂ)) :
+    complex.add (polar.pair d q c (strings.cartan l f v t x) y)
+      (polar.pair d q c x (strings.cartan l f (polar.other r v) t y)) = complex.zero
+  have neg : ∀ b < d, complex.add (stock.form l f (mini.pad l (v b)) t)
+      (stock.form l f (mini.pad l (polar.other r v (q b))) t) = complex.zero := by
+    intro b hb
+    unfold stock.form
+    rw [← csum.add]
+    apply polar.zero
+    intro i hi
+    have z := ((C.2 b hb).2.2.2.2 i hi).1
+    simp only [mini.pad,if_pos hi,z]
+    apply complex.ext <;> simp <;> ring
+  unfold polar.pair
+  rw [← csum.add]
+  apply polar.zero
+  intro b hb
+  have h := neg b hb
+  unfold strings.cartan
+  have factor : ∀ u v w f g : ℂ, complex.add u v = complex.zero →
+      complex.add (complex.mul w (complex.mul (complex.mul u f) g)) (complex.mul w (complex.mul f (complex.mul v g))) = complex.zero := by
+    intro u v w f g eq
+    calc
+      complex.add (complex.mul w (complex.mul (complex.mul u f) g)) (complex.mul w (complex.mul f (complex.mul v g))) = complex.mul (complex.add u v) (complex.mul w (complex.mul f g)) := by ring
+      _ = complex.zero := by rw [eq,complex.zero_mul]
+  exact factor _ _ _ _ _ h
+
++ polar.arrow (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (r : ℝ) (C : polar.check l a d v p q c r)
+    (i : ℕ) (hi : i < l) (s : ℝ) (nz : s ≠ 0) (x y : (ℕ → ℂ)) :
+    complex.add (polar.pair d q c (strings.op v p i s x) y)
+      (polar.pair d q c x (strings.op (polar.other r v) p i s y)) = complex.zero
+  have path := C.1.2
+  have bound : ∀ b < d, p b i < d := by intro b hb; exact (path b hb i hi).1
+  have back : ∀ b < d, p (p b i) i = b := by intro b hb; exact (path b hb i hi).2.1
+  unfold polar.pair
+  rw [← polar.reindex d (fun b => p b i) bound back
+    (fun b => complex.mul (complex.of_real (c b)) (complex.mul (strings.op v p i s x b) (y (q b)))),← csum.add]
+  apply polar.zero
+  intro b hb
+  obtain ⟨neg,swap,color⟩ := (C.2 b hb).2.2.2.2 i hi
+  have opposite := (path b hb i hi).2.2.2.1
+  simp only [strings.op,neg,opposite,swap,back b hb]
+  by_cases hit : 0-v b i = s
+  · have live : v b i ≠ 0 := by intro h; apply nz; linarith
+    simp only [if_pos hit,color live]
+    apply complex.ext <;> simp <;> ring
+  simp only [if_neg hit]; ring
+
+prop_structure polar.Form (d : ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (r : ℝ) :=
+  linear : ∀ x y z s, polar.pair d q c (cx.add x (cx.mul s y)) z =
+      complex.add (polar.pair d q c x z) (complex.mul s (polar.pair d q c y z)) ∧
+    polar.pair d q c z (cx.add x (cx.mul s y)) =
+      complex.add (polar.pair d q c z x) (complex.mul s (polar.pair d q c z y))
+  perfect : ∀ x, ∀ b < d, ∃ y z, polar.pair d q c x y = x b ∧ polar.pair d q c z x = x b
+  transpose : r ≠ 0 → ∀ x y, polar.pair d q c y x = complex.mul (complex.of_real r) (polar.pair d q c x y)
+  alternating : r = -1 → ∀ x, polar.pair d q c x x = complex.zero
+
++ polar.form (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (r : ℝ) (C : polar.check l a d v p q c r) : polar.Form d q c r
+  refine ⟨polar.linear d q c,?_,?_,?_⟩
+  · intro x b hb
+    exact ⟨fun j => if q j = b then complex.of_real (c b) else complex.zero,
+      fun j => if j = q b then complex.of_real (c (q b)) else complex.zero,polar.perfect l a d v p q c r C x b hb⟩
+  · intro self x y; exact polar.symmetry l a d v p q c r C self x y
+  intro alt x; exact polar.alternating l a d v p q c r C alt x
+
+prop_structure polar.Invariant (l : ℕ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (r : ℝ) :=
+  torus : ∀ t x y, complex.add (polar.pair d q c (strings.cartan l f v t x) y)
+      (polar.pair d q c x (strings.cartan l f (polar.other r v) t y)) = complex.zero
+  arrow : ∀ i < l, ∀ s, s ≠ 0 → ∀ x y, complex.add (polar.pair d q c (strings.op v p i s x) y)
+      (polar.pair d q c x (strings.op (polar.other r v) p i s y)) = complex.zero
+
++ polar.invariant (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (r : ℝ) (C : polar.check l a d v p q c r) (f : ℕ → ((ℕ → ℂ) → ℂ)) :
+    polar.Invariant l f d v p q c r
+  constructor
+  · intro t x y; exact polar.torus l a d v p q c r C f t x y
+  intro i hi s nz x y; exact polar.arrow l a d v p q c r C i hi s nz x y

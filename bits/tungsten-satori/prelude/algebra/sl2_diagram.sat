@@ -576,9 +576,67 @@ prop_structure dyn.Inventory (l m : ℕ) (W : ℕ → ℕ → Prop) (t a b c : �
   obtain ⟨roots,model⟩ := D.triple z x y
   exact ⟨by omega,model⟩
 
--- Allow an enumeration adapted to the ordered diagram. On an A
--- path the interval proof counts the roots. For the other families
--- check a proposed finite table against the actual reflections.
+-- Only the exceptional cases still need finite reflection tables.
+-> dyn.table (l : ℕ) (a : ℕ → ℕ → ℝ) (k : ℕ) : Prop :=
+  ∃ entries v next, (∀ i < l, ∀ j < l, entries i j = a i j) ∧ stock.check l entries k v next
+
+prop_structure dyn.Models (l : ℕ) (A : ℕ → ℕ → ℝ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
+  chain : t = 1 → mini.path l A ∧ W 0 (a+1)
+  double : t = 2 → a = 1 → (signed.standard l 1 A ∨ signed.standard l 2 A) ∧ (W 1 (2*l+1) ∨ W 2 (2*l))
+  fork : t = 0 → a = 1 → b = 1 → signed.standard l 0 A ∧ W 1 (2*l)
+  exceptional : t = 0 → a = 1 → b = 2 → 2 ≤ c → c ≤ 4 → ∃ k, 72 ≤ k ∧ dyn.table l A k
+  middle : t = 2 → a = 2 → b = 2 → dyn.table l A 48
+  triple : t = 3 → a = 1 → b = 1 → dyn.table l A 12 ∧ W 1 7
+
++ dyn.measure (l t : ℕ) (pos : 2 ≤ l) :
+    2*signed.half (l-1) t = if t = 0 then dyn.layers 4 0 l else dyn.layers 4 2 l
+  have eq : l-1+1 = l := by omega
+  rw [signed.count,eq]
+  by_cases fork : t = 0
+  · simp only [if_pos fork]
+    have h := dyn.even l
+    have prod : 2*(l-1)*l + 2*l = 2*l*l := by
+      calc
+        2*(l-1)*l + 2*l = 2*(l-1+1)*l := by ring
+        _ = 2*l*l := by rw [eq]
+    omega
+  simp only [if_neg fork,dyn.signed]
+
++ dyn.census (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l m : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x d : ℕ → (ℕ → ℂ))
+    (N : diagram.Nodes n B P K T r l m e x d) (W : ℕ → ℕ → Prop) (t a b c : ℕ)
+    (D : dyn.Models l (fun i j => 0-complex.re (e j (x i))) W t a b c) : dyn.Inventory l m W t a b c
+  have table : ∀ k, dyn.table l (fun i j => 0-complex.re (e j (x i))) k → m = k := by
+    intro k H
+    obtain ⟨entries,v,next,lab,check⟩ := H
+    exact (N.inventory entries lab k v next check).1
+  have signed : ∀ u, signed.standard l u (fun i j => 0-complex.re (e j (x i))) →
+      m = if u = 0 then dyn.layers 4 0 l else dyn.layers 4 2 l := by
+    intro u order
+    have hit := (N.signed u order).2
+    rw [hit,dyn.measure l u order.1]
+  refine ⟨?_,?_,?_,?_,?_,?_⟩
+  · intro hit
+    obtain ⟨path,model⟩ := D.chain hit
+    refine ⟨?_,model⟩
+    rw [dyn.linear]; exact (N.natural path).2.1
+  · intro hit short
+    obtain ⟨order,model⟩ := D.double hit short
+    refine ⟨?_,model⟩
+    obtain left | right := order
+    · have h := signed 1 left; rw [if_neg (by omega)] at h; exact h
+    have h := signed 2 right; rw [if_neg (by omega)] at h; exact h
+  · intro hit x y
+    obtain ⟨order,model⟩ := D.fork hit x y
+    have h := signed 0 order
+    rw [if_pos (by rfl)] at h; exact ⟨h,model⟩
+  · intro hit x y p q
+    obtain ⟨k,lo,H⟩ := D.exceptional hit x y p q
+    rw [table k H]; exact lo
+  · intro hit x y; exact table 48 (D.middle hit x y)
+  intro hit x y
+  obtain ⟨H,model⟩ := D.triple hit x y
+  exact ⟨table 12 H,model⟩
+
 -> torus.recognition (n : ℕ) (o : β) : Prop :=
   ∀ B P K T, cx.Simple n B P → cx.codim P n < 36 → torus.Decomposition n B P K T →
     torus.Cartan n B P T → (∀ x, roots.null n B P T x ↔ T x) → rs.System n B P K T →
@@ -587,10 +645,7 @@ prop_structure dyn.Inventory (l m : ℕ) (W : ℕ → ℕ → Prop) (t a b c : �
     ∀ x d, diagram.Nodes n B P K T r l m e x d →
     ∀ z u p, tree.Presentation l (fun i j => 0-complex.re (e j (x i))) (fun i => complex.re (K (d i) r)) z u p →
     ∀ t a b c, dyn.matches l (fun i j => 0-complex.re (e j (x i))) z u t a b c → dyn.family t a b c → dyn.ranks l t a b c →
-    ∃ W k, dyn.Inventory l k W t a b c ∧ cx.modules W n B P o ∧
-      ((t = 1 ∧ mini.path l (fun i j => 0-complex.re (e j (x i)))) ∨
-       (∃ entries v next, (∀ i < l, ∀ j < l, entries i j = 0-complex.re (e j (x i))) ∧
-         stock.check l entries k v next))
+    ∃ W, dyn.Models l (fun i j => 0-complex.re (e j (x i))) W t a b c ∧ cx.modules W n B P o
 
 + torus.read (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T)
     (o : β) (known : torus.recognition n o)
@@ -604,12 +659,6 @@ prop_structure dyn.Inventory (l m : ℕ) (W : ℕ → ℕ → Prop) (t a b c : �
   obtain ⟨z,u,p,F,cases⟩ := N.order
   obtain ⟨t,a,b,c,match0,shape⟩ := dyn.parameters l _ _ z u p F cases
   have sizes := dyn.rank l _ _ N.graph z u p F t a b c match0
-  obtain ⟨W,k,D,M,cert⟩ := models x d N z u p F t a b c match0 shape sizes
-  have count : m = k := by
-    obtain ⟨one,path⟩ | ⟨entries,v,next,lab,table⟩ := cert
-    · obtain ⟨roots,model⟩ := D.chain one
-      rw [roots,dyn.linear]
-      exact (N.natural path).2.1
-    exact (N.inventory entries lab k v next table).1
-  rw [← count] at D
-  exact ⟨t,a,b,c,W,dyn.account l m (cx.codim P n) A.dimension W t a b c shape sizes D,M⟩
+  obtain ⟨W,D,M⟩ := models x d N z u p F t a b c match0 shape sizes
+  have inventory := dyn.census n B P K T r l m e x d N W t a b c D
+  exact ⟨t,a,b,c,W,dyn.account l m (cx.codim P n) A.dimension W t a b c shape sizes inventory,M⟩

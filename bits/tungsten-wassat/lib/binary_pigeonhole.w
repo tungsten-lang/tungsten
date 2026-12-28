@@ -8,7 +8,15 @@
 -> wassat_bphp_pop4(w0, w1, w2, w3) (i64 i64 i64 i64) i64
   popcount(w0) + popcount(w1) + popcount(w2) + popcount(w3)
 
--> wassat_bphp_unsat?(formula)
+# The bit positions within a block follow increasing DIMACS variable IDs.
+-> wassat_bphp_block(var_blk, nv, block)
+  bits = []; v = 1
+  while v <= nv
+    bits.push(v) if var_blk[v] == block
+    v += 1
+  bits
+
+-> wassat_bphp_unsat?(formula, witness = nil)
   return false if !formula.has_key?("flat_ncl") || formula["flat_lits_bits"] == 32
   nv = formula["nvars"]
   nc = formula["flat_ncl"]
@@ -120,6 +128,7 @@
   bi = 0
   while bi < n_blks
     if (valid[4 * bi] | valid[4 * bi + 1] | valid[4 * bi + 2] | valid[4 * bi + 3]) == 0
+      witness["blocks"].push(wassat_bphp_block(var_blk,nv,bi)) if witness != nil
       return true
     bi += 1
 
@@ -248,6 +257,19 @@
                 verified = false; break
               y += 1
             x += 1
-          return true if verified
+          if verified
+            if witness != nil
+              union = [u0,u1,u2,u3]
+              code = 0
+              while code < ncodes
+                if (union[code >> 6] & (1 << (code & 63))) != 0
+                  witness["codes"].push(code)
+                code += 1
+              # Only one row beyond the union size is needed for Hall.
+              i = 0
+              while i <= witness["codes"].size
+                witness["blocks"].push(wassat_bphp_block(var_blk,nv,clq[i]))
+                i += 1
+            return true
     seed += 1
   false

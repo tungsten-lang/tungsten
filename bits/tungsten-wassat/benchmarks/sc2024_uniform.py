@@ -14,6 +14,8 @@ import sc2024_main as main
 
 CONFIG = main.DIRECT.with_name("sc2024-uniform-config.json")
 LEDGER = main.DIRECT.with_name("sc2024-uniform.json")
+CANDIDATE = main.DIRECT.with_name("sc2024-candidate.json")
+CANDIDATE_RELEASE = "5488e2274bd2af3c63380b00c46f6866e2e1e232699afae01ed8952e6b6b54fb"
 CONFIG_HASH = "d14f31edaa9de148f70973ed3069bfd981a1938c7b45619531c35a926dfbc278"
 MODEL_CHECK = "38be50ae328c148d6c95574750a4b72a38777397aedc9e09575ee33d958cfbe3"
 PACKED = {"obligation-drat", "circuit-drat", "paired-cover-drat", "closure-drat"}
@@ -27,15 +29,24 @@ PROOFS = PACKED | TRIM | {
 }
 
 
-def config():
+def config(candidate=False):
     if main.digest(CONFIG) != CONFIG_HASH:
         raise ValueError("configuration changed")
-    return json.loads(CONFIG.read_text())
+    settings = json.loads(CONFIG.read_text())
+    if candidate:
+        settings["executable_sha256"] = CANDIDATE_RELEASE
+    return settings
+
+
+def manifest_digest(settings):
+    # The harness archives each manifest with two-space indentation and a final LF.
+    return hashlib.sha256((json.dumps(settings, indent=2) + "\n").encode()).hexdigest()
 
 
 def validate(row, original, result, settings):
     if (row["instanceid"] != original["instanceid"] or row["input_sha256"] != original["input_sha256"]
-            or row["config_sha256"] != CONFIG_HASH or row["solver_sha256"] != settings["executable_sha256"]
+            or row["config_sha256"] != manifest_digest(settings)
+            or row["solver_sha256"] != settings["executable_sha256"]
             or row["result"] != result or row["rc"] != {"sat": 10, "unsat": 20}[result]
             or not 0 < row["wall"] < settings["limit_s"] or not 0 < row["replay_s"] < math.inf
             or not all(main.SHA256.fullmatch(row[key]) for key in ("output_sha256", "report_sha256"))):
@@ -108,13 +119,13 @@ def check_archive(folder, row):
                 raise ValueError("DRAT archive mismatch")
 
 
-def audit(rows, archives=None):
+def gaps(rows, archives=None, *, candidate=False):
     # The previous audit defines eligibility and the expected verdict,
     # never a fallback for a missing measurement.
     originals, eligible = main.audit()
     for r in json.loads(main.REVIEW.read_text()):
         originals[r["instanceid"]] = r
-    settings = config()
+    settings = config(candidate)
     seen = set()
     for row in rows:
         key = row["instanceid"]
@@ -124,11 +135,20 @@ def audit(rows, archives=None):
         if archives:
             check_archive(archives / key, row)
         seen.add(key)
-    return {k: originals[k]["name"] for k in eligible if k not in seen}
+    # Preserve the full track denominator. A published verdict on its own
+    # does not constitute a timed Wassat decision.
+    previous = {k: originals[k]["name"] for k in eligible if k not in seen}
+    undecided = {k: row["name"] for k, row in originals.items() if k not in eligible}
+    return previous, undecided
 
 
-def solve(binary, cnf, work):
-    settings = config()
+def audit(rows, archives=None):
+    """Return only previously decided inputs still missing a fixed-build result."""
+    return gaps(rows, archives)[0]
+
+
+def solve(binary, cnf, work, *, candidate=False):
+    settings = config(candidate)
     if main.digest(binary) != settings["executable_sha256"]:
         raise ValueError("unexpected Wassat binary")
     env = {k: v for k, v in os.environ.items() if k in ("HOME", "PATH", "TMPDIR")}
@@ -139,18 +159,28 @@ def solve(binary, cnf, work):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--candidate", action="store_true", help="use the separate Hall and round-robin release")
     parser.add_argument("--archives", type=Path, help="rehash outputs, reports and retained proofs")
-    parser.add_argument("--missing", action="store_true", help="show eligible inputs without a checked result")
+    listing = parser.add_mutually_exclusive_group()
+    listing.add_argument("--missing", action="store_true", help="show previously decided inputs missing on this build")
+    listing.add_argument("--remaining", action="store_true", help="list all gaps across the full main track")
     parser.add_argument("--solve", type=Path, nargs=3, metavar=("WASSAT", "CNF", "EMPTY_DIR"),
                         help="exec the fixed build and configuration under an external 5000 s wall limit")
     args = parser.parse_args()
     if args.solve:
-        solve(*args.solve)
-    records = json.loads(LEDGER.read_text())
-    missing = audit(records, args.archives)
+        solve(*args.solve, candidate=args.candidate)
+    records = json.loads((CANDIDATE if args.candidate else LEDGER).read_text())
+    missing, undecided = gaps(records, args.archives, candidate=args.candidate)
     counts = Counter(r["result"] for r in records)
-    print(f'{len(records)}/400 checked, {counts["sat"]} models, {counts["unsat"]} direct DRAT proofs, '
-          f'{len(missing)} of 358 still needed')
-    if args.missing:
+    remaining = len(missing) + len(undecided)
+    build = "candidate" if args.candidate else "pinned"
+    print(f'{len(records)}/{len(records) + remaining} checked on {build} build, {counts["sat"]} models, '
+          f'{counts["unsat"]} direct DRAT proofs, {remaining} remaining '
+          f'({len(missing)} previous decisions, {len(undecided)} without a decision)')
+    if args.remaining:
+        for label, group in (("previous", missing), ("undecided", undecided)):
+            for key, name in sorted(group.items()):
+                print(label, key, name)
+    elif args.missing:
         for key, name in sorted(missing.items()):
             print(key, name)

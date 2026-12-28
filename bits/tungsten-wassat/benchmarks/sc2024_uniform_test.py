@@ -20,8 +20,58 @@ class UniformTest(unittest.TestCase):
         missing = uniform.audit(self.rows)
         self.assertEqual(len(self.rows) + len(missing), 358)
         self.assertEqual(len(uniform.audit([])), 358)
-        self.assertEqual(Counter(r["result"] for r in self.rows), {"sat": 152, "unsat": 161})
+        self.assertEqual(Counter(r["result"] for r in self.rows), {"sat": 152, "unsat": 180})
         self.assertIn(self.model["instanceid"], uniform.audit([self.packed]))
+
+    def test_full_track_includes_inputs_without_a_wassat_decision(self):
+        corpus, decisions = uniform.main.audit()
+        checked = {r["instanceid"] for r in self.rows}
+        previous, undecided = uniform.gaps(self.rows)
+        self.assertEqual((len(checked), len(previous), len(undecided)), (332, 26, 42))
+        self.assertEqual(previous.keys(), decisions.keys() - checked)
+        self.assertEqual(undecided.keys(), corpus.keys() - decisions.keys())
+        self.assertEqual(checked | previous.keys() | undecided.keys(), corpus.keys())
+        self.assertEqual(uniform.gaps([])[1], undecided)
+        with self.assertRaisesRegex(ValueError, "ineligible"):
+            uniform.gaps([dict(self.model, instanceid=next(iter(undecided)))])
+
+    def test_additional_proofs_stay_separate_from_the_pinned_build(self):
+        ledger = json.loads(uniform.LEDGER.with_name("sc2024-breaks-hall.json").read_text())
+        self.assertEqual(ledger["base_config_sha256"], uniform.CONFIG_HASH)
+        trials = ledger["trials"]
+        self.assertEqual(Counter(r["mode"] for r in trials), {"hall-drat": 1, "roster-drat": 3})
+        self.assertEqual(len({r["instanceid"] for r in trials}), len(trials))
+        release, = {r["solver_sha256"] for r in trials}
+        self.assertEqual(release, uniform.CANDIDATE_RELEASE)
+        self.assertNotEqual(release, uniform.config()["executable_sha256"])
+        originals, _ = uniform.main.audit()
+        candidate = {r["instanceid"]: r for r in json.loads(uniform.CANDIDATE.read_text())}
+        for trial in trials:
+            key = trial["instanceid"]
+            self.assertEqual(trial["name"], originals[key]["name"])
+            self.assertEqual(trial["limit_s"], 30)
+            self.assertTrue(0 < trial["wall"] < trial["limit_s"] and trial["replay_s"] > 0)
+            for field in ("input_sha256", "solver_sha256", "mode", "rc", "proof_sha256",
+                          "proof_bytes", "checker_sha256", "verified"):
+                self.assertEqual(trial[field], candidate[key][field])
+            for field in ("checker", "checker_args"):
+                self.assertEqual(ledger[field], candidate[key][field])
+
+    def test_candidate_requires_fresh_measurements_with_its_own_manifest(self):
+        rows = json.loads(uniform.CANDIDATE.read_text())
+        self.assertEqual(uniform.config(candidate=True),
+                         dict(uniform.config(), executable_sha256=uniform.CANDIDATE_RELEASE))
+        self.assertEqual(uniform.manifest_digest(uniform.config()), uniform.CONFIG_HASH)
+        self.assertEqual(Counter(r["result"] for r in rows), {"sat": 43, "unsat": 33})
+        previous, undecided = uniform.gaps(rows, candidate=True)
+        self.assertEqual((len(previous), len(undecided)), (282, 42))
+        self.assertEqual(len(set(previous) & set(uniform.audit(self.rows))), 22)
+        with self.assertRaisesRegex(ValueError, "build"):
+            uniform.gaps([self.model], candidate=True)
+        with self.assertRaisesRegex(ValueError, "build"):
+            uniform.audit([rows[0]])
+        with self.assertRaisesRegex(ValueError, "build"):
+            uniform.gaps([dict(rows[0], config_sha256=uniform.CONFIG_HASH)], candidate=True)
 
     def test_incompatible_trials(self):
         for r in (self.model, self.packed):

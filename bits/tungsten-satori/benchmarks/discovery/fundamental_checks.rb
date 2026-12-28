@@ -85,7 +85,9 @@ def check_fundamental_modules(proof, h, ops, simple, roots, diag, torus, dual)
       table = "#{h}.#{tag}Weights"
       expected = "diagram.Weights #{simple.size} #{h}.rootEntries #{i} #{d} #{table}"
       lines = []
-      diagram_matrix(lines, table, labels.map { |row| row.to_a.map(&:to_i) })
+      orbit = labels.map { |row| row.to_a.map(&:to_i) }
+      diagram_matrix(lines, table, orbit)
+      check_polar_output(proof, h, tag, simple, i, orbit)
       abort "wrong quotient weights" unless certificate == expected && proof.include?(lines.first + "\n")
     else
       abort "spurious minuscule certificate" if certificate

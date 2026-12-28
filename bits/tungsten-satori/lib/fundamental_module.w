@@ -261,7 +261,17 @@
 
   -> new(system)
     @rank = system.simple.size
+    @signed_kind = nil
+    if system.kind.starts_with?("D")
+      @signed_kind = 0
+    elsif system.kind.starts_with?("B")
+      @signed_kind = 1
+    elsif system.kind.starts_with?("C")
+      @signed_kind = 2
     @entries = system.cartan.map -> (row) row.map(-> (v) -v)
+    if @signed_kind != nil
+      order = system.classical_order()
+      @ordered = order.map -> (i) order.map(-> (j) @entries[i][j])
     index = {}
     @rows = []
     @top = 0
@@ -310,6 +320,14 @@
     lines.push("  decide")
     lines.push("+ "+name+".rootCensus : diagram.Count "+args)
     lines.push("  exact diagram.count "+checked+" "+name+".inventory")
+    if @signed_kind != nil
+      table(lines,name+".standardEntries",@ordered,"ℝ")
+      order = @rank.to_s+" "+@signed_kind.to_s+" "+name+".standardEntries"
+      lines.push("+ "+name+".ordered : signed.standard "+order)
+      lines.push("  unfold signed.standard")
+      lines.push("  decide")
+      lines.push("+ "+name+".signed : diagram.Signed "+order+" "+@rows.size.to_s)
+      lines.push("  exact diagram.signed "+order+" "+@rows.size.to_s+" "+name+".ordered (by unfold signed.half; decide)")
     if @node != nil
       label = @top.to_s+" "+@node.to_s
       lines.push("+ "+name+".marked : stock.mark "+args+" "+label)
@@ -331,6 +349,50 @@
     lines.push("  apply diagram.weights")
     lines.push("  exact mini.certify "+args+" (by unfold mini.bonds; decide) (by decide) "+op+"Short")
 
+  -> vector(lines,name,values,field)
+    parts = []
+    values.each_with_index -> (v,i)
+      parts.push("if i = "+i.to_s+" then "+v.to_s+" else ")
+    lines.push("-> "+name+" (i : ℕ) : "+field+" := "+parts.join("")+"0")
+
+  # Read the arrow indices directly from the two sparse generator
+  # matrices. Parity on the lowering tree determines every sign.
+  -> pairing(lines,name,i,model)
+    op = name+".rep"+(i+1).to_s
+    index = {}
+    paths = []
+    colors = [1]
+    model.weights.each_with_index -> (row,b)
+      index[row.join(",")] = b
+      if b > 0
+        colors.push(-colors[model.parents[b][0]])
+      path = []
+      row.each_with_index -> (s,j)
+        if s == 0
+          path.push(b)
+        else
+          col = s == 1 ? model.down[j][b] : model.up[j][b]
+          path.push(col.keys[0])
+      paths.push(path)
+    opposite = model.weights.map -> (row)
+      neg = row.map -> (x) -x
+      index[neg.join(",")]
+    sign = 0
+    if opposite[0] == nil
+      opposite = []
+      model.weights.size.times -> (b) opposite.push(b)
+    else
+      sign = colors[opposite[0]]
+    table(lines,op+"Step",paths,"ℕ")
+    vector(lines,op+"Opposite",opposite,"ℕ")
+    vector(lines,op+"Color",colors,"ℝ")
+    args = @rank.to_s+" "+name+".rootEntries "+paths.size.to_s+" "+op+"Weights "+op+"Step "+op+"Opposite "+op+"Color ("+sign.to_s+")"
+    lines.push("+ "+op+"Form : polar.check "+args)
+    lines.push("  unfold polar.check")
+    lines.push("  decide")
+    lines.push("+ "+op+"Paired : diagram.Paired "+args+" "+i.to_s)
+    lines.push("  exact diagram.paired "+args+" "+i.to_s+" "+op+"Labels "+op+"Form")
+
 # Print the full action in the same coordinates as the reconstructed
 # Lie algebra. Each row checks the bracket for arbitrary algebra elements
 # and the highest-weight equations for the first coordinate vector.
@@ -349,6 +411,7 @@
       modules.push(model)
       if model.minuscule
         census.minuscule(@lines,@name,i,model.weights)
+        census.pairing(@lines,@name,i,model)
       certificate(model,i,root)
       proof = FundamentalOrbit.new(model).discover()
       SimpleCertificate.new(@name+".rep"+(i+1).to_s,@ty,@lines,proof,@name).emit()

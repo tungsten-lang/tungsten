@@ -1176,8 +1176,26 @@ has a reflection to an earlier row. Every reflection must have the
 claimed target, and the rows must be distinct. Evaluating on the
 dual coweights distinguishes the resulting functionals on the actual
 Cartan. `diagram.Count` gives both an exhaustive list and its size on
-any matching quotient. These are finite certificates for each tested
-rank in B, C and D. The interval argument for A works uniformly in rank.
+any matching quotient.
+
+**Signed inventories at arbitrary rank.** For B, C and D,
+[simple reflections](../../prelude/algebra/signed_roots.sat) exchange
+adjacent coordinates. The terminal reflection changes the last sign
+in B and C. In D it exchanges the final two coordinates and negates
+both. Satori proves closure and reachability of all ±eᵢ ± eⱼ for
+i ≠ j, together with ±eᵢ in B and ±2eᵢ in C.
+The [enumeration](../../prelude/algebra/signed_count.sat) uses the
+order of two distinct indices to distinguish sums from differences.
+Diagonal slots encode the extra roots in B and C. Taking both signs
+gives 2ℓ² roots in B and C and 2ℓ(ℓ−1) in D.
+
+Adjacent differences determine the coordinates up to a common shift.
+The terminal coroot fixes that shift. The
+[quotient proof](../../prelude/algebra/signed_inventory.sat) uses this
+uniqueness to transport the signed vectors to Cartan functionals.
+`diagram.Signed` characterizes every root and proves the count given
+the ordered Cartan entries alone. The [benchmark](signed_checks.rb)
+also checks this proof at ranks 9, 12, 16, 24 and 32.
 
 **Representations on the quotient.** For any root, the
 [rank-one construction](../../prelude/algebra/quotient_fundamental.sat)
@@ -1227,18 +1245,41 @@ every lowering edge subtracts the corresponding simple root. The
 generated proofs for minuscule modules use the same row order as
 the concrete matrices.
 
+The [complex operators](../../prelude/algebra/minuscule_action.sat)
+act on the weight lines of any matching quotient. The diagonal action
+kills P. Satori proves the Cartan commutators and identifies [Eᵢ,Fᵢ]
+with the action of the coroot of each normalized simple sl₂ triple.
+The [pairing](../../prelude/algebra/minuscule_form.sat) is the sum of
+cᵦ xᵦ y_{q(b)} over the weight lines. Each lowering edge reverses the
+sign cᵦ. For a self-dual orbit, q matches opposite weights and the
+sign at the opposite highest weight determines symmetry or alternation.
+Otherwise the proof excludes the negative highest weight from the
+orbit, the second module has negated labels and q is the identity.
+Satori recovers every coordinate from either side of the pairing and
+proves invariance by reindexing the sum along each simple reflection.
+
+`diagram.Paired` also supplies a basis of the quotient and an
+[extension theorem](../../prelude/algebra/quotient_action.sat).
+Given linear operators for the basis, `lift.Certificate` checks their
+commutators on every basis pair, their agreement with the coroots and
+simple triples, and their generation by matching linear combinations
+and commutators on the two modules. The self-dual case uses identical
+operators on both sides. Interpolation gives bracket preservation and
+pairing invariance on the whole quotient. The proof also shows that
+coordinates outside the finite weight table cannot affect the action.
+
 **Classification boundary.** For an arbitrary quotient, `rootBound`
 uses [`torus.recognition`](../../prelude/algebra/sl2_diagram.sat)
 only below complex dimension 36. The input now includes
 [`diagram.Structure`](../../prelude/algebra/quotient_structure.sat).
 For any enumeration the quotient supplies the ordered arms, admissible
 family, rank equations and a check for proposed root and weight tables.
-Recognition still supplies a compatible numbering. An ordered A path
-needs no root table. Other families need a coordinate table of the
-required size. Realizing the minuscule weights on the Cartan leaves
-the extension of the generator matrices to a bracket-preserving action
-of the entire quotient and the required invariant forms open.
-The sharp lower bounds remain conditional.
+Recognition still supplies a compatible numbering. `dyn.census` derives
+the classical counts from this ordering using intervals in A and signed
+vectors in B, C and D. Only exceptional families need root tables.
+Constructing compatible basis operators for every abstract quotient
+remains open. Recognition still assumes the required full quotient
+representations and forms, so the sharp lower bounds remain conditional.
 
 **Concrete upper bounds.** On the discovered C₄ and A₄ brackets the
 [solver](../../lib/exceptional_discovery.w) searches in simple coroot

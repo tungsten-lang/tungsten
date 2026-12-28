@@ -443,6 +443,41 @@ def check_simplicity(satori, path, only: nil, combined: false)
       "units" => ["if j = i then complex.one", "if j = i then complex.zero"],
       "realize" => ["weight.Realization n B P T l e a", "weight.Realization n B P P l e a"]
     }],
+    "signed_roots" => ["signed", {
+      "flip" => ["w j - signed.label", "w j + signed.label"],
+      "closed" => ["signed.root n t (signed.turn", "signed.root 0 t (signed.turn"],
+      "generate" => ["(W : signed.root n t w)", "(W : signed.root (n+1) t w)"]
+    }],
+    "signed_count" => ["signed", {
+      "unique" => ["b = i ∧ c = j", "b = j ∧ c = i"],
+      "list" => ["(2*signed.half n t) f", "(signed.half n t) f"],
+      "count" => ["2*n*(n+1)", "2*(n+1)*(n+1)"]
+    }],
+    "signed_inventory" => ["signed", {
+      "separate" => ["∀ k ≤ n, signed.label", "∀ k < n, signed.label"],
+      "orbit" => ["invt.orbit T (n+1)", "invt.orbit T n"],
+      "analyze" => ["cx.codim T n = 2*", "cx.codim T n = 3*"]
+    }],
+    "minuscule_action" => ["strings", {
+      "local" => ["strings.cartan l f v h x b", "strings.cartan l f v y x b"],
+      "edge" => ["(e i t)", "(e i x)"],
+      "build" => ["strings.Action n B P T", "strings.Action n B T T"]
+    }],
+    "quotient_action" => ["lift", {
+      "interpolate" => ["cx.Dual P (p i)", "cx.Dual P (p (i+1))"],
+      "bracket" => ["lift.law B U (E i) (E j)", "lift.law B U (E i) (E i)"],
+      "invariant" => ["lift.skew_pair d q c A D", "lift.skew_pair d q c A A"],
+      "preserve" => ["(V (E i))", "(V (E (i+1)))"],
+      "determine" => ["lift.Determined P T l x", "lift.Determined P T 0 x"],
+      "finite" => ["p b i < d", "p b i ≤ d"],
+      "extend" => ["d q c (lift.act m z M) (lift.act m z W)", "d q c (lift.act m z W) (lift.act m z M)"]
+    }],
+    "minuscule_form" => ["polar", {
+      "perfect" => ["x b ∧", "x (b+1) ∧"],
+      "symmetry" => ["(self : r ≠ 0)", "(self : r = 0)"],
+      "torus" => ["(polar.other r v) t y", "(polar.other r v) t x"],
+      "arrow" => ["(nz : s ≠ 0)", "(nz : s = 0)"]
+    }],
     "cartan_inventory" => ["stock", {
       "reflect" => ["0-a i j", "0+a i j"],
       "table" => ["stock.check l a k v next", "stock.check l a (k+1) v next"]
@@ -512,6 +547,8 @@ def check_simplicity(satori, path, only: nil, combined: false)
       "signed" => ["2*l*l", "2*l*l+1"],
       "even" => ["+ 2*l", "+ l"],
       "rank" => ["dyn.ranks l t a b c", "dyn.ranks (l+1) t a b c"],
+      "measure" => ["dyn.layers 4 0 l", "dyn.layers 4 2 l"],
+      "census" => ["dyn.Inventory l m W", "dyn.Inventory l (m+1) W"],
       "account" => ["q = m+l", "q = m+l+1"],
       "multiple" => ["t = 3 ∧ a = 1 ∧ b = 1", "t = 3 ∧ a = 1 ∧ b = 2"],
       "trivalent" => ["c ≤ 4", "c < 4"],
@@ -528,7 +565,7 @@ def check_simplicity(satori, path, only: nil, combined: false)
   tests = only.to_h { |file| [file, tests.fetch(file)] } if only
   broken = {}
   tests.each do |file, (prefix, changes)|
-    name = %w[base size tree diagram fund adj invt mini chain family stock weight].include?(prefix) || file.start_with?("complex_", "triangular_") ? file : "sl2_#{file}"
+    name = %w[base size tree diagram fund adj invt mini chain family stock weight signed strings polar lift].include?(prefix) || file.start_with?("complex_", "triangular_") ? file : "sl2_#{file}"
     prelude = File.expand_path("../../prelude/algebra/#{name}.sat", __dir__)
     src = File.read(prelude)
     abort "unexpected #{file} axiom" if src.match?(/^\s*(?:@\[[^\]]+\]\s*)?axiom\b/)
@@ -547,7 +584,7 @@ def check_simplicity(satori, path, only: nil, combined: false)
     out, ok, = run(satori, "--audit", "--no-cache", prelude)
     names = src.scan(/^\+ ([\w.]+)/).flatten
     abort out unless ok && out.scan(/^✓ ([\w.]+) :/).flatten == names
-    if %w[size tree diagram fund adj invt mini chain family stock weight].include?(prefix) || file == "diagram"
+    if %w[size tree diagram fund adj invt mini chain family stock weight signed strings polar lift].include?(prefix) || file == "diagram"
       check_quotient_mutations(satori, path, src, quotient_mutations(src, groups))
     else
       groups.each { |name, edits| check_ambient_failures(satori, path, src, name, edits) }
@@ -559,6 +596,7 @@ def check_simplicity(satori, path, only: nil, combined: false)
   lines = ["import algebra.sl2_diagram"]
   damaged_orbits(lines, broken)
   damaged_inventories(lines, broken)
+  damaged_signed(lines, broken)
   check_quotient_mutations(satori, path, lines.join("\n"), broken)
   puts "Rejected #{broken.size} topology, dimension and representation mutations"
 end
@@ -717,7 +755,8 @@ def run_cartan(satori, scope: :all)
   Dir.mktmpdir("satori-cartan") do |dir|
     path = File.join(dir, "cartan.sat")
     files = %w[quotient_rank quotient_dimension cartan_heights dynkin_topology dynkin_order dynkin_family dynkin_rank root_inventory
-               cartan_inventory quotient_weights quotient_labels
+               cartan_inventory quotient_weights quotient_labels signed_roots signed_count signed_inventory
+               minuscule_action minuscule_form quotient_action
                fundamental_minuscule fundamental_path path_inventory quotient_fundamental
                fundamental_adjoint quotient_structure diagram]
     files.concat(%w[simple_roots root_axes simple_basis root_partition connected_dynkin]) unless scope == :topology

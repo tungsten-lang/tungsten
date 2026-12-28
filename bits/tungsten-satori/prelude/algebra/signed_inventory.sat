@@ -1,0 +1,138 @@
+import algebra.signed_count
+import algebra.quotient_labels
+
+-- Equal simple-coroot labels force equality of all signed coordinates.
+-- Adjacent differences leave at most a common translation. The last
+-- coroot detects that translation in each of the three families.
++ signed.separate (n t : ℕ) (v w : (ℕ → ℝ))
+    (eq : ∀ k ≤ n, signed.label n t v k = signed.label n t w k) :
+    ∀ k ≤ n, v k = w k
+  have diff : ∀ k ≤ n, v k - w k = v n - w n := by
+    intro k hk
+    refine signed.walk n (fun j => v j - w j = v n - w n) (by rfl) k hk ?_
+    intro j hj old
+    have h := eq j (by omega)
+    simp only [signed.label,if_pos hj] at h; linarith
+  have last := eq n (by omega)
+  simp only [signed.label,if_neg (by omega)] at last
+  intro k hk
+  have d := diff k hk
+  by_cases fork : t = 0
+  · have b := diff (n-1) (by omega)
+    simp only [if_pos fork] at last; linarith
+  by_cases two : t = 1
+  · simp only [if_neg fork,if_pos two] at last; linarith
+  simp only [if_neg fork,if_neg two] at last; linarith
+
++ signed.zero (f : ℕ → ((ℕ → ℂ) → ℂ)) (u : (ℕ → ℂ)) (l : ℕ) : stock.form l f (fun j => 0) u = complex.zero
+  unfold stock.form
+  induction l with l ih
+  · rw [csum.zero]
+  rw [succ_eq_add_one.nat,csum.succ,ih]; apply complex.ext <;> simp <;> ring
+
+-> signed.form (n t : ℕ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (w : (ℕ → ℝ)) : ((ℕ → ℂ) → ℂ) :=
+  stock.form (n+1) f (signed.label n t w)
+
+prop_structure signed.Frame (T : (ℕ → ℂ) → Prop) (n t : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x : ℕ → (ℕ → ℂ)) (f : ℕ → ((ℕ → ℂ) → ℂ)) :=
+  inside : ∀ i ≤ n, T (x i)
+  axis : ∀ w, ∀ i ≤ n, signed.form n t f w (x i) = complex.of_real (signed.label n t w i)
+  simple : ∀ i ≤ n, base.same T (e i) (signed.form n t f (signed.seed n t i))
+  reflect : ∀ w, ∀ i ≤ n, base.same T (invt.flip (e i) (x i) (signed.form n t f w)) (signed.form n t f (signed.turn n t i w))
+
++ signed.frame (T : (ℕ → ℂ) → Prop) (n t : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x : ℕ → (ℕ → ℂ)) (f : ℕ → ((ℕ → ℂ) → ℂ)) (N : 0 < n) (kind : t = 0 ∨ t = 1 ∨ t = 2)
+    (inside : ∀ i ≤ n, T (x i))
+    (pair : ∀ i < n+1, ∀ j < n+1, f j (x i) = if j = i then complex.one else complex.zero)
+    (shift : ∀ w, ∀ i < n+1, ∀ s u, T u →
+      complex.add (stock.form (n+1) f (mini.shift (signed.matrix n t) i s w) u)
+        (complex.mul (complex.of_real s) (e i u)) = stock.form (n+1) f w u) :
+    signed.Frame T n t e x f
+  have axis : ∀ w, ∀ i ≤ n, signed.form n t f w (x i) = complex.of_real (signed.label n t w i) := by
+    intro w i hi; exact stock.coordinate (n+1) f _ i (by omega) _ (pair i (by omega))
+  refine ⟨inside,axis,?_,?_⟩
+  · intro i hi u U
+    have seed : mini.shift (signed.matrix n t) i (-1) (fun j => 0) = signed.label n t (signed.seed n t i) := by
+      funext k; unfold mini.shift signed.matrix; ring
+    have h := shift (fun j => 0) i (by omega) (-1) u U
+    rw [seed,signed.zero] at h
+    have minus : complex.of_real (-1) = complex.neg complex.one := by apply complex.ext <;> simp <;> ring
+    rw [minus] at h
+    exact (roots.cancel _ _ h).symm
+  intro w i hi u U
+  have h := shift (signed.label n t w) i (by omega) (signed.label n t w i) u U
+  rw [← signed.shift n t N kind i hi] at h
+  rw [invt.flip,axis w i hi]
+  unfold signed.form
+  rw [← h]; ring
+
+-> signed.inventory (T : (ℕ → ℂ) → Prop) (n t : ℕ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (u : ((ℕ → ℂ) → ℂ)) : Prop :=
+  ∃ w, signed.root n t w ∧ base.same T u (signed.form n t f w)
+
++ signed.orbit (T : (ℕ → ℂ) → Prop) (n t : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x : ℕ → (ℕ → ℂ)) (f : ℕ → ((ℕ → ℂ) → ℂ)) (N : 0 < n) (F : signed.Frame T n t e x f) (u : ((ℕ → ℂ) → ℂ)) :
+    invt.orbit T (n+1) e x u ↔ signed.inventory T n t f u
+  constructor
+  · intro O
+    apply O (signed.inventory T n t f)
+    · intro i hi
+      exact ⟨signed.seed n t i,signed.simple n t N i (by omega),F.simple i (by omega)⟩
+    · intro i hi v V
+      obtain ⟨w,W,eq⟩ := V
+      refine ⟨signed.turn n t i w,signed.closed n t i N (by omega) w W,?_⟩
+      intro z Z
+      rw [← F.reflect w i (by omega) z Z]
+      unfold invt.flip
+      rw [eq z Z,eq _ (F.inside i (by omega))]
+    intro v y eq V
+    obtain ⟨w,W,hit⟩ := V
+    exact ⟨w,W,by intro z Z; rw [← eq z Z,hit z Z]⟩
+  intro hit Q seed step same
+  obtain ⟨w,W,eq⟩ := hit
+  apply same (signed.form n t f w) u (by intro z Z; exact (eq z Z).symm)
+  have start : ∀ i ≤ n, Q (signed.form n t f (signed.seed n t i)) := by
+    intro i hi
+    exact same _ _ (F.simple i hi) (seed i (by omega))
+  have move : ∀ i ≤ n, ∀ v, Q (signed.form n t f v) → Q (signed.form n t f (signed.turn n t i v)) := by
+    intro i hi v H
+    exact same _ _ (F.reflect v i hi) (step i (by omega) _ H)
+  exact signed.generate n t N (fun v => Q (signed.form n t f v)) start move w W
+
++ signed.exact (T : (ℕ → ℂ) → Prop) (n t : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x : ℕ → (ℕ → ℂ)) (f : ℕ → ((ℕ → ℂ) → ℂ)) (N : 0 < n) (F : signed.Frame T n t e x f)
+    (G : ((ℕ → ℂ) → ℂ) → Prop) (H : ∀ u, G u ↔ invt.orbit T (n+1) e x u) :
+    (∀ u, G u ↔ signed.inventory T n t f u) ∧ ∃ rows, size.List T G (2*signed.half n t) rows
+  have roots : ∀ u, G u ↔ signed.inventory T n t f u := by
+    intro u; rw [H u]; exact signed.orbit T n t e x f N F u
+  have inj : ∀ v w, base.same T (signed.form n t f v) (signed.form n t f w) → ∀ j ≤ n, v j = w j := by
+    intro v w same
+    apply signed.separate n t
+    intro i hi
+    have eq := congrArg complex.re (same _ (F.inside i hi))
+    rw [F.axis v i hi,F.axis w i hi,complex.of_real_re] at eq
+    exact eq
+  exact ⟨roots,signed.list T n t (signed.form n t f) G inj roots⟩
+
+-- The standard order has the two D leaves last.
+-> signed.standard (l t : ℕ) (a : ℕ → ℕ → ℝ) : Prop :=
+  2 ≤ l ∧ (t = 0 ∨ t = 1 ∨ t = 2) ∧
+    ∀ i < l, ∀ j < l, a i j = signed.matrix (l-1) t i j
+
++ signed.analyze (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e)
+    (x d : ℕ → (ℕ → ℂ)) (N : ∀ i < l, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i)) (t : ℕ)
+    (order : signed.standard l t (fun i j => 0-complex.re (e j (x i)))) :
+    (∀ u, rs.root n B P T u ↔ signed.inventory T (l-1) t (weight.dual K x d) u) ∧
+      cx.codim T n = 2*signed.half (l-1) t
+  obtain ⟨pos,kind,lab⟩ := order
+  have X : ∀ i < l, base.Axis n B P K T (e i) (x i) := by intro i hi; exact (N i hi).1
+  have inside : ∀ i < l, T (x i) := by
+    intro i hi; have real := (X i hi).real
+    unfold rs.real at real; exact real.1
+  have H := invt.complete n B P S K T R sys zero r D l e L x X
+  have pair := (weight.units n B P K T R r l e L x d N).2
+  have chart := weight.chart n B P S K T R sys zero r D l e L x d N (signed.matrix (l-1) t) (by intro i hi j hj; exact (lab i hi j hj).symm)
+  have eq : l-1+1 = l := by omega
+  have F : signed.Frame T (l-1) t e x (weight.dual K x d) := by
+    refine signed.frame T (l-1) t e x _ (by omega) kind (by intro i hi; exact inside i (by omega)) ?_ ?_
+    · rw [eq]; exact pair
+    rw [eq]
+    intro w; exact (chart w).2.2
+  have full : ∀ u, rs.root n B P T u ↔ invt.orbit T (l-1+1) e x u := by rw [eq]; exact H
+  obtain ⟨all,rows,list⟩ := signed.exact T (l-1) t e x _ (by omega) F _ full
+  exact ⟨all,size.roots n B P S K T R sys zero _ rows list⟩

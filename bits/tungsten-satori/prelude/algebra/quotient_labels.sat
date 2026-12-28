@@ -100,18 +100,21 @@ import algebra.fundamental_minuscule
 -- Realize arbitrary labels as complex weights on the actual quotient
 -- Cartan. A lowering step subtracts the simple root as a functional
 -- on the whole torus, including away from the chosen axes.
--> weight.Realization (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (a : ℕ → ℕ → ℝ) : Prop :=
-  ∃ f : ℕ → ((ℕ → ℂ) → ℂ), ∀ w : ℕ → ℝ, cx.Dual P (stock.form l f w) ∧
+-> weight.Chart (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (a : ℕ → ℕ → ℝ) (f : ℕ → ((ℕ → ℂ) → ℂ)) : Prop :=
+  ∀ w : ℕ → ℝ, cx.Dual P (stock.form l f w) ∧
     (∀ i < l, ∀ v h y z, fund.Triple n B P T v h y z → base.same T (e i) v →
       stock.form l f w h = complex.of_real (w i)) ∧
     ∀ i < l, ∀ s t, T t →
       complex.add (stock.form l f (mini.shift a i s w) t) (complex.mul (complex.of_real s) (e i t)) =
         stock.form l f w t
 
-+ weight.realize (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e)
+-> weight.Realization (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (a : ℕ → ℕ → ℝ) : Prop :=
+  ∃ f, weight.Chart n B P T l e a f
+
++ weight.chart (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e)
     (x d : ℕ → (ℕ → ℂ)) (N : ∀ i < l, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i))
     (a : ℕ → ℕ → ℝ) (labels : ∀ i < l, ∀ j < l, a i j = 0-complex.re (e j (x i))) :
-    weight.Realization n B P T l e a
+    weight.Chart n B P T l e a (weight.dual K x d)
   obtain ⟨F,pair⟩ := weight.units n B P K T R r l e L x d N
   have axes : ∀ i < l, T (x i) := by
     intro i hi
@@ -123,7 +126,6 @@ import algebra.fundamental_minuscule
     apply (zero t).mp
     refine ⟨S.ideal.inside _ dead,?_⟩
     intro u H; exact S.ideal.stable u t (R.maximal.split.inside _ H) dead
-  refine ⟨weight.dual K x d,?_⟩
   intro w
   have W := weight.linear P _ w l F
   refine ⟨W,?_,?_⟩
@@ -155,3 +157,9 @@ import algebra.fundamental_minuscule
   have eq := vanishes t ht
   rw [dg] at eq
   exact roots.cancel _ _ eq
+
++ weight.realize (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e)
+    (x d : ℕ → (ℕ → ℂ)) (N : ∀ i < l, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i))
+    (a : ℕ → ℕ → ℝ) (labels : ∀ i < l, ∀ j < l, a i j = 0-complex.re (e j (x i))) :
+    weight.Realization n B P T l e a
+  exact ⟨weight.dual K x d,weight.chart n B P S K T R sys zero r D l e L x d N a labels⟩

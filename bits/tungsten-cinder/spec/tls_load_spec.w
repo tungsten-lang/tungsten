@@ -124,8 +124,8 @@ joined = slot_ir.gsub("%out = add i64 %a, 2", "%pick = phi i64 \[ %v, %entry ], 
 check_tls_slots(joined, true)
 check_tls_slots(joined.gsub("9, %use", "%v, %use"), false)
 
-# Use the address twice to give it a register home. A resolver needs
-# the frame record but no local area when every value is promoted.
+# A resolver needs the frame record but no local area when every value
+# is promoted. A value that lives across a call and is used once is not.
 -> check_tls_frame(ir, promoted)
   info = ll_scan_module_and_emit_globals(ir, MachO64Writer.new(), true)
   src = cinder_heap_str_ptr(wvalue_bits(ir) ## i64)
@@ -136,8 +136,11 @@ check_tls_slots(joined.gsub("9, %use", "%v, %use"), false)
   if fc.omit_frame || (fc.save_off == 0) != promoted
     raise "wrong TLS spill area"
 
-check_tls_frame(live, false)
+check_tls_frame(live, true)
 check_tls_frame(live.gsub("ret i64 %s", "store i64 %s, ptr %p\n  ret i64 %s"), true)
+across = live.gsub("%d = sub", "call void @sink(i64 0)\n  %d = sub").gsub("define i64", "declare void @sink(i64)\ndefine i64")
+check_tls_frame(across, true)
+check_tls_frame(across.gsub("%s = add i64 %a, %b", "%s = add i64 %a, 1"), false)
 
 # A Mach-O section advertises the largest alignment requested by its
 # variables. The direct linker must preserve both descriptor offsets.

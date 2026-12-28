@@ -1,0 +1,42 @@
+import algebra.fundamental_adjoint
+
+-- The graph and all counts refer to the same positive chamber. A
+-- change of enumeration is allowed, but the Cartan entries must be
+-- read from the normalized coroots of those very nodes.
+prop_structure diagram.Structure (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l m : ℕ) :=
+  basis : base.Basis n B P K T r
+  census : size.Census n B P T r l m
+  dimension : cx.codim P n = m+l
+  count : cx.codim T n = m
+  graph : ∀ e, size.List T (base.simple n B P T r) l e → ∃ x d,
+    (∀ i < l, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i)) ∧
+    tree.Graph l (fun i j => 0-complex.re (e j (x i))) (fun i => complex.re (K (d i) r)) ∧
+    tree.Topology l (fun i j => 0-complex.re (e j (x i)))
+  local : ∀ w, rs.root n B P T w → ∃ h x y a b c, fund.Triple n B P T w h x y ∧ fund.Module n B P h x y a b c
+  adjoint : ∃ z v, adj.top n B P T r z ∧ roots.space n B P T z v ∧ ¬ P v ∧
+    (∀ w x, base.pos n B P T r w → roots.space n B P T w x → P (B x v)) ∧
+    ∀ u, adj.node n B P T r z u → ∀ w h x y, fund.Triple n B P T w h x y → base.simple n B P T r w →
+      (base.same T u w → z h = complex.one) ∧ (¬ base.same T u w → z h = complex.zero)
+  standard : ∀ e, size.List T (base.simple n B P T r) 1 e →
+    cx.codim P n = 3 ∧ ∃ h x y a b c, fund.Triple n B P T (e 0) h x y ∧ fund.Module n B P h x y a b c ∧
+      ∀ u v, cx.block n u → cx.block n v → fund.action n B P a b c u v
+
++ diagram.analyze (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) : ∃ l m, diagram.Structure n B P K T r l m
+  obtain ⟨l,m,C,cost,count⟩ := size.derive n B P S K T R sys zero r D
+  refine ⟨l,m,D,C,cost,count,?_,fund.local n B P S K T R sys zero,?_,fund.rank_one n B P S K T R sys zero r D⟩
+  · intro e L
+    obtain ⟨x,d,N,G⟩ := tree.realize n B P S K T R sys zero r D l e L
+    exact ⟨x,d,N,G,tree.derive l _ _ G⟩
+  obtain ⟨z,M⟩ := adj.highest n B P S K T R sys zero r D
+  obtain ⟨v,V,live,line⟩ := sys.lines z M.1.1
+  refine ⟨z,v,M,V,live,?_,?_⟩
+  · intro w x W X
+    exact adj.killed n B P S K T R sys r D z M v V w W x X
+  intro u U
+  exact adj.fundamental n B P S K T R sys r D z u M U
+
++ diagram.derive (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (basis : ∃ r, base.Basis n B P K T r) :
+    ∃ r l m, diagram.Structure n B P K T r l m
+  obtain ⟨r,D⟩ := basis
+  obtain ⟨l,m,A⟩ := diagram.analyze n B P S K T R sys zero r D
+  exact ⟨r,l,m,A⟩

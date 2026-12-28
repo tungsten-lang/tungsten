@@ -1,0 +1,129 @@
+import algebra.quotient_fundamental
+
+-- The adjoint module is defined on the quotient itself. Locate a
+-- highest line by minimizing the opposite weight in the finite list.
+-> adj.top (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (w : ((ℕ → ℂ) → ℂ)) : Prop :=
+  base.pos n B P T r w ∧ ∀ v, rs.root n B P T v → base.height r v ≤ base.height r w
+
++ adj.highest (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) : ∃ w, adj.top n B P T r w
+  obtain ⟨l,m,C,cost,count⟩ := size.derive n B P S K T R sys zero r D
+  obtain ⟨e,L⟩ := C.roots
+  have live : ∃ v, rs.root n B P T v := by
+    by_cases pos : 0 < m
+    · exact ⟨e 0,L.good 0 pos⟩
+    have step := (cx.range n B P S).1
+    obtain ⟨b,M⟩ := C.nodes
+    have q := M.good 0 (by omega)
+    unfold base.simple base.pos at q
+    exact ⟨b 0,q.1.1⟩
+  have H := D.regular.real
+  unfold rs.real at H
+  have index : ∀ v, rs.root n B P T v → ∃ i < m, base.height r v = base.height r (e i) := by
+    intro v V
+    obtain ⟨i,hi,eq⟩ := L.all v V
+    exact ⟨i,hi,by unfold base.height; rw [eq r H.1]⟩
+  obtain ⟨v,V⟩ := live
+  obtain ⟨w,W,cap⟩ := base.least m (fun i => base.height r (e i)) (rs.root n B P T) r ⟨v,V,index v V⟩
+  have max : ∀ u, rs.root n B P T u → base.height r u ≤ base.height r (rs.neg w) := by
+    intro u U
+    have N := base.neg n B P S K T R u U
+    have h := cap _ N (index _ N)
+    unfold base.height at h ⊢
+    rw [rs.neg,complex.neg_re] at h ⊢
+    linarith
+  refine ⟨rs.neg w,⟨base.neg n B P S K T R w W,?_⟩,max⟩
+  have p := max w W
+  have q := D.regular.strict w W
+  unfold base.height at p q ⊢
+  rw [rs.neg,complex.neg_re] at p ⊢
+  linarith
+
++ adj.cap (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (w : ((ℕ → ℂ) → ℂ)) (M : adj.top n B P T r w)
+    (v : ((ℕ → ℂ) → ℂ)) (hit : rs.occ n B P T v) : base.height r v ≤ base.height r w
+  by_contra bad
+  have pos := M.1.2
+  have H := reg.real
+  unfold rs.real at H
+  have nz : v r ≠ complex.zero := by
+    intro a
+    unfold base.height at bad pos
+    rw [a,complex.zero_re] at bad
+    linarith
+  exact bad (M.2 v ⟨hit,r,H.1,nz⟩)
+
++ adj.killed (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (w : ((ℕ → ℂ) → ℂ)) (M : adj.top n B P T r w)
+    (z : (ℕ → ℂ)) (Z : roots.space n B P T w z) (v : ((ℕ → ℂ) → ℂ)) (V : base.pos n B P T r v)
+    (x : (ℕ → ℂ)) (X : roots.space n B P T v x) : P (B x z)
+  by_contra live
+  have q := adj.cap n B P T r D.regular w M (fun t => complex.add (v t) (w t)) ⟨B x z,R.add v w x z X Z,live⟩
+  have p := V.2
+  unfold base.height at p q
+  rw [complex.add_re] at q
+  linarith
+
+-- Compute the Dynkin label from the bottom of the string. Occurrence
+-- includes weight zero, which matters when the entire system is A1.
++ adj.label (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (z : ((ℕ → ℂ) → ℂ)) (M : adj.top n B P T r z) (w : ((ℕ → ℂ) → ℂ)) (h x y : (ℕ → ℂ)) (L : fund.Triple n B P T w h x y) (W : base.simple n B P T r w) :
+    ∃ l, z h = rs.num l ∧ ∀ i, rs.occ n B P T (rs.move z (rs.neg w) i) ↔ i ≤ l
+  have live : ¬ P x := by
+    intro dead
+    apply L.live
+    rw [← L.comm,S.lie.skew x y L.plus.1 L.minus.1]
+    exact S.ideal.sub.times _ _ (S.ideal.stable _ _ L.minus.1 dead)
+  have d : w (B x y) ≠ complex.zero := by
+    intro bad
+    have p := congrArg complex.re bad
+    rw [L.comm,L.unit,rs.two,complex.add_re,complex.one_re,complex.zero_re] at p
+    linarith
+  have H : T (B x y) := by rw [L.comm]; exact L.torus
+  obtain ⟨k,l,up,down,chain,eq,last⟩ := rs.string n B P S K T R z w x y L.plus L.minus H W.1.1.2 live d M.1.1.1
+  have zero : k = 0 := by
+    by_contra bad
+    have hit := chain 0 (by omega)
+    rw [rs.start] at hit
+    have bound := adj.cap n B P T r D.regular z M _ hit
+    have p := W.1.2
+    have q := sl2.inc.real k 0 (by omega)
+    rw [sl2.base.real] at q
+    unfold base.height at bound p
+    rw [rs.move,complex.add_re,complex.mul_re,rs.num,complex.of_real_re,complex.of_real_im] at bound
+    nlinarith
+  refine ⟨l,?_,?_⟩
+  · rw [L.comm,L.unit,zero,rs.zero,rs.two] at eq
+    apply rs.half
+    rw [eq,rs.twice]; ring
+  intro i
+  constructor
+  · exact down i
+  intro hi
+  have h0 := chain i (by omega)
+  rw [zero,rs.start] at h0
+  exact h0
+
+-- Test for a unit Dynkin label without supplying any coroot values.
+-- Exactly one simple subtraction is occupied, and no second step.
+-> adj.node (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (z u : ((ℕ → ℂ) → ℂ)) : Prop :=
+  base.simple n B P T r u ∧ ∀ w, base.simple n B P T r w →
+    (rs.occ n B P T (rs.move z (rs.neg w) 1) ↔ base.same T u w) ∧ ¬ rs.occ n B P T (rs.move z (rs.neg w) 2)
+
++ adj.fundamental (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (z u : ((ℕ → ℂ) → ℂ)) (M : adj.top n B P T r z) (U : adj.node n B P T r z u)
+    (w : ((ℕ → ℂ) → ℂ)) (h x y : (ℕ → ℂ)) (L : fund.Triple n B P T w h x y) (W : base.simple n B P T r w) :
+    (base.same T u w → z h = complex.one) ∧ (¬ base.same T u w → z h = complex.zero)
+  obtain ⟨l,eq,all⟩ := adj.label n B P S K T R sys r D z M w h x y L W
+  obtain ⟨first,stop⟩ := U.2 w W
+  have cap : ¬ 2 ≤ l := by intro hi; exact stop ((all 2).mpr hi)
+  constructor
+  · intro same
+    have low := (all 1).mp (first.mpr same)
+    have a : l = 0+1 := by omega
+    rw [eq,a,rs.next,rs.zero,complex.zero_add]
+  intro ne
+  have low : ¬ 1 ≤ l := by intro hi; exact ne (first.mp ((all 1).mpr hi))
+  have a : l = 0 := by omega
+  rw [eq,a,rs.zero]
+
++ adj.irreducible (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (U : (ℕ → ℂ) → Prop) (I : cx.Ideal n B U) (inc : ∀ z, P z → U z)
+    (x : (ℕ → ℂ)) (X : U x) (live : ¬ P x) : ∀ y, cx.block n y → U y
+  intro y Y
+  by_contra bad
+  exact live (S.maximal U I inc ⟨y,Y,bad⟩ x X)

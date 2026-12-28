@@ -1,0 +1,193 @@
+import algebra.quotient_rank
+
++ size.full (n : ℕ) : cx.codim (cx.block n) n = 0
+  have all : ∀ m ≤ n, cx.codim (cx.block n) m = 0 := by
+    intro m
+    unfold cx.codim
+    induction m with h m ih h
+    · rw [sum_below_zero]
+    rw [succ_eq_add_one.nat] at h ⊢
+    set x := fun i => if i = m then complex.one else complex.zero with dx
+    have H : cx.block (m+1) x := by intro j hj; rw [dx,if_neg (by omega)]
+    have pivot : cx.pivot (cx.block n) m := by
+      refine ⟨x,by intro j hj; exact H j (by omega),H,?_⟩
+      rw [dx,if_pos (by omega)]
+      exact complex.one_ne_zero
+    rw [sum_below_succ,if_pos pivot,ih (by omega)]
+    omega
+  exact all n (by omega)
+
+-- Successively cancel the values of any dual functional on the
+-- indicated lines. Each correction preserves the other values.
++ size.recover (T : (ℕ → ℂ) → Prop) (m : ℕ) (e : ℕ → (ℕ → ℂ)) (f : ℕ → ((ℕ → ℂ) → ℂ))
+    (F : ∀ i < m, cx.Dual T (f i) ∧ f i (e i) ≠ complex.zero ∧ ∀ j < m, i ≠ j → f i (e j) = complex.zero)
+    (x : (ℕ → ℂ)) (zero : ∀ i < m, f i x = complex.zero)
+    (span : ∀ g, cx.Dual T g → (∀ i < m, g (e i) = complex.zero) → g x = complex.zero)
+    (k : ℕ) : k ≤ m → ∀ g, cx.Dual T g → (∀ i < m, k ≤ i → g (e i) = complex.zero) → g x = complex.zero
+  induction k with h g G prev k ih h g G prev
+  · exact span g G (by intro i hi; exact prev i hi (by omega))
+  rw [succ_eq_add_one.nat] at h prev
+  obtain ⟨L,nz,off⟩ := F k (by omega)
+  set a := complex.mul (g (e k)) (complex.inv (f k (e k))) with da
+  set b := fun t => complex.sub (g t) (complex.mul a (f k t)) with db
+  have H : cx.Dual T b := by
+    refine ⟨⟨?_,?_⟩,?_⟩
+    · intro p q
+      simp only [db,G.lin.plus,L.lin.plus]
+      ring
+    · intro p q
+      simp only [db,G.lin.times,L.lin.times]
+      ring
+    intro p P0
+    rw [db,G.kill p P0,L.kill p P0]
+    ring
+  have hit : ∀ i < m, k ≤ i → b (e i) = complex.zero := by
+    intro i hi le
+    by_cases eq : i = k
+    · rw [eq,db,da,complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.mul_one]
+      ring
+    rw [db,prev i hi (by omega),off i hi (by omega)]
+    ring
+  have z := ih (by omega) b H hit
+  rw [db,zero k (by omega),complex.mul_zero] at z
+  have eq : complex.sub (g x) complex.zero = g x := by ring
+  rw [eq] at z
+  exact z
+
++ size.inside (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (x : (ℕ → ℂ)) (h : P x) : T x
+  apply (zero x).mp
+  refine ⟨S.ideal.inside _ h,?_⟩
+  intro t H
+  exact S.ideal.stable t x (R.maximal.split.inside _ H) h
+
++ size.separate (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (m : ℕ) (w : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (rs.root n B P T) m w) :
+    ∃ e f, ∀ i < m, roots.space n B P T (w i) (e i) ∧
+      (∀ z, roots.space n B P T (w i) z → ∃ a, P (cx.diff z (cx.mul a (e i)))) ∧
+      cx.Dual T (f i) ∧ f i (e i) ≠ complex.zero ∧ ∀ v y, roots.space n B P T v y → ¬ base.same T (w i) v → f i y = complex.zero
+  have pick : ∀ i, ∃ x g, i < m → roots.space n B P T (w i) x ∧
+      (∀ z, roots.space n B P T (w i) z → ∃ a, P (cx.diff z (cx.mul a x))) ∧
+      cx.Dual T g ∧ g x ≠ complex.zero ∧ ∀ v y, roots.space n B P T v y → ¬ base.same T (w i) v → g y = complex.zero := by
+    intro i
+    by_cases hi : i < m
+    · have root := L.good i hi
+      obtain ⟨x,X,live,line⟩ := sys.lines _ root
+      obtain ⟨g,G,nz,off⟩ := R.direct (w i) x X live
+      refine ⟨x,g,?_⟩
+      intro hi2
+      refine ⟨X,line,⟨G.lin,?_⟩,nz,?_⟩
+      · intro t H
+        unfold rs.root at root
+        obtain ⟨a,A,hit⟩ := root.2
+        exact off _ t ((roots.zero n B P S T t).mp ((zero t).mpr H)) ⟨a,A,hit⟩
+      intro v y Y ne
+      apply off v y Y
+      by_contra bad
+      apply ne
+      intro t H
+      by_contra no
+      exact bad ⟨t,H,no⟩
+    exact ⟨cx.zero,(fun t => complex.zero),by intro bad; omega⟩
+  choose e f law using pick
+  exact ⟨e,f,law⟩
+
++ size.roots (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (m : ℕ) (w : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (rs.root n B P T) m w) :
+    cx.codim T n = m
+  obtain ⟨e,f,law⟩ := size.separate n B P S K T R sys zero m w L
+  have F : ∀ i < m, cx.Dual T (f i) ∧ f i (e i) ≠ complex.zero ∧ ∀ j < m, i ≠ j → f i (e j) = complex.zero := by
+    intro i hi
+    obtain ⟨X,line,G,nz,off⟩ := law i hi
+    refine ⟨G,nz,?_⟩
+    intro j hj ne
+    apply off _ _ (law j hj).1
+    by_cases lt : j < i
+    · exact L.diff i hi j lt
+    intro same
+    apply L.diff j hj i (by omega)
+    intro t H
+    exact (same t H).symm
+  have full : cx.Subspace (cx.block n) := by
+    exact ⟨S.ideal.inside _ S.ideal.sub.zero,cx.plus n,cx.scale n⟩
+  have live : ∀ i < m, ∃ x, cx.block n x ∧ cx.block n x ∧ f i x ≠ complex.zero ∧ ∀ j < i, f j x = complex.zero := by
+    intro i hi
+    have X := (law i hi).1
+    unfold roots.space at X
+    exact ⟨e i,X.1,X.1,(F i hi).2.1,by intro j hj; exact (F j (by omega)).2.2 i hi (by omega)⟩
+  have lin : ∀ i < m, ∀ x y, cx.block n x → cx.block n y → ∀ a,
+      f i (cx.add x (cx.mul a y)) = complex.add (f i x) (complex.mul a (f i y)) := by
+    intro i hi x y X Y a
+    have A := (F i hi).1
+    rw [A.lin.plus,A.lin.times]
+  have rank := (size.rank n _ full f m lin live).2
+  have eq : size.flag (cx.block n) f m = T := by
+    funext x
+    constructor
+    · intro X
+      apply roots.vanish T R.maximal.split.sub n R.maximal.split.inside x
+      have span : ∀ g, cx.Dual T g → (∀ i < m, g (e i) = complex.zero) → g x = complex.zero := by
+        intro g G dead
+        have sub : cx.Subspace (fun y => g y = complex.zero) := by
+          refine ⟨G.kill _ R.maximal.split.sub.zero,?_,?_⟩
+          · intro y z Y Z
+            rw [G.lin.plus,Y,Z,complex.add_zero]
+          intro a y Y
+          rw [G.lin.times,Y,complex.mul_zero]
+        have inc : ∀ y, P y → g y = complex.zero := by
+          intro y Y
+          exact G.kill _ (size.inside n B P S K T R zero y Y)
+        have joint : ∀ y, cx.block n y → roots.joint n B P T y → g y = complex.zero := by
+          intro y Y J
+          obtain ⟨v,V⟩ := J
+          by_cases z : P y
+          · exact inc y z
+          by_cases hit : ∃ t, T t ∧ v t ≠ complex.zero
+          · obtain ⟨i,hi,same⟩ := L.all v ⟨⟨y,V,z⟩,hit⟩
+            have W : roots.space n B P T (w i) y := by
+              refine ⟨Y,?_⟩
+              intro t H
+              rw [← same t H]
+              exact V.2 t H
+            obtain ⟨a,h⟩ := (law i hi).2.1 y W
+            have out := inc _ h
+            rw [cx.diff,G.lin.plus,G.lin.times,G.lin.times,dead i hi,complex.mul_zero,complex.mul_zero,complex.add_zero] at out
+            exact out
+          apply G.kill
+          apply (zero y).mp
+          apply (roots.zero n B P S T y).mpr
+          refine ⟨Y,?_⟩
+          intro t H
+          have zt : v t = complex.zero := by by_contra bad; exact hit ⟨t,H,bad⟩
+          rw [← zt]
+          exact V.2 t H
+        exact R.maximal.split.span _ sub inc joint x X.1
+      intro g G
+      exact size.recover T m e f F x X.2 span m (by omega) g G (by intro i hi lo; omega)
+    intro X
+    exact ⟨R.maximal.split.inside _ X,by intro i hi; exact (F i hi).1.kill x X⟩
+  rw [eq,size.full] at rank
+  omega
+
+-- A census gives two lists, with no multiplicities or dimension
+-- hypothesis. Their lengths already determine the quotient dimension.
+prop_structure size.Census (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l m : ℕ) :=
+  nodes : ∃ e, size.List T (base.simple n B P T r) l e
+  roots : ∃ w, size.List T (rs.root n B P T) m w
+
++ size.formula (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (l m : ℕ) (C : size.Census n B P T r l m) :
+    cx.codim P n = m+l ∧ cx.codim T n = m
+  obtain ⟨e,H⟩ := C.nodes
+  obtain ⟨w,L⟩ := C.roots
+  have rank := size.cartan n B P S K T R sys zero r D l e H
+  have count := size.roots n B P S K T R sys zero m w L
+  rw [count] at rank
+  exact ⟨rank,count⟩
+
++ size.derive (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) :
+    ∃ l m, size.Census n B P T r l m ∧ cx.codim P n = m+l ∧ cx.codim T n = m
+  have sub : ∀ w, base.simple n B P T r w → rs.root n B P T w := by
+    intro w W
+    unfold base.simple base.pos at W
+    exact W.1.1
+  obtain ⟨l,e,H⟩ := size.list n B P K T sys _ sub
+  obtain ⟨m,w,L⟩ := size.list n B P K T sys (rs.root n B P T) (by intro v V; exact V)
+  have C : size.Census n B P T r l m := by exact ⟨⟨e,H⟩,⟨w,L⟩⟩
+  exact ⟨l,m,C,size.formula n B P S K T R sys zero r D l m C⟩

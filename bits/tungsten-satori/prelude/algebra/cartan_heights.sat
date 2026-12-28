@@ -1,0 +1,219 @@
+import algebra.quotient_dimension
+
++ tree.sum (m : ℕ) (f : ℕ → ℝ) : (∀ i < m, 0 ≤ f i) → 0 ≤ ∑ i < m, f i
+  induction m with h m ih h
+  · rw [sum_below_zero]; linarith
+  rw [succ_eq_add_one.nat] at h ⊢
+  have u := ih (by intro i hi; exact h i (by omega))
+  have v := h m (by omega)
+  rw [sum_below_succ]; linarith
+
+-- The trace against a regular element is nonnegative on the closed
+-- chamber. On each joint weight space the two factors have like signs.
++ tree.chamber (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (x : (ℕ → ℂ)) (X : T x)
+    (non : ∀ w, base.simple n B P T r w → 0 ≤ complex.re (w x)) :
+    0 ≤ complex.re (K x r)
+  have H := D.regular.real
+  unfold rs.real at H
+  have pos : ∀ w, base.pos n B P T r w → 0 ≤ complex.re (w x) := by
+    apply base.generate n B P S K T R sys r D.regular (fun w => 0 ≤ complex.re (w x)) non
+    intro w u v W U V eq p q
+    rw [eq x X,complex.add_re]
+    linarith
+  obtain ⟨m,e,p,A,joint,le⟩ := R.basis
+  obtain ⟨k,b,q,G,form⟩ := R.killing.trace
+  have U := R.maximal.split.inside x X
+  have V := R.maximal.split.inside r H.1
+  rw [form,kill.trace,kill.cycle n P k b q G m e p A (B x) (B r) (by intro y Y; exact S.lie.closed x y U Y) (by intro y Y; exact S.lie.closed r y V Y) (kill.ad n B P S x U) (kill.ad n B P S r V),csum.re]
+  apply tree.sum
+  intro i hi
+  obtain ⟨w,W⟩ := joint i hi
+  have Y := W
+  unfold roots.space roots.eigen at Y
+  have F := A.dual i hi
+  rw [Y.2 x X _ (kill.ad n B P S r V _ F),Y.2 r H.1 _ F,A.diag i hi,complex.mul_one]
+  by_cases z : w r = complex.zero
+  · rw [z,complex.mul_zero,complex.zero_re]; linarith
+  have live : ¬ P (e i) := by
+    intro bad
+    have q0 := F.kill _ bad
+    rw [A.diag i hi] at q0
+    exact complex.one_ne_zero q0
+  have root : rs.root n B P T w := by exact ⟨⟨e i,W,live⟩,r,H.1,z⟩
+  rw [complex.mul_re,H.2 w root]
+  obtain p1 | p2 := base.sign n B P S K T R r D.regular w root
+  · have q1 := pos _ p1
+    unfold base.pos base.height at p1
+    have a := p1.2
+    nlinarith
+  have q2 := pos _ p2
+  unfold base.pos base.height at p2
+  have a := p2.2
+  rw [rs.neg,complex.neg_re] at a q2
+  nlinarith
+
++ tree.shift (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (x y : (ℕ → ℂ)) (X : T x) (Y : T y) (c : ℝ) :
+    ∃ z, T z ∧ complex.re (K z r) = complex.re (K x r) + c*complex.re (K y r) ∧
+      ∀ w, base.simple n B P T r w → complex.re (w z) = complex.re (w x) + c*complex.re (w y)
+  have H := D.regular.real
+  unfold rs.real at H
+  have F := R.killing.dual r (R.maximal.split.inside r H.1)
+  have U := R.maximal.split.sub
+  refine ⟨cx.add x (cx.mul (complex.of_real c) y),U.plus _ _ X (U.times (complex.of_real c) y Y),?_,?_⟩
+  · rw [F.lin.plus,F.lin.times,complex.add_re,complex.mul_re,complex.of_real_re,complex.of_real_im]; ring
+  intro w W
+  unfold base.simple base.pos at W
+  rw [sys.linear w W.1.1 x y X Y,complex.add_re,complex.mul_re,complex.of_real_re,complex.of_real_im]; ring
+
+-- Start with twice the fundamental coweight minus its coroot. Its
+-- chamber coordinates are precisely the off-diagonal bond labels.
++ tree.reserve (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (w : ((ℕ → ℂ) → ℂ)) (W : base.simple n B P T r w)
+    (x d : (ℕ → ℂ)) (X : base.Axis n B P K T w x) (F : base.Dual n B P T r w d) :
+    ∃ z, T z ∧ complex.re (K z r) < 2*complex.re (K d r) ∧
+      (∀ v, base.simple n B P T r v → 0 ≤ complex.re (v z)) ∧
+      ∀ v, base.simple n B P T r v → ¬ base.same T w v → complex.re (v z) = 0-complex.re (v x)
+  have U := X.real
+  unfold rs.real at U
+  have p := (base.from_axis n B P S K T R sys r D.regular w W x X).forward
+  obtain ⟨b,B0,e,a⟩ := tree.shift n B P S K T R sys r D d d F.inside F.inside 1
+  obtain ⟨z,Z,h,q⟩ := tree.shift n B P S K T R sys r D b x B0 U.1 (-1)
+  have off : ∀ v, base.simple n B P T r v → ¬ base.same T w v → complex.re (v z) = 0-complex.re (v x) := by
+    intro v V ne
+    rw [q v V,a v V,F.off v V ne,complex.zero_re]
+    ring
+  refine ⟨z,Z,by linarith,?_,off⟩
+  intro v V
+  by_cases same : base.same T w v
+  · rw [← same z Z,q w W,a w W,F.unit,X.unit,rs.two,complex.add_re,complex.one_re]
+    linarith
+  rw [off v V same]
+  have u := D.obtuse w v x W V same X
+  linarith
+
++ tree.diff (T : (ℕ → ℂ) → Prop) (G : ((ℕ → ℂ) → ℂ) → Prop) (m : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T G m e)
+    (i j : ℕ) (hi : i < m) (hj : j < m) (ne : i ≠ j) : ¬ base.same T (e i) (e j)
+  by_cases h : j < i
+  · exact L.diff i hi j h
+  intro eq
+  apply L.diff j hj i (by omega)
+  intro t H
+  exact (eq t H).symm
+
+-> tree.Row (m i : ℕ) (p : ℕ → ℕ) (k : ℕ) : Prop :=
+  ∀ j < k, p j < m ∧ i ≠ p j ∧ ∀ b < j, p j ≠ p b
+
+-- Deduct the contribution of one neighbor at a time. Its coweight
+-- leaves all other entries unchanged. The remainder stays dominant.
++ tree.deduct (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (m : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) m e) (x d : ℕ → (ℕ → ℂ)) (N : ∀ i < m, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i)) (i : ℕ) (hi : i < m) (p : ℕ → ℕ) (k : ℕ) :
+    tree.Row m i p k → ∃ z, T z ∧
+      complex.re (K z r) + (∑ b < k, (0-complex.re (e (p b) (x i)))*complex.re (K (d (p b)) r)) < 2*complex.re (K (d i) r) ∧
+      (∀ v, base.simple n B P T r v → 0 ≤ complex.re (v z)) ∧
+      ∀ j < m, i ≠ j → (∀ b < k, j ≠ p b) → complex.re (e j z) = 0-complex.re (e j (x i))
+  induction k with walk k ih walk
+  · obtain ⟨z,Z,h,non,off⟩ := tree.reserve n B P S K T R sys r D _ (L.good i hi) _ _ (N i hi).1 (N i hi).2
+    refine ⟨z,Z,?_,non,?_⟩
+    · rw [sum_below_zero]; linarith
+    intro j hj ne skip
+    exact off _ (L.good j hj) (tree.diff T _ m e L i j hi hj ne)
+  rw [succ_eq_add_one.nat] at walk ⊢
+  obtain ⟨y,Y,h,non,off⟩ := ih (by intro j hj; exact walk j (by omega))
+  obtain ⟨hj,ne,skip⟩ := walk k (by omega)
+  have F := (N _ hj).2
+  have value := off (p k) hj ne skip
+  obtain ⟨z,Z,t,q⟩ := tree.shift n B P S K T R sys r D y (d (p k)) Y F.inside (0-complex.re (e (p k) y))
+  refine ⟨z,Z,?_,?_,?_⟩
+  · rw [sum_below_succ,t,value]
+    linarith
+  · intro v V
+    by_cases same : base.same T (e (p k)) v
+    · rw [← same z Z,q _ (L.good _ hj),F.unit,complex.one_re]; linarith
+    rw [q v V,F.off v V same,complex.zero_re]
+    have u := non v V
+    linarith
+  intro j J diff prev
+  have neq : p k ≠ j := by intro a; exact prev k (by omega) a.symm
+  rw [q _ (L.good j J),F.off _ (L.good j J) (tree.diff T _ m e L _ _ hj J neq),complex.zero_re,off j J diff (by intro b hb; exact prev b (by omega))]
+  ring
+
+-- Positive real heights suffice for obstructions. They are obtained
+-- from the trace, without assuming a dimension formula or root sum.
+prop_structure tree.Graph (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) :=
+  budget : ∀ i < m, ∀ p k, tree.Row m i p k → (∑ b < k, a i (p b)*h (p b)) < 2*h i
+  labels : ∀ i < m, ∀ j < m, i ≠ j → ∃ u v, a i j = sl2.num.real u ∧ a j i = sl2.num.real v ∧ base.allowed u v
+  connected : ∀ U : ℕ → Prop, (∃ i < m, U i) → (∃ j < m, ¬ U j) →
+    ∃ i < m, ∃ j < m, U i ∧ ¬ U j ∧ a i j ≠ 0
+
++ tree.cut (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (m : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) m e) (x d : ℕ → (ℕ → ℂ)) (N : ∀ i < m, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i)) (U : ℕ → Prop) (left : ∃ i < m, U i) (right : ∃ j < m, ¬ U j) :
+    ∃ i < m, ∃ j < m, U i ∧ ¬ U j ∧ 0-complex.re (e j (x i)) ≠ 0
+  by_contra bad
+  set red := fun w => ∃ i < m, U i ∧ base.same T w (e i) with dr
+  set blue := fun w => ∃ j < m, ¬ U j ∧ base.same T w (e j) with db
+  have cover : ∀ w, base.simple n B P T r w → red w ∨ blue w := by
+    intro w W
+    obtain ⟨i,hi,q⟩ := L.all w W
+    by_cases a : U i
+    · left; rw [dr]; exact ⟨i,hi,a,q⟩
+    right; rw [db]; exact ⟨i,hi,a,q⟩
+  obtain ⟨s,hs,u⟩ := left
+  obtain ⟨t,ht,v⟩ := right
+  have A : ∃ w, red w := by rw [dr]; exact ⟨e s,s,hs,u,by intro z Z; rfl⟩
+  have E : ∃ w, blue w := by rw [db]; exact ⟨e t,t,ht,v,by intro z Z; rfl⟩
+  apply D.connected red blue cover A E
+  intro w b W V
+  rw [dr] at W
+  rw [db] at V
+  obtain ⟨i,hi,a,f⟩ := W
+  obtain ⟨j,hj,c,g⟩ := V
+  have root : ∀ k < m, ∀ w, base.same T w (e k) → rs.root n B P T w := by
+    intro k hk q eq
+    have M := L.good k hk
+    unfold base.simple base.pos rs.root rs.occ at M
+    obtain ⟨⟨y,H,live⟩,z,Z,hit⟩ := M.1.1
+    refine ⟨⟨y,⟨H.1,?_⟩,live⟩,z,Z,?_⟩
+    · intro a0 J
+      rw [eq a0 J]; exact H.2 a0 J
+    rw [eq z Z]; exact hit
+  refine ⟨root i hi w f,root j hj b g,?_⟩
+  intro z Z
+  have X := (N i hi).1
+  have Y := (N j hj).1
+  have H := X.real
+  have J := Y.real
+  have M := Z.real
+  unfold rs.real at H J M
+  have van : e j (x i) = complex.zero := by
+    apply complex.ext
+    · rw [complex.zero_re]
+      by_contra nz
+      exact bad ⟨i,hi,j,hj,a,c,by linarith⟩
+    have h := L.good j hj
+    unfold base.simple base.pos at h
+    rw [H.2 _ h.1.1,complex.zero_im]
+  have rev := base.perp n B P S K T R _ _ _ _ X Y van
+  rw [g z M.1]
+  apply base.perp n B P S K T R _ _ _ _ Y Z
+  rw [f _ J.1,rev]
+
++ tree.realize (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (m : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) m e) :
+    ∃ x d, (∀ i < m, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i)) ∧
+      tree.Graph m (fun i j => 0-complex.re (e j (x i))) (fun i => complex.re (K (d i) r))
+  have all : ∀ i, ∃ x d, i < m → base.Axis n B P K T (e i) x ∧ base.Dual n B P T r (e i) d := by
+    intro i
+    by_cases hi : i < m
+    · have h := L.good i hi
+      unfold base.simple base.pos at h
+      obtain ⟨x,X⟩ := base.axis n B P S K T R sys zero _ h.1.1
+      obtain ⟨d,F⟩ := D.dual _ (L.good i hi)
+      exact ⟨x,d,by intro b; exact ⟨X,F⟩⟩
+    exact ⟨cx.zero,cx.zero,by intro h; omega⟩
+  choose x d N using all
+  refine ⟨x,d,N,?_,?_,tree.cut n B P S K T R sys r D m e L x d N⟩
+  · intro i hi p k walk
+    obtain ⟨z,Z,lt,non,off⟩ := tree.deduct n B P S K T R sys r D m e L x d N i hi p k walk
+    have pos := tree.chamber n B P S K T R sys r D z Z non
+    linarith
+  intro i hi j hj ne
+  obtain ⟨u,v,H,J,Q⟩ := D.edges _ _ _ _ (L.good i hi) (L.good j hj) (tree.diff T _ m e L i j hi hj ne) (N i hi).1 (N j hj).1
+  refine ⟨u,v,?_,?_,Q⟩
+  · rw [H,complex.sub_re,complex.zero_re,rs.num,complex.of_real_re]; ring
+  rw [J,complex.sub_re,complex.zero_re,rs.num,complex.of_real_re]; ring

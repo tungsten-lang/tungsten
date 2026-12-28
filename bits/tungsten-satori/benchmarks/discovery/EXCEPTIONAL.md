@@ -1098,13 +1098,65 @@ counterexample. Thus [all roots](../../prelude/algebra/root_partition.sat)
 lie on one side or the other. The root spaces on opposite sides commute,
 and the centralizer of one side would give a proper ideal larger than P.
 
+**Topology.** The [height construction](../../prelude/algebra/cartan_heights.sat)
+pairs the fundamental coweights with the regular element using the
+Killing form. The trace is nonnegative on the closed chamber. Subtract
+a simple coroot from twice its corresponding coweight, then subtract
+the contributions of any distinct neighbors. The remainder stays in
+that chamber. This gives positive real heights h satisfying
+∑ⱼ (−Aᵢⱼ) hⱼ < 2 hᵢ over any subset of neighbors of i.
+
+The [graph proof](../../prelude/algebra/dynkin_topology.sat) uses strict
+concavity along walks that never immediately reverse an edge. It rules
+out cycles. Each incident edge consumes more than half the vertex
+height, so a fourth neighbor is impossible. A fork or the large entry
+of a multiple bond forces a strict peak. From such a peak the set
+reachable by descending edges is closed under taking neighbors.
+Connectedness forces uniqueness. A multiple bond and two other
+neighbors would exceed the height bound at the peak.
+
+**Dimension.** The [rank proof](../../prelude/algebra/quotient_rank.sat)
+filters a finite cover without counting two weights that agree on the
+Cartan twice. Cutting by an independent coordinate costs exactly one
+pivot. The simple roots cut the Cartan down to P. For the remaining
+directions, a separating functional for each root line vanishes on
+the Cartan and every other root line. The [dimension proof](../../prelude/algebra/quotient_dimension.sat)
+shows that their common kernel is the Cartan by eliminating the
+values of an arbitrary dual functional on the lines. This proves
+q = l + m for rank l and m distinct nonzero roots.
+
+For a supplied ordering of the classical subsystems, [the layer sums](../../prelude/algebra/sl2_diagram.sat)
+count roots of both signs. At step i, starting with i = 0, the numbers
+added are 2i + 2 in A, 4i + 2 in B and C, and 4i in D. The D₂ pair
+contributes four roots together. Adding the rank yields l(l+2),
+l(2l+1) and l(2l−1), respectively. The benchmark reads each layer
+from actual root supports.
+
+**Representations on the quotient.** For any root, the
+[rank-one construction](../../prelude/algebra/quotient_fundamental.sat)
+normalizes an opposite pair with [x,y] = h. Three functionals killing
+P read its coefficients a,b,c. On their span the matrix with rows
+(a,b) and (c,−a) respects brackets, has highest weight one, acts
+irreducibly and preserves the determinant pairing. In rank one
+reducedness leaves exactly two roots. The dimension proof gives
+q = 3, so these coordinates cover the entire quotient.
+
+The [adjoint construction](../../prelude/algebra/fundamental_adjoint.sat)
+works at any rank. A highest root vector is killed modulo P by every
+positive root operator. Its label at a simple root equals the number
+of steps down the corresponding string, including a possible step
+to zero weight. If only one simple subtraction occurs and no second
+step occurs, the labels give a fundamental weight. Irreducibility
+follows from maximality of P among proper ideals.
+
 **Classification boundary.** For an arbitrary quotient, `rootBound`
 uses [`torus.recognition`](../../prelude/algebra/sl2_diagram.sat)
-only below complex dimension 36. The proved input now includes the
-simple-root basis, bond restrictions, connectedness and fundamental
-weights. Obtaining a path or three-arm presentation with positive
-heights, counting dimensions and realizing the required standard modules
-on that quotient are still hypotheses. The sharp lower bounds remain
+only below complex dimension 36. The input now includes
+[`diagram.Structure`](../../prelude/algebra/quotient_structure.sat).
+The remaining premise supplies an ordered path or fork with the
+integral arm witnesses, identifies the abstract root counts with
+the corresponding layers or exceptional counts, and supplies the
+required natural modules and forms. The sharp lower bounds remain
 conditional.
 
 **Concrete upper bounds.** On the discovered C₄ and A₄ brackets the

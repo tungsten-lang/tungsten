@@ -1,0 +1,346 @@
+import algebra.cartan_heights
+
+-> tree.edge (m : ℕ) (a : ℕ → ℕ → ℝ) (i j : ℕ) : Prop :=
+  (i < m ∧ j < m ∧ i ≠ j) ∧ 1 ≤ a i j ∧ 1 ≤ a j i
+
++ tree.reverse (m : ℕ) (a : ℕ → ℕ → ℝ) (i j : ℕ) (E : tree.edge m a i j) : tree.edge m a j i
+  exact ⟨⟨E.1.2.1,E.1.1,by intro eq; exact E.1.2.2 eq.symm⟩,E.2.2,E.2.1⟩
+
++ tree.lower (u : ℕ) (h : 1 ≤ u) : 1 ≤ sl2.num.real u
+  have one : sl2.num.real 1 = 1 := by rfl
+  by_cases eq : u = 1
+  · rw [eq,one]; linarith
+  have a := sl2.inc.real u 1 (by omega)
+  linarith
+
++ tree.adjacent (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (i j : ℕ) (hi : i < m) (hj : j < m) (ne : i ≠ j) (nz : a i j ≠ 0) :
+    tree.edge m a i j
+  obtain ⟨u,v,p,q,ok⟩ := G.labels i hi j hj ne
+  refine ⟨⟨hi,hj,ne⟩,?_⟩
+  rw [p,q]
+  unfold base.allowed at ok
+  obtain ⟨z,w⟩ | ⟨z,w,b⟩ | ⟨z,w,b⟩ := ok
+  · rw [p,z,sl2.base.real] at nz
+    exact False.elim (nz rfl)
+  · exact ⟨tree.lower u (by omega),tree.lower v w⟩
+  exact ⟨tree.lower u w,tree.lower v (by omega)⟩
+
++ tree.positive (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (i : ℕ) (hi : i < m) : 0 < h i
+  have r : tree.Row m i (fun j => j) 0 := by intro j hj; omega
+  have b := G.budget i hi _ _ r
+  rw [sum_below_zero] at b
+  linarith
+
++ tree.star1 (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (i j : ℕ)
+    (E0 : tree.edge m a i j) :
+    a i j*h j < 2*h i
+  set p := (fun b : ℕ => j) with dp
+  have walk : tree.Row m i p (0+1) := by
+    intro b hb
+    rw [dp]
+    have eb0 : b = 0 := by omega
+    rw [eb0]
+    refine ⟨E0.1.2.1,E0.1.2.2,?_⟩
+    intro c hc
+    omega
+  have H := G.budget i E0.1.1 p (0+1) walk
+  rw [sum_below_succ,sum_below_zero] at H
+  simp only [dp] at H
+  linarith
+
++ tree.star2 (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (i j k : ℕ)
+    (E0 : tree.edge m a i j) (E1 : tree.edge m a i k) (dkj : k ≠ j) :
+    a i j*h j + a i k*h k < 2*h i
+  set p := (fun b : ℕ => if b = 0 then j else k) with dp
+  have walk : tree.Row m i p (0+1+1) := by
+    intro b hb
+    rw [dp]
+    by_cases eb0 : b = 0
+    · rw [eb0]
+      refine ⟨E0.1.2.1,E0.1.2.2,?_⟩
+      intro c hc
+      omega
+    have eb1 : b = 1 := by omega
+    rw [eb1]
+    refine ⟨E1.1.2.1,E1.1.2.2,?_⟩
+    intro c hc
+    have ec0 : c = 0 := by omega
+    rw [ec0]
+    exact dkj
+  have H := G.budget i E0.1.1 p (0+1+1) walk
+  rw [sum_below_succ,sum_below_succ,sum_below_zero] at H
+  simp only [dp] at H
+  linarith
+
++ tree.star3 (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (i j k u : ℕ)
+    (E0 : tree.edge m a i j) (E1 : tree.edge m a i k) (E2 : tree.edge m a i u) (dkj : k ≠ j) (duj : u ≠ j) (duk : u ≠ k) :
+    a i j*h j + a i k*h k + a i u*h u < 2*h i
+  set p := (fun b : ℕ => if b = 0 then j else if b = 1 then k else u) with dp
+  have walk : tree.Row m i p (0+1+1+1) := by
+    intro b hb
+    rw [dp]
+    by_cases eb0 : b = 0
+    · rw [eb0]
+      refine ⟨E0.1.2.1,E0.1.2.2,?_⟩
+      intro c hc
+      omega
+    by_cases eb1 : b = 1
+    · rw [eb1]
+      refine ⟨E1.1.2.1,E1.1.2.2,?_⟩
+      intro c hc
+      have ec0 : c = 0 := by omega
+      rw [ec0]
+      exact dkj
+    have eb2 : b = 2 := by omega
+    rw [eb2]
+    refine ⟨E2.1.2.1,E2.1.2.2,?_⟩
+    intro c hc
+    by_cases ec0 : c = 0
+    · rw [ec0]
+      exact duj
+    have ec1 : c = 1 := by omega
+    rw [ec1]
+    exact duk
+  have H := G.budget i E0.1.1 p (0+1+1+1) walk
+  rw [sum_below_succ,sum_below_succ,sum_below_succ,sum_below_zero] at H
+  simp only [dp] at H
+  linarith
+
++ tree.star4 (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (i j k u v : ℕ)
+    (E0 : tree.edge m a i j) (E1 : tree.edge m a i k) (E2 : tree.edge m a i u) (E3 : tree.edge m a i v) (dkj : k ≠ j) (duj : u ≠ j) (duk : u ≠ k) (dvj : v ≠ j) (dvk : v ≠ k) (dvu : v ≠ u) :
+    a i j*h j + a i k*h k + a i u*h u + a i v*h v < 2*h i
+  set p := (fun b : ℕ => if b = 0 then j else if b = 1 then k else if b = 2 then u else v) with dp
+  have walk : tree.Row m i p (0+1+1+1+1) := by
+    intro b hb
+    rw [dp]
+    by_cases eb0 : b = 0
+    · rw [eb0]
+      refine ⟨E0.1.2.1,E0.1.2.2,?_⟩
+      intro c hc
+      omega
+    by_cases eb1 : b = 1
+    · rw [eb1]
+      refine ⟨E1.1.2.1,E1.1.2.2,?_⟩
+      intro c hc
+      have ec0 : c = 0 := by omega
+      rw [ec0]
+      exact dkj
+    by_cases eb2 : b = 2
+    · rw [eb2]
+      refine ⟨E2.1.2.1,E2.1.2.2,?_⟩
+      intro c hc
+      by_cases ec0 : c = 0
+      · rw [ec0]
+        exact duj
+      have ec1 : c = 1 := by omega
+      rw [ec1]
+      exact duk
+    have eb3 : b = 3 := by omega
+    rw [eb3]
+    refine ⟨E3.1.2.1,E3.1.2.2,?_⟩
+    intro c hc
+    by_cases ec0 : c = 0
+    · rw [ec0]
+      exact dvj
+    by_cases ec1 : c = 1
+    · rw [ec1]
+      exact dvk
+    have ec2 : c = 2 := by omega
+    rw [ec2]
+    exact dvu
+  have H := G.budget i E0.1.1 p (0+1+1+1+1) walk
+  rw [sum_below_succ,sum_below_succ,sum_below_succ,sum_below_succ,sum_below_zero] at H
+  simp only [dp] at H
+  linarith
+
++ tree.unit (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (i j : ℕ) (E : tree.edge m a i j) : h j ≤ a i j*h j
+  have pos := tree.positive m a h G j E.1.2.1
+  have w := E.2.1
+  nlinarith
+
++ tree.half (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (i j : ℕ) (E : tree.edge m a i j) : h i < 2*(a i j*h j)
+  have R := tree.reverse m a i j E
+  have u := tree.unit m a h G j i R
+  have v := tree.unit m a h G i j E
+  have q := tree.star1 m a h G j i R
+  linarith
+
++ tree.degree (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (i j k u v : ℕ)
+    (A : tree.edge m a i j) (B : tree.edge m a i k) (C : tree.edge m a i u) (D : tree.edge m a i v)
+    (b : k ≠ j) (c : u ≠ j) (d : u ≠ k) (e : v ≠ j) (f : v ≠ k) (g : v ≠ u) : False
+  have p := tree.star4 m a h G i j k u v A B C D b c d e f g
+  have q := tree.half m a h G i j A
+  have r := tree.half m a h G i k B
+  have s := tree.half m a h G i u C
+  have t := tree.half m a h G i v D
+  linarith
+
++ tree.bend (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (i j k : ℕ) (A : tree.edge m a i j) (B : tree.edge m a i k) (b : k ≠ j) :
+    h j+h k < 2*h i
+  have p := tree.star2 m a h G i j k A B b
+  have q := tree.unit m a h G i j A
+  have r := tree.unit m a h G i k B
+  linarith
+
+-- A non-backtracking walk is strictly concave at interior vertices.
+-- Summing the drops excludes closed walks of every length.
+-> tree.walk (m : ℕ) (a : ℕ → ℕ → ℝ) (p : ℕ → ℕ) (n : ℕ) : Prop :=
+  ∀ i < n, tree.edge m a (p (i+1)) (p i) ∧ tree.edge m a (p (i+1)) (p (i+1+1)) ∧ p (i+1+1) ≠ p i
+
++ tree.slope (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (p : ℕ → ℕ) (n : ℕ) :
+    tree.walk m a p n → 1 ≤ n → h (p 0)+h (p (n+1)) < h (p 1)+h (p n)
+  induction n with W pos n ih W pos
+  · omega
+  rw [succ_eq_add_one.nat] at W ⊢
+  obtain ⟨A,B,d⟩ := W n (by omega)
+  have step := tree.bend m a h G _ _ _ A B d
+  by_cases z : n = 0
+  · rw [z] at step ⊢
+    linarith
+  have prev := ih (by intro i hi; exact W i (by omega)) (by omega)
+  linarith
+
++ tree.acyclic (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (p : ℕ → ℕ) (n : ℕ) (W : tree.walk m a p n)
+    (pos : 1 ≤ n) (end0 : p n = p 0) (end1 : p (n+1) = p 1) : False
+  have u := tree.slope m a h G p n W pos
+  rw [end0,end1] at u
+  linarith
+
+-> tree.peak (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (i : ℕ) : Prop :=
+  i < m ∧ ∀ j, tree.edge m a i j → h j < h i
+
+-> tree.fork (m : ℕ) (a : ℕ → ℕ → ℝ) (i : ℕ) : Prop :=
+  ∃ j k u, tree.edge m a i j ∧ tree.edge m a i k ∧ tree.edge m a i u ∧ k ≠ j ∧ u ≠ j ∧ u ≠ k
+
++ tree.down (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (i j k u : ℕ)
+    (A : tree.edge m a i j) (B : tree.edge m a i k) (C : tree.edge m a i u)
+    (b : k ≠ j) (c : u ≠ j) (d : u ≠ k) : h j < h i
+  have t := tree.star3 m a h G i j k u A B C b c d
+  have e := tree.unit m a h G i j A
+  have f := tree.half m a h G i k B
+  have g := tree.half m a h G i u C
+  linarith
+
++ tree.branch (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (i : ℕ) (F : tree.fork m a i) : tree.peak m a h i
+  obtain ⟨j,k,u,A,B,C,b,c,d⟩ := F
+  refine ⟨A.1.1,?_⟩
+  intro v E
+  by_cases y : v = j
+  · rw [y]; exact tree.down m a h G i j k u A B C b c d
+  by_cases z : v = k
+  · rw [z]; exact tree.down m a h G i k j u B A C (by omega) d c
+  exact tree.down m a h G i v j k E A B (by omega) (by omega) b
+
++ tree.heavy (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (i j : ℕ) (E : tree.edge m a i j) (w : 2 ≤ a i j) :
+    tree.peak m a h i ∧ h i < a i j*h j
+  have U := tree.reverse m a i j E
+  have u := tree.unit m a h G j i U
+  have v := tree.star1 m a h G j i U
+  have pos := tree.positive m a h G j E.1.2.1
+  have big : 2*h j ≤ a i j*h j := by nlinarith
+  have cost : h i < a i j*h j := by linarith
+  refine ⟨⟨E.1.1,?_⟩,cost⟩
+  intro k B
+  by_cases z : k = j
+  · rw [z]
+    have q := tree.star1 m a h G i j E
+    linarith
+  have p := tree.star2 m a h G i j k E B z
+  have q := tree.unit m a h G i k B
+  linarith
+
+-- Follow strictly descending edges from a peak. At every new vertex
+-- the reverse edge returns to an already visited vertex, and every
+-- other edge descends by strict concavity.
+-> tree.reach (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (i v : ℕ) : Prop :=
+  ∀ U : ℕ → Prop, U i → (∀ u w, U u → tree.edge m a u w → h w < h u → U w) → U v
+
++ tree.follow (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (i u v : ℕ) (A : tree.reach m a h i u) (E : tree.edge m a u v)
+    (lt : h v < h u) : tree.reach m a h i v
+  intro U start step
+  exact step u v (A U start step) E lt
+
++ tree.prev (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (i u : ℕ) (A : tree.reach m a h i u) :
+    u = i ∨ ∃ k, tree.reach m a h i k ∧ tree.edge m a u k ∧ h u < h k
+  set U := fun v => tree.reach m a h i v ∧
+    (v = i ∨ ∃ k, tree.reach m a h i k ∧ tree.edge m a v k ∧ h v < h k) with du
+  have start : U i := by
+    rw [du]
+    constructor
+    · intro V b step; exact b
+    left; rfl
+  have step : ∀ v w, U v → tree.edge m a v w → h w < h v → U w := by
+    intro v w X E lt
+    rw [du] at X ⊢
+    refine ⟨tree.follow m a h i v w X.1 E lt,?_⟩
+    right
+    exact ⟨v,X.1,tree.reverse m a v w E,lt⟩
+  have hit := A U start step
+  rw [du] at hit
+  exact hit.2
+
++ tree.unique (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (i j : ℕ) (I : tree.peak m a h i) (J : tree.peak m a h j) : i = j
+  by_contra ne
+  have start : tree.reach m a h i i := by intro U b step; exact b
+  have stop : ¬ tree.reach m a h i j := by
+    intro bad
+    obtain eq | ⟨k,L,E,p⟩ := tree.prev m a h i j bad
+    · omega
+    have q := J.2 k E
+    linarith
+  obtain ⟨u,hu,v,hv,A,B,nz⟩ := G.connected (tree.reach m a h i) ⟨i,I.1,start⟩ ⟨j,J.1,stop⟩
+  have d : u ≠ v := by intro eq; rw [eq] at A; exact B A
+  have E := tree.adjacent m a h G u v hu hv d nz
+  apply B
+  obtain eq | ⟨k,L,H,p⟩ := tree.prev m a h i u A
+  · apply tree.follow m a h i u v A E
+    rw [eq] at E ⊢
+    exact I.2 v E
+  by_cases y : k = v
+  · rw [y] at L; exact L
+  have s := tree.bend m a h G u v k E H y
+  exact tree.follow m a h i u v A E (by linarith)
+
++ tree.only (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (i j u v : ℕ) (E : tree.edge m a i j) (w : 2 ≤ a i j)
+    (F : tree.edge m a u v) (b : 2 ≤ a u v) : i = u ∧ j = v
+  obtain ⟨I,c⟩ := tree.heavy m a h G i j E w
+  obtain ⟨U,d⟩ := tree.heavy m a h G u v F b
+  have eq := tree.unique m a h G i u I U
+  refine ⟨eq,?_⟩
+  rw [← eq] at F d
+  by_contra bad
+  have s := tree.star2 m a h G i j v E F (by omega)
+  linarith
+
++ tree.plain (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (i j u : ℕ) (E : tree.edge m a i j) (w : 2 ≤ a i j)
+    (F : tree.fork m a u) : False
+  obtain ⟨I,c⟩ := tree.heavy m a h G i j E w
+  have eq := tree.unique m a h G i u I (tree.branch m a h G u F)
+  rw [← eq] at F
+  have clash : ∀ k l, tree.edge m a i k → tree.edge m a i l → k ≠ j → l ≠ j → l ≠ k → False := by
+    intro k l A B b d f
+    have s := tree.star3 m a h G i j k l E A B b d f
+    have t := tree.half m a h G i k A
+    have r := tree.half m a h G i l B
+    linarith
+  obtain ⟨v,k,l,V,K,L,b,d,f⟩ := F
+  by_cases x : v = j
+  · exact clash k l K L (by omega) (by omega) f
+  by_cases y : k = j
+  · exact clash v l V L x (by omega) d
+  exact clash v k V K x y b
+
+-- A connected simple diagram is either unbranched, with at most
+-- one directed multiple edge, or simply laced with one trivalent node.
+prop_structure tree.Topology (m : ℕ) (a : ℕ → ℕ → ℝ) :=
+  cycle : ∀ p n, tree.walk m a p n → 1 ≤ n → p n = p 0 → p (n+1) = p 1 → False
+  degree : ∀ i j k u v, tree.edge m a i j → tree.edge m a i k → tree.edge m a i u → tree.edge m a i v →
+    k ≠ j → u ≠ j → u ≠ k → v ≠ j → v ≠ k → v ≠ u → False
+  unique : ∀ i j, tree.fork m a i → tree.fork m a j → i = j
+  only : ∀ i j u v, tree.edge m a i j → 2 ≤ a i j → tree.edge m a u v → 2 ≤ a u v → i = u ∧ j = v
+  plain : ∀ i j u, tree.edge m a i j → 2 ≤ a i j → tree.fork m a u → False
+
++ tree.derive (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) : tree.Topology m a
+  refine ⟨tree.acyclic m a h G,tree.degree m a h G,?_,tree.only m a h G,tree.plain m a h G⟩
+  intro i j I J
+  exact tree.unique m a h G i j (tree.branch m a h G i I) (tree.branch m a h G j J)

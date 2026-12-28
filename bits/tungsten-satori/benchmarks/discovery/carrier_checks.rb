@@ -208,7 +208,31 @@ def check_small_cartan
   puts "Checked #{tested} weighted trees through rank five, #{counts.values.sum} positive Cartan matrices"
 end
 
-def check_simplicity(satori, path, only: nil)
+# Replay the false claims together. Each uses a fresh name and the
+# original proof, so no damaged theorem can invalidate a later import.
+def quotient_mutations(src, groups)
+  copies = {}
+  groups.each do |prefix, edits|
+    edits.each do |label, (from, to)|
+      name = "#{prefix}.#{label}"
+      block = src[/^\+ #{Regexp.escape(name)} .*?(?=^\+ |^-> |^prop_structure |\z)/m]
+      abort "missing mutation #{name}" unless block&.include?(from)
+      copies["broken.#{name}"] = block.sub("+ #{name} ", "+ broken.#{name} ").sub(from, to)
+    end
+  end
+  copies
+end
+
+def check_quotient_mutations(satori, path, src, copies)
+  File.write(path, [src, *copies.values].join("\n"))
+  out, ok, = run(satori, "--audit", "--no-cache", path)
+  failed = out.scan(/^✗ .*?\(theorem ([\w.]+)\)/).flatten
+  return if !ok && failed == copies.keys && out.scan(/^✗ /).size == copies.size
+
+  abort "unexpected mutation results for #{copies.keys - failed}: #{out.lines.grep(/^✗ /).join}"
+end
+
+def check_simplicity(satori, path, only: nil, combined: false)
   tests = {
     "multiplicity" => ["string", {
       "double.rat" => ["(iso : K x (function.iterate F a x) = 0)", "(iso : K x (function.iterate F a x) = 1)"],
@@ -374,12 +398,56 @@ def check_simplicity(satori, path, only: nil)
       "connected_of_simple" => ["base.connected n B P K T r", "base.connected n B P K P r"],
       "derive" => ["base.Basis n B P K T r", "base.Basis n B P K P r"]
     }],
+    "quotient_rank" => ["size", {
+      "hyper" => ["cx.codim V n + 1", "cx.codim V n"],
+      "rank" => ["cx.codim V n + m", "cx.codim V n + m + 1"],
+      "cartan" => ["cx.codim T n + m", "cx.codim T n + m + 1"]
+    }],
+    "quotient_dimension" => ["size", {
+      "recover" => ["f i x = complex.zero", "f i x = complex.one"],
+      "roots" => ["cx.codim T n = m", "cx.codim T n = m+1"],
+      "formula" => ["cx.codim P n = m+l", "cx.codim P n = m+l+l"]
+    }],
+    "cartan_heights" => ["tree", {
+      "chamber" => ["0 ≤ complex.re (w x)", "complex.re (w x) ≤ 0"],
+      "deduct" => ["< 2*complex.re", "< 1*complex.re"],
+      "realize" => ["0-complex.re", "0+complex.re"]
+    }],
+    "dynkin_topology" => ["tree", {
+      "degree" => ["(g : v ≠ u)", "(g : v = u)"],
+      "acyclic" => ["p (n+1) = p 1", "p (n+1) = p (n+1)"],
+      "unique" => ["(J : tree.peak m a h j)", "(J : j < m)"],
+      "only" => ["(w : 2 ≤ a i j)", "(w : 1 ≤ a i j)"],
+      "plain" => ["(w : 2 ≤ a i j)", "(w : 1 ≤ a i j)"]
+    }],
+    "quotient_fundamental" => ["fund", {
+      "three" => ["cx.codim P n = 3", "cx.codim P n = 4"],
+      "span" => ["cx.codim P n ≤ 3", "cx.codim P n ≤ 4"],
+      "matrix" => ["fund.action n B P a b c u v", "fund.action n B P a c b u v"],
+      "invariant" => ["complex.add (fund.det", "complex.sub (fund.det"],
+      "irreducible" => ["fund.simple x y a b c", "fund.simple x x a b c"],
+      "rank_one" => ["fund.action n B P a b c u v", "fund.action n B P c b a u v"]
+    }],
+    "fundamental_adjoint" => ["adj", {
+      "killed" => ["P (B x z)", "P x"],
+      "label" => ["z h = rs.num l", "z h = rs.num (l+1)"],
+      "fundamental" => ["z h = complex.one", "z h = complex.zero"],
+      "irreducible" => ["(live : ¬ P x)", "(live : P x)"]
+    }],
+    "quotient_structure" => ["diagram", {
+      "analyze" => ["diagram.Structure n B P K T r l m", "diagram.Structure n B P K T r m l"],
+      "derive" => ["base.Basis n B P K T r", "base.Basis n B P K P r"]
+    }],
     "cartan" => ["dyn", {
       "slope" => ["h 0 + h (i+1) <", "h 0 + h (i+1) + 1 <"],
       "bridge" => ["h 1 < h 0", "h 0 < h 1"],
       "cycle" => ["(a : h n = h 0)", "(a : h n = h n)"]
     }],
     "diagram" => ["dyn", {
+      "linear" => ["l*(l+1)", "l*(l+2)"],
+      "signed" => ["2*l*l", "2*l*l+1"],
+      "even" => ["+ 2*l", "+ l"],
+      "account" => ["q = m+l", "q = m+l+1"],
       "multiple" => ["t = 3 ∧ a = 1 ∧ b = 1", "t = 3 ∧ a = 1 ∧ b = 2"],
       "trivalent" => ["c ≤ 4", "c < 4"],
       "finite" => ["dyn.family t a b c", "dyn.family t a c b"],
@@ -393,14 +461,12 @@ def check_simplicity(satori, path, only: nil)
     }]
   }
   tests = only.to_h { |file| [file, tests.fetch(file)] } if only
+  broken = {}
   tests.each do |file, (prefix, changes)|
-    name = prefix == "base" || file.start_with?("complex_", "triangular_") ? file : "sl2_#{file}"
+    name = %w[base size tree diagram fund adj].include?(prefix) || file.start_with?("complex_", "triangular_") ? file : "sl2_#{file}"
     prelude = File.expand_path("../../prelude/algebra/#{name}.sat", __dir__)
     src = File.read(prelude)
     abort "unexpected #{file} axiom" if src.match?(/^\s*(?:@\[[^\]]+\]\s*)?axiom\b/)
-    out, ok, = run(satori, "--audit", "--no-cache", prelude)
-    names = src.scan(/^\+ ([\w.]+)/).flatten
-    abort out unless ok && out.scan(/^✓ ([\w.]+) :/).flatten == names
     groups = { prefix => changes }
     if file == "diagram"
       groups["torus"] = { "read" => ["torus.recognition n o", "torus.recognition (n+1) o"] }
@@ -409,9 +475,24 @@ def check_simplicity(satori, path, only: nil)
         "bound.rat" => ["bound = 36", "bound = 37"]
       }
     end
-    groups.each { |name, edits| check_ambient_failures(satori, path, src, name, edits) }
+    if combined
+      broken.merge!(quotient_mutations(src, groups)) { |name| abort "duplicate mutation #{name}" }
+      next
+    end
+    out, ok, = run(satori, "--audit", "--no-cache", prelude)
+    names = src.scan(/^\+ ([\w.]+)/).flatten
+    abort out unless ok && out.scan(/^✓ ([\w.]+) :/).flatten == names
+    if %w[size tree diagram fund adj].include?(prefix) || file == "diagram"
+      check_quotient_mutations(satori, path, src, quotient_mutations(src, groups))
+    else
+      groups.each { |name, edits| check_ambient_failures(satori, path, src, name, edits) }
+    end
     puts "Audited #{names.size} #{file} theorems and rejected #{groups.values.sum(&:size)} mutations"
   end
+  return unless combined
+
+  check_quotient_mutations(satori, path, "import algebra.sl2_diagram", broken)
+  puts "Rejected #{broken.size} topology, dimension and representation mutations"
 end
 
 # Read complex matrices from the emitted actions. Close their *real*
@@ -551,7 +632,8 @@ def check_cartan(proof, h, ops, rank, roots)
   abort "missing unconditional Cartan and root system" unless law&.include?("rs.System n B P K T") &&
     law.include?("tri.unconditional n B P Q.quotient K T R") &&
     law.include?("rs.system n B P Q.quotient K T R C central") &&
-    law.include?("∃ r, base.Basis n B P K T r") &&
+    law.include?("∃ r l m, diagram.Structure n B P K T r l m") &&
+    law.include?("diagram.derive n B P Q.quotient K T R system central basis") &&
     law.include?("base.derive n B P Q.quotient K T R system central") &&
     !law.match?(/recognition|jordan\.split|tri\.closed|carrier\.|dyn\.|factor\./)
   if proof.include?("+ #{h}.rootBound ")
@@ -562,17 +644,23 @@ end
 
 # Check both fields in a single discovery session. Only the second
 # problem may use real descent, and neither may reuse the other's torus.
-def run_cartan(satori, basis_only: false)
+def run_cartan(satori, scope: :all)
   Dir.mktmpdir("satori-cartan") do |dir|
     path = File.join(dir, "cartan.sat")
-    files = %w[simple_roots root_axes simple_basis root_partition connected_dynkin diagram]
-    unless basis_only
+    files = %w[quotient_rank quotient_dimension cartan_heights dynkin_topology quotient_fundamental
+               fundamental_adjoint quotient_structure diagram]
+    files.concat(%w[simple_roots root_axes simple_basis root_partition connected_dynkin]) unless scope == :topology
+    if scope == :all
       files.concat(%w[complex_frame complex_killing complex_inner killing complex_roots complex_cartan
                       complex_jordan triangular_orbit triangular_frame complex_strings complex_reduced
                       complex_euclidean complex_triangular cartan])
     end
-    check_simplicity(satori, path, only: files)
+    # The focused run loads the entire dependency chain once for the
+    # positive examples and once for the independent damaged claims.
     check_dynkin_families(satori, path)
+    check_simplicity(satori, path, only: files, combined: scope == :topology)
+    return if scope == :topology
+
     quintic = File.read(File.join(__dir__, "tensor_quintic.sat"))
     octic = File.read(File.join(__dir__, "tensor_octic.sat")).tr("ℚ", "ℝ")
     File.write(path, [quintic, octic].join("\n"))
@@ -658,7 +746,7 @@ def check_carriers(satori, path)
           proof.include?("#{h}.simpleQuotient mix o c br L n D") &&
           proof.include?("factor.span g proj I n ∧ sl2.Dimension.real g zero (q+q) ∧ 52 ≤ q") &&
           proof.include?("-- #{h} excludes #{floor} to #{n-1} assuming a classified complex quotient") &&
-          proof.include?("torus.read n B P Q.quotient K T R zero theory C central system basis") &&
+          proof.include?("torus.read n B P Q.quotient K T R zero theory C central system analysis") &&
           proof.include?("cx.lower.#{field} mix o c br L n B P p Q zero data") &&
           %w[classifiedBound representationBound smallBound factorBound rangeBound diagramBound rootBound].all? do |label|
             law = proof[/^\+ #{h}\.#{label} .*?(?=^  \w)/m]

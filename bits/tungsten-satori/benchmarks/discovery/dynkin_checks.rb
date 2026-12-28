@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "matrix"
+require_relative "fundamental_checks"
 
 # These coordinates are evaluations on simple coroots. Recover the
 # pairing independently from the trace form, including on non-simple
@@ -114,9 +115,115 @@ def dynkin_proof(lines, name, matrix, heights)
   end
 end
 
+# Hide node order, chamber and coordinates. Recover the indivisible
+# positives using subtraction, then evaluate against the trace dual.
+# No input Cartan matrix or expected Dynkin type is available here.
+def recover_diagram(weights)
+  roots = weights.reverse.map do |row|
+    Vector.elements(row.each_index.map { |i| (i.even? ? -row[i] : row[i]) + 2*row.fetch(i+1, 0) })
+  end
+  rows = Matrix.rows(roots.map(&:to_a))
+  dual = (rows.transpose * rows).inverse
+  positive = roots.select { |v| v.find(&:nonzero?).positive? }.to_h { |v| [v, true] }
+  simple = positive.keys.reject { |v| positive.each_key.any? { |u| positive.key?(v-u) } }
+  abort "dependent simple roots" unless simple.size == rows.column_count && Matrix.columns(simple.map(&:to_a)).regular?
+
+  labels = simple.map do |alpha|
+    x = dual * alpha
+    x.map { |v| 2*v.quo(alpha.inner_product(x)) }
+  end
+  evaluations = (rows * Matrix.columns(labels.map(&:to_a))).map do |q|
+    abort "nonintegral Dynkin label" unless q.denominator == 1
+    q.to_i
+  end.to_a
+  matrix = simple.map { |v| evaluations.fetch(roots.index(v)) }.transpose
+  matrix.each_with_index do |row, i|
+    row.each_with_index do |value, j|
+      valid = i == j ? value == 2 : (value.zero? && matrix[j][i].zero?) ||
+        (value.negative? && matrix[j][i].negative? && value*matrix[j][i] <= 3)
+      abort "invalid Cartan bond" unless valid
+    end
+  end
+  edges = matrix.map { |row| row.each_index.select { |j| row[j].negative? } }
+  reached = [0]
+  reached.each { |i| reached.concat(edges[i] - reached) }
+  abort "diagram is not a tree" unless reached.size == simple.size && edges.sum(&:size) == 2*(simple.size-1)
+  abort "excess degree" if edges.any? { |row| row.size > 3 }
+  features = edges.count { |row| row.size == 3 } + matrix.flatten.count { |q| q < -1 }
+  abort "incompatible forks or multiple bonds" if features > 1
+  [matrix, evaluations]
+end
+
+# Canonicalize the tree after reconstruction. Include both directed
+# labels so that reversing a multiple bond cannot exchange B and C.
+def diagram_signature(matrix)
+  visit = lambda do |i, parent|
+    matrix[i].each_index.filter_map do |j|
+      next if j == parent || matrix[i][j] >= 0
+
+      [matrix[i][j], matrix[j][i], visit.call(j, i)]
+    end.sort
+  end
+  matrix.each_index.map { |root| visit.call(root, nil) }.min
+end
+
+# Test the two occupancies used by adj.node, including zero weight.
+# The independent checks use the highest label and Weyl dimension.
+def adjoint_node(matrix, weights)
+  coords = Matrix.rows(matrix).inverse * Matrix.columns(weights)
+  heights = coords.column_vectors.map(&:sum)
+  abort "ambiguous highest root" unless heights.count(heights.max) == 1
+  top = Vector.elements(weights.fetch(heights.index(heights.max)))
+  occupied = weights.to_h { |w| [Vector.elements(w), true] }
+  occupied[Vector.zero(matrix.size)] = true
+  support = []
+  twice = false
+  matrix.transpose.each_with_index do |alpha, i|
+    lower = top - Vector.elements(alpha)
+    support << i if occupied.key?(lower)
+    twice ||= occupied.key?(lower - Vector.elements(alpha))
+  end
+  node = support.first if support.one? && !twice
+  abort "root-string and label tests disagree" unless node == Matrix.identity(matrix.size).row_vectors.index(top)
+  return unless node
+
+  rows = Matrix.rows(weights)
+  dims = fundamental_dimensions(matrix, weights, (rows.transpose * rows).inverse)
+  abort "wrong dimension for fundamental adjoint" unless dims[node] == matrix.size + weights.size
+  node
+end
+
+# Count both signs in each nested subsystem by the last node in
+# the support. The D2 subsystem adds its four roots in one step.
+def check_root_layers(lines, type, matrix, weights, dimension)
+  rank = matrix.size
+  abort "wrong root-space dimension" unless dimension == rank + weights.size
+  args = { "A" => [2, 2], "B" => [4, 2], "C" => [4, 2], "D" => [4, 0] }[type[0]]
+  unless args
+    lines << "+ diagram.#{type}dimension : (#{rank} : ℕ) + #{weights.size} = #{dimension}"
+    lines << "  decide"
+    return
+  end
+
+  order = (0...rank).to_a
+  order.reverse! if type.start_with?("B", "C")
+  order = [0, rank-1, *(1...rank-1)] if type.start_with?("D")
+  layers = Array.new(rank, 0)
+  (Matrix.rows(matrix).inverse * Matrix.columns(weights)).column_vectors.each do |v|
+    k = order.rindex { |i| !v[i].zero? }
+    k = 1 if type.start_with?("D") && k.zero?
+    layers[k] += 1
+  end
+  slope, offset = args
+  abort "wrong root layers #{type} #{layers}" unless layers == Array.new(rank) { |i| slope*i+offset }
+  lines << "+ diagram.#{type}dimension : dyn.layers #{slope} #{offset} #{rank} + #{rank} = #{dimension}"
+  lines << "  unfold dyn.layers" << "  decide"
+end
+
 def check_dynkin_families(satori, path)
   lines = ["import algebra.sl2_diagram"]
-  pairs = ROOT_TYPES.sum do |type, (_, count, _, matrix)|
+  adjoints = []
+  pairs = ROOT_TYPES.sum do |type, (dim, count, _, matrix)|
     simple = matrix.transpose
     weights = simple.dup
     seen = weights.to_h { |v| [v, true] }
@@ -131,13 +238,20 @@ def check_dynkin_families(satori, path)
       end
     end
     abort "missing roots for #{type}" unless weights.size == count
-    heights = root_heights(matrix, weights)
-    dynkin_proof(lines, "diagram.#{type}", matrix, heights)
+    check_root_layers(lines, type, matrix, weights, dim)
+    recovered, labels = recover_diagram(weights)
+    abort "recovered wrong diagram #{type}" unless diagram_signature(matrix) == diagram_signature(recovered)
+    adjoints << type if adjoint_node(recovered, labels)
+    heights = root_heights(recovered, labels)
+    dynkin_proof(lines, "diagram.#{type}", recovered, heights)
     rows = Matrix.rows(weights)
     check_root_strings(weights, (rows.transpose * rows).inverse)
   end
+  abort "wrong fundamental adjoints #{adjoints}" unless adjoints.sort == %w[B3 B4 B5 D4 D5 D6 E6 E7 E8 F4 G2]
+  puts "Recognized #{adjoints.size} fundamental adjoints by root subtraction"
   File.write(path, lines.join("\n") + "\n")
   out, ok, = run(satori, "--audit", "--no-cache", path)
-  abort out unless ok && out.scan(/^✓ diagram\.\w+shape /).size == ROOT_TYPES.size
-  puts "Checked #{pairs} ordered root pairs and audited #{ROOT_TYPES.size} Dynkin diagrams through E8"
+  abort out unless ok && out.scan(/^✓ diagram\.\w+shape /).size == ROOT_TYPES.size &&
+    out.scan(/^✓ diagram\.\w+dimension /).size == ROOT_TYPES.size
+  puts "Checked #{pairs} ordered root pairs and audited #{ROOT_TYPES.size} recovered diagrams and dimensions through E8"
 end

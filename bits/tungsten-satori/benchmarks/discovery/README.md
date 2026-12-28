@@ -418,12 +418,21 @@ by taking differences of weight multiplicities.
 For each source dimension in 18–35 and 15–23 it also checks every
 possible simple complex quotient type of at most that dimension.
 This covers 141 and 51 pairs respectively. A scan of 516 and 111
-weighted Dynkin diagrams leaves eleven possible adjoint characters.
+weighted Dynkin diagrams leaves eleven labelings with possible adjoint characters.
 All eleven fail the defining character test. The same check accepts
 the B₄, C₄ and A₄ endpoint examples. The generated `factorBound`
 and `rangeBound` proofs derive the quotient dimension comparison and
 the two sharp bounds under the explicit
 [classification hypothesis](EXCEPTIONAL.md#excluding-the-remaining-dimensions).
+Both modes check the unconditional `simpleQuotient` construction.
+Only real sources get the extra conclusion q = n or 2q = n, leaving
+eight and five dimension and type pairs respectively. The harness
+also enumerates 10,588 labeled trees through rank five with Cartan
+edge products in {1,2,3}. It checks the leading principal minors
+exactly and verifies the family counts of all 305 positive cases,
+grouping dual edge orientations together. A separate `diagramBound`
+test requires the generated proof to use the constructed quotient
+and the [diagram recognition premise](EXCEPTIONAL.md#constructing-a-simple-complex-quotient).
 It independently reads the complex matrices, checks the signature and
 closes their real Lie span in exact rational arithmetic. The results
 have dimensions 48 for su(4,3) and 24 for su(3,2). The harness audits
@@ -432,6 +441,20 @@ also weakens hypotheses, raises claimed lower bounds and damages
 the Hermitian identities to check rejection. Additional mutations
 remove an imaginary pairing test, change the transpose sign, break
 the projection law and weaken the size restriction on exceptional types.
+Further tests remove the nonzero bracket, corrupt scalar extension,
+drop directness or spanning in the dimension proof, and allow an
+incorrect diagram or a quotient of the wrong dimension.
+
+Use `ruby "$D/run.rb" --cartan /tmp/satori` for the
+[Killing form and root spaces](EXCEPTIONAL.md#killing-form-and-root-spaces).
+This checks the new prelude proofs and their rejection cases, then
+processes a rational quintic and a real octic in one discovery session.
+The ten carrier tests also check both sides of the centralizer calculation.
+The harness reconstructs the full Killing matrix from the emitted brackets,
+checks that each root pairs only with its opposite, verifies weight addition
+for every nonzero structure constant and compares the restriction of the
+matrix to the generated trace duals. It tests that one regular element
+separates all the roots. The search receives only the invariant polynomials.
 
 Use `ruby "$D/run.rb" --carriers /tmp/satori` for those ten cases and
 four search checks shared with `--input`. These cover automatic

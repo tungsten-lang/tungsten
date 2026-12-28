@@ -163,6 +163,15 @@ jobs:
           BIT_SPEC_TIMEOUT_SECONDS: ${{ matrix.suite.task == 'spec:bits' && '600' || '' }}
         run: bundle exec rake ${{ matrix.suite.task }}
 
+      # A program that crashes only on a hosted runner leaves its stacks here.
+      - name: Keep the crash reports
+        if: ${{ failure() && runner.os == 'macOS' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: crash-reports ${{ matrix.suite.name }}
+          path: ~/Library/Logs/DiagnosticReports/*.ips
+          if-no-files-found: ignore
+
   c-vm-sanitizers:
     name: C VM sanitizers (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}

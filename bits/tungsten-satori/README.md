@@ -583,12 +583,22 @@ The [linear bound](prelude/algebra/sl2_linear.sat) proves that any
 nonzero representation of a competitor needs at least **7** or **5**
 dimensions over its representation field, real or complex.
 
-The [complex quotient proof](prelude/algebra/sl2_factor.sat) handles
-all dimensions **18–35** and **15–23** assuming a classified simple
-quotient after scalar extension. It derives the quotient dimension
-bound from spanning columns and [counts complex strings](prelude/algebra/sl2_complex.sat)
-in the natural representation. The existence and classification of
-the quotient remain [external](benchmarks/discovery/EXCEPTIONAL.md#excluding-the-remaining-dimensions).
+Both modes now [construct a simple complex quotient](prelude/algebra/sl2_scalar.sat)
+from the source Lie algebra and its finite frame. The projection is
+faithful on the original algebra. For a real source of dimension n,
+[conjugation](prelude/algebra/sl2_descent.sat) forces the quotient
+dimension to be n or n/2. In `--classified` mode the
+[diagram proof](prelude/algebra/sl2_diagram.sat) excludes dimensions
+**18–35** and **15–23** under an explicit hypothesis supplying Cartan
+data and standard modules for small complex simple algebras.
+
+The generated `rootDecomposition` proves that the quotient has a
+[nondegenerate Killing form](prelude/algebra/sl2_killing.sat) and a
+[maximal torus](prelude/algebra/complex_cartan.sat) with a direct sum
+of simultaneous weight spaces. The concrete C₄ and A₄ constructions
+also give regular elements, their centralizers and exact trace duals.
+For arbitrary competitors the stronger `rootBound` still assumes
+[compatible triangular frames and recognition from roots](benchmarks/discovery/EXCEPTIONAL.md#killing-form-and-root-spaces).
 
 The small real representation hypothesis fails for some competitors.
 Satori [constructs unitary examples](lib/unitary_certificate.w) with

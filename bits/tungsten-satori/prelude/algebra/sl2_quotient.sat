@@ -1,0 +1,512 @@
+import algebra.sl2_linear
+import complex_field
+
+-- Use padded coordinates so dimensions need no dependent types.
+-> cx.block (n : ℕ) (x : ℕ → ℂ) : Prop :=
+  ∀ i, n ≤ i → x i = complex.zero
+
+-> cx.add (x y : ℕ → ℂ) (i : ℕ) : ℂ := complex.add (x i) (y i)
+-> cx.mul (a : ℂ) (x : ℕ → ℂ) (i : ℕ) : ℂ := complex.mul a (x i)
+-> cx.zero (i : ℕ) : ℂ := complex.zero
+
++ cx.plus (n : ℕ) (x y : ℕ → ℂ) (X : cx.block n x) (Y : cx.block n y) :
+    cx.block n (cx.add x y)
+  unfold cx.block at X Y ⊢
+  intro i hi
+  rw [cx.add,X i hi,Y i hi,complex.add_zero]
+
++ cx.scale (n : ℕ) (a : ℂ) (x : ℕ → ℂ) (X : cx.block n x) :
+    cx.block n (cx.mul a x)
+  unfold cx.block at X ⊢
+  intro i hi
+  rw [cx.mul,X i hi,complex.mul_zero]
+
+-- Removing the last coordinate is the common elimination step for
+-- comparing ideals and extending identities from a spanning family.
++ cx.reduce (n : ℕ) (x y : ℕ → ℂ) (X : cx.block (n+1) x) (Y : cx.block (n+1) y) (live : y n ≠ complex.zero) :
+    ∃ a z, cx.block n z ∧ z = cx.add x (cx.mul (complex.neg a) y) ∧ x = cx.add z (cx.mul a y)
+  set a := complex.mul (x n) (complex.inv (y n)) with da
+  have hit : complex.mul a (y n) = x n := by
+    rw [da,complex.mul_assoc,complex.inv_mul_cancel _ live,complex.mul_one]
+  set z := cx.add x (cx.mul (complex.neg a) y) with dz
+  refine ⟨a,z,?_,dz,?_⟩
+  · unfold cx.block at X Y ⊢
+    intro i hi
+    by_cases last : i = n
+    · rw [last,dz,cx.add,cx.mul]
+      have eq : complex.mul (complex.neg a) (y n) = complex.neg (complex.mul a (y n)) := by ring
+      rw [eq,hit]
+      ring
+    rw [dz,cx.add,cx.mul,X i (by omega),Y i (by omega)]
+    ring
+  funext i
+  simp only [dz,cx.add,cx.mul] <;> ring
+
+prop_structure cx.Subspace (P : (ℕ → ℂ) → Prop) :=
+  zero : P cx.zero
+  plus : ∀ x y, P x → P y → P (cx.add x y)
+  times : ∀ a x, P x → P (cx.mul a x)
+
+prop_structure cx.Ideal (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) :=
+  sub : cx.Subspace P
+  inside : ∀ x, P x → cx.block n x
+  stable : ∀ x y, cx.block n x → P y → P (B x y)
+
+-- Count the free coordinates after reducing by the subspace. A
+-- pivot in column i is represented by a vector vanishing above i.
+-> cx.pivot (P : (ℕ → ℂ) → Prop) (i : ℕ) : Prop :=
+  ∃ x, P x ∧ cx.block (i+1) x ∧ x i ≠ complex.zero
+
+-> cx.codim (P : (ℕ → ℂ) → Prop) (n : ℕ) : ℕ :=
+  ∑ i < n, if cx.pivot P i then (0 : ℕ) else 1
+
++ cx.mono (P Q : (ℕ → ℂ) → Prop) (incl : ∀ x, P x → Q x) (n : ℕ) :
+    cx.codim Q n ≤ cx.codim P n
+  unfold cx.codim
+  induction n with n ih
+  · rw [sum_below_zero,sum_below_zero]
+    omega
+  rw [succ_eq_add_one.nat,sum_below_succ,sum_below_succ]
+  by_cases p : cx.pivot P n
+  · have q : cx.pivot Q n := by
+      unfold cx.pivot at p ⊢
+      obtain ⟨x,h,b,nz⟩ := p
+      exact ⟨x,incl x h,b,nz⟩
+    rw [if_pos p,if_pos q]
+    omega
+  rw [if_neg p]
+  by_cases q : cx.pivot Q n
+  · rw [if_pos q]
+    omega
+  rw [if_neg q]
+  omega
+
++ cx.equal (P Q : (ℕ → ℂ) → Prop) (U : cx.Subspace P) (V : cx.Subspace Q)
+    (incl : ∀ x, P x → Q x) (n : ℕ) :
+    cx.codim P n ≤ cx.codim Q n → ∀ x, cx.block n x → Q x → P x
+  induction n with cost x X q n ih cost x X q
+  · have h : x = cx.zero := by
+      unfold cx.block at X
+      funext i
+      exact X i (by omega)
+    rw [h]
+    exact U.zero
+  rw [succ_eq_add_one.nat] at X cost
+  have mono := cx.mono P Q incl n
+  unfold cx.codim at cost mono
+  rw [sum_below_succ,sum_below_succ] at cost
+  by_cases p : cx.pivot P n
+  · rw [if_pos p] at cost
+    unfold cx.pivot at p
+    obtain ⟨y,py,Y,nz⟩ := p
+    have Qp : cx.pivot Q n := by
+      unfold cx.pivot
+      exact ⟨y,incl y py,Y,nz⟩
+    rw [if_pos Qp] at cost
+    obtain ⟨a,z,Z,dz,dx⟩ := cx.reduce n x y X Y nz
+    have qz : Q z := by
+      rw [dz]
+      exact V.plus x (cx.mul (complex.neg a) y) q (V.times (complex.neg a) y (incl y py))
+    have le : cx.codim P n ≤ cx.codim Q n := by
+      unfold cx.codim
+      omega
+    rw [dx]
+    exact U.plus _ _ (ih le z Z qz) (U.times a y py)
+  rw [if_neg p] at cost
+  by_cases Qp : cx.pivot Q n
+  · rw [if_pos Qp] at cost
+    omega
+  rw [if_neg Qp] at cost
+  apply ih
+  · unfold cx.codim
+    omega
+  · unfold cx.block
+    intro i hi
+    by_cases last : i = n
+    · rw [last]
+      by_contra live
+      apply Qp
+      unfold cx.pivot
+      exact ⟨x,q,X,live⟩
+    unfold cx.block at X
+    exact X i (by omega)
+  exact q
+
++ cx.small (P : (ℕ → ℂ) → Prop) (n : ℕ) : cx.codim P n ≤ n
+  unfold cx.codim
+  induction n with n ih
+  · rw [sum_below_zero]
+    omega
+  rw [succ_eq_add_one.nat,sum_below_succ]
+  by_cases h : cx.pivot P n
+  · rw [if_pos h]
+    omega
+  rw [if_neg h]
+  omega
+
++ cx.positive (n : ℕ) (P : (ℕ → ℂ) → Prop) (U : cx.Subspace P)
+    (inc : ∀ x, P x → cx.block n x) (x : ℕ → ℂ) (X : cx.block n x) (miss : ¬ P x) :
+    0 < cx.codim P n
+  have V : cx.Subspace (cx.block n) := by
+    refine ⟨?_,cx.plus n,cx.scale n⟩
+    unfold cx.block
+    intro i hi
+    rfl
+  by_contra bad
+  exact miss (cx.equal P (cx.block n) U V inc n (by omega) x X X)
+
+-> cx.proper (n : ℕ) (P : (ℕ → ℂ) → Prop) : Prop :=
+  ∃ x, cx.block n x ∧ ¬ P x
+
+-> cx.maximal (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) : Prop :=
+  ∀ Q, cx.Ideal n B Q → (∀ x, P x → Q x) → cx.proper n Q → ∀ x, Q x → P x
+
+-- Among proper ideals choose one with the fewest free columns.
+-- Strict inclusion adds a pivot, so the quotient has no proper
+-- nonzero complex ideal.
++ cx.choose (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ)
+    (right : ∀ x, cx.block n x → B x cx.zero = cx.zero)
+    (v : ℕ → ℂ) (V : cx.block n v) (live : v ≠ cx.zero) :
+    ∃ P, cx.Ideal n B P ∧ cx.proper n P ∧ cx.maximal n B P
+  have trivial : cx.Ideal n B (fun x => x = cx.zero) := by
+    refine ⟨⟨rfl,?_,?_⟩,?_,?_⟩
+    · intro x y dx dy
+      rw [dx,dy]
+      funext i
+      rw [cx.add,cx.zero,complex.add_zero]
+    · intro a x dx
+      rw [dx]
+      funext i
+      rw [cx.mul,cx.zero,complex.mul_zero]
+    · intro x dx
+      rw [dx]
+      unfold cx.block
+      intro i hi
+      rfl
+    intro x y X dy
+    rw [dy,right x X]
+  have proper : cx.proper n (fun x => x = cx.zero) := by
+    unfold cx.proper
+    exact ⟨v,V,live⟩
+  obtain ⟨d,le,⟨P,U,p,eq⟩,first⟩ := linear.first
+    (fun q => ∃ S, cx.Ideal n B S ∧ cx.proper n S ∧ cx.codim S n = q)
+    (cx.codim (fun x => x = cx.zero) n) ⟨(fun x => x = cx.zero),trivial,proper,rfl⟩
+  refine ⟨P,U,p,?_⟩
+  unfold cx.maximal
+  intro Q W incl small x q
+  have cost : cx.codim P n ≤ cx.codim Q n := by
+    by_contra bad
+    exact first (cx.codim Q n) (by omega) ⟨Q,W,small,rfl⟩
+  exact cx.equal P Q U.sub W.sub incl n cost x (W.inside x q) q
+
+-- The quotient is presented by coordinates modulo P. All ideals of
+-- that presentation lift to subspaces containing P.
+prop_structure cx.Lie (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) :=
+  closed : ∀ x y, cx.block n x → cx.block n y → cx.block n (B x y)
+  plusL : ∀ x y z, B (cx.add x y) z = cx.add (B x z) (B y z)
+  plusR : ∀ x y z, B x (cx.add y z) = cx.add (B x y) (B x z)
+  timesL : ∀ a x y, B (cx.mul a x) y = cx.mul a (B x y)
+  timesR : ∀ a x y, B x (cx.mul a y) = cx.mul a (B x y)
+  skew : ∀ x y, cx.block n x → cx.block n y → B x y = cx.mul (complex.neg complex.one) (B y x)
+  jac : ∀ x y z, cx.block n x → cx.block n y → cx.block n z →
+    B x (B y z) = cx.add (B (B x y) z) (B y (B x z))
+
+prop_structure cx.Simple (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) :=
+  lie : cx.Lie n B
+  ideal : cx.Ideal n B P
+  maximal : cx.maximal n B P
+  nonabelian : ∃ x y, cx.block n x ∧ cx.block n y ∧ ¬ P (B x y)
+
++ cx.range (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (Q : cx.Simple n B P) :
+    0 < cx.codim P n ∧ cx.codim P n ≤ n
+  obtain ⟨x,y,X,Y,hit⟩ := Q.nonabelian
+  exact ⟨cx.positive n P Q.ideal.sub Q.ideal.inside _ (Q.lie.closed x y X Y) hit,cx.small P n⟩
+
++ cx.right (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (L : cx.Lie n B)
+    (x : ℕ → ℂ) (X : cx.block n x) : B x cx.zero = cx.zero
+  have eq : cx.mul complex.zero cx.zero = cx.zero := by
+    funext i
+    rw [cx.mul,cx.zero,complex.mul_zero]
+  have h := L.timesR complex.zero x cx.zero
+  rw [eq] at h
+  rw [h]
+  funext i
+  rw [cx.mul,complex.zero_mul,cx.zero]
+
+-> cx.spans (n : ℕ) (p : α → ℕ → ℂ) : Prop :=
+  ∀ U, cx.Subspace U → (∀ v, U (p v)) → ∀ x, cx.block n x → U x
+
++ cx.basis (n : ℕ) (p : α → ℕ → ℂ) (e : ℕ → α)
+    (basis : ∀ i < n, cx.block (i+1) (p (e i)) ∧ p (e i) i ≠ complex.zero) : cx.spans n p
+  unfold cx.spans
+  intro U V base
+  have all : ∀ j ≤ n, ∀ x, cx.block j x → U x := by
+    intro j
+    induction j with hj x X j ih hj x X
+    · have eq : x = cx.zero := by
+        funext i
+        unfold cx.block at X
+        exact X i (by omega)
+      rw [eq]
+      exact V.zero
+    rw [succ_eq_add_one.nat] at hj X
+    obtain ⟨Y,nz⟩ := basis j (by omega)
+    obtain ⟨a,z,Z,dz,dx⟩ := cx.reduce j x _ X Y nz
+    rw [dx]
+    exact V.plus _ _ (ih (by omega) z Z) (V.times a _ (base (e j)))
+  exact all n (by omega)
+
+-- Canonical representatives have zero entries at every pivot. The
+-- reduction leaves all higher coordinates untouched, so it also
+-- applies to an element of a larger ambient space.
+-> cx.diff (x y : ℕ → ℂ) : ℕ → ℂ :=
+  cx.add x (cx.mul (complex.neg complex.one) y)
+
+-> cx.reduced (n : ℕ) (P : (ℕ → ℂ) → Prop) (x y : ℕ → ℂ) : Prop :=
+  P (cx.diff x y) ∧ (∀ i < n, cx.pivot P i → y i = complex.zero) ∧
+  ∀ i, n ≤ i → y i = x i
+
++ cx.clear (P : (ℕ → ℂ) → Prop) (V : cx.Subspace P) (n : ℕ) (x : ℕ → ℂ) :
+    ∃ z, P (cx.diff x z) ∧ (cx.pivot P n → z n = complex.zero) ∧ ∀ i, n < i → z i = x i
+  by_cases pivot : cx.pivot P n
+  · unfold cx.pivot at pivot
+    obtain ⟨y,hy,Y,hit⟩ := pivot
+    set a := complex.mul (x n) (complex.inv (y n)) with da
+    set z := cx.diff x (cx.mul a y) with dz
+    refine ⟨z,?_,?_,?_⟩
+    · have h : cx.diff x z = cx.mul a y := by
+        funext i
+        simp only [dz,cx.diff,cx.add,cx.mul] <;> ring
+      rw [h]
+      exact V.times a y hy
+    · intro h
+      have eq : complex.mul a (y n) = x n := by
+        rw [da,complex.mul_assoc,complex.inv_mul_cancel _ hit,complex.mul_one]
+      rw [dz,cx.diff,cx.add,cx.mul,eq]
+      ring
+    intro i hi
+    unfold cx.block at Y
+    simp only [dz,cx.diff,cx.add,cx.mul,Y i (by omega)] <;> ring
+  use x
+  have eq : cx.diff x x = cx.zero := by
+    funext i
+    simp only [cx.diff,cx.add,cx.mul,cx.zero] <;> ring
+  exact ⟨by rw [eq]; exact V.zero,by intro h; exact False.elim (pivot h),by intro i; trivial⟩
+
++ cx.normal (P : (ℕ → ℂ) → Prop) (V : cx.Subspace P) (n : ℕ) :
+    ∀ x, ∃ y, cx.reduced n P x y
+  induction n with x n ih x
+  · use x
+    unfold cx.reduced
+    have eq : cx.diff x x = cx.zero := by
+      funext i
+      simp only [cx.diff,cx.add,cx.mul,cx.zero] <;> ring
+    exact ⟨by rw [eq]; exact V.zero,by intro i hi; omega,by intro i; trivial⟩
+  obtain ⟨z,dz,kill,high⟩ := cx.clear P V n x
+  obtain ⟨y,r⟩ := ih z
+  unfold cx.reduced at r
+  obtain ⟨dy,low,tail⟩ := r
+  use y
+  unfold cx.reduced
+  rw [succ_eq_add_one.nat]
+  refine ⟨?_,?_,?_⟩
+  · have eq : cx.diff x y = cx.add (cx.diff x z) (cx.diff z y) := by
+      funext i
+      simp only [cx.diff,cx.add,cx.mul] <;> ring
+    rw [eq]
+    exact V.plus _ _ dz dy
+  · intro i hi pivot
+    by_cases last : i = n
+    · rw [last] at pivot ⊢
+      rw [tail n (by omega),kill pivot]
+    exact low i (by omega) pivot
+  intro i hi
+  rw [tail i (by omega),high i (by omega)]
+
++ cx.separate (P : (ℕ → ℂ) → Prop) (n : ℕ) :
+    ∀ x, cx.block n x → P x → (∀ i < n, cx.pivot P i → x i = complex.zero) → x = cx.zero
+  induction n with x X hx norm n ih x X hx norm
+  · unfold cx.block at X
+    funext i
+    exact X i (by omega)
+  rw [succ_eq_add_one.nat] at X norm
+  have last : x n = complex.zero := by
+    by_contra nz
+    apply nz
+    apply norm n (by omega)
+    unfold cx.pivot
+    exact ⟨x,hx,X,nz⟩
+  apply ih x _ hx
+  · unfold cx.block at X ⊢
+    intro i hi
+    by_cases h : i = n
+    · rw [h,last]
+    exact X i (by omega)
+  intro i hi
+  exact norm i (by omega)
+
++ cx.unique (P : (ℕ → ℂ) → Prop) (V : cx.Subspace P) (n : ℕ)
+    (x y z : ℕ → ℂ) (Y : cx.reduced n P x y) (Z : cx.reduced n P x z) : y = z
+  unfold cx.reduced at Y Z
+  obtain ⟨py,ny,ty⟩ := Y
+  obtain ⟨pz,nz,tz⟩ := Z
+  have h : cx.diff y z = cx.zero := by
+    apply cx.separate P n
+    · unfold cx.block
+      intro i hi
+      simp only [cx.diff,cx.add,cx.mul,ty i hi,tz i hi] <;> ring
+    · have eq : cx.diff y z = cx.diff (cx.diff x z) (cx.diff x y) := by
+        funext i
+        simp only [cx.diff,cx.add,cx.mul] <;> ring
+      rw [eq]
+      exact V.plus _ _ pz (V.times (complex.neg complex.one) (cx.diff x y) py)
+    intro i hi pivot
+    simp only [cx.diff,cx.add,cx.mul,ny i hi pivot,nz i hi pivot] <;> ring
+  funext i
+  have add : y i = complex.add (cx.diff y z i) (z i) := by
+    simp only [cx.diff,cx.add,cx.mul] <;> ring
+  rw [add,h,cx.zero,complex.zero_add]
+
++ cx.congr (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P)
+    (x y u v : ℕ → ℂ) (Y : cx.block n y) (U : cx.block n u)
+    (left : P (cx.diff x u)) (right : P (cx.diff y v)) : P (cx.diff (B x y) (B u v))
+  have L := S.lie
+  have I := S.ideal
+  have a : P (B (cx.diff x u) y) := by
+    rw [L.skew _ y (I.inside _ left) Y]
+    exact I.sub.times _ _ (I.stable y _ Y left)
+  have b := I.stable u _ U right
+  have eq : cx.diff (B x y) (B u v) = cx.add (B (cx.diff x u) y) (B u (cx.diff y v)) := by
+    simp only [cx.diff,L.plusL,L.plusR,L.timesL,L.timesR]
+    funext i
+    simp only [cx.add,cx.mul] <;> ring
+  rw [eq]
+  exact I.sub.plus _ _ a b
+
+-- The section is independent of the elimination witnesses. Bracket
+-- representatives can be reduced either before or after bracketing.
+prop_structure cx.Section (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ) → ℕ → ℂ) :=
+  normal : ∀ x, cx.reduced n P x (r x)
+  fixed : ∀ x, r (r x) = r x
+  bracket : ∀ x y, cx.block n x → cx.block n y → r (B (r x) (r y)) = r (B x y)
+
++ cx.section (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) : ∃ r, cx.Section n B P r
+  have V := S.ideal.sub
+  choose r norm using cx.normal P V n
+  have inside : ∀ x, cx.block n x → cx.block n (r x) := by
+    intro x X
+    have h := norm x
+    unfold cx.reduced at h
+    unfold cx.block at X ⊢
+    intro i hi
+    rw [h.2.2 i hi,X i hi]
+  refine ⟨r,⟨norm,?_,?_⟩⟩
+  · intro x
+    apply cx.unique P V n (r x) _ _ (norm (r x))
+    have h := norm x
+    unfold cx.reduced at h ⊢
+    have eq : cx.diff (r x) (r x) = cx.zero := by
+      funext i
+      simp only [cx.diff,cx.add,cx.mul,cx.zero] <;> ring
+    exact ⟨by rw [eq]; exact V.zero,h.2.1,by intro i; trivial⟩
+  intro x y X Y
+  apply cx.unique P V n (B (r x) (r y)) _ _ (norm (B (r x) (r y)))
+  have hx := norm x
+  have hy := norm y
+  have h := norm (B x y)
+  unfold cx.reduced at hx hy h ⊢
+  have rel := cx.congr n B P S x y (r x) (r y) Y (inside x X) hx.1 hy.1
+  refine ⟨?_,h.2.1,?_⟩
+  · have eq : cx.diff (B (r x) (r y)) (r (B x y)) =
+        cx.diff (cx.diff (B x y) (r (B x y))) (cx.diff (B x y) (B (r x) (r y))) := by
+      funext i
+      simp only [cx.diff,cx.add,cx.mul] <;> ring
+    rw [eq]
+    exact V.plus _ _ h.1 (V.times (complex.neg complex.one) _ rel)
+  intro i hi
+  have a := S.lie.closed x y X Y
+  have b := S.lie.closed _ _ (inside x X) (inside y Y)
+  unfold cx.block at a b
+  rw [h.2.2 i hi,a i hi,b i hi]
+
+-- A subspace containing P and every bracket is automatically an
+-- ideal after intersecting with the padded coordinate space.
++ cx.perfect (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P)
+    (U : (ℕ → ℂ) → Prop) (V : cx.Subspace U) (inc : ∀ x, P x → U x)
+    (all : ∀ x y, cx.block n x → cx.block n y → U (B x y)) : ∀ x, cx.block n x → U x
+  set Q := fun x => cx.block n x ∧ U x with dq
+  have subset : ∀ x, P x → Q x := by
+    intro x h
+    rw [dq]
+    exact ⟨S.ideal.inside x h,inc x h⟩
+  have ideal : cx.Ideal n B Q := by
+    refine ⟨⟨subset _ S.ideal.sub.zero,?_,?_⟩,?_,?_⟩
+    · intro x y X Y
+      rw [dq] at X Y ⊢
+      exact ⟨cx.plus n x y X.1 Y.1,V.plus x y X.2 Y.2⟩
+    · intro a x X
+      rw [dq] at X ⊢
+      exact ⟨cx.scale n a x X.1,V.times a x X.2⟩
+    · intro x X
+      rw [dq] at X
+      exact X.1
+    intro x y X Y
+    rw [dq] at Y ⊢
+    exact ⟨S.lie.closed x y X Y.1,all x y X Y.1⟩
+  intro x X
+  by_contra bad
+  have proper : cx.proper n Q := by
+    unfold cx.proper
+    refine ⟨x,X,?_⟩
+    intro h
+    rw [dq] at h
+    exact bad h.2
+  obtain ⟨a,b,A,C,live⟩ := S.nonabelian
+  have maximal := S.maximal
+  unfold cx.maximal at maximal
+  apply live
+  apply maximal Q ideal subset proper
+  rw [dq]
+  exact ⟨S.lie.closed a b A C,all a b A C⟩
+
++ cx.centerless (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P)
+    (v : ℕ → ℂ) (V : cx.block n v) (central : ∀ u, cx.block n u → P (B u v)) : P v
+  set Q := fun x => cx.block n x ∧ ∀ u, cx.block n u → P (B u x) with dq
+  have I := S.ideal
+  have L := S.lie
+  have subset : ∀ x, P x → Q x := by
+    intro x h
+    rw [dq]
+    exact ⟨I.inside x h,by intro u U; exact I.stable u x U h⟩
+  have ideal : cx.Ideal n B Q := by
+    refine ⟨⟨subset _ I.sub.zero,?_,?_⟩,?_,?_⟩
+    · intro x y X Y
+      rw [dq] at X Y ⊢
+      refine ⟨cx.plus n x y X.1 Y.1,?_⟩
+      intro u U
+      rw [L.plusR]
+      exact I.sub.plus _ _ (X.2 u U) (Y.2 u U)
+    · intro a x X
+      rw [dq] at X ⊢
+      refine ⟨cx.scale n a x X.1,?_⟩
+      intro u U
+      rw [L.timesR]
+      exact I.sub.times a _ (X.2 u U)
+    · intro x X
+      rw [dq] at X
+      exact X.1
+    intro x y X Y
+    rw [dq] at Y
+    exact subset _ (Y.2 x X)
+  obtain ⟨a,b,A,C,live⟩ := S.nonabelian
+  have proper : cx.proper n Q := by
+    unfold cx.proper
+    refine ⟨b,C,?_⟩
+    intro h
+    rw [dq] at h
+    exact live (h.2 a A)
+  have maximal := S.maximal
+  unfold cx.maximal at maximal
+  apply maximal Q ideal subset proper v
+  rw [dq]
+  exact ⟨V,central⟩

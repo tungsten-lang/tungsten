@@ -1,0 +1,251 @@
+import algebra.complex_cartan
+
+-- Generalized weights for a single adjoint A. Powers are tested
+-- modulo P, which avoids any requirement that the lift split.
+-> jordan.step (A : (ℕ → ℂ) → (ℕ → ℂ)) (a : ℂ) (x : (ℕ → ℂ)) : (ℕ → ℂ) :=
+  cx.diff (A x) (cx.mul a x)
+
+-> jordan.weight (A : (ℕ → ℂ) → (ℕ → ℂ)) (P : (ℕ → ℂ) → Prop) (a : ℂ) (x : (ℕ → ℂ)) : Prop :=
+  ∃ k, P (function.iterate (jordan.step A a) k x)
+
++ jordan.shift (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s x : (ℕ → ℂ)) (H : cx.block n s) (X : cx.block n x) (a : ℂ) :
+    cx.block n (jordan.step (B s) a x)
+  exact cx.plus n _ _ (S.lie.closed s x H X) (cx.scale n (complex.neg complex.one) _ (cx.scale n a x X))
+
++ jordan.add (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (a : ℂ) (x y : (ℕ → ℂ)) (k : ℕ) :
+    function.iterate (jordan.step (B s) a) k (cx.add x y) =
+    cx.add (function.iterate (jordan.step (B s) a) k x) (function.iterate (jordan.step (B s) a) k y)
+  induction k with k ih
+  · rfl
+  rw [succ_eq_add_one.nat]
+  simp only [function.iterate_succ,ih]
+  have eq : ∀ u v, jordan.step (B s) a (cx.add u v) =
+      cx.add (jordan.step (B s) a u) (jordan.step (B s) a v) := by
+    intro u v
+    simp only [jordan.step,cx.diff,S.lie.plusR]
+    funext i
+    simp only [cx.add,cx.mul] <;> ring
+  rw [eq]
+
+-- Two nested chains, with length controlled by the sum of the
+-- input lengths. This also works for zero and repeated weights.
++ jordan.bracket (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (H : cx.block n s) (a b : ℂ) (d : ℕ) :
+    ∀ i j, i+j ≤ d → ∀ x y, cx.block n x → cx.block n y →
+      P (function.iterate (jordan.step (B s) a) i x) →
+      P (function.iterate (jordan.step (B s) b) j y) →
+      P (function.iterate (jordan.step (B s) (complex.add a b)) d (B x y))
+  have stable : ∀ k z, P z → P (function.iterate (jordan.step (B s) (complex.add a b)) k z) := by
+    intro k z Z
+    have step : ∀ v, P v → P (jordan.step (B s) (complex.add a b) v) := by
+      intro v V
+      exact cx.subtract P S.ideal.sub _ _ (S.ideal.stable _ _ H V) (S.ideal.sub.times (complex.add a b) _ V)
+    exact function.iterate_invariant _ P step k z Z
+  have first : ∀ x y, cx.block n x → cx.block n y → P x → P (B x y) := by
+    intro x y X Y p
+    rw [S.lie.skew x y X Y]
+    exact S.ideal.sub.times (complex.neg complex.one) _ (S.ideal.stable _ _ Y p)
+  induction d with i j le x y X Y u v d ih i j le x y X Y u v
+  · have z : i = 0 := by omega
+    rw [z,function.iterate_zero] at u
+    exact first x y X Y u
+  rw [succ_eq_add_one.nat] at le ⊢
+  by_cases left : i = 0
+  · rw [left,function.iterate_zero] at u
+    exact stable _ _ (first x y X Y u)
+  by_cases right : j = 0
+  · rw [right,function.iterate_zero] at v
+    exact stable _ _ (S.ideal.stable _ _ X v)
+  have l : i = (i-1)+1 := by omega
+  have r : j = (j-1)+1 := by omega
+  have p := u
+  have q := v
+  rw [l,function.iterate_succ,← function.iterate_apply] at p
+  rw [r,function.iterate_succ,← function.iterate_apply] at q
+  have law : jordan.step (B s) (complex.add a b) (B x y) =
+      cx.add (B (jordan.step (B s) a x) y) (B x (jordan.step (B s) b y)) := by
+    simp only [jordan.step,cx.diff,S.lie.jac s x y H X Y,S.lie.plusL,S.lie.plusR,S.lie.timesL,S.lie.timesR]
+    funext t
+    simp only [cx.add,cx.mul] <;> ring
+  rw [function.iterate_succ,← function.iterate_apply,law,jordan.add n B P S]
+  exact S.ideal.sub.plus _ _ (ih (i-1) j (by omega) _ y (jordan.shift n B P S s x H X a) Y p v) (ih i (j-1) (by omega) x _ X (jordan.shift n B P S s y H Y b) u q)
+
+
++ jordan.right (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (y : (ℕ → ℂ)) (Y : cx.block n y) (f : (ℕ → ℂ) → ℂ) (F : cx.Dual P f) :
+    cx.Dual P (fun x => f (B x y))
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro x z
+    rw [S.lie.plusL,F.lin.plus]
+  · intro a x
+    rw [S.lie.timesL,F.lin.times]
+  intro x X
+  rw [S.lie.skew x y (S.ideal.inside x X) Y]
+  exact F.kill _ (S.ideal.sub.times (complex.neg complex.one) _ (S.ideal.stable _ _ Y X))
+
++ jordan.extend (n : ℕ) (P G : (ℕ → ℂ) → Prop) (U : cx.Subspace P) (span : cx.generates n P G)
+    (f g h : (ℕ → ℂ) → ℂ) (F : cx.Dual P f) (D : cx.Dual P g) (H : cx.Dual P h)
+    (base : ∀ x, cx.block n x → G x → f x = complex.add (g x) (h x)) :
+    ∀ x, cx.block n x → f x = complex.add (g x) (h x)
+  have null : ∀ x, P x → f x = complex.add (g x) (h x) := by
+    intro x X
+    rw [F.kill x X,D.kill x X,H.kill x X,complex.add_zero]
+  have sub : cx.Subspace (fun x => f x = complex.add (g x) (h x)) := by
+    refine ⟨null _ U.zero,?_,?_⟩
+    · intro x y X Y
+      rw [F.lin.plus,D.lin.plus,H.lin.plus,X,Y]
+      ring
+    intro a x X
+    rw [F.lin.times,D.lin.times,H.lin.times,X]
+    ring
+  unfold cx.generates at span
+  exact span _ sub null base
+
+-- Linear-algebra data for the semisimple part of A. No commutator
+-- or Lie derivation laws are included in this predicate.
+prop_structure jordan.Part (n : ℕ) (P : (ℕ → ℂ) → Prop) (A D : (ℕ → ℂ) → (ℕ → ℂ)) :=
+  inside : ∀ x, cx.block n x → cx.block n (D x)
+  pull : ∀ f, cx.Dual P f → cx.Dual P (fun x => f (D x))
+  scalar : ∀ a x, cx.block n x → jordan.weight A P a x →
+    ∀ f, cx.Dual P f → f (D x) = complex.mul a (f x)
+
++ jordan.derivation (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (H : cx.block n s)
+    (D : (ℕ → ℂ) → (ℕ → ℂ)) (J : jordan.Part n P (B s) D)
+    (G : (ℕ → ℂ) → Prop) (span : cx.generates n P G)
+    (gen : ∀ x, G x → ∃ a, jordan.weight (B s) P a x) : kill.Derivation n B P D
+  refine ⟨J.inside,J.pull,?_⟩
+  intro x y X Y f F
+  have L := J.pull f F
+  have base : ∀ u, cx.block n u → G u → ∀ v, cx.block n v → G v →
+      f (D (B u v)) = complex.add (f (B (D u) v)) (f (B u (D v))) := by
+    intro u U g v V h
+    obtain ⟨a,M⟩ := gen u g
+    obtain ⟨b,N⟩ := gen v h
+    have w : jordan.weight (B s) P (complex.add a b) (B u v) := by
+      unfold jordan.weight at M N ⊢
+      obtain ⟨i,hi⟩ := M
+      obtain ⟨j,hj⟩ := N
+      exact ⟨i+j,jordan.bracket n B P S s H a b (i+j) i j (by omega) u v U V hi hj⟩
+    rw [J.scalar _ _ (S.lie.closed u v U V) w f F,J.scalar a u U M _ (jordan.right n B P S v V f F),J.scalar b v V N _ (kill.ad n B P S u U f F),complex.right_distrib]
+  have step : ∀ u, cx.block n u → G u →
+      f (D (B u y)) = complex.add (f (B (D u) y)) (f (B u (D y))) := by
+    intro u U g
+    exact jordan.extend n P G S.ideal.sub span _ _ _ (kill.ad n B P S u U _ L) (kill.ad n B P S _ (J.inside u U) f F) (J.pull _ (kill.ad n B P S u U f F)) (base u U g) y Y
+  exact jordan.extend n P G S.ideal.sub span _ _ _ (jordan.right n B P S y Y _ L) (J.pull _ (jordan.right n B P S y Y f F)) (jordan.right n B P S _ (J.inside y Y) f F) step x X
+
+
++ jordan.span (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ) (A : cx.Frame n P m e p) (G : (ℕ → ℂ) → Prop) (all : ∀ i < m, G (e i)) :
+    cx.generates n P G
+  unfold cx.generates
+  intro U V inc mem x X
+  by_contra bad
+  set W := (fun z => cx.block n z ∧ U z) with dw
+  have sub : cx.Subspace W := by
+    rw [dw]
+    refine ⟨⟨S.ideal.inside _ S.ideal.sub.zero,V.zero⟩,?_,?_⟩
+    · intro y z Y Z
+      exact ⟨cx.plus n y z Y.1 Z.1,V.plus y z Y.2 Z.2⟩
+    intro a y Y
+    exact ⟨cx.scale n a y Y.1,V.times a y Y.2⟩
+  obtain ⟨f,L,hit⟩ := cx.pick W sub n (by intro z Z; rw [dw] at Z; exact Z.1) x (by intro h; rw [dw] at h; exact bad h.2)
+  have D : cx.Dual P f := by
+    refine ⟨L.lin,?_⟩
+    intro y Y
+    apply L.kill
+    rw [dw]
+    exact ⟨S.ideal.inside y Y,inc y Y⟩
+  have h : ∀ i < m, f (e i) = complex.zero := by
+    intro i hi
+    apply L.kill
+    rw [dw]
+    exact ⟨A.inside i hi,mem _ (A.inside i hi) (all i hi)⟩
+  have eq := cx.sum_zero m (fun i => complex.mul (f (e i)) (p i x)) (by intro i hi; rw [h i hi,complex.zero_mul])
+  rw [A.expand f D x X,hit] at eq
+  have r := congrArg complex.re eq
+  simp at r
+
+-- In a triangular frame the residual after subtracting the eigenvalue
+-- lies in the earlier columns. Only invariance and vanishing of the
+-- current coordinate on that subspace are needed.
+-> jordan.flag (A : (ℕ → ℂ) → (ℕ → ℂ)) (a : ℂ) (x : (ℕ → ℂ)) (f : (ℕ → ℂ) → ℂ) : Prop :=
+  ∃ U, U (jordan.step A a x) ∧ (∀ y, U y → U (A y)) ∧ ∀ y, U y → f y = complex.zero
+
+-> jordan.split (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) : Prop :=
+  ∀ s, roots.null n B P T s → ∃ D m e p, jordan.Part n P (B s) D ∧ cx.Frame n P m e p ∧
+    ∀ i < m, roots.joint n B P T (e i) ∧ ∃ a,
+      jordan.weight (B s) P a (e i) ∧ jordan.flag (B s) a (e i) (p i)
+
++ jordan.trace (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (H : cx.block n s) (D : (ℕ → ℂ) → (ℕ → ℂ)) (J : jordan.Part n P (B s) D)
+    (x : (ℕ → ℂ)) (X : cx.block n x) (a : ℂ) (W : jordan.weight (B s) P a x)
+    (f : (ℕ → ℂ) → ℂ) (L : cx.Dual P f) (flag : jordan.flag (B s) a x f) :
+    f (B s (B s x)) = f (D (B s x))
+  have h : jordan.weight (B s) P a (B s x) := by
+    unfold jordan.weight at W ⊢
+    obtain ⟨i,M⟩ := W
+    have commute : ∀ y, B s (jordan.step (B s) a y) = jordan.step (B s) a (B s y) := by
+      intro y
+      simp only [jordan.step,cx.diff,S.lie.plusR,S.lie.timesR]
+    use i
+    rw [← function.iterate_commutes _ _ _ commute]
+    exact S.ideal.stable _ _ H M
+  unfold jordan.flag at flag
+  obtain ⟨U,u,stable,kill⟩ := flag
+  have eq := kill _ (stable _ u)
+  simp only [jordan.step,cx.diff,S.lie.plusR,S.lie.timesR,L.lin.plus,L.lin.times] at eq
+  rw [J.scalar a _ (S.lie.closed s x H X) h f L]
+  exact roots.cancel _ _ eq
+
+
++ jordan.change (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (H : cx.block n s) (D : (ℕ → ℂ) → (ℕ → ℂ)) (J : jordan.Part n P (B s) D)
+    (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ) (A : cx.Frame n P m e p) (k : ℕ) (b : ℕ → ℕ → ℂ) (q : ℕ → (ℕ → ℂ) → ℂ) (R : cx.Frame n P k b q)
+    (y : (ℕ → ℂ)) (Y : cx.block n y)
+    (eq : kill.trace B k b q s y = kill.contract B D k b q y) :
+    kill.trace B m e p s y = kill.contract B D m e p y
+  have left := kill.cycle n P m e p A k b q R (B s) (B y)
+    (by intro x X; exact S.lie.closed s x H X) (by intro x X; exact S.lie.closed y x Y X)
+    (kill.ad n B P S s H) (kill.ad n B P S y Y)
+  have right := kill.cycle n P m e p A k b q R D (B y) J.inside
+    (by intro x X; exact S.lie.closed y x Y X) J.pull (kill.ad n B P S y Y)
+  have back := kill.cycle n P k b q R k b q R D (B y) J.inside
+    (by intro x X; exact S.lie.closed y x Y X) J.pull (kill.ad n B P S y Y)
+  rw [kill.symmetric n B P S k b q R s y H Y] at eq
+  unfold kill.trace kill.contract at eq ⊢
+  rw [left,right,← back,eq]
+
++ jordan.spectral (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (T : (ℕ → ℂ) → Prop) (M : torus.Maximal n B P T) (split : jordan.split n B P T) :
+    torus.spectral n B P T
+  unfold torus.spectral
+  intro s Z m e p A
+  unfold jordan.split at split
+  obtain ⟨D,k,b,q,J,R,rows⟩ := split s Z
+  unfold roots.null at Z
+  have H := Z.1
+  have G := jordan.span n B P S k b q R (fun x => ∃ a, jordan.weight (B s) P a x)
+    (by intro i hi; obtain ⟨a,W,flag⟩ := (rows i hi).2; exact ⟨a,W⟩)
+  have deriv := jordan.derivation n B P S s H D J _ G (by intro x X; exact X)
+  refine ⟨D,deriv,?_,?_,?_⟩
+  · apply jordan.span n B P S k b q R
+    intro i hi
+    obtain ⟨gen,⟨a,W,flag⟩⟩ := rows i hi
+    exact ⟨gen,a,J.scalar a _ (R.inside i hi) W⟩
+  · apply jordan.change n B P S s H D J m e p A k b q R s H
+    unfold kill.trace kill.contract
+    apply csum.congr
+    intro i hi
+    obtain ⟨a,W,flag⟩ := (rows i hi).2
+    exact jordan.trace n B P S s H D J _ (R.inside i hi) a W _ (R.dual i hi) flag
+  intro t h
+  apply jordan.change n B P S s H D J m e p A k b q R t (M.split.inside t h)
+  unfold kill.trace kill.contract
+  apply csum.congr
+  intro i hi
+  obtain ⟨gen,⟨a,W,flag⟩⟩ := rows i hi
+  unfold roots.joint at gen
+  obtain ⟨w,v⟩ := gen
+  unfold roots.space at v
+  have u := v.2 t h
+  unfold roots.eigen at u
+  have L := R.dual i hi
+  unfold jordan.flag at flag
+  obtain ⟨U,g,stable,kill⟩ := flag
+  have eq := kill _ g
+  simp only [jordan.step,cx.diff,L.lin.plus,L.lin.times] at eq
+  rw [u _ (kill.ad n B P S s H _ L),u _ (J.pull _ L),J.scalar a _ v.1 W _ L,roots.cancel _ _ eq]

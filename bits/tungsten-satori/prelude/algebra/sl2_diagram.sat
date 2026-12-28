@@ -1,0 +1,422 @@
+import algebra.complex_jordan
+import algebra.sl2_factor
+import algebra.sl2_cartan
+
++ dyn.multiple (t a b : ℕ) (edge : dyn.path t a b) :
+    (t = 2 ∧ a = 1) ∨ (t = 2 ∧ a = 2 ∧ b = 2) ∨ (t = 3 ∧ a = 1 ∧ b = 1)
+  unfold dyn.path at edge
+  obtain ⟨multi,start,order,pos⟩ := edge
+  have two := pos 1 1 (by omega) (by omega) (by omega) (by omega)
+  by_cases triple : t = 3
+  · right
+    right
+    by_cases long : 2 ≤ b
+    · have bad := pos 1 2 (by omega) (by omega) (by omega) long
+      omega
+    exact ⟨triple,by omega,by omega⟩
+  by_cases endpt : a = 1
+  · left
+    exact ⟨by omega,endpt⟩
+  by_cases long : 3 ≤ b
+  · have bad := pos 2 3 (by omega) (by omega) (by omega) long
+    omega
+  right
+  left
+  exact ⟨by omega,by omega,by omega⟩
+
++ dyn.trivalent (a b c : ℕ) (arms : dyn.fork a b c) :
+    (a = 1 ∧ b = 1) ∨ (a = 1 ∧ b = 2 ∧ 2 ≤ c ∧ c ≤ 4)
+  unfold dyn.fork at arms
+  obtain ⟨start,ab,bc,pos⟩ := arms
+  have one : a = 1 := by
+    by_contra bad
+    have zero := pos 2 2 2 (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    omega
+  by_cases small : b = 1
+  · left
+    exact ⟨one,small⟩
+  have two : b = 2 := by
+    by_contra bad
+    have zero := pos 1 3 3 (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+    omega
+  right
+  refine ⟨one,two,by omega,?_⟩
+  by_contra long
+  have zero := pos 1 2 5 (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+  omega
+
+-- Recognition data for the reduced diagram. Here q is the dimension
+-- of the simple algebra. W records the standard modules by their
+-- form (0 unrestricted, 1 symmetric, 2 alternating) and dimension.
+-- The implications specify models only on the recognized diagrams.
+-- In particular they give no information for longer exceptional arms.
+prop_structure dyn.Data (q : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
+  shape : (t = 1 ∧ 1 ≤ a) ∨ dyn.link t a b ∨ (t = 0 ∧ dyn.star a b c)
+  chain : t = 1 → q = a*(a+2) ∧ W 0 (a+1)
+  double : t = 2 → a = 1 → q = (b+1)*(2*(b+1)+1) ∧ (W 1 (2*(b+1)+1) ∨ W 2 (2*(b+1)))
+  fork : t = 0 → a = 1 → b = 1 → q = (c+3)*(2*(c+3)-1) ∧ W 1 (2*(c+3))
+  exceptional : t = 0 → a = 1 → b = 2 → 2 ≤ c → c ≤ 4 → 78 ≤ q
+  middle : t = 2 → a = 2 → b = 2 → q = 52
+  triple : t = 3 → a = 1 → b = 1 → q = 14 ∧ W 1 7
+
+-- Keep the module as well as the number. In particular dimension
+-- 21 has two possible natural modules with different form signs.
+-> dyn.small (q : ℕ) (W : ℕ → ℕ → Prop) : Prop :=
+  (∃ r : ℕ, 2 ≤ r ∧ r ≤ 6 ∧ q+1 = r*r ∧ W 0 r) ∨
+  (q = 10 ∧ (W 1 5 ∨ W 2 4)) ∨ (q = 14 ∧ W 1 7) ∨
+  (q = 21 ∧ (W 1 7 ∨ W 2 6)) ∨ (q = 28 ∧ W 1 8)
+
++ dyn.classify (q : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ)
+    (D : dyn.Data q W t a b c) (lt : q < 36) : dyn.small q W
+  unfold dyn.small
+  obtain ⟨simple,pos⟩ | link | ⟨branch,star⟩ := D.shape
+  · obtain ⟨cost,rep⟩ := D.chain simple
+    have price : q+1 = (a+1)*(a+1) := by rw [cost]; ring
+    have cap : a+1 ≤ 6 := by
+      by_contra bad
+      have large := carrier.square (a+1) 7 (by omega)
+      omega
+    left
+    exact ⟨a+1,by omega,cap,price,rep⟩
+  · right
+    have path := dyn.cut t a b link
+    have pos : 1 ≤ b := by
+      unfold dyn.path at path
+      obtain ⟨m,s,h,p⟩ := path
+      omega
+    obtain ⟨two,one⟩ | ⟨two,x,y⟩ | ⟨three,x,y⟩ := dyn.multiple t a b path
+    · obtain ⟨cost,rep⟩ := D.double two one
+      have cap : b ≤ 2 := by
+        by_contra bad
+        have h := mul_le_mul_left.nat (b+1) 9 (2*(b+1)+1) (by omega)
+        omega
+      by_cases endpt : b = 1
+      · rw [endpt] at cost rep
+        left
+        exact ⟨by omega,rep⟩
+      have eq : b = 2 := by omega
+      rw [eq] at cost rep
+      right
+      right
+      left
+      exact ⟨by omega,rep⟩
+    · have bad := D.middle two x y
+      omega
+    right
+    left
+    exact D.triple three x y
+  have arms := dyn.center a b c star
+  have pos : 1 ≤ c := by
+    unfold dyn.fork at arms
+    obtain ⟨s,h,j,p⟩ := arms
+    omega
+  obtain ⟨one,last⟩ | ⟨one,two,lo,hi⟩ := dyn.trivalent a b c arms
+  · obtain ⟨cost,rep⟩ := D.fork branch one last
+    have eq : c = 1 := by
+      by_contra bad
+      have h := mul_le_mul_left.nat (c+3) 9 (2*(c+3)-1) (by omega)
+      omega
+    rw [eq] at cost rep
+    right
+    right
+    right
+    right
+    exact ⟨by omega,rep⟩
+  have bad := D.exceptional branch one two lo hi
+  omega
+
++ dyn.dimensions (q : ℕ) (W : ℕ → ℕ → Prop) (data : dyn.small q W) :
+    (q = 3 ∨ q = 8 ∨ q = 15 ∨ q = 24 ∨ q = 35) ∨ (q = 10 ∨ q = 14 ∨ q = 21 ∨ q = 28)
+  unfold dyn.small at data
+  obtain ⟨r,lo,hi,eq,rep⟩ | ⟨ten,h⟩ | ⟨g,s⟩ | ⟨bc,v⟩ | ⟨d,w⟩ := data
+  · left
+    have cases : r = 2 ∨ r = 3 ∨ r = 4 ∨ r = 5 ∨ r = 6 := by omega
+    obtain a | b | c | e | f := cases
+    · rw [a] at eq; omega
+    · rw [b] at eq; omega
+    · rw [c] at eq; omega
+    · rw [e] at eq; omega
+    rw [f] at eq
+    omega
+  · right; left; exact ten
+  · right; right; left; exact g
+  · right; right; right; left; exact bc
+  right; right; right; right; exact d
+
+-- Matrices act on real coordinates with complex structure J. The
+-- action on representatives kills P, so descends to the quotient.
+prop_structure cx.Action (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ) (R : (ℕ → ℂ) → β → β) (J : β → β) (r : ℕ) :=
+  space : sl2.Space.real m o d
+  size : sl2.Dimension.real m o (r+r)
+  imag : linear.Imag m o J
+  plus : ∀ u v x, R (cx.add u v) x = m 1 1 (R u x) (R v x)
+  scalar : ∀ a u x, R (cx.mul a u) x = m (complex.re a) (complex.im a) (R u x) (J (R u x))
+  commute : ∀ u x, R u (J x) = J (R u x)
+  lin : ∀ a b u x y, R u (m a b x y) = m a b (R u x) (R u y)
+  bracket : ∀ u v x, cx.block n u → cx.block n v → R (B u v) x = m 1 (-1) (R u (R v x)) (R v (R u x))
+  kill : ∀ u x, P u → R u x = o
+  live : ∃ u x, cx.block n u ∧ R u x ≠ o
+
+-> cx.form (s : ℕ) (m : ℝ → ℝ → β → β → β) (o : β) (R : (ℕ → ℂ) → β → β) (J : β → β) : Prop :=
+  ∃ K : β → β → ℝ,
+    (∀ a b x y z, K (m a b x y) z = a*K x z+b*K y z) ∧
+    (∀ a b z x y, K z (m a b x y) = a*K z x+b*K z y) ∧
+    (∀ x, x ≠ o → ∃ y, K y x ≠ 0) ∧
+    (∀ u x y, K (R u x) y = -K x (R u y)) ∧
+    (∀ x y, K (J x) y = K x (J y)) ∧
+    ((s = 1 ∧ ∀ x y, K x y = K y x) ∨ (s = 2 ∧ ∀ x y, K x y = -K y x))
+
+-- Choose a common carrier for finite models. No map from the source
+-- is in this premise.
+-> cx.modules (W : ℕ → ℕ → Prop) (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (o : β) : Prop :=
+  ∀ s r, W s r → ∃ m d R J, cx.Action n B P m o d R J r ∧ (s = 0 ∨ cx.form s m o R J)
+
+-- A nonzero quotient action has kernel exactly P. In particular
+-- pulling it back never loses the marked highest vector.
++ cx.faithful (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P)
+    (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ)
+    (R : (ℕ → ℂ) → β → β) (J : β → β) (r : ℕ) (A : cx.Action n B P m o d R J r)
+    (v : ℕ → ℂ) (V : cx.block n v) (hit : ¬ P v) : ∃ x, R v x ≠ o
+  set Q := fun u => cx.block n u ∧ ∀ x, R u x = o with dq
+  have subset : ∀ u, P u → Q u := by
+    intro u h
+    rw [dq]
+    exact ⟨S.ideal.inside u h,by intro x; exact A.kill u x h⟩
+  have jo := linear.zero m o d A.space J A.imag
+  have zero : ∀ u, R u o = o := by
+    intro u
+    have z : m 0 0 o o = o := by
+      apply A.space.sep
+      intro i
+      rw [A.space.lin,A.space.zero]
+      ring
+    have eq := A.lin 0 0 u o o
+    rw [z] at eq
+    apply A.space.sep
+    intro i
+    rw [eq,A.space.lin,A.space.zero]
+    ring
+  have ideal : cx.Ideal n B Q := by
+    refine ⟨⟨subset _ S.ideal.sub.zero,?_,?_⟩,?_,?_⟩
+    · intro x y hx hy
+      rw [dq] at hx hy ⊢
+      refine ⟨cx.plus n x y hx.1 hy.1,?_⟩
+      intro w
+      apply A.space.sep
+      intro i
+      rw [A.plus,hx.2,hy.2,A.space.lin,A.space.zero]
+      ring
+    · intro a x hx
+      rw [dq] at hx ⊢
+      refine ⟨cx.scale n a x hx.1,?_⟩
+      intro w
+      apply A.space.sep
+      intro i
+      rw [A.scalar,hx.2,jo,A.space.lin,A.space.zero]
+      ring
+    · intro x h
+      rw [dq] at h
+      exact h.1
+    intro x y X hy
+    rw [dq] at hy ⊢
+    refine ⟨S.lie.closed x y X hy.1,?_⟩
+    intro w
+    apply A.space.sep
+    intro i
+    rw [A.bracket x y w X hy.1,hy.2,hy.2,zero,A.space.lin,A.space.zero]
+    ring
+  have proper : cx.proper n Q := by
+    obtain ⟨w,x,h,nz⟩ := A.live
+    unfold cx.proper
+    refine ⟨w,h,?_⟩
+    intro bad
+    rw [dq] at bad
+    exact nz (bad.2 x)
+  have maximal := S.maximal
+  unfold cx.maximal at maximal
+  by_contra bad
+  apply hit
+  apply maximal Q ideal subset proper v
+  rw [dq]
+  refine ⟨V,?_⟩
+  intro x
+  by_contra nz
+  exact bad ⟨x,nz⟩
+
++ cx.real (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop)
+    (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ)
+    (R : (ℕ → ℂ) → β → β) (J : β → β) (r : ℕ) (A : cx.Action n B P m o d R J r)
+    (a b : ℝ) (u v : ℕ → ℂ) (x : β) :
+    R (cx.add (cx.mul (complex.of_real a) u) (cx.mul (complex.of_real b) v)) x = m a b (R u x) (R v x)
+  apply A.space.sep
+  intro i
+  simp only [A.plus,A.scalar,A.space.lin,complex.of_real] <;> simp <;> ring
+
+-> dyn.price (q s r : ℕ) : Prop :=
+  (s = 0 ∧ q+1 = r*r) ∨
+  (s = 1 ∧ (r*r = 2*q+r ∨ (r = 7 ∧ q = 14))) ∨
+  (s = 2 ∧ r*r+r = 2*q)
+
++ dyn.module (q : ℕ) (W : ℕ → ℕ → Prop) (cases : dyn.small q W) :
+    ∃ s r, W s r ∧ dyn.price q s r
+  unfold dyn.small at cases
+  unfold dyn.price
+  obtain ⟨r,lo,hi,eq,w⟩ | ⟨ten,w⟩ | ⟨g,w⟩ | ⟨bc,w⟩ | ⟨d,w⟩ := cases
+  · exact ⟨0,r,w,by left; exact ⟨rfl,eq⟩⟩
+  · obtain orth | alt := w
+    · exact ⟨1,5,orth,by rw [ten]; decide⟩
+    exact ⟨2,4,alt,by rw [ten]; decide⟩
+  · exact ⟨1,7,w,by rw [g]; decide⟩
+  · obtain orth | alt := w
+    · exact ⟨1,7,orth,by rw [bc]; decide⟩
+    exact ⟨2,6,alt,by rw [bc]; decide⟩
+  exact ⟨1,8,w,by rw [d]; decide⟩
+
++ cx.cost (q s r : ℕ) (m : ℝ → ℝ → β → β → β) (o : β) (R : (ℕ → ℂ) → β → β) (J : β → β)
+    (price : dyn.price q s r) (form : s = 0 ∨ cx.form s m o R J) :
+    r*r = q+1 ∨ paired.isometry q r m o R J
+  unfold dyn.price at price
+  obtain full | K := form
+  · left
+    omega
+  right
+  unfold cx.form at K
+  unfold paired.isometry
+  obtain ⟨T,l,w,detect,skew,adj,kind⟩ := K
+  refine ⟨T,l,w,detect,skew,adj,?_⟩
+  obtain ⟨one,sym⟩ | ⟨two,alt⟩ := kind
+  · left
+    obtain full | ⟨k,h⟩ | even := price
+    · omega
+    · exact ⟨h,sym⟩
+    omega
+  right
+  exact ⟨by omega,alt⟩
+
+-- The remaining structure theorem is about arbitrary simple complex
+-- presentations. It has no source field, marked triple or weight.
+-> cx.recognition (n : ℕ) (o : β) : Prop :=
+  ∀ B P, cx.Simple n B P → cx.codim P n < 36 → ∃ t a b c W,
+    dyn.Data (cx.codim P n) W t a b c ∧ cx.modules W n B P o
+
++ cx.read (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop)
+    (o : β) (known : cx.codim P n < 36 → ∃ t a b c W,
+      dyn.Data (cx.codim P n) W t a b c ∧ cx.modules W n B P o) (small : cx.codim P n < 36) :
+    ∃ m d R J r, cx.Action n B P m o d R J r ∧
+      (r*r = cx.codim P n+1 ∨ paired.isometry (cx.codim P n) r m o R J)
+  obtain ⟨t,a,b,c,W,D,mods⟩ := known small
+  obtain ⟨s,r,w,price⟩ := dyn.module _ W (dyn.classify _ W t a b c D small)
+  unfold cx.modules at mods
+  obtain ⟨m,d,R,J,A,form⟩ := mods s r w
+  exact ⟨m,d,R,J,r,A,cx.cost _ s r m o R J price form⟩
+
++ cx.analyze (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (Q : cx.Simple n B P)
+    (o : β) (known : cx.recognition n o) (small : cx.codim P n < 36) :
+    ∃ m d R J r, cx.Action n B P m o d R J r ∧
+      (r*r = cx.codim P n+1 ∨ paired.isometry (cx.codim P n) r m o R J)
+  unfold cx.recognition at known
+  exact cx.read n B P o (known B P Q) small
+
++ cx.lower.real (mix : ℝ → ℝ → α → α → α) (z : α) (coord : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real mix z coord br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (Q : cx.Link.real mix z br n B P p)
+    (o : β) (known : cx.codim P n < 36 → ∃ t a b c W,
+      dyn.Data (cx.codim P n) W t a b c ∧ cx.modules W n B P o)
+    (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
+    (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
+    (k : ℕ) (hv : br h v = mix (sl2.num.real k) 0 v z)
+    (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) :
+    bound ≤ cx.codim P n ∧ cx.codim P n ≤ n
+  have range := cx.range n B P Q.quotient
+  refine ⟨?_,range.2⟩
+  by_cases small : cx.codim P n < 36
+  · obtain ⟨m,d,R,J,r,A,price⟩ := cx.read n B P o known small
+    have model : carrier.Linear.real mix z br m o d (fun u => R (p u)) := by
+      refine ⟨A.space,?_,?_,?_,?_⟩
+      · intro a b u w x
+        rw [Q.map,cx.real n B P m o d R J r A]
+      · intro a b u x y
+        exact A.lin a b (p u) x y
+      · intro u w x
+        rw [Q.hom,A.bracket _ _ x (Q.inside u) (Q.inside w)]
+      use v
+      exact cx.faithful n B P Q.quotient m o d R J r A _ (Q.inside v) (Q.faithful v nv)
+    obtain ⟨act,hf2,simple⟩ := carrier.restrict.real mix z coord br L m o d (fun u => R (p u)) model f h hf
+    have two : sl2.num.real 2 = 2 := by rfl
+    have he2 : br h e = mix (sl2.num.real 2) 0 e z := by rw [two,he]
+    exact factor.limit br z (fun j u => mix (sl2.num.real j) 0 u z) p (cx.codim P n) m o d R J r A.size A.imag A.commute price act e f h v he2 hf2 ef simple nv ev k hv bound degree
+  omega
+
++ cx.bound.real (mix : ℝ → ℝ → α → α → α) (z : α) (coord : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real mix z coord br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (Q : cx.Link.real mix z br n B P p)
+    (o : β) (known : cx.recognition n o)
+    (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
+    (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
+    (k : ℕ) (hv : br h v = mix (sl2.num.real k) 0 v z)
+    (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) :
+    bound ≤ cx.codim P n ∧ cx.codim P n ≤ n
+  unfold cx.recognition at known
+  exact cx.lower.real mix z coord br L n B P p Q o (known B P Q.quotient) e f h v he hf ef nv ev k hv bound degree
+
++ cx.lower.rat (mix : ℚ → ℚ → α → α → α) (z : α) (coord : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat mix z coord br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (Q : cx.Link.rat mix z br n B P p)
+    (o : β) (known : cx.codim P n < 36 → ∃ t a b c W,
+      dyn.Data (cx.codim P n) W t a b c ∧ cx.modules W n B P o)
+    (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
+    (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
+    (k : ℕ) (hv : br h v = mix (sl2.num.rat k) 0 v z)
+    (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) :
+    bound ≤ cx.codim P n ∧ cx.codim P n ≤ n
+  have range := cx.range n B P Q.quotient
+  refine ⟨?_,range.2⟩
+  by_cases small : cx.codim P n < 36
+  · obtain ⟨m,d,R,J,r,A,price⟩ := cx.read n B P o known small
+    have model : carrier.Linear.rat mix z br m o d (fun u => R (p u)) := by
+      refine ⟨A.space,?_,?_,?_,?_⟩
+      · intro a b u w x
+        rw [Q.map,cx.real n B P m o d R J r A]
+      · intro a b u x y
+        exact A.lin a b (p u) x y
+      · intro u w x
+        rw [Q.hom,A.bracket _ _ x (Q.inside u) (Q.inside w)]
+      use v
+      exact cx.faithful n B P Q.quotient m o d R J r A _ (Q.inside v) (Q.faithful v nv)
+    obtain ⟨act,hf2,simple⟩ := carrier.restrict.rat mix z coord br L m o d (fun u => R (p u)) model f h hf
+    have two : sl2.num.rat 2 = 2 := by rfl
+    have he2 : br h e = mix (sl2.num.rat 2) 0 e z := by rw [two,he]
+    exact factor.limit br z (fun j u => mix (sl2.num.rat j) 0 u z) p (cx.codim P n) m o d R J r A.size A.imag A.commute price act e f h v he2 hf2 ef simple nv ev k hv bound degree
+  omega
+
++ cx.bound.rat (mix : ℚ → ℚ → α → α → α) (z : α) (coord : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat mix z coord br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (Q : cx.Link.rat mix z br n B P p)
+    (o : β) (known : cx.recognition n o)
+    (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
+    (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
+    (k : ℕ) (hv : br h v = mix (sl2.num.rat k) 0 v z)
+    (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) :
+    bound ≤ cx.codim P n ∧ cx.codim P n ≤ n
+  unfold cx.recognition at known
+  exact cx.lower.rat mix z coord br L n B P p Q o (known B P Q.quotient) e f h v he hf ef nv ev k hv bound degree
+
+-- This route only asks for diagram data after constructing the
+-- quotient, trace form, simultaneous decomposition and Cartan.
+-> torus.recognition (n : ℕ) (o : β) : Prop :=
+  ∀ B P K T, cx.Simple n B P → cx.codim P n < 36 → torus.Decomposition n B P K T →
+    jordan.split n B P T ∧
+    (torus.Cartan n B P T → (∀ x, roots.null n B P T x ↔ T x) → ∃ t a b c W,
+      dyn.Data (cx.codim P n) W t a b c ∧ cx.modules W n B P o)
+
++ torus.read (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T)
+    (o : β) (known : torus.recognition n o) (small : cx.codim P n < 36) :
+    ∃ t a b c W, dyn.Data (cx.codim P n) W t a b c ∧ cx.modules W n B P o
+  unfold torus.recognition at known
+  obtain ⟨part,diagram⟩ := known B P K T S small R
+  obtain ⟨C,zero⟩ := R.cartan (jordan.spectral n B P S T R.maximal part)
+  exact diagram C zero

@@ -1,0 +1,512 @@
+import algebra.sl2_quotient
+import finite_sum_complex
+
+-- Extend the structure constants of a ground-field frame by two
+-- finite sums. The output is padded because each p(v) is padded.
+-> cx.table (n : ℕ) (br : α → α → α) (p : α → ℕ → ℂ) (e : ℕ → α)
+    (x y : ℕ → ℂ) (k : ℕ) : ℂ :=
+  csum n (fun i => complex.mul (x i) (csum n (fun j => complex.mul (y j) (p (br (e i) (e j)) k))))
+
++ cx.sum_add (n : ℕ) (f g h : ℕ → ℂ)
+    (eq : ∀ i < n, f i = complex.add (g i) (h i)) :
+    csum n f = complex.add (csum n g) (csum n h)
+  rw [← csum.add]
+  exact csum.congr n _ _ eq
+
++ cx.sum_mul (n : ℕ) (a : ℂ) (f g : ℕ → ℂ)
+    (eq : ∀ i < n, f i = complex.mul a (g i)) :
+    csum n f = complex.mul a (csum n g)
+  rw [← csum.scale_left]
+  exact csum.congr n _ _ eq
+
++ cx.sum_zero (n : ℕ) (f : ℕ → ℂ) : (∀ i < n, f i = complex.zero) → csum n f = complex.zero
+  induction n with h n ih h
+  · rw [csum.zero]
+  rw [succ_eq_add_one.nat] at h ⊢
+  rw [csum.succ,ih (by intro i hi; exact h i (by omega)),h n (by omega),complex.add_zero]
+
+prop_structure cx.Bilinear (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) :=
+  closed : ∀ x y, cx.block n x → cx.block n y → cx.block n (B x y)
+  plusL : ∀ x y z, B (cx.add x y) z = cx.add (B x z) (B y z)
+  plusR : ∀ x y z, B x (cx.add y z) = cx.add (B x y) (B x z)
+  timesL : ∀ a x y, B (cx.mul a x) y = cx.mul a (B x y)
+  timesR : ∀ a x y, B x (cx.mul a y) = cx.mul a (B x y)
+
++ cx.bilinear (n : ℕ) (br : α → α → α) (p : α → ℕ → ℂ) (e : ℕ → α)
+    (inside : ∀ v, cx.block n (p v)) : cx.Bilinear n (cx.table n br p e)
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · intro x y X Y
+    unfold cx.block
+    intro k hk
+    rw [cx.table]
+    apply cx.sum_zero
+    intro i hi
+    have h : csum n (fun j => complex.mul (y j) (p (br (e i) (e j)) k)) = complex.zero := by
+      apply cx.sum_zero
+      intro j hj
+      have zero := inside (br (e i) (e j))
+      unfold cx.block at zero
+      rw [zero k hk,complex.mul_zero]
+    rw [h,complex.mul_zero]
+  · intro x y z
+    funext k
+    simp only [cx.table,cx.add]
+    apply cx.sum_add
+    intro i hi
+    ring
+  · intro x y z
+    funext k
+    simp only [cx.table,cx.add]
+    apply cx.sum_add
+    intro i hi
+    rw [← complex.left_distrib]
+    have step : ∀ f : ℕ → ℂ, csum n (fun j => complex.mul (complex.add (y j) (z j)) (f j)) =
+        complex.add (csum n (fun j => complex.mul (y j) (f j))) (csum n (fun j => complex.mul (z j) (f j))) := by
+      intro f
+      apply cx.sum_add
+      intro j hj
+      ring
+    rw [step (fun j => p (br (e i) (e j)) k)]
+  · intro a x y
+    funext k
+    simp only [cx.table,cx.mul]
+    apply cx.sum_mul
+    intro i hi
+    ring
+  intro a x y
+  funext k
+  simp only [cx.table,cx.mul]
+  apply cx.sum_mul
+  intro i hi
+  have step : ∀ f : ℕ → ℂ, csum n (fun j => complex.mul (complex.mul a (y j)) (f j)) =
+      complex.mul a (csum n (fun j => complex.mul (y j) (f j))) := by
+    intro f
+    apply cx.sum_mul
+    intro j hj
+    ring
+  rw [step (fun j => p (br (e i) (e j)) k)]
+  ring
+
++ cx.transfer (n : ℕ) (p : α → ℕ → ℂ) (span : cx.spans n p) (o : α)
+    (P : (ℕ → ℂ) → Prop)
+    (plus : ∀ x y, P x → P y → P (cx.add x y))
+    (times : ∀ a x, P x → P (cx.mul a x))
+    (base : ∀ u, P (p u)) :
+    ∀ x, cx.block n x → P x
+  unfold cx.spans at span
+  have eq : cx.zero = cx.mul complex.zero (p o) := by
+    funext i
+    rw [cx.zero,cx.mul,complex.zero_mul]
+  have z := times complex.zero (p o) (base o)
+  rw [← eq] at z
+  exact span P ⟨z,plus,times⟩ base
+
++ cx.skew (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (L : cx.Bilinear n B)
+    (p : α → ℕ → ℂ) (span : cx.spans n p) (o : α)
+    (base : ∀ u v, B (p u) (p v) = cx.mul (complex.neg complex.one) (B (p v) (p u))) :
+    ∀ x y, cx.block n x → cx.block n y → B x y = cx.mul (complex.neg complex.one) (B y x)
+  intro x y X Y
+  have step : ∀ t, cx.block n t → ∀ v, B t (p v) = cx.mul (complex.neg complex.one) (B (p v) t) := by
+    apply cx.transfer n p span o (fun t => ∀ v, B t (p v) = cx.mul (complex.neg complex.one) (B (p v) t))
+    · intro a b g h v
+      rw [L.plusL,L.plusR,g,h]
+      funext i
+      simp only [cx.add,cx.mul] <;> ring
+    · intro a b h v
+      rw [L.timesL,L.timesR,h]
+      funext i
+      simp only [cx.mul] <;> ring
+    exact base
+  have last : ∀ t, cx.block n t → B x t = cx.mul (complex.neg complex.one) (B t x) := by
+    apply cx.transfer n p span o (fun t => B x t = cx.mul (complex.neg complex.one) (B t x))
+    · intro a b g h
+      rw [L.plusL,L.plusR,g,h]
+      funext i
+      simp only [cx.add,cx.mul] <;> ring
+    · intro a b h
+      rw [L.timesL,L.timesR,h]
+      funext i
+      simp only [cx.mul] <;> ring
+    exact step x X
+  exact last y Y
+
++ cx.jac (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (L : cx.Bilinear n B)
+    (p : α → ℕ → ℂ) (span : cx.spans n p) (o : α)
+    (base : ∀ u v w, B (p u) (B (p v) (p w)) = cx.add (B (B (p u) (p v)) (p w)) (B (p v) (B (p u) (p w)))) :
+    ∀ x y z, cx.block n x → cx.block n y → cx.block n z →
+      B x (B y z) = cx.add (B (B x y) z) (B y (B x z))
+  intro x y z X Y Z
+  have first : ∀ t, cx.block n t → ∀ v w, B t (B (p v) (p w)) = cx.add (B (B t (p v)) (p w)) (B (p v) (B t (p w))) := by
+    apply cx.transfer n p span o (fun t => ∀ v w, B t (B (p v) (p w)) = cx.add (B (B t (p v)) (p w)) (B (p v) (B t (p w))))
+    · intro a b g h v w
+      simp only [L.plusL,L.plusR,g,h]
+      funext i
+      simp only [cx.add] <;> ring
+    · intro a b h v w
+      simp only [L.timesL,L.timesR,h]
+      funext i
+      simp only [cx.add,cx.mul] <;> ring
+    exact base
+  have second : ∀ t, cx.block n t → ∀ w, B x (B t (p w)) = cx.add (B (B x t) (p w)) (B t (B x (p w))) := by
+    apply cx.transfer n p span o (fun t => ∀ w, B x (B t (p w)) = cx.add (B (B x t) (p w)) (B t (B x (p w))))
+    · intro a b g h w
+      simp only [L.plusL,L.plusR,g,h]
+      funext i
+      simp only [cx.add] <;> ring
+    · intro a b h w
+      simp only [L.timesL,L.timesR,h]
+      funext i
+      simp only [cx.add,cx.mul] <;> ring
+    exact first x X
+  have last : ∀ t, cx.block n t → B x (B y t) = cx.add (B (B x y) t) (B y (B x t)) := by
+    apply cx.transfer n p span o (fun t => B x (B y t) = cx.add (B (B x y) t) (B y (B x t)))
+    · intro a b g h
+      simp only [L.plusL,L.plusR,g,h]
+      funext i
+      simp only [cx.add] <;> ring
+    · intro a b h
+      simp only [L.timesL,L.timesR,h]
+      funext i
+      simp only [cx.add,cx.mul] <;> ring
+    exact second y Y
+  exact last z Z
+
+-> cx.embed.real (n : ℕ) (p : ℕ → α → ℝ) (x : α) (i : ℕ) : ℂ :=
+  if i < n then complex.of_real (p i x) else complex.zero
+
++ cx.evaluate.real (n : ℕ) (e : ℕ → α) (p : ℕ → α → ℝ) (x : α)
+    (f : α → ℝ) (expansion : (∑ i < n, f (e i)*p i x) = f x) :
+    csum n (fun i => complex.mul (cx.embed.real n p x i) (complex.of_real (f (e i)))) = complex.of_real (f x)
+  have step : ∀ j ≤ n, csum j (fun i => complex.mul (cx.embed.real n p x i) (complex.of_real (f (e i)))) =
+      complex.of_real (∑ i < j, f (e i)*p i x) := by
+    intro j
+    induction j with hj j ih hj
+    · rw [csum.zero,sum_below_zero,complex.of_real_zero]
+    rw [succ_eq_add_one.nat] at hj ⊢
+    rw [csum.succ,ih (by omega),cx.embed.real,if_pos (by omega),sum_below_succ,complex.of_real_add,complex.of_real_mul]
+    ring
+  rw [step n (by omega),expansion]
+
+-> cx.embed.rat (n : ℕ) (p : ℕ → α → ℚ) (x : α) (i : ℕ) : ℂ :=
+  if i < n then complex.of_real ((p i x) : ℝ) else complex.zero
+
++ cx.evaluate.rat (n : ℕ) (e : ℕ → α) (p : ℕ → α → ℚ) (x : α)
+    (f : α → ℚ) (expansion : (∑ i < n, f (e i)*p i x) = f x) :
+    csum n (fun i => complex.mul (cx.embed.rat n p x i) (complex.of_real ((f (e i)) : ℝ))) = complex.of_real ((f x) : ℝ)
+  have cast0 : ((0 : ℚ) : ℝ) = 0 := by decide
+  have cast1 : ((1 : ℚ) : ℝ) = 1 := by decide
+  have step : ∀ j ≤ n, csum j (fun i => complex.mul (cx.embed.rat n p x i) (complex.of_real ((f (e i)) : ℝ))) =
+      complex.of_real ((∑ i < j, f (e i)*p i x) : ℝ) := by
+    intro j
+    induction j with hj j ih hj
+    · rw [csum.zero,sum_below_zero,cast0,complex.of_real_zero]
+    rw [succ_eq_add_one.nat] at hj ⊢
+    rw [csum.succ,ih (by omega),cx.embed.rat,if_pos (by omega),sum_below_succ,real_of_rat_add,real_of_rat_mul,complex.of_real_add,complex.of_real_mul]
+    ring
+  rw [step n (by omega),expansion]
+
++ cx.build.real (mix : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real mix o c br) (n : ℕ) (D : sl2.Dimension.real mix o n) :
+    ∃ (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (p : α → ℕ → ℂ),
+      cx.Lie n B ∧ (∀ u, cx.block n (p u)) ∧ cx.spans n p ∧
+      (∀ u i, complex.im (p u i) = 0) ∧
+      (∀ a b u v, p (mix a b u v) = cx.add (cx.mul (complex.of_real a) (p u)) (cx.mul (complex.of_real b) (p v))) ∧
+      ∀ u v, p (br u v) = B (p u) (p v)
+  unfold sl2.Dimension.real at D
+  obtain ⟨e,t,lin,diag,frame⟩ := D
+  set p := cx.embed.real n t with dp
+  have inside : ∀ u, cx.block n (p u) := by
+    intro u
+    unfold cx.block
+    intro i hi
+    rw [dp,cx.embed.real,if_neg (by omega)]
+  have pure : ∀ u i, complex.im (p u i) = 0 := by
+    intro u i
+    rw [dp,cx.embed.real]
+    by_cases lt : i < n
+    · rw [if_pos lt,complex.of_real_im]
+    rw [if_neg lt,complex.zero_im]
+  have span : cx.spans n p := by
+    apply cx.basis n p e
+    intro i hi
+    constructor
+    · unfold cx.block
+      intro j hj
+      rw [dp,cx.embed.real]
+      by_cases lt : j < n
+      · rw [if_pos lt,diag j lt i hi,if_neg (by omega),complex.of_real_zero]
+      rw [if_neg lt]
+    rw [dp,cx.embed.real,if_pos hi,diag i hi i hi,if_pos (by rfl),complex.of_real_one]
+    exact complex.one_ne_zero
+  have map : ∀ a b u v, p (mix a b u v) = cx.add (cx.mul (complex.of_real a) (p u)) (cx.mul (complex.of_real b) (p v)) := by
+    intro a b u v
+    funext i
+    simp only [dp,cx.add,cx.mul,cx.embed.real]
+    by_cases lt : i < n
+    · simp only [if_pos lt,lin,complex.of_real_add,complex.of_real_mul]
+    simp only [if_neg lt] <;> ring
+  have test : ∀ h : α → α, (∀ a b u v, h (mix a b u v) = mix a b (h u) (h v)) →
+      ∀ x k, csum n (fun i => complex.mul (p x i) (p (h (e i)) k)) = p (h x) k := by
+    intro h hl x k
+    by_cases lt : k < n
+    · have r := frame (fun u => t k (h u)) (by intro a b u v; rw [hl,lin]) x
+      have eq := cx.evaluate.real n e t x (fun u => t k (h u)) r
+      rw [← dp] at eq
+      have val : ∀ v, p v k = complex.of_real (t k v) := by
+        intro v
+        rw [dp,cx.embed.real,if_pos lt]
+      simp only [val] <;> exact eq
+    have zero : ∀ v, p v k = complex.zero := by
+      intro v
+      have hk := inside v
+      unfold cx.block at hk
+      exact hk k (by omega)
+    rw [zero (h x)]
+    apply cx.sum_zero
+    intro i hi
+    rw [zero (h (e i)),complex.mul_zero]
+  have hom : ∀ u v, p (br u v) = cx.table n br p e (p u) (p v) := by
+    intro u v
+    funext k
+    rw [cx.table,← test (fun t => br t v) (by intro a b x y; rw [L.bl]) u k]
+    apply csum.congr
+    intro i hi
+    rw [test (br (e i)) (L.brt (e i)) v k]
+  have A := cx.bilinear n br p e inside
+  refine ⟨cx.table n br p e,p,?_,inside,span,pure,map,hom⟩
+  refine ⟨A.closed,A.plusL,A.plusR,A.timesL,A.timesR,?_,?_⟩
+  · apply cx.skew n _ A p span o
+    intro u v
+    rw [← hom,← hom,L.skew,map]
+    funext i
+    simp only [cx.add,cx.mul]
+    ring
+  apply cx.jac n _ A p span o
+  intro u v w
+  simp only [← hom]
+  rw [L.jac,map,complex.of_real_one]
+  funext i
+  simp only [cx.add,cx.mul] <;> ring
+
++ cx.build.rat (mix : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat mix o c br) (n : ℕ) (D : sl2.Dimension.rat mix o n) :
+    ∃ (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (p : α → ℕ → ℂ),
+      cx.Lie n B ∧ (∀ u, cx.block n (p u)) ∧ cx.spans n p ∧
+      (∀ u i, complex.im (p u i) = 0) ∧
+      (∀ a b u v, p (mix a b u v) = cx.add (cx.mul (complex.of_real (a : ℝ)) (p u)) (cx.mul (complex.of_real (b : ℝ)) (p v))) ∧
+      ∀ u v, p (br u v) = B (p u) (p v)
+  unfold sl2.Dimension.rat at D
+  obtain ⟨e,t,lin,diag,frame⟩ := D
+  have cast0 : ((0 : ℚ) : ℝ) = 0 := by decide
+  have cast1 : ((1 : ℚ) : ℝ) = 1 := by decide
+  set p := cx.embed.rat n t with dp
+  have inside : ∀ u, cx.block n (p u) := by
+    intro u
+    unfold cx.block
+    intro i hi
+    rw [dp,cx.embed.rat,if_neg (by omega)]
+  have pure : ∀ u i, complex.im (p u i) = 0 := by
+    intro u i
+    rw [dp,cx.embed.rat]
+    by_cases lt : i < n
+    · rw [if_pos lt,complex.of_real_im]
+    rw [if_neg lt,complex.zero_im]
+  have span : cx.spans n p := by
+    apply cx.basis n p e
+    intro i hi
+    constructor
+    · unfold cx.block
+      intro j hj
+      rw [dp,cx.embed.rat]
+      by_cases lt : j < n
+      · rw [if_pos lt,diag j lt i hi,if_neg (by omega),cast0,complex.of_real_zero]
+      rw [if_neg lt]
+    rw [dp,cx.embed.rat,if_pos hi,diag i hi i hi,if_pos (by rfl),cast1,complex.of_real_one]
+    exact complex.one_ne_zero
+  have map : ∀ a b u v, p (mix a b u v) = cx.add (cx.mul (complex.of_real (a : ℝ)) (p u)) (cx.mul (complex.of_real (b : ℝ)) (p v)) := by
+    intro a b u v
+    funext i
+    simp only [dp,cx.add,cx.mul,cx.embed.rat]
+    by_cases lt : i < n
+    · simp only [if_pos lt,lin,real_of_rat_add,real_of_rat_mul,complex.of_real_add,complex.of_real_mul]
+    simp only [if_neg lt] <;> ring
+  have test : ∀ h : α → α, (∀ a b u v, h (mix a b u v) = mix a b (h u) (h v)) →
+      ∀ x k, csum n (fun i => complex.mul (p x i) (p (h (e i)) k)) = p (h x) k := by
+    intro h hl x k
+    by_cases lt : k < n
+    · have r := frame (fun u => t k (h u)) (by intro a b u v; rw [hl,lin]) x
+      have eq := cx.evaluate.rat n e t x (fun u => t k (h u)) r
+      rw [← dp] at eq
+      have val : ∀ v, p v k = complex.of_real ((t k v) : ℝ) := by
+        intro v
+        rw [dp,cx.embed.rat,if_pos lt]
+      simp only [val] <;> exact eq
+    have zero : ∀ v, p v k = complex.zero := by
+      intro v
+      have hk := inside v
+      unfold cx.block at hk
+      exact hk k (by omega)
+    rw [zero (h x)]
+    apply cx.sum_zero
+    intro i hi
+    rw [zero (h (e i)),complex.mul_zero]
+  have hom : ∀ u v, p (br u v) = cx.table n br p e (p u) (p v) := by
+    intro u v
+    funext k
+    rw [cx.table,← test (fun t => br t v) (by intro a b x y; rw [L.bl]) u k]
+    apply csum.congr
+    intro i hi
+    rw [test (br (e i)) (L.brt (e i)) v k]
+  have A := cx.bilinear n br p e inside
+  refine ⟨cx.table n br p e,p,?_,inside,span,pure,map,hom⟩
+  refine ⟨A.closed,A.plusL,A.plusR,A.timesL,A.timesR,?_,?_⟩
+  · apply cx.skew n _ A p span o
+    intro u v
+    rw [← hom,← hom,L.skew,map]
+    funext i
+    simp only [cx.add,cx.mul,cast0]
+    ring
+  apply cx.jac n _ A p span o
+  intro u v w
+  simp only [← hom]
+  rw [L.jac,map,cast1,complex.of_real_one]
+  funext i
+  simp only [cx.add,cx.mul] <;> ring
+
++ cx.exists (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (L : cx.Lie n B) (pos : 0 < n) :
+    ∃ P, cx.Ideal n B P ∧ cx.proper n P ∧ cx.maximal n B P
+  set v := fun i : ℕ => if i = 0 then complex.one else complex.zero with dv
+  apply cx.choose n B (cx.right n B L) v
+  · unfold cx.block
+    intro i hi
+    rw [dv,if_neg (by omega)]
+  intro dead
+  have eq : v 0 = cx.zero 0 := by rw [dead]
+  rw [dv,if_pos (by rfl),cx.zero] at eq
+  exact complex.one_ne_zero eq
+
+prop_structure cx.Link.real (mix : ℝ → ℝ → α → α → α) (o : α) (br : α → α → α) (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ) :=
+  quotient : cx.Simple n B P
+  section : ∃ r, cx.Section n B P r
+  inside : ∀ u, cx.block n (p u)
+  span : cx.spans n p
+  pure : ∀ u i, complex.im (p u i) = 0
+  map : ∀ a b u v, p (mix a b u v) = cx.add (cx.mul (complex.of_real a) (p u)) (cx.mul (complex.of_real b) (p v))
+  hom : ∀ u v, p (br u v) = B (p u) (p v)
+  faithful : ∀ u, u ≠ o → ¬ P (p u)
+
++ cx.quotient.real (mix : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real mix o c br) (n : ℕ) (D : sl2.Dimension.real mix o n)
+    (u v : α) (active : br u v ≠ o) :
+    ∃ B P p, cx.Link.real mix o br n B P p
+  have pos : 0 < n := by
+    by_contra bad
+    have small : n = 0 := by omega
+    unfold sl2.Dimension.real at D
+    obtain ⟨e,t,lin,diag,frame⟩ := D
+    apply active
+    apply L.space.sep
+    intro i
+    rw [← frame (c i) (L.space.lin i) (br u v),small,sum_below_zero,L.space.zero]
+  obtain ⟨B,p,A,inside,span,pure,map,hom⟩ := cx.build.real mix o c br L n D
+  obtain ⟨P,U,proper,maximal⟩ := cx.exists n B A pos
+  have faith : ∀ x, x ≠ o → ¬ P (p x) := by
+    intro x nx kill
+    have closed : ∀ a b w t, P (p w) → P (p t) → P (p (mix a b w t)) := by
+      intro a b w t hw ht
+      rw [map]
+      exact U.sub.plus _ _ (U.sub.times (complex.of_real a) _ hw) (U.sub.times (complex.of_real b) _ ht)
+    have stable : ∀ w y, P (p y) → P (p (br w y)) := by
+      intro w y hy
+      rw [hom]
+      exact U.stable _ _ (inside w) hy
+    have all := L.simple x nx (fun w => P (p w)) closed stable kill
+    unfold cx.spans at span
+    unfold cx.proper at proper
+    obtain ⟨z,Z,nz⟩ := proper
+    exact nz (span P U.sub all z Z)
+  have Q : cx.Simple n B P := by
+    refine ⟨A,U,maximal,⟨p u,p v,inside u,inside v,?_⟩⟩
+    rw [← hom]
+    exact faith _ active
+  exact ⟨B,P,p,⟨Q,cx.section n B P Q,inside,span,pure,map,hom,faith⟩⟩
+
+prop_structure cx.Link.rat (mix : ℚ → ℚ → α → α → α) (o : α) (br : α → α → α) (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ) :=
+  quotient : cx.Simple n B P
+  section : ∃ r, cx.Section n B P r
+  inside : ∀ u, cx.block n (p u)
+  span : cx.spans n p
+  pure : ∀ u i, complex.im (p u i) = 0
+  map : ∀ a b u v, p (mix a b u v) = cx.add (cx.mul (complex.of_real (a : ℝ)) (p u)) (cx.mul (complex.of_real (b : ℝ)) (p v))
+  hom : ∀ u v, p (br u v) = B (p u) (p v)
+  faithful : ∀ u, u ≠ o → ¬ P (p u)
+
++ cx.quotient.rat (mix : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat mix o c br) (n : ℕ) (D : sl2.Dimension.rat mix o n)
+    (u v : α) (active : br u v ≠ o) :
+    ∃ B P p, cx.Link.rat mix o br n B P p
+  have pos : 0 < n := by
+    by_contra bad
+    have small : n = 0 := by omega
+    unfold sl2.Dimension.rat at D
+    obtain ⟨e,t,lin,diag,frame⟩ := D
+    apply active
+    apply L.space.sep
+    intro i
+    rw [← frame (c i) (L.space.lin i) (br u v),small,sum_below_zero,L.space.zero]
+  obtain ⟨B,p,A,inside,span,pure,map,hom⟩ := cx.build.rat mix o c br L n D
+  obtain ⟨P,U,proper,maximal⟩ := cx.exists n B A pos
+  have faith : ∀ x, x ≠ o → ¬ P (p x) := by
+    intro x nx kill
+    have closed : ∀ a b w t, P (p w) → P (p t) → P (p (mix a b w t)) := by
+      intro a b w t hw ht
+      rw [map]
+      exact U.sub.plus _ _ (U.sub.times (complex.of_real (a : ℝ)) _ hw) (U.sub.times (complex.of_real (b : ℝ)) _ ht)
+    have stable : ∀ w y, P (p y) → P (p (br w y)) := by
+      intro w y hy
+      rw [hom]
+      exact U.stable _ _ (inside w) hy
+    have all := L.simple x nx (fun w => P (p w)) closed stable kill
+    unfold cx.spans at span
+    unfold cx.proper at proper
+    obtain ⟨z,Z,nz⟩ := proper
+    exact nz (span P U.sub all z Z)
+  have Q : cx.Simple n B P := by
+    refine ⟨A,U,maximal,⟨p u,p v,inside u,inside v,?_⟩⟩
+    rw [← hom]
+    exact faith _ active
+  exact ⟨B,P,p,⟨Q,cx.section n B P Q,inside,span,pure,map,hom,faith⟩⟩
+
++ cx.active.real (mix : ℝ → ℝ → α → α → α) (z : α) (coord : ℕ → α → ℝ)
+    (V : sl2.Space.real mix z coord)
+    (x y : α) (live : x ≠ z) (k : ℕ) (pos : 0 < k) (weight : y = mix (sl2.num.real k) 0 x z) : y ≠ z
+  intro dead
+  have step := sl2.inc.real k 0 pos
+  rw [sl2.base.real] at step
+  have nz : sl2.num.real k ≠ 0 := by linarith
+  apply live
+  apply V.sep
+  intro i
+  have eq : coord i y = sl2.num.real k * coord i x := by
+    rw [weight,V.lin]
+    ring
+  rw [dead,V.zero] at eq
+  rw [V.zero]
+  linear_combination -(1/sl2.num.real k)*eq - (coord i x)*(mul_inv_cancel.real _ nz)
+
++ cx.active.rat (mix : ℚ → ℚ → α → α → α) (z : α) (coord : ℕ → α → ℚ)
+    (V : sl2.Space.rat mix z coord)
+    (x y : α) (live : x ≠ z) (k : ℕ) (pos : 0 < k) (weight : y = mix (sl2.num.rat k) 0 x z) : y ≠ z
+  intro dead
+  have step := sl2.inc.rat k 0 pos
+  rw [sl2.base.rat] at step
+  have nz : sl2.num.rat k ≠ 0 := by linarith
+  apply live
+  apply V.sep
+  intro i
+  have eq : coord i y = sl2.num.rat k * coord i x := by
+    rw [weight,V.lin]
+    ring
+  rw [dead,V.zero] at eq
+  rw [V.zero]
+  linear_combination -(1/sl2.num.rat k)*eq - (coord i x)*(mul_inv_cancel.rat _ nz)

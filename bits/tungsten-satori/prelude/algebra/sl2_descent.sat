@@ -1,0 +1,329 @@
+import algebra.sl2_scalar
+import algebra.complex_complement
+
+-- Real descent. The source spans the complexification and its
+-- coordinates are real, even if the quotient itself has no real form
+-- compatible with the projection.
+-> descent.join (p : α → ℕ → ℂ) (x y : α) : ℕ → ℂ :=
+  cx.add (p x) (cx.mul complex.I (p y))
+
++ descent.zero (mix : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real mix o c br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (H : cx.Link.real mix o br n B P p) : p o = cx.zero
+  have h : mix 0 0 o o = o := by
+    apply L.space.sep
+    intro i
+    rw [L.space.lin,L.space.zero]
+    ring
+  have eq := H.map 0 0 o o
+  rw [h] at eq
+  funext i
+  have e := congrArg (fun z : ℕ → ℂ => z i) eq
+  simp only [cx.add,cx.mul,complex.of_real_zero,complex.zero_mul,complex.add_zero] at e
+  exact e
+
++ descent.decompose (mix : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real mix o c br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (H : cx.Link.real mix o br n B P p) :
+    ∀ x, cx.block n x → ∃ u v, x = descent.join p u v
+  have z := descent.zero mix o c br L n B P p H
+  apply cx.transfer n p H.span o (fun x => ∃ u v, x = descent.join p u v)
+  · intro x y X Y
+    obtain ⟨u,v,dx⟩ := X
+    obtain ⟨w,t,dy⟩ := Y
+    refine ⟨mix 1 1 u w,mix 1 1 v t,?_⟩
+    funext i
+    simp only [dx,dy,descent.join,H.map,cx.add,cx.mul] <;> ring
+  · intro a x X
+    obtain ⟨u,v,dx⟩ := X
+    refine ⟨mix (complex.re a) (-complex.im a) u v,mix (complex.im a) (complex.re a) u v,?_⟩
+    funext i
+    simp only [dx,descent.join,H.map,cx.add,cx.mul]
+    apply complex.ext <;> simp <;> ring
+  intro u
+  refine ⟨u,o,?_⟩
+  funext i
+  simp only [descent.join,z,cx.zero,cx.add,cx.mul] <;> ring
+
+-> descent.bar (x : ℕ → ℂ) (i : ℕ) : ℂ := complex.conj (x i)
+
++ descent.conjugate (mix : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real mix o c br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (H : cx.Link.real mix o br n B P p) (u v : α) :
+    descent.bar (descent.join p u v) = cx.diff (p u) (cx.mul complex.I (p v))
+  funext i
+  simp only [descent.bar,descent.join,cx.diff,cx.add,cx.mul]
+  apply complex.ext <;> simp <;> simp only [H.pure] <;> ring
+
++ descent.cancel (mix : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real mix o c br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (H : cx.Link.real mix o br n B P p) (x : ℕ → ℂ) (X : P x)
+    (Y : P (descent.bar x)) : x = cx.zero
+  have I := H.quotient.ideal
+  obtain ⟨u,v,eq⟩ := descent.decompose mix o c br L n B P p H x (I.inside x X)
+  rw [eq,descent.conjugate mix o c br L n B P p H] at Y
+  rw [eq] at X
+  have both := I.sub.plus _ _ X Y
+  have h : cx.add (descent.join p u v) (cx.diff (p u) (cx.mul complex.I (p v))) = p (mix 2 0 u o) := by
+    funext i
+    simp only [descent.join,cx.diff,H.map,cx.add,cx.mul] <;> ring
+  rw [h] at both
+  have dead : mix 2 0 u o = o := by
+    by_contra nz
+    exact H.faithful _ nz both
+  have du : u = o := by
+    apply L.space.sep
+    intro i
+    have e := congrArg (c i) dead
+    rw [L.space.lin,L.space.zero] at e
+    rw [L.space.zero]
+    linarith
+  have z := descent.zero mix o c br L n B P p H
+  have back : cx.mul (complex.neg complex.I) (descent.join p u v) = p v := by
+    funext i
+    simp only [du,z,descent.join,cx.zero,cx.add,cx.mul] <;> ring
+  have dv : v = o := by
+    by_contra nz
+    apply H.faithful v nz
+    rw [← back]
+    exact I.sub.times _ _ X
+  rw [eq,du,dv,descent.join,z]
+  funext i
+  simp only [cx.add,cx.mul,cx.zero] <;> ring
+
+-- Project the kernel to its imaginary coordinate. This is a real
+-- ideal. Once it is nonzero, every imaginary part occurs.
++ descent.project (mix : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real mix o c br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (H : cx.Link.real mix o br n B P p) (x : ℕ → ℂ) (X : P x) (nz : x ≠ cx.zero) :
+    ∀ v, ∃ u, P (descent.join p u v)
+  have I := H.quotient.ideal
+  have A := H.quotient.lie
+  obtain ⟨a,b,eq⟩ := descent.decompose mix o c br L n B P p H x (I.inside x X)
+  rw [eq] at X
+  have ne : b ≠ o := by
+    intro dead
+    have h : x = p a := by
+      funext i
+      simp only [eq,dead,descent.join,descent.zero mix o c br L n B P p H,cx.add,cx.mul,cx.zero] <;> ring
+    have da : a = o := by
+      by_contra live
+      apply H.faithful a live
+      rw [← h,eq]
+      exact X
+    exact nz (by rw [h,da,descent.zero mix o c br L n B P p H])
+  apply L.simple b ne (fun v => ∃ u, P (descent.join p u v))
+  · intro r s u v U V
+    obtain ⟨w,Y⟩ := U
+    obtain ⟨t,Z⟩ := V
+    use mix r s w t
+    have h : descent.join p (mix r s w t) (mix r s u v) =
+        cx.add (cx.mul (complex.of_real r) (descent.join p w u)) (cx.mul (complex.of_real s) (descent.join p t v)) := by
+      funext i
+      simp only [descent.join,H.map,cx.add,cx.mul] <;> ring
+    rw [h]
+    exact I.sub.plus _ _ (I.sub.times (complex.of_real r) _ Y) (I.sub.times (complex.of_real s) _ Z)
+  · intro u v V
+    obtain ⟨w,Y⟩ := V
+    use br u w
+    have h := I.stable (p u) _ (H.inside u) Y
+    rw [descent.join,A.plusR,A.timesR,← H.hom,← H.hom] at h
+    exact h
+  exact ⟨a,X⟩
+
+-> descent.other (P : (ℕ → ℂ) → Prop) (x : ℕ → ℂ) : Prop := P (descent.bar x)
+
++ descent.involution (x : ℕ → ℂ) : descent.bar (descent.bar x) = x
+  funext i
+  rw [descent.bar,complex.conj_conj]
+
++ descent.bar_block (i : ℕ) (x : ℕ → ℂ) (X : cx.block i x) : cx.block i (descent.bar x)
+  unfold cx.block at X ⊢
+  intro j h
+  rw [descent.bar,X j h]
+  apply complex.ext <;> simp
+
++ descent.other_sub (P : (ℕ → ℂ) → Prop) (U : cx.Subspace P) : cx.Subspace (descent.other P)
+  refine ⟨?_,?_,?_⟩
+  · have eq : descent.bar cx.zero = cx.zero := by
+      funext i
+      apply complex.ext <;> simp [descent.bar,cx.zero]
+    rw [descent.other,eq]
+    exact U.zero
+  · intro x y X Y
+    have eq : descent.bar (cx.add x y) = cx.add (descent.bar x) (descent.bar y) := by
+      funext i
+      simp only [descent.bar,cx.add,complex.conj_add]
+    rw [descent.other,eq]
+    exact U.plus _ _ X Y
+  intro a x X
+  have eq : descent.bar (cx.mul a x) = cx.mul (complex.conj a) (descent.bar x) := by
+    funext i
+    simp only [descent.bar,cx.mul,complex.conj_mul]
+  rw [descent.other,eq]
+  exact U.times _ _ X
+
++ descent.sum (mix : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real mix o c br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (H : cx.Link.real mix o br n B P p) (x : ℕ → ℂ) (X : P x) (nz : x ≠ cx.zero)
+    (w : ℕ → ℂ) (W : cx.block n w) : ∃ y, descent.other P y ∧ P (cx.diff w y)
+  have I := H.quotient.ideal.sub
+  have all := descent.project mix o c br L n B P p H x X nz
+  obtain ⟨u,v,eq⟩ := descent.decompose mix o c br L n B P p H w W
+  obtain ⟨b,V⟩ := all v
+  obtain ⟨a,U⟩ := all u
+  -- Write w = (u+iv). A kernel element with imaginary part v
+  -- gives iv by subtracting its conjugate. Use -i for the real part.
+  set t := complex.of_real (1/2) with dt
+  set s := complex.mul (complex.neg complex.I) t with ds
+  set y := cx.mul (complex.neg complex.one) (cx.add
+    (cx.mul s (descent.bar (descent.join p a u))) (cx.mul t (descent.bar (descent.join p b v)))) with dy
+  have other := descent.other_sub P I
+  have oa : descent.other P (descent.bar (descent.join p a u)) := by
+    rw [descent.other,descent.involution]
+    exact U
+  have ob : descent.other P (descent.bar (descent.join p b v)) := by
+    rw [descent.other,descent.involution]
+    exact V
+  use y
+  constructor
+  · rw [dy]
+    exact other.times _ _ (other.plus _ _ (other.times s _ oa) (other.times t _ ob))
+  have h : cx.diff w y = cx.add (cx.mul s (descent.join p a u)) (cx.mul t (descent.join p b v)) := by
+    rw [eq,dy,descent.conjugate mix o c br L n B P p H,descent.conjugate mix o c br L n B P p H]
+    funext i
+    simp only [ds,dt,descent.join,cx.add,cx.diff,cx.mul]
+    apply complex.ext <;> simp <;> ring
+  rw [h]
+  exact I.plus _ _ (I.times s _ U) (I.times t _ V)
+
++ descent.bar_pivot (P : (ℕ → ℂ) → Prop) (i : ℕ) :
+    cx.pivot (descent.other P) i ↔ cx.pivot P i
+  have live : ∀ x, x i ≠ complex.zero → descent.bar x i ≠ complex.zero := by
+    intro x nz zero
+    apply nz
+    rw [← descent.involution x,descent.bar]
+    rw [descent.bar] at zero
+    rw [zero]
+    apply complex.ext <;> simp
+  unfold cx.pivot
+  constructor
+  · intro h
+    obtain ⟨x,X,b,hit⟩ := h
+    exact ⟨descent.bar x,X,descent.bar_block _ x b,live x hit⟩
+  intro h
+  obtain ⟨x,X,b,hit⟩ := h
+  exact ⟨descent.bar x,by rw [descent.other,descent.involution]; exact X,descent.bar_block _ x b,live x hit⟩
+
++ descent.size (P : (ℕ → ℂ) → Prop) (n : ℕ) :
+    cx.codim (descent.other P) n = cx.codim P n
+  unfold cx.codim
+  apply sum_below.congr
+  intro i hi
+  by_cases pivot : cx.pivot P i
+  · rw [if_pos pivot,if_pos ((descent.bar_pivot P i).mpr pivot)]
+  have miss : ¬ cx.pivot (descent.other P) i := by
+    intro hit
+    exact pivot ((descent.bar_pivot P i).mp hit)
+  rw [if_neg pivot,if_neg miss]
+
++ descent.bracket (mix : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real mix o c br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (H : cx.Link.real mix o br n B P p) (x y : ℕ → ℂ)
+    (X : cx.block n x) (Y : cx.block n y) :
+    descent.bar (B x y) = B (descent.bar x) (descent.bar y)
+  have A := H.quotient.lie
+  obtain ⟨a,b,dx⟩ := descent.decompose mix o c br L n B P p H x X
+  obtain ⟨u,v,dy⟩ := descent.decompose mix o c br L n B P p H y Y
+  rw [dx,dy,descent.conjugate mix o c br L n B P p H,descent.conjugate mix o c br L n B P p H]
+  simp only [descent.join,cx.diff,A.plusL,A.plusR,A.timesL,A.timesR,← H.hom]
+  funext i
+  simp only [descent.bar,cx.add,cx.mul]
+  apply complex.ext <;> simp <;> simp only [H.pure] <;> ring
+
++ descent.ideal (mix : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real mix o c br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (H : cx.Link.real mix o br n B P p)
+    (Q : (ℕ → ℂ) → Prop) (I : cx.Ideal n B Q) : cx.Ideal n B (descent.other Q)
+  have bound : ∀ y, descent.other Q y → cx.block n y := by
+    intro y h
+    have b := I.inside (descent.bar y) h
+    rw [← descent.involution y]
+    exact descent.bar_block _ _ b
+  refine ⟨descent.other_sub Q I.sub,bound,?_⟩
+  intro x y X h
+  rw [descent.other,descent.bracket mix o c br L n B P p H x y X (bound y h)]
+  exact I.stable _ _ (descent.bar_block _ _ X) h
+
++ descent.dimension (mix : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real mix o c br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (H : cx.Link.real mix o br n B P p) :
+    cx.codim P n = n ∨ cx.codim P n + cx.codim P n = n
+  by_cases live : ∃ x, P x ∧ x ≠ cx.zero
+  · right
+    obtain ⟨x,X,nz⟩ := live
+    have U := H.quotient.ideal.sub
+    have other := descent.ideal mix o c br L n B P p H P H.quotient.ideal
+    have lo := cx.disjoint n P (descent.other P) U other.sub other.inside (descent.cancel mix o c br L n B P p H)
+    have hi := cx.total n P (descent.other P) U other.sub other.inside (descent.sum mix o c br L n B P p H x X nz)
+    rw [descent.size] at lo hi
+    omega
+  left
+  apply cx.blank
+  intro x X
+  by_contra nz
+  exact live ⟨x,X,nz⟩
+
++ descent.simple (mix : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real mix o c br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (H : cx.Link.real mix o br n B P p) : cx.Simple n B (descent.other P)
+  have S := H.quotient
+  refine ⟨S.lie,descent.ideal mix o c br L n B P p H P S.ideal,?_,?_⟩
+  · unfold cx.maximal
+    intro Q I inc proper x X
+    have max := S.maximal
+    unfold cx.maximal at max
+    unfold descent.other
+    apply max (descent.other Q) (descent.ideal mix o c br L n B P p H Q I)
+    · intro y Y
+      rw [descent.other]
+      apply inc
+      rw [descent.other,descent.involution]
+      exact Y
+    · unfold cx.proper at proper ⊢
+      obtain ⟨y,Y,miss⟩ := proper
+      refine ⟨descent.bar y,descent.bar_block _ _ Y,?_⟩
+      rw [descent.other,descent.involution]
+      exact miss
+    rw [descent.other,descent.involution]
+    exact X
+  obtain ⟨x,y,X,Y,nz⟩ := S.nonabelian
+  refine ⟨descent.bar x,descent.bar y,descent.bar_block _ _ X,descent.bar_block _ _ Y,?_⟩
+  rw [← descent.bracket mix o c br L n B P p H x y X Y,descent.other,descent.involution]
+  exact nz
+
+-- For a genuine split the summands commute: each mixed bracket
+-- belongs to both kernels, whose intersection is zero.
++ descent.cross (mix : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real mix o c br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (H : cx.Link.real mix o br n B P p)
+    (x y : ℕ → ℂ) (X : P x) (Y : descent.other P y) : B x y = cx.zero
+  have S := H.quotient
+  have T := descent.simple mix o c br L n B P p H
+  have a := S.ideal.inside x X
+  have b := T.ideal.inside y Y
+  apply descent.cancel mix o c br L n B P p H
+  · rw [S.lie.skew x y a b]
+    exact S.ideal.sub.times _ _ (S.ideal.stable _ _ b X)
+  exact T.ideal.stable _ _ a Y

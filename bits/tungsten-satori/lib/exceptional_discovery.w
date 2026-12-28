@@ -628,6 +628,41 @@
     h.each_with_index -> (q,i) sum = q_add(sum,q_mul(q,@weights[k][i]))
     sum
 
+  # Evaluate every root on (1,b,...,b^(r-1)) in simple coroot
+  # coordinates. Exclude zero and collisions. Distinct integral rows
+  # give distinct polynomials, so only finitely many bases fail.
+  -> regular(rows)
+    # At base > twice the largest digit, signed expansions are
+    # unique. Failure there means the input was not a root system.
+    limit = 1
+    rows.each -> (_,row)
+      row.each -> (_,q)
+        if q[1] != 1
+          raise "roots: nonintegral adjoint weight"
+        bound = 2*q[0].abs+1
+        if bound > limit
+          limit = bound
+    base = 1
+    while base <= limit
+      point = []
+      power = Q_ONE
+      @coroots.each -> (_)
+        point.push(power)
+        power = q_mul(power,[base,1])
+      spectrum = {}
+      seen = {}
+      rows.each -> (k,row)
+        value = Q_ZERO
+        row.each -> (i,c) value = q_add(value,q_mul(c,point[i]))
+        if q_zero?(value) || seen[value.to_s] != nil
+          break
+        seen[value.to_s] = true
+        spectrum[k] = value
+      if spectrum.size == rows.size
+        return [point,spectrum]
+      base += 1
+    raise "roots: inseparable adjoint weights"
+
   -> coroot(k)
     opposite = @by_weight[@weights[k].map(-> (q) q_neg(q)).to_s]
     if opposite == nil
@@ -1474,11 +1509,70 @@
     @lines.push("-- [@name] minimum copies [copies]")
     @lines.join("\n")
 
+  # On the constructed algebra the bracket rows already prove the
+  # simultaneous eigenvalue equations. Invert one regular adjoint on
+  # every nonzero weight and recover the entire remaining block from
+  # the coroots. This checks the zero space without classification.
+  -> split_cartan()
+    h = @name
+    rows = {}
+    gram = @g.zero(@rank)
+    products = []
+    defs = ["killing"]
+    @system.roots.each -> (k)
+      row = {}
+      @system.coroots.each_with_index -> (v,i)
+        q = @system.evaluate(v,k)
+        if !q_zero?(q)
+          row[i] = q
+      rows[k] = row
+      row.each -> (i,c) poly_add_scaled!(gram[i],row,c)
+      w = weight(k)
+      products.push("[w] a*[w] b")
+      defs.push("w"+(k+1).to_s)
+    metric = RationalBasis.new(gram).solve()
+    columns = @system.coroots.map -> (v)
+      col = {}
+      v.each_with_index -> (q,i)
+        if !q_zero?(q)
+          col[i] = q
+      col
+    coords = RationalBasis.new(columns).solve()
+    if metric == nil || coords == nil
+      raise "roots: singular trace form or coroot frame"
+    point, spectrum = @system.regular(rows)
+    vector("regular","",point.map(-> (q) lit(q)))
+    diag = @system.diagonal.map(-> (k) "(x "+(k+1).to_s+")")
+    vector("coordinates","(x : [@vec]) ",coords.inverse.map(-> (row) linear(row,diag)))
+    @system.diagonal.each -> (k)
+      i = k+1
+      identity("centralizer"+i.to_s,"x","[h].torus ([h].coordinates x) [i] = x [i]",["torus","coordinates"])
+    @system.roots.each -> (k)
+      i = k+1
+      scale = lit(q_div(Q_ONE,spectrum[k]))
+      @lines.push("+ [h].regular[i] (x : [@vec]) : [scale]*[h].b[i] ([h].torus [h].regular) x = x [i]")
+      @lines.push("  rw \[[h].eigen[i]]")
+      @lines.push("  simp only \[[h].w[i],[h].regular] <;> ring")
+    b = axes("b",@rank)
+    terms = []
+    gram.each_with_index -> (row,i)
+      terms.push("(a "+(i+1).to_s+")*"+linear(row,b))
+    scalar("killing","a b",sum_tree(terms))
+    identity("killingTrace","a b","[h].killing a b = "+sum_tree(products),defs)
+    metric.inverse.each_with_index -> (row,i)
+      j = i+1
+      dual = []
+      @rank.times -> (l) dual.push(lit(row[l] || Q_ZERO))
+      label = "dualK"+j.to_s
+      vector(label,"",dual)
+      identity("killingDual"+j.to_s,"a","[h].killing a [h].[label] = a [j]",["killing",label])
+
   -> input_minimum()
     m = @space.free.size
     d = @grammar.n
     if @lie.fit.is_a?(NaturalBracket)
       construct(@lie)
+      split_cartan()
       @uses_carrier = true
       Sl2Transport.new(@source,@g,@ty,@lines,@frame).emit(@lie.n,@classified)
       UnitaryCertificate.new(@source+"Unitary",@ty,@lines,@lie.fit,d).emit(@source+"Stab")

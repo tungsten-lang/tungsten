@@ -99,12 +99,14 @@ def check_quotient_range(k, floor, bound)
   factors = { "A1" => 3, "A2" => 8, "B2" => 10, "G2" => 14, "A3" => 15,
               "B3" => 21, "C3" => 21, "A4" => 24, "D4" => 28, "A5" => 35 }
   pairs = 0
+  real_pairs = 0
   diagrams = 0
   candidates = Hash.new(0)
   factors.each do |type, q|
     next if q >= bound
 
     pairs += (floor...bound).count { |n| q <= n }
+    real_pairs += (floor...bound).count { |n| q == n || 2*q == n }
     rank = type[1].to_i
     form = { "A" => nil, "C" => :alternating }.fetch(type[0], :symmetric)
     [0, 1, 2].repeated_permutation(rank) do |labels|
@@ -133,7 +135,8 @@ def check_quotient_range(k, floor, bound)
     abort "lost #{type} endpoint" unless adjoint.size == bound && carrier_strings(natural, form) &&
       mult && mult.fetch(2, 0).positive? && mult.fetch(k, 0).positive?
   end
-  puts "Excluded #{pairs} source dimension and quotient pairs for weight #{k} in #{floor}..#{bound-1}, " \
+  abort "unexpected real quotient count #{real_pairs}" unless real_pairs == { 5 => 8, 8 => 5 }.fetch(k)
+  puts "Excluded #{pairs} source dimension and quotient pairs (#{real_pairs} over ℝ) for weight #{k} in #{floor}..#{bound-1}, " \
        "#{diagrams} diagrams, #{candidates.values.sum} rejected by defining weights"
 end
 
@@ -156,7 +159,53 @@ def check_carrier_weights(proof, h, ops, width, strings)
   abort "incorrect adjoint character" unless ad.diagonal? && ad.each(:diagonal).sort == weights.sort
 end
 
-def check_simplicity(satori, path)
+# Generate labelled trees without assuming a path or a fork. On a
+# tree either orientation of each edge has the same principal minors.
+# The Cartan matrix is diagonally similar to a real symmetric matrix,
+# so Sylvester's criterion decides positivity using integer arithmetic.
+def check_small_cartan
+  counts = Hash.new(0)
+  tested = 0
+  (1..5).each do |rank|
+    vertices = (0...rank).to_a
+    vertices.combination(2).to_a.combination(rank-1) do |edges|
+      seen = [0]
+      seen.each do |v|
+        edges.each { |pair| seen.concat(pair - seen) if pair.include?(v) }
+      end
+      next if seen.size < rank
+
+      degree = edges.flatten.tally
+      [1, 2, 3].repeated_permutation(edges.size) do |weights|
+        tested += 1
+        cartan = Matrix.scalar(rank, 2)
+        edges.each_with_index do |(i, j), k|
+          cartan[i, j] = -weights[k]
+          cartan[j, i] = -1
+        end
+        next unless (1..rank).all? { |i| cartan.minor(0, i, 0, i).determinant.positive? }
+
+        multiple = weights.each_index.select { |i| weights[i] > 1 }
+        if multiple.empty?
+          family = degree.value?(3) ? "D" : "A"
+          abort "unrecognized branch" if degree.values.any? { |v| v > 3 } || degree.values.count(3) > 1
+        else
+          abort "multiple junctions" unless multiple.one? && degree.values.max <= 2
+          i = multiple.first
+          terminal = edges[i].any? { |v| degree[v] == 1 }
+          family = weights[i] == 3 ? "G" : (terminal ? "BC" : "F")
+        end
+        counts["#{family}#{rank}"] += 1
+      end
+    end
+  end
+  expected = { "A1" => 1, "A2" => 1, "BC2" => 1, "G2" => 1, "A3" => 3, "BC3" => 6,
+               "A4" => 12, "BC4" => 24, "D4" => 4, "F4" => 12, "A5" => 60, "BC5" => 120, "D5" => 60 }
+  abort "wrong Cartan census #{tested} #{counts}" unless tested == 10_588 && counts == expected
+  puts "Checked #{tested} weighted trees through rank five, #{counts.values.sum} positive Cartan matrices"
+end
+
+def check_simplicity(satori, path, only: nil)
   tests = {
     "multiplicity" => ["string", {
       "double.rat" => ["(iso : K x (function.iterate F a x) = 0)", "(iso : K x (function.iterate F a x) = 1)"],
@@ -193,21 +242,109 @@ def check_simplicity(satori, path)
       "minimum" => ["bound = 36", "bound = 37"],
       "bound.real" => ["bound = 24", "bound = 25"]
     }],
+    "quotient" => ["cx", {
+      "reduce" => ["y n ≠ complex.zero", "y n = complex.zero"],
+      "equal" => ["cx.codim P n ≤ cx.codim Q n", "cx.codim Q n ≤ cx.codim P n"],
+      "choose" => ["v ≠ cx.zero", "v = cx.zero"],
+      "basis" => ["p (e i) i ≠ complex.zero", "p (e i) i = complex.zero"],
+      "unique" => ["(Z : cx.reduced n P x z)", "(Z : cx.reduced n P z z)"],
+      "congr" => ["(right : P (cx.diff y v))", "(right : P (cx.diff y y))"],
+      "centerless" => ["P (B u v)", "P (B u cx.zero)"]
+    }],
+    "scalar" => ["cx", {
+      "build.real" => ["p (br u v) = B (p u) (p v)", "p (br u v) = B (p v) (p u)"],
+      "build.rat" => ["(a : ℝ)", "(b : ℝ)"],
+      "quotient.real" => ["br u v ≠ o", "br u v = o"],
+      "quotient.rat" => ["mix o br n B P p", "mix o br (n+1) B P p"]
+    }],
+    "complex_complement" => ["cx", {
+      "disjoint" => ["x = cx.zero", "x = x"],
+      "total" => ["P (cx.diff x y)", "P (cx.diff y y)"]
+    }],
+    "descent" => ["descent", {
+      "cancel" => ["(Y : P (descent.bar x))", "(Y : P x)"],
+      "project" => ["x ≠ cx.zero", "x = cx.zero"],
+      "dimension" => ["cx.codim P n + cx.codim P n = n", "cx.codim P n + cx.codim P n = n+1"],
+      "cross" => ["(Y : descent.other P y)", "(Y : P y)"]
+    }],
+    "complex_frame" => ["cx", {
+      "pick" => ["(live : ¬ P v)", "(live : P v)"],
+      "extend" => ["(fv : f v = complex.one)", "(fv : f v = complex.zero)"],
+      "select" => ["m ≤ d", "m < d"]
+    }],
+    "complex_killing" => ["kill", {
+      "cycle" => ["q j (Y (X (b j)))", "q j (X (X (b j)))"],
+      "invariant" => ["B a y", "B y a"],
+      "radical" => ["p h h ≠ complex.zero", "p h h = complex.zero"]
+    }],
+    "complex_inner" => ["kill", {
+      "represent" => ["K x z = f x", "K x z = complex.one"],
+      "commutator" => ["(B x y) =", "(B y x) ="],
+      "inner" => ["(D x) (B z x)", "(D x) (B x z)"]
+    }],
+    "killing" => ["kill", {
+      "live" => ["(hit : ¬ P (B h v))", "(hit : P (B h v))"],
+      "weights.rat" => ["(ef : br e f = h)", "(ef : br e f = o)"],
+      "weights.real" => ["(ef : br e f = h)", "(ef : br e f = o)"]
+    }],
+    "complex_roots" => ["roots", {
+      "shift" => ["complex.add (u t) (v t)", "complex.sub (u t) (v t)"],
+      "opposite" => ["v t = complex.neg (u t)", "v t = u t"],
+      "partner" => ["(live : ¬ P x)", "(live : P x)"],
+      "normalizer" => ["T (B y x)", "T (B y y)"],
+      "direct" => ["u t ≠ v t", "u t = v t"],
+      "coroot" => ["w t ≠ complex.zero", "w t = complex.zero"]
+    }],
+    "complex_cartan" => ["torus", {
+      "choose" => ["∧ T h", "∧ ¬ T h"],
+      "include" => ["t = x", "t = cx.zero"],
+      "perp" => ["K x t = complex.zero", "K x t = K x t"],
+      "cartan" => ["torus.shadow n B P K T", "torus.shadow n B P K P"],
+      "resolve" => ["torus.spectral n B P T", "torus.spectral n B P P"],
+      "construct" => ["K h h ≠ complex.zero", "K h h = complex.zero"]
+    }],
+    "complex_jordan" => ["jordan", {
+      "bracket" => ["(complex.add a b)) d", "(complex.sub a b)) d"],
+      "derivation" => ["(B s) D)", "(B cx.zero) D)"],
+      "trace" => ["(flag : jordan.flag (B s) a x f)", "(flag : jordan.flag (B s) a s f)"],
+      "spectral" => ["jordan.split n B P T", "jordan.split n B P P"]
+    }],
+    "cartan" => ["dyn", {
+      "slope" => ["h 0 + h (i+1) <", "h 0 + h (i+1) + 1 <"],
+      "bridge" => ["h 1 < h 0", "h 0 < h 1"],
+      "cycle" => ["(a : h n = h 0)", "(a : h n = h n)"]
+    }],
+    "diagram" => ["dyn", {
+      "multiple" => ["t = 3 ∧ a = 1 ∧ b = 1", "t = 3 ∧ a = 1 ∧ b = 2"],
+      "trivalent" => ["c ≤ 4", "c < 4"],
+      "classify" => ["q < 36", "q ≤ 36"],
+      "dimensions" => ["q = 21", "q = 22"]
+    }],
     "gap" => ["gap", {
       "bound.rat" => ["bound = 18", "bound = 19"],
       "bound.real" => ["bound = 15", "bound = 16"],
       "contradiction.real" => ["(active : br h x ≠ o)", "(active : br h x = o)"]
     }]
   }
+  tests = only.to_h { |file| [file, tests.fetch(file)] } if only
   tests.each do |file, (prefix, changes)|
-    prelude = File.expand_path("../../prelude/algebra/sl2_#{file}.sat", __dir__)
+    name = file.start_with?("complex_") ? file : "sl2_#{file}"
+    prelude = File.expand_path("../../prelude/algebra/#{name}.sat", __dir__)
     src = File.read(prelude)
     abort "unexpected #{file} axiom" if src.match?(/^\s*(?:@\[[^\]]+\]\s*)?axiom\b/)
     out, ok, = run(satori, "--audit", "--no-cache", prelude)
     names = src.scan(/^\+ ([\w.]+)/).flatten
     abort out unless ok && out.scan(/^✓ ([\w.]+) :/).flatten == names
-    check_ambient_failures(satori, path, src, prefix, changes)
-    puts "Audited #{names.size} #{file} theorems and rejected #{changes.size} mutations"
+    groups = { prefix => changes }
+    if file == "diagram"
+      groups["torus"] = { "read" => ["torus.recognition n o", "torus.recognition (n+1) o"] }
+      groups["cx"] = {
+        "faithful" => ["(hit : ¬ P v)", "(hit : P v)"],
+        "bound.rat" => ["bound = 36", "bound = 37"]
+      }
+    end
+    groups.each { |name, edits| check_ambient_failures(satori, path, src, name, edits) }
+    puts "Audited #{names.size} #{file} theorems and rejected #{groups.values.sum(&:size)} mutations"
   end
 end
 
@@ -281,7 +418,98 @@ def check_unitary(proof, labels, name, width)
   abort "incomplete unitary algebra" unless unitary_span(ops) == r*r-1
 end
 
+# Recover the Cartan from the bracket alone. The root labels, coroot
+# coordinates, regular element and inverse Gram matrix are all outputs
+# to compare against independent computations in the original basis.
+def check_cartan(proof, h, ops, rank, roots)
+  diag = ops.select { |_, entries| entries.all? { |i, j, _| i == j } }.keys
+  abort "wrong Cartan rank" unless diag.size == rank && diag.sort == (ops.keys - roots.keys).sort
+  n = ops.size
+  weights = Matrix.zero(n, rank)
+  diag.each_with_index do |d, j|
+    ops.fetch(d).each { |i, _, q| weights[i-1, j] += q }
+  end
+  # A root bracket has the sum weight, even if that sum is zero.
+  ops.each do |i, entries|
+    entries.each do |k, j, _|
+      abort "wrong bracket weight" unless weights.row(i-1) + weights.row(j-1) == weights.row(k-1)
+    end
+  end
+  rows = lambda do |label|
+    body = proof[/^-> #{h}\.#{label} .*? :=\n((?:    .*\n)+)/, 1]
+    abort "missing #{label}" unless body
+    body.scan(/if i = (\d+) then (.*?) else/).to_h { |i, row| [Integer(i), row] }
+  end
+  torus = Matrix.zero(rank)
+  rows.call("torus").each do |d, row|
+    row.scan(/(?:\((-?\d+(?:\/\d+)?)\)\*)?\(a (\d+)\)/) do |q, j|
+      torus[diag.index(d), j.to_i-1] += Rational(q || 1)
+    end
+  end
+  abort "dependent coroots" unless torus.rank == rank
+  labels = weights * torus
+  ops.each_key do |i|
+    abort "mislabeled root" unless labels.row(i-1).to_a == roots.fetch(i, Array.new(rank, 0))
+    name = roots.key?(i) ? "regular" : "centralizer"
+    abort "missing #{name}#{i}" unless proof.include?("+ #{h}.#{name}#{i} (")
+  end
+  column = lambda do |label|
+    xs = rows.call(label).transform_values { |x| Rational(x.delete("()")) }
+    (1..rank).map { |i| xs.fetch(i, 0) }
+  end
+  point = column.call("regular")
+  spectrum = (labels * Vector.elements(point)).to_a
+  abort "regular element failed to separate roots" unless spectrum.count(0) == rank &&
+    spectrum.reject(&:zero?).uniq.size == roots.size
+
+  # K_ij = tr(ad_i ad_j). Compute the full pairing, including every
+  # opposite pair, before comparing the restriction to the root sum.
+  matrices = ops.values.map { |entries| entries.to_h { |i, j, q| [[i, j], q] } }
+  form = Matrix.build(n) { |i, j| matrices[i].sum { |(a, b), q| q * matrices[j].fetch([b, a], 0) } }
+  abort "degenerate trace form" unless form.symmetric? && form.rank == n
+  roots.each_key do |i|
+    partners = ops.keys.reject { |j| form[i-1, j-1].zero? }
+    abort "bad opposite root" unless partners.one? && labels.row(i-1) == -labels.row(partners.first-1)
+  end
+  gram = torus.transpose * Matrix.build(rank) { |i, j| form[diag[i]-1, diag[j]-1] } * torus
+  dual = Matrix.columns((1..rank).map { |i| column.call("dualK#{i}") })
+  abort "bad Cartan trace dual" unless gram == labels.transpose * labels && gram * dual == Matrix.identity(rank)
+  abort "unchecked Killing form" unless proof.include?("+ #{h}.killingTrace ") &&
+    (1..rank).all? { |i| proof.include?("+ #{h}.killingDual#{i} ") }
+  [point, gram.determinant]
+end
+
+# Check both fields in a single discovery session. Only the second
+# problem may use real descent, and neither may reuse the other's torus.
+def run_cartan(satori)
+  Dir.mktmpdir("satori-cartan") do |dir|
+    path = File.join(dir, "cartan.sat")
+    check_simplicity(satori, path, only: %w[complex_frame complex_killing complex_inner killing
+                                           complex_roots complex_cartan complex_jordan diagram])
+    quintic = File.read(File.join(__dir__, "tensor_quintic.sat"))
+    octic = File.read(File.join(__dir__, "tensor_octic.sat")).tr("ℚ", "ℝ")
+    File.write(path, [quintic, octic].join("\n"))
+    proof, ok, gen = run(satori, "discover-extension", "--prove-input", "--classified", path)
+    abort proof unless ok
+    [["quinticGrade", "C4", 36, "rat"], ["octicGrade", "A4", 24, "real"]].each do |h, type, n, field|
+      _, rank, roots = check_root_data(proof, h, type, n, "adjoint")
+      point, det = check_cartan(proof, h, simple_operators(proof, h, n), rank, roots)
+      law = proof[/^\+ #{h}\.rootDecomposition .*?(?=^\+ )/m]
+      quotient = proof[/^\+ #{h}\.simpleQuotient .*?(?=^\+ )/m]
+      abort "wrong source field" unless law&.include?("kill.weights.#{field}") && quotient &&
+        quotient.include?("descent.dimension") == (field == "real")
+      puts "#{type} regular #{point.map(&:to_i)}, #{roots.size} distinct roots, Cartan Gram determinant #{det}"
+    end
+    File.write(path, proof)
+    out, ok, audit = run(satori, "--audit", "--no-cache", path)
+    labels = proof.scan(/^\+ ([\w.]+)/).flatten
+    abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == labels
+    puts "Mixed ℚ and ℝ Cartan discovery, #{labels.size} proofs, #{(gen+audit).round(3)} s"
+  end
+end
+
 def check_carriers(satori, path)
+  check_small_cartan
   check_simplicity(satori, path)
   prelude = File.expand_path("../../prelude/algebra/sl2_carrier.sat", __dir__)
   src = File.read(prelude)
@@ -316,25 +544,45 @@ def check_carriers(satori, path)
       proof, ok, gen = run(satori, "discover-extension", "--prove-input", mode, "--height", "1", path)
       abort proof unless ok
       abort "wrong interval" unless proof.include?("-- #{h} simple dimension bounds #{floor} to #{n}\n")
+      field = src.include?("ℝ") ? "real" : "rat"
+      quotient = proof[/^\+ #{h}\.simpleQuotient .*?(?=^\+ )/m]
+      abort "missing unconditional quotient" unless quotient&.include?("cx.Link.#{field} mix o br n B P p") &&
+        quotient.include?("cx.quotient.#{field} mix o c br L n D h v active") &&
+        quotient.include?("0 < cx.codim P n ∧ cx.codim P n ≤ n") &&
+        !quotient.match?(/cx\.recognition|carrier\.|factor\.|dyn\.|\(quotient :/)
+      split = "cx.codim P n = n ∨ cx.codim P n + cx.codim P n = n"
+      abort "wrong field for descent" unless quotient.include?(split) == (field == "real") &&
+        quotient.include?("descent.dimension") == (field == "real")
+      decomposition = proof[/^\+ #{h}\.rootDecomposition .*?(?=^\+ )/m]
+      abort "missing unconditional decomposition" unless decomposition&.include?("torus.Decomposition n B P K T") &&
+        decomposition.include?("kill.weights.#{field}") && decomposition.include?("torus.construct n B P") &&
+        decomposition.include?("K (p h) (p h) ≠ complex.zero") &&
+        !decomposition.match?(/recognition|shadow|carrier\.|dyn\.|factor\./)
       if mode == "--classified"
         abort "missing classification boundary" unless proof.include?("-- #{h} minimum assuming carrier.Matrix #{n}\n") &&
           proof.include?("exact carrier.detect n o") && proof.include?("carrier.Matrix n o (br e) (br h)") &&
           proof.include?("carrier.from_simple.") && proof.include?("(model : carrier.Model.") &&
           proof.include?("(small : #{floor} ≤ n → n < #{n} →") && proof.include?("pairing.model.") &&
           proof.include?("(quotient : #{floor} ≤ n → n < #{n} →") &&
-          proof.include?("factor.bound.#{src.include?("ℝ") ? "real" : "rat"} mix o br c L") &&
+          proof.include?("factor.bound.#{field} mix o br c L") &&
+          proof.include?("cx.bound.#{field} mix o c br L n B P p Q zero theory") &&
+          proof.include?("#{h}.simpleQuotient mix o c br L n D") &&
           proof.include?("factor.span g proj I n ∧ sl2.Dimension.real g zero (q+q) ∧ 52 ≤ q") &&
           proof.include?("-- #{h} excludes #{floor} to #{n-1} assuming a classified complex quotient") &&
-          %w[classifiedBound representationBound smallBound factorBound rangeBound].all? do |label|
+          proof.include?("torus.read n B P Q.quotient K T R zero theory") &&
+          proof.include?("cx.lower.#{field} mix o c br L n B P p Q zero data") &&
+          %w[classifiedBound representationBound smallBound factorBound rangeBound diagramBound rootBound].all? do |label|
             law = proof[/^\+ #{h}\.#{label} .*?(?=^  \w)/m]
             target = label == "factorBound" ? "#{n} ≤ q ∧ q ≤ n" : "#{n} ≤ n"
             law&.end_with?(" : #{target}\n") && law.include?(".sourceAction") && law.include?(".sourceBracket")
           end
       else
-        abort "conditional result in bounds mode" if proof.match?(/carrier\.(?:Model|Matrix)|classifiedBound|representationBound|smallBound|factorBound|rangeBound|minimum assuming/)
+        abort "conditional result in bounds mode" if proof.match?(/carrier\.(?:Model|Matrix)|classifiedBound|representationBound|smallBound|factorBound|rangeBound|diagramBound|rootBound|\.recognition|minimum assuming/)
       end
-      check_root_data(proof, h, type, n, "adjoint")
+      _, rank, roots = check_root_data(proof, h, type, n, "adjoint")
       ops = verify_simple_orbit(proof, h, n)
+      point, det = check_cartan(proof, h, ops, rank, roots)
+      puts "#{type} regular #{point.map(&:to_i)}, #{roots.size} distinct roots, Cartan Gram determinant #{det}" if src == raw
       check_carrier_weights(proof, h, ops, width, strings)
       labels = proof.scan(/^\+ ([\w.]+)/).flatten
       check_unitary(proof, labels, name, width)
@@ -357,6 +605,14 @@ def check_carriers(satori, path)
         "smallBound" => ["n < #{n} →", "n < #{n-1} →"],
         "factorBound" => ["#{n} ≤ q ∧ q ≤ n", "#{n+1} ≤ q ∧ q ≤ n"],
         "rangeBound" => ["52 ≤ q", "#{n-1} ≤ q"],
+        "simpleQuotient" => ["cx.codim P n ≤ n", "cx.codim P n < n"],
+        "diagramBound" => ["cx.recognition n zero", "cx.recognition (n+1) zero"],
+        "rootDecomposition" => ["K (p h) (p h) ≠", "K (p h) (p h) ="],
+        "rootBound" => ["torus.recognition n zero", "torus.recognition (n+1) zero"],
+        "regular#{roots.keys.first}" => [" = x ", " = 2*x "],
+        "centralizer#{(ops.keys - roots.keys).first}" => [" = x ", " = 2*x "],
+        "killingTrace" => [" = ", " = 1 + "],
+        "killingDual1" => [" = a 1", " = a 2"],
         "abstractBound" => [" : #{floor} ≤ n", " : #{floor+1} ≤ n"],
         "representationBound" => [" : #{n} ≤ n", " : #{n+1} ≤ n"],
         "classifiedBound" => [" = o → x 1 = 0", " = o → x 1 = 1"],

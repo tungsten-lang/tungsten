@@ -1,0 +1,139 @@
+import order
+
+-- An integral positive witness for the Cartan inequalities along one
+-- arm. h(0) is the contribution of the adjoining vertex, including
+-- the edge multiplicity. A missing terminal neighbor has height zero.
+-> dyn.arm (n : ℕ) (h : ℕ → ℕ) : Prop :=
+  ∀ i < n, h i + h (i+1+1) < 2*h (i+1)
+
++ dyn.slope (n : ℕ) (h : ℕ → ℕ) (arm : dyn.arm n h) (i : ℕ) :
+    1 ≤ i → i ≤ n → h 0 + h (i+1) < h 1 + h i
+  unfold dyn.arm at arm
+  induction i with lo hi i ih lo hi
+  · omega
+  rw [succ_eq_add_one.nat] at lo hi ⊢
+  have step := arm i (by omega)
+  by_cases start : i = 0
+  · rw [start] at step ⊢
+    omega
+  have prev := ih (by omega) (by omega)
+  omega
+
++ dyn.ratio (n : ℕ) (h : ℕ → ℕ) (arm : dyn.arm n h) (i : ℕ) :
+    1 ≤ i → i ≤ n → i*h 0 + h (i+1) < (i+1)*h 1
+  induction i with lo hi i ih lo hi
+  · omega
+  rw [succ_eq_add_one.nat] at lo hi ⊢
+  have step := dyn.slope n h arm (i+1) lo hi
+  by_cases start : i = 0
+  · rw [start] at step ⊢
+    linarith
+  have prev := ih (by omega) (by omega)
+  linarith
+
++ dyn.bound (n : ℕ) (h : ℕ → ℕ) (arm : dyn.arm n h) (i : ℕ) (lo : 1 ≤ i) (hi : i ≤ n) :
+    i*h 0 + 1 ≤ (i+1)*h 1
+  have t := dyn.ratio n h arm i lo hi
+  omega
+
+-- No positive witness on a cycle or on a path forced downwards
+-- at both ends. This rules out two multiple edges, two forks, or
+-- a multiple edge and a fork joined by any number of simple edges.
++ dyn.bridge (n : ℕ) (h : ℕ → ℕ) (arm : dyn.arm n h)
+    (left : h 1 < h 0) (right : h n < h (n+1)) : False
+  by_cases start : n = 0
+  · rw [start] at right
+    omega
+  have last := dyn.slope n h arm n (by omega) (by omega)
+  omega
+
++ dyn.cycle (n : ℕ) (h : ℕ → ℕ) (arm : dyn.arm n h)
+    (len : 1 ≤ n) (a : h n = h 0) (b : h (n+1) = h 1) : False
+  have last := dyn.slope n h arm n len (by omega)
+  omega
+
+-- A path with one multiple edge. Cutting the edge gives chains of
+-- lengths a and b. The Cartan determinant on any contiguous subpath
+-- meeting that edge is (i+1)(j+1) - t*i*j, where t is the product
+-- of the two off-diagonal Cartan entries.
+-> dyn.path (t a b : ℕ) : Prop :=
+  2 ≤ t ∧ 1 ≤ a ∧ a ≤ b ∧
+  ∀ i j : ℕ, 1 ≤ i → i ≤ a → 1 ≤ j → j ≤ b → t*i*j < (i+1)*(j+1)
+
+-- The three arms exclude the central vertex. Clearing denominators
+-- in the central Schur complement gives a strict integer inequality.
+-> dyn.fork (a b c : ℕ) : Prop :=
+  1 ≤ a ∧ a ≤ b ∧ b ≤ c ∧
+  ∀ i j k : ℕ, 1 ≤ i → i ≤ a → 1 ≤ j → j ≤ b → 1 ≤ k → k ≤ c →
+    (i+1)*(j+1)*(k+1) < (i+1)*(j+1)+(j+1)*(k+1)+(k+1)*(i+1)
+
+
+-> dyn.link (t a b : ℕ) : Prop :=
+  2 ≤ t ∧ 1 ≤ a ∧ a ≤ b ∧ ∃ x y,
+    dyn.arm a x ∧ dyn.arm b y ∧ x 0 = t*y 1 ∧ y 0 = x 1
+
++ dyn.cut (t a b : ℕ) (link : dyn.link t a b) : dyn.path t a b
+  unfold dyn.link at link
+  obtain ⟨multi,first,order,x,y,X,Y,l,r⟩ := link
+  unfold dyn.path
+  refine ⟨multi,first,order,?_⟩
+  intro i j ilo ihi jlo jhi
+  have u := dyn.bound a x X i ilo ihi
+  have v := dyn.bound b y Y j jlo jhi
+  rw [l] at u
+  rw [r] at v
+  have A := mul_le_mul_left.nat j _ _ u
+  have B := mul_le_mul_left.nat (i+1) _ _ v
+  by_contra bad
+  have C := mul_le_mul_left.nat (y 1) ((i+1)*(j+1)) (t*i*j) (by omega)
+  linarith
+
+-> dyn.star (a b c : ℕ) : Prop :=
+  1 ≤ a ∧ a ≤ b ∧ b ≤ c ∧ ∃ x y z,
+    dyn.arm a x ∧ dyn.arm b y ∧ dyn.arm c z ∧ x 0 = y 0 ∧ y 0 = z 0 ∧
+    x 1 + y 1 + z 1 < 2*x 0
+
++ dyn.center (a b c : ℕ) (star : dyn.star a b c) : dyn.fork a b c
+  unfold dyn.star at star
+  obtain ⟨first,u,v,x,y,z,X,Y,Z,l,r,h⟩ := star
+  unfold dyn.fork
+  refine ⟨first,u,v,?_⟩
+  intro i j k ilo ihi jlo jhi klo khi
+  have a1 := dyn.bound a x X i ilo ihi
+  have b1 := dyn.bound b y Y j jlo jhi
+  have c1 := dyn.bound c z Z k klo khi
+  rw [← l] at b1
+  rw [← r,← l] at c1
+  have A := mul_le_mul_left.nat ((j+1)*(k+1)) _ _ a1
+  have B := mul_le_mul_left.nat ((i+1)*(k+1)) _ _ b1
+  have C := mul_le_mul_left.nat ((i+1)*(j+1)) _ _ c1
+  have D := mul_le_mul_left.nat ((i+1)*(j+1)*(k+1)) (x 1+y 1+z 1+1) (2*x 0) (by omega)
+  by_contra bad
+  have E := mul_le_mul_left.nat (x 0) ((i+1)*(j+1)+(j+1)*(k+1)+(k+1)*(i+1)) ((i+1)*(j+1)*(k+1)) (by omega)
+  linarith [zero_le.nat (i*j*k),zero_le.nat (i*j),zero_le.nat (j*k),zero_le.nat (k*i)]
+
+-- A multiple edge to one neighbor or simple edges to two neighbors
+-- each consume more than the central height. At most one such group
+-- can meet a vertex. For a chain between two groups both terminal
+-- slopes would have to be negative.
+-> dyn.load (h a : ℕ) : Prop :=
+  (∃ x y : ℕ, h < 2*x ∧ h < 2*y ∧ x+y ≤ a) ∨
+  (∃ x : ℕ, h < 2*x ∧ 2*x ≤ a) ∨
+  (∃ x : ℕ, 2*h < 2*x ∧ x ≤ a)
+
++ dyn.heavy (h a : ℕ) (w : dyn.load h a) : h < a
+  unfold dyn.load at w
+  obtain ⟨x,y,p,q,r⟩ | ⟨x,p,q⟩ | ⟨x,p,q⟩ := w <;> omega
+
++ dyn.degree (h a b : ℕ) (pos : a+b < 2*h)
+    (left : dyn.load h a) (right : dyn.load h b) : False
+  have l := dyn.heavy h a left
+  have r := dyn.heavy h b right
+  omega
+
++ dyn.junctions (n a b : ℕ) (h : ℕ → ℕ) (arm : dyn.arm n h)
+    (left : a + h 1 < 2*h 0) (right : b + h n < 2*h (n+1))
+    (first : dyn.load (h 0) a) (last : dyn.load (h (n+1)) b) : False
+  have l := dyn.heavy _ _ first
+  have r := dyn.heavy _ _ last
+  exact dyn.bridge n h arm (by omega) (by omega)

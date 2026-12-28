@@ -99,12 +99,14 @@ def check_quotient_range(k, floor, bound)
   factors = { "A1" => 3, "A2" => 8, "B2" => 10, "G2" => 14, "A3" => 15,
               "B3" => 21, "C3" => 21, "A4" => 24, "D4" => 28, "A5" => 35 }
   pairs = 0
+  real_pairs = 0
   diagrams = 0
   candidates = Hash.new(0)
   factors.each do |type, q|
     next if q >= bound
 
     pairs += (floor...bound).count { |n| q <= n }
+    real_pairs += (floor...bound).count { |n| q == n || 2*q == n }
     rank = type[1].to_i
     form = { "A" => nil, "C" => :alternating }.fetch(type[0], :symmetric)
     [0, 1, 2].repeated_permutation(rank) do |labels|
@@ -133,7 +135,8 @@ def check_quotient_range(k, floor, bound)
     abort "lost #{type} endpoint" unless adjoint.size == bound && carrier_strings(natural, form) &&
       mult && mult.fetch(2, 0).positive? && mult.fetch(k, 0).positive?
   end
-  puts "Excluded #{pairs} source dimension and quotient pairs for weight #{k} in #{floor}..#{bound-1}, " \
+  abort "unexpected real quotient count #{real_pairs}" unless real_pairs == { 5 => 8, 8 => 5 }.fetch(k)
+  puts "Excluded #{pairs} source dimension and quotient pairs (#{real_pairs} over ℝ) for weight #{k} in #{floor}..#{bound-1}, " \
        "#{diagrams} diagrams, #{candidates.values.sum} rejected by defining weights"
 end
 
@@ -154,6 +157,52 @@ def check_carrier_weights(proof, h, ops, width, strings)
   end
   weights = strings.flat_map { |k| (-k).step(k, 2).to_a }
   abort "incorrect adjoint character" unless ad.diagonal? && ad.each(:diagonal).sort == weights.sort
+end
+
+# Generate labelled trees without assuming a path or a fork. On a
+# tree either orientation of each edge has the same principal minors.
+# The Cartan matrix is diagonally similar to a real symmetric matrix,
+# so Sylvester's criterion decides positivity using integer arithmetic.
+def check_small_cartan
+  counts = Hash.new(0)
+  tested = 0
+  (1..5).each do |rank|
+    vertices = (0...rank).to_a
+    vertices.combination(2).to_a.combination(rank-1) do |edges|
+      seen = [0]
+      seen.each do |v|
+        edges.each { |pair| seen.concat(pair - seen) if pair.include?(v) }
+      end
+      next if seen.size < rank
+
+      degree = edges.flatten.tally
+      [1, 2, 3].repeated_permutation(edges.size) do |weights|
+        tested += 1
+        cartan = Matrix.scalar(rank, 2)
+        edges.each_with_index do |(i, j), k|
+          cartan[i, j] = -weights[k]
+          cartan[j, i] = -1
+        end
+        next unless (1..rank).all? { |i| cartan.minor(0, i, 0, i).determinant.positive? }
+
+        multiple = weights.each_index.select { |i| weights[i] > 1 }
+        if multiple.empty?
+          family = degree.value?(3) ? "D" : "A"
+          abort "unrecognized branch" if degree.values.any? { |v| v > 3 } || degree.values.count(3) > 1
+        else
+          abort "multiple junctions" unless multiple.one? && degree.values.max <= 2
+          i = multiple.first
+          terminal = edges[i].any? { |v| degree[v] == 1 }
+          family = weights[i] == 3 ? "G" : (terminal ? "BC" : "F")
+        end
+        counts["#{family}#{rank}"] += 1
+      end
+    end
+  end
+  expected = { "A1" => 1, "A2" => 1, "BC2" => 1, "G2" => 1, "A3" => 3, "BC3" => 6,
+               "A4" => 12, "BC4" => 24, "D4" => 4, "F4" => 12, "A5" => 60, "BC5" => 120, "D5" => 60 }
+  abort "wrong Cartan census #{tested} #{counts}" unless tested == 10_588 && counts == expected
+  puts "Checked #{tested} weighted trees through rank five, #{counts.values.sum} positive Cartan matrices"
 end
 
 def check_simplicity(satori, path)
@@ -193,6 +242,42 @@ def check_simplicity(satori, path)
       "minimum" => ["bound = 36", "bound = 37"],
       "bound.real" => ["bound = 24", "bound = 25"]
     }],
+    "quotient" => ["cx", {
+      "reduce" => ["y n ≠ complex.zero", "y n = complex.zero"],
+      "equal" => ["cx.codim P n ≤ cx.codim Q n", "cx.codim Q n ≤ cx.codim P n"],
+      "choose" => ["v ≠ cx.zero", "v = cx.zero"],
+      "basis" => ["p (e i) i ≠ complex.zero", "p (e i) i = complex.zero"],
+      "unique" => ["(Z : cx.reduced n P x z)", "(Z : cx.reduced n P z z)"],
+      "congr" => ["(right : P (cx.diff y v))", "(right : P (cx.diff y y))"],
+      "centerless" => ["P (B u v)", "P (B u cx.zero)"]
+    }],
+    "scalar" => ["cx", {
+      "build.real" => ["p (br u v) = B (p u) (p v)", "p (br u v) = B (p v) (p u)"],
+      "build.rat" => ["(a : ℝ)", "(b : ℝ)"],
+      "quotient.real" => ["br u v ≠ o", "br u v = o"],
+      "quotient.rat" => ["mix o br n B P p", "mix o br (n+1) B P p"]
+    }],
+    "complex_complement" => ["cx", {
+      "disjoint" => ["x = cx.zero", "x = x"],
+      "total" => ["P (cx.diff x y)", "P (cx.diff y y)"]
+    }],
+    "descent" => ["descent", {
+      "cancel" => ["(Y : P (descent.bar x))", "(Y : P x)"],
+      "project" => ["x ≠ cx.zero", "x = cx.zero"],
+      "dimension" => ["cx.codim P n + cx.codim P n = n", "cx.codim P n + cx.codim P n = n+1"],
+      "cross" => ["(Y : descent.other P y)", "(Y : P y)"]
+    }],
+    "cartan" => ["dyn", {
+      "slope" => ["h 0 + h (i+1) <", "h 0 + h (i+1) + 1 <"],
+      "bridge" => ["h 1 < h 0", "h 0 < h 1"],
+      "cycle" => ["(a : h n = h 0)", "(a : h n = h n)"]
+    }],
+    "diagram" => ["dyn", {
+      "multiple" => ["t = 3 ∧ a = 1 ∧ b = 1", "t = 3 ∧ a = 1 ∧ b = 2"],
+      "trivalent" => ["c ≤ 4", "c < 4"],
+      "classify" => ["q < 36", "q ≤ 36"],
+      "dimensions" => ["q = 21", "q = 22"]
+    }],
     "gap" => ["gap", {
       "bound.rat" => ["bound = 18", "bound = 19"],
       "bound.real" => ["bound = 15", "bound = 16"],
@@ -200,14 +285,22 @@ def check_simplicity(satori, path)
     }]
   }
   tests.each do |file, (prefix, changes)|
-    prelude = File.expand_path("../../prelude/algebra/sl2_#{file}.sat", __dir__)
+    name = file == "complex_complement" ? file : "sl2_#{file}"
+    prelude = File.expand_path("../../prelude/algebra/#{name}.sat", __dir__)
     src = File.read(prelude)
     abort "unexpected #{file} axiom" if src.match?(/^\s*(?:@\[[^\]]+\]\s*)?axiom\b/)
     out, ok, = run(satori, "--audit", "--no-cache", prelude)
     names = src.scan(/^\+ ([\w.]+)/).flatten
     abort out unless ok && out.scan(/^✓ ([\w.]+) :/).flatten == names
-    check_ambient_failures(satori, path, src, prefix, changes)
-    puts "Audited #{names.size} #{file} theorems and rejected #{changes.size} mutations"
+    groups = { prefix => changes }
+    if file == "diagram"
+      groups["cx"] = {
+        "faithful" => ["(hit : ¬ P v)", "(hit : P v)"],
+        "bound.rat" => ["bound = 36", "bound = 37"]
+      }
+    end
+    groups.each { |name, edits| check_ambient_failures(satori, path, src, name, edits) }
+    puts "Audited #{names.size} #{file} theorems and rejected #{groups.values.sum(&:size)} mutations"
   end
 end
 
@@ -282,6 +375,7 @@ def check_unitary(proof, labels, name, width)
 end
 
 def check_carriers(satori, path)
+  check_small_cartan
   check_simplicity(satori, path)
   prelude = File.expand_path("../../prelude/algebra/sl2_carrier.sat", __dir__)
   src = File.read(prelude)
@@ -316,22 +410,33 @@ def check_carriers(satori, path)
       proof, ok, gen = run(satori, "discover-extension", "--prove-input", mode, "--height", "1", path)
       abort proof unless ok
       abort "wrong interval" unless proof.include?("-- #{h} simple dimension bounds #{floor} to #{n}\n")
+      field = src.include?("ℝ") ? "real" : "rat"
+      quotient = proof[/^\+ #{h}\.simpleQuotient .*?(?=^\+ )/m]
+      abort "missing unconditional quotient" unless quotient&.include?("cx.Link.#{field} mix o br n B P p") &&
+        quotient.include?("cx.quotient.#{field} mix o c br L n D h v active") &&
+        quotient.include?("0 < cx.codim P n ∧ cx.codim P n ≤ n") &&
+        !quotient.match?(/cx\.recognition|carrier\.|factor\.|dyn\.|\(quotient :/)
+      split = "cx.codim P n = n ∨ cx.codim P n + cx.codim P n = n"
+      abort "wrong field for descent" unless quotient.include?(split) == (field == "real") &&
+        quotient.include?("descent.dimension") == (field == "real")
       if mode == "--classified"
         abort "missing classification boundary" unless proof.include?("-- #{h} minimum assuming carrier.Matrix #{n}\n") &&
           proof.include?("exact carrier.detect n o") && proof.include?("carrier.Matrix n o (br e) (br h)") &&
           proof.include?("carrier.from_simple.") && proof.include?("(model : carrier.Model.") &&
           proof.include?("(small : #{floor} ≤ n → n < #{n} →") && proof.include?("pairing.model.") &&
           proof.include?("(quotient : #{floor} ≤ n → n < #{n} →") &&
-          proof.include?("factor.bound.#{src.include?("ℝ") ? "real" : "rat"} mix o br c L") &&
+          proof.include?("factor.bound.#{field} mix o br c L") &&
+          proof.include?("cx.bound.#{field} mix o c br L n B P p Q zero theory") &&
+          proof.include?("#{h}.simpleQuotient mix o c br L n D") &&
           proof.include?("factor.span g proj I n ∧ sl2.Dimension.real g zero (q+q) ∧ 52 ≤ q") &&
           proof.include?("-- #{h} excludes #{floor} to #{n-1} assuming a classified complex quotient") &&
-          %w[classifiedBound representationBound smallBound factorBound rangeBound].all? do |label|
+          %w[classifiedBound representationBound smallBound factorBound rangeBound diagramBound].all? do |label|
             law = proof[/^\+ #{h}\.#{label} .*?(?=^  \w)/m]
             target = label == "factorBound" ? "#{n} ≤ q ∧ q ≤ n" : "#{n} ≤ n"
             law&.end_with?(" : #{target}\n") && law.include?(".sourceAction") && law.include?(".sourceBracket")
           end
       else
-        abort "conditional result in bounds mode" if proof.match?(/carrier\.(?:Model|Matrix)|classifiedBound|representationBound|smallBound|factorBound|rangeBound|minimum assuming/)
+        abort "conditional result in bounds mode" if proof.match?(/carrier\.(?:Model|Matrix)|classifiedBound|representationBound|smallBound|factorBound|rangeBound|diagramBound|cx\.recognition|minimum assuming/)
       end
       check_root_data(proof, h, type, n, "adjoint")
       ops = verify_simple_orbit(proof, h, n)
@@ -357,6 +462,8 @@ def check_carriers(satori, path)
         "smallBound" => ["n < #{n} →", "n < #{n-1} →"],
         "factorBound" => ["#{n} ≤ q ∧ q ≤ n", "#{n+1} ≤ q ∧ q ≤ n"],
         "rangeBound" => ["52 ≤ q", "#{n-1} ≤ q"],
+        "simpleQuotient" => ["cx.codim P n ≤ n", "cx.codim P n < n"],
+        "diagramBound" => ["cx.recognition n zero", "cx.recognition (n+1) zero"],
         "abstractBound" => [" : #{floor} ≤ n", " : #{floor+1} ≤ n"],
         "representationBound" => [" : #{n} ≤ n", " : #{n+1} ≤ n"],
         "classifiedBound" => [" = o → x 1 = 0", " = o → x 1 = 1"],

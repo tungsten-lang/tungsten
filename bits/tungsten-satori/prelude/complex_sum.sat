@@ -4,20 +4,7 @@
 
 import arith
 import complex
-
--- ---- complex finite sums -----------------------------------------------------------
-
--> csum (n : ℕ) (f : ℕ → ℂ) : ℂ :=
-  complex.mk (∑ i < n, complex.re (f i)) (∑ i < n, complex.im (f i))
-
-@[simp] + csum.re (n : ℕ) (f : ℕ → ℂ) : complex.re (csum n f) = ∑ i < n, complex.re (f i) := by unfold csum; simp
-@[simp] + csum.im (n : ℕ) (f : ℕ → ℂ) : complex.im (csum n f) = ∑ i < n, complex.im (f i) := by unfold csum; simp
-
-+ csum.zero (f : ℕ → ℂ) : csum 0 f = complex.zero
-  apply complex.ext <;> simp
-
-+ csum.succ (n : ℕ) (f : ℕ → ℂ) : csum (n + 1) f = complex.add (csum n f) (f n)
-  apply complex.ext <;> simp
+import finite_sum_complex
 
 + csum.succ_zero (n : ℕ) (f : ℕ → ℂ) :
     csum (n + 1) f = complex.add (f 0) (csum n (fun i => f (i + 1)))
@@ -40,33 +27,10 @@ import complex
     have hs2 : csum (k + 1) (fun j => f (m + j)) = complex.add (csum k (fun j => f (m + j))) (f (m + k)) := by rfl
     rw [hs1, hs2, ih, complex.add_assoc]
 
-+ csum.congr (n : ℕ) (f g : ℕ → ℂ) (h : ∀ i < n, f i = g i) : csum n f = csum n g
-  apply complex.ext
-  · simp; apply sum_below.congr; intro i hi; rw [h i hi]
-  · simp; apply sum_below.congr; intro i hi; rw [h i hi]
-
-+ csum.add (n : ℕ) (f g : ℕ → ℂ) :
-    csum n (fun i => complex.add (f i) (g i)) = complex.add (csum n f) (csum n g)
-  apply complex.ext
-  · simp; rw [sum_add.real]
-  · simp; rw [sum_add.real]
-
 + csum.const (n : ℕ) (c : ℂ) : csum n (fun _ => c) = complex.smul (n : ℝ) c
   apply complex.ext
   · simp; rw [sum_const.real]
   · simp; rw [sum_const.real]
-
-+ csum.scale_left (n : ℕ) (c : ℂ) (f : ℕ → ℂ) :
-    csum n (fun i => complex.mul c (f i)) = complex.mul c (csum n f)
-  apply complex.ext
-  · simp; rw [sum_sub.real, sum_const_mul.real, sum_const_mul.real]
-  · simp; rw [sum_add.real, sum_const_mul.real, sum_const_mul.real]
-
-+ csum.scale_right (n : ℕ) (c : ℂ) (f : ℕ → ℂ) :
-    csum n (fun i => complex.mul (f i) c) = complex.mul (csum n f) c
-  have h1 : csum n (fun i => complex.mul (f i) c) = csum n (fun i => complex.mul c (f i)) := by
-    apply csum.congr; intro i hi; exact complex.mul_comm (f i) c
-  rw [h1, csum.scale_left, complex.mul_comm]
 
 + csum.conj (n : ℕ) (f : ℕ → ℂ) :
     complex.conj (csum n f) = csum n (fun i => complex.conj (f i))

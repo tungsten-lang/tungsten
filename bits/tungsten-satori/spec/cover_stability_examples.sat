@@ -1,0 +1,17 @@
+import cover_stability
+
++ stable.edge_application (a b c d loss p q : ℝ)
+    (span : a+b+c+d-loss ≤ p+q)
+    (ab : p+q ≤ a+b) (cd : p+q ≤ c+d) :
+    a+b+c+d ≤ 2*loss
+  exact stable.holes (a+b+c+d) loss p q span (by linarith)
+
++ stable.antipode (H deficit d : ℝ)
+    (upper : 2*d ≤ H) (lower : 2*(H-deficit-d) ≤ H) :
+    -deficit/2 ≤ d-(H-deficit)/2
+  linarith [stable.phase H deficit (H-deficit-d) lower]
+
+#axioms stable.balance
+#axioms stable.energy
+#axioms stable.edge_application
+#axioms stable.antipode

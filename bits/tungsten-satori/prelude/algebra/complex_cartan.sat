@@ -1,0 +1,321 @@
+import algebra.complex_roots
+import algebra.complex_inner
+import algebra.sl2_descent
+
+-- Enlarge any simultaneously split family by taking every element
+-- diagonal on the selected generators. They need only span modulo P.
+-> torus.diag (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (G : (ℕ → ℂ) → Prop) (t : (ℕ → ℂ)) : Prop :=
+  cx.block n t ∧ ∀ x, cx.block n x → G x → ∃ a, roots.eigen B P t x a
+
++ torus.line (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (G : (ℕ → ℂ) → Prop) :
+    cx.Subspace (torus.diag n B P G)
+  unfold torus.diag
+  refine ⟨⟨S.ideal.inside _ S.ideal.sub.zero,?_⟩,?_,?_⟩
+  · intro x X gen
+    use complex.zero
+    unfold roots.eigen
+    intro f F
+    rw [S.lie.skew _ x (S.ideal.inside _ S.ideal.sub.zero) X,F.lin.times,F.kill _ (S.ideal.stable _ _ X S.ideal.sub.zero),complex.mul_zero,complex.zero_mul]
+  · intro s t M N
+    refine ⟨cx.plus n s t M.1 N.1,?_⟩
+    intro x X gen
+    obtain ⟨a,A⟩ := M.2 x X gen
+    obtain ⟨b,D⟩ := N.2 x X gen
+    use (complex.add a b)
+    unfold roots.eigen at A D ⊢
+    intro f F
+    rw [S.lie.plusL,F.lin.plus,A f F,D f F,complex.right_distrib]
+  intro r t N
+  refine ⟨cx.scale n r t N.1,?_⟩
+  intro x X gen
+  obtain ⟨b,D⟩ := N.2 x X gen
+  use (complex.mul r b)
+  unfold roots.eigen at D ⊢
+  intro f F
+  rw [S.lie.timesL,F.lin.times,D f F,complex.mul_assoc]
+
+prop_structure torus.Split (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) :=
+  sub : cx.Subspace T
+  inside : ∀ t, T t → cx.block n t
+  span : cx.generates n P (roots.joint n B P T)
+
++ torus.enlarge (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (G : (ℕ → ℂ) → Prop) (gen : cx.generates n P G) :
+    torus.Split n B P (torus.diag n B P G)
+  refine ⟨torus.line n B P S G,?_,?_⟩
+  · intro t H
+    unfold torus.diag at H
+    exact H.1
+  unfold cx.generates at gen ⊢
+  intro U V inc mem
+  apply gen U V inc
+  intro x X g
+  have all : ∀ t, ∃ a, torus.diag n B P G t → roots.eigen B P t x a := by
+    intro t
+    by_cases h : torus.diag n B P G t
+    · have d := h
+      unfold torus.diag at d
+      obtain ⟨a,A⟩ := d.2 x X g
+      exact ⟨a,by intro _; exact A⟩
+    exact ⟨complex.zero,by intro bad; exact False.elim (h bad)⟩
+  choose w law using all
+  apply mem x X
+  unfold roots.joint
+  exact ⟨w,⟨X,law⟩⟩
+
+prop_structure torus.Maximal (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) :=
+  split : torus.Split n B P T
+  full : ∀ U, torus.Split n B P U → (∀ t, T t → U t) → ∀ t, U t → T t
+
++ torus.choose (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (h : (ℕ → ℂ)) (H : cx.block n h)
+    (span : cx.generates n P (kill.weight B h)) :
+    ∃ T, torus.Maximal n B P T ∧ T h
+  have first : torus.diag n B P (kill.weight B h) h := by
+    unfold torus.diag
+    refine ⟨H,?_⟩
+    intro x X g
+    unfold kill.weight at g
+    obtain ⟨a,eq⟩ := g
+    use (complex.of_real a)
+    unfold roots.eigen
+    intro f F
+    rw [eq,F.lin.times]
+  obtain ⟨d,le,⟨T,W,t,eq⟩,least⟩ := linear.first
+    (fun j => ∃ U, torus.Split n B P U ∧ U h ∧ cx.codim U n = j)
+    (cx.codim (torus.diag n B P (kill.weight B h)) n)
+    ⟨torus.diag n B P (kill.weight B h),torus.enlarge n B P S _ span,first,rfl⟩
+  refine ⟨T,⟨W,?_⟩,t⟩
+  intro U V inc x X
+  have cost : cx.codim T n ≤ cx.codim U n := by
+    by_contra bad
+    exact least (cx.codim U n) (by omega) ⟨U,V,inc h t,rfl⟩
+  exact cx.equal T U W.sub V.sub inc n cost x (V.inside x X) X
+
++ torus.include (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (T : (ℕ → ℂ) → Prop) (M : torus.Maximal n B P T)
+    (x : (ℕ → ℂ)) (X : cx.block n x)
+    (joint : cx.generates n P (roots.joint n B P (fun t => T t ∨ t = x))) : T x
+  have D := torus.enlarge n B P S _ joint
+  have inc : ∀ t, T t ∨ t = x → torus.diag n B P (roots.joint n B P (fun u => T u ∨ u = x)) t := by
+    intro t H
+    unfold torus.diag
+    refine ⟨?_,?_⟩
+    · obtain old | last := H
+      · exact M.split.inside t old
+      rw [last]
+      exact X
+    intro y Y gen
+    unfold roots.joint at gen
+    obtain ⟨w,W⟩ := gen
+    unfold roots.space at W
+    exact ⟨w t,W.2 t H⟩
+  exact M.full _ D (by intro t h; exact inc t (by left; exact h)) x (inc x (by right; rfl))
+
++ torus.contains (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (T : (ℕ → ℂ) → Prop) (M : torus.Maximal n B P T) (x : (ℕ → ℂ)) (X : P x) : T x
+  have split := M.split
+  have D := torus.enlarge n B P S _ split.span
+  have inc : ∀ t, T t → torus.diag n B P (roots.joint n B P T) t := by
+    intro t H
+    unfold torus.diag
+    refine ⟨split.inside t H,?_⟩
+    intro y Y gen
+    unfold roots.joint at gen
+    obtain ⟨w,W⟩ := gen
+    unfold roots.space at W
+    exact ⟨w t,W.2 t H⟩
+  apply M.full _ D inc
+  unfold torus.diag
+  refine ⟨S.ideal.inside x X,?_⟩
+  intro y Y gen
+  use complex.zero
+  unfold roots.eigen
+  intro f F
+  rw [S.lie.skew x y (S.ideal.inside x X) Y,F.lin.times,F.kill _ (S.ideal.stable _ _ Y X),complex.mul_zero,complex.zero_mul]
+
+
+-- Exactly the part of Jordan decomposition used here. A commuting
+-- element has a jointly split part with the same trace pairing
+-- against itself and against the original diagonal family.
+-> torus.shadow (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) : Prop :=
+  ∀ x, roots.null n B P T x → ∃ s, cx.block n s ∧
+    cx.generates n P (roots.joint n B P (fun t => T t ∨ t = s)) ∧
+    K x x = K s x ∧ ∀ t, T t → K x t = K s t
+
++ torus.central (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (T : (ℕ → ℂ) → Prop) (M : torus.Maximal n B P T) (t : (ℕ → ℂ)) (H : T t) : roots.null n B P T t
+  unfold roots.null
+  exact ⟨M.split.inside t H,by intro u U; exact roots.commute n B P S T M.split.inside M.split.span u t U H⟩
+
+-- For x in the zero space let s be its split part. By maximality
+-- s belongs to T. Any vector perpendicular to T in the zero space
+-- therefore has square zero. Polarize on that perpendicular space.
++ torus.perp (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (F : kill.Form n B P K)
+    (T : (ℕ → ℂ) → Prop) (M : torus.Maximal n B P T) (part : torus.shadow n B P K T)
+    (x : (ℕ → ℂ)) (X : roots.null n B P T x) (orth : ∀ t, T t → K x t = complex.zero) : P x
+  unfold torus.shadow at part
+  have square : ∀ z, roots.null n B P T z → (∀ t, T t → K z t = complex.zero) → K z z = complex.zero := by
+    intro z Z h
+    obtain ⟨s,H,joint,self,trace⟩ := part z Z
+    have mem := torus.include n B P S T M s H joint
+    unfold roots.null at Z
+    rw [self,F.sym s z H Z.1,h s mem]
+  have U := roots.sub n B P S T M.split.inside
+  have xx := square x X orth
+  apply roots.regular n B P S K F T M.split.inside M.split.span x X
+  intro y Y
+  obtain ⟨s,H,joint,self,trace⟩ := part y Y
+  have mem := torus.include n B P S T M s H joint
+  set z := cx.diff y s with dz
+  have Z : roots.null n B P T z := by
+    rw [dz]
+    exact cx.subtract _ U y s Y (torus.central n B P S T M s mem)
+  have perp : ∀ t, T t → K z t = complex.zero := by
+    intro t h
+    have D := F.dual t (M.split.inside t h)
+    rw [dz,cx.diff,D.lin.plus,D.lin.times,trace t h]
+    ring
+  have zz := square z Z perp
+  have add := U.plus x z X Z
+  have both : K (cx.add x z) (cx.add x z) = complex.zero := by
+    apply square _ add
+    intro t h
+    have D := F.dual t (M.split.inside t h)
+    rw [D.lin.plus,orth t h,perp t h,complex.add_zero]
+  unfold roots.null at X Y Z add
+  have D := F.dual _ add.1
+  have A := F.dual _ X.1
+  have C := F.dual _ Z.1
+  rw [D.lin.plus,F.sym x _ X.1 add.1,F.sym z _ Z.1 add.1,A.lin.plus,C.lin.plus,xx,zz,F.sym z x Z.1 X.1] at both
+  have half : ∀ a : ℂ, complex.add (complex.add complex.zero a) (complex.add a complex.zero) = complex.zero → a = complex.zero := by
+    intro a h
+    have re := congrArg complex.re h
+    have im := congrArg complex.im h
+    apply complex.ext <;> simp at re im ⊢ <;> linarith
+  have eq := half _ both
+  rw [F.sym x z X.1 Z.1,dz,cx.diff,A.lin.plus,A.lin.times,F.sym s x H X.1,orth s mem,complex.mul_zero,complex.add_zero] at eq
+  rw [F.sym x y X.1 Y.1]
+  exact eq
+
+-- Abelian and self-normalizing modulo P.
+prop_structure torus.Cartan (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) :=
+  sub : cx.Subspace T
+  inside : ∀ t, T t → cx.block n t
+  contains : ∀ x, P x → T x
+  abelian : ∀ x y, T x → T y → P (B x y)
+  normal : ∀ x, cx.block n x → (∀ t, T t → T (B t x)) → T x
+
++ torus.cartan (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (F : kill.Form n B P K)
+    (T : (ℕ → ℂ) → Prop) (M : torus.Maximal n B P T) (part : torus.shadow n B P K T) :
+    torus.Cartan n B P T ∧ ∀ x, roots.null n B P T x ↔ T x
+  have V := M.split
+  have U := roots.sub n B P S T V.inside
+  have reverse : ∀ x, roots.null n B P T x → T x := by
+    intro x X
+    have law := part
+    unfold torus.shadow at law
+    obtain ⟨s,H,joint,self,trace⟩ := law x X
+    have mem := torus.include n B P S T M s H joint
+    have Z := cx.subtract _ U x s X (torus.central n B P S T M s mem)
+    have killed : P (cx.diff x s) := by
+      apply torus.perp n B P S K F T M part _ Z
+      intro t h
+      have D := F.dual t (V.inside t h)
+      rw [cx.diff,D.lin.plus,D.lin.times,trace t h]
+      ring
+    have eq : cx.add (cx.diff x s) s = x := by
+      funext i
+      simp only [cx.diff,cx.mul,cx.add] <;> ring
+    have yes := V.sub.plus _ _ (torus.contains n B P S T M _ killed) mem
+    rw [eq] at yes
+    exact yes
+  have forward := torus.central n B P S T M
+  refine ⟨⟨V.sub,V.inside,torus.contains n B P S T M,roots.commute n B P S T V.inside V.span,?_⟩,?_⟩
+  · intro x X normal
+    apply reverse
+    apply roots.normalizer n B P S K F T V.inside V.span x X
+    intro y Y
+    exact forward _ (normal y (reverse y Y))
+  intro x
+  exact ⟨reverse x,forward x⟩
+
+
+-- A spectral hypothesis on endomorphisms only. For a commuting
+-- adjoint, take its diagonalizable part D. The two contractions are
+-- the trace identities against that adjoint and the original torus.
+-- D is not assumed to be an adjoint.
+-> torus.spectral (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) : Prop :=
+  ∀ x, roots.null n B P T x → ∀ m e p, cx.Frame n P m e p →
+    ∃ D, kill.Derivation n B P D ∧
+      cx.generates n P (fun y => roots.joint n B P T y ∧
+        ∃ a, ∀ f, cx.Dual P f → f (D y) = complex.mul a (f y)) ∧
+      kill.trace B m e p x x = kill.contract B D m e p x ∧
+      ∀ t, T t → kill.trace B m e p x t = kill.contract B D m e p t
+
++ torus.resolve (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (F : kill.Form n B P K)
+    (T : (ℕ → ℂ) → Prop) (M : torus.Maximal n B P T) (spectral : torus.spectral n B P T) :
+    torus.shadow n B P K T
+  unfold torus.shadow
+  intro x X
+  obtain ⟨m,e,p,A,eq⟩ := F.trace
+  unfold torus.spectral at spectral
+  obtain ⟨D,J,gen,square,trace⟩ := spectral x X m e p A
+  obtain ⟨s,H,rep,ad⟩ := kill.inner n B P S K F D J m e p A eq
+  unfold roots.null at X
+  refine ⟨s,H,?_,?_,?_⟩
+  · unfold cx.generates at gen ⊢
+    intro U V inc mem
+    apply gen U V inc
+    intro y Y joint
+    obtain ⟨witness,⟨a,law⟩⟩ := joint
+    unfold roots.joint at witness
+    obtain ⟨w,W⟩ := witness
+    unfold roots.space at W
+    apply mem y Y
+    unfold roots.joint
+    use (fun t => if T t then w t else a)
+    unfold roots.space
+    refine ⟨Y,?_⟩
+    intro t N
+    by_cases old : T t
+    · rw [if_pos old]
+      exact W.2 t old
+    rw [if_neg old]
+    have last : t = s := by
+      obtain bad | last := N
+      · exact False.elim (old bad)
+      exact last
+    rw [last]
+    unfold roots.eigen
+    intro f L
+    have hit := L.kill _ (ad y Y)
+    rw [cx.diff,L.lin.plus,L.lin.times,law f L] at hit
+    rw [roots.cancel _ _ hit]
+  · rw [F.sym s x H X.1,rep x X.1,eq,square]
+  intro t h
+  have R := M.split.inside t h
+  rw [F.sym s t H R,rep t R,eq,trace t h]
+
+-- Before the remaining spectral step this is already a direct sum
+-- decomposition for a maximal torus. The zero weight need not be
+-- silently identified with T.
+prop_structure torus.Decomposition (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) :=
+  killing : kill.Form n B P K
+  maximal : torus.Maximal n B P T
+  basis : ∃ m e p, cx.Frame n P m e p ∧ (∀ i < m, roots.joint n B P T (e i)) ∧ m ≤ cx.codim P n
+  add : ∀ u v x y, roots.space n B P T u x → roots.space n B P T v y →
+    roots.space n B P T (fun t => complex.add (u t) (v t)) (B x y)
+  paired : ∀ u x, roots.space n B P T u x → ¬ P x →
+    ∃ y, roots.space n B P T (fun t => complex.neg (u t)) y ∧ K x y ≠ complex.zero
+  direct : ∀ u x, roots.space n B P T u x → ¬ P x → ∃ f, cx.Dual P f ∧ f x ≠ complex.zero ∧
+    ∀ v y, roots.space n B P T v y → (∃ t, T t ∧ u t ≠ v t) → f y = complex.zero
+  normal : ∀ x, cx.block n x → (∀ y, roots.null n B P T y → roots.null n B P T (B y x)) →
+    roots.null n B P T x
+  cartan : torus.spectral n B P T → torus.Cartan n B P T ∧ ∀ x, roots.null n B P T x ↔ T x
+
++ torus.construct (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (h v : (ℕ → ℂ)) (H : cx.block n h) (V : cx.block n v)
+    (hit : ¬ P (B h v)) (span : cx.generates n P (kill.weight B h)) :
+    ∃ K T, torus.Decomposition n B P K T ∧ T h ∧ K h h ≠ complex.zero
+  obtain ⟨K,F,nz⟩ := kill.exists n B P S h v H V hit span
+  obtain ⟨T,M,mem⟩ := torus.choose n B P S h H span
+  have gen := M.split.span
+  have inc := M.split.inside
+  have basis := cx.select n _ (cx.codim P n) P S.ideal.sub S.ideal.inside gen (by omega)
+  refine ⟨K,T,?_,mem,nz⟩
+  exact ⟨F,M,basis,roots.shift n B P S T inc,roots.partner n B P S K F T inc gen,roots.direct n B P S K F T inc gen,roots.normalizer n B P S K F T inc gen,by intro spec; exact torus.cartan n B P S K F T M (torus.resolve n B P S K F T M spec)⟩

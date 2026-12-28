@@ -1,0 +1,150 @@
+import algebra.complex_frame
+
+-- Trace on the quotient. The two frames may differ, so cyclicity
+-- also makes the trace independent of the choice of representatives.
++ kill.swap (m k : ℕ) (f : ℕ → ℕ → ℂ) :
+    csum m (fun i => csum k (fun j => f i j)) = csum k (fun j => csum m (fun i => f i j))
+  apply complex.ext <;> simp only [csum.re,csum.im] <;> rw [sum_below.swap.real]
+
++ kill.cycle (n : ℕ) (P : (ℕ → ℂ) → Prop) (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ) (A : cx.Frame n P m e p)
+    (k : ℕ) (b : ℕ → ℕ → ℂ) (q : ℕ → (ℕ → ℂ) → ℂ) (D : cx.Frame n P k b q)
+    (X Y : (ℕ → ℂ) → (ℕ → ℂ))
+    (u : ∀ x, cx.block n x → cx.block n (X x)) (v : ∀ x, cx.block n x → cx.block n (Y x))
+    (a : ∀ f, cx.Dual P f → cx.Dual P (fun x => f (X x)))
+    (d : ∀ f, cx.Dual P f → cx.Dual P (fun x => f (Y x))) :
+    csum m (fun i => p i (X (Y (e i)))) = csum k (fun j => q j (Y (X (b j))))
+  have eq : csum m (fun i => csum k (fun j => complex.mul (p i (X (b j))) (q j (Y (e i))))) =
+      csum m (fun i => p i (X (Y (e i)))) := by
+    apply csum.congr
+    intro i hi
+    exact D.expand _ (a _ (A.dual i hi)) _ (v _ (A.inside i hi))
+  rw [← eq,kill.swap]
+  apply csum.congr
+  intro j hj
+  have rev := A.expand _ (d _ (D.dual j hj)) _ (u _ (D.inside j hj))
+  rw [← rev]
+  apply csum.congr
+  intro i hi
+  ring
+
++ kill.ad (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (x : (ℕ → ℂ)) (X : cx.block n x)
+    (f : (ℕ → ℂ) → ℂ) (F : cx.Dual P f) : cx.Dual P (fun z => f (B x z))
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro u v
+    rw [S.lie.plusR,F.lin.plus]
+  · intro a u
+    rw [S.lie.timesR,F.lin.times]
+  intro u U
+  exact F.kill _ (S.ideal.stable x u X U)
+
+-> kill.trace (B : (ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ)) (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ) (x y : (ℕ → ℂ)) : ℂ :=
+  csum m (fun i => p i (B x (B y (e i))))
+
++ kill.symmetric (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ) (A : cx.Frame n P m e p)
+    (x y : (ℕ → ℂ)) (X : cx.block n x) (Y : cx.block n y) :
+    kill.trace B m e p x y = kill.trace B m e p y x
+  exact kill.cycle n P m e p A m e p A (B x) (B y) (by intro z Z; exact S.lie.closed x z X Z) (by intro z Z; exact S.lie.closed y z Y Z) (kill.ad n B P S x X) (kill.ad n B P S y Y)
+
++ kill.invariant (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ) (A : cx.Frame n P m e p)
+    (a x y : (ℕ → ℂ)) (H : cx.block n a) (X : cx.block n x) (Y : cx.block n y) :
+    complex.add (kill.trace B m e p (B a x) y) (kill.trace B m e p x (B a y)) = complex.zero
+  have eq := kill.cycle n P m e p A m e p A (B a) (fun z => B x (B y z))
+    (by intro z Z; exact S.lie.closed a z H Z)
+    (by intro z Z; exact S.lie.closed x _ X (S.lie.closed y z Y Z))
+    (kill.ad n B P S a H) (by intro f F; exact kill.ad n B P S y Y _ (kill.ad n B P S x X f F))
+  have step := cx.sum_add m (fun i => p i (B a (B x (B y (e i)))))
+    (fun i => complex.add (p i (B (B a x) (B y (e i)))) (p i (B x (B (B a y) (e i)))))
+    (fun i => p i (B x (B y (B a (e i))))) (by intro i hi; have F := A.dual i hi; have Z := A.inside i hi; rw [S.lie.jac a x _ H X (S.lie.closed y _ Y Z),S.lie.jac a y _ H Y Z,S.lie.plusR]; simp only [F.lin.plus] <;> ring)
+  rw [csum.add,eq] at step
+  unfold kill.trace
+  rw [complex.add_comm] at step
+  have cancel : ∀ u v : ℂ, u = complex.add u v → v = complex.zero := by
+    intro u v h
+    have r := congrArg complex.re h
+    have i := congrArg complex.im h
+    apply complex.ext <;> simp at r i ⊢ <;> linarith
+  exact cancel _ _ step
+
++ kill.dual (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ) (A : cx.Frame n P m e p) (y : (ℕ → ℂ)) (Y : cx.block n y) :
+    cx.Dual P (fun x => kill.trace B m e p x y)
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro u v
+    unfold kill.trace
+    apply cx.sum_add
+    intro i hi
+    have F := A.dual i hi
+    rw [S.lie.plusL,F.lin.plus]
+  · intro a u
+    unfold kill.trace
+    apply cx.sum_mul
+    intro i hi
+    have F := A.dual i hi
+    rw [S.lie.timesL,F.lin.times]
+  intro u U
+  unfold kill.trace
+  apply cx.sum_zero
+  intro i hi
+  have F := A.dual i hi
+  have Z := S.lie.closed y _ Y (A.inside i hi)
+  rw [S.lie.skew u _ (S.ideal.inside u U) Z]
+  exact F.kill _ (S.ideal.sub.times (complex.neg complex.one) _ (S.ideal.stable _ u Z U))
+
+prop_structure kill.Form (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) :=
+  trace : ∃ m e p, cx.Frame n P m e p ∧ K = kill.trace B m e p
+  dual : ∀ y, cx.block n y → cx.Dual P (fun x => K x y)
+  sym : ∀ x y, cx.block n x → cx.block n y → K x y = K y x
+  inv : ∀ a x y, cx.block n a → cx.block n x → cx.block n y →
+    complex.add (K (B a x) y) (K x (B a y)) = complex.zero
+  detect : ∀ x, cx.block n x → ¬ P x → ∃ y, cx.block n y ∧ K x y ≠ complex.zero
+
++ kill.radical (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ) (A : cx.Frame n P m e p) (h : (ℕ → ℂ)) (H : cx.block n h)
+    (nz : kill.trace B m e p h h ≠ complex.zero) : kill.Form n B P (kill.trace B m e p)
+  refine ⟨⟨m,e,p,A,rfl⟩,kill.dual n B P S m e p A,kill.symmetric n B P S m e p A,
+    kill.invariant n B P S m e p A,?_⟩
+  set R := (fun x => cx.block n x ∧ ∀ y, cx.block n y → kill.trace B m e p x y = complex.zero) with dr
+  have sub : ∀ x, P x → R x := by
+    intro x X
+    rw [dr]
+    refine ⟨S.ideal.inside x X,?_⟩
+    intro y Y
+    have D := kill.dual n B P S m e p A y Y
+    exact D.kill x X
+  have ideal : cx.Ideal n B R := by
+    rw [dr]
+    refine ⟨⟨?_,?_,?_⟩,?_,?_⟩
+    · have zero := sub _ S.ideal.sub.zero
+      rw [dr] at zero
+      exact zero
+    · intro x z X Z
+      refine ⟨cx.plus n x z X.1 Z.1,?_⟩
+      intro y Y
+      have D := kill.dual n B P S m e p A y Y
+      rw [D.lin.plus,X.2 y Y,Z.2 y Y,complex.add_zero]
+    · intro a x X
+      refine ⟨cx.scale n a x X.1,?_⟩
+      intro y Y
+      have D := kill.dual n B P S m e p A y Y
+      rw [D.lin.times,X.2 y Y,complex.mul_zero]
+    · intro x X
+      exact X.1
+    intro a x aa X
+    refine ⟨S.lie.closed a x aa X.1,?_⟩
+    intro y Y
+    have eq := kill.invariant n B P S m e p A a x y aa X.1 Y
+    rw [X.2 _ (S.lie.closed a y aa Y),complex.add_zero] at eq
+    exact eq
+  have proper : cx.proper n R := by
+    unfold cx.proper
+    rw [dr]
+    exact ⟨h,H,by intro bad; exact nz (bad.2 h H)⟩
+  intro x X live
+  by_contra bad
+  have maximal := S.maximal
+  unfold cx.maximal at maximal
+  apply live
+  apply maximal R ideal sub proper
+  rw [dr]
+  refine ⟨X,?_⟩
+  intro y Y
+  by_contra hit
+  exact bad ⟨y,Y,hit⟩

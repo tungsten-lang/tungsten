@@ -991,6 +991,78 @@ and internal double edges, and restricts q to 3, 8, 10, 14, 15, 21,
 kernel on representatives is an ideal containing P. Nontriviality and
 maximality force equality with P, so the marked vector acts nontrivially.
 
+##### Killing form and root spaces
+
+Both modes emit `rootDecomposition` for an arbitrary competitor.
+It takes the same Lie algebra, finite frame and marked input maps as
+`simpleQuotient`. There is no classification or spectral hypothesis
+in this theorem.
+
+1. [Select a quotient frame](../../prelude/algebra/complex_frame.sat).
+   The elimination procedure separates any vector outside P by a
+   linear functional killing P. Select vectors from a generating
+   family, enlarging P one direction at a time. On the way back,
+   correct each dual coordinate so the chosen vectors stay unchanged.
+2. [Compute the trace](../../prelude/algebra/complex_killing.sat) on
+   this quotient. Cyclicity holds even between two different frames.
+   For the marked h, the [sl₂ strings](../../prelude/algebra/sl2_killing.sat)
+   supply generators with real eigenvalues. If tr((ad h)²) vanished,
+   every eigenvalue would vanish.
+   The nonzero marked bracket rules this out. Symmetry and invariance
+   make the radical an ideal, so maximality of P gives nondegeneracy.
+3. [Choose a maximal torus](../../prelude/algebra/complex_cartan.sat)
+   containing h by minimizing codimension among subspaces whose joint
+   weight vectors span. The diagonal operators on any such generating
+   family give another such subspace. Jacobi and the zero center prove
+   that its elements commute in the quotient.
+4. [Decompose into weights](../../prelude/algebra/complex_roots.sat).
+   The Killing form pairs each nonzero class with a vector of opposite
+   weight. This gives a functional separating it from every different
+   weight space. Brackets add weights. For a nonzero weight the bracket
+   of a nontrivially paired opposite pair represents that weight, up
+   to the pairing scalar. The zero space is self-normalizing and the
+   restricted Killing form is nondegenerate.
+
+**Where the Cartan argument needs more input.** For each x in the zero
+space, [`jordan.split`](../../prelude/algebra/complex_jordan.sat) asks
+for a simultaneous weight frame triangularizing ad x and a linear
+operator acting by the corresponding eigenvalue on each generalized
+eigenspace. A triangular step only needs an invariant earlier subspace
+annihilated by the current coordinate. Existence of these data for
+arbitrary x remains open in the prelude.
+
+Given those data, Satori proves the generalized weight bracket law by
+induction on the sum of the two chain lengths. It derives the derivation
+law and trace identities for the diagonal part. The [inner derivation
+proof](../../prelude/algebra/complex_inner.sat) represents the functional
+y ↦ tr(D ad y) by the Killing form and uses cyclicity to recover D as
+an adjoint. Maximality places the representing element in the torus.
+Polarization on its orthogonal complement inside the zero space proves
+that the zero space equals the torus. This proves the abelian and
+self-normalizing properties of a Cartan subalgebra. See also
+[Etingof, §19](https://live.ocw.mit.edu/courses/18-755-lie-groups-and-lie-algebras-ii-spring-2024/mit18_755_s24_lec_full.pdf#page=102).
+
+In `--classified`, `rootBound` applies
+[`torus.recognition`](../../prelude/algebra/sl2_diagram.sat) only below
+complex dimension 36. It asks for the spectral data above and a way
+to obtain a reduced diagram, its dimension and its standard modules
+from a Cartan decomposition. The sharp lower bounds remain conditional.
+
+**Concrete upper bounds.** On the discovered C₄ and A₄ brackets the
+[solver](../../lib/exceptional_discovery.w) searches in simple coroot
+coordinates along (1,b,b²,…). For b greater than twice the maximum
+absolute weight coordinate, signed base-b expansions are unique.
+The first successful b separates all roots from each other and zero.
+The inverse eigenvalue equations recover every root component from
+the regular adjoint. The inverse coroot matrix recovers the rest
+from the torus, identifying the centralizer directly. The sum of
+products of the eigenvalues gives the restricted Killing form.
+
+| Bracket | Regular element | Zero space dimension | Distinct nonzero weights | Cartan Gram determinant |
+| --- | --- | ---: | ---: | ---: |
+| C₄ | (1, 4, 16, 64) | 4 | 32 | 160000 |
+| A₄ | (1, 3, 9, 27) | 4 | 20 | 50000 |
+
 ##### Excluding the remaining dimensions
 
 The generated `factorBound` proves **36 ≤ q ≤ n** for the quintic and

@@ -174,6 +174,7 @@ use explain
 use structural_pruning
 use byte_relations
 use roster_bound/drat
+use round_robin_drat
 use naked_sudoku/drat
 use selector_latin_drat
 use ramsey_regular_drat
@@ -710,7 +711,12 @@ use proof_portfolio
   return WassatRegularDRAT.new(formula, writer, deadline).prove if mode == "--regular-drat"
   return WassatResidueDRAT.new(formula, writer, deadline).prove(false) if mode == "--residue-drat"
   return WassatResourceDRAT.new(formula, writer, deadline).prove if mode == "--resource-drat"
-  return WassatRoster.new(formula, i64[2], deadline).drat(writer) if mode == "--roster-drat"
+  if mode == "--roster-drat"
+    n = WassatConfig.from_formula(formula).max_clause_size / 2 + 1
+    witness = {"joins": []}
+    if wassat_round_robin_breaks(formula,n,witness)
+      return WassatBreakDRAT.new(formula,writer,deadline).prove(n,witness)
+    return WassatRoster.new(formula, i64[2], deadline).drat(writer)
   return WassatOccupancyDRAT.new(formula, writer, deadline).rotations if mode == "--rotation-drat"
   return WassatResidueDRAT.new(formula, writer, deadline).syndrome if mode == "--syndrome-drat"
   return WassatOccupancyDRAT.new(formula, writer, deadline).timetable if mode == "--timetable-drat"

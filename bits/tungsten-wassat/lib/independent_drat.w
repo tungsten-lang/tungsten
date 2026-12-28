@@ -4,6 +4,7 @@
 # the prefix counters in the input order to compare with the automaton.
 use threshold_cover
 use projection
+use prefix_drat
 
 + WassatIndependentDRAT
   -> new(@formula,@out,@deadline)
@@ -120,35 +121,15 @@ use projection
       @prefix.push(@prefix[i]+capacity.min(@sizes[i])); i += 1
     true
 
-  -> threshold(row,k)
-    return @one if k <= 0
-    k <= row.size ? row[k-1] : 0-@one
-
-  -> advance(old,x,limit)
-    row = []; k = 1
-    while k <= old.size+1 && k <= limit
-      a = threshold(old,k); b = threshold(old,k-1)
-      @last += 1; z = @last
-      @out.clause(z,-a); @out.clause(z,-b,-x)
-      @out.clause(-z,a,b); @out.clause(-z,a,x)
-      if k > 1
-        prev = row[k-2]
-        @out.clause(-z,prev,x); @out.clause(-z,prev)
-      row.push(z); k += 1
-    row
-
-  # If both children have at most p and q true inputs respectively,
-  # the parent has at most p+q. On x=false use the previous prefix's
-  # same inequality. On x=true decrease the affected child's bound by
-  # one. Keep the overflow bit at each node until the local proofs
-  # discharge it. No component bound is assumed during this induction.
+  # Keep the overflow bit at each node until the local proofs discharge
+  # it. No component bound is assumed during this induction.
   -> extend(node,lo,hi,g,x)
     old = @counts[node]
     if hi-lo == 1
-      row = advance(old,x,@prefix[hi]-@prefix[lo]+1)
+      row = @counter.advance(old,x,@prefix[hi]-@prefix[lo]+1)
       k = 1
       while k <= row.size
-        a = threshold(old,k); b = threshold(old,k-1)
+        a = @counter.threshold(old,k); b = @counter.threshold(old,k-1)
         @parts[g].push([0-row[k-1],a,b])
         @parts[g].push([0-row[k-1],a,x])
         k += 1
@@ -160,22 +141,14 @@ use projection
     else
       extend(child+1,mid,hi,g,x)
     a = @counts[child]; b = @counts[child+1]
-    row = advance(old,x,@prefix[hi]-@prefix[lo]+1)
-    p = 0
-    while p <= @prefix[mid]-@prefix[lo] && p < row.size
-      l = threshold(a,p+1); q = 0
-      while q <= @prefix[hi]-@prefix[mid] && p+q < row.size
-        r = threshold(b,q+1); z = row[p+q]
-        @out.clause(-z,l,r,x); @out.clause(-z,l,r)
-        q += 1
-      p += 1
-    @counts[node] = row
+    @counts[node] = @counter.combine(old,a,b,x,@prefix[hi]-@prefix[lo]+1,
+                                     @prefix[mid]-@prefix[lo],@prefix[hi]-@prefix[mid])
     0
 
   -> local_bound(g)
     row = @counts[@leaf[g]]; cap = @prefix[g+1]-@prefix[g]
     return true if row.size <= cap
-    project = WassatProjection.new(@out,@last)
+    project = WassatProjection.new(@out,@counter.last)
     project.add([@one])
     @parts[g].each -> (clause) project.add(clause)
     i = 1
@@ -191,7 +164,8 @@ use projection
   -> prove
     return false if @nv < 6 || @nv > 100000 || @nc > 3000000
     return false unless decode && components
-    @one = @nv+1; @last = @one; @out.clause(@one)
+    @one = @nv+1; @out.clause(@one)
+    @counter = WassatPrefixDRAT.new(@out,@one)
     groups = @caps.size; @counts = []; @parts = []; @leaf = i64[groups]
     (4*groups).times -> (i) @counts.push([])
     groups.times -> (i) @parts.push([])
@@ -201,7 +175,7 @@ use projection
       extend(1,0,groups,@owner[x]-1,x)
       t = @k-(@n-x); t = 1 if t < 1
       while t <= x && t <= @k
-        z = threshold(@counts[1],t.min(limit))
+        z = @counter.threshold(@counts[1],t.min(limit))
         v = @start[x]+t
         @out.clause(0-v,z,x); @out.clause(0-v,z)
         t += 1

@@ -1,16 +1,130 @@
 # SC2024 with one Wassat build and direct DRAT
 
-The [fresh ledger](sc2024-uniform.json) contains 313 checked results,
-including 152 SAT models and 161 direct DRAT proofs. The target is the
-[358 previously decided inputs](sc2024-review.md) in the 400-input
-main track. Only results from the pinned build and configuration count.
+The [fresh ledger](sc2024-uniform.json) contains **332 of 400** checked
+results, including 152 SAT models and 180 direct DRAT proofs. Of the
+68 gaps, 26 have [verified UNSAT decisions on earlier builds](sc2024-review.md)
+and 42 have no timed Wassat decision in the track ledger. The table
+below measures progress on the 358 previously decided inputs.
 
-| Result | Checked | Added since the 311-result run | Remaining | Longest solver run (s) |
+| Result | Checked | Added since the 313-result run | Remaining | Longest solver run (s) |
 | --- | ---: | ---: | ---: | ---: |
 | SAT models | 152 | 0 | 0 | 4196.833 |
-| Direct DRAT proofs | 161 | 2 | 45 | 3538.745 |
+| Direct DRAT proofs | 180 | 19 | 26 | 3538.745 |
 
-## Latest pass
+## Candidate release
+
+The [candidate ledger](sc2024-candidate.json) contains 76 fresh runs
+of the release with binary Hall and round-robin proofs. The executable
+digest is the only change to the [original configuration](sc2024-uniform-config.json).
+The 5,000-second limit includes proof generation. All 43 models and
+33 proofs passed independent checks on the original inputs.
+
+| Build | Checked | Overlap | Only on this build | Previously decided inputs still needed |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 332 | 72 | 260 | 26 |
+| Candidate | 76 | 72 | 4 | 282 |
+
+The first candidate run covered the four new proof cases below and
+72 short regression cases. The four new proof hashes match the earlier
+30-second trials. On the overlapping cases, 28 of the 29 proofs matched
+byte for byte. For `Break_unsat_04_03.xml`, the new roster proof replaced
+the original CDCL proof and passed independent replay. The candidate
+still needs fresh measurements for 260 cases covered by the original
+build and 22 previously decided cases missing from both builds.
+The 42 inputs without a timed decision remain outside both ledgers.
+
+## Four additional proofs on a separate release
+
+The [four trial records](sc2024-breaks-hall.json) use a new executable
+with the same `compete` arguments, environment and file limit. A 30-second
+supervisor covered each invocation, including proof output. The forward
+checker replayed each DRAT file against the original uncompressed formula.
+All four are still gaps for the pinned executable. These results leave
+the 332 above and the historical total of 358 decisions unchanged.
+
+| Input | Mode | Proof bytes | Solver (s) | Replay (s) |
+| --- | --- | ---: | ---: | ---: |
+| `bphp_p23_h22.sanitized` | `hall-drat` | 655,423 | 0.044470 | 0.022833 |
+| `Break_unsat_14_23.xml` | `roster-drat` | 22,172,012 | 0.593243 | 1.313733 |
+| `Break_unsat_16_27.xml` | `roster-drat` | 38,067,248 | 1.348605 | 2.731825 |
+| `Break_unsat_18_31.xml` | `roster-drat` | 67,017,489 | 2.330122 | 5.673248 |
+
+The [binary pigeonhole proof](../lib/signed_hall_drat.w) introduces
+indicators for the codes available to a set of rows. Splitting on the
+original bits proves that every row uses a code. Pairwise exclusions
+then allow the Hall counter to show that there are too few codes.
+
+The [round-robin proof](../lib/round_robin_drat.w) uses the fact that a
+team without a break alternates between home and away. In each half
+there are two possible alternating sequences, and teams following the
+same sequence cannot meet. At least `n − 2` teams therefore have a
+break in each half. The proof counts the flags in team order and
+derives the corresponding signals of the input's counter, even when
+it groups the flags differently. The 14-team case previously exited
+near the 15 GiB file limit.
+
+## Latest pass on the pinned release
+
+Wassat generated 19 more direct proofs within 5,000 seconds per input.
+They cover all nine remaining Kochen–Specker cases, all eight remaining
+MaxSAT cases and two scheduling cases. Each passed independent replay
+with `drat-trim -w` against the original CNF. Solver time includes proof
+output. Replay is timed separately.
+
+| Input | Wassat mode | Written (MiB) | Solver (s) | Replay (s) |
+| --- | --- | ---: | ---: | ---: |
+| `af-synthesis_stb_50_100_9_unsat` | `heavy` | 893.1 | 476.473 | 619.524 |
+| `af-synthesis_stb_50_140_0_unsat` | `heavy` | 927.1 | 564.429 | 645.811 |
+| `af-synthesis_stb_50_140_1_unsat` | `heavy` | 1,762.9 | 1027.311 | 1163.355 |
+| `af-synthesis_stb_50_140_3_unsat` | `heavy` | 274.1 | 144.423 | 156.019 |
+| `af-synthesis_stb_50_200_0_unsat` | `heavy` | 760.5 | 498.728 | 536.456 |
+| `af-synthesis_stb_50_200_4_unsat` | `heavy` | 408.5 | 253.761 | 227.589 |
+| `af-synthesis_stb_50_40_2_unsat` | `heavy` | 612.9 | 311.131 | 367.500 |
+| `af-synthesis_stb_50_40_9_unsat` | `heavy` | 2,367.4 | 1377.494 | 1561.464 |
+| `constraints_16_0.3_1.sanitized` | `heavy` | 543.8 | 148.188 | 165.395 |
+| `constraints_16_0.4_1.sanitized` | `heavy` | 331.5 | 78.725 | 81.180 |
+| `constraints_16_0.5_1.sanitized` | `heavy` | 322.2 | 82.942 | 74.648 |
+| `constraints_17_0.3_2.sanitized` | `heavy` | 321.2 | 43.344 | 38.060 |
+| `constraints_17_0.4_2.sanitized` | `heavy` | 382.7 | 45.445 | 39.382 |
+| `constraints_17_0.5_2.sanitized` | `heavy` | 561.5 | 59.358 | 47.304 |
+| `constraints_18_0.3_2.sanitized` | `heavy` | 982.0 | 214.910 | 205.727 |
+| `constraints_18_0.4_2.sanitized` | `heavy` | 1,519.7 | 364.184 | 211.337 |
+| `constraints_18_0.5_2.sanitized` | `heavy` | 1,593.6 | 384.831 | 260.158 |
+| `ctl_4201_555_unsat_pre` | `heavy` | 2,496.8 | 1466.723 | 1395.354 |
+| `ctl_4291_567_9_unsat` | `heavy` | 717.6 | 458.170 | 661.450 |
+
+The queue started 31 of the 45 outstanding inputs. The table accounts
+for all 26 inputs that still need direct DRAT proofs.
+
+| Outstanding | Inputs |
+| --- | ---: |
+| Reached the 5,000-second limit | 5 |
+| Exited near the 15 GiB file limit | 2 |
+| Interrupted for memory or battery use | 4 |
+| Returned UNKNOWN | 1 |
+| Unattempted this pass | 14 |
+
+The memory guard stopped three runs. With the Mac on battery, the
+operator stopped `mulhs016-sc2009` to run the shorter Kochen–Specker
+cases. The two runs near the file limit exited with status 1 after
+writing within 2 MiB of the 15 GiB cap. Neither reported the cause.
+
+| Unverified input | Outcome | Wall time (s) |
+| --- | --- | ---: |
+| `1-ZC-512-K-63.sanitized` | Timeout | 5000.003 |
+| `1-ZC-512-K-65.sanitized` | Timeout | 5000.002 |
+| `SGI_30_80_26_70_4-log.shuffled-as.sat03-208` | Timeout | 5000.003 |
+| `hwmcc17miters-xits-iso-6s281b35.sanitized` | Timeout | 5000.002 |
+| `j3037_9_mdd_bm1` | Timeout | 5000.002 |
+| `Break_unsat_14_23.xml` | Near file limit | 1689.553 |
+| `string_compare_safety_cbmc_unwinding_900` | Near file limit | 2267.458 |
+| `ctl_4291_567_2_unsat-sc2013` | UNKNOWN | 2310.297 |
+| `g2-hwmcc15deep-6s161-k17` | Memory | 4785.444 |
+| `mulhs016-sc2009` | Battery | 544.567 |
+| `sokoban-p16.sas.ex.15-sc2016` | Memory | 473.526 |
+| `sokoban-p20.sas.cr.25` | Memory | 68.074 |
+
+## Proofs added between 311 and 313 results
 
 Wassat wrote two more proofs within 5,000 seconds per input. A power
 interruption stopped both checks. The harness matched each saved proof
@@ -23,24 +137,9 @@ original CNFs. Solver time includes proof output. Replay is timed separately.
 | `SGI_30_60_19_60_6-dir.shuffled-as.sat03-112` | `heavy` | 1069.662 | 1251.788 |
 | `IBM_FV_2004_rule_batch_1_31_1_SAT_dat.k40.debugged` | `heavy` | 3538.745 | 527.055 |
 
-Of the 47 inputs outstanding at the start of this pass, 45 still
-need direct DRAT proofs. Each input appears once, using its latest
-attempt. Resource interruptions do not count as timeouts.
-
-| Outstanding | Inputs |
-| --- | ---: |
-| Unattempted this pass | 42 |
-| Stopped for power or memory | 3 |
-| Reached the 5,000-second limit | 0 |
-
-The memory guard stopped `string_compare_safety_cbmc_unwinding_900`.
-The loss of external power interrupted `g2-hwmcc15deep-6s161-k17`
-and `sokoban-p16.sas.ex.15-sc2016`. None of the three had finished
-writing a proof.
-
 ## Proofs added between 303 and 311 results
 
-The previous pass added six newly generated proofs and completed the
+This pass added six newly generated proofs and completed the
 interrupted checks for `bmc_QICE_snp_vld_30` and `urq45`. In each of
 the four interrupted checks, the harness verified the original hashes
 before restarting replay.
@@ -107,8 +206,8 @@ regenerating the proofs.
 
 ## Reproduction
 
-From the bit directory, run the following commands to audit the ledger,
-list gaps against the target, or verify the retained files. `ARCHIVES`
+From the bit directory, `--remaining` lists all 68 gaps by ID and name.
+`--missing` limits the list to the 26 previously decided inputs. `ARCHIVES`
 contains one directory per competition ID with `ok.json`, `out.gz`,
 `report` and, for retained proofs, `proof.drat.gz`. For rows marked
 `recovered_trial_sha256`, the audit also requires the pre-replay
@@ -116,13 +215,17 @@ contains one directory per competition ID with `ok.json`, `out.gz`,
 the ledger.
 
 ```sh
+python3 benchmarks/sc2024_uniform.py --remaining
 python3 benchmarks/sc2024_uniform.py --missing
 python3 benchmarks/sc2024_uniform.py --archives "$ARCHIVES"
+python3 benchmarks/sc2024_uniform.py --candidate --remaining
+python3 benchmarks/sc2024_uniform.py --candidate --archives "$CANDIDATE_ARCHIVES"
 python3 benchmarks/sc2024_uniform_test.py
 ```
 
 For an individual run, supply the pinned release and a fresh working
-directory. Apply a 5,000-second supervisor timeout to the entire process
+directory. Add `--candidate` before `--solve` for the new executable.
+Apply a 5,000-second supervisor timeout to the entire process
 group. The launcher checks the executable digest and sets the recorded
 environment and file limit. The solver returns 10 for SAT or 20 for
 UNSAT. The checker runs outside that limit.

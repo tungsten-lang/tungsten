@@ -399,6 +399,18 @@ use ./par
       return 0 if remaining == before
     -1 ^ destroyed
 
+  # The imported runtime calls either libc malloc or the heap guard
+  # through this word. Both keep the caller on its current thread.
+  # Keep the load and indirect call intact so guard changes still apply.
+  -> runtime_allocator_call?(insts, ii)
+    return false if ii == 0
+    call = insts[ii]
+    return false if call.k0 != LLOP_VAL || call.ty != LLTY_PTR
+    load = insts[ii - 1]
+    return false if load.op != :load || load.ty != LLTY_PTR || load.dst != call.v0
+    return false if load.k0 != LLOP_SYM || load.v2 != 0 || load.guarded_access?()
+    @mod_info.sym_kind[load.v0] == LLSYM_EXT_DATA && @mod_info.sym_list[load.v0] == CINDER_RT_ALIAS + CINDER_RT_MALLOC
+
   -> compute_layout
     # Scan instructions for outgoing stack args, calls, TLS helpers, inline asm, and 128-bit ops
     pool_sid = nil
@@ -477,7 +489,6 @@ use ./par
           needs_frame = true
         elsif op == :call
           @has_any_call = true
-          pool_sid = nil if ins.k0 != LLOP_SYM
           if ins.k0 == LLOP_SYM
             cnm = @mod_info.sym_list[ins.v0]
             # An imported allocation may call libc directly. A module
@@ -486,6 +497,8 @@ use ./par
               pool_sid = nil if cnm != "malloc" || @mod_info.sym_kind[ins.v0] != LLSYM_EXT_FN
             if cnm == "setjmp" || cnm == "_setjmp" || cnm == "sigsetjmp" || cnm == "_sigsetjmp"
               @has_returns_twice = true
+          elsif pool_sid != nil && !runtime_allocator_call?(blk.insts, ii)
+            pool_sid = nil
           if ins.extra != nil
             va_fixed = (@is_macho && ins.ty2 >= 0) ? ins.ty2 : 1000000
             gi = 0; fi = 0; st_n = 0

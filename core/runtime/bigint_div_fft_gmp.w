@@ -2517,7 +2517,10 @@ on arm64
   # word at byte offset x2. Skip the fifth digit when the leading
   # words alone prove it is zero. Otherwise start with the carry in x4.
   #
-  # Label 1 uses the same reciprocal estimate and corrections as
+  # Load the upper four words in the order needed for four digits.
+  # With a carry or a high word at least as large as the divisor's,
+  # label 13 shifts the window up a word for a possible fifth digit.
+  # Label 11 uses the same reciprocal estimate and corrections as
   # __bdiv_udiv_qr_3by2, then subtracts the product of the low pair.
   # For an estimate e and top pair D, form N - (e + 1)D by
   # subtracting D while e is in flight, then subtracting eD.
@@ -2533,17 +2536,13 @@ on arm64
       ldp x10, x11, [x2, #16]
       cmp x6, #0
       csel x17, x5, xzr, ne
-      ldp x7, x6, [x1, #40]
-      ldr x5, [x1, #56]
-      mov x2, #32
-      cbnz x4, 1f
-      cmp x5, x11
-      b.hs 1f
+      ldp x7, x6, [x1, #32]
+      ldp x5, x12, [x1, #48]
+      cbnz x4, 13f
+      cmp x12, x11
+      b.hs 13f
       str xzr, [x0, #32]
-      mov x4, x5
-      mov x5, x6
-      mov x6, x7
-      ldr x7, [x1, #32]
+      mov x4, x12
       mov x2, #24
     1:
       cmp x4, x11
@@ -2619,6 +2618,12 @@ on arm64
       adcs x5, x5, x10
       adc x4, x4, x11
       b 2b
+    13:
+      mov x7, x6
+      mov x6, x5
+      mov x5, x12
+      mov x2, #32
+      b 1b
     10:
       b.hi 4f
       cmp x5, x10

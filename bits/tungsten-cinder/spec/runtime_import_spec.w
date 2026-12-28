@@ -123,7 +123,26 @@ LLVM
   no_pin = cinder_compile_ll_a64(cinder_lto_merge_modules([opaque, ir], true, cfg), true, cfg)
   override = "define ptr @malloc(i64 %size) noinline {\n  call void @unknown()\n  ret ptr null\n}\n"
   local_alloc = cinder_compile_ll_a64(cinder_lto_merge_modules([IMPORT_CALLER + override, ir], true, cfg), true, cfg)
-  [obj, no_pin, local_alloc].each ->(example)
+  # The real runtime loads its allocator through the heap guard's
+  # replaceable word. Only the imported word has a known contract.
+  word = IMPORT_RUNTIME.gsub("declare ptr @malloc(i64)", "declare ptr @malloc(i64)\n@cvar.WRuntimeWord.malloc = internal global ptr @malloc")
+  word = word.gsub("%mem = call ptr @malloc", "%f = load ptr, ptr @cvar.WRuntimeWord.malloc, align 8\n  %mem = call noalias ptr %f")
+  word_rt = cinder_compile_ll_a64(word, true, cfg, false, true)
+  bytes = word_rt.build_bytes()
+  word_ir = cinder_extract_lto_from_slice(bytes, 0, bytes.len)
+  if word_ir == nil || word_ir.index("cvar.WRuntimeWord.malloc") == nil
+    raise "missing imported allocator word"
+  with_word = cinder_lto_merge_modules([IMPORT_CALLER, word_ir], true, cfg)
+  slot = CINDER_RT_ALIAS + CINDER_RT_MALLOC
+  indirect = cinder_compile_ll_a64(with_word, true, cfg)
+  if indirect.sym_map[macho_mangle(slot)] == nil
+    raise "lost the heap guard's allocation hook"
+  foreign = cinder_compile_ll_a64(with_word.gsub(slot, "other_allocator"), true, cfg)
+  local = with_word.gsub("@" + slot + " = external global ptr", "@" + slot + " = global ptr null")
+  if local == with_word
+    raise "missing external allocator declaration"
+  defined = cinder_compile_ll_a64(local, true, cfg)
+  [obj, no_pin, local_alloc, indirect, foreign, defined].each ->(example)
     code = example.text
     i = 0
     cached = false
@@ -142,7 +161,7 @@ LLVM
       raise "expected a direct store through the cached TLS base"
     if direct != cached
       raise "expected a direct load through the cached TLS base"
-    if cached != (example == obj)
+    if cached != (example == obj || example == indirect)
       raise "unexpected loop TLS address caching"
   missing = IMPORT_RUNTIME.gsub("define internal i64 @slow(", "define internal i64 @unrelated(")
   bad = cinder_compile_ll_a64(missing, true, cfg, false, true)

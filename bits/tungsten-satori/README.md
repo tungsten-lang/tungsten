@@ -465,7 +465,11 @@ without specifying the weight string. If the bracket or its root system
 fails, Satori tries the next split basis. Use `discover-extension --height N`
 to search primitive splitting directions, rational basis matrices and
 coefficient choices through height N. Use `--max-copies K` to limit the
-number of copies of the representation to K (1 through 4, default 4).
+number of copies of the representation to any positive K. Ordinary
+search defaults to four copies. With `--dimension D` the default
+comes from the available dimension instead. `--unbounded` raises
+the height and copy count together unless a copy limit or target
+dimension is given. It can run indefinitely on a miss.
 A finite miss leaves open the possibility of a solution at greater height.
 For a pure adjoint output, a double weight space can determine the
 coefficient up to a rational square. Satori tries the implied scale
@@ -478,7 +482,7 @@ alternating equivariant map into the representation or its stabilizer
 vanishes. For the binary cubic discriminant, Satori rules out those
 one-copy brackets and constructs G₂ on two copies. Use `--prove-minimal`
 to request the construction and the lower bound together. With
-`--prove-impossible --copies N` for N from 2 to 4, Satori tests the
+`--prove-impossible --copies N` for N ≥ 2, Satori tests the
 parity bracket at exactly N copies. The discriminant admits two copies
 but Jacobi rules out both three and four in that family.
 Add `--mixed` to allow module outputs as well. On the binary sextic
@@ -548,9 +552,50 @@ embeddings of the stabilizer and its input module. It uses no bracket
 measurements or target dimension. The [input minima](benchmarks/discovery/EXCEPTIONAL.md#independent-inputs)
 include 16 for the traceless determinant and 21, 28, 36 and 45 for
 split quadratics in six through nine variables. For the binary cubic
-discriminant it proves 14 in metric coordinates. Passing from an arbitrary
-simple extension to those coordinates still uses representation theory
-outside the kernel.
+discriminant it proves [a minimum of 14](benchmarks/discovery/EXCEPTIONAL.md#the-binary-cubic)
+among finite-dimensional simple Lie algebras carrying the input action.
+Satori discovers the sl₂ generators, checks their relations in the
+original coordinates and proves the lower bound in arbitrary bases.
+The proof constructs the Killing form and a second string of four
+vectors. The [sl₂ prelude](prelude/algebra/sl2_complete.sat) also
+proves that every invariant subspace has an invariant complement over ℚ
+and ℝ.
+
+For a single split sl₂ string, [exact descent](lib/sl2_conic.w) on
+the trace form finds generators without a coefficient height cutoff.
+The quartic, sextic and [decic](benchmarks/discovery/tensor_decic.sat)
+examples attain dimensions 8, 10 and 14. Their source-coordinate proofs
+use injectivity of the input module and derive the independence of the
+two summands using a [finite rank argument](prelude/algebra/sl2_rank.sat).
+
+For the [binary quintic and octic](benchmarks/discovery/EXCEPTIONAL.md#binary-quintic-and-octic),
+`--prove-input --bounds` proves the minimum dimension lies in **18–36**
+and **15–24**, respectively. The [lower bounds](prelude/algebra/sl2_gap.sat)
+use simplicity, the input embeddings and Jacobi over ℚ or ℝ. The
+[upper bounds](lib/natural_bracket.w) give explicit simple brackets.
+`--prove-input --classified` also proves the sharp lower bounds of
+36 and 24 under additional hypotheses. Satori can now derive
+[carrier.Matrix](prelude/algebra/sl2_carrier.sat) from simplicity and
+[a small real representation with a compatible form](prelude/algebra/sl2_realization.sat).
+The [pairing theorem](prelude/algebra/sl2_form.sat) constructs the
+required pairing for any finite-dimensional real split sl₂ action.
+The [linear bound](prelude/algebra/sl2_linear.sat) proves that any
+nonzero representation of a competitor needs at least **7** or **5**
+dimensions over its representation field, real or complex.
+
+The [complex quotient proof](prelude/algebra/sl2_factor.sat) handles
+all dimensions **18–35** and **15–23** assuming a classified simple
+quotient after scalar extension. It derives the quotient dimension
+bound from spanning columns and [counts complex strings](prelude/algebra/sl2_complex.sat)
+in the natural representation. The existence and classification of
+the quotient remain [external](benchmarks/discovery/EXCEPTIONAL.md#excluding-the-remaining-dimensions).
+
+The small real representation hypothesis fails for some competitors.
+Satori [constructs unitary examples](lib/unitary_certificate.w) with
+the input embeddings in su(4,3) and su(3,2). Their defining complex
+representations attain the linear bounds. The real dimension limits are detailed
+in the [benchmark notes](benchmarks/discovery/EXCEPTIONAL.md#unitary-competitors).
+Plain `--prove-input` still requires an unconditional exact minimum.
 
 The [decomposition prelude](prelude/algebra/lie_decomposition.sat)
 constructs the Killing pairing over ℚ and ℝ from a finite dual frame.
@@ -633,6 +678,10 @@ SATORI_GC=1 /tmp/satori discover-cubic "$D/roots_split.sat" > /tmp/cubic.sat &&
   /tmp/satori --audit --no-cache /tmp/total.sat
 /tmp/satori discover-extension --prove-input "$D/tensor_adjoint.sat" > /tmp/input.sat &&
   /tmp/satori --audit --no-cache /tmp/input.sat
+/tmp/satori discover-extension --prove-input "$D/tensor_cubic.sat" > /tmp/cubic.sat &&
+  /tmp/satori --audit --no-cache /tmp/cubic.sat
+/tmp/satori discover-extension --prove-input "$D/tensor_decic.sat" > /tmp/decic.sat &&
+  /tmp/satori --audit --no-cache /tmp/decic.sat
 /tmp/satori discover-extension --mixed --unrestricted --prove-minimal "$D/tensor_quartic.sat" > /tmp/plane.sat &&
   /tmp/satori --audit --no-cache /tmp/plane.sat
 /tmp/satori discover-extension --mixed --equivariant --prove-impossible "$D/tensor_cubic.sat" > /tmp/ordered.sat &&

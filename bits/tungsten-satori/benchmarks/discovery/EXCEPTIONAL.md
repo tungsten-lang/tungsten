@@ -166,6 +166,10 @@ admits a bracket with split roots, fundamental gradings and Jacobi.
   the scale of the weight string n−1, n−3, …, 1−n from tr(D²). Require
   a full rational eigenbasis. This works on a [dense substitution](tensor_dense.sat)
   where both triangular searches fail.
+* Solve the [trace conic](../../lib/sl2_conic.w) of a three-dimensional
+  stabilizer and try to recover a single weight string by repeated raising.
+  This succeeds on the [dense quartic](tensor_skewquartic.sat) even with
+  `--height 1`.
 * For a general spectrum try stabilizer generators and short combinations
   of pairs. After clearing denominators, a rational eigenvalue must be an
   integer. Compute the characteristic polynomial by Faddeev–LeVerrier.
@@ -200,8 +204,8 @@ changes of coordinates on the traceless determinant exercise this search.
 For a candidate basis B, the solver recomputes the stabilizer and roots
 on Q(Bx). It groups monomials by common prefixes before multiplying by
 the linear forms. Linear substitution preserves degree, so a homogeneous
-intermediate has at most 330 distinct terms in eight variables through
-degree four. The proof file includes the two inverse identities in every
+quartic has at most 330 distinct terms in eight variables and 1,001 in
+eleven variables. The proof file includes the two inverse identities in every
 coordinate and an identity equating the rewritten polynomial to Q(Bx).
 
 ### Pruning by trace, signs and permutations
@@ -726,9 +730,11 @@ Search can still fail to find a certificate.
 
 | Input | dim H | dim V | Minimum | Lower bound |
 | --- | ---: | ---: | ---: | --- |
-| [Quartic](tensor_quartic.sat) | 3 | 5 | 8 | Action projector |
+| [Quartic](tensor_quartic.sat) and [dense presentation](tensor_skewquartic.sat) | 3 | 5 | 8 | Action projector |
 | [Sextic](tensor_sextic.sat) | 3 | 7 | 10 | Action projector |
-| [Binary cubic discriminant](tensor_cubic.sat) and [shear](tensor_tilt.sat) | 3 | 4 | 14 | Metric reduction below |
+| [Decic](tensor_decic.sat) and [shear](tensor_decic_shear.sat) | 3 | 11 | 14 | Action projector |
+| [Binary cubic discriminant](tensor_cubic.sat), [shear](tensor_tilt.sat) and [rescaling](tensor_rescaled.sat) | 3 | 4 | 14 | Split sl₂ strings and Jacobi |
+| [Permutation](tensor_permuted.sat), [spectral](tensor_dense.sat), [nilpotent](tensor_nilpotent.sat) and [large-height](tensor_tall.sat) presentations | 3 | 4 | 14 | Original action in arbitrary bases |
 | [Traceless determinant](tensor_adjoint.sat) and [shear](tensor_shifted.sat) | 8 | 8 | 16 | Joint embedding |
 | [Six-variable quadratic](tensor_quad.sat) | 15 | 6 | 21 | Action projector |
 | [Seven variables](tensor_seven.sat) | 21 | 7 | 28 | Action projector |
@@ -752,40 +758,357 @@ a² + b². The primal and dual orbit checks then prove simplicity.
 This proves simplicity over ℚ or ℝ. After adjoining a square root of
 −1 the example splits, so absolute simplicity would change the problem.
 
+#### Finding split sl₂ generators
+
+The [basis search](../../lib/representation_basis.w) orders the weight
+lines before fitting a bracket. When the fast spectral tests fail, it
+looks for a rational point on tr(E²) = 0 in the three-dimensional
+stabilizer. [Diagonalization and descent](../../lib/sl2_conic.w) reduce
+this to x² = a y² + b z² for integers a and b.
+
+Order the coefficients by |a| ≤ |b| and remove square factors from b.
+For a primitive solution, every prime dividing b must admit a square
+root of a. Indeed, if it divided y, it would divide x, then z as well.
+Combine the roots into r modulo |b| with |r| ≤ |b|/2. The new coefficient
+b′ = (r² − a)/b has |b′| ≤ |b|/4 + 1, strictly smaller when |b| ≥ 2.
+If b′ vanishes we have a solution. Otherwise a solution (X,Y,Z) of
+the reduced equation gives (rX + aY, X + rY, b′Z) for the original.
+The solver shortens the resulting point by reflections that strictly
+decrease its squared integral length. It checks the original trace again.
+
+Choose Y with tr(EY) ≠ 0. Subtract tr(Y²)E / (2 tr(EY)) from Y and
+scale the result F to tr(EF) = d(d²−1)/6 for a string of length d.
+Starting at a generator of ker F, raise d−1 times, dividing successively
+by d−1 down to 1. The search checks every lowering step and the
+vanishing last raise. This route has no height parameter. Integer
+factorization can still be costly. The general direction, frame and
+bracket searches retain their budgets. A miss proves no lower bound.
+
+#### One-copy lower bounds
+
+For a quartic, sextic or decic, the computed simple bracket has
+dimension d+3. In the decic example a quartic invariant on eleven
+coordinates yields a copy of G₂ with a three-dimensional stabilizer
+and an eleven-dimensional complement. The cubic example below gives a
+different decomposition of the same dimension.
+
+The generated `sourceBound` starts from linear maps for the original
+stabilizer and module, their bracket and action laws, and injectivity
+on the module. Apply the computed double-bracket projector to a vanishing
+sum. This kills the module term and recovers the stabilizer term. Acting
+on the module basis now forces all three free stabilizer entries to
+vanish. Injectivity gives the remaining d zero coordinates.
+
+The [rank prelude](../../prelude/algebra/sl2_rank.sat) proves over ℚ
+and ℝ that a linear functional vanishing on the kernel extends to the
+ambient space. Elimination constructs all the needed functionals at
+once. Applying the finite rank bound proves d+3 ≤ n. This argument
+allows arbitrary additional summands. Inputs of ten or eleven variables
+currently use one copy and require a three-dimensional stabilizer.
+
+#### Binary quintic and octic
+
+Use `--prove-input --bounds` for the interval containing the minimum
+dimension of a simple extension. Use `--prove-input --classified`
+to include the sharp bounds under explicit structural hypotheses.
+Plain `--prove-input` still requires an unconditional exact minimum.
+Write Vₖ for the sl₂ string of dimension k+1.
+
+| Polynomial | Natural space for the upper bound | Adjoint strings by highest weight | Proven interval |
+| --- | --- | --- | ---: |
+| [Quintic invariant](tensor_quintic.sat) | V₅ ⊕ 2V₀, symplectic | 10, 6, 5, 5, 2, 0, 0, 0 | 18–36 |
+| [Octic invariant](tensor_octic.sat) | V₄, trace-free endomorphisms | 8, 6, 4, 2 | 15–24 |
+
+```sh
+/tmp/satori discover-extension --prove-input --classified "$D/tensor_quintic.sat" > /tmp/sp8.sat &&
+  /tmp/satori --audit --no-cache /tmp/sp8.sat
+/tmp/satori discover-extension --prove-input --classified "$D/tensor_octic.sat" > /tmp/sl5.sat &&
+  /tmp/satori --audit --no-cache /tmp/sl5.sat
+```
+
+[NaturalBracket](../../lib/natural_bracket.w) takes the string length
+from the stabilizer action. For odd k it uses a cross term with the
+trivial symplectic plane. For even k it starts with the matrix unit
+from the highest to the lowest line of the string of weight k/2.
+Repeated commutators with the raising operator, divided by the
+coefficients read from the input, give the remaining marked lines.
+The solver checks every matrix entry when reducing a commutator.
+The printed certificate independently checks a left inverse on H ⊕ V,
+the restriction of the bracket, Jacobi and simplicity. No bound on
+the height of a bracket coefficient or the number of copies enters
+these constructions.
+
+**From abstract simplicity.** The generated `marked` theorem recovers
+a triple e, f, h and a live highest vector x of weight k from the
+original bracket and action. The hypotheses of `abstractBound` give
+the input embeddings, finite dimension and `sl2.Lie`. The latter
+expresses simplicity by closure of any nonzero ideal under linear
+combinations and bracketing. The [adjoint proof](../../prelude/algebra/sl2_gap.sat)
+works over ℚ and ℝ. The action of h is nonzero, so the trace of its
+square gives a nonzero Killing form. Simplicity kills its radical.
+An odd highest weight pairs trivially with its own lowest line,
+forcing a second six-string in the quintic. This accounts for 12
+dimensions there and a single nine-string accounts for 9 in the octic.
+
+Suppose fewer than six more dimensions are available. The
+[rank argument](../../prelude/algebra/sl2_multiplicity.sat) forces
+the weight-two highest line to be spanned by e and excludes all
+other highest weights ≥ 4 except k. Take a paired highest vector y
+with K(y,Fᵏx) ≠ 0, where F = ad f. For k = 8 we can take y = x
+since a second nine-string cannot fit. The brackets [y,Fʲx] vanish
+through j = k−2 by induction on the weight, with the weight-eight
+overlap killed by alternation. At j = k−1 the bracket is a nonzero
+multiple of e by invariance of K. Moving two lowering operators
+to the first slot gives [F²y,Fᵏ⁻³x]. Both factors commute with Fx,
+contradicting [e,Fx] = kx by Jacobi. This proves the two lower endpoints.
+
+**Dimension of a representation.** In either mode the generated
+[`linearBound`](../../prelude/algebra/sl2_linear.sat) applies to any
+nontrivial representation of a competing simple Lie algebra. Its
+kernel is zero by simplicity. A complex space of dimension r is
+encoded by 2r real dimensions and a commuting real-linear operator
+J with J² = −1. No invariant form or real basis for the complex action
+is required.
+
+Write T for the image of the marked vector of weight k. Pick a string
+Vₐ on which T acts nontrivially and the first index i with TFⁱx ≠ 0.
+Since T commutes with the raising operator, TFⁱx starts a string Vᵦ
+with b+2i = a+k. In particular a+b ≥ k. At k = 5 the two strings have
+opposite parities, so all their weights are distinct and r ≥ 7.
+At k = 8 at least one has length ≥ 5. The independence proof separates
+weights by polynomials in H. With J present each surviving line
+supplies two independent real coordinates. Under the additional
+type A inequality r² ≤ n+1, `linearCost` gives n ≥ 48 and n ≥ 24.
+
+**From a representation.** The extra `representationBound` theorem
+uses [`carrier.Model`](../../prelude/algebra/sl2_realization.sat).
+It requires a nonzero bilinear Lie action on a real space of dimension r.
+For each triple, the space carries a nondegenerate pairing invariant
+under the raising operator and coroot. The allowed costs are r² ≤ n+1,
+or a preserved symmetric pairing with r² ≤ 2n+r (also r = 7 at n ≥ 14),
+or a preserved alternating pairing with r²+r ≤ 2n.
+The representation kernel is an ideal, so every nonzero vector acts
+nontrivially. Satori finds two strings detecting a nonzero entry,
+derives the tensor recurrences from the commutator and proves the
+parity and multiplicity constraints by rank. This gives
+`carrier.from_simple` without a supplied weight basis or decomposition.
+
+**Constructing a compatible form.** [`pairing.exists`](../../prelude/algebra/sl2_form.sat)
+derives the exact `string.Form` interface for every finite-dimensional
+real split sl₂ action. The proof constructs dual coordinates on each
+string and puts alternating signs along the opposite diagonal of the
+Gram matrix. Simplicity of each string permits adjoining it whenever
+the next frame vector lies outside the current sum. Projection onto
+the two disjoint summands transports the two forms to their direct sum.
+The theorem proves nondegeneracy and the two skew-adjoint identities
+for F and H. In `carrier.action` these operators are −R(e) and −R(h).
+It imposes no global symmetry type on the resulting pairing.
+
+The conditional proof `smallBound` uses `abstractBound` first.
+Only a hypothetical competitor of dimension **18–35** for the quintic
+or **15–23** for the octic needs to supply a representation. The
+type A branch accepts a nonzero real or complex action with r² ≤ n+1.
+The real branch accepts that cost or a single preserved nondegenerate
+form with the isometry cost above. `pairing.model` produces
+`carrier.Model` from the real data. Existence of an action meeting one
+of these budgets in the remaining interval is a hypothesis of this
+particular route. The complex quotient argument below avoids it.
+
+**From matrix coordinates.** The separate `classifiedBound` assumes
+[`carrier.Matrix`](../../prelude/algebra/sl2_carrier.sat) for every
+triple. The hypothesis concerns the ambient action on all vectors,
+independently of k. For the selected nonzero coordinate (i,j) in
+a tensor of strings Vₐ and Vᵦ, `carrier.detect` derives
+a+b = k+2i+2j from the diagonal action. Unit raising coefficients
+give z(i+1,j)+z(i,j+1)=0. The prelude then proves the following.
+
+* Weight five needs two different strings of opposite parity.
+  Their combined size is at least seven. The orthogonal case
+  requires a second odd string, costing at least two more dimensions.
+  The symplectic case requires a second even string, costing at
+  least one. The three dimension floors are 48, 36 and 36.
+* Weight eight needs ten dimensions on distinct strings. On a single
+  string, trace-free endomorphisms need at least five dimensions.
+  Below ambient dimension 24, the orthogonal natural space has at
+  most seven dimensions and the symplectic one at most six. In the
+  exterior square the remaining possible offsets i+j are 0 and 2.
+  The diagonal vanishes by skew symmetry and the raising equation
+  kills its neighbors. In the symmetric square the remaining offset
+  is 1, where the two equal coefficients sum to zero.
+
+##### Excluding the remaining dimensions
+
+The generated `factorBound` proves **36 ≤ q ≤ n** for the quintic and
+**24 ≤ q ≤ n** for the octic, where q is the complex dimension of
+one quotient and n is the source dimension. The proof uses the original
+input maps. It accepts a projection that preserves the ground-field
+linear combinations and bracket, and
+[`factor.Natural`](../../prelude/algebra/sl2_factor.sat) on the quotient.
+It needs neither a real defining representation of the source nor a
+decomposition of its adjoint representation.
+
+* The projected vectors and their imaginary partners give 2n spanning
+  columns, possibly redundant. The quotient has a real frame of size
+  2q. Applying the frame to the columns proves q ≤ n. If the restricted
+  action were zero, complex linearity would make it vanish on all 2n
+  columns, contradicting nontriviality on the quotient. Simplicity of
+  the source now gives faithfulness.
+* In type A, the linear bound gives q = r²−1 ≥ 48 or 24. For isometries,
+  [the complex string proof](../../prelude/algebra/sl2_complex.sat)
+  uses the real part K of a complex bilinear form. Multiplication by i
+  satisfies K(Jx,y) = K(x,Jy). An imaginary partner contributes a second
+  real string because the two probes have determinant −(t²+s²) with
+  t nonzero. Polarization proves both components of the wrong-parity
+  self-pairing vanish. A second complex string then has to fit.
+* If only one complex copy fits, the proof subtracts the unique complex
+  multiple matching two dual coordinates. A live residual would give
+  four independent real strings. Commuting J through the action gives
+  the required transposition sign even when the two heads differ by a
+  nonreal scalar. This derives the hypotheses of the same tensor test
+  used for real isometries.
+
+`rangeBound` first applies the unconditional bound. Its only additional
+premise is the existence of one classified quotient for a competitor
+in **18–35** or **15–23** respectively. It also accepts a quotient of
+dimension at least 52, which the rank comparison immediately excludes.
+No classification axiom has been added to the kernel.
+
+**What remains external.** Here is why the quotient premise holds in
+ordinary mathematics. A simple competitor containing the marked sl₂ is
+nonabelian, so its derived ideal is the whole algebra. Complexification
+preserves this equality. Quotient by a maximal proper ideal of the
+complexification. The quotient is simple and still perfect, hence
+nonabelian. The images of a source basis span it over ℂ. Taking their
+real and imaginary multiples gives the columns in `factor.span`, with
+coefficients obtained by choosing a basis among the columns. This
+works even when scalar extension destroys simplicity.
+
+By [classification](https://prclare.people.wm.edu/m410f23/FH_lecture_21.pdf)
+and the [dimension formulas](https://nair.ccny.cuny.edu/LectureAG.pdf#page=143),
+the classical factors have their usual defining actions with
+q = r²−1, r(r−1)/2 or r(r+1)/2. The exceptional factors have q ≥ 52
+except for [G₂ inside SO(7)](https://math.ucr.edu/home/baez/octonions/octonions.pdf#page=36),
+which has q = 14 and r = 7. The real part of each nondegenerate
+complex bilinear form is nondegenerate since testing against both y
+and iy detects both components. These facts supply the witnesses for
+`rangeBound`. Constructing the quotient and proving classification from
+`sl2.Lie` are outside the current formalization.
+
+An independent [character check](carrier_checks.rb) enumerates partitions
+of the natural dimension subject to the invariant form parity rule.
+It counts the weights in the tensor square, symmetric square or exterior
+square and subtracts the multiplicity at k+2 from that at k. A second
+check covers every q ≤ n in the two ranges using the complex simple
+types A₁, A₂, B₂, G₂, A₃, B₃, C₃, A₄, D₄ and A₅. It checks 141
+dimension and type pairs for the quintic and 51 for the octic.
+
+The second check enumerates [weighted Dynkin labels](https://www.math.uzh.ch/sepp/magma-2.18.5-cr/html/text1055.htm)
+in {0,1,2} once per possible factor type. Evaluating both signs of
+each root and including the Cartan subalgebra gives the adjoint
+weights. They must contain both the triple and the marked string,
+with even multiplicities for odd strings. Of 516 quintic labelings,
+ten pass this test (three A₄, three D₄, four A₅). Of 111 octic
+labelings, one passes (B₃). None give a possible defining character.
+For example B₃ with labels (0,2,2) gives weights 4,4,2,0,−2,−4,−4.
+Two strings starting at 4 would require at least two copies of 2.
+At the endpoints the same tests accept so₉ and sp₈ for the quintic
+and sl₅ for the octic. This diagnostic is independent of the kernel
+proof, which does not enumerate labels.
+
+##### Unitary competitors
+
+The statement that *every* competitor admits a real representation
+within the `carrier.Model` budget is false. The following two
+competitors contain the marked triple and module.
+
+| Input | Simple real algebra | Ambient dimension | Complex defining dimension | Minimum nontrivial real dimension | Largest real dimension allowed by the budget |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Quintic | su(4,3) | 48 | 7 | 14 | 10 |
+| Octic | su(3,2) | 24 | 5 | 10 | 7 |
+
+[UnitaryCertificate](../../lib/unitary_certificate.w) compresses the
+marked matrices, retaining one trivial line in the odd case. It solves
+AᵀB + BA = 0 on the irreducible block. A symmetric B gives the real
+part of a Hermitian form G, and an alternating B contributes iB.
+The trivial line has norm one. It tries the skew-Hermitian projections
+of X and iX, retaining a projection with a left inverse on the full
+marked space. The emitted proofs check recovery, the bracket and
+module restrictions, trace zero, Hermitian symmetry, invertibility
+and preservation of G. The [independent harness](carrier_checks.rb)
+checks G² = I and trace G = 1, hence the signatures in the table.
+It closes the real span of the generators under commutators, reaching
+the full dimension in each case.
+
+The identification of these algebras as simple real forms of slᵣ(ℂ)
+uses [Etingof, §§40–42](https://live.ocw.mit.edu/courses/18-755-lie-groups-and-lie-algebras-ii-spring-2024/mit18_755_s24_lec_full.pdf).
+The real representation minima use [Ólafsson and Quiroga-Barranco,
+Lemma A.1](https://archive.intlpress.com/site/pub/files/_fulltext/journals/ajm/2017/0021/0005/AJM-2017-0021-0005-a005.pdf#page=27)
+and complete reducibility. These results are external. The kernel
+theorem `linear.no_model` takes the real minimum as an explicit premise
+and rules out every cost branch. Both examples attain the sharp
+representation bounds over ℂ. Neither lies strictly below the known
+extension dimension. The quotient argument accommodates both real
+forms via their complex defining actions.
+
 #### The binary cubic
 
-The [metric search](../../lib/metric_gap.w) takes the three action
-matrices. It finds the invariant alternating form ω on V by elimination.
-It checks the action in each slot against the input, proves every
-invariant symmetric form on V vanishes, and shows that a nonzero
-invariant metric on a simple extension must pair the first vector with
-something outside V. The reduction to the hypotheses of
-`dimensionBound` uses the following facts **outside the kernel**.
+For the displayed inputs the final theorem `sourceBound` proves 14 ≤ n.
+The competitor provides a simple Lie algebra over ℚ or ℝ with a finite
+dual frame of size n and linear maps A and Z preserving the original
+stabilizer bracket and its action on the input module. The proof needs
+injectivity only on Z. The conclusion places no restriction on other
+summands.
 
-1. The split A₁ action has coroot weights −3, −1, 1, 3 on V.
-   By the [finite-dimensional sl₂ representation theorem](https://math.mit.edu/~dav/sl2rep.pdf)
-   the ambient algebra decomposes into irreducibles over the base field.
-   The squared coroot has positive trace since all weights are integers
-   and some are nonzero. The Killing radical is an ideal, so simplicity
-   gives a nondegenerate form K. Its restriction to H is proportional
-   to the trace form on V by invariance on sl₂. Rescale to that trace.
-2. Take an H-equivariant projection π onto the original V. In the
-   first four slots use its basis X and zero readouts. In the last four
-   use zero vectors and readouts Pᵢ(z) = −ω(vᵢ,πz) in the corresponding
-   basis. The odd weights make V orthogonal to H.
-3. The paired block is nondegenerate and orthogonal to H. Choose
-   diagonal coordinates on their orthogonal complement W, of dimension
-   d, with inverse norms w. The frame expansion in the theorem is the
-   inverse Gram matrix in these coordinates. No square roots are needed.
+**Checking arbitrary bases.** The [transport proof](../../lib/sl2_transport.w)
+maps each computed generator M back by C M C⁻¹ for module chart C.
+Reading the original free entries gives a separate three-dimensional
+chart. The checker verifies both inverses and both intertwining identities
+on arbitrary vectors. Pulling back linear functionals through the two
+charts keeps the subsequent argument independent of their coefficients.
+The theorem `basisBound` quantifies over arbitrary bracket and action
+tables related to the computed ones by such linear maps, including real
+changes of basis over ℝ. It derives the triple, padding, nonzero vector
+and action hypotheses of [`simpleBound`](../../lib/metric_gap.w).
+`sourceBound` instantiates those maps with the discovered charts.
 
-**Checked reduction.** The [metric prelude](../../prelude/algebra/metric_gap.sat)
-lifts P through the inverse metric to construct the partner. It proves
-the action on both copies and the normalization of one cross pairing.
-Elimination recovers the full symmetric pairing on these eight slots.
-If n = 11 + d were below 14, the remaining sum could be padded to two
-terms. Jacobi and invariance force this residual plane to commute with
-the perfect H, for any signature. The odd weights rule out a nonzero
-triple pairing on the two copies.
+**Representation theory.** The [sl₂ prelude](../../prelude/algebra/sl2.sat)
+derives dependence of operator powers by eliminating the matrix entries
+in an arbitrary frame. Since the commutator with the coroot acts on
+Eⁱ with weight 2i, the first dependent power of E vanishes. The same
+argument applies to F. If Eʳ⁺¹x = 0, commuting Eʳ⁺¹ through F shows
+that Eʳx is a sum of highest vectors of weights at least r. The
+raising formula lifts each of these through Eʳ. Subtracting the lifts
+reduces the exponent and proves that highest-weight strings span.
+
+The [complete reducibility proof](../../prelude/algebra/sl2_complete.sat)
+shows that a nonzero vector of a string generates the entire string.
+Raising by the last nonzero coefficient's index isolates its head.
+Starting with an arbitrary invariant subspace, select a vector basis
+from the union of strings. Whenever the next vector is missing, add its
+whole string to the complement. Simplicity makes this a direct sum.
+The theorem `sl2.complement` proves existence of the invariant
+complement. The cubic calculation only needs the spanning result.
+
+**From the input to the metric.** The [cubic prelude](../../prelude/algebra/sl2_cubic.sat)
+applies the representation theorem to the adjoint action. Selecting a
+weight basis makes the squared coroot trace a sum of squares. The
+nonzero input vector of weight −3 forces this trace to be nonzero.
+The Killing pairing K is normalized on the coroot. Its radical is an
+ideal, so simplicity gives a vector pairing nontrivially with the input
+vector. The pairing kills every lowered vector and can only detect
+weight 3. Thus some string has a weight-three head with nonzero
+pairing. Normalize that head and lower three times. The search
+transports the result using the input's rational edge coefficients.
+
+Elimination now recovers the symmetric pairing on the eight module
+slots. Weights separate the three even stabilizer directions from the
+odd slots. The proof checks eleven inverse coordinates and subtracts
+their projection. [Symmetric elimination](../../prelude/algebra/orthogonal_rank.sat)
+on the residual space gives at most two pivots if n < 14. Three
+nonzero orthogonal pivots would extend the eleven coordinates to a
+rank-fourteen identity. Polarization handles the case where no pivot
+is left. Jacobi and invariance force the residual plane to commute
+with the perfect stabilizer, for either signature.
 
 There are three invariant alternating forms on the paired block.
 Contracting Jacobi with a fourth vector gives equations linear in the
@@ -794,10 +1117,15 @@ The search selects six independent equations. For the displayed cubic
 they force the matrix with rows (0, 0, −3/10), (0, 3/20, 0),
 (−3/10, 0, 0). Its determinant is nonzero, whereas the sum of two
 weighted outer products has determinant zero. The generated proof
-checks both calculations and concludes n ≥ 14. A separately verified
-simple bracket attains 14. The projection and metric coordinate
-existence steps above remain the gap to a fully internal proof for
-arbitrary simple competitors.
+checks both calculations. A separately verified simple bracket
+attains 14. No external classification of Lie algebras is used for
+the lower bound.
+
+The `via sl2 strings` report includes the proof in the source basis.
+Presentations for which only the metric argument succeeds can still
+produce `via metric normal form`.
+That weaker `dimensionBound` takes projection and frame data as
+hypotheses. Check the scope printed with the result.
 
 ### Requiring an output dimension
 
@@ -1006,7 +1334,7 @@ the scalar projection ω alternating. Here the selected rules give
 ```
 
 C is skew and R is symmetric in a,b. Each R_ab is an endomorphism
-of W. DETOUR tries one to four copies and charges one per copy and
+of W. By default DETOUR tries one to four copies and charges one per copy and
 one per unknown. It groups the entries of R by the equality pattern
 of (a,b,output,input), up to simultaneous renaming and exchange of
 a,b. For up to six patterns it enumerates subsets. Zero, diagonal and
@@ -1068,6 +1396,10 @@ grading and alternation.
 The [representation spec](../../spec/representation_discovery_spec.w)
 also tests same-sign multiplicity, singular basis rejection and
 corruption of a single projection while preserving its exchange sign.
+
+The [conic spec](../../spec/sl2_conic_spec.w) checks 576 signed coefficient
+pairs against a small independent search. It checks primitivity, a large
+square factor, an obstruction modulo 3 and a string of length five.
 
 The [rational search spec](../../spec/rational_search_spec.w) compares
 the primitive directions through height 5 in three dimensions to a
@@ -1260,7 +1592,18 @@ short combinations first, then continues through height 5. It stops at
 coefficient fit uses height 5 and at most 512 branches. The full matrix
 search and enumeration of larger parity kernels require an explicit
 height. The optional `--max-copies K` sets the maximum number of copies
-of V in a construction, from 1 to 4. It defaults to 4.
+of V in a construction. K may be any positive integer. The default
+is four unless a target dimension or `--unbounded` is given. For
+target D and stabilizer dimension m, at most ⌊(D−m)/dim V⌋ copies
+fit, apart from the single-copy vector route that can omit H.
+
+`discover-extension --unbounded FILE.sat` runs successive positive
+heights h. It tries through h+1 copies at each height, or uses the
+limit determined by K or D. This covers the union of finite searches
+in the same grammar. A permanent obstruction stops the search. In
+the absence of a witness or obstruction it can run indefinitely.
+Use this option only for construction. The separate proof modes
+require finite certificates and never infer exclusion from elapsed time.
 
 `discover-extension --height N FILE.sat` takes a positive integer and
 removes all three caps. The search stops on the first successful
@@ -1321,8 +1664,9 @@ tuples can rise quickly, especially when many parameters remain free.
   partially applied coordinate polynomials. No new trusted rules or
   increases to the simplifier step limit are needed.
 * The direct split path accepts homogeneous forms of degrees two through four
-  in two to eight scalar arguments over ℚ or ℝ, up to nine for
-  `--prove-input`. It requires a split torus
+  in two to eight scalar arguments over ℚ or ℝ, up to eleven for
+  `--prove-input` with a three-dimensional stabilizer above nine.
+  It requires a split torus
   in one of the rational bases it tries. The eigenvalue calculation is
   exact for a chosen rational split element.
 * The following search limits apply to the split construction modes.
@@ -1335,5 +1679,6 @@ tuples can rise quickly, especially when many parameters remain free.
   It can miss other products and combinations of projections.
 * Split search coverage assumes the supported tensor decomposition, split torus,
   output types and grading checks. It excludes other bracket grammars,
-  larger copy spaces and coefficients requiring field extensions.
+  coefficients requiring field extensions and arbitrary changes
+  to the supported output types.
   The command does not classify real forms or construct global groups.

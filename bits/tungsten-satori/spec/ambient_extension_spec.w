@@ -55,7 +55,48 @@ if gap == nil || gap.forms.size != 3 || gap.jacobi.samples.size != 6
   raise "missing Jacobi constraints"
 if gap.target.rows != [{2 => [-3,10]},{1 => [3,20]},{0 => [-3,10]}]
   raise "incorrect residual Gram matrix"
+if gap.string_scales() != [Q_ONE,Q_ONE,Q_ONE,Q_ONE]
+  raise "failed to identify the original cubic string"
+scaled = [[{}, {0 => [2,3]}, {1 => [8,3]}, {2 => Q_ONE}],
+          [{1 => [3,2]}, {2 => [1,2]}, {3 => Q_ONE}, {}],rho[2]]
+other = MetricGap.new("scaled","scaledStab",TY_RAT_SINGLETON,[],scaled).discover()
+if other == nil || other.string_scales() != [[1,8],[1,4],Q_ONE,Q_ONE]
+  raise "did not transport the lowering coefficients"
+
+# Elimination selects different free entries under a permutation. Every
+# ordering must recover the original action, including a reversal of the
+# weight string. Only the polynomial reaches the basis search.
+ctx = RingCtx.new("rat")
+g = ActionGrammar.new(4,ctx)
+disc = {ctx.intern_mono([2,2,3,2]) => Q_ONE, ctx.intern_mono([1,1,3,3]) => [-4,1],
+        ctx.intern_mono([2,3,4,1]) => [-4,1], ctx.intern_mono([1,2,4,2]) => [-27,1],
+        ctx.intern_mono([1,1,2,1,3,1,4,1]) => [18,1]}
+checked = 0
+4.times -> (i)
+  4.times -> (j)
+    4.times -> (k)
+      if i == j || j == k || i == k
+        next
+      order = [i,j,k,6-i-j-k]
+      cols = order.map(-> (l) ({l => Q_ONE}))
+      source = RationalBasis.new(cols).transport(g,disc)
+      frame = RepresentationBasis.new(g,source,nil,true).discover()
+      if frame == nil || frame.chart == nil || frame.poly != disc
+        raise "missed cubic weights " + order.to_s
+      square = TensorSquare.new(frame.system,ctx)
+      3.times -> (p)
+        if square.action(p) != rho[p]
+          raise "incorrect cubic generator " + order.to_s
+      checked += 1
+if checked != 24
+  raise "missing cubic permutation"
+
+# The two zero diagonal coefficients in the standard trace form are
+# already nilpotents. A diagonal element is not a raising operator.
+direct = RepresentationBasis.new(g,disc,nil,true)
+if direct.ladder({2 => Q_ONE}) || !direct.nilpotent()
+  raise "incorrect nilpotent completion"
 rho[1][0] = {}
 if MetricGap.new("bad","badStab",TY_RAT_SINGLETON,[],rho).discover() != nil
   raise "accepted a broken pairing"
-<< "Checked ambient splittings, simple quadratic extensions and the cubic metric obstruction"
+<< "Checked ambient splittings, simple quadratic extensions, cubic generators and the metric obstruction"

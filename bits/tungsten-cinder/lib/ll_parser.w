@@ -1538,14 +1538,25 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
         tls_id = mod.intern_sym(sym_nm, LLSYM_TLS)
         gi = rhs_hdr.index("global ")
         rest_g = rhs.slice(gi + 7, cinder_blen(rhs) - gi - 7).strip()
+        tls_size = 8
+        tls_align = 8
         ty_end = rest_g.index(" zeroinitializer")
         if ty_end != nil
-          ty_s = rest_g.slice(0, ty_end).strip()
-          sa = ll_type_size_align(ty_s)
-          mod.local_storage_bytes[tls_id] = sa[0] if is_local && sa[0] > 0
-          is_macho ? writer.alloc_tls_bss(sym_nm, sa[0], 8, m_bind) : writer.alloc_tls_bss(sym_nm, sa[0], 8, e_bind)
+          sa = ll_type_size_align(rest_g.slice(0, ty_end).strip())
+          tls_size = sa[0]
+          tls_align = 16 if sa[1] > 8
+          mod.local_storage_bytes[tls_id] = tls_size if is_local && tls_size > 0
+        elsif is_macho && rest_g.starts_with?("i128 ")
+          tls_size = 16
+          tls_align = 16
+        if is_macho
+          align_pos = rest_g.index(", align ")
+          if align_pos != nil
+            requested = rest_g.slice(align_pos + 8, cinder_blen(rest_g) - align_pos - 8).to_i()
+            tls_align = requested if requested > tls_align && (requested & (requested - 1)) == 0
+          writer.alloc_tls_bss(sym_nm, tls_size, tls_align, m_bind)
         else
-          is_macho ? writer.alloc_tls_bss(sym_nm, 8, 8, m_bind) : writer.alloc_tls_bss(sym_nm, 8, 8, e_bind)
+          writer.alloc_tls_bss(sym_nm, tls_size, 8, e_bind)
         pos = nl + 1
         next
 

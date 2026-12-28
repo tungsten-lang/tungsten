@@ -125,6 +125,13 @@ check("mod84_normalized", norm_n % norm_d, norm_r)
 check("mod84_preserves_input", norm_n, norm_d * norm_q + norm_r)
 check("divmod84_preserves_divisor", norm_d, (1 << 255) + base + 5)
 
+# The leading limbs tie, but the next dividend limb is one smaller.
+# The high pair still needs the ordinary quotient estimate.
+tie_d = (1 << 255) + base ** 2 + 1
+tie_n = (1 << 511) + radix
+check("div84_equal_high", tie_n.tdiv(tie_d), radix - 2 * base ** 2 + 3)
+check("mod84_equal_high", tie_n % tie_d, (1 << 255) - base ** 2 - 3)
+
 # Shift by 63 and carry into a fifth quotient word. Subtracting one
 # from a multiple forces the last estimate to borrow and add back D.
 narrow_top = base ** 3 + base ** 2 + 3

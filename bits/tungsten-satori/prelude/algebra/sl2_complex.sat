@@ -1,0 +1,392 @@
+import algebra.sl2_form
+
+-- Work in real coordinates on a complex representation. K is the real
+-- part of a bilinear form over ℂ, so multiplication by i is self-adjoint.
+prop_structure paired.On (m : ℝ → ℝ → β → β → β) (o : β) (E F H : β → β) (K : β → β → ℝ) (J : β → β) :=
+  imag : linear.Imag m o J
+  up : ∀ x, E (J x) = J (E x)
+  down : ∀ x, F (J x) = J (F x)
+  diag : ∀ x, H (J x) = J (H x)
+  adj : ∀ x y, K (J x) y = K x (J y)
+
++ paired.power (F J : β → β) (comm : ∀ x, F (J x) = J (F x))
+    (x : β) (i : ℕ) : function.iterate F i (J x) = J (function.iterate F i x)
+  induction i with i ih
+  · rfl
+  rw [succ_eq_add_one.nat,function.iterate_succ,function.iterate_succ,ih,comm]
+
++ paired.head (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (K : β → β → ℝ) (B : string.Form.real m o F H K)
+    (J : β → β) (C : paired.On m o E F H K J)
+    (a : ℕ) (x : β) (X : string.Head.real m o c E F H a x) :
+    string.Head.real m o c E F H a (J x)
+  have zero := linear.zero m o c A.space J C.imag
+  have wt : H x = m (sl2.num.real a) 0 x o := by
+    apply A.space.sep
+    intro i
+    rw [X.wt,A.space.lin]
+    ring
+  refine ⟨?_,?_,?_⟩
+  · rw [C.up,X.top,zero]
+  · intro i
+    rw [C.diag,wt,C.imag.lin,A.space.lin]
+    ring
+  rw [paired.power F J C.down,X.bot,zero]
+
++ paired.mix (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (a : ℕ) (x y : β) (X : string.Head.real m o c E F H a x) (Y : string.Head.real m o c E F H a y)
+    (r s : ℝ) : string.Head.real m o c E F H a (m r s x y)
+  refine ⟨?_,?_,?_⟩
+  · apply A.space.sep
+    intro i
+    simp only [A.em,X.top,Y.top,A.space.lin,A.space.zero] <;> ring
+  · intro i
+    simp only [A.hm,A.space.lin,X.wt,Y.wt] <;> ring
+  apply A.space.sep
+  intro i
+  rw [sl2.power.real m F A.fm,X.bot,Y.bot,A.space.lin,A.space.zero]
+  ring
+
++ paired.norm (t s : ℝ) (hit : t ≠ 0) : t*t+s*s ≠ 0
+  intro zero
+  nlinarith
+
+-- Append both real strings. Eliminate the first pivot from the
+-- imaginary probe. The second pivot is the squared complex modulus.
++ paired.extend (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (K : β → β → ℝ) (B : string.Form.real m o F H K)
+    (J : β → β) (C : paired.On m o E F H K J)
+    (a : ℕ) (x y : β) (X : string.Head.real m o c E F H a x) (Y : string.Head.real m o c E F H a y)
+    (hit : K y (function.iterate F a x) ≠ 0)
+    (q : ℕ) (v : ℕ → β) (free : string.free.real m q v)
+    (apart : ∀ i j, j < q → K (function.iterate F i y) (v j) = 0)
+    (imag : ∀ i j, j < q → K (function.iterate F i (J y)) (v j) = 0) :
+    string.free.real m (q+(a+1)+(a+1)) (string.push (q+(a+1)) (string.push q v F x) F (J x))
+  have first := string.append.real m o c E F H A K B a x y X Y hit q v free apart
+  have IX := paired.head m o c E F H A K B J C a x X
+  have IY := paired.head m o c E F H A K B J C a y Y
+  set t := K y (function.iterate F a x) with dt
+  set s := K (J y) (function.iterate F a x) with ds
+  set z := m s (-t) y (J y) with dz
+  have Z : string.Head.real m o c E F H a z := by
+    rw [dz]
+    exact paired.mix m o c E F H A a y (J y) Y IY s (-t)
+  have orth : K z (function.iterate F a x) = 0 := by
+    rw [dz,B.left,← dt,← ds]
+    ring
+  have pivot : K z (function.iterate F a (J x)) ≠ 0 := by
+    have eq : K z (function.iterate F a (J x)) = t*t+s*s := by
+      rw [dz,B.left,paired.power F J C.down,← C.adj y,← C.adj (J y),C.imag.sq,B.left,← dt,← ds]
+      ring
+    rw [eq]
+    exact paired.norm t s hit
+  apply string.append.real m o c E F H A K B a (J x) z IX Z pivot _ _ first
+  intro i j hj
+  by_cases before : j < q
+  · rw [string.push,if_pos before,dz,sl2.power.real m F A.fm,B.left,apart i j before,imag i j before]
+    ring
+  rw [string.push,if_neg before]
+  exact string.orthogonal.real m o c E F H A K B a z x Z X orth i (j-q)
+
++ paired.next (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (K : β → β → ℝ) (B : string.Form.real m o F H K)
+    (J : β → β) (C : paired.On m o E F H K J)
+    (r : ℕ) (D : sl2.Dimension.real m o (r+r))
+    (a : ℕ) (x : β) (X : string.Head.real m o c E F H a x) (nx : x ≠ o)
+    (q : ℕ) (v : ℕ → β) (free : string.free.real m q v)
+    (apart : ∀ j < q, ∃ b y i, string.Head.real m o c E F H b y ∧ b ≠ a ∧ v j = function.iterate F i y) :
+    string.free.real m (q+(a+1)+(a+1)) (string.push (q+(a+1)) (string.push q v F x) F (J x))
+  obtain ⟨z,Z,hit⟩ := string.partner.real m o c E F H A K B (r+r) D a x X nx
+  have orth : ∀ w, string.Head.real m o c E F H a w →
+      ∀ i j, j < q → K (function.iterate F i w) (v j) = 0 := by
+    intro w W i j hj
+    obtain ⟨b,y,k,Y,diff,val⟩ := apart j hj
+    rw [val]
+    by_contra nz
+    have bad := string.support.real m o c E F H A K B a b w y W Y i k nz
+    exact diff bad.1.symm
+  exact paired.extend m o c E F H A K B J C a x z X Z hit q v free (orth z Z) (orth (J z) (paired.head m o c E F H A K B J C a z Z))
+
++ paired.first (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (K : β → β → ℝ) (B : string.Form.real m o F H K)
+    (J : β → β) (C : paired.On m o E F H K J)
+    (r : ℕ) (D : sl2.Dimension.real m o (r+r))
+    (a : ℕ) (x : β) (X : string.Head.real m o c E F H a x) (nx : x ≠ o) :
+    string.free.real m (0+(a+1)+(a+1)) (string.push (0+(a+1)) (string.push 0 (fun i => o) F x) F (J x))
+  apply paired.next m o c E F H A K B J C r D a x X nx 0 (fun i => o)
+  · unfold string.free.real
+    intro i hi
+    omega
+  intro j hj
+  omega
+
++ paired.two (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (K : β → β → ℝ) (B : string.Form.real m o F H K)
+    (J : β → β) (C : paired.On m o E F H K J)
+    (r : ℕ) (D : sl2.Dimension.real m o (r+r))
+    (a : ℕ) (x : β) (X : string.Head.real m o c E F H a x) (nx : x ≠ o)
+    (b : ℕ) (y : β) (Y : string.Head.real m o c E F H b y) (ny : y ≠ o) (diff : a ≠ b) : a+b+2 ≤ r
+  have first := paired.first m o c E F H A K B J C r D a x X nx
+  have apart : ∀ j < 0+(a+1)+(a+1), ∃ d w i, string.Head.real m o c E F H d w ∧ d ≠ b ∧ (string.push (0+(a+1)) (string.push 0 (fun i => o) F x) F (J x)) j = function.iterate F i w := by
+    intro i hi
+    by_cases old : i < 0+(a+1)
+    · exact ⟨a,x,i-0,X,diff,by rw [string.push,if_pos old,if_neg (by omega)]⟩
+    exact ⟨a,J x,i-(0+(a+1)),paired.head m o c E F H A K B J C a x X,diff,by rw [string.push,if_neg old]⟩
+  have all := paired.next m o c E F H A K B J C r D b y Y ny _ _ first apart
+  have rank := string.rank.real m o (r+r) D _ _ all
+  omega
+
+-- The test pair y, iy separates the string of z from x and ix.
++ paired.separate (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (K : β → β → ℝ) (B : string.Form.real m o F H K)
+    (J : β → β) (C : paired.On m o E F H K J)
+    (r : ℕ) (D : sl2.Dimension.real m o (r+r))
+    (a : ℕ) (x : β) (X : string.Head.real m o c E F H a x) (nx : x ≠ o)
+    (z y : β) (Z : string.Head.real m o c E F H a z) (Y : string.Head.real m o c E F H a y)
+    (live : K y (function.iterate F a z) ≠ 0)
+    (orth : K y (function.iterate F a x) = 0) (im : K (J y) (function.iterate F a x) = 0) :
+    string.free.real m (0+(a+1)+(a+1)+(a+1)+(a+1)) (string.push (0+(a+1)+(a+1)+(a+1)) (string.push (0+(a+1)+(a+1)) (string.push (0+(a+1)) (string.push 0 (fun i => o) F x) F (J x)) F z) F (J z))
+  have first := paired.first m o c E F H A K B J C r D a x X nx
+  have IX := paired.head m o c E F H A K B J C a x X
+  have apart : ∀ w, string.Head.real m o c E F H a w → K w (function.iterate F a x) = 0 →
+      K (J w) (function.iterate F a x) = 0 →
+      ∀ i j, j < 0+(a+1)+(a+1) → K (function.iterate F i w) ((string.push (0+(a+1)) (string.push 0 (fun i => o) F x) F (J x)) j) = 0 := by
+    intro w W h g i j hj
+    by_cases old : j < 0+(a+1)
+    · rw [string.push,if_pos old,if_neg (by omega)]
+      exact string.orthogonal.real m o c E F H A K B a w x W X h i (j-0)
+    rw [string.push,if_neg old]
+    apply string.orthogonal.real m o c E F H A K B a w (J x) W IX
+    rw [paired.power F J C.down,← C.adj,g]
+  apply paired.extend m o c E F H A K B J C a z y Z Y live _ _ first (apart y Y orth im)
+  apply apart (J y) (paired.head m o c E F H A K B J C a y Y) im
+  rw [C.imag.sq,B.left,orth]
+  ring
+
++ paired.pair (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (K : β → β → ℝ) (B : string.Form.real m o F H K)
+    (J : β → β) (C : paired.On m o E F H K J)
+    (r : ℕ) (D : sl2.Dimension.real m o (r+r))
+    (a : ℕ) (x : β) (X : string.Head.real m o c E F H a x) (nx : x ≠ o)
+    (b : ℕ) (y : β) (Y : string.Head.real m o c E F H b y) (ny : y ≠ o)
+    (p : ℕ) (type : (p = 0 ∧ ∀ u v, K u v = K v u) ∨ (p = 1 ∧ ∀ u v, K u v = -K v u)) : carrier.pair r a b p
+  unfold carrier.pair
+  by_cases good : ∃ u : ℕ, a = 2*u+p
+  · left
+    exact good
+  right
+  have flip : ∀ v w, K v w = 0 → K w v = 0 := by
+    intro v w h
+    obtain ⟨s,sym⟩ | ⟨t,skew⟩ := type
+    · rw [sym,h]
+    rw [skew,h]
+    ring
+  have iso := string.isotropic.real m o F H K B a p type good
+  have im : K (J x) (function.iterate F a x) = 0 := by
+    have eq := iso (m 1 1 x (J x))
+    rw [sl2.power.real m F A.fm,B.left,B.right,B.right,iso x,iso (J x),paired.power F J C.down,← C.adj x] at eq
+    linarith
+  obtain ⟨z,Z,hit⟩ := string.partner.real m o c E F H A K B (r+r) D a x X nx
+  have back : K x (function.iterate F a z) ≠ 0 := by
+    intro zero
+    apply hit
+    apply flip
+    have move := string.slide.real m o F H K B x z a 0
+    rw [function.iterate_zero,add_zero.nat] at move
+    exact move.mpr zero
+  have free := paired.separate m o c E F H A K B J C r D a x X nx z x Z X back (iso x) im
+  have rank := string.rank.real m o (r+r) D _ _ free
+  refine ⟨?_,by omega,?_⟩
+  · by_cases one : 1 ≤ a
+    · left
+      exact one
+    right
+    obtain ⟨s,sym⟩ | ⟨t,skew⟩ := type
+    · exact False.elim (good ⟨0,by omega⟩)
+    exact t
+  by_cases same : a = b
+  · left
+    exact same
+  right
+  have apart : ∀ j < 0+(a+1)+(a+1)+(a+1)+(a+1), ∃ d w i, string.Head.real m o c E F H d w ∧ d ≠ b ∧ (string.push (0+(a+1)+(a+1)+(a+1)) (string.push (0+(a+1)+(a+1)) (string.push (0+(a+1)) (string.push 0 (fun i => o) F x) F (J x)) F z) F (J z)) j = function.iterate F i w := by
+    intro i hi
+    rw [string.push]
+    by_cases last : i < 0+(a+1)+(a+1)+(a+1)
+    · rw [if_pos last]
+      by_cases old : i < 0+(a+1)+(a+1)
+      · rw [if_pos old]
+        by_cases start : i < 0+(a+1)
+        · exact ⟨a,x,i-0,X,same,by rw [if_pos start,if_neg (by omega)]⟩
+        exact ⟨a,J x,i-(0+(a+1)),paired.head m o c E F H A K B J C a x X,same,by rw [if_neg start]⟩
+      exact ⟨a,z,i-(0+(a+1)+(a+1)),Z,same,by rw [if_neg old]⟩
+    exact ⟨a,J z,i-(0+(a+1)+(a+1)+(a+1)),paired.head m o c E F H A K B J C a z Z,same,by rw [if_neg last]⟩
+  have all := paired.next m o c E F H A K B J C r D b y Y ny _ _ free apart
+  have total := string.rank.real m o (r+r) D _ _ all
+  omega
+
+-- If only one copy fits, kill the two coordinates against a dual
+-- string. A live residual would give four independent real strings.
++ paired.unique (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (K : β → β → ℝ) (B : string.Form.real m o F H K)
+    (J : β → β) (C : paired.On m o E F H K J)
+    (r : ℕ) (D : sl2.Dimension.real m o (r+r))
+    (a : ℕ) (x : β) (X : string.Head.real m o c E F H a x) (nx : x ≠ o)
+    (small : r < a+a+2) (y : β) (Y : string.Head.real m o c E F H a y) :
+    ∃ u v : ℝ, y = m u v x (J x)
+  obtain ⟨w,W,hit⟩ := string.partner.real m o c E F H A K B (r+r) D a x X nx
+  set t := K w (function.iterate F a x) with dt
+  set s := K (J w) (function.iterate F a x) with ds
+  set p := K w (function.iterate F a y) with dp
+  set q := K (J w) (function.iterate F a y) with dq
+  have nz := paired.norm t s hit
+  set u := (t*p+s*q)*(1/(t*t+s*s)) with du
+  set v := (s*p-t*q)*(1/(t*t+s*s)) with dv
+  set z := m 1 (-1) y (m u v x (J x)) with dz
+  have IX := paired.head m o c E F H A K B J C a x X
+  have Z : string.Head.real m o c E F H a z := by
+    rw [dz]
+    exact paired.mix m o c E F H A a y _ Y (paired.mix m o c E F H A a x (J x) X IX u v) 1 (-1)
+  have orth : K w (function.iterate F a z) = 0 := by
+    simp only [dz,sl2.power.real m F A.fm,B.right]
+    rw [paired.power F J C.down,← C.adj w,← dt,← ds,← dp,du,dv]
+    linear_combination -p*(mul_inv_cancel.real _ nz)
+  have im : K (J w) (function.iterate F a z) = 0 := by
+    simp only [dz,sl2.power.real m F A.fm,B.right]
+    rw [paired.power F J C.down,← C.adj (J w),C.imag.sq,B.left,← dt,← ds,← dq,du,dv]
+    linear_combination -q*(mul_inv_cancel.real _ nz)
+  have dead : z = o := by
+    by_contra live
+    rw [dt] at hit
+    have free := paired.separate m o c E F H A K B J C r D a z Z live x w X W hit orth im
+    have rank := string.rank.real m o (r+r) D _ _ free
+    omega
+  refine ⟨u,v,?_⟩
+  apply A.space.sep
+  intro i
+  have eq : c i z = c i o := by rw [dead]
+  rw [dz,A.space.lin,A.space.zero] at eq
+  linear_combination eq
+
+-- For a single complex copy, moving i from one argument to the other
+-- preserves the same transposition sign as for real coefficients.
++ paired.flip (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (K : β → β → ℝ) (B : string.Form.real m o F H K)
+    (J : β → β) (C : paired.On m o E F H K J)
+    (r : ℕ) (D : sl2.Dimension.real m o (r+r)) (R : α → β → β)
+    (lin : ∀ a b u x y, R u (m a b x y) = m a b (R u x) (R u y))
+    (skew : ∀ u x y, K (R u x) y = -K x (R u y))
+    (s : ℝ) (law : ∀ x y, K x y = s*K y x)
+    (comm : ∀ u x, R u (J x) = J (R u x))
+    (a : ℕ) (x y : β) (X : string.Head.real m o c E F H a x) (nx : x ≠ o)
+    (Y : string.Head.real m o c E F H a y) (small : r < a+a+2)
+    (u : α) (i j : ℕ) :
+    K (function.iterate F i x) (R u (function.iterate F j y)) =
+      -s*K (function.iterate F j x) (R u (function.iterate F i y))
+  obtain ⟨p,q,eq⟩ := paired.unique m o c E F H A K B J C r D a x X nx small y Y
+  have swap : ∀ v w, K v (R u w) = -s*K w (R u v) := by
+    intro v w
+    rw [law v (R u w),skew]
+    ring
+  have both : ∀ v w, K v (R u (J w)) = -s*K w (R u (J v)) := by
+    intro v w
+    rw [comm,← C.adj,swap (J v) w]
+  rw [eq,sl2.power.real m F A.fm,sl2.power.real m F A.fm,paired.power F J C.down,paired.power F J C.down,lin,lin,B.right,B.right]
+  rw [swap (function.iterate F i x) (function.iterate F j x),both (function.iterate F i x) (function.iterate F j x)]
+  ring
+
++ paired.fit (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (K : β → β → ℝ) (B : string.Form.real m o F H K)
+    (J : β → β) (C : paired.On m o E F H K J)
+    (r : ℕ) (D : sl2.Dimension.real m o (r+r)) (R : α → β → β)
+    (lin : ∀ a b u x y, R u (m a b x y) = m a b (R u x) (R u y))
+    (comm : ∀ u x, R u (J x) = J (R u x))
+    (n : ℕ) (cost : carrier.cost n r R K) (a b : ℕ) (x y : β)
+    (X : string.Head.real m o c E F H a x) (nx : x ≠ o)
+    (Y : string.Head.real m o c E F H b y) (ny : y ≠ o)
+    (u : α) : carrier.room n r a b (fun i j => K (function.iterate F i x) (R u (function.iterate F j y)))
+  have size : a+1 ≤ r := by
+    have rank := string.rank.real m o (r+r) D _ _ (paired.first m o c E F H A K B J C r D a x X nx)
+    omega
+  have different := paired.two m o c E F H A K B J C r D a x X nx b y Y ny
+  apply carrier.budget m o c E F H A K B r R n cost a b x y X nx Y ny size different u
+  · intro p type
+    exact ⟨paired.pair m o c E F H A K B J C r D a x X nx b y Y ny p type,paired.pair m o c E F H A K B J C r D b y Y ny a x X nx p type⟩
+  intro skew s law flip same small i j
+  exact paired.flip m o c E F H A K B J C r D R lin skew s law comm a x y X nx same small u i j
+
++ paired.derive (br : α → α → α) (z : α) (scale : ℕ → α → α)
+    (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (R : α → β → β)
+    (P : carrier.Rep br z scale m o c R)
+    (e f h : α) (he : br h e = scale 2 e) (hf : ∀ x, R (br h f) x = m (-2) 0 (R f x) o)
+    (ef : br e f = h)
+    (simple : ∀ v, v ≠ z → (∀ u w, (∀ x, R w x = o) → ∀ x, R (br u w) x = o) →
+      (∀ x, R v x = o) → ∀ w x, R w x = o)
+    (n r : ℕ) (D : sl2.Dimension.real m o (r+r))
+    (K : β → β → ℝ) (B : string.Form.real m o (carrier.neg m o (R e)) (carrier.neg m o (R h)) K)
+    (J : β → β) (I : linear.Imag m o J) (comm : ∀ u x, R u (J x) = J (R u x))
+    (adj : ∀ x y, K (J x) y = K x (J y))
+    (cost : carrier.cost n r R K) : carrier.Matrix n z (br e) (br h) scale
+  apply carrier.build br z scale m o c R P e f h he hf ef simple n r (r+r) D K B
+  intro E F H de df dh act form a b x y X nx Y ny
+  have neg : ∀ u x, carrier.neg m o (R u) (J x) = J (carrier.neg m o (R u) x) := by
+    intro u x
+    apply P.space.sep
+    intro i
+    simp only [carrier.neg,comm,I.lin,P.space.lin] <;> ring
+  have C : paired.On m o E F H K J := by
+    rw [de,df,dh]
+    exact ⟨I,neg f,neg e,neg h,adj⟩
+  exact paired.fit m o c E F H act K form J C r D R P.lin comm n cost a b x y X nx Y ny
+
+-- The dimensions below are those of the target, which need not be
+-- the dimension of the source. The seven-dimensional orthogonal
+-- action also handles a map into G₂.
+-> paired.isometry (n r : ℕ) (m : ℝ → ℝ → β → β → β) (o : β) (R : α → β → β) (J : β → β) : Prop :=
+  ∃ K : β → β → ℝ,
+    (∀ a b x y z, K (m a b x y) z = a*K x z+b*K y z) ∧
+    (∀ a b z x y, K z (m a b x y) = a*K z x+b*K z y) ∧
+    (∀ x, x ≠ o → ∃ y, K y x ≠ 0) ∧
+    (∀ u x y, K (R u x) y = -K x (R u y)) ∧
+    (∀ x y, K (J x) y = K x (J y)) ∧
+    ((((r*r = 2*n+r) ∨ (r = 7 ∧ n = 14)) ∧ ∀ x y, K x y = K y x) ∨
+     (r*r+r = 2*n ∧ ∀ x y, K x y = -K y x))
+
++ paired.matrix (br : α → α → α) (z : α) (scale : ℕ → α → α)
+    (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (R : α → β → β)
+    (P : carrier.Rep br z scale m o c R)
+    (e f h : α) (he : br h e = scale 2 e) (hf : ∀ x, R (br h f) x = m (-2) 0 (R f x) o)
+    (ef : br e f = h)
+    (simple : ∀ v, v ≠ z → (∀ u w, (∀ x, R w x = o) → ∀ x, R (br u w) x = o) →
+      (∀ x, R v x = o) → ∀ w x, R w x = o)
+    (n r : ℕ) (D : sl2.Dimension.real m o (r+r))
+    (J : β → β) (I : linear.Imag m o J) (comm : ∀ u x, R u (J x) = J (R u x))
+    (target : paired.isometry n r m o R J) : carrier.Matrix n z (br e) (br h) scale
+  unfold paired.isometry at target
+  obtain ⟨K,left,right,detect,skew,adj,kind⟩ := target
+  have A := carrier.action br z scale m o c R P e f h he hf ef
+  have B := pairing.invariant m o c _ _ _ A R e h (by rfl) (by rfl) K left right detect skew
+  apply paired.derive br z scale m o c R P e f h he hf ef simple n r D K B J I comm adj
+  unfold carrier.cost
+  right
+  refine ⟨skew,?_⟩
+  obtain ⟨orth,sym⟩ | ⟨sp,alt⟩ := kind
+  · left
+    refine ⟨?_,sym⟩
+    obtain eq | ⟨seven,g⟩ := orth
+    · left
+      omega
+    right
+    exact ⟨seven,by omega⟩
+  right
+  exact ⟨by omega,alt⟩

@@ -384,14 +384,61 @@ inputs separately from the minimum for the full observed response.
 
 Use `ruby "$D/run.rb" --input /tmp/satori` for the
 [independent input suite](input_checks.rb). It passes only the polynomial
-to `discover-extension --prove-input`. Twelve cases cover coordinate
+to `discover-extension --prove-input`. Its 23 input-only cases cover coordinate
 changes, both scalar fields, quadratic extensions and the cubic
 [metric obstruction](EXCEPTIONAL.md#the-binary-cubic). The harness checks
 the bracket, seed rank, primal and dual spans, centralizer dimension
 and the rank of the forced Gram matrix when present. It replays each
 certificate without the module cache and requires damaged statements
-to fail at the intended theorem. The cubic report identifies the
-additional reduction used for that bound.
+to fail at the intended theorem.
+
+Use `ruby "$D/run.rb" --sl2 /tmp/satori` for the representation
+theorems and 16 input-only sl₂ cases. The harness reconstructs the three
+generators as rational matrices in the source basis and checks their
+commutators and every weight line. For the [dense cubic](tensor_tall.sat)
+and [dense quartic](tensor_skewquartic.sat) it checks that all pencils
+through the former height limit of 16 fail, then requires a certificate
+with `--height 1`. The [binary decic](tensor_decic.sat) and its
+[shear](tensor_decic_shear.sat) exercise the eleven-dimensional string.
+Separate audits cover complete reducibility and the finite rank argument.
+Negative tests change the intertwining identities, the embedding
+hypotheses and the dimension lower bound.
+
+Both suites also run ten [dimension tests](carrier_checks.rb) on the
+[binary quintic and octic](EXCEPTIONAL.md#binary-quintic-and-octic).
+Each runs over ℚ and ℝ, after a rational shear, a real coordinate
+permutation and a signed rational rescaling with an axis swap.
+Each proves an unconditional interval, 18–36 or 15–24. The first three
+presentations use `--classified` to check the conditional proofs too.
+The last two use `--bounds` alone. The harness reads the
+marked generators and the adjoint character from the printed brackets
+and verifies the Cartan matrix, Weyl group and simplicity witnesses.
+It checks 95 classical characters for the quintic and 47 for the octic
+by taking differences of weight multiplicities.
+For each source dimension in 18–35 and 15–23 it also checks every
+possible simple complex quotient type of at most that dimension.
+This covers 141 and 51 pairs respectively. A scan of 516 and 111
+weighted Dynkin diagrams leaves eleven possible adjoint characters.
+All eleven fail the defining character test. The same check accepts
+the B₄, C₄ and A₄ endpoint examples. The generated `factorBound`
+and `rangeBound` proofs derive the quotient dimension comparison and
+the two sharp bounds under the explicit
+[classification hypothesis](EXCEPTIONAL.md#excluding-the-remaining-dimensions).
+It independently reads the complex matrices, checks the signature and
+closes their real Lie span in exact rational arithmetic. The results
+have dimensions 48 for su(4,3) and 24 for su(3,2). The harness audits
+the multiplicity, pairing, representation and Jacobi arguments. It
+also weakens hypotheses, raises claimed lower bounds and damages
+the Hermitian identities to check rejection. Additional mutations
+remove an imaginary pairing test, change the transpose sign, break
+the projection law and weaken the size restriction on exceptional types.
+
+Use `ruby "$D/run.rb" --carriers /tmp/satori` for those ten cases and
+four search checks shared with `--input`. These cover automatic
+deepening through height five, the 55-dimensional B₅ construction on
+five copies and impossibility proofs for the binary cubic on five and
+eleven copies. The last case checks that indices (1,11) and (11,1)
+remain distinct.
 
 Use `ruby "$D/run.rb" --compare-tensor --simple BASELINE CANDIDATE 3`
 for alternating release runs on G₂, C₃ and A₅. Both executables must

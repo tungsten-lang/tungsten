@@ -1,0 +1,728 @@
+-- Transfer the split action and the cubic string to a simple Lie
+-- algebra. f and h are one third of the usual lowering and coroot
+-- generators, in the coordinates of the discriminant stabilizer.
+import algebra.sl2
+import algebra.lie_decomposition
+import algebra.orthogonal_rank
+import algebra.metric_gap
+
+prop_structure sl2.Lie.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ) (br : α → α → α) :=
+  space : sl2.Space.rat m o c
+  bl : ∀ r s x y z, br (m r s x y) z = m r s (br x z) (br y z)
+  brt : ∀ z r s x y, br z (m r s x y) = m r s (br z x) (br z y)
+  jac : ∀ a x y, br a (br x y) = m 1 1 (br (br a x) y) (br x (br a y))
+  skew : ∀ x y, br x y = m (-1) 0 (br y x) o
+  left : ∀ z, br o z = o
+  right : ∀ z, br z o = o
+  simple : ∀ x, x ≠ o → ∀ P : α → Prop, (∀ a b u v, P u → P v → P (m a b u v)) →
+    (∀ a u, P u → P (br a u)) → P x → ∀ v, P v
+
+prop_structure sl2.Triple.rat (m : ℚ → ℚ → α → α → α) (o : α) (br : α → α → α) (f e h : α) :=
+  ef : br e f = h
+  he : br h e = m (2/3) 0 e o
+  hf : br h f = m (-2/3) 0 f o
+
++ sl2.adjoint.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (f e h : α) (T : sl2.Triple.rat m o br f e h) :
+    sl2.Action.rat m o c (br e) (fun z => m 3 0 (br f z) o) (fun z => m 3 0 (br h z) o)
+  have V := L.space
+  refine ⟨V,L.brt e,?_,?_,L.right e,?_,?_,?_,?_⟩
+  · intro a b x y
+    apply V.sep
+    intro i
+    simp only [L.brt, V.lin]
+    ring
+  · intro a b x y
+    apply V.sep
+    intro i
+    simp only [L.brt, V.lin]
+    ring
+  · apply V.sep
+    intro i
+    rw [L.right, V.lin, V.zero]
+    ring
+  · intro i x
+    rw [L.jac h e, T.he]
+    simp only [L.bl,L.brt,L.left,L.right,V.lin,V.zero] <;> ring
+  · intro i x
+    simp only [L.brt, L.right]
+    rw [L.jac h f, T.hf]
+    simp only [L.bl,L.left,V.lin,V.zero] <;> ring
+  · intro i x
+    rw [L.brt, L.jac e f, T.ef]
+    simp only [L.right,V.lin,V.zero] <;> ring
+
+-- Normalize the Killing form on the torus. Its radical cannot contain
+-- the marked vector x. The functional K(-,x) selects a highest string.
++ sl2.partner.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (f e h : α) (T : sl2.Triple.rat m o br f e h)
+    (n : ℕ) (D : sl2.Dimension.rat m o n) (x : α) (live : x ≠ o)
+    (bottom : br f x = o) (wt : br h x = m (-1) 0 x o) :
+    ∃ (K : α → α → ℚ) (v : α) (b : ℕ → α) (p : ℕ → α → ℚ),
+      (∀ a b, K a b = K b a) ∧
+      (∀ a b u w z, K (m a b u w) z = a*K u z + b*K w z) ∧
+      (∀ a u w, K (br a u) w + K u (br a w) = 0) ∧
+      (∀ w, K o w = 0) ∧ K h h = 20/9 ∧
+      (∀ g : α → ℚ, (∀ a b u w, g (m a b u w) = a*g u + b*g w) → ∀ z, (∑ i < n, g (b i)*p i z) = g z) ∧
+      br e v = o ∧ (∀ i, c i (m 3 0 (br h v) o) = 3*c i v) ∧
+      function.iterate (fun z => m 3 0 (br f z) o) 4 v = o ∧ K v x = -1
+  have V := L.space
+  have A := sl2.adjoint.rat m o c br L f e h T
+  have active : m 3 0 (br h x) o ≠ o := by
+    intro eq
+    apply live
+    apply V.sep
+    intro i
+    have val : c i (m 3 0 (br h x) o) = c i o := by rw [eq]
+    rw [wt, V.lin,V.lin,V.zero] at val
+    rw [V.zero]
+    linear_combination (-1/3)*val
+  obtain ⟨b,p,dual,frame,nz⟩ := sl2.trace_live.rat m o c (br e) (fun z => m 3 0 (br f z) o) (fun z => m 3 0 (br h z) o) A n D x active
+  obtain ⟨lin,sym,skew⟩ := lie.killing_laws.rat br m n b p dual frame L.bl L.brt L.jac
+  set B := lie.killing.rat br n b p with hb
+  have raw : B h h ≠ 0 := by
+    intro dead
+    apply nz
+    have eq : (∑ i < n, p i (m 3 0 (br h (m 3 0 (br h (b i)) o)) o)) = ∑ i < n, 9*p i (br h (br h (b i))) := by
+      apply sum_below.congr
+      intro i hi
+      rw [L.brt,dual,dual]
+      ring
+    rw [eq, sum_const_mul.rat]
+    rw [hb, lie.killing.rat] at dead
+    rw [dead]
+    ring
+  set K := fun u w => (20/9)*(1/B h h)*B u w with hk
+  have ks : ∀ u w, K u w = K w u := by
+    intro u w
+    rw [hk, sym u w]
+  have kl : ∀ a d u w z, K (m a d u w) z = a*K u z + d*K w z := by
+    intro a d u w z
+    simp only [hk,lin]
+    ring
+  have ki : ∀ a u w, K (br a u) w = -K u (br a w) := by
+    intro a u w
+    rw [hk,skew]
+    ring
+  have ko : ∀ w, K o w = 0 := by
+    intro w
+    have zero : m 0 0 o o = o := by
+      apply V.sep
+      intro i
+      rw [V.lin,V.zero]
+      ring
+    have q := kl 0 0 o o w
+    rw [zero] at q
+    linear_combination q
+  have norm : K h h = 20/9 := by
+    rw [hk]
+    linear_combination (20/9)*(mul_inv_cancel.rat _ raw)
+  have hit : ∃ z, K z x ≠ 0 := by
+    obtain ⟨z,detect⟩ := lie.separate.rat br K m x h h (L.simple x live) kl ki (by rw [norm]; norm_num)
+    use z
+    rw [ks]
+    exact detect
+  have low : ∀ z, K (m 3 0 (br f z) o) x = 0 := by
+    intro z
+    rw [kl,ki,bottom,ks z o,ko]
+    ring
+  have high : ∀ z, K (m 3 0 (br h z) o) x = 3*K z x := by
+    intro z
+    rw [kl,ki,wt,ks z (m (-1) 0 x o),kl,ks x z]
+    ring
+  obtain ⟨v,top,weight,bot,pair⟩ := sl2.cubic_head.rat m o c (br e) (fun z => m 3 0 (br f z) o) (fun z => m 3 0 (br h z) o) A n D (fun u => K u x) (fun a d u w => kl a d u w x) (ko x) low high hit
+  use K,v,b,p
+  exact ⟨ks,kl,by intro a u w; rw [ki]; ring,ko,norm,frame,top,weight,bot,pair⟩
+
++ sl2.second.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (f e h : α) (T : sl2.Triple.rat m o br f e h)
+    (v : α) (top : br e v = o) (weight : ∀ i, c i (m 3 0 (br h v) o) = 3*c i v)
+    (bot : function.iterate (fun z => m 3 0 (br f z) o) 4 v = o) :
+    ∃ x y z, br f v = z ∧ br f z = m (2/3) 0 y o ∧ br f y = m (1/3) 0 x o ∧ br f x = o ∧
+      br h v = v ∧ br h z = m (1/3) 0 z o ∧ br h y = m (-1/3) 0 y o ∧ br h x = m (-1) 0 x o ∧
+      br e z = v ∧ br e y = m 2 0 z o ∧ br e x = m 3 0 y o
+  have V := L.space
+  set z := br f v with hz
+  set y := m (3/2) 0 (br f z) o with hy
+  set x := m 3 0 (br f y) o with hx
+  have fv : br f v = z := by rw [hz]
+  have fz : br f z = m (2/3) 0 y o := by
+    apply V.sep
+    intro i
+    rw [hy,V.lin,V.lin]
+    ring
+  have fy : br f y = m (1/3) 0 x o := by
+    apply V.sep
+    intro i
+    rw [hx,V.lin,V.lin]
+    ring
+  have fx : br f x = o := by
+    have eq : m 3 0 (br f (m 3 0 (br f (m 3 0 (br f (m 3 0 (br f v) o)) o)) o)) o = o := bot
+    apply V.sep
+    intro i
+    have obs : c i (m 3 0 (br f (m 3 0 (br f (m 3 0 (br f (m 3 0 (br f v) o)) o)) o)) o) = c i o := by rw [eq]
+    simp only [L.brt,L.right,V.lin,fv,fz,fy,V.zero] at obs
+    rw [V.zero]
+    linear_combination (1/18)*obs
+  have hv : br h v = v := by
+    apply V.sep
+    intro i
+    have eq := weight i
+    rw [V.lin] at eq
+    linear_combination (1/3)*eq
+  have hstep : ∀ i w, c i (br h (br f w)) = (-2/3)*c i (br f w)+c i (br f (br h w)) := by
+    intro i w
+    rw [L.jac h f,T.hf,L.bl,V.lin,V.lin]
+    ring
+  have h_z : br h z = m (1/3) 0 z o := by
+    apply V.sep
+    intro i
+    rw [hz,hstep,hv,V.lin]
+    ring
+  have h_y : br h y = m (-1/3) 0 y o := by
+    apply V.sep
+    intro i
+    rw [hy,L.brt,V.lin,V.lin,V.lin,hstep,h_z,L.brt]
+    simp only [V.lin] <;> ring
+  have h_x : br h x = m (-1) 0 x o := by
+    apply V.sep
+    intro i
+    rw [hx,L.brt,V.lin,V.lin,V.lin,hstep,h_y,L.brt]
+    simp only [V.lin] <;> ring
+  have ez : br e z = v := by
+    apply V.sep
+    intro i
+    rw [hz,L.jac e f,T.ef,hv,top,L.right,V.lin,V.zero]
+    ring
+  have ey : br e y = m 2 0 z o := by
+    apply V.sep
+    intro i
+    rw [hy,L.brt,L.jac e f,T.ef,h_z,ez,fv]
+    simp only [V.lin] <;> ring
+  have ex : br e x = m 3 0 y o := by
+    apply V.sep
+    intro i
+    rw [hx,L.brt,L.jac e f,T.ef,h_y,ey,L.brt f,fz]
+    simp only [V.lin] <;> ring
+  exact ⟨x,y,z,rfl,fz,fy,fx,hv,h_z,h_y,h_x,ez,ey,ex⟩
+
+-- Read off the inverse Gram block on the stabilizer. Odd weights
+-- cannot pair with any of the three even weights. The assertions use
+-- just the triple relations, invariance and the torus normalization.
++ sl2.blocks.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (H U : ℕ → α) (T : sl2.Triple.rat m o br (H 1) (H 2) (H 3))
+    (pad : ∀ p, p ≠ 1 → p ≠ 2 → p ≠ 3 → H p = o)
+    (K : α → α → ℚ) (sym : ∀ x y, K x y = K y x)
+    (lin : ∀ a b x y z, K (m a b x y) z = a*K x z + b*K y z)
+    (inv : ∀ h x y, K (br h x) y + K x (br h y) = 0) (ko : ∀ z, K o z = 0)
+    (norm : K (H 3) (H 3) = 20/9) (w : ℕ → ℚ)
+    (weight : ∀ i, br (H 3) (U i) = m (w i) 0 (U i) (U i))
+    (odd : ∀ i, w i ≠ 0 ∧ w i - 2/3 ≠ 0 ∧ w i + 2/3 ≠ 0) :
+    K (H 1) (H 1) = 0 ∧ K (H 1) (H 2) = 10/3 ∧ K (H 1) (H 3) = 0 ∧
+    K (H 2) (H 2) = 0 ∧ K (H 2) (H 3) = 0 ∧
+    (∀ i, K (H 1) (U i) = 0) ∧ (∀ i, K (H 2) (U i) = 0) ∧ (∀ i, K (H 3) (U i) = 0) ∧
+    (∀ z, (∀ p q, K (br (H p) (H q)) z = 0) → ∀ p, K (H p) z = 0)
+  have right : ∀ a b x y z, K z (m a b x y) = a*K x z + b*K y z := by
+    intro a b x y z
+    rw [sym, lin]
+  have hh : ∀ z, K (br (H 3) (H 3)) z = 0 := by
+    intro z
+    have q : K (br (H 3) (H 3)) z = K (m (-1) 0 (br (H 3) (H 3)) o) z := by
+      rw [← L.skew (H 3) (H 3)]
+    rw [lin] at q
+    linear_combination (1/2)*q
+  have gap : ∀ a b : ℚ, a ≠ 0 → a*b = 0 → b = 0 := by
+    intro a b nz eq
+    linear_combination (1/a)*eq - b*(mul_inv_cancel.rat a nz)
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · have q := inv (H 3) (H 1) (H 1)
+    rw [T.hf, lin, right] at q
+    linarith
+  · have q := inv (H 2) (H 1) (H 3)
+    rw [T.ef, L.skew (H 2) (H 3), T.he, norm, right, lin, sym (H 2) (H 1)] at q
+    linarith
+  · have q := inv (H 3) (H 1) (H 3)
+    rw [T.hf,lin,sym (H 1) (br (H 3) (H 3)),hh] at q
+    linarith
+  · have q := inv (H 3) (H 2) (H 2)
+    rw [T.he, lin, right] at q
+    linarith
+  · have q := inv (H 3) (H 2) (H 3)
+    rw [T.he,lin,sym (H 2) (br (H 3) (H 3)),hh] at q
+    linarith
+  · intro i
+    apply gap (w i - 2/3) _ (odd i).2.1
+    have q := inv (H 3) (H 1) (U i)
+    rw [T.hf, weight, lin, right, sym (U i) (H 1)] at q
+    linear_combination q
+  · intro i
+    apply gap (w i + 2/3) _ (odd i).2.2
+    have q := inv (H 3) (H 2) (U i)
+    rw [T.he, weight, lin, right, sym (U i) (H 2)] at q
+    linear_combination q
+  · intro i
+    apply gap (w i) _ (odd i).1
+    have q := inv (H 3) (H 3) (U i)
+    rw [hh, weight, right, sym (U i) (H 3)] at q
+    linear_combination q
+  · intro z hz p
+    by_cases a : p = 1
+    · have q := hz 3 1
+      rw [T.hf,lin] at q
+      rw [a]
+      linarith
+    by_cases b : p = 2
+    · have q := hz 3 2
+      rw [T.he,lin] at q
+      rw [b]
+      linarith
+    by_cases d : p = 3
+    · rw [d, ← T.ef]
+      exact hz 2 1
+    rw [pad p a b d,ko]
+
++ sl2.closed.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (H : ℕ → α) (T : sl2.Triple.rat m o br (H 1) (H 2) (H 3))
+    (pad : ∀ p, p ≠ 1 → p ≠ 2 → p ≠ 3 → H p = o)
+    (g : α → ℚ) (lin : ∀ a b x y, g (m a b x y) = a*g x + b*g y)
+    (go : g o = 0) (kill : ∀ i, g (H i) = 0) :
+    ∀ p q, g (br (H p) (H q)) = 0
+  have flip : ∀ a b, g (br a b) = -g (br b a) := by
+    intro a b
+    rw [L.skew a b,lin]
+    ring
+  have diag : ∀ a, g (br a a) = 0 := by
+    intro a
+    have eq := flip a a
+    linarith
+  have cases : ∀ i, H i = H 1 ∨ H i = H 2 ∨ H i = H 3 ∨ H i = o := by
+    intro i
+    by_cases a : i = 1
+    · rw [a]; left; rfl
+    right
+    by_cases b : i = 2
+    · rw [b]; left; rfl
+    right
+    by_cases d : i = 3
+    · rw [d]; left; rfl
+    right
+    exact pad i a b d
+  intro p q
+  obtain a | a | a | a := cases p <;> obtain b | b | b | b := cases q <;> rw [a,b] <;> simp only [diag,L.left,L.right,go,flip (H 1) (H 2),flip (H 1) (H 3),flip (H 2) (H 3),T.ef,T.he,T.hf,lin,kill] <;> ring
+
++ sl2.fixed.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (H U : ℕ → α) (T : sl2.Triple.rat m o br (H 1) (H 2) (H 3))
+    (pad : ∀ p, p ≠ 1 → p ≠ 2 → p ≠ 3 → H p = o)
+    (K : α → α → ℚ) (sym : ∀ x y, K x y = K y x)
+    (lin : ∀ a b x y z, K (m a b x y) z = a*K x z + b*K y z)
+    (inv : ∀ h x y, K (br h x) y + K x (br h y) = 0) (ko : ∀ z, K o z = 0)
+    (perfect : ∀ z, (∀ p q, K (br (H p) (H q)) z = 0) → ∀ p, K (H p) z = 0)
+    (rate : ℕ → ℕ → ℚ) (slot : ℕ → ℕ → ℕ)
+    (act : ∀ p i, br (H p) (U i) = m (rate p i) 0 (U (slot p i)) (U i))
+    (a b : α) (r s : ℚ)
+    (sa : (∀ i, K a (H i) = 0) ∧ (∀ i, K a (U i) = 0))
+    (sb : (∀ i, K b (H i) = 0) ∧ (∀ i, K b (U i) = 0))
+    (plane : ∀ y, (∀ j, K y (H j) = 0) → (∀ j, K y (U j) = 0) →
+      ∀ x, K y x = r*K y a*K x a + s*K y b*K x b) :
+    (∀ p x, K x (br (H p) a) = 0) ∧ (∀ p x, K x (br (H p) b) = 0)
+  have flip : ∀ x y z, K (br x y) z = -K (br y x) z := by
+    intro x y z
+    rw [L.skew,lin]
+    ring
+  have cyc := metric.cycle.rat br K sym flip inv
+  have tri := metric.triple.rat br m K lin inv L.jac
+  have bi := metric.bianchi.rat br K sym flip cyc tri
+  set W := fun i : ℕ => if i = 0 then a else b with hw
+  have marks : ∀ i, (∀ j, K (W i) (H j) = 0) ∧ (∀ j, K (W i) (U j) = 0) := by
+    intro i
+    by_cases q : i = 0
+    · rw [hw, if_pos q]; exact sa
+    rw [hw, if_neg q]; exact sb
+  have eq : ∀ i p x, K (br (H p) (W i)) x = r*K (br (H p) (W i)) (W 0)*K x (W 0) + s*K (br (H p) (W i)) (W 1)*K x (W 1) := by
+    intro i p x
+    obtain ⟨first,second⟩ := marks i
+    have kl : ∀ r s y z, K (W i) (m r s y z) = r*K (W i) y + s*K (W i) z := by
+      intro r s y z
+      rw [sym,lin,sym y (W i),sym z (W i)]
+    have closed := sl2.closed.rat m o c br L H T pad (K (W i)) kl (by rw [sym,ko]) first
+    have one : ∀ j, K (br (H p) (W i)) (H j) = 0 := by
+      intro j
+      have h := inv (H p) (W i) (H j)
+      rw [closed] at h
+      linarith
+    have two : ∀ j, K (br (H p) (W i)) (U j) = 0 := by
+      intro j
+      have h := inv (H p) (W i) (U j)
+      rw [act,kl,second,second] at h
+      linarith
+    have result := plane _ one two x
+    simp only [hw] at result ⊢ <;> exact result
+  have res := metric.fixed.rat br K H W r s sym flip inv cyc bi perfect eq
+  simp only [hw] at res <;> exact res
+
+-- Over the reals.
+prop_structure sl2.Lie.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ) (br : α → α → α) :=
+  space : sl2.Space.real m o c
+  bl : ∀ r s x y z, br (m r s x y) z = m r s (br x z) (br y z)
+  brt : ∀ z r s x y, br z (m r s x y) = m r s (br z x) (br z y)
+  jac : ∀ a x y, br a (br x y) = m 1 1 (br (br a x) y) (br x (br a y))
+  skew : ∀ x y, br x y = m (-1) 0 (br y x) o
+  left : ∀ z, br o z = o
+  right : ∀ z, br z o = o
+  simple : ∀ x, x ≠ o → ∀ P : α → Prop, (∀ a b u v, P u → P v → P (m a b u v)) →
+    (∀ a u, P u → P (br a u)) → P x → ∀ v, P v
+
+prop_structure sl2.Triple.real (m : ℝ → ℝ → α → α → α) (o : α) (br : α → α → α) (f e h : α) :=
+  ef : br e f = h
+  he : br h e = m (2/3) 0 e o
+  hf : br h f = m (-2/3) 0 f o
+
++ sl2.adjoint.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (f e h : α) (T : sl2.Triple.real m o br f e h) :
+    sl2.Action.real m o c (br e) (fun z => m 3 0 (br f z) o) (fun z => m 3 0 (br h z) o)
+  have V := L.space
+  refine ⟨V,L.brt e,?_,?_,L.right e,?_,?_,?_,?_⟩
+  · intro a b x y
+    apply V.sep
+    intro i
+    simp only [L.brt, V.lin]
+    ring
+  · intro a b x y
+    apply V.sep
+    intro i
+    simp only [L.brt, V.lin]
+    ring
+  · apply V.sep
+    intro i
+    rw [L.right, V.lin, V.zero]
+    ring
+  · intro i x
+    rw [L.jac h e, T.he]
+    simp only [L.bl,L.brt,L.left,L.right,V.lin,V.zero] <;> ring
+  · intro i x
+    simp only [L.brt, L.right]
+    rw [L.jac h f, T.hf]
+    simp only [L.bl,L.left,V.lin,V.zero] <;> ring
+  · intro i x
+    rw [L.brt, L.jac e f, T.ef]
+    simp only [L.right,V.lin,V.zero] <;> ring
+
+-- Normalize the Killing form on the torus. Its radical cannot contain
+-- the marked vector x. The functional K(-,x) selects a highest string.
++ sl2.partner.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (f e h : α) (T : sl2.Triple.real m o br f e h)
+    (n : ℕ) (D : sl2.Dimension.real m o n) (x : α) (live : x ≠ o)
+    (bottom : br f x = o) (wt : br h x = m (-1) 0 x o) :
+    ∃ (K : α → α → ℝ) (v : α) (b : ℕ → α) (p : ℕ → α → ℝ),
+      (∀ a b, K a b = K b a) ∧
+      (∀ a b u w z, K (m a b u w) z = a*K u z + b*K w z) ∧
+      (∀ a u w, K (br a u) w + K u (br a w) = 0) ∧
+      (∀ w, K o w = 0) ∧ K h h = 20/9 ∧
+      (∀ g : α → ℝ, (∀ a b u w, g (m a b u w) = a*g u + b*g w) → ∀ z, (∑ i < n, g (b i)*p i z) = g z) ∧
+      br e v = o ∧ (∀ i, c i (m 3 0 (br h v) o) = 3*c i v) ∧
+      function.iterate (fun z => m 3 0 (br f z) o) 4 v = o ∧ K v x = -1
+  have V := L.space
+  have A := sl2.adjoint.real m o c br L f e h T
+  have active : m 3 0 (br h x) o ≠ o := by
+    intro eq
+    apply live
+    apply V.sep
+    intro i
+    have val : c i (m 3 0 (br h x) o) = c i o := by rw [eq]
+    rw [wt, V.lin,V.lin,V.zero] at val
+    rw [V.zero]
+    linear_combination (-1/3)*val
+  obtain ⟨b,p,dual,frame,nz⟩ := sl2.trace_live.real m o c (br e) (fun z => m 3 0 (br f z) o) (fun z => m 3 0 (br h z) o) A n D x active
+  obtain ⟨lin,sym,skew⟩ := lie.killing_laws.real br m n b p dual frame L.bl L.brt L.jac
+  set B := lie.killing.real br n b p with hb
+  have raw : B h h ≠ 0 := by
+    intro dead
+    apply nz
+    have eq : (∑ i < n, p i (m 3 0 (br h (m 3 0 (br h (b i)) o)) o)) = ∑ i < n, 9*p i (br h (br h (b i))) := by
+      apply sum_below.congr
+      intro i hi
+      rw [L.brt,dual,dual]
+      ring
+    rw [eq, sum_const_mul.real]
+    rw [hb, lie.killing.real] at dead
+    rw [dead]
+    ring
+  set K := fun u w => (20/9)*(1/B h h)*B u w with hk
+  have ks : ∀ u w, K u w = K w u := by
+    intro u w
+    rw [hk, sym u w]
+  have kl : ∀ a d u w z, K (m a d u w) z = a*K u z + d*K w z := by
+    intro a d u w z
+    simp only [hk,lin]
+    ring
+  have ki : ∀ a u w, K (br a u) w = -K u (br a w) := by
+    intro a u w
+    rw [hk,skew]
+    ring
+  have ko : ∀ w, K o w = 0 := by
+    intro w
+    have zero : m 0 0 o o = o := by
+      apply V.sep
+      intro i
+      rw [V.lin,V.zero]
+      ring
+    have q := kl 0 0 o o w
+    rw [zero] at q
+    linear_combination q
+  have norm : K h h = 20/9 := by
+    rw [hk]
+    linear_combination (20/9)*(mul_inv_cancel.real _ raw)
+  have hit : ∃ z, K z x ≠ 0 := by
+    obtain ⟨z,detect⟩ := lie.separate.real br K m x h h (L.simple x live) kl ki (by rw [norm]; norm_num)
+    use z
+    rw [ks]
+    exact detect
+  have low : ∀ z, K (m 3 0 (br f z) o) x = 0 := by
+    intro z
+    rw [kl,ki,bottom,ks z o,ko]
+    ring
+  have high : ∀ z, K (m 3 0 (br h z) o) x = 3*K z x := by
+    intro z
+    rw [kl,ki,wt,ks z (m (-1) 0 x o),kl,ks x z]
+    ring
+  obtain ⟨v,top,weight,bot,pair⟩ := sl2.cubic_head.real m o c (br e) (fun z => m 3 0 (br f z) o) (fun z => m 3 0 (br h z) o) A n D (fun u => K u x) (fun a d u w => kl a d u w x) (ko x) low high hit
+  use K,v,b,p
+  exact ⟨ks,kl,by intro a u w; rw [ki]; ring,ko,norm,frame,top,weight,bot,pair⟩
+
++ sl2.second.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (f e h : α) (T : sl2.Triple.real m o br f e h)
+    (v : α) (top : br e v = o) (weight : ∀ i, c i (m 3 0 (br h v) o) = 3*c i v)
+    (bot : function.iterate (fun z => m 3 0 (br f z) o) 4 v = o) :
+    ∃ x y z, br f v = z ∧ br f z = m (2/3) 0 y o ∧ br f y = m (1/3) 0 x o ∧ br f x = o ∧
+      br h v = v ∧ br h z = m (1/3) 0 z o ∧ br h y = m (-1/3) 0 y o ∧ br h x = m (-1) 0 x o ∧
+      br e z = v ∧ br e y = m 2 0 z o ∧ br e x = m 3 0 y o
+  have V := L.space
+  set z := br f v with hz
+  set y := m (3/2) 0 (br f z) o with hy
+  set x := m 3 0 (br f y) o with hx
+  have fv : br f v = z := by rw [hz]
+  have fz : br f z = m (2/3) 0 y o := by
+    apply V.sep
+    intro i
+    rw [hy,V.lin,V.lin]
+    ring
+  have fy : br f y = m (1/3) 0 x o := by
+    apply V.sep
+    intro i
+    rw [hx,V.lin,V.lin]
+    ring
+  have fx : br f x = o := by
+    have eq : m 3 0 (br f (m 3 0 (br f (m 3 0 (br f (m 3 0 (br f v) o)) o)) o)) o = o := bot
+    apply V.sep
+    intro i
+    have obs : c i (m 3 0 (br f (m 3 0 (br f (m 3 0 (br f (m 3 0 (br f v) o)) o)) o)) o) = c i o := by rw [eq]
+    simp only [L.brt,L.right,V.lin,fv,fz,fy,V.zero] at obs
+    rw [V.zero]
+    linear_combination (1/18)*obs
+  have hv : br h v = v := by
+    apply V.sep
+    intro i
+    have eq := weight i
+    rw [V.lin] at eq
+    linear_combination (1/3)*eq
+  have hstep : ∀ i w, c i (br h (br f w)) = (-2/3)*c i (br f w)+c i (br f (br h w)) := by
+    intro i w
+    rw [L.jac h f,T.hf,L.bl,V.lin,V.lin]
+    ring
+  have h_z : br h z = m (1/3) 0 z o := by
+    apply V.sep
+    intro i
+    rw [hz,hstep,hv,V.lin]
+    ring
+  have h_y : br h y = m (-1/3) 0 y o := by
+    apply V.sep
+    intro i
+    rw [hy,L.brt,V.lin,V.lin,V.lin,hstep,h_z,L.brt]
+    simp only [V.lin] <;> ring
+  have h_x : br h x = m (-1) 0 x o := by
+    apply V.sep
+    intro i
+    rw [hx,L.brt,V.lin,V.lin,V.lin,hstep,h_y,L.brt]
+    simp only [V.lin] <;> ring
+  have ez : br e z = v := by
+    apply V.sep
+    intro i
+    rw [hz,L.jac e f,T.ef,hv,top,L.right,V.lin,V.zero]
+    ring
+  have ey : br e y = m 2 0 z o := by
+    apply V.sep
+    intro i
+    rw [hy,L.brt,L.jac e f,T.ef,h_z,ez,fv]
+    simp only [V.lin] <;> ring
+  have ex : br e x = m 3 0 y o := by
+    apply V.sep
+    intro i
+    rw [hx,L.brt,L.jac e f,T.ef,h_y,ey,L.brt f,fz]
+    simp only [V.lin] <;> ring
+  exact ⟨x,y,z,rfl,fz,fy,fx,hv,h_z,h_y,h_x,ez,ey,ex⟩
+
+-- Read off the inverse Gram block on the stabilizer. Odd weights
+-- cannot pair with any of the three even weights. The assertions use
+-- just the triple relations, invariance and the torus normalization.
++ sl2.blocks.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (H U : ℕ → α) (T : sl2.Triple.real m o br (H 1) (H 2) (H 3))
+    (pad : ∀ p, p ≠ 1 → p ≠ 2 → p ≠ 3 → H p = o)
+    (K : α → α → ℝ) (sym : ∀ x y, K x y = K y x)
+    (lin : ∀ a b x y z, K (m a b x y) z = a*K x z + b*K y z)
+    (inv : ∀ h x y, K (br h x) y + K x (br h y) = 0) (ko : ∀ z, K o z = 0)
+    (norm : K (H 3) (H 3) = 20/9) (w : ℕ → ℝ)
+    (weight : ∀ i, br (H 3) (U i) = m (w i) 0 (U i) (U i))
+    (odd : ∀ i, w i ≠ 0 ∧ w i - 2/3 ≠ 0 ∧ w i + 2/3 ≠ 0) :
+    K (H 1) (H 1) = 0 ∧ K (H 1) (H 2) = 10/3 ∧ K (H 1) (H 3) = 0 ∧
+    K (H 2) (H 2) = 0 ∧ K (H 2) (H 3) = 0 ∧
+    (∀ i, K (H 1) (U i) = 0) ∧ (∀ i, K (H 2) (U i) = 0) ∧ (∀ i, K (H 3) (U i) = 0) ∧
+    (∀ z, (∀ p q, K (br (H p) (H q)) z = 0) → ∀ p, K (H p) z = 0)
+  have right : ∀ a b x y z, K z (m a b x y) = a*K x z + b*K y z := by
+    intro a b x y z
+    rw [sym, lin]
+  have hh : ∀ z, K (br (H 3) (H 3)) z = 0 := by
+    intro z
+    have q : K (br (H 3) (H 3)) z = K (m (-1) 0 (br (H 3) (H 3)) o) z := by
+      rw [← L.skew (H 3) (H 3)]
+    rw [lin] at q
+    linear_combination (1/2)*q
+  have gap : ∀ a b : ℝ, a ≠ 0 → a*b = 0 → b = 0 := by
+    intro a b nz eq
+    linear_combination (1/a)*eq - b*(mul_inv_cancel.real a nz)
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · have q := inv (H 3) (H 1) (H 1)
+    rw [T.hf, lin, right] at q
+    linarith
+  · have q := inv (H 2) (H 1) (H 3)
+    rw [T.ef, L.skew (H 2) (H 3), T.he, norm, right, lin, sym (H 2) (H 1)] at q
+    linarith
+  · have q := inv (H 3) (H 1) (H 3)
+    rw [T.hf,lin,sym (H 1) (br (H 3) (H 3)),hh] at q
+    linarith
+  · have q := inv (H 3) (H 2) (H 2)
+    rw [T.he, lin, right] at q
+    linarith
+  · have q := inv (H 3) (H 2) (H 3)
+    rw [T.he,lin,sym (H 2) (br (H 3) (H 3)),hh] at q
+    linarith
+  · intro i
+    apply gap (w i - 2/3) _ (odd i).2.1
+    have q := inv (H 3) (H 1) (U i)
+    rw [T.hf, weight, lin, right, sym (U i) (H 1)] at q
+    linear_combination q
+  · intro i
+    apply gap (w i + 2/3) _ (odd i).2.2
+    have q := inv (H 3) (H 2) (U i)
+    rw [T.he, weight, lin, right, sym (U i) (H 2)] at q
+    linear_combination q
+  · intro i
+    apply gap (w i) _ (odd i).1
+    have q := inv (H 3) (H 3) (U i)
+    rw [hh, weight, right, sym (U i) (H 3)] at q
+    linear_combination q
+  · intro z hz p
+    by_cases a : p = 1
+    · have q := hz 3 1
+      rw [T.hf,lin] at q
+      rw [a]
+      linarith
+    by_cases b : p = 2
+    · have q := hz 3 2
+      rw [T.he,lin] at q
+      rw [b]
+      linarith
+    by_cases d : p = 3
+    · rw [d, ← T.ef]
+      exact hz 2 1
+    rw [pad p a b d,ko]
+
++ sl2.closed.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (H : ℕ → α) (T : sl2.Triple.real m o br (H 1) (H 2) (H 3))
+    (pad : ∀ p, p ≠ 1 → p ≠ 2 → p ≠ 3 → H p = o)
+    (g : α → ℝ) (lin : ∀ a b x y, g (m a b x y) = a*g x + b*g y)
+    (go : g o = 0) (kill : ∀ i, g (H i) = 0) :
+    ∀ p q, g (br (H p) (H q)) = 0
+  have flip : ∀ a b, g (br a b) = -g (br b a) := by
+    intro a b
+    rw [L.skew a b,lin]
+    ring
+  have diag : ∀ a, g (br a a) = 0 := by
+    intro a
+    have eq := flip a a
+    linarith
+  have cases : ∀ i, H i = H 1 ∨ H i = H 2 ∨ H i = H 3 ∨ H i = o := by
+    intro i
+    by_cases a : i = 1
+    · rw [a]; left; rfl
+    right
+    by_cases b : i = 2
+    · rw [b]; left; rfl
+    right
+    by_cases d : i = 3
+    · rw [d]; left; rfl
+    right
+    exact pad i a b d
+  intro p q
+  obtain a | a | a | a := cases p <;> obtain b | b | b | b := cases q <;> rw [a,b] <;> simp only [diag,L.left,L.right,go,flip (H 1) (H 2),flip (H 1) (H 3),flip (H 2) (H 3),T.ef,T.he,T.hf,lin,kill] <;> ring
+
++ sl2.fixed.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (H U : ℕ → α) (T : sl2.Triple.real m o br (H 1) (H 2) (H 3))
+    (pad : ∀ p, p ≠ 1 → p ≠ 2 → p ≠ 3 → H p = o)
+    (K : α → α → ℝ) (sym : ∀ x y, K x y = K y x)
+    (lin : ∀ a b x y z, K (m a b x y) z = a*K x z + b*K y z)
+    (inv : ∀ h x y, K (br h x) y + K x (br h y) = 0) (ko : ∀ z, K o z = 0)
+    (perfect : ∀ z, (∀ p q, K (br (H p) (H q)) z = 0) → ∀ p, K (H p) z = 0)
+    (rate : ℕ → ℕ → ℝ) (slot : ℕ → ℕ → ℕ)
+    (act : ∀ p i, br (H p) (U i) = m (rate p i) 0 (U (slot p i)) (U i))
+    (a b : α) (r s : ℝ)
+    (sa : (∀ i, K a (H i) = 0) ∧ (∀ i, K a (U i) = 0))
+    (sb : (∀ i, K b (H i) = 0) ∧ (∀ i, K b (U i) = 0))
+    (plane : ∀ y, (∀ j, K y (H j) = 0) → (∀ j, K y (U j) = 0) →
+      ∀ x, K y x = r*K y a*K x a + s*K y b*K x b) :
+    (∀ p x, K x (br (H p) a) = 0) ∧ (∀ p x, K x (br (H p) b) = 0)
+  have flip : ∀ x y z, K (br x y) z = -K (br y x) z := by
+    intro x y z
+    rw [L.skew,lin]
+    ring
+  have cyc := metric.cycle.real br K sym flip inv
+  have tri := metric.triple.real br m K lin inv L.jac
+  have bi := metric.bianchi.real br K sym flip cyc tri
+  set W := fun i : ℕ => if i = 0 then a else b with hw
+  have marks : ∀ i, (∀ j, K (W i) (H j) = 0) ∧ (∀ j, K (W i) (U j) = 0) := by
+    intro i
+    by_cases q : i = 0
+    · rw [hw, if_pos q]; exact sa
+    rw [hw, if_neg q]; exact sb
+  have eq : ∀ i p x, K (br (H p) (W i)) x = r*K (br (H p) (W i)) (W 0)*K x (W 0) + s*K (br (H p) (W i)) (W 1)*K x (W 1) := by
+    intro i p x
+    obtain ⟨first,second⟩ := marks i
+    have kl : ∀ r s y z, K (W i) (m r s y z) = r*K (W i) y + s*K (W i) z := by
+      intro r s y z
+      rw [sym,lin,sym y (W i),sym z (W i)]
+    have closed := sl2.closed.real m o c br L H T pad (K (W i)) kl (by rw [sym,ko]) first
+    have one : ∀ j, K (br (H p) (W i)) (H j) = 0 := by
+      intro j
+      have h := inv (H p) (W i) (H j)
+      rw [closed] at h
+      linarith
+    have two : ∀ j, K (br (H p) (W i)) (U j) = 0 := by
+      intro j
+      have h := inv (H p) (W i) (U j)
+      rw [act,kl,second,second] at h
+      linarith
+    have result := plane _ one two x
+    simp only [hw] at result ⊢ <;> exact result
+  have res := metric.fixed.real br K H W r s sym flip inv cyc bi perfect eq
+  simp only [hw] at res <;> exact res

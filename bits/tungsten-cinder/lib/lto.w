@@ -1131,7 +1131,9 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
       # Use the archive's TLS descriptor. A second definition would give
       # allocation and release different per-thread pools.
       return nil if name != CINDER_RT_POOL || mod.sym_kind[sid] != LLSYM_TLS
-      out << "@" + name + " = external thread_local global \[16 x i64\], align 8\n"
+      bytes = mod.local_storage_bytes[sid]
+      return nil if bytes == nil || bytes <= 0 || (bytes & 7) != 0
+      out << "@" + name + " = external thread_local global \[" + (bytes / 8).to_s() + " x i64\], align 8\n"
       ren[name] = CINDER_RT_ALIAS + name
       next
     span = mod.fn_spans[idx]

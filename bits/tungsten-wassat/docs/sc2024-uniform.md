@@ -1,21 +1,62 @@
 # SC2024 with one Wassat build and direct DRAT
 
-The [fresh ledger](sc2024-uniform.json) contains 195 checked results,
-including 96 SAT models and 99 direct DRAT proofs. The target is the
+The [fresh ledger](sc2024-uniform.json) contains 313 checked results,
+including 152 SAT models and 161 direct DRAT proofs. The target is the
 [358 previously decided inputs](sc2024-review.md) in the 400-input
-main track. Only new measurements with the pinned build and configuration
-count here. The longest checked invocation took 300.226 seconds for
-`ITC2021_Early_3.xml`. The longest checked proof generation took 53.391
-seconds for `x9-10096.sat`. Seven small hardware comparisons
-previously checked by exhaustive enumeration now have direct DRAT proofs.
+main track. Only results from the pinned build and configuration count.
 
-Of the 163 remaining inputs, 158 have yet to run. Disk or power limits
-interrupted search on `g2-hwmcc15deep-6s161-k17`, `j3037_1_mdd_b`,
-`mp1-Nb5T15` and `lru_6`, and replay on `lec_mult_CvK_11x11`. No trial
-reached the competition timeout. The queue favored smaller inputs, so
-these timings describe only the completed set.
+| Result | Checked | Added since the 311-result run | Remaining | Longest solver run (s) |
+| --- | ---: | ---: | ---: | ---: |
+| SAT models | 152 | 0 | 0 | 4196.833 |
+| Direct DRAT proofs | 161 | 2 | 45 | 3538.745 |
 
-## Resumed proof checks
+## Latest pass
+
+Wassat wrote two more proofs within 5,000 seconds per input. A power
+interruption stopped both checks. The harness matched each saved proof
+and solver output to the hashes recorded at generation, then restarted
+`drat-trim -w` from the beginning. Both proofs passed against the
+original CNFs. Solver time includes proof output. Replay is timed separately.
+
+| Input | Wassat mode | Solver (s) | Completed replay (s) |
+| --- | --- | ---: | ---: |
+| `SGI_30_60_19_60_6-dir.shuffled-as.sat03-112` | `heavy` | 1069.662 | 1251.788 |
+| `IBM_FV_2004_rule_batch_1_31_1_SAT_dat.k40.debugged` | `heavy` | 3538.745 | 527.055 |
+
+Of the 47 inputs outstanding at the start of this pass, 45 still
+need direct DRAT proofs. Each input appears once, using its latest
+attempt. Resource interruptions do not count as timeouts.
+
+| Outstanding | Inputs |
+| --- | ---: |
+| Unattempted this pass | 42 |
+| Stopped for power or memory | 3 |
+| Reached the 5,000-second limit | 0 |
+
+The memory guard stopped `string_compare_safety_cbmc_unwinding_900`.
+The loss of external power interrupted `g2-hwmcc15deep-6s161-k17`
+and `sokoban-p16.sas.ex.15-sc2016`. None of the three had finished
+writing a proof.
+
+## Proofs added between 303 and 311 results
+
+The previous pass added six newly generated proofs and completed the
+interrupted checks for `bmc_QICE_snp_vld_30` and `urq45`. In each of
+the four interrupted checks, the harness verified the original hashes
+before restarting replay.
+
+| Input | Wassat mode | Solver (s) | Completed replay (s) | Interruption |
+| --- | --- | ---: | ---: | --- |
+| `or_randxor_k3_n510_m510.sanitized` | `paired-drat` | 0.471 | 0.077 | None |
+| `pcmax-scheduling-m19-10199-62102-UNSAT.sanitized` | `mdd-drat` | 2.182 | 2.918 | None |
+| `pcmax-scheduling-m30-14113-167638-UNSAT.sanitized` | `mdd-drat` | 5.604 | 0.471 | None |
+| `constraints_25_4_5_12_12_0_0_0.sanitized` | `regular-drat` | 174.289 | 282.408 | None |
+| `bmc_QICE_snp_vld_30` | `staged` | 395.421 | 880.195 | Power |
+| `urq45` | `heavy` | 454.811 | 1066.786 | Power |
+| `g2-hwmcc15deep-bob12s02-k16` | `heavy` | 1800.913 | 847.882 | Disk space |
+| `bvsub_19952.smt2` | `heavy` | 1806.290 | 2178.741 | Disk space |
+
+## Earlier knight's tour checks
 
 The pinned build finished two knight's tour proofs before a power stop
 interrupted replay. Both runs recorded the proof digest and size before
@@ -59,9 +100,10 @@ It checks CDCL and BVA proofs with `drat-trim -w` and structural proofs
 with [the forward checker](../competition/check_extensions.cpp), using
 `--guards` for case splits. Only a successful independent check counts.
 The harness keeps all model outputs and replay reports. It also retains
-the 24 proof files of at most 2 MiB as written and the two restored
-proofs. Other traces are temporary. Their replay receipts can be
-audited, but repeating those checks requires regenerating the proofs.
+the 27 proof files of at most 2 MiB as written and the 8 larger proofs
+whose checks resumed after an interruption. Other traces are temporary.
+Their replay receipts can be audited. Repeating those checks requires
+regenerating the proofs.
 
 ## Reproduction
 

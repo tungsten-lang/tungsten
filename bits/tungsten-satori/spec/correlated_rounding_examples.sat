@@ -1,0 +1,37 @@
+import correlated_rounding
+
++ joint_no_shift (p : ℕ) (g : ℝ) (len : g = (p : ℝ)+((0 : ℕ) : ℝ)) :
+    3*((∑ i < p, (2*(i : ℝ)+1-g)*(2*(i : ℝ)+1-(g-2*((0 : ℕ) : ℝ)))) +
+       (∑ i < 0, (2*(i : ℝ)+1-(g-2*(p : ℝ)))*(2*(i : ℝ)+1-g))) =
+    g*(g^2-1-6*((0 : ℕ) : ℝ)*(p : ℝ))
+  exact joint.wrapped p 0 g len
+
++ joint_move_down (s Q T x : ℝ) :
+    s*(Q+2*x*(0-1)+(0-1)^2)-(T+(0-1))^2 - (s*Q-T^2) = s-1-2*(s*x-T)
+  rw [joint.move]
+  ring
+
++ joint_scale_example (x t : ℝ) (ht : 0 ≤ t) (hc : t ≤ 2) (hx : 0-1 ≤ x) (hy : x ≤ 3) :
+    0-2 ≤ t*x ∧ t*x ≤ 6
+  have h := joint.scale (0-1) 3 t 2 ht hc x hx hy (by linarith) (by linarith)
+  constructor
+  · linarith [h.1]
+  · linarith [h.2]
+
+#axioms joint_no_shift
+#axioms joint_move_down
+#axioms joint_scale_example
+#axioms joint.conditional
+#axioms joint.cell
+#axioms joint.mixed
+#axioms joint.edge
+
++ joint_centered (f : ℕ → ℝ) (n : ℕ) (zero : (∑ i < n, f i) = 0) :
+    (∑ j < n, (∑ i < n, (f j-f i)^2)) = 2*(n : ℝ)*(∑ i < n, (f i)^2)
+  rw [joint.pairs,zero]
+  ring
+
+#axioms joint_centered
+#axioms joint.dispersion
+#axioms joint.complement
+#axioms joint.abel

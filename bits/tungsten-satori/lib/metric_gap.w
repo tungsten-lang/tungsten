@@ -448,3 +448,220 @@
     restriction(@sys,"fixedForms",@n,@free,@forms)
     exclude()
     dimension()
+    scales = string_scales()
+    if scales == nil
+      return false
+    simple_bound(scales)
+    true
+
+  # The split chain can occur in different rational coordinates. Read
+  # the rates on the three edges and transport a normalized string.
+  # Other presentations keep the general metric certificate.
+  -> string_scales()
+    if @diag != 2 || @anchor != 56 || @scale != Q_NEG_ONE || @values != [Q_NEG_ONE,[-1,3],[1,3],Q_ONE]
+      return nil
+    if !@action[0][0].empty?() || !@action[1][3].empty?()
+      return nil
+    rates = [[1,3],[2,3],Q_ONE]
+    scale = [nil,nil,nil,Q_ONE]
+    3.times -> (j)
+      i = 2-j
+      u = @action[0][i+1][i]
+      v = @action[1][i][i+1]
+      if u == nil || v == nil || q_zero?(u) || q_mul(u,v) != q_mul(rates[i],[3-i,1])
+        return nil
+      scale[i] = q_div(q_mul(scale[i+1],rates[i]),u)
+    scale
+
+  -> string_action(scales)
+    h = @name
+    names = ["y1","y2","y3","v"]
+    @lines.push("  obtain ⟨y1,y2,y3,fv,fz,fy,fx,hv,hz,hy,hx,ez,ey,ex⟩ := sl2.second.[@kind] mix o c br L (H 1) (H 2) (H 3) T v top weight bot")
+    terms = []
+    4.times -> (j)
+      i = 5+j
+      terms.push("if i = [i] then mix "+lit(scales[j])+" 0 "+names[j]+" o else ")
+    @lines.push("  set U := fun i : ℕ => "+terms.join("")+"X i with hu")
+    @lines.push("  have pair : K (U 8) (U 1) = (-1) := by")
+    @lines.push("    simp only \[hu,lin,hit] <;> ring")
+    @lines.push("  have upad : ∀ i, i < 1 ∨ 8 < i → U i = o := by")
+    @lines.push("    intro i big")
+    4.times -> (j)
+      i = j+5
+      @lines.push("    have n[i] : i ≠ [i] := by omega")
+    @lines.push("    simp only \[hu,n5,n6,n7,n8] <;> exact xpad i (by omega)")
+    @lines.push("  have act : ∀ p i, br (H p) (U i) = mix ([h].rate p i) 0 (U ([h].slot p i)) (U i) := by")
+    @lines.push("    intro p i")
+    @lines.push("    apply V.sep")
+    @lines.push("    intro j")
+    table = "[h].rate,[h].slot,[h].weight"
+    negatives = []
+    8.times -> (j)
+      i = j+1
+      negatives.push("n[i]")
+      @lines.push("    by_cases n[i] : i = [i]")
+      @lines.push("    · rw \[n[i]]")
+      if i <= 4
+        @lines.push("      by_cases a : p = 1")
+        @lines.push("      · simp only \[a,hu,actX,[table],V.lin] <;> ring")
+        @lines.push("      by_cases b : p = 2")
+        @lines.push("      · simp only \[b,hu,actX,[table],V.lin] <;> ring")
+        @lines.push("      by_cases d : p = 3 <;> simp only \[hu,actX,[table],a,b,d,V.lin] <;> ring")
+      else
+        rules = "hu,[table],L.brt,L.right,V.lin,V.zero"
+        @lines.push("      by_cases a : p = 1")
+        @lines.push("      · simp only \[a,[rules],fv,fz,fy,fx] <;> ring")
+        @lines.push("      by_cases b : p = 2")
+        @lines.push("      · simp only \[b,[rules],top,ez,ey,ex] <;> ring")
+        @lines.push("      by_cases d : p = 3")
+        @lines.push("      · simp only \[d,[rules],hv,hz,hy,hx] <;> ring")
+        @lines.push("      simp only \[pad p a b d,L.left,a,b,d,[table],V.lin,V.zero] <;> ring")
+    @lines.push("    have out : U i = o := upad i (by omega)")
+    @lines.push("    by_cases d : p = 3")
+    @lines.push("    · simp only \[d,[table],out,L.right,V.lin,V.zero] <;> ring")
+    @lines.push("    simp only \[d,"+negatives.join(",")+",[table],out,L.right,V.lin,V.zero] <;> ring")
+
+  -> simple_bound(scales)
+    h = @name
+    # Check the three relations of the marked triple against the
+    # stabilizer brackets computed from this particular polynomial.
+    [[2,1,3,Q_ONE],[3,2,2,[2,3]],[3,1,1,[-2,3]]].each -> (rel)
+      i = rel[0]
+      j = rel[1]
+      k = rel[2]
+      coeff = lit(rel[3])
+      entries = []
+      3.times -> (a)
+        b = a+1
+        entries.push("z [b]*([@st].commute ([@st].basis [i]) ([@st].basis [j]) [b] - [coeff]*[@st].basis [k] [b])")
+      @lines.push("+ [h].triple[i][j] (z : ℕ → [@field]) : "+sum_tree(entries)+" = 0")
+      @lines.push("  simp only \[[@st].commute,[@st].basis] <;> ring")
+    @lines.push("+ [h].simpleBound (mix : [@field] → [@field] → α → α → α) (o : α) (c : ℕ → α → [@field]) (br : α → α → α)")
+    @lines.push("    (L : sl2.Lie.[@kind] mix o c br) (n : ℕ) (D : sl2.Dimension.[@kind] mix o n)")
+    @lines.push("    (H X : ℕ → α) (T : sl2.Triple.[@kind] mix o br (H 1) (H 2) (H 3))")
+    @lines.push("    (pad : ∀ p, p ≠ 1 → p ≠ 2 → p ≠ 3 → H p = o)")
+    @lines.push("    (xpad : ∀ i, i < 1 ∨ 4 < i → X i = o) (live : X 1 ≠ o)")
+    @lines.push("    (actX : ∀ p i, br (H p) (X i) = mix ([h].rate p i) 0 (X ([h].slot p i)) (X i)) : 14 ≤ n")
+    @lines.push("  have V := L.space")
+    @lines.push("  have bottom : br (H 1) (X 1) = o := by")
+    @lines.push("    apply V.sep")
+    @lines.push("    intro i")
+    @lines.push("    simp only \[actX,[h].rate,V.lin,V.zero] <;> ring")
+    @lines.push("  have wt : br (H 3) (X 1) = mix (-1) 0 (X 1) o := by")
+    @lines.push("    apply V.sep")
+    @lines.push("    intro i")
+    @lines.push("    simp only \[actX,[h].rate,[h].slot,[h].weight,V.lin] <;> ring")
+    @lines.push("  obtain ⟨K,v,basis,co,sym,lin,inv,ko,norm,rebuild,top,weight,bot,hit⟩ := sl2.partner.[@kind] mix o c br L (H 1) (H 2) (H 3) T n D (X 1) live bottom wt")
+    string_action(scales)
+    @lines.push("  have diag : ∀ i, br (H 3) (U i) = mix ([h].weight i) 0 (U i) (U i) := by")
+    @lines.push("    intro i")
+    @lines.push("    simp only \[act,[h].slot,[h].rate,[h].weight]")
+    @lines.push("  have disjoint : ∀ i, [h].weight i ≠ 0 ∧ [h].weight i - 2/3 ≠ 0 ∧ [h].weight i + 2/3 ≠ 0 := by")
+    @lines.push("    intro i")
+    @lines.push("    obtain a | a | a | a := [h].weights i <;> rw \[a] <;> norm_num")
+    @lines.push("  obtain ⟨h11,h12,h13,h22,h23,hu1,hu2,hu3,perfect⟩ := sl2.blocks.[@kind] mix o c br L H U T pad K sym lin inv ko norm [h].weight diag disjoint")
+    @lines.push("  have h21 : K (H 2) (H 1) = 10/3 := by rw \[sym,h12]")
+    @lines.push("  have h31 : K (H 3) (H 1) = 0 := by rw \[sym,h13]")
+    @lines.push("  have h32 : K (H 3) (H 2) = 0 := by rw \[sym,h23]")
+    symmetric_rules(@paired,"pairedForms")
+    inverse_frame()
+    @lines.push("  have flip : ∀ x y z, K (br x y) z = -K (br y x) z := by")
+    @lines.push("    intro x y z")
+    @lines.push("    rw \[L.skew,lin]")
+    @lines.push("    ring")
+    @lines.push("  apply [h].smallImpossible br mix K H U A B r s L.bl L.brt L.jac sym lin flip inv act pair fa fb")
+    @lines.push("  intro x y")
+    @lines.push("  rw \[frame x y]")
+    swaps = []
+    8.times -> (i) swaps.push("sym (U "+(i+1).to_s+") y")
+    3.times -> (i) swaps.push("sym (H "+(i+1).to_s+") y")
+    @lines.push("  simp only \[sendDef,projDef,lin,ko,"+swaps.join(",")+"] <;> ring")
+
+  # Build an inverse on H and the paired block. The orthogonal rank
+  # lemma derives the shape of the remaining coordinates from n < 14.
+  -> inverse_frame()
+    h = @name
+    axes = []
+    blocks = []
+    moves = []
+    11.times -> (i)
+      j = i+1
+      axis = i < 3 ? "(H [j])" : "(U "+(j-3).to_s+")"
+      axes.push(axis)
+      blocks.push("t [j]*K z [axis]")
+      moves.push("move[j]")
+    send = "o"
+    [@even,@odd].each_with_index -> (basis,part)
+      start = part == 0 ? 1 : 4
+      basis.inverse.each_with_index -> (row,i)
+        row.each -> (j,q)
+          z = axes[start-1+j]
+          send = "(mix ("+lit(q)+"*x "+(start+i).to_s+") 1 [z] [send])"
+    @lines.push("  set send := fun x : ℕ → [@field] => [send] with sendDef")
+    @lines.push("  set test := fun (t : ℕ → [@field]) z => "+sum_tree(blocks)+" with testDef")
+    @lines.push("  set proj := fun z (i : ℕ) => if i ≤ 3 then K z (H i) else K z (U (i-3)) with projDef")
+    @lines.push("  set S := fun z => (∀ i, K z (H i) = 0) ∧ (∀ i, K z (U i) = 0) with defS")
+    axes.each_with_index -> (axis,i)
+      j = i+1
+      @lines.push("  have move[j] : ∀ x, K (send x) [axis] = x [j] := by")
+      @lines.push("    intro x")
+      if i < 3
+        @lines.push("    have cross : ∀ a, K (U a) [axis] = 0 := by intro a; rw \[sym,hu[j]]")
+        @lines.push("    simp only \[sendDef,lin,ko,cross,h11,h12,h13,h21,h22,h23,h31,h32,norm] <;> ring")
+      else
+        col = []
+        8.times -> (k)
+          id = k*8+i-3
+          if id != @anchor
+            col.push("k[id]")
+        @lines.push("    simp only \[sendDef,lin,ko,hu1,hu2,hu3,"+col.join(",")+",pair] <;> ring")
+    @lines.push("  have read : ∀ t a b x y, test t (mix a b x y) = a*test t x + b*test t y := by")
+    @lines.push("    intro t a b x y")
+    @lines.push("    simp only \[testDef,lin] <;> ring")
+    @lines.push("  have recover : ∀ t x, test t (send x) = ∑ i < 11, t (i+1)*x (i+1) := by")
+    @lines.push("    intro t x")
+    @lines.push("    have count : 11 = 0"+Array.new(11,"+1").join("")+" := by norm_num")
+    @lines.push("    rw \[count, "+Array.new(11,"sum_below_succ").join(", ")+", sum_below_zero]")
+    @lines.push("    simp only \[testDef,"+moves.join(",")+"] <;> norm_num <;> ring")
+    @lines.push("  have so : S o := by rw \[defS]; exact ⟨fun i => ko (H i),fun i => ko (U i)⟩")
+    @lines.push("  have add : ∀ a b x y, S x → S y → S (mix a b x y) := by")
+    @lines.push("    intro a b x y sx sy")
+    @lines.push("    rw \[defS] at sx sy ⊢")
+    @lines.push("    obtain ⟨xh,xu⟩ := sx")
+    @lines.push("    obtain ⟨yh,yu⟩ := sy")
+    @lines.push("    constructor <;> intro i <;> simp only \[lin,xh,xu,yh,yu] <;> ring")
+    @lines.push("  have kill : ∀ z, S z → ∀ t, test t z = 0 := by")
+    @lines.push("    intro z sz t")
+    @lines.push("    rw \[defS] at sz")
+    @lines.push("    obtain ⟨zh,zu⟩ := sz")
+    @lines.push("    simp only \[testDef,zh,zu] <;> ring")
+    @lines.push("  have orth : ∀ z, S z → ∀ t, K (send t) z = 0 := by")
+    @lines.push("    intro z sz t")
+    @lines.push("    rw \[defS] at sz")
+    @lines.push("    obtain ⟨zh,zu⟩ := sz")
+    @lines.push("    have hz0 : ∀ i, K (H i) z = 0 := by intro i; rw \[sym,zh]")
+    @lines.push("    have uz0 : ∀ i, K (U i) z = 0 := by intro i; rw \[sym,zu]")
+    @lines.push("    simp only \[sendDef,lin,hz0,uz0,ko] <;> ring")
+    @lines.push("  have res : ∀ z, S (mix 1 (-1) z (send (proj z))) := by")
+    @lines.push("    intro z")
+    @lines.push("    rw \[defS]")
+    @lines.push("    constructor")
+    [3,8].each -> (n)
+      @lines.push("    · intro i")
+      n.times -> (i)
+        j = i+1
+        k = n == 3 ? j : j+3
+        @lines.push("      by_cases d[j] : i = [j]")
+        @lines.push("      · rw \[d[j],lin,move[k]]; simp only \[projDef] <;> ring")
+      if n == 3
+        @lines.push("      rw \[pad i d1 d2 d3,sym,ko]")
+      else
+        @lines.push("      rw \[upad i (by omega),sym,ko]")
+    @lines.push("  by_contra bad")
+    @lines.push("  obtain ⟨A,B,r,s,sa,sb,frame⟩ := ortho.complete.[@kind] mix o K sym lin ko n 11 basis co rebuild send test read recover S so add kill orth proj res (by omega)")
+    @lines.push("  have plane : ∀ y, (∀ j, K y (H j) = 0) → (∀ j, K y (U j) = 0) → ∀ x, K y x = r*K y A*K x A + s*K y B*K x B := by")
+    @lines.push("    intro y yh yu x")
+    @lines.push("    rw \[frame y x]")
+    @lines.push("    simp only \[sendDef,projDef,lin,yh,yu,ko] <;> ring")
+    @lines.push("  rw \[defS] at sa sb")
+    @lines.push("  obtain ⟨fa,fb⟩ := sl2.fixed.[@kind] mix o c br L H U T pad K sym lin inv ko perfect [h].rate [h].slot act A B r s sa sb plane")

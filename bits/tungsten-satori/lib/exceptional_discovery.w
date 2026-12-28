@@ -570,6 +570,23 @@
       raise err
     true
 
+  -> natural()
+    @require_simple = true
+    @square = TensorSquare.new(@system,@ctx)
+    @fit = NaturalBracket.new(@d).build(@square)
+    @n = @fit.matrices.size
+    @diagonal = @fit.diagonal
+    @table = []
+    @n.times -> (_) @table.push(Array.new(@n,nil))
+    @fit.matrices.each_with_index -> (x,i)
+      @fit.matrices.each_with_index -> (y,j)
+        if i < j
+          put(i,j,@fit.coordinates(@fit.commute(x,y)))
+    @internal = true
+    @period = 0
+    @gradings = BracketGradings.new(@table)
+    finish() ? self : nil
+
   -> build(limit = 4, modes = nil, height = nil, dimension = nil, @require_simple = false)
     if modes != nil && (modes.include?(:equivariant) || modes.include?(:free_complement))
       @square = TensorSquare.new(@system,@ctx)
@@ -797,12 +814,17 @@
     if @system != nil
       report("adjoint")
     fit = lie.fit
-    @lines.push("-- [@name] DETOUR " + lie.search.tried.join(",") + " cost " + lie.search.frontier.cost.to_s)
-    @lines.push("-- [@name] copies [fit.copies] unknowns [fit.width] auxiliary " + fit.basis.size.to_s + " Jacobi " + lie.checks.to_s)
-    fit.rules.each -> (rule)
-      @lines.push("-- [@name] production [rule.target] exchange [rule.sign] coefficients [rule.width]")
+    if fit.is_a?(NaturalBracket)
+      @lines.push("-- [@name] natural [fit.family] [fit.size] Jacobi [lie.checks]")
+    else
+      @lines.push("-- [@name] DETOUR " + lie.search.tried.join(",") + " cost " + lie.search.frontier.cost.to_s)
+      @lines.push("-- [@name] copies [fit.copies] unknowns [fit.width] auxiliary " + fit.basis.size.to_s + " Jacobi " + lie.checks.to_s)
+      fit.rules.each -> (rule)
+        @lines.push("-- [@name] production [rule.target] exchange [rule.sign] coefficients [rule.width]")
     @lines.push("-- [@name] period [lie.period]")
-    if lie.internal
+    if fit.is_a?(NaturalBracket)
+      @lines.push("-- [@name] internal " + lie.degrees.join(","))
+    elsif lie.internal
       @lines.push("-- [@name] internal " + lie.degrees.join(","))
       @lines.push("-- [@name] output "+fit.mode.to_s)
       if fit.mode == :cross
@@ -861,7 +883,9 @@
         identity("eigen"+i.to_s,"a x","[op] ([@name].torus a) x = "+target,defs)
     vector("bracket","(x y : [@vec]) ",components)
     jacobi(deps)
-    if lie.internal
+    if fit.is_a?(NaturalBracket)
+      NaturalCertificate.new(@name,@ty,@lines,fit,@grammar.n).emit(@source+"Stab")
+    elsif lie.internal
       output_laws(lie)
     if @system != nil
       reflections()
@@ -893,7 +917,9 @@
   -> construct(lie)
     representation(@source+"Stab",@grammar.n,@space.free.size,lie.system)
     stabilizer()
-    if lie.fit.is_a?(AuxiliaryLift)
+    if lie.fit.is_a?(NaturalBracket)
+      commutator_laws()
+    elsif lie.fit.is_a?(AuxiliaryLift)
       @lines.push(SplitObstruction.new(@source,@g,@ty,@frame).span_certificate())
       commutator_laws()
     else
@@ -963,23 +989,48 @@
       raise "form: unused axis"
 
 + ExtensionCertificate < ExceptionalCertificate
-  -> new(@source,@g,@ty,poly,height = nil,max_copies = 4,@dimension = nil,cross = false,simple = false)
+  ro :uses_strings, :uses_rank, :uses_carrier
+
+  -> new(@source,@g,@ty,poly,height = nil,max_copies = nil,@dimension = nil,cross = false,simple = false)
     @unrestricted = cross == :unrestricted
+    @classified = cross == :classified
+    bounds = @classified || cross == :bounds
+    input = cross == :input || bounds
+    if input
+      cross = false
     @field = @ty.name == "rat" ? "ℚ" : "ℝ"
     @vec = "ℕ → " + @field
-    basis = RepresentationBasis.new(@g,poly,height)
+    basis = RepresentationBasis.new(@g,poly,height,input)
+    if input && @g.dim > 9 && basis.original.free.size != 3
+      raise "form: large input requires a three-dimensional stabilizer"
+    # Each extra copy costs d coordinates even with no auxiliary
+    # algebra. Keep the one-copy vector route, which can omit H.
+    if @dimension != nil
+      capacity = [1,(@dimension-basis.original.free.size) / @g.dim].max
+      max_copies = max_copies == nil ? capacity : [capacity,max_copies].min
+    elsif max_copies == nil
+      max_copies = 4
     if @dimension != nil && @dimension > basis.original.free.size+max_copies*(@g.dim+max_copies)
       raise "search: requested dimension exceeds the copy capacity"
     native = cross == :equivariant || cross == :free_complement
     fit = -> (frame)
       model = GradedLieAlgebra.new(frame.mod,frame.system,@g.ctx)
-      modes = cross == :unrestricted ? [:plane,:cross] : (cross ? [:cross] : nil)
-      if native
-        modes = [cross]
-      @lie = model.build(max_copies,modes,height,@dimension,simple)
-      # Changing basis preserves the kernel dimension of equivariance.
-      if !native && @lie == nil && max_copies == 1 && alternating_obstruction(model.square,frame.space.free.size) != nil
-        raise "search: no nonzero alternating equivariant map on one copy, use --prove-impossible --max-copies 1"
+      natural = false
+      if bounds && [6,9].include?(@g.dim) && frame.system.kind == "A1"
+        chain = []
+        @g.dim.times -> (i) chain.push([2*i+1-@g.dim,1])
+        weights = frame.system.coroots[0]
+        natural = weights == chain || weights == chain.reverse
+      if natural
+        @lie = model.natural()
+      else
+        modes = cross == :unrestricted ? [:plane,:cross] : (cross ? [:cross] : nil)
+        if native
+          modes = [cross]
+        @lie = model.build(max_copies,modes,height,@dimension,simple)
+        # Changing basis preserves the kernel dimension of equivariance.
+        if !native && @lie == nil && max_copies == 1 && alternating_obstruction(model.square,frame.space.free.size) != nil
+          raise "search: no nonzero alternating equivariant map on one copy, use --prove-impossible --max-copies 1"
       @lie != nil
     if native
       @frame = basis.native()
@@ -1309,7 +1360,8 @@
     bracket = @lie.original == nil ? "bracket" : "original"
     component = @lie.original == nil ? "b" : "raw"
     vector("head","(p : [@vec]) ",axes("p",@space.free.size))
-    args = ["x","y","z","w"][0...copies]
+    args = []
+    copies.times -> (i) args.push(i < 4 ? ["x","y","z","w"][i] : "v"+(i+1).to_s)
     blocks = Array.new(start,"0")
     args.each -> (v) blocks = blocks+axes(v,n)
     names = args.join(" ")
@@ -1425,10 +1477,24 @@
   -> input_minimum()
     m = @space.free.size
     d = @grammar.n
+    if @lie.fit.is_a?(NaturalBracket)
+      construct(@lie)
+      @uses_carrier = true
+      Sl2Transport.new(@source,@g,@ty,@lines,@frame).emit(@lie.n,@classified)
+      UnitaryCertificate.new(@source+"Unitary",@ty,@lines,@lie.fit,d).emit(@source+"Stab")
+      if @classified
+        @lines.push("-- [@name] minimum assuming carrier.Matrix [@n]")
+        @lines.push("-- [@name] minimum assuming carrier.Model and simplicity [@n]")
+      return @lines.join("\n")
     if m == 0
       return nil
     if @lie.n == m+d
-      return total(false)
+      result = total(false)
+      if result != nil && m == 3 && d > 4 && @lie.system.kind == "A1" && @has_projector
+        Sl2Transport.new(@source,@g,@ty,@lines,@frame).emit()
+        @uses_rank = true
+        return @lines.join("\n")
+      return result
     if m == d
       return doubled(m)
     if m == 3 && d == 4 && @lie.n == m+2*d+3 && @lie.system.kind == "A1"
@@ -1440,8 +1506,12 @@
       gap = MetricGap.new(@source+"Grade",@source+"Stab",@ty,@lines,action).discover()
       if gap == nil || total(false) == nil
         return nil
-      gap.emit()
-      @lines.push("-- [@name] minimum via metric normal form [@n]")
+      @uses_strings = gap.emit()
+      if @uses_strings
+        Sl2Transport.new(@source,@g,@ty,@lines,@frame).emit()
+        @lines.push("-- [@name] minimum via sl2 strings [@n]")
+      else
+        @lines.push("-- [@name] minimum via metric normal form [@n]")
       return @lines.join("\n")
     nil
 
@@ -1505,7 +1575,9 @@
       representation(@source+"Grade",@lie.n,@lie.n,@lie.roots)
     adjoint = []
     m.times -> (i) adjoint.push(@lie.square.adjoint(i))
-    AmbientCertificate.new(@name,@source+"Stab",@ty,@lines,split,profile).emit(adjoint,measure)
+    ambient = AmbientCertificate.new(@name,@source+"Stab",@ty,@lines,split,profile)
+    ambient.emit(adjoint,measure)
+    @has_projector = ambient.has_projector
     if !measure && @n == m+@grammar.n
       @lines.push("-- [@name] minimum independent inputs [@n]")
     @lines.join("\n")

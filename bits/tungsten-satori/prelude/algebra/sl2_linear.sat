@@ -1,0 +1,478 @@
+import algebra.sl2_realization
+
+-- A real coordinate model of a complex vector space. Dimension counts
+-- complex lines. No real basis adapted to the triple is assumed.
+prop_structure linear.Imag (m : ℝ → ℝ → β → β → β) (o : β) (J : β → β) :=
+  lin : ∀ a b x y, J (m a b x y) = m a b (J x) (J y)
+  sq : ∀ x, J (J x) = m (-1) 0 x o
+
++ linear.zero (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (V : sl2.Space.real m o c) (J : β → β) (I : linear.Imag m o J) : J o = o
+  have z : m 0 0 o o = o := by
+    apply V.sep
+    intro i
+    rw [V.lin,V.zero]
+    ring
+  have eq := I.lin 0 0 o o
+  rw [z] at eq
+  apply V.sep
+  intro i
+  rw [eq,V.lin,V.zero]
+  ring
+
+-- Multiply the probe by one more factor of H-w(j) to eliminate a
+-- weight without disturbing the selected line. It annihilates the
+-- entire unwanted eigenspace, including all imaginary partners.
++ linear.isolate (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (V : sl2.Space.real m o c) (H : β → β)
+    (lin : ∀ a b x y, H (m a b x y) = m a b (H x) (H y))
+    (q : ℕ) (p : ℕ → β) (w : ℕ → ℝ)
+    (live : ∀ i < q, p i ≠ o)
+    (wt : ∀ i < q, H (p i) = m (w i) 0 (p i) o)
+    (diff : ∀ i < q, ∀ j < q, w i = w j → i = j)
+    (i : ℕ) (hi : i < q) (s : ℕ) : s ≤ q →
+    ∃ f : β → ℝ, (∀ a b x y, f (m a b x y) = a*f x + b*f y) ∧ f (p i) ≠ 0 ∧
+      ∀ j < s, i ≠ j → ∀ x, H x = m (w j) 0 x o → f x = 0
+  induction s with hs s ih hs
+  · have found : ∃ l, c l (p i) ≠ 0 := by
+      by_contra miss
+      apply live i hi
+      apply V.sep
+      intro l
+      rw [V.zero]
+      by_contra nz
+      exact miss ⟨l,nz⟩
+    obtain ⟨l,nz⟩ := found
+    exact ⟨c l,V.lin l,nz,by intro j hj; omega⟩
+  obtain ⟨f,lf,nz,zero⟩ := ih (by omega)
+  by_cases same : i = s
+  · exact ⟨f,lf,nz,by intro j hj ne; exact zero j (by omega) ne⟩
+  use fun x => f (H x) - w s*f x
+  refine ⟨?_,?_,?_⟩
+  · intro a b x y
+    rw [lin,lf,lf]
+    ring
+  · rw [wt i hi,lf]
+    intro dead
+    apply same
+    apply diff i hi s (by omega)
+    linear_combination (1/f (p i))*dead - (w i-w s)*(mul_inv_cancel.real _ nz)
+  intro j hj ne x eq
+  rw [eq,lf]
+  by_cases last : j = s
+  · rw [last]
+    ring
+  rw [zero j (by omega) ne x eq]
+  ring
+
++ linear.rank (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (V : sl2.Space.real m o c) (H : β → β)
+    (lin : ∀ a b x y, H (m a b x y) = m a b (H x) (H y))
+    (d r : ℕ) (D : sl2.Dimension.real m o d)
+    (size : d = r ∨ (d = r+r ∧ ∃ J, linear.Imag m o J ∧ ∀ x, H (J x) = J (H x)))
+    (q : ℕ) (p : ℕ → β) (w : ℕ → ℝ)
+    (live : ∀ i < q, p i ≠ o)
+    (wt : ∀ i < q, H (p i) = m (w i) 0 (p i) o)
+    (diff : ∀ i < q, ∀ j < q, w i = w j → i = j) : q ≤ r
+  have iso := linear.isolate m o c V H lin q p w live wt diff
+  obtain real | ⟨dim,J,I,hj⟩ := size
+  · have free : string.free.real m q p := by
+      unfold string.free.real
+      intro i hi
+      obtain ⟨f,lf,nz,zero⟩ := iso i hi q (by omega)
+      refine ⟨f,lf,nz,?_⟩
+      intro j lt
+      exact zero j (by omega) (by omega) _ (wt j (by omega))
+    have rank := string.rank.real m o d D q p free
+    omega
+  have jo := linear.zero m o c V J I
+  set v := fun l => if l < q then p l else J (p (l-q)) with dv
+  have free : string.free.real m (q+q) v := by
+    unfold string.free.real
+    intro i hi
+    by_cases old : i < q
+    · obtain ⟨f,lf,nz,zero⟩ := iso i old q (by omega)
+      refine ⟨f,lf,?_,?_⟩
+      · rw [dv,if_pos old]
+        exact nz
+      intro j lt
+      rw [dv,if_pos (by omega)]
+      exact zero j (by omega) (by omega) _ (wt j (by omega))
+    set a := i-q with da
+    have ha : a < q := by omega
+    obtain ⟨f,lf,nz,zero⟩ := iso a ha q (by omega)
+    set g := fun x => f (J (p a))*f x - f (p a)*f (J x) with dg
+    have kill : ∀ j < q, a ≠ j → ∀ x, H x = m (w j) 0 x o → g x = 0 := by
+      intro j lt ne x eq
+      rw [dg,zero j lt ne x eq,zero j lt ne (J x) (by rw [hj,eq,I.lin,jo])]
+      ring
+    refine ⟨g,?_,?_,?_⟩
+    · intro u b x y
+      simp only [dg,I.lin,lf] <;> ring
+    · rw [dv,if_neg old,← da,dg,I.sq,lf]
+      intro dead
+      have pos : f (p a)*f (p a) > 0 := by
+        by_cases h : f (p a) > 0
+        · nlinarith
+        have h2 : f (p a) < 0 := by linarith
+        nlinarith
+      nlinarith
+    intro j lt
+    rw [dv]
+    by_cases first : j < q
+    · rw [if_pos first]
+      by_cases same : a = j
+      · rw [← same,dg]
+        ring
+      exact kill j first same _ (wt j first)
+    rw [if_neg first]
+    apply kill (j-q) (by omega) (by omega)
+    rw [hj,wt (j-q) (by omega),I.lin,jo]
+  have rank := string.rank.real m o d D _ _ free
+  omega
+
++ linear.inject (a b : ℕ) (eq : sl2.num.real a = sl2.num.real b) : a = b
+  by_cases lt : a < b
+  · have h := sl2.inc.real b a lt
+    linarith
+  by_contra ne
+  have h := sl2.inc.real a b (by omega)
+  linarith
+
+-> linear.weight (a i : ℕ) : ℝ := sl2.num.real a - 2*sl2.num.real i
+
++ linear.balance (a b i j : ℕ) (eq : linear.weight a i = linear.weight b j) :
+    a+j+j = b+i+i
+  unfold linear.weight at eq
+  apply linear.inject
+  rw [carrier.add,carrier.add,carrier.add,carrier.add]
+  linear_combination eq
+
++ linear.lines (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (a : ℕ) (x : β) (X : string.Head.real m o c E F H a x) (live : x ≠ o) :
+    (∀ i < a+1, function.iterate F i x ≠ o) ∧
+    ∀ i < a+1, H (function.iterate F i x) = m (linear.weight a i) 0 (function.iterate F i x) o
+  constructor
+  · intro i hi dead
+    obtain ⟨u,nu,hit⟩ := sl2.raise.real m o c E F H A x a X.top X.wt i (by omega)
+    apply live
+    apply A.space.sep
+    intro l
+    have eq := hit l
+    rw [dead,function.iterate_fixed E o A.eo,A.space.zero] at eq
+    rw [A.space.zero]
+    linear_combination -(1/u)*eq - (c l x)*(mul_inv_cancel.real _ nu)
+  intro i hi
+  apply A.space.sep
+  intro l
+  rw [sl2.weights.real m o c E F H A x _ X.wt,A.space.lin,linear.weight]
+  ring
+
++ linear.one (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (d r : ℕ) (D : sl2.Dimension.real m o d)
+    (size : d = r ∨ (d = r+r ∧ ∃ J, linear.Imag m o J ∧ ∀ x, H (J x) = J (H x)))
+    (a : ℕ) (x : β) (X : string.Head.real m o c E F H a x) (live : x ≠ o) : a+1 ≤ r
+  obtain ⟨nz,wt⟩ := linear.lines m o c E F H A a x X live
+  apply linear.rank m o c A.space H A.hm d r D size (a+1) (fun i => function.iterate F i x) (linear.weight a) nz wt
+  intro i hi j hj eq
+  have same := linear.balance a a i j eq
+  omega
+
+-- An odd displacement joins strings of different parity, so both
+-- strings must fit. No invariant form on the module is required.
++ linear.two (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (d r : ℕ) (D : sl2.Dimension.real m o d)
+    (size : d = r ∨ (d = r+r ∧ ∃ J, linear.Imag m o J ∧ ∀ x, H (J x) = J (H x)))
+    (a : ℕ) (x : β) (X : string.Head.real m o c E F H a x) (live : x ≠ o)
+    (b : ℕ) (y : β) (Y : string.Head.real m o c E F H b y) (ny : y ≠ o)
+    (i : ℕ) (shift : b+i+i = a+5) : a+1+(b+1) ≤ r
+  obtain ⟨nx,wx⟩ := linear.lines m o c E F H A a x X live
+  obtain ⟨nz,wy⟩ := linear.lines m o c E F H A b y Y ny
+  set p := fun j => if j < a+1 then function.iterate F j x else function.iterate F (j-(a+1)) y with dp
+  set w := fun j => if j < a+1 then linear.weight a j else linear.weight b (j-(a+1)) with dw
+  apply linear.rank m o c A.space H A.hm d r D size (a+1+(b+1)) p w
+  · intro j hj
+    by_cases first : j < a+1
+    · rw [dp,if_pos first]
+      exact nx j first
+    rw [dp,if_neg first]
+    exact nz _ (by omega)
+  · intro j hj
+    by_cases first : j < a+1
+    · rw [dp,dw,if_pos first,if_pos first]
+      exact wx j first
+    rw [dp,dw,if_neg first,if_neg first]
+    exact wy _ (by omega)
+  intro j hj l hl eq
+  rw [dw] at eq
+  by_cases left : j < a+1
+  · rw [if_pos left] at eq
+    by_cases right : l < a+1
+    · rw [if_pos right] at eq
+      have t := linear.balance a a j l eq
+      omega
+    rw [if_neg right] at eq
+    have t := linear.balance a b j (l-(a+1)) eq
+    omega
+  rw [if_neg left] at eq
+  by_cases right : l < a+1
+  · rw [if_pos right] at eq
+    have t := linear.balance b a (j-(a+1)) l eq
+    omega
+  rw [if_neg right] at eq
+  have t := linear.balance b b (j-(a+1)) (l-(a+1)) eq
+  omega
+
++ linear.first (P : ℕ → Prop) (n : ℕ) : P n → ∃ i ≤ n, P i ∧ ∀ j < i, ¬ P j
+  have least : (∃ j ≤ n, P j) → ∃ i ≤ n, P i ∧ ∀ j < i, ¬ P j := by
+    induction n with hit n ih hit
+    · obtain ⟨j,hj,p⟩ := hit
+      exact ⟨j,hj,p,by intro r hr; omega⟩
+    by_cases earlier : ∃ j ≤ n, P j
+    · obtain ⟨i,hi,t,before⟩ := ih earlier
+      exact ⟨i,by omega,t,before⟩
+    obtain ⟨j,hj,p⟩ := hit
+    refine ⟨j,hj,p,?_⟩
+    intro l lt u
+    exact earlier ⟨l,by omega,u⟩
+  intro p
+  exact least ⟨n,by omega,p⟩
+
++ linear.highest (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (d : ℕ) (D : sl2.Dimension.real m o d)
+    (y : β) (ny : y ≠ o) (top : E y = o) (s : ℝ) (wt : ∀ i, c i (H y) = s*c i y) :
+    ∃ b, string.Head.real m o c E F H b y ∧ s = sl2.num.real b
+  have V := A.space
+  have ho : H o = o := by
+    apply V.sep
+    intro i
+    have eq := A.ef i o
+    rw [A.fo,A.eo,A.fo,V.zero] at eq
+    rw [V.zero]
+    linear_combination -eq
+  obtain ⟨t,nil⟩ := sl2.nil.real m o c V F H (-2) (by norm_num) A.fm A.hm ho (by intro i u; rw [A.hf]; ring) (sl2.finite.real m o c V d D F A.fm)
+  obtain ⟨j,hj,dead,prior⟩ := linear.first (fun i => function.iterate F i y = o) t (nil y)
+  have pos : j ≠ 0 := by
+    intro z
+    rw [z,function.iterate_zero] at dead
+    exact ny dead
+  set b := j-1 with db
+  have succ : j = b+1 := by omega
+  rw [succ] at dead
+  have eq : s = sl2.num.real b := by
+    by_contra ne
+    have gt := sl2.inc.real (b+1) 0 (by omega)
+    rw [sl2.step.real,sl2.base.real] at gt
+    have nz : (sl2.num.real b+1)*(s-sl2.num.real b) ≠ 0 := by
+      intro zero
+      by_cases less : s < sl2.num.real b
+      · nlinarith
+      have more : sl2.num.real b < s := by linarith
+      nlinarith
+    have up := sl2.ladder.real m o c E F H A y s top wt b
+    rw [dead,A.eo] at up
+    apply prior b (by omega)
+    apply V.sep
+    intro i
+    have val := congrArg (c i) up
+    rw [V.zero,V.lin] at val
+    rw [V.zero]
+    linear_combination -(1/((sl2.num.real b+1)*(s-sl2.num.real b)))*val - (c i (function.iterate F b y))*(mul_inv_cancel.real _ nz)
+  rw [eq] at wt
+  exact ⟨b,⟨top,wt,dead⟩,eq⟩
+
+-- Follow a source string to the first vector a highest-weight
+-- operator does not kill. Its image starts a second string.
++ linear.image (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (d : ℕ) (D : sl2.Dimension.real m o d)
+    (T : β → β) (k : ℕ)
+    (lin : ∀ a b x y, T (m a b x y) = m a b (T x) (T y))
+    (zero : T o = o) (live : ∃ u, T u ≠ o)
+    (raising : ∀ u, E (T u) = T (E u))
+    (weight : ∀ l u, c l (H (T u)) = c l (T (H u)) + sl2.num.real k*c l (T u)) :
+    ∃ a b i x y, string.Head.real m o c E F H a x ∧ x ≠ o ∧
+      string.Head.real m o c E F H b y ∧ y ≠ o ∧ i ≤ a ∧ b+i+i = a+k ∧ y = T (function.iterate F i x)
+  have V := A.space
+  obtain ⟨u,hit⟩ := live
+  by_contra miss
+  apply hit
+  apply sl2.decompose.real m o c E F H A (sl2.finite.real m o c V d D E A.em) (sl2.finite.real m o c V d D F A.fm) (fun w => T w = o) zero
+  · intro r s x y dx dy
+    apply V.sep
+    intro l
+    rw [lin,dx,dy,V.lin,V.zero]
+    ring
+  intro x a top wt bot j hj
+  by_contra nz
+  have X : string.Head.real m o c E F H a x := ⟨top,wt,bot⟩
+  have nx : x ≠ o := by
+    intro eq
+    apply nz
+    rw [eq,function.iterate_fixed F o A.fo,zero]
+  obtain ⟨i,hi,ny,prior⟩ := linear.first (fun i => T (function.iterate F i x) ≠ o) j nz
+  have head : E (T (function.iterate F i x)) = o := by
+    rw [raising]
+    by_cases z : i = 0
+    · rw [z,function.iterate_zero,top,zero]
+    set l := i-1 with dl
+    have dead : T (function.iterate F l x) = o := by
+      by_contra ne
+      exact prior l (by omega) ne
+    have succ : i = l+1 := by omega
+    rw [succ,sl2.ladder.real m o c E F H A x _ top wt,lin,dead,zero]
+    apply V.sep
+    intro p
+    rw [V.lin,V.zero]
+    ring
+  obtain ⟨_,wx⟩ := linear.lines m o c E F H A a x X nx
+  have wy : ∀ l, c l (H (T (function.iterate F i x))) =
+      (linear.weight a i+sl2.num.real k)*c l (T (function.iterate F i x)) := by
+    intro l
+    rw [weight,wx i (by omega),lin,V.lin]
+    ring
+  obtain ⟨b,Y,eq⟩ := linear.highest m o c E F H A d D _ ny head _ wy
+  have shift : b+i+i = a+k := by
+    apply linear.inject
+    rw [carrier.add,carrier.add,carrier.add,← eq,linear.weight]
+    ring
+  exact miss ⟨a,b,i,x,T (function.iterate F i x),X,nx,Y,ny,by omega,shift,rfl⟩
+
++ linear.minimum (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ)
+    (E F H : β → β) (A : sl2.Action.real m o c E F H)
+    (d r : ℕ) (D : sl2.Dimension.real m o d)
+    (size : d = r ∨ (d = r+r ∧ ∃ J, linear.Imag m o J ∧ ∀ x, H (J x) = J (H x)))
+    (T : β → β) (k : ℕ)
+    (lin : ∀ a b x y, T (m a b x y) = m a b (T x) (T y))
+    (zero : T o = o) (live : ∃ u, T u ≠ o)
+    (raising : ∀ u, E (T u) = T (E u))
+    (weight : ∀ l u, c l (H (T u)) = c l (T (H u)) + sl2.num.real k*c l (T u))
+    (bottom : ℕ) (degree : (k = 5 ∧ bottom = 7) ∨ (k = 8 ∧ bottom = 5)) : bottom ≤ r
+  obtain ⟨a,b,i,x,y,X,nx,Y,ny,hi,shift,eq⟩ := linear.image m o c E F H A d D T k lin zero live raising weight
+  by_cases odd : k = 5
+  · have both := linear.two m o c E F H A d r D size a x X nx b y Y ny i (by omega)
+    omega
+  have left := linear.one m o c E F H A d r D size a x X nx
+  have right := linear.one m o c E F H A d r D size b y Y ny
+  omega
+
++ linear.action (br : α → α → α) (z : α) (scale : ℕ → α → α)
+    (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (R : α → β → β)
+    (P : carrier.Rep br z scale m o c R)
+    (e f h : α) (he : br h e = scale 2 e) (hf : ∀ x, R (br h f) x = m (-2) 0 (R f x) o)
+    (ef : br e f = h) :
+    sl2.Action.real m o c (R e) (R f) (R h)
+  have V := P.space
+  refine ⟨V,?_,?_,?_,P.zo e,P.zo f,?_,?_,?_⟩
+  · intro a b x y
+    rw [P.lin]
+  · intro a b x y
+    rw [P.lin]
+  · intro a b x y
+    rw [P.lin]
+  · intro i x
+    have two : sl2.num.real 2 = 2 := by rfl
+    have eq := congrArg (c i) (P.comm h e x)
+    rw [he,P.num,V.lin,two,V.lin] at eq
+    linear_combination -eq
+  · intro i x
+    have eq := congrArg (c i) (P.comm h f x)
+    rw [hf,V.lin,V.lin] at eq
+    linear_combination -eq
+  intro i x
+  have eq := congrArg (c i) (P.comm e f x)
+  rw [ef,V.lin] at eq
+  linear_combination -eq
+
++ linear.bound (br : α → α → α) (z : α) (scale : ℕ → α → α)
+    (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (R : α → β → β)
+    (P : carrier.Rep br z scale m o c R)
+    (e f h : α) (he : br h e = scale 2 e) (hf : ∀ x, R (br h f) x = m (-2) 0 (R f x) o)
+    (ef : br e f = h)
+    (k : ℕ) (v : α) (live : ∃ u, R v u ≠ o) (ev : br e v = z) (hv : br h v = scale k v)
+    (d r : ℕ) (D : sl2.Dimension.real m o d)
+    (size : d = r ∨ (d = r+r ∧ ∃ J, linear.Imag m o J ∧ ∀ u x, R u (J x) = J (R u x)))
+    (bottom : ℕ) (degree : (k = 5 ∧ bottom = 7) ∨ (k = 8 ∧ bottom = 5)) : bottom ≤ r
+  have A := linear.action br z scale m o c R P e f h he hf ef
+  have V := P.space
+  have ok : d = r ∨ (d = r+r ∧ ∃ J, linear.Imag m o J ∧ ∀ x, R h (J x) = J (R h x)) := by
+    obtain real | ⟨dim,J,I,op⟩ := size
+    · left
+      exact real
+    right
+    exact ⟨dim,J,I,op h⟩
+  have raise : ∀ x, R e (R v x) = R v (R e x) := by
+    intro x
+    apply V.sep
+    intro i
+    have eq := congrArg (c i) (P.comm e v x)
+    rw [ev,P.oz,V.zero,V.lin] at eq
+    linear_combination -eq
+  have wt : ∀ i x, c i (R h (R v x)) = c i (R v (R h x)) + sl2.num.real k*c i (R v x) := by
+    intro i x
+    have eq := congrArg (c i) (P.comm h v x)
+    rw [hv,P.num,V.lin,V.lin] at eq
+    linear_combination -eq
+  exact linear.minimum m o c (R e) (R f) (R h) A d r D ok (R v) k (by intro a b x y; rw [P.lin]) (P.zo v) live raise wt bottom degree
+
++ linear.simple.real (mix : ℝ → ℝ → α → α → α) (z : α) (c : ℕ → α → ℝ) (br : α → α → α)
+    (L : sl2.Lie.real mix z c br)
+    (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ) (R : α → β → β)
+    (model : carrier.Linear.real mix z br m o d R)
+    (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
+    (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
+    (k : ℕ) (hv : br h v = mix (sl2.num.real k) 0 v z)
+    (a r : ℕ) (D : sl2.Dimension.real m o a)
+    (size : a = r ∨ (a = r+r ∧ ∃ J, linear.Imag m o J ∧ ∀ u x, R u (J x) = J (R u x)))
+    (bottom : ℕ) (degree : (k = 5 ∧ bottom = 7) ∨ (k = 8 ∧ bottom = 5)) : bottom ≤ r
+  obtain ⟨P,hf2,simple⟩ := carrier.restrict.real mix z c br L m o d R model f h hf
+  have live := carrier.faithful br z (fun j u => mix (sl2.num.real j) 0 u z) m o d R P simple v nv
+  have two : sl2.num.real 2 = 2 := by rfl
+  have he2 : br h e = mix (sl2.num.real 2) 0 e z := by rw [two,he]
+  exact linear.bound br z (fun j u => mix (sl2.num.real j) 0 u z) m o d R P e f h he2 hf2 ef k v live ev hv a r D size bottom degree
+
++ linear.simple.rat (mix : ℚ → ℚ → α → α → α) (z : α) (c : ℕ → α → ℚ) (br : α → α → α)
+    (L : sl2.Lie.rat mix z c br)
+    (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ) (R : α → β → β)
+    (model : carrier.Linear.rat mix z br m o d R)
+    (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
+    (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
+    (k : ℕ) (hv : br h v = mix (sl2.num.rat k) 0 v z)
+    (a r : ℕ) (D : sl2.Dimension.real m o a)
+    (size : a = r ∨ (a = r+r ∧ ∃ J, linear.Imag m o J ∧ ∀ u x, R u (J x) = J (R u x)))
+    (bottom : ℕ) (degree : (k = 5 ∧ bottom = 7) ∨ (k = 8 ∧ bottom = 5)) : bottom ≤ r
+  obtain ⟨P,hf2,simple⟩ := carrier.restrict.rat mix z c br L m o d R model f h hf
+  have live := carrier.faithful br z (fun j u => mix (sl2.num.rat j) 0 u z) m o d R P simple v nv
+  have two : sl2.num.rat 2 = 2 := by rfl
+  have he2 : br h e = mix (sl2.num.rat 2) 0 e z := by rw [two,he]
+  exact linear.bound br z (fun j u => mix (sl2.num.rat j) 0 u z) m o d R P e f h he2 hf2 ef k v live ev hv a r D size bottom degree
+
+-- If every nontrivial real representation has at least t dimensions,
+-- these two special unitary sizes cannot satisfy the old real budget.
+-- The real representation minimum is an explicit external premise.
++ linear.obstruction (n r t : ℕ) (large : t ≤ r)
+    (unitary : (n = 24 ∧ t = 10) ∨ (n = 48 ∧ t = 14))
+    (R : α → β → β) (K : β → β → ℝ) (cost : carrier.cost n r R K) : False
+  unfold carrier.cost at cost
+  obtain ⟨dim,rank⟩ | ⟨dim,rank⟩ := unitary
+  · have sq := carrier.square r 10 (by omega)
+    omega
+  have sq := carrier.square r 14 (by omega)
+  omega
+
++ linear.no_model (mix : ℝ → ℝ → α → α → α) (z : α) (br : α → α → α)
+    (n t : ℕ) (unitary : (n = 24 ∧ t = 10) ∨ (n = 48 ∧ t = 14))
+    (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ) (R : α → β → β)
+    (minimum : carrier.Linear.real mix z br m o d R → ∀ r, sl2.Dimension.real m o r → t ≤ r)
+    (e f h : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z) (ef : br e f = h) :
+    ¬ carrier.Model.real mix z br n m o d R
+  intro model
+  have rep : carrier.Linear.real mix z br m o d R :=
+    ⟨model.space,model.act,model.lin,model.comm,model.live⟩
+  obtain ⟨r,D,forms⟩ := model.dimension
+  obtain ⟨K,B,cost⟩ := forms e f h he hf ef
+  exact linear.obstruction n r t (minimum rep r D) unitary R K cost

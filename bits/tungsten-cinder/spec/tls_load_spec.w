@@ -138,4 +138,36 @@ check_tls_slots(joined.gsub("9, %use", "%v, %use"), false)
 
 check_tls_frame(live, false)
 check_tls_frame(live.gsub("ret i64 %s", "store i64 %s, ptr %p\n  ret i64 %s"), true)
+
+# A Mach-O section advertises the largest alignment requested by its
+# variables. The direct linker must preserve both descriptor offsets.
+-> check_tbss_alignment(last_align, expected_power, expected_second)
+  ir = "@small = internal thread_local global i64 0, align 8\n@wide = internal thread_local global \[16 x i64\] zeroinitializer, align [last_align]\n"
+  writer = MachO64Writer.new()
+  ll_scan_module_and_emit_globals(ir, writer, true)
+  writer.define_sym("main", MSEC_TEXT, 0, MSYM_GLOBAL, true)
+  writer.text.put_u32_le(0xD65F03C0)
+  obj = writer.build_bytes()
+  sec = obj.slice_ascii(0, obj.len).index("__thread_bss")
+  if sec == nil || obj.read_u32_le(sec + 52) != expected_power
+    raise "incorrect Mach-O thread-local section alignment"
+  if writer.tls_tbss_off[1] != expected_second || obj.read_u64_le(sec + 40) != expected_second + 128
+    raise "incorrect offset or size in the thread-local template"
+  if (obj.read_u64_le(sec + 32) & (last_align - 1)) != 0
+    raise "misaligned Mach-O thread-local section"
+  linker = MachO64ExecLinker.new()
+  if !linker.add_obj_buf("tls", obj)
+    raise "failed to read Mach-O thread-local object"
+  exe = linker.link_to_buf("tls")
+  header = exe.slice_ascii(0, exe.len)
+  bss = header.index("__thread_bss")
+  vars = header.index("__thread_vars")
+  if bss == nil || vars == nil || exe.read_u32_le(bss + 52) != expected_power || (exe.read_u64_le(bss + 32) & (last_align - 1)) != 0
+    raise "direct linker lost the thread-local alignment"
+  if exe.read_u64_le(exe.read_u32_le(vars + 48) + 24 + 16) != expected_second
+    raise "direct linker lost the second descriptor offset"
+
+check_tbss_alignment(8, 3, 8)
+check_tbss_alignment(16, 4, 16)
+check_tbss_alignment(32, 5, 32)
 << "Cinder TLS and local register checks passed"

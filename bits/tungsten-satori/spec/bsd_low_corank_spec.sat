@@ -1,4 +1,4 @@
--- Spec smoke test for prelude/bsd_low_corank.sat (Family 002 Round 1).
+-- Spec smoke test for prelude/bsd_low_corank.sat (Family 002 Rounds 1 and 2).
 -- Verifies zero custom axioms and zero opaque declarations across all core theorems.
 import bsd_low_corank
 
@@ -68,3 +68,56 @@ import bsd_low_corank
 #axioms bsd_sylvester_ct_transfer
 #axioms bsd_sylvester_rank0_uncond
 #axioms bsd_rank_one_of_point_transfer
+
+-- Round 2 (§6)
+#axioms bsd_rank2_transfer
+#axioms bsd_rank2_bound
+#axioms bsd_rank2_sha_composite
+#axioms bsd_f3_pair_independent
+#axioms bsd_f3_kummer_two_step
+#axioms bsd_f3_indep_011_121
+#axioms bsd_int_two_mul_mod3
+#axioms bsd_f3_det_indep
+#axioms bsd_vp_pow
+#axioms bsd_mordell_no_3torsion_nat
+#axioms bsd_mordell_no_3torsion_int
+#axioms bsd_eisenstein_cube_norm
+#axioms bsd_cube126_chord
+#axioms bsd_cube126_kummer_cube
+#axioms bsd_cube126_dual_lift
+#axioms bsd_cube126_mod13_exhaust
+#axioms bsd_cube126_mod19_alone
+#axioms bsd_alt2_alternating
+#axioms bsd_bit_cases
+#axioms bsd_alt2_classify
+#axioms bsd_alt2_radical_dichotomy
+#axioms bsd_ct_pure2_rank0
+#axioms bsd_paired_order_of_rank0
+#axioms bsd_paired_4lift_le_2rank
+#axioms bsd_ct_pure2_order4
+#axioms bsd_ct_zero_order_lower16
+#axioms bsd_ct_zero_not_exact16
+#axioms bsd_order_of_2part_and_trivial_odd
+#axioms bsd_ct_oddpart_transfer
+#axioms bsd_conic_tangent_id
+#axioms bsd_mask_series_numerator
+#axioms bsd_mask_second_diff
+#axioms bsd_gram_second_relation
+#axioms bsd_spectral_scalar_cancel
+#axioms bsd_theta_u_counts
+#axioms bsd_theta_hasse_n2
+#axioms bsd_theta_hasse_n3
+#axioms bsd_theta_raw_euler_clear
+#axioms bsd_theta_sq_mod_t6
+#axioms bsd_theta_sq_val_recover
+#axioms bsd_artin3_inverse
+#axioms bsd_artin3_adjugate
+#axioms bsd_int_pow_ne_zero
+#axioms bsd_int_mul_cancel_left
+#axioms bsd_artin3_content_bound
+#axioms bsd_interface_congruence
+#axioms bsd_interface_pi2_inj
+#axioms bsd_f2_pivot_clear_det
+#axioms bsd_f2_sym_diag_trace_2
+#axioms bsd_f2_path_inv_2
+#axioms bsd_f2_toggle_det_2

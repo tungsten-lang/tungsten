@@ -13,7 +13,7 @@
 #      +32..+47:     normalized odd word and inverse for exact division
 #      +48..+63:     previous key and inverse for ARM64 exact division
 #      +64:          head of the stack of up to eight spare one-limb blocks
-#    The optional 1936-byte pool holds wider buckets and scratch storage.
+#    The optional 2000-byte pool holds wider buckets and scratch storage.
 #      +0:           optional ARM64 eight-limb inverse table pointer
 #      +16..+31:     count[16] (bucket zero lives in the inline cache)
 #      +32:          optional division and transform workspace pointer
@@ -29,6 +29,9 @@
 #      +1312..+1567: rect_ws[32] (u64), +1568..+1823: rect_ws_cap[32] (u64)
 #      +1824:        rect_depth (i64)
 #      +1832..+1935: decimal power pointers [0..12]
+#      +1936:        four-limb reciprocal miss count
+#      +1944..+1991: two normalized divisor prefixes and reciprocals
+#      +1992:        optional four-limb reciprocal table pointer
 # ==============================================================================
 
 fn __bi_pool() i64
@@ -40,7 +43,7 @@ fn __bi_pool_from_cache(tls) (i64) i64
   pool = raw_load_u64(tls, 0)
   if pool != 0
     return pool
-  __bi_init_storage(tls, 1936)
+  __bi_init_storage(tls, 2000)
 
 # Only levels 4 through 13 have persistent decimal reciprocals.
 fn __bi_dec_recip_slot(pool, level) (i64 i64) i64

@@ -136,7 +136,7 @@
 # matrices. Every nonzero entry of a simultaneous eigenvector must
 # have the same row weight minus column weight.
 + DerivationRoots
-  ro :space, :diagonal, :roots, :weights, :simple, :cartan, :coroots, :reflections, :kind, :opposite, :chain, :branch
+  ro :space, :diagonal, :roots, :weights, :simple, :cartan, :coroots, :reflections, :kind, :opposite, :chain, :branch, :heights
 
   -> new(@algebra, ctx, space = nil)
     @n = @algebra.n
@@ -253,18 +253,85 @@
     @reflections.push(permutation)
     @cartan.push(@simple.map(-> (j) evaluate(h,j)[0]))
 
-  # Only label the diagram after computing the matrix. Read chains
-  # starting at either endpoint. Rows index coroots, columns roots.
+  # Recover simple-root coordinates by transporting the unit vectors
+  # along the reflection permutations. All paths to a root must agree.
+  # A simple reflection negates its own root and permutes all other
+  # positives, so the sum h of the positive columns satisfies A h = 2.
+  -> root_heights()
+    rank = @simple.size
+    coords = {}
+    todo = []
+    @simple.each_with_index -> (k,i)
+      col = Array.new(rank,0)
+      col[i] = 1
+      coords[k] = col
+      todo.push(k)
+    index = 0
+    while index < todo.size
+      k = todo[index]
+      index += 1
+      @reflections.each_with_index -> (perm,i)
+        target = perm[k]
+        col = coords[k].dup()
+        value = 0
+        @cartan[i].each_with_index -> (a,j) value += a*col[j]
+        if value != evaluate(@coroots[i],k)[0]
+          raise "roots: incompatible simple coordinates"
+        col[i] -= value
+        if coords[target] == nil
+          coords[target] = col
+          todo.push(target)
+        elsif coords[target] != col
+          raise "roots: inconsistent reflection paths"
+    if coords.size != @roots.size
+      raise "roots: incomplete Weyl orbits"
+    @heights = Array.new(rank,0)
+    @roots.each -> (k)
+      pos = positive?(@weights[k])
+      coords[k].each_with_index -> (v,i)
+        if (pos && v < 0) || (!pos && v > 0)
+          raise "roots: mixed simple coordinates"
+        if pos
+          @heights[i] += v
+    @cartan.each_with_index -> (row,i)
+      value = 0
+      row.each_with_index -> (a,j) value += a*@heights[j]
+      if @heights[i] <= 0 || value != 2
+        raise "roots: invalid Cartan height"
+
+  # On a path, cut at the multiple edge. Positivity requires
+  # t*a*b < (a+1)*(b+1) for the two component lengths a,b. Read
+  # from the long end first. Rows index coroots, columns roots.
+  -> path_kind(path)
+    rank = path.size
+    cut = 0
+    i = 1
+    while i < rank
+      u = path[i-1]
+      v = path[i]
+      t = @cartan[u][v]*@cartan[v][u]
+      if t > 1
+        if cut != 0 || t*i*(rank-i) >= (i+1)*(rank-i+1)
+          return nil
+        cut = i
+      i += 1
+    if cut == 0
+      return "A"+rank.to_s
+    if cut*2 < rank
+      return nil
+    u = path[cut-1]
+    v = path[cut]
+    forward = -@cartan[u][v]
+    backward = -@cartan[v][u]
+    if 2*cut == rank && forward > backward
+      return nil
+    if forward*backward == 3
+      return "G2"
+    if rank-cut > 1
+      return "F4"
+    (forward == 1 ? "B" : "C")+rank.to_s
+
   -> diagram()
-    chains = {"1,3" => "G2", "1,1,1,2,1,1" => "F4"}
-    rank = @cartan.size
-    if rank > 0
-      chains[Array.new(2*rank-2,1).join(",")] = "A"+rank.to_s
-    if rank >= 2
-      prefix = Array.new(2*rank-4,1)
-      chains[(prefix+[1,2]).join(",")] = "B"+rank.to_s
-      if rank > 2
-        chains[(prefix+[2,1]).join(",")] = "C"+rank.to_s
     adj = []
     @cartan.each_with_index -> (row, i)
       links = []
@@ -274,11 +341,11 @@
         if v < 0
           links.push(j)
       adj.push(links)
+    root_heights()
     adj.each_with_index -> (links, start)
       if links.size > 1
         next
       seen = [start]
-      edges = []
       while seen.size < adj.size
         i = seen.last
         choices = adj[i].select(-> (j) !seen.include?(j))
@@ -286,12 +353,12 @@
           break
         j = choices[0]
         seen.push(j)
-        edges.push(-@cartan[i][j])
-        edges.push(-@cartan[j][i])
-      if seen.size == adj.size && adj[seen.last].size <= 1 && chains[edges.join(",")] != nil
-        @chain = seen
-        @kind = chains[edges.join(",")]
-        return
+      if seen.size == adj.size && adj[seen.last].size <= 1
+        kind = path_kind(seen)
+        if kind != nil
+          @chain = seen
+          @kind = kind
+          return
     # Trace all three arms of a simply laced tree. Their lengths,
     # not the rank or the dimension alone, distinguish D from E.
     if @cartan.all?(-> (row) row.all?(-> (v) v >= -1))
@@ -325,14 +392,17 @@
         tmp = arms[i]
         arms[i] = arms[j]
         arms[j] = tmp
-    if arms[0].size != 1
+    # Schur complement at the branch. Each arm of length a
+    # contributes a/(a+1), and their sum must be less than two.
+    a = arms[0].size+1
+    b = arms[1].size+1
+    c = arms[2].size+1
+    if a*b*c >= a*b+b*c+c*a
       return false
     if arms[1].size == 1
       @kind = "D" + adj.size.to_s
-    elsif arms[1].size == 2 && adj.size <= 8
-      @kind = "E" + adj.size.to_s
     else
-      return false
+      @kind = "E" + adj.size.to_s
     @branch = center
     @chain = arms[1].reverse + [center] + arms[2] + arms[0]
     true
@@ -581,6 +651,7 @@
       image = @system.roots.map -> (j) @p[@system.reflections[i][j]]
       @lines.push("-- [@name] reflection " + @p[k] + " " + image.join(" "))
 
+    @lines.push("-- [@name] heights " + @system.heights.join(" "))
     if !@system.chain.empty?()
       path = []
       prev = nil

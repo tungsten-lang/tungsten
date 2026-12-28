@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "dynkin_checks"
+
 # Independently exhaust the defining characters up to the candidate
 # dimension. Compute highest multiplicity by subtracting weight counts,
 # without using the solver's support inequalities or raising tests.
@@ -309,6 +311,38 @@ def check_simplicity(satori, path, only: nil)
       "trace" => ["(flag : jordan.flag (B s) a x f)", "(flag : jordan.flag (B s) a s f)"],
       "spectral" => ["jordan.split n B P T", "jordan.split n B P P"]
     }],
+    "triangular_orbit" => ["tri", {
+      "relation" => ["k ≤ n ∧", "k < n ∧"],
+      "peel" => ["(miss : ¬ U x)", "(miss : U x)"],
+      "find" => ["¬ U v ∧ jordan.weight", "U v ∧ jordan.weight"]
+    }],
+    "triangular_frame" => ["tri", {
+      "other" => ["(diff : b ≠ a)", "(diff : b = a)"],
+      "lift" => ["tri.Part n B P s Q E", "tri.Part n B P v Q E"],
+      "build" => ["jordan.flag (B s) a (e i) (p i)", "jordan.flag (B s) a (e i) (p (i+1))"],
+      "split" => ["jordan.split n B P T", "jordan.split n B P P"]
+    }],
+    "complex_strings" => ["rs", {
+      "top" => ["D j → j ≤ k", "D j → j < k"],
+      "ladder" => ["(top : P (B x z))", "(top : P (B y z))"],
+      "nonisotropic" => ["w (B x y) ≠ complex.zero", "w (B x y) = complex.zero"],
+      "length" => ["j = k+l", "j = k+l+1"],
+      "string" => ["rs.reflected v w k l", "rs.reflected v w l k"]
+    }],
+    "complex_reduced" => ["rs", {
+      "middle" => ["j ≤ 1", "j < 1"],
+      "no_double" => ["v t = rs.twice (w t)", "v t = w t"],
+      "line" => ["cx.diff z (cx.mul a x)", "cx.diff x (cx.mul a z)"],
+      "reduced" => ["c = complex.neg complex.one", "c = complex.zero"],
+      "system" => ["rs.System n B P K T", "rs.System n B P K P"]
+    }],
+    "complex_euclidean" => ["rs", {
+      "positive" => ["(nz : ¬ P t)", "(nz : P t)"],
+      "normal" => ["w h = rs.num 2 ∧", "w h = rs.num 1 ∧"]
+    }],
+    "complex_triangular" => ["tri", {
+      "algebraic" => ["(k+1) (by omega) c lead", "(k+2) (by omega) c lead"]
+    }],
     "cartan" => ["dyn", {
       "slope" => ["h 0 + h (i+1) <", "h 0 + h (i+1) + 1 <"],
       "bridge" => ["h 1 < h 0", "h 0 < h 1"],
@@ -317,6 +351,7 @@ def check_simplicity(satori, path, only: nil)
     "diagram" => ["dyn", {
       "multiple" => ["t = 3 ∧ a = 1 ∧ b = 1", "t = 3 ∧ a = 1 ∧ b = 2"],
       "trivalent" => ["c ≤ 4", "c < 4"],
+      "finite" => ["dyn.family t a b c", "dyn.family t a c b"],
       "classify" => ["q < 36", "q ≤ 36"],
       "dimensions" => ["q = 21", "q = 22"]
     }],
@@ -328,7 +363,7 @@ def check_simplicity(satori, path, only: nil)
   }
   tests = only.to_h { |file| [file, tests.fetch(file)] } if only
   tests.each do |file, (prefix, changes)|
-    name = file.start_with?("complex_") ? file : "sl2_#{file}"
+    name = file.start_with?("complex_", "triangular_") ? file : "sl2_#{file}"
     prelude = File.expand_path("../../prelude/algebra/#{name}.sat", __dir__)
     src = File.read(prelude)
     abort "unexpected #{file} axiom" if src.match?(/^\s*(?:@\[[^\]]+\]\s*)?axiom\b/)
@@ -476,6 +511,16 @@ def check_cartan(proof, h, ops, rank, roots)
   abort "bad Cartan trace dual" unless gram == labels.transpose * labels && gram * dual == Matrix.identity(rank)
   abort "unchecked Killing form" unless proof.include?("+ #{h}.killingTrace ") &&
     (1..rank).all? { |i| proof.include?("+ #{h}.killingDual#{i} ") }
+  check_root_strings(roots.values, dual)
+  simple = proof.scan(/^-- #{h} simple p\d+ (.+)$/).map { |row| row.first.split.map(&:to_i) }
+  heights = root_heights(simple, roots.values)
+  abort "wrong height vector" unless proof.include?("-- #{h} heights #{heights.join(' ')}\n") &&
+    rank.times.all? { |i| proof.include?("+ #{h}.cartanHeight#{i} : ") }
+  law = proof[/^\+ #{h}\.cartanDecomposition .*?(?=^\+ )/m]
+  abort "missing unconditional Cartan and root system" unless law&.include?("rs.System n B P K T") &&
+    law.include?("tri.unconditional n B P Q.quotient K T R") &&
+    law.include?("rs.system n B P Q.quotient K T R C central") &&
+    !law.match?(/recognition|jordan\.split|tri\.closed|carrier\.|dyn\.|factor\./)
   [point, gram.determinant]
 end
 
@@ -485,7 +530,10 @@ def run_cartan(satori)
   Dir.mktmpdir("satori-cartan") do |dir|
     path = File.join(dir, "cartan.sat")
     check_simplicity(satori, path, only: %w[complex_frame complex_killing complex_inner killing
-                                           complex_roots complex_cartan complex_jordan diagram])
+                                           complex_roots complex_cartan complex_jordan triangular_orbit
+                                           triangular_frame complex_strings complex_reduced complex_euclidean
+                                           complex_triangular cartan diagram])
+    check_dynkin_families(satori, path)
     quintic = File.read(File.join(__dir__, "tensor_quintic.sat"))
     octic = File.read(File.join(__dir__, "tensor_octic.sat")).tr("ℚ", "ℝ")
     File.write(path, [quintic, octic].join("\n"))
@@ -569,7 +617,7 @@ def check_carriers(satori, path)
           proof.include?("#{h}.simpleQuotient mix o c br L n D") &&
           proof.include?("factor.span g proj I n ∧ sl2.Dimension.real g zero (q+q) ∧ 52 ≤ q") &&
           proof.include?("-- #{h} excludes #{floor} to #{n-1} assuming a classified complex quotient") &&
-          proof.include?("torus.read n B P Q.quotient K T R zero theory") &&
+          proof.include?("torus.read n B P Q.quotient K T R zero theory C central system") &&
           proof.include?("cx.lower.#{field} mix o c br L n B P p Q zero data") &&
           %w[classifiedBound representationBound smallBound factorBound rangeBound diagramBound rootBound].all? do |label|
             law = proof[/^\+ #{h}\.#{label} .*?(?=^  \w)/m]
@@ -608,6 +656,7 @@ def check_carriers(satori, path)
         "simpleQuotient" => ["cx.codim P n ≤ n", "cx.codim P n < n"],
         "diagramBound" => ["cx.recognition n zero", "cx.recognition (n+1) zero"],
         "rootDecomposition" => ["K (p h) (p h) ≠", "K (p h) (p h) ="],
+        "cartanDecomposition" => ["rs.System n B P K T", "rs.System n B P K P"],
         "rootBound" => ["torus.recognition n zero", "torus.recognition (n+1) zero"],
         "regular#{roots.keys.first}" => [" = x ", " = 2*x "],
         "centralizer#{(ops.keys - roots.keys).first}" => [" = x ", " = 2*x "],

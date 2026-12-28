@@ -628,9 +628,11 @@
         if @extension == :input
           if @needs_carrier && !out[0].include?("import algebra.sl2_gap")
             @session.run_import("algebra.sl2_gap")
-            carrier = @cross == :classified ? "algebra.sl2_diagram" : "algebra.complex_cartan"
-            @session.run_import(carrier)
-            out[0] += "\nimport algebra.sl2_gap\nimport "+carrier
+            @session.run_import("algebra.complex_triangular")
+            out[0] += "\nimport algebra.sl2_gap\nimport algebra.complex_triangular"
+            if @cross == :classified
+              @session.run_import("algebra.sl2_diagram")
+              out[0] += "\nimport algebra.sl2_diagram"
           if @needs_strings && !out[0].include?("import algebra.sl2_cubic")
             @session.run_import("algebra.sl2_cubic")
             out[0] = out[0].replace("algebra.metric_gap","algebra.sl2_cubic")

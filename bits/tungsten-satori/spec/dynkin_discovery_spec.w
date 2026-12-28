@@ -1,0 +1,83 @@
+use ../lib/satori
+
+# Generate the finite orbit in simple coordinates, with no bracket
+# search. Feed only the reflection action and coroot evaluations back
+# to the classifier. It must reconstruct the coordinates and heights.
++ DiagramOrbit < DerivationRoots
+  -> new(rank, branch, bond, forward, backward, limit)
+    init_roots()
+    @pairings = []
+    rank.times -> (i)
+      row = Array.new(rank,0)
+      row[i] = 2
+      @cartan.push(row)
+      @simple.push(i)
+      @coroots.push(i)
+      @reflections.push({})
+    rank.times -> (i)
+      if i > 0
+        j = i == rank-1 && branch != nil ? branch : i-1
+        @cartan[i][j] = i == bond ? -backward : -1
+        @cartan[j][i] = i == bond ? -forward : -1
+      seed = Array.new(rank,0)
+      seed[i] = 1
+      insert(seed,limit)
+    k = 0
+    while k < @roots.size
+      col = @weights[k]
+      entries = []
+      @cartan.each_with_index -> (row,i)
+        value = 0
+        row.each_with_index -> (v,j) value += v*col[j][0]
+        entries.push([value,1])
+        image = col.map(-> (q) q[0])
+        image[i] -= value
+        @reflections[i][k] = insert(image,limit)
+      @pairings.push(entries)
+      k += 1
+    if @roots.size != limit
+      raise "incomplete root orbit"
+
+  -> insert(values,limit)
+    key = values.join(",")
+    if @by_weight[key] == nil
+      k = @roots.size
+      if k >= limit
+        raise "unexpectedly large root orbit"
+      @roots.push(k)
+      @weights.push(values.map(-> (v) [v,1]))
+      @by_weight[key] = k
+    @by_weight[key]
+
+  -> evaluate(i,k)
+    @pairings[k][i]
+
+-> check_orbit(label,rank,count,branch = nil,bond = nil,a = 1,b = 1)
+  sys = DiagramOrbit.new(rank,branch,bond,a,b,count)
+  sys.diagram()
+  if sys.kind != label || sys.heights.size != rank || sys.chain.size != rank
+    raise "wrong finite diagram " + label
+  sys
+
+check_orbit("A1",1,2)
+check_orbit("A5",5,30)
+check_orbit("B2",2,8,nil,1,2,1)
+check_orbit("B5",5,50,nil,4,1,2)
+check_orbit("C5",5,50,nil,4,2,1)
+check_orbit("G2",2,12,nil,1,3,1)
+check_orbit("F4",4,48,nil,2,2,1)
+check_orbit("D6",6,60,1)
+check_orbit("E6",6,72,2)
+check_orbit("E7",7,126,2)
+check_orbit("E8",8,240,2)
+
+bad = check_orbit("A2",2,6)
+bad.reflections[0][0] = 0
+rejected = false
+begin
+  bad.root_heights()
+rescue err
+  rejected = err.to_s.starts_with?("roots: inconsistent reflection paths")
+if !rejected
+  raise "accepted inconsistent transport around a reflection cycle"
+<< "Dynkin families and reflection orbit checks passed"

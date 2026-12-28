@@ -1,0 +1,264 @@
+import algebra.triangular_orbit
+
++ tri.times (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (a b : ℂ) (x : (ℕ → ℂ)) (k : ℕ) :
+    function.iterate (jordan.step (B s) a) k (cx.mul b x) =
+      cx.mul b (function.iterate (jordan.step (B s) a) k x)
+  induction k with k ih
+  · rfl
+  rw [succ_eq_add_one.nat]
+  simp only [function.iterate_succ,ih]
+  have law : ∀ y, jordan.step (B s) a (cx.mul b y) = cx.mul b (jordan.step (B s) a y) := by
+    intro y
+    simp only [jordan.step,cx.diff,S.lie.timesR]
+    funext i
+    simp only [cx.mul,cx.add] <;> ring
+  rw [law]
+
++ tri.primary (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (H : cx.block n s) (a : ℂ) : cx.Subspace (jordan.weight (B s) P a)
+  have step : ∀ y, P y → P (jordan.step (B s) a y) := by
+    intro y Y
+    exact cx.subtract P S.ideal.sub _ _ (S.ideal.stable s y H Y) (S.ideal.sub.times a y Y)
+  unfold jordan.weight
+  refine ⟨⟨0,S.ideal.sub.zero⟩,?_,?_⟩
+  · intro x y X Y
+    obtain ⟨i,u⟩ := X
+    obtain ⟨j,v⟩ := Y
+    use (i+j)
+    rw [jordan.add n B P S]
+    apply S.ideal.sub.plus
+    · have swap : i+j = j+i := by omega
+      rw [swap,function.iterate_add]
+      exact function.iterate_invariant _ P step j _ u
+    rw [function.iterate_add]
+    exact function.iterate_invariant _ P step i _ v
+  intro b x X
+  obtain ⟨k,h⟩ := X
+  use k
+  rw [tri.times n B P S]
+  exact S.ideal.sub.times b _ h
+
+-- A new line of weight a cannot enlarge a different primary space.
++ tri.other (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (U : (ℕ → ℂ) → Prop) (V : cx.Subspace U) (inc : ∀ x, P x → U x)
+    (Q : (ℕ → ℂ) → Prop) (stable : ∀ x, Q x → Q (B s x)) (W : cx.Subspace Q)
+    (a : ℂ) (low : ∀ x, Q x → U (jordan.step (B s) a x))
+    (b : ℂ) (diff : b ≠ a) (x : (ℕ → ℂ)) (X : Q x) (weight : jordan.weight (B s) P b x) : U x
+  have go : ∀ k y, Q y → P (function.iterate (jordan.step (B s) b) k y) → U y := by
+    intro k
+    induction k with y Y dead k ih y Y dead
+    · exact inc y dead
+    rw [succ_eq_add_one.nat,function.iterate_succ,← function.iterate_apply] at dead
+    have z := ih _ (cx.subtract Q W _ _ (stable y Y) (W.times b y Y)) dead
+    have nz : complex.sub a b ≠ complex.zero := by
+      intro h
+      apply diff
+      have eq : complex.add a (complex.mul (complex.neg complex.one) b) = complex.sub a b := by ring
+      rw [h] at eq
+      rw [roots.cancel a b eq]
+    have eq : cx.add (cx.mul (complex.sub a b) y) (jordan.step (B s) a y) = jordan.step (B s) b y := by
+      funext i
+      simp only [jordan.step,cx.diff,cx.add,cx.mul] <;> ring
+    exact tri.recover U V _ y _ nz (low y Y) (by rw [eq]; exact z)
+  unfold jordan.weight at weight
+  obtain ⟨k,h⟩ := weight
+  exact go k x X h
+
+prop_structure tri.Part (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (s : (ℕ → ℂ)) (U : (ℕ → ℂ) → Prop) (D : (ℕ → ℂ) → (ℕ → ℂ)) :=
+  inside : ∀ x, cx.block n x → cx.block n (D x)
+  pull : ∀ f, cx.Dual P f → cx.Dual P (fun x => f (D x))
+  scalar : ∀ a x, U x → jordan.weight (B s) P a x →
+    ∀ f, cx.Dual P f → f (D x) = complex.mul a (f x)
+
+-- Extend D by a on the new line. The previous dual coordinates are
+-- unchanged, so the lower flag stays compatible with the new one.
++ tri.lift (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (H : cx.block n s) (U : (ℕ → ℂ) → Prop) (V : cx.Subspace U) (inc : ∀ x, P x → U x)
+    (D : (ℕ → ℂ) → (ℕ → ℂ)) (J : tri.Part n B P s U D)
+    (Q : (ℕ → ℂ) → Prop) (stable : ∀ x, Q x → Q (B s x)) (W : cx.Subspace Q)
+    (a : ℂ) (low : ∀ x, Q x → U (jordan.step (B s) a x))
+    (v : (ℕ → ℂ)) (Y : cx.block n v) (wt : jordan.weight (B s) P a v)
+    (f : (ℕ → ℂ) → ℂ) (F : cx.Dual U f) (prev : ∀ x, Q x → U (cx.diff x (cx.mul (f x) v))) :
+    ∃ E, tri.Part n B P s Q E
+  set r := (fun x => cx.diff x (cx.mul (f x) v)) with dr
+  have add : ∀ x y, r (cx.add x y) = cx.add (r x) (r y) := by
+    intro x y
+    funext i
+    simp only [dr,cx.diff,cx.mul,cx.add,F.lin.plus] <;> ring
+  have mul : ∀ b x, r (cx.mul b x) = cx.mul b (r x) := by
+    intro b x
+    funext i
+    simp only [dr,cx.diff,cx.mul,cx.add,F.lin.times] <;> ring
+  have old : ∀ x, U x → r x = x := by
+    intro x X
+    funext i
+    simp only [dr,cx.diff,cx.mul,cx.add,F.kill x X] <;> ring
+  use (fun x => cx.add (D (r x)) (cx.mul (complex.mul a (f x)) v))
+  refine ⟨?_,?_,?_⟩
+  · intro x X
+    have R : cx.block n (r x) := by
+      rw [dr]
+      exact cx.plus n _ _ X (cx.scale n (complex.neg complex.one) _ (cx.scale n (f x) v Y))
+    exact cx.plus n _ _ (J.inside _ R) (cx.scale n (complex.mul a (f x)) v Y)
+  · intro g L
+    have d := J.pull g L
+    refine ⟨⟨?_,?_⟩,?_⟩
+    · intro x y
+      simp only [L.lin.plus,L.lin.times,add,d.lin.plus,F.lin.plus] <;> ring
+    · intro b x
+      simp only [L.lin.plus,L.lin.times,mul,d.lin.times,F.lin.times] <;> ring
+    intro x X
+    rw [L.lin.plus,L.lin.times,old x (inc x X),d.kill _ X,F.kill x (inc x X)]
+    ring
+  intro b x X hx g G
+  rw [G.lin.plus,G.lin.times]
+  by_cases same : b = a
+  · rw [same] at hx ⊢
+    have Ux := prev x X
+    have A := tri.primary n B P S s H a
+    have w := cx.subtract _ A _ _ hx (A.times (f x) v wt)
+    rw [dr,J.scalar a _ Ux w g G,cx.diff,G.lin.plus,G.lin.times,G.lin.times]
+    ring
+  have Ux := tri.other n B P S s U V inc Q stable W a low b same x X hx
+  rw [old x Ux,J.scalar b x Ux hx g G,F.kill x Ux]
+  ring
+
++ tri.prev (U : (ℕ → ℂ) → Prop) (V : cx.Subspace U) (n : ℕ) (small : ∀ x, U x → cx.block n x)
+    (v : (ℕ → ℂ)) (f : (ℕ → ℂ) → ℂ) (F : cx.Dual U f) (fv : f v = complex.one)
+    (x : (ℕ → ℂ)) (mem : cx.hull U v x) : U (cx.diff x (cx.mul (f x) v))
+  apply roots.vanish U V n small
+  intro g L
+  set u := (fun y => complex.sub (g y) (complex.mul (g v) (f y))) with du
+  have H : cx.Dual U u := by
+    refine ⟨⟨?_,?_⟩,?_⟩
+    · intro a z
+      simp only [du,L.lin.plus,F.lin.plus] <;> ring
+    · intro a z
+      simp only [du,L.lin.times,F.lin.times] <;> ring
+    intro z Z
+    rw [du,L.kill z Z,F.kill z Z]
+    ring
+  have uv : u v = complex.zero := by rw [du,fv]; ring
+  unfold cx.hull at mem
+  have eq := mem u H uv
+  rw [du] at eq
+  rw [cx.diff,L.lin.plus,L.lin.times,L.lin.times,← eq]
+  ring
+
+-- Recurse on the remaining codimension. Each new quotient line is
+-- chosen inside one joint weight space, even for a repeated eigenvalue.
++ tri.build (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (T : (ℕ → ℂ) → Prop) (M : torus.Maximal n B P T) (s : (ℕ → ℂ)) (Z : roots.null n B P T s)
+    (field : tri.closed) (d : ℕ) :
+    ∀ U, cx.Subspace U → (∀ x, U x → cx.block n x) → (∀ x, P x → U x) →
+      (∀ x, U x → U (B s x)) → ∀ D, tri.Part n B P s U D → cx.codim U n ≤ d →
+      ∃ E m e p, jordan.Part n P (B s) E ∧ cx.Frame n U m e p ∧
+        ∀ i < m, roots.joint n B P T (e i) ∧ ∃ a,
+          jordan.weight (B s) P a (e i) ∧ jordan.flag (B s) a (e i) (p i)
+  have empty : ∀ U, (∀ x, cx.block n x → U x) → ∀ D, tri.Part n B P s U D →
+      jordan.Part n P (B s) D ∧ cx.Frame n U 0 (fun i => cx.zero) (fun i x => complex.zero) := by
+    intro U all D J
+    refine ⟨⟨J.inside,J.pull,by intro a x X; exact J.scalar a x (all x X)⟩,?_⟩
+    refine ⟨by intro i hi; omega,by intro i hi; omega,by intro i hi; omega,?_⟩
+    intro f L x X
+    rw [csum.zero,L.kill x (all x X)]
+  induction d with U V small inc stable D J cost d ih U V small inc stable D J cost
+  · have all : ∀ x, cx.block n x → U x := by
+      intro x X
+      by_contra bad
+      have h := cx.positive n U V small x X bad
+      omega
+    have done := empty U all D J
+    exact ⟨D,0,(fun i => cx.zero),(fun i x => complex.zero),done.1,done.2,by intro i hi; omega⟩
+  rw [succ_eq_add_one.nat] at cost
+  by_cases all : ∀ x, cx.block n x → U x
+  · have done := empty U all D J
+    exact ⟨D,0,(fun i => cx.zero),(fun i x => complex.zero),done.1,done.2,by intro i hi; omega⟩
+  have proper : cx.proper n U := by
+    unfold cx.proper
+    by_contra bad
+    apply all
+    intro x X
+    by_contra miss
+    exact bad ⟨x,X,miss⟩
+  obtain ⟨a,v,g,miss,wt,step⟩ := tri.find n B P S T M s Z U V inc stable field proper
+  have Y : cx.block n v := by
+    unfold roots.joint at g
+    obtain ⟨w,W⟩ := g
+    unfold roots.space at W
+    exact W.1
+  obtain ⟨f,F,fv⟩ := cx.pick U V n small v miss
+  set Q := (fun x => cx.block n x ∧ cx.hull U v x) with dq
+  have H := cx.hull_sub U V v
+  have W : cx.Subspace Q := by
+    rw [dq]
+    refine ⟨⟨small _ V.zero,H.zero⟩,?_,?_⟩
+    · intro x y X Y
+      exact ⟨cx.plus n x y X.1 Y.1,H.plus x y X.2 Y.2⟩
+    intro b x X
+    exact ⟨cx.scale n b x X.1,H.times b x X.2⟩
+  have sub : ∀ x, U x → Q x := by
+    rw [dq]
+    intro x X
+    exact ⟨small x X,by intro h L z; exact L.kill x X⟩
+  have lt : cx.codim Q n ≤ d := by
+    by_contra bad
+    apply miss
+    apply cx.equal U Q V W sub n (by omega) v Y
+    rw [dq]
+    exact ⟨Y,by intro h L z; exact z⟩
+  have prev : ∀ x, Q x → U (cx.diff x (cx.mul (f x) v)) := by
+    rw [dq]
+    intro x X
+    exact tri.prev U V n small v f F fv x X.2
+  have low : ∀ x, Q x → U (jordan.step (B s) a x) := by
+    intro x X
+    have eq : jordan.step (B s) a x = cx.add (jordan.step (B s) a (cx.diff x (cx.mul (f x) v))) (cx.mul (f x) (jordan.step (B s) a v)) := by
+      simp only [jordan.step,cx.diff,S.lie.plusR,S.lie.timesR]
+      funext i
+      simp only [cx.add,cx.mul] <;> ring
+    rw [eq]
+    exact V.plus _ _ (cx.subtract U V _ _ (stable _ (prev x X)) (V.times a _ (prev x X))) (V.times (f x) _ step)
+  have pres : ∀ x, Q x → Q (B s x) := by
+    intro x X
+    have eq : B s x = cx.add (jordan.step (B s) a x) (cx.mul a x) := by
+      funext i
+      simp only [jordan.step,cx.diff,cx.add,cx.mul] <;> ring
+    rw [eq]
+    exact W.plus _ _ (sub _ (low x X)) (W.times a x X)
+  unfold roots.null at Z
+  obtain ⟨E,A⟩ := tri.lift n B P S s Z.1 U V inc D J Q pres W a low v Y wt f F prev
+  obtain ⟨L,m,e,p,R,G,rows⟩ := ih Q W (by intro x X; rw [dq] at X; exact X.1) (by intro x X; exact sub x (inc x X)) pres E A lt
+  rw [dq] at G
+  obtain ⟨b,q,frame,last,old⟩ := cx.adjoin n U v Y f F fv m e p G small
+  refine ⟨L,m+1,b,q,R,frame,?_⟩
+  intro i hi
+  by_cases l : i < m
+  · rw [(old i l).1,(old i l).2]
+    exact rows i l
+  have eq : i = m := by omega
+  rw [eq,last]
+  have dual := frame.dual m (by omega)
+  exact ⟨g,a,wt,U,step,stable,dual.kill⟩
+
++ tri.split (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (T : (ℕ → ℂ) → Prop) (M : torus.Maximal n B P T) (field : tri.closed) : jordan.split n B P T
+  unfold jordan.split
+  intro s Z
+  have H := Z
+  unfold roots.null at H
+  have J : tri.Part n B P s P (fun x => cx.zero) := by
+    refine ⟨by intro x X; exact S.ideal.inside _ S.ideal.sub.zero,?_,?_⟩
+    · intro f F
+      refine ⟨⟨?_,?_⟩,?_⟩
+      · intro x y
+        rw [F.kill _ S.ideal.sub.zero]
+        ring
+      · intro a x
+        rw [F.kill _ S.ideal.sub.zero]
+        ring
+      intro x X
+      exact F.kill _ S.ideal.sub.zero
+    intro a x X w f F
+    rw [F.kill _ S.ideal.sub.zero,F.kill x X]
+    ring
+  exact tri.build n B P S T M s Z field (cx.codim P n) P S.ideal.sub S.ideal.inside (by intro x X; exact X) (by intro x X; exact S.ideal.stable s x H.1 X) (fun x => cx.zero) J (by omega)
+
++ tri.cartan (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (field : tri.closed) :
+    torus.Cartan n B P T ∧ ∀ x, roots.null n B P T x ↔ T x
+  exact R.cartan (jordan.spectral n B P S T R.maximal (tri.split n B P S T R.maximal field))

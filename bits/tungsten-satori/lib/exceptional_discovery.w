@@ -1540,6 +1540,17 @@
     coords = RationalBasis.new(columns).solve()
     if metric == nil || coords == nil
       raise "roots: singular trace form or coroot frame"
+    # The sum of positive roots evaluates to two on each simple
+    # coroot. Replay the height equation on the actual weight functions.
+    @system.simple.each_with_index -> (k,i)
+      point = "([h].basis " + (i+1).to_s + ")"
+      terms = []
+      laws = []
+      @system.simple.each_with_index -> (j,l)
+        terms.push(@system.heights[l].to_s+"*"+weight(j)+" "+point)
+        laws.push("[h].cartan[i]_[l]")
+      @lines.push("+ [h].cartanHeight[i] : "+sum_tree(terms)+" = 2")
+      @lines.push("  rw \[" + laws.join(",") + "] <;> ring")
     point, spectrum = @system.regular(rows)
     vector("regular","",point.map(-> (q) lit(q)))
     diag = @system.diagonal.map(-> (k) "(x "+(k+1).to_s+")")

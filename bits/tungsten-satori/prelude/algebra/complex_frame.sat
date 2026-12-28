@@ -113,12 +113,12 @@ prop_structure cx.Frame (n : ℕ) (P : (ℕ → ℂ) → Prop) (m : ℕ) (e : �
     (f : (ℕ → ℂ) → ℂ) (x : ℕ → ℂ) : ℂ :=
   complex.sub (f x) (csum m (fun i => complex.mul (f (e i)) (p i x)))
 
-+ cx.extend (n : ℕ) (P G : (ℕ → ℂ) → Prop) (v : ℕ → ℂ) (V : cx.block n v) (gv : G v)
++ cx.adjoin (n : ℕ) (P : (ℕ → ℂ) → Prop) (v : ℕ → ℂ) (V : cx.block n v)
     (f : (ℕ → ℂ) → ℂ) (F : cx.Dual P f) (fv : f v = complex.one)
     (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ)
-    (A : cx.Frame n (fun x => cx.block n x ∧ cx.hull P v x) m e p) (old : ∀ i < m, G (e i))
+    (A : cx.Frame n (fun x => cx.block n x ∧ cx.hull P v x) m e p)
     (small : ∀ x, P x → cx.block n x) :
-    ∃ b q, cx.Frame n P (m+1) b q ∧ ∀ i < m+1, G (b i)
+    ∃ b q, cx.Frame n P (m+1) b q ∧ b m = v ∧ ∀ i < m, b i = e i ∧ q i = p i
   have D : ∀ i < m, cx.Dual P (p i) ∧ p i v = complex.zero := by
     intro i hi
     have H := A.dual i hi
@@ -148,7 +148,7 @@ prop_structure cx.Frame (n : ℕ) (P : (ℕ → ℂ) → Prop) (m : ℕ) (e : �
     ring
   set b := (fun i => if i < m then e i else v) with db
   set q := (fun i => if i < m then p i else t) with dq
-  refine ⟨b,q,⟨?_,?_,?_,?_⟩,?_⟩
+  refine ⟨b,q,⟨?_,?_,?_,?_⟩,?_,?_⟩
   · intro i hi
     by_cases l : i < m
     · rw [db,if_pos l]; exact A.inside i l
@@ -181,10 +181,26 @@ prop_structure cx.Frame (n : ℕ) (P : (ℕ → ℂ) → Prop) (m : ℕ) (e : �
     have last : ¬ m < m := by omega
     rw [csum.succ,eq,R,csum.scale_left,db,dq,if_neg last,if_neg last,dt,cx.tail,du]
     ring
+  · rw [db,if_neg (by omega)]
+  intro i hi
+  rw [db,dq,if_pos hi,if_pos hi]
+  exact ⟨rfl,rfl⟩
+
++ cx.extend (n : ℕ) (P G : (ℕ → ℂ) → Prop) (v : ℕ → ℂ) (V : cx.block n v) (gv : G v)
+    (f : (ℕ → ℂ) → ℂ) (F : cx.Dual P f) (fv : f v = complex.one)
+    (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ)
+    (A : cx.Frame n (fun x => cx.block n x ∧ cx.hull P v x) m e p) (old : ∀ i < m, G (e i))
+    (small : ∀ x, P x → cx.block n x) :
+    ∃ b q, cx.Frame n P (m+1) b q ∧ ∀ i < m+1, G (b i)
+  obtain ⟨b,q,R,last,prev⟩ := cx.adjoin n P v V f F fv m e p A small
+  refine ⟨b,q,R,?_⟩
   intro i hi
   by_cases l : i < m
-  · rw [db,if_pos l]; exact old i l
-  rw [db,if_neg l]; exact gv
+  · rw [(prev i l).1]
+    exact old i l
+  have eq : i = m := by omega
+  rw [eq,last]
+  exact gv
 
 + cx.select (n : ℕ) (G : (ℕ → ℂ) → Prop) (d : ℕ) :
     ∀ P, cx.Subspace P → (∀ x, P x → cx.block n x) → cx.generates n P G → cx.codim P n ≤ d →

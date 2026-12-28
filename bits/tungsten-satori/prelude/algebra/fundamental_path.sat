@@ -1,0 +1,91 @@
+import algebra.fundamental_minuscule
+
+-- In an ordered single-bond path the natural weights are successive
+-- differences of coordinate functions. Extend the inactive labels
+-- by cumulative shifts so that no padding convention is required.
+-> mini.path (m : ℕ) (a : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < m, ∀ k < m, a k i = (if k = i then -2 else if k+1 = i ∨ i+1 = k then 1 else 0)
+
+-> mini.row (m : ℕ) (a : ℕ → ℕ → ℝ) (b k : ℕ) : ℝ :=
+  if k < m then (if k = b then 1 else if k+1 = b then -1 else 0) else ∑ i < b, a k i
+
++ mini.first (m : ℕ) (a : ℕ → ℕ → ℝ) (pos : 0 < m) : mini.row m a 0 = mini.node 0
+  funext k
+  rw [mini.row,mini.node]
+  by_cases hk : k < m
+  · rw [if_pos hk,if_neg (by omega)]
+  rw [if_neg hk,sum_below_zero,if_neg (by omega)]
+
++ mini.forward (m : ℕ) (a : ℕ → ℕ → ℝ) (A : mini.path m a) (i : ℕ) (hi : i < m) :
+    mini.row m a (i+1) = mini.shift a i 1 (mini.row m a i)
+  funext k
+  unfold mini.shift mini.row
+  by_cases hk : k < m
+  · rw [if_pos hk,if_pos hk,A i hi k hk]
+    by_cases z : k = i
+    · rw [if_neg (by omega),if_pos (by omega),if_pos z,if_pos z]; ring
+    by_cases y : k = i+1
+    · have edge : k+1 = i ∨ i+1 = k := by right; omega
+      rw [if_pos y,if_neg z,if_neg (by omega),if_neg z,if_pos edge]; ring
+    by_cases x : k+1 = i
+    · have edge : k+1 = i ∨ i+1 = k := by left; exact x
+      rw [if_neg y,if_neg (by omega),if_neg z,if_pos x,if_neg z,if_pos edge]; ring
+    have no : ¬ (k+1 = i ∨ i+1 = k) := by intro h; obtain b | b := h <;> omega
+    rw [if_neg y,if_neg (by omega),if_neg z,if_neg x,if_neg z,if_neg no]; ring
+  rw [if_neg hk,if_neg hk,sum_below_succ]; ring
+
++ mini.label (m : ℕ) (a : ℕ → ℕ → ℝ) (i : ℕ) (hi : i < m) : mini.row m a i i = 1
+  rw [mini.row,if_pos hi,if_pos (by rfl)]
+
++ mini.neighbor (m : ℕ) (a : ℕ → ℕ → ℝ) (A : mini.path m a) (b : ℕ) (hb : b ≤ m) (i : ℕ) (hi : i < m) :
+    ∃ k < m+1, mini.shift a i (mini.row m a b i) (mini.row m a b) = mini.row m a k
+  by_cases eq : i = b
+  · rw [← eq,mini.label m a i hi]
+    exact ⟨i+1,by omega,(mini.forward m a A i hi).symm⟩
+  by_cases prev : i+1 = b
+  · have neg : mini.row m a b i = -1 := by rw [mini.row,if_pos hi,if_neg eq,if_pos prev]
+    refine ⟨i,by omega,?_⟩
+    rw [neg,← prev,mini.forward m a A i hi]
+    funext k; unfold mini.shift; ring
+  have z : mini.row m a b i = 0 := by rw [mini.row,if_pos hi,if_neg eq,if_neg prev]
+  refine ⟨b,by omega,?_⟩
+  rw [z]
+  funext k; rw [mini.shift]; ring
+
++ mini.rows (m : ℕ) (a : ℕ → ℕ → ℝ) (pos : 0 < m) (A : mini.path m a) : mini.Table m a 0 (m+1) (mini.row m a)
+  have head := mini.first m a pos
+  refine ⟨by omega,head,?_,?_,?_⟩
+  · refine ⟨⟨0,by omega,head.symm⟩,?_,?_⟩
+    · intro w W i hi
+      obtain ⟨b,hb,eq⟩ := W
+      rw [eq,mini.row,if_pos hi]
+      unfold mini.short
+      by_cases z : i = b
+      · left; rw [if_pos z]
+      right
+      rw [if_neg z]
+      by_cases prev : i+1 = b
+      · right; rw [if_pos prev]
+      left; rw [if_neg prev]
+    intro w W i hi
+    obtain ⟨b,hb,eq⟩ := W
+    rw [eq]
+    exact mini.neighbor m a A b (by omega) i hi
+  · intro k hk b hb
+    have lt : b < m := by omega
+    refine ⟨b,lt,?_⟩
+    rw [mini.label m a b lt,mini.row,if_pos lt,if_neg (by omega)]
+    by_cases eq : b+1 = k
+    · rw [if_pos eq]; linarith
+    rw [if_neg eq]; linarith
+  intro k hk live
+  have eq : k = k-1+1 := by omega
+  refine ⟨k-1,by omega,k-1,by omega,mini.label m a (k-1) (by omega),?_⟩
+  rw [← mini.forward m a A (k-1) (by omega),← eq]
+
++ mini.natural (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (pos : 0 < m) (A : mini.path m a) :
+    mini.Module m a 0 (m+1) (mini.row m a)
+  have diag : ∀ i < m, a i i = -2 := by
+    intro i hi
+    rw [A i hi i hi,if_pos (by rfl)]
+  exact mini.build m a h G diag 0 (m+1) _ (mini.rows m a pos A)

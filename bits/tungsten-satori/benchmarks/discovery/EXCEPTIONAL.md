@@ -1115,6 +1115,15 @@ reachable by descending edges is closed under taking neighbors.
 Connectedness forces uniqueness. A multiple bond and two other
 neighbors would exceed the height bound at the peak.
 
+The [ordering proof](../../prelude/algebra/dynkin_order.sat) starts
+at a maximum of the heights. The first step may be level. After that
+every continuation is unique and strictly descends. A least-height
+counterexample proves termination without any assumed bound on the
+depth. An uphill predecessor is unique, which rules out overlaps.
+Connectedness proves coverage. The result gives an indexed traversal
+of each side of a path, including the singleton case, or all three
+arms of a fork.
+
 **Dimension.** The [rank proof](../../prelude/algebra/quotient_rank.sat)
 filters a finite cover without counting two weights that agree on the
 Cartan twice. Cutting by an independent coordinate costs exactly one
@@ -1125,12 +1134,28 @@ shows that their common kernel is the Cartan by eliminating the
 values of an arbitrary dual functional on the lines. This proves
 q = l + m for rank l and m distinct nonzero roots.
 
-For a supplied ordering of the classical subsystems, [the layer sums](../../prelude/algebra/sl2_diagram.sat)
+The [inventory proof](../../prelude/algebra/root_inventory.sat)
+shows that the roots are precisely the closure of the simple roots
+under simple reflections, up to equality on the Cartan. Every
+nonsimple positive root has a positive simple coroot label. Removing
+that simple coordinate from the chamber functional proves the
+reflection stays positive, so induction on height applies. A finite
+inventory certificate gives a source for each row, distinguishes rows,
+contains the seeds and closes under reflection.
+
+For [ordered A paths](../../prelude/algebra/path_inventory.sat), a
+simple reflection transposes two consecutive endpoints. This generates
+every oriented interval. Evaluations on the dual basis recover both
+endpoints, so the l(l+1) intervals count each root exactly once.
+For the other classical subsystems, [the layer sums](../../prelude/algebra/sl2_diagram.sat)
 count roots of both signs. At step i, starting with i = 0, the numbers
 added are 2i + 2 in A, 4i + 2 in B and C, and 4i in D. The D₂ pair
 contributes four roots together. Adding the rank yields l(l+2),
 l(2l+1) and l(2l−1), respectively. The benchmark reads each layer
-from actual root supports.
+from actual root supports. The executable solver also constructs
+the expected A, B, C and D roots in simple coordinates by prefix
+sums and matches both signs bijectively against the observed roots.
+The benchmark recomputes those labels in ambient coordinates.
 
 **Representations on the quotient.** For any root, the
 [rank-one construction](../../prelude/algebra/quotient_fundamental.sat)
@@ -1149,15 +1174,30 @@ to zero weight. If only one simple subtraction occurs and no second
 step occurs, the labels give a fundamental weight. Irreducibility
 follows from maximality of P among proper ideals.
 
+**Higher rank.** For a minuscule weight each simple string has at
+most two entries. The [solver](../../lib/fundamental_module.w) visits
+each weight once, retaining every lowering edge, including edges
+arriving at previously visited weights. A longer string discards the
+trial and uses general rational elimination. The
+[table theorem](../../prelude/algebra/fundamental_minuscule.sat) derives
+the raising, lowering and diagonal actions, their commutators and the
+square and triple products used by the Serre relations. A lowering
+tree propagates any surviving coordinate. Cartan operators then
+isolate one coordinate at a time, proving irreducibility. An
+[ordered A path](../../prelude/algebra/fundamental_path.sat) supplies
+its natural weight table in every positive rank.
+
 **Classification boundary.** For an arbitrary quotient, `rootBound`
 uses [`torus.recognition`](../../prelude/algebra/sl2_diagram.sat)
 only below complex dimension 36. The input now includes
 [`diagram.Structure`](../../prelude/algebra/quotient_structure.sat).
-The remaining premise supplies an ordered path or fork with the
-integral arm witnesses, identifies the abstract root counts with
-the corresponding layers or exceptional counts, and supplies the
-required natural modules and forms. The sharp lower bounds remain
-conditional.
+For any enumeration the quotient supplies the ordered arms, the
+reflection theorem and a check for proposed weight tables. Recognition
+still chooses a family and compatible numbering with integral arm
+witnesses. An ordered A path needs no root table. Other families still
+need a reflection table of the proposed size. The abstract presentation
+actions also need to be realized on the quotient with the required
+invariant forms. The sharp lower bounds remain conditional.
 
 **Concrete upper bounds.** On the discovered C₄ and A₄ brackets the
 [solver](../../lib/exceptional_discovery.w) searches in simple coroot

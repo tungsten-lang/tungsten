@@ -1,17 +1,29 @@
 import algebra.fundamental_adjoint
+import algebra.path_inventory
 
 -- The graph and all counts refer to the same positive chamber. A
 -- change of enumeration is allowed, but the Cartan entries must be
 -- read from the normalized coroots of those very nodes.
+prop_structure diagram.Nodes (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l m : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x d : ℕ → (ℕ → ℂ)) :=
+  axes : ∀ i < l, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i)
+  graph : tree.Graph l (fun i j => 0-complex.re (e j (x i))) (fun i => complex.re (K (d i) r))
+  topology : tree.Topology l (fun i j => 0-complex.re (e j (x i)))
+  order : ∃ c b p, tree.Presentation l (fun i j => 0-complex.re (e j (x i))) (fun i => complex.re (K (d i) r)) c b p
+  orbit : ∀ w, rs.root n B P T w ↔ invt.orbit T l e x w
+  valid : ∀ k f, invt.Table T l e x k f → m = k
+  natural : mini.path l (fun i j => 0-complex.re (e j (x i))) →
+    (∀ w, rs.root n B P T w ↔ chain.interval T l e w) ∧ m = l*(l+1) ∧
+    mini.Module l (fun i j => 0-complex.re (e j (x i))) 0 (l+1)
+      (mini.row l (fun i j => 0-complex.re (e j (x i))))
+  minuscule : ∀ j < l, ∀ k v, mini.Table l (fun i b => 0-complex.re (e b (x i))) j k v →
+    mini.Module l (fun i b => 0-complex.re (e b (x i))) j k v
+
 prop_structure diagram.Structure (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l m : ℕ) :=
   basis : base.Basis n B P K T r
   census : size.Census n B P T r l m
   dimension : cx.codim P n = m+l
   count : cx.codim T n = m
-  graph : ∀ e, size.List T (base.simple n B P T r) l e → ∃ x d,
-    (∀ i < l, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i)) ∧
-    tree.Graph l (fun i j => 0-complex.re (e j (x i))) (fun i => complex.re (K (d i) r)) ∧
-    tree.Topology l (fun i j => 0-complex.re (e j (x i)))
+  graph : ∀ e, size.List T (base.simple n B P T r) l e → ∃ x d, diagram.Nodes n B P K T r l m e x d
   local : ∀ w, rs.root n B P T w → ∃ h x y a b c, fund.Triple n B P T w h x y ∧ fund.Module n B P h x y a b c
   adjoint : ∃ z v, adj.top n B P T r z ∧ roots.space n B P T z v ∧ ¬ P v ∧
     (∀ w x, base.pos n B P T r w → roots.space n B P T w x → P (B x v)) ∧
@@ -23,11 +35,25 @@ prop_structure diagram.Structure (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) 
 
 + diagram.analyze (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) : ∃ l m, diagram.Structure n B P K T r l m
   obtain ⟨l,m,C,cost,count⟩ := size.derive n B P S K T R sys zero r D
+  obtain ⟨z,M⟩ := adj.highest n B P S K T R sys zero r D
   refine ⟨l,m,D,C,cost,count,?_,fund.local n B P S K T R sys zero,?_,fund.rank_one n B P S K T R sys zero r D⟩
   · intro e L
     obtain ⟨x,d,N,G⟩ := tree.realize n B P S K T R sys zero r D l e L
-    exact ⟨x,d,N,G,tree.derive l _ _ G⟩
-  obtain ⟨z,M⟩ := adj.highest n B P S K T R sys zero r D
+    have X : ∀ i < l, base.Axis n B P K T (e i) (x i) := by intro i hi; exact (N i hi).1
+    obtain ⟨i,hi,pos⟩ := invt.pivot n B P S K T R sys zero r D l e L x X z M.1
+    refine ⟨x,d,N,G,tree.derive l _ _ G,tree.order l _ _ G (by omega),
+      invt.complete n B P S K T R sys zero r D l e L x X,?_,?_,?_⟩
+    · intro k f A
+      rw [← count]
+      exact invt.count n B P S K T R sys zero r D l e L x X k f A
+    · intro path
+      rw [← count]
+      exact chain.analyze n B P S K T R sys zero r D l e L x d N (fun i j => 0-complex.re (e j (x i))) (by intro k j; rfl) _ G (by omega) path
+    intro j hj k v table
+    have diag : ∀ b < l, 0-complex.re (e b (x b)) = -2 := by
+      intro b hb
+      rw [(X b hb).unit,rs.two,complex.add_re,complex.one_re]; ring
+    exact mini.build l _ _ G diag j k v table
   obtain ⟨v,V,live,line⟩ := sys.lines z M.1.1
   refine ⟨z,v,M,V,live,?_,?_⟩
   · intro w x W X

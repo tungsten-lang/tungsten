@@ -1,0 +1,240 @@
+import algebra.quotient_dimension
+
+-- A simple reflection acts on every weight by the normalized Cartan
+-- label. The string theorem gives occurrence. Involutivity rules out
+-- landing in the zero space.
+-> invt.flip (u : ((ℕ → ℂ) → ℂ)) (x : (ℕ → ℂ)) (w : ((ℕ → ℂ) → ℂ)) (t : (ℕ → ℂ)) : ℂ :=
+  complex.sub (w t) (complex.mul (w x) (u t))
+
++ invt.twice (u : ((ℕ → ℂ) → ℂ)) (x : (ℕ → ℂ)) (w : ((ℕ → ℂ) → ℂ)) (unit : u x = rs.num 2) :
+    invt.flip u x (invt.flip u x w) = w
+  funext t
+  simp only [invt.flip,unit,rs.two]
+  ring
+
++ invt.root (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (u : ((ℕ → ℂ) → ℂ)) (x : (ℕ → ℂ)) (A : base.Axis n B P K T u x)
+    (w : ((ℕ → ℂ) → ℂ)) (W : rs.root n B P T w) : rs.root n B P T (invt.flip u x w)
+  refine ⟨A.image w W,?_⟩
+  by_contra bad
+  have van : ∀ t, T t → invt.flip u x w t = complex.zero := by
+    intro t H
+    by_contra nz
+    exact bad ⟨t,H,nz⟩
+  have H := A.real
+  unfold rs.real at H
+  unfold rs.root at W
+  obtain ⟨t,M,nz⟩ := W.2
+  apply nz
+  have eq := congrArg (fun f => f t) (invt.twice u x w A.unit)
+  have q : invt.flip u x (invt.flip u x w) t = w t := eq
+  rw [← q]
+  have z := van x H.1
+  have v := van t M
+  unfold invt.flip at z v ⊢
+  rw [v,z]; ring
+
+-- Remove just the u coordinate of the chamber functional. A positive
+-- root lies on its wall only if it is u, by reducedness.
+-> invt.wall (r d : (ℕ → ℂ)) (u w : ((ℕ → ℂ) → ℂ)) : ℝ :=
+  complex.re (complex.sub (w r) (complex.mul (w d) (u r)))
+
++ invt.face (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (u : ((ℕ → ℂ) → ℂ)) (U : base.simple n B P T r u) (d : (ℕ → ℂ)) (F : base.Dual n B P T r u d) :
+    ∀ w, base.pos n B P T r w → base.same T w u ∨ 0 < invt.wall r d u w
+  have H := D.regular.real
+  unfold rs.real at H
+  apply base.generate n B P S K T R sys r D.regular (fun w => base.same T w u ∨ 0 < invt.wall r d u w)
+  · intro w W
+    by_cases same : base.same T u w
+    · left; intro t M; exact (same t M).symm
+    right
+    rw [invt.wall,F.off w W same,complex.zero_mul]
+    have eq : ∀ z, complex.sub z complex.zero = z := by intro z; ring
+    rw [eq]
+    exact W.1.2
+  intro w v b W V B0 eq p q
+  have sum : invt.wall r d u w = invt.wall r d u v + invt.wall r d u b := by
+    unfold invt.wall
+    rw [eq r H.1,eq d F.inside,← complex.add_re]
+    have law : ∀ a b x y z, complex.sub (complex.add a b) (complex.mul (complex.add x y) z) =
+        complex.add (complex.sub a (complex.mul x z)) (complex.sub b (complex.mul y z)) := by
+      intro a b x y z; ring
+    rw [law]
+  have on : ∀ z, base.same T z u → invt.wall r d u z = 0 := by
+    intro z a
+    rw [invt.wall,a r H.1,a d F.inside,F.unit,complex.one_mul,complex.sub_self,complex.zero_re]
+  right
+  rw [sum]
+  obtain a | a := p
+  · obtain c | c := q
+    · have law : ∀ t, T t → w t = complex.mul (rs.num 2) (u t) := by
+        intro t M
+        rw [eq t M,a t M,c t M,rs.two]; ring
+      obtain e | e := sys.reduced _ _ U.1.1 W.1 _ law
+      · have bad := congrArg complex.re e
+        rw [rs.two,complex.add_re,complex.one_re] at bad
+        linarith
+      have bad := congrArg complex.re e
+      rw [rs.two,complex.neg_re,complex.add_re,complex.one_re] at bad
+      linarith
+    rw [on v a]; linarith
+  obtain c | c := q
+  · rw [on b c]; linarith
+  linarith
+
++ invt.preserve (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (u : ((ℕ → ℂ) → ℂ)) (U : base.simple n B P T r u) (x : (ℕ → ℂ))
+    (A : base.Axis n B P K T u x) (w : ((ℕ → ℂ) → ℂ)) (W : base.pos n B P T r w)
+    (ne : ¬ base.same T w u) : base.pos n B P T r (invt.flip u x w)
+  obtain ⟨d,F⟩ := D.dual u U
+  have test := invt.face n B P S K T R sys r D u U d F
+  obtain same | pos := test w W
+  · exact False.elim (ne same)
+  have root := invt.root n B P K T u x A w W.1
+  obtain good | neg := base.sign n B P S K T R r D.regular _ root
+  · exact good
+  have eq : invt.wall r d u (rs.neg (invt.flip u x w)) = 0-invt.wall r d u w := by
+    have law : ∀ a b c z, complex.sub (complex.neg (complex.sub a (complex.mul c z)))
+        (complex.mul (complex.neg (complex.sub b (complex.mul c complex.one))) z) =
+        complex.neg (complex.sub a (complex.mul b z)) := by intro a b c z; ring
+    unfold invt.wall rs.neg invt.flip
+    rw [F.unit,law,complex.neg_re]
+  obtain hit | lt := test _ neg
+  · have H := D.regular.real
+    unfold rs.real at H
+    have z : invt.wall r d u (rs.neg (invt.flip u x w)) = 0 := by
+      rw [invt.wall,hit r H.1,hit d F.inside,F.unit,complex.one_mul,complex.sub_self,complex.zero_re]
+    exfalso; linarith
+  exfalso; linarith
+
+-- A positive root must have a strictly positive simple coroot
+-- label. Otherwise its own coroot pairs nonpositively with it.
++ invt.pivot (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e) (x : ℕ → (ℕ → ℂ)) (X : ∀ i < l, base.Axis n B P K T (e i) (x i)) (w : ((ℕ → ℂ) → ℂ)) (W : base.pos n B P T r w) :
+    ∃ i < l, 0 < complex.re (w (x i))
+  obtain ⟨y,Y⟩ := base.axis n B P S K T R sys zero w W.1
+  have J := Y.real
+  unfold rs.real at J
+  by_contra bad
+  have seed : ∀ v, base.simple n B P T r v → complex.re (v y) ≤ 0 := by
+    intro v V
+    obtain ⟨i,hi,eq⟩ := L.all v V
+    rw [eq y J.1]
+    have A := X i hi
+    have H := A.real
+    unfold rs.real at H
+    have le : complex.re (w (x i)) ≤ 0 := by
+      by_contra z
+      exact bad ⟨i,hi,by linarith⟩
+    have p := congrArg complex.re (A.dual y J.1)
+    have q := congrArg complex.re (Y.dual (x i) H.1)
+    have inside := R.maximal.split.inside
+    rw [R.killing.sym y (x i) (inside _ J.1) (inside _ H.1)] at q
+    rw [complex.mul_re,J.2 _ (L.good i hi).1.1] at p
+    rw [complex.mul_re,H.2 w W.1] at q
+    have s := A.positive
+    have t := Y.positive
+    nlinarith
+  have all : ∀ v, base.pos n B P T r v → complex.re (v y) ≤ 0 := by
+    apply base.generate n B P S K T R sys r D.regular (fun v => complex.re (v y) ≤ 0) seed
+    intro v a b V U F eq p q
+    rw [eq y J.1,complex.add_re]; linarith
+  have no := all w W
+  rw [Y.unit,rs.two,complex.add_re,complex.one_re] at no
+  linarith
+
++ invt.lower (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e) (x : ℕ → (ℕ → ℂ)) (X : ∀ i < l, base.Axis n B P K T (e i) (x i)) (w : ((ℕ → ℂ) → ℂ)) (W : base.pos n B P T r w)
+    (ne : ∀ i < l, ¬ base.same T w (e i)) :
+    ∃ i < l, base.pos n B P T r (invt.flip (e i) (x i) w) ∧
+      base.height r (invt.flip (e i) (x i) w) < base.height r w
+  obtain ⟨i,hi,p⟩ := invt.pivot n B P S K T R sys zero r D l e L x X w W
+  have U := L.good i hi
+  refine ⟨i,hi,invt.preserve n B P S K T R sys r D _ U _ (X i hi) w W (ne i hi),?_⟩
+  have H := (X i hi).real
+  unfold rs.real at H
+  have q := U.1.2
+  unfold base.height at q ⊢
+  rw [invt.flip,complex.sub_re,complex.mul_re,H.2 w W.1]
+  nlinarith
+
+-- The least set containing the listed simple roots and stable under
+-- their reflections. No assumption that every root is listed.
+-> invt.orbit (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x : ℕ → (ℕ → ℂ)) (w : ((ℕ → ℂ) → ℂ)) : Prop :=
+  ∀ Q : ((ℕ → ℂ) → ℂ) → Prop, (∀ i < l, Q (e i)) →
+    (∀ i < l, ∀ v, Q v → Q (invt.flip (e i) (x i) v)) →
+    (∀ v u, base.same T v u → Q v → Q u) → Q w
+
++ invt.complete (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e) (x : ℕ → (ℕ → ℂ)) (X : ∀ i < l, base.Axis n B P K T (e i) (x i)) (w : ((ℕ → ℂ) → ℂ)) :
+    rs.root n B P T w ↔ invt.orbit T l e x w
+  constructor
+  · intro W Q seed step same
+    have pos : ∀ v, base.pos n B P T r v → Q v ∧ Q (rs.neg v) := by
+      apply base.descent n B P S K T R sys r D.regular (fun v => Q v ∧ Q (rs.neg v))
+      intro v V ih
+      by_cases simple : ∃ i < l, base.same T v (e i)
+      · obtain ⟨i,hi,eq⟩ := simple
+        refine ⟨same (e i) v (by intro t M; exact (eq t M).symm) (seed i hi),?_⟩
+        refine same _ _ ?_ (step i hi _ (seed i hi))
+        intro t M
+        rw [invt.flip,(X i hi).unit,rs.two,rs.neg,eq t M]; ring
+      have ne : ∀ i < l, ¬ base.same T v (e i) := by intro i hi a; exact simple ⟨i,hi,a⟩
+      obtain ⟨i,hi,U,lt⟩ := invt.lower n B P S K T R sys zero r D l e L x X v V ne
+      obtain ⟨p,q⟩ := ih _ U lt
+      have b := step i hi _ p
+      rw [invt.twice _ _ _ (X i hi).unit] at b
+      refine ⟨b,?_⟩
+      refine same _ _ ?_ (step i hi _ q)
+      intro t M
+      simp only [invt.flip,rs.neg,(X i hi).unit,rs.two]
+      ring
+    obtain p | q := base.sign n B P S K T R r D.regular w W
+    · exact (pos _ p).1
+    refine same _ _ ?_ (pos _ q).2
+    intro t H; unfold rs.neg; ring
+  intro generated
+  apply generated (rs.root n B P T)
+  · intro i hi; exact (L.good i hi).1.1
+  · intro i hi; exact invt.root n B P K T _ _ (X i hi)
+  intro v u eq V
+  unfold rs.root at V
+  obtain ⟨t,H,nz⟩ := V.2
+  exact ⟨base.transfer n B P T v u V.1 eq,t,H,by rw [← eq t H]; exact nz⟩
+
+-- A finite certificate has a construction order, no duplicate rows,
+-- all seeds and a transition for each simple reflection. Neither the
+-- full root set nor its cardinality occurs in these four checks.
+prop_structure invt.Table (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x : ℕ → (ℕ → ℂ)) (k : ℕ) (f : ℕ → ((ℕ → ℂ) → ℂ)) :=
+  source : ∀ j < k, (∃ i < l, base.same T (e i) (f j)) ∨
+    ∃ b < j, ∃ i < l, base.same T (invt.flip (e i) (x i) (f b)) (f j)
+  distinct : ∀ j < k, ∀ b < j, ¬ base.same T (f j) (f b)
+  seed : ∀ i < l, ∃ j < k, base.same T (e i) (f j)
+  closed : ∀ i < l, ∀ j < k, ∃ b < k, base.same T (invt.flip (e i) (x i) (f j)) (f b)
+
++ invt.sound (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x : ℕ → (ℕ → ℂ)) (k : ℕ) (f : ℕ → ((ℕ → ℂ) → ℂ))
+    (A : invt.Table T l e x k f) (m : ℕ) : m ≤ k → ∀ j < m, invt.orbit T l e x (f j)
+  induction m with hm j hj m ih hm j hj
+  · omega
+  rw [succ_eq_add_one.nat] at hm hj
+  intro Q start step same
+  obtain ⟨i,hi,eq⟩ | ⟨b,hb,i,hi,eq⟩ := A.source j (by omega)
+  · exact same _ _ eq (start i hi)
+  exact same _ _ eq (step i hi _ (ih (by omega) b (by omega) Q start step same))
+
++ invt.count (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e) (x : ℕ → (ℕ → ℂ)) (X : ∀ i < l, base.Axis n B P K T (e i) (x i)) (k : ℕ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (A : invt.Table T l e x k f) :
+    cx.codim T n = k
+  have exactness := invt.complete n B P S K T R sys zero r D l e L x X
+  apply size.roots n B P S K T R sys zero k f
+  refine ⟨?_,A.distinct,?_⟩
+  · intro j hj
+    exact (exactness _).mpr (invt.sound T l e x k f A k (by omega) j hj)
+  intro w W
+  have orbit := (exactness w).mp W
+  apply orbit (fun u => ∃ j < k, base.same T u (f j)) A.seed
+  · intro i hi v hit
+    obtain ⟨j,hj,eq⟩ := hit
+    obtain ⟨b,hb,step⟩ := A.closed i hi j hj
+    refine ⟨b,hb,?_⟩
+    intro t H
+    have J := (X i hi).real
+    unfold rs.real at J
+    rw [← step t H,invt.flip,eq t H,eq _ J.1]
+  intro v u eq hit
+  obtain ⟨j,hj,a⟩ := hit
+  exact ⟨j,hj,by intro t H; rw [← eq t H,a t H]⟩

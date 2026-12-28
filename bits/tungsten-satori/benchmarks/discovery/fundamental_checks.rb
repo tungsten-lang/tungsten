@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require_relative "classical_checks"
+
 # Use the trace dual and Weyl's dimension product, independently of the
 # lowering paths and multiplicities used to synthesize the actions.
 def fundamental_dimensions(simple, roots, dual)
@@ -13,6 +15,7 @@ def fundamental_dimensions(simple, roots, dual)
     norm = h.inner_product(alpha)
     c = h.map { |x| 2 * x.quo(norm) }
     abort "invalid positive coroot" unless c.all? { |x| x >= 0 && x.denominator == 1 }
+    yield c if block_given?
     c.each_with_index { |x, i| dims[i] *= (c.sum + x).quo(c.sum) }
   end
   abort "nonintegral dimension" unless dims.all? { |d| d.denominator == 1 }
@@ -72,7 +75,12 @@ def check_fundamental_modules(proof, h, ops, simple, roots, diag, torus, dual)
     abort "missing irreducibility proof" unless proof.include?("+ #{h}.#{tag}.irreducible ") &&
       proof.include?("-- #{h}.#{tag} irreducible rank-one seed 1 orbit #{d} dual #{d}\n")
     matrices = fundamental_action(proof, "#{h}.#{tag}", ops.keys, d)
-    [tag, fundamental_weights(matrices, nodes, diag, torus, i, d)]
+    labels = fundamental_weights(matrices, nodes, diag, torus, i, d)
+    short = short_orbit(simple, i)
+    marker = proof[/^-- #{h} minuscule #{tag} orbit (\d+)$/, 1]
+    abort "wrong minuscule report" unless marker == short&.size&.to_s
+    abort "wrong minuscule weights" if short && short.sort != labels.map(&:to_a).sort
+    [tag, labels]
   end
   pairs = proof.scan(/^-- #{h} dual (rep\d+) (rep\d+)$/)
   abort "incomplete duality" unless pairs.flat_map(&:uniq).sort == weights.keys.sort

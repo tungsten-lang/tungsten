@@ -2,7 +2,7 @@
 # weight. Input is a finite Cartan matrix, with coroots indexing rows.
 # No weight multiplicities, root lengths or model dimensions are inputs.
 + FundamentalModule
-  ro :weights, :up, :down, :action, :parents
+  ro :weights, :up, :down, :action, :parents, :minuscule
 
   -> new(@cartan, node)
     @rank = @cartan.size
@@ -58,7 +58,59 @@
     coords.each -> (j,q) out[space.samples[j]] = q
     out
 
+  # For a minuscule highest weight every simple string has at most
+  # two entries. Lowering at label 1 is an unscaled reflection. Build
+  # each weight once, retaining all edges even when paths coalesce.
+  # A longer string abandons the trial before publishing any columns.
+  -> try_minuscule()
+    orbit = [@weights[0]]
+    seen = {@weights[0].join(",") => 0}
+    edges = []
+    parents = [nil]
+    k = 0
+    while k < orbit.size
+      w = orbit[k]
+      w.each_with_index -> (d,i)
+        if d != 1
+          next
+        image = []
+        @rank.times -> (j)
+          v = w[j]-@cartan[j][i]
+          if v < -1 || v > 1
+            return false
+          image.push(v)
+        key = image.join(",")
+        id = seen[key]
+        if id == nil
+          id = orbit.size
+          seen[key] = id
+          orbit.push(image)
+          parents.push([k,i])
+        edges.push([k,i,id])
+      k += 1
+    up = []
+    down = []
+    @rank.times -> (i)
+      up.push(orbit.map(-> (_) ({})))
+      down.push(orbit.map(-> (_) ({})))
+    edges.each -> (edge)
+      j,i,t = edge
+      up[i][t] = {j => Q_ONE}
+      down[i][j] = {t => Q_ONE}
+    orbit.each_with_index -> (w,j)
+      w.each_with_index -> (d,i)
+        if (d == -1) != !up[i][j].empty?()
+          return false
+    @weights = orbit
+    @parents = parents
+    @up = up
+    @down = down
+    true
+
   -> build()
+    @minuscule = try_minuscule()
+    if @minuscule
+      return self
     k = 0
     while k < @weights.size
       @rank.times -> (i) @down[i].push(lower(k,i))
@@ -267,6 +319,8 @@
     label = "rep"+(i+1).to_s
     op = h+"."+label
     @lines.push("-- [h] module [label] highest p"+(root+1).to_s+" dimension [n]")
+    if model.minuscule
+      @lines.push("-- [h] minuscule [label] orbit [n]")
     rows = []
     n.times -> (_) rows.push([])
     model.action.each_with_index -> (matrix,j)

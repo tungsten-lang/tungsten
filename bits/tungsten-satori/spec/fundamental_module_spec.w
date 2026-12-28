@@ -6,6 +6,10 @@ use ../lib/satori
   m = FundamentalModule.new(cartan,node).build()
   if m.weights.size != expected
     raise "wrong dimension " + m.weights.size.to_s + " at node " + node.to_s
+  # The shortcut is exact precisely when all simple strings are short.
+  short = m.weights.all?(-> (row) row.all?(-> (v) v.abs <= 1))
+  if m.minuscule != short
+    raise "wrong minuscule decision"
   m.up.each_with_index -> (e,i)
     if !e[0].empty?() || m.weights[0][i] != (i == node ? 1 : 0)
       raise "wrong highest weight"
@@ -56,4 +60,24 @@ check_nodes([[2,-1,0,0],[-1,2,-1,0],[0,-1,2,-1],[0,0,-1,2]],[5,10,10,5])
 check_nodes([[2,-1,0,0],[-1,2,-1,0],[0,-1,2,-2],[0,0,-1,2]],[8,27,48,42])
 check_nodes([[2,-1,0,0],[-1,2,-1,-1],[0,-1,2,0],[0,-1,0,2]],[8,28,8,8])
 check_fundamental([[2,-1,0,0],[-1,2,-1,0],[0,-2,2,-1],[0,0,-1,2]],3,26)
+# Higher rank exterior powers, spin, half-spin and exceptional
+# minuscule representations. The last node is attached to branch.
+-> check_orbit_module(rank,branch,bond,node,expected)
+  a = []
+  rank.times -> (i)
+    a.push(Array.new(rank,0))
+    a[i][i] = 2
+    if i > 0
+      j = i == rank-1 ? branch : i-1
+      a[i][j] = i == rank-1 ? -bond : -1
+      a[j][i] = -1
+  m = check_fundamental(a,node,expected)
+  if !m.minuscule
+    raise "missed minuscule orbit"
+
+check_orbit_module(9,7,1,4,252)
+check_orbit_module(7,5,2,6,128)
+check_orbit_module(8,5,1,7,128)
+check_orbit_module(6,2,1,0,27)
+check_orbit_module(7,2,1,5,56)
 << "Fundamental lowering paths, Cartan actions and dual pairings passed"

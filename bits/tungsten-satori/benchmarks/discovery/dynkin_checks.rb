@@ -220,9 +220,65 @@ def check_root_layers(lines, type, matrix, weights, dimension)
   lines << "  unfold dyn.layers" << "  decide"
 end
 
+def diagram_matrix(lines, name, matrix)
+  rows = matrix.each_with_index.map do |row, i|
+    entries = row.each_with_index.filter_map { |v, j| "if j = #{j} then #{v} else " unless v.zero? }.join
+    "if i = #{i} then (#{entries}0) else "
+  end
+  lines << "-> #{name} (i j : ℕ) : ℝ := #{rows.join}0"
+end
+
+# Feed the actual reordered entries to the kernel. The natural
+# weight table for a path is constructed by mini.rows in all ranks.
+def check_natural_path(lines, name, matrix)
+  rank = matrix.size
+  diagram_matrix(lines, "#{name}matrix", matrix.map { |row| row.map(&:-@) })
+  lines << "+ #{name}path : mini.path #{rank} #{name}matrix"
+  lines << "  unfold mini.path" << "  decide"
+  lines << "+ #{name}natural : mini.Table #{rank} #{name}matrix 0 #{rank+1} (mini.row #{rank} #{name}matrix)"
+  lines << "  exact mini.rows #{rank} #{name}matrix (by decide) #{name}path"
+end
+
+# Audit a real finite orbit table. The theorem recovers the action,
+# highest line and irreducibility from the displayed labels alone.
+def orbit_proof(lines, name, matrix, node, orbit)
+  m = matrix.size
+  a = "#{name}cartan"
+  v = "#{name}weights"
+  diagram_matrix(lines, a, matrix.map { |row| row.map(&:-@) })
+  diagram_matrix(lines, v, orbit)
+  lines << "+ #{name}short : mini.check #{m} #{a} #{node} #{orbit.size} #{v}"
+  lines << "  unfold mini.check" << "  decide"
+  lines << "+ #{name}action : mini.Module #{m} (mini.matrix #{m} #{a}) #{node} #{orbit.size} (fun b => mini.pad #{m} (#{v} b))"
+  lines << "  exact mini.certify #{m} #{a} #{node} #{orbit.size} #{v} (by unfold mini.bonds; decide) (by decide) #{name}short"
+end
+
+# Replay the same finite check with a truncated orbit, a duplicate,
+# an out-of-range label and an incorrect highest weight. Include an
+# intact control so a printing or elaboration failure cannot pass.
+def damaged_orbits(lines, broken)
+  matrix = ROOT_TYPES.fetch("B3").last
+  orbit = short_orbit(matrix, 2)
+  diagram_matrix(lines, "control.bond", matrix.map { |row| row.map(&:-@) })
+  tests = { "valid" => orbit, "missing" => orbit.take(7), "duplicate" => orbit + [orbit.first],
+            "long" => orbit.take(7) + [[-2, 0, 0]], "head" => orbit.reverse }
+  tests.each do |name, rows|
+    diagram_matrix(lines, "control.#{name}", rows)
+    tag = name == "valid" ? "control.intact" : "broken.#{name}"
+    script = "+ #{tag} : mini.check 3 control.bond 2 #{rows.size} control.#{name}\n  unfold mini.check\n  decide"
+    if name == "valid"
+      lines << script
+    else
+      broken[tag] = script
+    end
+  end
+end
+
 def check_dynkin_families(satori, path)
   lines = ["import algebra.sl2_diagram"]
   adjoints = []
+  orbits = {}
+  classical = 0
   pairs = ROOT_TYPES.sum do |type, (dim, count, _, matrix)|
     simple = matrix.transpose
     weights = simple.dup
@@ -243,15 +299,35 @@ def check_dynkin_families(satori, path)
     abort "recovered wrong diagram #{type}" unless diagram_signature(matrix) == diagram_signature(recovered)
     adjoints << type if adjoint_node(recovered, labels)
     heights = root_heights(recovered, labels)
+    nodes = ordered_nodes(recovered, heights)
+    ordered = recovered.values_at(*nodes).map { |row| row.values_at(*nodes) }
+    abort "wrong traversal for #{type}" unless ordered == matrix
+    if type.start_with?("A", "B", "C", "D")
+      expected = classical_layers(type, nodes).flatten(1)
+      abort "wrong classical inventory for #{type}" unless labels.sort == expected.sort
+      classical += expected.size
+    end
+    check_natural_path(lines, "diagram.#{type}", ordered) if type.start_with?("A")
+    orbits[type] = check_short_orbits(recovered, labels) do |node, orbit|
+      orbit_proof(lines, "diagram.#{type}node#{node}", recovered, node, orbit)
+    end
     dynkin_proof(lines, "diagram.#{type}", recovered, heights)
     rows = Matrix.rows(weights)
     check_root_strings(weights, (rows.transpose * rows).inverse)
   end
-  abort "wrong fundamental adjoints #{adjoints}" unless adjoints.sort == %w[B3 B4 B5 D4 D5 D6 E6 E7 E8 F4 G2]
+  abort "wrong fundamental adjoints #{adjoints}" unless adjoints.sort == %w[B3 B4 B5 B7 D4 D5 D6 D8 E6 E7 E8 F4 G2]
+  { "A9" => [10,10,45,45,120,120,210,210,252], "B7" => [128], "C8" => [16],
+    "D8" => [16,128,128], "E6" => [27,27], "E7" => [56], "E8" => [] }.each do |type, dims|
+    abort "wrong #{type} orbits" unless orbits.fetch(type) == dims
+  end
+  puts "Matched #{classical} signed classical roots"
   puts "Recognized #{adjoints.size} fundamental adjoints by root subtraction"
   File.write(path, lines.join("\n") + "\n")
   out, ok, = run(satori, "--audit", "--no-cache", path)
   abort out unless ok && out.scan(/^✓ diagram\.\w+shape /).size == ROOT_TYPES.size &&
+    out.scan(/^✓ diagram\.\w+action /).size == orbits.values.sum(&:size) &&
+    out.scan(/^✓ diagram\.\w+natural /).size == ROOT_TYPES.keys.count { |type| type.start_with?("A") } &&
     out.scan(/^✓ diagram\.\w+dimension /).size == ROOT_TYPES.size
+  puts "Audited #{orbits.values.sum(&:size)} minuscule modules on #{orbits.values.flatten.sum} weight lines"
   puts "Checked #{pairs} ordered root pairs and audited #{ROOT_TYPES.size} recovered diagrams and dimensions through E8"
 end

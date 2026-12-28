@@ -62,6 +62,44 @@ check("big divisible? false", (prod + 1).divisible?(big_b), false)
 check("big congruent? true", (prod + 42).congruent?(42, big_b), true)
 check("big congruent? false", (prod + 43).congruent?(42, big_b), false)
 
+# Two words divided by one. Check both limits of the remainder, a
+# power of two, and the first quotient that needs a second word.
+word_base = 1 << 64
+word_q = word_base - 1
+word_d = (1 << 63) + 19
+word_a = word_base * word_d - 1
+check("word upper quotient", word_a.tdiv(word_d), word_q)
+check("word negative remainder", (-word_a).tmod(word_d), 1 - word_d)
+check("word quotient overflow", (word_a + 1).tdiv(word_d), word_base)
+word_shifted = (1 << 49) + 37
+word_small = word_shifted * word_q + 1
+check("word shifted quotient", word_small.tdiv(-word_shifted), -word_q)
+check("word shifted remainder", word_small.tmod(word_shifted), 1)
+word_power = 1 << 57
+check("word power quotient", (word_power * word_q).tdiv(word_power), word_q)
+check("word power remainder", (word_power * word_q).tmod(word_power), 0)
+
+# The low odd word is the same as a normalized short divisor.
+# Switch between exact inverses and general division reciprocals.
+[4, 8].each ->(width)
+  top_word = 1 << (width * 64 - 1)
+  wide_d = top_word + word_d
+  wide_a = (top_word - 1) * wide_d
+  check("word before exact", word_a.tdiv(word_d), word_q)
+  check("wide exact after short", wide_a.divexact(wide_d), top_word - 1)
+  check("word after exact", word_a.tmod(word_d), word_d - 1)
+
+# At the last quotient digit, exercise both sides of the high-word
+# tie in the 8-by-4 estimate. The low comparison can reject, match
+# or exceed the divisor. A larger high word needs no low comparison.
+tie_d = (1 << 255) + (((1 << 63) - 1) << 128)
+tie_q = (1 << 255) + ((1 << 64) - 1)
+[-1, 0, 1, 1 << 64].each ->(offset)
+  delta = (offset * (1 << 128)) + 1
+  tie_a = tie_q * tie_d + delta
+  check("four-limb tie quotient [offset]", tie_a.tdiv(tie_d), offset < 0 ? tie_q - 1 : tie_q)
+  check("four-limb tie remainder [offset]", tie_a.tmod(tie_d), offset < 0 ? tie_d + delta : delta)
+
 # Cross the fixed-width, block and recursive division boundaries.
 # Keep the divisor steady as the quotient changes, then replace only
 # its middle words to catch stale inverse reuse.

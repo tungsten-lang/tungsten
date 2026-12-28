@@ -2019,6 +2019,44 @@ fn __bdiv_mag_div_single_to(q, a, alen_in, d, rem_slot, cache) (i64 i64 i64 i64 
   raw_store_u32(q, 4, sz)
   q
 
+# An exact inverse has an odd key. Shift out the leading one of a
+# normalized divisor to give its reciprocal a disjoint even key. Zero
+# means either an empty entry or a power of two, whose reciprocal
+# floor((2^128 - 1) / 2^63) - 2^64 is always 2^64 - 1.
+fn __bdiv_small_preinv(tls, d) (i64 i64) i64
+  Tungsten.alwaysinline!
+  key = d << 1
+  if key == 0
+    return -1
+  first = raw_load_u64(tls, 32)
+  if first == key
+    return raw_load_u64(tls, 40)
+  if raw_load_u64(tls, 48) == key
+    return raw_load_u64(tls, 56)
+  v = __bdiv_invert_limb(d)
+  raw_store_u64(tls, 48, first)
+  raw_store_u64(tls, 56, raw_load_u64(tls, 40))
+  raw_store_u64(tls, 32, key)
+  raw_store_u64(tls, 40, v)
+  v
+
+# With high < d the dividend fits two words even after normalization.
+# One quotient step suffices and its remainder fits a stack word.
+fn __bdiv_small_21(a, d, negative, remainder) (i64 i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  hi = raw_load_u64(a, 8)
+  lo = raw_load_u64(a, 0)
+  shift = clz(d)
+  norm = d << shift
+  if shift != 0
+    hi = (hi << shift) | __rt_lshr64(lo, 64 - shift)
+    lo = lo << shift
+  inv = __bdiv_small_preinv(__bi_tls_slot(0), norm)
+  slot = stack_alloc(8)
+  q = __bdiv_qr_preinv(hi, lo, norm, inv, slot)
+  result = remainder != 0 ? __rt_lshr64(raw_load_u64(slot, 0), shift) : q
+  w_rt_bigint_finish_one_limb(result, negative)
+
 -> __bdiv_mag_div_single_small_norm(a, alen, d) (i64 i64 i64) i64
   cache = (ccall_nobox("w_rt_bn_div_preinv_thread_cache") ## i64) + 0
   cap = alen <= 2 ? 2 : 4
@@ -2525,8 +2563,9 @@ on arm64
   # For an estimate e and top pair D, form N - (e + 1)D by
   # subtracting D while e is in flight, then subtracting eD.
   # Form the addback candidate before checking the estimate so
-  # the first correction is branchless. Once the remainder is
-  # below D, fall through to 8. Only an underestimate needs 9.
+  # the first correction is branchless. Usually the high word
+  # proves the remainder is below D. At 9 compare the low words
+  # only on a tie, and subtract D only for an underestimate.
   # A borrow means the estimate was one too large (3).
   # When the top pairs match (4), R < D makes the digit B-1, B = 2^64.
   # The new remainder is D + (R-D)*B + next, with R-D in (-B^2, 0).
@@ -2562,8 +2601,7 @@ on arm64
       cinc x12, x12, lo
       csel x6, x14, x6, hs
       csel x5, x15, x5, hs
-      subs x14, x6, x10
-      sbcs x15, x5, x11
+      cmp x5, x11
       b.hs 9f
     8:
       orr x14, x17, x2
@@ -2638,9 +2676,13 @@ on arm64
       adc x4, x11, x12
       b 2b
     9:
+      b.hi 12f
+      cmp x6, x10
+      b.lo 8b
+    12:
       add x12, x12, #1
-      mov x6, x14
-      mov x5, x15
+      subs x6, x6, x10
+      sbc x5, x5, x11
       b 8b
     ASM
 
@@ -4114,7 +4156,7 @@ on arm64
   # last divisor pair. Even divisors need that pair for normalization.
   # The comparison on x5 survives the odd/even test and normalization.
   # At 5 the inline cache still holds full (key, inverse) pairs. Its
-  # second entry must be empty or solve8 would have promoted the cache.
+  # second entry holds no odd key or solve8 would have promoted the cache.
   #
   # The promoted table holds only inverses. Bits 4..14 of the normalized
   # divisor select a 16-byte set. A candidate is valid exactly when its
@@ -4992,6 +5034,8 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
         if d == 0
           __alg_die_as("ZeroDivisionError", "division by zero")
         return (ccall_nobox("w_rt_bigint_finish_one_limb", __rt_udiv64(av, d) ## i64, neg ## i64) ## i64) + 0
+      if alen == 2 && __rt_ult64(raw_load_u64(aa, 24), d) != 0
+        return __bdiv_small_21(aa + 16, d, neg, 0)
       q = 0
       on arm64
         if alen > 4 && d < 0 && d + d != 0
@@ -5092,6 +5136,8 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
         if d == 0
           __alg_die_as("ZeroDivisionError", "division by zero")
         return (ccall_nobox("w_rt_bigint_finish_one_limb", __rt_urem64(v, d) ## i64, neg_a ## i64) ## i64) + 0
+      if alen == 2 && __rt_ult64(raw_load_u64(aa, 24), d) != 0
+        return __bdiv_small_21(aa + 16, d, neg_a, 1)
       if alen <= 4 && d < 0
         cache = (ccall_nobox("w_rt_bn_div_preinv_thread_cache") ## i64) + 0
         dinv = __bdiv_preinv_cached(d, cache)
@@ -9926,9 +9972,10 @@ on arm64
     Tungsten.alwaysinline!
     tls = __bi_tls_slot(0)
     out = __bi_alloc_exact_from_tls(tls, 8)
-    # Skip both pointer loads until the second inline inverse is in use.
+    # Only a second exact inverse warrants the 32 KiB table. An
+    # even key belongs to a short general division or is empty.
     table = 0 ## i64
-    if raw_load_u64(tls, 48) != 0
+    if (raw_load_u64(tls, 48) & 1) != 0
       pool = raw_load_u64(tls, 0)
       if pool != 0
         table = raw_load_u64(pool, 0)

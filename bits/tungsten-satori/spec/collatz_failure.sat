@@ -1,0 +1,13 @@
+import collatz
+
+-- 10 is not a multiple of 3 (and 3 -> 10), so the doubling ray does not apply.
++ ray_needs_three : collatz.iter 3 1 = 10 → 3 = 2 ^ 1 * 10
+  exact collatz.doubling_ray 10 (by omega) 1 3
+
+-- The climb needs n + 1 = 2^k u: 5 + 1 is not 2^2, and 5 -> 16 -> 8 -> 4 -> 2.
++ climb_needs_power : collatz.iter 5 (2 * 2) + 1 = 3 ^ 2 * 1
+  exact collatz.climb 2 5 1 (by norm_num)
+
+-- The three-step descent needs m >= 1: 1 -> 4 -> 2 -> 1 does not drop.
++ descent_needs_positive : collatz.iter (4 * 0 + 1) 3 = 3 * 0 + 1 ∧ 3 * 0 + 1 < 4 * 0 + 1
+  exact collatz.descent.one_mod_four 0 (by omega)

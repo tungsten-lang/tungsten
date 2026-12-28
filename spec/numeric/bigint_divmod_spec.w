@@ -142,6 +142,19 @@ check("mod84_addback", almost % narrow_top, narrow_top - 1)
 check("div84_negative", (0 - almost) / narrow_top, 1 - wide_q)
 check("mod84_negative", (0 - almost) % narrow_top, 1 - narrow_top)
 
+# Sweep all nonzero normalization shifts. Exercise the carry across
+# the middle of the dividend and keep a nonzero remainder.
+shift84 = 1
+while shift84 < 64
+  d_shift = (1 << (255 - shift84)) + (1 << 191) + base + 7
+  q_shift = (1 << (255 + shift84)) + base ** 3 - 3
+  r_shift = d_shift - base - 2
+  a_shift = d_shift * q_shift + r_shift
+  check("div84_shift", a_shift.tdiv(d_shift), q_shift)
+  check("mod84_shift", a_shift % d_shift, r_shift)
+  check("div84_preserve_shift", a_shift, d_shift * q_shift + r_shift)
+  shift84 += 1
+
 # Four consecutive saturated digits after normalization, with a
 # remainder spanning all four words.
 saturated = narrow_top * radix - 1

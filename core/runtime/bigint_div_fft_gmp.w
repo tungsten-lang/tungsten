@@ -2724,20 +2724,86 @@ on !arm64
     raw_store_u64(un, 24, r1)
     0
 
-# Shift four words by 1..63 bits. Feed the outgoing carry directly
-# into the next group, or use it as the extra high numerator word.
-fn __bdiv_shl4(dst, src, shift, carry) (i64 i64 i64 i64) i64
-  Tungsten.alwaysinline!
-  rsh = 64 - shift
-  a = raw_load_u64(src, 0)
-  b = raw_load_u64(src, 8)
-  c = raw_load_u64(src, 16)
-  d = raw_load_u64(src, 24)
-  raw_store_u64(dst, 0, (a << shift) | carry)
-  raw_store_u64(dst, 8, (b << shift) | __rt_lshr64(a, rsh))
-  raw_store_u64(dst, 16, (c << shift) | __rt_lshr64(b, rsh))
-  raw_store_u64(dst, 24, (d << shift) | __rt_lshr64(c, rsh))
-  __rt_lshr64(d, rsh)
+# Normalize an eight-word dividend and a four-word divisor with a
+# common shift in 1..63. The workspace holds U at +0 and V at +64.
+# Return the ninth word of U. No divisor bits escape its top word.
+on arm64
+  # Variable shifts use the low six bits of the count, so -shift
+  # supplies 64 - shift. Load each input once and combine adjacent
+  # words in pairs, starting at the high end used for the estimate.
+  fn __bdiv_normalize84(out, u, v, shift) (i64 i64 i64 i64) i64
+    asm <<~ASM
+      neg x4, x3
+      ldp x5, x6, [x2, #0]
+      ldp x7, x8, [x2, #16]
+      lsl x13, x7, x3
+      lsl x14, x8, x3
+      lsr x15, x7, x4
+      lsr x16, x6, x4
+      orr x14, x14, x15
+      orr x13, x13, x16
+      stp x13, x14, [x0, #80]
+      lsl x13, x5, x3
+      lsl x14, x6, x3
+      lsr x15, x5, x4
+      orr x14, x14, x15
+      stp x13, x14, [x0, #64]
+      ldp x5, x6, [x1, #0]
+      ldp x7, x8, [x1, #16]
+      ldp x9, x10, [x1, #32]
+      ldp x11, x12, [x1, #48]
+      lsr x17, x12, x4
+      lsl x13, x11, x3
+      lsl x14, x12, x3
+      lsr x15, x11, x4
+      lsr x16, x10, x4
+      orr x14, x14, x15
+      orr x13, x13, x16
+      stp x13, x14, [x0, #48]
+      lsl x13, x9, x3
+      lsl x14, x10, x3
+      lsr x15, x9, x4
+      lsr x16, x8, x4
+      orr x14, x14, x15
+      orr x13, x13, x16
+      stp x13, x14, [x0, #32]
+      lsl x13, x7, x3
+      lsl x14, x8, x3
+      lsr x15, x7, x4
+      lsr x16, x6, x4
+      orr x14, x14, x15
+      orr x13, x13, x16
+      stp x13, x14, [x0, #16]
+      lsl x13, x5, x3
+      lsl x14, x6, x3
+      lsr x15, x5, x4
+      orr x14, x14, x15
+      stp x13, x14, [x0, #0]
+      mov x0, x17
+      ret
+    ASM
+
+on !arm64
+  # Shift four words by 1..63 bits. Feed the outgoing carry directly
+  # into the next group, or use it as the extra high numerator word.
+  fn __bdiv_shl4(dst, src, shift, carry) (i64 i64 i64 i64) i64
+    Tungsten.alwaysinline!
+    rsh = 64 - shift
+    a = raw_load_u64(src, 0)
+    b = raw_load_u64(src, 8)
+    c = raw_load_u64(src, 16)
+    d = raw_load_u64(src, 24)
+    raw_store_u64(dst, 0, (a << shift) | carry)
+    raw_store_u64(dst, 8, (b << shift) | __rt_lshr64(a, rsh))
+    raw_store_u64(dst, 16, (c << shift) | __rt_lshr64(b, rsh))
+    raw_store_u64(dst, 24, (d << shift) | __rt_lshr64(c, rsh))
+    __rt_lshr64(d, rsh)
+
+  fn __bdiv_normalize84(un, u, v, shift) (i64 i64 i64 i64) i64
+    Tungsten.alwaysinline!
+    __bdiv_shl4(un + 64, v, shift, 0)
+    carry = __bdiv_shl4(un, u, shift, 0)
+    __bdiv_shl4(un + 32, u + 32, shift, carry)
 
 # With eight and four significant limbs the quotient has four or
 # five limbs. Pass a constant null remainder slot so the inliner
@@ -2762,9 +2828,7 @@ fn __bdiv_core_84(u, v, r_out, full_width, cache) (i64 i64 i64 i64 i64) i64
   if shift != 0
     un = tls + 9216
     vn = un + 64
-    __bdiv_shl4(vn, v, shift, 0)
-    carry = __bdiv_shl4(un, u, shift, 0)
-    top = __bdiv_shl4(un + 32, u + 32, shift, carry)
+    top = __bdiv_normalize84(un, u, v, shift)
   dinv = __bdiv_mod84_preinv(tls, raw_load_u64(vn, 24), raw_load_u64(vn, 16))
   q = __bi_alloc_exact_from_tls(cache, 8)
   __bdiv_divmod_84_words(q + 16, un, vn, dinv, top, tls + 9216, r_out)

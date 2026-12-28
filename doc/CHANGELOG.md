@@ -233,8 +233,9 @@
   footprint. `core/runtime/memory_watch.w` brings the watch thread back, in
   compiled programs, the compiler and the interpreter: status 137 past
   `TUNGSTEN_MEMORY_LIMIT` (none by default), or when the process holds 1 GiB or
-  more and under 5% of the system's memory is available; `off` disables both. A
-  bare number is MiB again (the port read bytes), a malformed value is reported
+  more and under 5% of the system's memory is available (on Linux, free swap
+  counts, so a large build on a small machine is not stopped); `off` disables
+  both. A bare number is MiB again (the port read bytes), a malformed value is reported
   again, `Process.memory_footprint` works on Linux again, and the interpreter
   knows it and `Process.memory_limit`. `scripts/test-memory-watchdog.sh` now
   also makes real programs grow past a limit.

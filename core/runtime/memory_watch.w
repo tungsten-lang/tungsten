@@ -9,7 +9,8 @@
 #   - it is past the limit: TUNGSTEN_MEMORY_LIMIT, or what the program itself set
 #     with Process.memory_limit=. There is no limit by default.
 #   - it holds 1 GiB or more and under 5% of the system's memory is available, so
-#     that many processes, each within its limit, cannot use up the machine.
+#     that many processes, each within its limit, cannot use up the machine. On
+#     Linux, free swap counts as available.
 # TUNGSTEN_MEMORY_LIMIT=off starts no thread, which turns both checks off.
 #
 # w_preflight starts the thread, so every program with a main has it: compiled
@@ -122,12 +123,18 @@ on linux
     swapped = __watch_proc_kb(__rt_text(32), __rt_text(34))
     (resident + (swapped > 0 ? swapped : 0)) << 10
 
+  # Free swap counts: the kernel can still move pages there, and stopping a
+  # large build on a small machine with swap to spare would be wrong.
   fn __watch_available_pct() i64
     total = __watch_proc_kb(__rt_text(35), __rt_text(36))
     available = __watch_proc_kb(__rt_text(35), __rt_text(37))
     if total <= 0 || available < 0
       return -1
-    available * 100 / total
+    swap_free = stack_alloc(16) ## i64
+    raw_store_u64(swap_free, 0, 0x6565_7246_7061_7753)
+    raw_store_u64(swap_free, 8, 0x3A)
+    swap = __watch_proc_kb(__rt_text(35), swap_free)
+    (available + (swap > 0 ? swap : 0)) * 100 / total
 
   fn __watch_block_signals() i64
     set = stack_alloc(128) ## i64

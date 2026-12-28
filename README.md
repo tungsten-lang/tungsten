@@ -370,7 +370,7 @@ Escaping lambdas keep their own capture storage.
 | `TUNGSTEN_MARCH_ARGS` | derived from CPU              | Legacy low-level override for clang CPU flags. Prefer `--cpu` or `[build] cpu`. |
 | `TUNGSTEN_CARRY_UNROLL` | 8                           | LLVM unroll count for `addcarry`/`subborrow` loops. Accepts 0 through 64; 0 disables the hint. |
 | `TUNGSTEN_BACKTRACE`  | off                           | Set to `1` to include full C backtrace in error dumps (defaults to only Tungsten-level frames).             |
-| `TUNGSTEN_MEMORY_LIMIT` | unset                       | Optional runtime memory ceiling for compiled programs: past it, the process exits with status 137. Suffix K/M/G/T (bare number: MiB); `off` disables the watchdog. By default, a process using 1 GiB or more exits when the system has under 5% of its memory left. |
+| `TUNGSTEN_MEMORY_LIMIT` | unset                       | Optional runtime memory ceiling for compiled programs: past it, the process exits with status 137. Suffix K/M/G/T (bare number: MiB); `off` disables the watchdog. By default, a process using 1 GiB or more exits when the system has under 5% of its memory left (on Linux, free swap counts). |
 | `TUNGSTEN_GC_GUARD`   | off                           | Set to `1` to check every heap block of a compiled program for writes past its end or after its release ([details](#finding-memory-bugs)). |
 | `TUNGSTEN_GC_STRESS`  | off                           | `N` collects garbage on every Nth allocation while the collector is enabled ([details](#finding-memory-bugs)). |
 | `TUNGSTEN_GC_MAPPED`  | off                           | Set to `1` to give the collector's buffers and value arrays their own mapped slabs ([details](#managing-memory-in-long-running-native-programs)). |

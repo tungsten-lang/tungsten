@@ -2732,9 +2732,12 @@ on !arm64
     if un != rem
       raw_memcpy(rem, un, 64)
       un = rem
-    win = un + 96
-    r1p = win + 40
-    r0p = win + 48
+    # Normalization uses the entire caller scratch area. The
+    # saturated digit needs five words and the ordinary estimate
+    # uses two of those words in the other branch.
+    win = stack_alloc(40)
+    r1p = win
+    r0p = win + 8
     r1 = top
     r0 = raw_load_u64(un, 56)
     d1 = raw_load_u64(vn, 24)

@@ -1,0 +1,20 @@
+import cover_gap
+
++ cover.single (m T R P U H c : ℝ)
+    (gap : m-1+T ≤ P) (cap : U ≤ 1)
+    (low : P ≤ m-1-R+H+U*P+c*U*T) :
+    R+T ≤ H+U*(m-1+(1+c)*T)
+  have q := cover.charge m 1 T R P U H c gap cap low
+  linarith
+
++ cover.floor (m T R H : ℝ)
+    (remaining : m-1 ≤ 48*R) (stable : 0 ≤ T)
+    (cost : 1250*R-25*(m-1)+391*T ≤ 1250*H) :
+    m-1 ≤ 1200*H
+  linarith [cover.each m T R H remaining cost]
+
+#axioms cover.charge
+#axioms cover.each
+#axioms cover.joint
+#axioms cover.single
+#axioms cover.floor

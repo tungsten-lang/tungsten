@@ -1,0 +1,29 @@
+-- Normalized cover measures and exceptional contributions.
+-- The conditional probability estimates are hypotheses.
+import order
+
++ cover.charge (m k T R P U H c : ℝ)
+    (gap : m-1+T ≤ P) (cap : U ≤ 1)
+    (low : P ≤ m-k-R+H+U*P+c*U*T) :
+    k-1+R+T-U*(m-1+(1+c)*T) ≤ H
+  have slack := mul_nonneg.real (1-U) (P-(m-1+T)) (by linarith) (by linarith)
+  have eq : k-1+R+T-U*(m-1+(1+c)*T)+(1-U)*(P-(m-1+T)) = P-(m-k-R+U*P+c*U*T) := by ring
+  linarith
+
++ cover.each (m T R H : ℝ)
+    (remaining : m-1 ≤ 48*R)
+    (cost : 1250*R-25*(m-1)+391*T ≤ 1250*H) :
+    25*(m-1)+9384*T ≤ 30000*H
+  linarith
+
++ cover.joint (m k T R U c : ℝ)
+    (nonneg : 0 ≤ T) (cost : 0 ≤ c)
+    (many : 1 ≤ U) (has : 1 ≤ m) (rest : R ≤ m-k) :
+    k-1+R+T ≤ U*(m-1+(1+c)*T)
+  have extra := mul_nonneg.real c T cost nonneg
+  have base : 0 ≤ m-1+(1+c)*T := by
+    have eq : m-1+(1+c)*T = m-1+T+c*T := by ring
+    linarith
+  have slack := mul_nonneg.real (U-1) (m-1+(1+c)*T) (by linarith) base
+  have eq : U*(m-1+(1+c)*T) = (U-1)*(m-1+(1+c)*T)+m-1+T+c*T := by ring
+  linarith

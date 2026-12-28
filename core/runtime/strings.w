@@ -2005,7 +2005,7 @@ fn __strbuf_append_slow(buf, str) (i64, i64) i64
     return buf
   if w_rt_bytes_ascii_p(p, slen) == 0
     sv$flags = sv$flags & 0xBF
-  sz = sv$size
+  sz = sv$size ## i64
   if sz + slen >= sv$cap
     ncap = (sz + slen + 1) * 2
     nd = realloc(sv$data ## i64, ncap) ## i64

@@ -799,10 +799,10 @@ fn __str_flat_eq?(a, b) (i64, i64) bool
     if ma <= 5 && mb <= 5
       return false
     return __str_bytes_eq?(a, b)
-  pa = 0
-  pb = 0
-  la = 0
-  lb = 0
+  pa = 0 ## i64
+  pb = 0 ## i64
+  la = 0 ## i64
+  lb = 0 ## i64
   if ma == 6
     pa = (WStringSlabView.at(__rt_string_slab_addr())$base ## i64) + (((((a ## u64) >> 4) & 0xFFFFFF) ## i64) << 5)
     la = (((a ## u64) >> 28) & 63) ## i64
@@ -827,7 +827,7 @@ fn __str_flat_eq?(a, b) (i64, i64) bool
     return false
   if la >= 64
     return memcmp(pa, pb, la) == 0
-  i = 0
+  i = 0 ## i64
   while i + 8 <= la
     if raw_load_u64(pa, i) != raw_load_u64(pb, i)
       return false

@@ -821,7 +821,7 @@ fn w_value_is_a(v, klass_v) (i64, i64) i64
 fn __method_lookup_chain(kp_in, name_wv, is_static, want_arity) (i64, i64, bool, i64) i64
   sym = __wv_is_symbol?(name_wv) ? name_wv : w_str_to_sym(name_wv)
   h = w_rt_hash_value_fast(sym)
-  kp = kp_in
+  kp = kp_in ## i64
   while kp != 0
     kv = WClassView.at(kp)
     tab = (is_static ? kv$static_methods : kv$methods) ## i64
@@ -1090,7 +1090,7 @@ fn __sym_eq_ascii(sym, w0, w1, len) (i64, u64, u64, i64) bool
   if mode == 6
     idx = (sym >> 4) & 0xFFFFFF
     base = WStringSlabView.at(ccall_nobox("__rt_string_slab_addr"))$base ## i64
-    slot = base + (idx << 5)
+    slot = base + (idx << 5) ## i64
     if (raw_load_u8(slot, 1) ## i64) != len
       return false
     buf = stack_alloc(16)
@@ -1098,7 +1098,7 @@ fn __sym_eq_ascii(sym, w0, w1, len) (i64, u64, u64, i64) bool
     ptr_store_u64(buf, 8, w1)
     return memcmp(slot + 2, buf, len) == 0
   if mode == 7
-    ws = sym & 0x0000_FFFF_FFFF_FFF0
+    ws = sym & 0x0000_FFFF_FFFF_FFF0 ## i64
     if ((WStringMetaView.at(ws)$len_flags ## i64) & 0x7FFF_FFFF) != len
       return false
     buf2 = stack_alloc(16)
@@ -1333,7 +1333,7 @@ fn __arity_check(recv, key, kp_in, sym, argc) (i64, u64, i64, i64, i64) i64
   lo = -1 ## i64
   hi = -1 ## i64
   rest = false
-  kp = kp_in
+  kp = kp_in ## i64
   while kp != 0
     kv = WClassView.at(kp)
     tab = kv$methods ## i64

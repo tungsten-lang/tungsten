@@ -82,11 +82,11 @@ fn w_cleanup_push(val, fn_ptr) (i64, i64) i64
   Tungsten.export!("w_cleanup_push", "void(i64,ptr)")
   Tungsten.inline!
   tls = WRtCoreTls.at(__rt_tls())
-  top = tls$cleanup_top
-  cap = tls$cleanup_cap
+  top = tls$cleanup_top ## i64
+  cap = tls$cleanup_cap ## i64
   buf = tls$cleanup_buf_ptr ## i64
   if top >= cap
-    ncap = cap == 0 ? 64 : cap * 2
+    ncap = (cap == 0 ? 64 : cap * 2) ## i64
     buf = realloc(buf, ncap << 4) ## i64
     tls$cleanup_buf_ptr = buf ## u64
     tls$cleanup_cap = ncap
@@ -111,7 +111,7 @@ fn __cleanup_unwind_to(tls_addr, target_in) (i64, i64) i64
   target = target_in < 0 ? 0 : target_in
   buf = tls$cleanup_buf_ptr ## i64
   while tls$cleanup_top > target
-    ntop = tls$cleanup_top - 1
+    ntop = (tls$cleanup_top - 1) ## i64
     tls$cleanup_top = ntop
     if buf != 0
       ev = WCleanupEntryView.at(buf + (ntop << 4))
@@ -659,7 +659,7 @@ fn w_block_return_pop(buf_ptr) (i64) i64
     tls$block_return_stack = WBlockReturnTail.at(buf_ptr + jb)$prev
     __br_free(buf_ptr, jb)
     return 0
-  cur = top
+  cur = top ## i64
   while cur != 0
     ct = WBlockReturnTail.at(cur + jb)
     if (ct$prev ## i64) == buf_ptr

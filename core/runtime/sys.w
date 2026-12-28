@@ -9,19 +9,6 @@ fn raw_load_i64(p, off) (i64 i64) i64
   Tungsten.alwaysinline!
   raw_load_u64(p, off) ## i64
 
-fn ptr_load_i128(p) (i64) i128
-  Tungsten.alwaysinline!
-  lo = (raw_load_u64(p, 0) ## u64) ## u128
-  hi = (raw_load_u64(p, 8) ## u64) ## u128
-  (lo | (hi << 64)) ## i128
-
-fn ptr_store_i128(p, val) (i64 i128) i64
-  Tungsten.alwaysinline!
-  u = val ## u128
-  raw_store_u64(p, 0, (u ## i64))
-  raw_store_u64(p, 8, ((u >> 64) ## i64))
-  0
-
 fn calloc(n, sz) (i64 i64) i64
   Tungsten.alwaysinline!
   raw_calloc(n, sz)

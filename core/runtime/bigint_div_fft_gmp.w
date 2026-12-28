@@ -760,7 +760,7 @@ on x86_64
   (0.35 ## f64) * (48.0 ## f64) * (48.0 ## f64) * __fft_f64_pow(m / (48.0 ## f64), (1.585 ## f64))
 
 # Writes (best_w, best_L, best_K) into out_params[0..2] (3 * i64 = 24B), returns cost (f64)
--> __fft_ssa_choose(na, nb, out_params) (i64 i64 i64) f64
+fn __fft_ssa_choose(na, nb, out_params) (i64 i64 i64) f64
   best_w = 0
   best_l = 0
   best_k = 0
@@ -2137,7 +2137,7 @@ fn __bdiv_mag_mod_single(a, alen_in, d) (i64 i64 i64) i64
       if width == 0
         width = block
       while pos > 0
-        base = pos - width
+        base = pos - width ## i64
         acc = __bdiv_mod1_fold_block(a + base * 8, pow_b, width, r) ## u128
         lo_u = (acc ## u64) ## i64
         hi_u = ((acc >> 64) ## u64) ## i64
@@ -2174,7 +2174,7 @@ fn __bdiv_mag_mod_single(a, alen_in, d) (i64 i64 i64) i64
     rslot = __bi_tls(0) + 15360
     dinv = __bdiv_preinv_cached(d, cache)
     bpow = __bdiv_preinv_bpow_cached(d, dinv, cache, rslot + 16, rslot)
-    tail = alen & 7
+    tail = alen & 7 ## i64
     rem = __bdiv_mod_fold_slice(a + tail * 8, alen - tail, bpow, d, dinv, rslot)
     while tail > 0
       tail -= 1
@@ -4766,13 +4766,13 @@ fn __bdiv_exact_index(slot, divisor, n) (i64 i64 i64) i64
 # pointer. A changed numerator can reuse the inverse. A different
 # divisor or precision must first solve its own congruence.
 fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) i64
-  slot = __bi_tls(0) + 8896
+  slot = __bi_tls(0) + 8896 ## i64
   on arm64
     if shift == 0 && n >= 8 && n <= 128 && dn >= n && raw_load_i64(slot, 16) == n && raw_load_u8(slot, 24) == 3
-      ready = raw_load_u64(slot, 0) + 24 * n
+      ready = raw_load_u64(slot, 0) + 24 * n ## i64
       if raw_memcmp(dp, ready, n * 8) == 0
         return __bdiv_exact_product(q, np, ready + n * 8, n)
-  buf = 0
+  buf = 0 ## i64
   if n <= 16384 && __bdiv_recip_reserve(slot, slot + 8, 5 * n) != 0
     buf = raw_load_u64(slot, 0)
   if buf == 0
@@ -4791,15 +4791,15 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
   # divisor at the same offset. Short and very large widths keep a
   # single inverse. The wider table can grow to at least eight keys.
   cache_many = n >= 192 && n <= 1024 ? 1 : 0
-  r = buf
-  work = r + n * 8
-  divisor = dp
+  r = buf ## i64
+  work = r + n * 8 ## i64
+  divisor = dp ## i64
   normalize = shift != 0 || dn < n ? 1 : 0
   if normalize != 0
     __bdiv_exact_copy(work, dp, dn, n, shift)
     divisor = work
-  hits_ptr = slot + 24
-  cached = r + n * 24
+  hits_ptr = slot + 24 ## i64
+  cached = r + n * 24 ## i64
   if cache_many != 0
     index = __bdiv_exact_index(slot, divisor, n)
     r = raw_load_u64(slot, 0)
@@ -4830,7 +4830,7 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
     raw_store_u64(r, 0, 1)
     __bdiv_exact_odd(inverse, r, cached, n, w_rt_bn_modinv_odd(raw_load_u64(cached, 0)), work)
     raw_store_u8(hits_ptr, 0, threshold + 1)
-  numerator = np
+  numerator = np ## i64
   if shift != 0
     __bdiv_exact_copy(r, np, nn, n, shift)
     numerator = r
@@ -5299,7 +5299,7 @@ fn __bgcd_sqrtrem2_fixup(hi, lo, s_in, sp, np) (i64 i64 i64 i64 i64) i64
       ret i64 %rem_hi
   IR
 
--> __bgcd_sqrtrem2(sp, np) (i64 i64) i64
+fn __bgcd_sqrtrem2(sp, np) (i64 i64) i64
   hi = raw_load_u64(np, 8)
   lo = raw_load_u64(np, 0)
   rslot = __bi_tls(0) + 15576
@@ -6184,7 +6184,7 @@ on x86_64
   raw_store_u64(abcd, 24, d)
   steps
 
--> __bgcd_sim_magnitudes(x, xlen, y, ylen, abcd) (i64 i64 i64 i64 i64) i64
+fn __bgcd_sim_magnitudes(x, xlen, y, ylen, abcd) (i64 i64 i64 i64 i64) i64
   top = xlen - 1
   lz = clz(raw_load_u64(x, top * 8))
   if xlen >= 32
@@ -6609,10 +6609,10 @@ on x86_64
   prod_cap = cap + mcap + 2
   if h < 8 || ylen <= p
     return 0
-  hx = mem
-  hy = hx + hcap * 8
-  hnx = hy + hcap * 8
-  hny = hnx + hcap * 8
+  hx = mem ## i64
+  hy = hx + hcap * 8 ## i64
+  hnx = hy + hcap * 8 ## i64
+  hny = hnx + hcap * 8 ## i64
   max_m = 2 * hcap
   leaves = hny + hcap * 8
   matrix = leaves + 32 * max_m
@@ -6697,17 +6697,17 @@ on x86_64
             i += 1
         mat_cnt = 0
       if __bgcd_hgcd_block(hx, hxl, hy, hyl, hnx, target + 2, hny, hcap, child_mem, sc_s + 64, sc_s + 72, step_p, sl_p, sc_s + 80, allow_rec - 1, work_den) != 0
-        ht = hx
+        ht = hx ## i64
         hx = hnx
         hnx = ht
-        ht = hy
+        ht = hy ## i64
         hy = hny
         hny = ht
         hxl = raw_load_u64(sc_s + 64, 0)
         hyl = raw_load_u64(sc_s + 72, 0)
         step_det = raw_load_u64(sc_s + 80, 0)
         if __rt_sext32(ccall_nobox("w_rt_mag_cmp", hx ## i64, hxl ## i64, hy ## i64, hyl ## i64) ## i64) < 0
-          ht = hx
+          ht = hx ## i64
           hx = hy
           hy = ht
           lt = hxl
@@ -6778,16 +6778,16 @@ on x86_64
             raw_store_u64(leaf, 16, m3)
             raw_store_u64(leaf, 24, m2)
             det = 0 - det
-          ht = hx
+          ht = hx ## i64
           hx = hnx
           hnx = ht
-          ht = hy
+          ht = hy ## i64
           hy = hny
           hny = ht
           hxl = raw_load_u64(sc_s + 64, 0)
           hyl = raw_load_u64(sc_s + 72, 0)
           if __rt_sext32(ccall_nobox("w_rt_mag_cmp", hx ## i64, hxl ## i64, hy ## i64, hyl ## i64) ## i64) < 0
-            ht = hx
+            ht = hx ## i64
             hx = hy
             hy = ht
             lt = hxl
@@ -6832,16 +6832,16 @@ on x86_64
       raw_store_u64(leaf, 16, cc)
       raw_store_u64(leaf, 24, 0 - ca)
       det = 0 - det
-    ht = hx
+    ht = hx ## i64
     hx = hnx
     hnx = ht
-    ht = hy
+    ht = hy ## i64
     hy = hny
     hny = ht
     hxl = raw_load_u64(sc_s + 64, 0)
     hyl = raw_load_u64(sc_s + 72, 0)
     if __rt_sext32(ccall_nobox("w_rt_mag_cmp", hx ## i64, hxl ## i64, hy ## i64, hyl ## i64) ## i64) < 0
-      ht = hx
+      ht = hx ## i64
       hx = hy
       hy = ht
       lt = hxl
@@ -7134,10 +7134,10 @@ on x86_64
   buf = __bgcd_ws_get(cap * 4 + hgcd_need + 16)
   if buf == 0
     __alg_die("out of memory in bigint gcd")
-  x = buf
-  y = buf + cap * 8
-  nx = buf + 2 * cap * 8
-  ny = buf + 3 * cap * 8
+  x = buf ## i64
+  y = buf + cap * 8 ## i64
+  nx = buf + 2 * cap * 8 ## i64
+  ny = buf + 3 * cap * 8 ## i64
   sc = buf + (4 * cap + hgcd_need) * 8 # 16 words: m4[4], abcd[4], nxl, nyl
   xlen = 0
   ylen = 0
@@ -7160,16 +7160,16 @@ on x86_64
       ok = __bgcd_hgcd_block(x, xlen, y, ylen, nx, 0, ny, cap, buf + 4 * cap * 8, sc + 64, sc + 72, 0, 0, 0, 8, work_den)
       __bdiv_toom_no_spin_add(-1)
       if ok != 0
-        t = x
+        t = x ## i64
         x = nx
         nx = t
-        t = y
+        t = y ## i64
         y = ny
         ny = t
         xlen = raw_load_u64(sc + 64, 0)
         ylen = raw_load_u64(sc + 72, 0)
         if xlen < ylen || (xlen == ylen && __rt_sext32(ccall_nobox("w_rt_mag_cmp", x ## i64, xlen ## i64, y ## i64, ylen ## i64) ## i64) < 0)
-          t = x
+          t = x ## i64
           x = y
           y = t
           tl = xlen
@@ -7188,16 +7188,16 @@ on x86_64
         m3 = raw_load_u64(sc, 24)
         v2 = (h2 & 1) == 0 ? __bgcd_linear_comb_pair(nx, ny, xlen, x, y, m3, m1, m0, m2, sc + 64, sc + 72) : __bgcd_linear_comb_pair(ny, nx, xlen, x, y, m3, m1, m0, m2, sc + 72, sc + 64)
         if v2 != 0
-          t = x
+          t = x ## i64
           x = nx
           nx = t
-          t = y
+          t = y ## i64
           y = ny
           ny = t
           xlen = raw_load_u64(sc + 64, 0)
           ylen = raw_load_u64(sc + 72, 0)
           if xlen < ylen || (xlen == ylen && __rt_sext32(ccall_nobox("w_rt_mag_cmp", x ## i64, xlen ## i64, y ## i64, ylen ## i64) ## i64) < 0)
-            t = x
+            t = x ## i64
             x = y
             y = t
             tl = xlen
@@ -7213,16 +7213,16 @@ on x86_64
       cd = raw_load_u64(sc + 32, 24)
       vl = (steps & 1) == 0 ? __bgcd_linear_comb_pair(nx, ny, xlen, x, y, ca, 0 - cb, cd, 0 - cc, sc + 64, sc + 72) : __bgcd_linear_comb_pair(nx, ny, xlen, y, x, cb, 0 - ca, cc, 0 - cd, sc + 64, sc + 72)
       if vl != 0
-        t = x
+        t = x ## i64
         x = nx
         nx = t
-        t = y
+        t = y ## i64
         y = ny
         ny = t
         xlen = raw_load_u64(sc + 64, 0)
         ylen = raw_load_u64(sc + 72, 0)
         if xlen < ylen || (xlen == ylen && __rt_sext32(ccall_nobox("w_rt_mag_cmp", x ## i64, xlen ## i64, y ## i64, ylen ## i64) ## i64) < 0)
-          t = x
+          t = x ## i64
           x = y
           y = t
           tl = xlen
@@ -7231,7 +7231,7 @@ on x86_64
         next
 
     xlen = __bgcd_mag_mod_binary(x, xlen, y, ylen)
-    t = x
+    t = x ## i64
     x = y
     y = t
     tl = xlen
@@ -7424,7 +7424,7 @@ fn __bgmp_mant53(d) (f64) i64
   4503599627370496 | (bits & 4503599627370495)
 
 # Top 2..3 limbs scaled as ldexp(ap[an-1], 64) + ap[an-2] + (an>=3 ? ldexp(ap[an-3], -64) : 0)
--> __bgmp_top_dval(ap, an) (i64 i64) f64
+fn __bgmp_top_dval(ap, an) (i64 i64) f64
   two64 = raw_bits_to_f64(4895412794951729152 ## u64)
   dval = __fft_i64_to_f64_u(raw_load_u64(ap, (an - 1) * 8)) * two64 + __fft_i64_to_f64_u(raw_load_u64(ap, (an - 2) * 8))
   if an >= 3
@@ -10624,7 +10624,7 @@ fn __bgmp_jacobi_shift(p, n, left) (i64 i64 i64) i64
   raw_free(u_alloc)
   is_one != 0 ? (1 - ((sign_bit & 1) << 1)) : 0
 
--> __bgmp_jacobi_odd_limbs(ap, alen, np, nlen) (i64 i64 i64 i64) i64
+fn __bgmp_jacobi_odd_limbs(ap, alen, np, nlen) (i64 i64 i64 i64) i64
   if nlen == 1
     n0 = raw_load_u64(np, 0)
     if n0 == 1
@@ -10710,8 +10710,8 @@ fn __bgmp_jacobi_shift(p, n, left) (i64 i64 i64) i64
         return __bgmp_jacobi_u64_odd_sign(raw_load_u64(ba, 16), raw_load_u64(bb, 16), 0)
       return __bgmp_jacobi_odd_limbs(ba + 16, alen, bb + 16, blen)
   sc = raw_malloc(40)
-  ap = (ccall_nobox("w_rt_integer_limbs", a ## i64, sc ## i64, (sc + 16) ## i64) ## i64) + 0
-  bp = (ccall_nobox("w_rt_integer_limbs", b ## i64, (sc + 8) ## i64, (sc + 20) ## i64) ## i64) + 0
+  ap = (ccall_nobox("w_rt_integer_limbs", a ## i64, sc ## i64, (sc + 16) ## i64) ## i64) + 0 ## i64
+  bp = (ccall_nobox("w_rt_integer_limbs", b ## i64, (sc + 8) ## i64, (sc + 20) ## i64) ## i64) + 0 ## i64
   alen = raw_load_i32(sc, 16)
   blen = raw_load_i32(sc, 20)
   an = alen < 0 ? (0 - alen) : alen

@@ -16,6 +16,13 @@
   assembly, as on ARM64. Cinder used to skip `asm` bodies for x86-64 without a
   word. It now assembles them, and stops at an instruction it does not know.
   `bits/tungsten-cinder/spec/x64_asm_spec.w`.
+- **The compiler needs a third of the memory on Linux ARM64** — heap addresses
+  have bit 47 set there, and where the runtime kept one in an ordinary variable
+  it became a big integer that nobody freed, four for each comparison of two
+  strings. Programs lost memory the same way with each method looked up by name
+  and each longer string added to a buffer: a Satori proof passed 2 GB where it
+  needs 0.5. Those variables are machine integers now.
+  `spec/core/runtime_address_memory_spec.w`.
 - **`GC.enable` does not crash on macOS 15** — a word that only looks like a
   pointer could make `malloc_size` read memory that is not there. Programs that
   use the compiler as a library, such as Satori, hit this.

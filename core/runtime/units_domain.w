@@ -424,13 +424,13 @@ fn __s128_to_i64(a) (i64) i64
 -> __units_die_wv(msg_wv) (i64) i64
   __units_die(__units_as_str(msg_wv))
 
--> __units_die1(prefix_wv, arg_cstr) (i64 i64) i64
+fn __units_die1(prefix_wv, arg_cstr) (i64 i64) i64
   buf = __units_tls(0) + 640
   p = __units_buf_put_wv(buf, 0, 300, prefix_wv)
   p = __units_buf_put_cstr(buf, p, 300, arg_cstr)
   __units_die(buf)
 
--> __units_die2_mid_end(p1_wv, a1_cstr, mid_wv, a2_cstr, end_wv) (i64 i64 i64 i64 i64) i64
+fn __units_die2_mid_end(p1_wv, a1_cstr, mid_wv, a2_cstr, end_wv) (i64 i64 i64 i64 i64) i64
   buf = __units_tls(0) + 640
   p = __units_buf_put_wv(buf, 0, 300, p1_wv)
   p = __units_buf_put_cstr(buf, p, 300, a1_cstr)
@@ -1341,7 +1341,7 @@ fn __units_parse_exp_cstr(p) (i64) i64
     __units_die_wv(wvalue_bits("cannot combine points/deltas with different origins"))
   oa != 0 ? oa : ob
 
--> __units_convert_interval(st, sig_ptr, scale_ptr, from_unit, to_unit) (i64 i64 i64 i64 i64) i64
+fn __units_convert_interval(st, sig_ptr, scale_ptr, from_unit, to_unit) (i64 i64 i64 i64 i64) i64
   f = __units_info_at(st, from_unit)
   t = __units_info_at(st, to_unit)
   f_den = raw_load_u64(f, 32)
@@ -1431,8 +1431,8 @@ fn __units_parse_exp_cstr(p) (i64) i64
   elsif a_delta != 0 && b_point != 0 && __units_is_temp_delta(st, unit_a) != 0 && __units_is_temp_point(st, unit_b) != 0
     if __units_convert_interval(st, tb + 8, tb + 16, unit_a, unit_b) == 0
       __units_die_wv(wvalue_bits("cannot convert temperature difference"))
-    as_slot = tb + 48
-    bs_slot = tb + 64
+    as_slot = tb + 48 ## i64
+    bs_slot = tb + 64 ## i64
     __s128_set(as_slot, raw_load_u64(tb, 8))
     __s128_set(bs_slot, raw_load_u64(tb, 32))
     __units_align_i128(as_slot, tb + 16, bs_slot, tb + 40)
@@ -1442,8 +1442,8 @@ fn __units_parse_exp_cstr(p) (i64) i64
   elsif unit_a != unit_b && __units_quantity_convert(tb + 32, tb + 40, unit_b, unit_a) == 0
     __units_die2_mid_end(wvalue_bits("cannot add "), na != 0 ? na : q_str, wvalue_bits(" and "), nb != 0 ? nb : q_str, wvalue_bits(" (dimension mismatch)"))
 
-  as_slot = tb + 48
-  bs_slot = tb + 64
+  as_slot = tb + 48 ## i64
+  bs_slot = tb + 64 ## i64
   __s128_set(as_slot, raw_load_u64(tb, 8))
   __s128_set(bs_slot, raw_load_u64(tb, 32))
   __units_align_i128(as_slot, tb + 16, bs_slot, tb + 40)
@@ -1493,8 +1493,8 @@ fn __units_parse_exp_cstr(p) (i64) i64
   elsif unit_a != unit_b && __units_quantity_convert(tb + 32, tb + 40, unit_b, unit_a) == 0
     __units_die2_mid_end(wvalue_bits("cannot subtract "), na != 0 ? na : q_str, wvalue_bits(" and "), nb != 0 ? nb : q_str, wvalue_bits(" (dimension mismatch)"))
 
-  as_slot = tb + 48
-  bs_slot = tb + 64
+  as_slot = tb + 48 ## i64
+  bs_slot = tb + 64 ## i64
   __s128_set(as_slot, raw_load_u64(tb, 8))
   __s128_set(bs_slot, raw_load_u64(tb, 32))
   __units_align_i128(as_slot, tb + 16, bs_slot, tb + 40)
@@ -1594,7 +1594,7 @@ fn __units_parse_exp_cstr(p) (i64) i64
   raw_store_u64(rd_ptr, 0, __s128_to_i64(ds))
   1
 
--> __units_apply_rational(sig_ptr, scale_ptr, num, den) (i64 i64 i64 i64) i64
+fn __units_apply_rational(sig_ptr, scale_ptr, num, den) (i64 i64 i64 i64) i64
   ws = __units_tls(0) + 496
   ns = ws
   ds = ws + 16
@@ -2130,11 +2130,11 @@ fn __units_parse_exp_cstr(p) (i64) i64
   q_out = __units_w_quantity(unit, raw_load_u64(tb, 32), raw_load_i32(tb, 40))
   __units_result_with_role(q_out, role, __units_origin_value(quantity))
 
--> __units_factor_f64(u_info) (i64) f64
+fn __units_factor_f64(u_info) (i64) f64
   p10 = raw_bits_to_f64(__units_pow10_bits(raw_load_u64(u_info, 40)) ## u64)
   ((raw_load_u64(u_info, 24) ## f64) / (raw_load_u64(u_info, 32) ## f64)) * p10
 
--> __units_offset_f64(u_info) (i64) f64
+fn __units_offset_f64(u_info) (i64) f64
   od = raw_load_u64(u_info, 56)
   if od == 0
     return ~0.0
@@ -4536,14 +4536,14 @@ fn __dom_as_numeric_f64(v) (i64) f64
   if __rt_is_bigint?(v) != 0
     return w_bigint_to_double_extern(v)
   if __dom_is_rational_any(v) != 0
-    sb = stack_alloc(16)
+    sb = stack_alloc(16) ## i64
     __dom_rational_parts(v, sb, sb + 8)
     return __dom_int_to_f64(raw_load_i64(sb, 0)) / __dom_int_to_f64(raw_load_i64(sb, 8))
   if __units_is_decimal_any(v) != 0
     if __dom_decimal_is_bigsig(v) != 0
       d = __rt_unbox_ptr(v)
       return w_bigint_to_double_extern(raw_load_i64(d, 8)) * __dom_pow_f64(~10.0, (raw_load_i32(d, 16) ## i64) ## f64)
-    sb = stack_alloc(16)
+    sb = stack_alloc(16) ## i64
     __units_decimal_extract(v, sb, sb + 8)
     return (raw_load_i64(sb, 0) ## f64) * __dom_pow_f64(~10.0, (raw_load_i32(sb, 8) ## i64) ## f64)
   sb2 = stack_alloc(16)

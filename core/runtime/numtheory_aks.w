@@ -3861,7 +3861,8 @@ fn __nt_faulhaber_i128(m, p) (i64 i64) i128
     return 0 ## i128
   s_buf = stack_alloc(1040) # 65 * 16 bytes
   m128 = m ## i128
-  ptr_store_i128(s_buf, m128)
+  raw_store_u64(s_buf, 0, m)
+  raw_store_u64(s_buf, 8, 0)
   q = 1
   while q <= p
     mp1 = m128 + (1 ## i128)
@@ -3874,13 +3875,19 @@ fn __nt_faulhaber_i128(m, p) (i64 i64) i128
     j = 0
     while j < q
       c = __nt_binom_small(q + 1, j) ## i128
-      sj = ptr_load_i128(s_buf + j * 16)
+      sj_lo = (raw_load_u64(s_buf, j * 16) ## u64) ## u128
+      sj_hi = (raw_load_u64(s_buf, j * 16 + 8) ## u64) ## u128
+      sj = (sj_lo | (sj_hi << 64)) ## i128
       term = term - c * sj
       j += 1
     sq = term / ((q + 1) ## i128)
-    ptr_store_i128(s_buf + q * 16, sq)
+    squ = sq ## u128
+    raw_store_u64(s_buf, q * 16, (squ ## i64))
+    raw_store_u64(s_buf, q * 16 + 8, ((squ >> 64) ## i64))
     q += 1
-  ptr_load_i128(s_buf + p * 16)
+  sp_lo = (raw_load_u64(s_buf, p * 16) ## u64) ## u128
+  sp_hi = (raw_load_u64(s_buf, p * 16 + 8) ## u64) ## u128
+  (sp_lo | (sp_hi << 64)) ## i128
 
 fn __nt_sum_pow_i128(lo, hi, p) (i64 i64 i64) i128
   if hi < lo

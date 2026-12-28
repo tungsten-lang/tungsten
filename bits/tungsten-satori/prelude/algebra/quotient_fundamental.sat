@@ -1,0 +1,383 @@
+import algebra.dynkin_topology
+
+-- Recover the rank-one generators inside an arbitrary quotient. The
+-- normalization is in the lowering vector, so [x,y] is exactly h.
+prop_structure fund.Triple (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (w : ((ℕ → ℂ) → ℂ)) (h x y : (ℕ → ℂ)) :=
+  torus : T h
+  unit : w h = rs.num 2
+  plus : roots.space n B P T w x
+  minus : roots.space n B P T (rs.neg w) y
+  comm : B x y = h
+  live : ¬ P h
+
++ fund.triple (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (w : ((ℕ → ℂ) → ℂ)) (W : rs.root n B P T w) :
+    ∃ h x y, fund.Triple n B P T w h x y
+  obtain ⟨x,y,X,Y,H,live,d,hit,law⟩ := rs.pair n B P S K T R zero w W
+  set a := complex.mul (rs.num 2) (complex.inv (w (B x y))) with da
+  set h := cx.mul a (B x y) with dh
+  have U : T h := by rw [dh]; exact R.maximal.split.sub.times _ _ H
+  have unit : w h = rs.num 2 := by
+    rw [dh,rs.scale n B P S K T R sys w W a _ H,da,complex.mul_assoc,complex.mul_comm (complex.inv (w (B x y))) (w (B x y)),complex.mul_inv_cancel _ d,complex.mul_one]
+  refine ⟨h,x,cx.mul a y,U,unit,X,?_,?_,?_⟩
+  · unfold roots.space roots.eigen at Y ⊢
+    refine ⟨cx.scale n a y Y.1,?_⟩
+    intro t A f F
+    rw [S.lie.timesR,F.lin.times,F.lin.times,Y.2 t A f F]
+    ring
+  · rw [S.lie.timesR,dh]
+  intro dead
+  have q := congrArg complex.re (sys.quotient w W h dead)
+  rw [unit,rs.two,complex.add_re,complex.one_re,complex.zero_re] at q
+  linarith
+
+-- Coordinate functionals for the three lines descend through P.
+prop_structure fund.Frame (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (h x y : (ℕ → ℂ)) (a b c : ((ℕ → ℂ) → ℂ)) :=
+  H : cx.block n h
+  X : cx.block n x
+  Y : cx.block n y
+  diag : cx.Dual P a
+  upper : cx.Dual P b
+  lower : cx.Dual P c
+  first : a h = complex.one ∧ a x = complex.zero ∧ a y = complex.zero
+  second : b h = complex.zero ∧ b x = complex.one ∧ b y = complex.zero
+  third : c h = complex.zero ∧ c x = complex.zero ∧ c y = complex.one
+  comm : B x y = h
+  up : ∀ f, cx.Dual P f → f (B h x) = complex.add (f x) (f x)
+  down : ∀ f, cx.Dual P f → f (B h y) = complex.neg (complex.add (f y) (f y))
+
++ fund.pick (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (u v w : ((ℕ → ℂ) → ℂ)) (x y z : (ℕ → ℂ)) (X : roots.space n B P T u x)
+    (Y : roots.space n B P T v y) (Z : roots.space n B P T w z) (live : ¬ P x)
+    (t : (ℕ → ℂ)) (H : T t) (d : u t ≠ v t) (e : u t ≠ w t) :
+    ∃ f, cx.Dual P f ∧ f x = complex.one ∧ f y = complex.zero ∧ f z = complex.zero
+  obtain ⟨g,G,nz,off⟩ := R.direct u x X live
+  set f := fun b => complex.mul (complex.inv (g x)) (g b) with df
+  refine ⟨f,⟨⟨?_,?_⟩,?_⟩,?_,?_,?_⟩
+  · intro a b; simp only [df,G.lin.plus]; ring
+  · intro a b; simp only [df,G.lin.times]; ring
+  · intro a A; rw [df,G.kill a A,complex.mul_zero]
+  · rw [df,complex.inv_mul_cancel _ nz]
+  · rw [df,off v y Y ⟨t,H,d⟩,complex.mul_zero]
+  rw [df,off w z Z ⟨t,H,e⟩,complex.mul_zero]
+
++ fund.frame (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (w : ((ℕ → ℂ) → ℂ)) (h x y : (ℕ → ℂ)) (L : fund.Triple n B P T w h x y) : ∃ a b c, fund.Frame n B P h x y a b c
+  have H := (roots.zero n B P S T h).mp ((zero h).mpr L.torus)
+  have X := L.plus
+  have Y := L.minus
+  have v : ¬ P y := by
+    intro d
+    apply L.live
+    rw [← L.comm]
+    exact S.ideal.stable _ _ X.1 d
+  have u : ¬ P x := by
+    intro d
+    apply L.live
+    rw [← L.comm,S.lie.skew x y X.1 Y.1]
+    exact S.ideal.sub.times _ _ (S.ideal.stable _ _ Y.1 d)
+  have p : complex.zero ≠ w h := by
+    intro eq
+    have a := congrArg complex.re eq
+    rw [L.unit,rs.two,complex.zero_re,complex.add_re,complex.one_re] at a
+    linarith
+  have q : complex.zero ≠ rs.neg w h := by
+    intro eq
+    have a := congrArg complex.re eq
+    rw [rs.neg,L.unit,rs.two,complex.zero_re,complex.neg_re,complex.add_re,complex.one_re] at a
+    linarith
+  have z : w h ≠ rs.neg w h := by
+    intro eq
+    have a := congrArg complex.re eq
+    rw [rs.neg,L.unit,rs.two,complex.neg_re,complex.add_re,complex.one_re] at a
+    linarith
+  obtain ⟨a,A,ah,ax,ay⟩ := fund.pick n B P S K T R _ _ _ h x y H X Y L.live h L.torus p q
+  obtain ⟨b,D,bx,bh,by0⟩ := fund.pick n B P S K T R _ _ _ x h y X H Y u h L.torus (by intro eq; exact p eq.symm) z
+  obtain ⟨c,C,cy,ch,cx0⟩ := fund.pick n B P S K T R _ _ _ y h x Y H X v h L.torus (by intro eq; exact q eq.symm) (by intro eq; exact z eq.symm)
+  refine ⟨a,b,c,H.1,X.1,Y.1,A,D,C,⟨ah,ax,ay⟩,⟨bh,bx,by0⟩,⟨ch,cx0,cy⟩,L.comm,?_,?_⟩
+  · intro f F
+    rw [X.2 h L.torus f F,L.unit,rs.two]
+    ring
+  intro f F
+  rw [Y.2 h L.torus f F,rs.neg,L.unit,rs.two]
+  ring
+
+-- In rank one, every positive root equals the unique simple root.
++ fund.one (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (w : ((ℕ → ℂ) → ℂ)) (W : base.simple n B P T r w)
+    (only : ∀ v, base.simple n B P T r v → base.same T v w) :
+    ∀ v, base.pos n B P T r v → base.same T v w
+  apply base.generate n B P S K T R sys r D.regular (fun v => base.same T v w) only
+  intro v u b V U A eq p q
+  unfold base.simple base.pos at W
+  unfold base.pos at V
+  have law : ∀ t, T t → v t = complex.mul (rs.num 2) (w t) := by
+    intro t H
+    rw [eq t H,p t H,q t H,rs.two]
+    ring
+  obtain e | e := sys.reduced _ _ W.1.1 V.1 _ law
+  · have bad := congrArg complex.re e
+    rw [rs.two,complex.add_re,complex.one_re] at bad
+    exfalso; linarith
+  have bad := congrArg complex.re e
+  rw [rs.two,complex.neg_re,complex.add_re,complex.one_re] at bad
+  exfalso; linarith
+
++ fund.three (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) 1 e) :
+    cx.codim P n = 3
+  set w := e 0 with dw
+  have W : base.simple n B P T r w := by rw [dw]; exact L.good 0 (by omega)
+  have only : ∀ v, base.simple n B P T r v → base.same T v w := by
+    intro v V
+    obtain ⟨i,hi,h⟩ := L.all v V
+    have eq : i = 0 := by omega
+    rw [eq,← dw] at h
+    exact h
+  have same := fund.one n B P S K T R sys r D w W only
+  have root := W
+  unfold base.simple base.pos at root
+  have A := root.1.1
+  have M := base.neg n B P S K T R w A
+  set f := fun i : ℕ => if i = 0 then w else rs.neg w with df
+  have first : f 0 = w := by rw [df,if_pos (by omega)]
+  have last : f 1 = rs.neg w := by rw [df,if_neg (by omega)]
+  have count : size.List T (rs.root n B P T) 2 f := by
+    refine ⟨?_,?_,?_⟩
+    · intro i hi
+      by_cases a : i = 0
+      · rw [a,first]; exact A
+      rw [df,if_neg a]; exact M
+    · intro i hi j hj eq
+      have a : i = 1 := by omega
+      have b : j = 0 := by omega
+      have H := D.regular.real
+      unfold rs.real at H
+      have z := congrArg complex.re (eq r H.1)
+      rw [a,b,first,last,rs.neg,complex.neg_re] at z
+      have p := root.1.2
+      unfold base.height at p
+      linarith
+    intro v V
+    obtain p | q := base.sign n B P S K T R r D.regular v V
+    · exact ⟨0,by omega,by rw [first]; exact same _ p⟩
+    refine ⟨1,by omega,?_⟩
+    intro t H
+    have h := (same _ q) t H
+    rw [last,rs.neg,← h,rs.neg]
+    ring
+  have h := size.roots n B P S K T R sys zero 2 f count
+  have a := size.cartan n B P S K T R sys zero r D 1 e L
+  omega
+
+-- The three coordinates are defined on the ambient space. The
+-- two-dimensional action is initially restricted to their span.
+-> fund.support (P : (ℕ → ℂ) → Prop) (h x y : (ℕ → ℂ)) (a b c : ((ℕ → ℂ) → ℂ)) (u : (ℕ → ℂ)) : Prop :=
+  ∀ f, cx.Dual P f → f u = complex.add (complex.mul (a u) (f h))
+    (complex.add (complex.mul (b u) (f x)) (complex.mul (c u) (f y)))
+
++ fund.span (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (h x y : (ℕ → ℂ)) (a b c : ((ℕ → ℂ) → ℂ)) (F : fund.Frame n B P h x y a b c) (bound : cx.codim P n ≤ 3) :
+    ∀ u, cx.block n u → fund.support P h x y a b c u
+  set f := (fun i : ℕ => if i = 0 then a else if i = 1 then b else c) with df
+  have lin : ∀ i < 3, cx.Dual P (f i) := by
+    intro i hi
+    rw [df]
+    by_cases p : i = 0
+    · rw [if_pos p]; exact F.diag
+    rw [if_neg p]
+    by_cases q : i = 1
+    · rw [if_pos q]; exact F.upper
+    rw [if_neg q]; exact F.lower
+  have rule : ∀ i < 3, ∀ u v, cx.block n u → cx.block n v → ∀ k,
+      f i (cx.add u (cx.mul k v)) = complex.add (f i u) (complex.mul k (f i v)) := by
+    intro i hi u v U V k
+    have D := lin i hi
+    rw [D.lin.plus,D.lin.times]
+  have live : ∀ i < 3, ∃ v, cx.block n v ∧ cx.block n v ∧ f i v ≠ complex.zero ∧ ∀ j < i, f j v = complex.zero := by
+    intro i hi
+    by_cases p : i = 0
+    · rw [p]
+      refine ⟨h,F.H,F.H,?_,by intro j hj; omega⟩
+      simp only [df,F.first.1]
+      exact complex.one_ne_zero
+    by_cases q : i = 1
+    · rw [q]
+      refine ⟨x,F.X,F.X,?_,?_⟩
+      · simp only [df,F.second.2.1]; exact complex.one_ne_zero
+      intro j hj
+      have e : j = 0 := by omega
+      rw [e,df]; exact F.first.2.1
+    have t : i = 2 := by omega
+    rw [t]
+    refine ⟨y,F.Y,F.Y,?_,?_⟩
+    · simp only [df,F.third.2.2]; exact complex.one_ne_zero
+    intro j hj
+    by_cases z : j = 0
+    · rw [z,df]; exact F.first.2.2
+    have e : j = 1 := by omega
+    rw [e,df]; exact F.second.2.2
+  have full : cx.Subspace (cx.block n) := by exact ⟨S.ideal.inside _ S.ideal.sub.zero,cx.plus n,cx.scale n⟩
+  obtain ⟨G,cost⟩ := size.rank n _ full f 3 rule live
+  have inc : ∀ v, P v → size.flag (cx.block n) f 3 v := by
+    intro v V
+    exact ⟨S.ideal.inside _ V,by intro i hi; exact (lin i hi).kill _ V⟩
+  intro u U
+  set z := cx.add (cx.mul (a u) h) (cx.add (cx.mul (b u) x) (cx.mul (c u) y)) with dz
+  have Z : cx.block n z := by
+    rw [dz]
+    exact cx.plus n _ _ (cx.scale n (a u) h F.H) (cx.plus n _ _ (cx.scale n (b u) x F.X) (cx.scale n (c u) y F.Y))
+  have eq : P (cx.diff u z) := by
+    have block := cx.subtract _ full u z U Z
+    apply cx.equal P _ S.ideal.sub G inc n (by omega) _ block
+    refine ⟨block,?_⟩
+    intro i hi
+    have D := lin i hi
+    rw [cx.diff,dz,D.lin.plus,D.lin.times,D.lin.plus,D.lin.plus,D.lin.times,D.lin.times,D.lin.times,df]
+    by_cases p : i = 0
+    · simp only [if_pos p,F.first.1,F.first.2.1,F.first.2.2]; ring
+    simp only [if_neg p]
+    by_cases q : i = 1
+    · simp only [if_pos q,F.second.1,F.second.2.1,F.second.2.2]; ring
+    simp only [if_neg q,F.third.1,F.third.2.1,F.third.2.2]; ring
+  intro g D
+  have out := D.kill _ eq
+  simp only [cx.diff,dz,D.lin.plus,D.lin.times] at out
+  exact roots.cancel _ _ out
+
++ fund.skew (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (g : ((ℕ → ℂ) → ℂ)) (D : cx.Dual P g) (x y : (ℕ → ℂ)) (X : cx.block n x) (Y : cx.block n y) :
+    g (B x y) = complex.neg (g (B y x))
+  rw [S.lie.skew x y X Y,D.lin.times]
+  ring
+
++ fund.square (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (g : ((ℕ → ℂ) → ℂ)) (D : cx.Dual P g) (x : (ℕ → ℂ)) (X : cx.block n x) :
+    g (B x x) = complex.zero
+  have h := fund.skew n B P S g D x x X X
+  have u := congrArg complex.re h
+  have v := congrArg complex.im h
+  apply complex.ext <;> simp at u v ⊢ <;> linarith
+
+-- Evaluate the commutator against an arbitrary functional. Only
+-- the three local Chevalley relations enter this computation.
++ fund.bracket (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (h x y : (ℕ → ℂ)) (a b c : ((ℕ → ℂ) → ℂ)) (F : fund.Frame n B P h x y a b c) (g : ((ℕ → ℂ) → ℂ)) (D : cx.Dual P g) (u v : (ℕ → ℂ))
+    (U : cx.block n u) (V : cx.block n v)
+    (A : fund.support P h x y a b c u) (C : fund.support P h x y a b c v) :
+    g (B u v) = complex.add (complex.mul (complex.sub (complex.mul (b u) (c v)) (complex.mul (b v) (c u))) (g h))
+      (complex.add (complex.mul (complex.sub (complex.mul (a u) (b v)) (complex.mul (a v) (b u))) (complex.add (g x) (g x)))
+        (complex.mul (complex.sub (complex.mul (c u) (a v)) (complex.mul (c v) (a u))) (complex.add (g y) (g y))))
+  have first := A _ (kill.ad n B P S v V g D)
+  have row : ∀ t, cx.block n t → g (B v t) = complex.neg (complex.add (complex.mul (a v) (g (B t h)))
+      (complex.add (complex.mul (b v) (g (B t x))) (complex.mul (c v) (g (B t y))))) := by
+    intro t H
+    have eq := C _ (kill.ad n B P S t H g D)
+    rw [fund.skew n B P S g D v t V H,eq]
+  rw [fund.skew n B P S g D u v U V,first,row h F.H,row x F.X,row y F.Y]
+  rw [fund.square n B P S g D h F.H,fund.square n B P S g D x F.X,fund.square n B P S g D y F.Y]
+  rw [fund.skew n B P S g D x h F.X F.H,fund.skew n B P S g D y h F.Y F.H,fund.skew n B P S g D y x F.Y F.X]
+  simp only [F.up g D,F.down g D,F.comm]
+  ring
+
+-- Rows of the two-dimensional module. The scalar entries kill P,
+-- so the resulting matrices do not depend on representatives.
+-> fund.top (a b : ((ℕ → ℂ) → ℂ)) (u : (ℕ → ℂ)) (s t : ℂ) : ℂ := complex.add (complex.mul (a u) s) (complex.mul (b u) t)
+-> fund.bot (a c : ((ℕ → ℂ) → ℂ)) (u : (ℕ → ℂ)) (s t : ℂ) : ℂ := complex.sub (complex.mul (c u) s) (complex.mul (a u) t)
+-> fund.det (s t p q : ℂ) : ℂ := complex.sub (complex.mul s q) (complex.mul t p)
+
+-> fund.action (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (a b c : ((ℕ → ℂ) → ℂ)) (u v : (ℕ → ℂ)) : Prop :=
+  ∀ s t, fund.top a b (B u v) s t =
+    complex.sub (fund.top a b u (fund.top a b v s t) (fund.bot a c v s t)) (fund.top a b v (fund.top a b u s t) (fund.bot a c u s t)) ∧
+    fund.bot a c (B u v) s t =
+    complex.sub (fund.bot a c u (fund.top a b v s t) (fund.bot a c v s t)) (fund.bot a c v (fund.top a b u s t) (fund.bot a c u s t))
+
++ fund.matrix (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (h x y : (ℕ → ℂ)) (a b c : ((ℕ → ℂ) → ℂ)) (F : fund.Frame n B P h x y a b c) (u v : (ℕ → ℂ)) (U : cx.block n u) (V : cx.block n v)
+    (A : fund.support P h x y a b c u) (C : fund.support P h x y a b c v) :
+    fund.action n B P a b c u v
+  have law := fund.bracket n B P S h x y a b c F
+  have p := law a F.diag u v U V A C
+  have q := law b F.upper u v U V A C
+  have r := law c F.lower u v U V A C
+  simp only [F.first.1,F.first.2.1,F.first.2.2] at p
+  simp only [F.second.1,F.second.2.1,F.second.2.2] at q
+  simp only [F.third.1,F.third.2.1,F.third.2.2] at r
+  intro s t
+  unfold fund.top fund.bot
+  rw [p,q,r]
+  constructor <;> ring
+
++ fund.invariant (a b c : ((ℕ → ℂ) → ℂ)) (u : (ℕ → ℂ)) (s t p q : ℂ) :
+    complex.add (fund.det (fund.top a b u s t) (fund.bot a c u s t) p q)
+      (fund.det s t (fund.top a b u p q) (fund.bot a c u p q)) = complex.zero
+  unfold fund.det fund.top fund.bot
+  ring
+
+-- The upper and lower root operators generate a full matrix orbit
+-- from every nonzero vector. This proof works before extending to
+-- the whole quotient.
+-> fund.simple (x y : (ℕ → ℂ)) (a b c : ((ℕ → ℂ) → ℂ)) : Prop :=
+  ∀ I : ℂ → ℂ → Prop,
+    (∀ u v s t p q, I s t → I p q → I (complex.add (complex.mul u s) (complex.mul v p))
+      (complex.add (complex.mul u t) (complex.mul v q))) →
+    (∀ s t, I s t → I (fund.top a b x s t) (fund.bot a c x s t)) →
+    (∀ s t, I s t → I (fund.top a b y s t) (fund.bot a c y s t)) →
+    ∀ s t, I s t → (s ≠ complex.zero ∨ t ≠ complex.zero) → ∀ p q, I p q
+
++ fund.irreducible (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (h x y : (ℕ → ℂ)) (a b c : ((ℕ → ℂ) → ℂ)) (F : fund.Frame n B P h x y a b c) : fund.simple x y a b c
+  intro I mix up down s t live nz p q
+  have raise : ∀ s t, I s t → I t complex.zero := by
+    intro u v H
+    have eq := up u v H
+    have A : fund.top a b x u v = v := by rw [fund.top,F.first.2.1,F.second.2.1]; ring
+    have D : fund.bot a c x u v = complex.zero := by rw [fund.bot,F.first.2.1,F.third.2.1]; ring
+    rw [A,D] at eq
+    exact eq
+  have lower : ∀ s t, I s t → I complex.zero s := by
+    intro u v H
+    have eq := down u v H
+    have A : fund.top a b y u v = complex.zero := by rw [fund.top,F.first.2.2,F.second.2.2]; ring
+    have D : fund.bot a c y u v = u := by rw [fund.bot,F.first.2.2,F.third.2.2]; ring
+    rw [A,D] at eq
+    exact eq
+  have hit : ∃ z, z ≠ complex.zero ∧ I z complex.zero := by
+    obtain A | D := nz
+    · exact ⟨s,A,raise _ _ (lower s t live)⟩
+    exact ⟨t,D,raise s t live⟩
+  obtain ⟨z,Z,hz⟩ := hit
+  have h := mix (complex.mul p (complex.inv z)) (complex.mul q (complex.inv z)) _ _ _ _ hz (lower _ _ hz)
+  simp only [complex.mul_zero,complex.zero_add,complex.add_zero,complex.mul_assoc,complex.inv_mul_cancel z Z,complex.mul_one] at h
+  exact h
+
+-- The highest vector is (1,0). Record both rows, the lowering step,
+-- and the invariant alternating form alongside the Lie homomorphism.
+prop_structure fund.Module (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (h x y : (ℕ → ℂ)) (a b c : ((ℕ → ℂ) → ℂ)) :=
+  frame : fund.Frame n B P h x y a b c
+  action : ∀ u v, cx.block n u → cx.block n v → fund.support P h x y a b c u → fund.support P h x y a b c v →
+    fund.action n B P a b c u v
+  generated : fund.simple x y a b c
+  weight : fund.top a b h complex.one complex.zero = complex.one ∧ fund.bot a c h complex.one complex.zero = complex.zero
+  highest : fund.top a b x complex.one complex.zero = complex.zero ∧ fund.bot a c x complex.one complex.zero = complex.zero
+  lowest : fund.top a b y complex.one complex.zero = complex.zero ∧ fund.bot a c y complex.one complex.zero = complex.one
+  form : ∀ u s t p q, complex.add (fund.det (fund.top a b u s t) (fund.bot a c u s t) p q)
+    (fund.det s t (fund.top a b u p q) (fund.bot a c u p q)) = complex.zero
+  global : cx.codim P n ≤ 3 → ∀ u v, cx.block n u → cx.block n v → fund.action n B P a b c u v
+
++ fund.build (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (h x y : (ℕ → ℂ)) (a b c : ((ℕ → ℂ) → ℂ)) (F : fund.Frame n B P h x y a b c) : fund.Module n B P h x y a b c
+  have act := fund.matrix n B P S h x y a b c F
+  refine ⟨F,act,fund.irreducible n B P h x y a b c F,?_,?_,?_,fund.invariant a b c,?_⟩
+  · unfold fund.top fund.bot
+    rw [F.first.1,F.third.1]; constructor <;> ring
+  · unfold fund.top fund.bot
+    rw [F.first.2.1,F.third.2.1]; constructor <;> ring
+  · unfold fund.top fund.bot
+    rw [F.first.2.2,F.third.2.2]; constructor <;> ring
+  intro bound u v U V
+  have span := fund.span n B P S h x y a b c F bound
+  exact act u v U V (span u U) (span v V)
+
++ fund.local (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (w : ((ℕ → ℂ) → ℂ)) (W : rs.root n B P T w) :
+    ∃ h x y a b c, fund.Triple n B P T w h x y ∧ fund.Module n B P h x y a b c
+  obtain ⟨h,x,y,L⟩ := fund.triple n B P S K T R sys zero w W
+  obtain ⟨a,b,c,F⟩ := fund.frame n B P S K T R zero w h x y L
+  exact ⟨h,x,y,a,b,c,L,fund.build n B P S h x y a b c F⟩
+
++ fund.rank_one (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) 1 e) :
+    cx.codim P n = 3 ∧ ∃ h x y a b c, fund.Triple n B P T (e 0) h x y ∧ fund.Module n B P h x y a b c ∧
+      ∀ u v, cx.block n u → cx.block n v → fund.action n B P a b c u v
+  have q := fund.three n B P S K T R sys zero r D e L
+  have W := L.good 0 (by omega)
+  unfold base.simple base.pos at W
+  obtain ⟨h,x,y,a,b,c,E,F⟩ := fund.local n B P S K T R sys zero _ W.1.1
+  exact ⟨q,h,x,y,a,b,c,E,F,F.global (by omega)⟩

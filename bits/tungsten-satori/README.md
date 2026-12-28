@@ -603,13 +603,21 @@ root spaces, integral pairings and reflection closure. Satori
 [chooses simple roots](prelude/algebra/simple_roots.sat), constructs
 their [dual basis and fundamental weights](prelude/algebra/simple_basis.sat)
 and [proves the diagram is connected](prelude/algebra/connected_dynkin.sat).
-These results hold for the arbitrary simple quotient in both modes.
+Both modes derive [the graph and dimension](prelude/algebra/quotient_structure.sat)
+of the arbitrary simple quotient. Satori excludes cycles, two forks
+and two multiple bonds. It proves that the quotient dimension is
+the rank plus the number of roots.
+
+Each root gives a [two-dimensional module](prelude/algebra/quotient_fundamental.sat)
+on its sl₂ subalgebra. In rank one this action extends to the whole
+quotient. A [root-string test](prelude/algebra/fundamental_adjoint.sat)
+recognizes when the quotient's adjoint module is fundamental.
 
 For the reconstructed C₄ and A₄ brackets, `--classified` also
 [builds every fundamental representation](lib/fundamental_module.w).
 The proofs check the action, highest weight, irreducibility and invariant
 pairing of each module. For arbitrary competitors, `rootBound` still
-requires [diagram shape, dimension and standard modules](benchmarks/discovery/EXCEPTIONAL.md#killing-form-and-root-spaces).
+requires [an ordered diagram, root counts and standard modules](benchmarks/discovery/EXCEPTIONAL.md#killing-form-and-root-spaces).
 
 The small real representation hypothesis fails for some competitors.
 Satori [constructs unitary examples](lib/unitary_certificate.w) with

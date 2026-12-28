@@ -1,4 +1,4 @@
-import algebra.connected_dynkin
+import algebra.quotient_structure
 import algebra.sl2_factor
 import algebra.sl2_cartan
 
@@ -429,17 +429,84 @@ prop_structure cx.Action (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ 
   unfold cx.recognition at known
   exact cx.lower.rat mix z coord br L n B P p Q o (known B P Q.quotient) e f h v he hf ef nv ev k hv bound degree
 
--- Recognition receives the proved connected basis with directed bonds
--- and fundamental weights. Shape, dimension and modules remain inputs.
+-- Count the new roots in the successive standard subsystems. The
+-- constants count both signs. D starts with two independent A1s.
+-> dyn.layers (s d l : ℕ) : ℕ := ∑ i < l, s*i+d
+
++ dyn.linear (l : ℕ) : dyn.layers 2 2 l = l*(l+1)
+  unfold dyn.layers
+  induction l with l ih
+  · rw [sum_below_zero]; ring
+  rw [succ_eq_add_one.nat,sum_below_succ,ih]; ring
+
++ dyn.signed (l : ℕ) : dyn.layers 4 2 l = 2*l*l
+  unfold dyn.layers
+  induction l with l ih
+  · rw [sum_below_zero]; ring
+  rw [succ_eq_add_one.nat,sum_below_succ,ih]; ring
+
++ dyn.even (l : ℕ) : dyn.layers 4 0 l + 2*l = 2*l*l
+  unfold dyn.layers
+  induction l with l ih
+  · rw [sum_below_zero]; ring
+  rw [succ_eq_add_one.nat,sum_below_succ]
+  linarith
+
+-- The presentation is tied to the two lengths of the proved census.
+-- There is no dimension of an ambient or quotient algebra in this input.
+prop_structure dyn.Inventory (l m : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
+  shape : dyn.shape t a b c
+  chain : t = 1 → l = a ∧ m = dyn.layers 2 2 l ∧ W 0 (a+1)
+  double : t = 2 → a = 1 → l = b+1 ∧ m = dyn.layers 4 2 l ∧ (W 1 (2*l+1) ∨ W 2 (2*l))
+  fork : t = 0 → a = 1 → b = 1 → l = c+3 ∧ m = dyn.layers 4 0 l ∧ W 1 (2*l)
+  exceptional : t = 0 → a = 1 → b = 2 → 2 ≤ c → c ≤ 4 → 6 ≤ l ∧ 72 ≤ m
+  middle : t = 2 → a = 2 → b = 2 → l = 4 ∧ m = 48
+  triple : t = 3 → a = 1 → b = 1 → l = 2 ∧ m = 12 ∧ W 1 7
+
++ dyn.account (l m q : ℕ) (cost : q = m+l) (W : ℕ → ℕ → Prop) (t a b c : ℕ)
+    (D : dyn.Inventory l m W t a b c) : dyn.Data q W t a b c
+  refine ⟨D.shape,?_,?_,?_,?_,?_,?_⟩
+  · intro z
+    obtain ⟨rank,roots,model⟩ := D.chain z
+    refine ⟨?_,model⟩
+    rw [cost,roots,dyn.linear,rank]; ring
+  · intro z small
+    obtain ⟨rank,roots,model⟩ := D.double z small
+    rw [rank] at model
+    refine ⟨?_,model⟩
+    rw [cost,roots,dyn.signed,rank]; ring
+  · intro z x y
+    obtain ⟨rank,roots,model⟩ := D.fork z x y
+    rw [rank] at model
+    refine ⟨?_,model⟩
+    have eq : 2*(c+3)-1 = 2*c+5 := by omega
+    have count := dyn.even l
+    rw [cost,roots,eq,rank]
+    rw [rank] at count
+    linarith
+  · intro z x y p r
+    obtain ⟨rank,roots⟩ := D.exceptional z x y p r
+    omega
+  · intro z x y
+    obtain ⟨rank,roots⟩ := D.middle z x y
+    omega
+  intro z x y
+  obtain ⟨rank,roots,model⟩ := D.triple z x y
+  exact ⟨by omega,model⟩
+
+-- Supply the remaining presentation, root counts and natural modules
+-- only after deriving the topology and dimension from the quotient.
 -> torus.recognition (n : ℕ) (o : β) : Prop :=
   ∀ B P K T, cx.Simple n B P → cx.codim P n < 36 → torus.Decomposition n B P K T →
     torus.Cartan n B P T → (∀ x, roots.null n B P T x ↔ T x) → rs.System n B P K T →
-    (∃ r, base.Basis n B P K T r) → ∃ t a b c W, dyn.Data (cx.codim P n) W t a b c ∧ cx.modules W n B P o
+    ∀ r l m, diagram.Structure n B P K T r l m → ∃ t a b c W, dyn.Inventory l m W t a b c ∧ cx.modules W n B P o
 
 + torus.read (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T)
     (o : β) (known : torus.recognition n o)
-    (C : torus.Cartan n B P T) (zero : ∀ x, roots.null n B P T x ↔ T x) (system : rs.System n B P K T) (basis : ∃ r, base.Basis n B P K T r)
+    (C : torus.Cartan n B P T) (zero : ∀ x, roots.null n B P T x ↔ T x) (system : rs.System n B P K T) (analysis : ∃ r l m, diagram.Structure n B P K T r l m)
     (small : cx.codim P n < 36) :
     ∃ t a b c W, dyn.Data (cx.codim P n) W t a b c ∧ cx.modules W n B P o
   unfold torus.recognition at known
-  exact known B P K T S small R C zero system basis
+  obtain ⟨r,l,m,A⟩ := analysis
+  obtain ⟨t,a,b,c,W,D,M⟩ := known B P K T S small R C zero system r l m A
+  exact ⟨t,a,b,c,W,dyn.account l m (cx.codim P n) A.dimension W t a b c D,M⟩

@@ -134,7 +134,7 @@
       @lines.push("    ∃ B P p K T, cx.Link.[@kind] mix o br n B P p ∧ torus.Decomposition n B P K T ∧")
       if law == "cartanDecomposition"
         @lines.push("      torus.Cartan n B P T ∧ (∀ x, roots.null n B P T x ↔ T x) ∧ rs.System n B P K T ∧")
-        @lines.push("      (∃ r, base.Basis n B P K T r) ∧")
+        @lines.push("      (∃ r l m, diagram.Structure n B P K T r l m) ∧")
       @lines.push("      ∃ h, T (p h) ∧ K (p h) (p h) ≠ complex.zero")
     elsif law == "simpleQuotient"
       @lines.push(az+" :")
@@ -359,7 +359,8 @@
     @lines.push("  obtain ⟨C,central⟩ := tri.unconditional n B P Q.quotient K T R")
     @lines.push("  have system := rs.system n B P Q.quotient K T R C central")
     @lines.push("  have basis := base.derive n B P Q.quotient K T R system central")
-    @lines.push("  exact ⟨B,P,p,K,T,Q,R,C,central,system,basis,liveForm⟩")
+    @lines.push("  have analysis := diagram.derive n B P Q.quotient K T R system central basis")
+    @lines.push("  exact ⟨B,P,p,K,T,Q,R,C,central,system,analysis,liveForm⟩")
     assumptions("linearBound",s+".sourceBracket",s+".sourceAction")
     @lines.push(mark+"L.space"+args)
     r = linear_floor()
@@ -407,9 +408,9 @@
       @lines.push("  omega")
       @lines.push("-- [@grade] minimum assuming complex diagram recognition [@carrier]")
       assumptions("rootBound",s+".sourceBracket",s+".sourceAction")
-      @lines.push("  obtain ⟨B,P,p,K,T,Q,R,C,central,system,basis,liveForm⟩ := [@grade].cartanDecomposition mix o c br L n D"+args)
+      @lines.push("  obtain ⟨B,P,p,K,T,Q,R,C,central,system,analysis,liveForm⟩ := [@grade].cartanDecomposition mix o c br L n D"+args)
       @lines.push(mark+"L.space"+args)
-      @lines.push("  have data := torus.read n B P Q.quotient K T R zero theory C central system basis")
+      @lines.push("  have data := torus.read n B P Q.quotient K T R zero theory C central system analysis")
       @lines.push("  have bounds := cx.lower.[@kind] mix o c br L n B P p Q zero data e f h v t1 t2 t3 live t4 [k] t5 [@carrier] (by [branch]; constructor <;> rfl)")
       @lines.push("  omega")
 

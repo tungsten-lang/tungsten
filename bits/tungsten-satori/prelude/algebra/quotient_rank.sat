@@ -1,0 +1,219 @@
+import algebra.connected_dynkin
+
+-- The codimension of a kernel is at most one more than that of
+-- its domain. Only the first pivot seen by the functional is lost.
++ size.prefix (U V : (ℕ → ℂ) → Prop) (i : ℕ) :
+    (∀ x, V x → cx.block i x → U x) → cx.codim U i ≤ cx.codim V i
+  unfold cx.codim
+  induction i with inc i ih inc
+  · rw [sum_below_zero,sum_below_zero]; omega
+  rw [succ_eq_add_one.nat] at inc ⊢
+  have prev := ih (by intro x X H; exact inc x X (by intro j hj; exact H j (by omega)))
+  rw [sum_below_succ,sum_below_succ]
+  by_cases v : cx.pivot V i
+  · have u : cx.pivot U i := by
+      obtain ⟨x,X,H,nz⟩ := v
+      exact ⟨x,inc x X H,H,nz⟩
+    rw [if_pos u,if_pos v]
+    omega
+  rw [if_neg v]
+  by_cases p : cx.pivot U i
+  · rw [if_pos p]; omega
+  rw [if_neg p]; omega
+
++ size.hyper (U V : (ℕ → ℂ) → Prop) (F : cx.Subspace V) (f : ((ℕ → ℂ) → ℂ))
+    (rule : ∀ x y, V x → V y → ∀ a, f (cx.add x (cx.mul a y)) = complex.add (f x) (complex.mul a (f y)))
+    (ker : ∀ x, V x → f x = complex.zero → U x) (n : ℕ) : cx.codim U n ≤ cx.codim V n + 1
+  induction n with n ih
+  · unfold cx.codim
+    rw [sum_below_zero,sum_below_zero]; omega
+  rw [succ_eq_add_one.nat]
+  have step : ∀ Q, cx.codim Q (n+1) = cx.codim Q n + (if cx.pivot Q n then 0 else 1) := by
+    intro Q
+    unfold cx.codim
+    rw [sum_below_succ]
+  rw [step U,step V]
+  by_cases u : cx.pivot U n
+  · rw [if_pos u]
+    by_cases v : cx.pivot V n
+    · rw [if_pos v]; omega
+    rw [if_neg v]; omega
+  rw [if_neg u]
+  by_cases v : cx.pivot V n
+  · rw [if_pos v]
+    have cost : cx.codim U n ≤ cx.codim V n := by
+      apply size.prefix U V n
+      intro y Y H
+      apply ker y Y
+      by_contra live
+      obtain ⟨x,X,L,nz⟩ := v
+      set a := complex.mul (complex.neg (f x)) (complex.inv (f y)) with da
+      have dead : f (cx.add x (cx.mul a y)) = complex.zero := by
+        rw [rule x y X Y,da,complex.mul_assoc,complex.inv_mul_cancel _ live,complex.mul_one]
+        ring
+      have b : cx.block (n+1) y := by intro j hj; exact H j (by omega)
+      apply u
+      refine ⟨cx.add x (cx.mul a y),ker _ (F.plus x _ X (F.times a y Y)) dead,cx.plus _ _ _ L (cx.scale _ a y b),?_⟩
+      rw [cx.add,cx.mul,H n (by omega),complex.mul_zero,complex.add_zero]
+      exact nz
+    omega
+  rw [if_neg v]; omega
+
+-> size.flag (V : (ℕ → ℂ) → Prop) (f : ℕ → ((ℕ → ℂ) → ℂ)) (m : ℕ) (x : (ℕ → ℂ)) : Prop :=
+  V x ∧ ∀ i < m, f i x = complex.zero
+
++ size.rank (n : ℕ) (V : (ℕ → ℂ) → Prop) (F : cx.Subspace V) (f : ℕ → ((ℕ → ℂ) → ℂ)) (m : ℕ) :
+    (∀ i < m, ∀ x y, V x → V y → ∀ a, f i (cx.add x (cx.mul a y)) = complex.add (f i x) (complex.mul a (f i y))) →
+    (∀ i < m, ∃ x, V x ∧ cx.block n x ∧ f i x ≠ complex.zero ∧ ∀ j < i, f j x = complex.zero) →
+    cx.Subspace (size.flag V f m) ∧ cx.codim (size.flag V f m) n = cx.codim V n + m
+  induction m with law live m ih law live
+  · have eq : size.flag V f 0 = V := by
+      funext x
+      constructor
+      · intro h; exact h.1
+      intro h
+      exact ⟨h,by intro i hi; omega⟩
+    rw [eq]
+    exact ⟨F,by omega⟩
+  rw [succ_eq_add_one.nat] at law live ⊢
+  obtain ⟨G,prev⟩ := ih (by intro i hi; exact law i (by omega)) (by intro i hi; exact live i (by omega))
+  obtain ⟨x,X,H,nz,old⟩ := live m (by omega)
+  have inc : ∀ y, size.flag V f (m+1) y → size.flag V f m y := by
+    intro y Y
+    exact ⟨Y.1,by intro i hi; exact Y.2 i (by omega)⟩
+  have sub : cx.Subspace (size.flag V f (m+1)) := by
+    have close : ∀ u v, size.flag V f (m+1) u → size.flag V f (m+1) v →
+        ∀ a, size.flag V f (m+1) (cx.add u (cx.mul a v)) := by
+      intro u v A B a
+      refine ⟨F.plus u _ A.1 (F.times a v B.1),?_⟩
+      intro i hi
+      rw [law i hi u v A.1 B.1,A.2 i hi,B.2 i hi,complex.mul_zero,complex.add_zero]
+    have zero : size.flag V f (m+1) cx.zero := by
+      refine ⟨F.zero,?_⟩
+      intro i hi
+      have h := law i hi cx.zero cx.zero F.zero F.zero complex.one
+      have eq : cx.add cx.zero (cx.mul complex.one cx.zero) = cx.zero := by
+        funext j
+        rw [cx.add,cx.mul,cx.zero,complex.mul_zero,complex.add_zero]
+      rw [eq,complex.one_mul] at h
+      apply complex.ext
+      · have e := congrArg complex.re h
+        rw [complex.add_re] at e
+        rw [complex.zero_re]; linarith
+      have e := congrArg complex.im h
+      rw [complex.add_im] at e
+      rw [complex.zero_im]; linarith
+    refine ⟨zero,?_,?_⟩
+    · intro u v A B
+      have eq : cx.mul complex.one v = v := by funext j; rw [cx.mul,complex.one_mul]
+      have h := close u v A B complex.one
+      rw [eq] at h
+      exact h
+    intro a v B
+    have eq : cx.add cx.zero (cx.mul a v) = cx.mul a v := by funext j; rw [cx.add,cx.zero,complex.zero_add]
+    have h := close cx.zero v zero B a
+    rw [eq] at h
+    exact h
+  have low := cx.step n _ _ sub G inc x H (by intro h; exact nz (h.2 m (by omega))) ⟨X,old⟩
+  have ker : ∀ y, size.flag V f m y → f m y = complex.zero → size.flag V f (m+1) y := by
+    intro y Y z
+    refine ⟨Y.1,?_⟩
+    intro i hi
+    by_cases last : i = m
+    · rw [last]; exact z
+    exact Y.2 i (by omega)
+  have high := size.hyper (size.flag V f (m+1)) (size.flag V f m) G (f m) (by intro u v A B; exact law m (by omega) u v A.1 B.1) ker n
+  exact ⟨sub,by omega⟩
+
+-- Representatives need be distinct only on T. Filter a finite cover
+-- of all weights by a predicate and remove repeated restrictions.
+prop_structure size.List (T : (ℕ → ℂ) → Prop) (G : ((ℕ → ℂ) → ℂ) → Prop) (m : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) :=
+  good : ∀ i < m, G (e i)
+  diff : ∀ i < m, ∀ j < i, ¬ base.same T (e i) (e j)
+  all : ∀ w, G w → ∃ i < m, base.same T w (e i)
+
++ size.enumerate (T : (ℕ → ℂ) → Prop) (G : ((ℕ → ℂ) → ℂ) → Prop) (m : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) :
+    ∃ k d, (∀ i < k, G (d i)) ∧ (∀ i < k, ∀ j < i, ¬ base.same T (d i) (d j)) ∧
+      ∀ w, G w → ∀ i < m, base.same T w (e i) → ∃ j < k, base.same T w (d j)
+  induction m with m ih
+  · exact ⟨0,e,by intro i hi; omega,by intro i hi; omega,by intro w W i hi; omega⟩
+  rw [succ_eq_add_one.nat]
+  obtain ⟨k,d,ok,sep,all⟩ := ih
+  by_cases hit : ∃ w, G w ∧ base.same T w (e m) ∧ ∀ j < k, ¬ base.same T w (d j)
+  · obtain ⟨w,W,h,miss⟩ := hit
+    set b := (fun i => if i = k then w else d i) with db
+    have keep : ∀ i < k, b i = d i := by intro i hi; rw [db,if_neg (by omega)]
+    have last : b k = w := by rw [db,if_pos (by omega)]
+    refine ⟨k+1,b,?_,?_,?_⟩
+    · intro i hi
+      by_cases a : i = k
+      · rw [a,last]; exact W
+      rw [keep i (by omega)]
+      exact ok i (by omega)
+    · intro i hi j hj
+      rw [keep j (by omega)]
+      by_cases a : i = k
+      · rw [a,last]; exact miss j (by omega)
+      rw [keep i (by omega)]
+      exact sep i (by omega) j hj
+    intro v V i hi eq
+    by_cases a : i = m
+    · refine ⟨k,by omega,?_⟩
+      intro t H
+      rw [last,eq t H,a,h t H]
+    obtain ⟨j,hj,q⟩ := all v V i (by omega) eq
+    exact ⟨j,by omega,by rw [keep j hj]; exact q⟩
+  refine ⟨k,d,ok,sep,?_⟩
+  intro w W i hi eq
+  by_cases a : i = m
+  · rw [a] at eq
+    by_contra bad
+    exact hit ⟨w,W,eq,by intro j hj q; exact bad ⟨j,hj,q⟩⟩
+  exact all w W i (by omega) eq
+
++ size.list (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (sys : rs.System n B P K T) (G : ((ℕ → ℂ) → ℂ) → Prop) (sub : ∀ w, G w → rs.root n B P T w) :
+    ∃ m e, size.List T G m e
+  obtain ⟨m,e,le,cover⟩ := sys.finite
+  obtain ⟨k,d,good,sep,all⟩ := size.enumerate T G m e
+  refine ⟨k,d,good,sep,?_⟩
+  intro w W
+  obtain ⟨i,hi,h⟩ := cover w (sub w W)
+  exact all w W i hi h
+
++ size.cartan (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (m : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) m e) :
+    cx.codim P n = cx.codim T n + m
+  have lin : ∀ i < m, ∀ x y, T x → T y → ∀ a, e i (cx.add x (cx.mul a y)) =
+      complex.add (e i x) (complex.mul a (e i y)) := by
+    intro i hi
+    have h := L.good i hi
+    unfold base.simple base.pos at h
+    exact sys.linear _ h.1.1
+  have live : ∀ i < m, ∃ x, T x ∧ cx.block n x ∧ e i x ≠ complex.zero ∧ ∀ j < i, e j x = complex.zero := by
+    intro i hi
+    obtain ⟨x,F⟩ := D.dual (e i) (L.good i hi)
+    refine ⟨x,F.inside,R.maximal.split.inside _ F.inside,?_,?_⟩
+    · rw [F.unit]; exact complex.one_ne_zero
+    intro j hj
+    exact F.off _ (L.good j (by omega)) (L.diff i hi j hj)
+  have rank := (size.rank n T R.maximal.split.sub e m lin live).2
+  have eq : size.flag T e m = P := by
+    funext x
+    constructor
+    · intro h
+      apply D.span x h.1
+      intro w W
+      obtain ⟨i,hi,same⟩ := L.all w W
+      rw [same x h.1,h.2 i hi]
+    intro h
+    have inc : T x := by
+      apply (zero x).mp
+      refine ⟨S.ideal.inside _ h,?_⟩
+      intro t H
+      exact S.ideal.stable t x (R.maximal.split.inside _ H) h
+    refine ⟨inc,?_⟩
+    intro i hi
+    have g := L.good i hi
+    unfold base.simple base.pos at g
+    exact sys.quotient _ g.1.1 x h
+  rw [eq] at rank
+  exact rank

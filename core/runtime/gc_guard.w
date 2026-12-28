@@ -559,7 +559,8 @@ fn w_mem_guard_init() i64
   gv$index = __guard_map(65536 << 2) ## u64
   gv$index_mask = 65535
   gv$ring = __guard_map(8192 << 7) ## u64
-  ccall_nobox("atexit", __guard_at_exit_addr(0))
+  # glibc has atexit only in its static part, which Cinder does not link.
+  ccall_nobox("__cxa_atexit", __guard_at_exit_addr(0), 0, 0)
   raw_atomic_store_u64(__guard_state_slot(0), gs ## u64)
   __guard_install(0)
   0

@@ -1,5 +1,5 @@
 # Forge::Static — static file serving with etag/cache-control
-# Zero-copy sendfile for performance, automatic content-type detection
+# and automatic content-type detection
 
 + Static
 
@@ -41,9 +41,7 @@
     if request.method == :HEAD
       response.header("Content-Length", File.size(path).to_s)
     else
-      # Zero-copy sendfile when available
       response.body = File.read(path)
-      response.stream = Sendfile.new(path) if Sendfile.available?
 
     response
 

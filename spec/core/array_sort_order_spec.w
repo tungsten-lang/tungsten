@@ -1,4 +1,3 @@
-# spec: skip -- compiled: fails check 'stable_sort mixed float first got Float,Int want Float,Integer'; interpreter: no block given
 # Array sort ordering regressions.
 #
 # Signed typed arrays (i8/i16/i32/i64) must sort in SIGNED order on every
@@ -166,10 +165,10 @@ check("stable_sort typed matches sort", (sst.stable_sort.to_s == sst.sort.to_s).
 
 sm1 = [2.to_f, 2, 1]
 sr1 = sm1.stable_sort
-check("stable_sort mixed float first", type(sr1[1]) + "," + type(sr1[2]), "Float,Integer")
+check("stable_sort mixed float first", type(sr1[1]) + "," + type(sr1[2]), "Float,Int")
 sm2 = [2, 2.to_f, 1]
 sr2 = sm2.stable_sort
-check("stable_sort mixed int first", type(sr2[1]) + "," + type(sr2[2]), "Integer,Float")
+check("stable_sort mixed int first", type(sr2[1]) + "," + type(sr2[2]), "Int,Float")
 
 sp = pairs.stable_sort -> (x, y)
   (x / 100) <=> (y / 100)

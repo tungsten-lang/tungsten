@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall 'w_metal_device_default'
 # sgemm_auto — backend-selecting sgemm dispatch (core/sgemm_auto.w).
 #
 # METAL LANE, COMPILED ONLY. The module pulls in core/metal_sgemm and

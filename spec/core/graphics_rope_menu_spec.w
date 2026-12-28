@@ -1,4 +1,5 @@
-# spec: metal -- native AppKit menu/title conversion
+# spec: metal
+# Native AppKit menu and title conversion.
 use core/graphics
 use core/metal
 

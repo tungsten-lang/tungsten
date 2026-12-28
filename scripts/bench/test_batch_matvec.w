@@ -15,7 +15,7 @@ BATCH = 5
 device = metal_device()
 queue = metal_queue(device)
 
-st = Safetensors.new(LIGHTNING_PATH)
+st = Tungsten:Llama:Safetensors.new(LIGHTNING_PATH)
 
 # Decode kernel (single-token)
 mv_pipe = metal_pipeline(metal_compile_source(device, read_file(NVFP4_DIR + "nvfp4_matvec.metal")), "nvfp4_matvec")

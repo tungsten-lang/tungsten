@@ -125,6 +125,21 @@ check("mod84_normalized", norm_n % norm_d, norm_r)
 check("mod84_preserves_input", norm_n, norm_d * norm_q + norm_r)
 check("divmod84_preserves_divisor", norm_d, (1 << 255) + base + 5)
 
+# Change the divisor on every iteration. Cross from four quotient
+# words to five, with a remainder one unit from either boundary.
+edge84 = 0
+while edge84 < 16
+  edge_d = (1 << (255 - edge84 * 4)) + (1 << 190) + edge84 * base + 7
+  edge_q = radix - 4 * base ** 3 + 19
+  edge_a = edge_d * edge_q + 1
+  check("div84_four_prefix", edge_a.tdiv(edge_d), edge_q)
+  check("mod84_four_prefix", edge_a % edge_d, 1)
+  edge_next = radix + 4 * base ** 3 + 19
+  edge_b = edge_d * (edge_next + 1) - 1
+  check("div84_five_prefix", edge_b.tdiv(edge_d), edge_next)
+  check("mod84_five_prefix", edge_b % edge_d, edge_d - 1)
+  edge84 += 1
+
 # The leading limbs tie, but the next dividend limb is one smaller.
 # The high pair still needs the ordinary quotient estimate.
 tie_d = (1 << 255) + base ** 2 + 1

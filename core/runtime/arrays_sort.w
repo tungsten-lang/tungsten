@@ -1008,7 +1008,7 @@ fn __counting_sort_copy_16(src_p, dst_p, n, eb) (i64, i64, i64, i64) i64
 
 fn __w_arr_qsort_value_cmp(ap, bp) (i64, i64) i64
   Tungsten.export!("__w_arr_qsort_value_cmp", "i32(ptr,ptr)")
-  w_rt_value_compare(ptr_load_u64(ap) ## i64, ptr_load_u64(bp) ## i64)
+  w_rt_sort_compare(ptr_load_u64(ap) ## i64, ptr_load_u64(bp) ## i64)
 
 fn __sort_poly_w64(src_p, dst_p, n) (i64, i64, i64) i64
   if n <= 1
@@ -1046,7 +1046,7 @@ fn __sort_poly_w64(src_p, dst_p, n) (i64, i64, i64) i64
       i += 1
     return 0
 
-  # General stable bottom-up mergesort using w_rt_value_compare
+  # General stable bottom-up mergesort using w_rt_sort_compare
   memcpy(dst_p, src_p, n << 3)
   pooled_p = stack_alloc(8)
   scratch = __rdx_scratch_acquire((n << 3) ## u64, pooled_p)
@@ -1069,7 +1069,7 @@ fn __sort_poly_w64(src_p, dst_p, n) (i64, i64, i64) i64
       while li < mid && ri < right
         lv = ptr_load_u64(cur_s, li << 3) ## i64
         rv = ptr_load_u64(cur_s, ri << 3) ## i64
-        if w_rt_value_compare(lv, rv) <= 0
+        if w_rt_sort_compare(lv, rv) <= 0
           ptr_store_u64(cur_d, ki << 3, lv ## u64)
           li += 1
         else
@@ -1202,7 +1202,8 @@ fn __csort_impl(arr, lo_in, hi_in, auto_range) (i64, i64, i64, bool) i64
       if vi > hi
         hi = vi
       i += 1
-  if hi < lo || (hi - lo) > 16777216
+  # Unsigned: the width of a range over most of i64 does not fit a signed word.
+  if hi < lo || ((hi - lo) ## u64) > 16777216
     return __array_sort_impl(arr)
   span = hi - lo + 1
   counts = calloc(span, 4) ## i64

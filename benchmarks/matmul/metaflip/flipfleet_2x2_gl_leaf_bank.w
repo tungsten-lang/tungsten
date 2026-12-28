@@ -161,7 +161,7 @@ av = argv()
 # 2 = curate (write only registered non-seed members into the repo root).
 mode = 0 ## i64
 if av.size() > 1
-  << "usage: ff22-gl-bank [publish|curate]"
+  << "usage: ff22-gl-bank \[publish|curate]"
   exit(1)
 if av.size() == 1
   if av[0] == "publish"
@@ -170,7 +170,7 @@ if av.size() == 1
     if av[0] == "curate"
       mode = 2
     else
-      << "usage: ff22-gl-bank [publish|curate]"
+      << "usage: ff22-gl-bank \[publish|curate]"
       exit(1)
 
 root = "benchmarks/matmul/metaflip/"

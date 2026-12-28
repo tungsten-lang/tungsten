@@ -852,6 +852,7 @@ MP_DEQ12 = mp_mk_deq12()
   0
 
 -> mp_imdct12(x, xo, dst, dso, ov, ovo, c) (f64[] i64 f64[] i64 f64[] i64 f64[]) i64
+  into = dst  # dst may be another part of ov
   # co = idct3(-x0, x6 + x3, x12 + x9); si = idct3(x15, x12 - x9, x6 - x3)
   a0 = ~0.0 - x[xo]
   a1 = x[xo + 6] + x[xo + 3]
@@ -882,8 +883,8 @@ MP_DEQ12 = mp_mk_deq12()
     ovl = ov[ovo + i]
     sum = cv * c[37 + i] + sv * c[34 + i]
     ov[ovo + i] = cv * c[34 + i] - sv * c[37 + i]
-    dst[dso + i] = ovl * c[36 - i] - sum * c[39 - i]
-    dst[dso + 5 - i] = ovl * c[39 - i] + sum * c[36 - i]
+    into[dso + i] = ovl * c[36 - i] - sum * c[39 - i]
+    into[dso + 5 - i] = ovl * c[39 - i] + sum * c[36 - i]
     i += 1
   0
 

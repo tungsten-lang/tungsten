@@ -299,7 +299,7 @@ for root, variant in ((direct, "direct"), (branchless, "branchless")):
     once(loader, 'elsif call_name in ("map" "select" "reject" "count") && node.block == nil && call_receiver != nil && node.args != nil && node.args.size() == 1', f"{variant} symbol-to-proc outer gate")
     once(loader, 'ast_kind(iteratee) == :symbol && iteratee.value in ("size" "length") && ast_kind(call_receiver) in (:range :array :var :call :map :calc)', f"{variant} generated-call loader gate")
     once(loader, '"loader-ast-v11"', f"{variant} cache epoch")
-    lowering = (root / "compiler/lib/lowering/method_call.w").read_text()
+    lowering = (root / "compiler/lib/lowering/receiver_names.w").read_text()
     once(lowering, 'method_name in ("map" "select" "reject" "count")', f"{variant} symbol-to-proc lowering methods")
     once(lowering, 'ast_kind(recv_node) in (:range :array :var :call :map :calc)', f"{variant} symbol-to-proc lowering receivers")
     once(lowering, 'per_elem = Tungsten:AST:Call.new(nil, "" + ast_get(node.args[0], :value), [], nil)', f"{variant} generated per-element call")

@@ -1,3 +1,5 @@
+# spec: compiled -- Canvas draws through the runtime's CoreGraphics bridge, linked only into compiled programs
+# spec: interpreter-rejects -- Canvas is compiled-only
 # Canvas.load_image_data: decode from memory with the system decoders.
 #
 # Run: `bin/tungsten spec/core/canvas_load_data_spec.w`

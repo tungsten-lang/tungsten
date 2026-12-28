@@ -13,6 +13,7 @@ use wire
 use target
 use naming
 use error_formatter
+use name_hints
 use hashing
 # Cross-tower dependencies the workers reference through the flat
 # namespace: unit superscripts (ops.w's quantity desugar) live in the
@@ -26,6 +27,7 @@ use ../../languages/tungsten/lexers/known_units
 use return_inference
 use content_hash
 use builtin_arity
+use array_params
 use lowering/pass_registry
 use lowering/signatures
 use lowering/types
@@ -44,12 +46,25 @@ use lowering/monomorphize
 use lowering/literals
 use lowering/ops
 use lowering/blocks
+use lowering/lane_kernel
+use lowering/loop_lanes
+use lowering/reverse_loops
+use lowering/float_params
+use lowering/small_loops
+use lowering/frozen_arrays
+use lowering/range_indices
 use lowering/control_flow
 use lowering/poly_sum
 use lowering/pipeline_fusion
 use lowering/views
+use lowering/undefined_names
 use lowering/assign
 use lowering/calls
+use lowering/receiver_facts
+use lowering/receiver_iteration
+use lowering/receiver_arrays
+use lowering/receiver_names
+use lowering/receiver_values
 use lowering/method_call
 use lowering/definitions
 
@@ -627,6 +642,9 @@ use lowering/definitions
         dkey = type_dispatch_key(cname)
         if dkey != nil && !(cname in ("ByteArray" "BoolArray" "TypedArray"))
           emit_wire_type_class_register(main_fn, cls_temp, dkey)
+        # The runtime looks at this one for u8 arrays only, before Array.
+        elsif cname == "ByteArray"
+          emit_wire_type_class_register(main_fn, cls_temp, 256)
 
         # Per-kind node dispatch: AST [slab] classes register for their
         # kind id so packed nodes route to the specialized class. The
@@ -1048,13 +1066,19 @@ use lowering/definitions
   nil
 
 -> lower_ast(ast, source_path, verbose = false, fast_mode = false, build_defines = nil, math_mode = :precise, no_static_slab = false, source_manifest = nil, release_mode = false, auto_closed_world = false)
-  cache_probe = incremental_core_cache_prepare(ast, source_manifest, fast_mode, build_defines, math_mode, no_static_slab, release_mode, auto_closed_world)
+  ranges_passed = mark_range_indices(ast.expressions)
+  freezes = program_freezes?(ast.expressions)
+  cache_probe = incremental_core_cache_prepare(ast, source_manifest, fast_mode, build_defines, math_mode, no_static_slab, release_mode, freezes, auto_closed_world)
   mod = init_lowering_module(source_path, fast_mode, math_mode, no_static_slab, build_defines, cache_probe[:retain_mark])
   mod[:incremental_core_cache_probe] = cache_probe
   # Inline typed-array element accesses are bounds-checked in every build
   # but --release (TUNGSTEN_BOUNDS_CHECKS=1 forces them on, =0 off).
   bounds_env = env("TUNGSTEN_BOUNDS_CHECKS")
   mod[:bounds_checks] = bounds_env == "1" || (!release_mode && bounds_env != "0")
+  mod[:release_mode] = release_mode
+  # Stores into typed arrays test for a frozen one (frozen_arrays.w).
+  mod[:freezes] = freezes
+  mod[:ranges_passed] = ranges_passed
   require_bigint_source_seams(mod, ast.expressions)
   collect_lowering_contracts(mod, ast.expressions, source_path)
   if auto_closed_world
@@ -1157,6 +1181,7 @@ use lowering/definitions
     unboxed_vars: {},
     local_assignment_counts: main_assign_counts,
     straight_line_local_assignments: straight_line_local_assignments(ast.expressions),
+    top_level_body: ast.expressions,
     raw_int_candidates: main_raw_cands,
     mut_accumulators: mut_accumulator_candidates(ast.expressions, main_raw_cands, var_types, main_assign_counts),
     method_name: nil,

@@ -1,4 +1,4 @@
-# spec: compiled slow
+# spec: slow
 # Exact odd-prime square classes in a number-field completion.
 
 use algebra

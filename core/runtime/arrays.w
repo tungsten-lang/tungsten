@@ -411,23 +411,27 @@ fn __slots_store_raw(slots, abs_idx, ebits, raw_v) (i64, i64, i64, i64) i64
     return 0
   0
 
+fn __slots_store_f64(slots, abs_idx, ebits, d) (i64, i64, i64, f64) i64
+  Tungsten.inline!
+  if ebits == -64
+    raw_store_f64(slots, abs_idx << 3, d)
+  elsif ebits == -32
+    raw_store_f32(slots, abs_idx << 2, d ## f32)
+  elsif ebits == -16
+    raw_store_u16(slots, abs_idx << 1, __ll_f64_to_f16(d) ## u16)
+  elsif ebits == -116
+    raw_store_u16(slots, abs_idx << 1, __f64_to_bf16(d) ## u16)
+  elsif ebits == -108 || ebits == -109
+    raw_store_u8(slots, abs_idx, __f8_encode_bits(raw_f64_to_bits(d), ebits == -108 ? 1 : 0) ## u8)
+  0
+
 fn __slots_store_wv(slots, abs_idx, ebits, val) (i64, i64, i64, i64) i64
   Tungsten.inline!
   if ebits == 65
     ptr_store_u64(slots, abs_idx << 3, val ## u64)
     return val
   if __ebits_is_float?(ebits)
-    d = w_num_to_f64(val)
-    if ebits == -64
-      raw_store_f64(slots, abs_idx << 3, d)
-    elsif ebits == -32
-      raw_store_f32(slots, abs_idx << 2, d ## f32)
-    elsif ebits == -16
-      raw_store_u16(slots, abs_idx << 1, __ll_f64_to_f16(d) ## u16)
-    elsif ebits == -116
-      raw_store_u16(slots, abs_idx << 1, __f64_to_bf16(d) ## u16)
-    elsif ebits == -108 || ebits == -109
-      raw_store_u8(slots, abs_idx, __f8_encode_bits(raw_f64_to_bits(d), ebits == -108 ? 1 : 0) ## u8)
+    __slots_store_f64(slots, abs_idx, ebits, w_num_to_f64(val))
     return val
   if ebits == 1
     __slots_store_raw(slots, abs_idx, 1, (val != 0 && val != 1) ? 1 : 0)
@@ -436,7 +440,7 @@ fn __slots_store_wv(slots, abs_idx, ebits, val) (i64, i64, i64, i64) i64
     bp = val & 0x0000_FFFF_FFFF_FFFE
     ptr_store_u64(slots, abs_idx << 3, ptr_load_u64(bp + 16, 0))
     return val
-  iv = __wv_is_int?(val) ? __wv_as_int(val) : w_to_i64(val)
+  iv = __wv_is_int?(val) ? __wv_as_int(val) : w_expect_i64(val)
   __slots_store_raw(slots, abs_idx, ebits, iv)
   val
 
@@ -573,6 +577,34 @@ fn __view_reserve_locked(node, extra) (i64, i64) i64
     nd$entries = nents ## u64
     nd$cap = ncap ## i32
   (nd$entries ## i64) + (cnt << 4)
+
+# On entry to a function that relies on two of its array parameters being
+# separate arrays (compiler/lib/array_params.w): raise when their elements
+# share memory. A slice or a view shares the memory of its original.
+fn w_array_params_check(a, b, function, a_name, b_name) (i64, i64, i64, i64, i64) i64
+  Tungsten.export!("w_array_params_check")
+  if !__wv_is_array?(a) || !__wv_is_array?(b)
+    return 0
+  am = WArrayMetaView.at(__wv_arr_ptr(a))
+  bm = WArrayMetaView.at(__wv_arr_ptr(b))
+  if (am$size ## i64) == 0 || (bm$size ## i64) == 0
+    return 0
+  # In bits, since elements can be smaller than a byte.
+  abits = __ebits_storage_bits(am$ebits ## i64) ## i64
+  bbits = __ebits_storage_bits(bm$ebits ## i64) ## i64
+  distance = ((bm$slots ## i64) - (am$slots ## i64)) * 8 + (bm$start ## i64) * bbits - (am$start ## i64) * abits ## i64
+  if distance >= (am$size ## i64) * abits || -distance >= (bm$size ## i64) * bbits
+    return 0
+  __array_params_overlap(function, a_name, b_name)
+
+fn __array_params_overlap(function, a_name, b_name) (i64, i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  text = w_str_concat(wvalue_bits("'"), function) ## i64
+  text = w_str_concat(text, wvalue_bits("' takes separate arrays, but '"))
+  text = w_str_concat(w_str_concat(text, a_name), wvalue_bits("' and '"))
+  text = w_str_concat(w_str_concat(text, b_name), wvalue_bits("' share memory"))
+  w_raise_error_value(wvalue_bits("ArgumentError"), text)
 
 fn w_register_view(parent_in, view) (i64, i64) i64
   Tungsten.export!("w_register_view", "void")
@@ -1220,7 +1252,7 @@ fn __big_array_param_view(arr, site_v) (i64, i64) i64
     w_raise(w_str_concat(site_v, wvalue_bits(", but received a BigArray with more than INT32_MAX elements, which a typed-array parameter cannot view")))
   ap = calloc(1, 24) ## i64
   am = WArrayMetaView.at(ap)
-  am$flags = 4
+  am$flags = 4 | (bm$flags & 32)
   am$ebits = bm$ebits
   am$start = bm$start ## i32
   am$size = bm$size ## i32
@@ -1432,6 +1464,38 @@ fn w_array_view_range(arr, from_v, to_v, exclusive_v) (i64, i64, i64, i64) i64
   ln = to_i > fr ? (to_i - fr) : 0
   w_array_view(arr, __wv_box_int(fr), __wv_box_int(ln))
 
+# Is this index a range, held in a variable? Asked only about an index that is
+# not a small integer. A range whose bounds do not fit the packed value arrives
+# as the array of its integers (w_range_make); no other array is an index.
+fn __index_is_range?(index) (i64) bool
+  Tungsten.noinline!
+  if __wv_is_range?(index)
+    return true
+  if !__wv_is_array?(index)
+    return false
+  n = WArrayMetaView.at(__wv_arr_ptr(index))$size ## i64
+  if n == 0
+    return true
+  first = w_to_i64(w_array_get_i64(index, 0)) ## i64
+  last = w_to_i64(w_array_get_i64(index, n - 1)) ## i64
+  last - first == n - 1 && __nt_range_imm_try(first, last + 1, 1) == 0
+
+# `recv[range]` with the range in a variable: the slice that a literal gives.
+fn __slice_by_range(recv, range) (i64, i64) i64
+  Tungsten.noinline!
+  if __wv_is_array?(range)
+    n = WArrayMetaView.at(__wv_arr_ptr(range))$size ## i64
+    if n == 0
+      return 0
+    return w_array_view_range(recv, w_array_get_i64(range, 0), w_array_get_i64(range, n - 1), 1)
+  # The two encodings of __nt_range_imm_try.
+  first = (range >> 41) & 1 ## i64
+  last = (range >> 1) & 0xFF_FFFF_FFFF ## i64
+  if ((range >> 42) & 1) != 0
+    first = (range << 22) >> 44
+    last = (range << 42) >> 43
+  w_array_view_range(recv, __wv_box_int(first), __wv_box_int(last), (range & 1) + 1)
+
 fn w_string_slice_range(str_in, from_v, to_v, exclusive_v) (i64, i64, i64, i64) i64
   Tungsten.export!("w_string_slice_range")
   str_v = __wv_is_rope?(str_in) ? w_rope_flatten(str_in) : str_in
@@ -1576,13 +1640,19 @@ fn __arr_detach_or_grow(arr, ap, min_cap) (i64, i64, i64) i64
   st_i = am$start ## i64
   old_slots = am$slots ## i64
   owner = __gc_array_owner(ap)
+  # Slices of this array move with it to the new storage: every slot keeps
+  # its place, also one before `start` or past the end, which a slice taken
+  # before a shift or pop still shows.
+  sliced = (am$flags & 4) == 0 && w_rt_array_has_views(arr) != 0
+  if sliced
+    min_cap += st_i
   ncap = __array_next_cap(am$cap ## i64)
   while ncap < min_cap
     ncap = __array_next_cap(ncap)
   nbytes = __array_byte_size(eb, ncap)
   if nbytes <= 0
     nbytes = 8 ## i64
-  if (am$flags & 76) == 0 && st_i == 0
+  if (am$flags & 76) == 0 && (st_i == 0 || sliced)
     nslots = __gc_buffer_resize(owner, old_slots, nbytes)
     am$slots = nslots ## u64
     am$cap = ncap ## i32
@@ -1590,7 +1660,10 @@ fn __arr_detach_or_grow(arr, ap, min_cap) (i64, i64, i64) i64
       w_views_after_realloc(arr, old_slots, nslots)
     return nslots
   nslots = __gc_buffer_alloc(owner, nbytes, true)
-  if sz > 0
+  if sliced
+    memcpy(nslots, old_slots, __array_byte_size(eb, am$cap ## i64))
+    w_views_after_realloc(arr, old_slots, nslots)
+  elsif sz > 0
     sb = __ebits_storage_bits(eb)
     if sb >= 8
       bpe = sb >> 3
@@ -1605,13 +1678,13 @@ fn __arr_detach_or_grow(arr, ap, min_cap) (i64, i64, i64) i64
     __arr_release_backing(ap, true)
   elsif (old_flags & 4) != 0
     __view_unregister(arr)
-  elsif (old_flags & 78) == 2 && w_rt_array_has_views(arr) == 0
+  elsif (old_flags & 78) == 2
     __gc_buffer_free(owner, old_slots)
   # A former inline buffer can reuse its first slot for the owner pointer.
   if eb == 65 && (old_flags & 68) == 64 && old_slots == ap + 24 && am$cap > 0
     am$encoding_id = am$encoding_id | 16
   am$slots = nslots ## u64
-  am$start = 0
+  am$start = 0 if !sliced
   am$cap = ncap ## i32
   am$flags = ((old_flags & 160) | 2) ## u8
   nslots
@@ -1621,7 +1694,7 @@ fn w_array_fill(arr, val) (i64, i64) i64
   ap = __as_array_checked(arr)
   am = WArrayMetaView.at(ap)
   if (am$flags & 32) != 0
-    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+    w_frozen_array_error()
   __arr_writable(ap)
   sz = am$size ## i64
   if sz <= 0
@@ -1660,7 +1733,7 @@ fn w_array_push(arr, val) (i64, i64) i64
   ap = __as_array_checked(arr)
   am = WArrayMetaView.at(ap)
   if (am$flags & 32) != 0
-    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+    w_frozen_array_error()
   st_i = am$start ## i64
   sz = am$size ## i64
   if (am$flags & 4) != 0 || st_i + sz >= (am$cap ## i64)
@@ -1675,7 +1748,7 @@ fn w_array_pop(arr) (i64) i64
   ap = __as_array_checked(arr)
   am = WArrayMetaView.at(ap)
   if (am$flags & 32) != 0
-    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+    w_frozen_array_error()
   sz = am$size ## i64
   if sz <= 0
     return 0
@@ -1688,7 +1761,7 @@ fn w_array_shift(arr) (i64) i64
   ap = __as_array_checked(arr)
   am = WArrayMetaView.at(ap)
   if (am$flags & 32) != 0
-    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+    w_frozen_array_error()
   sz = am$size ## i64
   if sz <= 0
     return 0
@@ -1704,7 +1777,7 @@ fn w_array_unshift(arr, val) (i64, i64) i64
   ap = __as_array_checked(arr)
   am = WArrayMetaView.at(ap)
   if (am$flags & 32) != 0
-    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+    w_frozen_array_error()
   eb = am$ebits ## i64
   st_i = am$start ## i64
   sz = am$size ## i64
@@ -1746,8 +1819,15 @@ fn w_array_get(arr, index) (i64, i64) i64
   Tungsten.export!("w_array_get")
   if __wv_is_int?(index) && __wv_is_array?(arr)
     return w_array_get_i64(arr, __wv_as_int(index))
+  __array_get_other(arr, index)
+
+# Kept apart so that the common case stays small enough to be inlined.
+fn __array_get_other(arr, index) (i64, i64) i64
+  Tungsten.noinline!
   if !__wv_is_array?(arr)
     return w_fast_idx_get(arr, index, 0)
+  if __index_is_range?(index)
+    return __slice_by_range(arr, index)
   w_array_get_i64(arr, w_to_i64(index))
 
 fn w_array_idx_i64(arr, i) (i64, i64) i64
@@ -1761,14 +1841,16 @@ fn w_array_idx_i64(arr, i) (i64, i64) i64
 
 fn w_array_idx(arr, index) (i64, i64) i64
   Tungsten.export!("w_array_idx")
-  w_array_idx_i64(arr, __wv_is_int?(index) ? __wv_as_int(index) : w_to_i64(index))
+  if __wv_is_int?(index)
+    return w_array_idx_i64(arr, __wv_as_int(index))
+  __array_get_other(arr, index)
 
 fn w_array_set_i64(arr, idx_in, val) (i64, i64, i64) i64
   Tungsten.export!("w_array_set_i64")
   ap = __as_array_checked(arr)
   am = WArrayMetaView.at(ap)
   if (am$flags & 32) != 0
-    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+    w_frozen_array_error()
   sz = am$size ## i64
   i = idx_in < 0 ? (idx_in + sz) : idx_in
   if i < 0
@@ -2026,13 +2108,16 @@ fn w_big_array_subview(arr_val, lo, len) (i64, i64, i64) i64
   ln = s + len > sz ? (sz - s) : len
   eb = bm$ebits ## i64
   sb = __ebits_storage_bits(eb)
+  # A slice of a frozen array is frozen.
   if sb >= 8
-    return w_big_array_view((bm$slots ## i64) + (bm$start + s) * (sb >> 3), eb, ln)
+    out = w_big_array_view((bm$slots ## i64) + (bm$start + s) * (sb >> 3), eb, ln)
+    WBigArrayMetaView.at(out)$flags = 4 | (bm$flags & 32)
+    return out
   vp = calloc(1, 48) ## i64
   vm = WBigArrayMetaView.at(vp)
   vm$btype = 18
   vm$ebits = eb ## i8
-  vm$flags = 4
+  vm$flags = 4 | (bm$flags & 32)
   vm$start = bm$start + s
   vm$size = ln
   vm$cap = bm$start + s + ln
@@ -2063,9 +2148,21 @@ fn w_big_array_size(arr) (i64) i64
 
 fn w_big_array_get(arr, index) (i64, i64) i64
   Tungsten.export!("w_big_array_get")
+  if __wv_is_int?(index)
+    return __big_array_at(arr, __wv_as_int(index))
+  __big_array_get_other(arr, index)
+
+fn __big_array_get_other(arr, index) (i64, i64) i64
+  Tungsten.noinline!
+  if __index_is_range?(index)
+    return __slice_by_range(arr, index)
+  __big_array_at(arr, w_to_i64(index))
+
+fn __big_array_at(arr, index) (i64, i64) i64
+  Tungsten.alwaysinline!
   bm = WBigArrayMetaView.at(__as_big_array_checked(arr))
   sz = bm$size
-  i = __wv_is_int?(index) ? __wv_as_int(index) : w_to_i64(index)
+  i = index
   if i < 0
     i += sz
   if i < 0 || i >= sz
@@ -2081,6 +2178,8 @@ fn w_big_array_set(arr, index, val) (i64, i64, i64) i64
     i += sz
   if i < 0 || i >= sz
     w_raise_cstr_msg("IndexError: BigArray index out of bounds")
+  if (bm$flags & 32) != 0
+    w_frozen_array_error()
   __slots_store_wv(bm$slots ## i64, bm$start + i, bm$ebits ## i64, val)
 
 fn w_big_array_idx(arr, index) (i64, i64) i64
@@ -2104,6 +2203,8 @@ fn w_big_array_get_unchecked_raw(arr, i) (i64, i64) i64
 fn w_big_array_push(arr, val) (i64, i64) i64
   Tungsten.export!("w_big_array_push")
   bm = WBigArrayMetaView.at(__as_big_array_checked(arr))
+  if (bm$flags & 32) != 0
+    w_frozen_array_error()
   sz = bm$size
   eb = bm$ebits ## i64
   if bm$start + sz >= bm$cap
@@ -2212,9 +2313,21 @@ fn w_small_array_size(arr) (i64) i64
 
 fn w_small_array_get(arr, index) (i64, i64) i64
   Tungsten.export!("w_small_array_get")
+  if __wv_is_int?(index)
+    return __small_array_at(arr, __wv_as_int(index))
+  __small_array_get_other(arr, index)
+
+fn __small_array_get_other(arr, index) (i64, i64) i64
+  Tungsten.noinline!
+  if __index_is_range?(index)
+    return __slice_by_range(arr, index)
+  __small_array_at(arr, w_to_i64(index))
+
+fn __small_array_at(arr, index) (i64, i64) i64
+  Tungsten.alwaysinline!
   p = arr & -16
   sz = raw_load_u8(p, 1) ## i64
-  i = __wv_is_int?(index) ? __wv_as_int(index) : w_to_i64(index)
+  i = index
   if i < 0
     i += sz
   if i < 0 || i >= sz
@@ -2388,102 +2501,132 @@ fn w_fused_parallel_run(fn_addr, blk, n, work_class) (i64, i64, i64, i64) i64
   __ll_call_fn3(fn_addr, blk, 0, n)
   0
 
+fn __elem_int_op(op, a, b) (i64, i64, i64) i64
+  Tungsten.alwaysinline!
+  if op == 0
+    return a + b
+  if op == 1
+    return a - b
+  if op == 2
+    return a * b
+  if op == 3
+    # The fused loops (fuse_ew_emit_scalar in lowering/ops.w) give the same
+    # results for these two divisions.
+    if b == 0
+      return 0
+    if b == -1
+      return 0 - a
+    return a / b
+  if op == 4
+    return a | b
+  if op == 5
+    return a & b
+  if op == 6
+    return a ^ b
+  op == 7 ? (a << (b & 63)) : (a >> (b & 63))
+
+fn __elem_boxed_op(op, a, b) (i64, i64, i64) i64
+  if op == 0
+    return ccall_nobox("w_add", a, b) ## i64
+  if op == 1
+    return ccall_nobox("w_sub", a, b) ## i64
+  if op == 2
+    return ccall_nobox("w_mul", a, b) ## i64
+  if op == 3
+    return ccall_nobox("w_div", a, b) ## i64
+  if op == 4
+    return ccall_nobox("w_bit_or", a, b) ## i64
+  if op == 5
+    return ccall_nobox("w_bit_and", a, b) ## i64
+  if op == 6
+    return ccall_nobox("w_bit_xor", a, b) ## i64
+  if op == 7
+    return ccall_nobox("w_bit_shl", a, b) ## i64
+  ccall_nobox("w_bit_shr", a, b) ## i64
+
+# lhs op rhs for each element; a rhs that is not an array is used for every
+# element. The result has lhs's element type and wraps to its width: the
+# compiler gives the expression that type (infer_type in lowering/inference.w)
+# and its fused loops store the same way.
 fn __elem_binop_impl(slot_ptr, lhs, rhs, op) (i64, i64, i64, i64) i64
   la = WArrayMetaView.at(__as_array_checked(lhs))
-  ra = WArrayMetaView.at(__as_array_checked(rhs))
-  if la$size != ra$size
-    w_raise_cstr_msg("DimensionError: array sizes do not match for elementwise operation")
   n = la$size ## i64
   leb = la$ebits ## i64
-  reb = ra$ebits ## i64
-  is_flt = __ebits_is_float?(leb) || __ebits_is_float?(reb) || op == 3
-  out_eb = is_flt ? ((leb == -32 && reb == -32) ? -32 : -64) : ((leb == 65 || reb == 65) ? 65 : 66)
-  out = slot_ptr != 0 ? w_fused_out_reuse_or_new(slot_ptr, out_eb, n) : w_array_new_uninit_sized(out_eb, n)
-  oa = WArrayMetaView.at(__wv_arr_ptr(out))
-  osl = oa$slots ## i64
+  rhs_array = __wv_is_array?(rhs)
+  rsl = 0 ## i64
+  rst = 0 ## i64
+  reb = 0 ## i64
+  if rhs_array
+    ra = WArrayMetaView.at(__wv_arr_ptr(rhs))
+    if n != ra$size
+      w_raise_cstr_msg("DimensionError: array sizes do not match for elementwise operation")
+    rsl = ra$slots ## i64
+    rst = ra$start ## i64
+    reb = ra$ebits ## i64
+  # Boxed elements are computed by calls that can allocate, and elements
+  # narrower than a byte are stored by updating one: both need cleared slots.
+  out = 0 ## i64
+  if slot_ptr != 0
+    out = w_fused_out_reuse_or_new(slot_ptr, leb, n)
+  elsif leb == 65 || __ebits_storage_bits(leb) < 8
+    out = w_array_zeros(leb, n)
+  else
+    out = w_array_new_uninit_sized(leb, n)
+  osl = WArrayMetaView.at(__wv_arr_ptr(out))$slots ## i64
   lsl = la$slots ## i64
-  rsl = ra$slots ## i64
   lst = la$start ## i64
-  rst = ra$start ## i64
-  if out_eb == -64 && leb == -64 && reb == -64
-    lp = lsl + (lst << 3)
-    rp = rsl + (rst << 3)
-    i = 0 ## i64
-    if op == 0
-      while i < n
-        raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) + raw_load_f64(rp, i << 3))
-        i += 1
-    elsif op == 1
-      while i < n
-        raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) - raw_load_f64(rp, i << 3))
-        i += 1
-    elsif op == 2
-      while i < n
-        raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) * raw_load_f64(rp, i << 3))
-        i += 1
-    else
-      while i < n
-        raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) / raw_load_f64(rp, i << 3))
-        i += 1
+  i = 0 ## i64
+  if leb == 65
+    while i < n
+      boxed_l = __slots_load_decoded(lsl, lst + i, 65) ## i64
+      boxed_r = rhs_array ? __slots_load_decoded(rsl, rst + i, reb) : rhs
+      ptr_store_u64(osl, i << 3, __elem_boxed_op(op, boxed_l, boxed_r) ## u64)
+      i += 1
     return out
-  if is_flt && op <= 3
-    i = 0 ## i64
+  if __ebits_is_float?(leb)
+    scalar = rhs_array ? ~0.0 : w_num_to_f64(rhs)
+    if leb == -64 && op <= 3 && (!rhs_array || reb == -64)
+      lp = lsl + (lst << 3)
+      rp = rsl + (rst << 3)
+      if op == 0
+        while i < n
+          raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) + (rhs_array ? raw_load_f64(rp, i << 3) : scalar))
+          i += 1
+      elsif op == 1
+        while i < n
+          raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) - (rhs_array ? raw_load_f64(rp, i << 3) : scalar))
+          i += 1
+      elsif op == 2
+        while i < n
+          raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) * (rhs_array ? raw_load_f64(rp, i << 3) : scalar))
+          i += 1
+      else
+        while i < n
+          raw_store_f64(osl, i << 3, raw_load_f64(lp, i << 3) / (rhs_array ? raw_load_f64(rp, i << 3) : scalar))
+          i += 1
+      return out
     while i < n
       lv = __slots_load_f64(lsl, lst + i, leb)
-      rv = __slots_load_f64(rsl, rst + i, reb)
-      res_d = op == 0 ? (lv + rv) : (op == 1 ? (lv - rv) : (op == 2 ? (lv * rv) : (lv / rv)))
-      if out_eb == -32
-        raw_store_f32(osl, i << 2, res_d ## f32)
+      rv = rhs_array ? __slots_load_f64(rsl, rst + i, reb) : scalar
+      res_d = ~0.0
+      if op == 0
+        res_d = lv + rv
+      elsif op == 1
+        res_d = lv - rv
+      elsif op == 2
+        res_d = lv * rv
+      elsif op == 3
+        res_d = lv / rv
       else
-        raw_store_f64(osl, i << 3, res_d)
+        res_d = __elem_int_op(op, lv ## i64, rv ## i64) ## f64
+      __slots_store_f64(osl, i, leb, res_d)
       i += 1
     return out
-  # A polymorphic slot holds a tagged WValue. Keep both operands
-  # boxed for the full-width integer operations, including mixed arrays.
-  if out_eb == 65 && op >= 4
-    i = 0 ## i64
-    while i < n
-      boxed_l = __slots_load_decoded(lsl, lst + i, leb) ## i64
-      boxed_r = __slots_load_decoded(rsl, rst + i, reb) ## i64
-      value = 0 ## i64
-      if op == 4
-        value = ccall_nobox("w_bit_or", boxed_l, boxed_r) ## i64
-      elsif op == 5
-        value = ccall_nobox("w_bit_and", boxed_l, boxed_r) ## i64
-      elsif op == 6
-        value = ccall_nobox("w_bit_xor", boxed_l, boxed_r) ## i64
-      elsif op == 7
-        value = ccall_nobox("w_bit_shl", boxed_l, boxed_r) ## i64
-      else
-        value = ccall_nobox("w_bit_shr", boxed_l, boxed_r) ## i64
-      ptr_store_u64(osl, i << 3, value ## u64)
-      i += 1
-    return out
-  i = 0 ## i64
+  scalar_i = rhs_array ? 0 : w_to_i64(rhs)
   while i < n
     li = __slots_load_raw_i64(lsl, lst + i, leb)
-    ri = __slots_load_raw_i64(rsl, rst + i, reb)
-    vi = 0 ## i64
-    if op == 0
-      vi = li + ri
-    elsif op == 1
-      vi = li - ri
-    elsif op == 2
-      vi = li * ri
-    elsif op == 4
-      vi = li | ri
-    elsif op == 5
-      vi = li & ri
-    elsif op == 6
-      vi = li ^ ri
-    elsif op == 7
-      vi = li << (ri & 63)
-    else
-      vi = li >> (ri & 63)
-    if out_eb == 65
-      ptr_store_u64(osl, i << 3, w_int(vi) ## u64)
-    else
-      ptr_store_u64(osl, i << 3, vi ## u64)
+    ri = rhs_array ? __slots_load_raw_i64(rsl, rst + i, reb) : scalar_i
+    __slots_store_raw(osl, i, leb, __elem_int_op(op, li, ri))
     i += 1
   out
 
@@ -2930,7 +3073,7 @@ fn w_array_scale_float_bang(arr, scalar) (i64, i64) i64
   Tungsten.export!("w_array_scale_float_bang")
   am = WArrayMetaView.at(__as_array_checked(arr))
   if (am$flags & 32) != 0
-    w_raise_cstr_msg("FrozenError: can't modify frozen Array")
+    w_frozen_array_error()
   n = am$size ## i64
   eb = am$ebits ## i64
   sc = w_num_to_f64(scalar)

@@ -1,6 +1,7 @@
 use lexer
 use parser
 use hashing
+use name_hints
 
 # Process-local parsed-file cache for compile-batch. Entries own pristine,
 # unflattened slab ASTs; each load receives a deep clone before import
@@ -814,6 +815,7 @@ loader_toolchain_state = {split_checked: false}
     registry = {}
     extract_autoload_entries(parsed.expressions, registry)
     @autoload_registry = registry
+    autoload_class_names[:registry] = registry
     record_manifest_file(registry_path)
     registry
 
@@ -1679,7 +1681,7 @@ loader_toolchain_state = {split_checked: false}
         resolved += ".w"
 
     if file?(resolved)
-      return normalize_load_path(resolved)
+      return core_module_path(normalize_load_path(resolved), base_dir)
 
     # Bit resolution
     bit_name = path.split("/").first().downcase()
@@ -1777,6 +1779,23 @@ loader_toolchain_state = {split_checked: false}
     if absolute
       return "/" + normalized
     normalized
+
+  # A file under a checkout's core/ is a Core module, and Core is one tree
+  # (find_core_root). Spell it by that tree: a source compiled by relative path
+  # can reach core/x.w through `use ../../core/x` while the autoloader reaches
+  # the same file by the root's absolute path, which defined it twice.
+  -> core_module_path(path, base_dir)
+    parts = path.split("/")
+    i = parts.size() - 2
+    while i >= 0
+      if parts[i] == "core"
+        checkout = i == 0 ? "" : parts[0...i].join("/") + "/"
+        if file?(checkout + "core/tungsten.w")
+          root = find_core_root(base_dir)
+          candidate = root + "/" + parts[i...parts.size()].join("/")
+          return root != "" && file?(candidate) ? normalize_load_path(candidate) : path
+      i -= 1
+    path
 
   -> bit_lock_fields(line)
     fields = []

@@ -1,4 +1,3 @@
-# spec: skip -- compiled: compile+run spec/core/plus_type_error_spec.w; interpreter: interpret spec/core/plus_type_error_spec.w
 # Strict `+`: mixing a String with a non-text value raises TypeError
 # instead of coercing through to_s ("5" + 3 used to yield "53").
 # Text-with-text concatenation (String/Char) and interpolation keep working.
@@ -18,7 +17,7 @@ rescue e
   if e.class != TypeError
     << "FAIL: string + int expected TypeError, got [e.class]"
     exit 1
-  if e.message != "no implicit conversion of Integer into String"
+  if e.message != "no implicit conversion of Int into String"
     << "FAIL: string + int wrong message: [e.message]"
     exit 1
 if hit == false
@@ -35,7 +34,7 @@ rescue e
   if e.class != TypeError
     << "FAIL: int + string expected TypeError, got [e.class]"
     exit 1
-  if e.message != "String can't be coerced into Integer"
+  if e.message != "String can't be coerced into Int"
     << "FAIL: int + string wrong message: [e.message]"
     exit 1
 if hit == false

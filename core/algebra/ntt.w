@@ -152,7 +152,9 @@
       t1 = ((r2[i] - a1 % m2 + m2) * inv_m1_mod_m2) % m2
       x12 = a1 + m1 * t1
       t2 = ((r3[i] - x12 % m3 + m3) * inv_m1m2_mod_m3) % m3
-      x = x12 + m1m2 * t2
+      # Up to 2^87: the product is exact, not reduced to 64 bits.
+      x = (m1m2 ## int) * t2 ## int
+      x += x12
       out.push(x % p)
       i += 1
     out

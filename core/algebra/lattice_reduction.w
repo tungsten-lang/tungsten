@@ -59,8 +59,8 @@
       while row < size
         target_column = column + 1
         while target_column < size
-          numerator = work[row][target_column] * pivot
-          numerator -= work[row][column] * work[column][target_column]
+          numerator = (work[row][target_column] ## int) * pivot ## int
+          numerator -= (work[row][column] ## int) * work[column][target_column]
           if numerator % previous_pivot != 0
             raise "Bareiss determinant division was not exact"
           work[row][target_column] = numerator / previous_pivot

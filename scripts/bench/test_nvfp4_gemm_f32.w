@@ -70,7 +70,7 @@ while i < M * N
   if rel > max_rel then max_rel = rel
   sum_abs = sum_abs + aa
   i = i + 1
-<< "K=" + K.to_s + " N=" + N.to_s + " M=8: max_abs=" + max_abs.to_s + " max_rel=" + max_rel.to_s + " mean|y|=" + (sum_abs / (M * N)).to_s + " y[0]=" + metal_buffer_read_f32(y_gemv, 0).to_s + "/" + metal_buffer_read_f32(y_gemm, 0).to_s + " y[last]=" + metal_buffer_read_f32(y_gemv, M * N - 1).to_s + "/" + metal_buffer_read_f32(y_gemm, M * N - 1).to_s
+<< "K=" + K.to_s + " N=" + N.to_s + " M=8: max_abs=" + max_abs.to_s + " max_rel=" + max_rel.to_s + " mean|y|=" + (sum_abs / (M * N)).to_s + " y[0]=" + metal_buffer_read_f32(y_gemv, 0).to_s + "/" + metal_buffer_read_f32(y_gemm, 0).to_s + " y\[last]=" + metal_buffer_read_f32(y_gemv, M * N - 1).to_s + "/" + metal_buffer_read_f32(y_gemm, M * N - 1).to_s
 # Isolated timing (same weight tile, cache-served -- valid only as an A/B
 # between kernels doing the same weight traffic).
 reps = 20

@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled interpreter
 # Literal-only autoload probe: no explicit Float import or class reference.
 
 -> check(name, got, expected)

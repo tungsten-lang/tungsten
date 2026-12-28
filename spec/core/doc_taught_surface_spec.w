@@ -1,6 +1,7 @@
 # Surface forms the agent-facing docs teach, pinned against the
-# production engines: explicit-star symbolic products (`2 * x` must
-# agree with the `2x` juxtaposition), and date/datetime ± duration
+# production engines: symbolic products written as a juxtaposition (`2x`;
+# `2 * x` with no `x` is an undefined name, see
+# spec/cli/undefined_name_operand.w), and date/datetime ± duration
 # arithmetic in both ns and calendar (months) modes.
 #
 # Run compiled:    bin/tungsten -o /tmp/docsurf spec/core/doc_taught_surface_spec.w && /tmp/docsurf
@@ -13,12 +14,14 @@
     << "FAIL " + name + " got " + got.to_s() + " want " + want.to_s()
     exit 1
 
-# -- explicit star mirrors juxtaposition for undefined names --
-check("star.symbolic", (2 * x).to_s(), (2x).to_s())
-check("star.reversed", (x * 3).to_s(), "3 x")
-check("star.sum", (2 * x + 3 * x).to_s(), "5 x")
+# -- a juxtaposed unknown name is a unit; an explicit star multiplies values --
+check("juxtaposed.symbolic", (2x).to_s(), "2 x")
+check("juxtaposed.scaled", (2x * 3).to_s(), "6 x")
+check("juxtaposed.sum", (2x + 3x).to_s(), "5 x")
 k = 3
 check("star.defined_untouched", 2 * k, 6)
+check("number.before_and", (k == 3 and k > 1), true)
+check("number.before_or", (k == 5 or k == 3), true)
 
 # -- date ± duration --
 d = 2024-01-15

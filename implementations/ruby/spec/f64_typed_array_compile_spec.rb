@@ -6,25 +6,7 @@ require "open3"
 
 RSpec.describe "f64[] compile path" do
   TUNGSTEN_RB = File.join(PROJECT_ROOT, "bin/tungsten.rb")
-  RUNTIME_DIR = File.join(PROJECT_ROOT, "runtime")
-
-  def event_source
-    case RUBY_PLATFORM
-    when /darwin/
-      File.join(RUNTIME_DIR, "event_kqueue.c")
-    when /linux/
-      File.join(RUNTIME_DIR, "event_epoll.c")
-    else
-      skip "unsupported platform for compile test: #{RUBY_PLATFORM}"
-    end
-  end
-
-  def clang_args
-    args = ["clang", "-O3", "-DNDEBUG"]
-    args << "-Wl,-dead_strip" if RUBY_PLATFORM =~ /darwin/
-    args << "-lm" if RUBY_PLATFORM =~ /linux/
-    args
-  end
+  CINDER = File.join(PROJECT_ROOT, "bin/cinder")
 
   it "compiles and runs f64 typed array operations" do
     Dir.mktmpdir("tungsten-f64-array") do |dir|
@@ -54,23 +36,9 @@ RSpec.describe "f64[] compile path" do
       expect(status.success?).to be(true), err
       File.write(ll_path, ir)
 
-      ok = system(
-        *clang_args,
-        File.join(RUNTIME_DIR, "runtime.c"),
-        File.join(RUNTIME_DIR, "runtime_crypto.c"),
-        File.join(RUNTIME_DIR, "runtime_gmp.c"),
-        File.join(RUNTIME_DIR, "runtime_http.c"),
-        File.join(RUNTIME_DIR, "terminal_input.c"),
-        event_source,
-        File.join(RUNTIME_DIR, "aks.c"),
-        File.join(RUNTIME_DIR, "tls_stub.c"),
-        ll_path,
-        "-o",
-        bin_path,
-        out: File::NULL,
-        err: File::NULL
-      )
-      expect(ok).to be(true), "clang failed for generated f64[] test program"
+      # Cinder links the Tungsten runtime (core/runtime), which replaced the C one.
+      _out, link_err, link_status = Open3.capture3(CINDER, "compile", ll_path, "-o", bin_path, chdir: PROJECT_ROOT)
+      expect(link_status.success?).to be(true), "linking the generated f64[] test program failed: #{link_err}"
 
       out, run_err, run_status = Open3.capture3(bin_path)
       expect(run_status.success?).to be(true), run_err

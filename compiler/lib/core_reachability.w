@@ -41,13 +41,19 @@
   when "__w_int_fast"
     ["w_int"]
   when "__w_to_i64_fast"
-    ["w_to_i64"]
+    ["w_expect_i64"]
   when "__w_cast_i64_fast"
     ["w_cast_i64"]
+  when "__w_case_int_key_fast"
+    ["w_case_int_key"]
+  when "__w_case_int_key_lit_fast"
+    ["w_case_int_key_lit"]
   when "__w_num_to_f64_fast"
     ["w_num_to_f64"]
-  when "__w_ta_bounds_check", "__w_ta_bounds_check_boxed"
+  when "__w_ta_bounds_check"
     ["w_typed_index_error"]
+  when "__w_ta_bounds_check_boxed"
+    ["w_typed_index_error_boxed"]
   when "__w_array_get_i64_fast", "__w_array_idx_i64_fast"
     ["w_array_get_i64", "w_array_idx_i64"]
   when "__w_array_set_i64_fast"

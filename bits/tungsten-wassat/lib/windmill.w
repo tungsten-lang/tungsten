@@ -1842,10 +1842,10 @@ WASSAT_WINDMILL_ROUND_SLICE = 200000
   0
 
 -> wassat_windmill_arm_round(solver, res, base, slice, tel, tbase)
-  t0 = ccall("__w_clock_ms")
+  t0 = clock_ms()
   solver.solve_shared_budget(res, base, slice)
   solver.export_telemetry(tel, tbase)
-  tel[tbase + 7] = tel[tbase + 7] + (ccall("__w_clock_ms") - t0)
+  tel[tbase + 7] = tel[tbase + 7] + (clock_ms() - t0)
   0
 
 # The assumption oracles retain work across rounds, just like the race arms.

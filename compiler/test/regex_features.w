@@ -116,11 +116,13 @@ ok = check("han-word", m("\\w+", "  中文x  "), ["中文x"]) && ok
 # ── nullable-body loops: must TERMINATE (no empty-match stack overflow) ──
 # Reaching these lines at all proves the progress guard works — an unguarded
 # (a*)* over an empty match recurses until the stack faults (SIGBUS).
-ok = check("nullable-star-in-star", m("(a*)*b", "aaab"), ["aaab", "aaa"]) && ok
+# The last iteration matches nothing and ends the loop, so the group holds "",
+# as in Ruby, Perl and Python.
+ok = check("nullable-star-in-star", m("(a*)*b", "aaab"), ["aaab", ""]) && ok
 ok = check("nullable-star-no-match", m("(a*)*b", "aaac"), nil) && ok
-ok = check("bare-nullable-star", m("(a*)*", "aaa"), ["aaa", "aaa"]) && ok
-ok = check("opt-in-star", m("(a?)*", "aaa"), ["aaa", "a"]) && ok
-ok = check("empty-alt-in-star", m("(|a)*", "aaa"), ["aaa", "a"]) && ok
+ok = check("bare-nullable-star", m("(a*)*", "aaa"), ["aaa", ""]) && ok
+ok = check("opt-in-star", m("(a?)*", "aaa"), ["aaa", ""]) && ok
+ok = check("empty-alt-in-star", m("(|a)*", "aaa"), ["", ""]) && ok
 ok = check("alt-in-star", m("(ab|a)*", "ababa"), ["ababa", "a"]) && ok
 ok = check("nullable-plus", m("(a+)+b", "aaab"), ["aaab", "aaa"]) && ok
 

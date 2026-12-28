@@ -43,6 +43,16 @@ check("a malformed request is a TypeError", br != nil && br["error"] == "TypeErr
 pw = Credentials.strong_password
 check("strong password has three groups of six", pw.size == 20 && pw.split("-").size == 3)
 check("strong passwords differ", Credentials.strong_password != pw)
+# Each of the 18 characters is drawn from one of three sets of different sizes.
+well_formed = 0
+500.times -> (i)
+  drawn = Credentials.strong_password
+  letters = drawn.split("-").join("").bytes
+  upper = letters.select(-> (b) b >= 65 && b <= 90 && b != 73 && b != 79).size
+  digits = letters.select(-> (b) b >= 50 && b <= 57).size
+  lower = letters.select(-> (b) b >= 97 && b <= 122 && b != 108).size
+  well_formed += 1 if drawn.size == 20 && upper == 1 && digits == 1 && lower == 16
+check("500 strong passwords are well formed", well_formed == 500)
 
 host = "tungsten-credentials-spec.invalid"
 Credentials.forget(host, "spec-user")

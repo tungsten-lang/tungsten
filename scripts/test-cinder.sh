@@ -2,6 +2,9 @@
 # Native Cinder contracts for both the macOS arm64 and Linux x86-64 CI jobs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# Test this checkout's own bits, whatever BIT_HOME or BASH_ENV the shell exports.
+unset BASH_ENV
+export BIT_HOME="$PWD/bits"
 work=$(mktemp -d "${TMPDIR:-/tmp}/tungsten-cinder.XXXXXXXX")
 trap 'rm -rf "$work"' EXIT
 fixtures=bits/tungsten-cinder/spec/fixtures
@@ -14,6 +17,19 @@ for backend in --cinder --clang; do
     bin/tungsten "$backend" "spec/compiler/${spec}_spec.w"
   done
 done
+
+# Vector instructions compile to what LLVM defines, or not at all.
+bin/tungsten bits/tungsten-cinder/spec/vector_ir_spec.w
+
+# Vectors kept in ARM64 registers: encodings, loops without spills, calls.
+bin/tungsten bits/tungsten-cinder/spec/vector_regs_spec.w
+
+# Doubles that live across blocks, in functions with calls.
+bin/tungsten bits/tungsten-cinder/spec/fp_call_free_spec.w
+bin/tungsten bits/tungsten-cinder/spec/int_call_free_spec.w
+bin/tungsten bits/tungsten-cinder/spec/loop_entry_spec.w
+bin/tungsten bits/tungsten-cinder/spec/array_loop_spec.w
+bin/tungsten bits/tungsten-cinder/spec/first_round_spec.w
 
 # Exercise runtime fast paths with the real Tungsten ABI in release builds.
 for fixture in loop_reads literal_strings edit_distance short_fp bigint_gcd closed_integer numeric_kernels; do

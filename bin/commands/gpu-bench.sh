@@ -142,9 +142,11 @@ GIT_DIRTY=false
 if [[ -n "$(git -C "$ROOT" status --porcelain --untracked-files=normal 2>/dev/null)" ]]; then
   GIT_DIRTY=true
 fi
-DEVICE="$(system_profiler SPDisplaysDataType 2>/dev/null | awk -F': ' '/Chipset Model:/{print $2; exit}')"
+# Neither may stop the benchmark: awk closes the pipe early, and xcodebuild
+# fails where only the command line tools are installed.
+DEVICE="$(system_profiler SPDisplaysDataType 2>/dev/null | awk -F': ' '/Chipset Model:/{print $2; exit}' || true)"
 [[ -n "$DEVICE" ]] || DEVICE=unknown
-TOOLCHAIN="$(xcodebuild -version 2>/dev/null | tr '\n' ' ' | sed 's/[[:space:]]*$//')"
+TOOLCHAIN="$(xcodebuild -version 2>/dev/null | tr '\n' ' ' | sed 's/[[:space:]]*$//' || true)"
 [[ -n "$TOOLCHAIN" ]] || TOOLCHAIN=unknown
 COMPILER_VERSION="$("$ROOT/bin/tungsten" --version 2>/dev/null | head -n 1)"
 HOST="$(uname -srvmp 2>/dev/null || uname -a)"

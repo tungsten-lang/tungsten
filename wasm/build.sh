@@ -1,5 +1,6 @@
 #!/bin/bash
 # Reproducible end-to-end build of the WebAssembly Tungsten interpreter.
+# It does not work at present: see "Status" in wasm/README.md.
 # Run from anywhere; everything is written under wasm/.
 #
 #   wasm/build.sh            full build
@@ -30,6 +31,9 @@ for arg in "$@"; do
   esac
 done
 step() { printf '\n==> %s\n' "$1"; }
+
+source "$S/config.sh"
+wasm_runtime_sources >/dev/null || exit 1
 
 step "0/7 wasi sysroot + compiler-rt builtins (wasi-sdk release assets)"
 "$S/fetch_toolchain.sh"

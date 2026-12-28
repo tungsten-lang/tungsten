@@ -44,8 +44,10 @@ use proof_source
     raise "polynomial recurrence proofs failed for " + suffix
   (lemmas + examples).each -> (name)
     expected = ["oracle:ring"]
-    if name == "recurrence.count" || name.ends_with?("_values") || name == "cr_closed" || name == "cexp_closed"
+    if name == "recurrence.count" || name.ends_with?("_values") || name == "cr_closed" || name == "cexp_closed" || name == "nat_constant"
       expected = []
+    if name == "nat_reverse"
+      expected = ["oracle:arith"]
     th = session.theorems[name]
     if th == nil || th.hyps.size != 0 || th.tags != expected
       raise "polynomial recurrence theorem is missing, open or has unexpected trust: " + name

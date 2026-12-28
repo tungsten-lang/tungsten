@@ -1035,6 +1035,39 @@
       @raised_message = msg
     raise msg
 
+  # An error that nothing rescued, in the form format_compile_error prints:
+  # the message of the compiled program and the position it was raised at.
+  -> uncaught_error(err, source_path)
+    site = located_node(@at_node)
+    path = site == nil ? source_path : location_path(site.loc)
+    row = site == nil ? nil : site.line
+    unknown = @undefined_name
+    if unknown != nil && (err == unknown[:message] || @raised_message == unknown[:message])
+      # Compiled, this is an error before the program runs.
+      name = unknown[:name]
+      place = name_place_from(path, row == nil ? 1 : row, name)
+      if place == nil
+        place = [row, site == nil ? nil : site.col, 1]
+      return compile_error_with_span(unknown[:code], unknown[:message], path, place[0], place[1], place[2])
+    message = err
+    if type(err) != "String"
+      typed = mirror_compiled_error(err)
+      message = typed == nil ? err.to_s() : typed[:w_class][:name] + ": " + typed[:ivars]["@message"].to_s()
+    elsif @raised_message == err
+      # An error object shows its class (__uncaught_text in core/runtime/exceptions_io.w).
+      value = @raised_value
+      if type(value) == "Hash" && value[:rt] == :object && interpreted_class_descends_from?(value[:w_class], "Exception")
+        message = err == "" ? value[:w_class][:name] : value[:w_class][:name] + ": " + err
+    compile_error(nil, message, path, row, site == nil ? nil : site.col)
+
+  # Is `node` part of the standard library?
+  -> core_node?(node)
+    site = located_node(node)
+    path = site == nil ? nil : location_path(site.loc)
+    if @core_prefix == nil
+      @core_prefix = core_dir() + "/core/"
+    path != nil && path.starts_with?(@core_prefix)
+
   # `Cls.new(msg)` evaluated exactly as `raise Cls, msg` evaluates it — the
   # ordinary call path binds `self` for the constructor and accessors; a
   # direct instantiate() from here left the message ivar unreadable.
@@ -1090,9 +1123,11 @@
   -> eval_begin(node, env)
     result = nil
     pending = nil
+    failed_at = nil
     begin
       result = evaluate_body(ast_get(node, :body), env)
     rescue err
+      failed_at = @at_node
       if err == "__SIGNAL__"
         pending = err
       elsif ast_get(node, :rescue_body) != nil
@@ -1117,11 +1152,16 @@
           # The rescue clause itself raised (or signaled): ensure still
           # runs, then the new error propagates.
           pending = err2
+          # The raise that passes on an error no typed clause matches is not in
+          # the source: the error is still at its first place.
+          passed_on = @at_node != nil && ast_kind(@at_node) == :raise && @at_node.loc == nil
+          failed_at = @at_node if !passed_on
       else
         pending = err
     if ast_get(node, :ensure_body) != nil
       evaluate_body(ast_get(node, :ensure_body), env)
     if pending != nil
+      @at_node = failed_at
       raise pending
     result
 
@@ -1154,6 +1194,7 @@
     args = ast_get(node, :args).map -> (a)
       evaluate(a, env)
     block = find_block(env)
+    @at_node = node
     if block == nil
       raise "no block given"
     call_block(block, args)

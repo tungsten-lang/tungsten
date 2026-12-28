@@ -49,7 +49,7 @@ done
 
 # Program two must reuse at least one frozen Core body and have no eligible
 # misses. Render-order-dependent functions remain visible as bypasses.
-rg -q 'function emit cache: [1-9][0-9]* hits, 0 misses, [0-9]+ bypassed' \
+grep -Eq 'function emit cache: [1-9][0-9]* hits, 0 misses, [0-9]+ bypassed' \
   "$TMP/on.log"
 
 # Debug output deliberately bypasses rendered-body reuse. Keep the explicit
@@ -57,14 +57,14 @@ rg -q 'function emit cache: [1-9][0-9]* hits, 0 misses, [0-9]+ bypassed' \
 TUNGSTEN_FUNCTION_EMIT_CACHE=1 TUNGSTEN_LL_DIR="$TMP/debug-ll" \
   "$TUNGSTEN" compile-batch --jobs 1 "$TMP/src/a.w" "$TMP/src/b.w" \
   --debug --frame-pointers --emit-ll -v >"$TMP/debug.log" 2>&1
-if rg -q 'function emit cache:' "$TMP/debug.log"; then
+if grep -Eq 'function emit cache:' "$TMP/debug.log"; then
   echo "FAIL: debug compilation used the release function emit cache" >&2
   exit 1
 fi
 debug_ll="$(find "$TMP/debug-ll" -type f -name 'b.ll' | head -1)"
 test -n "$debug_ll"
-rg -q 'noinline "disable-tail-calls"="true"' "$debug_ll"
-rg -q 'uwtable "frame-pointer"="all"' "$debug_ll"
+grep -Eq 'noinline "disable-tail-calls"="true"' "$debug_ll"
+grep -Eq 'uwtable "frame-pointer"="all"' "$debug_ll"
 
 # A fresh compiler process can restore the same rendered Core bucket from
 # disk. Populate only the lowered-Core snapshot first, render/store from a
@@ -77,12 +77,12 @@ TUNGSTEN_CACHE_DIR="$TMP/disk-cache" TUNGSTEN_FUNCTION_EMIT_DISK_CACHE=1 \
   TUNGSTEN_LL_PATH="$TMP/disk-store.ll" \
   "$TUNGSTEN" compile "$TMP/src/a.w" --out "$TMP/disk-store" \
   "${flags[@]}" -v >"$TMP/disk-store.log" 2>&1
-rg -q 'function emit cache: .*; disk stored' "$TMP/disk-store.log"
+grep -Eq 'function emit cache: .*; disk stored' "$TMP/disk-store.log"
 TUNGSTEN_CACHE_DIR="$TMP/disk-cache" TUNGSTEN_FUNCTION_EMIT_DISK_CACHE=1 \
   TUNGSTEN_LL_PATH="$TMP/disk-hit.ll" \
   "$TUNGSTEN" compile "$TMP/src/b.w" --out "$TMP/disk-hit" \
   "${flags[@]}" -v >"$TMP/disk-hit.log" 2>&1
-rg -q 'function emit cache: [1-9][0-9]* hits, 0 misses, [0-9]* bypassed; disk hit' \
+grep -Eq 'function emit cache: [1-9][0-9]* hits, 0 misses, [0-9]* bypassed; disk hit' \
   "$TMP/disk-hit.log"
 cmp "$TMP/disk-direct.ll" "$TMP/disk-hit.ll"
 cmp "$TMP/disk-direct.sidemap" "$TMP/disk-hit.sidemap"
@@ -96,7 +96,7 @@ TUNGSTEN_CACHE_DIR="$TMP/disk-cache" TUNGSTEN_FUNCTION_EMIT_DISK_CACHE=1 \
   TUNGSTEN_LL_PATH="$TMP/disk-repair.ll" \
   "$TUNGSTEN" compile "$TMP/src/b.w" --out "$TMP/disk-repair" \
   "${flags[@]}" -v >"$TMP/disk-repair.log" 2>&1
-rg -q 'function emit cache: 0 hits, [1-9][0-9]* misses, [0-9]* bypassed; disk stored' \
+grep -Eq 'function emit cache: 0 hits, [1-9][0-9]* misses, [0-9]* bypassed; disk stored' \
   "$TMP/disk-repair.log"
 cmp "$TMP/disk-direct.ll" "$TMP/disk-repair.ll"
 cmp "$TMP/disk-direct.sidemap" "$TMP/disk-repair.sidemap"
@@ -118,7 +118,7 @@ TUNGSTEN_CACHE_DIR="$TMP/library-disk-cache" \
   "$TUNGSTEN" compile compiler/test/fixtures/library_wire_cache/entry_a.w \
     --out "$TMP/library-store" "${flags[@]}" -v \
     >"$TMP/library-store.log" 2>&1
-rg -q 'function emit cache: .*library stored' "$TMP/library-store.log"
+grep -Eq 'function emit cache: .*library stored' "$TMP/library-store.log"
 TUNGSTEN_CACHE_DIR="$TMP/library-disk-cache" \
   TUNGSTEN_FUNCTION_EMIT_CACHE=1 \
   TUNGSTEN_FUNCTION_EMIT_DISK_CACHE=1 \
@@ -134,7 +134,7 @@ TUNGSTEN_CACHE_DIR="$TMP/library-disk-cache" \
   "$TUNGSTEN" compile compiler/test/fixtures/library_wire_cache/entry_b.w \
     --out "$TMP/library-hit" "${flags[@]}" -v \
     >"$TMP/library-hit.log" 2>&1
-rg -q 'function emit cache: [1-9][0-9]* hits, 0 misses, [0-9]* bypassed; disk hit, library hit' \
+grep -Eq 'function emit cache: [1-9][0-9]* hits, 0 misses, [0-9]* bypassed; disk hit, library hit' \
   "$TMP/library-hit.log"
 cmp "$TMP/library-direct.ll" "$TMP/library-hit.ll"
 cmp "$TMP/library-direct.sidemap" "$TMP/library-hit.sidemap"

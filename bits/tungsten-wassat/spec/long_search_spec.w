@@ -1,3 +1,4 @@
+# spec: compiled -- races two native CDCL workers; the interpreter runs threads inline
 use spec
 use ../lib/wassat
 

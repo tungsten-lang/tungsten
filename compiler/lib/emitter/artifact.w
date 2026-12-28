@@ -391,7 +391,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
       cvar_name = llvm_safe_name(cvg_keys[ci].gsub(":", "__"))
       globals_out << "@cvar."
       globals_out << cvar_name
-      globals_out << " = internal global i64 0\n"
+      globals_out << (is_runtime_slice ? runtime_word_value(cvar_name) : " = internal global i64 0\n")
       linux_roots.push("ptr @cvar." + cvar_name) if linux_roots != nil
       ci += 1
     if cvg_keys.size() > 0
@@ -1249,20 +1249,32 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
       decls_out = decls_out + "declare i64 @w_int(i64) nounwind\n"
     decls_out = decls_out + int_fast_helper_ir() + "\n"
   if ccall_needed.has_key?("__w_to_i64_fast")
-    if !known_fns.has_key?("w_to_i64") && decls_out.index("@w_to_i64(") == nil
-      decls_out = decls_out + "declare i64 @w_to_i64(i64) nounwind\n"
+    if !known_fns.has_key?("w_expect_i64") && decls_out.index("@w_expect_i64(") == nil
+      decls_out = decls_out + "declare i64 @w_expect_i64(i64) nounwind\n"
     decls_out = decls_out + to_i64_fast_helper_ir() + "\n"
   if ccall_needed.has_key?("__w_ta_bounds_check") || ccall_needed.has_key?("__w_ta_bounds_check_boxed")
-    if !known_fns.has_key?("w_typed_index_error") && decls_out.index("@w_typed_index_error(") == nil
-      decls_out = decls_out + "declare void @w_typed_index_error(i64, i64) cold nounwind\n"
     if ccall_needed.has_key?("__w_ta_bounds_check")
+      if !known_fns.has_key?("w_typed_index_error") && decls_out.index("@w_typed_index_error(") == nil
+        decls_out = decls_out + "declare void @w_typed_index_error(i64, i64) cold nounwind\n"
       decls_out = decls_out + ta_bounds_check_helper_ir(false) + "\n"
     if ccall_needed.has_key?("__w_ta_bounds_check_boxed")
+      if !known_fns.has_key?("w_typed_index_error_boxed") && decls_out.index("@w_typed_index_error_boxed(") == nil
+        decls_out = decls_out + "declare void @w_typed_index_error_boxed(i64, i64) cold nounwind\n"
       decls_out = decls_out + ta_bounds_check_helper_ir(true) + "\n"
+  if ccall_needed.has_key?("__w_ta_frozen") || ccall_needed.has_key?("__w_ta_frozen_or_nil")
+    decls_out = decls_out + ta_frozen_helper_ir() + ta_frozen_or_nil_helper_ir() + "\n"
   if ccall_needed.has_key?("__w_cast_i64_fast")
     if !known_fns.has_key?("w_cast_i64") && decls_out.index("@w_cast_i64(") == nil
       decls_out = decls_out + "declare i64 @w_cast_i64(i64) nounwind\n"
     decls_out = decls_out + to_i64_fast_helper_ir("__w_cast_i64_fast", "w_cast_i64") + "\n"
+  if ccall_needed.has_key?("__w_case_int_key_fast")
+    if !known_fns.has_key?("w_case_int_key") && decls_out.index("@w_case_int_key(") == nil
+      decls_out = decls_out + "declare i64 @w_case_int_key(i64) nounwind\n"
+    decls_out = decls_out + to_i64_fast_helper_ir("__w_case_int_key_fast", "w_case_int_key") + "\n"
+  if ccall_needed.has_key?("__w_case_int_key_lit_fast")
+    if !known_fns.has_key?("w_case_int_key_lit") && decls_out.index("@w_case_int_key_lit(") == nil
+      decls_out = decls_out + "declare i64 @w_case_int_key_lit(i64) nounwind\n"
+    decls_out = decls_out + to_i64_fast_helper_ir("__w_case_int_key_lit_fast", "w_case_int_key_lit") + "\n"
   if ccall_needed.has_key?("__w_num_to_f64_fast")
     if !known_fns.has_key?("w_num_to_f64") && decls_out.index("@w_num_to_f64(") == nil
       decls_out = decls_out + "declare double @w_num_to_f64(i64) nounwind memory(read)\n"
@@ -1318,11 +1330,12 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     decls_out = decls_out + "declare ptr @realloc(ptr, i64) nounwind\n"
   if ccall_needed.has_key?("__w_raw_free") && decls_out.index("@free(") == nil && embedded_ir_str.index("@free(") == nil
     decls_out = decls_out + "declare void @free(ptr) nounwind\n"
+  has_heap_words = exported_runtime_syms["w_mem_guard_malloc"] == true
   rsh_i = 0
   while rsh_i < raw_sys_helpers.size()
     rsh_name = raw_sys_helpers[rsh_i]
     if ccall_needed.has_key?(rsh_name)
-      decls_out = decls_out + raw_sys_intrinsic_helper_ir(rsh_name) + "\n"
+      decls_out = decls_out + (has_heap_words ? runtime_heap_helper_ir(rsh_name) : raw_sys_intrinsic_helper_ir(rsh_name)) + "\n"
     rsh_i += 1
 
   # Emit declarations for call targets not defined in this module. The
@@ -1684,7 +1697,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
         # C symbol the runtime links against.
         alias_name = "w:" + display
         if used[alias_name] == true
-          alias_name = alias_name + " [" + nm.slice(5, nm.size() - 5) + "]"
+          alias_name = alias_name + " \[" + nm.slice(5, nm.size() - 5) + "\]"
         if used[alias_name] != true
           used[alias_name] = true
           lines[i] = "@\"" + escape_llvm_string(alias_name) + "\" = hidden alias i8, ptr @" + nm + "\n"
@@ -1735,6 +1748,10 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     return emit_embedded_ll_function(f, hel_id)
   if f[:embedded_asm] != nil
     return emit_embedded_asm_function(f)
+  # What the calls of this function record of their source position: a block
+  # address (true), a `!w.at` position (:rows) or nothing.
+  sites = emit_blockaddress_sites
+  sites = :rows if !sites && f[:call_sites] == true
   out = StringBuffer(4096)
   pool_globals = nil
   pool_id = 0
@@ -1925,8 +1942,8 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
         j += 1
         next
       out << "  "
-      if !direct_buffer_emit || !append_instruction_direct(out, inst, phi_label_redirects, string_wvs, used_ptr_ids, emit_blockaddress_sites)
-        out << render_instruction(inst, string_wvs, used_ptr_ids, phi_label_redirects, fp_flags, arm64_target, windows_target, volatile_slots, emit_blockaddress_sites)
+      if !direct_buffer_emit || !append_instruction_direct(out, inst, fp_flags, windows_target, phi_label_redirects, string_wvs, used_ptr_ids, sites)
+        out << render_instruction(inst, string_wvs, used_ptr_ids, phi_label_redirects, fp_flags, arm64_target, windows_target, volatile_slots, sites)
       out << "\n"
       j += 1
     i += 1

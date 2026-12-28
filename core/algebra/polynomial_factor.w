@@ -288,10 +288,12 @@ use algebra/polynomial_gcd
     out
 
   # Interpret code in base q as a polynomial of degree below maximum_degree.
-  # Digits are already packed elements of the owning finite field, so raw
-  # monomial construction is required.
+  # A digit is the index of a coefficient. A packed field's elements are their
+  # own indices; a tower field's are not, and coercing the digit would only
+  # reach its prime field.
   -> finite_factor_candidate(code, maximum_degree)
-    order = @ring.field.order
+    field = @ring.field
+    order = field.order
     remaining = code
     terms = []
     exponent = 0
@@ -305,7 +307,7 @@ use algebra/polynomial_gcd
       while exponent < maximum_degree && remaining > 0
         coefficient = remaining % order
         if coefficient != 0
-          terms.push([coefficient, [exponent]])
+          terms.push([field.element_from_index(coefficient), [exponent]])
         remaining = remaining / order
         exponent += 1
     # Digits arrive from low to high exponent. Reversing in-place yields the

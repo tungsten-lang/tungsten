@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: unsupported ccall 'w_bace_release'
 # No `use` and no BigArray class reference: this file is autoloaded solely by
 # the exact w_big_array_view result-class hook.
 

@@ -1,5 +1,8 @@
 use ../lib/satori
 
+# Interpreted, these searches need the collector to stay under 2 GB.
+GC.enable()
+
 # Compare the projective matrix search with an independent scan of
 # GL(2) through height four. Keep the sign of the second column and
 # remove only a common scalar, including a factor shared by both columns.

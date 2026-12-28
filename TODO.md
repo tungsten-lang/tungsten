@@ -172,7 +172,7 @@ matrix and large-worker sweep have stable artifacts.
 
 ## Finish HDF5 format support
 
-**Done (subset):** pure-C foreign path in `runtime/sci_io_native.c` after TH5
+**Done (subset):** foreign path in `core/runtime/bridges_compute.w` after TH5
 magic check — superblock v0/v2, OHDR v1/v2, symbol-table + compact link
 messages, contiguous f32/f64/integer datasets (LE/BE). TH5C/TH5D unchanged.
 
@@ -184,8 +184,8 @@ messages, contiguous f32/f64/integer datasets (LE/BE). TH5C/TH5D unchanged.
 - Compound / string / variable-length types; multi-D shape metadata on the
   SciIO surface (today values are flattened to 1-D Arrays).
 - Golden fixtures from h5py/`h5dump` under `spec/sci/fixtures/`.
-- Optional `libhdf5` bridge (`runtime/sci_io_bridge.c`) remains unlinked —
-  only if the pure walker stalls on exotic files.
+- A `libhdf5` bridge, only if the pure walker stalls on exotic files (the
+  unlinked C one went with the C runtime).
 
 ## Wassat: merged multi-thread proof stream (deferred by CEO review 2026-07-22)
 
@@ -286,8 +286,6 @@ aliasing).
 Follow-ups:
 - Locally allocated arrays (u8[n] in fn bodies) could join the scope set —
   today only params get slots.
-- Same-array-through-two-params misuse is undefined; a debug mode could
-  check pairwise distinctness at fn entry and trap.
 - The `## i64[]: name` hint path could also register slots for hinted
   locals in untyped fns.
 - The fused-elementwise `ewscope` metadata (per fusion site, counter-numbered)
@@ -459,14 +457,9 @@ projects stay unchecked until their stated acceptance criteria are met.
     - [x] Teach the audit to distinguish an implemented source fallback from
       a bodyless declaration. A placeholder cannot satisfy the gate merely by
       being listed as `source_fallback`.
-- [ ] Finish decomposing and ultimately eliminate the `runtime/runtime.c`
-  monolith. Inventory every exported and private responsibility, move portable
-  language semantics into `core/*.w`, and split irreducible ABI/platform
-  primitives into narrow translation units. Every C-to-Tungsten port needs
-  cross-engine correctness coverage and a matched microbenchmark of the
-  individual function; build-time-only measurements do not establish runtime
-  parity. Preserve bootstrap fixed-point identity throughout, and define the
-  native-only end state before removing the legacy aggregate runtime.
+- [x] Eliminate the `runtime/runtime.c` monolith. The runtime is Tungsten,
+  `core/runtime/*.w`; `runtime/` holds only C headers, and
+  `scripts/test-runtime-sources.sh` fails on any C source added there.
 - [x] Reject ASCII `camelCase` identifiers lexically. Uppercase ASCII after a
   lowercase start is neither a variable, `ClassName`, nor `CONSTANT`. The
   packed, reference self-hosted, Ruby regex/codepoint, and direct C lexers all
@@ -734,11 +727,9 @@ projects stay unchecked until their stated acceptance criteria are met.
     groups, and half-open Unicode codepoint offsets. The compatibility
     `match` array remains unchanged and retains its measured hot-path speed.
   - [x] Give regex literals the same `RegexMatch` API on the native and Ruby
-    hosts, lift the native `$1`...`$9` storage limit, and expose named groups
-    when compiled with Oniguruma. The POSIX fallback preserves arbitrary
-    numbered captures and explicitly rejects unsupported named-group syntax;
-    runtime contracts cover both paths, Unicode codepoint offsets, unmatched
-    vs empty groups, failed-match clearing, and `$10`/`$11` lexing.
+    hosts, lift the native `$1`...`$9` storage limit, and expose named groups.
+    Runtime contracts cover Unicode codepoint offsets, unmatched vs empty
+    groups, failed-match clearing, and `$10`/`$11` lexing.
 - [ ] Complete Hash on every host: insertion order, symbol/table separation,
   char keys, structural equality/hash agreement, deletion/tombstones, and
   mutation-during-iteration behavior.
@@ -858,9 +849,11 @@ projects stay unchecked until their stated acceptance criteria are met.
 - [ ] Add MinGW and a Windows-native event loop, filesystem/process/socket
   parity, path/encoding rules, and x64/ARM64 CI. Use a temporary native host or
   Spot runner only where GitHub runners cannot exercise the required kernel API.
-- [ ] Add a WASM target. First evaluate LLVM's wasm32 output against WIRE ABI,
-  exception, GC/ownership, filesystem, and browser/WASI constraints; avoid a
-  second lowering backend unless the LLVM route cannot meet the contract.
+- [ ] Make the WASM target build again. LLVM's wasm32 output from WIRE works
+  (`wasm/`: the interpreter as a WASI module, with exceptions, a read-only
+  filesystem, and a browser/Workers host), but it linked the C runtime, which
+  is gone. Port `core/runtime/` to wasm32; `wasm/README.md`, "Status", lists
+  what is missing.
 
 ### Documentation and onboarding
 
@@ -975,8 +968,8 @@ Every runtime error raised from C maps onto one of these with a stable code so
 
 ### FOLLOW-UP: map every runtime failure onto the error hierarchy
 
-`die`/`dief` (364 sites) and `w_raise(w_string(...))` (348 sites) in
-`runtime/runtime.c` still raise plain strings for most failures. The typed
+`die`/`dief` and `w_raise(w_string(...))` in the runtime (`core/runtime/`)
+still raise plain strings for most failures. The typed
 path exists (`die_as(class, msg)` / `w_raise_error_named(class, msg)`, which
 construct the core class when it is linked and fall back to `Error`, then to
 the tagged string); division by zero, undefined method, and frozen AST-body

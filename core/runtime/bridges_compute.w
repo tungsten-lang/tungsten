@@ -2689,7 +2689,7 @@ fn w_blas_fft_f32(re_wv, im_wv, n_wv, inv_wv) (i64, i64, i64, i64) i64
     __rt_raise(wvalue_bits("fft_f32: length must be a power of 2"))
   if raw_load_i64(sc, 0) < n || raw_load_i64(sc, 8) < n
     __rt_raise(wvalue_bits("fft_f32: re/im arrays shorter than n"))
-  __bc_fft_f32_inplace(re_p, im_p, n, inv_wv > 1 ? 1 : 0)
+  __bc_fft_f32_inplace(re_p, im_p, n, w_truthy(inv_wv))
   0
 
 # ==============================================================================
@@ -3250,11 +3250,14 @@ fn w_tensor_slice0_f32(t_wv, start_wv, stop_wv) (i64, i64, i64) i64
 # Section 6: MPS, MLX & CUDA Bridges (40 exports)
 # ==============================================================================
 
+# Every MPS and MLX call that fills an output answers 1 for success, as the
+# bridges it stands in for did.
 fn w_mps_sgemm_nn(a_wv, b_wv, c_wv, m_wv, n_wv, k_wv) (i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_mps_sgemm_nn")
   if __rt_is_macos() == 0
     __rt_raise(wvalue_bits("MPS: not available on this platform"))
   w_blas_sgemm_nn(a_wv, b_wv, c_wv, m_wv, n_wv, k_wv)
+  __wv_box_int(1)
 
 fn w_mps_sgemm_batch(a_wv, b_wv, c_wv, m_wv, n_wv, k_wv, iters_wv) (i64, i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_mps_sgemm_batch")
@@ -3265,7 +3268,7 @@ fn w_mps_sgemm_batch(a_wv, b_wv, c_wv, m_wv, n_wv, k_wv, iters_wv) (i64, i64, i6
   while i < iters
     w_blas_sgemm_nn(a_wv, b_wv, c_wv, m_wv, n_wv, k_wv)
     i += 1
-  c_wv
+  __wv_box_int(1)
 
 fn w_mpsg_sgemm_nn(a_wv, b_wv, c_wv, m_wv, n_wv, k_wv) (i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_mpsg_sgemm_nn")
@@ -3300,23 +3303,36 @@ fn __bc_f16_to_f32(h) (i64) f32
 fn w_mlx_sgemm_nn(a_wv, b_wv, c_wv, m_wv, n_wv, k_wv) (i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_mlx_sgemm_nn")
   w_blas_sgemm_nn(a_wv, b_wv, c_wv, m_wv, n_wv, k_wv)
+  __wv_box_int(1)
+
+# Compute the product and drop it: these two time the multiplication without
+# the copy back, so the caller's output stays as it was.
+fn __mlx_sgemm_discard(a_wv, b_wv, m_wv, n_wv, k_wv, times) (i64, i64, i64, i64, i64, i64) i64
+  sc = stack_alloc(16)
+  ap = __bc_f32_ptr(a_wv, sc)
+  bp = __bc_f32_ptr(b_wv, sc + 8)
+  m = __wv_as_int(m_wv)
+  n = __wv_as_int(n_wv)
+  out = raw_malloc(m * n * 4)
+  i = 0 ## i64
+  while i < times
+    __bc_sgemm_exec(ap, bp, out, m, n, __wv_as_int(k_wv), 0, 0, 1.0 ## f32, 0.0 ## f32)
+    i += 1
+  raw_free(out)
+  __wv_box_int(1)
 
 fn w_mlx_sgemm_nn_no_readback(a_wv, b_wv, c_wv, m_wv, n_wv, k_wv) (i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_mlx_sgemm_nn_no_readback")
-  w_blas_sgemm_nn(a_wv, b_wv, c_wv, m_wv, n_wv, k_wv)
+  __mlx_sgemm_discard(a_wv, b_wv, m_wv, n_wv, k_wv, 1)
 
 fn w_mlx_sgemm_batch(a_wv, b_wv, c_wv, m_wv, n_wv, k_wv, iters_wv) (i64, i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_mlx_sgemm_batch")
-  iters = __wv_as_int(iters_wv)
-  i = 0 ## i64
-  while i < iters
-    w_blas_sgemm_nn(a_wv, b_wv, c_wv, m_wv, n_wv, k_wv)
-    i += 1
-  c_wv
+  __mlx_sgemm_discard(a_wv, b_wv, m_wv, n_wv, k_wv, __wv_as_int(iters_wv))
 
 fn w_mlx_dgemm_nn(a_wv, b_wv, c_wv, m_wv, n_wv, k_wv) (i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_mlx_dgemm_nn")
   w_blas_dgemm_nn(a_wv, b_wv, c_wv, m_wv, n_wv, k_wv)
+  __wv_box_int(1)
 
 fn w_mlx_hgemm_nn(a_wv, b_wv, c_wv, m_wv, n_wv, k_wv) (i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_mlx_hgemm_nn")
@@ -3348,7 +3364,7 @@ fn w_mlx_hgemm_nn(a_wv, b_wv, c_wv, m_wv, n_wv, k_wv) (i64, i64, i64, i64, i64, 
   raw_free(cf)
   raw_free(bf)
   raw_free(af)
-  c_wv
+  __wv_box_int(1)
 
 fn w_mlx_bgemm_nn(a_wv, b_wv, c_wv, m_wv, n_wv, k_wv) (i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_mlx_bgemm_nn")
@@ -3380,39 +3396,47 @@ fn w_mlx_bgemm_nn(a_wv, b_wv, c_wv, m_wv, n_wv, k_wv) (i64, i64, i64, i64, i64, 
   raw_free(cf)
   raw_free(bf)
   raw_free(af)
-  c_wv
+  __wv_box_int(1)
 
 fn w_mlx_add_f32(a_wv, b_wv, o_wv, n_wv) (i64, i64, i64, i64) i64
   Tungsten.export!("w_mlx_add_f32")
   w_blas_ew_f32(__wv_box_int(0), a_wv, b_wv, o_wv, n_wv)
+  __wv_box_int(1)
 
 fn w_mlx_sub_f32(a_wv, b_wv, o_wv, n_wv) (i64, i64, i64, i64) i64
   Tungsten.export!("w_mlx_sub_f32")
   w_blas_ew_f32(__wv_box_int(1), a_wv, b_wv, o_wv, n_wv)
+  __wv_box_int(1)
 
 fn w_mlx_mul_f32(a_wv, b_wv, o_wv, n_wv) (i64, i64, i64, i64) i64
   Tungsten.export!("w_mlx_mul_f32")
   w_blas_ew_f32(__wv_box_int(2), a_wv, b_wv, o_wv, n_wv)
+  __wv_box_int(1)
 
 fn w_mlx_div_f32(a_wv, b_wv, o_wv, n_wv) (i64, i64, i64, i64) i64
   Tungsten.export!("w_mlx_div_f32")
   w_blas_ew_f32(__wv_box_int(3), a_wv, b_wv, o_wv, n_wv)
+  __wv_box_int(1)
 
 fn w_mlx_exp_f32(a_wv, o_wv, n_wv) (i64, i64, i64) i64
   Tungsten.export!("w_mlx_exp_f32")
   w_blas_vexp_f32(a_wv, o_wv, n_wv)
+  __wv_box_int(1)
 
 fn w_mlx_log_f32(a_wv, o_wv, n_wv) (i64, i64, i64) i64
   Tungsten.export!("w_mlx_log_f32")
   w_blas_vlog_f32(a_wv, o_wv, n_wv)
+  __wv_box_int(1)
 
 fn w_mlx_sqrt_f32(a_wv, o_wv, n_wv) (i64, i64, i64) i64
   Tungsten.export!("w_mlx_sqrt_f32")
   w_blas_vsqrt_f32(a_wv, o_wv, n_wv)
+  __wv_box_int(1)
 
 fn w_mlx_tanh_f32(a_wv, o_wv, n_wv) (i64, i64, i64) i64
   Tungsten.export!("w_mlx_tanh_f32")
   w_blas_vtanh_f32(a_wv, o_wv, n_wv)
+  __wv_box_int(1)
 
 fn w_mlx_sum_f32(a_wv, n_wv) (i64, i64) i64
   Tungsten.export!("w_mlx_sum_f32")
@@ -3440,10 +3464,26 @@ fn w_mlx_max_f32(a_wv, n_wv) (i64, i64) i64
 fn w_mlx_softmax_rows_f32(a_wv, out_wv, m_wv, n_wv) (i64, i64, i64, i64) i64
   Tungsten.export!("w_mlx_softmax_rows_f32")
   w_blas_reduce_last(__wv_box_int(3), a_wv, out_wv, __wv_box_int(0), m_wv, n_wv, __wv_box_int(2))
+  __wv_box_int(1)
 
 fn w_mlx_fft_f32(re_wv, im_wv, n_wv, inv_wv) (i64, i64, i64, i64) i64
   Tungsten.export!("w_mlx_fft_f32")
-  w_blas_fft_f32(re_wv, im_wv, n_wv, inv_wv)
+  inverse = __wv_as_int(inv_wv) != 0
+  w_blas_fft_f32(re_wv, im_wv, n_wv, inverse ? 2 : 1)
+  # MLX scales both directions by 1/sqrt(n). BLAS leaves the forward one
+  # alone and scales the inverse by 1/n.
+  sc = stack_alloc(16)
+  re_p = __bc_f32_ptr(re_wv, sc)
+  im_p = __bc_f32_ptr(im_wv, sc + 8)
+  n = __wv_as_int(n_wv)
+  root = (n ## f64).sqrt
+  scale = inverse ? root : ~1.0 / root
+  i = 0 ## i64
+  while i < n
+    raw_store_f32(re_p, i << 2, ((raw_load_f32(re_p, i << 2) ## f64) * scale) ## f32)
+    raw_store_f32(im_p, i << 2, ((raw_load_f32(im_p, i << 2) ## f64) * scale) ## f32)
+    i += 1
+  __wv_box_int(1)
 
 fn __bc_splitmix64(state_p) (i64) u64
   Tungsten.alwaysinline!
@@ -3470,7 +3510,7 @@ fn w_mlx_random_uniform_f32(out_wv, n_wv, lo_wv, hi_wv, seed_wv) (i64, i64, i64,
     u = ((__bc_splitmix64(sc + 8) >> 11) ## i64) ## f64
     raw_store_f32(op, i << 2, (lo + span * u * inv53) ## f32)
     i += 1
-  out_wv
+  __wv_box_int(1)
 
 fn w_mlx_random_normal_f32(out_wv, n_wv, mean_wv, std_wv, seed_wv) (i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_mlx_random_normal_f32")
@@ -3497,19 +3537,19 @@ fn w_mlx_random_normal_f32(out_wv, n_wv, mean_wv, std_wv, seed_wv) (i64, i64, i6
     if i + 1 < n
       raw_store_f32(op, (i + 1) << 2, (mean + std * r * __bc_sin_f64(th)) ## f32)
     i += 2
-  out_wv
+  __wv_box_int(1)
 
 fn w_mlx_eval() () i64
   Tungsten.export!("w_mlx_eval")
-  0
+  __wv_box_int(1)
 
 fn w_mlx_compile_begin() () i64
   Tungsten.export!("w_mlx_compile_begin")
-  0
+  __wv_box_int(1)
 
 fn w_mlx_compile_end() () i64
   Tungsten.export!("w_mlx_compile_end")
-  0
+  __wv_box_int(1)
 
 fn w_mlxb_load_safetensors(path_wv) (i64) i64
   Tungsten.export!("w_mlxb_load_safetensors")
@@ -3596,7 +3636,7 @@ fn w_cuda_launch(name_wv, gx_wv, gy_wv, gz_wv, bx_wv, by_wv, bz_wv, args_wv) (i6
 # ==============================================================================
 
 fn __sci_gate() () i64
-  w_sandbox_gate(__bc_cstr_wv(wvalue_bits("sci_io")), __bc_cstr_wv(wvalue_bits("")))
+  __sandbox_gate(wvalue_bits("sci_io"), 0)
   0
 
 fn __sci_path_copy(wv, dst, cap) (i64, i64, i64) i64

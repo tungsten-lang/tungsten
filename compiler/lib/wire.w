@@ -6,6 +6,7 @@
 # a resettable bump arena. `[]`/`[]=` remain source-compatible during the
 # migration, so CFG/ownership/emission can move independently of lowerers.
 
+use runtime_types
 use wire_schema
 use wire_constructors
 
@@ -194,6 +195,7 @@ use wire_constructors
     incremental_core_cache_name_map: nil,
     incremental_core_fn_hashes: nil,
     incremental_core_cache_counter_prefix: nil,
+    incremental_core_string_texts: nil,
     incremental_core_function_count: 0,
     incremental_core_string_count: 0,
     # Raw, pre-mid-end WIRE reuse for a contiguous non-Core library cohort.
@@ -270,12 +272,25 @@ use wire_constructors
     # exhausted spare field slots"); the crypto and wassat bits did at 128.
   }, 256)
 
+# The files that calls name in the high bits of `:src_col`, because it is not
+# the file of their function. Lowering fills it (call_site_file in
+# lowering/pass_registry.w); it belongs to the module being compiled.
+call_site_files = []
+
+# The file a call's column names, or nil when it is the file of its function.
+-> call_site_other_file(col)
+  file = col >> 16
+  file > 0 && file <= call_site_files.size() ? call_site_files[file - 1] : nil
+
 -> next_call_site_id(mod)
   id = mod[:next_call_site]
   mod[:next_call_site] = id + 1
   id
 
 -> module_string_constant(mod, text)
+  # Set only while the Core of a new snapshot is lowered (core_cache.w).
+  core_texts = mod[:incremental_core_string_texts]
+  core_texts[text] = true if core_texts != nil
   existing = mod[:string_ids_by_text][text]
   if existing != nil
     return existing

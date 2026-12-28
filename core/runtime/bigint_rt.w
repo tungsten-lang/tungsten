@@ -3816,6 +3816,9 @@ fn __bi_bitwise_op(op, a_in, b_in) (i64 i64 i64) i64
     ib = __rt_unbox_int(b_in)
     iv = op == 0 ? (ia & ib) : (op == 1 ? (ia | ib) : (ia ^ ib))
     return w_int(iv)
+  # An object's own operator (Set#&) comes before numeric coercion.
+  if __wv_is_instance?(a_in)
+    return __bi_call_method_1(a_in, op == 0 ? wvalue_bits("&") : (op == 1 ? wvalue_bits("|") : wvalue_bits("^")), b_in)
   a = __bi_coerce_bit_val(a_in)
   b = __bi_coerce_bit_val(b_in)
   sc = stack_alloc(32)
@@ -4560,8 +4563,14 @@ fn __bi_w_to_u128_parts(v, hi_slot) (i64 i64) i64
 
 fn w_numeric_to_i64(v) (i64) i64
   Tungsten.export!("w_numeric_to_i64")
-  if __rt_is_int?(v) != 0 || __rt_is_bigint?(v) != 0
-    return w_rt_integer_low_i64(v)
+  if __rt_is_int?(v) != 0
+    return __rt_unbox_int(v)
+  if __rt_is_bigint?(v) != 0
+    low = w_rt_integer_low_i64(v)
+    size = __bi_signed_size(v)
+    if size > 1 || size < -1 || (size == 1 && low < 0) || (size == -1 && low >= 0)
+      __rt_raise(wvalue_bits("integer is out of range for i64"))
+    return low
   if __rt_is_double?(v) != 0
     return (__rt_unbox_f64(v)) ## i64
   w_cast_i64(v)
@@ -4922,6 +4931,21 @@ fn __bi_call_method_1(recv, op_wv, arg) (i64 i64 i64) i64
   raw_store_u64(arg_slot, 0, arg)
   w_method_call_fast(recv, op_wv, arg_slot, 1)
 
+# `+` on two values that do not add, named by their types.
+fn __add_type_error(a, b, a_str, b_str) (i64 i64 i64 i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  if w_exception_wants_error() == 0
+    return w_raise(0)
+  msg = 0 ## i64
+  if a_str != 0
+    msg = w_str_concat(w_str_concat(wvalue_bits("no implicit conversion of "), w_type_name(b)), wvalue_bits(" into String"))
+  elsif b_str != 0
+    msg = w_str_concat(wvalue_bits("String can't be coerced into "), w_type_name(a))
+  else
+    msg = w_str_concat(w_str_concat(wvalue_bits("cannot add "), w_type_name(a)), w_str_concat(wvalue_bits(" and "), w_type_name(b)))
+  w_raise_error_value(wvalue_bits("TypeError"), msg)
+
 fn w_add(a, b) (i64 i64) i64
   Tungsten.export!("w_add")
   if __bi_both_ints?(a, b) != 0
@@ -4953,10 +4977,8 @@ fn w_add(a, b) (i64 i64) i64
     b_char = (((b ## u64) & 0xFFFF_C000_0000_0000) == 0xFFFC_C000_0000_0000) ? 1 : 0
     if (a_str != 0 || a_char != 0) && (b_str != 0 || b_char != 0)
       return w_str_concat(a_str != 0 ? a : w_to_s(a), b_str != 0 ? b : w_to_s(b))
-    if a_str != 0
-      w_raise_error_named(__alg_non_sso_data_ptr(wvalue_bits("TypeError")), __alg_non_sso_data_ptr(wvalue_bits("no implicit conversion into String")))
-    if (__rt_is_obj?(a) == 0 || (a & 15) != 4)
-      w_raise_error_named(__alg_non_sso_data_ptr(wvalue_bits("TypeError")), __alg_non_sso_data_ptr(wvalue_bits("String can't be coerced")))
+    if a_str != 0 || (__rt_is_obj?(a) == 0 || (a & 15) != 4)
+      __add_type_error(a, b, a_str, b_str)
   if (((a ## u64) >> 48) == 0xFFF8) && __rt_is_int?(b) != 0
     ms = (((a << 16) >> 16) + __rt_unbox_int(b)) & 0xFFFF_FFFF_FFFF
     return (0xFFF8_0000_0000_0000 ## i64) | ms
@@ -4977,8 +4999,7 @@ fn w_add(a, b) (i64 i64) i64
     return __bi_call_method_1(a, wvalue_bits("+"), b)
   if __rt_is_obj?(b) != 0 && (b & 15) == 4
     return __bi_call_method_1(b, wvalue_bits("+"), a)
-  w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("cannot add incompatible types")))
-  0
+  __add_type_error(a, b, 0, 0)
 
 fn w_sub(a, b) (i64 i64) i64
   Tungsten.export!("w_sub")
@@ -5044,7 +5065,7 @@ fn w_div(a, b) (i64 i64) i64
   if __bi_both_ints?(a, b) != 0
     bv = __rt_unbox_int(b)
     if bv == 0
-      w_rt_die_as(__alg_non_sso_data_ptr(wvalue_bits("ZeroDivisionError")), __alg_non_sso_data_ptr(wvalue_bits("division by zero")))
+      w_zero_division()
     return __bi_box_int_checked(__rt_unbox_int(a) / bv)
   if __rt_is_double?(a) != 0 && __rt_is_double?(b) != 0
     return __rt_box_f64(__rt_unbox_f64(a) / __rt_unbox_f64(b))
@@ -5062,7 +5083,7 @@ fn w_div(a, b) (i64 i64) i64
     return w_bigint_div(a, b)
   bv = w_to_i64(b)
   if bv == 0
-    w_rt_die_as(__alg_non_sso_data_ptr(wvalue_bits("ZeroDivisionError")), __alg_non_sso_data_ptr(wvalue_bits("division by zero")))
+    w_zero_division()
   __bi_box_int_checked(w_to_i64(a) / bv)
 
 fn __bi_string_format(fmt_v, arg_v) (i64 i64) i64
@@ -5133,7 +5154,7 @@ fn w_mod(a, b) (i64 i64) i64
   if __bi_both_ints?(a, b) != 0
     bv = __rt_unbox_int(b)
     if bv == 0
-      w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("modulo by zero")))
+      w_zero_division()
     return __bi_box_int_checked(__rt_unbox_int(a) % bv)
   if __rt_is_double?(a) != 0 && __rt_is_double?(b) != 0
     return __rt_box_f64(__bi_fmod_f64(__rt_unbox_f64(a), __rt_unbox_f64(b)))
@@ -5151,7 +5172,7 @@ fn w_mod(a, b) (i64 i64) i64
     return w_bigint_mod(a, b)
   bv = w_to_i64(b)
   if bv == 0
-    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("modulo by zero")))
+    w_zero_division()
   __bi_box_int_checked(w_to_i64(a) % bv)
 
 fn w_pow(base, ex) (i64 i64) i64

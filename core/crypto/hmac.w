@@ -4,6 +4,8 @@
 # Key and data accept String or ByteArray.
 
 use core/crypto/backend
+use core/crypto/sha384
+use core/crypto/sha512
 
 in Crypto
 

@@ -97,7 +97,7 @@ use checker
     fp = ccall("__w_file_handle_open", tmp, "wb")
     raise "could not open output" if fp == nil
     while scanner.advance
-      continue if ck.check_done
+      next if ck.check_done
       if scanner.kind == "d"
         scanner.hints.each -> (cid)
           body = ck.lits_for_id(cid)

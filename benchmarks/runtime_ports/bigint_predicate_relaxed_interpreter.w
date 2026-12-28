@@ -60,17 +60,19 @@ while i < values.size()
   check("[i].extra.positive rejected", surplus_rejected?(->() value.positive?(1, 2, 3, 4)), true)
   i += 1
 
-# Tree-walker source dispatch historically binds but does not implicitly
-# iterate an attached block. Pin that compatibility surface independently of
-# the compiled path, where the runner requires the native and source binaries
-# to produce the same undefined-Bool#each error.
+# The predicates take no block, so an attached one iterates the result, and a
+# Boolean has no each, as in compiled code.
 methods = ["zero", "even", "odd", "negative", "positive"]
-expected = [false, false, true, false, true]
 hits = [0]
 i = 0
 while i < methods.size()
-  check("block result [methods[i]]", invoke_block(odd, methods[i], hits), expected[i])
+  block_error = nil
+  begin
+    invoke_block(odd, methods[i], hits)
+  rescue error
+    block_error = error.to_s
+  check("block error [methods[i]]", block_error != nil && block_error.include?("undefined method 'each' for Boolean"), true)
   check("block ignored [methods[i]]", hits[0], 0)
   i += 1
 
-<< "interpreter: ok (signed length, u64 limb0 parity, one/multi-limb values, extras, autoload, and ignored blocks)"
+<< "interpreter: ok (signed length, u64 limb0 parity, one/multi-limb values, extras, autoload, and blocks)"

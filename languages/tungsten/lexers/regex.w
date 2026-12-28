@@ -767,10 +767,6 @@ use regex_base
       ident_col = @col
       word = scan_ident()
       reject_mixed_case_tail("", word, ident_col, true)
-      if word.include?("__")
-        raise {rt: :compile_error, code: :E_LEX_RESERVED_IDENT, message: "'__' is not allowed in identifiers (reserved for magic constants)", file: @file, row: @line, col: @col, span_length: word.size()}
-      if word.starts_with?("_w_")
-        raise {rt: :compile_error, code: :E_LEX_RESERVED_IDENT, message: "'_w_' prefix is reserved for internal use", file: @file, row: @line, col: @col, span_length: word.size()}
       if word == "and"
         emit(:AND, word)
       elsif word == "or"

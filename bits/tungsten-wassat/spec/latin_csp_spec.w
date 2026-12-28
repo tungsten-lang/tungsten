@@ -1,3 +1,4 @@
+# spec: compiled -- interpreter: unsupported ccall '__w_unlink'
 use spec
 use ../lib/wassat
 use ../../tungsten-wrat/lib/wrat

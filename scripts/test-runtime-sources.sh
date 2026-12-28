@@ -50,6 +50,15 @@ pass "core/runtime/program_slice.w covers all $(wc -l <"$TMP/rt_w_tree" | tr -d 
 if sh "$SOURCES" darwin >/dev/null 2>&1; then fail "sources.sh without a set must fail"; fi
 pass "runtime/sources.sh handles retired manifest cleanly"
 
+# The wasm32 build compiled those sources. While there are none it must say
+# so before its slow steps, not fail on an empty list after them.
+if [ -z "$(sh "$SOURCES" wasm wasm)" ]; then
+  if "$ROOT/wasm/build.sh" >"$TMP/wasm.out" 2>&1; then fail "wasm/build.sh succeeded without a runtime"; fi
+  grep -q 'this build has no runtime to link' "$TMP/wasm.out" || fail "wasm/build.sh does not say why it stops: $(head -1 "$TMP/wasm.out")"
+  ! grep -q '==>' "$TMP/wasm.out" || fail "wasm/build.sh started building without a runtime"
+  pass "wasm/build.sh says at once that it has no runtime"
+fi
+
 # 4. No second list of retired C runtime files in active build paths.
 for f in compiler/lib/driver/link.w compiler/lib/driver/pipeline.w compiler/lib/driver/ir.w \
          bin/commands/build.w bin/commands/bootstrap.sh; do

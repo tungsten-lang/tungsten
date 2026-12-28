@@ -377,8 +377,8 @@ use ./a64
     true
 
   # The normal allocator reserves v0..v7 and v16 for scratch and
-  # only gives v17..v24 to block-local values. In a leaf, v25..v31
-  # may also contain live arguments or PHIs. Keep those intact.
+  # only gives v17..v24 to block-local values. v25..v31 can
+  # hold values that live across blocks too. Keep those intact.
   -> allocate?
     last = {}
     j = 0
@@ -390,10 +390,9 @@ use ./a64
         k += 1
       j += 1
     pool = [1, 2, 3, 4, 5, 6, 7, 17, 18, 19, 20, 21, 22, 23, 24]
-    occupied = @fc.slot_reg_f.values()
     r = 25
     while r <= 31
-      pool.push(r) if @fc.has_any_call || !occupied.include?(r)
+      pool.push(r) if !@fc.leaf_reg_live.include?(r)
       r += 1
     # The same expression repeats for each pair. Assign registers
     # once, reusing dying inputs (the addend for destructive FMLA).

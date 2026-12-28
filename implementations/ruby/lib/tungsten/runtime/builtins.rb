@@ -344,6 +344,34 @@ module Tungsten
         value
       end
 
+      # The native transitive contract (__freeze_recursive in
+      # core/runtime/wvalue.w): freezing a hash or an array also freezes the
+      # hashes and arrays inside, also those that an object holds. Tracks
+      # identity to handle self references.
+      def self.deep_freeze(recv)
+        return recv.freeze unless recv.is_a?(::Hash) || recv.is_a?(::Array)
+
+        seen = {}.compare_by_identity
+        pending = [ recv ]
+        until pending.empty?
+          value = pending.pop
+          next if seen.key?(value)
+
+          seen[value] = true
+          case value
+          when ::Hash
+            value.each { |key, child| pending << key << child }
+            value.freeze
+          when ::Array
+            pending.concat(value)
+            value.freeze
+          when Runtime::WObject
+            pending.concat(value.instance_vars.values)
+          end
+        end
+        recv
+      end
+
       def self.array_shuffle_in_place!(array, random = nil)
         i = array.length - 1
         while i > 0
@@ -928,13 +956,22 @@ module Tungsten
           end
         end
 
-        # w_string_data_ptr returns a managed byte source on this host.
+        # w_string_data_ptr and w_u8_live_data_ptr return a managed byte source
+        # on this host.
         interpreter.define_builtin("raw_load_u8") do |_recv, args, _block|
           source, offset = args
-          raise TypeError, "expected a string byte source" unless source.is_a?(String)
-          raise IndexError, "byte offset out of bounds" unless offset.between?(0, source.bytesize)
+          case source
+          when U8Array
+            raise IndexError, "byte offset out of bounds" unless offset.between?(0, source.size - 1)
 
-          source.getbyte(offset) || 0
+            source[offset]
+          when String
+            raise IndexError, "byte offset out of bounds" unless offset.between?(0, source.bytesize)
+
+            source.getbyte(offset) || 0
+          else
+            raise TypeError, "expected a string or u8 array byte source"
+          end
         end
 
         interpreter.define_builtin("capture") do |_recv, args, _block|
@@ -2226,24 +2263,7 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("freeze") do |recv, _args, _block|
-          # Match Hash's native transitive contract, including nested hashes
-          # reached through arrays. Track identity to handle self references.
-          if recv.is_a?(::Hash)
-            seen = {}.compare_by_identity
-            pending = [recv]
-            until pending.empty?
-              value = pending.pop
-              next if seen.key?(value)
-              seen[value] = true
-              if value.is_a?(::Hash)
-                value.each { |key, child| pending << key << child }
-                value.freeze
-              elsif value.is_a?(::Array)
-                pending.concat(value)
-              end
-            end
-          end
-          recv.freeze
+          Builtins.deep_freeze(recv)
         end
 
         interpreter.define_method_builtin("frozen?") do |recv, _args, _block|

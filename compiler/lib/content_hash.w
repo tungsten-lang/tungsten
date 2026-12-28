@@ -183,41 +183,72 @@ canonical_op_tokens = init_canonical_op_tokens()
   encode_codegen_meta_value(buf, value, temp_map)
   buf << ";"
 
-content_hash_codegen_fields = [
-  :a_label, :a_value, :arg, :arg_types, :as_i1,
-  :b_label, :b_value, :base, :block_arity, :boxed, :buf,
-  :call_conv, :cap, :captures_ptr, :cases, :class_temp, :codepoint,
-  :col, :compound_op, :const_name, :count, :default_label, :dest,
-  :dispatch_key, :elem, :entry_label, :fast_builtin, :fields, :file_byte_len,
-  :file_str_id, :fp_flags, :headerless, :is_symbol, :ivar_byte_len,
-  :ivar_str_id, :kind, :kind_id, :lhs_boxed, :line, :method_byte_len,
-  :method_str_id, :min_arity, :n, :name_byte_len, :name_str_id,
-  :node, :novec, :range_high, :range_low, :raw_ptr, :ret_llvm_type, :rhs_boxed, :rt_fallback,
-  :scalar_source_argc1, :scalar_source_argc2, :shift, :slot, :slot_id, :slot_type, :splat_index,
-  :super_reg, :sym_idx_get, :sym_idx_set, :table, :total_bytes, :trap, :type, :unroll_count, :val
-]
--> init_content_hash_codegen_field_set(fields)
-  out = {}
-  i = 0
-  while i < fields.size()
-    out[fields[i]] = true
-    i += 1
-  out
+# How each instruction field enters the content hash. A field with no entry here
+# is encoded by value, so a field added to the WIRE schema is hashed without
+# anyone remembering to list it: two functions merge only when every field that
+# is not named below agrees.
+#   :register  an SSA name this instruction defines; it takes the next number
+#   :function  a callee; encoded by its content hash once that is known
+#   :ignored   cannot change what the function computes
+# scripts/check_content_hash_fields.rb holds the hand-written arms of
+# encode_inst to the same rule.
+content_hash_field_roles = {
+  temp: :register,
+  temp_args_val: :register,
+  temp_bits: :register,
+  temp_masked: :register,
+  temp_ptr: :register,
+  temp_shl: :register,
+  fn_name: :function,
+  op: :ignored,
+  # Label suffixes, inline-cache slots and scope numbers, unique per module.
+  block_id: :ignored,
+  ic_id: :ignored,
+  id: :ignored,
+  # Diagnostics and recycling statistics.
+  function_recycle_count: :ignored,
+  loc_site_id: :ignored,
+  src_col: :ignored,
+  src_line: :ignored
+}
 
-content_hash_codegen_field_set = init_content_hash_codegen_field_set(content_hash_codegen_fields)
+# A callee by content hash, so that callers of identical functions still merge.
+# A callee that has no hash yet, or never gets one, is encoded by name.
+-> encode_callee(buf, callee, self_name, fn_hashes)
+  if callee == self_name
+    buf << "@R"
+    return nil
+  ch = fn_hash_get(fn_hashes, callee)
+  buf << "@"
+  buf << (ch != nil ? ch : callee)
 
--> encode_codegen_metadata(inst, buf, temp_map, mod)
-  # Constructor fields are stored in lexical schema order. Walk the packed
-  # record once instead of probing every possible metadata key through the
-  # Hash-compatibility lookup. Lexical order matches the historical canonical
-  # field list above, preserving content-addressed symbol names byte-for-byte.
+# Encode every field of an instruction that has no hand-written arm. Fields are
+# walked in schema order, with fields added after construction last.
+-> encode_instruction_fields(inst, buf, temp_map, mod, fn_hashes, self_name)
   i = 0
   field_count = wire_field_count(inst)
   while i < field_count
     field = wire_field_symbol_at(inst, i)
-    if content_hash_codegen_field_set[field] == true
-      encode_codegen_meta_field(field, wire_field_value_at(inst, i), buf, temp_map, mod)
+    value = wire_field_value_at(inst, i)
+    if value != nil
+      role = content_hash_field_roles[field]
+      if role == nil
+        encode_codegen_meta_field(field, value, buf, temp_map, mod)
+      elsif role == :register
+        norm_temp(value, temp_map)
+      elsif role == :function
+        encode_callee(buf, value, self_name, fn_hashes)
     i += 1
+
+# A branch target by block position. A label outside this function's block list
+# is encoded by name instead of being dropped.
+-> encode_label(buf, label, label_map)
+  idx = label_map[label]
+  if idx != nil
+    buf << idx.to_s()
+  else
+    buf << "?"
+    buf << label.to_s()
 
 -> encode_int_meta_field(prefix, value, buf)
   if value == nil
@@ -408,31 +439,34 @@ content_hash_codegen_field_set = init_content_hash_codegen_field_set(content_has
     if t != nil
       norm_temp(t, temp_map)
     str_idx = mod[:string_index]
-    if str_idx != nil
-      text = str_idx[ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_STRING_I64_STRING_ID)]
-      if text != nil
-        buf << "\""
-        buf << text
-        buf << "\""
+    string_id = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_STRING_I64_STRING_ID)
+    text = str_idx != nil ? str_idx[string_id] : nil
+    # The length keeps a text that contains a quote from imitating the
+    # encoding of the instructions after it.
+    if text != nil
+      buf << text.size().to_s()
+      buf << "\""
+      buf << text
+      buf << "\""
+    else
+      buf << "S"
+      buf << string_id.to_s()
     buf << ";"
     return nil
   when WIRE_KIND_BR
-    idx = label_map[ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_BR_LABEL)]
-    if idx != nil
-      buf << ">"
-      buf << idx.to_s()
+    buf << ">"
+    encode_label(buf, ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_BR_LABEL), label_map)
+    encode_codegen_meta_field(:novec, ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_BR_NOVEC), buf, temp_map, mod)
+    encode_codegen_meta_field(:unroll_count, ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_BR_UNROLL_COUNT), buf, temp_map, mod)
     buf << ";"
     return nil
   when WIRE_KIND_COND_BR
     encode_val(buf, ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_COND_BR_COND), temp_map)
-    idx1 = label_map[ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_COND_BR_THEN_LABEL)]
-    idx2 = label_map[ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_COND_BR_ELSE_LABEL)]
-    if idx1 != nil
-      buf << ">"
-      buf << idx1.to_s()
+    buf << ">"
+    encode_label(buf, ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_COND_BR_THEN_LABEL), label_map)
     buf << "/"
-    if idx2 != nil
-      buf << idx2.to_s()
+    encode_label(buf, ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_COND_BR_ELSE_LABEL), label_map)
+    encode_codegen_meta_field(:prof, ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_COND_BR_PROF), buf, temp_map, mod)
     buf << ";"
     return nil
   when WIRE_KIND_RET_I64
@@ -456,10 +490,8 @@ content_hash_codegen_field_set = init_content_hash_codegen_field_set(content_has
       n_inc = wire_sequence_size(incoming)
       while i < n_inc
         encode_val(buf, wire_sequence_get(incoming, i), temp_map)
-        idx = label_map[wire_sequence_get(incoming, i + 1)]
-        if idx != nil
-          buf << ">"
-          buf << idx.to_s()
+        buf << ">"
+        encode_label(buf, wire_sequence_get(incoming, i + 1), label_map)
         i += 2
     buf << ";"
     return nil
@@ -479,13 +511,6 @@ content_hash_codegen_field_set = init_content_hash_codegen_field_set(content_has
     encode_val(buf, ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_FREE_VALUE_VALUE), temp_map)
     buf << ";"
     return nil
-  when WIRE_KIND_ZEXT_I1_I64
-    t = wire_get(inst, :temp)
-    if t != nil
-      norm_temp(t, temp_map)
-    encode_val(buf, wire_get(inst, :value), temp_map)
-    buf << ";"
-    return nil
   when WIRE_KIND_NANBOX_INT
     t = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_NANBOX_INT_TEMP)
     if t != nil
@@ -498,6 +523,7 @@ content_hash_codegen_field_set = init_content_hash_codegen_field_set(content_has
     t = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_NANUNBOX_INT_TEMP)
     if t != nil
       norm_temp(t, temp_map)
+    encode_val(buf, ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_NANUNBOX_INT_BOXED), temp_map)
     buf << ";"
     return nil
   when WIRE_KIND_SCOPE_PUSH, WIRE_KIND_SCOPE_POP, WIRE_KIND_RET_VOID, WIRE_KIND_UNREACHABLE, WIRE_KIND_CLEANUP_POP
@@ -571,168 +597,7 @@ content_hash_codegen_field_set = init_content_hash_codegen_field_set(content_has
     buf << ";"
     return nil
 
-  # Generic fallback for remaining opcodes.
-  t = wire_get(inst, :temp)
-  if t != nil
-    norm_temp(t, temp_map)
-
-  encode_codegen_metadata(inst, buf, temp_map, mod)
-
-  # Generic: encode known operand fields
-  if wire_get(inst, :value) != nil
-    encode_val(buf, wire_get(inst, :value), temp_map)
-  if wire_get(inst, :lhs) != nil
-    encode_val(buf, wire_get(inst, :lhs), temp_map)
-  if wire_get(inst, :rhs) != nil
-    encode_val(buf, wire_get(inst, :rhs), temp_map)
-  if wire_get(inst, :ptr) != nil
-    buf << "p"
-    buf << wire_get(inst, :ptr)
-  if wire_get(inst, :index) != nil
-    buf << "I"
-    encode_val(buf, wire_get(inst, :index).to_s(), temp_map)
-  if wire_get(inst, :raw) != nil
-    buf << "r"
-    buf << wire_get(inst, :raw).to_s()
-  if wire_get(inst, :pred) != nil
-    buf << "P"
-    buf << wire_get(inst, :pred)
-  if wire_get(inst, :self_reg) != nil
-    encode_val(buf, wire_get(inst, :self_reg), temp_map)
-  if wire_get(inst, :cond) != nil
-    encode_val(buf, wire_get(inst, :cond), temp_map)
-  if wire_get(inst, :then_val) != nil
-    encode_val(buf, wire_get(inst, :then_val), temp_map)
-  if wire_get(inst, :else_val) != nil
-    encode_val(buf, wire_get(inst, :else_val), temp_map)
-  if wire_get(inst, :offset) != nil
-    buf << "O"
-    buf << wire_get(inst, :offset).to_s()
-  if wire_get(inst, :str_id) != nil
-    buf << "S"
-    buf << wire_get(inst, :str_id).to_s()
-  if wire_get(inst, :byte_len) != nil
-    buf << "B"
-    buf << wire_get(inst, :byte_len).to_s()
-  if wire_get(inst, :arity) != nil
-    buf << "A"
-    buf << wire_get(inst, :arity).to_s()
-  if wire_get(inst, :class_name) != nil
-    buf << "C"
-    buf << wire_get(inst, :class_name)
-  if wire_get(inst, :name) != nil && kind_id != WIRE_KIND_CALL_DIRECT_I64 && kind_id != WIRE_KIND_CALL_DIRECT_VOID && kind_id != WIRE_KIND_CALL_DIRECT_PTR
-    buf << "N"
-    buf << wire_get(inst, :name)
-  if wire_get(inst, :cvar_key) != nil
-    buf << "V"
-    buf << wire_get(inst, :cvar_key)
-  if wire_get(inst, :offset) != nil
-    buf << "O"
-    buf << wire_get(inst, :offset).to_s()
-  if wire_get(inst, :bits) != nil
-    buf << "W"
-    buf << wire_get(inst, :bits).to_s()
-  # Native view-field width and signedness determine the emitted load/store
-  # instruction. `u8 field@0` and `u32 field@0` have the same op, pointer and
-  # offset but are not interchangeable; omitting these fields previously
-  # merged Packet#tag into Hash#size and made the former read four bytes.
-  if wire_get(inst, :size) != nil
-    buf << "Z"
-    buf << wire_get(inst, :size).to_s()
-  if wire_get(inst, :field_type) != nil
-    buf << "F"
-    buf << wire_get(inst, :field_type).to_s()
-  if wire_get(inst, :signed) != nil
-    if wire_get(inst, :signed) == true
-      buf << "Gs"
-    else
-      buf << "Gu"
-  # Literal-constant payloads (const_decimal / const_currency /
-  # const_quantity / const_duration_* / const_date / const_ipv4 /
-  # const_rational / const_color): without these fields two functions
-  # differing only in such a constant hash identically and get wrongly
-  # merged — e.g. every class method returning a quantity literal
-  # collapsed to the first one (`100 m/s` == `5 Pa` == `3 kg`).
-  if wire_get(inst, :sig) != nil
-    buf << "q"
-    buf << wire_get(inst, :sig).to_s()
-  if wire_get(inst, :scale) != nil
-    buf << "e"
-    buf << wire_get(inst, :scale).to_s()
-  if wire_get(inst, :unit_id) != nil
-    buf << "u"
-    buf << wire_get(inst, :unit_id).to_s()
-  if wire_get(inst, :symbol_id) != nil
-    buf << "cy"
-    buf << wire_get(inst, :symbol_id).to_s()
-  if wire_get(inst, :ns) != nil
-    buf << "ns"
-    buf << wire_get(inst, :ns).to_s()
-  if wire_get(inst, :months) != nil
-    buf << "mo"
-    buf << wire_get(inst, :months).to_s()
-  if wire_get(inst, :ms) != nil
-    buf << "ms"
-    buf << wire_get(inst, :ms).to_s()
-  if wire_get(inst, :year) != nil
-    buf << "dt"
-    buf << wire_get(inst, :year).to_s()
-    buf << "-"
-    buf << wire_get(inst, :month).to_s()
-    buf << "-"
-    buf << wire_get(inst, :day).to_s()
-    buf << "T"
-    buf << wire_get(inst, :hour).to_s()
-    buf << ":"
-    buf << wire_get(inst, :min).to_s()
-    buf << ":"
-    buf << wire_get(inst, :sec).to_s()
-    buf << "z"
-    buf << wire_get(inst, :tz).to_s()
-  if wire_get(inst, :cidr) != nil
-    buf << "ip"
-    buf << wire_get(inst, :a).to_s()
-    buf << "."
-    buf << wire_get(inst, :b).to_s()
-    buf << "."
-    buf << wire_get(inst, :c).to_s()
-    buf << "."
-    buf << wire_get(inst, :d).to_s()
-    buf << "/"
-    buf << wire_get(inst, :cidr).to_s()
-  if wire_get(inst, :num) != nil
-    buf << "rn"
-    buf << wire_get(inst, :num).to_s()
-  if wire_get(inst, :den) != nil
-    buf << "rd"
-    buf << wire_get(inst, :den).to_s()
-  if wire_get(inst, :r) != nil
-    buf << "col"
-    buf << wire_get(inst, :r).to_s()
-    buf << ","
-    buf << wire_get(inst, :g).to_s()
-    buf << ","
-    buf << wire_get(inst, :b).to_s()
-    buf << ","
-    buf << wire_get(inst, :a).to_s()
-  if wire_get(inst, :string_id) != nil
-    buf << "sid"
-    buf << wire_get(inst, :string_id).to_s()
-  # Inline typed-array load/store operands (big_array_get_inline / set): the
-  # array and index temps distinguish reads of DIFFERENT arrays/positions.
-  # Without these, two such functions hash identically and get wrongly merged
-  # by function dedup, so one reads the wrong array at runtime.
-  if wire_get(inst, :arr) != nil
-    buf << "ar"
-    encode_val(buf, wire_get(inst, :arr), temp_map)
-  if wire_get(inst, :idx) != nil
-    buf << "ix"
-    encode_val(buf, wire_get(inst, :idx), temp_map)
-  if wire_get(inst, :idx_raw) != nil
-    if wire_get(inst, :idx_raw) == true
-      buf << "ir1"
-    else
-      buf << "ir0"
+  encode_instruction_fields(inst, buf, temp_map, mod, fn_hashes, self_name)
   buf << ";"
 
 # Canonical content for an entire function. Keeping the content alongside its
@@ -875,8 +740,13 @@ content_hash_codegen_field_set = init_content_hash_codegen_field_set(content_has
   live = nil
   inst_refs = nil
   case_refs = nil
+  # How many method registrations name each string id. Core reachability removes
+  # some of them after this walk, so finish_release_wire_postprocess decides
+  # which of these names are live.
+  registered = nil
   if release_mode
     live = {}
+    registered = {}
     inst_refs = []
     case_refs = []
     core_prefix = mod[:incremental_core_string_count]
@@ -967,7 +837,7 @@ content_hash_codegen_field_set = init_content_hash_codegen_field_set(content_has
             elsif op in (:class_add_method :class_add_static_method)
               old_id = wire_get(inst, :method_str_id)
               if old_id != nil
-                live[old_id] = true
+                registered[old_id] = registered[old_id] == nil ? 1 : registered[old_id] + 1
                 inst_refs.push(inst)
                 inst_refs.push(:method_str_id)
                 inst_refs.push(old_id)
@@ -998,7 +868,7 @@ content_hash_codegen_field_set = init_content_hash_codegen_field_set(content_has
     fi += 1
 
   if release_mode
-    mod[:linear_release_string_state] = {live: live, inst_refs: inst_refs, case_refs: case_refs}
+    mod[:linear_release_string_state] = {live: live, registered: registered, inst_refs: inst_refs, case_refs: case_refs}
   nil
 
 # Standalone name-map callers retain the old API while sharing the same linear
@@ -1008,11 +878,37 @@ content_hash_codegen_field_set = init_content_hash_codegen_field_set(content_has
 
 # Compact the module string table and patch only references recorded by the
 # linear WIRE pass. This deliberately does not rescan functions or blocks.
+# Add the method registrations in `instructions` to the counts, `step` each.
+-> count_method_registrations(registered, instructions, step)
+  i = 0
+  while i < instructions.size()
+    inst = instructions[i]
+    if wire_kind(inst) in (:class_add_method :class_add_static_method)
+      id = wire_get(inst, :method_str_id)
+      if id != nil
+        registered[id] = (registered[id] == nil ? 0 : registered[id]) + step
+    i += 1
+  nil
+
 -> finish_release_wire_postprocess(mod)
   state = mod[:linear_release_string_state]
   if state == nil
     return nil
   live = state[:live]
+  registered = state[:registered]
+  filtered = mod[:core_reachability_registration_restore]
+  if filtered != nil
+    ri = 0
+    while ri < filtered.size()
+      count_method_registrations(registered, filtered[ri][:instructions], -1)
+      count_method_registrations(registered, filtered[ri][:block][:instructions], 1)
+      ri += 1
+  ids = registered.keys()
+  ri = 0
+  while ri < ids.size()
+    if registered[ids[ri]] > 0
+      live[ids[ri]] = true
+    ri += 1
   remap = {}
   compact = []
   by_text = {}
@@ -1039,7 +935,8 @@ content_hash_codegen_field_set = init_content_hash_codegen_field_set(content_has
   while ri < refs.size()
     old_id = refs[ri + 2]
     new_id = remap[old_id]
-    if new_id != old_id
+    # A removed registration names no live string and is not emitted.
+    if new_id != nil && new_id != old_id
       wire_set(refs[ri], refs[ri + 1], new_id)
     ri += 3
   refs = state[:case_refs]
@@ -1784,7 +1681,7 @@ content_hash_codegen_field_set = init_content_hash_codegen_field_set(content_has
         ikind = wire_kind(inst)
         if ikind in (:call_direct_i64 :call_direct_void :call_direct_ptr)
           callee = wire_get(inst, :name)
-        elsif ikind == :closure_new
+        elsif ikind in (:closure_new :memo_call0_i64 :memo_call1_i64 :memo_call2_i64 :class_add_method :class_add_static_method)
           callee = wire_get(inst, :fn_name)
         elsif ikind == :call_method_i64
           dv_callee = wire_get(inst, :devirt_fn)

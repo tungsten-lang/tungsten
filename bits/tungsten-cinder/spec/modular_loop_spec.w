@@ -84,6 +84,33 @@ cfg.disable_pass("simd")
 if contains_sign_shift?(cinder_compile_ll_a64(ir, true, cfg))
   raise "SIMD disabled"
 
+# Doubles that live through the loop stay in caller-saved registers, since the function makes no call.
+if cinder_host_arch() == "arm64"
+  live = MODULAR_UPDATE_IR.gsub("define i64 @advance(ptr %header, i64 %m, i64 %n)", "define double @advance(ptr %header, i64 %m, i64 %n, double %x, double %y, double %z) noinline")
+  live = live.gsub("  ret i64 %i\n", "  %s = fmul double %x, %y\n  %t = fsub double %s, %z\n  ret double %t\n")
+  live += <<~LLVM
+    @data = global \[160 x i64\] zeroinitializer
+    @header = global \[4 x i64\] zeroinitializer
+    define i32 @main() {
+    entry:
+      %p = getelementptr i8, ptr @header, i64 16
+      store ptr @data, ptr %p
+      %r = call double @advance(ptr @header, i64 97, i64 33, double 1.5, double 2.25, double -3.5)
+      %ok = fcmp oeq double %r, 6.875
+      %x = select i1 %ok, i32 0, i32 1
+      ret i32 %x
+    }
+  LLVM
+  live += "\n" + LL_WARRAY_TBAA
+  if !contains_sign_shift?(cinder_compile_ll_a64(live, true, CinderOptConfig.new(3)))
+    raise "missing modular vector loop beside live doubles"
+  bin = "/tmp/cinder-modular-loop-" + (ccall_nobox("__w_clock_ns_raw") ## i64).to_s()
+  write_file(bin + ".ll", live)
+  built = cinder_compile_inputs([bin + ".ll"], bin, false, "", false, CinderOptConfig.new(3))
+  kept = built && system("'" + bin + "'")
+  system("rm -f '" + bin + "' '" + bin + ".ll'")
+  raise "the modular loop overwrote a live double" if !kept
+
 # Changes that invalidate the dependency, aliasing or arithmetic proof.
 variants = [
   ir.gsub("i64 24", "i64 -24"),

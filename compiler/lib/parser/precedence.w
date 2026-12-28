@@ -10,6 +10,17 @@
   # fix once code depended on it, and C compilers now warn about it. A
   # language whose pitch is readable pseudocode should not inherit it.
 
+  # The position of an operation is that of its operator.
+  -> binary_op_at(at, left, op, right)
+    node = Tungsten:AST:BinaryOp.new(left, op, right)
+    node.loc = at
+    node
+
+  -> compound_assign_at(at, target, op, value)
+    node = Tungsten:AST:CompoundAssign.new(target, op, value)
+    node.loc = at
+    node
+
   -> parse_or
     parse_or_from(parse_and())
 
@@ -67,12 +78,13 @@
     # Dot-prefix: `.|` shares bitwise-or precedence with `|`.
     while @current_type in (TOK_PIPE T_DOT_PIPE TOK_UNION)
       set_union = @current_type == TOK_UNION
+      at = make_loc_here()
       op = advance_op_sym()
       right = parse_bitwise_xor()
       if set_union
         left = Tungsten:AST:Call.new(left, "union", [right])
       else
-        left = Tungsten:AST:BinaryOp.new(left, op, right)
+        left = binary_op_at(at, left, op, right)
     left
 
   -> parse_bitwise_xor
@@ -81,9 +93,10 @@
   -> parse_bitwise_xor_from(left)
     # Dot-prefix: `.^` shares bitwise-xor precedence with `^`.
     while @current_type in (TOK_CARET T_DOT_CARET)
+      at = make_loc_here()
       op = advance_op_sym()
       right = parse_bitwise_and()
-      left = Tungsten:AST:BinaryOp.new(left, op, right)
+      left = binary_op_at(at, left, op, right)
     left
 
   -> parse_bitwise_and
@@ -93,12 +106,13 @@
     # Dot-prefix: `.&` shares bitwise-and precedence with `&`.
     while @current_type in (TOK_AMPERSAND T_DOT_AMP TOK_INTERSECTION)
       set_intersection = @current_type == TOK_INTERSECTION
+      at = make_loc_here()
       op = advance_op_sym()
       right = parse_addition()
       if set_intersection
         left = Tungsten:AST:Call.new(left, "intersect", [right])
       else
-        left = Tungsten:AST:BinaryOp.new(left, op, right)
+        left = binary_op_at(at, left, op, right)
     left
 
   -> parse_comparison
@@ -115,6 +129,7 @@
     while @current_type in (TOK_LT TOK_LTE TOK_GT TOK_GTE TOK_SPACESHIP TOK_MEMBER T_NOT_MEMBER TOK_SUBSET)
       token_type = @current_type
       hidden = "__comparison#" + current_line().to_s() + "_" + current_col().to_s()
+      at = make_loc_here()
       op = advance_op_sym()
       right = parse_equality()
       if token_type == TOK_SPACESHIP
@@ -124,7 +139,7 @@
         saved = right
         if continues
           saved = Tungsten:AST:Assign.new(Tungsten:AST:Var.new(hidden), right)
-        comparison = comparison_node(left, token_type, op, saved, hidden)
+        comparison = comparison_node(at, left, token_type, op, saved, hidden)
         if continues
           chain.push(comparison)
           left = Tungsten:AST:Var.new(hidden)
@@ -139,7 +154,7 @@
           chain = []
     left
 
-  -> comparison_node(left, token_type, op, right, hidden)
+  -> comparison_node(at, left, token_type, op, right, hidden)
     if token_type == TOK_MEMBER || token_type == T_NOT_MEMBER
       # Membership sends to the RHS collection, but operand evaluation
       # remains left-to-right. Internal names cannot occur in source.
@@ -151,16 +166,17 @@
       return Tungsten:AST:Begin.new([save, test])
     if token_type == TOK_SUBSET
       return Tungsten:AST:Call.new(left, "subset?", [right])
-    Tungsten:AST:BinaryOp.new(left, op, right)
+    binary_op_at(at, left, op, right)
 
   -> parse_equality
     parse_equality_from(parse_bitwise_or())
 
   -> parse_equality_from(left)
     while @current_type in (TOK_EQ TOK_TRIPLE_EQ TOK_NEQ TOK_MATCH TOK_NMATCH TOK_APPROX)
+      at = make_loc_here()
       op = advance_op_sym()
       right = parse_bitwise_or()
-      left = Tungsten:AST:BinaryOp.new(left, op, right)
+      left = binary_op_at(at, left, op, right)
     left
 
   -> parse_addition
@@ -182,12 +198,13 @@
       if measurement
         advance()
       else
+        at = make_loc_here()
         op = advance_op_sym()
       right = parse_shift()
       if measurement
         left = Tungsten:AST:Call.new(Tungsten:AST:ClassRef.new("Measurement"), "new", [left, right], nil)
       else
-        left = Tungsten:AST:BinaryOp.new(left, op, right)
+        left = binary_op_at(at, left, op, right)
     left
 
   -> parse_shift
@@ -196,9 +213,10 @@
   -> parse_shift_from(left)
     # Dot-prefix: `.<<` `.>>` share shift precedence.
     while @current_type in (TOK_LSHIFT TOK_RSHIFT T_DOT_LSHIFT T_DOT_RSHIFT)
+      at = make_loc_here()
       op = advance_op_sym()
       right = parse_multiplication()
-      left = Tungsten:AST:BinaryOp.new(left, op, right)
+      left = binary_op_at(at, left, op, right)
     left
 
   -> parse_multiplication
@@ -208,9 +226,10 @@
     # Dot-prefix elementwise: `.* ./` share multiplication
     # precedence with their scalar counterparts.
     while @current_type in (TOK_STAR TOK_SLASH TOK_PERCENT T_DOT_STAR T_DOT_SLASH T_DOT_PRODUCT TOK_CROSS_PRODUCT TOK_HADAMARD TOK_KRONECKER)
+      at = make_loc_here()
       op = advance_op_sym()
       right = parse_power()
-      left = Tungsten:AST:BinaryOp.new(left, op, right)
+      left = binary_op_at(at, left, op, right)
     left
 
   -> parse_power
@@ -222,18 +241,20 @@
       # Superscript exponent: `x⁷` ⇒ `x ** 7`. The EXPONENT token carries
       # the decoded digit string; build the same BinaryOp a written `**`
       # would, so the rest of the compiler is none the wiser.
+      at = make_loc_here()
       exp_raw = current_value()
       advance()
       exp_lit = Tungsten:AST:Int.new(parse_int_value(exp_raw), nil, exp_raw)
-      return Tungsten:AST:BinaryOp.new(left, :POW, exp_lit)
+      return binary_op_at(at, left, :POW, exp_lit)
     if t == TOK_TETRATE
       advance()
       right = parse_power()
       return Tungsten:AST:Call.new(left, "tetrate", [right])
     if t == TOK_POW
+      at = make_loc_here()
       op = advance_op_sym()
       right = parse_power()
-      return Tungsten:AST:BinaryOp.new(left, op, right)
+      return binary_op_at(at, left, op, right)
     left
 
   -> parse_unary
@@ -243,9 +264,12 @@
       operand = parse_unary()
       return Tungsten:AST:Not.new(operand)
     if t == TOK_MINUS
+      at = make_loc_here()
       advance()
       operand = parse_unary()
-      return Tungsten:AST:UnaryOp.new(:MINUS, operand)
+      node = Tungsten:AST:UnaryOp.new(:MINUS, operand)
+      node.loc = at
+      return node
     if t == TOK_STAR
       advance()
       operand = parse_unary()

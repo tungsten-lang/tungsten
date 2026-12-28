@@ -271,7 +271,7 @@ fn __udp_grow_buffer(fd, opt) (i64, i64) i64
 
 fn w_udp_open(family_val) (i64) i64
   Tungsten.export!("w_udp_open")
-  w_sandbox_gate(0, 0)
+  __sandbox_gate(wvalue_bits("udp_socket"), 0)
   f = __wv_as_int(family_val)
   if f != 4 && f != 6
     w_raise_cstr_msg("ArgumentError: udp: family must be :ipv4 or :ipv6")
@@ -1498,7 +1498,7 @@ fn __w_http_sigint_fn(sig) (i64) i64
 
 fn w_socket_serve_http(listener, handler, workers_raw) (i64, i64, i64) i64
   Tungsten.export!("w_socket_serve_http")
-  w_sandbox_gate(0, 0)
+  __sandbox_gate(wvalue_bits("serve_http"), 0)
   ls = __wv_is_obj?(listener) ? (listener & -16) : 0
   if ls == 0 || raw_load_u8(ls, 0) != 3 || raw_load_i32(ls, 8) == 0
     w_raise_cstr_msg("ArgumentError: serve_http: requires a listening socket")

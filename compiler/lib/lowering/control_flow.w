@@ -434,6 +434,11 @@
   static_cond = static_bool_value(node.condition)
   if static_cond == :false
     return nil
+  # Stores into arrays that may be frozen: one test for the whole loop
+  # (frozen_arrays.w).
+  arrays = frozen_loop_arrays(ctx, node)
+  if arrays != nil
+    return lower_while_writable(ctx, node, arrays)
   # Loop versioning: a qualifying untyped-array element loop (see
   # loop_version_spec) lowers TWICE behind a one-time runtime guard — once
   # with the array retyped :typed_array_w64 (the existing unchecked inline
@@ -446,6 +451,28 @@
     ver = loop_version_spec(node, ctx[:var_types], ctx[:func])
     if ver != nil
       return lower_while_versioned(ctx, node, ver)
+    # A nest whose outer iterations are independent runs several of them in
+    # step (loop_lanes.w).
+    lanes = loop_lanes_spec(ctx, node)
+    if lanes != nil
+      return lower_while_lanes(ctx, node, lanes)
+    # A loop that reverses a range of a typed array swaps from both ends
+    # (reverse_loops.w).
+    reversal = reverse_loop_spec(ctx, node)
+    if reversal != nil
+      return lower_while_reverse(ctx, node, reversal)
+    # A declared float parameter is converted once, on entry to the loop
+    # (float_params.w).
+    ready = ctx[:float_params_now]
+    if ready != nil
+      ctx[:float_params_now] = nil
+      float_params_convert(ctx, ready)
+      lower_while(ctx, node)
+      float_params_forget(ctx, ready)
+      return nil
+    params = loop_float_params(ctx, node)
+    if params != nil
+      return lower_while_float_params(ctx, node, params)
   # Sum-chunking (E4 stage 1.5): a mut-candidate accumulator touched only
   # by `r = r ± int-shaped` statements in this loop keeps a raw i64
   # partial sum and flushes it into r with ONE mut-add per ~2^63 of
@@ -1314,8 +1341,9 @@
   ctx[:unboxed_vars] = prev_unboxed
   nil
 
--> lower_with(ctx, node, as_expr = false)
+-> lower_with(ctx, node, as_expr = false, block_param = false)
   wfn = ctx[:func]
+  own = nil
   materialize_bindings(ctx)
   bindings = node.bindings
 
@@ -1398,6 +1426,9 @@
     slot_type = "i64"
     if is_machine_int_type(from_type)
       slot_type = machine_slot_type(from_type)
+    # The bounds are lowered: from here on the name belongs to the block.
+    if block_param
+      own = shadow_block_params(ctx, [name])
     ensure_var_slot(wfn, name, slot_type)
     info[:start_raw] = start_raw
     info[:end_raw] = end_raw
@@ -1523,6 +1554,8 @@
       with_var_types[info[:name]] = with_saved_types[i]
     i -= 1
   ctx[:unboxed_vars] = with_outer_unboxed
+  if own != nil
+    restore_block_params(ctx, own)
   if as_expr
     result = next_temp(wfn)
     emit_wire_load_i64(wfn, result_ptr, result)
@@ -2169,10 +2202,9 @@
 # unshadowed top-level integer constant. Used to relax the case-switch gate the
 # same way case_switch_interned_kind relaxes it for symbol/string arms: when the
 # arm patterns themselves determine the literal type, we don't need infer_type
-# to confirm the subject's type. The subject's runtime form must produce
-# integer-compatible bits — ensure_raw_machine_int handles raw_int directly and
-# nanunboxes :i64-typed values; mismatched subjects (e.g. a string passed to an
-# int-case) will simply not match any arm and fall through to the default.
+# to confirm the subject's type. A boxed subject goes through w_case_int_key,
+# which gives anything that equals no machine integer (nil, a string, a wide
+# BigInt) the one key that is never an arm, so it falls through to the default.
 -> case_switch_all_int_literals?(ctx, arms)
   i = 0
   while i < arms.size()
@@ -2192,10 +2224,8 @@
   #   1a. All arms are integer literals AND subject infers to an
   #       integer-like type → dispatch with dense-range heuristic.
   #   1b. All arms are integer literals (regardless of subject's
-  #       inferred type) → trust the arm literals as switch keys;
-  #       ensure_raw_machine_int handles whatever the subject
-  #       actually is at runtime (raw_int pass-through, :i64
-  #       nanunbox). Mismatched subjects don't match any arm.
+  #       inferred type) → trust the arm literals as switch keys.
+  #       Mismatched subjects don't match any arm.
   #   2. All arms are symbol literals (≤61 bytes) → keys are the
   #      symbols' WValues with the `| 1` symbol bit set.
   #   3. All arms are string literals (≤61 bytes) → same as (2)
@@ -2223,8 +2253,18 @@
   if !interned_switch && !all_int_arms
     if subj_type == nil || !is_integer_like_type(subj_type) || is_machine_int128_type(subj_type)
       return nil
-  if all_int_arms && subj_type != nil && !is_integer_like_type(subj_type) && !interned_switch
-    # Subject statically known to be non-integer → don't compile as int switch.
+  if all_int_arms && subj_type != nil && (!is_integer_like_type(subj_type) || is_machine_int128_type(subj_type)) && !interned_switch
+    # Subject statically known to be no machine word → don't compile as int switch.
+    return nil
+  # A Float equals an integer literal, but not an integer constant. One key
+  # cannot say both, so such a mix needs a subject that is never a Float.
+  literal_arms = 0
+  i = 0
+  while i < arms.size()
+    if ast_kind(arms[i].pattern) == :int
+      literal_arms += 1
+    i += 1
+  if all_int_arms && subj_type == nil && literal_arms > 0 && literal_arms < arms.size()
     return nil
 
   seen = {}
@@ -2308,8 +2348,13 @@
     # and falls back to w_switch_canonical for heap/rope values.
     subj_raw = next_temp(wfn)
     emit_wire_call_direct_i64(wfn, nil, [subj_boxed], nil, nil, "__w_switch_canonical_fast", nil, nil, subj_raw)
-  else
+  elsif subj_tv[:type] in (:char :raw_int :raw_i64 :raw_u64)
     subj_raw = ensure_raw_machine_int(wfn, subj_tv, :i64, subj_type)
+  else
+    subj_boxed = ensure_i64_value(wfn, subj_tv)
+    subj_raw = next_temp(wfn)
+    key_fn = literal_arms > 0 ? "__w_case_int_key_lit_fast" : "__w_case_int_key_fast"
+    emit_wire_call_direct_i64(wfn, nil, [subj_boxed], nil, nil, key_fn, nil, nil, subj_raw)
   default_label = next_label(wfn, "case.default")
   end_label = next_label(wfn, "case.end")
 
@@ -2623,8 +2668,9 @@
   # A closed-world no-raise proof makes the landing pad unreachable. Keep the
   # normal body and ensure semantics, but emit no heap/TLS frame, setjmp, or
   # rescue CFG at all. Unknown operations and integer division retain the
-  # ordinary handler path.
-  if body_cannot_raise?(ctx, node.body)
+  # ordinary handler path. A begin with no clause at all (membership tests
+  # become one) handles nothing, so it is the same plain body.
+  if (node.rescue_body == nil && node.rescue_var == nil && node.ensure_body == nil) || body_cannot_raise?(ctx, node.body)
     return lower_nonraising_begin(ctx, node, want_value)
 
   result_ptr = nil
@@ -2769,7 +2815,7 @@
         # to run the ensure body. Spec 4.6.5: an unrescued error propagates
         # AFTER ensure — re-raise it instead of falling through (which
         # silently swallowed the exception).
-        emit_wire_call_direct_void(wfn, [err], "w_raise")
+        emit_wire_call_direct_void(wfn, [err], "w_reraise")
         emit_wire_unreachable(wfn)
       else
         emit_wire_br(wfn, end_label, nil, nil)
@@ -2790,7 +2836,7 @@
     lower_program(ctx, node.ensure_body)
     materialize_bindings(ctx)
     if !block_terminated(wfn)
-      emit_wire_call_direct_void(wfn, [guard_err], "w_raise")
+      emit_wire_call_direct_void(wfn, [guard_err], "w_reraise")
       emit_wire_unreachable(wfn)
 
   start_block(wfn, end_label)
@@ -2881,15 +2927,9 @@
   # thread-local via __w_loc_set_col right before the raise instead;
   # the error formatter reads it back as a fallback when the side-table
   # lookup misses.
-  if node.line != nil && ctx[:source_path] != nil
-    file_str = ctx[:source_path]
-    file_str_id = module_string_constant(ctx[:mod], file_str)
-    file_byte_len = utf8_byte_length(file_str) + 1
-    col_val = node.col
-    if col_val == nil
-      col_val = 0
-    tp = next_temp(wfn)
-    emit_wire_call_loc_set_col(wfn, col_val, file_byte_len, file_str_id, node.line, tp)
-  emit_wire_call_direct_void(wfn, [val_reg], "w_raise")
+  emit_error_place(ctx, node)
+  # Only the parser's own `raise` has no line: it passes on an error that no
+  # typed rescue matched.
+  emit_wire_call_direct_void(wfn, [val_reg], node.line != nil ? "w_raise" : "w_reraise")
   emit_wire_unreachable(wfn)
   nil

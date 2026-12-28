@@ -405,7 +405,8 @@ CELT_FFT = [celt_build_fft(480), celt_build_fft(240), celt_build_fft(120), celt_
 
 # clt_mdct_backward: input coefficients inp[ioff + k*stride], output into
 # out[ooff ..] (N/2 + overlap samples written, windowed overlap at the start).
--> celt_imdct(inp, ioff, out, ooff, win, shift, stride, trig, tw, fac, brev) (f64[] i64 f64[] i64 f64[] i64 i64 f64[] f64[] i64[] i64[]) i64
+-> celt_imdct(inp, ioff, dest, ooff, win, shift, stride, trig, tw, fac, brev) (f64[] i64 f64[] i64 f64[] i64 i64 f64[] f64[] i64[] i64[]) i64
+  out = dest  # dest may be another part of inp
   n = 1920 >> shift
   toff = 0 ## i64
   if shift >= 1
@@ -1728,11 +1729,12 @@ CW_NORM = 2048
 
 # comb_filter: y[yo..yo+n) from x[xo..] (x history before xo); y may alias x.
 -> celt_comb_filter(y, yo, x, xo, t0in, t1in, n, g0, g1, tap0, tap1, win, overlap0, inplace) (f64[] i64 f64[] i64 i64 i64 i64 f64 f64 i64 i64 f64[] i64 i64) i64
+  into = y  # y may be x
   if g0 == ~0.0 && g1 == ~0.0
     if inplace == 0
       i = 0 ## i64
       while i < n
-        y[yo + i] = x[xo + i]
+        into[yo + i] = x[xo + i]
         i += 1
     return 0
   t0 = t0in
@@ -1758,7 +1760,7 @@ CW_NORM = 2048
     f = win[i] * win[i]
     nf = one - f
     v = x[xo + i] + (nf * g00) * x[xo + i - t0] + (nf * g01) * (x[xo + i - t0 + 1] + x[xo + i - t0 - 1]) + (nf * g02) * (x[xo + i - t0 + 2] + x[xo + i - t0 - 2]) + (f * g10) * x2 + (f * g11) * (x1 + x3) + (f * g12) * (x0 + x4)
-    y[yo + i] = v
+    into[yo + i] = v
     x4 = (x3) ## f64
     x3 = (x2) ## f64
     x2 = (x1) ## f64
@@ -1767,7 +1769,7 @@ CW_NORM = 2048
   if g1 == ~0.0
     if inplace == 0
       while i < n
-        y[yo + i] = x[xo + i]
+        into[yo + i] = x[xo + i]
         i += 1
     return 0
   xb = xo + i
@@ -1780,7 +1782,7 @@ CW_NORM = 2048
   m = n - i
   while j < m
     x0 = (x[xb + j - t1 + 2]) ## f64
-    y[yb + j] = x[xb + j] + g10 * x2 + g11 * (x1 + x3) + g12 * (x0 + x4)
+    into[yb + j] = x[xb + j] + g10 * x2 + g11 * (x1 + x3) + g12 * (x0 + x4)
     x4 = (x3) ## f64
     x3 = (x2) ## f64
     x2 = (x1) ## f64

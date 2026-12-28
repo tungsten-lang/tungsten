@@ -92,6 +92,16 @@
   find_captured_params_in_list(body, captures, fn_params)
   captures
 
+# Every closure lowered in a method that takes a block captures that block
+# (see lower_block), whichever branch the closure is in, so the block's slot
+# must be filled at function entry like those of the other captured params.
+-> find_captured_method_params(body, fn_params, yield_block_name)
+  captures = find_captured_params_in_body(body, fn_params)
+  if yield_block_name != nil && !captures.include?(yield_block_name)
+    if find_captured_params_in_body(body, ["__self"]).size() > 0
+      captures.push(yield_block_name)
+  captures
+
 -> find_captured_params_in_list(body, captures, fn_params)
   if body == nil
     return nil
@@ -483,27 +493,25 @@
   # These become implicit block params (ordered by first appearance).
   vars = []
   seen = {}
-  outer_vars = ctx[:func][:var_slots]
-  params = ctx[:func][:params]
-  known_calls = ctx[:mod][:known_calls]
-  collect_free_vars_in_body(ast_get(block, :body), vars, seen, outer_vars, params, known_calls, ctx[:bindings])
+  collect_free_vars_in_body(ast_get(block, :body), vars, seen, ctx)
   vars
 
--> collect_free_vars_in_body(body, vars, seen, outer_vars, params, known_calls, bindings)
+-> collect_free_vars_in_body(body, vars, seen, ctx)
   if body == nil
     return nil
   i = 0
   while i < body.size()
-    collect_free_vars_in_node(body[i], vars, seen, outer_vars, params, known_calls, bindings)
+    collect_free_vars_in_node(body[i], vars, seen, ctx)
     i += 1
 
--> collect_free_vars_in_node(node, vars, seen, outer_vars, params, known_calls, bindings)
+-> collect_free_vars_in_node(node, vars, seen, ctx)
   if node == nil
     return nil
   t = ast_kind(node)
   case t
   when :var
     name = ast_get(node, :name)
+    known_calls = ctx[:mod][:known_calls]
     if name.ends_with?("!") && name.size() > 1 && known_calls[name] == nil
       name = name.slice(0, name.size() - 1)
     # Free if not seen, not in outer scope, not a param, not a known function,
@@ -511,7 +519,7 @@
     # implicit element param, even when an outer `item` slot exists (an earlier
     # inlined iterator leaks its loop var into var_slots — without this, the
     # block silently captures the stale value: [60,60,60] instead of [20,40,60]).
-    if seen[name] == nil && (name == "item" || outer_vars[name] == nil) && !params.include?(name) && known_calls[name] == nil && bindings[name] == nil
+    if seen[name] == nil && (name == "item" || ctx[:func][:var_slots][name] == nil) && !ctx[:func][:params].include?(name) && known_calls[name] == nil && ctx[:bindings][name] == nil
       # Skip constants (uppercase first letter) and class names
       ch = name.slice(0, 1)
       if ch != nil && ch >= "a" && ch <= "z"
@@ -522,7 +530,7 @@
     # Mark LHS as seen (defined in block scope, not a free var)
     if ast_get(node, :target) != nil && ast_kind(ast_get(node, :target)) == :var
       seen[ast_get(ast_get(node, :target), :name)] = true
-    collect_free_vars_in_node(ast_get(node, :value), vars, seen, outer_vars, params, known_calls, bindings)
+    collect_free_vars_in_node(ast_get(node, :value), vars, seen, ctx)
     return nil
   when :compound_assign
     # Compound assignment updates an existing binding; the target is never an
@@ -530,24 +538,24 @@
     if ast_get(node, :target) != nil && ast_kind(ast_get(node, :target)) == :var
       seen[ast_get(ast_get(node, :target), :name)] = true
     elsif ast_get(node, :target) != nil
-      collect_free_vars_in_node(ast_get(node, :target), vars, seen, outer_vars, params, known_calls, bindings)
-    collect_free_vars_in_node(ast_get(node, :value), vars, seen, outer_vars, params, known_calls, bindings)
+      collect_free_vars_in_node(ast_get(node, :target), vars, seen, ctx)
+    collect_free_vars_in_node(ast_get(node, :value), vars, seen, ctx)
     return nil
   when :binary_op
-    collect_free_vars_in_node(ast_get(node, :left), vars, seen, outer_vars, params, known_calls, bindings)
-    collect_free_vars_in_node(ast_get(node, :right), vars, seen, outer_vars, params, known_calls, bindings)
+    collect_free_vars_in_node(ast_get(node, :left), vars, seen, ctx)
+    collect_free_vars_in_node(ast_get(node, :right), vars, seen, ctx)
     return nil
   when :range
-    collect_free_vars_in_node(ast_get(node, :from), vars, seen, outer_vars, params, known_calls, bindings)
-    collect_free_vars_in_node(ast_get(node, :to), vars, seen, outer_vars, params, known_calls, bindings)
+    collect_free_vars_in_node(ast_get(node, :from), vars, seen, ctx)
+    collect_free_vars_in_node(ast_get(node, :to), vars, seen, ctx)
     return nil
   when :call
     if ast_get(node, :receiver) != nil
-      collect_free_vars_in_node(ast_get(node, :receiver), vars, seen, outer_vars, params, known_calls, bindings)
+      collect_free_vars_in_node(ast_get(node, :receiver), vars, seen, ctx)
     if ast_get(node, :args) != nil
       i = 0
       while i < ast_get(node, :args).size()
-        collect_free_vars_in_node(ast_get(node, :args)[i], vars, seen, outer_vars, params, known_calls, bindings)
+        collect_free_vars_in_node(ast_get(node, :args)[i], vars, seen, ctx)
         i += 1
     return nil
   when :puts
@@ -555,53 +563,85 @@
     if vals != nil
       i = 0
       while i < vals.size()
-        collect_free_vars_in_node(vals[i], vars, seen, outer_vars, params, known_calls, bindings)
+        collect_free_vars_in_node(vals[i], vars, seen, ctx)
         i += 1
     return nil
   when :print
-    collect_free_vars_in_node(ast_get(node, :value), vars, seen, outer_vars, params, known_calls, bindings)
+    collect_free_vars_in_node(ast_get(node, :value), vars, seen, ctx)
     return nil
   when :yield
     if ast_get(node, :args) != nil
       i = 0
       while i < ast_get(node, :args).size()
-        collect_free_vars_in_node(ast_get(node, :args)[i], vars, seen, outer_vars, params, known_calls, bindings)
+        collect_free_vars_in_node(ast_get(node, :args)[i], vars, seen, ctx)
         i += 1
     return nil
   when :return
-    collect_free_vars_in_node(ast_get(node, :value), vars, seen, outer_vars, params, known_calls, bindings)
+    collect_free_vars_in_node(ast_get(node, :value), vars, seen, ctx)
     return nil
   when :passthrough
-    collect_free_vars_in_node(ast_get(node, :expression), vars, seen, outer_vars, params, known_calls, bindings)
-    collect_free_vars_in_node(ast_get(node, :value), vars, seen, outer_vars, params, known_calls, bindings)
+    collect_free_vars_in_node(ast_get(node, :expression), vars, seen, ctx)
+    collect_free_vars_in_node(ast_get(node, :value), vars, seen, ctx)
     return nil
   when :type_ascription
-    collect_free_vars_in_node(ast_get(node, :expression), vars, seen, outer_vars, params, known_calls, bindings)
+    collect_free_vars_in_node(ast_get(node, :expression), vars, seen, ctx)
     return nil
   when :view_field
     return nil
   when :if
-    collect_free_vars_in_node(ast_get(node, :condition), vars, seen, outer_vars, params, known_calls, bindings)
-    collect_free_vars_in_body(ast_get(node, :then_body), vars, seen, outer_vars, params, known_calls, bindings)
+    collect_free_vars_in_node(ast_get(node, :condition), vars, seen, ctx)
+    collect_free_vars_in_body(ast_get(node, :then_body), vars, seen, ctx)
     if ast_get(node, :else_body) != nil
-      collect_free_vars_in_body(ast_get(node, :else_body), vars, seen, outer_vars, params, known_calls, bindings)
+      collect_free_vars_in_body(ast_get(node, :else_body), vars, seen, ctx)
     return nil
   when :unary_op
-    collect_free_vars_in_node(ast_get(node, :operand), vars, seen, outer_vars, params, known_calls, bindings)
+    collect_free_vars_in_node(ast_get(node, :operand), vars, seen, ctx)
     return nil
   when :not
-    collect_free_vars_in_node(ast_get(node, :operand), vars, seen, outer_vars, params, known_calls, bindings)
+    collect_free_vars_in_node(ast_get(node, :operand), vars, seen, ctx)
     return nil
   when :and, :or
-    collect_free_vars_in_node(ast_get(node, :left), vars, seen, outer_vars, params, known_calls, bindings)
-    collect_free_vars_in_node(ast_get(node, :right), vars, seen, outer_vars, params, known_calls, bindings)
+    collect_free_vars_in_node(ast_get(node, :left), vars, seen, ctx)
+    collect_free_vars_in_node(ast_get(node, :right), vars, seen, ctx)
     return nil
   when :string_interp
     i = 0
     while i < ast_get(node, :parts).size()
       part = ast_get(node, :parts)[i]
       if part[0] != :str
-        collect_free_vars_in_node(part[1], vars, seen, outer_vars, params, known_calls, bindings)
+        collect_free_vars_in_node(part[1], vars, seen, ctx)
+      i += 1
+    return nil
+  when :multi_assign
+    collect_free_vars_in_node(ast_get(node, :value), vars, seen, ctx)
+    targets = ast_get(node, :targets)
+    i = 0
+    while targets != nil && i < targets.size()
+      if ast_kind(targets[i]) == :var
+        seen[ast_get(targets[i], :name)] = true
+      i += 1
+    return nil
+  when :begin
+    collect_free_vars_in_body(ast_get(node, :body), vars, seen, ctx)
+    if ast_get(node, :rescue_var) != nil
+      seen[ast_get(node, :rescue_var)] = true
+    collect_free_vars_in_body(ast_get(node, :rescue_body), vars, seen, ctx)
+    collect_free_vars_in_body(ast_get(node, :ensure_body), vars, seen, ctx)
+    return nil
+  when :array, :hash_literal, :in_test, :safe_nav, :rescue_expr, :raise, :while, :case, :when
+    # Inside a collection or a nested statement a name the class has as a
+    # method stays a call to it: `3.times -> rows.push([width, item])`.
+    found = []
+    kids = ast_children_nested(node)
+    i = 0
+    while i < kids.size()
+      if ast_kind(kids[i]) != :block
+        collect_free_vars_in_node(kids[i], found, seen, ctx)
+      i += 1
+    i = 0
+    while i < found.size()
+      if found[i] == "item" || !class_has_instance_method?(ctx[:mod], ctx[:class_name], found[i])
+        vars.push(found[i])
       i += 1
     return nil
   else
@@ -767,6 +807,7 @@
     verbose: ctx[:verbose],
     is_class_method: ctx[:is_class_method],
     is_block: true,
+    parent_ctx: ctx,
     break_frame: break_frame,
     block_return_frame: nil,
     yield_block_name: inherited_yield_block_name,

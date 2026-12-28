@@ -317,7 +317,7 @@ use known_units
     emit(:WVALUE, num)
 
   -> is_hex_char?(lc)
-    (lc & 8) != 0
+    (wvalue_bits(lc) & 8) != 0
 
   -> is_uuid_variant_char?(lc)
     cp = lc_cp(lc)

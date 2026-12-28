@@ -216,7 +216,6 @@ use ../../bits/tungsten-cinder/lib/wire_module
 # Absolute bounds for a single pre-tested counted loop. The two branches
 # must be the entry jump and the back edge. In particular, no path can
 # bypass the increment, change the limit, or re-enter after the final test.
-RB_WIRE_BUDGET = 16777216
 RB_WIRE_MAG = 140737488355328
 
 # One lazy index per eligible hash. The first words describe

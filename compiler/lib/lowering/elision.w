@@ -5,36 +5,6 @@
 # This file deliberately has no `use` directives — see pass_registry.w
 # for the rationale (path resolution from compiler/lib/lowering/).
 
--> closure_binding_assignment_count(node, name)
-  if node == nil
-    return 0
-  if type(node) == "Array"
-    total = 0
-    i = 0
-    while i < node.size()
-      total += closure_binding_assignment_count(node[i], name)
-      i += 1
-    return total
-  if !is_ast_node?(node)
-    return 0
-  if ast_kind(node) in (:method_def :fn_def :class_def :module_def :trait_def)
-    return 0
-  total = 0
-  if ast_kind(node) == :assign
-    target = node.target
-    if target != nil && is_ast_node?(target) && ast_kind(target) == :var && target.name == name
-      total += 1
-  # The :assign-target-skip case is specific: we don't count the LHS
-  # of an assignment as a binding use. Schema for :assign is
-  # {:target=>0, :value=>1, :type_hint=>2}; :type_hint is a sym, not
-  # AST, so only :value matters.
-  if ast_kind(node) == :assign
-    total += closure_binding_assignment_count(node.value, name)
-  else
-    ast_children(node).each -> (c)
-      total += closure_binding_assignment_count(c, name)
-  total
-
 -> closure_binding_safe_use?(node, name)
   if node == nil
     return true
@@ -144,12 +114,28 @@
     return closure_binding_consumed_as_iter_arg?(node.expression, name)
   false
 
+# May the variable that `name = ...` binds here be left without a value,
+# because every read of it is rewritten? The statement list being lowered can
+# be the body of a branch or a loop, so it does not show the reads after it.
+# The variable must be new here (not a parameter, a capture or an earlier
+# binding) and the whole function must hold no other assignment or read of it.
+-> binding_confined_to_stmts?(ctx, name, stmts)
+  wfn = ctx[:func]
+  body = ctx[:fn_body]
+  if body == nil || stmts == nil
+    return false
+  if wfn[:var_slots][name] != nil || ctx[:bindings][name] != nil || wfn[:params].include?(name)
+    return false
+  if range_elision_assign_count(body, name) != 1 || range_elision_assign_count(stmts, name) != 1
+    return false
+  closure_binding_var_use_count(body, name) == closure_binding_var_use_count(stmts, name)
+
 -> closure_binding_consumed_by_next_stmt?(ctx, name)
   stmts = ctx[:enclosing_stmts]
   idx = ctx[:enclosing_stmt_idx]
   if stmts == nil || idx == nil || idx + 1 >= stmts.size()
     return false
-  if closure_binding_assignment_count(stmts, name) != 1
+  if !binding_confined_to_stmts?(ctx, name, stmts)
     return false
   if closure_binding_var_use_count(stmts, name) != 1
     return false
@@ -157,18 +143,148 @@
 
 -> closure_binding_no_escape?(ctx, name)
   stmts = ctx[:enclosing_stmts]
-  if stmts == nil
-    return false
-  if closure_binding_assignment_count(stmts, name) != 1
+  if !binding_confined_to_stmts?(ctx, name, stmts)
     return false
   closure_binding_safe_use?(stmts, name)
+
+# --- Raw float slots --------------------------------------------------------
+#
+# The first float assigned to a local gives it a raw `double` slot for the
+# whole function. That is only right when every other assignment stores a
+# float too: `x = ~0.0` and later `x = nil` or `x = f(y)` needs a boxed slot.
+# An annotated assignment (`x = v ## f64`) declares the local a float.
+
+# Every assignment to each name in this body and its blocks, as
+# [type hint, value] pairs. The value of `a, b = f()` is unknown (nil).
+-> collect_scope_assignments(node, into)
+  if node == nil
+    return nil
+  if type(node) == "Array"
+    i = 0
+    while i < node.size()
+      collect_scope_assignments(node[i], into)
+      i += 1
+    return nil
+  if !is_ast_node?(node)
+    return nil
+  k = ast_kind(node)
+  if k in (:method_def :fn_def :class_def :module_def :trait_def)
+    return nil
+  if k == :assign
+    note_scope_assignment(into, node.target, node.type_hint, node.value)
+  elsif k == :compound_assign
+    note_scope_assignment(into, node.target, nil, Tungsten:AST:BinaryOp.new(node.target, node.op, node.value))
+  elsif k == :multi_assign
+    targets = multi_assign_leaf_targets(node)
+    one_each = multi_assign_parallel_literal?(node)
+    i = 0
+    while targets != nil && i < targets.size()
+      note_scope_assignment(into, targets[i], nil, one_each ? node.value.elements[i] : nil)
+      i += 1
+  collect_scope_assignments(ast_children(node), into)
+
+-> note_scope_assignment(into, target, hint, value)
+  if target != nil && is_ast_node?(target) && ast_kind(target) == :var
+    if into[target.name] == nil
+      into[target.name] = []
+    into[target.name].push([hint, value])
+  nil
+
+-> float_local_may_change_type?(ctx, name)
+  if ctx[:scope_assignments] == nil
+    ctx[:scope_assignments] = {}
+    collect_scope_assignments(ctx[:fn_body] || ctx[:top_level_body], ctx[:scope_assignments])
+  entries = ctx[:scope_assignments][name]
+  if entries == nil || entries.size() < 2
+    return false
+  i = 0
+  while i < entries.size()
+    if entries[i][0] != nil && is_machine_float_type(normalize_type_symbol(entries[i][0]))
+      return false
+    i += 1
+  types = {}
+  known = ctx[:var_types].keys()
+  i = 0
+  while i < known.size()
+    types[known[i]] = ctx[:var_types][known[i]]
+    i += 1
+  types[name] = :float
+  i = 0
+  while i < entries.size()
+    if !scope_value_float?(ctx, entries[i][1], types, {})
+      return true
+    i += 1
+  false
+
+# Whether the value is a float, looking through locals not lowered yet.
+# Arithmetic with one float operand counts, as it does in the runtime for
+# every number.
+-> scope_value_float?(ctx, value, types, visiting)
+  if value == nil || !is_ast_node?(value)
+    return false
+  resolve_scope_types(ctx, value, types, visiting)
+  t = infer_type(value, types, ctx[:mod][:fn_return_types], lowering_infer_maps)
+  if t != nil
+    return is_machine_float_type(t)
+  case ast_kind(value)
+  when :binary_op
+    return value.op in (:PLUS :MINUS :STAR :SLASH) && (scope_value_float?(ctx, value.left, types, visiting) || scope_value_float?(ctx, value.right, types, visiting))
+  when :unary_op
+    return value.op in (:PLUS :MINUS) && scope_value_float?(ctx, value.operand, types, visiting)
+  when :if
+    if value.elsif_clauses != nil && value.elsif_clauses.size() > 0
+      return false
+    then_body = value.then_body
+    else_body = value.else_body
+    if then_body == nil || else_body == nil || then_body.size() == 0 || else_body.size() == 0
+      return false
+    return scope_value_float?(ctx, then_body[then_body.size() - 1], types, visiting) && scope_value_float?(ctx, else_body[else_body.size() - 1], types, visiting)
+  when :call
+    return value.name == "to_f"
+  when :var
+    # Mid-resolution: `s = s + v` leaves s what its other assignments make it.
+    return visiting[value.name] == :open
+  false
+
+# Record in `types` each local the value reads that only ever holds floats.
+# visiting[name] is :open while its assignments are read and :closed after.
+-> resolve_scope_types(ctx, node, types, visiting)
+  if node == nil || !is_ast_node?(node)
+    return nil
+  if ast_kind(node) == :var
+    name = node.name
+    if types[name] != nil || visiting[name] != nil
+      return nil
+    entries = ctx[:scope_assignments][name]
+    if entries == nil
+      return nil
+    visiting[name] = :open
+    floats = true
+    i = 0
+    while floats && i < entries.size()
+      hint = entries[i][0]
+      if hint != nil
+        floats = is_machine_float_type(normalize_type_symbol(hint))
+      else
+        floats = scope_value_float?(ctx, entries[i][1], types, visiting)
+      i += 1
+    visiting[name] = :closed
+    if floats
+      types[name] = :float
+    return nil
+  children = ast_children(node)
+  i = 0
+  while i < children.size()
+    resolve_scope_types(ctx, children[i], types, visiting)
+    i += 1
+  nil
 
 # --- Range-materialization elision (#49 completion) -------------------------
 #
 # `r = (lo..hi)` lowers through lower_range, which MATERIALIZES the range:
 # an empty array plus a push loop over every element — O(N) time and memory.
 # The range-elision substitution (ctx[:range_bindings], consumed by the
-# `.each` handler in method_call.w and lower_pipeline in pipeline_fusion.w)
+# `.each` handler in receiver_iteration.w and lower_pipeline in pipeline_fusion.w)
 # already rewrites every elidable USE to the range literal, so when every
 # use is elidable the materialization is dead weight: a (1..10^9) binding
 # feeding a folded `range/Σ(…)` costs seconds and gigabytes for a value
@@ -388,15 +504,11 @@
   idx = ctx[:enclosing_stmt_idx]
   if stmts == nil || idx == nil
     return false
-  if wfn[:var_slots][name] != nil || ctx[:bindings][name] != nil || ctx[:var_types][name] != nil
-    return false
-  if wfn[:params].include?(name)
+  if ctx[:var_types][name] != nil || !binding_confined_to_stmts?(ctx, name, stmts)
     return false
   from = ast_get(value, :from)
   to = ast_get(value, :to)
   if !range_binding_pure_bound?(from) || !range_binding_pure_bound?(to)
-    return false
-  if range_elision_assign_count(stmts, name) != 1
     return false
   i = 0
   while i <= idx

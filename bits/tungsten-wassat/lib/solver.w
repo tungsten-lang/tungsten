@@ -8732,6 +8732,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
   wassat_learned_subsume_ext(cm, alive, ar, clbd, sig, ohead, onext, stamp, pm, stop_cell, cm, 0)
 
 -> wassat_learned_subsume_ext(cm, alive, ar, clbd, sig, ohead, onext, stamp, pm, stop_cell, dops, drat_mode) (i32[] i8[] i32[] i32[] i64[] i64[] i64[] i64[] i64[] i64[] i32[] i64)
+  drat = dops  # dops may be cm when drat_mode is 0
   ncl = pm[0]
   nv = pm[1]
   maxlen = pm[2]
@@ -8976,11 +8977,11 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
                               q += 1
                             del_off = dpos + 2 + m_cnt ## i64
                             if m_cnt > 0 && dn >= 2
-                              dops[del_off] = 2
-                              dops[del_off + 1] = dn
+                              drat[del_off] = 2
+                              drat[del_off + 1] = dn
                               q = 0
                               while q < dn
-                                dops[del_off + 2 + q] = ar[dstx + q]
+                                drat[del_off + 2 + q] = ar[dstx + q]
                                 q += 1
                             m = 0
                             q = 0
@@ -8989,11 +8990,11 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
                               qx = ql > 0 ? (ql << 1) : (((0 - ql) << 1) + 1)
                               if qx != flip_x
                                 ar[dstx + m] = ql
-                                dops[dpos + 2 + m] = ql
+                                drat[dpos + 2 + m] = ql
                                 m += 1
                               q += 1
-                            dops[dpos] = 1
-                            dops[dpos + 1] = m
+                            drat[dpos] = 1
+                            drat[dpos + 1] = m
                             if m > 0 && dn >= 2
                               dpos = del_off + 2 + dn
                             else
@@ -9061,6 +9062,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
   wassat_clean_root_ext(cm, alive, ar, lasg, units, st, ncl, ucap, cm, 0)
 
 -> wassat_clean_root_ext(cm, alive, ar, lasg, units, st, ncl, ucap, dops, drat_mode) (i32[] i8[] i32[] i8[] i64[] i64[] i64 i64 i32[] i64) i64
+  drat = dops  # dops may be cm when drat_mode is 0
   nu = st[1] ## i64
   killed = st[2] ## i64
   shrunk = st[4] ## i64
@@ -9115,18 +9117,18 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
               st[7] = ci
               return 1
             if wn == 0
-              dops[dpos] = 1
-              dops[dpos + 1] = 0
+              drat[dpos] = 1
+              drat[dpos + 1] = 0
               dpos += 2
               m = 0
             else
               del_off = dpos + 2 + wn ## i64
               if n >= 2
-                dops[del_off] = 2
-                dops[del_off + 1] = n
+                drat[del_off] = 2
+                drat[del_off + 1] = n
                 q = 0
                 while q < n
-                  dops[del_off + 2 + q] = ar[stx + q]
+                  drat[del_off + 2 + q] = ar[stx + q]
                   q += 1
               m = 0
               j = 0
@@ -9135,11 +9137,11 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
                 lx = l > 0 ? (l << 1) : (((0 - l) << 1) + 1)
                 if lasg[lx] == 0
                   ar[stx + m] = l
-                  dops[dpos + 2 + m] = l
+                  drat[dpos + 2 + m] = l
                   m += 1
                 j += 1
-              dops[dpos] = 1
-              dops[dpos + 1] = m
+              drat[dpos] = 1
+              drat[dpos + 1] = m
               if n >= 2
                 dpos = del_off + 2 + n
               else
@@ -11281,6 +11283,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
 #   st[6] = removable/poison clear-list size (internal)
 #   st[7] += distinct decision levels collected
 -> wassat_shrink(ar, asg, lvl, rsn, sn, cm, tr, tlim, out, tmp, stk, dstk, tclr, cnt, st, nv) (i32[] i8[] i32[] i32[] i8[] i32[] i32[] i32[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64) i64
+  clears = tclr  # tclr may be out
   n = st[0]
   if n <= 2
     tgt = 0
@@ -11426,7 +11429,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
           w = 0 - q if q < 0
           if lvl[w] == bl
             sn[w] = 3
-            tclr[st[6]] = w
+            clears[st[6]] = w
             st[6] = st[6] + 1
           else
             tmp[wp] = q
@@ -11437,7 +11440,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
         while r < np
           w = stk[r]
           sn[w] = 3
-          tclr[st[6]] = w
+          clears[st[6]] = w
           st[6] = st[6] + 1
           r += 1
         w = uip
@@ -11498,7 +11501,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     k += 1
   r = 0
   while r < st[6]
-    sn[tclr[r]] = 0
+    sn[clears[r]] = 0
     r += 1
   out[0] = asserting
   tgt = 0
@@ -11552,6 +11555,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
 # the max-heap visits only open marked literals of level `bl` in exact reverse
 # topological trail order (`O(cone * log(open))` with zero foreign-level scans).
 -> wassat_shrink_chrono(ar, lvl, rsn, sn, cm, tr, tpos, out, tmp, stk, heap, dstk, tclr, cnt, st, nv) (i32[] i32[] i32[] i8[] i32[] i32[] i32[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64) i64
+  clears = tclr  # tclr may be out
   u32_mask = 4294967295 ## i64
   n = st[0]
   st[9] = 0 if st.size >= 10
@@ -11694,14 +11698,14 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
           q = tmp[r]
           w = q < 0 ? 0 - q : q
           sn[w] = 3
-          tclr[st[6]] = w
+          clears[st[6]] = w
           st[6] = st[6] + 1
           r += 1
         r = 0
         while r < np
           w = stk[r]
           sn[w] = 3
-          tclr[st[6]] = w
+          clears[st[6]] = w
           st[6] = st[6] + 1
           r += 1
         w = uip < 0 ? 0 - uip : uip
@@ -11742,7 +11746,7 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
   nc = st[6]
   r = 0
   while r < nc
-    sn[tclr[r]] = 0
+    sn[clears[r]] = 0
     r += 1
   out[0] = asserting
   tgt = 0 ## i64

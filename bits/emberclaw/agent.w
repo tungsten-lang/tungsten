@@ -23,7 +23,6 @@ in Tungsten:Emberclaw
           messages.push({role: "tool", content: res})
       else
         return response.content
-      end
 
   -> execute_tools(tool_calls)
     results = []

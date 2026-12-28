@@ -103,7 +103,7 @@ describe "Matrix" ->
     t = m.to_tensor
     expect(t.dtype).to eq(Tensor.f64)
     expect(t.shape.to_s).to eq("\[2, 2\]")
-    expect(t.transpose.at([1, 0])).to eq(2)
+    expect(t.transpose.at([1, 0])).to eq(~2.0)
     expect(Matrix.from_tensor(t.transpose).to_a.to_s).to eq("\[\[1, 3\], \[2, 4\]]")
     expect(Matrix.new([[1, 2], [3]]).to_tensor).to be_nil
 

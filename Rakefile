@@ -23,12 +23,17 @@ def resolve_example_path(name)
   candidates.first.delete_prefix("#{ROOT}/")
 end
 
-def run_command(*cmd, chdir: nil, env: nil)
+# Test this checkout's own bits, whatever BIT_HOME the shell exports: `use`
+# looks there before the checkout. BASH_ENV goes too, because every bash script
+# would run that file, and it could set BIT_HOME again.
+CHECKOUT_ENV = { "BIT_HOME" => File.join(ROOT, "bits"), "BASH_ENV" => nil }.freeze
+
+def run_command(*cmd, chdir: nil, env: {})
   # `test:remaining` is a multitask. Dir.chdir is process-global, so using it
   # here lets concurrent tasks launch in one another's directories. Pass the
   # working directory to the child process atomically instead.
   options = chdir ? { chdir: chdir } : {}
-  ok = env ? system(env, *cmd, **options) : system(*cmd, **options)
+  ok = system(CHECKOUT_ENV.merge(env), *cmd, **options)
 
   return if ok
 
@@ -36,8 +41,84 @@ def run_command(*cmd, chdir: nil, env: nil)
   exit(status&.exitstatus || 1)
 end
 
-desc "Build compiler and run all test suites"
-task default: %i[check:all build:tungsten test:all spec:bits]
+# The failures of a run that went on past them, as "stage (reason)" lines.
+class StagesFailed < StandardError
+  attr_reader :failures
+
+  def initialize(failures)
+    @failures = failures
+    super("#{failures.size} failed:\n#{failures.map { |failure| "  #{failure}" }.join("\n")}")
+  end
+end
+
+# Yield every item, up to `jobs` at once, whatever happens to the others, and
+# then raise StagesFailed naming each one that failed. `label` names an item.
+def run_all(items, jobs: 1, label: :to_s.to_proc)
+  queue = Queue.new
+  items.each_with_index { |item, index| queue << [item, index] }
+  queue.close
+  failures = Array.new(items.size) { [] }
+
+  workers = Array.new([jobs, items.size].min) do
+    Thread.new do
+      while (item, index = queue.pop)
+        begin
+          yield item
+        rescue StagesFailed => e
+          failures[index] = e.failures.map { |failure| "#{label.call(item)}: #{failure}" }
+        rescue SystemExit, StandardError => e
+          reason = e.is_a?(SystemExit) ? "exit #{e.status}" : "#{e.class}: #{e.message}"
+          failures[index] = ["#{label.call(item)} (#{reason})"]
+          warn "FAILED #{failures[index].first}"
+        end
+      end
+    end
+  end
+  workers.each(&:join)
+
+  failures = failures.flatten
+  raise StagesFailed, failures unless failures.empty?
+end
+
+def run_tasks(names, jobs: 1)
+  run_all(names, jobs: jobs) { |name| Rake::Task[name].invoke }
+end
+
+# Independent commands of one task. Each is the argument list of a run_command.
+def run_commands(*commands, env: {})
+  label = ->(command) { command.map { |word| word.delete_prefix("#{ROOT}/") }.join(" ") }
+  run_all(commands, label: label) { |command| run_command(*command, env: env) }
+end
+
+def parallel_jobs
+  [Rake.application.options.thread_pool_size.to_i, 1].max
+end
+
+# SPEC_PART=I/N splits the spec suites into shares, one per CI job. What a suite
+# runs besides its specs goes with the first share.
+def first_spec_part?
+  ENV["SPEC_PART"].to_s.match?(%r{\A(1/|\z)})
+end
+
+desc "Build compiler and run all test suites, reporting every stage that failed"
+task :default do
+  failures = []
+  run_stage = lambda do |names|
+    run_tasks(names)
+    true
+  rescue StagesFailed => e
+    failures.concat(e.failures)
+    false
+  end
+
+  run_stage.call(%w[check:all])
+  if run_stage.call(%w[build:tungsten])
+    run_stage.call(%w[test:all spec:bits])
+  else
+    failures << "test:all, spec:bits (not run: there is no compiler to test)"
+  end
+  raise StagesFailed, failures unless failures.empty?
+end
 
 desc "Linux leg: assert we're on Linux, then run the full default suite"
 task :linux do
@@ -47,7 +128,7 @@ end
 
 namespace :build do
   desc "Build the Tungsten compiler"
-  task tungsten: "check:dispatch_contracts" do
+  task :tungsten do
     # bootstrap works on a cold checkout (no compiler yet) and chains into
     # the full `tungsten build` pipeline; build alone requires a compiler.
     Bundler.with_unbundled_env do
@@ -57,12 +138,30 @@ namespace :build do
 end
 
 namespace :check do
-  desc "Run generated-data and layout consistency checks in parallel"
-  multitask all: %i[units layouts core_doc claims ast_schema dispatch_contracts explain]
+  desc "Run every static check in parallel"
+  task :all do
+    run_tasks(%w[check:units check:layouts check:core_doc check:claims check:ast_schema check:wire_constructors
+                 check:content_hash check:dispatch_contracts check:explain check:rake_stages], jobs: parallel_jobs)
+  end
+
+  desc "Verify the generated WIRE constructors match compiler/wire_instruction_schema.json"
+  task :wire_constructors do
+    run_command "ruby", File.join(ROOT, "scripts/gen_wire_constructors.rb"), "--check"
+  end
+
+  desc "Verify the content hash covers every field that decides generated code"
+  task :content_hash do
+    run_command "ruby", File.join(ROOT, "scripts/check_content_hash_fields.rb")
+  end
 
   desc "Verify every diagnostic code has a lesson in doc/explain.md and no lesson is stale"
   task :explain do
     run_command "ruby", File.join(ROOT, "scripts/check_explain_coverage.rb")
+  end
+
+  desc "Verify rake reports every failing stage instead of stopping at the first"
+  task :rake_stages do
+    run_command "ruby", File.join(ROOT, "scripts/test-rake-stages.rb")
   end
 
   desc "Verify runtime-backed Core dispatch tables and compiler whitelists"
@@ -94,6 +193,11 @@ namespace :check do
   task :core_doc do
     run_command "ruby", File.join(ROOT, "scripts/gen_core_doc.rb"), "--check"
   end
+
+  desc "Verify core/media/kernels_msl.w is what core/media/kernels.w compiles to (needs a built compiler)"
+  task :media_kernels do
+    run_command File.join(ROOT, "scripts/gen-media-kernels.sh"), "--check"
+  end
 end
 
 namespace :doc do
@@ -108,36 +212,42 @@ end
 # where that path has been run. The validator has not yet had a confirmed
 # pass on Linux (piped REPL, link and run); until it has, only the tagged
 # release workflow runs it there.
-RELEASE_PACKAGE_TASKS = RUBY_PLATFORM.match?(/darwin/) ? %i[release_package] : []
+RELEASE_PACKAGE_TASKS = RUBY_PLATFORM.match?(/darwin/) ? %w[test:release_package] : []
+
+CONTRACT_TASKS = %w[
+  parity unit_registry_superset regex_lexer_parity c_vm ccall_contracts cli_contracts uncaught_errors
+  typed_raw_wire compiler_images spec_classify compile_profiles fmt generic_constraints http_tls lint
+  repl_contracts bit_install cache_gc cache_location run_lock build_store app_info_plist runtime_sources
+  compiler_image_env host_cc_rule performance_ci frontend_fuzz fast_parse_parity linear_wire_postprocess
+  compile_reuse recycle_scopes memory_limit build_self_host gc_stress
+].map { |name| "test:#{name}" } + ["check:media_kernels"] + RELEASE_PACKAGE_TASKS
 
 namespace :test do
   # Ruby compiler specs may create shared runtime archives on a cold checkout,
   # and the Tungsten specs warm the native dev archive. Run those first; only
   # then overlap the independent C-runtime and parity legs.
   desc "Run all default non-hardware test suites"
-  task all: %i[ruby tungsten remaining]
+  task :all do
+    run_tasks(%w[test:ruby test:tungsten test:remaining])
+  end
 
-  multitask remaining: %i[parity unit_registry_superset regex_lexer_parity c_vm ccall_contracts cli_contracts uncaught_errors typed_raw_wire compiler_images spec_classify compile_profiles fmt generic_constraints http_tls lint repl_contracts bit_install cache_gc cache_location run_lock build_store app_info_plist runtime_sources compiler_image_env host_cc_rule performance_ci frontend_fuzz fast_parse_parity linear_wire_postprocess build_self_host] + RELEASE_PACKAGE_TASKS
+  desc "Run the toolchain contracts: every default suite other than RSpec and the .w specs"
+  task :remaining do
+    run_tasks(CONTRACT_TASKS, jobs: parallel_jobs)
+  end
 
   desc "Verify generated C-call ABI contracts and the WIRE consistency guard"
   task :ccall_contracts do
-    run_command "ruby", File.join(ROOT, "scripts/verify-ccall-contracts.rb")
-    run_command File.join(ROOT, "bin/tungsten-compiler"), "run",
-                File.join(ROOT, "compiler/test/wire_fixed_layout.w")
-    run_command File.join(ROOT, "bin/tungsten-compiler"), "run",
-                File.join(ROOT, "compiler/test/wire_call_contracts.w")
-    run_command File.join(ROOT, "bin/tungsten-compiler"), "run",
-                File.join(ROOT, "compiler/test/content_hash_symbol_collision.w")
-    run_command File.join(ROOT, "bin/tungsten-compiler"), "run",
-                File.join(ROOT, "compiler/test/portable_asm_lowering.w")
-    run_command File.join(ROOT, "bin/tungsten-compiler"), "run",
-                File.join(ROOT, "compiler/test/static_method_registry_guard.w")
+    guards = %w[wire_fixed_layout wire_call_contracts content_hash_symbol_collision portable_asm_lowering
+                static_method_registry_guard]
+    run_commands(["ruby", File.join(ROOT, "scripts/verify-ccall-contracts.rb")],
+                 *guards.map { |name| [File.join(ROOT, "bin/tungsten-compiler"), "run", File.join(ROOT, "compiler/test/#{name}.w")] })
   end
 
   desc "Run CLI exit-status, check-mode, and explain contracts"
   task :cli_contracts do
-    run_command "bash", File.join(ROOT, "scripts/test-cli-contracts.sh")
-    run_command "bash", File.join(ROOT, "scripts/test-worktree-compiler-hook.sh")
+    run_commands(["bash", File.join(ROOT, "scripts/test-cli-contracts.sh")],
+                 ["bash", File.join(ROOT, "scripts/test-worktree-compiler-hook.sh")])
   end
 
   desc "An uncaught error prints where it was raised and the functions that led there"
@@ -155,6 +265,11 @@ namespace :test do
     run_command "ruby", File.join(ROOT, "scripts/test-compiler-images.rb")
   end
 
+  desc "Run specs with the collector stressed and the heap guarded"
+  task :gc_stress do
+    run_command "bash", File.join(ROOT, "scripts/test-gc-stress.sh")
+  end
+
   desc "Classify every tracked spec/**/*_spec.w and fail closed on unlisted files"
   task :spec_classify do
     run_command "bash", File.join(ROOT, "scripts/test-spec-classify.sh")
@@ -168,6 +283,24 @@ namespace :test do
   desc "Verify linear WIRE post-processing matches the legacy module walks"
   task :linear_wire_postprocess do
     run_command "bash", File.join(ROOT, "scripts/test-linear-wire-postprocess.sh")
+  end
+
+  desc "Verify cached and parallel compiles emit the same IR as plain ones"
+  task :compile_reuse do
+    scripts = %w[test-incremental-core-cache test-function-emit-cache test-library-wire-cache
+                 test-direct-buffer-emitter test-parallel-compile-batch test-parallel-function-emitter
+                 test-parallel-midend]
+    run_commands(*scripts.map { |name| ["bash", File.join(ROOT, "scripts/#{name}.sh")] })
+  end
+
+  desc "Verify TUNGSTEN_MEMORY_LIMIT stops a program that outgrows it"
+  task :memory_limit do
+    run_command "bash", File.join(ROOT, "scripts/test-memory-watchdog.sh")
+  end
+
+  desc "Verify every scope exit recycles its values exactly once"
+  task :recycle_scopes do
+    run_command "bash", File.join(ROOT, "scripts/test-recycle-terminated-scope-wire.sh")
   end
 
   desc "Run self-hosted formatter snapshot, idempotence, and AST contracts"
@@ -203,6 +336,7 @@ namespace :test do
   desc "Run build-store garbage-collection retention contracts"
   task :cache_gc do
     run_command "bash", File.join(ROOT, "scripts/test-cache-gc.sh")
+    run_command "bash", File.join(ROOT, "scripts/test-cache-renewal.sh")
   end
 
   desc "Verify compiler artifacts go to the shared build store and are keyed by content"
@@ -247,8 +381,8 @@ namespace :test do
 
   desc "Run the stage-0 C VM and bootstrap contract tests"
   task :c_vm do
-    run_command "make", "test", chdir: File.join(ROOT, "implementations/c")
-    run_command "ruby", File.join(ROOT, "scripts/test-build-stage1-cache-identity.rb")
+    run_commands(["make", "-C", File.join(ROOT, "implementations/c"), "test"],
+                 ["ruby", File.join(ROOT, "scripts/test-build-stage1-cache-identity.rb")])
   end
 
   desc "Verify what `tungsten build` builds from a folder: self-host, another checkout, a project or bit (with an app), none"
@@ -283,6 +417,15 @@ namespace :test do
     Bundler.with_unbundled_env do
       run_command "bundle", "exec", "rake", "spec", chdir: File.join(ROOT, "implementations/ruby")
     end
+  end
+
+  desc "Check Tungsten's Ruby engine (languages/ruby) on both engines and against CRuby"
+  task :ruby_engine do
+    tungsten = File.join(ROOT, "bin/tungsten")
+    program = File.join(ROOT, "languages/ruby/test_ruby.w")
+    conformance = File.join(ROOT, "languages/ruby/conformance.rb")
+    run_commands([tungsten, program], [tungsten, "run", "--interpret", program],
+                 ["ruby", conformance, "differential"], ["ruby", conformance, "extensions"])
   end
 
   desc "Run one embedded example expectation by relative path"
@@ -322,26 +465,26 @@ namespace :test do
     end
   end
 
-  desc "Run compiled/interpreted Tungsten specs, including core runtime specs"
+  desc "Run compiled/interpreted Tungsten specs, including core runtime specs (SPEC_PART=I/N runs one share)"
   task :tungsten do
-    run_command "make", "specs", env: { "RUN_CORE_SPECS" => "1" }
-    run_command "bash", File.join(ROOT, "scripts/test-bit-count-intrinsics.sh")
-    run_command "bash", File.join(ROOT, "scripts/test-carry-unroll.sh")
-    run_command "bash", File.join(ROOT, "scripts/test-integer-elementwise-fusion.sh")
-    run_command "bash", File.join(ROOT, "scripts/test-gpu-dialects.sh")
-    run_command "bash", File.join(ROOT, "scripts/test-native-arm-crypto-features.sh")
-    run_command "bash", File.join(ROOT, "scripts/test-raw-static-machine-return-wire.sh")
-    run_command "bash", File.join(ROOT, "scripts/test-multi-assign-swap-wire.sh")
-    run_command "bash", File.join(ROOT, "scripts/test-small-array-wide-element-boxing-wire.sh")
-    run_command "bash", File.join(ROOT, "scripts/test-small-matrix-wire.sh")
+    scripts = %w[test-bit-count-intrinsics test-carry-unroll test-loop-lanes test-reverse-loops test-float-params
+                 test-small-loops test-frozen-arrays test-array-params test-integer-elementwise-fusion
+                 test-gpu-dialects test-native-arm-crypto-features
+                 test-raw-static-machine-return-wire test-multi-assign-swap-wire
+                 test-small-array-wide-element-boxing-wire test-small-matrix-wire]
+    scripts = [] unless first_spec_part?
+    run_commands(["make", "specs"], *scripts.map { |name| ["bash", File.join(ROOT, "scripts/#{name}.sh")] },
+                 env: { "RUN_CORE_SPECS" => "1" })
   end
 end
 
 namespace :spec do
-  desc "Run every tracked bit spec, with specialized Wassat/Wrat execution"
+  desc "Run every tracked bit spec, with specialized Wassat/Wrat execution (SPEC_PART=I/N runs one share)"
   task :bits do
-    run_command "bash", File.join(ROOT, "scripts/test-bit-specs.sh")
-    run_command "bash", File.join(ROOT, "scripts/test-cinder.sh")
+    commands = [["bash", File.join(ROOT, "scripts/test-bit-specs.sh")]]
+    # The first share also checks Cinder's command line and backends.
+    commands << ["bash", File.join(ROOT, "scripts/test-cinder.sh")] if first_spec_part?
+    run_commands(*commands)
   end
 end
 

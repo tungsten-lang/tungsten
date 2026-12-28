@@ -50,3 +50,24 @@ if plain_encoding == recycled_encoding || !recycled_encoding.include?(":recycle"
   << "FAIL content hash constructor recycle identity"
   exit(1)
 << "PASS content hash constructor recycle identity"
+
+# Two instructions that differ in any one field must encode differently,
+# whether they have a hand-written arm or are encoded field by field.
+-> check_differs(name, inst, field, value)
+  other = wire_clone_instruction(inst)
+  wire_set(other, field, value)
+  if encoded_instruction(inst) == encoded_instruction(other)
+    << "FAIL content hash ignores " + name
+    exit(1)
+  << "PASS content hash reads " + name
+
+memo = wire_instruction({op: :memo_call2_i64, temp: "%t1", table: "%t0", fn_name: "__w_plus", args: ["%x", "%y"]})
+check_differs("memoized callee", memo, :fn_name, "__w_times")
+check_differs("memoized arguments", memo, :args, wire_sequence(["%x", "%x"]))
+check_differs("memo table", wire_instruction({op: :load_memo_ptr, temp: "%t0", global: "@memo_a"}), :global, "@memo_b")
+check_differs("unboxed operand", wire_instruction({op: :nanunbox_int, temp: "%t2", temp_shl: "%t1", boxed: "1"}), :boxed, "2")
+check_differs("i128 arguments", wire_instruction({op: :call_direct_i128, temp: "%t1", name: "f", args: ["1"]}), :args, wire_sequence(["2"]))
+check_differs("registered method", wire_instruction({op: :class_add_method, class_temp: "%t0", fn_name: "__w_a", arity: 0}), :fn_name, "__w_b")
+check_differs("string without text", wire_instruction({op: :string_i64, temp: "%t0", string_id: 1}), :string_id, 2)
+check_differs("unknown branch target", wire_instruction({op: :br, label: "a"}), :label, "b")
+check_differs("field added after construction", wire_instruction({op: :load_memo_ptr, temp: "%t0", global: "@memo_a"}), :some_new_field, 1)

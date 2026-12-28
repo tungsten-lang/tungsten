@@ -7,7 +7,7 @@
   m = {}
   names = [
     "w_puts", "w_print", "w_write_file", "w_read_file",
-    "w_system", "w_exit", "w_raise", "w_env",
+    "w_system", "w_exit", "w_raise", "w_reraise", "w_env",
     "w_goroutine_spawn", "w_thread_spawn", "w_thread_spawn_slots", "w_flush", "w_read_bytes", "w_read_line_stdin",
     "w_slab_freeze_safe",
     "__w_print", "__w_read_file", "__w_read_file_bytes", "__w_write_file", "__w_system",
@@ -53,7 +53,7 @@ escape_impure_calls_map = init_escape_impure_calls_map()
     "w_eq", "w_neq", "w_eq_lit", "w_neq_lit", "w_lt", "w_gt", "w_lte", "w_gte",
     "__w_eq_fast", "__w_neq_fast", "__w_eq_lit_fast", "__w_neq_lit_fast",
     "__w_lt_fast", "__w_gt_fast", "__w_lte_fast", "__w_gte_fast",
-    "__w_streq_fast", "__w_streq2_fast", "__w_switch_canonical_fast", "w_switch_canonical",
+    "__w_streq_fast", "__w_streq2_fast", "__w_switch_canonical_fast", "w_switch_canonical", "__w_case_int_key_fast", "__w_case_int_key_lit_fast",
     "w_bit_and", "w_bit_or", "w_bit_xor", "w_bit_shl", "w_bit_shr",
     "w_negate", "w_not", "w_to_s", "w_int_to_s", "w_to_i", "w_to_f",
     "w_string", "w_str_to_sym", "w_str_concat", "w_str_concat_free_rhs", "w_str_concat_free_lhs",
@@ -75,7 +75,8 @@ escape_pure_builtins_map = init_escape_pure_builtins_map()
   m = {}
   names = [
     "w_array_get", "w_array_get_i64", "w_array_idx_i64", "__w_array_get_i64_fast", "__w_array_idx_i64_fast",
-    "__w_ta_bounds_check", "__w_ta_bounds_check_boxed",
+    "__w_ta_bounds_check", "__w_ta_bounds_check_boxed", "__w_ta_frozen", "__w_ta_frozen_or_nil",
+    "w_array_params_check",
     "w_array_size", "w_bool_array_size", "w_bool_array_get", "w_bytes_length", "w_bytes_get",
     "w_array_min_signed", "w_array_min_unsigned", "w_array_min_float",
     "w_array_max_signed", "w_array_max_unsigned", "w_array_max_float",

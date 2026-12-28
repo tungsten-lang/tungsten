@@ -45,10 +45,7 @@ thread = Thread.new ->
   4
 check("Thread#join/0", thread.join, 4)
 check("Thread#join/1", thread.join(0), true)
-# Thread#join is a native leaf with no source body: neither engine checks
-# its arity (compiled dynamic dispatch is unchecked by design), so surplus
-# arguments are still tolerated here.
-check("Thread#join/1 surplus", thread.join(0, 91, 92), true)
+check("Thread#join/1 surplus rejected", surplus_rejected?(->() thread.join(0, 91, 92)), true)
 check("Thread#alive?", thread.alive?, false)
 check("Thread#kill", thread.kill, nil)
 

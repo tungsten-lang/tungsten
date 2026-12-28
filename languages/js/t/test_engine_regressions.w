@@ -1,4 +1,4 @@
-# spec: compiled -- JS VM, native ARM64 and GC regression checks
+# spec: compiled large -- JS VM, native ARM64 and GC regression checks
 # Build with bin/tungsten -o /tmp/js-engine --release languages/js/t/test_engine_regressions.w
 # Run /tmp/js-engine with defaults, then with BLADE_JS_TUNGSTEN=0 BLADE_JS_JIT=0
 # and either BLADE_JS_VM=2 (eager VM) or BLADE_JS_VM=0 (walker).
@@ -1089,6 +1089,26 @@ rescue ex
   check_result("thrown object retained", js_to_string(jget(ex.value, "answer")), "42")
   js_gc_remove_realm(JS_GC_REALMS.last) if JS_GC_REALMS.size > roots
 js_gc_remove_realm(owner)
+
+# js_module_evaluate throws what a module's evaluation throws.
++ ProbeModuleHost
+  -> resolve(spec, base)
+    spec
+  -> load(url)
+    url == "bad" ? "throw new Error('broken module')" : "export const a = 1"
+
+module_realm = js_new_realm(nil)
+JS_REALM[0] = module_realm
+JS_MODULE_HOST[0] = ProbeModuleHost.new
+["good", "bad"].each ->(url)
+  got = "evaluated"
+  begin
+    js_module_evaluate(js_module_get(url))
+  rescue ex
+    got = js_to_string(jget(ex.value, "message"))
+  check_result("module [url]", got, url == "bad" ? "broken module" : "evaluated")
+JS_MODULE_HOST[0] = nil
+js_gc_remove_realm(module_realm)
 
 << "[PROBE_COUNTS[1]] of [PROBE_COUNTS[0]] probes failed"
 exit(1) if PROBE_COUNTS[1] != 0

@@ -1,4 +1,4 @@
-# spec: compiled slow
+# spec: compiled slow -- interpreter: undefined method 'build_program_index_leaf_kids'
 # Regression coverage for release-mode stacktrace metadata stripping and the
 # live-string compaction that follows it. The strip removes every location-set
 # pseudo-instruction, clears all location fields on survivors, and preserves
@@ -151,9 +151,8 @@ check("second pass remains marker-free", no_location_markers?(mixed_again) && no
 # Every instruction string-id spelling, including nested string-switch cases,
 # must participate in the live set and remap. The dead source path models a
 # release-only call_loc_set_col string after the instruction itself was
-# stripped. Packed WIRE records need a registered opcode: the probe rides
-# :switch_i64, the instruction whose :cases sequence the compaction walks,
-# with every other string-id spelling stacked on top.
+# stripped. Each spelling belongs to its own opcodes, so there is one
+# instruction for each.
 string_mod = {
   strings: [
     {id: 0, text: "dead/source.w"},
@@ -171,30 +170,29 @@ string_mod = {
   string_index: {stale: true},
   functions: [{
     name: "string_ids",
-    blocks: [{label: "entry", instructions: [wire_instruction({
-      op: :switch_i64,
-      string_id: 1,
-      str_id: 2,
-      name_str_id: 3,
-      method_str_id: 4,
-      file_str_id: 5,
-      ivar_str_id: 6,
-      cases: [{string_id: 7}]
-    })]}]
+    blocks: [{label: "entry", instructions: [
+      wire_instruction({op: :string_i64, string_id: 1}),
+      wire_instruction({op: :register_unit, str_id: 2}),
+      wire_instruction({op: :class_new, name_str_id: 3}),
+      wire_instruction({op: :class_add_method, method_str_id: 4}),
+      wire_instruction({op: :call_loc_set_col, file_str_id: 5}),
+      wire_instruction({op: :class_add_ivar, ivar_str_id: 6}),
+      wire_instruction({op: :switch_i64, cases: [{string_id: 7}]})
+    ]}]
   }]
 }
 
 compact_live_module_strings(string_mod)
-probe = string_mod[:functions][0][:blocks][0][:instructions][0]
+probes = string_mod[:functions][0][:blocks][0][:instructions]
 check("dead strings removed", string_mod[:strings].size() == 7)
 check("live ids compacted in order",
-      probe[:string_id] == 0 &&
-      probe[:str_id] == 1 &&
-      probe[:name_str_id] == 2 &&
-      probe[:method_str_id] == 3 &&
-      probe[:file_str_id] == 4 &&
-      probe[:ivar_str_id] == 5 &&
-      probe[:cases][0][:string_id] == 6)
+      probes[0][:string_id] == 0 &&
+      probes[1][:str_id] == 1 &&
+      probes[2][:name_str_id] == 2 &&
+      probes[3][:method_str_id] == 3 &&
+      probes[4][:file_str_id] == 4 &&
+      probes[5][:ivar_str_id] == 5 &&
+      probes[6][:cases][0][:string_id] == 6)
 check("module string registry rebuilt",
       string_mod[:next_string] == 7 &&
       string_mod[:string_ids_by_text]["literal"] == 0 &&

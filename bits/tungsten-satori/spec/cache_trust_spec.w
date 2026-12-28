@@ -3,6 +3,9 @@
 # the tag that marked it.
 use ../lib/satori
 
+# Interpreted, the preludes loaded here need the collector to stay under 2 GB.
+GC.enable()
+
 marker = Process.spawn(["/bin/sh", "-c", ":"])
 marker.wait
 base = File.realpath(Env.get("TMPDIR", "/tmp")) + "/satori-cache-trust-" + marker.pid.to_s

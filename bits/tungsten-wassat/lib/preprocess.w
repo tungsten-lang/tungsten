@@ -42,6 +42,7 @@
 use cnf
 use policy
 use atomic_stop
+use solver
 use counter_rewrite
 
 WASSAT_PRE_PROBE_CAP = 2000

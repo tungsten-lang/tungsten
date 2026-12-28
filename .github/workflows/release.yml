@@ -5,15 +5,37 @@ on:
     tags:
       - "v*"
   pull_request:
+    # What the package is built from, what builds and checks it, and the
+    # installer that serves it.
     paths:
+      - .dockerignore
       - .github/workflows/release.yml
+      - Dockerfile
       - VERSION
-      - bin/commands/release.sh
+      - apps/studio/**
+      - apps/tungsten-notes/**
       - bin/commands/bootstrap.sh
+      - bin/commands/bootstrap_helpers.sh
       - bin/commands/build.w
+      - bin/commands/notes.sh
+      - bin/commands/release.sh
+      - bin/commands/store.sh
+      - bin/commands/system_deps.sh
+      - bin/commands/toolchain.sh
+      - bin/tungsten
+      - bits/tungsten-cinder/**
+      - compiler/lib/driver/link.w
+      - core/runtime/program_slice.w
+      - core/tungsten.w
+      - data/**
+      - doc/CORE.md
+      - doc/examples/01-basics/hello.w
+      - runtime/**
       - scripts/install-linux-toolchain.sh
+      - scripts/install.sh
       - scripts/package-release.sh
       - scripts/test-build-stage1-cache-identity.rb
+      - scripts/test-install.sh
       - scripts/validate-release-package.sh
 
 concurrency:
@@ -29,7 +51,7 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: blacksmith-2vcpu-ubuntu-2404
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -39,15 +61,21 @@ jobs:
       - name: Verify tagged PGO build contract
         run: ruby scripts/test-build-stage1-cache-identity.rb
 
+      # Which version install.sh picks, and that a package is only installed
+      # when it matches SHA256SUMS. Its repository is a throwaway one.
+      - name: Exercise the installer
+        run: scripts/test-install.sh
+
       # The fixture stands in for one release artifact directory: a compiler
-      # and, beside it, the compiler images the package must carry. `type -P`
-      # names the program on disk; `command -v true` answers with the shell
-      # builtin's bare name, which cp cannot copy.
+      # and, beside it, Cinder and the compiler images the package must carry.
+      # `type -P` names the program on disk; `command -v true` answers with the
+      # shell builtin's bare name, which cp cannot copy.
       - name: Build package fixture
         run: |
           mkdir -p build/cache/release-validation/compiler-images build/packages
           fixture="$(type -P true)"
           cp "$fixture" build/cache/release-validation/tungsten-compiler
+          cp "$fixture" build/cache/release-validation/cinder
           cp "$fixture" build/cache/release-validation/compiler-images/tungsten-repl
           cp "$fixture" build/cache/release-validation/compiler-images/tungsten-metal
           scripts/package-release.sh \
@@ -104,7 +132,7 @@ jobs:
             artifact_dir: x86_64-unknown-linux-gnu/x86-64-v3
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -112,14 +140,14 @@ jobs:
       # clang (Ubuntu 24.04 ships LLVM 18); the script puts it first on PATH.
       - name: Install Linux toolchain
         if: runner.os == 'Linux'
-        run: scripts/install-linux-toolchain.sh 22 libonig-dev libzstd-dev
+        run: scripts/install-linux-toolchain.sh 22 libzstd-dev
 
       - name: Install macOS runtime dependencies
         if: runner.os == 'macOS'
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
-          brew install llvm oniguruma zstd
+          brew install llvm zstd
           echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
 
       - uses: ruby/setup-ruby@v1
@@ -135,7 +163,8 @@ jobs:
         # compiler is installed or any artifact is built, so this step is the
         # release's stage-identity gate. (--pgo, --target and CI imply it; it
         # is spelled out because the job depends on it.) The same build writes
-        # the artifact's repl and metal compiler images beside the compiler.
+        # the artifact's Cinder backend and its repl and metal compiler images
+        # beside the compiler.
         run: |
           args=(--release --pgo --target "$TARGET")
           args+=(--strict)
@@ -174,10 +203,10 @@ jobs:
           scripts/validate-release-package.sh "build/packages/$package" "$TARGET_LABEL"
 
       # The packaged toolchain, end to end, on the profiles a user reaches
-      # first: check, the default run (compile through WIRE, link the native
-      # runtime archive, execute), and a --release build (whole-program LTO
-      # against the runtime bitcode). The example sits inside the package, so
-      # its core/ and runtime/ are the package's own.
+      # first: check, the default run (compile through WIRE, link the runtime
+      # built from core/runtime, execute), and a --release build. The example
+      # sits inside the package, so its core/ and runtime/ are the package's
+      # own.
       - name: Smoke packaged compiler
         env:
           TARGET_LABEL: ${{ matrix.label }}
@@ -197,7 +226,7 @@ jobs:
         with:
           subject-path: build/packages/*.tar.gz
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tungsten-${{ matrix.label }}
           path: build/packages/*.tar.gz
@@ -211,7 +240,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: tungsten-*
           path: dist

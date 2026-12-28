@@ -48,7 +48,19 @@ for i in $(seq 0 7); do
   cmp "$TMP/release-save/$i.ll" "$release_root/worker-$worker/$local_index.ll"
   cmp "$TMP/release-save/$i.sidemap" "$TMP/src/$i.wc.sidemap"
 done
-rg -q 'parallel batch: 4 deterministic workers' "$TMP/release-parallel.log"
+grep -Eq 'parallel batch: 4 deterministic workers' "$TMP/release-parallel.log"
+
+# A worker past its memory limit goes on in a fresh process: here after every
+# program, with the same output and the same exit status at the end.
+mkdir -p "$TMP/renewed"
+"$TUNGSTEN" compile-batch --jobs 1 --batch-worker-dir "$TMP/renewed" --batch-worker-memory-mb 1 \
+  "${sources[@]}" "${release_flags[@]}" -v >"$TMP/renewed.log" 2>&1
+test "$(grep -c 'in a fresh process' "$TMP/renewed.log")" -eq 7
+test "$(grep -c -- '--- Compiling' "$TMP/renewed.log")" -eq 8
+for i in $(seq 0 7); do
+  cmp "$TMP/release-save/$i.ll" "$TMP/renewed/$i.ll"
+  cmp "$TMP/release-save/$i.sidemap" "$TMP/src/$i.wc.sidemap"
+done
 
 # Debug output remains exact and keeps the physical frames needed by source
 # backtraces; rendered-function reuse itself is release-only.
@@ -68,8 +80,8 @@ for i in $(seq 0 7); do
   local_index=$((i % 2))
   cmp "$TMP/debug-save/$i.ll" "$debug_root/worker-$worker/$local_index.ll"
 done
-rg -q 'noinline "disable-tail-calls"="true"' "$debug_root/worker-0/0.ll"
-rg -q 'uwtable "frame-pointer"="all"' "$debug_root/worker-0/0.ll"
+grep -Eq 'noinline "disable-tail-calls"="true"' "$debug_root/worker-0/0.ll"
+grep -Eq 'uwtable "frame-pointer"="all"' "$debug_root/worker-0/0.ll"
 
 # The parent owns the runtime phase and fans clang across workers.
 # Isolated --batch-out-dir keeps per-spec binaries off the source tree.
@@ -78,7 +90,7 @@ TUNGSTEN_LL_DIR="$TMP/link-ll" \
   "$TUNGSTEN" compile-batch --jobs 2 "${sources[@]:0:4}" \
   --release --native --fast --no-debug --no-lto -v \
   >"$TMP/link.log" 2>&1
-rg -q 'parallel link: 2 clang workers' "$TMP/link.log"
+grep -Eq 'parallel link: 2 clang workers' "$TMP/link.log"
 expected=(9 8 9 8)
 for i in $(seq 0 3); do
   test -x "$TMP/src/$i.wc"
@@ -96,6 +108,6 @@ TUNGSTEN_LL_DIR="$TMP/error-ll" \
 error_status=$?
 set -e
 test "$error_status" -ne 0
-rg -q 'uppercase ASCII is not valid in identifiers' "$TMP/error.err"
+grep -Eq 'uppercase ASCII is not valid in identifiers' "$TMP/error.err"
 
 echo "parallel compile-batch: OK"

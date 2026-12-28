@@ -15,7 +15,7 @@ else
 
 gpu_emitter = CompilerGPUEmitter.new()
 if compiler_image_kind == "metal"
-  gpu_emitter = MetalCompilerGPUEmitter.new()
+  gpu_emitter = compiler_image.gpu_emitter()
 
 args = argv()
 if args.size() == 0
@@ -96,6 +96,8 @@ cinder_mode    = env("TUNGSTEN_BACKEND") == "cinder"
 clang_mode     = env("TUNGSTEN_BACKEND") == "clang"
 batch_jobs     = 0
 batch_worker_dir = nil
+batch_worker_from = 0
+batch_worker_memory_mb = 1024
 batch_link_worker = false
 batch_out_dir = nil
 cross_target   = ""
@@ -330,6 +332,14 @@ while i < args.size()
   elsif arg == "--batch-worker-dir"
     i += 1
     batch_worker_dir = args[i]
+  # Internal: where batch_worker_renew's fresh copy goes on, and the size at
+  # which a worker starts one.
+  elsif arg == "--batch-worker-from"
+    i += 1
+    batch_worker_from = args[i].to_i()
+  elsif arg == "--batch-worker-memory-mb"
+    i += 1
+    batch_worker_memory_mb = args[i].to_i()
   elsif arg == "--batch-link-worker"
     # Internal: parent already emitted .ll; this process only links
     # ll/bin pairs so clang can run in parallel.
@@ -529,7 +539,7 @@ if cross_target != "" && cross_sysroot == "" && (cross_target.index("apple") != 
     cross_sysroot = detected_sysroot
 # Handle --wit / --repl (interactive pure-Tungsten REPL)
 if wit_mode
-  REPL.new(Interpreter.new([]), jit_mode, hot_mode).start()
+  compiler_image.start_repl(jit_mode, hot_mode)
   exit 0
 
 # Handle -e (eval) mode
@@ -576,6 +586,7 @@ if eval_code != nil
     exit 0
 
   eval_status = 0
+  interp = nil
   begin
     if command == "check"
       eval_path = materialize_eval_source(eval_code)
@@ -595,7 +606,7 @@ if eval_code != nil
       else
         system("rm -f " + dev_runtime_shell_quote(eval_path))
     elsif interpret_mode
-      interp = Interpreter.new(script_args)
+      interp = compiler_image.interpreter(script_args)
       interp.run(eval_code, "(eval)")
     else
       eval_path = materialize_eval_source(eval_code)
@@ -612,6 +623,10 @@ if eval_code != nil
       if eval_source_alias != nil
         msg = msg.replace(eval_source_alias, "(eval)")
       ccall("w_eputs", msg)
+      exit 1
+    if interp != nil
+      ccall("w_flush")
+      ccall("w_eputs", format_compile_error(interp.uncaught_error(err, "(eval)")))
       exit 1
     if type(err) == "String"
       ccall("w_flush")
@@ -630,7 +645,7 @@ if file_path == nil && command != "compile-batch"
 # Handle --lex and AST inspection for files
 if show_lex
   begin
-    source = read_file(file_path)
+    source = read_program(file_path)
     source = ccall("w_algebra_rewrite_source", source)
     lexer = Lexer.new(source, file_path)
     token_count = lexer.tokenize()
@@ -655,7 +670,7 @@ if show_lex
 
 if show_ast || show_canonical_ast
   begin
-    source = read_file(file_path)
+    source = read_program(file_path)
     source = ccall("w_algebra_rewrite_source", source)
     lexer = Lexer.new(source, file_path)
     token_count = lexer.tokenize()
@@ -673,10 +688,11 @@ if show_ast || show_canonical_ast
 
 if command == "run"
   run_status = 0
+  interp = nil
   begin
     if interpret_mode
-      source = read_file(file_path)
-      interp = Interpreter.new(script_args)
+      source = read_program(file_path)
+      interp = compiler_image.interpreter(script_args)
       interp.run(source, file_path)
     else
       run_status = run_compiled_program(file_path, script_args)
@@ -684,6 +700,10 @@ if command == "run"
     if type(err) == "Hash" && err[:rt] == :compile_error
       ccall("w_flush")
       ccall("w_eputs", emit_compile_error(err))
+      exit 1
+    if interp != nil
+      ccall("w_flush")
+      ccall("w_eputs", format_compile_error(interp.uncaught_error(err, file_path)))
       exit 1
     if type(err) == "String"
       ccall("w_flush")
@@ -781,15 +801,15 @@ elsif command == "compile-batch"
         ji += 1
 
   else
-    batch_file_index = 0
-    files -> (fp)
+    batch_file_index = batch_worker_from
+    files.slice(batch_worker_from, files.size() - batch_worker_from) -> (fp)
       bin = batch_output_binary(fp)
       << "--- Compiling [fp] ---"
       begin
         if batch_worker_dir != nil
           ccall("w_setenv", "TUNGSTEN_LL_PATH", batch_worker_dir + "/" + batch_file_index.to_s() + ".ll")
         implicit_ll = uses_implicit_ll_path() ## bool
-        ll_path = emit_ir(fp, emit_wire, verbose, intern_algo, bin + ".sidemap", emit_ll_only, build_defines, no_static_slab)
+        ll_path = emit_ir(fp, emit_wire, verbose, intern_algo, bin + ".sidemap", emit_ll_only, build_defines)
         if ll_path != nil
           if !emit_ll_only
             ll_jobs.push({ll: ll_path, bin: bin, source: fp, implicit_ll: implicit_ll})
@@ -805,6 +825,7 @@ elsif command == "compile-batch"
         else
           << "Unhandled exception compiling [fp]: [err]"
       batch_file_index += 1
+      batch_worker_renew(batch_file_index) if batch_worker_dir != nil && batch_file_index < files.size()
 
   runtime_objs = nil
   batch_runtime_dir = nil

@@ -34,3 +34,5 @@ describe "Large DIMACS headers" ->
       rescue e
         message = "[e]"
       expect(message.index("implausible clause count") != nil).to eq(true)
+
+spec_summary

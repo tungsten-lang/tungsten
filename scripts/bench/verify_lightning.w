@@ -37,7 +37,7 @@ device = metal_device()
 queue = metal_queue(device)
 
 << "loading Lightning-1.7B safetensors..."
-st = Safetensors.new(LIGHTNING_PATH)
+st = Tungsten:Llama:Safetensors.new(LIGHTNING_PATH)
 << "  " + st.count.to_s + " tensors"
 
 # ── Pipelines ──────────────────────────────────────────────────────────

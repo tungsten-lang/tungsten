@@ -72,8 +72,6 @@ use flipfleet_block_leaf_pool
         if value > 0 && value < best
           best = value
         i = lines.size()
-      end
-    end
     i += 1
   best
 
@@ -321,7 +319,6 @@ i = 0 ## i64
 while i < outers.size()
   support_sets.push(ffbo5_support_masks(outers[i]))
   i += 1
-end
 
 records = read_file(root + "block_composition_records.tsv")
 opportunities = read_file(root + "block_composition_opportunities.tsv")
@@ -348,19 +345,15 @@ if mode == "target"
   high = dims[2]
   if av.size() == 3
     selector = av[2]
-  end
 else
   if av.size() == 3
     low = av[1].to_i()
     high = av[2].to_i()
   elsif av.size() != 1
     exit(ffbo5_usage())
-  end
   if low < 15 || high > 32 || low > high
     << "the pinned public-baseline scan requires 15 <= LOW <= HIGH <= 32"
     exit(1)
-  end
-end
 
 stats = i64[outers.size() * 8]
 # [targets, wins4, ties4, wins_effective, exact_wins, closest_delta4,
@@ -370,7 +363,6 @@ while i < outers.size()
   stats[i * 8 + 5] = 0x7fffffff
   stats[i * 8 + 6] = 0x7fffffff
   i += 1
-end
 
 << "OUTER\tlabel\tdensity\tprobe_16x23x31\tpath"
 probe4a = ffbo5_fast_oriented_recipe(outer4a, support4a, ranks, 16, 23, 31)
@@ -380,7 +372,6 @@ authoritative4b = ffbc_best_oriented_balanced_recipe(outer4b, 16, 23, 31, leaves
 if probe4a == nil || probe4b == nil || authoritative4a == nil || authoritative4b == nil || probe4a[3] != authoritative4a[3] || probe4b[3] != authoritative4b[3]
   << "fast scorer disagreement for rank-47 comparison probe"
   exit(1)
-end
 i = 0
 while i < outers.size()
   probe = ffbo5_fast_oriented_recipe(outers[i], support_sets[i], ranks, 16, 23, 31)
@@ -388,17 +379,13 @@ while i < outers.size()
   if probe == nil || authoritative == nil || probe[3] != authoritative[3]
     << "fast scorer disagreement for " + labels[i] + " probe"
     exit(1)
-  end
   probe_rank = 0 ## i64
   if probe != nil
     probe_rank = probe[3]
-  end
   << "OUTER\t" + labels[i] + "\t" + ffbo5_density(outers[i]).to_s() + "\t" + probe_rank.to_s() + "\t" + paths[i]
   i += 1
-end
 if mode == "table" || mode == "target"
   << "target\touter\tformula_rank\touter4_rank\ttable_rank\teffective_rank\tdelta4\tdelta_effective\texact_rank\trecipe"
-end
 
 n = low ## i64
 while n <= high
@@ -410,23 +397,19 @@ while n <= high
       include_target = 1 ## i64
       if mode == "target" && target != av[1]
         include_target = 0
-      end
       if include_target == 1
         recipe4a = ffbo5_fast_oriented_recipe(outer4a, support4a, ranks, n, m, p)
         recipe4b = ffbo5_fast_oriented_recipe(outer4b, support4b, ranks, n, m, p)
         if recipe4a == nil || recipe4b == nil
           << "missing rank-47 comparison for " + target
           exit(1)
-        end
         rank4 = recipe4a[3] ## i64
         if recipe4b[3] < rank4
           rank4 = recipe4b[3]
-        end
         table_rank = ffbo5_table_baseline(target, public, records, opportunities, cross, closure, unbalanced, smallblock) ## i64
         effective = rank4 ## i64
         if table_rank > 0 && table_rank < effective
           effective = table_rank
-        end
 
         oi = 0 ## i64
         while oi < outers.size()
@@ -435,25 +418,20 @@ while n <= high
             if recipe == nil
               << "missing rank-93 recipe for " + labels[oi] + " " + target
               exit(1)
-            end
             formula = recipe[3] ## i64
             delta4 = formula - rank4 ## i64
             delta_effective = formula - effective ## i64
             stats[oi * 8] += 1
             if delta4 < stats[oi * 8 + 5]
               stats[oi * 8 + 5] = delta4
-            end
             if delta_effective < stats[oi * 8 + 6]
               stats[oi * 8 + 6] = delta_effective
-            end
             if delta4 < 0
               stats[oi * 8 + 1] += 1
               if 0 - delta4 > stats[oi * 8 + 7]
                 stats[oi * 8 + 7] = 0 - delta4
-              end
             elsif delta4 == 0
               stats[oi * 8 + 2] += 1
-            end
             exact_rank = 0 ## i64
             if delta_effective < 0
               stats[oi * 8 + 3] += 1
@@ -461,7 +439,6 @@ while n <= high
               if result == nil || ffbc_verify_exact(result) != 1
                 << "exact materialisation failed for " + labels[oi] + " " + target
                 exit(1)
-              end
               exact_rank = result.rank()
               if exact_rank < effective
                 stats[oi * 8 + 4] += 1
@@ -469,28 +446,16 @@ while n <= high
                 if ffbc_write(output, result) < 1
                   << "failed to write exact winner " + output
                   exit(1)
-                end
                 << "WINNER\t" + target + "\t" + labels[oi] + "\t" + formula.to_s() + "\t" + exact_rank.to_s() + "\t" + effective.to_s() + "\t" + output
-              end
-            end
             if mode == "table" || mode == "target"
               << target + "\t" + labels[oi] + "\t" + formula.to_s() + "\t" + rank4.to_s() + "\t" + table_rank.to_s() + "\t" + effective.to_s() + "\t" + delta4.to_s() + "\t" + delta_effective.to_s() + "\t" + exact_rank.to_s() + "\t" + ffbo5_recipe_text(recipe)
-            end
-          end
           oi += 1
-        end
-      end
       p += 1
-    end
     m += 1
-  end
   n += 1
-end
 
 i = 0
 while i < outers.size()
   if selector == "all" || selector == labels[i]
     << "SUMMARY\t" + labels[i] + "\ttargets=" + stats[i * 8].to_s() + "\twins4=" + stats[i * 8 + 1].to_s() + "\tties4=" + stats[i * 8 + 2].to_s() + "\twins_effective=" + stats[i * 8 + 3].to_s() + "\texact_wins=" + stats[i * 8 + 4].to_s() + "\tclosest_delta4=" + stats[i * 8 + 5].to_s() + "\tclosest_delta_effective=" + stats[i * 8 + 6].to_s() + "\tlargest_formula_gain=" + stats[i * 8 + 7].to_s()
-  end
   i += 1
-end

@@ -1,4 +1,4 @@
-# spec: compiled slow
+# spec: slow
 # Canonical subspace arithmetic over prime fields.
 
 use algebra

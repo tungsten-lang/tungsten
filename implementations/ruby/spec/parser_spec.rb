@@ -517,7 +517,13 @@ module Tungsten::AST
       expect(node).to be_a(Assign)
       expect(node.name).to be_a(ArrayLiteral)
       expect(node.value).to be_a(Begin)
-      expect(node.value.rescue_body).to eq(ArrayLiteral.new([1.int, 2.int]))
+      expect(node.value.rescue_body.first).to eq(ArrayLiteral.new([1.int, 2.int]))
+    end
+
+    it "reads `-> //1` as the division method with an arity" do
+      method = described_class.parse("+ Half\n  -> //1\n    @1\n").first.body.first
+      expect(method.name).to eq("/")
+      expect(method.args.size).to eq(1)
     end
 
     # magic constants

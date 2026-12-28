@@ -1,4 +1,5 @@
 use core/crypto/backend
+use core/crypto/sha256
 
 in Crypto
 

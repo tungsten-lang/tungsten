@@ -1,4 +1,3 @@
-# spec: compiled
 # A fresh value assigned inside `begin` and read after the begin/rescue. The
 # begin body is a scope; when the rescue arm leaves (returns or raises) the
 # value reaches its later use with no phi, and the ownership pass released it

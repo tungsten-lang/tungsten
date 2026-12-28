@@ -56,3 +56,5 @@ describe "Matrix multiplication over F2" ->
     expect(owner[0]).to eq(1)
     expect(owner[1]).to eq(0)
     expect(wassat_brent_augment(edges, owner, i64[1], 2)).to eq(false)
+
+spec_summary

@@ -17,6 +17,9 @@ examples = ["lower", "strict_lower", "upper", "strict_upper", "variable_margin",
 examples.each -> (name)
   th = session.theorems[name]
   expected = ["oracle:arith"]
+  # The commutative and distributive laws of ℕ are proved by ring (core.sat).
+  if name == "natural"
+    expected = ["oracle:arith", "oracle:ring"]
   if name == "explicit_bound"
     expected = ["axiom:supplied_bound", "axiom:supplied_margin", "oracle:arith"]
   if th == nil || th.hyps.size != 0 || th.tags != expected

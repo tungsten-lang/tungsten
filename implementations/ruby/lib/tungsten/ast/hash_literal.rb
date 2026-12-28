@@ -10,6 +10,12 @@ module Tungsten::AST
       interp.visit_hash_literal(self)
     end
 
+    def children
+      @entries.each do |pair|
+        pair.each { |node| yield node if node.is_a?(Node) }
+      end
+    end
+
     def ==(other)
       super && other.entries == entries
     end

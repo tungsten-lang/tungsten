@@ -62,7 +62,7 @@ m4_alloc = metal4_allocator(device)
 
 << "Lightning long-prefill bench  N_PROMPT=" + N_PROMPT.to_s + "  USE_M4=" + USE_M4.to_s
 << "loading Lightning-1.7B safetensors..."
-st = Safetensors.new(LIGHTNING_PATH)
+st = Tungsten:Llama:Safetensors.new(LIGHTNING_PATH)
 
 # ---- Pipelines (host-side) ----
 f16_to_f32_pipe = metal_pipeline(metal_compile_source(device, read_file(NVFP4_DIR + "f16_to_f32.metal")), "f16_to_f32")

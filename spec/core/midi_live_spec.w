@@ -1,5 +1,5 @@
 # spec: compiled -- CoreMIDI and AVAudioEngine through the media bridge, linked only into compiled programs
-# spec: interpreter-rejects -- the media bridge is compiled-only
+# spec: interpreter-rejects -- media is compiled-only
 # core/midi and core/live: a virtual MIDI destination is made, found among the destinations, sent a note on and off by an
 # output to it, and the input reads both back in order with their bytes; a virtual source appears among the sources. The live
 # sampler gets a zone (a 440 Hz sine, 1 s, its root A4), plays a note at volume 0 (nothing is heard): a voice sounds and the

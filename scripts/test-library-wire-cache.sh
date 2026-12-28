@@ -31,12 +31,12 @@ compile_ll() {
 # compiler process must restore the library cohort. Release mode alone selects
 # the non-debug frame policy: this test intentionally does not pass --no-debug.
 compile_ll "$TMP/cache" compiler/test/fixtures/library_wire_cache/entry_a.w prime-core
-rg -Fq 'library WIRE cache: bypass (waiting for a warm Core artifact)' "$TMP/prime-core.log"
+grep -Fq 'library WIRE cache: bypass (waiting for a warm Core artifact)' "$TMP/prime-core.log"
 compile_ll "$TMP/cache" compiler/test/fixtures/library_wire_cache/entry_a.w store
-rg -q 'library WIRE cache: miss .*disk stored' "$TMP/store.log"
+grep -Eq 'library WIRE cache: miss .*disk stored' "$TMP/store.log"
 TUNGSTEN_GRAPH_MMAP=1 \
   compile_ll "$TMP/cache" compiler/test/fixtures/library_wire_cache/entry_a.w hit
-rg -q 'library WIRE cache: hit .+ \([0-9]+ functions, 7 files\)' "$TMP/hit.log"
+grep -Eq 'library WIRE cache: hit .+ \([0-9]+ functions, 7 files\)' "$TMP/hit.log"
 TUNGSTEN_GRAPH_MMAP=0 \
   compile_ll "$TMP/cache" compiler/test/fixtures/library_wire_cache/entry_a.w fread-hit
 
@@ -57,7 +57,7 @@ cmp "$TMP/fread-hit.sidemap" "$TMP/hit.sidemap"
 # The entry body is intentionally different but has the same callable/type
 # surface. Its compiler process should reuse the same library key.
 compile_ll "$TMP/cache" compiler/test/fixtures/library_wire_cache/entry_b.w cross-entry
-rg -q 'library WIRE cache: hit ' "$TMP/cross-entry.log"
+grep -Eq 'library WIRE cache: hit ' "$TMP/cross-entry.log"
 compile_ll "$TMP/cache" compiler/test/fixtures/library_wire_cache/entry_b.w cross-entry-disabled 0
 cmp "$TMP/cross-entry.ll" "$TMP/cross-entry-disabled.ll"
 cmp "$TMP/cross-entry.sidemap" "$TMP/cross-entry-disabled.sidemap"
@@ -70,8 +70,18 @@ TUNGSTEN_LIBRARY_REACHABILITY=0 \
   compile_ll "$TMP/cache" compiler/test/fixtures/library_wire_cache/entry_lexer.w lexer-reach-off
 TUNGSTEN_LIBRARY_REACHABILITY=1 \
   compile_ll "$TMP/cache" compiler/test/fixtures/library_wire_cache/entry_lexer.w lexer-reach-on
-rg -q 'core reachability: .*; library [1-9][0-9]*/130 kept \([0-9][0-9]* pruned\)' \
-  "$TMP/lexer-reach-on.log"
+# Some of the library is kept, some is pruned, and nothing is unaccounted for.
+if ! awk '
+  match($0, /; library [0-9]+\/[0-9]+ kept \([0-9]+ pruned\)/) {
+    split(substr($0, RSTART, RLENGTH), n, /[^0-9]+/)
+    ok = n[2] > 0 && n[4] > 0 && n[2] + n[4] == n[3]
+  }
+  END { exit(ok ? 0 : 1) }
+' "$TMP/lexer-reach-on.log"; then
+  echo "library reachability: expected some functions kept and some pruned" >&2
+  grep 'core reachability' "$TMP/lexer-reach-on.log" >&2 || true
+  exit 1
+fi
 TUNGSTEN_LIBRARY_REACHABILITY=0 \
   "$TUNGSTEN" compile compiler/test/fixtures/library_wire_cache/entry_lexer.w \
     --out "$TMP/lexer-reach-off" --release --native --fast --no-lto \
@@ -87,14 +97,14 @@ cmp "$TMP/lexer-reach-off.out" "$TMP/lexer-reach-on.out"
 # The source key contains the exact stat tuple and content digest. A metadata
 # touch therefore misses safely, republishes, then hits on the next process.
 compile_ll "$TMP/cache" "$TMP/local/local_entry.w" local-prime
-rg -Fq 'library WIRE cache: bypass (waiting for a warm Core artifact)' "$TMP/local-prime.log"
+grep -Fq 'library WIRE cache: bypass (waiting for a warm Core artifact)' "$TMP/local-prime.log"
 compile_ll "$TMP/cache" "$TMP/local/local_entry.w" local-store
-rg -q 'library WIRE cache: miss .*disk stored' "$TMP/local-store.log"
+grep -Eq 'library WIRE cache: miss .*disk stored' "$TMP/local-store.log"
 touch "$TMP/local/local_lib.w"
 compile_ll "$TMP/cache" "$TMP/local/local_entry.w" touched
-rg -q 'library WIRE cache: miss .*disk stored' "$TMP/touched.log"
+grep -Eq 'library WIRE cache: miss .*disk stored' "$TMP/touched.log"
 compile_ll "$TMP/cache" "$TMP/local/local_entry.w" touched-hit
-rg -q 'library WIRE cache: hit ' "$TMP/touched-hit.log"
+grep -Eq 'library WIRE cache: hit ' "$TMP/touched-hit.log"
 cmp "$TMP/touched.ll" "$TMP/touched-hit.ll"
 cmp "$TMP/touched.sidemap" "$TMP/touched-hit.sidemap"
 
@@ -102,9 +112,9 @@ cmp "$TMP/touched.sidemap" "$TMP/touched-hit.sidemap"
 # not only ABI context, participates in the key.
 ruby -e 'path = ARGV[0]; text = File.read(path); File.write(path, text.sub("x * 2", "x * 3"))' "$TMP/local/local_lib.w"
 compile_ll "$TMP/cache" "$TMP/local/local_entry.w" edited
-rg -q 'library WIRE cache: miss .*disk stored' "$TMP/edited.log"
+grep -Eq 'library WIRE cache: miss .*disk stored' "$TMP/edited.log"
 compile_ll "$TMP/cache" "$TMP/local/local_entry.w" edited-hit
-rg -q 'library WIRE cache: hit ' "$TMP/edited-hit.log"
+grep -Eq 'library WIRE cache: hit ' "$TMP/edited-hit.log"
 cmp "$TMP/edited.ll" "$TMP/edited-hit.ll"
 cmp "$TMP/edited.sidemap" "$TMP/edited-hit.sidemap"
 
@@ -119,11 +129,30 @@ ruby -e '
   File.write(path, text)
 ' "$TMP/local/local_entry.w"
 compile_ll "$TMP/cache" "$TMP/local/local_entry.w" abi-change
-rg -q 'library WIRE cache: miss .*disk stored' "$TMP/abi-change.log"
+grep -Eq 'library WIRE cache: miss .*disk stored' "$TMP/abi-change.log"
 compile_ll "$TMP/cache" "$TMP/local/local_entry.w" abi-hit
-rg -q 'library WIRE cache: hit ' "$TMP/abi-hit.log"
+grep -Eq 'library WIRE cache: hit ' "$TMP/abi-hit.log"
 cmp "$TMP/abi-change.ll" "$TMP/abi-hit.ll"
 cmp "$TMP/abi-change.sidemap" "$TMP/abi-hit.sidemap"
+
+# A file whose startup makes calls stays out of the cohort, but a hit restores
+# the constants of the whole program. An edit to them must select a new key:
+# the old entry would bring back their old values.
+cp compiler/test/fixtures/library_wire_cache/constant_{lib,entry}.w "$TMP/local/"
+cp compiler/test/fixtures/library_wire_cache/local_lib.w "$TMP/local/local_lib.w"
+compile_ll "$TMP/cache" "$TMP/local/constant_entry.w" constant-prime
+compile_ll "$TMP/cache" "$TMP/local/constant_entry.w" constant-store
+compile_ll "$TMP/cache" "$TMP/local/constant_entry.w" constant-hit
+grep -Eq 'library WIRE cache: hit .+, 1 files\)' "$TMP/constant-hit.log"
+cmp "$TMP/constant-store.ll" "$TMP/constant-hit.ll"
+for edit in 's/LIMIT = 700/LIMIT = 3/' 's/SCALE = ~1.5/SCALE = ~2.5/' 's/MASK = 700/MASK = 3/' 's/WIDE = 700_/WIDE = 300_/'; do
+  sed "$edit" "$TMP/local/constant_lib.w" >"$TMP/constant_lib.new"
+  ! cmp -s "$TMP/constant_lib.new" "$TMP/local/constant_lib.w"
+  mv "$TMP/constant_lib.new" "$TMP/local/constant_lib.w"
+  compile_ll "$TMP/cache" "$TMP/local/constant_entry.w" constant-edited
+  compile_ll "$TMP/cache" "$TMP/local/constant_entry.w" constant-reference 0
+  cmp "$TMP/constant-reference.ll" "$TMP/constant-edited.ll"
+done
 
 # Checksummed corruption is an ordinary miss and atomic repair, never a
 # partially restored graph.
@@ -133,9 +162,9 @@ bucket="$(find "$TMP/corrupt-cache" -maxdepth 1 -name 'library-wire-v1-*.twc' | 
 test -n "$bucket"
 printf 'broken' >"$bucket"
 compile_ll "$TMP/corrupt-cache" "$TMP/local/local_entry.w" corrupt-repair
-rg -q 'library WIRE cache: miss .*disk stored' "$TMP/corrupt-repair.log"
+grep -Eq 'library WIRE cache: miss .*disk stored' "$TMP/corrupt-repair.log"
 compile_ll "$TMP/corrupt-cache" "$TMP/local/local_entry.w" corrupt-hit
-rg -q 'library WIRE cache: hit ' "$TMP/corrupt-hit.log"
+grep -Eq 'library WIRE cache: hit ' "$TMP/corrupt-hit.log"
 cmp "$TMP/corrupt-repair.ll" "$TMP/corrupt-hit.ll"
 cmp "$TMP/corrupt-repair.sidemap" "$TMP/corrupt-hit.sidemap"
 

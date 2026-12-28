@@ -13,6 +13,7 @@ Dir.mktmpdir("tungsten-unit-startup") do |tmp|
   # LexChar flags are a separate external lexer dependency. Supply them in
   # cwd while varying only unit-registry discovery in these tests.
   FileUtils.ln_s(File.join(root, "languages"), File.join(cwd, "languages"))
+  FileUtils.ln_s(File.join(root, "data/lexchar_tables.bin"), File.join(cwd, "data/lexchar_tables.bin"))
   FileUtils.mkdir_p(File.join(install, "bin"))
   binary = File.join(install, "bin", "probe")
   out, err, status = Open3.capture3({"TUNGSTEN_UNIT_NAMES" => nil}, File.join(root, "bin/tungsten"),
@@ -38,7 +39,10 @@ Dir.mktmpdir("tungsten-unit-startup") do |tmp|
     ["large file", nil, override, override, "x" * 1_048_577, ":1: unit-name registry exceeds"],
     ["invalid UTF-8", nil, override, override, "\xff".b, "must be valid UTF-8"],
     ["missing explicit path", nil, File.join(tmp, "missing"), nil, nil, "missing unit-name registry"],
-    ["missing explicit root", "/missing-unit-root", nil, nil, nil, "missing unit-name registry /missing-unit-root"],
+    # A root without the file (a host program embedding the lexer) uses the
+    # generated names: not the installed or cwd files, so the probe's own unit
+    # is unknown.
+    ["missing explicit root", "/missing-unit-root", nil, nil, nil, "missing external startup name"],
   ]
   cases.each do |label, env_root, env_file, path, content, error|
     File.write(installed, "bad\nbad\n") unless path == installed

@@ -31,9 +31,9 @@ describe "DecisionTree feature importances" ->
     model.fit(x, [:lo, :lo, :lo, :hi, :hi, :hi])
     values = model.feature_importances
     expect(values.size).to eq(3)
-    expect(values[0]).to eq(1)
-    expect(values[1]).to eq(0)
-    expect(values[2]).to eq(0)
+    expect(values[0]).to eq(~1.0)
+    expect(values[1]).to eq(~0.0)
+    expect(values[2]).to eq(~0.0)
 
   it "uses weighted impurity decrease at every classifier node" ->
     # This explicit tree avoids depending on the grower's choice while
@@ -44,7 +44,7 @@ describe "DecisionTree feature importances" ->
     values = DecisionTree.feature_importances(root, 3)
     expect(importance_close(values[0], 0.5)).to be_true
     expect(importance_close(values[1], 0.5)).to be_true
-    expect(values[2]).to eq(0)
+    expect(values[2]).to eq(~0.0)
 
   it "reports normalized MSE decrease for regression" ->
     x = [[0, 9], [1, 8], [2, 7], [8, 6], [9, 5], [10, 4]]
@@ -52,8 +52,8 @@ describe "DecisionTree feature importances" ->
     model.fit(x, [1, 1, 1, 9, 9, 9])
     values = model.feature_importances
     expect(values.size).to eq(2)
-    expect(values[0]).to eq(1)
-    expect(values[1]).to eq(0)
+    expect(values[0]).to eq(~1.0)
+    expect(values[1]).to eq(~0.0)
     expect(importance_close(values[0] + values[1], 1)).to be_true
 
   it "survives persistence because it is derived from the tree" ->
@@ -88,7 +88,7 @@ describe "RandomForest feature importances" ->
     values = model.feature_importances
     expect(values.size).to eq(3)
     expect(importance_close(values[0] + values[1] + values[2], 1)).to be_true
-    expect(values[2]).to eq(0)
+    expect(values[2]).to eq(~0.0)
 
   it "supports regression forests and persists without extra state" ->
     x = [[0, 9], [1, 8], [2, 7], [8, 6], [9, 5], [10, 4]]

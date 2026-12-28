@@ -1,4 +1,4 @@
-# spec: compiled fast
+# spec: compiled fast -- interpreter: Unknown AST node type
 # Dogfood for floating-point math modes (strict / precise / fast) and the
 # `@strictmath` / `@fastmath` scoped block overrides.
 #

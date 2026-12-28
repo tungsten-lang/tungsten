@@ -39,17 +39,17 @@ describe "DecisionTree learned missing routing" ->
     x = [[0], [1], [8], [9], [nil], [nan]]
     model = DecisionTreeClassifier.new(1)
     model.fit(x, [0, 0, 1, 1, 0, 0])
-    expect(model.tree[:threshold]).to eq(4.5)
+    expect(model.tree[:threshold]).to eq(~4.5)
     expect(model.tree[:missing_left]).to be_true
     expect(model.predict([[nil], [nan], [0], [9]]).join(",")).to eq("0,0,0,1")
-    expect(model.score(x, [0, 0, 1, 1, 0, 0])).to eq(1)
+    expect(model.score(x, [0, 0, 1, 1, 0, 0])).to eq(~1.0)
 
   it "learns missing-right for classification exactly like sklearn" ->
     nan = tree_nan
     x = [[0], [1], [8], [9], [nil], [nan]]
     model = DecisionTreeClassifier.new(1)
     model.fit(x, [0, 0, 1, 1, 1, 1])
-    expect(model.tree[:threshold]).to eq(4.5)
+    expect(model.tree[:threshold]).to eq(~4.5)
     expect(model.tree[:missing_left]).to be_false
     expect(model.predict([[nil], [nan], [0], [9]]).join(",")).to eq("1,1,0,1")
 
@@ -59,7 +59,7 @@ describe "DecisionTree learned missing routing" ->
     weights = [1, 2, 1, 3, 1, 2, 4]
     model = DecisionTreeClassifier.new(1, 2, 1, :entropy)
     model.fit(x, y, weights)
-    expect(model.tree[:threshold]).to eq(0.5)
+    expect(model.tree[:threshold]).to eq(~0.5)
     expect(model.tree[:missing_left]).to be_true
     expect(model.tree[:gain] > 0.999999999.to_f).to be_true
     expect(model.predict([[nil], [tree_nan], [0], [9]]).join(",")).to eq("3,3,3,2")
@@ -85,7 +85,7 @@ describe "DecisionTree learned missing routing" ->
     x = [[0], [1], [8], [9], [nil], [nan]]
     left = DecisionTreeRegressor.new(1)
     left.fit(x, [0, 0, 10, 10, 0, 0])
-    expect(left.tree[:threshold]).to eq(4.5)
+    expect(left.tree[:threshold]).to eq(~4.5)
     expect(left.tree[:missing_left]).to be_true
     expect(left.predict([[nil], [nan]]).join(",")).to eq("0,0")
 

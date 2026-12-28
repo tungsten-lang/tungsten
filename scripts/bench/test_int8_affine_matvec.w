@@ -28,7 +28,7 @@ device = metal_device()
 queue  = metal_queue(device)
 
 << "loading qwen3.6 sharded safetensors..."
-st = ShardedSafetensors.new(QWEN36_PATH)
+st = Tungsten:Llama:ShardedSafetensors.new(QWEN36_PATH)
 
 w_desc = st.tensor("language_model.model.layers.3.mlp.gate.weight")
 s_desc = st.tensor("language_model.model.layers.3.mlp.gate.scales")

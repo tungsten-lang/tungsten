@@ -11,7 +11,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:699"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_argv",
@@ -39,7 +39,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:796"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_argv_at",
@@ -67,7 +67,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:795"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_argv_count",
@@ -95,7 +95,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:794"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_capture",
@@ -123,7 +123,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:799"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_clock",
@@ -146,7 +146,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:797"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_clock_ms",
@@ -169,7 +169,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:800"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_cpu_count",
@@ -192,7 +192,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:803"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_cpus_per_l2",
@@ -220,7 +220,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:698"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_exit",
@@ -257,7 +257,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:824"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_file_chmod",
@@ -294,7 +294,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:705"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_file_exists",
@@ -331,7 +331,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:707"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_file_join",
@@ -372,7 +372,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:823"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_file_link",
@@ -409,7 +409,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:711"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_file_mmap",
@@ -442,7 +442,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:706"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_file_read_dir",
@@ -475,7 +475,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:710"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_file_rm",
@@ -508,7 +508,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:825"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_file_touch",
@@ -541,7 +541,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:831"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_file_unlink_strict",
@@ -574,7 +574,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:829"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_fsync_parent",
@@ -607,7 +607,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:828"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_fsync_path",
@@ -635,7 +635,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:801"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_l1d_cache_bytes",
@@ -658,7 +658,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:802"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_l2_cache_bytes",
@@ -690,7 +690,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:661"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_memo_call0_i64",
@@ -735,7 +735,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:662"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_memo_call1_i64",
@@ -788,7 +788,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:663"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_memo_call2_i64",
@@ -837,7 +837,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:715"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_mmap_as_typed",
@@ -878,7 +878,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:713"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_mmap_byte_at",
@@ -915,7 +915,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:714"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_mmap_close",
@@ -948,7 +948,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:712"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_mmap_length",
@@ -981,7 +981,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:804"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_prime_aks",
@@ -1014,7 +1014,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:703"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_read_file",
@@ -1047,7 +1047,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:704"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_read_file_bytes",
@@ -1084,7 +1084,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:826"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_rename",
@@ -1121,7 +1121,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:798"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_sleep_ms",
@@ -1154,7 +1154,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:793"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_system",
@@ -1187,7 +1187,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:827"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_temp_file_for",
@@ -1220,7 +1220,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:697"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_type",
@@ -1253,7 +1253,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:830"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_unlink",
@@ -1290,7 +1290,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:708"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_write_file",
@@ -1335,7 +1335,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:709"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "__w_write_file_n",
@@ -1380,7 +1380,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:290"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_add",
@@ -1421,7 +1421,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:696"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_argv_init",
@@ -1462,7 +1462,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:436"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_add_elem",
@@ -1503,7 +1503,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:441"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_band_elem",
@@ -1544,7 +1544,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:440"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_bor_elem",
@@ -1585,7 +1585,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:442"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_bxor_elem",
@@ -1622,7 +1622,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:426"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_cap",
@@ -1667,7 +1667,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:822"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_copy_range",
@@ -1712,7 +1712,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:465"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_cos_float",
@@ -1745,7 +1745,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:463"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_cos_signed",
@@ -1778,7 +1778,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:464"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_cos_unsigned",
@@ -1815,7 +1815,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:460"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_cross_float",
@@ -1856,7 +1856,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:439"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_div_elem",
@@ -1897,7 +1897,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:457"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_dot_float",
@@ -1938,7 +1938,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:456"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_dot_i8",
@@ -1975,7 +1975,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:454"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_fastsum_float",
@@ -2012,7 +2012,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:405"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_get",
@@ -2053,7 +2053,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:417"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_get_i64",
@@ -2094,7 +2094,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:418"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_idx_i64",
@@ -2147,7 +2147,7 @@
           }
         ],
         "arity": 5,
-        "source": "compiler/lib/emitter/primitives.w:459"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_matmul_i8",
@@ -2208,7 +2208,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:458"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_matvec_i8",
@@ -2253,7 +2253,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:450"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_max_float",
@@ -2286,7 +2286,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:448"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_max_signed",
@@ -2319,7 +2319,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:449"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_max_unsigned",
@@ -2352,7 +2352,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:447"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_min_float",
@@ -2385,7 +2385,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:445"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_min_signed",
@@ -2418,7 +2418,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:446"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_min_unsigned",
@@ -2455,7 +2455,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:438"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_mul_elem",
@@ -2496,7 +2496,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:399"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_new",
@@ -2528,7 +2528,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:398"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_new_empty",
@@ -2538,6 +2538,71 @@
         },
         "args": [],
         "arity": 0,
+        "source": "core/runtime/arrays.w"
+      }
+    },
+    {
+      "symbol": "w_array_params_check",
+      "compiler": {
+        "symbol": "w_array_params_check",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 5,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_array_params_check",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 5,
         "source": "core/runtime/arrays.w"
       }
     },
@@ -2556,7 +2621,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:424"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_pop",
@@ -2593,7 +2658,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:404"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_push",
@@ -2630,7 +2695,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:818"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_recycle",
@@ -2667,7 +2732,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:813"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_recycle_or_new",
@@ -2699,7 +2764,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:810"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_recycle_or_new_empty",
@@ -2727,7 +2792,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:816"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_recycle_public",
@@ -2768,7 +2833,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:401"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_reuse_or_new",
@@ -2809,7 +2874,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:814"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_reuse_or_new_empty",
@@ -2846,7 +2911,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:461"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_scale_float",
@@ -2887,7 +2952,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:462"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_scale_float_bang",
@@ -2932,7 +2997,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:419"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_set",
@@ -2981,7 +3046,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:420"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_set_i64",
@@ -3022,7 +3087,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:425"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_shift",
@@ -3059,7 +3124,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:443"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_shl_elem",
@@ -3100,7 +3165,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:444"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_shr_elem",
@@ -3137,7 +3202,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:468"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_sin_float",
@@ -3170,7 +3235,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:466"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_sin_signed",
@@ -3203,7 +3268,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:467"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_sin_unsigned",
@@ -3236,7 +3301,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:423"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_size",
@@ -3269,7 +3334,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:471"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_sqrt_float",
@@ -3302,7 +3367,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:469"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_sqrt_signed",
@@ -3335,7 +3400,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:470"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_sqrt_unsigned",
@@ -3372,7 +3437,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:437"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_sub_elem",
@@ -3409,7 +3474,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:453"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_sum_float",
@@ -3442,7 +3507,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:451"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_sum_signed",
@@ -3475,7 +3540,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:452"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_sum_unsigned",
@@ -3508,7 +3573,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:455"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_array_sumsq_float",
@@ -3541,7 +3606,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:570"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_analysis_get",
@@ -3578,7 +3643,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:569"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_analysis_set",
@@ -3619,7 +3684,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:580"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_body_builder_finish",
@@ -3656,7 +3721,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:578"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_body_builder_new",
@@ -3697,7 +3762,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:579"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_body_builder_push",
@@ -3738,7 +3803,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:563"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_children",
@@ -3771,7 +3836,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:577"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_freeze_if_array",
@@ -3808,7 +3873,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:560"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_get",
@@ -3849,7 +3914,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:575"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_intern_node",
@@ -3886,7 +3951,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:576"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_intern_str_of",
@@ -3919,7 +3984,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:574"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_ivar_count_get",
@@ -3956,7 +4021,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:573"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_ivar_count_set",
@@ -3993,7 +4058,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:572"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_ivar_offsets_get",
@@ -4030,7 +4095,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:571"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_ivar_offsets_set",
@@ -4067,7 +4132,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:559"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_kind",
@@ -4095,7 +4160,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:582"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_schema_hash_compute",
@@ -4131,7 +4196,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:561"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_set",
@@ -4176,7 +4241,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:568"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_sparse_copy",
@@ -4217,7 +4282,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:567"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_sparse_get",
@@ -4262,7 +4327,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:566"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ast_sparse_set",
@@ -4303,7 +4368,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:359"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_abs_alias",
@@ -4340,7 +4405,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:349"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_add",
@@ -4385,7 +4450,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:316"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_add_dest",
@@ -4434,7 +4499,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:313"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_add_mod_pow2_mut",
@@ -4479,7 +4544,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:296"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_add_mut",
@@ -4520,7 +4585,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:301"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_add_small_mut",
@@ -4565,7 +4630,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:320"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_add_word_dest",
@@ -4614,7 +4679,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:314"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_addmul_mut",
@@ -4659,7 +4724,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:353"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_and_c",
@@ -4700,7 +4765,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:306"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_and_mut",
@@ -4741,7 +4806,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:351"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_div",
@@ -4782,7 +4847,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:304"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_div_mut",
@@ -4823,7 +4888,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:329"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_div_pow2",
@@ -4864,7 +4929,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:312"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_div_pow2_mut",
@@ -4905,7 +4970,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:263"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_literal_cached",
@@ -4946,7 +5011,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:352"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_mod",
@@ -4987,7 +5052,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:305"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_mod_mut",
@@ -5028,7 +5093,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:328"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_mod_pow2",
@@ -5069,7 +5134,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:311"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_mod_pow2_mut",
@@ -5110,7 +5175,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:324"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_mul_builtin_exact",
@@ -5151,7 +5216,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:303"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_mul_mut",
@@ -5196,7 +5261,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:322"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_mul_word_dest",
@@ -5237,7 +5302,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:358"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_negate_alias",
@@ -5274,7 +5339,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:354"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_or_c",
@@ -5315,7 +5380,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:307"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_or_mut",
@@ -5356,7 +5421,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:348"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_release_dead_distinct",
@@ -5397,7 +5462,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:356"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_shl",
@@ -5438,7 +5503,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:309"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_shl_mut",
@@ -5479,7 +5544,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:357"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_shr",
@@ -5520,7 +5585,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:310"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_shr_mut",
@@ -5561,7 +5626,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:350"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_sub",
@@ -5606,7 +5671,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:363"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_sub_dest",
@@ -5651,7 +5716,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:297"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_sub_mut",
@@ -5692,7 +5757,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:302"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_sub_small_mut",
@@ -5737,7 +5802,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:321"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_sub_word_dest",
@@ -5786,7 +5851,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:315"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_submul_mut",
@@ -5831,7 +5896,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:355"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_xor_c",
@@ -5872,7 +5937,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:308"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bigint_xor_mut",
@@ -5913,7 +5978,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:336"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bit_and",
@@ -5954,7 +6019,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:337"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bit_or",
@@ -5995,7 +6060,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:339"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bit_shl",
@@ -6036,7 +6101,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:340"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bit_shr",
@@ -6077,7 +6142,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:338"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bit_xor",
@@ -6114,7 +6179,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:651"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_block_return_bits",
@@ -6147,7 +6212,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:649"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_block_return_pop",
@@ -6175,7 +6240,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:648"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_block_return_push",
@@ -6207,7 +6272,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:652"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_block_return_signal",
@@ -6244,7 +6309,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:650"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_block_return_value",
@@ -6277,7 +6342,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:251"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bool",
@@ -6314,7 +6379,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:433"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bool_array_get",
@@ -6351,7 +6416,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:429"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bool_array_new",
@@ -6392,7 +6457,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:434"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bool_array_set",
@@ -6433,7 +6498,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:472"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_bool_array_size",
@@ -6466,7 +6531,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:283"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_box_char",
@@ -6499,7 +6564,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:235"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_cast_i64",
@@ -6532,7 +6597,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:693"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_chan_close",
@@ -6565,7 +6630,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:682"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_chan_new",
@@ -6593,7 +6658,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:683"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_chan_new_unbounded",
@@ -6621,7 +6686,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:688"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_chan_recv",
@@ -6654,7 +6719,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:689"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_chan_recv_result",
@@ -6691,7 +6756,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:691"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_chan_recv_timeout_result",
@@ -6732,7 +6797,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:684"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_chan_send",
@@ -6777,7 +6842,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:687"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_chan_send_timeout",
@@ -6818,7 +6883,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:690"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_chan_try_recv_result",
@@ -6855,7 +6920,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:685"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_chan_try_send",
@@ -6896,7 +6961,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:686"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_chan_try_send_result",
@@ -6933,7 +6998,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:284"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_char_new",
@@ -6970,7 +7035,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:620"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_class_add_ivar",
@@ -7011,7 +7076,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:621"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_class_add_ivar_wv",
@@ -7060,7 +7125,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:531"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_class_add_method",
@@ -7121,7 +7186,7 @@
           }
         ],
         "arity": 5,
-        "source": "compiler/lib/emitter/primitives.w:533"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_class_add_method_range_wv",
@@ -7190,7 +7255,7 @@
           }
         ],
         "arity": 6,
-        "source": "compiler/lib/emitter/primitives.w:534"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_class_add_method_splat_wv",
@@ -7255,7 +7320,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:532"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_class_add_method_wv",
@@ -7312,7 +7377,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:535"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_class_add_static_method",
@@ -7373,7 +7438,7 @@
           }
         ],
         "arity": 5,
-        "source": "compiler/lib/emitter/primitives.w:537"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_class_add_static_method_range_wv",
@@ -7442,7 +7507,7 @@
           }
         ],
         "arity": 6,
-        "source": "compiler/lib/emitter/primitives.w:538"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_class_add_static_method_splat_wv",
@@ -7507,7 +7572,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:536"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_class_add_static_method_wv",
@@ -7556,7 +7621,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:529"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_class_new",
@@ -7597,7 +7662,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:530"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_class_new_wv",
@@ -7629,7 +7694,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:821"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_cleanup_pop",
@@ -7661,7 +7726,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:820"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_cleanup_push",
@@ -7698,7 +7763,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:630"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_closure_call_0",
@@ -7735,7 +7800,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:631"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_closure_call_1",
@@ -7780,7 +7845,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:632"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_closure_call_2",
@@ -7833,7 +7898,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:633"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_closure_call_3",
@@ -7894,7 +7959,7 @@
           }
         ],
         "arity": 5,
-        "source": "compiler/lib/emitter/primitives.w:634"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_closure_call_4",
@@ -7938,7 +8003,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:629"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_closure_cell_new",
@@ -7974,7 +8039,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:624"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_closure_new",
@@ -8027,7 +8092,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:625"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_closure_new_a",
@@ -8084,7 +8149,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:285"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_color",
@@ -8129,7 +8194,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:672"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ctx_local_alloc",
@@ -8162,7 +8227,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:673"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ctx_local_get",
@@ -8199,7 +8264,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:674"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ctx_local_set",
@@ -8244,7 +8309,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:271"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_currency",
@@ -8309,7 +8374,7 @@
           }
         ],
         "arity": 7,
-        "source": "compiler/lib/emitter/primitives.w:275"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_date",
@@ -8370,7 +8435,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:260"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_decimal",
@@ -8415,7 +8480,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:261"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_decimal_from_digits",
@@ -8460,7 +8525,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:262"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_decimal_round",
@@ -8501,7 +8566,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:626"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_destructure_index",
@@ -8546,7 +8611,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:627"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_destructure_rest",
@@ -8599,7 +8664,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:628"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_destructure_suffix",
@@ -8648,7 +8713,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:326"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_div",
@@ -8689,7 +8754,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:274"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_duration_months_ms",
@@ -8726,7 +8791,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:273"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_duration_ns",
@@ -8763,7 +8828,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:343"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_eq",
@@ -8795,7 +8860,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:647"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_exception_error",
@@ -8818,7 +8883,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:645"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_exception_pop",
@@ -8841,7 +8906,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:642"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_exception_push",
@@ -8864,7 +8929,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:643"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_exception_push_discard",
@@ -8887,7 +8952,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:644"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_exception_wants_error",
@@ -8910,7 +8975,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:701"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_executable_dir",
@@ -8933,7 +8998,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:700"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_executable_path",
@@ -8944,6 +9009,39 @@
         "args": [],
         "arity": 0,
         "source": "core/runtime/exceptions_io.w"
+      }
+    },
+    {
+      "symbol": "w_expect_i64",
+      "compiler": {
+        "symbol": "w_expect_i64",
+        "return": {
+          "llvm": "i64",
+          "abi": "raw"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 1,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_expect_i64",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/wvalue.w"
       }
     },
     {
@@ -8965,7 +9063,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:525"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fast_abs",
@@ -9006,7 +9104,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:376"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fast_append_str",
@@ -9051,7 +9149,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:522"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fast_byte_at",
@@ -9096,7 +9194,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:518"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fast_empty",
@@ -9141,7 +9239,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:520"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fast_ends_with",
@@ -9190,7 +9288,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:516"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fast_has_key",
@@ -9239,7 +9337,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:511"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fast_idx_get",
@@ -9292,7 +9390,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:512"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fast_idx_set",
@@ -9345,7 +9443,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:524"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fast_index",
@@ -9390,7 +9488,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:517"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fast_keys",
@@ -9435,7 +9533,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:514"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fast_push",
@@ -9480,7 +9578,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:513"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fast_size",
@@ -9529,7 +9627,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:521"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fast_slice2",
@@ -9582,7 +9680,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:519"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fast_starts_with",
@@ -9627,7 +9725,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:523"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fast_strip",
@@ -9672,7 +9770,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:509"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fast_sym_get",
@@ -9725,7 +9823,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:510"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fast_sym_set",
@@ -9774,7 +9872,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:515"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fast_to_s",
@@ -9811,7 +9909,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:259"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_float",
@@ -9844,7 +9942,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:789"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_float_from_u32_bits",
@@ -9877,7 +9975,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:791"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_float_from_u64_bits",
@@ -9910,7 +10008,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:790"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_float_to_u32_bits",
@@ -9943,7 +10041,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:792"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_float_to_u64_bits",
@@ -9959,6 +10057,29 @@
         ],
         "arity": 1,
         "source": "core/runtime/units_domain.w"
+      }
+    },
+    {
+      "symbol": "w_frozen_array_error",
+      "compiler": {
+        "symbol": "w_frozen_array_error",
+        "return": {
+          "llvm": "void",
+          "abi": "void"
+        },
+        "args": [],
+        "arity": 0,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_frozen_array_error",
+        "return": {
+          "llvm": "void",
+          "abi": "void"
+        },
+        "args": [],
+        "arity": 0,
+        "source": "core/runtime/exceptions_io.w"
       }
     },
     {
@@ -9984,7 +10105,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:402"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fused_out_reuse_or_new",
@@ -10033,7 +10154,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:403"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_fused_out_reuse_value_or_new",
@@ -10074,7 +10195,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:637"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_goroutine_spawn",
@@ -10102,7 +10223,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:638"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_goroutine_yield",
@@ -10134,7 +10255,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:346"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_gt",
@@ -10175,7 +10296,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:365"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_gte",
@@ -10216,7 +10337,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:497"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_hash_delete",
@@ -10257,7 +10378,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:493"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_hash_get",
@@ -10298,7 +10419,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:494"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_hash_has_key",
@@ -10335,7 +10456,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:495"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_hash_keys",
@@ -10363,7 +10484,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:490"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_hash_new",
@@ -10391,7 +10512,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:817"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_hash_recycle",
@@ -10419,7 +10540,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:811"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_hash_recycle_or_new",
@@ -10447,7 +10568,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:812"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_hash_reuse_and_drain_or_new",
@@ -10480,7 +10601,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:491"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_hash_reuse_or_new",
@@ -10521,7 +10642,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:492"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_hash_set",
@@ -10562,7 +10683,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:496"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_hash_values",
@@ -10595,7 +10716,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:242"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_i128",
@@ -10636,7 +10757,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:379"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_i64_concat_str",
@@ -10681,7 +10802,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:238"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_index_raw_i64",
@@ -10722,7 +10843,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:239"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_index_raw_u64",
@@ -10767,7 +10888,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:240"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_index_set_raw_i64",
@@ -10816,7 +10937,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:241"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_index_set_raw_u64",
@@ -10857,7 +10978,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:233"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_int",
@@ -10890,7 +11011,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:392"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_int_to_hex_str",
@@ -10931,7 +11052,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:381"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_int_wv_concat_str",
@@ -10988,7 +11109,7 @@
           }
         ],
         "arity": 5,
-        "source": "compiler/lib/emitter/primitives.w:276"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ipv4",
@@ -11041,7 +11162,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:278"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ipv6_from_string",
@@ -11078,7 +11199,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:562"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_is_ast_node",
@@ -11111,7 +11232,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:607"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_is_wire_extern",
@@ -11148,7 +11269,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:544"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ivar_get",
@@ -11189,7 +11310,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:548"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ivar_get_idx",
@@ -11230,7 +11351,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:545"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ivar_get_wv",
@@ -11275,7 +11396,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:546"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ivar_set",
@@ -11324,7 +11445,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:549"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ivar_set_idx",
@@ -11373,7 +11494,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:547"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_ivar_set_wv",
@@ -11414,7 +11535,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:565"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_location_col",
@@ -11447,7 +11568,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:564"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_location_line",
@@ -11484,7 +11605,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:345"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_lt",
@@ -11525,7 +11646,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:364"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_lte",
@@ -11562,7 +11683,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:733"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_abs",
@@ -11595,7 +11716,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:726"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_acos",
@@ -11628,7 +11749,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:725"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_asin",
@@ -11661,7 +11782,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:727"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_atan",
@@ -11698,7 +11819,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:736"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_atan2",
@@ -11735,7 +11856,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:728"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_cbrt",
@@ -11768,7 +11889,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:731"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_ceil",
@@ -11801,7 +11922,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:723"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_cos",
@@ -11834,7 +11955,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:718"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_exp",
@@ -11867,7 +11988,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:720"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_expm1",
@@ -11900,7 +12021,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:730"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_floor",
@@ -11941,7 +12062,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:738"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_fma",
@@ -11986,7 +12107,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:737"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_hypot",
@@ -12027,7 +12148,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:735"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_ldexp",
@@ -12064,7 +12185,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:719"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_log",
@@ -12097,7 +12218,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:721"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_log1p",
@@ -12134,7 +12255,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:734"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_pow",
@@ -12171,7 +12292,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:732"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_round",
@@ -12204,7 +12325,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:722"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_sin",
@@ -12237,7 +12358,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:729"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_sqrt",
@@ -12270,7 +12391,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:724"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_math_tan",
@@ -12303,7 +12424,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:657"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_memo_init",
@@ -12344,7 +12465,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:658"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_memo_lookup",
@@ -12389,7 +12510,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:660"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_memo_save",
@@ -12438,7 +12559,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:659"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_memo_store",
@@ -12491,7 +12612,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:500"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_method_call",
@@ -12548,7 +12669,7 @@
           }
         ],
         "arity": 5,
-        "source": "compiler/lib/emitter/primitives.w:502"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_method_call_cached",
@@ -12605,7 +12726,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:503"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_method_call_cached_0",
@@ -12658,7 +12779,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:504"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_method_call_cached_1",
@@ -12715,7 +12836,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:506"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_method_call_cached_1_any",
@@ -12776,7 +12897,7 @@
           }
         ],
         "arity": 5,
-        "source": "compiler/lib/emitter/primitives.w:505"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_method_call_cached_2",
@@ -12841,7 +12962,7 @@
           }
         ],
         "arity": 5,
-        "source": "compiler/lib/emitter/primitives.w:507"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_method_call_cached_2_any",
@@ -12910,7 +13031,7 @@
           }
         ],
         "arity": 6,
-        "source": "compiler/lib/emitter/primitives.w:508"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_method_call_cached_3_any",
@@ -12975,7 +13096,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:501"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_method_call_fast",
@@ -13015,7 +13136,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:386"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_method_tables_lock_safe",
@@ -13047,7 +13168,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:327"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_mod",
@@ -13088,7 +13209,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:323"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_mul",
@@ -13125,7 +13246,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:678"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_mutex_lock",
@@ -13158,7 +13279,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:681"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_mutex_locked",
@@ -13186,7 +13307,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:677"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_mutex_new",
@@ -13214,7 +13335,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:679"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_mutex_try_lock",
@@ -13247,7 +13368,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:680"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_mutex_unlock",
@@ -13280,7 +13401,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:335"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_neg",
@@ -13317,7 +13438,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:344"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_neq",
@@ -13349,7 +13470,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:252"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_nil",
@@ -13381,7 +13502,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:556"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_node_alloc",
@@ -13413,7 +13534,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:581"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_node_arena_reset",
@@ -13445,7 +13566,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:557"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_node_field_load",
@@ -13490,7 +13611,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:558"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_node_field_store",
@@ -13535,7 +13656,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:540"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_node_kind_class_register_wv",
@@ -13572,7 +13693,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:268"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_num_to_f64",
@@ -13605,7 +13726,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:541"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_object_new",
@@ -13638,7 +13759,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:542"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_object_recycle_or_new",
@@ -13675,7 +13796,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:325"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_pow",
@@ -13712,7 +13833,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:369"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_print",
@@ -13745,7 +13866,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:368"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_puts",
@@ -13786,7 +13907,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:272"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_quantity",
@@ -13827,7 +13948,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:646"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_raise",
@@ -13872,7 +13993,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:400"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_range_pow_sum",
@@ -13921,7 +14042,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:279"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_rational",
@@ -13958,7 +14079,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:282"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_rational_denominator",
@@ -13995,7 +14116,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:280"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_rational_new",
@@ -14032,7 +14153,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:281"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_rational_numerator",
@@ -14069,7 +14190,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:286"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_register_unit",
@@ -14110,7 +14231,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:287"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_register_unit_wv",
@@ -14133,6 +14254,39 @@
       }
     },
     {
+      "symbol": "w_reraise",
+      "compiler": {
+        "symbol": "w_reraise",
+        "return": {
+          "llvm": "void",
+          "abi": "void"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 1,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_reraise",
+        "return": {
+          "llvm": "void",
+          "abi": "void"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/exceptions_io.w"
+      }
+    },
+    {
       "symbol": "w_response_new_wv",
       "compiler": {
         "symbol": "w_response_new_wv",
@@ -14151,7 +14305,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:807"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_response_new_wv",
@@ -14183,7 +14337,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:702"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_runtime_dir",
@@ -14206,7 +14360,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:639"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_scheduler_run",
@@ -14229,7 +14383,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:384"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_slab_freeze_safe",
@@ -14261,7 +14415,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:347"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_spaceship",
@@ -14302,7 +14456,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:375"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_str_add_lhs",
@@ -14343,7 +14497,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:373"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_str_add_rhs",
@@ -14384,7 +14538,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:374"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_str_add_rhs_own",
@@ -14425,7 +14579,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:383"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_str_append",
@@ -14466,7 +14620,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:371"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_str_concat",
@@ -14511,7 +14665,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:382"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_str_concat_any",
@@ -14560,7 +14714,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:378"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_str_concat_i64",
@@ -14609,7 +14763,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:380"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_str_concat_int_wv",
@@ -14658,7 +14812,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:372"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_str_concat_own",
@@ -14699,7 +14853,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:255"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_str_to_sym",
@@ -14736,7 +14890,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:377"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_strbuf_append_any",
@@ -14773,7 +14927,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:808"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_strbuf_new",
@@ -14806,7 +14960,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:819"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_strbuf_recycle",
@@ -14839,7 +14993,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:815"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_strbuf_recycle_or_new",
@@ -14876,7 +15030,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:809"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_strbuf_reuse_or_new",
@@ -14913,7 +15067,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:253"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_string",
@@ -14946,7 +15100,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:482"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_string_byte_length",
@@ -14983,7 +15137,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:254"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_string_content_equal",
@@ -15024,7 +15178,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:487"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_string_count",
@@ -15061,7 +15215,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:483"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_string_first_byte",
@@ -15098,7 +15252,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:480"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_string_idx_raw",
@@ -15143,7 +15297,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:484"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_string_index",
@@ -15188,7 +15342,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:486"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_string_repeat",
@@ -15233,7 +15387,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:485"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_string_rindex",
@@ -15282,7 +15436,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:481"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_string_slice_raw",
@@ -15323,7 +15477,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:362"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_string_to_d_direct",
@@ -15356,7 +15510,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:361"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_string_to_f_direct",
@@ -15389,7 +15543,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:360"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_string_to_i_direct",
@@ -15426,7 +15580,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:291"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_sub",
@@ -15463,7 +15617,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:692"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_sync_handle_kind_support",
@@ -15496,7 +15650,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:670"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_thread_alive",
@@ -15529,7 +15683,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:668"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_thread_join",
@@ -15566,7 +15720,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:669"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_thread_join_timeout",
@@ -15603,7 +15757,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:671"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_thread_kill",
@@ -15636,7 +15790,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:666"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_thread_spawn",
@@ -15669,7 +15823,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:667"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_thread_spawn_slots",
@@ -15702,7 +15856,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:243"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_to_i128",
@@ -15735,7 +15889,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:234"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_to_i64",
@@ -15768,7 +15922,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:370"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_to_s",
@@ -15801,7 +15955,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:245"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_to_u128",
@@ -15834,7 +15988,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:237"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_to_u64",
@@ -15867,7 +16021,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:395"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_truthy",
@@ -15904,7 +16058,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:539"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_type_class_register_wv",
@@ -15936,7 +16090,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:385"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_type_tables_lock_safe",
@@ -15964,7 +16118,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:244"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_u128",
@@ -15997,7 +16151,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:236"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_u64",
@@ -16030,7 +16184,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:277"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_uuid_from_hex",
@@ -16067,7 +16221,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:526"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_value_is_a",
@@ -16108,7 +16262,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:586"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_alloc",
@@ -16153,7 +16307,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:587"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_alloc_reserve",
@@ -16198,7 +16352,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:612"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_apply_subst",
@@ -16235,7 +16389,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:610"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_clone",
@@ -16272,7 +16426,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:603"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_field_load",
@@ -16313,7 +16467,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:604"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_field_load_nil",
@@ -16358,7 +16512,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:605"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_field_store",
@@ -16411,7 +16565,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:602"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_field_store_at",
@@ -16460,7 +16614,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:599"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_func_push_inst",
@@ -16497,7 +16651,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:606"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_kind_extern",
@@ -16530,7 +16684,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:588"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_packed_0",
@@ -16567,7 +16721,7 @@
           }
         ],
         "arity": 2,
-        "source": "compiler/lib/emitter/primitives.w:589"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_packed_1",
@@ -16660,7 +16814,7 @@
           }
         ],
         "arity": 15,
-        "source": "compiler/lib/emitter/primitives.w:598"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_packed_14",
@@ -16757,7 +16911,7 @@
           }
         ],
         "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w:590"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_packed_2",
@@ -16810,7 +16964,7 @@
           }
         ],
         "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w:591"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_packed_3",
@@ -16871,7 +17025,7 @@
           }
         ],
         "arity": 5,
-        "source": "compiler/lib/emitter/primitives.w:592"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_packed_4",
@@ -16940,7 +17094,7 @@
           }
         ],
         "arity": 6,
-        "source": "compiler/lib/emitter/primitives.w:593"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_packed_5",
@@ -17017,7 +17171,7 @@
           }
         ],
         "arity": 7,
-        "source": "compiler/lib/emitter/primitives.w:594"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_packed_6",
@@ -17102,7 +17256,7 @@
           }
         ],
         "arity": 8,
-        "source": "compiler/lib/emitter/primitives.w:595"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_packed_7",
@@ -17195,7 +17349,7 @@
           }
         ],
         "arity": 9,
-        "source": "compiler/lib/emitter/primitives.w:596"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_packed_8",
@@ -17296,7 +17450,7 @@
           }
         ],
         "arity": 10,
-        "source": "compiler/lib/emitter/primitives.w:597"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_packed_9",
@@ -17365,7 +17519,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:613"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_sequence_from_array",
@@ -17393,7 +17547,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "compiler/lib/emitter/primitives.w:609"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_store_mark",
@@ -17421,7 +17575,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:608"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_store_reset",
@@ -17454,7 +17608,7 @@
           }
         ],
         "arity": 1,
-        "source": "compiler/lib/emitter/primitives.w:611"
+        "source": "compiler/lib/emitter/primitives.w"
       },
       "runtime": {
         "symbol": "w_wire_temp_operands",
@@ -17470,6 +17624,29 @@
         ],
         "arity": 1,
         "source": "core/runtime/compiler_arenas.w"
+      }
+    },
+    {
+      "symbol": "w_zero_division",
+      "compiler": {
+        "symbol": "w_zero_division",
+        "return": {
+          "llvm": "void",
+          "abi": "void"
+        },
+        "args": [],
+        "arity": 0,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_zero_division",
+        "return": {
+          "llvm": "void",
+          "abi": "void"
+        },
+        "args": [],
+        "arity": 0,
+        "source": "core/runtime/exceptions_io.w"
       }
     }
   ],
@@ -21103,6 +21280,43 @@
       ]
     },
     {
+      "symbol": "w_array_params_check",
+      "native": {
+        "symbol": "w_array_params_check",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 5,
+        "source": "core/runtime/arrays.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "w_array_pop",
       "native": {
         "symbol": "w_array_pop",
@@ -21906,6 +22120,39 @@
           }
         ],
         "arity": 3,
+        "source": "core/runtime/arrays.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_array_view_range",
+      "native": {
+        "symbol": "w_array_view_range",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 4,
         "source": "core/runtime/arrays.w"
       },
       "call_modes": [
@@ -29084,6 +29331,27 @@
       },
       "call_modes": [
         "ccall_nobox"
+      ]
+    },
+    {
+      "symbol": "w_builtin_method_names",
+      "native": {
+        "symbol": "w_builtin_method_names",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/near_match.w"
+      },
+      "call_modes": [
+        "ccall"
       ]
     },
     {
@@ -36924,6 +37192,27 @@
       ]
     },
     {
+      "symbol": "w_loc_path",
+      "native": {
+        "symbol": "w_loc_path",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/compiler_arenas.w"
+      },
+      "call_modes": [
+        "ccall_rawargs"
+      ]
+    },
+    {
       "symbol": "w_loc_register_file",
       "native": {
         "symbol": "w_loc_register_file",
@@ -38083,6 +38372,55 @@
       ]
     },
     {
+      "symbol": "w_media_copy_rows",
+      "native": {
+        "symbol": "w_media_copy_rows",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 8,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "w_media_decoder_close",
       "native": {
         "symbol": "w_media_decoder_close",
@@ -38180,6 +38518,27 @@
           }
         ],
         "arity": 3,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_media_decoder_surface",
+      "native": {
+        "symbol": "w_media_decoder_surface",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
         "source": "core/runtime/bridges_quartz_media.w"
       },
       "call_modes": [
@@ -38331,6 +38690,39 @@
       ]
     },
     {
+      "symbol": "w_media_encoder_scale",
+      "native": {
+        "symbol": "w_media_encoder_scale",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 4,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "w_media_encoder_segment",
       "native": {
         "symbol": "w_media_encoder_segment",
@@ -38374,6 +38766,52 @@
           }
         ],
         "arity": 3,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_media_encoder_submit",
+      "native": {
+        "symbol": "w_media_encoder_submit",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 2,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_media_encoder_surface",
+      "native": {
+        "symbol": "w_media_encoder_surface",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
         "source": "core/runtime/bridges_quartz_media.w"
       },
       "call_modes": [
@@ -38436,6 +38874,43 @@
           }
         ],
         "arity": 4,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_media_gpu_source",
+      "native": {
+        "symbol": "w_media_gpu_source",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 5,
         "source": "core/runtime/bridges_quartz_media.w"
       },
       "call_modes": [
@@ -39844,6 +40319,48 @@
       ]
     },
     {
+      "symbol": "w_media_surface_buffers",
+      "native": {
+        "symbol": "w_media_surface_buffers",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_media_surface_bytes",
+      "native": {
+        "symbol": "w_media_surface_bytes",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "w_media_surface_planes",
       "native": {
         "symbol": "w_media_surface_planes",
@@ -39893,6 +40410,27 @@
       "symbol": "w_media_surface_release",
       "native": {
         "symbol": "w_media_surface_release",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/bridges_quartz_media.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "w_media_surface_retain",
+      "native": {
+        "symbol": "w_media_surface_retain",
         "return": {
           "llvm": "i64",
           "abi": "word"
@@ -40265,7 +40803,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "core/runtime/sys.w"
+        "source": "core/runtime/memory_watch.w"
       },
       "call_modes": [
         "ccall"
@@ -40281,7 +40819,7 @@
         },
         "args": [],
         "arity": 0,
-        "source": "core/runtime/sys.w"
+        "source": "core/runtime/memory_watch.w"
       },
       "call_modes": [
         "ccall"
@@ -40302,7 +40840,7 @@
           }
         ],
         "arity": 1,
-        "source": "core/runtime/sys.w"
+        "source": "core/runtime/memory_watch.w"
       },
       "call_modes": [
         "ccall"
@@ -46561,6 +47099,39 @@
       ]
     },
     {
+      "symbol": "w_rt_gc_scan_running_goroutine",
+      "native": {
+        "symbol": "w_rt_gc_scan_running_goroutine",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "ptr",
+            "abi": "raw"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "ptr",
+            "abi": "raw"
+          },
+          {
+            "llvm": "ptr",
+            "abi": "raw"
+          }
+        ],
+        "arity": 4,
+        "source": "core/runtime/sched.w"
+      },
+      "call_modes": [
+        "ccall_nobox"
+      ]
+    },
+    {
       "symbol": "w_rt_gc_scan_spawned_threads",
       "native": {
         "symbol": "w_rt_gc_scan_spawned_threads",
@@ -48579,6 +49150,31 @@
       },
       "call_modes": [
         "ccall"
+      ]
+    },
+    {
+      "symbol": "w_str_concat",
+      "native": {
+        "symbol": "w_str_concat",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 2,
+        "source": "core/runtime/strings.w"
+      },
+      "call_modes": [
+        "ccall_nobox"
       ]
     },
     {
@@ -57829,6 +58425,27 @@
       },
       "call_modes": [
         "ccall"
+      ]
+    },
+    {
+      "symbol": "w_type_name",
+      "native": {
+        "symbol": "w_type_name",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/wvalue.w"
+      },
+      "call_modes": [
+        "ccall_nobox"
       ]
     },
     {

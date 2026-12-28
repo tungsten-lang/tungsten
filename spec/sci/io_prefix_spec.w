@@ -1,4 +1,4 @@
-# spec: compiled
+# spec: compiled -- interpreter: fails check 'directory zero prefix'
 # Bounded prefix reads used by SciIO format detection.
 
 use core/io

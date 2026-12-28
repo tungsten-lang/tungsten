@@ -1,4 +1,4 @@
-# spec: compiled slow -- interpreter: no block given
+# spec: compiled slow -- interpreter: ## big is ignored, so products wrap at 64 bits
 # Exact Macaulay-resultant and ternary-quartic discriminant regressions.
 # Run in both engines:
 #   bin/tungsten run spec/core/algebra_quartic_invariants_spec.w

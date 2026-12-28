@@ -530,8 +530,8 @@ describe "PCA — sign convention" ->
   it "is reproducible — the same input fits to the same components twice" ->
     a = Fx.trained(Fx.general, nil)
     b = Fx.trained(Fx.general, nil)
-    expect(Fx.max_diff2(a.components.to_a, b.components.to_a)).to eq(0)
-    expect(Fx.max_diff(a.explained_variance.to_a, b.explained_variance.to_a)).to eq(0)
+    expect(Fx.max_diff2(a.components.to_a, b.components.to_a)).to eq(~0.0)
+    expect(Fx.max_diff(a.explained_variance.to_a, b.explained_variance.to_a)).to eq(~0.0)
 
 describe "PCA — transform" ->
   it "produces one pc column per kept component" ->
@@ -557,8 +557,8 @@ describe "PCA — transform" ->
     from_matrix = Fx.scores(model.transform(Matrix.new(Fx.general)), "pc0")
     frame = DataFrame.new([[:x0, [1, 4, 2, 7, 5, 3]], [:x1, [2, 5, 8, 3, 5, 1]], [:x2, [3, 7, 1, 9, 5, 2]]])
     from_frame = Fx.scores(model.transform(frame), "pc0")
-    expect(Fx.max_diff(from_matrix, from_rows)).to eq(0)
-    expect(Fx.max_diff(from_frame, from_rows)).to eq(0)
+    expect(Fx.max_diff(from_matrix, from_rows)).to eq(~0.0)
+    expect(Fx.max_diff(from_frame, from_rows)).to eq(~0.0)
 
   it "ignores non-numeric columns and remembers the numeric ones' names" ->
     frame = DataFrame.new([[:a, [1, 4, 2, 7]], [:tag, ["x", "y", "x", "y"]], [:b, [2, 5, 8, 3]]])
@@ -603,8 +603,8 @@ describe "PCA — whiten" ->
     plain = Fx.trained(Fx.general, nil)
     white = PCA.new(nil, true)
     white.fit(Fx.general)
-    expect(Fx.max_diff2(white.components.to_a, plain.components.to_a)).to eq(0)
-    expect(Fx.max_diff(white.explained_variance.to_a, plain.explained_variance.to_a)).to eq(0)
+    expect(Fx.max_diff2(white.components.to_a, plain.components.to_a)).to eq(~0.0)
+    expect(Fx.max_diff(white.explained_variance.to_a, plain.explained_variance.to_a)).to eq(~0.0)
 
   it "is undone exactly by inverse_transform" ->
     model = PCA.new(3, true)
@@ -792,18 +792,18 @@ describe "PCA — persistence" ->
     expect(back).not_to be_nil
     expect(back.fitted?).to be_true
     expect(back.component_count).to eq(2)
-    expect(Fx.max_diff2(back.components.to_a, model.components.to_a)).to eq(0)
-    expect(Fx.max_diff(back.explained_variance.to_a, model.explained_variance.to_a)).to eq(0)
-    expect(Fx.max_diff(back.explained_variance_ratio.to_a, model.explained_variance_ratio.to_a)).to eq(0)
-    expect(Fx.max_diff(back.mean.to_a, model.mean.to_a)).to eq(0)
+    expect(Fx.max_diff2(back.components.to_a, model.components.to_a)).to eq(~0.0)
+    expect(Fx.max_diff(back.explained_variance.to_a, model.explained_variance.to_a)).to eq(~0.0)
+    expect(Fx.max_diff(back.explained_variance_ratio.to_a, model.explained_variance_ratio.to_a)).to eq(~0.0)
+    expect(Fx.max_diff(back.mean.to_a, model.mean.to_a)).to eq(~0.0)
 
   it "projects new rows IDENTICALLY after a reload — bit for bit" ->
     model = Fx.trained(Fx.general, 2)
     back = Fx.cycle(model)
     a = Fx.scores(model.transform(Fx.general), "pc0")
     b = Fx.scores(back.transform(Fx.general), "pc0")
-    expect(Fx.max_diff(a, b)).to eq(0)
-    expect(Fx.max_diff(Fx.scores(model.transform(Fx.general), "pc1"), Fx.scores(back.transform(Fx.general), "pc1"))).to eq(0)
+    expect(Fx.max_diff(a, b)).to eq(~0.0)
+    expect(Fx.max_diff(Fx.scores(model.transform(Fx.general), "pc1"), Fx.scores(back.transform(Fx.general), "pc1"))).to eq(~0.0)
 
   it "carries the knobs and the feature names across" ->
     frame = DataFrame.new([[:a, [1, 4, 2, 7]], [:b, [2, 5, 8, 3]]])
@@ -830,7 +830,7 @@ describe "PCA — persistence" ->
     model = Fx.trained(Fx.general, 3)
     twice = Fx.cycle(Fx.cycle(model))
     expect(twice).not_to be_nil
-    expect(Fx.max_diff2(twice.components.to_a, model.components.to_a)).to eq(0)
+    expect(Fx.max_diff2(twice.components.to_a, model.components.to_a)).to eq(~0.0)
     expect(Fx.reconstruction_error(twice, Fx.general) < Fx.tight).to be_true
 
 spec_summary

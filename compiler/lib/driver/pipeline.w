@@ -395,7 +395,7 @@
     ramv = file_mtime_ns(ra)
     ram = ramv == nil ? "missing" : ramv.to_s()
   cinder = cinder_backend_selected?() ? incremental_cinder_identity() : ""
-  ["irbin-v7-root-context", cinder, incremental_root_context(), c_includes, incremental_abs_path(file_path), incremental_abs_path(out_path), exe, em.to_s(), cc_identity, ar_identity, release_mode.to_s(), debug_enabled.to_s(), cpu_target_mode, march_flags(), dev_mode.to_s(), fast_mode.to_s(), math_mode.to_s(), opt_level_override, extra_opt_flags.join(","), frame_pointers.to_s(), intern_algo, no_lto.to_s(), explicit_lto.to_s() + ":" + full_lto.to_s(), cross_target, cross_sysroot, ra, ram, perf_instrument_mode.to_s(), incremental_env_s("TUNGSTEN_PERF_INSTRUMENT"), incremental_env_s("SDKROOT"), incremental_env_s("MACOSX_DEPLOYMENT_TARGET"), incremental_env_s("CPATH"), incremental_env_s("C_INCLUDE_PATH"), incremental_env_s("CPLUS_INCLUDE_PATH"), incremental_env_s("LIBRARY_PATH"), incremental_env_s("PKG_CONFIG_PATH"), incremental_env_s("PKG_CONFIG_LIBDIR"), incremental_env_s("TLS"), incremental_env_s("TUNGSTEN_TLS"), incremental_env_s("TUNGSTEN_TLS_CFLAGS"), incremental_env_s("TUNGSTEN_TLS_LDFLAGS"), incremental_env_s("TUNGSTEN_GPU_DIALECTS"), incremental_env_s("TUNGSTEN_CLANG_OPT"), incremental_env_s("TUNGSTEN_MARCH_ARGS"), incremental_env_s("TUNGSTEN_CARRY_UNROLL"), incremental_env_s("TUNGSTEN_FREE"), incremental_env_s("TUNGSTEN_LOOP_RELEASE"), incremental_env_s("TUNGSTEN_PARAM_INFER"), incremental_env_s("TUNGSTEN_DEMOTE_TOP_LEVEL"), incremental_env_s("TUNGSTEN_MIMALLOC"), incremental_env_s("TUNGSTEN_LLVM_FASTCC"), incremental_env_s("TUNGSTEN_BOUNDS_CHECKS"), incremental_env_s("TUNGSTEN_PARALLEL_CODEGEN"), incremental_env_s("TUNGSTEN_CORE_REACHABILITY"), incremental_env_s("TUNGSTEN_LAZY_CONTENT_HASH"), incremental_env_s("TUNGSTEN_DYNAMIC_EXPORTS"), incremental_env_s("TUNGSTEN_C_INCLUDES"), incremental_env_s("TUNGSTEN_DEFINES"), incremental_env_s("TUNGSTEN_SERVICE_BINDINGS"), incremental_env_s("BIT_HOME"), incremental_env_s("TUNGSTEN_ROOT"), incremental_env_s("TUNGSTEN_CC"), incremental_env_s("TUNGSTEN_AR"), incremental_env_s("TUNGSTEN_BACKEND"), incremental_env_s("TUNGSTEN_SYMBOL_PREFIX_HEX"), info_plist_identity(), defs].join("|")
+  ["irbin-v7-root-context", cinder, incremental_root_context(), c_includes, incremental_abs_path(file_path), incremental_abs_path(out_path), exe, em.to_s(), cc_identity, ar_identity, release_mode.to_s(), debug_enabled.to_s(), cpu_target_mode, march_flags(), dev_mode.to_s(), fast_mode.to_s(), math_mode.to_s(), opt_level_override, extra_opt_flags.join(","), frame_pointers.to_s(), intern_algo, no_lto.to_s(), explicit_lto.to_s() + ":" + full_lto.to_s(), cross_target, cross_sysroot, ra, ram, perf_instrument_mode.to_s(), incremental_env_s("TUNGSTEN_PERF_INSTRUMENT"), incremental_env_s("SDKROOT"), incremental_env_s("MACOSX_DEPLOYMENT_TARGET"), incremental_env_s("CPATH"), incremental_env_s("C_INCLUDE_PATH"), incremental_env_s("CPLUS_INCLUDE_PATH"), incremental_env_s("LIBRARY_PATH"), incremental_env_s("PKG_CONFIG_PATH"), incremental_env_s("PKG_CONFIG_LIBDIR"), incremental_env_s("TLS"), incremental_env_s("TUNGSTEN_TLS"), incremental_env_s("TUNGSTEN_TLS_CFLAGS"), incremental_env_s("TUNGSTEN_TLS_LDFLAGS"), incremental_env_s("TUNGSTEN_GPU_DIALECTS"), incremental_env_s("TUNGSTEN_CLANG_OPT"), incremental_env_s("TUNGSTEN_MARCH_ARGS"), incremental_env_s("TUNGSTEN_CARRY_UNROLL"), incremental_env_s("TUNGSTEN_LOOP_LANES"), incremental_env_s("TUNGSTEN_REVERSE_LOOPS"), incremental_env_s("TUNGSTEN_FLOAT_PARAMS"), incremental_env_s("TUNGSTEN_UNROLL_LOOPS"), incremental_env_s("TUNGSTEN_FREE"), incremental_env_s("TUNGSTEN_LOOP_RELEASE"), incremental_env_s("TUNGSTEN_PARAM_INFER"), incremental_env_s("TUNGSTEN_DEMOTE_TOP_LEVEL"), incremental_env_s("TUNGSTEN_MIMALLOC"), incremental_env_s("TUNGSTEN_LLVM_FASTCC"), incremental_env_s("TUNGSTEN_BOUNDS_CHECKS"), incremental_env_s("TUNGSTEN_PARALLEL_CODEGEN"), incremental_env_s("TUNGSTEN_CORE_REACHABILITY"), incremental_env_s("TUNGSTEN_LAZY_CONTENT_HASH"), incremental_env_s("TUNGSTEN_DYNAMIC_EXPORTS"), incremental_env_s("TUNGSTEN_C_INCLUDES"), incremental_env_s("TUNGSTEN_DEFINES"), incremental_env_s("TUNGSTEN_SERVICE_BINDINGS"), incremental_env_s("BIT_HOME"), incremental_env_s("TUNGSTEN_ROOT"), incremental_env_s("TUNGSTEN_CC"), incremental_env_s("TUNGSTEN_AR"), incremental_env_s("TUNGSTEN_BACKEND"), incremental_env_s("TUNGSTEN_SYMBOL_PREFIX_HEX"), info_plist_identity(), defs].join("|")
 
 # Content-addressed final-link cache. The early irbin cache deliberately keys
 # source and output paths so it can skip every compiler phase. This cache keys
@@ -828,6 +828,13 @@
   << "200 OK"
   true
 
+# The text of the program at `path`; the loader says the same when it is missing.
+-> read_program(path)
+  source = read_file(path)
+  if source == nil
+    raise compile_error(:E_LOAD_MISSING_FILE, "Could not load '" + path + "' (resolved to '" + path + "')", nil, nil, nil)
+  source
+
 # Frontend-only modes (`--lex` / `--ast`) run before the command dispatcher,
 # so they need the same structured-error boundary as check/run/compile.
 -> report_frontend_error(err, source_path)
@@ -963,6 +970,30 @@
     seen[files[i]] = files[i]
     i += 1
   true
+
+# A worker frees nothing between programs, and a program that uses a large
+# library takes 1 GB. One that has grown past its limit therefore hands the
+# rest of its shard, from file FIRST on, to a fresh copy of itself, which keeps
+# the process id and the logs. The parent finds a program that failed before
+# the change by its missing output. Returns when there is no need, or no way.
+-> batch_worker_renew(first)
+  return nil if Process.memory_footprint < batch_worker_memory_mb * 1048576
+  if verbose
+    << "  batch worker: file [first] on in a fresh process"
+  ccall("w_flush")
+  exec_args = [ccall("w_executable_path")]
+  worker_args = argv()
+  ai = 0
+  while ai < worker_args.size()
+    if worker_args[ai] == "--batch-worker-from"
+      ai += 2
+    else
+      exec_args.push(worker_args[ai])
+      ai += 1
+  exec_args.push("--batch-worker-from")
+  exec_args.push(first.to_s())
+  Process.exec(exec_args)
+  nil
 
 -> batch_parallel_emit(files, jobs, worker_options)
   root = capture("mktemp -d " + dev_runtime_shell_quote(implicit_ll_root() + "/batch-emit.XXXXXX") + " 2>/dev/null").strip()

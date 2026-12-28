@@ -21,9 +21,11 @@ use proof_source
   session.run_source(proof_declarations("bits/tungsten-satori/spec/comparison.sat", good))
   if session.failures != 0
     raise "recurrence comparison proofs failed"
+  # The laws of ℕ in core.sat are proved by ring.
+  tags = suffix == "nat" ? ["oracle:arith", "oracle:ring"] : ["oracle:arith"]
   ([lemma] + good).each -> (name)
     th = session.theorems[name]
-    if th == nil || th.hyps.size != 0 || th.tags != ["oracle:arith"]
+    if th == nil || th.hyps.size != 0 || th.tags != tags
       raise "comparison theorem missing, open or has unexpected trust: " + name
   if suffix == "rat"
     session.run_source("axiom false_comparison_rate : ∀ i < 1, (0 : ℚ) ≤ -1\n+ marked_rate : (0 : ℚ) ≤ -1 := recurrence.compare.rat (fun i => 0) (fun i => if i = 0 then 1 else -1) (fun i => -1) (fun i => 0) 1 false_comparison_rate (by decide) (by decide) (by decide)\n")

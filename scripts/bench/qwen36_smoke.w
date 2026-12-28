@@ -13,7 +13,7 @@ use tungsten-llama/sharded_safetensors
 QWEN36_PATH = "/Users/erik/.cache/huggingface/hub/models--mlx-community--Qwen3.6-35B-A3B-nvfp4/snapshots/9c1a3a223ddd8a3425212cc421056614f149cf0f/model.safetensors.index.json"
 
 << "loading qwen3.6/35b-a3b-nvfp4 sharded safetensors..."
-st = ShardedSafetensors.new(QWEN36_PATH)
+st = Tungsten:Llama:ShardedSafetensors.new(QWEN36_PATH)
 << "  total tensors: " + st.count().to_s
 
 # Spot-check key shapes against config.w expectations.

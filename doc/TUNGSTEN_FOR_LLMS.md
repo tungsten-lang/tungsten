@@ -93,6 +93,23 @@ fn fib(n)
 -> dot(xs, ys, n) (f64[] f64[] i64) f64   # typed-array + int params, f64 return
   ...
 
+# Two typed-array parameters of a top-level function are never the same array,
+# nor a slice next to its original, when it stores into one of them by index:
+# --release code relies on it and does not check. A development build and the
+# interpreter raise ArgumentError "'smooth' takes separate arrays, but 'out'
+# and 'src' share memory". Arrays that are only read may be the same one:
+# dot(xs, xs, n).
+-> smooth(out, src, n) (f64[] f64[] i64) i64
+  ...
+# To allow it, store through a second name; nothing is assumed about that one.
+-> xor_row(a, i, b, j, n) (i64[] i64 i64[] i64 i64) i64
+  into = a                              # a may hold b in another row
+  k = 0
+  while k < n
+    into[i + k] = into[i + k] ^ b[j + k]
+    k += 1
+  0
+
 # Machine types: i64 u64 i32 u8 f64 f32 bool ; typed arrays: i64[] f64[] u8[] …
 # Low-precision float arrays store one rounding of each f64 (nearest, ties to
 # even) and load exactly: f16[N] bf16[N], and the OCP 8-bit floats
@@ -293,16 +310,24 @@ tightly than `∪`. Set operations produce new sets.
   `ctz(x)` and the 32-bit `clz32`/`ctz32`/`popcount32`)
 - **String**: `"hello"`, with `[expr]` interpolation
 - **Bool**: `true`, `false`
-- **Nil**: `nil`
+- **Nil**: `nil` — reading a name nothing defines is a compile error, not nil
 - **Symbol**: `:name`
-- **Array**: `[1, 2, 3]`
+- **Array**: `[1, 2, 3]`. A range slice shares its elements with the array:
+  after `s = a[1..3]`, `s[0] = 9` changes `a[1]`, and a write to `a` shows in
+  `s` (typed arrays too). A slice that grows (`push`, `unshift`, `insert`)
+  gets elements of its own. `a[1..3].dup` is a copy. `a[1..3].freeze` is
+  read-only: a write raises `FrozenError`, while `a` stays writable and the
+  slice shows its changes. `freeze` also freezes the arrays and hashes inside,
+  which the original holds too. Never pass a slice and its original as two
+  typed array parameters of a function that stores into one of them.
 - **Hash**: `{key: value}`
 - **Range**: `1..10`, `1...10`
 - **ByteArray**: `« ff 00 a5 »` (hex bytes)
 - **StringBuffer**: `StringBuffer()` (mutable UTF-8 builder, `.append`, `.to_s`)
 - **Currency**: `$3.50`, `25¢` — and percent literals: `price - 15%`
 - **Quantity**: `5 kg`, `100 mph`, compound `9.8 m/s²`, `1 J·s` — scientific
-  notation with digit grouping works too: `6.626_070_15e-34 J·s`
+  notation with digit grouping works too: `6.626_070_15e-34 J·s`. A word no
+  unit table knows is a unit of its own: `5 widgets`
 - **Unit conversion pipe**: `1 acre | sqft`, `5 m/s | km/h`, `1 J | eV(3)`
   (bare compound/mixed-case spellings; `(N)` = rounding digits) — also inside
   interpolation: `"[speed | km/h(1)]"`. Bare numbers attach the unit

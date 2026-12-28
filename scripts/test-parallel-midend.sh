@@ -56,8 +56,8 @@ for mode in serial parallel; do
 done
 cmp "$TMP/debug-serial.ll" "$TMP/debug-parallel.ll"
 cmp "$TMP/debug-serial.sidemap" "$TMP/debug-parallel.sidemap"
-rg -q 'noinline "disable-tail-calls"="true"' "$TMP/debug-parallel.ll"
-rg -q 'uwtable "frame-pointer"="all"' "$TMP/debug-parallel.ll"
+grep -Eq 'noinline "disable-tail-calls"="true"' "$TMP/debug-parallel.ll"
+grep -Eq 'uwtable "frame-pointer"="all"' "$TMP/debug-parallel.ll"
 
 # Process-parallel batches already have an outer worker pool and must not
 # multiply it with a nested thread team.

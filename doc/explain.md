@@ -94,6 +94,19 @@ spells differently (for example `print`, `def`, `class`).
 **Fix:** Use Tungsten surface forms: `<<` to print, `->` for methods, `+ Name`
 for classes. See `doc/TUNGSTEN_FOR_LLMS.md`.
 
+## E_LOWER_UNDEFINED_NAME
+
+A name is read that nothing defines: no assignment to it reaches this scope,
+and it is not a parameter, a function, a method on self, a class, a unit or a
+constant. The message suggests the closest name in scope when there is one.
+
+A number followed by an unknown word is not this error: `5 widgets` is a
+quantity in a unit called `widgets`. The word alone (`mass * widgets`) is.
+
+**Fix:** Correct the spelling, or assign the name before the line that reads
+it. A class from another file needs a `use` of that file, or an `auto` line in
+`core/tungsten.w` when it belongs to the standard library.
+
 ## E_LOWER_TYPED_ARG_MISMATCH
 
 A function with this name and arity is declared with a typed signature, but the
@@ -288,7 +301,8 @@ message names the token it expected and the one it saw.
 
 **Fix:** Look at the caret: an unclosed paren or bracket on that line is the
 usual cause, followed by a missing keyword (`in` after `parallel with x`) or a
-generic type list with an empty slot (`Matrix<>`). The `with T in (...)`
+generic type list with an empty slot (`Matrix<>`). "Expected an indented block
+after `if`" means the body is not indented deeper than the line that opens it. The `with T in (...)`
 constraint clause is only legal inside a class or trait body.
 
 ## E_PARSE_EXPECTED_METHOD_NAME
@@ -506,7 +520,9 @@ allowed; bind locals inside the body instead.
 A bare call names a function that does not exist: no source `fn` or `->`
 definition, no class of that name (constructor sugar), no typed overload
 group, and no runtime bridge. Reporting it here beats fabricating a symbol
-that fails at link time.
+that fails at link time. The message suggests the closest function when one is
+near; a name written like a class (`Pointt(3, 4)`) is
+`E_LOWER_UNDEFINED_NAME`.
 
 **Fix:** Check the spelling and that the defining file is reached through
 `use` or the autoload manifest. Methods on an object need a receiver
@@ -552,8 +568,8 @@ signatures (`-> f(a) (i64) i64` and `-> f(a) (f64) f64`).
 A name in a string interpolation could not be resolved. For example,
 `"[10-to-3]"` subtracts the value of `to` and then subtracts three.
 
-Define the missing variable or method. For literal bracketed text, escape
-the opening bracket as in `"\[10-to-3]"`.
+**Fix:** Define the missing variable or method. For literal bracketed text,
+escape the opening bracket as in `"\[10-to-3]"`.
 
 ## E_LOWER_RESERVED_INTRINSIC
 
@@ -600,8 +616,9 @@ w64 bool`, and convert on load/store if the narrower format matters.
 
 ## E_LOWER_QUANTITY_DIMENSION
 
-`+` or `-` between two statically known quantities whose units have different
-dimensions (`2 m + 2 lbs`). The one deliberate exception is information plus
+`+` or `-` between two quantities whose units have different dimensions and are
+known before the program runs (`2 m + 2 lbs`). The message names both units:
+`cannot add m and lbs (dimension mismatch)`. The one deliberate exception is information plus
 energy (`1 PB + 1 J`), kept for the information-thermodynamics use case.
 
 **Fix:** Convert one side to the other's dimension, or multiply/divide

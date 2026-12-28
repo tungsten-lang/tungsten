@@ -1,5 +1,5 @@
 # spec: compiled -- delivery uses the compiled OS/clock/file intrinsics
-# spec: interpreter-rejects -- media delivery is compiled-only
+# spec: interpreter-rejects -- Undefined variable or method 'OS'
 # Delivery transaction: the native encoder is replaced by a deterministic
 # writer to exercise retry, cleanup and publication failure paths.
 TMP = "/tmp/tungsten_delivery_contract_" + OS.capture("echo $PPID").strip()

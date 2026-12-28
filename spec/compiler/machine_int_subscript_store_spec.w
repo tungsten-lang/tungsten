@@ -1,11 +1,11 @@
-# spec: compiled
+# spec: compiled -- interpreter: IndexError: index out of bounds for typed array
 # Fused machine-int subscript WRITE: `recv[i] = v` with v machine-int typed
 # and recv a plain untyped :var lowers to w_index_set_raw_i64/u64 — typed
 # integer arrays store raw (no boxed temporary; the old path heap-boxed
 # values past 2^48 once per write, the write-side twin of the read leak).
 # All other receivers keep byte-identical dynamic dispatch: poly arrays
 # store the box, u1 stays strict, Hash/custom []= overloads dispatch,
-# floats coerce, OOB is a silent no-op, negative indices wrap, and
+# floats coerce, OOB on a typed array raises, negative indices wrap, and
 # assignment-as-expression still yields the value. Round-3 bug 4,
 # 2026-07-22.
 #
@@ -55,8 +55,13 @@ store_i(cell, 1, 0 - 9)
 check("store.typed_negative", cell[1] == 0 - 9)
 store_i(cell, 0 - 1, 77)
 check("store.negative_index_wraps", cell[3] == 77)
-store_i(cell, 99, 5)
-check("store.oob_silent_noop", cell[0] == 88172645463325252)
+oob = nil
+begin
+  store_i(cell, 99, 5)
+rescue err
+  oob = err.to_s()
+check("store.oob_raises", oob != nil && oob.include?("index out of bounds"))
+check("store.oob_leaves_the_array", cell.size == 4 && cell[0] == 88172645463325252)
 
 poly = [1, 2, 3]
 store_u_big(poly, 1)

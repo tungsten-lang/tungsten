@@ -15,6 +15,7 @@
 # it and places it from the stored file, so cold and cached mixes are bit-identical.
 
 use base
+use project
 
 SR48 = 48000
 # Bump when the bytes of a processed take or cue chain change (it is part of their cache keys).

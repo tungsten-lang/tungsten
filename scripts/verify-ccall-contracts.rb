@@ -37,7 +37,9 @@ Contract = Struct.new(:symbol, :return_type, :args, :source, keyword_init: true)
       "return" => return_type.to_h,
       "args" => args.map(&:to_h),
       "arity" => args.size,
-      "source" => source
+      # The file only: with its line, every edit above a declaration would make
+      # the stored contracts stale.
+      "source" => source.sub(/:\d+\z/, "")
     }
   end
 end
@@ -219,7 +221,7 @@ def parse_actual_emitter
   abort "ccall-contracts: declaration emitter failed:\n#{stderr}" unless status.success?
   contracts = {}
   stdout.each_line.with_index(1) do |line, line_number|
-    next unless line =~ /\Adeclare\s+(?:preserve_mostcc\s+)?(\S+)\s+@([A-Za-z0-9_.$]+)\(([^)]*)\)/
+    next unless line =~ /\Adeclare\s+(?:preserve_mostcc\s+)?(<[^>]*>|\S+)\s+@([A-Za-z0-9_.$]+)\(([^)]*)\)/
     return_type = Type.new(llvm: Regexp.last_match(1), abi: "physical")
     symbol = Regexp.last_match(2)
     args = llvm_raw_types(Regexp.last_match(3))
@@ -606,12 +608,24 @@ end
 
 production_w_files = tracked_files("*.w").select do |path|
   relative = path.delete_prefix(ROOT + "/")
-  relative.start_with?("bin/", "compiler/", "core/", "services/") ||
+  relative.start_with?("bin/", "compiler/", "core/", "apps/api/") ||
     relative.match?(%r{\Abits/[^/]+/lib/})
 end.reject { |path| path.include?("/compiler/test/") }
-call_sites = production_w_files.flat_map { |path| scan_ccalls(path) }.select do |call|
-  call.symbol.start_with?("w_", "__w_", "bigint_")
+all_call_sites = production_w_files.flat_map { |path| scan_ccalls(path) }
+
+# glibc keeps these in libc_nonshared.a, which Cinder does not link: a program
+# that calls one builds, and then the Linux loader refuses to start it.
+STATIC_IN_GLIBC = {
+  "atexit" => "call __cxa_atexit(function, argument, 0)",
+  "at_quick_exit" => "call __cxa_at_quick_exit(function, 0)",
+  "pthread_atfork" => "call __register_atfork(prepare, parent, child, 0)"
+}.freeze
+all_call_sites.each do |call|
+  instead = STATIC_IN_GLIBC[call.symbol]
+  errors << "#{call.source}: glibc does not export #{call.symbol} to programs: #{instead}" if instead
 end
+
+call_sites = all_call_sites.select { |call| call.symbol.start_with?("w_", "__w_", "bigint_") }
 call_sites.each do |call|
   contract = native_contracts[call.symbol]
   unless contract

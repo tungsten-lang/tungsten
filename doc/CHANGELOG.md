@@ -20,6 +20,10 @@
   pointer could make `malloc_size` read memory that is not there. Programs that
   use the compiler as a library, such as Satori, hit this.
   `spec/core/gc_pointer_like_words_spec.w`.
+- **The collector on Linux knows the objects that were there before it** — an
+  object, hash or closure that only a local variable referred to at
+  `GC.enable` stayed unknown to it, and what was stored there later was
+  collected. `spec/core/gc_adopted_locals_spec.w`.
 - **A range slice shares its elements on every engine, unless it is frozen** —
   `s = a[1..3]` was a copy in the Ruby engine and shared memory in the others.
   Now a write to `s` or `a` shows in the other everywhere, also for typed and

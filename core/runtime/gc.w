@@ -131,6 +131,7 @@
     u64 stress_count        # +1120: allocations seen while it is on
     u64 stress_bias         # keeps nursery_bytes over the flush limit while it is on
     u64 nano_region         # +1136: the last nano-zone region found mapped (macOS)
+    u64 heap_ranges         # +1144: __gc_read_heap_ranges, while GC.enable adopts (Linux)
 
 # ---- Low-Level Atomic / Register / Callback Helpers ----
 
@@ -325,6 +326,97 @@ on macos
     __gc_cond_timedwait_rel(st_addr + 64, st_addr + 0, ts_buf)
 
 on linux
+  # The number at buf[pos_slot] in hex, and pos_slot moved past the character
+  # after it.
+  fn __gc_scan_hex(buf, len, pos_slot) (i64, i64, i64) i64
+    i = ptr_load_u64(pos_slot) ## i64
+    n = 0 ## i64
+    while i < len
+      c = raw_load_u8(buf, i) ## i64
+      i += 1
+      if c >= 48 && c <= 57
+        n = (n << 4) + c - 48
+      elsif c >= 97 && c <= 102
+        n = (n << 4) + c - 87
+      else
+        break
+    ptr_store_u64(pos_slot, i ## u64)
+    n
+
+  # The process's readable and writable memory, from /proc/self/maps: a count,
+  # then the start and end of each range. 0 when that cannot be read. The caller
+  # frees it.
+  fn __gc_read_heap_ranges(dummy) (i64) i64
+    Tungsten.cold!
+    Tungsten.noinline!
+    path = stack_alloc(16)
+    ptr_store_u64(path, 0, 0x6573_2F63_6F72_702F ## u64)   # "/proc/se"
+    ptr_store_u64(path, 8, 0x0073_7061_6D2F_666C ## u64)   # "lf/maps"
+    fd = __ll_open2(path, 0x80000)   # O_RDONLY | O_CLOEXEC
+    if fd < 0
+      return 0
+    cap = 65536 ## i64
+    len = 0 ## i64
+    buf = malloc(cap) ## i64
+    while buf != 0
+      got = read(fd, buf + len, cap - len) ## i64
+      if got <= 0
+        break
+      len += got
+      if len == cap
+        cap = cap << 1
+        buf = realloc(buf, cap) ## i64
+    close(fd)
+    if buf == 0
+      return 0
+    # "aaaac0ff0000-aaaac1011000 rw-p 00000000 00:00 0    [heap]" and so on. The
+    # table grows over the lines already read, which are longer than its entries.
+    count = 0 ## i64
+    pos_slot = stack_alloc(8)
+    ptr_store_u64(pos_slot, 0 ## u64)
+    while (ptr_load_u64(pos_slot) ## i64) < len
+      lo = __gc_scan_hex(buf, len, pos_slot)
+      hi = __gc_scan_hex(buf, len, pos_slot)
+      i = ptr_load_u64(pos_slot) ## i64
+      usable = i + 1 < len && raw_load_u8(buf, i) == 114 && raw_load_u8(buf, i + 1) == 119
+      while i < len && raw_load_u8(buf, i) != 10
+        i += 1
+      ptr_store_u64(pos_slot, (i + 1) ## u64)
+      if usable && hi > lo
+        if count > 0 && (ptr_load_u64(buf, count << 4) ## i64) == lo
+          ptr_store_u64(buf, count << 4, hi ## u64)
+        else
+          ptr_store_u64(buf, (count << 4) + 8, lo ## u64)
+          ptr_store_u64(buf, (count << 4) + 16, hi ## u64)
+          count += 1
+    ptr_store_u64(buf, 0, count ## u64)
+    buf
+
+  # The size of the malloc block that starts at `p`, or 0 when none does. glibc
+  # keeps a block's size in the word before it, and the lowest bit of the next
+  # block's size word says whether this one is in use. `p` may be any word that
+  # looks like a pointer, so nothing outside `ranges` is read.
+  fn __gc_malloc_size(ranges, p) (i64, i64) i64
+    count = ptr_load_u64(ranges) ## i64
+    i = 0 ## i64
+    while i < count
+      lo = ptr_load_u64(ranges, (i << 4) + 8) ## i64
+      hi = ptr_load_u64(ranges, (i << 4) + 16) ## i64
+      if p >= lo + 16 && p < hi
+        head = ptr_load_u64(p - 8) ## i64
+        size = head & -8
+        if size < 32 || (size & 15) != 0 || size > hi - p + 16
+          return 0
+        # A large block has a mapping of its own. The word before its size says
+        # how far into that mapping it starts.
+        if (head & 2) != 0
+          return ((size + (ptr_load_u64(p - 16) ## i64)) & 4095) == 0 ? size - 16 : 0
+        if size > hi - p || (ptr_load_u64(p + size - 8) & 1) == 0
+          return 0
+        return size - 8
+      i += 1
+    0
+
   fn __gc_sysconf_ncpu(dummy) (i64) i64
     ll <<~IR
       ; tungsten:alwaysinline
@@ -1812,13 +1904,18 @@ fn __gc_promote_to_keep_locked(st_addr, ptr_i, init_b, kind) (i64, i64, i64, i64
     __gc_vec_push(st_addr + 784, ptr_i, init_b, kind)
   0
 
+# Is `cand` a malloc block of at least `min_sz` bytes? It is only a word that looks
+# like a pointer: from the stack, or from a table that holds other things too.
 on macos
-  fn __gc_valid_heap_size?(cand, min_sz, exact_slot, is_tagged) (i64, i64, i64, i64) i64
+  fn __gc_valid_heap_size?(st_addr, cand, min_sz, trusted) (i64, i64, i64, i64) i64
     __gc_malloc_size(cand) >= min_sz ? 1 : 0
 
 on linux
-  fn __gc_valid_heap_size?(cand, min_sz, exact_slot, is_tagged) (i64, i64, i64, i64) i64
-    (exact_slot != 0 || is_tagged != 0) ? 1 : 0
+  fn __gc_valid_heap_size?(st_addr, cand, min_sz, trusted) (i64, i64, i64, i64) i64
+    ranges = WGcStateView.at(st_addr)$heap_ranges ## i64
+    if ranges == 0
+      return trusted
+    __gc_malloc_size(ranges, cand) >= min_sz ? 1 : 0
 
 fn __gc_adopt_word_locked(st_addr, w, exact_slot) (i64, i64, i64) i64
   hi = (w >> 48) & 0xFFFF
@@ -1865,17 +1962,17 @@ fn __gc_adopt_word_locked(st_addr, w, exact_slot) (i64, i64, i64) i64
     return 0
   if __gc_radix_lookup(st_addr, cand) != 0
     return 0
-  if __gc_valid_heap_size?(cand, min_sz, exact_slot, is_tagged) == 0
+  if __gc_valid_heap_size?(st_addr, cand, min_sz, exact_slot | is_tagged) == 0
     return 0
 
   if kind == 0
     gt = raw_load_u8(cand, 0) ## i64
     if gt == 9
-      if __gc_valid_heap_size?(cand, 40, exact_slot, 0) == 0
+      if __gc_valid_heap_size?(st_addr, cand, 40, exact_slot) == 0
         return 0
       kind = 8
     elsif gt == 18
-      if __gc_valid_heap_size?(cand, 48, exact_slot, 0) == 0
+      if __gc_valid_heap_size?(st_addr, cand, 48, exact_slot) == 0
         return 0
       kind = 11
     else
@@ -2023,6 +2120,8 @@ fn __w_gc_adopt_range(lo, hi, ctx) (i64, i64, i64) i64
 fn __gc_adopt_pre_gc_roots(st_addr, stack_anchor) (i64, i64) i64
   tp = __gc_get_or_create_tgc(st_addr, stack_anchor)
   pthread_mutex_lock(st_addr + 192)
+  on linux
+    WGcStateView.at(st_addr)$heap_ranges = __gc_read_heap_ranges(0) ## u64
   if tp != 0
     top = WThreadGcView.at(tp)$stack_top ## i64
     sp = __gc_native_sp(tp, stack_anchor, __gc_adopt_range_fn_addr(0), st_addr)
@@ -2035,6 +2134,9 @@ fn __gc_adopt_pre_gc_roots(st_addr, stack_anchor) (i64, i64) i64
   a_root = __gc_adopt_root_fn_addr(0)
   w_rt_gc_scan_runtime_globals(a_root, st_addr)
   ccall_nobox("w_rt_gc_scan_os_thread_roots", a_root, st_addr)
+  on linux
+    free(WGcStateView.at(st_addr)$heap_ranges ## i64)
+    WGcStateView.at(st_addr)$heap_ranges = 0
   pthread_mutex_unlock(st_addr + 192)
   0
 

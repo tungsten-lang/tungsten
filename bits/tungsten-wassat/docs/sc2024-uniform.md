@@ -33,6 +33,28 @@ still needs fresh measurements for 260 cases covered by the original
 build and 22 previously decided cases missing from both builds.
 The 42 inputs without a timed decision remain outside both ledgers.
 
+### Attempts on the 22 outstanding proofs
+
+The [attempt ledger](sc2024-candidate-attempts.csv) lists the 22 UNSAT
+inputs still missing from both releases. The candidate used the same
+executable, environment, arguments and 15 GiB file cap as in its first
+76 checked results. Each run started with a fresh directory and an
+original CNF checked by competition ID and SHA-256.
+
+**None of the first 11 attempts produced a complete proof.** Seven
+reached 5,000 seconds. Dodecahedron and periodic scheduling returned
+`UNKNOWN`. The 33-step Sokoban run exited with status 1 after its
+temporary trace reached 15,352 MiB. The last size sample was within
+8 MiB of the cap, but the log did not identify the cause of the exit.
+The memory guard stopped the hardware miter `6s281b35` at 4,972.857
+seconds. Eleven inputs were still unattempted when the queue stopped.
+
+The machine slept during the subgraph-isomorphism run and both hardware
+miter runs. The wall clock includes sleep, so the two affected timeouts
+and the memory interruption merit fresh trials. The ledger marks those
+rows and records the largest observed trace size in bytes. A zero means
+no proof data was observed. Partial traces earn no credit.
+
 ## Four additional proofs on a separate release
 
 The [four trial records](sc2024-breaks-hall.json) use a new executable

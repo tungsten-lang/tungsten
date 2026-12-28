@@ -1,3 +1,4 @@
+import csv
 import json
 import unittest
 from collections import Counter
@@ -72,6 +73,31 @@ class UniformTest(unittest.TestCase):
             uniform.audit([rows[0]])
         with self.assertRaisesRegex(ValueError, "build"):
             uniform.gaps([dict(rows[0], config_sha256=uniform.CONFIG_HASH)], candidate=True)
+
+    def test_candidate_attempts_cover_the_joint_proof_gap(self):
+        candidate = json.loads(uniform.CANDIDATE.read_text())
+        missing, _ = uniform.gaps(candidate, candidate=True)
+        outstanding = uniform.audit(self.rows).keys() & missing.keys()
+        originals, decisions = uniform.main.audit()
+        settings = uniform.config(candidate=True)
+        with uniform.LEDGER.with_name("sc2024-candidate-attempts.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(Counter(r["instanceid"] for r in rows), Counter(outstanding))
+        self.assertEqual(Counter(r["outcome"] for r in rows),
+                         {"unattempted": 11, "timeout": 7, "unknown": 2, "memory": 1, "no verdict": 1})
+        for r in rows:
+            key = r["instanceid"]
+            self.assertEqual(decisions[key][0], "unsat")
+            self.assertEqual((r["name"], r["input_sha256"]), (missing[key], originals[key]["input_sha256"]))
+            if r["outcome"] == "unattempted":
+                self.assertFalse(any(r[k] for k in ("wall_s", "rc", "sampled_bytes", "sleep", "trial_sha256")))
+                continue
+            self.assertTrue(uniform.main.SHA256.fullmatch(r["trial_sha256"]))
+            self.assertIn(r["sleep"], ("yes", "no"))
+            self.assertTrue(0 <= int(r["sampled_bytes"]) <= settings["cap_mib"] * 2**20)
+            self.assertEqual(int(r["rc"]), {"timeout": -9, "unknown": 0, "memory": -9, "no verdict": 1}[r["outcome"]])
+            self.assertGreater(float(r["wall_s"]), 0)
+            self.assertEqual(float(r["wall_s"]) >= settings["limit_s"], r["outcome"] == "timeout")
 
     def test_incompatible_trials(self):
         for r in (self.model, self.packed):

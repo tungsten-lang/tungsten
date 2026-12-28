@@ -1,0 +1,206 @@
+import algebra.simple_basis
+
+-- The span of a color class, tested by its annihilator on T.
+-> base.side (T : (ℕ → ℂ) → Prop) (U : ((ℕ → ℂ) → ℂ) → Prop) (u : ((ℕ → ℂ) → ℂ)) : Prop :=
+  ∀ t, T t → (∀ w, U w → w t = complex.zero) → u t = complex.zero
+
+-> base.Orth (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (U V : ((ℕ → ℂ) → ℂ) → Prop) : Prop :=
+  ∀ u v, U u → V v → rs.root n B P T u ∧ rs.root n B P T v ∧
+    ∀ x, base.Axis n B P K T u x → v x = complex.zero
+
++ base.perp (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (u v : ((ℕ → ℂ) → ℂ)) (x y : (ℕ → ℂ))
+    (X : base.Axis n B P K T u x) (Y : base.Axis n B P K T v y) (eq : v x = complex.zero) :
+    u y = complex.zero
+  have H := X.real
+  have J := Y.real
+  unfold rs.real at H J
+  have a := X.dual y J.1
+  have b := Y.dual x H.1
+  have inside := R.maximal.split.inside
+  rw [R.killing.sym y x (inside _ J.1) (inside _ H.1),eq,complex.zero_mul] at b
+  have live : K x x ≠ complex.zero := by
+    intro dead
+    have h := X.positive
+    rw [dead,complex.zero_re] at h
+    linarith
+  exact rs.cancel _ _ _ live (by rw [← a,b,complex.zero_mul])
+
++ base.cross (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (U V : ((ℕ → ℂ) → ℂ) → Prop) (orth : base.Orth n B P K T U V) (w v : ((ℕ → ℂ) → ℂ))
+    (W : rs.root n B P T w) (L : rs.root n B P T v)
+    (red : base.side T U w) (blue : base.side T V v) (x : (ℕ → ℂ)) (X : base.Axis n B P K T w x) :
+    v x = complex.zero
+  have H := X.real
+  unfold rs.real at H
+  apply blue x H.1
+  intro b B0
+  by_cases empty : ∀ a, ¬ U a
+  · have e := red x H.1 (by intro a h; exact False.elim (empty a h))
+    rw [X.unit,rs.two] at e
+    have bad := congrArg complex.re e
+    simp at bad
+  have live : ∃ a, U a := by
+    by_contra bad
+    apply empty
+    intro a h
+    exact bad ⟨a,h⟩
+  obtain ⟨a,A0⟩ := live
+  have root := (orth a b A0 B0).2.1
+  obtain ⟨y,Y⟩ := base.axis n B P S K T R sys zero b root
+  apply base.perp n B P S K T R b w y x Y X
+  have J := Y.real
+  unfold rs.real at J
+  apply red y J.1
+  intro c C0
+  have both := orth c b C0 B0
+  obtain ⟨z,Z⟩ := base.axis n B P S K T R sys zero c both.1
+  exact base.perp n B P S K T R c b z y Z Y (both.2.2 z Z)
+
++ base.outside (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (U V : ((ℕ → ℂ) → ℂ) → Prop) (orth : base.Orth n B P K T U V) (w : ((ℕ → ℂ) → ℂ)) (W : rs.root n B P T w)
+    (red : base.side T U w) (blue : base.side T V w) : False
+  obtain ⟨x,X⟩ := base.axis n B P S K T R sys zero w W
+  have eq := base.cross n B P S K T R sys zero U V orth w w W W red blue x X
+  rw [X.unit,rs.two] at eq
+  have bad := congrArg complex.re eq
+  simp at bad
+
++ base.transfer (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (w v : ((ℕ → ℂ) → ℂ)) (live : rs.occ n B P T w) (eq : base.same T w v) :
+    rs.occ n B P T v
+  unfold rs.occ roots.space at live ⊢
+  obtain ⟨x,X,nz⟩ := live
+  refine ⟨x,⟨X.1,?_⟩,nz⟩
+  intro t H
+  unfold base.same at eq
+  rw [← eq t H]
+  exact X.2 t H
+
+-- A mixed sum of orthogonal roots forces their difference to occur.
+-- The difference can belong to neither side.
++ base.mixed (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (U V : ((ℕ → ℂ) → ℂ) → Prop) (orth : base.Orth n B P K T U V) (u v : ((ℕ → ℂ) → ℂ)) (W : rs.root n B P T u) (L : rs.root n B P T v)
+    (red : base.side T U u) (blue : base.side T V v)
+    (sum : rs.occ n B P T (fun t => complex.add (u t) (v t))) :
+    rs.root n B P T (fun t => complex.sub (v t) (u t)) ∧
+    ¬ (base.side T U (fun t => complex.sub (v t) (u t)) ∨ base.side T V (fun t => complex.sub (v t) (u t)))
+  obtain ⟨x,X⟩ := base.axis n B P S K T R sys zero u W
+  have H := X.real
+  unfold rs.real at H
+  have eq := base.cross n B P S K T R sys zero U V orth u v W L red blue x X
+  obtain ⟨k,l,p,up,down⟩ := X.string v L
+  have len : l = k := by
+    apply rs.inject
+    apply roots.cancel
+    have z : ∀ a b, complex.add a (complex.mul (complex.neg complex.one) b) = complex.sub a b := by intro a b; ring
+    rw [z,← p,eq]
+  have lo := up sum
+  refine ⟨⟨down (by omega),x,H.1,?_⟩,?_⟩
+  · intro dead
+    rw [eq,X.unit,rs.two] at dead
+    have bad := congrArg complex.re dead
+    simp at bad
+  intro pure
+  obtain left | right := pure
+  · apply base.outside n B P S K T R sys zero U V orth v L _ blue
+    intro t J van
+    have a := left t J van
+    rw [red t J van] at a
+    have r : complex.sub (v t) complex.zero = v t := by ring
+    rw [r] at a
+    exact a
+  apply base.outside n B P S K T R sys zero U V orth u W red
+  intro t J van
+  have a := right t J van
+  rw [blue t J van] at a
+  have z : u t = complex.neg (complex.sub complex.zero (u t)) := by ring
+  rw [z,a]
+  ring
+
++ base.minus (T : (ℕ → ℂ) → Prop) (U : ((ℕ → ℂ) → ℂ) → Prop) (u : ((ℕ → ℂ) → ℂ)) (h : base.side T U (rs.neg u)) : base.side T U u
+  intro t H van
+  have eq := h t H van
+  rw [rs.neg] at eq
+  have inv : u t = complex.neg (complex.neg (u t)) := by ring
+  rw [inv,eq]
+  ring
+
++ base.closed (T : (ℕ → ℂ) → Prop) (U : ((ℕ → ℂ) → ℂ) → Prop) (w u v : ((ℕ → ℂ) → ℂ))
+    (eq : base.same T w (fun t => complex.add (u t) (v t)))
+    (a : base.side T U u) (b : base.side T U v) : base.side T U w
+  intro t H van
+  unfold base.same at eq
+  rw [eq t H,a t H van,b t H van,complex.add_zero]
+
++ base.shorter (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (U V : ((ℕ → ℂ) → ℂ) → Prop) (orth : base.Orth n B P K T U V) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (w u v : ((ℕ → ℂ) → ℂ))
+    (W : base.pos n B P T r w) (A : base.pos n B P T r u) (D : base.pos n B P T r v)
+    (red : base.side T U u) (blue : base.side T V v)
+    (eq : base.same T w (fun t => complex.add (u t) (v t)))
+    (ih : ∀ b, base.pos n B P T r b → base.height r b < base.height r w → base.side T U b ∨ base.side T V b) :
+    False
+  have H := reg.real
+  unfold rs.real at H
+  unfold base.pos at W A D
+  have root := W.1
+  unfold rs.root at root
+  have sum := base.transfer n B P T w _ root.1 eq
+  obtain ⟨diff,bad⟩ := base.mixed n B P S K T R sys zero U V orth u v A.1 D.1 red blue sum
+  have a := A.2
+  have b := D.2
+  unfold base.height at a b
+  unfold base.same at eq
+  obtain pos | neg := base.sign n B P S K T R r reg _ diff
+  · apply bad
+    apply ih _ pos
+    unfold base.height
+    rw [eq r H.1,complex.add_re,complex.sub_re]
+    linarith
+  have lt : base.height r (rs.neg (fun t => complex.sub (v t) (u t))) < base.height r w := by
+    unfold base.height
+    rw [eq r H.1,complex.add_re,rs.neg,complex.neg_re,complex.sub_re]
+    linarith
+  apply bad
+  obtain left | right := ih _ neg lt
+  · left; exact base.minus T U _ left
+  right; exact base.minus T V _ right
+
++ base.pure (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (U V : ((ℕ → ℂ) → ℂ) → Prop) (orth : base.Orth n B P K T U V) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r)
+    (cover : ∀ w, base.simple n B P T r w → U w ∨ V w) :
+    ∀ w, rs.root n B P T w → base.side T U w ∨ base.side T V w
+  have pos : ∀ w, base.pos n B P T r w → base.side T U w ∨ base.side T V w := by
+    apply base.descent n B P S K T R sys r reg (fun v => base.side T U v ∨ base.side T V v)
+    intro w W ih
+    by_cases split : ∃ u v, base.pos n B P T r u ∧ base.pos n B P T r v ∧ base.same T w (fun t => complex.add (u t) (v t))
+    · obtain ⟨u,v,A,D,eq⟩ := split
+      have H := reg.real
+      unfold rs.real at H
+      have h : base.height r w = base.height r u + base.height r v := by
+        unfold base.same at eq
+        unfold base.height
+        rw [eq r H.1,complex.add_re]
+      have a := A
+      have b := D
+      unfold base.pos at a b
+      have p := a.2
+      have q := b.2
+      have small := ih v D (by linarith)
+      obtain left | right := ih u A (by linarith)
+      · obtain s | t := small
+        · left; exact base.closed T U w u v eq left s
+        exact False.elim (base.shorter n B P S K T R sys zero U V orth r reg w u v W A D left t eq ih)
+      obtain s | t := small
+      · have swap : base.same T w (fun t => complex.add (v t) (u t)) := by
+          intro x X
+          unfold base.same at eq
+          rw [eq x X,complex.add_comm]
+        exact False.elim (base.shorter n B P S K T R sys zero U V orth r reg w v u W D A s right swap ih)
+      right; exact base.closed T V w u v eq right t
+    have simple : base.simple n B P T r w := by
+      refine ⟨W,?_⟩
+      intro u v A D eq
+      exact split ⟨u,v,A,D,eq⟩
+    obtain red | blue := cover w simple
+    · left; intro t H van; exact van w red
+    right; intro t H van; exact van w blue
+  intro w W
+  obtain plus | neg := base.sign n B P S K T R r reg w W
+  · exact pos w plus
+  obtain left | right := pos _ neg
+  · left; exact base.minus T U w left
+  right; exact base.minus T V w right

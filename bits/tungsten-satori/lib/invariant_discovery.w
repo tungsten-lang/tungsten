@@ -630,6 +630,8 @@
             @session.run_import("algebra.sl2_gap")
             @session.run_import("algebra.complex_triangular")
             out[0] += "\nimport algebra.sl2_gap\nimport algebra.complex_triangular"
+            @session.run_import("algebra.connected_dynkin")
+            out[0] += "\nimport algebra.connected_dynkin"
             if @cross == :classified
               @session.run_import("algebra.sl2_diagram")
               out[0] += "\nimport algebra.sl2_diagram"

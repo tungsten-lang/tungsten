@@ -1578,6 +1578,9 @@
       vector(label,"",dual)
       identity("killingDual"+j.to_s,"a","[h].killing a [h].[label] = a [j]",["killing",label])
 
+    if @classified
+      FundamentalCertificate.new(@name,@ty,@lines,@lie).emit(coords.inverse)
+
   -> input_minimum()
     m = @space.free.size
     d = @grammar.n

@@ -1072,13 +1072,40 @@ the trace as a sum of squares on the locus where all root values are
 real. It proves strict positivity modulo P and normalizes the coroots
 to lie in that locus.
 
+**Simple roots.** [A regular direction](../../prelude/algebra/simple_roots.sat)
+is constructed by avoiding one vanishing hyperplane at a time. Its positive
+roots that cannot be expressed as sums of two positive roots are simple.
+Induction by least positive height on the finite list of restrictions to
+the Cartan gives a generation principle for every positive root.
+[Root strings](../../prelude/algebra/root_axes.sat) show that distinct
+simple roots have nonpositive integral Cartan entries.
+
+[Elimination](../../prelude/algebra/simple_basis.sat) adds nonnegative
+multiples of coroots to clear the other simple roots. Positivity of the
+Killing form prevents a zero pivot. Normalizing a surviving pivot gives
+a fundamental coweight, which reads off a nonnegative integral coordinate
+of every positive root. Pairing it with the Killing form and rescaling
+gives the corresponding fundamental weight. The same pivot argument on
+two simple roots proves that the product of opposite entries is below
+four. Together with the symmetric zero pattern this permits precisely
+single, double and triple edges.
+
+[Connectedness](../../prelude/algebra/connected_dynkin.sat) is expressed
+by cuts. If two nonempty parts were orthogonal, a shortest positive root
+outside both spans would split as a sum across the cut. The root string
+also gives the difference. Choosing its positive sign produces a shorter
+counterexample. Thus [all roots](../../prelude/algebra/root_partition.sat)
+lie on one side or the other. The root spaces on opposite sides commute,
+and the centralizer of one side would give a proper ideal larger than P.
+
 **Classification boundary.** For an arbitrary quotient, `rootBound`
 uses [`torus.recognition`](../../prelude/algebra/sl2_diagram.sat)
-only below complex dimension 36. It supplies that premise with the
-proved Cartan and root-system data. The premise must still produce
-a connected diagram in path or three-arm form, with positive Cartan
-heights, its dimension formulas and the corresponding standard modules.
-The sharp lower bounds remain conditional.
+only below complex dimension 36. The proved input now includes the
+simple-root basis, bond restrictions, connectedness and fundamental
+weights. Obtaining a path or three-arm presentation with positive
+heights, counting dimensions and realizing the required standard modules
+on that quotient are still hypotheses. The sharp lower bounds remain
+conditional.
 
 **Concrete upper bounds.** On the discovered C₄ and A₄ brackets the
 [solver](../../lib/exceptional_discovery.w) searches in simple coroot
@@ -1107,6 +1134,31 @@ the two directed Cartan entries.
 | --- | --- | ---: | ---: | ---: |
 | C₄ | (1, 4, 16, 64) | 4 | 32 | 160000 |
 | A₄ | (1, 3, 9, 27) | 4 | 20 | 50000 |
+
+**Fundamental modules.** The [constructor](../../lib/fundamental_module.w)
+starts with a unit Dynkin label at each node. At a candidate lowering
+step Fᵢv, all the images EⱼFᵢv are available from the preceding level by
+the commutator relation. Exact elimination on the joint image identifies
+dependent words within each weight space, including spaces of multiplicity
+greater than one. Normalized opposite vectors and bracket closure then
+transport the action to the discovered algebra. The solver checks every
+commutator and emits row identities for arbitrary inputs.
+
+A short product of raising operators isolates the highest line. The
+[orbit proof](../../lib/simple_ideal.w) shows that the image generates
+the whole module and that the functional detecting it generates the
+whole dual. These facts prove irreducibility. Matching a highest vector
+with an opposite lowest vector and propagating the pairing along lowering
+paths finds the dual module. The emitted proofs verify invariance and
+recover the coordinate pairing by an explicit inverse.
+
+| Bracket | Fundamental dimensions in diagram order | Invariant pairings |
+| --- | --- | --- |
+| C₄ | 8, 27, 48, 42 | Alternating on 8 and 48, symmetric on 27 and 42 |
+| A₄ | 5, 10, 10, 5 | Nodes 1 and 4 are dual, as are 2 and 3 |
+
+These proofs concern the two reconstructed brackets. No dimension or
+matrix for their fundamental modules is supplied to the search.
 
 ##### Excluding the remaining dimensions
 

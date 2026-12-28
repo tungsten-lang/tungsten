@@ -8,6 +8,9 @@
   -> new(@table)
     @n = @table.size
 
+  -> word()
+    [@seed,@seed]
+
   -> square(i)
     form = {}
     @table[i].each_with_index -> (col,j)
@@ -50,7 +53,7 @@
     while i < sys.samples.size && sys.samples.size < @n
       v = sys.samples[i][0]
       k = 0
-      while k < @n && sys.samples.size < @n
+      while k < @table.size && sys.samples.size < @n
         row = action(k,v,transpose)
         if !row.empty?()
           sys.eliminate(row.dup(),[row,i,k])
@@ -78,41 +81,62 @@
     nil
 
 + SimpleCertificate < CubicCertificate
-  -> new(@name,@ty,@lines,@proof)
+  -> new(@name,@ty,@lines,@proof,algebra=nil)
     @field = @ty.name == "rat" ? "ℚ" : "ℝ"
     @vec = "ℕ → "+@field
     @n = @proof.span.samples.size
     @defs = []
     @points = []
-    @n.times -> (i)
-      @defs.push(@name+".b"+(i+1).to_s)
-      @points.push("("+@name+".basis "+(i+1).to_s+")")
+    @op = @name+".bracket"
+    @unit = @name+".basis"
+    @law = "simple"
+    if algebra == nil
+      @n.times -> (i) @defs.push(@name+".b"+(i+1).to_s)
+    else
+      @op = @name
+      @unit = algebra+".basis"
+      @law = "irreducible"
+    @n.times -> (i) @points.push(point(i))
+
+  -> point(i)
+    "("+@unit+" "+(i+1).to_s+")"
 
   -> bracket(k,x)
-    "([@name].bracket "+@points[k]+" "+x+")"
+    "("+@op+" "+point(k)+" "+x+")"
+
+  -> rules(defs)
+    ([@op,@unit]+defs).join(", ")
+
+  # A word of raising operators isolates a highest line. The adjoint
+  # certificate uses just two copies of the same operator.
+  -> isolation()
+    v = "w"
+    hit = "hw"
+    @proof.word.each -> (k)
+      hit = "(stable "+point(k)+" "+v+" "+hit+")"
+      v = bracket(k,v)
+    [v,hit]
 
   -> seed()
     h = @name
     e = @points[@proof.seed]
     f = linear(@proof.image,axes("w",@n))
-    inner = bracket(@proof.seed,"w")
-    outer = bracket(@proof.seed,inner)
+    outer,hit = isolation()
     @lines.push("+ [h].isolate (w z : [@vec]) : [h].pairing z [outer] = [f]*[h].pairing z [e]")
-    @lines.push("  simp only \[[h].pairing, [h].bracket, [h].basis, "+@defs.join(", ")+"] <;> ring")
+    @lines.push("  simp only \[[h].pairing, "+rules(@defs)+"] <;> ring")
 
   -> isolate_seed()
     h = @name
     e = @points[@proof.seed]
     f = linear(@proof.image,axes("w",@n))
-    inner = bracket(@proof.seed,"w")
-    outer = bracket(@proof.seed,inner)
+    outer,hit = isolation()
     @lines.push("  have v0 : I [e] := by")
     @lines.push("    by_contra miss")
     @lines.push("    have d0 : ∀ w, I w → [f] = 0 := by")
     @lines.push("      intro w hw")
     @lines.push("      by_contra nz")
     @lines.push("      apply miss")
-    @lines.push("      have hit := stable [e] [inner] (stable [e] w hw)")
+    @lines.push("      have hit := [hit]")
     @lines.push("      apply coord ([h].mix (1/[f]) 0 [outer] w) [e] (span (1/[f]) 0 [outer] w hit hw)")
     @lines.push("      intro z")
     @lines.push("      rw \[[h].mixPair, [h].isolate]")
@@ -127,11 +151,13 @@
         p = entry[1]
         k = entry[2]
         row = linear(entry[0],axes("w",@n))
-        defs = @proof.dual.samples[p][0].keys.map -> (id) @defs[id]
+        defs = []
+        if !@defs.empty?()
+          defs = @proof.dual.samples[p][0].keys.map -> (id) @defs[id]
         @lines.push("    have d[j] : ∀ w, I w → [row] = 0 := by")
         @lines.push("      intro w hw")
-        @lines.push("      have step := d[p] "+bracket(k,"w")+" (stable "+@points[k]+" w hw)")
-        @lines.push("      simp only \[[h].bracket, [h].basis, "+defs.join(", ")+"] at step")
+        @lines.push("      have step := d[p] "+bracket(k,"w")+" (stable "+point(k)+" w hw)")
+        @lines.push("      simp only \["+rules(defs)+"] at step")
         @lines.push("      linear_combination step")
       names.push("(d[j] x hx)")
     coords = []
@@ -158,9 +184,9 @@
         term = @points[v.keys[0]]
       vectors.push(term)
       @lines.push("  have v[j] : I [term] := by")
-      @lines.push("    apply coord "+bracket(k,vectors[p])+" [term] (stable "+@points[k]+" "+vectors[p]+" v[p])")
+      @lines.push("    apply coord "+bracket(k,vectors[p])+" [term] (stable "+point(k)+" "+vectors[p]+" v[p])")
       @lines.push("    intro z")
-      @lines.push("    simp only \[[h].pairing, [h].bracket, [h].basis, "+@defs.join(", ")+"] <;> ring")
+      @lines.push("    simp only \[[h].pairing, "+rules(@defs)+"] <;> ring")
     # Express an arbitrary target in this basis using the row operations
     # that recovered the unit coordinates.
     coeffs = []
@@ -190,12 +216,12 @@
         value = linear(@proof.span.samples[j][0],axes("z",@n))
         @lines.push("  have pair[j] : ∀ z, [h].pairing z [term] = [value] := by")
         @lines.push("    intro z")
-        @lines.push("    simp only \[[h].pairing, [h].basis] <;> ring")
+        @lines.push("    simp only \[[h].pairing, [@unit]] <;> ring")
         rules.push("pair"+j.to_s)
     @lines.push("  apply coord "+level[0][1]+" y "+level[0][2])
     @lines.push("  intro z")
     if rules.empty?()
-      @lines.push("  simp only \[[h].mixPair, [h].pairing, [h].basis] <;> ring")
+      @lines.push("  simp only \[[h].mixPair, [h].pairing, [@unit]] <;> ring")
     else
       @lines.push("  simp only \[[h].mixPair, "+rules.join(", ")+"]")
       @lines.push("  ring \[[h].pairing]")
@@ -206,7 +232,7 @@
   -> emit()
     h = @name
     rank = seed_rank()
-    @lines.push("-- [h] simple [rank] seed "+(@proof.seed+1).to_s+" orbit [@n] dual [@n]")
+    @lines.push("-- [h] [@law] [rank] seed "+(@proof.seed+1).to_s+" orbit [@n] dual [@n]")
     dots = []
     zero = []
     @n.times -> (i)
@@ -218,10 +244,10 @@
     @lines.push("+ [h].mixPair (a b : [@field]) (u v z : [@vec]) : [h].pairing z ([h].mix a b u v) = a*[h].pairing z u + b*[h].pairing z v")
     @lines.push("  simp only \[[h].pairing, [h].mix] <;> ring")
     seed()
-    @lines.push("+ [h].simple (I : ([@vec]) → Prop) (x y : [@vec])")
+    @lines.push("+ [h].[@law] (I : ([@vec]) → Prop) (x y : [@vec])")
     @lines.push("    (coord : ∀ u v, I u → (∀ z, [h].pairing z u = [h].pairing z v) → I v)")
     @lines.push("    (span : ∀ a b u v, I u → I v → I ([h].mix a b u v))")
-    @lines.push("    (stable : ∀ a u, I u → I ([h].bracket a u))")
+    @lines.push("    (stable : ∀ a u, I u → I ([@op] a u))")
     @lines.push("    (hx : I x) (live : ¬ ("+zero.join(" ∧ ")+")) : I y")
     detect()
     generate()

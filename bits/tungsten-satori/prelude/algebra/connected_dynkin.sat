@@ -1,0 +1,242 @@
+import algebra.root_partition
+
+-- A putative separation of the diagram splits all roots into two
+-- commuting sets. Their centralizers are ideals of the quotient.
++ base.commute (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (U V : ((ℕ → ℂ) → ℂ) → Prop) (orth : base.Orth n B P K T U V) (pure : ∀ w, rs.root n B P T w → base.side T U w ∨ base.side T V w) (u v : ((ℕ → ℂ) → ℂ)) (A : rs.root n B P T u) (D : rs.root n B P T v)
+    (red : base.side T U u) (blue : base.side T V v)
+    (x y : (ℕ → ℂ)) (X : roots.space n B P T u x) (Y : roots.space n B P T v y) : P (B x y)
+  by_contra live
+  obtain ⟨diff,bad⟩ := base.mixed n B P S K T R sys zero U V orth u v A D red blue ⟨B x y,R.add u v x y X Y,live⟩
+  exact bad (pure _ diff)
+
+-> base.central (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (U : ((ℕ → ℂ) → ℂ) → Prop) (z : (ℕ → ℂ)) : Prop :=
+  cx.block n z ∧ ∀ w x, rs.root n B P T w → base.side T U w → roots.space n B P T w x → P (B x z)
+
++ base.left (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (x y : (ℕ → ℂ)) (X : P x) (Y : cx.block n y) : P (B x y)
+  rw [S.lie.skew x y (S.ideal.inside x X) Y]
+  exact S.ideal.sub.times _ _ (S.ideal.stable _ _ Y X)
+
++ base.stable (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (U V : ((ℕ → ℂ) → ℂ) → Prop) (orth : base.Orth n B P K T U V) (pure : ∀ w, rs.root n B P T w → base.side T U w ∨ base.side T V w) (z : (ℕ → ℂ)) (D : base.central n B P T U z)
+    (w : ((ℕ → ℂ) → ℂ)) (x : (ℕ → ℂ)) (W : rs.root n B P T w) (red : base.side T U w)
+    (X : roots.space n B P T w x) (a : (ℕ → ℂ)) (A : cx.block n a) : P (B x (B a z))
+  unfold base.central at D
+  have H := X
+  unfold roots.space at H
+  have sub : cx.Subspace (fun b => P (B x (B b z))) := by
+    refine ⟨S.ideal.stable _ _ H.1 (base.left n B P S _ _ S.ideal.sub.zero D.1),?_,?_⟩
+    · intro b c J L
+      rw [S.lie.plusL,S.lie.plusR]
+      exact S.ideal.sub.plus _ _ J L
+    intro s b J
+    rw [S.lie.timesL,S.lie.timesR]
+    exact S.ideal.sub.times s _ J
+  have inc : ∀ b, P b → P (B x (B b z)) := by
+    intro b J
+    exact S.ideal.stable _ _ H.1 (base.left n B P S _ _ J D.1)
+  have span := R.maximal.split.span
+  unfold cx.generates at span
+  have gen : ∀ b, cx.block n b → roots.joint n B P T b → P (B x (B b z)) := by
+    intro b J joint
+    unfold roots.joint at joint
+    obtain ⟨v,Y⟩ := joint
+    by_cases dead : P b
+    · exact inc b dead
+    by_cases nz : ∃ t, T t ∧ v t ≠ complex.zero
+    · have L : rs.root n B P T v := ⟨⟨b,Y,dead⟩,nz⟩
+      obtain same | other := pure v L
+      · exact S.ideal.stable _ _ H.1 (D.2 v b L same Y)
+      have hit := base.commute n B P S K T R sys zero U V orth pure w v W L red other x b X Y
+      rw [S.lie.jac x b z H.1 J D.1]
+      exact S.ideal.sub.plus _ _ (base.left n B P S _ _ hit D.1) (S.ideal.stable _ _ J (D.2 w x W red X))
+    have Z : roots.space n B P T w (B x b) := by
+      have add := R.add w v x b X Y
+      unfold roots.space at add ⊢
+      refine ⟨add.1,?_⟩
+      intro t L
+      have van : v t = complex.zero := by
+        by_contra bad
+        exact nz ⟨t,L,bad⟩
+      have eq := add.2 t L
+      rw [van,complex.add_zero] at eq
+      exact eq
+    rw [S.lie.jac x b z H.1 J D.1]
+    exact S.ideal.sub.plus _ _ (D.2 w _ W red Z) (S.ideal.stable _ _ J (D.2 w x W red X))
+  exact span (fun b => P (B x (B b z))) sub inc gen a A
+
++ base.ideal (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (U V : ((ℕ → ℂ) → ℂ) → Prop) (orth : base.Orth n B P K T U V) (pure : ∀ w, rs.root n B P T w → base.side T U w ∨ base.side T V w) : cx.Ideal n B (base.central n B P T U)
+  unfold base.central
+  refine ⟨⟨?_,?_,?_⟩,by intro x X; exact X.1,?_⟩
+  · refine ⟨S.ideal.inside _ S.ideal.sub.zero,?_⟩
+    intro w x W red X
+    unfold roots.space at X
+    exact S.ideal.stable _ _ X.1 S.ideal.sub.zero
+  · intro z t A D
+    refine ⟨cx.plus n z t A.1 D.1,?_⟩
+    intro w x W red X
+    rw [S.lie.plusR]
+    exact S.ideal.sub.plus _ _ (A.2 w x W red X) (D.2 w x W red X)
+  · intro a z A
+    refine ⟨cx.scale n a _ A.1,?_⟩
+    intro w x W red X
+    rw [S.lie.timesR]
+    exact S.ideal.sub.times a _ (A.2 w x W red X)
+  intro a z A D
+  refine ⟨S.lie.closed a z A D.1,?_⟩
+  intro w x W red X
+  exact base.stable n B P S K T R sys zero U V orth pure z D w x W red X a A
+
+-- Connectedness in cut form. A nonempty bipartition of the simple
+-- roots always has a nonzero Cartan entry across the cut.
+-> base.connected (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) : Prop :=
+  ∀ U V, (∀ w, base.simple n B P T r w → U w ∨ V w) →
+    (∃ u, U u) → (∃ v, V v) → ¬ base.Orth n B P K T U V
+
++ base.connected_of_simple (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) : base.connected n B P K T r
+  intro U V cover first last orth
+  obtain ⟨u,red⟩ := first
+  obtain ⟨v,blue⟩ := last
+  have both := orth u v red blue
+  have pure := base.pure n B P S K T R sys zero U V orth r reg cover
+  have inc : ∀ z, P z → base.central n B P T U z := by
+    intro z D
+    refine ⟨S.ideal.inside _ D,?_⟩
+    intro w x W side X
+    unfold roots.space at X
+    exact S.ideal.stable _ _ X.1 D
+  have proper : cx.proper n (base.central n B P T U) := by
+    obtain ⟨x,y,X,Y,H,live,d,hit,law⟩ := rs.pair n B P S K T R zero u both.1
+    unfold roots.space at Y
+    refine ⟨y,Y.1,?_⟩
+    intro C
+    unfold base.central at C
+    have dead := C.2 u x both.1 (by intro t J van; exact van u red) X
+    have z := sys.quotient _ both.1 _ dead
+    exact d z
+  have V0 := both.2.1
+  unfold rs.root rs.occ at V0
+  obtain ⟨⟨z,Z,live⟩,nz⟩ := V0
+  apply live
+  have I := base.ideal n B P S K T R sys zero U V orth pure
+  have max := S.maximal
+  unfold cx.maximal at max
+  apply max _ I inc proper z
+  have H := Z
+  unfold roots.space at H
+  refine ⟨H.1,?_⟩
+  intro w x W side X
+  exact base.commute n B P S K T R sys zero U V orth pure w v W both.2.1 side (by intro t J van; exact van v blue) x z X Z
+
+-- The zero pattern is symmetric. On an edge one orientation has
+-- coefficient one and the other has coefficient one, two or three.
+-> base.allowed (k l : ℕ) : Prop :=
+  (k = 0 ∧ l = 0) ∨ (k = 1 ∧ 1 ≤ l ∧ l ≤ 3) ∨ (l = 1 ∧ 1 ≤ k ∧ k ≤ 3)
+
++ base.small (k l : ℕ) (a : 1 ≤ k) (b : 1 ≤ l)
+    (h : sl2.num.real k * sl2.num.real l < 4) : base.allowed k l
+  have one : sl2.num.real 1 = 1 := by rfl
+  have lo : ∀ m, 1 ≤ m → 1 ≤ sl2.num.real m := by
+    intro m x
+    by_cases y : m = 1
+    · rw [y,one]; linarith
+    have z := sl2.inc.real m 1 (by omega)
+    linarith
+  have p := lo k a
+  have q := lo l b
+  have upper : ∀ m, sl2.num.real m < 4 → m ≤ 3 := by
+    intro m x
+    by_contra bad
+    by_cases y : m = 4
+    · have four : sl2.num.real 4 = 4 := by rfl
+      rw [y,four] at x
+      linarith
+    have z := sl2.inc.real m 4 (by omega)
+    have four : sl2.num.real 4 = 4 := by rfl
+    linarith
+  unfold base.allowed
+  by_cases u : k = 1
+  · right
+    left
+    exact ⟨u,b,upper l (by nlinarith)⟩
+  by_cases v : l = 1
+  · right
+    right
+    exact ⟨v,a,upper k (by nlinarith)⟩
+  have mid : ∀ m, 2 ≤ m → 2 ≤ sl2.num.real m := by
+    intro m x
+    have two : sl2.num.real 2 = 2 := by rfl
+    by_cases y : m = 2
+    · rw [y,two]; linarith
+    have z := sl2.inc.real m 2 (by omega)
+    linarith
+  have i := mid k (by omega)
+  have j := mid l (by omega)
+  exfalso
+  nlinarith
+
++ base.edges (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (w v : ((ℕ → ℂ) → ℂ))
+    (W : base.simple n B P T r w) (V : base.simple n B P T r v) (ne : ¬ base.same T w v)
+    (x y : (ℕ → ℂ)) (X : base.Axis n B P K T w x) (Y : base.Axis n B P K T v y) :
+    ∃ k l, v x = complex.sub complex.zero (rs.num k) ∧ w y = complex.sub complex.zero (rs.num l) ∧ base.allowed k l
+  have rev : ¬ base.same T v w := by
+    intro eq
+    apply ne
+    intro t H
+    exact (eq t H).symm
+  by_cases a : v x = complex.zero
+  · have b := base.perp n B P S K T R w v x y X Y a
+    refine ⟨0,0,?_,?_,?_⟩
+    · rw [a,rs.zero]; ring
+    · rw [b,rs.zero]; ring
+    decide
+  have b : w y ≠ complex.zero := by
+    intro e
+    exact a (base.perp n B P S K T R v w y x Y X e)
+  obtain ⟨k,ek⟩ := base.entry n B P S K T R r reg w v W V ne x X
+  obtain ⟨l,el⟩ := base.entry n B P S K T R r reg v w V W rev y Y
+  have pos : 1 ≤ k := by
+    by_contra z
+    apply a
+    have dead : k = 0 := by omega
+    rw [ek,dead,rs.zero]
+    ring
+  have other : 1 ≤ l := by
+    by_contra z
+    apply b
+    have dead : l = 0 := by omega
+    rw [el,dead,rs.zero]
+    ring
+  refine ⟨k,l,ek,el,?_⟩
+  apply base.small k l pos other
+  have h := base.bond n B P S K T R sys r reg w v W V ne x y X Y
+  rw [ek,el,complex.sub_re,complex.sub_re,complex.zero_re,rs.num,complex.of_real_re,complex.of_real_re] at h
+  linarith
+
+-- The root basis is indexed by restrictions, without selecting an
+-- arbitrary representative for each function outside T.
+prop_structure base.Basis (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) :=
+  regular : base.Regular n B P T r
+  span : ∀ t, T t → (∀ w, base.simple n B P T r w → w t = complex.zero) → P t
+  dual : ∀ w, base.simple n B P T r w → ∃ h, base.Dual n B P T r w h
+  obtuse : ∀ w v h, base.simple n B P T r w → base.simple n B P T r v →
+    ¬ base.same T w v → base.Axis n B P K T w h → complex.re (v h) ≤ 0
+  edges : ∀ w v x y, base.simple n B P T r w → base.simple n B P T r v → ¬ base.same T w v →
+    base.Axis n B P K T w x → base.Axis n B P K T v y →
+    ∃ k l, v x = complex.sub complex.zero (rs.num k) ∧ w y = complex.sub complex.zero (rs.num l) ∧ base.allowed k l
+  connected : base.connected n B P K T r
+  fundamental : ∀ w, base.simple n B P T r w →
+    ∃ f, cx.Dual P f ∧ ∃ h, base.Axis n B P K T w h ∧ f h = complex.one ∧
+      ∀ v y, base.simple n B P T r v → base.Axis n B P K T v y → ¬ base.same T w v → f y = complex.zero
+
++ base.derive (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) : ∃ r, base.Basis n B P K T r
+  obtain ⟨r,reg⟩ := base.choose n B P S K T R sys
+  refine ⟨r,reg,?_,?_,?_,?_,base.connected_of_simple n B P S K T R sys zero r reg,?_⟩
+  · intro t H van
+    exact base.span n B P S K T R sys r reg t H van
+  · intro w W
+    exact base.dual n B P S K T R sys zero r reg w W
+  · intro w v h W V ne H
+    exact base.obtuse n B P S K T R r reg w v W V ne h H
+  · intro w v x y W V ne X Y
+    exact base.edges n B P S K T R sys r reg w v W V ne x y X Y
+  intro w W
+  exact base.fundamental n B P S K T R sys zero r reg w W

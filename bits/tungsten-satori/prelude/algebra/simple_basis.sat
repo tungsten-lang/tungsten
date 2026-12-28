@@ -1,0 +1,286 @@
+import algebra.root_axes
+
+-- Eliminate one more simple root by adding a nonnegative multiple
+-- of its coroot. The two inequalities on the Killing form survive
+-- every such step. They rule out a vanishing pivot.
+prop_structure base.Pivot (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (w : ((ℕ → ℂ) → ℂ)) (x : (ℕ → ℂ)) :=
+  real : rs.real n B P T x
+  forward : 0 < complex.re (K x r)
+  cone : ∀ t, rs.real n B P T t → (∀ v, base.simple n B P T r v → complex.re (v t) ≤ 0) →
+    complex.re (K x t) ≤ 0
+  off : ∀ v, base.simple n B P T r v → ¬ base.same T w v → complex.re (v x) ≤ 0
+
++ base.diagonal (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (w : ((ℕ → ℂ) → ℂ)) (x : (ℕ → ℂ))
+    (D : base.Pivot n B P K T r w x) (U : T r) : 0 < complex.re (w x)
+  by_contra bad
+  have nz : ¬ P x := by
+    intro dead
+    have hit := D.forward
+    rw [(R.killing.dual r (R.maximal.split.inside _ U)).kill _ dead,complex.zero_re] at hit
+    linarith
+  have pos := (rs.positive n B P S K T R sys x D.real nz).2
+  have non : ∀ v, base.simple n B P T r v → complex.re (v x) ≤ 0 := by
+    intro v V
+    by_cases same : base.same T w v
+    · have H := D.real
+      unfold rs.real at H
+      unfold base.same at same
+      rw [← same x H.1]
+      linarith
+    exact D.off v V same
+  have z := D.cone x D.real non
+  linarith
+
++ base.from_axis (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (w : ((ℕ → ℂ) → ℂ)) (W : base.simple n B P T r w)
+    (h : (ℕ → ℂ)) (A : base.Axis n B P K T w h) : base.Pivot n B P K T r w h
+  have D := W
+  unfold base.simple base.pos at D
+  have pair : ∀ t, rs.real n B P T t →
+      complex.re (K h t) + complex.re (K h t) = complex.re (w t) * complex.re (K h h) := by
+    intro t H
+    unfold rs.real at H
+    have eq := congrArg complex.re (A.dual t H.1)
+    rw [rs.twice,complex.add_re,complex.mul_re,H.2 w D.1.1] at eq
+    linarith
+  have pos := A.positive
+  refine ⟨A.real,?_,?_,?_⟩
+  · have p := D.1.2
+    unfold base.height at p
+    have eq := pair r reg.real
+    have b := mul_pos.real _ _ p pos
+    linarith
+  · intro t H non
+    have eq := pair t H
+    have b := non w W
+    nlinarith
+  intro v V diff
+  exact base.obtuse n B P S K T R r reg w v W V diff h A
+
++ base.initial (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (w : ((ℕ → ℂ) → ℂ)) (W : base.simple n B P T r w) :
+    ∃ h, base.Pivot n B P K T r w h
+  have D := W
+  unfold base.simple base.pos at D
+  obtain ⟨h,A⟩ := base.axis n B P S K T R sys zero w D.1.1
+  exact ⟨h,base.from_axis n B P S K T R sys r reg w W h A⟩
+
++ base.mix (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (w v : ((ℕ → ℂ) → ℂ)) (x y : (ℕ → ℂ))
+    (X : base.Pivot n B P K T r w x) (Y : base.Pivot n B P K T r v y)
+    (U : T r) (c : ℝ) (pos : 0 ≤ c) (z : (ℕ → ℂ)) (eq : z = cx.add x (cx.mul (complex.of_real c) y))
+    (kill : complex.re (v z) = 0) : base.Pivot n B P K T r w z
+  have H : rs.real n B P T z := by rw [eq]; exact base.add n B P S K T R sys x y X.real Y.real c
+  have law : ∀ t, T t → complex.re (K z t) = complex.re (K x t) + c*complex.re (K y t) := by
+    intro t A
+    have F := R.killing.dual t (R.maximal.split.inside t A)
+    rw [eq,F.lin.plus,F.lin.times,complex.add_re,complex.mul_re,complex.of_real_re,complex.of_real_im]
+    ring
+  refine ⟨H,?_,?_,?_⟩
+  · rw [law r U]
+    have a := X.forward
+    have b := Y.forward
+    nlinarith
+  · intro t V all
+    have a := X.cone t V all
+    have b := Y.cone t V all
+    unfold rs.real at V
+    rw [law t V.1]
+    nlinarith
+  intro u L diff
+  by_cases same : base.same T v u
+  · unfold base.same at same
+    unfold rs.real at H
+    rw [← same z H.1,kill]
+    linarith
+  have a := X.off u L diff
+  have b := Y.off u L same
+  have M := X.real
+  have N := Y.real
+  unfold rs.real at M N
+  unfold base.simple base.pos at L
+  rw [eq,sys.linear u L.1.1 x y M.1 N.1,complex.add_re,complex.mul_re,complex.of_real_re,complex.of_real_im]
+  nlinarith
+
++ base.evaluate (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r x y : (ℕ → ℂ)) (M : rs.real n B P T x) (N : rs.real n B P T y)
+    (c : ℝ) (z : (ℕ → ℂ)) (dz : z = cx.add x (cx.mul (complex.of_real c) y)) :
+    ∀ u, base.simple n B P T r u → complex.re (u z) = complex.re (u x) + c*complex.re (u y)
+  intro u L
+  unfold base.simple base.pos at L
+  unfold rs.real at M N
+  rw [dz,sys.linear u L.1.1 x y M.1 N.1,complex.add_re,complex.mul_re,complex.of_real_re,complex.of_real_im]
+  ring
+
++ base.eliminate (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (e : ℕ → ((ℕ → ℂ) → ℂ)) (m : ℕ) :
+    ∀ w, base.simple n B P T r w → ∃ x, base.Pivot n B P K T r w x ∧
+      ∀ i < m, ∀ v, base.simple n B P T r v → base.same T v (e i) → ¬ base.same T w v → complex.re (v x) = 0
+  induction m with w W m ih w W
+  · obtain ⟨x,X⟩ := base.initial n B P S K T R sys zero r reg w W
+    exact ⟨x,X,by intro i hi; omega⟩
+  rw [succ_eq_add_one.nat]
+  obtain ⟨x,X,prev⟩ := ih w W
+  by_cases miss : ∃ v, base.simple n B P T r v ∧ base.same T v (e m) ∧ ¬ base.same T w v ∧ complex.re (v x) ≠ 0
+  · obtain ⟨v,V,last,diff,nz⟩ := miss
+    obtain ⟨y,Y,old⟩ := ih v V
+    have H := reg.real
+    have M := X.real
+    unfold rs.real at H M
+    have a := X.off v V diff
+    have b := base.diagonal n B P S K T R sys r v y Y H.1
+    set c := (0-complex.re (v x)) * (1/complex.re (v y)) with dc
+    have pos : 0 ≤ c := by
+      rw [dc]
+      have inv : 0 ≤ 1/complex.re (v y) := by
+        have unit := mul_inv_cancel.real (complex.re (v y)) (by linarith)
+        nlinarith
+      nlinarith
+    set z := cx.add x (cx.mul (complex.of_real c) y) with dz
+    have law := base.evaluate n B P S K T R sys r x y X.real Y.real c z dz
+    have kill : complex.re (v z) = 0 := by
+      rw [law v V,dc]
+      linear_combination -(complex.re (v x))*(mul_inv_cancel.real (complex.re (v y)) (by linarith))
+    have Q := base.mix n B P S K T R sys r w v x y X Y H.1 c pos z dz kill
+    refine ⟨z,Q,?_⟩
+    intro i hi u L eq ne
+    by_cases lt : i < m
+    · have low := prev i lt u L eq ne
+      have other : ¬ base.same T v u := by
+        intro same
+        unfold base.same at same
+        exact nz (by rw [same x M.1,low])
+      rw [law u L,low,old i lt u L eq other]
+      ring
+    have j : i = m := by omega
+    have Z := Q.real
+    unfold rs.real at Z
+    unfold base.same at eq last
+    rw [eq z Z.1,j,← last z Z.1,kill]
+  refine ⟨x,X,?_⟩
+  intro i hi v V eq ne
+  by_cases lt : i < m
+  · exact prev i lt v V eq ne
+  have j : i = m := by omega
+  rw [j] at eq
+  by_contra bad
+  exact miss ⟨v,V,eq,ne,bad⟩
+
+-- The separating vectors are fundamental coweights. Every positive
+-- root has a natural coordinate on each, and they certify independence.
+prop_structure base.Dual (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (w : ((ℕ → ℂ) → ℂ)) (h : (ℕ → ℂ)) :=
+  inside : T h
+  unit : w h = complex.one
+  off : ∀ v, base.simple n B P T r v → ¬ base.same T w v → v h = complex.zero
+  coeff : ∀ v, base.pos n B P T r v → ∃ k, v h = rs.num k
+
++ base.dual (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (w : ((ℕ → ℂ) → ℂ)) (W : base.simple n B P T r w) :
+    ∃ h, base.Dual n B P T r w h
+  obtain ⟨m,e,le,all⟩ := sys.finite
+  obtain ⟨x,X,old⟩ := base.eliminate n B P S K T R sys zero r reg e m w W
+  have H := reg.real
+  have U := X.real
+  unfold rs.real at H U
+  have live : w x ≠ complex.zero := by
+    intro dead
+    have nz := base.diagonal n B P S K T R sys r w x X H.1
+    rw [dead,complex.zero_re] at nz
+    linarith
+  set h := cx.mul (complex.inv (w x)) x with dh
+  have T0 : T h := by rw [dh]; exact R.maximal.split.sub.times _ _ U.1
+  have unit : w h = complex.one := by
+    unfold base.simple base.pos at W
+    rw [dh,rs.scale n B P S K T R sys w W.1.1 _ x U.1,complex.mul_comm,complex.mul_inv_cancel _ live]
+  have off : ∀ v, base.simple n B P T r v → ¬ base.same T w v → v h = complex.zero := by
+    intro v V ne
+    have L := V
+    unfold base.simple base.pos at L
+    obtain ⟨i,hi,eq⟩ := all v L.1.1
+    have dead : v x = complex.zero := by
+      apply complex.ext
+      · rw [old i hi v V eq ne,complex.zero_re]
+      rw [U.2 v L.1.1,complex.zero_im]
+    rw [dh,rs.scale n B P S K T R sys v L.1.1 _ x U.1,dead,complex.mul_zero]
+  refine ⟨h,T0,unit,off,?_⟩
+  apply base.generate n B P S K T R sys r reg (fun v => ∃ k, v h = rs.num k)
+  · intro v V
+    by_cases same : base.same T w v
+    · unfold base.same at same
+      use (0+1)
+      rw [← same h T0,unit,rs.next,rs.zero,complex.zero_add]
+    exact ⟨0,by rw [off v V same,rs.zero]⟩
+  intro u v b A D L eq p q
+  obtain ⟨i,a⟩ := p
+  obtain ⟨j,z⟩ := q
+  unfold base.same at eq
+  exact ⟨i+j,by rw [eq h T0,a,z,rs.sum]⟩
+
++ base.span (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (t : (ℕ → ℂ)) (H : T t)
+    (van : ∀ w, base.simple n B P T r w → w t = complex.zero) : P t
+  have all : ∀ w, base.pos n B P T r w → w t = complex.zero := by
+    apply base.generate n B P S K T R sys r reg (fun w => w t = complex.zero) van
+    intro w u v W U V eq a b
+    unfold base.same at eq
+    rw [eq t H,a,b,complex.add_zero]
+  apply sys.span t H
+  intro v V
+  obtain a | b := base.sign n B P S K T R r reg v V
+  · exact all v a
+  have eq := all _ b
+  rw [rs.neg] at eq
+  have inv : v t = complex.neg (complex.neg (v t)) := by ring
+  rw [inv,eq]
+  ring
+
+-- Dualize the coweight with the Killing metric. Normalization by the
+-- squared length of the selected coroot gives the fundamental weight.
++ base.fundamental (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (w : ((ℕ → ℂ) → ℂ)) (W : base.simple n B P T r w) :
+    ∃ f, cx.Dual P f ∧ ∃ h, base.Axis n B P K T w h ∧ f h = complex.one ∧
+      ∀ v y, base.simple n B P T r v → base.Axis n B P K T v y → ¬ base.same T w v → f y = complex.zero
+  obtain ⟨x,D⟩ := base.dual n B P S K T R sys zero r reg w W
+  have L := W
+  unfold base.simple base.pos at L
+  obtain ⟨h,A⟩ := base.axis n B P S K T R sys zero w L.1.1
+  have nz : K h x ≠ complex.zero := by
+    intro bad
+    have eq := A.dual x D.inside
+    rw [D.unit,complex.one_mul,bad,rs.twice,complex.add_zero] at eq
+    have z := A.positive
+    rw [← eq,complex.zero_re] at z
+    linarith
+  have F := R.killing.dual x (R.maximal.split.inside x D.inside)
+  refine ⟨(fun y => complex.mul (K y x) (complex.inv (K h x))),?_,h,A,complex.mul_inv_cancel _ nz,?_⟩
+  · refine ⟨⟨?_,?_⟩,?_⟩
+    · intro u v
+      rw [F.lin.plus]
+      ring
+    · intro a v
+      rw [F.lin.times]
+      ring
+    intro u U
+    rw [F.kill _ U,complex.zero_mul]
+  intro v y V B0 ne
+  have eq := B0.dual x D.inside
+  rw [D.off v V ne,complex.zero_mul] at eq
+  have dead : K y x = complex.zero := by
+    apply rs.half
+    rw [eq,rs.twice,complex.add_zero]
+  rw [dead,complex.zero_mul]
+
+-- Project the first coroot off the second. Strict positivity of the
+-- remaining diagonal is exactly the two by two Cartan determinant.
++ base.bond (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (w v : ((ℕ → ℂ) → ℂ))
+    (W : base.simple n B P T r w) (V : base.simple n B P T r v) (ne : ¬ base.same T w v)
+    (x y : (ℕ → ℂ)) (X : base.Axis n B P K T w x) (Y : base.Axis n B P K T v y) :
+    complex.re (v x) * complex.re (w y) < 4
+  have A := base.from_axis n B P S K T R sys r reg w W x X
+  have D := base.from_axis n B P S K T R sys r reg v V y Y
+  have H := reg.real
+  unfold rs.real at H
+  have off := A.off v V ne
+  set c := (0-complex.re (v x)) * (1/2) with dc
+  have pos : 0 ≤ c := by rw [dc]; linarith
+  set z := cx.add x (cx.mul (complex.of_real c) y) with dz
+  have law := base.evaluate n B P S K T R sys r x y X.real Y.real c z dz
+  have kill : complex.re (v z) = 0 := by
+    rw [law v V,Y.unit,rs.two,complex.add_re,complex.one_re,dc]
+    ring
+  have Q := base.mix n B P S K T R sys r w v x y A D H.1 c pos z dz kill
+  have p := base.diagonal n B P S K T R sys r w z Q H.1
+  rw [law w W,X.unit,rs.two,complex.add_re,complex.one_re,dc] at p
+  linarith

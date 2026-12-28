@@ -52,9 +52,35 @@ use ../lib/satori
   -> evaluate(i,k)
     @pairings[k][i]
 
+# Change the positive chamber by a product of simple reflections.
+# Give the actual basis finder only a reversed list of roots in a
+# sheared coordinate system. The first evaluation is the signed height.
++ HiddenChamber < DerivationRoots
+  -> new(sys)
+    init_roots()
+    @diagonal = sys.simple.dup()
+    @roots = sys.roots.reverse()
+    @weights = Array.new(@roots.size,nil)
+    expected = []
+    sys.roots.each -> (k)
+      j = k
+      sys.reflections.each -> (perm) j = perm[j]
+      if sys.simple.include?(k)
+        expected.push(j)
+      row = sys.weights[k].dup()
+      value = Q_ZERO
+      row.each -> (q) value = q_add(value,q)
+      row[0] = value
+      @weights[j] = row
+      @by_weight[row.to_s] = j
+    positives()
+    if @simple.size != expected.size || !expected.all?(-> (j) @simple.include?(j))
+      raise "did not recover simple roots in the hidden chamber"
+
 -> check_orbit(label,rank,count,branch = nil,bond = nil,a = 1,b = 1)
   sys = DiagramOrbit.new(rank,branch,bond,a,b,count)
   sys.diagram()
+  HiddenChamber.new(sys)
   if sys.kind != label || sys.heights.size != rank || sys.chain.size != rank
     raise "wrong finite diagram " + label
   sys

@@ -1,4 +1,4 @@
-import algebra.complex_reduced
+import algebra.connected_dynkin
 import algebra.sl2_factor
 import algebra.sl2_cartan
 
@@ -429,17 +429,17 @@ prop_structure cx.Action (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ 
   unfold cx.recognition at known
   exact cx.lower.rat mix z coord br L n B P p Q o (known B P Q.quotient) e f h v he hf ef nv ev k hv bound degree
 
--- This route only asks for diagram data after constructing the
--- quotient, trace form, simultaneous decomposition and Cartan.
+-- Recognition receives the proved connected basis with directed bonds
+-- and fundamental weights. Shape, dimension and modules remain inputs.
 -> torus.recognition (n : ℕ) (o : β) : Prop :=
   ∀ B P K T, cx.Simple n B P → cx.codim P n < 36 → torus.Decomposition n B P K T →
     torus.Cartan n B P T → (∀ x, roots.null n B P T x ↔ T x) → rs.System n B P K T →
-    ∃ t a b c W, dyn.Data (cx.codim P n) W t a b c ∧ cx.modules W n B P o
+    (∃ r, base.Basis n B P K T r) → ∃ t a b c W, dyn.Data (cx.codim P n) W t a b c ∧ cx.modules W n B P o
 
 + torus.read (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T)
     (o : β) (known : torus.recognition n o)
-    (C : torus.Cartan n B P T) (zero : ∀ x, roots.null n B P T x ↔ T x) (system : rs.System n B P K T)
+    (C : torus.Cartan n B P T) (zero : ∀ x, roots.null n B P T x ↔ T x) (system : rs.System n B P K T) (basis : ∃ r, base.Basis n B P K T r)
     (small : cx.codim P n < 36) :
     ∃ t a b c W, dyn.Data (cx.codim P n) W t a b c ∧ cx.modules W n B P o
   unfold torus.recognition at known
-  exact known B P K T S small R C zero system
+  exact known B P K T S small R C zero system basis

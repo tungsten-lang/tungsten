@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "dynkin_checks"
+require_relative "fundamental_checks"
 
 # Independently exhaust the defining characters up to the candidate
 # dimension. Compute highest multiplicity by subtracting weight counts,
@@ -343,6 +344,36 @@ def check_simplicity(satori, path, only: nil)
     "complex_triangular" => ["tri", {
       "algebraic" => ["(k+1) (by omega) c lead", "(k+2) (by omega) c lead"]
     }],
+    "simple_roots" => ["base", {
+      "avoid" => ["g i ≠ 0 →", "g i = 0 →"],
+      "direction" => ["base.height r w ≠ 0", "base.height r w = 0"],
+      "generate" => ["base.simple n B P T r w → Q w", "base.simple n B P T r w → ¬ Q w"]
+    }],
+    "root_axes" => ["base", {
+      "axis" => ["base.Axis n B P K T w h", "base.Axis n B P K P w h"],
+      "distinct" => ["¬ base.same T w v", "base.same T w v"],
+      "entry" => ["complex.sub complex.zero (rs.num k)", "complex.add complex.zero (rs.num k)"],
+      "obtuse" => ["complex.re (v h) ≤ 0", "complex.re (v h) < 0"]
+    }],
+    "simple_basis" => ["base", {
+      "bond" => ["complex.re (w y) < 4", "complex.re (w y) < 3"],
+      "eliminate" => ["complex.re (v x) = 0", "complex.re (v x) = 1"],
+      "dual" => ["base.Dual n B P T r w h", "base.Dual n B P T r w r"],
+      "fundamental" => ["f h = complex.one", "f h = complex.zero"]
+    }],
+    "root_partition" => ["base", {
+      "mixed" => ["¬ (base.side T U", "(base.side T U"],
+      "shorter" => ["base.height r b < base.height r w", "base.height r w < base.height r b"],
+      "pure" => ["U w ∨ V w", "U w ∨ U w"]
+    }],
+    "connected_dynkin" => ["base", {
+      "commute" => ["P (B x y)", "P x"],
+      "ideal" => ["base.central n B P T U", "base.central n B P T (fun w => True)"],
+      "small" => ["sl2.num.real l < 4", "sl2.num.real l ≤ 4"],
+      "edges" => ["base.allowed k l", "base.allowed k (l+1)"],
+      "connected_of_simple" => ["base.connected n B P K T r", "base.connected n B P K P r"],
+      "derive" => ["base.Basis n B P K T r", "base.Basis n B P K P r"]
+    }],
     "cartan" => ["dyn", {
       "slope" => ["h 0 + h (i+1) <", "h 0 + h (i+1) + 1 <"],
       "bridge" => ["h 1 < h 0", "h 0 < h 1"],
@@ -363,7 +394,7 @@ def check_simplicity(satori, path, only: nil)
   }
   tests = only.to_h { |file| [file, tests.fetch(file)] } if only
   tests.each do |file, (prefix, changes)|
-    name = file.start_with?("complex_", "triangular_") ? file : "sl2_#{file}"
+    name = prefix == "base" || file.start_with?("complex_", "triangular_") ? file : "sl2_#{file}"
     prelude = File.expand_path("../../prelude/algebra/#{name}.sat", __dir__)
     src = File.read(prelude)
     abort "unexpected #{file} axiom" if src.match?(/^\s*(?:@\[[^\]]+\]\s*)?axiom\b/)
@@ -520,19 +551,27 @@ def check_cartan(proof, h, ops, rank, roots)
   abort "missing unconditional Cartan and root system" unless law&.include?("rs.System n B P K T") &&
     law.include?("tri.unconditional n B P Q.quotient K T R") &&
     law.include?("rs.system n B P Q.quotient K T R C central") &&
+    law.include?("∃ r, base.Basis n B P K T r") &&
+    law.include?("base.derive n B P Q.quotient K T R system central") &&
     !law.match?(/recognition|jordan\.split|tri\.closed|carrier\.|dyn\.|factor\./)
+  if proof.include?("+ #{h}.rootBound ")
+    check_fundamental_modules(proof, h, ops, simple, roots, diag, torus, dual)
+  end
   [point, gram.determinant]
 end
 
 # Check both fields in a single discovery session. Only the second
 # problem may use real descent, and neither may reuse the other's torus.
-def run_cartan(satori)
+def run_cartan(satori, basis_only: false)
   Dir.mktmpdir("satori-cartan") do |dir|
     path = File.join(dir, "cartan.sat")
-    check_simplicity(satori, path, only: %w[complex_frame complex_killing complex_inner killing
-                                           complex_roots complex_cartan complex_jordan triangular_orbit
-                                           triangular_frame complex_strings complex_reduced complex_euclidean
-                                           complex_triangular cartan diagram])
+    files = %w[simple_roots root_axes simple_basis root_partition connected_dynkin diagram]
+    unless basis_only
+      files.concat(%w[complex_frame complex_killing complex_inner killing complex_roots complex_cartan
+                      complex_jordan triangular_orbit triangular_frame complex_strings complex_reduced
+                      complex_euclidean complex_triangular cartan])
+    end
+    check_simplicity(satori, path, only: files)
     check_dynkin_families(satori, path)
     quintic = File.read(File.join(__dir__, "tensor_quintic.sat"))
     octic = File.read(File.join(__dir__, "tensor_octic.sat")).tr("ℚ", "ℝ")
@@ -540,6 +579,7 @@ def run_cartan(satori)
     proof, ok, gen = run(satori, "discover-extension", "--prove-input", "--classified", path)
     abort proof unless ok
     [["quinticGrade", "C4", 36, "rat"], ["octicGrade", "A4", 24, "real"]].each do |h, type, n, field|
+      abort "missing classified bound" unless proof.include?("+ #{h}.rootBound ")
       _, rank, roots = check_root_data(proof, h, type, n, "adjoint")
       point, det = check_cartan(proof, h, simple_operators(proof, h, n), rank, roots)
       law = proof[/^\+ #{h}\.rootDecomposition .*?(?=^\+ )/m]
@@ -551,7 +591,8 @@ def run_cartan(satori)
     File.write(path, proof)
     out, ok, audit = run(satori, "--audit", "--no-cache", path)
     labels = proof.scan(/^\+ ([\w.]+)/).flatten
-    abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == labels
+    abort out unless ok && out.scan(/^✓ (\w+\.[\w.]+) /).flatten == labels
+    check_fundamental_failures(satori, path, proof, "quinticGrade")
     puts "Mixed ℚ and ℝ Cartan discovery, #{labels.size} proofs, #{(gen+audit).round(3)} s"
   end
 end
@@ -617,7 +658,7 @@ def check_carriers(satori, path)
           proof.include?("#{h}.simpleQuotient mix o c br L n D") &&
           proof.include?("factor.span g proj I n ∧ sl2.Dimension.real g zero (q+q) ∧ 52 ≤ q") &&
           proof.include?("-- #{h} excludes #{floor} to #{n-1} assuming a classified complex quotient") &&
-          proof.include?("torus.read n B P Q.quotient K T R zero theory C central system") &&
+          proof.include?("torus.read n B P Q.quotient K T R zero theory C central system basis") &&
           proof.include?("cx.lower.#{field} mix o c br L n B P p Q zero data") &&
           %w[classifiedBound representationBound smallBound factorBound rangeBound diagramBound rootBound].all? do |label|
             law = proof[/^\+ #{h}\.#{label} .*?(?=^  \w)/m]
@@ -642,7 +683,7 @@ def check_carriers(satori, path)
       end
       File.write(path, proof)
       out, ok, audit = run(satori, "--audit", "--no-cache", path)
-      abort out unless ok && out.scan(/^✓ (\w+\.\w+) /).flatten == labels
+      abort out unless ok && out.scan(/^✓ (\w+\.[\w.]+) /).flatten == labels
       chart = { shear => " shear", rotated => " permutation", scaled => " rescaling" }[src]
       unitary = width == 6 ? "su(4,3)" : "su(3,2)"
       puts "#{name} #{src[/[ℚℝ]/]}#{chart} #{mode} #{floor}..#{n} #{type} and #{unitary}, #{labels.size} proofs, #{(gen+audit).round(3)} s"

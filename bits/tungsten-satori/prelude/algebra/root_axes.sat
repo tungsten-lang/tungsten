@@ -1,0 +1,114 @@
+import algebra.simple_roots
+
+-- A normalized coroot with the full string bounds. In particular an
+-- orthogonal pair with a sum also has a difference.
+prop_structure base.Axis (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (w : ((ℕ → ℂ) → ℂ)) (h : (ℕ → ℂ)) :=
+  real : rs.real n B P T h
+  unit : w h = rs.num 2
+  positive : 0 < complex.re (K h h)
+  dual : ∀ t, T t → rs.twice (K h t) = complex.mul (w t) (K h h)
+  string : ∀ v, rs.root n B P T v → ∃ k l, v h = complex.sub (rs.num l) (rs.num k) ∧
+    (rs.occ n B P T (fun t => complex.add (w t) (v t)) → 1 ≤ k) ∧
+    (1 ≤ l → rs.occ n B P T (fun t => complex.sub (v t) (w t)))
+
++ base.axis (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (w : ((ℕ → ℂ) → ℂ)) (root : rs.root n B P T w) :
+    ∃ h, base.Axis n B P K T w h
+  obtain ⟨x,y,X,Y,H,live,d,hit,law⟩ := rs.pair n B P S K T R zero w root
+  set a := complex.mul (rs.num 2) (complex.inv (w (B x y))) with da
+  set h := cx.mul a (B x y) with dh
+  have U : T h := by rw [dh]; exact R.maximal.split.sub.times _ _ H
+  have unit : w h = rs.num 2 := by
+    rw [dh,rs.scale n B P S K T R sys w root a _ H,da,complex.mul_assoc,complex.mul_comm (complex.inv (w (B x y))) (w (B x y)),complex.mul_inv_cancel _ d,complex.mul_one]
+  have strings : ∀ v, rs.root n B P T v → ∃ k l, v h = complex.sub (rs.num l) (rs.num k) ∧
+      (rs.occ n B P T (fun t => complex.add (w t) (v t)) → 1 ≤ k) ∧
+      (1 ≤ l → rs.occ n B P T (fun t => complex.sub (v t) (w t))) := by
+    intro v V
+    have W := root
+    have L := V
+    unfold rs.root at W L
+    obtain ⟨k,l,up,down,chain,eq,last⟩ := rs.string n B P S K T R v w x y X Y H W.2 live d L.1
+    refine ⟨k,l,?_,?_,?_⟩
+    · rw [dh,rs.scale n B P S K T R sys v V a _ H,da]
+      have factor : ∀ z c, complex.mul (complex.mul (rs.num 2) c) z = complex.mul (rs.twice z) c := by
+        intro z c
+        rw [rs.two,rs.twice]
+        ring
+      rw [factor,eq,complex.mul_assoc,complex.mul_inv_cancel _ d,complex.mul_one]
+    · intro occ
+      exact up (0+1) (by rw [rs.more,rs.start]; exact occ)
+    intro pos
+    have D := chain (k+(0+1)) (by omega)
+    rw [rs.undo,rs.more,rs.start] at D
+    have diff : (fun t => complex.add (rs.neg w t) (v t)) = (fun t => complex.sub (v t) (w t)) := by
+      funext t
+      rw [rs.neg]
+      ring
+    rw [diff] at D
+    exact D
+  have real : rs.real n B P T h := by
+    refine ⟨U,?_⟩
+    intro v V
+    obtain ⟨k,l,eq,rest⟩ := strings v V
+    rw [eq,rs.num]
+    simp
+  have nz : ¬ P h := by
+    intro dead
+    have bad := sys.quotient w root h dead
+    rw [unit,rs.two] at bad
+    have e := congrArg complex.re bad
+    simp at e
+  refine ⟨h,real,unit,(rs.positive n B P S K T R sys h real nz).2,?_,strings⟩
+  intro t A
+  have scaled : ∀ s, T s → K h s = complex.mul a (complex.mul (w s) (K x y)) := by
+    intro s M
+    have D := R.killing.dual s (R.maximal.split.inside s M)
+    rw [dh,D.lin.times,law s M]
+  rw [scaled t A,scaled h U,unit,rs.two,rs.twice]
+  ring
+
++ base.distinct (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (w v : ((ℕ → ℂ) → ℂ)) (W : base.simple n B P T r w)
+    (V : base.simple n B P T r v) (neq : ¬ base.same T w v) :
+    ¬ rs.occ n B P T (fun t => complex.sub (v t) (w t))
+  intro occ
+  have root : rs.root n B P T (fun t => complex.sub (v t) (w t)) := by
+    refine ⟨occ,?_⟩
+    by_contra bad
+    apply neq
+    intro t H
+    have eq : complex.sub (v t) (w t) = complex.zero := by
+      by_contra no
+      exact bad ⟨t,H,no⟩
+    have z : complex.add (v t) (complex.mul (complex.neg complex.one) (w t)) = complex.sub (v t) (w t) := by ring
+    rw [eq] at z
+    rw [roots.cancel _ _ z]
+  unfold base.simple at W V
+  obtain a | b := base.sign n B P S K T R r reg _ root
+  · apply V.2 _ _ W.1 a
+    intro t H
+    ring
+  apply W.2 _ _ V.1 b
+  intro t H
+  rw [rs.neg]
+  ring
+
++ base.entry (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (w v : ((ℕ → ℂ) → ℂ)) (W : base.simple n B P T r w)
+    (V : base.simple n B P T r v) (neq : ¬ base.same T w v)
+    (h : (ℕ → ℂ)) (A : base.Axis n B P K T w h) : ∃ k, v h = complex.sub complex.zero (rs.num k)
+  have L := V
+  unfold base.simple base.pos at L
+  obtain ⟨k,l,eq,up,down⟩ := A.string v L.1.1
+  have bot : l = 0 := by
+    by_contra bad
+    exact base.distinct n B P S K T R r reg w v W V neq (down (by omega))
+  exact ⟨k,by rw [eq,bot,rs.zero]⟩
+
++ base.obtuse (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (w v : ((ℕ → ℂ) → ℂ)) (W : base.simple n B P T r w)
+    (V : base.simple n B P T r v) (neq : ¬ base.same T w v)
+    (h : (ℕ → ℂ)) (A : base.Axis n B P K T w h) : complex.re (v h) ≤ 0
+  obtain ⟨k,eq⟩ := base.entry n B P S K T R r reg w v W V neq h A
+  rw [eq,rs.num,complex.sub_re,complex.zero_re,complex.of_real_re]
+  by_cases z : k = 0
+  · rw [z,sl2.base.real]; linarith
+  have p := sl2.inc.real k 0 (by omega)
+  rw [sl2.base.real] at p
+  linarith

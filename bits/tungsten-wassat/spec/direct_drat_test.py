@@ -37,6 +37,58 @@ def partial_hall(open_case):
                    if not (open_case and (x, y) == (1, 4))]
 
 
+def binary_hall(open_case):
+    # Interleaved blocks, scrambled literals, different domains. Deleting
+    # one mutex lets the middle two rows share code 3.
+    domains = [{3, 6}, {1, 3, 6}, {1, 3}, {1, 6}]
+
+    def forbid(i, code):
+        return [(1 + i + 4*j) * (-1 if code & (1 << j) else 1) for j in (2, 0, 1)]
+
+    rows = [forbid(i, c) for i, domain in enumerate(domains) for c in range(8) if c not in domain]
+    return rows + [forbid(i, c) + forbid(j, c) for i, j in combinations(range(4), 2)
+                   for c in sorted(domains[i] & domains[j]) if not (open_case and (i, j, c) == (1, 2, 3))]
+
+
+def empty_binary_domain(open_case):
+    # The second block stays free to take a different value.
+    rows = [[1, 2], [1, -2], [-1, 2], [-1, -2], [3, 4], [1, 2, 3, 4]]
+    if open_case:
+        rows[3] = [1, 2]
+    return rows + [[5, 6]]
+
+
+def round_robin(open_case):
+    # Four teams, two halves of three dates. Remove the overflow
+    # prohibition to allow the four unavoidable breaks.
+    rows = []
+    for i, j in combinations(range(4), 2):
+        for h in range(2):
+            pair = []
+            for d in range(3*h, 3*h+3):
+                a, b = 73 + 6*i + d, 73 + 6*j + d
+                x, y = 1 + 6*(3*i+j-1) + d, 1 + 6*(3*j+i) + d
+                rows.extend([[-x, a], [-x, -b], [-y, b], [-y, -a]])
+                pair.extend([x, y])
+            rows.append(pair)
+    for i in range(20):
+        a = 73 + i + i//5
+        rows.extend([[97+i, a+1, a], [97+i, -a-1, -a]])
+    # Merge in threes across team boundaries, truncating at four.
+    fresh = count(117)
+    groups = [[97+i] for i in range(20)]
+    while len(groups) > 1:
+        children = groups[:3]
+        merged = [next(fresh) for _ in range(min(4, sum(map(len, children))))]
+        for split in product(*(range(len(g)+1) for g in children)):
+            if 1 <= sum(split) <= 4:
+                rows.append([-g[t-1] for g, t in zip(children, split) if t] + [merged[sum(split)-1]])
+        groups = groups[3:] + [merged]
+    if not open_case:
+        rows.append([-groups[0][-1]])
+    return rows
+
+
 def triple_capacity(open_case):
     # Each sign permits two choices among five. Keep the row count
     # constant when a duplicate replaces one necessary exclusion.
@@ -879,6 +931,7 @@ def exercise(binary, checker, folder, fixture, arm=None):
         cmd = [binary, cnf, "--sequential", "--drat", proof]
     else:
         modes = {balance: "matching", partial_hall: "hall", triple_capacity: "hall", wide_resource: "resource",
+                 binary_hall: "hall", empty_binary_domain: "hall", round_robin: "roster",
                  shared_slots: "slot", tight_slots: "slot", projected_cases: "cases",
                  full_resolution: "resolution", full_tables: "tables", sum_counts: "sum",
                  factored_trace: "trace", recoded_product: "product", ordinary_product: "product",
@@ -931,7 +984,8 @@ if __name__ == "__main__":
     parser.add_argument("drat_trim", type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="wassat-drat-") as tmp:
-        fixtures = (matching, hall, partial_hall, triple_capacity, slot, shared_slots, tight_slots,
+        fixtures = (matching, hall, partial_hall, binary_hall, empty_binary_domain, triple_capacity,
+                    round_robin, slot, shared_slots, tight_slots,
                     window, mux, threshold, residue, resource, wide_resource, balance,
                     tables, full_tables, resolution, full_resolution, trace, factored_trace, cases, projected_cases,
                     twins, block, mixed, bdd, adder, chart, fold, synthesis,

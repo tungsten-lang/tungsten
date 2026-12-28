@@ -117,7 +117,7 @@
 # Unary implications suggest a merge tree for the counter. Only use a
 # partition with disjoint children and one root covering all leaves.
 # This does not assume any particular totalizer or sorting network.
--> wassat_break_overflow(lits,offs,lens,nc,nv,first,count,need) (i64[] i64[] i64[] i64 i64 i64 i64 i64) bool
+-> wassat_break_overflow(lits,offs,lens,nc,nv,first,count,need,witness)
   parent = i32[nv+1]
   wire = i32[nv+1]
   arcs = i32[4*nc]
@@ -174,6 +174,8 @@
         next_node += 1
         return false if next_node >= 2*count
         wassat_break_merge(table,size,stride,next_node,node,children[3*v+1],children[3*v+2],arcs,used,need)
+        if witness != nil
+          witness["joins"].push([node,children[3*v+1],children[3*v+2]])
         node = next_node
     if node != 0
       if parent[v] == 0
@@ -186,9 +188,14 @@
         return false if children[off] != 0
         children[off] = node
     v += 1
-  root != 0 && size[root] == need && table[root*stride+wire[top]] > 0
+  return false if root == 0 || size[root] != need || table[root*stride+wire[top]] == 0
+  if witness != nil
+    witness["table"] = table
+    witness["wire"] = wire
+    witness["stride"] = stride
+  true
 
--> wassat_round_robin_breaks(f,n)
+-> wassat_round_robin_breaks(f,n,witness = nil)
   nv = f["nvars"]
   nc = f["flat_ncl"]
   return false if n < 4 || n > 20 || nv > 100000 || nc > 400000
@@ -199,4 +206,4 @@
   offs = f["flat_offs"] ## i64[]
   lens = f["flat_lens"] ## i64[]
   return false unless wassat_break_structure(lits,offs,lens,nc,n)
-  wassat_break_overflow(lits,offs,lens,nc,nv,first,count,2*(n-2))
+  wassat_break_overflow(lits,offs,lens,nc,nv,first,count,2*(n-2),witness)

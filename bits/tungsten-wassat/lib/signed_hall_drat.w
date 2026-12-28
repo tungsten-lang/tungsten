@@ -2,6 +2,7 @@
 # cell of a deficient submatrix may contain zero or more choices. The
 # resource proof introduces their disjunction and proves the exclusions.
 use signed_hall
+use binary_pigeonhole
 use capacity_certificate
 use compact_domains
 use resource_drat
@@ -30,6 +31,33 @@ use hall_drat
       groups.push(cells); i += 1
     finish(groups)
 
+# Introduce an indicator for each code in the union of the selected
+# domains. Splitting on the original bits proves each row is covered.
+# Fixing two indicators in one column violates an original exclusion
+# or a forbidden code, even when the two domains differ.
+-> wassat_binary_hall_drat(witness, writer, nv, deadline)
+  codes = witness["codes"]; matrix = []; last = nv
+  witness["blocks"].each -> (bits)
+    return false if clock_ms() >= deadline
+    row = []
+    codes.each -> (code)
+      last += 1
+      clause = [last]; j = 0
+      while j < bits.size
+        lit = (code & (1 << j)) == 0 ? 0-bits[j] : bits[j]
+        writer.clause(0-last,lit)
+        clause.push(0-lit)
+        j += 1
+      writer.row(clause)
+      matrix.each -> (prior) writer.clause(0-last,0-prior[row.size])
+      row.push(last)
+    writer.exclude_all(bits,0,row)
+    matrix.push(row)
+  # A block with every code forbidden already gave the empty clause.
+  return true if codes.size == 0
+  writer.clause(last+1)
+  WassatHallDRAT.new(writer,last+1,last+1,deadline).prove(matrix)
+
 -> wassat_hall_drat(formula, writer, deadline)
   nv = formula["nvars"]; nc = formula["flat_ncl"]
   return false if nv < 2 || nc < 1 || nc > 1000000 || clock_ms() >= deadline
@@ -39,6 +67,9 @@ use hall_drat
     return WassatHallDRAT.new(writer,nv+1,nv+1,deadline).triple_deficit(groups)
   direct = wassat_direct_hall(formula,deadline)
   return WassatResourceDRAT.new(formula,writer,deadline).signed_deficit(direct) if direct != nil
+  binary = {"blocks": [], "codes": []}
+  if wassat_bphp_unsat?(formula,binary)
+    return wassat_binary_hall_drat(binary,writer,nv,deadline)
   witness = {"rows": [], "choices": []}
   if wassat_coloring_clique_unsat(formula, witness) < 2
     signed = nil

@@ -89,9 +89,11 @@
       @lines.push("    (model : carrier.Model.[@kind] mix o br n m zero d R)")
     elsif law == "factorBound" || law == "rangeBound"
       quotient_assumptions(law)
-    elsif law == "abstractBound" || law == "smallBound"
+    elsif law == "abstractBound" || law == "smallBound" || law == "simpleQuotient" || law == "diagramBound"
       @lines.push("    (L : sl2.Lie.[@kind] mix o c br) (n : ℕ) (D : sl2.Dimension.[@kind] mix o n)")
-      if law == "smallBound"
+      if law == "diagramBound"
+        @lines.push("    (zero : β) (theory : cx.recognition n zero)")
+      elsif law == "smallBound"
         @lines.push("    (small : "+abstract_floor().to_s+" ≤ n → n < [@carrier] →")
         @lines.push("      ∃ (m : ℝ → ℝ → β → β → β) (zero : β) (d : ℕ → β → ℝ) (R : α → β → β) (dim r : ℕ),")
         @lines.push("        carrier.Linear.[@kind] mix o br m zero d R ∧ sl2.Dimension.real m zero dim ∧")
@@ -125,6 +127,12 @@
       @lines.push(az+" : "+linear_floor().to_s+" ≤ r")
     elsif law == "factorBound"
       @lines.push(az+" : [@carrier] ≤ q ∧ q ≤ n")
+    elsif law == "simpleQuotient"
+      @lines.push(az+" :")
+      extra = @kind == "real" ? " ∧" : ""
+      @lines.push("    ∃ B P p, cx.Link.[@kind] mix o br n B P p ∧ 0 < cx.codim P n ∧ cx.codim P n ≤ n[extra]")
+      if @kind == "real"
+        @lines.push("      (cx.codim P n = n ∨ cx.codim P n + cx.codim P n = n)")
     elsif law == "marked"
       @lines.push(az+" :")
       @lines.push("    ∃ e f h v, br h e = mix 2 0 e o ∧ br h f = mix (-2) 0 f o ∧ br e f = h ∧")
@@ -317,6 +325,17 @@
     floor = abstract_floor()
     @lines.push("  exact gap.bound.[@kind] mix o c br L n D e f h v t1 t2 t3 live t4 [k] t5 [floor] (by [branch]; constructor <;> rfl)")
     @lines.push("-- [@grade] simple dimension bounds [floor] to [@carrier]")
+    # Construct a simple complex quotient before any classification
+    # premise enters the proof. The marked pair supplies noncommutativity.
+    assumptions("simpleQuotient",s+".sourceBracket",s+".sourceAction")
+    @lines.push(mark+"L.space"+args)
+    @lines.push("  have active := cx.active.[@kind] mix o c L.space v (br h v) live [k] (by omega) t5")
+    @lines.push("  obtain ⟨B,P,p,Q⟩ := cx.quotient.[@kind] mix o c br L n D h v active")
+    if @kind == "real"
+      @lines.push("  have dims := cx.range n B P Q.quotient")
+      @lines.push("  exact ⟨B,P,p,Q,dims.1,dims.2,descent.dimension mix o c br L n B P p Q⟩")
+    else
+      @lines.push("  exact ⟨B,P,p,Q,cx.range n B P Q.quotient⟩")
     assumptions("linearBound",s+".sourceBracket",s+".sourceAction")
     @lines.push(mark+"L.space"+args)
     r = linear_floor()
@@ -357,6 +376,12 @@
       @lines.push("  have bound := [@grade].factorBound mix o c br L n g zero b proj I q m z0 d S J r lin hom Q"+args)
       @lines.push("  omega")
       @lines.push("-- [@grade] excludes [floor] to "+(@carrier-1).to_s+" assuming a classified complex quotient")
+      assumptions("diagramBound",s+".sourceBracket",s+".sourceAction")
+      @lines.push("  obtain ⟨B,P,p,Q,range⟩ := [@grade].simpleQuotient mix o c br L n D"+args)
+      @lines.push(mark+"L.space"+args)
+      @lines.push("  have bounds := cx.bound.[@kind] mix o c br L n B P p Q zero theory e f h v t1 t2 t3 live t4 [k] t5 [@carrier] (by [branch]; constructor <;> rfl)")
+      @lines.push("  omega")
+      @lines.push("-- [@grade] minimum assuming complex diagram recognition [@carrier]")
 
   # When one copy attains m+d, use the computed projector to prove
   # that the sum map has zero kernel. Faithfulness of H follows by

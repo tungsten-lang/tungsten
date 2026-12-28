@@ -1,0 +1,199 @@
+import algebra.sl2_quotient
+
+-- Compare a filtration with the coordinate flag. Each strict
+-- inclusion costs at least one pivot, independently of the bases.
++ cx.step (n : ℕ) (P Q : (ℕ → ℂ) → Prop)
+    (U : cx.Subspace P) (V : cx.Subspace Q)
+    (inc : ∀ x, P x → Q x) (x : ℕ → ℂ) (X : cx.block n x)
+    (old : ¬ P x) (live : Q x) : cx.codim Q n < cx.codim P n
+  by_contra bad
+  exact old (cx.equal P Q U V inc n (by omega) x X live)
+
++ cx.blank (P : (ℕ → ℂ) → Prop) (n : ℕ) (trivial : ∀ x, P x → x = cx.zero) : cx.codim P n = n
+  unfold cx.codim
+  induction n with n ih
+  · rw [sum_below_zero]
+  have empty : ¬ cx.pivot P n := by
+    unfold cx.pivot
+    intro pivot
+    obtain ⟨x,X,block,nz⟩ := pivot
+    apply nz
+    rw [trivial x X,cx.zero]
+  rw [succ_eq_add_one.nat,sum_below_succ,if_neg empty,ih]
+
++ cx.subtract (P : (ℕ → ℂ) → Prop) (U : cx.Subspace P)
+    (x y : ℕ → ℂ) (X : P x) (Y : P y) : P (cx.diff x y)
+  exact U.plus x _ X (U.times (complex.neg complex.one) y Y)
+
+-- P plus the part of Q supported on the first i columns.
+-> cx.grow (P Q : (ℕ → ℂ) → Prop) (i : ℕ) (x : ℕ → ℂ) : Prop :=
+  ∃ y, Q y ∧ cx.block i y ∧ P (cx.diff x y)
+
++ cx.grow_sub (P Q : (ℕ → ℂ) → Prop) (U : cx.Subspace P) (V : cx.Subspace Q)
+    (i : ℕ) : cx.Subspace (cx.grow P Q i)
+  refine ⟨?_,?_,?_⟩
+  · have zero : cx.block i cx.zero := by unfold cx.block; intro j hj; rfl
+    exact ⟨cx.zero,V.zero,zero,cx.subtract P U _ _ U.zero U.zero⟩
+  · intro x y X Y
+    unfold cx.grow at X Y ⊢
+    obtain ⟨a,pa,A,da⟩ := X
+    obtain ⟨b,pb,B,db⟩ := Y
+    refine ⟨cx.add a b,V.plus a b pa pb,cx.plus i a b A B,?_⟩
+    have eq : cx.diff (cx.add x y) (cx.add a b) = cx.add (cx.diff x a) (cx.diff y b) := by
+      funext j
+      simp only [cx.diff,cx.add,cx.mul] <;> ring
+    rw [eq]
+    exact U.plus _ _ da db
+  intro t x X
+  unfold cx.grow at X ⊢
+  obtain ⟨a,pa,A,da⟩ := X
+  refine ⟨cx.mul t a,V.times t a pa,cx.scale i t a A,?_⟩
+  have eq : cx.diff (cx.mul t x) (cx.mul t a) = cx.mul t (cx.diff x a) := by
+    funext j
+    simp only [cx.diff,cx.add,cx.mul] <;> ring
+  rw [eq]
+  exact U.times t _ da
+
++ cx.more (P Q : (ℕ → ℂ) → Prop) (i : ℕ) (x : ℕ → ℂ) (X : cx.grow P Q i x) :
+    cx.grow P Q (i+1) x
+  unfold cx.grow at X ⊢
+  obtain ⟨y,Y,b,h⟩ := X
+  refine ⟨y,Y,?_,h⟩
+  unfold cx.block at b ⊢
+  intro j hj
+  exact b j (by omega)
+
++ cx.disjoint (n : ℕ) (P Q : (ℕ → ℂ) → Prop)
+    (U : cx.Subspace P) (V : cx.Subspace Q)
+    (bound : ∀ x, Q x → cx.block n x)
+    (apart : ∀ x, P x → Q x → x = cx.zero) : n ≤ cx.codim P n + cx.codim Q n
+  have start : ∀ x, P x → cx.grow P Q 0 x := by
+    intro x X
+    unfold cx.grow
+    exact ⟨cx.zero,V.zero,by unfold cx.block; intro j hj; rfl,cx.subtract P U _ _ X U.zero⟩
+  have steps : ∀ i, cx.codim (cx.grow P Q i) n + i ≤ cx.codim P n + cx.codim Q i := by
+    intro i
+    induction i with i ih
+    · have h := cx.mono _ _ start n
+      omega
+    rw [succ_eq_add_one.nat]
+    have cost : cx.codim Q (i+1) = cx.codim Q i + (if cx.pivot Q i then 0 else 1) := by
+      unfold cx.codim
+      rw [sum_below_succ]
+    rw [cost]
+    by_cases pivot : cx.pivot Q i
+    · rw [if_pos pivot]
+      unfold cx.pivot at pivot
+      obtain ⟨x,X,b,nz⟩ := pivot
+      have new : cx.grow P Q (i+1) x := by
+        unfold cx.grow
+        have eq : cx.diff x x = cx.zero := by
+          funext j
+          simp only [cx.diff,cx.zero,cx.mul,cx.add] <;> ring
+        exact ⟨x,X,b,by rw [eq]; exact U.zero⟩
+      have old : ¬ cx.grow P Q i x := by
+        unfold cx.grow
+        intro h
+        obtain ⟨y,Y,B,rel⟩ := h
+        have zero := apart _ rel (cx.subtract Q V _ _ X Y)
+        have eq := congrArg (fun v : ℕ → ℂ => v i) zero
+        unfold cx.block at B
+        simp only [cx.diff,cx.add,cx.mul,cx.zero,B i (by omega),complex.mul_zero,complex.add_zero] at eq
+        exact nz eq
+      have less := cx.step n _ _ (cx.grow_sub P Q U V i) (cx.grow_sub P Q U V (i+1)) (cx.more P Q i) x (bound x X) old new
+      omega
+    rw [if_neg pivot]
+    have le := cx.mono _ _ (cx.more P Q i) n
+    omega
+  have h := steps n
+  omega
+
+-- The dual filtration is Q intersected with P plus the first i
+-- coordinate lines. Every nonpivot of P contributes a strict step.
+-> cx.cut (P Q : (ℕ → ℂ) → Prop) (i : ℕ) (y : ℕ → ℂ) : Prop :=
+  Q y ∧ cx.grow P (fun x => True) i y
+
++ cx.cut_sub (P Q : (ℕ → ℂ) → Prop) (U : cx.Subspace P) (V : cx.Subspace Q)
+    (i : ℕ) : cx.Subspace (cx.cut P Q i)
+  have all : cx.Subspace (fun x => True) := by
+    refine ⟨?_,?_,?_⟩
+    · trivial
+    · intro x y X Y
+      trivial
+    intro a x X
+    trivial
+  have G := cx.grow_sub P _ U all i
+  refine ⟨⟨V.zero,G.zero⟩,?_,?_⟩
+  · intro x y X Y
+    unfold cx.cut at X Y ⊢
+    exact ⟨V.plus x y X.1 Y.1,G.plus x y X.2 Y.2⟩
+  intro a x X
+  unfold cx.cut at X ⊢
+  exact ⟨V.times a x X.1,G.times a x X.2⟩
+
++ cx.total (n : ℕ) (P Q : (ℕ → ℂ) → Prop)
+    (U : cx.Subspace P) (V : cx.Subspace Q)
+    (bound : ∀ x, Q x → cx.block n x)
+    (cover : ∀ x, cx.block n x → ∃ y, Q y ∧ P (cx.diff x y)) :
+    cx.codim P n + cx.codim Q n ≤ n
+  have inc : ∀ i x, cx.cut P Q i x → cx.cut P Q (i+1) x := by
+    intro i x X
+    unfold cx.cut at X ⊢
+    exact ⟨X.1,cx.more _ _ i x X.2⟩
+  have steps : ∀ i ≤ n, cx.codim (cx.cut P Q i) n + cx.codim P i ≤ n := by
+    intro i
+    induction i with h i ih hi
+    · have cap := cx.small (cx.cut P Q 0) n
+      have zero := cx.small P 0
+      omega
+    rw [succ_eq_add_one.nat] at hi ⊢
+    have prev := ih (by omega)
+    have cost : cx.codim P (i+1) = cx.codim P i + (if cx.pivot P i then 0 else 1) := by
+      unfold cx.codim
+      rw [sum_below_succ]
+    rw [cost]
+    by_cases pivot : cx.pivot P i
+    · rw [if_pos pivot]
+      have le := cx.mono _ _ (inc i) n
+      omega
+    rw [if_neg pivot]
+    set e := fun j : ℕ => if j = i then complex.one else complex.zero with de
+    have E : cx.block (i+1) e := by
+      unfold cx.block
+      intro j hj
+      rw [de,if_neg (by omega)]
+    have wide : cx.block n e := by
+      unfold cx.block at E ⊢
+      intro j hj
+      exact E j (by omega)
+    obtain ⟨y,Y,eq⟩ := cover e wide
+    have new : cx.cut P Q (i+1) y := by
+      unfold cx.cut cx.grow
+      refine ⟨Y,e,E,?_⟩
+      have h : cx.diff y e = cx.mul (complex.neg complex.one) (cx.diff e y) := by
+        funext j
+        simp only [cx.diff,cx.add,cx.mul] <;> ring
+      rw [h]
+      exact U.times _ _ eq
+    have old : ¬ cx.cut P Q i y := by
+      intro h
+      unfold cx.cut cx.grow at h
+      obtain ⟨q,z,Z,rel⟩ := h
+      apply pivot
+      unfold cx.pivot
+      use cx.diff e z
+      have diff : cx.diff e z = cx.add (cx.diff e y) (cx.diff y z) := by
+        funext j
+        simp only [cx.diff,cx.add,cx.mul] <;> ring
+      refine ⟨by rw [diff]; exact U.plus _ _ eq rel,?_,?_⟩
+      · unfold cx.block at E Z ⊢
+        intro j hj
+        simp only [cx.diff,cx.add,cx.mul,E j hj,Z j (by omega)] <;> ring
+      unfold cx.block at Z
+      rw [cx.diff,cx.add,cx.mul,Z i (by omega),complex.mul_zero,complex.add_zero,de,if_pos (by rfl)]
+      exact complex.one_ne_zero
+    have less := cx.step n _ _ (cx.cut_sub P Q U V i) (cx.cut_sub P Q U V (i+1)) (inc i) y (bound y Y) old new
+    omega
+  have h := steps n (by omega)
+  have le := cx.mono (cx.cut P Q n) Q (by intro x X; unfold cx.cut at X; exact X.1) n
+  omega

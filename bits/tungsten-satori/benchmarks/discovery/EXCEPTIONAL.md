@@ -936,6 +936,61 @@ give z(i+1,j)+z(i,j+1)=0. The prelude then proves the following.
   kills its neighbors. In the symmetric square the remaining offset
   is 1, where the two equal coefficients sum to zero.
 
+##### Constructing a simple complex quotient
+
+Both modes prove `simpleQuotient` for the original inputs over ℚ
+and ℝ. No projection, ideal, representation or classification result
+is a premise. The proof of existence uses classical choice. It gives a
+presentation by representatives modulo an ideal. It does not compute
+an ideal numerically for an unspecified competitor.
+
+1. [Scalar extension](../../prelude/algebra/sl2_scalar.sat) takes the
+   finite frame supplied by `sl2.Dimension`, pads coordinates past n
+   with zeros and extends the bracket by two finite complex sums.
+   The frame expansion proves bracket preservation on source vectors.
+   Bilinearity extends skew symmetry and Jacobi to all complex vectors.
+2. [Elimination](../../prelude/algebra/sl2_quotient.sat) counts the
+   nonpivot columns of each proper ideal. Choose an ideal P minimizing
+   this count q. Strict containment would introduce a pivot, proving
+   maximality. Reducing the pivot columns from highest to lowest gives
+   unique representatives. The proof checks that reducing before or
+   after bracketing gives the same representative.
+3. The inverse image of P is an ideal of the source. If it contained
+   any nonzero vector, simplicity and complex spanning would make P
+   the entire complexification. The marked bracket [h,v] = kv survives
+   because k is positive and v is nonzero. This proves that the quotient
+   is nonabelian. The prelude also proves its center is zero and its
+   brackets span it.
+4. [Real descent](../../prelude/algebra/sl2_descent.sat) proves q = n
+   or 2q = n. If P is nonzero, its imaginary projection is a nonzero
+   ideal of the real algebra. Hence it is surjective. P and its conjugate
+   sum to the complexification, intersect trivially and commute.
+   Conjugation preserves the pivot positions, and the
+   [dimension argument](../../prelude/algebra/complex_complement.sat)
+   proves that the two codimensions sum to n. This step uses real
+   scalars in the source and is absent over ℚ.
+
+**What remains external.** The generated `diagramBound` applies
+[`cx.recognition`](../../prelude/algebra/sl2_diagram.sat) only below
+complex dimension 36. That premise supplies a reduced connected
+diagram with positive Cartan data, the correspondence between diagram
+families and dimensions, and the existence of the indicated defining
+actions with their forms. Deriving these data from the abstract
+quotient still requires the Lie algebra structure theorem. See
+[Etingof’s notes, §§23–25](https://live.ocw.mit.edu/courses/18-755-lie-groups-and-lie-algebras-ii-spring-2024/mit18_755_s24_lec_full.pdf#page=127).
+
+The [Cartan inequalities](../../prelude/algebra/sl2_cartan.sat) use
+positive integer heights along the arms. Strictly decreasing successive
+differences give the determinant inequalities for a multiple edge and
+for a three-arm junction. Separate lemmas rule out a cycle, excess
+degree and two junctions connected by a path. Extracting the reduced
+diagram from a general root system remains external. Given the reduced
+diagram, the kernel derives the allowed arm lengths, separates endpoint
+and internal double edges, and restricts q to 3, 8, 10, 14, 15, 21,
+24, 28 or 35. It retains both B₃ and C₃ at dimension 21. The action
+kernel on representatives is an ideal containing P. Nontriviality and
+maximality force equality with P, so the marked vector acts nontrivially.
+
 ##### Excluding the remaining dimensions
 
 The generated `factorBound` proves **36 ≤ q ≤ n** for the quintic and
@@ -973,15 +1028,11 @@ in **18–35** or **15–23** respectively. It also accepts a quotient of
 dimension at least 52, which the rank comparison immediately excludes.
 No classification axiom has been added to the kernel.
 
-**What remains external.** Here is why the quotient premise holds in
-ordinary mathematics. A simple competitor containing the marked sl₂ is
-nonabelian, so its derived ideal is the whole algebra. Complexification
-preserves this equality. Quotient by a maximal proper ideal of the
-complexification. The quotient is simple and still perfect, hence
-nonabelian. The images of a source basis span it over ℂ. Taking their
-real and imaginary multiples gives the columns in `factor.span`, with
-coefficients obtained by choosing a basis among the columns. This
-works even when scalar extension destroys simplicity.
+For the separate `rangeBound` interface, the images of a source basis
+span the quotient over ℂ. Taking their real and imaginary multiples
+gives the columns in `factor.span`, with coefficients obtained by
+choosing a basis among the columns. The newer `diagramBound` uses
+the quotient presentation directly.
 
 By [classification](https://prclare.people.wm.edu/m410f23/FH_lecture_21.pdf)
 and the [dimension formulas](https://nair.ccny.cuny.edu/LectureAG.pdf#page=143),
@@ -991,8 +1042,7 @@ except for [G₂ inside SO(7)](https://math.ucr.edu/home/baez/octonions/octonion
 which has q = 14 and r = 7. The real part of each nondegenerate
 complex bilinear form is nondegenerate since testing against both y
 and iy detects both components. These facts supply the witnesses for
-`rangeBound`. Constructing the quotient and proving classification from
-`sl2.Lie` are outside the current formalization.
+`rangeBound`.
 
 An independent [character check](carrier_checks.rb) enumerates partitions
 of the natural dimension subject to the invariant form parity rule.

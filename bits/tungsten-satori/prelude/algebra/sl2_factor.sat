@@ -112,6 +112,45 @@ prop_structure factor.Natural (g : ℝ → ℝ → γ → γ → γ) (zero : γ)
   obtain ⟨K,left,right,detect,skew,adj,cost⟩ := kind
   exact ⟨K,left,right,detect,by intro u; exact skew (proj u),adj,cost⟩
 
++ factor.limit (br : α → α → α) (z : α) (scale : ℕ → α → α)
+    (proj : α → γ) (d : ℕ)
+    (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (S : γ → β → β) (J : β → β) (r : ℕ)
+    (D : sl2.Dimension.real m o (r+r)) (im : linear.Imag m o J)
+    (linear : ∀ u x, S u (J x) = J (S u x))
+    (family : r*r = d+1 ∨ paired.isometry d r m o S J)
+    (P : carrier.Rep br z scale m o c (fun u => S (proj u)))
+    (e f h v : α) (he : br h e = scale 2 e)
+    (hf : ∀ x, S (proj (br h f)) x = m (-2) 0 (S (proj f) x) o)
+    (ef : br e f = h)
+    (simple : ∀ w, w ≠ z → (∀ u t, (∀ x, S (proj t) x = o) → ∀ x, S (proj (br u t)) x = o) →
+      (∀ x, S (proj w) x = o) → ∀ w x, S (proj w) x = o)
+    (nv : v ≠ z) (ev : br e v = z) (k : ℕ) (hv : br h v = scale k v)
+    (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) : bound ≤ d
+  have comm : ∀ u x, S (proj u) (J x) = J (S (proj u) x) := by
+    intro u x
+    exact linear (proj u) x
+  obtain full | iso := family
+  · have live := carrier.faithful br z scale m o c (fun u => S (proj u)) P simple v nv
+    have size : r+r = r ∨ (r+r = r+r ∧ ∃ T, linear.Imag m o T ∧ ∀ u x, S (proj u) (T x) = T (S (proj u) x)) := by
+      right
+      exact ⟨rfl,J,im,comm⟩
+    obtain ⟨five,large⟩ | ⟨eight,small⟩ := degree
+    · have rank := linear.bound br z scale m o c (fun u => S (proj u)) P e f h he hf ef k v live ev hv (r+r) r D size 7 (by left; exact ⟨five,rfl⟩)
+      have sq := carrier.square r 7 rank
+      omega
+    have rank := linear.bound br z scale m o c (fun u => S (proj u)) P e f h he hf ef k v live ev hv (r+r) r D size 5 (by right; exact ⟨eight,rfl⟩)
+    have sq := carrier.square r 5 rank
+    omega
+  have M := paired.matrix br z scale m o c (fun u => S (proj u)) P e f h he hf ef simple d r D J im comm (factor.restrict proj d r m o S J iso)
+  have slot := carrier.detect d z (br e) (br h) scale M k v nv ev hv
+  obtain ⟨five,large⟩ | ⟨eight,small⟩ := degree
+  · rw [five] at slot
+    rw [large]
+    exact carrier.quintic d slot
+  rw [eight] at slot
+  rw [small]
+  exact carrier.octic d slot
+
 + factor.minimum (br : α → α → α) (z : α) (scale : ℕ → α → α)
     (g : ℝ → ℝ → γ → γ → γ) (zero : γ) (b : γ → γ → γ)
     (proj : α → γ) (I : γ → γ) (n d : ℕ)
@@ -126,30 +165,7 @@ prop_structure factor.Natural (g : ℝ → ℝ → γ → γ → γ) (zero : γ)
     (nv : v ≠ z) (ev : br e v = z) (k : ℕ) (hv : br h v = scale k v)
     (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) : bound ≤ d ∧ d ≤ n
   refine ⟨?_,factor.rank g zero proj I n d Q.span Q.frame⟩
-  have comm : ∀ u x, S (proj u) (J x) = J (S (proj u) x) := by
-    intro u x
-    exact Q.comm (proj u) x
-  obtain full | iso := Q.family
-  · have live := carrier.faithful br z scale m o c (fun u => S (proj u)) P simple v nv
-    have size : r+r = r ∨ (r+r = r+r ∧ ∃ T, linear.Imag m o T ∧ ∀ u x, S (proj u) (T x) = T (S (proj u) x)) := by
-      right
-      exact ⟨rfl,J,Q.imag,comm⟩
-    obtain ⟨five,large⟩ | ⟨eight,small⟩ := degree
-    · have rank := linear.bound br z scale m o c (fun u => S (proj u)) P e f h he hf ef k v live ev hv (r+r) r Q.size size 7 (by left; exact ⟨five,rfl⟩)
-      have sq := carrier.square r 7 rank
-      omega
-    have rank := linear.bound br z scale m o c (fun u => S (proj u)) P e f h he hf ef k v live ev hv (r+r) r Q.size size 5 (by right; exact ⟨eight,rfl⟩)
-    have sq := carrier.square r 5 rank
-    omega
-  have M := paired.matrix br z scale m o c (fun u => S (proj u)) P e f h he hf ef simple d r Q.size J Q.imag comm (factor.restrict proj d r m o S J iso)
-  have slot := carrier.detect d z (br e) (br h) scale M k v nv ev hv
-  obtain ⟨five,large⟩ | ⟨eight,small⟩ := degree
-  · rw [five] at slot
-    rw [large]
-    exact carrier.quintic d slot
-  rw [eight] at slot
-  rw [small]
-  exact carrier.octic d slot
+  exact factor.limit br z scale proj d m o c S J r Q.size Q.imag Q.comm Q.family P e f h v he hf ef simple nv ev k hv bound degree
 
 + factor.bound.real (mix : ℝ → ℝ → α → α → α) (z : α) (br : α → α → α) (coord : ℕ → α → ℝ)
     (L : sl2.Lie.real mix z coord br)

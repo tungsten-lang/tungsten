@@ -1576,10 +1576,10 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     out << "\n"
   out << "}\n"
   out.to_s()
-# Embedded `asm` body: whole-function AArch64 assembly emitted as
+# Embedded `asm` body: whole-function assembly for the target emitted as
 # module-level asm under the fn's (Darwin-mangled) symbol, plus a declare so
-# raw-ABI call sites link against it.  Parameters arrive per AAPCS64 in
-# x0..x7; the body must `ret`.
+# raw-ABI call sites link against it.  Parameters arrive in the target's
+# argument registers (x0..x7; rdi, rsi, rdx, rcx, r8, r9); the body must `ret`.
 -> emit_embedded_asm_function(f)
   out = StringBuffer(1024 + f[:embedded_asm].size())
   asm_prefix = f[:is_macho] == false ? "" : "_"

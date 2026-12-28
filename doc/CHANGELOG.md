@@ -11,6 +11,11 @@
 - **`--release` programs start on Linux** — Cinder's link-time optimization
   inlined an allocator of the retired C runtime there, and programs that use
   big integers ended with `undefined symbol: w_bigint_alloc_hot_cold`.
+- **Goroutines work on Linux x86-64** — switching to another goroutine wrote a
+  whole `ucontext` into eight bytes and crashed. The switch is now written in
+  assembly, as on ARM64. Cinder used to skip `asm` bodies for x86-64 without a
+  word. It now assembles them, and stops at an instruction it does not know.
+  `bits/tungsten-cinder/spec/x64_asm_spec.w`.
 - **A range slice shares its elements on every engine, unless it is frozen** —
   `s = a[1..3]` was a copy in the Ruby engine and shared memory in the others.
   Now a write to `s` or `a` shows in the other everywhere, also for typed and

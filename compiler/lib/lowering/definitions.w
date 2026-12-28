@@ -1034,9 +1034,10 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
 #       ret i64 %carry
 #     IR
 #
-# `asm` bodies are whole-function AArch64 assembly emitted as module-level
-# asm under the fn's symbol; parameters arrive per AAPCS64 in x0..x7 (arrays
-# as data addresses), the return travels in x0, and the body must `ret`.
+# `asm` bodies are whole-function assembly for the target, emitted as
+# module-level asm under the fn's symbol; parameters arrive in the C calling
+# convention's registers (arrays as data addresses), the result travels in x0
+# or rax, and the body must `ret`.
 # Both forms are compile-only (no interpreter/stage-0 execution) and callers
 # use the raw ABI — no boxing on either side.  This exists for kernels LLVM
 # cannot pattern-match from portable code (multi-limb carry chains: the

@@ -271,6 +271,34 @@ on arm64
     ptr_load_u64(ctx, 96) ## i64
 
 on x86_64
+  # The context is one word, the saved stack pointer; the rest is on the stack
+  # it points to: the x87 and SSE control words, the six callee-saved
+  # registers, then the return address. w_rt_ctx_make lays out the same frame.
+  fn __ctx_swap_asm(save_p, restore_p) (i64, i64) i64
+    asm <<~ASM
+      pushq %rbp
+      pushq %rbx
+      pushq %r15
+      pushq %r14
+      pushq %r13
+      pushq %r12
+      subq $8, %rsp
+      stmxcsr 4(%rsp)
+      fnstcw (%rsp)
+      movq %rsp, (%rdi)
+      movq (%rsi), %rsp
+      fldcw (%rsp)
+      ldmxcsr 4(%rsp)
+      addq $8, %rsp
+      popq %r12
+      popq %r13
+      popq %r14
+      popq %r15
+      popq %rbx
+      popq %rbp
+      ret
+    ASM
+
   fn __sched_ctx_size(dummy) (i64) i64
     Tungsten.alwaysinline!
     8
@@ -281,7 +309,7 @@ on x86_64
   fn w_ctx_swap(save_p, restore_p) (i64, i64) i64
     Tungsten.export!("w_ctx_swap", "void(ptr,ptr)")
     Tungsten.noinline!
-    ccall_nobox("swapcontext", save_p, restore_p)
+    __ctx_swap_asm(save_p, restore_p)
 
   fn w_rt_ctx_make(ctx, stack, stack_size, entry) (i64, i64, i64, i64) i64
     Tungsten.export!("w_rt_ctx_make", "void(ptr,ptr,i64,ptr)")

@@ -11,6 +11,7 @@
 
 use ./buf
 use ./x64
+use ./x64_asm
 use ./wire_x64
 use ./elf64
 use ./ll_parser
@@ -1387,6 +1388,19 @@ use ./ll_sites
     ri += 1
   nil
 
+-> llx64_assemble_mod_asm(mod_info, writer, fn_offsets)
+  return nil if mod_info.mod_asm_lines.size() == 0
+  a = CinderX64.new(256)
+  st = X64AsmState.new(a)
+  st.assemble_text(mod_info.mod_asm_lines.map(-> (line) a64_asm_unescape(line, nil)).join("\n"))
+  writer.text.align_to(64, 0x90)
+  base_off = writer.text.len
+  writer.text.put_buf(a.buf)
+  st.def_syms.each -> (sym)
+    writer.define_sym(sym[0], ESEC_TEXT, base_off + sym[1], 0, st.globl_syms[sym[0]] == true ? ESYM_GLOBAL : ESYM_LOCAL, ESTT_FUNC)
+    fn_offsets[sym[0]] = [base_off + sym[1], 0]
+  nil
+
 -> cinder_compile_ll_x64(src, opt_cfg = nil)
   cfg = opt_cfg != nil ? opt_cfg : cinder_opt_from_env(2)
   src = src + "                        " if cinder_blen(src) <= 16
@@ -1403,6 +1417,8 @@ use ./ll_sites
   mod_info.aliases.each ->(al) ref_syms[al[1]] = true
   writer.ro_rel_sym.each   ->(rs) ref_syms[rs] = true
   writer.data_rel_sym.each ->(rs) ref_syms[rs] = true
+
+  llx64_assemble_mod_asm(mod_info, writer, fn_offsets)
 
   drop_dead_int = !cfg.debug && cfg.pass_enabled?("dce")
   deferred_spans = []

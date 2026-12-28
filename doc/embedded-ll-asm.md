@@ -1,7 +1,7 @@
 # Embedded LLVM IR and assembly function bodies
 
 A typed `fn` whose entire body is a single `ll <<~IR` or `asm <<~ASM`
-call becomes that LLVM IR or AArch64 assembly verbatim. Heredocs lex as
+call becomes that LLVM IR or assembly verbatim. Heredocs lex as
 raw text, so IR/asm brackets never interpolate. The form works at top
 level and inside a class body (see "Class-scoped kernels" below).
 
@@ -41,7 +41,12 @@ it). Measured on the 64-limb add kernel (Apple M): portable `addcarry` loop
 - `asm` bodies: emitted as module-level assembly under the function's
   symbol. Parameters per AAPCS64 in `x0..x7` (arrays as data addresses),
   scalar return in `x0`; `i128`/`u128` follows AAPCS64 in `x0` (low) and
-  `x1` (high). The body must `ret`. AArch64/Mach-O only today.
+  `x1` (high). On x86-64 the text is AT&T syntax and the System V
+  convention applies: parameters in `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`,
+  the return in `rax`. The body must `ret`. Guard each body with
+  `on arm64` or `on x86_64`. Cinder's x86-64 assembler knows only the
+  instructions that such bodies use (`bits/tungsten-cinder/lib/x64_asm.w`)
+  and rejects the rest; clang takes them all.
 - Callers use the raw ABI: no boxing on either side. A declared `u64`
   return boxes unsigned.
 - An `ll` body may contain `; tungsten:alwaysinline` or

@@ -3,7 +3,8 @@
 # Heap addresses on ARM64 Linux have bit 47 set, which is more than an inline
 # integer holds. A runtime function that keeps one in an untyped variable turns
 # it into a big integer that nobody frees, so the process grows by some eighty
-# bytes a call. Linux only: the resident size comes from /proc.
+# bytes a call. A boxed value, such as the text of an error, does the same on
+# every system. Linux only: the resident size comes from /proc.
 
 -> resident_kb
   line = read_file("/proc/self/status").split("\n").find -> (l) l.starts_with?("VmRSS:")
@@ -39,6 +40,17 @@
     i += 1
   hits
 
+-> raise_errors(n)
+  caught = 0
+  i = 0
+  while i < n
+    begin
+      raise "an error"
+    rescue e
+      caught += 1
+    i += 1
+  caught
+
 -> check(label, expected)
   before = resident_kb
   got = yield
@@ -58,8 +70,10 @@ if file?("/proc/self/status")
   append_strings("longer than an inline one", 1000)
   things = ["hay needle hay", ["needle"]]
   look_up_methods(things, 1000)
+  raise_errors(1000)
   check("comparing strings", n) -> compare_strings(left, right, n)
   check("appending to a buffer", n * 25) -> append_strings("longer than an inline one", n)
   check("looking up methods", n) -> look_up_methods(things, n)
+  check("raising errors", n) -> raise_errors(n)
 
-<< "PASS runtime addresses stay machine integers"
+<< "PASS the runtime leaves no big integers behind"

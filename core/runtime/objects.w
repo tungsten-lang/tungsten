@@ -1303,7 +1303,10 @@ fn __arity_error(label, sym, lo, hi, argc) (i64, i64, i64, i64, i64) i64
   if hi > lo
     w_strbuf_append(sb, wvalue_bits(".."))
     w_strbuf_append(sb, w_int_to_s_fast(hi))
-  w_strbuf_append(sb, lo == 1 && hi == 1 ? wvalue_bits(" argument") : wvalue_bits(" arguments"))
+  noun = wvalue_bits(" arguments") ## i64
+  if lo == 1 && hi == 1
+    noun = wvalue_bits(" argument")
+  w_strbuf_append(sb, noun)
   w_strbuf_append(sb, wvalue_bits(", got "))
   w_strbuf_append(sb, w_int_to_s_fast(argc))
   w_strbuf_append(sb, wvalue_bits(" — arguments are never silently dropped or padded"))

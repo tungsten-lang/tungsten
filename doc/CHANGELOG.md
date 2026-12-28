@@ -31,6 +31,11 @@
   object, hash or closure that only a local variable referred to at
   `GC.enable` stayed unknown to it, and what was stored there later was
   collected. `spec/core/gc_adopted_locals_spec.w`.
+- **Raising an error does not cost memory** — since the change that prints where
+  an error was raised, each raise left a big integer and a string of 110 bytes
+  together behind, and so did each `return` in interpreted code. Satori's
+  `ranking` proof took 1.7 GB and takes 0.4 now.
+  `spec/core/runtime_address_memory_spec.w`.
 - **A range slice shares its elements on every engine, unless it is frozen** —
   `s = a[1..3]` was a copy in the Ruby engine and shared memory in the others.
   Now a write to `s` or `a` shows in the other everywhere, also for typed and

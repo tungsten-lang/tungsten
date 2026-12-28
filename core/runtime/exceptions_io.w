@@ -519,13 +519,18 @@ fn __trace_new_error(tls_addr, msg) (i64, i64) i64
   # current_* still belongs to an earlier error
   if tls$loc_error != 0
     tls$current_line = 0
-  tls$loc_error = msg == 0 ? 1 : (msg ## u64)
+  err = msg ## u64
+  if msg == 0
+    err = 1
+  tls$loc_error = err
   if tls$raise_pcs != 0
     raw_store_u64(tls$raise_pcs ## i64, 0, 0)
   if msg == 0 || __trace_table(8) == 0
     return 0
   # A `raise` in core shows the call that led there.
-  if tls$current_line == 0 || (ccall_nobox("strstr", tls$current_file ## i64, __alg_non_sso_data_ptr(wvalue_bits("/core/"))) ## i64) != 0
+  core = stack_alloc(8)
+  ptr_store_u64(core, 0, 0x2F65_726F_632F ## u64)   # "/core/", not allocated anew for each raise
+  if tls$current_line == 0 || (ccall_nobox("strstr", tls$current_file ## i64, core) ## i64) != 0
     __trace_capture(tls_addr)
   0
 
@@ -1352,7 +1357,10 @@ fn __write_file_mode(path_val, content_val, append_p) (i64, i64, bool) i64
   __addr_p = stack_alloc(8)
   __addr_sb = stack_alloc(8)
   cp = __as_nul_cstr_alloc(path_val)
-  __sandbox_gate(append_p ? wvalue_bits("append_file") : wvalue_bits("write_file"), cp)
+  op = wvalue_bits("write_file") ## i64
+  if append_p
+    op = wvalue_bits("append_file")
+  __sandbox_gate(op, cp)
   mode = stack_alloc(8)
   raw_store_u32(mode, append_p ? 0x006261 : 0x006277) # "ab\0" : "wb\0"
   f = fopen(cp, mode) ## i64
@@ -1756,7 +1764,10 @@ fn __w_file_handle_open(path_val, mode_val) (i64, i64) i64
   cp = __as_nul_cstr_alloc(path_val)
   mp = __as_nul_cstr_alloc(mode_val)
   writes = strchr(mp, 119) != 0 || strchr(mp, 97) != 0 || strchr(mp, 43) != 0
-  __sandbox_gate(writes ? wvalue_bits("write_file") : wvalue_bits("read_file"), cp)
+  op = wvalue_bits("read_file") ## i64
+  if writes
+    op = wvalue_bits("write_file")
+  __sandbox_gate(op, cp)
   f = fopen(cp, mp) ## i64
   free(mp)
   free(cp)
@@ -1983,7 +1994,13 @@ fn w_raise_error_named(cls_cstr, msg_cstr) (i64, i64) i64
   Tungsten.noinline!
   if w_exception_wants_error() == 0
     return w_raise(0)
-  w_raise_error_value(cls_cstr != 0 ? w_string(cls_cstr) : wvalue_bits("RuntimeError"), msg_cstr != 0 ? w_string(msg_cstr) : wvalue_bits(""))
+  cls = wvalue_bits("RuntimeError") ## i64
+  if cls_cstr != 0
+    cls = w_string(cls_cstr)
+  msg = wvalue_bits("") ## i64
+  if msg_cstr != 0
+    msg = w_string(msg_cstr)
+  w_raise_error_value(cls, msg)
 
 # The same with the class name and the message as strings.
 fn w_raise_error_value(cls_wv, msg_wv) (i64, i64) i64

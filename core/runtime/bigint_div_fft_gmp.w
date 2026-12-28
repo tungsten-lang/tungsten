@@ -2563,8 +2563,9 @@ on arm64
   # For an estimate e and top pair D, form N - (e + 1)D by
   # subtracting D while e is in flight, then subtracting eD.
   # Form the addback candidate before checking the estimate so
-  # the first correction is branchless. Once the remainder is
-  # below D, fall through to 8. Only an underestimate needs 9.
+  # the first correction is branchless. Usually the high word
+  # proves the remainder is below D. At 9 compare the low words
+  # only on a tie, and subtract D only for an underestimate.
   # A borrow means the estimate was one too large (3).
   # When the top pairs match (4), R < D makes the digit B-1, B = 2^64.
   # The new remainder is D + (R-D)*B + next, with R-D in (-B^2, 0).
@@ -2600,8 +2601,7 @@ on arm64
       cinc x12, x12, lo
       csel x6, x14, x6, hs
       csel x5, x15, x5, hs
-      subs x14, x6, x10
-      sbcs x15, x5, x11
+      cmp x5, x11
       b.hs 9f
     8:
       orr x14, x17, x2
@@ -2676,9 +2676,13 @@ on arm64
       adc x4, x11, x12
       b 2b
     9:
+      b.hi 12f
+      cmp x6, x10
+      b.lo 8b
+    12:
       add x12, x12, #1
-      mov x6, x14
-      mov x5, x15
+      subs x6, x6, x10
+      sbc x5, x5, x11
       b 8b
     ASM
 

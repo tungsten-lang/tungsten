@@ -89,6 +89,17 @@ check("word power remainder", (word_power * word_q).tmod(word_power), 0)
   check("wide exact after short", wide_a.divexact(wide_d), top_word - 1)
   check("word after exact", word_a.tmod(word_d), word_d - 1)
 
+# At the last quotient digit, exercise both sides of the high-word
+# tie in the 8-by-4 estimate. The low comparison can reject, match
+# or exceed the divisor. A larger high word needs no low comparison.
+tie_d = (1 << 255) + (((1 << 63) - 1) << 128)
+tie_q = (1 << 255) + ((1 << 64) - 1)
+[-1, 0, 1, 1 << 64].each ->(offset)
+  delta = (offset * (1 << 128)) + 1
+  tie_a = tie_q * tie_d + delta
+  check("four-limb tie quotient [offset]", tie_a.tdiv(tie_d), offset < 0 ? tie_q - 1 : tie_q)
+  check("four-limb tie remainder [offset]", tie_a.tmod(tie_d), offset < 0 ? tie_d + delta : delta)
+
 # Cross the fixed-width, block and recursive division boundaries.
 # Keep the divisor steady as the quotient changes, then replace only
 # its middle words to catch stale inverse reuse.

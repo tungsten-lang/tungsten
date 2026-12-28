@@ -605,9 +605,12 @@ their [dual basis and fundamental weights](prelude/algebra/simple_basis.sat)
 and [proves the diagram is connected](prelude/algebra/connected_dynkin.sat).
 Both modes derive [the graph and dimension](prelude/algebra/quotient_structure.sat)
 of the arbitrary simple quotient. Satori constructs an
-[ordered path or fork](prelude/algebra/dynkin_order.sat) and proves that
-[reflection closure](prelude/algebra/root_inventory.sat) gives exactly
-the roots. The quotient dimension is the rank plus the number of roots.
+[ordered path or fork](prelude/algebra/dynkin_order.sat). Directed bonds
+and arm lengths determine the [possible families](prelude/algebra/dynkin_family.sat)
+and [rank](prelude/algebra/dynkin_rank.sat). The quotient dimension is the
+rank plus the number of roots. A [Cartan table](prelude/algebra/cartan_inventory.sat)
+certifies the complete root list for every quotient with those entries.
+The checker proves reachability, distinctness and reflection closure.
 For an ordered single-bond path of rank ℓ, the
 [interval construction](prelude/algebra/path_inventory.sat) proves the
 count ℓ(ℓ+1) and constructs the natural module on ℓ+1 weight lines.
@@ -615,16 +618,19 @@ count ℓ(ℓ+1) and constructs the natural module on ℓ+1 weight lines.
 Each root gives a [two-dimensional module](prelude/algebra/quotient_fundamental.sat)
 on its sl₂ subalgebra. In rank one this action extends to the whole
 quotient. A [root-string test](prelude/algebra/fundamental_adjoint.sat)
-recognizes when the quotient's adjoint module is fundamental. For
+recognizes when the quotient's adjoint module is fundamental. A
+[marked highest root](prelude/algebra/quotient_weights.sat) supplies
+a certificate for the same conclusion. For
 [minuscule representations](prelude/algebra/fundamental_minuscule.sat)
-a finite weight table determines the simple generator actions. Satori
-checks their relations, highest weight and irreducibility.
+Satori checks the generator relations, highest weight and irreducibility.
+It [realizes the weights](prelude/algebra/quotient_labels.sat) on the
+quotient Cartan and proves the change along each lowering edge.
 
 For the reconstructed C₄ and A₄ brackets, `--classified` also
 [builds every fundamental representation](lib/fundamental_module.w).
 The proofs check the action, highest weight, irreducibility and invariant
 pairing of each module. For arbitrary competitors, `rootBound` still
-requires [family recognition, remaining inventories and quotient actions](benchmarks/discovery/EXCEPTIONAL.md#killing-form-and-root-spaces).
+requires [compatible numbering, root tables and quotient actions](benchmarks/discovery/EXCEPTIONAL.md#killing-form-and-root-spaces).
 
 The small real representation hypothesis fails for some competitors.
 Satori [constructs unitary examples](lib/unitary_certificate.w) with

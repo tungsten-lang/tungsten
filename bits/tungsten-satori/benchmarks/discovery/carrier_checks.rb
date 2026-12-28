@@ -426,6 +426,31 @@ def check_simplicity(satori, path, only: nil, combined: false)
       "cover" => ["tree.position m a c n p v", "tree.position m a c n p m"],
       "order" => ["(pos : 0 < m)", "(pos : 0 ≤ m)"]
     }],
+    "dynkin_family" => ["family", {
+      "cost" => ["5*h c < 6*h j", "5*h c < 5*h j"],
+      "fork" => ["n k ≤ 4", "n k ≤ 3"],
+      "bond" => ["a c j = 2", "a c j = 3"],
+      "recognize" => ["family.chain m a c n ∨", "family.chain m a c n ∧"]
+    }],
+    "dynkin_rank" => ["family", {
+      "append" => ["(fresh : ¬ U j)", "(fresh : U j)"],
+      "finish" => ["m = d", "m = d+1"],
+      "two" => ["m = 1+n j+n k", "m = n j+n k"],
+      "three" => ["m = 1+n i+n j+n k", "m = 1+n i+n i+n k"]
+    }],
+    "quotient_labels" => ["weight", {
+      "separate" => ["cx.codim T n + l", "cx.codim T n + l+1"],
+      "units" => ["if j = i then complex.one", "if j = i then complex.zero"],
+      "realize" => ["weight.Realization n B P T l e a", "weight.Realization n B P P l e a"]
+    }],
+    "cartan_inventory" => ["stock", {
+      "reflect" => ["0-a i j", "0+a i j"],
+      "table" => ["stock.check l a k v next", "stock.check l a (k+1) v next"]
+    }],
+    "quotient_weights" => ["stock", {
+      "transfer" => ["z h = z b", "z h = complex.one"],
+      "fundamental" => ["(stock.form l e (v b)) y", "(stock.form l e (v j)) y"]
+    }],
     "root_inventory" => ["invt", {
       "twice" => ["u x = rs.num 2", "u x = rs.num 1"],
       "preserve" => ["(ne : ¬ base.same T w u)", "(ne : base.same T w u)"],
@@ -486,6 +511,7 @@ def check_simplicity(satori, path, only: nil, combined: false)
       "linear" => ["l*(l+1)", "l*(l+2)"],
       "signed" => ["2*l*l", "2*l*l+1"],
       "even" => ["+ 2*l", "+ l"],
+      "rank" => ["dyn.ranks l t a b c", "dyn.ranks (l+1) t a b c"],
       "account" => ["q = m+l", "q = m+l+1"],
       "multiple" => ["t = 3 ∧ a = 1 ∧ b = 1", "t = 3 ∧ a = 1 ∧ b = 2"],
       "trivalent" => ["c ≤ 4", "c < 4"],
@@ -502,7 +528,7 @@ def check_simplicity(satori, path, only: nil, combined: false)
   tests = only.to_h { |file| [file, tests.fetch(file)] } if only
   broken = {}
   tests.each do |file, (prefix, changes)|
-    name = %w[base size tree diagram fund adj invt mini chain].include?(prefix) || file.start_with?("complex_", "triangular_") ? file : "sl2_#{file}"
+    name = %w[base size tree diagram fund adj invt mini chain family stock weight].include?(prefix) || file.start_with?("complex_", "triangular_") ? file : "sl2_#{file}"
     prelude = File.expand_path("../../prelude/algebra/#{name}.sat", __dir__)
     src = File.read(prelude)
     abort "unexpected #{file} axiom" if src.match?(/^\s*(?:@\[[^\]]+\]\s*)?axiom\b/)
@@ -521,7 +547,7 @@ def check_simplicity(satori, path, only: nil, combined: false)
     out, ok, = run(satori, "--audit", "--no-cache", prelude)
     names = src.scan(/^\+ ([\w.]+)/).flatten
     abort out unless ok && out.scan(/^✓ ([\w.]+) :/).flatten == names
-    if %w[size tree diagram fund adj invt mini chain].include?(prefix) || file == "diagram"
+    if %w[size tree diagram fund adj invt mini chain family stock weight].include?(prefix) || file == "diagram"
       check_quotient_mutations(satori, path, src, quotient_mutations(src, groups))
     else
       groups.each { |name, edits| check_ambient_failures(satori, path, src, name, edits) }
@@ -532,6 +558,7 @@ def check_simplicity(satori, path, only: nil, combined: false)
 
   lines = ["import algebra.sl2_diagram"]
   damaged_orbits(lines, broken)
+  damaged_inventories(lines, broken)
   check_quotient_mutations(satori, path, lines.join("\n"), broken)
   puts "Rejected #{broken.size} topology, dimension and representation mutations"
 end
@@ -678,6 +705,7 @@ def check_cartan(proof, h, ops, rank, roots)
     law.include?("base.derive n B P Q.quotient K T R system central") &&
     !law.match?(/recognition|jordan\.split|tri\.closed|carrier\.|dyn\.|factor\./)
   if proof.include?("+ #{h}.rootBound ")
+    check_inventory_proof(proof, h, simple, roots.values)
     check_fundamental_modules(proof, h, ops, simple, roots, diag, torus, dual)
   end
   [point, gram.determinant]
@@ -688,7 +716,8 @@ end
 def run_cartan(satori, scope: :all)
   Dir.mktmpdir("satori-cartan") do |dir|
     path = File.join(dir, "cartan.sat")
-    files = %w[quotient_rank quotient_dimension cartan_heights dynkin_topology dynkin_order root_inventory
+    files = %w[quotient_rank quotient_dimension cartan_heights dynkin_topology dynkin_order dynkin_family dynkin_rank root_inventory
+               cartan_inventory quotient_weights quotient_labels
                fundamental_minuscule fundamental_path path_inventory quotient_fundamental
                fundamental_adjoint quotient_structure diagram]
     files.concat(%w[simple_roots root_axes simple_basis root_partition connected_dynkin]) unless scope == :topology

@@ -83,6 +83,18 @@ use ../lib/satori
   HiddenChamber.new(sys)
   if sys.kind != label || sys.heights.size != rank || sys.chain.size != rank
     raise "wrong finite diagram " + label
+  census = CartanInventory.new(sys)
+  fundamental = !label.starts_with?("A") && !label.starts_with?("C") && label != "B2"
+  if (census.node != nil) != fundamental || census.rows.size != count
+    raise "wrong fundamental adjoint " + label
+  lines = []
+  census.emit(lines,"probe")
+  script = lines.join("\n")
+  if !script.contains?("+ probe.rootCensus : diagram.Count ") || script.contains?("+ probe.fundamentalAdjoint : diagram.Action ") != fundamental
+    raise "missing quotient certificate " + label
+  census.edges.each_with_index -> (row,k)
+    if k >= rank && !row.any?(-> (b) b < k)
+      raise "unreachable inventory row"
   layers = []
   if label.starts_with?("A") || label.starts_with?("B") || label.starts_with?("C") || label.starts_with?("D")
     rank.times -> (i)

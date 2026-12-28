@@ -1,0 +1,149 @@
+import algebra.root_inventory
+
+-- Coordinates in the simple basis, with the sign convention of
+-- tree.Graph. A transition changes just the reflected coordinate.
+-> stock.form (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (v : (ℕ → ℝ)) (t : (ℕ → ℂ)) : ℂ :=
+  csum l (fun j => complex.mul (complex.of_real (v j)) (e j t))
+
+-> stock.move (l : ℕ) (a : ℕ → ℕ → ℝ) (i : ℕ) (v w : (ℕ → ℝ)) : Prop :=
+  w i = v i + (∑ j < l, a i j * v j) ∧ ∀ j < l, j ≠ i → w j = v j
+
+-- The first l rows are the simple roots. An earlier neighbor on
+-- each remaining row certifies reachability without a search bound.
+-> stock.check (l : ℕ) (a : ℕ → ℕ → ℝ) (k : ℕ) (v : ℕ → (ℕ → ℝ)) (next : ℕ → ℕ → ℕ) : Prop :=
+  l ≤ k ∧ (∀ i < l, ∀ j < l, v i j = if j = i then 1 else 0) ∧
+  (∀ b < k, ∀ c < b, ∃ j < l, v b j ≠ v c j) ∧
+  (∀ b < k, l ≤ b → ∃ i < l, next b i < b) ∧
+  ∀ b < k, ∀ i < l, next b i < k ∧ stock.move l a i (v b) (v (next b i))
+
++ stock.single (n k : ℕ) (f : ℕ → ℂ) :
+    k < n → csum n (fun i => if i = k then f i else complex.zero) = f k
+  induction n with h n ih h
+  · omega
+  rw [succ_eq_add_one.nat] at h ⊢
+  rw [csum.succ]
+  by_cases eq : n = k
+  · rw [if_pos eq,eq]
+    rw [cx.sum_zero k _ (by intro i hi; rw [if_neg (by omega)]),complex.zero_add]
+  rw [if_neg eq,ih (by omega),complex.add_zero]
+
++ stock.seed (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (u : (ℕ → ℝ)) (i : ℕ) (hi : i < l)
+    (s : ∀ j < l, u j = if j = i then 1 else 0) : stock.form l e u = e i
+  funext t
+  rw [stock.form]
+  have h := stock.single l i (fun j => e j t) hi
+  rw [← h]
+  apply csum.congr
+  intro j hj
+  rw [s j hj]
+  by_cases z : j = i
+  · simp only [if_pos z]; apply complex.ext <;> simp <;> ring
+  simp only [if_neg z]; apply complex.ext <;> simp <;> ring
+
++ stock.coordinate (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (u : (ℕ → ℝ)) (i : ℕ) (hi : i < l) (d : (ℕ → ℂ))
+    (dual : ∀ j < l, e j d = if j = i then complex.one else complex.zero) :
+    stock.form l e u d = complex.of_real (u i)
+  rw [stock.form]
+  have h := stock.single l i (fun j => complex.of_real (u j)) hi
+  rw [← h]
+  apply csum.congr
+  intro j hj
+  rw [dual j hj]
+  by_cases z : j = i
+  · simp only [if_pos z,complex.mul_one]
+  simp only [if_neg z,complex.mul_zero]
+
++ stock.value (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (u : (ℕ → ℝ)) (x : (ℕ → ℂ)) (r : (ℕ → ℝ)) (lab : ∀ j < l, e j x = complex.of_real (0-r j)) :
+    stock.form l e u x = complex.of_real (0-(∑ j < l, r j * u j))
+  unfold stock.form
+  induction l with l ih
+  · rw [csum.zero,sum_below_zero]; apply complex.ext <;> simp <;> ring
+  rw [succ_eq_add_one.nat] at lab ⊢
+  rw [csum.succ,sum_below_succ,ih (by intro j hj; exact lab j (by omega)),lab l (by omega)]
+  apply complex.ext <;> simp <;> ring
+
++ stock.reflect (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (a : ℕ → ℕ → ℝ) (i : ℕ) (hi : i < l) (x : (ℕ → ℂ))
+    (lab : ∀ j < l, e j x = complex.of_real (0-a i j)) (u v : (ℕ → ℝ)) (step : stock.move l a i u v) :
+    invt.flip (e i) x (stock.form l e u) = stock.form l e v
+  obtain ⟨eq,off⟩ := step
+  funext t
+  rw [invt.flip,stock.value l e u x (a i) lab]
+  set z := (∑ j < l, a i j * u j) with dz
+  have add : ∀ p q, complex.sub p (complex.mul (complex.of_real (0-z)) q) =
+      complex.add p (complex.mul (complex.of_real z) q) := by
+    intro p q; apply complex.ext <;> simp <;> ring
+  have h := stock.single l i (fun j => complex.mul (complex.of_real z) (e j t)) hi
+  rw [add,← h,stock.form,← csum.add]
+  apply csum.congr
+  intro j hj
+  by_cases hit : j = i
+  · rw [if_pos hit,hit,eq,dz]; apply complex.ext <;> simp <;> ring
+  rw [if_neg hit,off j hj hit,complex.add_zero]
+
+-- Transfer the numerical certificate to this quotient. Coweights
+-- distinguish rows even when the ambient representatives have a
+-- common kernel. No ambient root or bracket list is supplied.
++ stock.table (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x d : ℕ → (ℕ → ℂ)) (a : ℕ → ℕ → ℝ)
+    (unit : ∀ i < l, e i (x i) = rs.num 2)
+    (lab : ∀ i < l, ∀ j < l, e j (x i) = complex.of_real (0-a i j))
+    (inside : ∀ i < l, T (d i))
+    (dual : ∀ i < l, ∀ j < l, e j (d i) = if j = i then complex.one else complex.zero)
+    (k : ℕ) (v : ℕ → (ℕ → ℝ)) (next : ℕ → ℕ → ℕ) (ok : stock.check l a k v next) :
+    invt.Table T l e x k (fun b => stock.form l e (v b))
+  obtain ⟨size,start,distinct,back,closed⟩ := ok
+  have seed : ∀ i < l, base.same T (e i) (stock.form l e (v i)) := by
+    intro i hi
+    rw [stock.seed l e (v i) i hi (start i hi)]
+    intro t h; rfl
+  have step : ∀ b < k, ∀ i < l,
+      invt.flip (e i) (x i) (stock.form l e (v b)) = stock.form l e (v (next b i)) := by
+    intro b hb i hi
+    exact stock.reflect l e a i hi _ (lab i hi) _ _ (closed b hb i hi).2
+  refine ⟨?_,?_,?_,?_⟩
+  · intro b hb
+    by_cases first : b < l
+    · left; exact ⟨b,first,seed b first⟩
+    obtain ⟨i,hi,lt⟩ := back b hb (by omega)
+    right
+    refine ⟨next b i,lt,i,hi,?_⟩
+    rw [← step b hb i hi,invt.twice _ _ _ (unit i hi)]
+    intro t h; rfl
+  · intro b hb c hc eq
+    obtain ⟨i,hi,ne⟩ := distinct b hb c hc
+    have z := congrArg complex.re (eq _ (inside i hi))
+    rw [stock.coordinate l e (v b) i hi _ (dual i hi),stock.coordinate l e (v c) i hi _ (dual i hi),complex.of_real_re] at z
+    exact ne z
+  · intro i hi
+    exact ⟨i,by omega,seed i hi⟩
+  intro i hi b hb
+  refine ⟨next b i,(closed b hb i hi).1,?_⟩
+  rw [step b hb i hi]
+  intro t h; rfl
+
++ stock.duality (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e)
+    (x d : ℕ → (ℕ → ℂ)) (N : ∀ i < l, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i)) :
+    ∀ i < l, ∀ j < l, e j (d i) = if j = i then complex.one else complex.zero
+  intro i hi j hj
+  by_cases eq : j = i
+  · rw [if_pos eq,eq,(N i hi).2.unit]
+  rw [if_neg eq]
+  apply (N i hi).2.off _ (L.good j hj)
+  intro same
+  by_cases lt : j < i
+  · exact L.diff i hi j lt same
+  exact L.diff j hj i (by omega) (by intro t h; exact (same t h).symm)
+
++ stock.lift (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e)
+    (x d : ℕ → (ℕ → ℂ)) (N : ∀ i < l, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i))
+    (a : ℕ → ℕ → ℝ) (labels : ∀ i < l, ∀ j < l, a i j = 0-complex.re (e j (x i)))
+    (k : ℕ) (v : ℕ → (ℕ → ℝ)) (next : ℕ → ℕ → ℕ) (ok : stock.check l a k v next) :
+    invt.Table T l e x k (fun b => stock.form l e (v b))
+  have lab : ∀ i < l, ∀ j < l, e j (x i) = complex.of_real (0-a i j) := by
+    intro i hi j hj
+    have R := (N i hi).1.real
+    unfold rs.real at R
+    apply complex.ext
+    · rw [labels i hi j hj,complex.of_real_re]; ring
+    rw [R.2 _ (L.good j hj).1.1,complex.of_real_im]
+  have dual := stock.duality n B P K T r l e L x d N
+  exact stock.table T l e x d a (by intro i hi; exact (N i hi).1.unit) lab (by intro i hi; exact (N i hi).2.inside) dual k v next ok

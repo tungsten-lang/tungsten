@@ -1,0 +1,131 @@
+import algebra.dynkin_family
+import finite_range
+
+-- Enumerate the center and a subset of the arms. The final equivalence
+-- rules out overlaps even when two arms have identical lengths.
+-> family.list (m : ℕ) (a : ℕ → ℕ → ℝ) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) (U : ℕ → Prop) (d : ℕ) : Prop :=
+  ∃ f : ℕ → ℕ, 0 < d ∧ f 0 = c ∧ (∀ i < d, f i < m) ∧
+    (∀ i < d, ∀ j < d, f i = f j → i = j) ∧
+    ∀ j, tree.edge m a c j → ∀ i < n j,
+      (∃ b < d, f b = p j (i+1)) ↔ U j
+
++ family.center (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) (P : tree.Presentation m a h c n p) :
+    family.list m a c n p (fun j => False) 1
+  refine ⟨fun i => c,by omega,rfl,by intro i hi; exact P.center,by intro i hi j hj eq; omega,?_⟩
+  intro j J i hi
+  constructor
+  · intro hit
+    obtain ⟨b,hb,eq⟩ := hit
+    exact (tree.away m a h c j (n j) (p j) (P.arms j J) i hi).2 eq.symm
+  intro no; contradiction
+
++ family.append (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) (P : tree.Presentation m a h c n p) (U : ℕ → Prop) (d : ℕ)
+    (L : family.list m a c n p U d) (j : ℕ) (J : tree.edge m a c j) (fresh : ¬ U j) :
+    family.list m a c n p (fun k => U k ∨ k = j) (d+n j)
+  obtain ⟨f,pos,first,bound,inj,seen⟩ := L
+  have dis : ∀ b < d, ∀ i < n j, f b ≠ p j (i+1) := by
+    intro b hb i hi eq
+    exact fresh ((seen j J i hi).mp ⟨b,hb,eq⟩)
+  refine ⟨fun b => if b < d then f b else p j (b-d+1),by omega,?_,?_,?_,?_⟩
+  · rw [if_pos pos,first]
+  · intro b hb
+    by_cases old : b < d
+    · rw [if_pos old]; exact bound b old
+    rw [if_neg old]
+    exact ((P.arms j J).step (b-d) (by omega)).1.1.2.1
+  · intro b hb t ht eq
+    by_cases old : b < d
+    · rw [if_pos old] at eq
+      by_cases prev : t < d
+      · rw [if_pos prev] at eq; exact inj b old t prev eq
+      rw [if_neg prev] at eq
+      exact False.elim (dis b old (t-d) (by omega) eq)
+    rw [if_neg old] at eq
+    by_cases prev : t < d
+    · rw [if_pos prev] at eq
+      exact False.elim (dis t prev (b-d) (by omega) eq.symm)
+    rw [if_neg prev] at eq
+    have same := (P.unique j j (b-d) (t-d) J J (by omega) (by omega) eq).1
+    omega
+  intro k K i hi
+  constructor
+  · intro hit
+    obtain ⟨b,hb,eq⟩ := hit
+    by_cases old : b < d
+    · rw [if_pos old] at eq
+      left; exact (seen k K i hi).mp ⟨b,old,eq⟩
+    rw [if_neg old] at eq
+    right; exact (P.unique k j i (b-d) K J hi (by omega) eq.symm).2
+  intro hit
+  obtain old | same := hit
+  · obtain ⟨b,hb,eq⟩ := (seen k K i hi).mpr old
+    refine ⟨b,by omega,?_⟩
+    rw [if_pos hb,eq]
+  rw [same] at hi ⊢
+  refine ⟨d+i,by omega,?_⟩
+  have sub : d+i-d = i := by omega
+  rw [if_neg (by omega),sub]
+
++ family.finish (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) (P : tree.Presentation m a h c n p) (U : ℕ → Prop) (d : ℕ)
+    (L : family.list m a c n p U d) (all : ∀ j, tree.edge m a c j → U j) : m = d
+  obtain ⟨f,pos,first,bound,inj,seen⟩ := L
+  have small := nat.inj_bound d m f bound inj
+  have cover : ∀ v, ∃ i, v < m → i < d ∧ f i = v := by
+    intro v
+    by_cases live : v < m
+    · obtain eq | ⟨j,b,J,hb,eq⟩ := P.cover v live
+      · exact ⟨0,by intro h; exact ⟨pos,by rw [eq,first]⟩⟩
+      obtain ⟨i,hi,e⟩ := (seen j J b hb).mpr (all j J)
+      exact ⟨i,by intro h; exact ⟨hi,by rw [eq,e]⟩⟩
+    exact ⟨0,by intro h; contradiction⟩
+  choose g law using cover
+  have large : m ≤ d := by
+    refine nat.inj_bound m d g (by intro v hv; exact (law v hv).1) ?_
+    intro u hu v hv eq
+    rw [← (law u hu).2,eq,(law v hv).2]
+  omega
+
++ family.one (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) (P : tree.Presentation m a h c n p) (j : ℕ) (J : tree.edge m a c j)
+    (only : ∀ b, tree.edge m a c b → b = j) : m = 1+n j
+  have A := family.append m a h c n p P _ _ (family.center m a h c n p P) j J (by intro no; contradiction)
+  refine family.finish m a h c n p P _ _ A ?_
+  intro b B; right; exact only b B
+
++ family.two (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) (P : tree.Presentation m a h c n p) (line : tree.path m a c) (j k : ℕ)
+    (J : tree.edge m a c j) (K : tree.edge m a c k) (ne : k ≠ j) : m = 1+n j+n k
+  have A := family.append m a h c n p P _ _ (family.center m a h c n p P) j J (by intro no; contradiction)
+  have B := family.append m a h c n p P _ _ A k K (by intro bad; obtain no | eq := bad; contradiction; contradiction)
+  refine family.finish m a h c n p P _ _ B ?_
+  intro b E
+  obtain ⟨u,v,U,V,d,all⟩ := line
+  have choice : b = j ∨ b = k := by
+    have x := all j J
+    have y := all k K
+    have z := all b E
+    omega
+  obtain eq | eq := choice
+  · left; right; exact eq
+  right; exact eq
+
++ family.three (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) (P : tree.Presentation m a h c n p) (i j k : ℕ) (H : family.triple m a c n i j k) :
+    m = 1+n i+n j+n k
+  obtain ⟨I,J,K,ji,ki,kj,x,y⟩ := H
+  have A := family.append m a h c n p P _ _ (family.center m a h c n p P) i I (by intro no; contradiction)
+  have B := family.append m a h c n p P _ _ A j J (by intro bad; obtain no | eq := bad; contradiction; contradiction)
+  have fresh : ¬ ((False ∨ k = i) ∨ k = j) := by
+    intro bad
+    obtain first | eq := bad
+    · obtain no | eq := first
+      · exact no
+      exact ki eq
+    exact kj eq
+  have C := family.append m a h c n p P _ _ B k K fresh
+  refine family.finish m a h c n p P _ _ C ?_
+  intro b E
+  by_cases a1 : b = i
+  · left; left; right; exact a1
+  by_cases a2 : b = j
+  · left; right; exact a2
+  by_cases a3 : b = k
+  · right; exact a3
+  exact False.elim (tree.degree m a h G c i j k b I J K E ji ki kj a1 a2 a3)

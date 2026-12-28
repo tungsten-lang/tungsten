@@ -604,20 +604,27 @@ root spaces, integral pairings and reflection closure. Satori
 their [dual basis and fundamental weights](prelude/algebra/simple_basis.sat)
 and [proves the diagram is connected](prelude/algebra/connected_dynkin.sat).
 Both modes derive [the graph and dimension](prelude/algebra/quotient_structure.sat)
-of the arbitrary simple quotient. Satori excludes cycles, two forks
-and two multiple bonds. It proves that the quotient dimension is
-the rank plus the number of roots.
+of the arbitrary simple quotient. Satori constructs an
+[ordered path or fork](prelude/algebra/dynkin_order.sat) and proves that
+[reflection closure](prelude/algebra/root_inventory.sat) gives exactly
+the roots. The quotient dimension is the rank plus the number of roots.
+For an ordered single-bond path of rank ℓ, the
+[interval construction](prelude/algebra/path_inventory.sat) proves the
+count ℓ(ℓ+1) and constructs the natural module on ℓ+1 weight lines.
 
 Each root gives a [two-dimensional module](prelude/algebra/quotient_fundamental.sat)
 on its sl₂ subalgebra. In rank one this action extends to the whole
 quotient. A [root-string test](prelude/algebra/fundamental_adjoint.sat)
-recognizes when the quotient's adjoint module is fundamental.
+recognizes when the quotient's adjoint module is fundamental. For
+[minuscule representations](prelude/algebra/fundamental_minuscule.sat)
+a finite weight table determines the simple generator actions. Satori
+checks their relations, highest weight and irreducibility.
 
 For the reconstructed C₄ and A₄ brackets, `--classified` also
 [builds every fundamental representation](lib/fundamental_module.w).
 The proofs check the action, highest weight, irreducibility and invariant
 pairing of each module. For arbitrary competitors, `rootBound` still
-requires [an ordered diagram, root counts and standard modules](benchmarks/discovery/EXCEPTIONAL.md#killing-form-and-root-spaces).
+requires [family recognition, remaining inventories and quotient actions](benchmarks/discovery/EXCEPTIONAL.md#killing-form-and-root-spaces).
 
 The small real representation hypothesis fails for some competitors.
 Satori [constructs unitary examples](lib/unitary_certificate.w) with

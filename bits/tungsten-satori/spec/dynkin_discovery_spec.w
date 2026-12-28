@@ -83,6 +83,18 @@ use ../lib/satori
   HiddenChamber.new(sys)
   if sys.kind != label || sys.heights.size != rank || sys.chain.size != rank
     raise "wrong finite diagram " + label
+  layers = []
+  if label.starts_with?("A") || label.starts_with?("B") || label.starts_with?("C") || label.starts_with?("D")
+    rank.times -> (i)
+      slope = label.starts_with?("A") ? 2 : 4
+      layers.push(slope*i+(label.starts_with?("D") ? 0 : 2))
+    hit = {}
+    sys.inventory.each -> (layer)
+      layer.each -> (k) hit[k] = true
+    if hit.size != count
+      raise "missing actual roots " + label
+  if sys.inventory.map(-> (layer) layer.size) != layers
+    raise "wrong root inventory " + label
   sys
 
 check_orbit("A1",1,2)
@@ -97,6 +109,19 @@ check_orbit("E6",6,72,2)
 check_orbit("E7",7,126,2)
 check_orbit("E8",8,240,2)
 
+check_orbit("A9",9,90)
+check_orbit("B7",7,98,nil,6,1,2)
+check_orbit("C8",8,128,nil,7,2,1)
+fork = check_orbit("D8",8,112,5)
+damaged = fork.root_heights()
+damaged[0] = damaged[1]
+rejected = false
+begin
+  fork.classical_inventory(damaged)
+rescue err
+  rejected = err.to_s.starts_with?("roots: classical coordinate")
+if !rejected
+  raise "accepted a duplicate replacing a missing classical root"
 bad = check_orbit("A2",2,6)
 bad.reflections[0][0] = 0
 rejected = false

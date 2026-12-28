@@ -1,0 +1,272 @@
+import algebra.dynkin_topology
+
+-- A finite minimum gives induction along descending edges even when
+-- the heights are real and no uniform lower bound on a drop is known.
++ tree.minimum (h : ℕ → ℝ) (Q : ℕ → Prop) (m : ℕ) :
+    (∃ i < m, Q i) → ∃ i < m, Q i ∧ ∀ j < m, Q j → h i ≤ h j
+  induction m with ex m ih ex
+  · obtain ⟨i,hi,q⟩ := ex
+    omega
+  rw [succ_eq_add_one.nat] at ex ⊢
+  by_cases old : ∃ i < m, Q i
+  · obtain ⟨i,hi,q,low⟩ := ih old
+    by_cases last : Q m ∧ h m < h i
+    · refine ⟨m,by omega,last.1,?_⟩
+      intro j hj a
+      by_cases eq : j = m
+      · rw [eq]; linarith
+      have u := low j (by omega) a
+      have v := last.2
+      linarith
+    refine ⟨i,by omega,q,?_⟩
+    intro j hj a
+    by_cases eq : j = m
+    · rw [eq] at a ⊢
+      by_contra bad
+      exact last ⟨a,by linarith⟩
+    exact low j (by omega) a
+  obtain ⟨i,hi,q⟩ := ex
+  have top : ∀ j < m+1, Q j → j = m := by
+    intro j hj a
+    by_contra bad
+    exact old ⟨j,by omega,a⟩
+  refine ⟨i,hi,q,?_⟩
+  intro j hj a
+  rw [top i hi q,top j hj a]; linarith
+
+-- The arm includes its attachment vertex at index zero. Every
+-- subsequent vertex has exactly the displayed predecessor and,
+-- except at the leaf, successor. Only the first edge may be level.
+prop_structure tree.Arm (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (c j n : ℕ) (p : ℕ → ℕ) :=
+  length : 1 ≤ n
+  start : p 0 = c
+  next : p 1 = j
+  step : ∀ i < n, tree.edge m a (p i) (p (i+1)) ∧ h (p (i+1)) ≤ h (p i)
+  strict : ∀ i, i+1 < n → h (p (i+1+1)) < h (p (i+1))
+  full : ∀ i < n, ∀ v, tree.edge m a (p (i+1)) v → v = p i ∨ (i+1 < n ∧ v = p (i+1+1))
+
++ tree.extend (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (u v : ℕ) (E : tree.edge m a u v) (down : h v ≤ h u)
+    (ih : ∀ w, tree.edge m a v w → h w < h v → ∃ k p, tree.Arm m a h v w k p) :
+    ∃ k p, tree.Arm m a h u v k p
+  have A := tree.reverse m a u v E
+  by_cases child : ∃ w, tree.edge m a v w ∧ w ≠ u
+  · obtain ⟨w,W,ne⟩ := child
+    have b := tree.bend m a h G v u w A W ne
+    have lt : h w < h v := by linarith
+    obtain ⟨k,q,H⟩ := ih w W lt
+    set p := (fun i : ℕ => if i = 0 then u else q (i-1)) with dp
+    have z : p 0 = u := by rw [dp]; rfl
+    have s : ∀ i, p (i+1) = q i := by
+      intro i
+      rw [dp,if_neg (by omega)]
+      have back : i+1-1 = i := by omega
+      rw [back]
+    have first : p 1 = v := by have q0 := s 0; rw [H.start] at q0; exact q0
+    refine ⟨k+1,p,by omega,z,first,?_,?_,?_⟩
+    · intro i hi
+      by_cases zero : i = 0
+      · rw [zero,z,s,H.start]; exact ⟨E,down⟩
+      have eq : i = (i-1)+1 := by omega
+      rw [eq,s,s]; exact H.step (i-1) (by omega)
+    · intro i hi
+      rw [s,s]
+      by_cases zero : i = 0
+      · rw [zero,H.start]; have t := H.next; have one : 0+1 = 1 := by rfl; rw [one,t]; exact lt
+      have eq : i = (i-1)+1 := by omega
+      rw [eq]; exact H.strict (i-1) (by omega)
+    intro i hi t F
+    by_cases zero : i = 0
+    · rw [zero,s,H.start] at F
+      have one : 0+1 = 1 := by rfl
+      rw [zero,z,s,one,H.next]
+      by_cases left0 : t = u
+      · left; exact left0
+      right
+      have pos := H.length
+      refine ⟨by omega,?_⟩
+      by_contra bad
+      have d := tree.down m a h G v u w t A W F ne left0 bad
+      linarith
+    have eq : i = (i-1)+1 := by omega
+    rw [eq,s] at F
+    rw [eq,s,s]
+    obtain back | ⟨more,hit⟩ := H.full (i-1) (by omega) t F
+    · left; exact back
+    right; exact ⟨by omega,hit⟩
+  set p := (fun i : ℕ => if i = 0 then u else v) with dp
+  refine ⟨1,p,by omega,by rw [dp]; rfl,by rw [dp]; rfl,?_,?_,?_⟩
+  · intro i hi
+    have eq : i = 0 := by omega
+    rw [eq,dp]; exact ⟨E,down⟩
+  · intro i hi; omega
+  intro i hi t F
+  have eq : i = 0 := by omega
+  rw [eq,dp] at F ⊢
+  left
+  by_contra bad
+  exact child ⟨t,F,bad⟩
+
++ tree.grow (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (c j : ℕ) (E : tree.edge m a c j) (le : h j ≤ h c) :
+    ∃ n p, tree.Arm m a h c j n p
+  by_contra bad
+  set Q := fun v => ∃ u, tree.edge m a u v ∧ h v ≤ h u ∧ ¬ (∃ k p, tree.Arm m a h u v k p) with dq
+  have seed : Q j := by rw [dq]; exact ⟨c,E,le,bad⟩
+  obtain ⟨v,hv,F,low⟩ := tree.minimum h Q m ⟨j,E.1.2.1,seed⟩
+  rw [dq] at F
+  obtain ⟨u,A,b,no⟩ := F
+  apply no
+  apply tree.extend m a h G u v A b
+  intro w W lt
+  by_contra miss
+  have q : Q w := by rw [dq]; exact ⟨v,W,by linarith,miss⟩
+  have p := low w W.1.2.1 q
+  linarith
+
++ tree.away (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (c j n : ℕ) (p : ℕ → ℕ) (A : tree.Arm m a h c j n p) (i : ℕ) :
+    i < n → h (p (i+1)) ≤ h c ∧ p (i+1) ≠ c
+  induction i with hi i ih hi
+  · have t := A.step 0 hi
+    rw [A.start] at t
+    exact ⟨t.2,by intro eq; exact t.1.1.2.2 eq.symm⟩
+  rw [succ_eq_add_one.nat] at hi ⊢
+  have a := (ih (by omega)).1
+  have b := A.strict i hi
+  refine ⟨by linarith,?_⟩
+  intro eq
+  rw [eq] at b
+  linarith
+
+-- Any two non-central positions that coincide have the same
+-- predecessor, since two uphill edges would violate concavity.
++ tree.inject (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (c j n : ℕ) (p : ℕ → ℕ) (A : tree.Arm m a h c j n p)
+    (k l : ℕ) (q : ℕ → ℕ) (D : tree.Arm m a h c k l q) (i : ℕ) :
+    i ≤ n → ∀ b, b ≤ l → p i = q b → i = b ∧ (i = 0 ∨ j = k)
+  induction i with hi b hb eq i ih hi b hb eq
+  · rw [A.start] at eq
+    by_cases z : b = 0
+    · exact ⟨by omega,by left; rfl⟩
+    have d := (tree.away m a h c k l q D (b-1) (by omega)).2
+    have e : b-1+1 = b := by omega
+    rw [e] at d
+    exact False.elim (d eq.symm)
+  rw [succ_eq_add_one.nat] at hi eq ⊢
+  by_cases z : b = 0
+  · rw [z,D.start] at eq
+    exact False.elim ((tree.away m a h c j n p A i (by omega)).2 eq)
+  have e : b = b-1+1 := by omega
+  obtain ⟨U,s⟩ := A.step i (by omega)
+  obtain ⟨V,t⟩ := D.step (b-1) (by omega)
+  rw [e] at eq
+  rw [← eq] at V t
+  have prev : p i = q (b-1) := by
+    by_contra bad
+    have f := tree.bend m a h G _ _ _ (tree.reverse m a _ _ V) (tree.reverse m a _ _ U) bad
+    linarith
+  obtain ⟨dist,left0 | same⟩ := ih (by omega) (b-1) (by omega) prev
+  · refine ⟨by omega,?_⟩
+    right
+    have e1 : i+1 = 1 := by omega
+    have e2 : b-1+1 = 1 := by omega
+    rw [e1,e2,A.next,D.next] at eq
+    exact eq
+  exact ⟨by omega,by right; exact same⟩
+
+-- Two slots (padding by the center for a missing side) describe a
+-- path, including a singleton. A fork has three genuine distinct arms.
+-> tree.path (m : ℕ) (a : ℕ → ℕ → ℝ) (c : ℕ) : Prop :=
+  ∃ j k, (j = c ∨ tree.edge m a c j) ∧ (k = c ∨ tree.edge m a c k) ∧
+    (k ≠ c → k ≠ j) ∧ ∀ u, tree.edge m a c u → u = j ∨ u = k
+
++ tree.sides (m : ℕ) (a : ℕ → ℕ → ℝ) (c : ℕ) : tree.path m a c ∨ tree.fork m a c
+  by_cases one : ∃ j, tree.edge m a c j
+  · obtain ⟨j,A⟩ := one
+    by_cases two : ∃ k, tree.edge m a c k ∧ k ≠ j
+    · obtain ⟨k,B,d⟩ := two
+      by_cases three : ∃ u, tree.edge m a c u ∧ u ≠ j ∧ u ≠ k
+      · obtain ⟨u,C,e,f⟩ := three
+        right; exact ⟨j,k,u,A,B,C,d,e,f⟩
+      left
+      refine ⟨j,k,by right; exact A,by right; exact B,by intro h; exact d,?_⟩
+      intro u U
+      by_cases eq : u = j
+      · left; exact eq
+      right; by_contra ne
+      exact three ⟨u,U,eq,ne⟩
+    left
+    refine ⟨j,c,by right; exact A,by left; rfl,by intro h; omega,?_⟩
+    intro u U
+    left; by_contra ne
+    exact two ⟨u,U,ne⟩
+  left
+  refine ⟨c,c,by left; rfl,by left; rfl,by intro h; omega,?_⟩
+  intro u U
+  exact False.elim (one ⟨u,U⟩)
+
+-> tree.position (m : ℕ) (a : ℕ → ℕ → ℝ) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) (v : ℕ) : Prop :=
+  v = c ∨ ∃ j i, tree.edge m a c j ∧ i < n j ∧ v = p j (i+1)
+
++ tree.cover (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (c : ℕ) (hc : c < m) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ)
+    (arms : ∀ j, tree.edge m a c j → tree.Arm m a h c j (n j) (p j)) :
+    ∀ v < m, tree.position m a c n p v
+  intro v hv
+  by_contra miss
+  have z : tree.position m a c n p c := by left; rfl
+  obtain ⟨x,hx,y,hy,H,no,nz⟩ := G.connected (tree.position m a c n p) ⟨c,hc,z⟩ ⟨v,hv,miss⟩
+  have ne : x ≠ y := by intro eq; rw [eq] at H; exact no H
+  have E := tree.adjacent m a h G x y hx hy ne nz
+  apply no
+  unfold tree.position at H ⊢
+  obtain eq | ⟨j,i,J,hi,eq⟩ := H
+  · rw [eq] at E
+    have A := arms y E
+    have pos := A.length
+    right
+    exact ⟨y,0,E,by omega,A.next.symm⟩
+  rw [eq] at E
+  have A := arms j J
+  obtain back | ⟨more,hit⟩ := A.full i hi y E
+  · by_cases zero : i = 0
+    · left; rw [back,zero,A.start]
+    right
+    have e : i-1+1 = i := by omega
+    exact ⟨j,i-1,J,by omega,by rw [e]; exact back⟩
+  right; exact ⟨j,i+1,J,more,hit⟩
+
+prop_structure tree.Presentation (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) :=
+  center : c < m
+  sides : tree.path m a c ∨ tree.fork m a c
+  arms : ∀ j, tree.edge m a c j → tree.Arm m a h c j (n j) (p j)
+  cover : ∀ v < m, tree.position m a c n p v
+  unique : ∀ j k i b, tree.edge m a c j → tree.edge m a c k → i < n j → b < n k →
+    p j (i+1) = p k (b+1) → i = b ∧ j = k
+  multiple : ∀ v w, tree.edge m a v w → 2 ≤ a v w → v = c
+  branch : ∀ v, tree.fork m a v → v = c
+
++ tree.order (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (pos : 0 < m) : ∃ c n p, tree.Presentation m a h c n p
+  obtain ⟨c,hc,ok,cap⟩ := tree.minimum (fun i => 0-h i) (fun i => i < m) m ⟨0,pos,pos⟩
+  have all : ∀ j, ∃ k q, tree.edge m a c j → tree.Arm m a h c j k q := by
+    intro j
+    by_cases E : tree.edge m a c j
+    · have le := cap j E.1.2.1 E.1.2.1
+      obtain ⟨k,q,A⟩ := tree.grow m a h G c j E (by linarith)
+      exact ⟨k,q,by intro e; exact A⟩
+    exact ⟨0,(fun i => c),by intro e; exact False.elim (E e)⟩
+  choose n p arms using all
+  have cover := tree.cover m a h G c hc n p arms
+  have peak : ∀ v, tree.peak m a h v → v = c := by
+    intro v H
+    obtain eq | ⟨j,i,J,hi,eq⟩ := cover v H.1
+    · exact eq
+    obtain ⟨E,b⟩ := (arms j J).step i hi
+    rw [eq] at H
+    have d := H.2 _ (tree.reverse m a _ _ E)
+    linarith
+  refine ⟨c,n,p,hc,tree.sides m a c,arms,cover,?_,?_,?_⟩
+  · intro j k i b J F u v eq
+    obtain ⟨dist,z | same⟩ := tree.inject m a h G c j _ _ (arms j J) k _ _ (arms k F) (i+1) (by omega) (b+1) (by omega) eq
+    · omega
+    exact ⟨by omega,same⟩
+  · intro v w E d
+    exact peak v (tree.heavy m a h G v w E d).1
+  intro v F
+  exact peak v (tree.branch m a h G v F)

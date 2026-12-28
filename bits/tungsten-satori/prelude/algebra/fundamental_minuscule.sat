@@ -1,0 +1,366 @@
+import algebra.dynkin_order
+
+-- Minuscule actions on coefficient functions indexed by Dynkin
+-- labels. The matrix is minus the Cartan matrix, as in tree.Graph.
+-- The sign is 1 for raising, -1 for lowering. At output weight w
+-- there is at most one incoming arrow for any generator.
+-> mini.shift (a : ℕ → ℕ → ℝ) (i : ℕ) (s : ℝ) (w : (ℕ → ℝ)) (k : ℕ) : ℝ := w k + s*a k i
+
+-> mini.op (a : ℕ → ℕ → ℝ) (i : ℕ) (s : ℝ) (f : ((ℕ → ℝ) → ℝ)) (w : (ℕ → ℝ)) : ℝ :=
+  if w i = s then f (mini.shift a i s w) else 0
+
+-> mini.h (i : ℕ) (f : ((ℕ → ℝ) → ℝ)) (w : (ℕ → ℝ)) : ℝ := w i * f w
+
+-> mini.short (x : ℝ) : Prop := x = 1 ∨ x = 0 ∨ x = -1
+
++ mini.cartan (a : ℕ → ℕ → ℝ) (i j : ℕ) (s : ℝ) (f : ((ℕ → ℝ) → ℝ)) (w : (ℕ → ℝ)) :
+    mini.h i (mini.op a j s f) w - mini.op a j s (mini.h i f) w =
+      (0-s*a i j)*mini.op a j s f w
+  unfold mini.h mini.op
+  by_cases hit : w j = s
+  · simp only [if_pos hit,mini.shift]; ring
+  simp only [if_neg hit]; ring
+
++ mini.return (a : ℕ → ℕ → ℝ) (i : ℕ) (s : ℝ) (f : ((ℕ → ℝ) → ℝ)) (w : (ℕ → ℝ)) (d : a i i = -2) :
+    mini.op a i s (mini.op a i (0-s) f) w = if w i = s then f w else 0
+  unfold mini.op
+  by_cases hit : w i = s
+  · have back : mini.shift a i (0-s) (mini.shift a i s w) = w := by
+      funext k; unfold mini.shift; ring
+    have q : mini.shift a i s w i = 0-s := by rw [mini.shift,hit,d]; ring
+    rw [if_pos hit,if_pos q,back,if_pos hit]
+  rw [if_neg hit,if_neg hit]
+
++ mini.diagonal (a : ℕ → ℕ → ℝ) (i : ℕ) (f : ((ℕ → ℝ) → ℝ)) (w : (ℕ → ℝ)) (d : a i i = -2) (u : mini.short (w i)) :
+    mini.op a i 1 (mini.op a i (-1) f) w - mini.op a i (-1) (mini.op a i 1 f) w = mini.h i f w
+  have p := mini.return a i 1 f w d
+  have q := mini.return a i (-1) f w d
+  have one : (0:ℝ)-(-1) = 1 := by ring
+  have neg : (0:ℝ)-1 = -1 := by ring
+  rw [neg] at p
+  rw [one] at q
+  rw [p,q,mini.h]
+  unfold mini.short at u
+  obtain z | z | z := u
+  · rw [if_pos z,if_neg (by linarith),z]; ring
+  · rw [if_neg (by linarith),if_neg (by linarith),z]; ring
+  rw [if_neg (by linarith),if_pos (by linarith),z]; ring
+
++ mini.independent (a : ℕ → ℕ → ℝ) (i j : ℕ) (s t : ℝ) (f : ((ℕ → ℝ) → ℝ)) (w : (ℕ → ℝ)) (p : a i j = 0) (q : a j i = 0) :
+    mini.op a i s (mini.op a j t f) w = mini.op a j t (mini.op a i s f) w
+  have x : mini.shift a i s w j = w j := by rw [mini.shift,q]; ring
+  have y : mini.shift a j t w i = w i := by rw [mini.shift,p]; ring
+  have swap : mini.shift a j t (mini.shift a i s w) = mini.shift a i s (mini.shift a j t w) := by
+    funext k; unfold mini.shift; ring
+  unfold mini.op
+  rw [x,y,swap]
+  by_cases u : w i = s
+  · rw [if_pos u,if_pos u]
+  rw [if_neg u,if_neg u]
+  by_cases v : w j = t
+  · rw [if_pos v]
+  rw [if_neg v]
+
++ mini.cross (a : ℕ → ℕ → ℝ) (i j : ℕ) (f : ((ℕ → ℝ) → ℝ)) (w : (ℕ → ℝ))
+    (bond : (a i j = 0 ∧ a j i = 0) ∨ (0 < a i j ∧ 0 < a j i))
+    (u : mini.short (w i)) (v : mini.short (w j)) :
+    mini.op a i 1 (mini.op a j (-1) f) w = mini.op a j (-1) (mini.op a i 1 f) w
+  obtain ⟨p,q⟩ | ⟨p,q⟩ := bond
+  · exact mini.independent a i j 1 (-1) f w p q
+  have hi : w i ≤ 1 := by unfold mini.short at u; obtain b | b | b := u <;> linarith
+  have lo : -1 ≤ w j := by unfold mini.short at v; obtain b | b | b := v <;> linarith
+  have x : mini.shift a i 1 w j ≠ -1 := by rw [mini.shift]; linarith
+  have y : mini.shift a j (-1) w i ≠ 1 := by rw [mini.shift]; linarith
+  unfold mini.op
+  by_cases b : w i = 1
+  · rw [if_pos b,if_neg (by linarith)]
+    by_cases c : w j = -1
+    · rw [if_pos (by linarith),if_neg (by linarith)]
+    rw [if_neg (by linarith)]
+  rw [if_neg b]
+  by_cases c : w j = -1
+  · rw [if_pos (by linarith),if_neg (by linarith)]
+  rw [if_neg (by linarith)]
+
+-- Square zero kills every word in the cubic and higher Serre
+-- relations. The single-edge relation also needs E_i E_j E_i = 0.
++ mini.square (a : ℕ → ℕ → ℝ) (i : ℕ) (s : ℝ) (f : ((ℕ → ℝ) → ℝ)) (d : a i i = -2) (nz : s ≠ 0) :
+    mini.op a i s (mini.op a i s f) = (fun w => 0)
+  funext w
+  unfold mini.op
+  by_cases hit : w i = s
+  · have miss : mini.shift a i s w i ≠ s := by rw [mini.shift,d,hit]; linarith
+    rw [if_pos hit,if_neg miss]
+  rw [if_neg hit]
+
++ mini.sandwich (a : ℕ → ℕ → ℝ) (i j : ℕ) (s : ℝ) (f : ((ℕ → ℝ) → ℝ)) (d : a i i = -2) (nz : s ≠ 0)
+    (edge : a i j = 1) :
+    mini.op a i s (mini.op a j s (mini.op a i s f)) = (fun w => 0)
+  funext w
+  unfold mini.op
+  by_cases hit : w i = s
+  · have miss : mini.shift a j s (mini.shift a i s w) i ≠ s := by
+      unfold mini.shift
+      rw [hit,d,edge]; linarith
+    rw [if_pos hit]
+    by_cases b : mini.shift a i s w j = s
+    · rw [if_pos b,if_neg miss]
+    rw [if_neg b]
+  rw [if_neg hit]
+
+-> mini.node (j i : ℕ) : ℝ := if i = j then 1 else 0
+-> mini.line (m j : ℕ) (w : (ℕ → ℝ)) : ℝ := if (∀ i < m, w i = mini.node j i) then 1 else 0
+
++ mini.unit (m j : ℕ) : mini.line m j (mini.node j) = 1
+  rw [mini.line,if_pos (by intro i hi; rfl)]
+
++ mini.highest (m : ℕ) (a : ℕ → ℕ → ℝ) (j i : ℕ) (hi : i < m) (d : a i i = -2) (w : (ℕ → ℝ)) :
+    mini.op a i 1 (mini.line m j) w = 0 ∧
+    mini.h i (mini.line m j) w = mini.node j i * mini.line m j w
+  constructor
+  · unfold mini.op
+    by_cases hit : w i = 1
+    · have no : ¬ (∀ k < m, mini.shift a i 1 w k = mini.node j k) := by
+        intro eq
+        have z := eq i hi
+        rw [mini.shift,hit,d,mini.node] at z
+        by_cases e : i = j
+        · rw [if_pos e] at z; linarith
+        rw [if_neg e] at z; linarith
+      rw [if_pos hit,mini.line,if_neg no]
+    rw [if_neg hit]
+  rw [mini.h]
+  by_cases eq : ∀ k < m, w k = mini.node j k
+  · rw [eq i hi]
+  simp only [mini.line,if_neg eq]; ring
+
+-- A finite orbit computation supplies the set U. Closure makes
+-- every nonzero entry an arrow between weights in the same set.
+prop_structure mini.Orbit (m : ℕ) (a : ℕ → ℕ → ℝ) (j : ℕ) (U : (ℕ → ℝ) → Prop) :=
+  start : U (mini.node j)
+  short : ∀ w, U w → ∀ i < m, mini.short (w i)
+  closed : ∀ w, U w → ∀ i < m, U (mini.shift a i (w i) w)
+
++ mini.arrow (m : ℕ) (a : ℕ → ℕ → ℝ) (j : ℕ) (U : (ℕ → ℝ) → Prop) (O : mini.Orbit m a j U)
+    (i : ℕ) (hi : i < m) (s : ℝ) (f : ((ℕ → ℝ) → ℝ)) (w : (ℕ → ℝ)) (W : U w)
+    (live : mini.op a i s f w ≠ 0) : U (mini.shift a i s w)
+  by_cases z : w i = s
+  · rw [← z]; exact O.closed w W i hi
+  rw [mini.op,if_neg z] at live
+  exact False.elim (live rfl)
+
+-- Enumerate the weights in lowering order. Each noninitial column
+-- needs only one parent. Distinctness is tested on the active labels.
+prop_structure mini.Table (m : ℕ) (a : ℕ → ℕ → ℝ) (j d : ℕ) (v : ℕ → (ℕ → ℝ)) :=
+  size : 0 < d
+  head : v 0 = mini.node j
+  orbit : mini.Orbit m a j (fun w => ∃ k < d, w = v k)
+  apart : ∀ k < d, ∀ b < k, ∃ i < m, v k i ≠ v b i
+  parent : ∀ k < d, 0 < k → ∃ b < k, ∃ i < m, v b i = 1 ∧ v k = mini.shift a i 1 (v b)
+
+prop_structure mini.Stable (m : ℕ) (a : ℕ → ℕ → ℝ) (I : ((ℕ → ℝ) → ℝ) → Prop) :=
+  mix : ∀ f g, I f → I g → ∀ x y : ℝ, I (fun w => x*f w + y*g w)
+  weight : ∀ f, I f → ∀ i < m, I (mini.h i f)
+  move : ∀ f, I f → ∀ i < m, ∀ s, (s = 1 ∨ s = -1) → I (mini.op a i s f)
+
+-> mini.live (I : ((ℕ → ℝ) → ℝ) → Prop) (w : (ℕ → ℝ)) : Prop := ∃ f, I f ∧ f w ≠ 0
+
++ mini.both (m : ℕ) (a : ℕ → ℕ → ℝ) (I : ((ℕ → ℝ) → ℝ) → Prop) (H : mini.Stable m a I) (i : ℕ) (hi : i < m) (diag : a i i = -2) (w : (ℕ → ℝ)) (z : w i = 1) :
+    mini.live I w ↔ mini.live I (mini.shift a i 1 w)
+  constructor
+  · intro hit
+    obtain ⟨f,F,nz⟩ := hit
+    refine ⟨mini.op a i (-1) f,H.move _ F i hi _ (by right; rfl),?_⟩
+    have q : mini.shift a i 1 w i = -1 := by rw [mini.shift,z,diag]; ring
+    have back : mini.shift a i (-1) (mini.shift a i 1 w) = w := by
+      funext k; unfold mini.shift; ring
+    rw [mini.op,if_pos (by linarith),back]; exact nz
+  intro hit
+  obtain ⟨f,F,nz⟩ := hit
+  exact ⟨mini.op a i 1 f,H.move _ F i hi _ (by left; rfl),by rw [mini.op,if_pos z]; exact nz⟩
+
++ mini.spread (m : ℕ) (a : ℕ → ℕ → ℝ) (j d : ℕ) (v : ℕ → (ℕ → ℝ)) (L : mini.Table m a j d v) (I : ((ℕ → ℝ) → ℝ) → Prop) (H : mini.Stable m a I) (diag : ∀ i < m, a i i = -2) (k : ℕ) :
+    k ≤ d → ∀ b < k, mini.live I (v 0) ↔ mini.live I (v b)
+  induction k with h b hb k ih h b hb
+  · omega
+  rw [succ_eq_add_one.nat] at h hb
+  by_cases z : b = 0
+  · rw [z]
+  obtain ⟨c,hc,i,hi,label,edge⟩ := L.parent b (by omega) (by omega)
+  have p := ih (by omega) c (by omega)
+  have q := mini.both m a I H i hi (diag i hi) _ label
+  rw [edge]
+  exact ⟨by intro x; exact q.mp (p.mp x),by intro x; exact p.mpr (q.mpr x)⟩
+
+-- Cancel earlier coordinates using Cartan generators. Their joint
+-- eigenspaces have dimension one, so a single surviving coordinate
+-- can interpolate any value at the next weight.
++ mini.isolate (m : ℕ) (a : ℕ → ℕ → ℝ) (j d : ℕ) (v : ℕ → (ℕ → ℝ)) (L : mini.Table m a j d v) (I : ((ℕ → ℝ) → ℝ) → Prop) (H : mini.Stable m a I) (k : ℕ) (hk : k < d) (hit : mini.live I (v k)) (r : ℕ) :
+    r ≤ k → ∃ f, I f ∧ f (v k) ≠ 0 ∧ ∀ b < r, f (v b) = 0
+  induction r with h r ih h
+  · obtain ⟨f,F,nz⟩ := hit
+    exact ⟨f,F,nz,by intro b hb; omega⟩
+  rw [succ_eq_add_one.nat] at h ⊢
+  obtain ⟨f,F,nz,van⟩ := ih (by omega)
+  obtain ⟨i,hi,diff⟩ := L.apart k hk r (by omega)
+  refine ⟨(fun w => 1*mini.h i f w + (0-v r i)*f w),H.mix (mini.h i f) f (H.weight _ F i hi) F 1 (0-v r i),?_,?_⟩
+  · rw [mini.h]
+    have dn : v k i - v r i ≠ 0 := by intro eq; apply diff; linarith
+    intro eq
+    apply dn
+    linear_combination (1/f (v k))*eq - (v k i - v r i)*(mul_inv_cancel.real _ nz)
+  intro b hb
+  rw [mini.h]
+  by_cases eq : b = r
+  · rw [eq]; ring
+  rw [van b (by omega)]; ring
+
++ mini.interpolate (m : ℕ) (a : ℕ → ℕ → ℝ) (j d : ℕ) (v : ℕ → (ℕ → ℝ)) (L : mini.Table m a j d v) (I : ((ℕ → ℝ) → ℝ) → Prop) (H : mini.Stable m a I) (all : ∀ k < d, mini.live I (v k)) (g : ((ℕ → ℝ) → ℝ)) (r : ℕ) :
+    r ≤ d → ∃ f, I f ∧ ∀ b < r, f (v b) = g (v b)
+  induction r with h r ih h
+  · obtain ⟨f,F,nz⟩ := all 0 L.size
+    exact ⟨f,F,by intro b hb; omega⟩
+  rw [succ_eq_add_one.nat] at h ⊢
+  obtain ⟨f,F,match0⟩ := ih (by omega)
+  obtain ⟨u,U,nz,van⟩ := mini.isolate m a j d v L I H r (by omega) (all r (by omega)) r (by omega)
+  refine ⟨(fun w => 1*f w + ((g (v r)-f (v r))*(1/u (v r)))*u w),H.mix f u F U 1 ((g (v r)-f (v r))*(1/u (v r))),?_⟩
+  intro b hb
+  by_cases eq : b = r
+  · rw [eq]
+    linear_combination (g (v r)-f (v r))*(mul_inv_cancel.real _ nz)
+  rw [match0 b (by omega),van b (by omega)]; ring
+
++ mini.irreducible (m : ℕ) (a : ℕ → ℕ → ℝ) (j d : ℕ) (v : ℕ → (ℕ → ℝ)) (L : mini.Table m a j d v) (diag : ∀ i < m, a i i = -2) (I : ((ℕ → ℝ) → ℝ) → Prop) (H : mini.Stable m a I)
+    (k : ℕ) (hk : k < d) (hit : mini.live I (v k)) (g : ((ℕ → ℝ) → ℝ)) :
+    ∃ f, I f ∧ ∀ b < d, f (v b) = g (v b)
+  have eq := mini.spread m a j d v L I H diag d (by omega)
+  have start := (eq k hk).mpr hit
+  exact mini.interpolate m a j d v L I H (by intro b hb; exact (eq b hb).mp start) g d (by omega)
+
+-- Chevalley generators, their highest line and irreducibility on the
+-- finite weight set. Cartan commutation is pointwise multiplication.
+-- These are actions of the presentation. Identifying its generators
+-- with an arbitrary quotient additionally requires a bracket map.
+prop_structure mini.Module (m : ℕ) (a : ℕ → ℕ → ℝ) (j d : ℕ) (v : ℕ → (ℕ → ℝ)) :=
+  unit : mini.line m j (v 0) = 1
+  highest : ∀ i < m, ∀ w, mini.op a i 1 (mini.line m j) w = 0 ∧
+    mini.h i (mini.line m j) w = mini.node j i * mini.line m j w
+  cartan : ∀ i k s f w, mini.h i (mini.op a k s f) w - mini.op a k s (mini.h i f) w =
+    (0-s*a i k)*mini.op a k s f w
+  same : ∀ i < m, ∀ f, ∀ b < d, mini.op a i 1 (mini.op a i (-1) f) (v b) -
+    mini.op a i (-1) (mini.op a i 1 f) (v b) = mini.h i f (v b)
+  cross : ∀ i < m, ∀ k < m, i ≠ k → ∀ f, ∀ b < d,
+    mini.op a i 1 (mini.op a k (-1) f) (v b) = mini.op a k (-1) (mini.op a i 1 f) (v b)
+  independent : ∀ i < m, ∀ k < m, i ≠ k → a i k = 0 → ∀ s t f w,
+    mini.op a i s (mini.op a k t f) w = mini.op a k t (mini.op a i s f) w
+  square : ∀ i < m, ∀ s f, s ≠ 0 → mini.op a i s (mini.op a i s f) = (fun w => 0)
+  single : ∀ i < m, ∀ k s f, s ≠ 0 → a i k = 1 →
+    mini.op a i s (mini.op a k s (mini.op a i s f)) = (fun w => 0)
+  irreducible : ∀ I, mini.Stable m a I → ∀ k < d, mini.live I (v k) → ∀ g,
+    ∃ f, I f ∧ ∀ b < d, f (v b) = g (v b)
+
+-> mini.bonds (m : ℕ) (a : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < m, ∀ k < m, i ≠ k → (a i k = 0 ∧ a k i = 0) ∨ (0 < a i k ∧ 0 < a k i)
+
++ mini.present (m : ℕ) (a : ℕ → ℕ → ℝ) (bond : mini.bonds m a) (diag : ∀ i < m, a i i = -2)
+    (j d : ℕ) (v : ℕ → (ℕ → ℝ)) (L : mini.Table m a j d v) : mini.Module m a j d v
+  unfold mini.bonds at bond
+  have short : ∀ b < d, ∀ i < m, mini.short (v b i) := by
+    intro b hb
+    exact L.orbit.short (v b) ⟨b,hb,rfl⟩
+  refine ⟨?_,?_,mini.cartan a,?_,?_,?_,?_,?_,?_⟩
+  · rw [L.head]; exact mini.unit m j
+  · intro i hi; exact mini.highest m a j i hi (diag i hi)
+  · intro i hi f b hb
+    exact mini.diagonal a i f (v b) (diag i hi) (short b hb i hi)
+  · intro i hi k hk ne f b hb
+    exact mini.cross a i k f (v b) (bond i hi k hk ne) (short b hb i hi) (short b hb k hk)
+  · intro i hi k hk ne z s t f w
+    obtain ⟨p,q⟩ | ⟨p,q⟩ := bond i hi k hk ne
+    · exact mini.independent a i k s t f w p q
+    exfalso; linarith
+  · intro i hi s f; exact mini.square a i s f (diag i hi)
+  · intro i hi k s f; exact mini.sandwich a i k s f (diag i hi)
+  intro I H k hk hit g
+  exact mini.irreducible m a j d v L diag I H k hk hit g
+
++ mini.build (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (diag : ∀ i < m, a i i = -2)
+    (j d : ℕ) (v : ℕ → (ℕ → ℝ)) (L : mini.Table m a j d v) : mini.Module m a j d v
+  have bond : ∀ i < m, ∀ k < m, i ≠ k →
+      (a i k = 0 ∧ a k i = 0) ∨ (0 < a i k ∧ 0 < a k i) := by
+    intro i hi k hk ne
+    by_cases z : a i k = 0
+    · left
+      refine ⟨z,?_⟩
+      by_contra nz
+      have E := tree.adjacent m a h G k i hk hi (by omega) nz
+      have p := E.2.2
+      linarith
+    right
+    have E := tree.adjacent m a h G i k hi hk ne z
+    have p := E.2.1
+    have q := E.2.2
+    constructor <;> linarith
+  exact mini.present m a bond diag j d v L
+
+-- The executable check only quantifies over finite indices. Extend
+-- by zero and use extensionality to recover the function equalities.
+-> mini.pad (m : ℕ) (f : (ℕ → ℝ)) (i : ℕ) : ℝ := if i < m then f i else 0
+-> mini.matrix (m : ℕ) (a : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ := if i < m then a i j else 0
+-> mini.check (m : ℕ) (a : ℕ → ℕ → ℝ) (j d : ℕ) (v : ℕ → (ℕ → ℝ)) : Prop :=
+  j < m ∧ 0 < d ∧ (∀ i < m, v 0 i = mini.node j i) ∧
+  (∀ b < d, ∀ i < m, mini.short (v b i)) ∧
+  (∀ b < d, ∀ i < m, ∃ t < d, ∀ k < m, v t k = v b k + v b i*a k i) ∧
+  (∀ b < d, ∀ c < b, ∃ i < m, v b i ≠ v c i) ∧
+  ∀ b < d, 0 < b → ∃ c < b, ∃ i < m, v c i = 1 ∧ ∀ k < m, v b k = v c k + a k i
+
++ mini.lift (m : ℕ) (a : ℕ → ℕ → ℝ) (i : ℕ) (s : ℝ) (v w : (ℕ → ℝ)) (eq : ∀ k < m, w k = v k + s*a k i) :
+    mini.pad m w = mini.shift (mini.matrix m a) i s (mini.pad m v)
+  funext k
+  unfold mini.shift mini.matrix mini.pad
+  by_cases h : k < m
+  · simp only [if_pos h,eq k h]
+  simp only [if_neg h]; ring
+
++ mini.checked (m : ℕ) (a : ℕ → ℕ → ℝ) (j d : ℕ) (v : ℕ → (ℕ → ℝ)) (cert : mini.check m a j d v) :
+    mini.Table m (mini.matrix m a) j d (fun b => mini.pad m (v b))
+  obtain ⟨hj,pos,first,short,closed,apart,parent⟩ := cert
+  have start : mini.pad m (v 0) = mini.node j := by
+    funext i
+    by_cases hi : i < m
+    · rw [mini.pad,if_pos hi,first i hi]
+    rw [mini.pad,if_neg hi,mini.node,if_neg (by omega)]
+  refine ⟨pos,start,?_,?_,?_⟩
+  · refine ⟨⟨0,pos,start.symm⟩,?_,?_⟩
+    · intro w W i hi
+      obtain ⟨b,hb,eq⟩ := W
+      rw [eq,mini.pad,if_pos hi]
+      exact short b hb i hi
+    intro w W i hi
+    obtain ⟨b,hb,eq⟩ := W
+    obtain ⟨t,ht,edge⟩ := closed b hb i hi
+    refine ⟨t,ht,?_⟩
+    have label : mini.pad m (v b) i = v b i := by rw [mini.pad,if_pos hi]
+    rw [eq,label]
+    exact (mini.lift m a i _ _ _ edge).symm
+  · intro b hb c hc
+    obtain ⟨i,hi,ne⟩ := apart b hb c hc
+    refine ⟨i,hi,?_⟩
+    simp only [mini.pad,if_pos hi]; exact ne
+  intro b hb live
+  obtain ⟨c,hc,i,hi,one,step⟩ := parent b hb live
+  refine ⟨c,hc,i,hi,by rw [mini.pad,if_pos hi,one],?_⟩
+  apply mini.lift m a i 1 (v c) (v b)
+  intro k hk
+  rw [step k hk]; ring
+
++ mini.certify (m : ℕ) (a : ℕ → ℕ → ℝ) (j d : ℕ) (v : ℕ → (ℕ → ℝ)) (bond : mini.bonds m a)
+    (diag : ∀ i < m, a i i = -2) (cert : mini.check m a j d v) :
+    mini.Module m (mini.matrix m a) j d (fun b => mini.pad m (v b))
+  have B : mini.bonds m (mini.matrix m a) := by
+    intro i hi k hk ne
+    simp only [mini.matrix,if_pos hi,if_pos hk]
+    exact bond i hi k hk ne
+  have D : ∀ i < m, mini.matrix m a i i = -2 := by
+    intro i hi; rw [mini.matrix,if_pos hi,diag i hi]
+  exact mini.present m _ B D j d _ (mini.checked m a j d v cert)

@@ -494,12 +494,17 @@ prop_structure dyn.Inventory (l m : ℕ) (W : ℕ → ℕ → Prop) (t a b c : �
   obtain ⟨rank,roots,model⟩ := D.triple z x y
   exact ⟨by omega,model⟩
 
--- Supply the remaining presentation, root counts and natural modules
--- only after deriving the topology and dimension from the quotient.
+-- Allow an enumeration adapted to the ordered diagram. On an A
+-- path the interval proof counts the roots. For the other families
+-- check a proposed finite table against the actual reflections.
 -> torus.recognition (n : ℕ) (o : β) : Prop :=
   ∀ B P K T, cx.Simple n B P → cx.codim P n < 36 → torus.Decomposition n B P K T →
     torus.Cartan n B P T → (∀ x, roots.null n B P T x ↔ T x) → rs.System n B P K T →
-    ∀ r l m, diagram.Structure n B P K T r l m → ∃ t a b c W, dyn.Inventory l m W t a b c ∧ cx.modules W n B P o
+    ∀ r l m, diagram.Structure n B P K T r l m →
+    ∃ e, size.List T (base.simple n B P T r) l e ∧
+    ∀ x d, diagram.Nodes n B P K T r l m e x d →
+    ∃ t a b c W k, dyn.Inventory l k W t a b c ∧ cx.modules W n B P o ∧
+      ((t = 1 ∧ mini.path l (fun i j => 0-complex.re (e j (x i)))) ∨ (∃ f, invt.Table T l e x k f))
 
 + torus.read (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T)
     (o : β) (known : torus.recognition n o)
@@ -508,5 +513,14 @@ prop_structure dyn.Inventory (l m : ℕ) (W : ℕ → ℕ → Prop) (t a b c : �
     ∃ t a b c W, dyn.Data (cx.codim P n) W t a b c ∧ cx.modules W n B P o
   unfold torus.recognition at known
   obtain ⟨r,l,m,A⟩ := analysis
-  obtain ⟨t,a,b,c,W,D,M⟩ := known B P K T S small R C zero system r l m A
+  obtain ⟨e,L,models⟩ := known B P K T S small R C zero system r l m A
+  obtain ⟨x,d,N⟩ := A.graph e L
+  obtain ⟨t,a,b,c,W,k,D,M,cert⟩ := models x d N
+  have count : m = k := by
+    obtain ⟨one,path⟩ | ⟨f,table⟩ := cert
+    · obtain ⟨rank,roots,model⟩ := D.chain one
+      rw [roots,dyn.linear]
+      exact (N.natural path).2.1
+    exact N.valid k f table
+  rw [← count] at D
   exact ⟨t,a,b,c,W,dyn.account l m (cx.codim P n) A.dimension W t a b c D,M⟩

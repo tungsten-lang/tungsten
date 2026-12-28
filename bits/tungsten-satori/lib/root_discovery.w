@@ -136,7 +136,7 @@
 # matrices. Every nonzero entry of a simultaneous eigenvector must
 # have the same row weight minus column weight.
 + DerivationRoots
-  ro :space, :diagonal, :roots, :weights, :simple, :cartan, :coroots, :reflections, :kind, :opposite, :chain, :branch, :heights
+  ro :space, :diagonal, :roots, :weights, :simple, :cartan, :coroots, :reflections, :kind, :opposite, :chain, :branch, :heights, :inventory
 
   -> new(@algebra, ctx, space = nil)
     @n = @algebra.n
@@ -298,6 +298,7 @@
       row.each_with_index -> (a,j) value += a*@heights[j]
       if @heights[i] <= 0 || value != 2
         raise "roots: invalid Cartan height"
+    coords
 
   # On a path, cut at the multiple edge. Positivity requires
   # t*a*b < (a+1)*(b+1) for the two component lengths a,b. Read
@@ -341,48 +342,62 @@
         if v < 0
           links.push(j)
       adj.push(links)
-    root_heights()
-    adj.each_with_index -> (links, start)
-      if links.size > 1
-        next
-      seen = [start]
-      while seen.size < adj.size
-        i = seen.last
-        choices = adj[i].select(-> (j) !seen.include?(j))
-        if choices.size != 1
-          break
-        j = choices[0]
-        seen.push(j)
-      if seen.size == adj.size && adj[seen.last].size <= 1
-        kind = path_kind(seen)
-        if kind != nil
-          @chain = seen
-          @kind = kind
-          return
-    # Trace all three arms of a simply laced tree. Their lengths,
-    # not the rank or the dimension alone, distinguish D from E.
-    if @cartan.all?(-> (row) row.all?(-> (v) v >= -1))
-      adj.each_with_index -> (links, i)
-        if links.size == 3 && branched(adj, i)
-          return
+    coords = root_heights()
+    @chain = []
+    @branch = nil
     @kind = "unclassified"
+    @inventory = []
+    if ordered(adj)
+      classical_inventory(coords)
 
-  -> branched(adj, center)
-    seen = [center]
+  # The Cartan inequalities make the heights strictly concave along
+  # a non-backtracking walk. Start at a maximum and trace each arm
+  # once. The first step can be level on a path of even order.
+  -> ordered(adj)
+    if adj.empty?()
+      return false
+    center = 0
+    @heights.each_with_index -> (v,i)
+      if v > @heights[center]
+        center = i
+    if adj[center].size > 3
+      return false
+    seen = Array.new(adj.size,false)
+    seen[center] = true
     arms = []
     adj[center].each -> (start)
+      prev = center
       j = start
       arm = []
-      while !seen.include?(j) && adj[j].size <= 2
-        seen.push(j)
+      loop
+        if seen[j] || adj[j].size > 2 || (prev != center && @heights[j] >= @heights[prev])
+          return false
+        seen[j] = true
         arm.push(j)
         if adj[j].size == 1
           break
-        j = seen.include?(adj[j][0]) ? adj[j][1] : adj[j][0]
-      if arm.empty?() || adj[arm.last].size != 1
-        return false
+        prev,j = j,(adj[j][0] == prev ? adj[j][1] : adj[j][0])
       arms.push(arm)
-    if seen.size != adj.size
+    if seen.include?(false)
+      return false
+    if arms.size < 3
+      path = [center]
+      if !arms.empty?()
+        path = arms[0].reverse + path
+      if arms.size == 2
+        path = path + arms[1]
+      if path[0] > path.last
+        path = path.reverse
+      kind = path_kind(path)
+      if kind == nil
+        path = path.reverse
+        kind = path_kind(path)
+      if kind == nil
+        return false
+      @chain = path
+      @kind = kind
+      return true
+    if !@cartan.all?(-> (row) row.all?(-> (v) v >= -1))
       return false
     # Sort the three paths by length, keeping ties in diagram order.
     [[0,1],[1,2],[0,1]].each -> (pair)
@@ -406,6 +421,65 @@
     @branch = center
     @chain = arms[1].reverse + [center] + arms[2] + arms[0]
     true
+
+  # Convert an ambient signed coordinate vector to the ordered
+  # simple basis by prefix sums. At a D fork split the final pair
+  # between e_(r-1)-e_r and e_(r-1)+e_r. Match both signs against
+  # transported roots, consuming each actual root exactly once.
+  -> match_pair(order,remaining,layer,i,j,sign)
+    rank = order.size
+    col = Array.new(rank,0)
+    total = 0
+    order.each_with_index -> (node,k)
+      if k == i
+        total += 1
+      if k == j
+        total += sign
+      col[node] = total
+    if @kind.starts_with?("C") || @kind.starts_with?("D")
+      col[order.last] = total / 2
+      if @branch != nil
+        col[order[rank-2]] -= total / 2
+    [col,col.map(-> (v) -v)].each -> (row)
+      key = row.join(",")
+      id = remaining[key]
+      if id == nil
+        raise "roots: classical coordinate missing or repeated"
+      layer.push(id)
+      remaining.delete(key)
+
+  -> classical_inventory(coords)
+    linear = @kind.starts_with?("A")
+    short = @kind.starts_with?("B")
+    long = @kind.starts_with?("C")
+    fork = @kind.starts_with?("D")
+    if !linear && !short && !long && !fork
+      return
+    order = @chain.dup()
+    if fork
+      tip = order.pop()
+      order = order.reverse + [tip]
+    remaining = {}
+    coords.each -> (id,col) remaining[col.join(",")] = id
+    rank = order.size
+    rank.times -> (k)
+      i = rank-1-k
+      layer = []
+      if fork && k == 0
+        # The first two axes give D2 together.
+        @inventory.push(layer)
+        next
+      if short || long
+        match_pair(order,remaining,layer,i,i,long ? 1 : 0)
+      j = i+1
+      while j < rank || (linear && j == rank)
+        match_pair(order,remaining,layer,i,j,-1)
+        if !linear
+          match_pair(order,remaining,layer,i,j,1)
+        j += 1
+      @inventory.push(layer)
+    if !remaining.empty?() || coords.size != @roots.size
+      raise "roots: unexpected classical coordinates"
 
   -> discover()
     decompose()
@@ -652,6 +726,9 @@
       @lines.push("-- [@name] reflection " + @p[k] + " " + image.join(" "))
 
     @lines.push("-- [@name] heights " + @system.heights.join(" "))
+    @system.inventory.each_with_index -> (layer,i)
+      ids = layer.map(-> (k) @p[k])
+      @lines.push("-- [@name] layer [i] " + ids.join(" "))
     if !@system.chain.empty?()
       path = []
       prev = nil

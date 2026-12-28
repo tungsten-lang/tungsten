@@ -7,6 +7,7 @@ prop_structure base.Axis (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ 
   unit : w h = rs.num 2
   positive : 0 < complex.re (K h h)
   dual : ∀ t, T t → rs.twice (K h t) = complex.mul (w t) (K h h)
+  image : ∀ v, rs.root n B P T v → rs.occ n B P T (fun t => complex.sub (v t) (complex.mul (v h) (w t)))
   string : ∀ v, rs.root n B P T v → ∃ k l, v h = complex.sub (rs.num l) (rs.num k) ∧
     (rs.occ n B P T (fun t => complex.add (w t) (v t)) → 1 ≤ k) ∧
     (1 ≤ l → rs.occ n B P T (fun t => complex.sub (v t) (w t)))
@@ -20,6 +21,7 @@ prop_structure base.Axis (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ 
   have unit : w h = rs.num 2 := by
     rw [dh,rs.scale n B P S K T R sys w root a _ H,da,complex.mul_assoc,complex.mul_comm (complex.inv (w (B x y))) (w (B x y)),complex.mul_inv_cancel _ d,complex.mul_one]
   have strings : ∀ v, rs.root n B P T v → ∃ k l, v h = complex.sub (rs.num l) (rs.num k) ∧
+      rs.occ n B P T (rs.reflected v w k l) ∧
       (rs.occ n B P T (fun t => complex.add (w t) (v t)) → 1 ≤ k) ∧
       (1 ≤ l → rs.occ n B P T (fun t => complex.sub (v t) (w t))) := by
     intro v V
@@ -27,7 +29,7 @@ prop_structure base.Axis (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ 
     have L := V
     unfold rs.root at W L
     obtain ⟨k,l,up,down,chain,eq,last⟩ := rs.string n B P S K T R v w x y X Y H W.2 live d L.1
-    refine ⟨k,l,?_,?_,?_⟩
+    refine ⟨k,l,?_,last,?_,?_⟩
     · rw [dh,rs.scale n B P S K T R sys v V a _ H,da]
       have factor : ∀ z c, complex.mul (complex.mul (rs.num 2) c) z = complex.mul (rs.twice z) c := by
         intro z c
@@ -57,14 +59,21 @@ prop_structure base.Axis (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ 
     rw [unit,rs.two] at bad
     have e := congrArg complex.re bad
     simp at e
-  refine ⟨h,real,unit,(rs.positive n B P S K T R sys h real nz).2,?_,strings⟩
-  intro t A
-  have scaled : ∀ s, T s → K h s = complex.mul a (complex.mul (w s) (K x y)) := by
-    intro s M
-    have D := R.killing.dual s (R.maximal.split.inside s M)
-    rw [dh,D.lin.times,law s M]
-  rw [scaled t A,scaled h U,unit,rs.two,rs.twice]
-  ring
+  refine ⟨h,real,unit,(rs.positive n B P S K T R sys h real nz).2,?_,?_,?_⟩
+  · intro t A
+    have scaled : ∀ s, T s → K h s = complex.mul a (complex.mul (w s) (K x y)) := by
+      intro s M
+      have D := R.killing.dual s (R.maximal.split.inside s M)
+      rw [dh,D.lin.times,law s M]
+    rw [scaled t A,scaled h U,unit,rs.two,rs.twice]
+    ring
+  · intro v V
+    obtain ⟨k,l,eq,hit,rest⟩ := strings v V
+    rw [eq]
+    exact hit
+  intro v V
+  obtain ⟨k,l,eq,hit,rest⟩ := strings v V
+  exact ⟨k,l,eq,rest⟩
 
 + base.distinct (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (w v : ((ℕ → ℂ) → ℂ)) (W : base.simple n B P T r w)
     (V : base.simple n B P T r v) (neq : ¬ base.same T w v) :

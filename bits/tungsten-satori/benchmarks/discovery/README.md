@@ -466,21 +466,28 @@ separates all the roots. The search receives only the invariant polynomials.
 
 Use `ruby "$D/run.rb" --topology /tmp/satori` for the abstract
 quotient and diagram checks alone. The [Dynkin checks](dynkin_checks.rb)
-reconstruct the simple
-coordinates by matrix inversion and recover every reflection from the
-dual trace form. They check reducedness, integral pairings and the string
-lengths in the two constructed examples. A separate reference test
-starts from 19 Cartan matrices through E₈, closes the simple roots under
-reflections and checks 93,628 ordered root pairs. It hides the original
-node order and changes the coordinates by a signed shear. After recovering
-the simple roots and Cartan entries, it sends the derived arm heights,
-shapes and dimensions to Satori for audit. It independently checks the
-classical root counts by subsystem and identifies 11 fundamental adjoint
-modules by root subtraction. The focused run also replays corrupted
-claims under fresh names, sharing one import of the prelude. The reference matrices are used
-only by the test. The [Tungsten spec](../../spec/dynkin_discovery_spec.w)
-exercises both bond orientations, the classical and exceptional
-families and an inconsistent reflection cycle.
+start from 23 Cartan matrices through E₈ and A₉, close the simple roots
+under reflections and check 140,260 ordered root pairs. They hide the
+node order and change coordinates by a signed shear. After recovering
+the simple roots and Cartan entries they reconstruct the paths or forks
+and send the arm heights, shapes and dimensions to Satori for audit.
+Root subtraction identifies 13 fundamental adjoints.
+
+The [independent checks](classical_checks.rb) match all 780 classical
+roots against signed vectors paired with their coroots. They recover
+47 minuscule orbits on 1,878 weight lines, checking each against both
+the coroot criterion and the Weyl dimension product. Satori audits the
+actual weight tables and derives the generator relations, highest line
+and irreducibility for each. Every A diagram also exercises the
+arbitrary-rank natural module construction. The focused run replays
+damaged claims and tables together under fresh names.
+
+The Tungsten specs cover [inventory and order](../../spec/dynkin_discovery_spec.w)
+and [fundamental modules](../../spec/fundamental_module_spec.w). Cases
+include both multiple-bond orientations, a missing root replaced by a
+duplicate, an inconsistent reflection cycle, the 252-dimensional A₉
+exterior power, B₇ spin, D₈ half-spin and the 27- and 56-dimensional
+E₆ and E₇ modules. The solver receives no expected dimensions.
 
 Use `ruby "$D/run.rb" --carriers /tmp/satori` for those ten cases and
 four search checks shared with `--input`. These cover automatic

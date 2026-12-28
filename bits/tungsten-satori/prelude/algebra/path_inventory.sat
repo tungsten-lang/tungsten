@@ -1,0 +1,306 @@
+import algebra.root_inventory
+import algebra.fundamental_path
+
+-- Write the oriented interval from b to c as P(c) - P(b). No
+-- coordinates outside the Cartan are prescribed by this description.
+-> chain.prefix (e : ℕ → ((ℕ → ℂ) → ℂ)) (b : ℕ) (t : (ℕ → ℂ)) : ℂ := csum b (fun i => e i t)
+-> chain.root (e : ℕ → ((ℕ → ℂ) → ℂ)) (b c : ℕ) (t : (ℕ → ℂ)) : ℂ :=
+  complex.sub (chain.prefix e c t) (chain.prefix e b t)
+
++ chain.step (e : ℕ → ((ℕ → ℂ) → ℂ)) (i : ℕ) : chain.root e i (i+1) = e i
+  funext t
+  rw [chain.root,chain.prefix,csum.succ]; ring
+
++ chain.eval (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x : ℕ → (ℕ → ℂ)) (a : ℕ → ℕ → ℝ) (A : mini.path l a) (C : ∀ i < l, ∀ k < l, e i (x k) = complex.of_real (0-a k i)) (k : ℕ) (hk : k < l) (b : ℕ) : b ≤ l →
+    chain.prefix e b (x k) = complex.of_real (mini.node 0 k - mini.row l a b k)
+  induction b with hb b ih hb
+  · rw [chain.prefix,csum.zero,mini.first l a (by omega)]
+    apply complex.ext <;> simp <;> ring
+  rw [succ_eq_add_one.nat] at hb ⊢
+  have q := ih (by omega)
+  unfold chain.prefix at q ⊢
+  rw [csum.succ,q,C b (by omega) k hk,mini.forward l a A b (by omega),mini.shift]
+  apply complex.ext <;> simp <;> ring
+
+-> chain.swap (i b : ℕ) : ℕ := if b = i then i+1 else if b = i+1 then i else b
+
++ chain.perm (l i b : ℕ) (hi : i < l) (hb : b ≤ l) :
+    chain.swap i b ≤ l ∧ chain.swap i (chain.swap i b) = b
+  by_cases eq : b = i
+  · rw [eq]; unfold chain.swap; simp only [if_pos (by rfl),if_neg (by omega)]; omega
+  by_cases eq2 : b = i+1
+  · rw [eq2]; unfold chain.swap; simp only [if_neg (by omega),if_pos (by rfl)]; omega
+  unfold chain.swap; simp only [if_neg eq,if_neg eq2]; omega
+
++ chain.change (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (a : ℕ → ℕ → ℝ) (i b : ℕ) (hi : i < l) (t : (ℕ → ℂ)) :
+    chain.prefix e (chain.swap i b) t = complex.add (chain.prefix e b t)
+      (complex.mul (complex.of_real (mini.row l a b i)) (e i t))
+  by_cases eq : b = i
+  · rw [eq,chain.swap,if_pos (by rfl),mini.label l a i hi,chain.prefix,csum.succ]
+    apply complex.ext <;> simp <;> ring
+  rw [chain.swap,if_neg eq,mini.row,if_pos hi,if_neg (by omega)]
+  by_cases eq2 : b = i+1
+  · rw [if_pos eq2,if_pos (by omega),eq2,chain.prefix,csum.succ]
+    apply complex.ext <;> simp <;> ring
+  rw [if_neg eq2,if_neg (by omega)]
+  apply complex.ext <;> simp <;> ring
+
++ chain.reflect (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x : ℕ → (ℕ → ℂ)) (a : ℕ → ℕ → ℝ) (A : mini.path l a) (C : ∀ i < l, ∀ k < l, e i (x k) = complex.of_real (0-a k i)) (i b c : ℕ) (hi : i < l) (hb : b ≤ l) (hc : c ≤ l) :
+    invt.flip (e i) (x i) (chain.root e b c) = chain.root e (chain.swap i b) (chain.swap i c)
+  funext t
+  unfold invt.flip chain.root
+  rw [chain.eval l e x a A C i hi b hb,chain.eval l e x a A C i hi c hc,
+    chain.change l e a i b hi t,chain.change l e a i c hi t]
+  apply complex.ext <;> simp <;> ring
+
+-- All intervals occur. Grow either orientation by reflecting its
+-- larger endpoint past the adjacent edge.
++ chain.generate (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x : ℕ → (ℕ → ℂ)) (a : ℕ → ℕ → ℝ) (A : mini.path l a) (C : ∀ i < l, ∀ k < l, e i (x k) = complex.of_real (0-a k i)) (c : ℕ) :
+    c ≤ l → ∀ b < c, invt.orbit T l e x (chain.root e b c) ∧ invt.orbit T l e x (chain.root e c b)
+  induction c with hc b hb c ih hc b hb
+  · omega
+  rw [succ_eq_add_one.nat] at hc hb ⊢
+  have hi : c < l := by omega
+  by_cases eq : b = c
+  · rw [eq]
+    have first : invt.orbit T l e x (chain.root e c (c+1)) := by
+      rw [chain.step]
+      intro Q seed step same; exact seed c hi
+    refine ⟨first,?_⟩
+    intro Q seed step same
+    have next := step c hi _ (first Q seed step same)
+    rw [chain.reflect l e x a A C c c (c+1) hi (by omega) hc] at next
+    unfold chain.swap at next
+    simp only [if_pos (by rfl),if_neg (by omega)] at next
+    exact next
+  obtain ⟨p,q⟩ := ih (by omega) b (by omega)
+  have fix : chain.swap c b = b := by rw [chain.swap,if_neg eq,if_neg (by omega)]
+  have move : chain.swap c c = c+1 := by rw [chain.swap,if_pos (by rfl)]
+  constructor
+  · intro Q seed step same
+    have next := step c hi _ (p Q seed step same)
+    rw [chain.reflect l e x a A C c b c hi (by omega) (by omega),fix,move] at next
+    exact next
+  intro Q seed step same
+  have next := step c hi _ (q Q seed step same)
+  rw [chain.reflect l e x a A C c c b hi (by omega) (by omega),fix,move] at next
+  exact next
+
+-> chain.interval (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (w : ((ℕ → ℂ) → ℂ)) : Prop :=
+  ∃ b c, b ≤ l ∧ c ≤ l ∧ b ≠ c ∧ base.same T w (chain.root e b c)
+
++ chain.inventory (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x : ℕ → (ℕ → ℂ)) (a : ℕ → ℕ → ℝ) (A : mini.path l a) (C : ∀ i < l, ∀ k < l, e i (x k) = complex.of_real (0-a k i)) (H : ∀ i < l, T (x i)) (w : ((ℕ → ℂ) → ℂ)) :
+    invt.orbit T l e x w ↔ chain.interval T l e w
+  constructor
+  · intro O
+    apply O (chain.interval T l e)
+    · intro i hi
+      exact ⟨i,i+1,by omega,by omega,by omega,by rw [chain.step]; intro t h; rfl⟩
+    · intro i hi v V
+      obtain ⟨b,c,hb,hc,ne,eq⟩ := V
+      obtain ⟨p,r⟩ := chain.perm l i b hi hb
+      obtain ⟨q,s⟩ := chain.perm l i c hi hc
+      refine ⟨chain.swap i b,chain.swap i c,p,q,?_,?_⟩
+      · intro bad; rw [bad,s] at r; exact ne r.symm
+      intro t U
+      rw [← chain.reflect l e x a A C i b c hi hb hc]
+      unfold invt.flip
+      rw [eq t U,eq _ (H i hi)]
+    intro v u eq V
+    obtain ⟨b,c,hb,hc,ne,s⟩ := V
+    exact ⟨b,c,hb,hc,ne,by intro t M; rw [← eq t M,s t M]⟩
+  intro I Q seed step same
+  obtain ⟨b,c,hb,hc,ne,eq⟩ := I
+  apply same (chain.root e b c) w (by intro t M; exact (eq t M).symm)
+  by_cases lt : b < c
+  · exact (chain.generate T l e x a A C c hc b lt).1 Q seed step same
+  exact (chain.generate T l e x a A C b hb c (by omega)).2 Q seed step same
+
+-- Evaluate on the dual basis. These are indicator functions of
+-- initial segments, so a signed difference remembers both endpoints.
+-> chain.hit (k b : ℕ) : ℝ := if k < b then 1 else 0
+
++ chain.read (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (d : ℕ → (ℕ → ℂ))
+    (dual : ∀ i < l, ∀ k < l, e i (d k) = if i = k then complex.one else complex.zero)
+    (k : ℕ) (hk : k < l) (b : ℕ) : b ≤ l → complex.re (chain.prefix e b (d k)) = chain.hit k b
+  induction b with h b ih h
+  · rw [chain.prefix,csum.zero,complex.zero_re,chain.hit,if_neg (by omega)]
+  rw [succ_eq_add_one.nat] at h ⊢
+  have q := ih (by omega)
+  unfold chain.prefix at q ⊢
+  rw [csum.succ,complex.add_re,q,dual b (by omega) k hk]
+  unfold chain.hit
+  by_cases eq : b = k
+  · rw [if_neg (by omega),if_pos eq,complex.one_re,if_pos (by omega)]; ring
+  rw [if_neg eq,complex.zero_re]
+  by_cases lt : k < b
+  · rw [if_pos lt,if_pos (by omega)]; ring
+  rw [if_neg lt,if_neg (by omega)]; ring
+
++ chain.detect (k b c : ℕ) (test : chain.hit k c - chain.hit k b = 1) : b ≤ k ∧ k < c
+  unfold chain.hit at test
+  by_cases lo : b ≤ k
+  · have nb : ¬ (k < b) := by omega
+    rw [if_neg nb] at test
+    refine ⟨lo,?_⟩
+    by_contra bad
+    rw [if_neg bad] at test; linarith
+  have yes : k < b := by omega
+  rw [if_pos yes] at test
+  by_cases hi : k < c
+  · rw [if_pos hi] at test; exfalso; linarith
+  rw [if_neg hi] at test; exfalso; linarith
+
++ chain.bounds (l b c u v : ℕ) (hc : c ≤ l) (lt : b < c)
+    (eq : ∀ k < l, chain.hit k c - chain.hit k b = chain.hit k v - chain.hit k u) : u ≤ b ∧ c ≤ v
+  have h : ∀ k, b ≤ k → k < c → u ≤ k ∧ k < v := by
+    intro k a z
+    apply chain.detect
+    rw [← eq k (by omega),chain.hit,if_pos z,if_neg (by omega)]; ring
+  have x := (h b (by omega) lt).1
+  have y := (h (c-1) (by omega) (by omega)).2
+  omega
+
++ chain.unique (l b c u v : ℕ) (hb : b ≤ l) (hc : c ≤ l) (hu : u ≤ l) (hv : v ≤ l) (ne : b ≠ c)
+    (eq : ∀ k < l, chain.hit k c - chain.hit k b = chain.hit k v - chain.hit k u) : b = u ∧ c = v
+  by_cases lt : b < c
+  · obtain ⟨p,q⟩ := chain.bounds l b c u v hc lt eq
+    obtain ⟨r,s⟩ := chain.bounds l u v b c hv (by omega) (by intro k h; exact (eq k h).symm)
+    omega
+  have rev : ∀ k < l, chain.hit k b - chain.hit k c = chain.hit k u - chain.hit k v := by
+    intro k h; have p := eq k h; linarith
+  obtain ⟨p,q⟩ := chain.bounds l c b v u hb (by omega) rev
+  obtain ⟨r,s⟩ := chain.bounds l v u c b hu (by omega) (by intro k h; exact (rev k h).symm)
+  omega
+
+-- The b-th block has one entry for each c other than b.
+-> chain.slot (b c : ℕ) : ℕ := if c < b then c else c-1
+
++ chain.slot_lt (l b c : ℕ) (hb : b ≤ l) (hc : c ≤ l) (ne : b ≠ c) : chain.slot b c < l
+  unfold chain.slot
+  by_cases lt : c < b
+  · rw [if_pos lt]; omega
+  rw [if_neg lt]; omega
+
++ chain.block (l b : ℕ) : l*(b+1) = l*b+l
+  ring
+
++ chain.divide (l b : ℕ) : ∀ j < l*b, ∃ i < b, ∃ k < l, j = l*i+k
+  induction b with j hj b ih j hj
+  · have z : l*0 = 0 := by ring
+    rw [z] at hj; omega
+  rw [succ_eq_add_one.nat,chain.block] at hj
+  rw [succ_eq_add_one.nat]
+  by_cases old : j < l*b
+  · obtain ⟨i,hi,k,hk,eq⟩ := ih j old
+    exact ⟨i,by omega,k,hk,eq⟩
+  exact ⟨b,by omega,j-l*b,by omega,by omega⟩
+
++ chain.code (l b c u v : ℕ) (hb : b ≤ l) (hc : c ≤ l) (hu : u ≤ l) (hv : v ≤ l)
+    (ne : b ≠ c) (diff : u ≠ v) (eq : l*b+chain.slot b c = l*u+chain.slot u v) :
+    b = u ∧ c = v
+  have p := chain.slot_lt l b c hb hc ne
+  have q := chain.slot_lt l u v hu hv diff
+  have same : b = u := by
+    by_cases lt : b < u
+    · have h := mul_le_mul_left.nat l (b+1) u (by omega)
+      rw [chain.block] at h; omega
+    by_contra bad
+    have h := mul_le_mul_left.nat l (u+1) b (by omega)
+    rw [chain.block] at h; omega
+  refine ⟨same,?_⟩
+  rw [← same] at eq diff
+  unfold chain.slot at eq
+  by_cases x : c < b
+  · rw [if_pos x] at eq
+    by_cases y : v < b
+    · rw [if_pos y] at eq; omega
+    rw [if_neg y] at eq; omega
+  rw [if_neg x] at eq
+  by_cases y : v < b
+  · rw [if_pos y] at eq; omega
+  rw [if_neg y] at eq; omega
+
++ chain.enumerate (l : ℕ) : ∃ p q, ∀ j < l*(l+1),
+    p j ≤ l ∧ q j ≤ l ∧ p j ≠ q j ∧ j = l*(p j)+chain.slot (p j) (q j)
+  have all : ∀ j, ∃ b c, j < l*(l+1) → b ≤ l ∧ c ≤ l ∧ b ≠ c ∧ j = l*b+chain.slot b c := by
+    intro j
+    by_cases small : j < l*(l+1)
+    · obtain ⟨i,hi,k,hk,eq⟩ := chain.divide l (l+1) j small
+      by_cases before : k < i
+      · refine ⟨i,k,?_⟩
+        intro h; rw [chain.slot,if_pos before]; omega
+      refine ⟨i,k+1,?_⟩
+      intro h; rw [chain.slot,if_neg (by omega)]; omega
+    exact ⟨0,0,by intro h; omega⟩
+  choose p q ok using all
+  exact ⟨p,q,ok⟩
+
++ chain.list (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (d : ℕ → (ℕ → ℂ))
+    (H : ∀ i < l, T (d i))
+    (dual : ∀ i < l, ∀ k < l, e i (d k) = if i = k then complex.one else complex.zero)
+    (G : ((ℕ → ℂ) → ℂ) → Prop) (all : ∀ w, G w ↔ chain.interval T l e w) :
+    ∃ f, size.List T G (l*(l+1)) f
+  obtain ⟨p,q,ok⟩ := chain.enumerate l
+  refine ⟨(fun j => chain.root e (p j) (q j)),?_,?_,?_⟩
+  · intro j hj
+    obtain ⟨b,c,ne,z⟩ := ok j hj
+    apply (all (chain.root e (p j) (q j))).mpr
+    exact ⟨p j,q j,b,c,ne,by intro t h; rfl⟩
+  · intro j hj b hb eq
+    obtain ⟨s,t,ne,u⟩ := ok j hj
+    obtain ⟨a,c,diff,v⟩ := ok b (by omega)
+    have test : ∀ k < l, chain.hit k (q j) - chain.hit k (p j) = chain.hit k (q b) - chain.hit k (p b) := by
+      intro k hk
+      have law := congrArg complex.re (eq _ (H k hk))
+      unfold chain.root at law
+      simp only [complex.sub_re,chain.read l e d dual k hk _ s,chain.read l e d dual k hk _ t,
+        chain.read l e d dual k hk _ a,chain.read l e d dual k hk _ c] at law
+      exact law
+    obtain ⟨x,y⟩ := chain.unique l _ _ _ _ s t a c ne test
+    rw [x,y] at u
+    omega
+  intro w W
+  obtain ⟨b,c,hb,hc,ne,eq⟩ := (all _).mp W
+  have lt : l*b+chain.slot b c < l*(l+1) := by
+    have h := mul_le_mul_left.nat l (b+1) (l+1) (by omega)
+    have t := chain.slot_lt l b c hb hc ne
+    have e := chain.block l b
+    omega
+  obtain ⟨s,t,diff,u⟩ := ok _ lt
+  obtain ⟨x,y⟩ := chain.code l b c _ _ hb hc s t ne diff u
+  exact ⟨l*b+chain.slot b c,lt,by rw [← x,← y]; exact eq⟩
+
+-- Ordered type A now has both the exact quotient root count and
+-- a fundamental action on l+1 coordinates, with no input tables.
++ chain.analyze (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e)
+    (x d : ℕ → (ℕ → ℂ)) (N : ∀ i < l, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i))
+    (a : ℕ → ℕ → ℝ) (lab : ∀ k i, a k i = 0-complex.re (e i (x k)))
+    (h : ℕ → ℝ) (G : tree.Graph l a h) (pos : 0 < l) (A : mini.path l a) :
+    (∀ w, rs.root n B P T w ↔ chain.interval T l e w) ∧ cx.codim T n = l*(l+1) ∧
+      mini.Module l a 0 (l+1) (mini.row l a)
+  have X : ∀ i < l, base.Axis n B P K T (e i) (x i) := by intro i hi; exact (N i hi).1
+  have inside : ∀ i < l, T (x i) := by
+    intro i hi
+    have u := (X i hi).real
+    unfold rs.real at u
+    exact u.1
+  have C : ∀ i < l, ∀ k < l, e i (x k) = complex.of_real (0-a k i) := by
+    intro i hi k hk
+    have u := (X k hk).real
+    unfold rs.real at u
+    apply complex.ext
+    · rw [complex.of_real_re,lab]; ring
+    rw [complex.of_real_im,u.2 _ (L.good i hi).1.1]
+  have dual : ∀ i < l, ∀ k < l, e i (d k) = if i = k then complex.one else complex.zero := by
+    intro i hi k hk
+    by_cases eq : i = k
+    · rw [if_pos eq,eq,(N k hk).2.unit]
+    rw [if_neg eq]
+    exact (N k hk).2.off _ (L.good i hi) (tree.diff T _ l e L k i hk hi (by omega))
+  have all : ∀ w, rs.root n B P T w ↔ chain.interval T l e w := by
+    intro w
+    rw [invt.complete n B P S K T R sys zero r D l e L x X w]
+    exact chain.inventory T l e x a A C inside w
+  obtain ⟨f,F⟩ := chain.list T l e d (by intro i hi; exact (N i hi).2.inside) dual (rs.root n B P T) all
+  exact ⟨all,size.roots n B P S K T R sys zero _ f F,mini.natural l a h G pos A⟩

@@ -1,5 +1,20 @@
 # frozen_string_literal: true
 
+require_relative "classical_checks"
+
+def path_matrix(rank, forward = 1, backward = 1)
+  path = Matrix.identity(rank).to_a
+  rank.times do |i|
+    path[i][i] = 2
+    next if i.zero?
+
+    path[i][i-1] = path[i-1][i] = -1
+  end
+  path[-2][-1] = -forward
+  path[-1][-2] = -backward
+  path
+end
+
 # Standard D and E diagrams, in backbone order with the branch last.
 def fork_matrix(rank, branch)
   path = (0...rank-2).map { |i| [i,i+1] }
@@ -9,6 +24,10 @@ def fork_matrix(rank, branch)
   matrix
 end
 ROOT_TYPES = {
+  "A9" => [99, 90, nil, path_matrix(9)],
+  "B7" => [105, 98, nil, path_matrix(7, 1, 2)],
+  "C8" => [136, 128, nil, path_matrix(8, 2, 1)],
+  "D8" => [120, 112, nil, fork_matrix(8,1)],
   "A1" => [3, 2, 2, [[2]]],
   "A2" => [8, 6, 6, [[2,-1],[-1,2]]],
   "B2" => [10, 8, 8, [[2,-1],[-2,2]]],
@@ -81,6 +100,15 @@ def check_root_data(proof, name, type, n, label)
   links = (1...backbone).map { |i| edges.fetch([-canonical[i-1][i], -canonical[i][i-1]]) }
   abort "incorrect bonds" unless path.size == 2*backbone-1 && path.each_slice(2).filter_map { |_, edge| edge } == links
 
+  if type.start_with?("A", "B", "C", "D")
+    layers = proof.scan(/^-- #{name} layer (\d+) *(.*)$/)
+    abort "missing inventory" unless layers.map(&:first) == rank.times.map(&:to_s)
+    expected = classical_layers(type, nodes)
+    layers.each_with_index do |(_, ids), i|
+      actual = ids.split.map { |id| roots.fetch(Integer(id.delete_prefix("p"))) }
+      abort "wrong #{name} layer #{i}" unless actual.sort == expected[i].sort
+    end
+  end
   permutations = []
   simple.each_key.with_index do |key, i|
     alpha = roots.fetch(key)
@@ -95,13 +123,18 @@ def check_root_data(proof, name, type, n, label)
   if order
     reflection_closure(permutations, count, order)
   else
-    # Simply laced D and E types have a single orbit of roots. Check
-    # it without materializing the entire Weyl group.
-    orbit = [0]
-    orbit.each do |i|
-      permutations.each { |p| orbit << p[i] unless orbit.include?(p[i]) }
+    # Avoid materializing the larger Weyl groups. The two lengths
+    # in types B and C must give two distinct orbits.
+    remaining = (0...count).to_a
+    sizes = []
+    until remaining.empty?
+      orbit = [remaining.first]
+      orbit.each { |i| permutations.each { |p| orbit << p[i] unless orbit.include?(p[i]) } }
+      sizes << orbit.size
+      remaining -= orbit
     end
-    abort "disconnected root orbit" unless orbit.size == count
+    expected = type.start_with?("B", "C") ? [2*rank, count-2*rank] : [count]
+    abort "wrong root orbits" unless sizes.sort == expected.sort
   end
 
   [dim, rank, roots]

@@ -1,0 +1,19 @@
+import cover_window
+
++ window.application (a s e G L W : ℝ)
+    (strip : G-L+2*s ≤ W) (cap : W ≤ a+s+e)
+    (ends : G+L-W ≤ G-a) : G-a ≤ 2*e
+  linarith [window.tighten a s e G L W (G+L-W) strip cap (by linarith) ends]
+
++ window.single (n w c T R : ℝ)
+    (budget : (1-w)*(n+1+T) ≤ n+1-R+c*T)
+    (pos : 0 ≤ T) (cost : w+c ≤ 1) :
+    R ≤ w*(n+1)
+  have q := window.split n 1 w c T R (by linarith) pos (by linarith)
+  linarith
+
+#axioms window.gap
+#axioms window.strip
+#axioms window.overlap
+#axioms window.application
+#axioms window.single

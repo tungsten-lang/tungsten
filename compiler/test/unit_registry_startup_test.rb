@@ -13,6 +13,7 @@ Dir.mktmpdir("tungsten-unit-startup") do |tmp|
   # LexChar flags are a separate external lexer dependency. Supply them in
   # cwd while varying only unit-registry discovery in these tests.
   FileUtils.ln_s(File.join(root, "languages"), File.join(cwd, "languages"))
+  FileUtils.ln_s(File.join(root, "data/lexchar_tables.bin"), File.join(cwd, "data/lexchar_tables.bin"))
   FileUtils.mkdir_p(File.join(install, "bin"))
   binary = File.join(install, "bin", "probe")
   out, err, status = Open3.capture3({"TUNGSTEN_UNIT_NAMES" => nil}, File.join(root, "bin/tungsten"),

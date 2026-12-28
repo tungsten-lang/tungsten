@@ -1023,15 +1023,24 @@ in this theorem.
    to the pairing scalar. The zero space is self-normalizing and the
    restricted Killing form is nondegenerate.
 
-**Where the Cartan argument needs more input.** For each x in the zero
-space, [`jordan.split`](../../prelude/algebra/complex_jordan.sat) asks
-for a simultaneous weight frame triangularizing ad x and a linear
-operator acting by the corresponding eigenvalue on each generalized
-eigenspace. A triangular step only needs an invariant earlier subspace
-annihilated by the current coordinate. Existence of these data for
-arbitrary x remains open in the prelude.
+**Triangular frames.** Both modes also emit `cartanDecomposition` with
+the same premises. For each x in the zero space, the
+[orbit argument](../../prelude/algebra/triangular_orbit.sat) finds
+a polynomial of degree at most n annihilating a joint weight vector
+outside the current invariant subspace. That subspace starts at P.
+The [fundamental theorem of algebra](../../prelude/algebra/complex_triangular.sat)
+gives a root. Synthetic division, including repeated factors, produces
+a generalized eigenvector whose shifted image lies in the earlier subspace.
+Adjoining its line decreases the remaining codimension.
 
-Given those data, Satori proves the generalized weight bracket law by
+The [frame construction](../../prelude/algebra/triangular_frame.sat)
+preserves the earlier quotient coordinates on the return from recursion.
+It extends the diagonal part by the new eigenvalue and proves the scalar
+law on every primary space. In particular, the coordinate for each
+new line kills an invariant subspace containing its shifted image.
+This discharges [`jordan.split`](../../prelude/algebra/complex_jordan.sat).
+
+Satori proves the generalized weight bracket law by
 induction on the sum of the two chain lengths. It derives the derivation
 law and trace identities for the diagonal part. The [inner derivation
 proof](../../prelude/algebra/complex_inner.sat) represents the functional
@@ -1042,11 +1051,34 @@ that the zero space equals the torus. This proves the abelian and
 self-normalizing properties of a Cartan subalgebra. See also
 [Etingof, §19](https://live.ocw.mit.edu/courses/18-755-lie-groups-and-lie-algebras-ii-spring-2024/mit18_755_s24_lec_full.pdf#page=102).
 
-In `--classified`, `rootBound` applies
-[`torus.recognition`](../../prelude/algebra/sl2_diagram.sat) only below
-complex dimension 36. It asks for the spectral data above and a way
-to obtain a reduced diagram, its dimension and its standard modules
-from a Cartan decomposition. The sharp lower bounds remain conditional.
+**Roots and strings.** The [string proof](../../prelude/algebra/complex_strings.sat)
+bounds occupied weights using the frame. For opposite vectors x and y
+paired by the Killing form, let H = [x,y] and let α be the weight of x.
+The raising and lowering identities imply α(H) ≠ 0. Otherwise every
+weight would vanish on H and its class would be central. Starting at
+both ends of the string through β proves that all weights from
+β − lα to β + kα occur and that 2β(H) = (l − k)α(H). The reflected
+weight occurs l steps below the top.
+
+[Reducedness](../../prelude/algebra/complex_reduced.sat) uses the
+string through zero. Lowering twice from the Cartan gives zero, ruling
+out double roots. The midpoint of a string on the same line would
+otherwise give a half root or a longer string through zero. Jacobi
+then makes each nonzero root space one-dimensional modulo P.
+`rs.System` records these lines, finiteness on the Cartan, linearity,
+separation, reducedness and integral reflections. The
+[metric proof](../../prelude/algebra/complex_euclidean.sat) writes
+the trace as a sum of squares on the locus where all root values are
+real. It proves strict positivity modulo P and normalizes the coroots
+to lie in that locus.
+
+**Classification boundary.** For an arbitrary quotient, `rootBound`
+uses [`torus.recognition`](../../prelude/algebra/sl2_diagram.sat)
+only below complex dimension 36. It supplies that premise with the
+proved Cartan and root-system data. The premise must still produce
+a connected diagram in path or three-arm form, with positive Cartan
+heights, its dimension formulas and the corresponding standard modules.
+The sharp lower bounds remain conditional.
 
 **Concrete upper bounds.** On the discovered C₄ and A₄ brackets the
 [solver](../../lib/exceptional_discovery.w) searches in simple coroot
@@ -1057,6 +1089,19 @@ The inverse eigenvalue equations recover every root component from
 the regular adjoint. The inverse coroot matrix recovers the rest
 from the torus, identifying the centralizer directly. The sum of
 products of the eigenvalues gives the restricted Killing form.
+
+The [diagram solver](../../lib/root_discovery.w) transports the unit
+vectors of the simple roots through every reflection orbit. Different
+paths to the same root must give identical integer coordinates.
+Summing the positive columns gives a height vector h with A h = 2·1
+for the Cartan matrix A. The generated `cartanHeight` proofs check
+these equations against the weight functions. A multiple edge of
+product t cuts a path into lengths a and b satisfying
+t a b < (a+1)(b+1). At a fork, the three fractions a/(a+1) sum to
+less than two. [`dyn.finite`](../../prelude/algebra/sl2_diagram.sat)
+derives the allowed families at arbitrary rank from the positive
+path or fork witnesses. The solver reads the B/C orientation from
+the two directed Cartan entries.
 
 | Bracket | Regular element | Zero space dimension | Distinct nonzero weights | Cartan Gram determinant |
 | --- | --- | ---: | ---: | ---: |

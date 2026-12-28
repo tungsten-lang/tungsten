@@ -1,0 +1,351 @@
+import algebra.complex_jordan
+
+-- Horner evaluation in a cyclic module. The coefficient at zero
+-- multiplies the original vector. At length zero the sum is empty.
+-> tri.value (A : (ℕ → ℂ) → (ℕ → ℂ)) (x : (ℕ → ℂ)) : ℕ → (ℕ → ℂ) → (ℕ → ℂ)
+  | 0 => fun c => cx.zero
+  | k+1 => fun c => cx.add (cx.mul (c 0) x) (A (tri.value A x k (fun i => c (i+1))))
+
+-> tri.eval (a : ℂ) : ℕ → (ℕ → ℂ) → ℂ
+  | 0 => fun c => complex.zero
+  | k+1 => fun c => complex.add (c 0) (complex.mul a (tri.eval a k (fun i => c (i+1))))
+
+-> tri.closed : Prop :=
+  ∀ k c, c (k+1) ≠ complex.zero → ∃ a, tri.eval a (k+1+1) c = complex.zero
+
++ tri.next (A : (ℕ → ℂ) → (ℕ → ℂ)) (x : (ℕ → ℂ)) (k : ℕ) (c : ℕ → ℂ) :
+    tri.value A x (k+1) c = cx.add (cx.mul (c 0) x) (A (tri.value A x k (fun i => c (i+1))))
+  rfl
+
++ tri.zero (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (H : cx.block n s) (x : (ℕ → ℂ)) (k : ℕ) :
+    ∀ c, (∀ i < k, c i = complex.zero) → tri.value (B s) x k c = cx.zero
+  induction k with c h k ih c h
+  · rfl
+  rw [succ_eq_add_one.nat] at h ⊢
+  rw [tri.next,ih (fun i => c (i+1)) (by intro i hi; exact h _ (by omega)),cx.right n B S.lie s H,h 0 (by omega)]
+  funext i
+  simp only [cx.add,cx.mul,cx.zero] <;> ring
+
++ tri.pad (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : ℕ → ℂ) (H : cx.block n s) (x : ℕ → ℂ) (k : ℕ) :
+    ∀ c d, (∀ i < k, c i = d i) → d k = complex.zero → tri.value (B s) x (k+1) d = tri.value (B s) x k c
+  induction k with c d h z k ih c d h z
+  · exact tri.zero n B P S s H x 1 d (by intro i hi; have eq : i = 0 := by omega; rw [eq,z])
+  rw [succ_eq_add_one.nat] at h z ⊢
+  rw [tri.next,tri.next (B s) x k c,h 0 (by omega)]
+  have eq := ih (fun i => c (i+1)) (fun i => d (i+1)) (by intro i hi; exact h _ (by omega)) z
+  rw [eq]
+
++ tri.combine (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s x : (ℕ → ℂ)) (k : ℕ) (a : ℂ) :
+    ∀ c d, tri.value (B s) x k (fun i => complex.add (c i) (complex.mul a (d i))) =
+    cx.add (tri.value (B s) x k c) (cx.mul a (tri.value (B s) x k d))
+  induction k with c d k ih c d
+  · have z : ∀ f, tri.value (B s) x 0 f = cx.zero := by intro f; rfl
+    simp only [z]
+    funext i
+    simp only [cx.zero,cx.mul,cx.add] <;> ring
+  rw [succ_eq_add_one.nat]
+  simp only [tri.next,ih,S.lie.plusR,S.lie.timesR]
+  funext i
+  simp only [cx.add,cx.mul] <;> ring
+
+-> tri.orbit (A : (ℕ → ℂ) → (ℕ → ℂ)) (x : (ℕ → ℂ)) (d : ℕ) (y : (ℕ → ℂ)) : Prop :=
+  ∃ c, y = tri.value A x d c
+
++ tri.sub (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (H : cx.block n s) (x : (ℕ → ℂ)) (d : ℕ) :
+    cx.Subspace (tri.orbit (B s) x d)
+  have z := tri.zero n B P S s H x d (fun _ => complex.zero) (by intro i hi; rfl)
+  unfold tri.orbit
+  refine ⟨⟨(fun _ => complex.zero),z.symm⟩,?_,?_⟩
+  · intro y w Y W
+    obtain ⟨c,h⟩ := Y
+    obtain ⟨b,j⟩ := W
+    use (fun i => complex.add (c i) (complex.mul complex.one (b i)))
+    rw [tri.combine n B P S,h,j]
+    funext i
+    simp only [cx.add,cx.mul] <;> ring
+  intro a y Y
+  obtain ⟨c,h⟩ := Y
+  use (fun i => complex.add complex.zero (complex.mul a (c i)))
+  rw [tri.combine n B P S s x d a (fun _ => complex.zero) c,h,z]
+  funext i
+  simp only [cx.add,cx.mul,cx.zero] <;> ring
+
++ tri.inside (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (H : cx.block n s) (x : (ℕ → ℂ)) (X : cx.block n x) (k : ℕ) :
+    ∀ c, cx.block n (tri.value (B s) x k c)
+  induction k with c k ih c
+  · exact S.ideal.inside _ S.ideal.sub.zero
+  rw [succ_eq_add_one.nat,tri.next]
+  exact cx.plus n _ _ (cx.scale n (c 0) x X) (S.lie.closed _ _ H (ih (fun i => c (i+1))))
+
++ tri.relation (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (H : cx.block n s) (x : (ℕ → ℂ)) (X : cx.block n x) :
+    ∃ k c, k ≤ n ∧ c k ≠ complex.zero ∧ tri.value (B s) x (k+1) c = cx.zero
+  by_contra bad
+  have bound : ∀ d, d ≤ n+1 → cx.codim (tri.orbit (B s) x d) n + d ≤ n := by
+    intro d
+    induction d with start d ih hd
+    · have h := cx.small (tri.orbit (B s) x 0) n
+      omega
+    rw [succ_eq_add_one.nat] at hd ⊢
+    have prev := ih (by omega)
+    by_contra large
+    have inc : ∀ y, tri.orbit (B s) x d y → tri.orbit (B s) x (d+1) y := by
+      intro y Y
+      unfold tri.orbit at Y ⊢
+      obtain ⟨c,eq⟩ := Y
+      use (fun i => if i < d then c i else complex.zero)
+      rw [tri.pad n B P S s H x d c (fun i => if i < d then c i else complex.zero) (by intro i hi; rw [if_pos hi]) (by rw [if_neg (by omega)])]
+      exact eq
+    set u := (fun _ : ℕ => complex.one) with du
+    have eq := cx.equal _ _ (tri.sub n B P S s H x d) (tri.sub n B P S s H x (d+1)) inc n (by omega)
+    have hit : tri.orbit (B s) x d (tri.value (B s) x (d+1) u) := by
+      apply eq _ (tri.inside n B P S s H x X (d+1) u)
+      unfold tri.orbit
+      exact ⟨u,rfl⟩
+    unfold tri.orbit at hit
+    obtain ⟨c,h⟩ := hit
+    set b := (fun i => if i < d then c i else complex.zero) with db
+    have tail : b d = complex.zero := by rw [db,if_neg (by omega)]
+    have pad := tri.pad n B P S s H x d c b (by intro i hi; rw [db,if_pos hi]) tail
+    apply bad
+    refine ⟨d,(fun i => complex.add (u i) (complex.mul (complex.neg complex.one) (b i))),by omega,?_,?_⟩
+    · rw [tail,complex.mul_zero,complex.add_zero,du]
+      intro h
+      have z := congrArg complex.re h
+      simp at z
+    rw [tri.combine n B P S,pad,h]
+    funext i
+    simp only [cx.zero,cx.mul,cx.add] <;> ring
+  have fail := bound (n+1) (by omega)
+  omega
+
++ tri.eval_next (a : ℂ) (k : ℕ) (c : ℕ → ℂ) :
+    tri.eval a (k+1) c = complex.add (c 0) (complex.mul a (tri.eval a k (fun i => c (i+1))))
+  rfl
+
++ tri.single (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (H : cx.block n s) (x : (ℕ → ℂ)) (c : ℕ → ℂ) :
+    tri.value (B s) x (0+1) c = cx.mul (c 0) x
+  have e : ∀ d, tri.value (B s) x 0 d = cx.zero := by intro d; rfl
+  rw [tri.next,e,cx.right n B S.lie s H]
+  funext j
+  rw [cx.add,cx.zero,complex.add_zero]
+
+-- Synthetic division by X-a. The same coefficients give a vector
+-- identity for every starting vector. This does not need an
+-- injectivity theorem for evaluating scalar polynomials.
++ tri.divide (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (H : cx.block n s) (a : ℂ) (k : ℕ) :
+    ∀ c, ∃ d, d k = c (k+1) ∧ ∀ x,
+      tri.value (B s) x (k+1+1) c =
+        cx.add (cx.mul (tri.eval a (k+1+1) c) x) (jordan.step (B s) a (tri.value (B s) x (k+1) d))
+  induction k with c k ih c
+  · refine ⟨(fun i => c (i+1)),rfl,?_⟩
+    intro x
+    have e : ∀ d, tri.eval a 0 d = complex.zero := by intro d; rfl
+    rw [tri.next,tri.eval_next a (0+1) c,tri.eval_next a 0,e]
+    rw [jordan.step,cx.diff,tri.single n B P S s H x (fun i => c (i+1))]
+    funext i
+    simp only [cx.add,cx.mul,cx.zero] <;> ring
+  rw [succ_eq_add_one.nat]
+  obtain ⟨d,lead,rem⟩ := ih (fun i => c (i+1))
+  set b := tri.eval a (k+1+1) (fun i => c (i+1)) with db
+  set q := (fun i => if i = 0 then b else d (i-1)) with dq
+  have first : q 0 = b := by rw [dq,if_pos (by rfl)]
+  have rest : (fun i => q (i+1)) = d := by
+    funext i
+    have step : i+1-1 = i := by omega
+    rw [dq,if_neg (by omega),step]
+  refine ⟨q,?_,?_⟩
+  · have eq : k+1-1 = k := by omega
+    rw [dq,if_neg (by omega),eq,lead]
+  intro x
+  rw [tri.next,tri.next (B s) x (k+1) q,first,rest,rem x,tri.eval_next,← db]
+  simp only [jordan.step,cx.diff,S.lie.plusR,S.lie.timesR]
+  funext i
+  simp only [cx.add,cx.mul] <;> ring
+
++ tri.move (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (H : cx.block n s) (a : ℂ) (x : (ℕ → ℂ)) (k : ℕ) :
+    ∀ c, tri.value (B s) (jordan.step (B s) a x) k c =
+      jordan.step (B s) a (tri.value (B s) x k c)
+  induction k with c k ih c
+  · have e : ∀ x d, tri.value (B s) x 0 d = cx.zero := by intro x d; rfl
+    simp only [e,jordan.step,cx.diff,cx.right n B S.lie s H]
+    funext i
+    simp only [cx.add,cx.mul,cx.zero] <;> ring
+  rw [succ_eq_add_one.nat]
+  simp only [tri.next,ih]
+  simp only [jordan.step,cx.diff,S.lie.plusR,S.lie.timesR]
+  funext i
+  simp only [cx.add,cx.mul] <;> ring
+
++ tri.factor (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (H : cx.block n s) (a : ℂ) (k : ℕ) (c : ℕ → ℂ) (root : tri.eval a (k+1+1) c = complex.zero) :
+    ∃ d, d k = c (k+1) ∧ ∀ x,
+      tri.value (B s) x (k+1+1) c = jordan.step (B s) a (tri.value (B s) x (k+1) d)
+  obtain ⟨d,lead,eq⟩ := tri.divide n B P S s H a k c
+  refine ⟨d,lead,?_⟩
+  intro x
+  rw [eq x,root]
+  funext i
+  rw [cx.add,cx.mul,complex.zero_mul,complex.zero_add]
+
++ tri.stable (U : (ℕ → ℂ) → Prop) (V : cx.Subspace U) (A : (ℕ → ℂ) → (ℕ → ℂ)) (stable : ∀ x, U x → U (A x))
+    (x : (ℕ → ℂ)) (X : U x) (k : ℕ) : ∀ c, U (tri.value A x k c)
+  induction k with c k ih c
+  · exact V.zero
+  rw [succ_eq_add_one.nat,tri.next]
+  exact V.plus _ _ (V.times (c 0) x X) (stable _ (ih (fun i => c (i+1))))
+
++ tri.recover (U : (ℕ → ℂ) → Prop) (V : cx.Subspace U) (a : ℂ) (x y : (ℕ → ℂ)) (nz : a ≠ complex.zero) (Y : U y)
+    (h : U (cx.add (cx.mul a x) y)) : U x
+  have eq : cx.mul (complex.inv a) (cx.diff (cx.add (cx.mul a x) y) y) = x := by
+    funext i
+    have t : cx.diff (cx.add (cx.mul a x) y) y i = complex.mul a (x i) := by
+      simp only [cx.diff,cx.add,cx.mul] <;> ring
+    unfold cx.mul at t ⊢
+    rw [t,← complex.mul_assoc,complex.inv_mul_cancel _ nz,complex.one_mul]
+  have yes := V.times (complex.inv a) _ (cx.subtract U V _ _ h Y)
+  rw [eq] at yes
+  exact yes
+
++ tri.outside (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (H : cx.block n s) (U : (ℕ → ℂ) → Prop) (V : cx.Subspace U) (stable : ∀ x, U x → U (B s x))
+    (a : ℂ) (x : (ℕ → ℂ)) (miss : ¬ U x) (lower : U (jordan.step (B s) a x))
+    (k : ℕ) (c : ℕ → ℂ) (nz : tri.eval a (k+1) c ≠ complex.zero) : ¬ U (tri.value (B s) x (k+1) c)
+  intro h
+  apply miss
+  by_cases small : k = 0
+  · rw [small,tri.single n B P S s H] at h
+    have eq : tri.eval a 0 (fun i => c (i+1)) = complex.zero := by rfl
+    rw [small,tri.eval_next,eq,complex.mul_zero,complex.add_zero] at nz
+    apply tri.recover U V (c 0) x cx.zero nz V.zero
+    have step : cx.add (cx.mul (c 0) x) cx.zero = cx.mul (c 0) x := by
+      funext j
+      rw [cx.add,cx.zero,complex.add_zero]
+    rw [step]
+    exact h
+  have i : k = k-1+1 := by omega
+  rw [i] at h nz
+  obtain ⟨d,lead,eq⟩ := tri.divide n B P S s H a (k-1) c
+  rw [eq x,← tri.move n B P S s H] at h
+  exact tri.recover U V _ x _ nz (tri.stable U V (B s) stable _ lower (k-1+1) d) h
+
+-- Once (A-a)x is in the old space, strip every repeated factor
+-- X-a. The residual polynomial evaluated at x is still outside.
++ tri.peel (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (H : cx.block n s) (U : (ℕ → ℂ) → Prop) (V : cx.Subspace U) (stable : ∀ x, U x → U (B s x))
+    (a : ℂ) (x : (ℕ → ℂ)) (miss : ¬ U x) (lower : U (jordan.step (B s) a x))
+    (k : ℕ) : ∀ c, c k ≠ complex.zero → jordan.weight (B s) P a (tri.value (B s) x (k+1) c) →
+    ∃ j d, ¬ U (tri.value (B s) x j d) ∧ jordan.weight (B s) P a (tri.value (B s) x j d)
+  induction k with c lead dead k ih c lead dead
+  · have eq : tri.eval a 0 (fun i => c (i+1)) = complex.zero := by rfl
+    have h : tri.eval a (0+1) c ≠ complex.zero := by
+      rw [tri.eval_next,eq,complex.mul_zero,complex.add_zero]
+      exact lead
+    exact ⟨0+1,c,tri.outside n B P S s H U V stable a x miss lower 0 c h,dead⟩
+  rw [succ_eq_add_one.nat] at lead dead
+  by_cases z : tri.eval a (k+1+1) c = complex.zero
+  · obtain ⟨d,h,eq⟩ := tri.factor n B P S s H a k c z
+    apply ih d (by rw [h]; exact lead)
+    unfold jordan.weight at dead ⊢
+    obtain ⟨r,killed⟩ := dead
+    use (r+1)
+    rw [eq x,function.iterate_apply] at killed
+    exact killed
+  exact ⟨k+1+1,c,tri.outside n B P S s H U V stable a x miss lower _ c z,dead⟩
+
++ tri.escape (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s : (ℕ → ℂ)) (H : cx.block n s) (U : (ℕ → ℂ) → Prop) (V : cx.Subspace U) (stable : ∀ x, U x → U (B s x))
+    (W : (ℕ → ℂ) → Prop) (M : cx.Subspace W) (pres : ∀ x, W x → W (B s x))
+    (field : tri.closed) (k : ℕ) :
+    ∀ x, W x → ¬ U x → ∀ c, c k ≠ complex.zero → tri.value (B s) x (k+1) c = cx.zero →
+    ∃ a y, W y ∧ ¬ U y ∧ jordan.weight (B s) P a y
+  induction k with x X miss c nz eq k ih x X miss c nz eq
+  · rw [tri.single n B P S s H] at eq
+    apply False.elim
+    apply miss
+    apply tri.recover U V (c 0) x cx.zero nz V.zero
+    rw [eq]
+    exact V.plus _ _ V.zero V.zero
+  rw [succ_eq_add_one.nat] at eq nz
+  unfold tri.closed at field
+  obtain ⟨a,h⟩ := field k c nz
+  obtain ⟨d,lead,rem⟩ := tri.factor n B P S s H a k c h
+  rw [rem x] at eq
+  by_cases lower : U (jordan.step (B s) a x)
+  · have dead : jordan.weight (B s) P a (tri.value (B s) x (k+1) d) := by
+      unfold jordan.weight
+      use (0+1)
+      rw [function.iterate_succ,function.iterate_zero,eq]
+      exact S.ideal.sub.zero
+    obtain ⟨j,g,out,w⟩ := tri.peel n B P S s H U V stable a x miss lower k d (by rw [lead]; exact nz) dead
+    exact ⟨a,tri.value (B s) x j g,tri.stable W M (B s) pres x X j g,out,w⟩
+  rw [← tri.move n B P S s H] at eq
+  exact ih _ (cx.subtract W M _ _ (pres x X) (M.times a x X)) lower d (by rw [lead]; exact nz) eq
+
++ tri.space (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (T : (ℕ → ℂ) → Prop) (w : (ℕ → ℂ) → ℂ) : cx.Subspace (roots.space n B P T w)
+  unfold roots.space roots.eigen
+  refine ⟨⟨S.ideal.inside _ S.ideal.sub.zero,?_⟩,?_,?_⟩
+  · intro t M f F
+    have j := S.lie.timesR complex.zero t cx.zero
+    have eq : cx.mul complex.zero cx.zero = cx.zero := by
+      funext i
+      rw [cx.mul,cx.zero,complex.mul_zero]
+    rw [eq] at j
+    have z : B t cx.zero = cx.zero := by
+      rw [j]
+      funext i
+      rw [cx.mul,complex.zero_mul,cx.zero]
+    rw [z,F.kill _ S.ideal.sub.zero,complex.mul_zero]
+  · intro x y X Y
+    refine ⟨cx.plus n x y X.1 Y.1,?_⟩
+    intro t M f F
+    rw [S.lie.plusR,F.lin.plus,F.lin.plus,X.2 t M f F,Y.2 t M f F]
+    ring
+  intro a x X
+  refine ⟨cx.scale n a x X.1,?_⟩
+  intro t M f F
+  rw [S.lie.timesR,F.lin.times,F.lin.times,X.2 t M f F]
+  ring
+
++ tri.find (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (T : (ℕ → ℂ) → Prop) (M : torus.Maximal n B P T) (s : (ℕ → ℂ)) (Z : roots.null n B P T s)
+    (U : (ℕ → ℂ) → Prop) (V : cx.Subspace U) (inc : ∀ x, P x → U x) (stable : ∀ x, U x → U (B s x))
+    (field : tri.closed) (proper : cx.proper n U) :
+    ∃ a v, roots.joint n B P T v ∧ ¬ U v ∧ jordan.weight (B s) P a v ∧ U (jordan.step (B s) a v)
+  have span := M.split.span
+  have pick : ∃ x, roots.joint n B P T x ∧ ¬ U x := by
+    by_contra bad
+    unfold cx.proper at proper
+    obtain ⟨x,X,nz⟩ := proper
+    apply nz
+    unfold cx.generates at span
+    have all : ∀ y, cx.block n y → roots.joint n B P T y → U y := by
+      intro y Y h
+      by_contra z
+      exact bad ⟨y,h,z⟩
+    exact span U V inc all x X
+  obtain ⟨x,g,miss⟩ := pick
+  unfold roots.joint at g
+  obtain ⟨w,W⟩ := g
+  have C := tri.space n B P S T w
+  have zero := (roots.zero n B P S T s).mp Z
+  have pres : ∀ u, roots.space n B P T w u → roots.space n B P T w (B s u) := by
+    intro u A
+    have b := roots.shift n B P S T M.split.inside _ w s u zero A
+    rw [complex.zero_add] at b
+    exact b
+  have X := W
+  unfold roots.space at X
+  unfold roots.null at Z
+  obtain ⟨k,c,le,nz,rel⟩ := tri.relation n B P S s Z.1 x X.1
+  obtain ⟨a,y,Y,out,weight⟩ := tri.escape n B P S s Z.1 U V stable _ C pres field k x W miss c nz rel
+  unfold jordan.weight at weight
+  obtain ⟨l,zeroY⟩ := weight
+  set A := jordan.step (B s) a with da
+  obtain ⟨j,hj,⟨v,O,live,kill⟩,first⟩ := linear.first
+    (fun j => ∃ v, roots.space n B P T w v ∧ ¬ U v ∧ P (function.iterate A j v)) l
+    ⟨y,Y,out,zeroY⟩
+  refine ⟨a,v,⟨w,O⟩,live,⟨j,by rw [da] at kill; exact kill⟩,?_⟩
+  by_cases base : j = 0
+  · rw [base,function.iterate_zero] at kill
+    exact False.elim (live (inc v kill))
+  by_contra bad
+  have eq : j = j-1+1 := by omega
+  rw [eq,function.iterate_succ,← function.iterate_apply] at kill
+  apply first (j-1) (by omega)
+  rw [da] at kill ⊢
+  exact ⟨jordan.step (B s) a v,cx.subtract _ C _ _ (pres v O) (C.times a v O),bad,kill⟩

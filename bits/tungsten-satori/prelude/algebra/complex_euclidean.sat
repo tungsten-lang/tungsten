@@ -1,0 +1,136 @@
+import algebra.complex_reduced
+
+-- In the real locus of the Cartan, all root values are real. The
+-- Killing form on this locus is a sum of squares, positive modulo P.
+-> rs.real (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (t : (ℕ → ℂ)) : Prop :=
+  T t ∧ ∀ w, rs.root n B P T w → complex.im (w t) = 0
+
++ rs.squares (m : ℕ) (a : ℕ → ℂ) (real : ∀ i < m, complex.im (a i) = 0) :
+    complex.im (csum m (fun i => complex.mul (a i) (a i))) = 0 ∧
+    0 ≤ complex.re (csum m (fun i => complex.mul (a i) (a i)))
+  induction m with m ih
+  · rw [csum.zero,complex.zero_im,complex.zero_re]
+    exact ⟨rfl,by linarith⟩
+  rw [succ_eq_add_one.nat] at real ⊢
+  obtain ⟨im,re⟩ := ih (by intro i hi; exact real i (by omega))
+  rw [csum.succ,complex.add_im,complex.add_re,complex.mul_im,complex.mul_re,real m (by omega),im]
+  constructor
+  · ring
+  nlinarith [complex.real_sq_nonneg (complex.re (a m))]
+
++ rs.positive (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (t : (ℕ → ℂ)) (real : rs.real n B P T t) (nz : ¬ P t) :
+    complex.im (K t t) = 0 ∧ 0 < complex.re (K t t)
+  unfold rs.real at real
+  have H := R.maximal.split.inside t real.1
+  obtain ⟨m,e,p,A,joint,le⟩ := R.basis
+  obtain ⟨k,b,q,G,form⟩ := R.killing.trace
+  set a := (fun i => p i (B t (e i))) with da
+  have live : ∀ i < m, ¬ P (e i) := by
+    intro i hi dead
+    have bad := (A.dual i hi).kill _ dead
+    rw [A.diag i hi] at bad
+    exact complex.one_ne_zero bad
+  have values : ∀ i < m, complex.im (a i) = 0 := by
+    intro i hi
+    have g := joint i hi
+    unfold roots.joint at g
+    obtain ⟨w,W⟩ := g
+    have X := W
+    unfold roots.space roots.eigen at X
+    rw [da,X.2 t real.1 _ (A.dual i hi),A.diag i hi,complex.mul_one]
+    by_cases z : w t = complex.zero
+    · rw [z,complex.zero_im]
+    exact real.2 w ⟨⟨e i,W,live i hi⟩,t,real.1,z⟩
+  have trace : K t t = csum m (fun i => complex.mul (a i) (a i)) := by
+    rw [form,kill.trace]
+    rw [kill.cycle n P k b q G m e p A (B t) (B t) (by intro x X; exact S.lie.closed t x H X) (by intro x X; exact S.lie.closed t x H X) (kill.ad n B P S t H) (kill.ad n B P S t H)]
+    apply csum.congr
+    intro i hi
+    have g := joint i hi
+    unfold roots.joint at g
+    obtain ⟨w,W⟩ := g
+    unfold roots.space roots.eigen at W
+    have F := A.dual i hi
+    rw [da,W.2 t real.1 _ (kill.ad n B P S t H _ F),W.2 t real.1 _ F,A.diag i hi,complex.mul_one]
+  obtain ⟨im,re⟩ := rs.squares m a values
+  rw [trace]
+  refine ⟨im,?_⟩
+  by_contra bad
+  have z : complex.re (csum m (fun i => complex.mul (a i) (a i))) = 0 := by linarith
+  rw [csum.re] at z
+  have pos : ∀ i < m, 0 ≤ complex.re (complex.mul (a i) (a i)) := by
+    intro i hi
+    rw [complex.mul_re,values i hi]
+    nlinarith [complex.real_sq_nonneg (complex.re (a i))]
+  have zeros := sl2.sum_zero.real m _ pos z
+  apply nz
+  apply sys.span t real.1
+  intro w root
+  unfold rs.root at root
+  obtain ⟨i,hi,eq⟩ := rs.index n B P S K T R m e p A joint w root.1
+  have van := zeros i hi
+  rw [complex.mul_re,values i hi] at van
+  have ai : a i = p i (B t (e i)) := by rw [da]
+  rw [eq t real.1,← ai]
+  apply complex.ext
+  · rw [complex.zero_re]
+    nlinarith
+  rw [values i hi,complex.zero_im]
+
++ rs.scale (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (w : ((ℕ → ℂ) → ℂ)) (root : rs.root n B P T w)
+    (a : ℂ) (t : (ℕ → ℂ)) (H : T t) : w (cx.mul a t) = complex.mul a (w t)
+  have eq := sys.linear w root t t H H (complex.sub a complex.one)
+  have step : cx.add t (cx.mul (complex.sub a complex.one) t) = cx.mul a t := by
+    funext i
+    simp only [cx.add,cx.mul] <;> ring
+  rw [step] at eq
+  rw [eq]
+  ring
+
+-- Normalization takes the coroot into the real locus. Its metric
+-- dual is the original root, scaled by half its squared length.
++ rs.normal (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (w : ((ℕ → ℂ) → ℂ)) (root : rs.root n B P T w) :
+    ∃ h, rs.real n B P T h ∧ w h = rs.num 2 ∧ 0 < complex.re (K h h) ∧
+      (∀ t, T t → rs.twice (K h t) = complex.mul (w t) (K h h)) ∧
+      ∀ v, rs.root n B P T v → ∃ k l, v h = complex.sub (rs.num l) (rs.num k) ∧
+        rs.root n B P T (fun t => complex.sub (v t) (complex.mul (v h) (w t)))
+  obtain ⟨u,b,H,d,nz,law,ref⟩ := sys.reflect w root
+  set a := complex.mul (rs.num 2) (complex.inv (w u)) with da
+  set h := cx.mul a u with dh
+  have U : T h := by rw [dh]; exact R.maximal.split.sub.times _ _ H
+  have unit : w h = rs.num 2 := by
+    rw [dh,rs.scale n B P S K T R sys w root a u H,da,complex.mul_assoc,complex.mul_comm (complex.inv (w u)) (w u),complex.mul_inv_cancel _ d,complex.mul_one]
+  have values : ∀ v, rs.root n B P T v → ∃ k l, v h = complex.sub (rs.num l) (rs.num k) ∧
+        rs.root n B P T (fun t => complex.sub (v t) (complex.mul (v h) (w t))) := by
+    intro v V
+    obtain ⟨k,l,eq,occ⟩ := ref v V
+    have pair : v h = complex.sub (rs.num l) (rs.num k) := by
+      rw [dh,rs.scale n B P S K T R sys v V a u H,da]
+      have factor : ∀ z c, complex.mul (complex.mul (rs.num 2) c) z = complex.mul (rs.twice z) c := by
+        intro z c
+        rw [rs.two,rs.twice]
+        ring
+      rw [factor,eq,complex.mul_assoc,complex.mul_inv_cancel _ d,complex.mul_one]
+    refine ⟨k,l,pair,?_⟩
+    rw [pair]
+    exact occ
+  have real : rs.real n B P T h := by
+    refine ⟨U,?_⟩
+    intro v V
+    obtain ⟨k,l,eq,occ⟩ := values v V
+    rw [eq,rs.num]
+    simp
+  have live : ¬ P h := by
+    intro dead
+    have bad := sys.quotient w root h dead
+    rw [unit,rs.two] at bad
+    have e := congrArg complex.re bad
+    simp at e
+  refine ⟨h,real,unit,(rs.positive n B P S K T R sys h real live).2,?_,values⟩
+  intro t A
+  have scaled : ∀ s, T s → K h s = complex.mul a (complex.mul (w s) b) := by
+    intro s M
+    have D := R.killing.dual s (R.maximal.split.inside s M)
+    rw [dh,D.lin.times,law s M]
+  rw [scaled t A,scaled h U,unit,rs.two,rs.twice]
+  ring

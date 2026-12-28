@@ -1,0 +1,393 @@
+import algebra.complex_cartan
+
+-- Keep the two natural endpoints of a string. All weights are functions
+-- on representatives, and only their restrictions to T are significant.
+-> rs.num (k : ℕ) : ℂ := complex.of_real (sl2.num.real k)
+-> rs.move (v w : ((ℕ → ℂ) → ℂ)) (k : ℕ) (t : (ℕ → ℂ)) : ℂ :=
+  complex.add (v t) (complex.mul (rs.num k) (w t))
+-> rs.neg (w : ((ℕ → ℂ) → ℂ)) (t : (ℕ → ℂ)) : ℂ := complex.neg (w t)
+-> rs.occ (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (v : ((ℕ → ℂ) → ℂ)) : Prop :=
+  ∃ x, roots.space n B P T v x ∧ ¬ P x
+
++ rs.zero : rs.num 0 = complex.zero
+  exact complex.of_real_zero
+
++ rs.next (i : ℕ) : rs.num (i+1) = complex.add (rs.num i) complex.one
+  rw [rs.num,sl2.step.real,complex.of_real_add,complex.of_real_one]
+
++ rs.sum (i j : ℕ) : rs.num (i+j) = complex.add (rs.num i) (rs.num j)
+  induction j with j ih
+  · rw [rs.zero,complex.add_zero]
+    rfl
+  rw [succ_eq_add_one.nat,← add_assoc.nat,rs.next,ih,rs.next j]
+  ring
+
++ rs.inject (i j : ℕ) (eq : rs.num i = rs.num j) : i = j
+  have same := complex.of_real_inj _ _ eq
+  by_cases lt : i < j
+  · have bad := sl2.inc.real j i lt
+    linarith
+  by_cases gt : j < i
+  · have bad := sl2.inc.real i j gt
+    linarith
+  omega
+
++ rs.cancel (a b c : ℂ) (nz : c ≠ complex.zero) (eq : complex.mul a c = complex.mul b c) : a = b
+  have h := congrArg (fun z => complex.mul z (complex.inv c)) eq
+  simp only [complex.mul_assoc,complex.mul_inv_cancel _ nz,complex.mul_one] at h
+  exact h
+
++ rs.start (v w : ((ℕ → ℂ) → ℂ)) : rs.move v w 0 = v
+  funext t
+  rw [rs.move,rs.zero,complex.zero_mul,complex.add_zero]
+
++ rs.more (v w : ((ℕ → ℂ) → ℂ)) (k : ℕ) :
+    rs.move v w (k+1) = (fun t => complex.add (w t) (rs.move v w k t))
+  funext t
+  simp only [rs.move,rs.next] <;> ring
+
++ rs.undo (v w : ((ℕ → ℂ) → ℂ)) (i j : ℕ) :
+    rs.move (rs.move v w i) (rs.neg w) (i+j) = rs.move v (rs.neg w) j
+  funext t
+  simp only [rs.move,rs.neg,rs.sum] <;> ring
+
+-- A live weight occurs on some frame vector. This also bounds strings
+-- when several independent vectors carry the same weight.
++ rs.index (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (m : ℕ) (e : ℕ → ℕ → ℂ) (p : ℕ → (ℕ → ℂ) → ℂ) (A : cx.Frame n P m e p) (joint : ∀ i < m, roots.joint n B P T (e i))
+    (v : ((ℕ → ℂ) → ℂ)) (live : rs.occ n B P T v) :
+    ∃ i < m, ∀ t, T t → v t = p i (B t (e i))
+  unfold rs.occ at live
+  obtain ⟨x,X,nz⟩ := live
+  obtain ⟨f,F,hit,sep⟩ := R.direct v x X nz
+  unfold roots.space at X
+  by_contra bad
+  apply hit
+  rw [← A.expand f F x X.1]
+  apply cx.sum_zero
+  intro i hi
+  have g := joint i hi
+  unfold roots.joint at g
+  obtain ⟨u,U⟩ := g
+  have diff : ∃ t, T t ∧ v t ≠ u t := by
+    by_contra same
+    apply bad
+    unfold roots.space roots.eigen at U
+    refine ⟨i,hi,?_⟩
+    intro t H
+    rw [U.2 t H _ (A.dual i hi),A.diag i hi,complex.mul_one]
+    by_contra neq
+    exact same ⟨t,H,neq⟩
+  rw [sep u _ U diff,complex.zero_mul]
+
++ rs.maximum (D : ℕ → Prop) (m : ℕ) (g : ℕ → ℂ) (r : ℕ → ℂ)
+    (inj : ∀ i j, r i = r j → i = j) :
+    (∃ k, D k ∧ ∃ i < m, r k = g i) →
+    ∃ k, D k ∧ ∀ j, D j → (∃ i < m, r j = g i) → j ≤ k
+  induction m with ex m ih ex
+  · obtain ⟨k,h,i,hi,eq⟩ := ex
+    omega
+  rw [succ_eq_add_one.nat] at ex ⊢
+  by_cases old : ∃ k, D k ∧ ∃ i < m, r k = g i
+  · obtain ⟨k,h,cap⟩ := ih old
+    by_cases more : ∃ j, D j ∧ k < j ∧ r j = g m
+    · obtain ⟨j,d,lt,e⟩ := more
+      refine ⟨j,d,?_⟩
+      intro a A hit
+      obtain ⟨i,hi,eq⟩ := hit
+      by_cases l : i < m
+      · have b := cap a A ⟨i,l,eq⟩
+        omega
+      have last : i = m := by omega
+      have same := inj a j (by rw [eq,e,last])
+      omega
+    refine ⟨k,h,?_⟩
+    intro a A hit
+    obtain ⟨i,hi,eq⟩ := hit
+    by_cases l : i < m
+    · exact cap a A ⟨i,l,eq⟩
+    by_contra bad
+    have last : i = m := by omega
+    exact more ⟨a,A,by omega,by rw [last] at eq; exact eq⟩
+  obtain ⟨k,h,i,hi,eq⟩ := ex
+  have last : i = m := by
+    by_contra bad
+    exact old ⟨k,h,i,by omega,eq⟩
+  refine ⟨k,h,?_⟩
+  intro j d hit
+  obtain ⟨b,hb,e⟩ := hit
+  have final : b = m := by
+    by_contra bad
+    exact old ⟨j,d,b,by omega,e⟩
+  have same := inj j k (by rw [eq,e,last,final])
+  omega
+
++ rs.top (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (v w : ((ℕ → ℂ) → ℂ)) (nz : ∃ t, T t ∧ w t ≠ complex.zero)
+    (D : ℕ → Prop) (start : D 0) (support : ∀ k, D k → rs.occ n B P T (rs.move v w k)) :
+    ∃ k, D k ∧ ∀ j, D j → j ≤ k
+  obtain ⟨m,e,p,A,joint,le⟩ := R.basis
+  obtain ⟨t,H,hit⟩ := nz
+  have inj : ∀ i j, rs.move v w i t = rs.move v w j t → i = j := by
+    intro i j eq
+    have h := congrArg (fun z => complex.sub z (v t)) eq
+    have red : ∀ a : ℂ, complex.sub (complex.add (v t) a) (v t) = a := by intro a; ring
+    simp only [rs.move,red] at h
+    exact rs.inject i j (rs.cancel _ _ _ hit h)
+  have indexed : ∀ k, D k → ∃ i < m, rs.move v w k t = p i (B t (e i)) := by
+    intro k h
+    obtain ⟨i,hi,eq⟩ := rs.index n B P S K T R m e p A joint _ (support k h)
+    exact ⟨i,hi,eq t H⟩
+  obtain ⟨k,h,cap⟩ := rs.maximum D m (fun i => p i (B t (e i))) (fun j => rs.move v w j t) inj ⟨0,start,indexed 0 start⟩
+  exact ⟨k,h,by intro j d; exact cap j d (indexed j d)⟩
+
++ rs.negative (T : (ℕ → ℂ) → Prop) (w : ((ℕ → ℂ) → ℂ)) (hit : ∃ t, T t ∧ w t ≠ complex.zero) :
+    ∃ t, T t ∧ rs.neg w t ≠ complex.zero
+  obtain ⟨t,H,nz⟩ := hit
+  refine ⟨t,H,?_⟩
+  intro eq
+  apply nz
+  have inv : w t = complex.mul (complex.neg complex.one) (rs.neg w t) := by rw [rs.neg]; ring
+  rw [inv,eq,complex.mul_zero]
+
++ rs.iterate (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (w v : ((ℕ → ℂ) → ℂ)) (y z : (ℕ → ℂ))
+    (Y : roots.space n B P T w y) (Z : roots.space n B P T v z) (j : ℕ) :
+    roots.space n B P T (rs.move v w j) (function.iterate (B y) j z)
+  induction j with j ih
+  · rw [rs.start]
+    exact Z
+  rw [succ_eq_add_one.nat,function.iterate_succ,rs.more]
+  exact R.add _ _ y _ Y ih
+
+-- Twice the usual ladder identity, to avoid division by two. Test in
+-- every quotient coordinate, including after precomposition with ad y.
+-> rs.twice (a : ℂ) : ℂ := complex.add a a
+-> rs.coeff (a d : ℂ) (j : ℕ) : ℂ :=
+  complex.mul (rs.num (j+1)) (complex.sub (rs.twice a) (complex.mul (rs.num j) d))
+
++ rs.ladder (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (v w : ((ℕ → ℂ) → ℂ)) (x y : (ℕ → ℂ)) (X : roots.space n B P T w x) (Y : roots.space n B P T (rs.neg w) y) (H : T (B x y)) (z : (ℕ → ℂ)) (Z : roots.space n B P T v z) (top : P (B x z)) (j : ℕ) :
+    ∀ f, cx.Dual P f →
+    rs.twice (f (B x (B y (function.iterate (B y) j z)))) =
+      complex.mul (rs.coeff (v (B x y)) (w (B x y)) j) (f (function.iterate (B y) j z))
+  have ys := Y
+  have xs := X
+  unfold roots.space at xs ys
+  have jac : ∀ k f, cx.Dual P f →
+      f (B x (B y (function.iterate (B y) k z))) =
+        complex.add (complex.mul (rs.move v (rs.neg w) k (B x y)) (f (function.iterate (B y) k z)))
+          (f (B y (B x (function.iterate (B y) k z)))) := by
+    intro k f F
+    have U := rs.iterate n B P S K T R _ _ y z Y Z k
+    unfold roots.space roots.eigen at U
+    rw [S.lie.jac x y _ xs.1 ys.1 U.1,F.lin.plus,U.2 _ H f F]
+  induction j with f F j ih f F
+  · rw [jac 0 f F,rs.start]
+    have dead : f (B y (B x (function.iterate (B y) 0 z))) = complex.zero := F.kill _ (S.ideal.stable _ _ ys.1 top)
+    rw [dead,rs.coeff,rs.next,rs.zero,rs.twice]
+    ring
+  rw [succ_eq_add_one.nat,jac (j+1) f F,function.iterate_succ]
+  have law := ih _ (kill.ad n B P S y ys.1 f F)
+  rw [rs.twice] at law
+  have add : ∀ a b, rs.twice (complex.add a b) = complex.add (rs.twice a) (complex.add b b) := by
+    intro a b
+    unfold rs.twice
+    ring
+  rw [add,law]
+  simp only [rs.coeff,rs.move,rs.neg,rs.twice,rs.next] <;> ring
+
++ rs.endweight (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (v w : ((ℕ → ℂ) → ℂ)) (x y : (ℕ → ℂ)) (X : roots.space n B P T w x) (Y : roots.space n B P T (rs.neg w) y) (H : T (B x y)) (nz : ∃ t, T t ∧ w t ≠ complex.zero)
+    (z : (ℕ → ℂ)) (Z : roots.space n B P T v z) (live : ¬ P z) (top : P (B x z)) :
+    ∃ j, rs.twice (v (B x y)) = complex.mul (rs.num j) (w (B x y)) ∧
+      (∀ i ≤ j, ¬ P (function.iterate (B y) i z)) ∧ rs.occ n B P T (rs.move v (rs.neg w) j)
+  have supp : ∀ i, ¬ P (function.iterate (B y) i z) → rs.occ n B P T (rs.move v (rs.neg w) i) := by
+    intro i h
+    exact ⟨function.iterate (B y) i z,rs.iterate n B P S K T R _ _ y z Y Z i,h⟩
+  obtain ⟨j,last,cap⟩ := rs.top n B P S K T R v _ (rs.negative T w nz) (fun i => ¬ P (function.iterate (B y) i z)) live supp
+  have xs := X
+  have ys := Y
+  unfold roots.space at xs ys
+  have dead : P (B y (function.iterate (B y) j z)) := by
+    by_contra bad
+    have b := cap (j+1) (by rw [function.iterate_succ]; exact bad)
+    omega
+  refine ⟨j,?_,?_,supp j last⟩
+  · obtain ⟨f,F,unit⟩ := cx.pick P S.ideal.sub n S.ideal.inside _ last
+    have eq := rs.ladder n B P S K T R v w x y X Y H z Z top j f F
+    rw [F.kill _ (S.ideal.stable x _ xs.1 dead),unit,complex.mul_one,rs.twice,complex.add_zero,rs.coeff] at eq
+    have pos : rs.num (j+1) ≠ complex.zero := by
+      intro e
+      have bad := rs.inject (j+1) 0 (by rw [e,rs.zero])
+      omega
+    have a := congrArg (fun c => complex.mul (complex.inv (rs.num (j+1))) c) eq
+    rw [complex.mul_zero,← complex.mul_assoc,complex.mul_comm (complex.inv (rs.num (j+1))) (rs.num (j+1)),complex.mul_inv_cancel _ pos,complex.one_mul] at a
+    have sub : ∀ b c, complex.add b (complex.mul (complex.neg complex.one) c) = complex.sub b c := by intro b c; ring
+    apply roots.cancel
+    rw [sub,← a]
+  intro i le hit
+  apply last
+  have eq : j = (j-i)+i := by omega
+  rw [eq,function.iterate_add]
+  exact function.iterate_invariant _ P (by intro u h; exact S.ideal.stable y u ys.1 h) _ _ hit
+
+-- Start at the greatest occupied translate, not just the end of
+-- the raising orbit of one arbitrarily chosen vector.
++ rs.high (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (v w : ((ℕ → ℂ) → ℂ)) (x y : (ℕ → ℂ)) (X : roots.space n B P T w x) (Y : roots.space n B P T (rs.neg w) y) (H : T (B x y)) (nz : ∃ t, T t ∧ w t ≠ complex.zero) (occ : rs.occ n B P T v) :
+    ∃ k j z, (∀ i, rs.occ n B P T (rs.move v w i) → i ≤ k) ∧
+      roots.space n B P T (rs.move v w k) z ∧ P (B x z) ∧
+      (∀ i ≤ j, ¬ P (function.iterate (B y) i z)) ∧
+      rs.twice (v (B x y)) = complex.mul (complex.sub (rs.num j) (rs.twice (rs.num k))) (w (B x y))
+  obtain ⟨k,live,cap⟩ := rs.top n B P S K T R v w nz (fun i => rs.occ n B P T (rs.move v w i)) (by rw [rs.start]; exact occ) (by intro i h; exact h)
+  unfold rs.occ at live
+  obtain ⟨z,Z,hit⟩ := live
+  have top : P (B x z) := by
+    by_contra bad
+    have b := cap (k+1) (by rw [rs.more]; exact ⟨B x z,R.add _ _ x z X Z,bad⟩)
+    omega
+  obtain ⟨j,eq,chain,last⟩ := rs.endweight n B P S K T R _ w x y X Y H nz z Z hit top
+  refine ⟨k,j,z,cap,Z,top,chain,?_⟩
+  have a := congrArg (fun b => complex.sub b (complex.mul (rs.twice (rs.num k)) (w (B x y)))) eq
+  have step : ∀ b d c, complex.sub (rs.twice (complex.add b (complex.mul c d))) (complex.mul (rs.twice c) d) = rs.twice b := by
+    intro b d c
+    unfold rs.twice
+    ring
+  rw [rs.move,step] at a
+  rw [a]
+  ring
+
++ rs.separate (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (h : (ℕ → ℂ)) (H : T h)
+    (vanish : ∀ v, rs.occ n B P T v → v h = complex.zero) : P h
+  have Z := R.maximal.split.inside _ H
+  have test : ∀ u, cx.block n u → roots.joint n B P T u → P (B h u) := by
+    intro u U gen
+    by_cases dead : P u
+    · exact S.ideal.stable _ _ Z dead
+    unfold roots.joint at gen
+    obtain ⟨v,V⟩ := gen
+    have van := vanish v ⟨u,V,dead⟩
+    apply roots.vanish P S.ideal.sub n S.ideal.inside
+    intro f F
+    unfold roots.space roots.eigen at V
+    rw [V.2 _ H f F,van,complex.zero_mul]
+  have U : cx.Subspace (fun u => P (B h u)) := by
+    refine ⟨S.ideal.stable _ _ Z S.ideal.sub.zero,?_,?_⟩
+    · intro u v A D
+      rw [S.lie.plusR]
+      exact S.ideal.sub.plus _ _ A D
+    intro a u A
+    rw [S.lie.timesR]
+    exact S.ideal.sub.times a _ A
+  have span := R.maximal.split.span
+  unfold cx.generates at span
+  apply cx.centerless n B P S _ Z
+  intro u A
+  rw [S.lie.skew u _ A Z]
+  exact S.ideal.sub.times _ _ (span _ U (S.ideal.stable _ _ Z) test u A)
+
++ rs.nonisotropic (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (w : ((ℕ → ℂ) → ℂ)) (x y : (ℕ → ℂ))
+    (X : roots.space n B P T w x) (Y : roots.space n B P T (rs.neg w) y)
+    (H : T (B x y)) (live : ¬ P (B x y)) (nz : ∃ t, T t ∧ w t ≠ complex.zero) :
+    w (B x y) ≠ complex.zero
+  intro zero
+  apply live
+  apply rs.separate n B P S K T R _ H
+  intro v occ
+  obtain ⟨k,j,z,cap,space,top,chain,eq⟩ := rs.high n B P S K T R v w x y X Y H nz occ
+  rw [zero,complex.mul_zero,rs.twice] at eq
+  have a := congrArg complex.re eq
+  have b := congrArg complex.im eq
+  apply complex.ext <;> simp at a b ⊢ <;> linarith
+
++ rs.flip (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (w : ((ℕ → ℂ) → ℂ)) (u : (ℕ → ℂ)) (U : roots.space n B P T w u) (live : ¬ P u)
+    (x y : (ℕ → ℂ)) (X : cx.block n x) (Y : cx.block n y) (H : T (B x y)) (G : T (B y x)) :
+    w (B y x) = complex.neg (w (B x y))
+  obtain ⟨f,F,unit⟩ := cx.pick P S.ideal.sub n S.ideal.inside u live
+  unfold roots.space roots.eigen at U
+  have eq := U.2 _ G f F
+  rw [S.lie.skew y x Y X,S.lie.timesL,F.lin.times,U.2 _ H f F,unit,complex.mul_one,complex.mul_one] at eq
+  rw [S.lie.skew y x Y X,← eq]
+  ring
+
++ rs.length (a d : ℂ) (nz : d ≠ complex.zero) (j k m l : ℕ)
+    (left : rs.twice a = complex.mul (complex.sub (rs.num j) (rs.twice (rs.num k))) d)
+    (right : rs.twice (complex.neg a) = complex.mul (complex.sub (rs.num m) (rs.twice (rs.num l))) d)
+    (hi : j ≤ k+l) (lo : m ≤ l+k) : j = k+l
+  have eq : complex.mul (rs.num (j+m)) d = complex.mul (rs.num ((k+l)+(k+l))) d := by
+    have add := congrArg (fun b => complex.add b (rs.twice (complex.neg a))) left
+    have z : complex.add (rs.twice a) (rs.twice (complex.neg a)) = complex.zero := by unfold rs.twice; ring
+    rw [z,right] at add
+    have move : ∀ a b c e, complex.add (complex.mul (complex.sub a (rs.twice b)) d)
+        (complex.mul (complex.sub c (rs.twice e)) d) =
+        complex.add (complex.mul (complex.add a c) d)
+          (complex.mul (complex.neg complex.one) (complex.mul (rs.twice (complex.add b e)) d)) := by
+      intro u v x y
+      unfold rs.twice
+      ring
+    rw [move,rs.twice] at add
+    simp only [rs.sum]
+    exact roots.cancel _ _ (by rw [← add])
+  have same := rs.inject _ _ (rs.cancel _ _ _ nz eq)
+  omega
+
++ rs.cap (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (v w : ((ℕ → ℂ) → ℂ)) (x y : (ℕ → ℂ)) (X : roots.space n B P T w x) (Y : roots.space n B P T (rs.neg w) y) (H : T (B x y)) (k j l : ℕ) (z : (ℕ → ℂ)) (Z : roots.space n B P T (rs.move v w k) z)
+    (chain : ∀ i ≤ j, ¬ P (function.iterate (B y) i z))
+    (cap : ∀ i, rs.occ n B P T (rs.move v (rs.neg w) i) → i ≤ l) : j ≤ k+l
+  by_contra bad
+  have M := rs.iterate n B P S K T R _ _ y z Y Z (k+(l+1))
+  rw [rs.undo] at M
+  have b := cap (l+1) ⟨function.iterate (B y) (k+(l+1)) z,M,chain _ (by omega)⟩
+  omega
+
++ rs.reverse (w : ((ℕ → ℂ) → ℂ)) : rs.neg (rs.neg w) = w
+  funext t
+  simp only [rs.neg] <;> ring
+
+-- The opposite ladder gives the reverse inequality on the length.
+-- In particular no gaps are possible, even at the zero weight.
++ rs.full (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (v w : ((ℕ → ℂ) → ℂ)) (x y : (ℕ → ℂ)) (X : roots.space n B P T w x) (Y : roots.space n B P T (rs.neg w) y) (H : T (B x y)) (nz : ∃ t, T t ∧ w t ≠ complex.zero) (live : ¬ P x)
+    (d : w (B x y) ≠ complex.zero) (occ : rs.occ n B P T v) :
+    ∃ k l z, (∀ i, rs.occ n B P T (rs.move v w i) → i ≤ k) ∧
+      (∀ i, rs.occ n B P T (rs.move v (rs.neg w) i) → i ≤ l) ∧
+      roots.space n B P T (rs.move v w k) z ∧
+      (∀ i ≤ k+l, ¬ P (function.iterate (B y) i z)) ∧
+      rs.twice (v (B x y)) = complex.mul (complex.sub (rs.num l) (rs.num k)) (w (B x y))
+  obtain ⟨k,j,z,up,Z,top,chain,left⟩ := rs.high n B P S K T R v w x y X Y H nz occ
+  have xs := X
+  have ys := Y
+  unfold roots.space at xs ys
+  have G : T (B y x) := by
+    rw [S.lie.skew y x ys.1 xs.1]
+    exact R.maximal.split.sub.times _ _ H
+  have rev : roots.space n B P T (rs.neg (rs.neg w)) x := by rw [rs.reverse]; exact X
+  obtain ⟨l,m,u,down,U,bot,back,right⟩ := rs.high n B P S K T R v _ y x Y rev G (rs.negative T w nz) occ
+  have a := rs.cap n B P S K T R v w x y X Y H k j l z Z chain down
+  have b := rs.cap n B P S K T R v _ y x Y rev G l m k u U back (by rw [rs.reverse]; exact up)
+  unfold rs.occ at occ
+  obtain ⟨t,V,hit⟩ := occ
+  have eq := rs.flip n B P S K T R v t V hit x y xs.1 ys.1 H G
+  have inv := rs.flip n B P S K T R w x X live x y xs.1 ys.1 H G
+  have flip : rs.neg w (B y x) = w (B x y) := by rw [rs.neg,inv]; ring
+  rw [flip,eq] at right
+  have len := rs.length _ _ d j k m l left right a b
+  rw [len] at chain left
+  refine ⟨k,l,z,up,down,Z,chain,?_⟩
+  rw [left,rs.sum,rs.twice]
+  ring
+
+-- Pairing l-k is integral by construction. Moving l steps from the
+-- top gives the reflected weight v - (l-k) w.
+-> rs.reflected (v w : ((ℕ → ℂ) → ℂ)) (k l : ℕ) (t : (ℕ → ℂ)) : ℂ :=
+  complex.sub (v t) (complex.mul (complex.sub (rs.num l) (rs.num k)) (w t))
+
++ rs.string (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (v w : ((ℕ → ℂ) → ℂ)) (x y : (ℕ → ℂ)) (X : roots.space n B P T w x) (Y : roots.space n B P T (rs.neg w) y) (H : T (B x y)) (nz : ∃ t, T t ∧ w t ≠ complex.zero) (live : ¬ P x)
+    (d : w (B x y) ≠ complex.zero) (occ : rs.occ n B P T v) :
+    ∃ k l, (∀ i, rs.occ n B P T (rs.move v w i) → i ≤ k) ∧
+      (∀ i, rs.occ n B P T (rs.move v (rs.neg w) i) → i ≤ l) ∧
+      (∀ i ≤ k+l, rs.occ n B P T (rs.move (rs.move v w k) (rs.neg w) i)) ∧
+      rs.twice (v (B x y)) = complex.mul (complex.sub (rs.num l) (rs.num k)) (w (B x y)) ∧
+      rs.occ n B P T (rs.reflected v w k l)
+  obtain ⟨k,l,z,up,down,Z,chain,eq⟩ := rs.full n B P S K T R v w x y X Y H nz live d occ
+  have rows : ∀ i ≤ k+l, rs.occ n B P T (rs.move (rs.move v w k) (rs.neg w) i) := by
+    intro i hi
+    exact ⟨function.iterate (B y) i z,rs.iterate n B P S K T R _ _ y z Y Z i,chain i hi⟩
+  have target : rs.reflected v w k l = rs.move (rs.move v w k) (rs.neg w) l := by
+    funext t
+    simp only [rs.reflected,rs.move,rs.neg] <;> ring
+  exact ⟨k,l,up,down,rows,eq,by rw [target]; exact rows l (by omega)⟩

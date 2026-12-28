@@ -1,0 +1,21 @@
+import algebra.triangular_frame
+import algebra.complex_euclidean
+import analysis.fundamental_theorem_algebra
+
+-- Keep the analytic dependency at the boundary of the flag construction.
++ tri.horner (a : ℂ) (k : ℕ) : ∀ c, tri.eval a k c = cpoly_eval c k a
+  induction k with c k ih c
+  · unfold cpoly_eval
+    rw [csum.zero]
+    rfl
+  rw [succ_eq_add_one.nat,tri.eval_next,cpoly_eval.horner,ih]
+
++ tri.algebraic : tri.closed
+  unfold tri.closed
+  intro k c lead
+  obtain ⟨z,h⟩ := cpoly.exists_root (k+1) (by omega) c lead
+  exact ⟨z,by rw [tri.horner]; exact h⟩
+
++ tri.unconditional (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) :
+    torus.Cartan n B P T ∧ ∀ x, roots.null n B P T x ↔ T x
+  exact tri.cartan n B P S K T R tri.algebraic

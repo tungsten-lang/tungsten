@@ -456,6 +456,17 @@ for every nonzero structure constant and compares the restriction of the
 matrix to the generated trace duals. It tests that one regular element
 separates all the roots. The search receives only the invariant polynomials.
 
+The [Dynkin checks](dynkin_checks.rb) also reconstruct the simple
+coordinates by matrix inversion and recover every reflection from the
+dual trace form. They check reducedness, integral pairings and the string
+lengths in the two constructed examples. A separate reference test
+starts from 19 Cartan matrices through E₈, closes the simple roots under
+reflections, checks 93,628 ordered root pairs and sends the derived arm
+heights and shapes to Satori for audit. The reference matrices are used
+only by the test. The [Tungsten spec](../../spec/dynkin_discovery_spec.w)
+exercises both bond orientations, the classical and exceptional
+families and an inconsistent reflection cycle.
+
 Use `ruby "$D/run.rb" --carriers /tmp/satori` for those ten cases and
 four search checks shared with `--input`. These cover automatic
 deepening through height five, the 55-dimensional B₅ construction on

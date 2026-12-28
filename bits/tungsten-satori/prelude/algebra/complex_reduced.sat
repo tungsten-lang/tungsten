@@ -1,0 +1,267 @@
+import algebra.complex_strings
+
+-> rs.root (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (w : ((ℕ → ℂ) → ℂ)) : Prop :=
+  rs.occ n B P T w ∧ ∃ t, T t ∧ w t ≠ complex.zero
+
++ rs.pair (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (zero : ∀ h, roots.null n B P T h ↔ T h) (w : ((ℕ → ℂ) → ℂ)) (root : rs.root n B P T w) :
+    ∃ x y, roots.space n B P T w x ∧ roots.space n B P T (rs.neg w) y ∧
+      T (B x y) ∧ ¬ P x ∧ w (B x y) ≠ complex.zero ∧ K x y ≠ complex.zero ∧
+      ∀ t, T t → K (B x y) t = complex.mul (w t) (K x y)
+  unfold rs.root rs.occ at root
+  obtain ⟨⟨x,X,live⟩,nz⟩ := root
+  obtain ⟨y,Y,hit⟩ := R.paired w x X live
+  obtain ⟨null,active,law⟩ := roots.coroot n B P S K R.killing T R.maximal.split.inside w x y X Y hit nz
+  have H := (zero _).mp null
+  exact ⟨x,y,X,Y,H,live,rs.nonisotropic n B P S K T R w x y X Y H active nz,hit,law⟩
+
++ rs.half (a b : ℂ) (h : rs.twice a = rs.twice b) : a = b
+  unfold rs.twice at h
+  have x := congrArg complex.re h
+  have y := congrArg complex.im h
+  simp at x y
+  apply complex.ext <;> linarith
+
+-- Once a ladder reaches T, applying ad y twice kills it. The first
+-- image lies on the line of y, and the second bracket is alternating.
++ rs.stop (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (w : ((ℕ → ℂ) → ℂ)) (y u : (ℕ → ℂ)) (Y : roots.space n B P T w y) (U : T u) :
+    P (B y (B y u))
+  unfold roots.space roots.eigen at Y
+  have H := R.maximal.split.inside u U
+  apply roots.vanish P S.ideal.sub n S.ideal.inside
+  intro f F
+  have alt : f (B y y) = complex.zero := by
+    have eq := congrArg f (S.lie.skew y y Y.1 Y.1)
+    rw [F.lin.times] at eq
+    have a := congrArg complex.re eq
+    have b := congrArg complex.im eq
+    apply complex.ext <;> simp at a b ⊢ <;> linarith
+  rw [S.lie.skew y u Y.1 H,S.lie.timesR,F.lin.times,Y.2 u U _ (kill.ad n B P S y Y.1 f F),alt,complex.mul_zero,complex.mul_zero]
+
++ rs.middle (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (zero : ∀ h, roots.null n B P T h ↔ T h)
+    (v w : ((ℕ → ℂ) → ℂ)) (z y : (ℕ → ℂ)) (Z : roots.space n B P T v z) (Y : roots.space n B P T (rs.neg w) y)
+    (j : ℕ) (chain : ∀ i ≤ j+j, ¬ P (function.iterate (B y) i z))
+    (mid : ∀ t, T t → rs.move v (rs.neg w) j t = complex.zero) : j ≤ 1
+  by_contra bad
+  have W := rs.iterate n B P S K T R _ _ y z Y Z j
+  unfold roots.space roots.eigen at W
+  have U : T (function.iterate (B y) j z) := by
+    apply (zero _).mp
+    apply (roots.zero n B P S T _).mpr
+    unfold roots.space roots.eigen
+    refine ⟨W.1,?_⟩
+    intro t H f F
+    rw [W.2 t H f F,mid t H]
+  apply chain (j+1+1) (by omega)
+  rw [function.iterate_succ,function.iterate_succ]
+  exact rs.stop n B P S K T R _ y _ Y U
+
++ rs.two : rs.num 2 = complex.add complex.one complex.one
+  have one : rs.num 1 = complex.add (rs.num 0) complex.one := rs.next 0
+  have r : rs.num 2 = complex.add (rs.num 1) complex.one := rs.next 1
+  rw [r,one,rs.zero,complex.zero_add]
+
+-- Use the string through the zero weight. Both ends have the same
+-- length, and neither can extend beyond the first root.
++ rs.no_double (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (zero : ∀ h, roots.null n B P T h ↔ T h)
+    (w : ((ℕ → ℂ) → ℂ)) (root : rs.root n B P T w) (v : ((ℕ → ℂ) → ℂ)) (occ : rs.occ n B P T v)
+    (dbl : ∀ t, T t → v t = rs.twice (w t)) : False
+  obtain ⟨x,y,X,Y,H,live,d,hit,law⟩ := rs.pair n B P S K T R zero w root
+  unfold rs.root at root
+  have active : ¬ P (B x y) := by
+    intro dead
+    obtain ⟨t,A,nz⟩ := root.2
+    have eq := law t A
+    rw [(R.killing.dual t (R.maximal.split.inside t A)).kill _ dead] at eq
+    apply nz
+    exact rs.cancel _ _ _ hit (by rw [← eq,complex.zero_mul])
+  have base : rs.occ n B P T (fun t => complex.zero) := by
+    exact ⟨B x y,(roots.zero n B P S T _).mp ((zero _).mpr H),active⟩
+  obtain ⟨k,l,z,cap,down,Z,chain,eq⟩ := rs.full n B P S K T R _ w x y X Y H root.2 live d base
+  have same : l = k := by
+    have r : complex.mul (rs.num l) (w (B x y)) = complex.mul (rs.num k) (w (B x y)) := by
+      apply roots.cancel
+      have e : ∀ a b c, complex.add (complex.mul a c) (complex.mul (complex.neg complex.one) (complex.mul b c)) =
+          complex.mul (complex.sub a b) c := by intro a b c; ring
+      rw [e,← eq,rs.twice,complex.add_zero]
+    exact rs.inject l k (rs.cancel _ _ _ d r)
+  rw [same] at chain
+  have bound := rs.middle n B P S K T R zero _ w z y Z Y k chain (by intro t A; simp only [rs.move,rs.neg] <;> ring)
+  have two : rs.occ n B P T (rs.move (fun t => complex.zero) w (0+1+1)) := by
+    unfold rs.occ at occ ⊢
+    obtain ⟨u,U,L⟩ := occ
+    unfold roots.space roots.eigen at U ⊢
+    refine ⟨u,⟨U.1,?_⟩,L⟩
+    intro t A f F
+    rw [U.2 t A f F,dbl t A]
+    simp only [rs.move,rs.two,rs.twice] <;> ring
+  have fail := cap _ two
+  omega
+
+-- For a proportional pair, the midpoint must be zero or half a root.
+-- The latter would make the original root a double.
++ rs.reduced (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (zero : ∀ h, roots.null n B P T h ↔ T h)
+    (w v : ((ℕ → ℂ) → ℂ)) (root : rs.root n B P T w) (other : rs.root n B P T v)
+    (c : ℂ) (prop : ∀ t, T t → v t = complex.mul c (w t)) :
+    c = complex.one ∨ c = complex.neg complex.one
+  obtain ⟨x,y,X,Y,H,live,d,hit,law⟩ := rs.pair n B P S K T R zero w root
+  unfold rs.root at root other
+  obtain ⟨k,l,z,cap,down,Z,chain,eq⟩ := rs.full n B P S K T R v w x y X Y H root.2 live d other.1
+  have cf : rs.twice c = complex.sub (rs.num l) (rs.num k) := by
+    apply rs.cancel _ _ _ d
+    rw [← eq,prop _ H,rs.twice] <;> ring
+  have center : ∀ i t, T t →
+      rs.twice (rs.move (rs.move v w k) (rs.neg w) i t) =
+        complex.mul (complex.sub (rs.num (k+l)) (rs.num (i+i))) (w t) := by
+    intro i t A
+    have aux : ∀ a e u, rs.twice (complex.add (complex.add (complex.mul c u) (complex.mul a u)) (complex.mul e (complex.neg u))) =
+        complex.mul (complex.sub (complex.add (rs.twice c) (rs.twice a)) (rs.twice e)) u := by
+      intro a e u
+      unfold rs.twice
+      ring
+    simp only [rs.move,rs.neg,prop t A,rs.sum]
+    rw [aux (rs.num k) (rs.num i) (w t),cf,rs.twice]
+    ring
+  obtain ⟨j,parity⟩ := string.parity (k+l)
+  obtain even | odd := parity
+  · have len : k+l = j+j := by omega
+    rw [len] at chain
+    have mid : ∀ t, T t → rs.move (rs.move v w k) (rs.neg w) j t = complex.zero := by
+      intro t A
+      apply rs.half
+      rw [center j t A,len,complex.sub_self,complex.zero_mul,rs.twice,complex.add_zero]
+    have b := rs.middle n B P S K T R zero _ w z y Z Y j chain mid
+    have neq : l ≠ k := by
+      intro same
+      have dead : c = complex.zero := by
+        apply rs.half
+        rw [cf,same,complex.sub_self,rs.twice,complex.add_zero]
+      obtain ⟨t,A,nz⟩ := other.2
+      exact nz (by rw [prop t A,dead,complex.zero_mul])
+    by_cases lo : k = 0
+    · have hi : l = 2 := by omega
+      left
+      apply rs.half
+      rw [cf,hi,lo,rs.zero,rs.two,rs.twice]
+      ring
+    have hi : k = 2 := by omega
+    have low : l = 0 := by omega
+    right
+    apply rs.half
+    rw [cf,hi,low,rs.zero,rs.two,rs.twice]
+    ring
+  have len : k+l = j+j+1 := by omega
+  have mid : ∀ t, T t → w t = rs.twice (rs.move (rs.move v w k) (rs.neg w) j t) := by
+    intro t A
+    rw [center j t A,len,rs.next]
+    ring
+  have half : rs.root n B P T (rs.move (rs.move v w k) (rs.neg w) j) := by
+    refine ⟨⟨function.iterate (B y) j z,rs.iterate n B P S K T R _ _ y z Y Z j,chain j (by omega)⟩,?_⟩
+    obtain ⟨t,A,h⟩ := root.2
+    refine ⟨t,A,?_⟩
+    intro bad
+    apply h
+    rw [mid t A,bad,rs.twice,complex.add_zero]
+  exact False.elim (rs.no_double n B P S K T R zero _ half w root.1 mid)
+
+-- A second vector z of the same weight commutes with x by reducedness.
+-- Jacobi then identifies its projection from [x,[y,z]], with [y,z] in T.
++ rs.line (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (zero : ∀ h, roots.null n B P T h ↔ T h)
+    (w : ((ℕ → ℂ) → ℂ)) (root : rs.root n B P T w) :
+    ∃ x, roots.space n B P T w x ∧ ¬ P x ∧
+      ∀ z, roots.space n B P T w z → ∃ a, P (cx.diff z (cx.mul a x))
+  obtain ⟨x,y,X,Y,H,live,d,hit,law⟩ := rs.pair n B P S K T R zero w root
+  refine ⟨x,X,live,?_⟩
+  intro z Z
+  have dead : P (B x z) := by
+    by_contra bad
+    exact rs.no_double n B P S K T R zero w root (fun t => complex.add (w t) (w t)) ⟨B x z,R.add w w x z X Z,bad⟩ (by intro t A; rfl)
+  have Tz : T (B y z) := by
+    apply (zero _).mp
+    apply (roots.zero n B P S T _).mpr
+    have eq : (fun t => complex.add (rs.neg w t) (w t)) = (fun t => complex.zero) := by
+      funext t
+      rw [rs.neg]
+      ring
+    rw [← eq]
+    exact R.add _ w y z Y Z
+  unfold roots.space roots.eigen at X Y Z
+  use (complex.mul (complex.neg (w (B y z))) (complex.inv (w (B x y))))
+  apply roots.vanish P S.ideal.sub n S.ideal.inside
+  intro f F
+  have eq := congrArg f (S.lie.jac x y z X.1 Y.1 Z.1)
+  rw [S.lie.skew x _ X.1 (R.maximal.split.inside _ Tz),F.lin.times,X.2 _ Tz f F,F.lin.plus,Z.2 _ H f F,F.kill _ (S.ideal.stable _ _ Y.1 dead),complex.add_zero] at eq
+  have b := congrArg (fun u => complex.mul u (complex.inv (w (B x y)))) eq
+  rw [complex.mul_comm (w (B x y)) (f z),complex.mul_assoc (f z),complex.mul_inv_cancel _ d,complex.mul_one] at b
+  rw [cx.diff,F.lin.plus,F.lin.times,F.lin.times,← b]
+  ring
+
+-- Finite reduced crystallographic roots in the dual of T/P. Spanning
+-- is expressed by separation, and the reflection equation is homogeneous
+-- so it works directly with the unnormalized Killing representative h.
+prop_structure rs.System (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) :=
+  finite : ∃ m e, m ≤ cx.codim P n ∧ ∀ w, rs.root n B P T w → ∃ i < m, ∀ t, T t → w t = e i t
+  linear : ∀ w, rs.root n B P T w → ∀ s t, T s → T t → ∀ a,
+    w (cx.add s (cx.mul a t)) = complex.add (w s) (complex.mul a (w t))
+  quotient : ∀ w, rs.root n B P T w → ∀ t, P t → w t = complex.zero
+  span : ∀ t, T t → (∀ w, rs.root n B P T w → w t = complex.zero) → P t
+  lines : ∀ w, rs.root n B P T w → ∃ x, roots.space n B P T w x ∧ ¬ P x ∧
+    ∀ z, roots.space n B P T w z → ∃ a, P (cx.diff z (cx.mul a x))
+  reduced : ∀ w v, rs.root n B P T w → rs.root n B P T v → ∀ c,
+    (∀ t, T t → v t = complex.mul c (w t)) → c = complex.one ∨ c = complex.neg complex.one
+  reflect : ∀ w, rs.root n B P T w → ∃ h a, T h ∧ w h ≠ complex.zero ∧ a ≠ complex.zero ∧
+    (∀ t, T t → K h t = complex.mul (w t) a) ∧ ∀ v, rs.root n B P T v → ∃ k l,
+      rs.twice (v h) = complex.mul (complex.sub (rs.num l) (rs.num k)) (w h) ∧
+      rs.root n B P T (rs.reflected v w k l)
+
++ rs.system (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (C : torus.Cartan n B P T) (zero : ∀ h, roots.null n B P T h ↔ T h) :
+    rs.System n B P K T
+  refine ⟨?_,?_,?_,?_,?_,?_,?_⟩
+  · obtain ⟨m,e,p,A,joint,le⟩ := R.basis
+    refine ⟨m,(fun i t => p i (B t (e i))),le,?_⟩
+    intro w root
+    unfold rs.root at root
+    exact rs.index n B P S K T R m e p A joint w root.1
+  · intro w root s t U V a
+    unfold rs.root rs.occ at root
+    obtain ⟨⟨x,X,live⟩,nz⟩ := root
+    exact roots.linear n B P S T C.sub w x X live s t U V a
+  · intro w root t dead
+    obtain ⟨x,y,X,Y,H,live,d,hit,law⟩ := rs.pair n B P S K T R zero w root
+    have eq := law t (C.contains t dead)
+    rw [R.killing.sym _ _ (C.inside _ H) (S.ideal.inside _ dead),(R.killing.dual _ (C.inside _ H)).kill _ dead] at eq
+    exact rs.cancel _ _ _ hit (by rw [← eq,complex.zero_mul])
+  · intro t H van
+    apply rs.separate n B P S K T R t H
+    intro w occ
+    by_contra nz
+    exact nz (van w ⟨occ,t,H,nz⟩)
+  · intro w r
+    exact rs.line n B P S K T R zero w r
+  · intro w v r s c a
+    exact rs.reduced n B P S K T R zero w v r s c a
+  intro w root
+  obtain ⟨x,y,X,Y,H,live,d,hit,law⟩ := rs.pair n B P S K T R zero w root
+  refine ⟨B x y,K x y,H,d,hit,law,?_⟩
+  intro v other
+  unfold rs.root at root other
+  obtain ⟨k,l,up,down,chain,eq,occ⟩ := rs.string n B P S K T R v w x y X Y H root.2 live d other.1
+  refine ⟨k,l,eq,occ,?_⟩
+  by_contra bad
+  have van : ∀ t, T t → v t = complex.mul (complex.sub (rs.num l) (rs.num k)) (w t) := by
+    intro t A
+    have dead : rs.reflected v w k l t = complex.zero := by
+      by_contra nz
+      exact bad ⟨t,A,nz⟩
+    have sub : ∀ a b, complex.add a (complex.mul (complex.neg complex.one) b) = complex.sub a b := by intro a b; ring
+    apply roots.cancel
+    rw [sub]
+    exact dead
+  have e := van _ H
+  rw [← e,rs.twice] at eq
+  have vh : v (B x y) = complex.zero := by
+    have a := congrArg complex.re eq
+    have b := congrArg complex.im eq
+    apply complex.ext <;> simp at a b ⊢ <;> linarith
+  have c : complex.sub (rs.num l) (rs.num k) = complex.zero := rs.cancel _ _ _ d (by rw [← e,vh,complex.zero_mul])
+  obtain ⟨t,A,nz⟩ := other.2
+  exact nz (by rw [van t A,c,complex.zero_mul])

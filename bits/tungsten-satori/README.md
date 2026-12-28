@@ -595,10 +595,15 @@ data and standard modules for small complex simple algebras.
 The generated `rootDecomposition` proves that the quotient has a
 [nondegenerate Killing form](prelude/algebra/sl2_killing.sat) and a
 [maximal torus](prelude/algebra/complex_cartan.sat) with a direct sum
-of simultaneous weight spaces. The concrete C₄ and A₄ constructions
-also give regular elements, their centralizers and exact trace duals.
-For arbitrary competitors the stronger `rootBound` still assumes
-[compatible triangular frames and recognition from roots](benchmarks/discovery/EXCEPTIONAL.md#killing-form-and-root-spaces).
+of simultaneous weight spaces. The generated `cartanDecomposition` then
+[constructs compatible triangular frames](prelude/algebra/triangular_frame.sat)
+and proves the zero space is the Cartan. Its
+[root system](prelude/algebra/complex_reduced.sat) has one-dimensional
+root spaces, integral pairings and reflection closure. The concrete
+C₄ and A₄ constructions give regular elements, exact trace duals
+and positive Cartan heights. For arbitrary competitors, `rootBound`
+still assumes [recognition of the diagram, dimension and standard
+modules](benchmarks/discovery/EXCEPTIONAL.md#killing-form-and-root-spaces).
 
 The small real representation hypothesis fails for some competitors.
 Satori [constructs unitary examples](lib/unitary_certificate.w) with

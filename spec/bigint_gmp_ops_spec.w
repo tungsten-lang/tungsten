@@ -79,6 +79,17 @@ word_power = 1 << 57
 check("word power quotient", (word_power * word_q).tdiv(word_power), word_q)
 check("word power remainder", (word_power * word_q).tmod(word_power), 0)
 
+# Keep both results live across the transition from immediate to
+# boxed quotients. The negative immediate range extends one further.
+limit = 1 << 47
+[limit - 1, limit, limit + 1].each ->(q)
+  dividend = word_shifted * q + word_shifted - 1
+  positive = dividend.tdiv(word_shifted)
+  negative = (-dividend).tdiv(word_shifted)
+  check("word positive limit [q]", positive, q)
+  check("word negative limit [q]", negative, -q)
+  check("word limit remainder [q]", dividend.tmod(word_shifted), word_shifted - 1)
+
 # The low odd word is the same as a normalized short divisor.
 # Switch between exact inverses and general division reciprocals.
 [4, 8].each ->(width)

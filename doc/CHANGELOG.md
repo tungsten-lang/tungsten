@@ -16,6 +16,10 @@
   assembly, as on ARM64. Cinder used to skip `asm` bodies for x86-64 without a
   word. It now assembles them, and stops at an instruction it does not know.
   `bits/tungsten-cinder/spec/x64_asm_spec.w`.
+- **`GC.enable` does not crash on macOS 15** — a word that only looks like a
+  pointer could make `malloc_size` read memory that is not there. Programs that
+  use the compiler as a library, such as Satori, hit this.
+  `spec/core/gc_pointer_like_words_spec.w`.
 - **A range slice shares its elements on every engine, unless it is frozen** —
   `s = a[1..3]` was a copy in the Ruby engine and shared memory in the others.
   Now a write to `s` or `a` shows in the other everywhere, also for typed and

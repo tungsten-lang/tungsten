@@ -197,6 +197,33 @@ check twice 134 "block released twice" TUNGSTEN_GC_GUARD=1
 check none 0 "end of program" TUNGSTEN_GC_GUARD=1
 check collections 0 "often" TUNGSTEN_GC_STRESS=10
 
+# macOS 15's malloc_size read the region of an address in the nano zone's range
+# before anything else, and faulted when there was none. This one does the same.
+if [ "$(uname -s)" = Darwin ]; then
+  cat > "$OUT/malloc_size.c" <<'EOF'
+#include <malloc/malloc.h>
+#include <stdint.h>
+static size_t strict_malloc_size(const void *p) {
+  uintptr_t a = (uintptr_t)p;
+  if (a >> 44 == 6) (void)*(volatile char *)(a & ~(uintptr_t)0x1fffffff);
+  return malloc_size(p);
+}
+__attribute__((used, section("__DATA,__interpose"))) static struct { const void *new, *old; } swap = {
+    (const void *)strict_malloc_size, (const void *)malloc_size};
+EOF
+  "$("$ROOT/bin/commands/toolchain.sh" cc)" -dynamiclib -o "$OUT/malloc_size.dylib" "$OUT/malloc_size.c" &&
+    "$TUNGSTEN" compile spec/core/gc_pointer_like_words_spec.w --out "$OUT/words" > "$OUT/words.log" 2>&1 &&
+    limited "$OUT/words.log" DYLD_INSERT_LIBRARIES="$OUT/malloc_size.dylib" "$OUT/words"
+  status=$?
+  if [ "$status" -eq 0 ] && grep -q '^PASS pointer-like words' "$OUT/words.log"; then
+    echo "PASS [pointer-like words]"
+  else
+    cat "$OUT/words.log"
+    echo "FAIL [pointer-like words] exit $status"
+    fail=1
+  fi
+fi
+
 # ── 2. The specs ─────────────────────────────────────────────────
 if [ $# -gt 0 ]; then specs=("$@"); else specs=("${DEFAULT_SET[@]}"); fi
 for spec in "${specs[@]}"; do

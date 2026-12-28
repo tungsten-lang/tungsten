@@ -130,6 +130,7 @@
     u64 stress_every        # TUNGSTEN_GC_STRESS: collect on every Nth allocation, 0 = off
     u64 stress_count        # +1120: allocations seen while it is on
     u64 stress_bias         # keeps nursery_bytes over the flush limit while it is on
+    u64 nano_region         # +1136: the last nano-zone region found mapped (macOS)
 
 # ---- Low-Level Atomic / Register / Callback Helpers ----
 
@@ -259,8 +260,34 @@ on macos
     Tungsten.alwaysinline!
     ccall_nobox("pthread_get_stackaddr_np", th)
 
+  # malloc's nano zone hands out addresses 0x6000_0000_0000 and up, in regions
+  # of 512 MB that it maps whole and never gives back. A word that only looks
+  # like a pointer can name a region that does not exist, and macOS 15's
+  # malloc_size then reads that region's block table and faults.
+  fn __gc_nano_region_missing?(p) (i64) i64
+    Tungsten.noinline!
+    region = p & -0x2000_0000
+    st = WGcStateView.at(__gc_state())
+    if (st$nano_region ## i64) == region
+      return 0
+    # mach_vm_region reports the first mapping that ends above the address.
+    q = stack_alloc(64)
+    ptr_store_u64(q, 0, region ## u64)     # in: the address, out: where the mapping starts
+    ptr_store_u64(q, 8, 0 ## u64)          # its size
+    raw_store_u32(q, 16, 9)                # VM_REGION_BASIC_INFO_COUNT_64
+    raw_store_u32(q, 20, 0)                # object name
+    task = ccall_nobox("mach_task_self") & 0xFFFF_FFFF
+    kr = ccall_nobox("mach_vm_region", task, q, q + 8, 9 ## i64, q + 24, q + 16, q + 20) & 0xFFFF_FFFF   # VM_REGION_BASIC_INFO_64
+    if kr != 0 || (ptr_load_u64(q, 0) ## i64) > region
+      return 1
+    st$nano_region = region ## u64
+    0
+
+  # The size of the malloc block that starts at `p`, or 0 when none does.
   fn __gc_malloc_size(p) (i64) i64
     Tungsten.alwaysinline!
+    if (p >> 44) == 6 && __gc_nano_region_missing?(p) != 0
+      return 0
     ccall_nobox("malloc_size", p)
 
   fn __gc_dyld_image_count(dummy) (i64) i64

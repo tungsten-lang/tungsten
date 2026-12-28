@@ -1124,6 +1124,18 @@ Connectedness proves coverage. The result gives an indexed traversal
 of each side of a path, including the singleton case, or all three
 arms of a fork.
 
+The [family proof](../../prelude/algebra/dynkin_family.sat) uses the
+actual real heights of the quotient. An arm of length at least k costs
+strictly more than k/(k+1) of the center height at its first vertex.
+The cases k = 1, 2, 3, 5 exclude the fork triples (2,2,2), (1,3,3),
+(1,2,5) and all larger triples in componentwise order. This leaves D
+and E₆–E₈. On a path the position and orientation of a multiple bond
+distinguish the B and C cases, the central F₄ bond and the G₂ triple
+bond. The [node count](../../prelude/algebra/dynkin_rank.sat) appends
+each arm to the center without overlap and proves surjectivity from
+coverage. Thus the diagram supplies the rank equations, including
+when two or three arms have the same length.
+
 **Dimension.** The [rank proof](../../prelude/algebra/quotient_rank.sat)
 filters a finite cover without counting two weights that agree on the
 Cartan twice. Cutting by an independent coordinate costs exactly one
@@ -1157,6 +1169,16 @@ the expected A, B, C and D roots in simple coordinates by prefix
 sums and matches both signs bijectively against the observed roots.
 The benchmark recomputes those labels in ambient coordinates.
 
+For a fixed matrix, the [coordinate checker](../../prelude/algebra/cartan_inventory.sat)
+uses minus the Cartan matrix with coroots indexing rows. The first
+rows of the inventory are the simple unit vectors. Every later row
+has a reflection to an earlier row. Every reflection must have the
+claimed target, and the rows must be distinct. Evaluating on the
+dual coweights distinguishes the resulting functionals on the actual
+Cartan. `diagram.Count` gives both an exhaustive list and its size on
+any matching quotient. These are finite certificates for each tested
+rank in B, C and D. The interval argument for A works uniformly in rank.
+
 **Representations on the quotient.** For any root, the
 [rank-one construction](../../prelude/algebra/quotient_fundamental.sat)
 normalizes an opposite pair with [x,y] = h. Three functionals killing
@@ -1174,6 +1196,14 @@ to zero weight. If only one simple subtraction occurs and no second
 step occurs, the labels give a fundamental weight. Irreducibility
 follows from maximality of P among proper ideals.
 
+A [second test](../../prelude/algebra/quotient_weights.sat) marks a
+row dominating all other rows in simple coordinates with exactly one
+unit Dynkin label and all other labels zero. Positivity of the chamber
+makes this a highest root. Invariance of the Killing form transfers
+its labels to every normalized simple sl₂ triple. The resulting
+`diagram.Action` certifies a fundamental adjoint on any matching
+quotient, including the tested B types of rank at least three and D types.
+
 **Higher rank.** For a minuscule weight each simple string has at
 most two entries. The [solver](../../lib/fundamental_module.w) visits
 each weight once, retaining every lowering edge, including edges
@@ -1187,17 +1217,28 @@ isolate one coordinate at a time, proving irreducibility. An
 [ordered A path](../../prelude/algebra/fundamental_path.sat) supplies
 its natural weight table in every positive rank.
 
+The [weight construction](../../prelude/algebra/quotient_labels.sat)
+normalizes the Killing duals of the fundamental coweights. A functional
+on the quotient Cartan that vanished on every simple coroot but survived
+somewhere else would supply an extra independent pivot, contradicting
+the rank calculation. Thus the labels determine the weight uniquely
+on the Cartan. The proof realizes the table there and verifies that
+every lowering edge subtracts the corresponding simple root. The
+generated proofs for minuscule modules use the same row order as
+the concrete matrices.
+
 **Classification boundary.** For an arbitrary quotient, `rootBound`
 uses [`torus.recognition`](../../prelude/algebra/sl2_diagram.sat)
 only below complex dimension 36. The input now includes
 [`diagram.Structure`](../../prelude/algebra/quotient_structure.sat).
-For any enumeration the quotient supplies the ordered arms, the
-reflection theorem and a check for proposed weight tables. Recognition
-still chooses a family and compatible numbering with integral arm
-witnesses. An ordered A path needs no root table. Other families still
-need a reflection table of the proposed size. The abstract presentation
-actions also need to be realized on the quotient with the required
-invariant forms. The sharp lower bounds remain conditional.
+For any enumeration the quotient supplies the ordered arms, admissible
+family, rank equations and a check for proposed root and weight tables.
+Recognition still supplies a compatible numbering. An ordered A path
+needs no root table. Other families need a coordinate table of the
+required size. Realizing the minuscule weights on the Cartan leaves
+the extension of the generator matrices to a bracket-preserving action
+of the entire quotient and the required invariant forms open.
+The sharp lower bounds remain conditional.
 
 **Concrete upper bounds.** On the discovered C₄ and A₄ brackets the
 [solver](../../lib/exceptional_discovery.w) searches in simple coroot

@@ -80,6 +80,16 @@ def check_fundamental_modules(proof, h, ops, simple, roots, diag, torus, dual)
     marker = proof[/^-- #{h} minuscule #{tag} orbit (\d+)$/, 1]
     abort "wrong minuscule report" unless marker == short&.size&.to_s
     abort "wrong minuscule weights" if short && short.sort != labels.map(&:to_a).sort
+    certificate = proof[/^\+ #{h}\.#{tag}Labels : (.*)$/, 1]
+    if short
+      table = "#{h}.#{tag}Weights"
+      expected = "diagram.Weights #{simple.size} #{h}.rootEntries #{i} #{d} #{table}"
+      lines = []
+      diagram_matrix(lines, table, labels.map { |row| row.to_a.map(&:to_i) })
+      abort "wrong quotient weights" unless certificate == expected && proof.include?(lines.first + "\n")
+    else
+      abort "spurious minuscule certificate" if certificate
+    end
     [tag, labels]
   end
   pairs = proof.scan(/^-- #{h} dual (rep\d+) (rep\d+)$/)

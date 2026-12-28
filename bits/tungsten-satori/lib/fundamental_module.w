@@ -253,6 +253,84 @@
       raise "roots: incomplete fundamental orbit"
     self
 
+# Reindex the actual Weyl traversal, retaining its simple-root prefix.
+# The checker can reuse this table for any realization with the same
+# coroot evaluations. Its graph convention is minus the Cartan matrix.
++ CartanInventory
+  ro :rows, :edges, :top, :node
+
+  -> new(system)
+    @rank = system.simple.size
+    @entries = system.cartan.map -> (row) row.map(-> (v) -v)
+    index = {}
+    @rows = []
+    @top = 0
+    height = 0
+    system.traversal.each_with_index -> (k,b)
+      index[k] = b
+      row = system.coordinates[k]
+      @rows.push(row)
+      level = 0
+      row.each -> (v) level += v
+      if level > height
+        @top = b
+        height = level
+    @edges = system.traversal.map -> (k)
+      system.reflections.map -> (perm) index[perm[k]]
+    @node = nil
+    highest = system.traversal[@top]
+    support = 0
+    system.coroots.each_with_index -> (h,j)
+      value = system.evaluate(h,highest)[0]
+      if value != 0
+        support += 1
+        if value == 1
+          @node = j
+    if support != 1
+      @node = nil
+
+  -> table(lines,name,rows,field)
+    parts = []
+    rows.each_with_index -> (row,i)
+      cols = []
+      row.each_with_index -> (v,j)
+        if v != 0
+          cols.push("if j = "+j.to_s+" then "+v.to_s+" else ")
+      parts.push("if i = "+i.to_s+" then ("+cols.join("")+"0) else ")
+    lines.push("-> "+name+" (i j : ℕ) : "+field+" := "+parts.join("")+"0")
+
+  -> emit(lines,name)
+    table(lines,name+".rootEntries",@entries,"ℝ")
+    table(lines,name+".rootCoordinates",@rows,"ℝ")
+    table(lines,name+".rootNext",@edges,"ℕ")
+    args = @rank.to_s+" "+name+".rootEntries "+@rows.size.to_s+" "+name+".rootCoordinates"
+    checked = args+" "+name+".rootNext"
+    lines.push("+ "+name+".inventory : stock.check "+checked)
+    lines.push("  unfold stock.check")
+    lines.push("  decide")
+    lines.push("+ "+name+".rootCensus : diagram.Count "+args)
+    lines.push("  exact diagram.count "+checked+" "+name+".inventory")
+    if @node != nil
+      label = @top.to_s+" "+@node.to_s
+      lines.push("+ "+name+".marked : stock.mark "+args+" "+label)
+      lines.push("  unfold stock.mark")
+      lines.push("  decide")
+      lines.push("+ "+name+".fundamentalAdjoint : diagram.Action "+args+" "+label)
+      lines.push("  exact diagram.action "+checked+" "+name+".inventory "+label+" "+name+".marked")
+
+  # The same lowering traversal supplies the abstract weight table
+  # and the basis order used in the concrete action matrices.
+  -> minuscule(lines,name,i,weights)
+    op = name+".rep"+(i+1).to_s
+    table(lines,op+"Weights",weights,"ℝ")
+    args = @rank.to_s+" "+name+".rootEntries "+i.to_s+" "+weights.size.to_s+" "+op+"Weights"
+    lines.push("+ "+op+"Short : mini.check "+args)
+    lines.push("  unfold mini.check")
+    lines.push("  decide")
+    lines.push("+ "+op+"Labels : diagram.Weights "+args)
+    lines.push("  apply diagram.weights")
+    lines.push("  exact mini.certify "+args+" (by unfold mini.bonds; decide) (by decide) "+op+"Short")
+
 # Print the full action in the same coordinates as the reconstructed
 # Lie algebra. Each row checks the bracket for arbitrary algebra elements
 # and the highest-weight equations for the first coordinate vector.
@@ -263,10 +341,14 @@
 
   -> emit(coords)
     system = @lie.roots
+    census = CartanInventory.new(system)
+    census.emit(@lines,@name)
     modules = []
     system.simple.each_with_index -> (root,i)
       model = FundamentalModule.new(system.cartan,i).build().extend(@lie,coords)
       modules.push(model)
+      if model.minuscule
+        census.minuscule(@lines,@name,i,model.weights)
       certificate(model,i,root)
       proof = FundamentalOrbit.new(model).discover()
       SimpleCertificate.new(@name+".rep"+(i+1).to_s,@ty,@lines,proof,@name).emit()

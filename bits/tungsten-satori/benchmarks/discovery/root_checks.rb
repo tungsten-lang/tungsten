@@ -25,8 +25,14 @@ def fork_matrix(rank, branch)
 end
 ROOT_TYPES = {
   "A9" => [99, 90, nil, path_matrix(9)],
+  "B6" => [78, 72, nil, path_matrix(6, 1, 2)],
   "B7" => [105, 98, nil, path_matrix(7, 1, 2)],
+  "B8" => [136, 128, nil, path_matrix(8, 1, 2)],
+  "C5" => [55, 50, nil, path_matrix(5, 2, 1)],
+  "C6" => [78, 72, nil, path_matrix(6, 2, 1)],
+  "C7" => [105, 98, nil, path_matrix(7, 2, 1)],
   "C8" => [136, 128, nil, path_matrix(8, 2, 1)],
+  "D7" => [91, 84, nil, fork_matrix(7,1)],
   "D8" => [120, 112, nil, fork_matrix(8,1)],
   "A1" => [3, 2, 2, [[2]]],
   "A2" => [8, 6, 6, [[2,-1],[-1,2]]],

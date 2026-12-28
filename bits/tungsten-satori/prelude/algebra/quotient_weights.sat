@@ -1,0 +1,133 @@
+import algebra.cartan_inventory
+import algebra.fundamental_adjoint
+
+-- Coroot labels computed on a selected axis are also the labels
+-- on every normalized sl₂ triple for the same simple root in g/P.
++ stock.compare (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (u w : ((ℕ → ℂ) → ℂ)) (b h x y : (ℕ → ℂ)) (U : base.Axis n B P K T u b)
+    (L : fund.Triple n B P T w h x y) (same : base.same T u w) :
+    ∀ t, T t → K h t = K b t
+  have H := U.real
+  unfold rs.real at H
+  have X := L.plus
+  have Y := L.minus
+  unfold roots.space roots.eigen at X Y
+  have F := R.killing
+  have inside := R.maximal.split.inside
+  have law : ∀ s, T s → K h s = complex.mul (u s) (K x y) := by
+    intro s A
+    have Z := inside s A
+    have D := F.dual y Y.1
+    have eq := F.inv x y s X.1 Y.1 Z
+    rw [L.comm,F.sym y _ Y.1 (S.lie.closed x s X.1 Z),S.lie.skew x s X.1 Z,D.lin.times,X.2 s A _ D] at eq
+    rw [same s A]
+    exact roots.cancel _ _ eq
+  have norm : K b b = complex.mul (rs.num 2) (K x y) := by
+    have q := U.dual h L.torus
+    rw [F.sym b h (inside b H.1) (inside h L.torus),law b H.1,U.unit,same h L.torus,L.unit] at q
+    symm
+    apply rs.half
+    rw [q,rs.two,rs.twice]; ring
+  intro t A
+  apply rs.half
+  rw [U.dual t A,law t A,norm,rs.two,rs.twice]; ring
+
++ stock.transfer (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (u w z : ((ℕ → ℂ) → ℂ)) (b h x y : (ℕ → ℂ)) (U : base.Axis n B P K T u b)
+    (L : fund.Triple n B P T w h x y) (same : base.same T u w) (root : rs.root n B P T z) :
+    z h = z b
+  obtain ⟨t,V⟩ := base.axis n B P S K T R sys zero z root
+  have H := U.real
+  have J := V.real
+  unfold rs.real at H J
+  have nz : K t t ≠ complex.zero := by
+    intro eq
+    have p := V.positive
+    rw [eq,complex.zero_re] at p; linarith
+  have inside := R.maximal.split.inside
+  apply rs.cancel _ _ _ nz
+  rw [← V.dual h L.torus,← V.dual b H.1,R.killing.sym t h (inside _ J.1) (inside _ L.torus),
+    R.killing.sym t b (inside _ J.1) (inside _ H.1),stock.compare n B P S K T R _ _ _ _ _ _ U L same t J.1]
+
+-- The certificate identifies a row dominating every other row in
+-- the simple basis, with one fundamental Dynkin label.
+-> stock.mark (l : ℕ) (a : ℕ → ℕ → ℝ) (k : ℕ) (v : ℕ → (ℕ → ℝ)) (b j : ℕ) : Prop :=
+  b < k ∧ j < l ∧ (∀ c < k, ∀ i < l, v c i ≤ v b i) ∧
+  ∀ i < l, 0-(∑ s < l, a i s*v b s) = if i = j then 1 else 0
+
++ stock.monotone (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (r : (ℕ → ℂ)) (u v : (ℕ → ℝ)) :
+    (∀ i < l, 0 < complex.re (e i r)) → (∀ i < l, u i ≤ v i) →
+    base.height r (stock.form l e u) ≤ base.height r (stock.form l e v)
+  unfold base.height stock.form
+  induction l with pos le l ih pos le
+  · rw [csum.zero,csum.zero]; linarith
+  rw [succ_eq_add_one.nat] at pos le ⊢
+  have h := ih (by intro i hi; exact pos i (by omega)) (by intro i hi; exact le i (by omega))
+  have a := pos l (by omega)
+  have d := le l (by omega)
+  simp only [csum.succ,complex.add_re,complex.mul_re,complex.of_real_re,complex.of_real_im]
+  nlinarith
+
+-- On this module the operators are the quotient brackets themselves.
+-- A submodule is an ideal containing P. The marked line generates
+-- the whole module and each positive root operator kills it modulo P.
+prop_structure stock.Fundamental (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (u z : ((ℕ → ℂ) → ℂ)) (v : (ℕ → ℂ)) :=
+  node : base.simple n B P T r u
+  top : adj.top n B P T r z
+  line : roots.space n B P T z v
+  live : ¬ P v
+  highest : ∀ w y, base.pos n B P T r w → roots.space n B P T w y → P (B y v)
+  labels : ∀ w h x y, fund.Triple n B P T w h x y → base.simple n B P T r w →
+    (base.same T u w → z h = complex.one) ∧ (¬ base.same T u w → z h = complex.zero)
+  irreducible : ∀ U, cx.Ideal n B U → (∀ x, P x → U x) → ∀ x, U x → ¬ P x → ∀ y, cx.block n y → U y
+
++ stock.fundamental (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e)
+    (x d : ℕ → (ℕ → ℂ)) (N : ∀ i < l, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i))
+    (a : ℕ → ℕ → ℝ) (labels : ∀ i < l, ∀ j < l, a i j = 0-complex.re (e j (x i)))
+    (k : ℕ) (v : ℕ → (ℕ → ℝ)) (next : ℕ → ℕ → ℕ) (ok : stock.check l a k v next)
+    (b j : ℕ) (mark : stock.mark l a k v b j) :
+    ∃ y, stock.Fundamental n B P T r (e j) (stock.form l e (v b)) y
+  obtain ⟨hb,hj,dom,weight⟩ := mark
+  have X : ∀ i < l, base.Axis n B P K T (e i) (x i) := by intro i hi; exact (N i hi).1
+  have table := stock.lift n B P K T r l e L x d N a labels k v next ok
+  have F := invt.list n B P S K T R sys zero r D l e L x X k _ table
+  have H := D.regular.real
+  unfold rs.real at H
+  have top : adj.top n B P T r (stock.form l e (v b)) := by
+    have max : ∀ w, rs.root n B P T w → base.height r w ≤ base.height r (stock.form l e (v b)) := by
+      intro w W
+      obtain ⟨c,hc,eq⟩ := F.all w W
+      unfold base.height
+      rw [eq r H.1]
+      exact stock.monotone l e r (v c) (v b) (by intro i hi; exact (L.good i hi).1.2) (dom c hc)
+    refine ⟨⟨F.good b hb,?_⟩,max⟩
+    have pos := (L.good j hj).1.2
+    have cap := max (e j) (L.good j hj).1.1
+    linarith
+  obtain ⟨y,Y,live,line⟩ := sys.lines _ (F.good b hb)
+  refine ⟨y,L.good j hj,top,Y,live,?_,?_,?_⟩
+  · intro w u W U
+    exact adj.killed n B P S K T R sys r D _ top y Y w W u U
+  · intro w h u t Q W
+    obtain ⟨i,hi,eq⟩ := L.all w W
+    have same : base.same T (e i) w := by intro s M; exact (eq s M).symm
+    have lab : ∀ c < l, e c (x i) = complex.of_real (0-a i c) := by
+      intro c hc
+      have J := (X i hi).real
+      unfold rs.real at J
+      apply complex.ext
+      · rw [labels i hi c hc,complex.of_real_re]; ring
+      rw [J.2 _ (L.good c hc).1.1,complex.of_real_im]
+    have hit := stock.transfer n B P S K T R sys zero _ _ _ _ _ _ _ (X i hi) Q same (F.good b hb)
+    rw [hit,stock.value l e (v b) _ _ lab,weight i hi]
+    constructor
+    · intro yes
+      have ident : i = j := by
+        by_contra bad
+        apply tree.diff T _ l e L i j hi hj bad
+        intro s M
+        rw [same s M,yes s M]
+      rw [if_pos ident]; apply complex.ext <;> simp
+    intro no
+    have diff : i ≠ j := by intro z; rw [z] at same; exact no same
+    rw [if_neg diff]; apply complex.ext <;> simp
+  intro U I inc u V live0
+  exact adj.irreducible n B P S U I inc u V live0

@@ -136,7 +136,7 @@
 # matrices. Every nonzero entry of a simultaneous eigenvector must
 # have the same row weight minus column weight.
 + DerivationRoots
-  ro :space, :diagonal, :roots, :weights, :simple, :cartan, :coroots, :reflections, :kind, :opposite, :chain, :branch, :heights, :inventory
+  ro :space, :diagonal, :roots, :weights, :simple, :cartan, :coroots, :reflections, :kind, :opposite, :chain, :branch, :heights, :inventory, :coordinates, :traversal
 
   -> new(@algebra, ctx, space = nil)
     @n = @algebra.n
@@ -298,6 +298,8 @@
       row.each_with_index -> (a,j) value += a*@heights[j]
       if @heights[i] <= 0 || value != 2
         raise "roots: invalid Cartan height"
+    @traversal = todo
+    @coordinates = coords
     coords
 
   # On a path, cut at the multiple edge. Positivity requires

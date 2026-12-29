@@ -1566,7 +1566,7 @@ module Tungsten
       op = node.operator
       @profile_binary_ops[op] += 1 if @profile_enabled
       if op == :/ && node.right.is_a?(AST::Int) && node.left.is_a?(AST::Var) && (func = named_function(node.left))
-        return method_reference(node, func)
+        return function_as_lambda(node, func)
       end
 
       left = node.left.eval_in(self)
@@ -2301,7 +2301,7 @@ module Tungsten
     end
 
     # `add/2`: the function `add` as a lambda of two arguments.
-    def method_reference(node, func)
+    def function_as_lambda(node, func)
       arity = node.right.value
       params = func.args || EMPTY_ARGS
       required = params.each_with_index.count { |param, i| param.default.nil? && i != func.splat_index }

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "etc"
+
 module Tungsten
   module Runtime
     class PackedNode
@@ -353,7 +355,8 @@ module Tungsten
         "w_node_compact_int_extern" => 109,
         "w_node_compact_int_raw_extern" => 110,
         "w_ast_store_linearize" => 111,
-        "w_loc_path" => 112
+        "w_loc_path" => 112,
+        "w_physical_memory_bytes" => 113
       }.freeze
 
       def dispatch_compiler_ccall(cname, args)
@@ -913,9 +916,21 @@ module Tungsten
         when 112
           @loc_files_by_path.each { |path, fids| return path if fids.include?(args[1].to_i) }
           nil
+        when 113
+          physical_memory_bytes
         else
           COMPILER_CCALL_MISS
         end
+      end
+
+      def physical_memory_bytes
+        return 0 unless defined?(Etc::SC_PHYS_PAGES) && defined?(Etc::SC_PAGESIZE)
+
+        pages = Etc.sysconf(Etc::SC_PHYS_PAGES).to_i
+        page_size = Etc.sysconf(Etc::SC_PAGESIZE).to_i
+        pages.positive? && page_size.positive? ? pages * page_size : 0
+      rescue SystemCallError, NotImplementedError
+        0
       end
 
       def wire_packed_schema_fields(kind)

@@ -4024,6 +4024,23 @@ criteria use the same threshold. The latter needs 943 rows and
 at most 46,816 incidence bits plus 44 pivot pairs. Starting with
 912 valid rows in class order, 31 successful greedy choices suffice.
 
+#### Weighted variance and completion
+
+The [weighted variance theorem](../tungsten-satori/prelude/finite_variance_completion.sat)
+extends a family of k(k+1)/2 − d lines with absolute cosine
+1/√(k+2) to k(k+1)/2 lines whenever k ≥ 32, d < k and
+3d(d−1) < 16(k+1). The given vectors stay fixed. This allows
+21, 25 and 30 missing lines in dimensions 79, 119 and 167.
+
+For dimension 47, the separate seventeen-line argument remains
+stronger. At eighteen vacancies [failure of completion](../tungsten-satori/prelude/finite_eighteen_obstruction.sat)
+would require rank 14 and a pair of images with one common normal
+direction. For one sign, [the corresponding kernel](../tungsten-satori/prelude/finite_signed_kernel.sat)
+contains a nonzero input and every test sends it into the signed
+image. After [orthogonal projection](../tungsten-satori/prelude/finite_eighteen_action.sat)
+the tests commute and square to the identity on that kernel.
+Completion at this threshold remains open.
+
 #### Rational local maps
 
 [The denominator lemma](../tungsten-satori/prelude/dyadic_common_denominator.sat)
@@ -4703,6 +4720,13 @@ SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-sator
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_seventeen_completion_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/simple_pairing_seventeen_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/graph47_seventeen_sample_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_normal_pencil_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_normal_profile_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_variance_completion_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_thin_witness_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_thin_kernel_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_eighteen_obstruction_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_eighteen_action_spec.sat
 ruby bits/tungsten-arithmetic-geometry/spec/wire_order_spec.rb
 bits/tungsten-satori/bin/satori check bits/tungsten-satori/examples/finite_certificates.sat
 bits/tungsten-satori/bin/satori check bits/tungsten-satori/examples/release_algebra.sat

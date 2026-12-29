@@ -1,0 +1,53 @@
+-- Compress each test to the signed image. All equalities are
+-- tested against that image, so no inverse of its Gram is needed.
+import finite_signed_projection
+
+-> fvc.dot (d : ℕ) (S : α → ℕ → ℝ) (x y : α) : ℝ :=
+  finite_l2.dot d (S x) (S y)
+
+-> fvc.model (d : ℕ) (S : α → ℕ → ℝ) (B : α → α → ℕ → ℝ) (T : α → α → α) : Prop :=
+  ∀ i x y, fvc.dot d S (T i x) y = finite_l2.dot d (B i x) (S y)
+
++ fvc.choose (d : ℕ) (S : α → ℕ → ℝ) (B : α → α → ℕ → ℝ) (h : fvc.onto d S) :
+    ∃ T, fvc.model d S B T
+  obtain ⟨f,g⟩ := choice.function (fun z x => ∀ y, finite_l2.dot d z (S y) = finite_l2.dot d (S x) (S y)) h
+  refine ⟨fun i x => f (B i x),?_⟩
+  intro i x y; exact (g (B i x) y).symm
+
++ fvc.swap (d : ℕ) (S : α → ℕ → ℝ) (x y : α) :
+    fvc.dot d S x y = fvc.dot d S y x
+  exact finite_l2.dot_comm d _ _
+
++ fvc.exact (d : ℕ) (S : α → ℕ → ℝ) (B : α → α → ℕ → ℝ)
+    (T : α → α → α) (h : fvc.model d S B T) (i x : α) (u : fpl.inside d S (B i x)) (z : ℕ → ℝ) :
+    finite_l2.dot d (S (T i x)) z = finite_l2.dot d (B i x) z
+  obtain ⟨y,t⟩ := u
+  have a : ∀ j, finite_l2.dot d (S (T i x)) (S j) = finite_l2.dot d (S y) (S j)
+    intro j; rw [finite_l2.dot_comm d (S y),←t,finite_l2.dot_comm d (S j)]; exact h i x j
+  let w := fun l => S (T i x) l-S y l
+  have m : finite_l2.dot d w w = 0
+    rw [w_def,fpl.sub,finite_l2.dot_comm d (S (T i x)),finite_l2.dot_comm d (S y),
+      fpl.sub,fpl.sub,a,a y]; ring
+  have g := flr.zero d z w (fsq.norm_zero d w m)
+  rw [finite_l2.dot_comm,w_def,fpl.sub] at g
+  rw [finite_l2.dot_comm d (B i x),t,finite_l2.dot_comm d z]; linarith
+
++ fvc.cross (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (p : ∀ i < d, smq.sym (M i))
+    (g : fbt.cross k d M) (i x y z : ℕ → ℝ) :
+    finite_l2.dot d (fbt.B k M i x) (fbt.B k M z y) =
+      finite_l2.dot d (fbt.B k M i y) (fbt.B k M z x)
+  rw [fbt.exchange k d M p g,finite_l2.dot_comm]
+
+-> fvc.action (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) : Prop :=
+  (∀ i x y, fvc.dot d S (T i x) y = fvc.dot d S x (T i y)) ∧
+    ∀ i x y, fvc.dot d S (T i x) y = fvc.dot d S (T x i) y
+
++ fvc.act (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (p : ∀ i < d, smq.sym (M i))
+    (g : fbt.cross k d M) (u v : ℕ → ℝ) (a : ℝ) (S : (ℕ → ℝ) → ℕ → ℝ)
+    (e : S = fvc.avg d (fbt.B k M u) (fbt.B k M v) a)
+    (T : (ℕ → ℝ) → (ℕ → ℝ) → ℕ → ℝ) (h : fvc.model d S (fbt.B k M) T) :
+    fvc.action d S T
+  constructor
+  · intro i x y; rw [fvc.swap d S x,h i x y,h i y x,e,fvc.right,fvc.right,
+      fvc.cross k d M p g i x y u,fvc.cross k d M p g i x y v]
+  intro i x y; rw [h i x y,h x i y,finite_l2.dot_comm,fbt.flip k d M p,finite_l2.dot_comm]

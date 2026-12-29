@@ -1,0 +1,27 @@
+import finite_thin_kernel
+import finite_six_equations_spec
+
++ vat.thin_edge : fxt.thin 7 (xtt.L 0) (xtt.L 1)
+  refine ⟨fp.unit 5,?_⟩
+  intro w t r
+  obtain ⟨⟨z,p⟩,a,b⟩ := t
+  apply p; rw [finite_l2.dot_comm]; apply flr.zero; intro i hi
+  by_cases h : i = 5
+  · rw [h,←fp.read 7 5 w (by decide)]; exact r
+  have u : ∀ i < 7, i ≠ 5 → ∃ j < 4,
+      (∀ m < 7, xtt.L 0 (fp.unit j) m = fp.unit i m) ∨ (∀ m < 7, xtt.L 1 (fp.unit j) m = fp.unit i m)
+    decide
+  obtain ⟨j,hj,q⟩ := u i hi h
+  rw [←fp.read 7 i w hi]
+  obtain c | c := q
+  · rw [←fsv.same 7 (xtt.L 0 (fp.unit j)) (fp.unit i) c]; exact a _
+  rw [←fsv.same 7 (xtt.L 1 (fp.unit j)) (fp.unit i) c]; exact b _
+
++ vat.kernel : ∃ a : ℝ, a*a = 1 ∧ ∀ x, fva.side 7 (xtt.L 0) (xtt.L 1) a x →
+    ∀ m < 4, finite_l2.dot 7 (fp.unit 5) (xtt.L m x) = 0
+  have p := xtt.normal 0 5 (by decide)
+  have q := xtt.normal 1 5 (by decide)
+  have s : fva.split 7 (xtt.L 0) (xtt.L 1) (fp.unit 5) := by
+    exact (fva.span 4 7 (by decide) (fbt.rows 4 xtt.M (fp.unit 0)) (fbt.rows 4 xtt.M (fp.unit 1))
+      vat.thin_edge (fp.unit 5) p q (by decide))
+  exact fva.kernel 7 4 xtt.L fp.unit xtt.tests 0 1 (by decide) (by decide) (fp.unit 5) s p q (by decide)

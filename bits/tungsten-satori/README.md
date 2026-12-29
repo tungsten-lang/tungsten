@@ -4337,6 +4337,13 @@ Optional:
 * `import finite_seventeen_completion` extends any 1,111–1,128 lines in dimension 47 at absolute cosine 1/7 and recognizes all omitted lines up to sign. [Tests](spec/finite_seventeen_completion_spec.sat)
 * `import simple_pairing_seventeen` reduces the list criterion to 1,111 lines. [Tests](spec/simple_pairing_seventeen_spec.sat)
 * `import graph47_seventeen_sample` uses 943 rows or 31 more choices from a valid 912-row prefix. [Tests](spec/graph47_seventeen_sample_spec.sat)
+* `import finite_normal_pencil` bounds the overlap of orthogonal projectors by [weighted variance](prelude/finite_normal_pencil.sat). [Tests](spec/finite_normal_pencil_spec.sat)
+* `import finite_normal_profile` derives [trace and overlap bounds](prelude/finite_normal_profile.sat) using [exact weights](prelude/finite_supported_weights.sat) from a matrix simplex. [Tests](spec/finite_normal_profile_spec.sat)
+* `import finite_variance_completion` [completes d vacancies](prelude/finite_variance_completion.sat) for k ≥ 32, d < k and 3d(d−1) < 16(k+1). [Tests](spec/finite_variance_completion_spec.sat)
+* `import finite_thin_witness` [finds two images with one common normal direction](prelude/finite_thin_witness.sat) by [subtracting a shared unit direction](prelude/finite_projector_peeling.sat). [Tests](spec/finite_thin_witness_spec.sat)
+* `import finite_thin_kernel` proves [vanishing on one signed kernel](prelude/finite_thin_kernel.sat) for paired maps with one common normal. [Tests](spec/finite_thin_kernel_spec.sat)
+* `import finite_eighteen_obstruction` gives [necessary conditions for failure](prelude/finite_eighteen_obstruction.sat) of completion from 1,110 lines in dimension 47. [Tests](spec/finite_eighteen_obstruction_spec.sat)
+* `import finite_eighteen_action` [represents the tests on the signed image](prelude/finite_eighteen_action.sat). The operators [commute](prelude/finite_signed_commutation.sat) and [square to the identity](prelude/finite_signed_involution.sat) on the signed kernel. [Tests](spec/finite_eighteen_action_spec.sat)
 * `import dyadic_projective_maps` proves asymptotic restriction from
   an integral map realizing a nonzero multiple of a finite target.
   `xw.projective` also allows pointwise dyadic maps and an arbitrary

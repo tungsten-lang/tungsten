@@ -1,0 +1,36 @@
+import finite_eighteen_action
+import finite_thin_kernel_spec
+
+-- Exercise the model on four coordinate vectors and the six edge slots.
++ vat.action : ∃ a S T, a*a = 1 ∧
+    fvc.system 7 4 fp.unit (fbt.B 4 xtt.M) (fp.unit 0) (fp.unit 1) a S T ∧
+    ∃ x, fvc.dot 7 S x x ≠ 0 ∧ fvc.central 7 S T x ∧ fvc.quiet 7 S T x ∧
+      ∀ i < 4, ∀ y, fvc.dot 7 S (T (fp.unit i) (T (fp.unit i) x)) y = fvc.dot 7 S x y
+  have p := xtt.normal 0 5 (by decide)
+  have q := xtt.normal 1 5 (by decide)
+  have s : fva.split 7 (xtt.L 0) (xtt.L 1) (fp.unit 5)
+    exact (fva.span 4 7 (by decide) (fbt.rows 4 xtt.M (fp.unit 0)) (fbt.rows 4 xtt.M (fp.unit 1))
+      vat.thin_edge (fp.unit 5) p q (by decide))
+  have o : ∀ i < 4, ∀ j < 4, ∀ w, finite_l2.dot 7 w (xtt.L i (fp.unit i)) = finite_l2.dot 7 w (xtt.L j (fp.unit j))
+    have d : ∀ i < 4, ∀ j < 7, xtt.L i (fp.unit i) j = fp.unit 6 j := by decide
+    intro i hi j hj w; rw [fsv.same 7 _ (fp.unit 6) (d i hi),fsv.same 7 _ (fp.unit 6) (d j hj)]
+  have det : flr.detect 4 4 fp.unit
+    intro z h i hi; rw [←fp.read 4 i z hi,finite_l2.dot_comm]; exact h i hi
+  have sy : ∀ i < 7, smq.sym (xtt.M i) := by intro i hi; exact xtt.sym i
+  obtain ⟨a,e,r⟩ := fva.restrict 4 4 7 (by decide) fp.unit det xtt.M sy xtt.cross xtt.L
+    (by rw [xtt.L]) xtt.tests o 0 1 (by decide) (by decide) vat.thin_edge
+    (fp.unit 3) (xtt.normal 0 3 (by decide)) (by exact ⟨fp.unit 2,by decide⟩)
+    (fp.unit 5) p q (by decide)
+  have j := xtt.tests.1 0 (by decide)
+  obtain ⟨S,T,t⟩ := fvc.build 4 4 7 xtt.M sy xtt.cross fp.unit (fp.unit 0) (fp.unit 1)
+    (fp.unit 5) a e (j 1 (by decide)) j s p q r
+  obtain ⟨x,h,g⟩ := r.1
+  exact ⟨a,S,T,e,t,x,fvc.start 7 4 fp.unit _ _ _ a S T t x h g⟩
+
++ vat.no_block (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1110 A A 48 1)
+    (no : ∀ T N, smq.data 47 (1110+18) T 48 168 → (∀ i < 1110, T i = smq.dyad (A i)) →
+      ¬fvc.block 47 1110 18 A (fbt.tail 1110 T) N) :
+    ∃ B, fqm.data 47 1128 7 B ∧ ∀ i < 1110, B i = A i
+  by_contra bad
+  obtain ⟨T,N,v,f,_,e⟩ := fvc.obstruction A h bad
+  exact no T N v f e

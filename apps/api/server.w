@@ -22,7 +22,7 @@
 #
 #   curl -sS --data-binary '<< 1 + 1' http://127.0.0.1:18099/api/run
 #
-# Compiled-only: Socket and OS.capture are compiled-runtime builtins.
+# The server needs the compiled runtime for Socket and Process.spawn.
 #
 # DEPLOYMENT — this cannot run on Cloudflare Workers/Pages. Executing a
 # program means fork+exec of a native binary, which a Workers isolate cannot

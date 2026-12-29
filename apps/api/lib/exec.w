@@ -393,7 +393,7 @@
     # macOS refuses to launch a freshly linked binary unsigned. Attempted
     # unconditionally and allowed to fail: on Linux `codesign` is simply absent,
     # which is why the failure is swallowed rather than platform-detected.
-    OS.system("codesign --force -s - '" + binary + "' >/dev/null 2>&1 || true")
+    system("codesign --force -s - '" + binary + "' >/dev/null 2>&1 || true")
 
     # Latch the gate for the child and send the attempt log to its own file, so
     # it never interleaves with the program's stderr.

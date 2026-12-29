@@ -133,14 +133,12 @@ JSU_BUILDING = [0]
   cmd = cmd + " TUNGSTEN_LL_PATH='" + tmp + ".ll' JSC_JS='" + s.src_path + "' JSC_UNIT='" + tmp + ".json'"
   cmd = cmd + " JSC_LIMIT=" + JSU_WINDOW[0].to_s + " JSC_SKIP=" + sh.skip.to_s + " JSC_MAXSIZE=" + JSU_MAXSIZE[0].to_s
   cmd = cmd + " '" + jsu_jsc() + "' compile --emit-ll '" + root + "/languages/js-aot/unit/prelude.w' -o '" + tmp + ".bin' >'" + tmp + ".log' 2>&1"
-  ok = OS.system(cmd)
-  ok = ok == true || ok == 0
+  ok = system(cmd)
   if ok
     # (the unit's method-call inline caches become plain globals: the in-memory loader
     # takes no thread-local relocations, and a unit runs on the page's JS thread)
-    OS.system("sed -i '' 's/ = internal thread_local global / = internal global /' '" + tmp + ".ll'")
-    st = OS.system("'" + jsu_cc() + "' -O2 -fno-asynchronous-unwind-tables -c '" + tmp + ".ll' -o '" + tmp + ".o' 2>>'" + tmp + ".log'")
-    ok = st == true || st == 0
+    system("sed -i '' 's/ = internal thread_local global / = internal global /' '" + tmp + ".ll'")
+    ok = system("'" + jsu_cc() + "' -O2 -fno-asynchronous-unwind-tables -c '" + tmp + ".ll' -o '" + tmp + ".o' 2>>'" + tmp + ".log'")
   if ok
     File.rename(tmp + ".o", sh.base + ".o")
     File.rename(tmp + ".json", sh.base + ".json")

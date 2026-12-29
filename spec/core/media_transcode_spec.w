@@ -34,7 +34,7 @@ if !VideoEncoder.available?
   << "ALL PASS media_transcode_spec ([passed.load()] checks, stub build)"
   exit(0)
 
-TMP = "/tmp/tungsten_media_transcode_spec_" + OS.capture("echo $PPID").strip()
+TMP = "/tmp/tungsten_media_transcode_spec_" + capture("echo $PPID").strip()
 Dir.mkdir_p(TMP)
 
 -> passes(r)
@@ -388,5 +388,5 @@ check("presets: the ladder 480p..4320p, verticals and share", Transcode.presets.
 
 stats = VideoEncoder.stats
 check("no native leak (encoders, segments, muxes)", stats[:encoders] == 0 && stats[:segments] == 0 && stats[:muxes] == 0)
-OS.system("rm -rf " + TMP)
+system("rm -rf " + TMP)
 << "ALL PASS media_transcode_spec ([passed.load()] checks)"

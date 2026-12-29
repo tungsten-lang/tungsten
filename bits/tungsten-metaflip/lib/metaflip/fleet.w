@@ -1075,7 +1075,7 @@ use paths
 
 # A persistent Metal child that misses a bounded epoch/stop deadline cannot be
 # allowed to strand coordinator shutdown or survive into the next campaign.
-# Thread.kill cancels the controller's OS.system wait; the runtime cancellation
+# Thread.kill cancels the controller's system() wait. The runtime cancellation
 # cleanup owns that exact posix_spawn process group, sends TERM/KILL as needed,
 # and waitpid-reaps it.  No process-name matching is involved.
 -> ffn_persistent_force_stop_slot(run_tag, slot, processes, active, generations, lanes) i64

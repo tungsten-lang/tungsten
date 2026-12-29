@@ -162,7 +162,7 @@ check("temporaries fed to calls in a loop", squares_with_temps(big, 30, (1 ## in
 # at once (about 6 MB).
 m = ((1 ## int) << 100_000) - 1
 r = squares_with_temps((3 ## int) ** 1000, 4000, m)
-rss_kib = OS.capture("ps -o rss= -p $PPID").strip().to_i()
+rss_kib = capture("ps -o rss= -p $PPID").strip().to_i()
 check("4,000 rounds at 100,000 bits stay under 30 MB (rss_kib=[rss_kib])", rss_kib > 0 && rss_kib < 30_720)
 check("and the result is still an integer below the modulus", r >= 0 && r < m)
 << "int_temp_release_spec: all checks passed"

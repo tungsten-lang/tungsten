@@ -157,7 +157,7 @@ if !VideoEncoder.available?
   return ~99.0 if s == 0
   ~10.0 * Math.log(~65025.0 * n / s) / Math.log(~10.0)
 
-TMP = "/tmp/tungsten_media_gpu_spec_" + OS.capture("echo $PPID").strip()
+TMP = "/tmp/tungsten_media_gpu_spec_" + capture("echo $PPID").strip()
 Dir.mkdir_p(TMP)
 
 -> movie(name, encoder)
@@ -181,7 +181,7 @@ if !METAL
   check("without Metal convert: :metal says why", raises?("needs Metal") -> VideoEncoder.new(640, 360, convert: :metal))
   check("without Metal effects say why", raises?("needs Metal") -> FrameEffects.new(640, 360))
   check("without Metal effects are not available", !FrameEffects.available?)
-  OS.capture("rm -rf [TMP]")
+  system("rm -rf [TMP]")
   << "ALL PASS media_gpu_spec ([passed.load()] checks, no Metal)"
   exit(0)
 
@@ -421,5 +421,5 @@ small.encode(flat(64, 64, 9, 9, 9))
 check("convert: :metal takes small frames too", small.stats[:converter] == "metal" && small.segment.frames == 1)
 small.close
 
-OS.capture("rm -rf [TMP]")
+system("rm -rf [TMP]")
 << "ALL PASS media_gpu_spec ([passed.load()] checks)"

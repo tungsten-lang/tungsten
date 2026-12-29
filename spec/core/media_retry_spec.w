@@ -1,8 +1,8 @@
-# spec: compiled -- delivery uses the compiled OS/clock/file intrinsics
-# spec: interpreter-rejects -- Undefined variable or method 'OS'
+# spec: compiled -- delivery uses the compiled command, clock and file intrinsics
+# spec: interpreter-rejects -- media is compiled-only
 # Delivery transaction: the native encoder is replaced by a deterministic
 # writer to exercise retry, cleanup and publication failure paths.
-TMP = "/tmp/tungsten_delivery_contract_" + OS.capture("echo $PPID").strip()
+TMP = "/tmp/tungsten_delivery_contract_" + capture("echo $PPID").strip()
 Dir.mkdir_p(TMP)
 out = TMP + "/published.mp4"
 File.write(out, "previous")
@@ -31,5 +31,5 @@ File.entries(TMP).each ->(name)
 raise "HEVC level contract" if !Transcode.level_pinnable?(:hevc10) || !Transcode.level_pinnable?(:h264)
 raise "HEVC level 2" if Transcode.min_level(:hevc10, 320, 180, [24, 1])[1] != 60
 raise "retry classification" if Transcode.retryable?("missing input")
-OS.system("rm -rf " + TMP)
+system("rm -rf " + TMP)
 << "PASS media delivery transaction"

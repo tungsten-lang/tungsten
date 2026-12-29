@@ -93,7 +93,7 @@ tot
             "dt = (Process.clock_gettime(Process::CLOCK_MONOTONIC) - t0) * 1000.0\n" +
             "puts \"#{dt.round(2)}|#{res}\"\n"
   File.write("/tmp/rb_bench_case.rb", wrapper)
-  out = OS.capture(CRUBY_BIN + " " + flags + " /tmp/rb_bench_case.rb 2>/dev/null").to_s.strip
+  out = capture(CRUBY_BIN + " " + flags + " /tmp/rb_bench_case.rb 2>/dev/null").to_s.strip
   parts = out.split("|")
   [parts[0].to_f, parts.size > 1 ? parts[1] : ""]
 

@@ -252,7 +252,7 @@ VT_HARNESS = [
   Dir.mkdir_p(work)
   File.write(work + "/dump.json", vt_json_safe(JSON.encode(items)))
   File.write(work + "/harness.js", VT_HARNESS)
-  out = OS.capture("node '" + work + "/harness.js' '" + work + "/dump.json' 2>&1")
+  out = capture("node '" + work + "/harness.js' '" + work + "/dump.json' 2>&1")
   pass = 0
   fail = 0
   out.split("\n").each ->(l)

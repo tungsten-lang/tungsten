@@ -638,8 +638,8 @@ it, so the cause is not pinned down; the code is now three methods with `while` 
 
 `bin/tungsten --interpret` answers `undefined method 'file?' for Foo`, which is what the class deserves (`Foo.exists?(...)` raises in
 both engines). `lib/metaflip/gf2/catalogue.w` called `Fsx.file?`, which `Fsx` does not define, for the cache checks of the replay; it
-worked by accident and was replaced by `Fsx.regular?`. Probably a call-site special case for the name `file?` (`core/os.w` declares
-`OS.file?(path)  # does the path exist?`); the root cause is not pinned down.
+worked by accident and was replaced by `Fsx.regular?`. The observed behavior matches `File.exist?(path)`, which also accepts
+directories. The compiler may special-case the name `file?` at the call site. The root cause is still unconfirmed.
 
 ## Notes on the original, not blockers
 

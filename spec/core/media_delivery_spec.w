@@ -11,7 +11,7 @@ if !VideoEncoder.available?
   << "SKIP media_delivery_spec: needs macOS"
   exit(0)
 
-TMP = "/tmp/tungsten_media_delivery_[OS.capture("echo $PPID").strip()]"
+TMP = "/tmp/tungsten_media_delivery_[capture("echo $PPID").strip()]"
 Dir.mkdir_p(TMP)
 t = MediaVerify.sync_test(TMP + "/src.mp4", width: 320, height: 180, seconds: 2, codec: :hevc10, chapters: [["Intro", 0]])
 r = Transcode.check(TMP + "/src.mp4", codec: :hevc10, frames: 48, chapters: [["Intro", 0]])
@@ -81,5 +81,5 @@ vr = Transcode.check(TMP + "/8k.mp4", preset: "8k", frames: 4, audio: false, tc_
 << MediaVerify.format(vr) if !vr[:ok]
 check("8K preset encodes real 7680x4320 frames within its HEVC level cap", vr[:ok] && tr[:frames] == 4)
 check("no encoder/segment/mux handle leaks", VideoEncoder.stats[:encoders] == 0 && VideoEncoder.stats[:segments] == 0 && VideoEncoder.stats[:muxes] == 0)
-OS.system("rm -rf " + TMP)
+system("rm -rf " + TMP)
 << "ALL PASS media_delivery_spec ([passed.load()] checks)"

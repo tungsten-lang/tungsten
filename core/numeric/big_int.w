@@ -1453,6 +1453,9 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
 
   # `Int` answers these from its inline payload. A BigInt holds an address
   # there, so it needs its own.
+  -> chr
+    ccall("w_chr_range_error", self)
+
   -> prime_12k?
     prime?
 

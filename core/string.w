@@ -147,7 +147,9 @@
 
   -> starts_with?(prefix)
     if ((prefix$value >> 48) & 0xFFFF) != 0xFFF9
-      prefix = prefix.to_s
+      if type(prefix) == "Regex"
+        return prefix.starts_with?(self)
+      prefix = ccall("w_text_argument", prefix)
     sw_v = ($value & -2) ## i64
     sw_pv = (prefix$value & -2) ## i64
     sw_pmode = (sw_pv >> 1) & 7
@@ -188,7 +190,7 @@
 
   -> ends_with?(suffix)
     if ((suffix$value >> 48) & 0xFFFF) != 0xFFF9
-      suffix = suffix.to_s
+      suffix = ccall("w_text_argument", suffix)
     ew_v = ($value & -2) ## i64
     ew_sv = (suffix$value & -2) ## i64
     ew_smode = (ew_sv >> 1) & 7
@@ -452,6 +454,7 @@
   # is a character SET, not a substring — "hello".delete("lo") -> "he".
   # Codepoint-based, with a fast byte path when both strings are ASCII.
   -> delete(set)
+    set = ccall("w_text_argument", set)
     if ascii? && set.ascii?
       return ccall("w_string_from_codes", self, set, -1)
     del_buf = StringBuffer(size)
@@ -476,6 +479,7 @@
   # Squeeze only runs of characters that appear in `set`
   # ("aaabbb".squeeze("a") -> "abbb").
   -> squeeze(set)
+    set = ccall("w_text_argument", set)
     if ascii? && set.ascii?
       return ccall("w_string_from_codes", self, set, -2)
     sqs_buf = StringBuffer(size)
@@ -491,6 +495,8 @@
   # deletes (Ruby String#tr). Literal character lists only — the range (a-z)
   # and negation (^x) shorthands are not yet supported.
   -> tr(from, to)
+    from = ccall("w_text_argument", from)
+    to = ccall("w_text_argument", to)
     if ascii? && from.ascii? && to.ascii?
       return ccall("w_string_from_codes", self, from, to)
     tr_from = from.chars
@@ -1001,33 +1007,17 @@
     if pat_t == "Regex"
       return (pattern ## Regex).scan_all(self)
     out = []
-    if pat_t == "String"
-      sc_len = pattern.size
-      if sc_len == 0
-        return out
-      sc_pat = pattern.to_s
-      sc_i = 0
-      loop
-        sc_pos = self.index(sc_pat, sc_i)
-        if sc_pos == nil
-          break
-        out.push(sc_pat)
-        sc_i = sc_pos + sc_len
+    sc_pat = ccall("w_text_argument", pattern)
+    sc_len = sc_pat.size
+    if sc_len == 0
       return out
-    sc_pos = 0
+    sc_i = 0
     loop
-      m = pattern.match_data_from(self, sc_pos)
-      if m == nil
+      sc_pos = self.index(sc_pat, sc_i)
+      if sc_pos == nil
         break
-      if m.size > 1
-        out.push(m.captures)
-      else
-        out.push(m.match)
-      sc_end = m.end_offset(0)
-      if sc_end == m.begin_offset(0)
-        sc_pos = sc_end + 1
-      else
-        sc_pos = sc_end
+      out.push(sc_pat)
+      sc_i = sc_pos + sc_len
     out
 
   # Replace the first occurrence of `pattern` (a String or Regex) with `replacement`.
@@ -1035,28 +1025,23 @@
     pat_t = type(pattern)
     if pat_t == "Regex"
       return (pattern ## Regex).sub(self, replacement.to_s())
-    if pat_t == "String" || pat_t == "Symbol"
-      sb_pat = pattern.to_s()
-      sb_rep = replacement.to_s()
-      sb_plen = sb_pat.size()
-      if sb_plen == 0
-        return sb_rep + self.to_s()
-      sb_pos = self.index(sb_pat)
-      if sb_pos == nil
-        return self.to_s()
-      sb_n = self.size()
-      return self.slice(0, sb_pos) + sb_rep + self.slice(sb_pos + sb_plen, sb_n - sb_pos - sb_plen)
-    sb_m = pattern.match_data_from(self, 0)
-    if sb_m == nil
+    sb_pat = ccall("w_text_argument", pattern)
+    sb_rep = replacement.to_s()
+    sb_plen = sb_pat.size()
+    if sb_plen == 0
+      return sb_rep + self.to_s()
+    sb_pos = self.index(sb_pat)
+    if sb_pos == nil
       return self.to_s()
-    sb_m.pre_match() + replacement.to_s() + sb_m.post_match()
+    sb_n = self.size()
+    self.slice(0, sb_pos) + sb_rep + self.slice(sb_pos + sb_plen, sb_n - sb_pos - sb_plen)
 
   # ---- Prefix / suffix stripping, chomp, partitioning & indentation ----
 
   # Return a new String with leading `prefix` removed if present, or `self.to_s`
   # unchanged (Ruby `delete_prefix`, Python `removeprefix`, Rust `strip_prefix`).
   -> delete_prefix(prefix)
-    dp_p = prefix.to_s()
+    dp_p = ccall("w_text_argument", prefix)
     dp_plen = dp_p.size()
     if dp_plen == 0
       return self.to_s()
@@ -1073,7 +1058,7 @@
   # Return a new String with trailing `suffix` removed if present, or `self.to_s`
   # unchanged (Ruby `delete_suffix`, Python `removesuffix`, Rust `strip_suffix`).
   -> delete_suffix(suffix)
-    ds_s = suffix.to_s()
+    ds_s = ccall("w_text_argument", suffix)
     ds_slen = ds_s.size()
     if ds_slen == 0
       return self.to_s()
@@ -1104,7 +1089,7 @@
       if ch_last == 13
         return self.slice(0, ch_n - 1)
       return self.to_s()
-    ch_sep = sep.to_s()
+    ch_sep = ccall("w_text_argument", sep)
     if ch_sep.size() == 0
       ch_end = ch_n
       while ch_end > 0
@@ -1126,25 +1111,26 @@
       if pt_m == nil
         return [self.to_s(), "", ""]
       return [pt_m.pre_match(), pt_m.match(), pt_m.post_match()]
-    if pt_t == "String" || pt_t == "Symbol"
-      pt_sep = sep.to_s()
-      pt_len = pt_sep.size()
-      if pt_len == 0
-        return ["", "", self.to_s()]
-      pt_pos = self.index(pt_sep)
-      if pt_pos == nil
-        return [self.to_s(), "", ""]
-      pt_n = self.size()
-      return [self.slice(0, pt_pos), pt_sep, self.slice(pt_pos + pt_len, pt_n - pt_pos - pt_len)]
-    pt_m2 = sep.match_data_from(self, 0)
-    if pt_m2 == nil
+    pt_sep = ccall("w_text_argument", sep)
+    pt_len = pt_sep.size()
+    if pt_len == 0
+      return ["", "", self.to_s()]
+    pt_pos = self.index(pt_sep)
+    if pt_pos == nil
       return [self.to_s(), "", ""]
-    [pt_m2.pre_match(), pt_m2.match(), pt_m2.post_match()]
+    pt_n = self.size()
+    [self.slice(0, pt_pos), pt_sep, self.slice(pt_pos + pt_len, pt_n - pt_pos - pt_len)]
 
-  # Split at the last occurrence of `sep` into `[before, match, after]`.
-  # If `sep` is not found, returns `["", "", self.to_s]`.
+  # Split at the last occurrence of `sep` (String or Regex) into
+  # `[before, match, after]`. If `sep` is not found, returns
+  # `["", "", self.to_s]`.
   -> rpartition(sep)
-    rp_sep = sep.to_s()
+    if type(sep) == "Regex"
+      rp_m = (sep ## Regex).last_match_data(self)
+      if rp_m == nil
+        return ["", "", self.to_s()]
+      return [rp_m.pre_match(), rp_m.match(), rp_m.post_match()]
+    rp_sep = ccall("w_text_argument", sep)
     rp_len = rp_sep.size()
     if rp_len == 0
       return [self.to_s(), "", ""]
@@ -1154,10 +1140,13 @@
     rp_n = self.size()
     [self.slice(0, rp_pos), rp_sep, self.slice(rp_pos + rp_len, rp_n - rp_pos - rp_len)]
 
-  # Split at the first occurrence of `sep` into `[before, after]`, or `nil`
-  # if `sep` is not found (Rust `str::split_once`).
+  # Split at the first occurrence of `sep` (String or Regex) into
+  # `[before, after]`, or `nil` if `sep` is not found (Rust `str::split_once`).
   -> split_once(sep)
-    so_sep = sep.to_s()
+    if type(sep) == "Regex"
+      so_m = (sep ## Regex).match_data_from(self, 0)
+      return so_m == nil ? nil : [so_m.pre_match(), so_m.post_match()]
+    so_sep = ccall("w_text_argument", sep)
     so_len = so_sep.size()
     if so_len == 0
       return ["", self.to_s()]
@@ -1167,10 +1156,13 @@
     so_n = self.size()
     [self.slice(0, so_pos), self.slice(so_pos + so_len, so_n - so_pos - so_len)]
 
-  # Split at the last occurrence of `sep` into `[before, after]`, or `nil`
-  # if `sep` is not found (Rust `str::rsplit_once`).
+  # Split at the last occurrence of `sep` (String or Regex) into
+  # `[before, after]`, or `nil` if `sep` is not found (Rust `str::rsplit_once`).
   -> rsplit_once(sep)
-    ro_sep = sep.to_s()
+    if type(sep) == "Regex"
+      ro_m = (sep ## Regex).last_match_data(self)
+      return ro_m == nil ? nil : [ro_m.pre_match(), ro_m.post_match()]
+    ro_sep = ccall("w_text_argument", sep)
     ro_len = ro_sep.size()
     if ro_len == 0
       return [self.to_s(), ""]

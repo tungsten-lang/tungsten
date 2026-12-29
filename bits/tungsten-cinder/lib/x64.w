@@ -744,3 +744,61 @@ CREL_X64_TPOFF32  = 23
     sse_op_rr(0, 0x12, xd, xs)
   -> movlhps_rr(xd, xs)
     sse_op_rr(0, 0x16, xd, xs)
+
+# CVTTSD2SI answers 0x8000000000000000 for NaN and for everything out of range.
+# These two give what ARM64's instructions do: the nearest limit of the type,
+# and 0 for NaN. The result is in RAX. They use RCX and the scratch `xt`.
+-> x64_f64_to_i64(a, xs, xt)
+  l_big = a.new_label(); l_nan = a.new_label(); l_done = a.new_label()
+  a.cvttsd2si_r64_x(X64_RAX, xs)
+  a.cmp_ri(X64_RAX, 1)
+  a.jcc(XCC_NO, l_done)
+  a.mov_imm64(X64_RCX, 0)
+  a.movq_x_r(xt, X64_RCX)
+  a.ucomisd_rr(xs, xt)
+  a.jcc(XCC_P, l_nan)
+  a.jcc(XCC_A, l_big)
+  a.jmp(l_done)
+  a.bind(l_nan)
+  a.mov_imm64(X64_RAX, 0)
+  a.jmp(l_done)
+  a.bind(l_big)
+  a.mov_imm64(X64_RAX, 9223372036854775807)
+  a.bind(l_done)
+
+# Clobbers `xs`.
+-> x64_f64_to_u64(a, xs, xt)
+  l_big = a.new_label(); l_or = a.new_label(); l_done = a.new_label()
+  a.mov_imm64(X64_RCX, 0x43E0000000000000)   # 2^63 in IEEE 754 f64
+  a.movq_x_r(xt, X64_RCX)
+  a.ucomisd_rr(xs, xt)
+  a.jcc(XCC_AE, l_big)
+  a.cvttsd2si_r64_x(X64_RAX, xs)
+  a.test_rr(X64_RAX, X64_RAX)
+  a.jcc(XCC_NS, l_done)
+  a.mov_imm64(X64_RAX, 0)
+  a.jmp(l_done)
+  a.bind(l_big)
+  a.subsd_rr(xs, xt)
+  a.cvttsd2si_r64_x(X64_RAX, xs)
+  a.test_rr(X64_RAX, X64_RAX)
+  a.jcc(XCC_NS, l_or)
+  a.mov_imm64(X64_RAX, -1)
+  a.jmp(l_done)
+  a.bind(l_or)
+  a.mov_imm64(X64_RCX, -9223372036854775808)
+  a.or_rr(X64_RAX, X64_RCX)
+  a.bind(l_done)
+
+# Box a double as a WValue in RAX. x86-64 makes NaN with its sign bit set, and
+# such a pattern would be another type's tag after the bias is added: every
+# NaN becomes the one of doc/WVALUE.md. Uses RCX.
+-> x64_box_f64(a, xs)
+  l_number = a.new_label()
+  a.movq_r_x(X64_RAX, xs)
+  a.ucomisd_rr(xs, xs)
+  a.jcc(XCC_NP, l_number)
+  a.mov_imm64(X64_RAX, 0x7FF8000000000000)
+  a.bind(l_number)
+  a.mov_imm64(X64_RCX, 281474976710656)
+  a.add_rr(X64_RAX, X64_RCX)

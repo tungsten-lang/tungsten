@@ -375,6 +375,8 @@
       if primitive_class[:name] == "String" && name == "lchs"
         return ccall("w_method_call", recv, "lchs", args)
       if primitive_class[:name] == "String" && name in ("=~" "match?") && args.size() == 1
+        if !pattern_value?(args[0])
+          raise_typed("TypeError", "no implicit conversion of " + w_type_name(args[0]) + " into Regex")
         return dispatch_method(args[0], "=~", [recv], nil, env)
 
     # Range methods
@@ -525,8 +527,11 @@
       # dispatch; call the same helper here so the engines cannot drift.
       if type(recv) == "String" && args.size() == 1
         sidx = args[0]
-        if type(sidx) == "Hash" && sidx.has_key?(:rt) && sidx[:rt] == :range
-          return ccall("w_string_slice_range", recv, sidx[:from], sidx[:to], sidx[:exclusive] == true)
+        if type(sidx) == "Hash" && sidx.has_key?(:rt)
+          if sidx[:rt] == :range
+            return ccall("w_string_slice_range", recv, sidx[:from], sidx[:to], sidx[:exclusive] == true)
+          if pattern_value?(sidx)
+            return dispatch_method(sidx, "slice", [recv], nil, env)
       return recv[args[0]]
     if name == "\[]="
       recv[args[0]] = args[1]
@@ -748,6 +753,13 @@
     if w_class == nil
       return nil
     lookup_method(w_class, name, argc, has_block, args)
+
+  # The text in an argument of a text method; w_text_argument in the runtime.
+  -> text_argument(value)
+    kind = type(value)
+    return value if kind == "String"
+    return value.to_s() if kind in ("Symbol" "Char")
+    raise_typed("TypeError", "no implicit conversion of " + w_type_name(value) + " into String")
 
   -> w_type_name(value)
     if value == nil
@@ -1435,9 +1447,16 @@
           value = block
 
         if m_param_types != nil && i < m_param_types.size() && value != nil
-          value = coerce_machine_param_value(value, "" + m_param_types[i].to_s())
-
-        method_env.define(ast_get(param, :name), value)
+          pt_name = "" + m_param_types[i].to_s()
+          value = coerce_machine_param_value(value, pt_name)
+          method_env.define(ast_get(param, :name), value)
+          # The declared width stays with the parameter, as with a local of
+          # that type: operators on it and assignments to it wrap there.
+          if pt_name in ("u64" "i64" "u128" "i128")
+            method_env.set_hint(ast_get(param, :name), pt_name)
+            @machine_hints_seen = true
+        else
+          method_env.define(ast_get(param, :name), value)
 
         # A closure bound to a block param must also serve `yield` /
         # `&(...)` inside the body when it arrived positionally (no

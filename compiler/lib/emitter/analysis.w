@@ -800,6 +800,10 @@ fast_builtin_fn_table_2 = {idx_set: "w_fast_idx_set", slice2: "w_fast_slice2"}
     [libm_intrinsic_symbol(wire_get(inst, :name))]
   when :call_num_to_f64
     ["w_num_to_f64"]
+  when :fptosi_f64_i64
+    ["llvm.fptosi.sat.i64.f64"]
+  when :fptoui_f64_i64
+    ["llvm.fptoui.sat.i64.f64"]
   when :call_loc_set_col
     ["__w_loc_set_col"]
   when :call_reuse_or_new_array

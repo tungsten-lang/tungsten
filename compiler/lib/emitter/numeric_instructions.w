@@ -764,17 +764,19 @@
   when :nanunbox_float
     wire_get(inst, :temp_bits) + " = sub i64 " + wire_get(inst, :boxed) + ", " + machine_i64_text(w_double_bias) + "\n  " + wire_get(inst, :temp) + " = bitcast i64 " + wire_get(inst, :temp_bits) + " to double"
   when :nanbox_float
-    wire_get(inst, :temp_bits) + " = bitcast double " + wire_get(inst, :raw) + " to i64\n  " + wire_get(inst, :temp) + " = add i64 " + wire_get(inst, :temp_bits) + ", " + machine_i64_text(w_double_bias)
+    nanbox_float_ir(wire_get(inst, :temp), wire_get(inst, :temp_bits), wire_get(inst, :raw))
 
   # Raw float value plumbing
   when :fpext_f32_f64
     wire_get(inst, :temp) + " = fpext float " + wire_get(inst, :value) + " to double"
   when :fptrunc_f64_f32
     wire_get(inst, :temp) + " = fptrunc double " + wire_get(inst, :value) + " to float"
+  # The plain casts are undefined outside the range of the type. These stop at
+  # its limits and give 0 for NaN, on every backend and processor.
   when :fptosi_f64_i64
-    wire_get(inst, :temp) + " = fptosi double " + wire_get(inst, :value) + " to i64"
+    wire_get(inst, :temp) + " = call i64 @llvm.fptosi.sat.i64.f64(double " + wire_get(inst, :value) + ")"
   when :fptoui_f64_i64
-    wire_get(inst, :temp) + " = fptoui double " + wire_get(inst, :value) + " to i64"
+    wire_get(inst, :temp) + " = call i64 @llvm.fptoui.sat.i64.f64(double " + wire_get(inst, :value) + ")"
   when :fptosi_f64_i128
     wire_get(inst, :temp) + " = fptosi double " + wire_get(inst, :value) + " to i128"
   when :fptoui_f64_i128

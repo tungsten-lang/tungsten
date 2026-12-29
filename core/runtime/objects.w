@@ -573,6 +573,12 @@ fn w_closure_cell_new() i64
     return cell
   calloc(1, 16) ## i64
 
+# A method that calls its block was called without one.
+fn __closure_no_block() i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  w_raise(wvalue_bits("no block given"))
+
 fn __closure_missing_implicit() i64
   w_raise_cstr_msg("NameError: unbound implicit block parameter")
   0
@@ -580,6 +586,8 @@ fn __closure_missing_implicit() i64
 fn w_closure_call_0(cl_v) (i64) i64
   Tungsten.export!("w_closure_call_0")
   Tungsten.inline!
+  if cl_v == 0
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   caps = cv$captures ## i64
   pc = cv$param_count ## i64
@@ -596,6 +604,8 @@ fn w_closure_call_0(cl_v) (i64) i64
 fn w_closure_call_1(cl_v, a0) (i64, i64) i64
   Tungsten.export!("w_closure_call_1")
   Tungsten.inline!
+  if cl_v == 0
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   caps = cv$captures ## i64
   pc = cv$param_count ## i64
@@ -612,6 +622,8 @@ fn w_closure_call_1(cl_v, a0) (i64, i64) i64
 fn w_closure_call_2(cl_v, a0, a1) (i64, i64, i64) i64
   Tungsten.export!("w_closure_call_2")
   Tungsten.inline!
+  if cl_v == 0
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 2 && cv$arity == 0
     return __closure_missing_implicit()
@@ -619,6 +631,8 @@ fn w_closure_call_2(cl_v, a0, a1) (i64, i64, i64) i64
 
 fn w_closure_call_3(cl_v, a0, a1, a2) (i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_call_3")
+  if cl_v == 0
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 3 && cv$arity == 0
     return __closure_missing_implicit()
@@ -626,6 +640,8 @@ fn w_closure_call_3(cl_v, a0, a1, a2) (i64, i64, i64, i64) i64
 
 fn w_closure_call_4(cl_v, a0, a1, a2, a3) (i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_call_4")
+  if cl_v == 0
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 4 && cv$arity == 0
     return __closure_missing_implicit()
@@ -1438,18 +1454,18 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
   if __wv_is_stringy?(recv)
     if sym == ((0xFFF9_0000_0000_000B | (0x6563696C73 << 4)) ## i64) && __argc_in?(argc, 1, 2) # :slice
       if argc >= 2
-        return w_string_slice_raw(recv, __wv_as_int(ptr_load_u64(slots) ## i64), __wv_as_int(ptr_load_u64(slots, 8) ## i64))
-      return w_string_idx_raw(recv, __wv_as_int(ptr_load_u64(slots) ## i64))
+        return w_string_slice_raw(recv, __text_position(ptr_load_u64(slots) ## i64), __text_position(ptr_load_u64(slots, 8) ## i64))
+      return w_string_pick(recv, ptr_load_u64(slots) ## i64)
     if sym == __wv_sso_sym2(91, 93) && __argc_in?(argc, 1, 1) # :[]
-      si = ptr_load_u64(slots) ## i64
-      if !__wv_is_int?(si) && __index_is_range?(si)
-        return __slice_by_range(recv, si)
-      return w_string_idx_raw(recv, __wv_as_int(si))
+      return w_string_pick(recv, ptr_load_u64(slots) ## i64)
     if (sym == __wv_sso_sym2(60, 60) || __sym_eq_ascii(sym, 0x7461636E6F63, 0, 6) || __sym_eq_ascii(sym, 0x646E65707061, 0, 6)) && __argc_in?(argc, 1, 1)
       return w_str_append(recv, ptr_load_u64(slots) ## i64)
     if __sym_eq_ascii(sym, 0x646E6570657270, 0, 7) && __argc_in?(argc, 1, 1) # :prepend
-      return w_str_concat(ptr_load_u64(slots) ## i64, recv)
+      return w_str_concat(w_text_argument(ptr_load_u64(slots) ## i64), recv)
     if __sym_eq_ascii(sym, 0x3F6564756C636E69, 0, 8) && __argc_in?(argc, 1, 1) # :include?
+      found = __ask_pattern(recv, wvalue_bits("match?"), ptr_load_u64(slots) ## i64, 0, 1) ## i64
+      if found != -1
+        return found
       return w_string_index(recv, ptr_load_u64(slots) ## i64, 0) != 0 ? 2 : 1
     if __sym_eq_ascii(sym, 0x746165706572, 0, 6) && __argc_in?(argc, 1, 1) # :repeat
       return w_string_repeat(recv, ptr_load_u64(slots) ## i64)
@@ -1469,24 +1485,21 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
     if __sym_eq_ascii(sym, 0x6D79735F6F74, 0, 6) && __argc_in?(argc, 0, 0) # :to_sym
       return w_str_to_sym(recv)
     if sym == ((0xFFF9_0000_0000_000B | (0x74696C7073 << 4)) ## i64) && __argc_in?(argc, 0, 1) # :split
-      if argc >= 1 && __wv_is_instance?(ptr_load_u64(slots) ## i64)
-        # Regex#split(subject), as for :gsub below.
-        sc = stack_alloc(8)
-        ptr_store_u64(sc, 0, recv ## u64)
-        return w_method_call_fast(ptr_load_u64(slots) ## i64, sym, sc, 1)
+      if argc >= 1
+        found = __ask_pattern(recv, wvalue_bits("split"), ptr_load_u64(slots) ## i64, 0, 1) ## i64
+        if found != -1
+          return found
       return w_string_split(recv, argc >= 1 ? (ptr_load_u64(slots) ## i64) : 0, argc >= 1 ? 1 : 0)
     if (__sym_eq_ascii(sym, 0x6563616C706572, 0, 7) || sym == __wv_sso_sym4(103, 115, 117, 98)) && __argc_in?(argc, 2, 2) # :replace / :gsub
       old_v = ptr_load_u64(slots) ## i64
       new_v = ptr_load_u64(slots, 8) ## i64
       if !__wv_is_stringy?(new_v)
         new_v = w_to_s(new_v)
-      if __wv_is_stringy?(old_v) || __wv_is_rope?(old_v)
-        return w_string_replace(recv, old_v, new_v)
       # A pattern replaces its own matches: Regex#gsub(subject, replacement).
-      sc = stack_alloc(16)
-      ptr_store_u64(sc, 0, recv ## u64)
-      ptr_store_u64(sc, 8, new_v ## u64)
-      return w_method_call_fast(old_v, __wv_sso_sym4(103, 115, 117, 98), sc, 2)
+      found = __ask_pattern(recv, wvalue_bits("gsub"), old_v, new_v, 2) ## i64
+      if found != -1
+        return found
+      return w_string_replace(recv, old_v, new_v)
     if sym == ((0xFFF9_0000_0000_000B | (0x7365646F63 << 4)) ## i64) && __argc_in?(argc, 0, 0) # :codes
       return w_string_codes(recv)
     if sym == ((0xFFF9_0000_0000_000B | (0x7372616863 << 4)) ## i64) && __argc_in?(argc, 0, 0) # :chars
@@ -1537,7 +1550,9 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       return w_fast_starts_with(recv & -2, ptr_load_u64(slots) ## i64, 0)
     if __sym_eq_ascii(sym, 0x7469775F73646E65, 0x3F68, 10) && __argc_in?(argc, 1, 1) # :ends_with?
       return w_fast_ends_with(recv & -2, ptr_load_u64(slots) ## i64, 0)
-    if (sym == __wv_sso_sym2(61, 126) || __sym_eq_ascii(sym, 0x3F686374616D, 0, 6)) && __argc_in?(argc, 1, 1)
+    if (sym == __wv_sso_sym2(61, 126) || __sym_eq_ascii(sym, 0x3F686374616D, 0, 6)) && __argc_in?(argc, 1, 1) # :=~ / :match?
+      if !__wv_is_pattern?(ptr_load_u64(slots) ## i64)
+        return w_text_type_error(ptr_load_u64(slots) ## i64, wvalue_bits("Regex"))
       return w_method_call_1(ptr_load_u64(slots) ## i64, __wv_sso_sym2(61, 126), recv)
 
   if __wv_is_array?(recv)
@@ -1901,8 +1916,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       ptr_store_u64(sc0, 0, 0)
       ptr_store_u64(sc0, 8, 0)
       na0 = ptr_load_u64(slots) ## i64
-      if __wv_is_rope?(na0)
-        na0 = w_rope_flatten(na0)
+      na0 = w_text_argument(na0)
       nl0 = __str_ptr_len_fast(na0, ((na0 ## u64) >> 1) & 7, sc0, sc0 + 8)
       return __str_mem_search(sv0$data ## i64, sv0$size ## i64, ptr_load_u64(sc0, 8) ## i64, nl0) != 0 ? 2 : 1
     if __sym_eq_ascii(sym, 0x775F737472617473, 0x3F687469, 12) && __argc_in?(argc, 1, 1) # :starts_with?
@@ -1911,8 +1925,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       ptr_store_u64(sc1, 0, 0)
       ptr_store_u64(sc1, 8, 0)
       na1 = ptr_load_u64(slots) ## i64
-      if __wv_is_rope?(na1)
-        na1 = w_rope_flatten(na1)
+      na1 = w_text_argument(na1)
       nl1 = __str_ptr_len_fast(na1, ((na1 ## u64) >> 1) & 7, sc1, sc1 + 8)
       return ((sv1$size ## i64) >= nl1 && memcmp(sv1$data ## i64, ptr_load_u64(sc1, 8) ## i64, nl1) == 0) ? 2 : 1
     if sym == __wv_sso_sym2(91, 93) && __argc_in?(argc, 1, 1)
@@ -2662,11 +2675,14 @@ fn w_fast_starts_with(recv, prefix, cache) (i64, i64, i64) i64
   __addr_sb1 = stack_alloc(8)
   __addr_sb2 = stack_alloc(8)
   __addr_sd = stack_alloc(8)
-  if (__wv_is_string?(recv) || __wv_is_rope?(recv)) && (__wv_is_string?(prefix) || __wv_is_rope?(prefix))
+  if __wv_is_string?(recv) || __wv_is_rope?(recv)
     if __wv_is_rope?(recv)
       recv = w_rope_flatten(recv)
-    if __wv_is_rope?(prefix)
-      prefix = w_rope_flatten(prefix)
+    if !__wv_is_string?(prefix)
+      found = __ask_pattern(recv, wvalue_bits("starts_with?"), prefix, 0, 1) ## i64
+      if found != -1
+        return found
+      prefix = w_text_argument(prefix)
     rm = ((recv ## u64) >> 1) & 7
     pm = ((prefix ## u64) >> 1) & 7
     if pm == 0
@@ -2701,11 +2717,11 @@ fn w_fast_ends_with(recv, suffix, cache) (i64, i64, i64) i64
   __addr_sb1 = stack_alloc(8)
   __addr_sb2 = stack_alloc(8)
   __addr_sd = stack_alloc(8)
-  if (__wv_is_string?(recv) || __wv_is_rope?(recv)) && (__wv_is_string?(suffix) || __wv_is_rope?(suffix))
+  if __wv_is_string?(recv) || __wv_is_rope?(recv)
     if __wv_is_rope?(recv)
       recv = w_rope_flatten(recv)
-    if __wv_is_rope?(suffix)
-      suffix = w_rope_flatten(suffix)
+    if !__wv_is_string?(suffix)
+      suffix = w_text_argument(suffix)
     rm = ((recv ## u64) >> 1) & 7
     sm = ((suffix ## u64) >> 1) & 7
     if sm == 0

@@ -50,6 +50,8 @@
     ["w_case_int_key_lit"]
   when "__w_num_to_f64_fast"
     ["w_num_to_f64"]
+  when "__w_f64_to_int_fast"
+    ["w_f64_bits_to_int"]
   when "__w_ta_bounds_check"
     ["w_typed_index_error"]
   when "__w_ta_bounds_check_boxed"
@@ -267,6 +269,26 @@
     # arity differs from this call site.
     core_reachability_add_function(registration[:fn_name], functions_by_name, live, queue)
     i += 1
+  nil
+
+# What a pattern is sent when a text method is called with one
+# (__ask_pattern in core/runtime/strings.w): a send that WIRE does not show.
+# Methods that the pattern has under the same name need no entry, unless the
+# compiler calls the runtime function directly.
+core_pattern_answers = {
+  "\[]" => "slice", "[]" => "slice", "include?" => "match?", "replace" => "gsub", "match?" => "=~",
+  "w_string_index" => "index", "w_string_rindex" => "rindex", "w_string_count" => "count"
+}
+
+-> core_reachability_root_pattern_answer(registrations_by_name, sent, functions_by_name, live, queue)
+  answer = core_pattern_answers[sent]
+  return nil if answer == nil
+  registrations = registrations_by_name[answer]
+  return nil if registrations == nil
+  registrations.each -> (registration)
+    func = functions_by_name[registration[:fn_name]]
+    if func != nil && func[:source_class] == "Regex"
+      core_reachability_add_function(registration[:fn_name], functions_by_name, live, queue)
   nil
 
 -> core_reachability_string_text_by_id(mod)
@@ -559,6 +581,7 @@
     while i < calls.size()
       call = calls[i]
       core_reachability_root_method(registrations_by_name, call[:name], call[:arity], functions_by_name, live, queue)
+      core_reachability_root_pattern_answer(registrations_by_name, call[:name], functions_by_name, live, queue)
       # Any failed type-class send can invoke one of these hooks.
       core_reachability_root_method(registrations_by_name, "method_missing", nil, functions_by_name, live, queue)
       core_reachability_root_method(registrations_by_name, "method_missing_set", nil, functions_by_name, live, queue)
@@ -592,6 +615,7 @@
           core_reachability_visit_symbol(target, functions_by_name, exports_by_sym, live, queue)
         else
           core_reachability_visit_symbol(target, functions_by_name, exports_by_sym, live, queue)
+          core_reachability_root_pattern_answer(registrations_by_name, target, functions_by_name, live, queue) if target != nil
         if export_syms.size() > 0
           inst_targets = core_reachability_inst_export_targets(inst)
           if inst_targets != nil

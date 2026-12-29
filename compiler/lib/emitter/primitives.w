@@ -487,6 +487,7 @@
   out << declare_fn("w_string_slice_raw", wv, join_arg_types3(wv, "i64", "i64"))
   out << declare_fn_attrs("w_string_byte_length", "i64", "i64", "nounwind willreturn memory(read)")
   out << declare_fn("w_string_first_byte", "i64", wv)
+  out << declare_fn("w_text_argument", wv, wv)
   out << declare_fn("w_string_index", wv, wv3)
   out << declare_fn("w_string_rindex", wv, wv3)
   out << declare_fn("w_string_repeat", wv, wv2)
@@ -782,6 +783,8 @@
   out << declare_fn_attrs("llvm.ceil.f64", "double", "double", intr_attrs)
   out << declare_fn_attrs("llvm.round.f64", "double", "double", intr_attrs)
   out << declare_fn_attrs("llvm.trunc.f64", "double", "double", intr_attrs)
+  out << declare_fn_attrs("llvm.fptosi.sat.i64.f64", "i64", "double", intr_attrs)
+  out << declare_fn_attrs("llvm.fptoui.sat.i64.f64", "i64", "double", intr_attrs)
   # Two-lane forms and the all-lanes test, called by lane kernels
   # (lowering/lane_kernel.w).
   v2 = "<2 x double>"
@@ -1907,6 +1910,38 @@
   out << "slow:\n"
   out << "  %sv = call double @w_num_to_f64(i64 %v)\n"
   out << "  ret double %sv\n"
+  out << "}\n"
+  out.to_s()
+
+# Box a raw double. Every NaN becomes the one of doc/WVALUE.md: one with its
+# sign bit set, which x86-64 makes, would be another type's tag after the bias
+# is added.
+-> nanbox_float_ir(temp, bits, raw)
+  text = bits + " = bitcast double " + raw + " to i64\n  "
+  boxed = bits
+  if raw.starts_with?("%")
+    boxed = bits + ".one"
+    text = text + bits + ".nan = fcmp uno double " + raw + ", " + raw + "\n  " + boxed + " = select i1 " + bits + ".nan, i64 " + machine_i64_text(w_canonical_nan) + ", i64 " + bits + "\n  "
+  text + temp + " = add i64 " + boxed + ", " + machine_i64_text(w_double_bias)
+
+# The Int a double stands for, from the double's bits. NaN fails the compare,
+# so it reaches the runtime too, which raises.
+-> f64_to_int_fast_helper_ir()
+  out = StringBuffer(480)
+  out << "define private i64 @__w_f64_to_int_fast(i64 %bits) alwaysinline nounwind {\n"
+  out << "entry:\n"
+  out << "  %d = bitcast i64 %bits to double\n"
+  out << "  %a = call double @llvm.fabs.f64(double %d)\n"
+  out << "  %fit = fcmp olt double %a, 0x42E0000000000000\n"
+  out << "  br i1 %fit, label %fast, label %slow, !prof !31411\n"
+  out << "fast:\n"
+  out << "  %n = fptosi double %d to i64\n"
+  out << "  %m = and i64 %n, 281474976710655\n"
+  out << "  %r = or i64 %m, -1688849860263936\n"
+  out << "  ret i64 %r\n"
+  out << "slow:\n"
+  out << "  %sv = call i64 @w_f64_bits_to_int(i64 %bits)\n"
+  out << "  ret i64 %sv\n"
   out << "}\n"
   out.to_s()
 

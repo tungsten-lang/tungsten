@@ -624,6 +624,28 @@
     return false
   is_machine_float_type(infer_type(node, ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps))
 
+# `x.to_i`, `x.floor`, `x.ceil` or `x.round`, without arguments.
+-> float_to_int_call?(node)
+  ast_kind(node) == :call && node.receiver != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && node.name in ("to_i" "floor" "ceil" "round")
+
+# The double that such a call on a float converts, rounded already.
+-> lower_float_to_int_operand(ctx, node)
+  wfn = ctx[:func]
+  raw = ensure_raw_f64(wfn, lower_expression(ctx, node.receiver))
+  if node.name == "to_i"
+    return raw
+  rounded = next_temp(wfn)
+  emit_wire_call_libm_f64(wfn, nil, node.name, nil, rounded, raw)
+  rounded
+
+# The Int a raw double stands for, with every digit: a BigInt past 48 bits.
+-> f64_to_int_emit(wfn, raw)
+  bits = next_temp(wfn)
+  emit_wire_bitcast_f64_i64(wfn, bits, raw)
+  temp = next_temp(wfn)
+  emit_wire_call_direct_i64(wfn, nil, [bits], nil, nil, "__w_f64_to_int_fast", nil, nil, temp)
+  typed_value(:int, temp)
+
 -> lower_machine_int_expression(ctx, node, type)
   # An assignment hint belongs to the target, so a conditional RHS reaches
   # this helper without an inner TypeAscription node. Merge its arms in a raw
@@ -644,6 +666,13 @@
   if machine_int_context_float_expression?(ctx, node)
     wfn = ctx[:func]
     raw = ensure_raw_f64(wfn, lower_expression(ctx, node))
+    converted = next_temp(wfn)
+    emit_f64_to_machine_int(wfn, type, converted, raw)
+    return converted
+  # `x.floor ## i64` converts the float to the machine integer directly.
+  if float_to_int_call?(node) && is_machine_float_type(infer_type(node.receiver, ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps))
+    wfn = ctx[:func]
+    raw = lower_float_to_int_operand(ctx, node)
     converted = next_temp(wfn)
     emit_f64_to_machine_int(wfn, type, converted, raw)
     return converted

@@ -64,14 +64,8 @@
     emit_wire_call_libm_f64(wfn, nil, libm_sym, nil, ftmp, fraw)
     return typed_value(:raw_f64, ftmp)
 
-  if recv_node != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && recv_type in (:float :f64 :f32) && method_name in ("floor" "ceil" "round")
-    fv = lower_expression(ctx, recv_node)
-    fraw = ensure_raw_f64(wfn, fv)
-    rtmp = next_temp(wfn)
-    emit_wire_call_libm_f64(wfn, nil, method_name, nil, rtmp, fraw)
-    itmp = next_temp(wfn)
-    emit_wire_fptosi_f64_i64(wfn, itmp, rtmp)
-    return typed_value(:raw_i64, itmp)
+  if recv_type in (:float :f64 :f32) && float_to_int_call?(node)
+    return f64_to_int_emit(wfn, lower_float_to_int_operand(ctx, node))
 
   if recv_node != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && recv_type in (:float :f64 :f32) && method_name in ("nan?" "finite?" "infinite?")
     fv = lower_expression(ctx, recv_node)
@@ -92,13 +86,6 @@
     fpred = method_name == "zero?" ? "oeq" : (method_name == "positive?" ? "ogt" : "olt")
     emit_wire_fcmp_f64(wfn, fraw, fpred, "0.0", btmp)
     return typed_value(:i1, btmp)
-
-  if recv_node != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && recv_type in (:float :f64 :f32) && method_name == "to_i"
-    fv = lower_expression(ctx, recv_node)
-    fraw = ensure_raw_f64(wfn, fv)
-    itmp = next_temp(wfn)
-    emit_wire_fptosi_f64_i64(wfn, itmp, fraw)
-    return typed_value(:raw_i64, itmp)
 
   if recv_node != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && is_integer_like_type(recv_type) && method_name in ("zero?" "nonzero?" "one?" "even?" "odd?" "positive?" "negative?") && core_operator_untouched?(ctx[:mod], "Int", method_name) && core_operator_untouched?(ctx[:mod], "Integer", method_name)
     zero_lit = Tungsten:AST:Int.new(0)
@@ -455,6 +442,10 @@
       receiver_reg = ensure_i64_value(wfn, receiver_val)
       arg_val = lower_expression(ctx, node.args[0])
       arg_reg = ensure_i64_value(wfn, arg_val)
+      if infer_type(node.args[0], ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps) != :string
+        text_reg = next_temp(wfn)
+        emit_wire_call_direct_i64(wfn, nil, [arg_reg], nil, nil, "w_text_argument", nil, nil, text_reg)
+        arg_reg = text_reg
       temp = next_temp(wfn)
       emit_wire_call_direct_i64(wfn, nil, [arg_reg, receiver_reg], nil, nil, "w_str_concat", nil, nil, temp)
       return rebind_local_i64(ctx, recv_node.name, temp, :string)

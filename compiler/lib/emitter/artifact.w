@@ -21,8 +21,8 @@
     WIRE_KIND_LOAD_DOUBLE, WIRE_KIND_STORE_DOUBLE, WIRE_KIND_LOAD_FLOAT, WIRE_KIND_STORE_FLOAT,
     WIRE_KIND_NANBOX_FLOAT, WIRE_KIND_NANUNBOX_FLOAT, WIRE_KIND_NULL_PTR, WIRE_KIND_CONST_FLOAT,
     WIRE_KIND_FADD_F64, WIRE_KIND_FSUB_F64, WIRE_KIND_FMUL_F64, WIRE_KIND_FDIV_F64, WIRE_KIND_FREM_F64,
-    WIRE_KIND_FCMP_F64, WIRE_KIND_SITOFP_I64_F64, WIRE_KIND_UITOFP_I64_F64, WIRE_KIND_FPTOSI_F64_I64,
-    WIRE_KIND_FPTOUI_F64_I64, WIRE_KIND_LOAD_I128, WIRE_KIND_STORE_I128, WIRE_KIND_ICMP_I128,
+    WIRE_KIND_FCMP_F64, WIRE_KIND_SITOFP_I64_F64, WIRE_KIND_UITOFP_I64_F64,
+    WIRE_KIND_LOAD_I128, WIRE_KIND_STORE_I128, WIRE_KIND_ICMP_I128,
     WIRE_KIND_ICMP_EQ_I32, WIRE_KIND_SWITCH_I64, WIRE_KIND_ZEXT_I32_I64,
     WIRE_KIND_ZEXT_I16_I64, WIRE_KIND_TRUNC_I64_I16, WIRE_KIND_SEXT_I64_I128, WIRE_KIND_ZEXT_I64_I128,
     WIRE_KIND_TRUNC_I128_I64, WIRE_KIND_CTPOP_I64, WIRE_KIND_CTTZ_I64
@@ -1279,6 +1279,12 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     if !known_fns.has_key?("w_num_to_f64") && decls_out.index("@w_num_to_f64(") == nil
       decls_out = decls_out + "declare double @w_num_to_f64(i64) nounwind memory(read)\n"
     decls_out = decls_out + num_to_f64_fast_helper_ir() + "\n"
+  if ccall_needed.has_key?("__w_f64_to_int_fast")
+    if !known_fns.has_key?("w_f64_bits_to_int") && decls_out.index("@w_f64_bits_to_int(") == nil
+      decls_out = decls_out + "declare i64 @w_f64_bits_to_int(i64) nounwind\n"
+    if decls_out.index("@llvm.fabs.f64(") == nil && embedded_ir_str.index("@llvm.fabs.f64(") == nil
+      decls_out = decls_out + "declare double @llvm.fabs.f64(double)\n"
+    decls_out = decls_out + f64_to_int_fast_helper_ir() + "\n"
   if ccall_needed.has_key?("__w_array_lit_store")
     decls_out = decls_out + array_lit_store_helper_ir() + "\n"
     if decls_out.index("@llvm.memcpy.p0.p0.i64(") == nil && embedded_ir_str.index("@llvm.memcpy.p0.p0.i64(") == nil

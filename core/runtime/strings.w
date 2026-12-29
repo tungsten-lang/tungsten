@@ -2190,6 +2190,74 @@ fn w_string_trim_ascii(v, left_p, right_p) (i64, i64, i64) i64
     return v
   w_rt_string_n(p + lo, hi - lo)
 
+# ---- Arguments of the text methods ----
+#
+# `text.index(x)` and its relatives search for text. Three kinds of argument
+# are accepted: text (a String, a Symbol, a Char), and a Regex, which answers
+# for itself with the text as its argument: `text.index(/b/, 2)` is
+# `/b/.index(text, 2)`. Anything else is a TypeError. Reading the bits of a
+# number, nil or an object as the bits of a String gave wrong answers.
+
+fn __wv_is_pattern?(v) (i64) bool
+  Tungsten.noinline!
+  __wv_is_instance?(v) && w_type_name(v) == wvalue_bits("Regex")
+
+# `no implicit conversion of Int into String`
+fn w_text_type_error(v, wanted) (i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  if w_exception_wants_error() == 0
+    return w_raise(0)
+  msg = w_str_concat(w_str_concat(wvalue_bits("no implicit conversion of "), w_type_name(v)), w_str_concat(wvalue_bits(" into "), wanted))
+  w_raise_error_value(wvalue_bits("TypeError"), msg)
+
+# The flat String in an argument that has to be text.
+fn w_text_argument(v) (i64) i64
+  Tungsten.export!("w_text_argument")
+  if __wv_is_stringy?(v)
+    return v & -2
+  if __wv_is_rope?(v)
+    return w_rope_flatten(v)
+  if w_type_name(v) == wvalue_bits("Char")
+    return w_to_s(v)
+  w_text_type_error(v, wvalue_bits("String"))
+
+# `text.name(arg, rest)` for an argument that is not a String: the answer of a
+# pattern, or -1 when the argument is text after all.
+fn __ask_pattern(text, name, arg, rest, argc) (i64, i64, i64, i64, i64) i64
+  Tungsten.noinline!
+  if !__wv_is_pattern?(arg)
+    return -1
+  slots = stack_alloc(16)
+  ptr_store_u64(slots, 0, text ## u64)
+  ptr_store_u64(slots, 8, rest ## u64)
+  w_method_call_fast(arg, w_str_to_sym(name), slots, argc)
+
+# An index or a length: an integer, or a Float cut to one.
+fn __text_position(v) (i64) i64
+  if __wv_is_int?(v)
+    return __wv_as_int(v)
+  if __wv_is_double?(v) || __wv_is_bigint?(v)
+    n = __wv_is_double?(v) ? w_float_to_int(v) : v
+    # Past the end of every text, on either side.
+    return __wv_is_int?(n) ? __wv_as_int(n) : (w_lt(n, __wv_box_int(0)) == 2 ? -0x4000_0000_0000 : 0x4000_0000_0000)
+  w_text_type_error(v, wvalue_bits("Int"))
+  0
+
+# `text[x]` and `text.slice(x)`: the character at a position, the characters of
+# a range, the first match of a pattern, or a piece of text if it is in there.
+fn w_string_pick(recv, x) (i64, i64) i64
+  if __wv_is_int?(x)
+    return w_string_idx_raw(recv, __wv_as_int(x))
+  if __index_is_range?(x)
+    return __slice_by_range(recv, x)
+  found = __ask_pattern(recv, wvalue_bits("slice"), x, 0, 1) ## i64
+  if found != -1
+    return found
+  if __wv_is_stringy?(x) || __wv_is_rope?(x)
+    return w_string_index(recv, x, 0) == 0 ? 0 : w_text_argument(x)
+  w_string_idx_raw(recv, __text_position(x))
+
 fn w_string_index(recv, needle_v, offset_v) (i64, i64, i64) i64
   Tungsten.export!("w_string_index")
   __addr_np = stack_alloc(8)
@@ -2198,8 +2266,11 @@ fn w_string_index(recv, needle_v, offset_v) (i64, i64, i64) i64
   __addr_sp = stack_alloc(8)
   if __wv_is_rope?(recv)
     recv = w_rope_flatten(recv)
-  if __wv_is_rope?(needle_v)
-    needle_v = w_rope_flatten(needle_v)
+  if !__wv_is_stringy?(needle_v)
+    found = __ask_pattern(recv, wvalue_bits("index"), needle_v, offset_v, offset_v == 0 ? 1 : 2) ## i64
+    if found != -1
+      return found
+    needle_v = w_text_argument(needle_v)
   sb_a = 0 ## u64
   sb_b = 0 ## u64
   sp = 0
@@ -2244,8 +2315,11 @@ fn w_string_rindex(recv, needle_v, offset_v) (i64, i64, i64) i64
   __addr_sp = stack_alloc(8)
   if __wv_is_rope?(recv)
     recv = w_rope_flatten(recv)
-  if __wv_is_rope?(needle_v)
-    needle_v = w_rope_flatten(needle_v)
+  if !__wv_is_stringy?(needle_v)
+    found = __ask_pattern(recv, wvalue_bits("rindex"), needle_v, offset_v, offset_v == 0 ? 1 : 2) ## i64
+    if found != -1
+      return found
+    needle_v = w_text_argument(needle_v)
   sb_a = 0 ## u64
   sb_b = 0 ## u64
   sp = 0
@@ -2289,8 +2363,11 @@ fn w_string_count(recv, needle_v) (i64, i64) i64
   __addr_sp = stack_alloc(8)
   if __wv_is_rope?(recv)
     recv = w_rope_flatten(recv)
-  if __wv_is_rope?(needle_v)
-    needle_v = w_rope_flatten(needle_v)
+  if !__wv_is_stringy?(needle_v)
+    found = __ask_pattern(recv, wvalue_bits("count"), needle_v, 0, 1) ## i64
+    if found != -1
+      return found
+    needle_v = w_text_argument(needle_v)
   sb_a = 0 ## u64
   sb_b = 0 ## u64
   sp = 0
@@ -3205,8 +3282,8 @@ fn w_string_split(r_in, sep_v, has_sep) (i64, i64, i64) i64
   sep = 0 ## i64
   sep_len = 1 ## i64
   space_buf = stack_alloc(8)
-  if has_sep != 0
-    sv = __wv_is_rope?(sep_v) ? w_rope_flatten(sep_v) : sep_v
+  if has_sep != 0 && sep_v != 0
+    sv = w_text_argument(sep_v)
     ptr_store_u64(__addr_ssb, 0)
     ptr_store_u64(__addr_sp, 0)
     sep_len = __str_ptr_len_fast(sv, ((sv ## u64) >> 1) & 7, __addr_ssb, __addr_sp)
@@ -3239,7 +3316,7 @@ fn w_string_split(r_in, sep_v, has_sep) (i64, i64, i64) i64
 fn w_string_replace(r_in, old_in, new_in) (i64, i64, i64) i64
   Tungsten.export!("w_string_replace")
   r = __wv_is_rope?(r_in) ? w_rope_flatten(r_in) : r_in
-  old_v = __wv_is_rope?(old_in) ? w_rope_flatten(old_in) : old_in
+  old_v = w_text_argument(old_in)
   new_v = __wv_is_rope?(new_in) ? w_rope_flatten(new_in) : new_in
   sc = stack_alloc(48)
   ptr_store_u64(sc, 0, 0)

@@ -4581,6 +4581,44 @@ fn w_numeric_to_i64(v) (i64) i64
     return (__rt_unbox_f64(v)) ## i64
   w_cast_i64(v)
 
+# The integer a double (given by its bits) stands for, cut toward zero: an
+# inline Int, or a BigInt with every digit. NaN and the infinities stand for
+# no integer. Compiled code converts doubles below 2^47 itself
+# (__w_f64_to_int_fast in compiler/lib/emitter/primitives.w).
+fn w_f64_bits_to_int(bits) (i64) i64
+  Tungsten.export!("w_f64_bits_to_int")
+  exponent = (bits >> 52) & 2047
+  if exponent < 1086
+    return w_int((raw_bits_to_f64(bits ## u64)) ## i64)
+  if exponent == 2047
+    __f64_no_integer(bits)
+  mantissa = (bits & 0x000F_FFFF_FFFF_FFFF) | 0x0010_0000_0000_0000
+  magnitude = w_bit_shl(w_int(mantissa), w_int(exponent - 1075))
+  bits < 0 ? w_neg(magnitude) : magnitude
+
+fn w_float_to_int(v) (i64) i64
+  Tungsten.export!("w_float_to_int")
+  w_f64_bits_to_int(v - 0x0001_0000_0000_0000)
+
+fn __f64_no_integer(bits) (i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  if w_exception_wants_error() == 0
+    return w_raise(0)
+  msg = wvalue_bits("cannot convert NaN to an integer")
+  if (bits & 0x000F_FFFF_FFFF_FFFF) == 0
+    msg = bits < 0 ? wvalue_bits("cannot convert -Infinity to an integer") : wvalue_bits("cannot convert Infinity to an integer")
+  w_raise_error_value(wvalue_bits("RangeError"), msg)
+
+# `Int#chr` of a number that is not the codepoint of a character.
+fn w_chr_range_error(v) (i64) i64
+  Tungsten.export!("w_chr_range_error")
+  Tungsten.cold!
+  Tungsten.noinline!
+  if w_exception_wants_error() == 0
+    return w_raise(0)
+  w_raise_error_value(wvalue_bits("RangeError"), w_str_concat(w_to_s(v), wvalue_bits(" out of char range")))
+
 # ==============================================================================
 # 9. Mutate-in-Place & Dying-Destination Entries (preserve_mostcc i64)
 # ==============================================================================
@@ -5235,7 +5273,8 @@ fn w_neg(v) (i64) i64
   if __rt_is_int?(v) != 0
     return __bi_box_int_checked(0 - __rt_unbox_int(v))
   if __rt_is_double?(v) != 0
-    return __rt_box_f64(~0.0 - __rt_unbox_f64(v))
+    # From -0.0, so that the negation of 0.0 is -0.0.
+    return __rt_box_f64(raw_bits_to_f64(0x8000_0000_0000_0000 ## u64) - __rt_unbox_f64(v))
   if __bi_has_domain_operand?(v, v) != 0
     r_dom = ccall_nobox("w_rt_domain_neg", v) ## i64
     if r_dom != 4

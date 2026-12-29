@@ -180,6 +180,11 @@ INTERPRETER_I64_MAX = 9223372036854775807
       old = env.get(ast_get(target, :name))
       result = apply_compound_op(op, old, new_val)
       result = maybe_wrap_int_arith(op, result, old, new_val, target, ast_get(node, :value), env)
+      # The result goes into the variable's own slot, as with `x = v`.
+      if @machine_hints_seen && @overflow_mode != :promote && @overflow_mode != :trap
+        slot_mt = machine_hint_type(env.slot_hint(ast_get(target, :name)))
+        if slot_mt != nil
+          result = coerce_machine_int(result, slot_mt)
       env.set(ast_get(target, :name), result)
       return result
 
@@ -768,11 +773,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
     if hint in ("u64" "i64" "u128" "i128")
       @machine_hints_seen = true
     # Every machine-int hint truncates a Float toward zero, as compiled code
-    # converts the float value (fptosi); narrow widths are not wrapped here
-    # or in compiled code.
+    # does; narrow widths are not wrapped here or in compiled code.
     if value_type == "Float" && hint in ("u64" "i64" "u128" "i128" "u32" "i32" "u16" "i16" "u8" "i8")
-      value = value.to_i()
-      value_type = type(value)
+      return float_to_machine_int(value, hint)
     # A boolean converts to 1 / 0, as compiled code zero-extends a comparison.
     if value_type == "Boolean" && hint in ("u64" "i64" "u128" "i128" "u32" "i32" "u16" "i16" "u8" "i8")
       return value ? 1 : 0
@@ -822,6 +825,24 @@ INTERPRETER_I64_MAX = 9223372036854775807
         return actual + resolved.slice(param.size(), resolved.size() - param.size())
       i += 1
     resolved
+
+  # A float past the limits of the type gives the limit, NaN gives 0: what
+  # the machine's conversion instruction answers in compiled code.
+  -> float_to_machine_int(value, hint)
+    if value.nan?()
+      return 0
+    bits = hint in ("u128" "i128") ? 128 : 64
+    low = 0
+    high = pow2(bits) - 1
+    if !(hint in ("u64" "u128"))
+      high = pow2(bits) / 2 - 1
+      low = 0 - high - 1
+    if value.infinite?()
+      return value > ~0.0 ? high : low
+    n = value.to_i()
+    return low if n < low
+    return high if n > high
+    n
 
   -> wrap_unsigned_bits(value, bits)
     if bits >= 48 && type(value) == "Int" && value >= 0
@@ -949,7 +970,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
       promotes = operand_promotes?(left_node, env) || operand_promotes?(right_node, env)
       if !promotes
         mt = machine_operand_type(op, left_node, right_node, env)
-        if mt != nil && fits_machine_width?(left, mt) && fits_machine_width?(right, mt)
+        if mt != nil && machine_operand?(left, left_node, mt, env) && machine_operand?(right, right_node, mt, env)
           return coerce_machine_int(result, mt)
     if mode == :promote || mode == :trap
       return result
@@ -966,6 +987,14 @@ INTERPRETER_I64_MAX = 9223372036854775807
       if integer_value?(left) && integer_value?(right) && integer_fits_i64?(left) && integer_fits_i64?(right)
         return wrap_signed_bits(result, 64)
     result
+
+  # Can this operand of a `mt`-wide machine op be a machine integer in
+  # compiled code? One without a declared width only within i64: a larger
+  # value is a BigInt there, and the operator then keeps its exact result.
+  -> machine_operand?(value, node, mt, env)
+    if machine_type_of(node, env) == nil
+      return integer_fits_i64?(value)
+    fits_machine_width?(value, mt)
 
   # Can `value` be an operand of a `mt`-wide machine op? A value outside the
   # width reached the operator through a promoting (boxed) path, whose static

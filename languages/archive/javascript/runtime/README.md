@@ -1,11 +1,12 @@
-# JavaScript runtime (Tungsten)
+# Archived JavaScript runtime (Tungsten)
 
-The engine that runs JavaScript in Tungsten: first for Blade, the browser, and then as a
-first-class language (`bin/tungsten file.js`). The front end (lexer, parser, AST codec and
-cache) lives beside it in `languages/javascript/` (branch js-frontend).
+This snapshot of Blade's JavaScript engine shares the [archived js-aot frontend](../../js-aot/frontend/).
+Its lexer supplies `js_chr` for both escaped literals and strings built at runtime.
+The current engine lives in [languages/js](../../../js/).
 
-Blade develops this code in `apps/blade/lib/blade/js/` (Blade takes no shared code) and
-`tools/sync_runtime.sh` mirrors it here.
+From the repository root, run `bin/tungsten -c languages/archive/javascript/runtime/engine.w`
+to check the complete archived engine. The historical `tools/sync_runtime.sh` script
+targets the original js-runtime layout with the frontend one directory above the runtime.
 
 | File | What |
 |---|---|

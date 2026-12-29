@@ -6,7 +6,7 @@
 # JsTlsList instead of an Array or Hash literal: the interface is the same (`X[0]`,
 # `X[0] = v`, `h[k]`, `l.push`), so no call site changes, but every thread sees its own copy.
 #
-# A thread is identified by its thread pointer (TPIDRRO_EL0 on arm64 macOS). Goroutines run
+# A thread is identified by its pthread handle. Goroutines run
 # on the OS thread that spawned them (Tungsten's cooperative per-thread run queues), so JS
 # generators/async functions of a worker see the worker's state. The main thread is index 0;
 # worker threads register (js_tls_register) and get 1..JS_TLS_MAX-1. A thread that never
@@ -17,10 +17,7 @@
 # branch is merged into blade-ui.
 
 fn js_tp() () i64
-  asm <<~ASM
-    mrs x0, tpidrro_el0
-    ret
-  ASM
+  ccall_nobox("pthread_self")
 
 JS_TLS_MAX = 64
 JS_TLS_MAIN = [js_tp()]

@@ -1395,7 +1395,3 @@ JS_WS = [9, 10, 11, 12, 13, 32]
   return nil if !(o == r.array_proto || o == r.object_proto)
   r.array_proto_indexed = true if k.is_a?(String) && k.size > 0 && k.byte_at(0) >= 48 && k.byte_at(0) <= 57 && js_array_index?(k)
   nil
-
-# One code point as UTF-8 (WTF-8 for lone surrogates).
--> js_chr(cp)
-  cp.chr

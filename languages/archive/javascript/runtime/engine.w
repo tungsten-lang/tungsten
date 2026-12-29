@@ -8,13 +8,11 @@
 # bodies until then); aot.w compiles hot functions to native code in the background and
 # caches it per script content (~/Library/Caches/Blade/jsaot/).
 #
-# The lexer and parser are copies of languages/javascript/ on the Tungsten js-frontend
-# branch (Blade takes no shared code); value.w, realm.w and the rest mirror the js-runtime
-# branch's languages/javascript/runtime/.
+# This archive shares the Blade lexer and parser with the archived js-aot tier 0.
 
 use tls
-use ../lexer
-use ../parser
+use ../../js-aot/frontend/lexer
+use ../../js-aot/frontend/parser
 use value
 use realm
 use ops

@@ -7,10 +7,12 @@ DST="${1:-$HOME/tungsten-worktrees/js-runtime}/languages/javascript/runtime"
 mkdir -p "$DST/tools"
 for f in "$SRC"/*.w; do
   b=$(basename "$f")
-  case "$b" in lexer.w|parser.w) continue ;; esac
-  cp "$f" "$DST/$b"
+  case "$b" in
+    lexer.w|parser.w) continue ;;
+    engine.w) sed -E 's#^use (.*/)?(lexer|parser)$#use ../\2#' "$f" > "$DST/$b" ;;
+    *) cp "$f" "$DST/$b" ;;
+  esac
 done
-sed -i '' 's/^use lexer$/use ..\/lexer/; s/^use parser$/use ..\/parser/' "$DST/engine.w"
 cp "$SRC/tools/test262.w" "$SRC/tools/test262.py" "$SRC/tools/sync_runtime.sh" "$DST/tools/"
 # Blade's lexer copy defines js_chr (a workaround for toolchains without the chr-nul fix);
 # here the frontend lexer is upstream's, where 0.chr is already "\0".

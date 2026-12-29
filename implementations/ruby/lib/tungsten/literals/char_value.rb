@@ -85,7 +85,7 @@ module Tungsten
       flags = 0
       flags |= 1 if category == 5
       flags |= 2 if category <= 5 || cp == 95
-      flags |= 4 if category.between?(8, 10)
+      flags |= 4 if category.between?(8, 10) || cp.between?(9, 13) || cp == 0x85
       tag = 0xFFFC_C000_0000_0000 - (1 << 64)
       tag | (cp << 25) | (((meta >> 3) & 1) << 24) | ((meta & 1) << 23) |
         (((meta >> 4) & 15) << 19) | (((meta >> 8) & 511) << 10) |

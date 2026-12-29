@@ -497,7 +497,7 @@
     i = i + 1
     while i < n && (subj[i] & mask) != 0
       i = i + 1
-    out.push(is_ascii_f ? s_str.slice(b0_f, i - b0_f) : ccall("w_string_from_codes", subj, b0_f, i - b0_f))
+    out.push(is_ascii_f ? s_str.slice(b0_f, i - b0_f) : Regex.span_from(subj, b0_f, i))
   out
 
 -> __regex_gsub_flag_fast(subject, s_str, replacement, subj_in, n_in, is_ascii_f, mask_in)
@@ -519,7 +519,7 @@
         else
           sb_f.append(s_str.slice(last_f, i - last_f))
       else
-        sb_f.append(ccall("w_string_from_codes", subj, last_f, i - last_f))
+        sb_f.append(Regex.span_from(subj, last_f, i))
     i = i + 1
     while i < n && (subj[i] & mask) != 0
       i = i + 1
@@ -534,7 +534,7 @@
       else
         sb_f.append(s_str.slice(last_f, n - last_f))
     else
-      sb_f.append(ccall("w_string_from_codes", subj, last_f, n - last_f))
+      sb_f.append(Regex.span_from(subj, last_f, n))
   sb_f.to_s()
 
 -> __regex_split_delim_fast(s_str, subj_in, n_in, is_ascii_s, args_s_in)
@@ -564,7 +564,7 @@
       else
         out.push(s_str.slice(last_s, b0_s - last_s))
     else
-      out.push(b0_s <= last_s ? "" : ccall("w_string_from_codes", subj, last_s, b0_s - last_s))
+      out.push(b0_s <= last_s ? "" : Regex.span_from(subj, last_s, b0_s))
     last_s = e0_s
     i_s = e0_s
   if is_ascii_s
@@ -573,7 +573,7 @@
     else
       out.push(s_str.slice(last_s, n - last_s))
   else
-    out.push(n <= last_s ? "" : ccall("w_string_from_codes", subj, last_s, n - last_s))
+    out.push(n <= last_s ? "" : Regex.span_from(subj, last_s, n))
   out
 
 -> __regex_decode_subject(subject, subj_buf_in, ascii_lex_in, state_in)

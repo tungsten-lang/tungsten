@@ -15,6 +15,7 @@
             "weighted_demands": ["quota","resource"], "ramsey_regular": ["regular"],
             "round_robin_breaks": ["roster"], "periodic_orders": ["order"],
             "subset_layers": ["independent"], "binary_pigeonhole": ["hall"],
+            "arithmetic_coloring": ["color"],
             "sgi_mcsplit": ["hall","slot"], "lut_ordered": ["bdd"] }
   lines = report.split("\n")
   i = 0
@@ -82,7 +83,7 @@
     i = 0
     while i < recipes.size
       mode = recipes[i]
-      packed = mode == "paired-cover" || mode == "obligation" || mode == "closure" || mode == "circuit"
+      packed = mode == "paired-cover" || mode == "obligation" || mode == "closure" || mode == "circuit" || mode == "color"
       path = packed ? @packed : @plain
       rc = worker(["certify",@input,"--" + mode + "-drat",path])
       return result(rc,mode + "-drat",path) if rc != 0

@@ -74,26 +74,37 @@ class UniformTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "build"):
             uniform.gaps([dict(rows[0], config_sha256=uniform.CONFIG_HASH)], candidate=True)
 
-    def test_candidate_attempts_cover_the_joint_proof_gap(self):
+    def test_layer_proofs_use_one_separate_build_on_the_joint_gap(self):
+        rows = json.loads(uniform.LAYERS.read_text())
         candidate = json.loads(uniform.CANDIDATE.read_text())
-        missing, _ = uniform.gaps(candidate, candidate=True)
-        original_gaps = uniform.audit(self.rows)
-        baseline = json.loads(uniform.LEDGER.with_name("sc2024-breaks-hall.json").read_text())
-        targets = original_gaps.keys() - {r["instanceid"] for r in baseline["trials"]}
-        self.assertEqual(len(targets), 22)
+        missing = uniform.audit(self.rows).keys() & uniform.gaps(candidate, candidate=True)[0].keys()
+        self.assertEqual(uniform.config(build="layers"),
+                         dict(uniform.config(), executable_sha256=uniform.LAYERS_RELEASE))
+        self.assertEqual(Counter(row["mode"] for row in rows), {"independent-drat": 4, "color-drat": 1, "heavy": 1})
+        self.assertTrue(all(row["instanceid"] in missing for row in rows))
+        previous, undecided = uniform.gaps(rows, build="layers")
+        self.assertEqual((len(previous), len(undecided)), (352, 42))
+        with self.assertRaises(ValueError):
+            uniform.gaps(rows, candidate=True)
+        with self.assertRaises(ValueError):
+            uniform.gaps(rows + [self.model], build="layers")
+        with self.assertRaises(ValueError):
+            uniform.config(candidate=True, build="layers")
+
+    def check_attempts(self, build, targets):
         originals, decisions = uniform.main.audit()
-        settings = uniform.config(candidate=True)
-        with uniform.LEDGER.with_name("sc2024-candidate-attempts.csv").open() as stream:
+        settings = uniform.config(build=build)
+        with uniform.LEDGER.with_name(f"sc2024-{build}-attempts.csv").open() as stream:
             rows = list(csv.DictReader(stream))
-        self.assertEqual({r["instanceid"] for r in rows}, targets)
+        self.assertLessEqual({r["instanceid"] for r in rows}, targets)
         self.assertEqual(len({r["trial_sha256"] for r in rows}), len(rows))
         attempts = Counter()
         latest = {}
-        codes = {"timeout": -9, "memory": -9, "disk": -9, "unknown": 0, "no verdict": 1, "verified": 20}
+        codes = {"timeout": -9, "memory": -9, "disk": -9, "paused": -9, "unknown": 0, "no verdict": 1, "verified": 20}
         for r in rows:
             key = r["instanceid"]
             self.assertEqual(decisions[key][0], "unsat")
-            self.assertEqual((r["name"], r["input_sha256"]), (original_gaps[key], originals[key]["input_sha256"]))
+            self.assertEqual((r["name"], r["input_sha256"]), (originals[key]["name"], originals[key]["input_sha256"]))
             self.assertTrue(uniform.main.SHA256.fullmatch(r["trial_sha256"]))
             self.assertIn(r["sleep"], ("yes", "no"))
             self.assertTrue(0 <= int(r["sampled_bytes"]) <= settings["cap_mib"] * 2**20)
@@ -103,11 +114,21 @@ class UniformTest(unittest.TestCase):
             attempts[key] += 1
             self.assertEqual(int(r["attempt"]), attempts[key])
             # An interrupted repeat must not erase a previous complete run.
-            if r["sleep"] == "no" and r["outcome"] not in ("memory", "disk"):
+            if r["sleep"] == "no" and r["outcome"] not in ("memory", "disk", "paused"):
                 latest[key] = r
+        return rows, latest
+
+    def test_candidate_attempts_cover_the_joint_proof_gap(self):
+        candidate = json.loads(uniform.CANDIDATE.read_text())
+        missing, _ = uniform.gaps(candidate, candidate=True)
+        original_gaps = uniform.audit(self.rows)
+        baseline = json.loads(uniform.LEDGER.with_name("sc2024-breaks-hall.json").read_text())
+        targets = original_gaps.keys() - {r["instanceid"] for r in baseline["trials"]}
+        self.assertEqual(len(targets), 22)
+        rows, latest = self.check_attempts("candidate", targets)
+        self.assertEqual(latest.keys(), targets)
 
         self.assertEqual(sum(r["sleep"] == "yes" for r in rows), 3)
-        self.assertEqual(latest.keys(), targets)
         self.assertEqual(Counter(r["outcome"] for r in rows),
                          {"timeout": 16, "unknown": 6, "memory": 9, "disk": 1, "no verdict": 2, "verified": 2})
         self.assertEqual(Counter(r["outcome"] for r in latest.values()),
@@ -119,6 +140,29 @@ class UniformTest(unittest.TestCase):
                 trial = latest[row["instanceid"]]
                 self.assertEqual(float(trial["wall_s"]), row["wall"])
                 self.assertEqual(row["result"], "unsat")
+
+    def test_capacity_proofs_match_uninterrupted_trials(self):
+        capacity = json.loads(uniform.CAPACITY.read_text())
+        candidate = json.loads(uniform.CANDIDATE.read_text())
+        targets = uniform.audit(self.rows).keys() & uniform.gaps(candidate, candidate=True)[0].keys()
+        self.assertEqual(len(targets), 20)
+        self.assertEqual(uniform.config(build="capacity"),
+                         dict(uniform.config(), executable_sha256=uniform.CAPACITY_RELEASE))
+        rows, latest = self.check_attempts("capacity", targets)
+        self.assertEqual(len({r["instanceid"] for r in rows}), 13)
+        self.assertEqual(Counter(r["outcome"] for r in rows),
+                         {"timeout": 9, "verified": 2, "memory": 3, "paused": 2})
+        self.assertEqual(Counter(r["outcome"] for r in latest.values()), {"timeout": 9, "verified": 2})
+        self.assertTrue(all(r["sleep"] == "no" for r in rows))
+        verified = {key for key, r in latest.items() if r["outcome"] == "verified"}
+        self.assertEqual({row["instanceid"] for row in capacity}, verified)
+        previous, undecided = uniform.gaps(capacity, build="capacity")
+        self.assertEqual((len(previous), len(undecided)), (358 - len(verified), 42))
+        for row in capacity:
+            self.assertEqual(row["wall"], float(latest[row["instanceid"]]["wall_s"]))
+            self.assertEqual(row["result"], "unsat")
+        with self.assertRaisesRegex(ValueError, "build"):
+            uniform.gaps(capacity, build="layers")
 
     def test_incompatible_trials(self):
         for r in (self.model, self.packed):

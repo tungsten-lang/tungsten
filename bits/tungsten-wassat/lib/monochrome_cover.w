@@ -105,7 +105,7 @@
 
 # Children partition solutions by the first red element of the chosen
 # target. Each later sibling excludes all earlier choices at this depth.
--> wassat_mcover_dfs(targets, hits, live, bans, starts, trail, m, tickets, depth, blocks, length, a0, a1, a2, a3) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64 i64 i64 i64 i64 i64 i64) i64
+-> wassat_mcover_dfs(targets, hits, live, bans, starts, trail, m, tickets, trace, depth, blocks, length, a0, a1, a2, a3) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] u8[] i64 i64 i64 i64 i64 i64 i64) i64
   # Each worker enumerates the same shallow prefix in the same order.
   # A skipped subtree is deferred to its owner. Only the final reduction
   # across workers may turn local exhaustion into a refutation.
@@ -210,9 +210,15 @@
     end_at = wassat_mcover_removed(trail, end_at, blocks, 63, ((old1 ^ a1) ^ b1) | (a1 & f1))
     end_at = wassat_mcover_removed(trail, end_at, blocks, 126, ((old2 ^ a2) ^ b2) | (a2 & f2))
     end_at = wassat_mcover_removed(trail, end_at, blocks, 189, ((old3 ^ a3) ^ b3) | (a3 & f3))
-    result = wassat_mcover_dfs(targets, hits, live, bans, starts, trail, m, tickets, depth + 1, blocks, end_at,
+    # Record a decision only if another candidate remains. Under the
+    # parent decisions the proved siblings exclude earlier candidates,
+    # so the target clause itself forces its final candidate.
+    decision = trace.size > 0 && (v0 | v1 | v2 | v3) != 0
+    trace.push(x + 1) if decision
+    result = wassat_mcover_dfs(targets, hits, live, bans, starts, trail, m, tickets, trace, depth + 1, blocks, end_at,
       a0 & (f0 ^ -1), a1 & (f1 ^ -1), a2 & (f2 ^ -1), a3 & (f3 ^ -1))
     return result if result != -1
+    trace.push(0) if decision
   -1
 
 # Check reflection closure using both endpoints of each sorted arithmetic
@@ -239,7 +245,7 @@
     s += 1
   true
 
--> wassat_mcover_search(targets, hits, bans, starts, trail, all, m, tickets) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[]) i64
+-> wassat_mcover_search(targets, hits, bans, starts, trail, all, m, tickets, trace) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] u8[]) i64
   blocks = (m[4] + 62) / 63 ## i64
   live = i64[(m[6] + 1) * blocks * 6]
   i = 0 ## i64
@@ -255,7 +261,7 @@
     live[idx + 4] |= bit if (count & 8) != 0
     live[idx + 5] |= bit if (count & 16) != 0
     i += 1
-  wassat_mcover_dfs(targets, hits, live, bans, starts, trail, m, tickets, 0, blocks, m[6],
+  wassat_mcover_dfs(targets, hits, live, bans, starts, trail, m, tickets, trace, 0, blocks, m[6],
     all[0], all[1], all[2], all[3])
 
 -> wassat_mcover_worker(targets, hits, bans, starts, all, plan, tickets, out, base) (i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64[] i64) i64
@@ -270,7 +276,7 @@
   # finishing one of the final tickets does not dominate the run.
   m[14] = m[4] > 256 ? 4 : 3
   trail = i64[2 * m[6]]
-  status = wassat_mcover_search(targets, hits, bans, starts, trail, all, m, tickets)
+  status = wassat_mcover_search(targets, hits, bans, starts, trail, all, m, tickets, u8[0])
   if status == 1
     z = ccall("__w_arr_store_rel", tickets, 1, 1)
     i = 0
@@ -325,8 +331,9 @@
 
 # Components are numbered by increasing original element. The decoder
 # guarantees all elements of each scope are distinct and ordered.
--> wassat_mcover_component(assign, offs, elems, forbid, owner, index, degree, part, n, scopes, color, width, m) (i8[] i64[] i64[] i8[] i64[] i64[] i64[] i64 i64 i64 i64 i64 i64[]) i64
+-> wassat_mcover_component(assign, offs, elems, forbid, owner, index, degree, part, n, scopes, color, width, m, trace) (i8[] i64[] i64[] i8[] i64[] i64[] i64[] i64 i64 i64 i64 i64 i64[] u8[]) i64
   return 0 if n > 252
+  return 0 if trace.size > 0 && m[16] > 1
   starts = i64[n + 1]
   nt = 0 ## i64
   s = 0 ## i64
@@ -411,7 +418,7 @@
   # A model hits the first target at some x. Either it or its reflected
   # model therefore hits the set of min(x, n-1-x). Keep the original
   # target too, since the smaller set alone does not imply it.
-  if degree.size == n && m[7] == 0 && wassat_mcover_reflects(offs, elems, forbid, n, scopes)
+  if trace.size == 0 && degree.size == n && m[7] == 0 && wassat_mcover_reflects(offs, elems, forbid, n, scopes)
     i = 0
     while i < n
       if (targets[order[0] + i / 63] & (1 << (i % 63))) != 0
@@ -453,7 +460,7 @@
   if m[16] > 1
     status = wassat_mcover_split(rows, hits, bans, starts, trail, all, m, m[16])
   else
-    status = wassat_mcover_search(rows, hits, bans, starts, trail, all, m, i64[2])
+    status = wassat_mcover_search(rows, hits, bans, starts, trail, all, m, i64[2], trace)
   if status == 1
     i = 0
     while i < m[0]
@@ -545,7 +552,7 @@
         local[i] = 1 - color
         i += 1
       m[8] += 1
-      status = wassat_mcover_component(local, offs, elems, forbid, owner, index, degree, part, sizes[part], scopes, color, width, m)
+      status = wassat_mcover_component(local, offs, elems, forbid, owner, index, degree, part, sizes[part], scopes, color, width, m, u8[0])
       return status if status != 1
       i = 0
       while i < n

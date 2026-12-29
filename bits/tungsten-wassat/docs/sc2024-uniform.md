@@ -11,6 +11,95 @@ below measures progress on the 358 previously decided inputs.
 | SAT models | 152 | 0 | 0 | 4196.833 |
 | Direct DRAT proofs | 180 | 19 | 26 | 3538.745 |
 
+## Serial clause capacity
+
+At the pause, the [trial log](sc2024-capacity-attempts.csv) covered 13
+of the 20 gaps shared by the original and candidate builds. Two proofs
+passed replay and nine runs timed out. Three attempts stopped for memory
+and two for the coordinated pause. Two inputs still need uninterrupted
+retries and seven await their first trial. The [proof records](sc2024-capacity.json)
+use the release with growing serial clause tables. Run
+`python3 benchmarks/sc2024_uniform.py --capacity` to audit this build.
+All trials used the same executable, environment, 15 GiB file limit and
+5,000-second wall clock limit for `compete`, including proof generation.
+Each replay ran separately against the original CNF.
+
+| Input | Solver (s) | Replay (s) | DRAT bytes | Final clause slots used | Final capacity |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `ctl_4291_567_2_unsat-sc2013` | 1028.910770 | 1806.258419 | 1,398,439,121 | 429,025 | 1,120,964 |
+| `Dodecahedron-k7` | 3979.105509 | 2993.380236 | 6,842,138,037 | 1,020,471 | 2,854,752 |
+
+Both traces passed `drat-trim -w`. The two searches finished with more
+clauses than the earlier tables could hold (280,241 and 356,844 slots).
+Both 1-ZC-1024 searches ran to the time limit. They had stopped in
+under 507 seconds on the earlier build.
+
+The runner released the Dodecahedron trace after successful replay to
+conserve space. A fresh run took 3824.986091 seconds and reproduced
+the verified byte count and SHA-256. The archive contains that copy.
+The result counts once, with the first generation and replay times.
+
+## Subset and two-color proofs
+
+The [new measurements](sc2024-layers.json) cover six of the same 20
+gaps. All use the same executable and configuration as each
+other, with only the executable digest changed from the earlier releases.
+Each run starts with the original CNF and an empty output directory.
+The 5,000-second limit includes discovery and proof generation. Replay
+is timed separately. Run `python3 benchmarks/sc2024_uniform.py --layers`
+to audit this release on its own.
+
+| Input | Solver (s) | Replay (s) | DRAT bytes before compression |
+| --- | ---: | ---: | ---: |
+| `1-ZC-512-K-63` | 0.838095 | 31.615598 | 309,295,368 |
+| `1-ZC-512-K-64` | 0.842584 | 31.194165 | 309,345,180 |
+| `1-ZC-512-K-65` | 0.850800 | 32.370175 | 309,392,792 |
+| `1-ZC-512-K-67` | 0.843443 | 31.059487 | 309,484,878 |
+| `VanDerWaerden_2-3-14_186` | 143.311543 | 239.994210 | 1,023,795,390 |
+| `ctl_4291_567_2_unsat-sc2013` | 921.662989 | 1612.541459 | 1,398,439,121 |
+
+The scheduling run reproduced the earlier proof digest and passed a
+fresh replay. Dodecahedron generated a matching trace in 4040.507209
+seconds. Its replay was interrupted, so the six checked rows exclude it.
+The results from the two executables are audited separately.
+
+### Counting selected subsets
+
+For the 512-vertex cases, the [layer proof](../lib/layer_drat.w) checks
+the insertion, deletion and exchange exclusions on subsets of nine
+points. Partition the family into sets of size at most four and complements
+of the larger sets. Consider either half and write P, T and Q for its
+counts of pairs, triples and four-sets.
+
+* At most one empty set or singleton can be selected. Selected pairs
+  are disjoint, so P ≤ 4.
+* Fix a point. Removing it from triples containing it gives disjoint
+  pairs on the eight other points. A selected pair through that point
+  consumes its remaining endpoint and a shared dummy point. This is
+  still a matching with at most four edges. Summing the nine bounds
+  gives 2P + 3T ≤ 36, so P + T ≤ 13.
+* Each four-set occupies its four triples. A selected pair also gets
+  an unused triple. The four-sets containing it form a matching on the
+  other seven points and leave at least one point unmatched. Adding
+  that point to the pair gives a triple that cannot be selected. Two
+  selected pairs cannot claim the same triple. Hence P + T + 4Q ≤ 84,
+  which gives P + T + Q ≤ 30.
+
+Each half therefore has at most 31 selections. The proof introduces
+witness variables for unused triples, refutes local matching overflows
+and updates all counters in the input automaton's order. It derives the
+bound of 62 from the input clauses on each run.
+
+### Two-color search
+
+The [color proof](../lib/monochrome_drat.w) searches both orientations
+of the interval. It records only choices with a remaining alternative.
+Once a subtree fails, the disjunction of the negated choices excludes
+that branch. Earlier siblings and the original clause force the last
+alternative by unit propagation, so even a long chain of forced choices
+adds no decisions to the proof. The forward checker replays the resulting
+clauses against the original formula.
+
 ## Candidate release
 
 The [candidate ledger](sc2024-candidate.json) contains 78 checked runs
@@ -68,11 +157,12 @@ Both exited with status 1. The logs did not establish the cause.
 
 ### Clause capacity on the four UNKNOWN results
 
-Three of the 20 remaining inputs were retried. Both 1-ZC-1024 cases
+Before the capacity change, three of the 20 remaining inputs were
+retried. Both 1-ZC-1024 cases
 reproduced all 15 final profiling lines from their first runs, including
 the conflict counts below. The memory guard stopped Dodecahedron after
 1,031.165 seconds. Its first 42 inprocessing rounds matched the earlier
-run on all non-timing counters. The other 17 inputs await a retry.
+run on all non-timing counters.
 
 | Input | Latest uninterrupted run (s) | Conflicts | Clause slots used | Capacity |
 | --- | ---: | ---: | ---: | ---: |

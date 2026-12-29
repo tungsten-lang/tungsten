@@ -5,6 +5,7 @@
 use threshold_cover
 use projection
 use prefix_drat
+use layer_drat
 
 + WassatIndependentDRAT
   -> new(@formula,@out,@deadline)
@@ -161,11 +162,36 @@ use prefix_drat
       i += 1
     project.solve(@deadline,500000,row[cap])
 
+  -> link(x,row,limit)
+    t = @k-(@n-x); t = 1 if t < 1
+    while t <= x && t <= @k
+      z = @counter.threshold(row,t.min(limit))
+      v = @start[x]+t
+      @out.clause(0-v,z,x); @out.clause(0-v,z)
+      t += 1
+
   -> prove
     return false if @nv < 6 || @nv > 100000 || @nc > 3000000
-    return false unless decode && components
+    return false unless decode
+    dim = wassat_layer_drat_dimension(@n,@k,@edge)
+    return false if dim == 0 && !components
     @one = @nv+1; @out.clause(@one)
     @counter = WassatPrefixDRAT.new(@out,@one)
+    if dim > 0
+      low = WassatLayerSide.new(@out,@counter,dim,0)
+      high = WassatLayerSide.new(@out,@counter,dim,@n-1)
+      total = []; limit = low.cap+high.cap+1
+      x = 1
+      while x <= @n
+        return false if clock_ms() >= @deadline
+        side = popcount(x-1) <= dim/2 ? low : high
+        side.add(x)
+        total = @counter.combine(total,low.row,high.row,x,limit,low.cap,high.cap)
+        link(x,total,limit)
+        x += 1
+      low.finish; high.finish
+      @out.clause
+      return true
     groups = @caps.size; @counts = []; @parts = []; @leaf = i64[groups]
     (4*groups).times -> (i) @counts.push([])
     groups.times -> (i) @parts.push([])
@@ -173,12 +199,7 @@ use prefix_drat
     while x <= @n
       return false if clock_ms() >= @deadline
       extend(1,0,groups,@owner[x]-1,x)
-      t = @k-(@n-x); t = 1 if t < 1
-      while t <= x && t <= @k
-        z = @counter.threshold(@counts[1],t.min(limit))
-        v = @start[x]+t
-        @out.clause(0-v,z,x); @out.clause(0-v,z)
-        t += 1
+      link(x,@counts[1],limit)
       x += 1
     g = 0
     while g < groups

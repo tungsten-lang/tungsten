@@ -71,7 +71,7 @@ fn __bi_state(dummy) (i64) i64
   mem = raw_calloc(1, 2048)
   i = 0
   while i < 256
-    raw_store_u16(mem, 64 + i * 2, __rt_udiv64(523520, 256 + i))
+    raw_store_u16(mem, 64 + i * 2, __bdiv_seed9(256 + i))
     i += 1
   # Precompute F_0..F_93 at mem + 576 (94 * 8 = 752B)
   raw_store_u64(mem, 576, 0)
@@ -1561,10 +1561,24 @@ fn __bdiv_view_size(v) (i64) i64
     raw_store_u8(b, 1, sh + 1)
   0
 
+# Both the shared table and the direct path use the same nine
+# leading bits of a normalized divisor, in the range 256..511.
+fn __bdiv_seed9(high) (i64) i64
+  Tungsten.alwaysinline!
+  __rt_udiv64(523520, high)
+
+fn __bdiv_invert_direct(d) (i64) i64
+  Tungsten.alwaysinline!
+  __bdiv_refine_limb(d, __bdiv_seed9(__rt_lshr64(d, 55)))
+
 fn __bdiv_invert_limb(d) (i64) i64
   Tungsten.alwaysinline!
   st = __bi_state(0)
   v0 = raw_load_u16(st, 64 + (__rt_lshr64(d, 55) - 256) * 2)
+  __bdiv_refine_limb(d, v0)
+
+fn __bdiv_refine_limb(d, v0) (i64 i64) i64
+  Tungsten.alwaysinline!
   d40 = __rt_lshr64(d, 24) + 1
   v1 = (v0 << 11) - __rt_lshr64(v0 * v0 * d40, 40) - 1
   v2 = (v1 << 13) + __rt_lshr64(v1 * (((1 ## i64) << 60) - v1 * d40), 47)
@@ -1593,7 +1607,10 @@ fn __bdiv_invert_limb(d) (i64) i64
 
 fn __bdiv_invert_pi1(d1, d0) (i64 i64) i64
   Tungsten.alwaysinline!
-  v = __bdiv_invert_limb(d1)
+  __bdiv_refine_pi1(d1, d0, __bdiv_invert_limb(d1))
+
+fn __bdiv_refine_pi1(d1, d0, v) (i64 i64 i64) i64
+  Tungsten.alwaysinline!
   p = d1 * v + d0
   if __rt_ult64(p, d0) != 0
     v -= 1
@@ -2035,11 +2052,11 @@ fn __bdiv_small_preinv(tls, d) (i64 i64) i64
     return raw_load_u64(tls, 56)
   __bdiv_small_miss(tls, d, key)
 
-# The reciprocal seed table lives in runtime global state. Keep that
-# reference out of the code that Cinder imports into LTO callers.
+# Computing one seed avoids the global state lookup and keeps
+# the miss path separate from the caller's two inline probes.
 fn __bdiv_small_miss(tls, d, key) (i64 i64 i64) i64
   Tungsten.noinline!
-  v = __bdiv_invert_limb(d)
+  v = __bdiv_invert_direct(d)
   raw_store_u64(tls, 48, raw_load_u64(tls, 32))
   raw_store_u64(tls, 56, raw_load_u64(tls, 40))
   raw_store_u64(tls, 32, key)
@@ -2488,9 +2505,11 @@ fn __bdiv_mag_mod_single(a, alen_in, d) (i64 i64 i64) i64
   __bdiv_knuth(u, 6, v, 3, 0, rslot)
   raw_load_u64(rslot, 0)
 
-fn __bdiv_mod84_entry(tab, d1, d0) (i64 i64 i64) i64
+# The first 16 KiB hold 1024 aligned pairs of prefix words.
+# The last 8 KiB hold their reciprocals at the same indices.
+fn __bdiv_mod84_index(d1, d0) (i64 i64) i64
   Tungsten.alwaysinline!
-  tab + ((d1 ^ d0) & 1023) * 24
+  (d1 ^ d0) & 1023
 
 # Allocate the table after eight misses. A call here means neither
 # the 1024-entry table nor the inline pair had the normalized prefix.
@@ -2499,22 +2518,35 @@ fn __bdiv_mod84_fill(pool, d1, d0) (i64 i64 i64) i64
   tab = raw_load_u64(pool, 1992)
   if tab == 0
     tab = __bi_init_storage(pool + 1992, 24576)
-  entry = __bdiv_mod84_entry(tab, d1, d0)
+  index = __bdiv_mod84_index(d1, d0)
+  entry = tab + index * 16
   v = __bdiv_invert_pi1(d1, d0)
   raw_store_u64(entry, 0, d1)
   raw_store_u64(entry, 8, d0)
-  raw_store_u64(entry, 16, v)
+  raw_store_u64(tab + 16384, index * 8, v)
   v
 
-# A short burst on a fresh thread can use the hot result slot
-# without allocating the 2 KB pool. Count the first two calls here
-# so promotion still happens after eight misses.
+# Before a thread needs its pool, an unused first inverse key lets
+# us keep one normalized prefix. The second pair is an ordinary
+# one-limb reciprocal. A short or exact miss that replaces it also
+# sets the first key, invalidating the saved prefix. Refinement only
+# subtracts up to four, so a byte suffices for the difference.
 fn __bdiv_mod84_cold(cache, d1, d0) (i64 i64 i64) i64
   Tungsten.noinline!
   misses = raw_load_u8(cache, 25)
   if misses < 2
+    if misses == 1 && raw_load_u64(cache, 32) == 0
+      if raw_load_u64(cache, 48) == (d1 << 1) && raw_load_u64(cache, 40) == d0
+        return raw_load_u64(cache, 56) - raw_load_u8(cache, 26)
+    base = __bdiv_invert_direct(d1)
+    inv = __bdiv_refine_pi1(d1, d0, base)
+    if misses == 0 && raw_load_u64(cache, 32) == 0
+      raw_store_u64(cache, 40, d0)
+      raw_store_u64(cache, 48, d1 << 1)
+      raw_store_u64(cache, 56, base)
+      raw_store_u8(cache, 26, base - inv)
     raw_store_u8(cache, 25, misses + 1)
-    return __bdiv_invert_pi1(d1, d0)
+    return inv
   pool = __bi_pool_from_cache(cache)
   raw_store_u64(pool, 1936, misses)
   __bdiv_mod84_miss(pool, d1, d0)
@@ -2536,9 +2568,10 @@ fn __bdiv_mod84_preinv(cache, d1, d0) (i64 i64 i64) i64
   # The high bit of d1 is set, so an empty entry cannot match.
   tab = raw_load_u64(pool, 1992)
   if tab != 0
-    entry = __bdiv_mod84_entry(tab, d1, d0)
+    index = __bdiv_mod84_index(d1, d0)
+    entry = tab + index * 16
     if raw_load_u64(entry, 0) == d1 && raw_load_u64(entry, 8) == d0
-      return raw_load_u64(entry, 16)
+      return raw_load_u64(tab + 16384, index * 8)
   __bdiv_mod84_miss(pool, d1, d0)
 
 # The replacement state and reciprocal computation are only needed

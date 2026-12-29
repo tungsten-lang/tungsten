@@ -9,9 +9,11 @@
 #      +8:           one-limb hot pointer, capacity implicit
 #      +16:          wide hot pointer
 #      +24:          count of spare one-limb blocks (u8)
-#      +25:          uncached four-limb division count (u8)
+#      +25:          four-limb misses before pool creation (u8)
+#      +26:          correction to the second reciprocal (u8)
 #      +28:          capacity of the wide hot pointer when present (u32)
 #      +32..+47:     odd word and exact inverse, or even key and reciprocal
+#                    with key zero, +40 may hold the second divisor word
 #      +48..+63:     previous key and inverse or reciprocal
 #      +64:          head of the stack of up to eight spare one-limb blocks
 #    The optional 2000-byte pool holds wider buckets and scratch storage.

@@ -64,7 +64,6 @@ Since 2026-12-29 Ruby prints Decimals, Floats and nil as the other two do.
 | Units | `duration_display_spec.w`, `units_printing_spec.w` | `1y2mo72h`, `210 d`, a full decimal expansion | `1y2mo3d`, `210 days`, `6.626×10⁻³⁴ J·s` | Duration normalization, unit pluralization and scientific notation. |
 | Blocks | `block_passthrough_spec.w` | a block handed on with `&` runs | it never runs: `0` | **Semantic.** |
 | Calls | `autoload_toplevel_fn_spec.w` | runs | `undefined method 'ccall'` | |
-| Calls | `grouped_ternary_receiver_spec.w` | `(c ? a : b).m` | `undefined method '[]' for nil` | |
 | Syntax | `typed_rescue_spec.w`, `range_closed_form_sums_spec.w`, `units_conversion_spec.w` | run | syntax error | `rescue e: Type`, and calls inside `[...]` interpolation that Ruby's parser does not accept. |
 | Calls | none in this suite (`spec/compiler/array_params_spec.w`) | one array for two parameters raises `ArgumentError` (`compiler/lib/array_params.w`) | accepted | Nothing in Ruby relies on the rule. |
 | Concurrency | `go_concurrency_spec.w`, `go_rescue_park_spec.w` | run | `undefined method 'go'` | Not implemented. |

@@ -120,6 +120,8 @@ module Tungsten
     end
 
     def next_token
+      before = @token.type
+      @first_on_line = before == :NL || before == :DEDENT || (before == :SP && @first_on_line)
       if @lexer_adapter
         @token = @lexer_adapter.next_token
       else
@@ -128,6 +130,20 @@ module Tungsten
       return @token unless @token.type == :ID_WITH_ARITY && !@method_name_ahead
 
       @lexer_adapter ? @lexer_adapter.split_arity : split_arity
+    end
+
+    # The end of a block swallows the newline after it, so an expression that
+    # ends with a block sees the first token of the next line. An operator that
+    # can begin a statement does so there: `-n`, `[n, 1]`, `*a, b = list`. Any
+    # other one (`.size`, `&& ready`, `* 2`) goes on with the block's value.
+    def begins_statement?
+      return false unless @first_on_line
+
+      case @token.type
+      when :+, :-, :"[", :"[]" then true
+      when :* then check(/[[:alpha:]_]/)
+      else false
+      end
     end
 
     def scan(pattern)
@@ -394,7 +410,7 @@ module Tungsten
       exp = Assign.new(ArrayLiteral.new(targets), value)
       exp.set_location(first.location_file || start_file, first.location_row || start_row,
                        first.location_col || start_col)
-      exp
+      parse_expression_suffix(exp, start_row) # `a, b = b, a if swap`
     end
 
     MULTI_ASSIGN_VALUE = "__multi_assign_value"
@@ -509,9 +525,9 @@ module Tungsten
         when :SP
           next_token
         when :TYPE_HINT
-          # Parsing a bodyless declaration consumes its newline. A following
-          # documentation line must leave the method visible to the class.
-          if (exp.is_a?(Def) || exp.is_a?(Fn)) && @token.row > exp.location_row
+          # A block, or a declaration without a body, consumes its newline. A
+          # hint on the next line is a heading of the lines after it.
+          if @first_on_line
             next_token
             next
           end
@@ -821,6 +837,8 @@ module Tungsten
             when :SP
               next_token
             when #{operators.map { |x| ":'" + x.to_s + "'" }.join(', ') }
+              return left if begins_statement?
+
               check_void_value(left)
 
               #{operator_assignment}
@@ -1104,6 +1122,7 @@ module Tungsten
         Call.new(parse_unary, "sqrt")
       when :+, :-, :~, :"%+", :"%-"
         next_token
+        skip_space if operator == :-
 
         unexpected "whitespace following unary operator" if @token.whitespace?
 
@@ -1182,16 +1201,7 @@ module Tungsten
     def parse_atomic_method_suffix(atomic)
       # @todo lots of body
       while true
-        # A dedent can consume the newline before a standalone array.
-        # Definitions and control flow cannot take an indexing suffix.
-        if @token.type?(:"[") || @token.type?(:"[]")
-          case atomic
-          when ClassDef, ModuleDef, Def, Fn, If, While, Begin, Case, CaseExpr
-            break
-          when Call
-            break if atomic.block && atomic.location_row && @token.row > atomic.location_row
-          end
-        end
+        break if begins_statement?
 
         case @token.type
         # + receiver.id(...args)

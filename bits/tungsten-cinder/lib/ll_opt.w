@@ -3797,6 +3797,10 @@ LL_IPA_SC = i64[4]
 # loads, and the join's dummy operands are dead on that path since the
 # header repeats exactly the same comparison. No speculative dereference.
 -> ll_guard_array_reads(fn_ir, head, pre, members, in_l, def_blk, geps)
+  # The guard replaces a jump into the header. A conditional predecessor
+  # still has another exit and must keep its original terminator.
+  entry = pre.insts.last()
+  return false if entry.op != :br || entry.v0 != head.id
   return false if head.insts.size() != 2 || head.phis.empty?() || fn_ir.has_returns_twice
   test = head.insts[0]; branch = head.insts[1]
   return false if test.op != :icmp || test.ty != LLTY_I64 || branch.op != :cond_br || branch.k0 != LLOP_VAL || branch.v0 != test.dst
@@ -4082,7 +4086,9 @@ LL_IPA_SC = i64[4]
           # An address that the next load or store includes costs nothing where it is, but a register outside the
           # loop. It only goes along with a load that moves.
           near = nil
-          if op == :gep && lii + 1 < lblk.insts.size() && ll_included_address?(ins, lblk.insts[lii + 1])
+          # The guarded pass below needs the address of a conditional
+          # header read outside the loop, even when its load must wait.
+          if op == :gep && lii + 1 < lblk.insts.size() && lblk.insts[lii + 1].pred != :array_header && ll_included_address?(ins, lblk.insts[lii + 1])
             uses = ll_count_uses(fn_ir) if uses == nil
             # One that went along with a load before is newer than the counts, and has that one use.
             safe_op = false if ins.dst >= uses.size() || uses[ins.dst] == 1
@@ -4124,6 +4130,7 @@ LL_IPA_SC = i64[4]
     if hoisted.size() > 0
       if on_arm
         ll_split_edge(fn_ir, from, hdr)
+        loops[li - 1][3] = pre
         # `arrays` may need the dominator tree later.
         preds.push([from])
         preds[hdr] = preds[hdr].map -> (b) (b == from ? pre : b)

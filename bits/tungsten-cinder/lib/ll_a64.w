@@ -839,7 +839,7 @@ use ./par
         available = caller_saved_slots()
       taken = 0
       busy = nil
-      if available == 0 && g_cands.size() > 0 && @opt_cfg.opt_level >= 2
+      if g_cands.size() > 0 && @opt_cfg.opt_level >= 2
         busy = LLA64IntRegs.new(@fn_ir, self, @has_tls_call).busy_registers(g_cands, @slot_reg_g, pg < 8 ? pg : 8)
       gi = 0
       while gi < g_cands.size()
@@ -852,7 +852,7 @@ use ./par
               chosen = r
               break
             r += 1
-        if busy != nil && gi < busy.size()
+        if chosen < 0 && busy != nil && gi < busy.size()
           chosen = lla64_free_caller_reg(busy[gi] | taken)
         if chosen >= 0
           @slot_reg_g[off] = chosen

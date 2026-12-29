@@ -74,6 +74,7 @@ LL_INT_CYCLE_REGS = 0x7F
     # A temporary's register is taken in all of a block that writes or keeps it.
     beside = Array.new(temps.size(), 0)
     cycle = 0
+    indexed = false
     counts = nil
     b = 0
     while b < nb
@@ -84,6 +85,11 @@ LL_INT_CYCLE_REGS = 0x7F
         i += 1
       # `compile` replaces this loop by code that writes x0..x6.
       head = blocks[b]
+      # An indexed loop uses the low argument registers for its PHIs,
+      # bound and scratch. Leave them available when such a loop may
+      # replace an integer header with several live recurrences.
+      if @owner.do_peephole && @owner.opt_cfg.opt_level >= 3 && head.phis.size() >= 2 && head.phis.size() <= 6 && head.insts.size() == 2 && head.insts[0].op == :icmp && head.phis[0].ty == LLTY_I64 && head.phis[1].ty == LLTY_I64
+        indexed = true
       if head.phis.size() == 2 && head.insts.size() == 2 && ll_fp_bank?(head.phis[0].ty) != ll_fp_bank?(head.phis[1].ty)
         counts = ll_incoming_counts(blocks) if counts == nil
         kernel = LLA64ArrayLoop.new(@owner, head)
@@ -103,7 +109,7 @@ LL_INT_CYCLE_REGS = 0x7F
     while i < count
       one = 1 << (temps.size() + i)
       mask = (@lost & one) != 0 ? -1 : 0
-      mask = mask | LL_INT_ARG_REGS if (@staged & one) != 0
+      mask = mask | LL_INT_ARG_REGS if indexed || (@staged & one) != 0
       mask = mask | LL_INT_CYCLE_REGS if (cycle & one) != 0
       mask = mask | ((1 << n_args) - 1) if (arriving & one) != 0
       j = 0

@@ -76,7 +76,9 @@ slot_ir = <<~LLVM
 LLVM
 check_tls_slots(slot_ir, true)
 check_tls_slots(slot_ir.gsub("%a, 2", "%a, %v"), false)
-check_tls_slots(slot_ir.gsub("br label %done", "br label %use"), false)
+# Keep the exit reachable from the call. With an unconditional backedge
+# the incoming addend is dead throughout the loop and can stay volatile.
+check_tls_slots(slot_ir.gsub("br label %done", "br i1 %test, label %use, label %done"), false)
 check_tls_slots(slot_ir.gsub("@sink(i64)", "@sink(i64, i64, i64)").gsub("@sink(i64 %v)", "@sink(i64 %v, i64 0, i64 1)"), true)
 << "Cinder ARM64 TLS register checks passed"
 

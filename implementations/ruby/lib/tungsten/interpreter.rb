@@ -142,7 +142,7 @@ module Tungsten
 
     BUILTIN_METHODS = %w[to_s class class_name nil? is_a? respond_to? itself hash].freeze
     # What every value and class answers.
-    UNIVERSAL_METHODS = %w[to_s hash nil? == != <=> is_a? respond_to?].to_h { |name| [name, true] }.freeze
+    UNIVERSAL_METHODS = %w[to_s hash nil? == != <=> is_a? respond_to? class class_name].to_h { |name| [name, true] }.freeze
     MACHINE_INT_HINTS = %w[i8 i16 i32 i64 i128 u8 u16 u32 u64 u128].freeze
     HIDDEN_RUBY_OBJECT_METHODS = {
       "object_id" => true,
@@ -1685,7 +1685,10 @@ module Tungsten
         end
         tungsten_eq(left, right)
       when :≈   then tungsten_approx_eq(left, right)
-      when :<, :<=, :>, :>= then compare(left, op, right, node)
+      when :<, :<=, :>, :>=
+        return left.public_send(op, right) if left.is_a?(Integer) && right.is_a?(Integer)
+
+        compare(left, op, right, node)
       when :!=
         return left != right if left.is_a?(Integer) && right.is_a?(Integer)
         return !left.equal?(right) if left.is_a?(::Symbol) || right.is_a?(::Symbol) || left.nil? || right.nil?
@@ -4075,7 +4078,8 @@ module Tungsten
           hr = Interpreter.body_has_return?(body)
           method.has_return = hr
         end
-        if Interpreter.exit_flags(body) != 0
+        flags = (method.exit_flags ||= Interpreter.exit_flags(body))
+        if flags != 0
           catch(env) { refuse_stray_transfers { body.eval_in(self) } }
         elsif @profile_enabled
           with_profile_callable(method) do
@@ -5177,6 +5181,13 @@ module Tungsten
       when :binary
         left = simple_while_value(slots, expr[2])
         right = simple_while_value(slots, expr[3])
+        if left.is_a?(::Integer) && right.is_a?(::Integer)
+          case expr[1]
+          when :+ then return left + right
+          when :- then return left - right
+          when :* then return left * right
+          end
+        end
         arithmetic(left, expr[1], right)
       when :local_call
         plan = expr[1]
@@ -5231,7 +5242,14 @@ module Tungsten
     end
 
     def simple_while_compare(left, op, right)
-      return left.public_send(op, right) if left.is_a?(::Integer) && right.is_a?(::Integer)
+      if left.is_a?(::Integer) && right.is_a?(::Integer)
+        case op
+        when :<  then return left < right
+        when :<= then return left <= right
+        when :>  then return left > right
+        when :>= then return left >= right
+        end
+      end
 
       left = left.codepoint if left.is_a?(Tungsten::CharValue) && right.is_a?(Integer)
       right = right.codepoint if right.is_a?(Tungsten::CharValue) && left.is_a?(Integer)
@@ -7209,6 +7227,7 @@ module Tungsten
         func.has_return = hr
       end
       begin
+        func.exit_flags = Interpreter.exit_flags(body) if func.exit_flags == -1
         if func.exit_flags != 0
           return execute_lambda_body(func, env) if func.name.nil?
 

@@ -28,6 +28,16 @@
 - **Quantities and money add up** — `[5 kg, 2 kg].sum` raised an error. Stepping a
   range by 0 raises one instead of filling the memory, and `3.times` gives 3 in
   compiled code too. `spec/parity/small_values_spec.w`.
+- **`b()` calls the block** — a parameter or variable called without arguments
+  gave the block itself in compiled code, so `-> t(&b)` with the body `b()` never
+  ran it. `spec/parity/call_block_without_arguments_spec.w`.
+- **Quantities and money no longer wrap around** — `1e18 kg + 1 mg` was
+  2003764205206.9 kg, `$92233720368547758.07 + $0.01` was negative,
+  `$922337203685477580.0` printed -$0.80 and `3.14159265358979323846 rad` was
+  0.0056 rad. Digits past 64 bits are rounded. Whole cents past them are an
+  error: `E_LOWER_CURRENCY_TOO_LONG` in a literal, `RangeError` in a sum or
+  product. BigInts and long Decimals can multiply and divide both.
+  `spec/parity/long_quantities_spec.w`.
 - **`respond_to?` answers for built-in values** — it was false for every text,
   number and collection in compiled code. In the interpreter `is_a?(Object)` was
   false for most values, `new(...)` failed in class methods, and an overriding

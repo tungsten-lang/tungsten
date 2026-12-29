@@ -401,11 +401,11 @@ RSpec.describe "Compiler regressions" do
   it "adds range metadata to fixed-tag WValue producers" do
     llvm = compile_to_llvm("fixed_tag_range_metadata.w", <<~W)
       c = U+0041
-      ok = ccall("w_eq", c, c)
+      ok = ccall("w_neq", c, c)
     W
 
     expect(llvm).to include("call i64 @w_box_char(i32 65), !range !{i64 -914793674309632, i64 -844424930131968}")
-    expect(llvm).to match(/call i64 @w_eq\(i64 .*, i64 .*\), !range !\{i64 1, i64 3\}/)
+    expect(llvm).to match(/call i64 @w_neq\(i64 .*, i64 .*\), !range !\{i64 1, i64 3\}/)
   end
 
   it "adds range metadata to proven small WValue int producers" do

@@ -665,6 +665,14 @@ unit expression.
 **Fix:** `Tensor<f32, m/s>.zeros([3, 3])`. Check the unit spelling against
 `data/units.tsv`.
 
+## E_LOWER_CURRENCY_TOO_LONG
+
+An amount of money is exact to the cent up to 92,233,720,368,547,758.07, what 64
+bits hold. This one is larger. Parts of a cent are rounded.
+
+**Fix:** Use a `Decimal`, which has no limit: `12345678901234567890.55` without
+the currency sign.
+
 ## E_LOWER_TOO_MANY_UNITS
 
 The module exhausted the id space for user-defined units.

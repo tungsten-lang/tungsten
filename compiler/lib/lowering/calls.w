@@ -1530,15 +1530,17 @@
   # User wrote `inc()` where `inc` is a local/top-level variable (typically
   # assigned `inc = -> () body`); invoke it as a closure.
   if name_is_local_var?(wfn, ctx, name) && ctx[:mod][:known_calls][name] == nil && ctx[:mod][:known_pure_calls][name] == nil && ctx[:mod][:known_classes][name] == nil
-    # A bare identifier matching a local var is parsed as a 0-arg call (the AST
-    # can't tell `x` from `x()`). Only dispatch as a closure when the var
-    # actually holds one (closure_bindings); otherwise it's a plain variable
-    # read. Without this, a non-closure local — e.g. an int param used as an
-    # array index `arr[ro]` — emits w_closure_call_0 on a non-closure and dies
-    # at runtime with "expected closure".
+    # The parser reads a bare `ro` or `rw` as a call, so `x()` may also be a
+    # plain read of the variable, such as the index in `arr[ro]`. Unless the
+    # variable is known to hold a closure (closure_bindings), what it holds
+    # decides: w_variable_call calls a closure and answers any other value.
     nargs = args.size()
     if nargs == 0 && node.block == nil && (ctx[:closure_bindings] == nil || ctx[:closure_bindings][name] == nil)
-      return lower_var(ctx, Tungsten:AST:Var.new(name))
+      held = lower_var(ctx, Tungsten:AST:Var.new(name))
+      return held if held[:type] != :i64
+      temp = next_temp(wfn)
+      emit_wire_call_direct_i64(wfn, nil, [ensure_i64_value(wfn, held)], nil, nil, "w_variable_call", nil, nil, temp)
+      return typed_value(:i64, temp)
     closure_tv = lower_var(ctx, Tungsten:AST:Var.new(name))
     closure_reg = ensure_i64_value(wfn, closure_tv)
     arg_regs = []

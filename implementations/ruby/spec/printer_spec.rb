@@ -103,8 +103,8 @@ module Tungsten::AST
     it_prints "return"
     it_prints "return 1"
     it_prints "break"
-    it_prints "break 1"
     it_prints "next"
+    it_prints "next 1"
     it_prints "yield"
     it_prints "yield 1"
 

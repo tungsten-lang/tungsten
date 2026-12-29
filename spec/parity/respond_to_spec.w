@@ -18,6 +18,7 @@
 
 b = B.new(1)
 << [b.respond_to?(:greet), b.respond_to?(:n), b.respond_to?(:to_s), b.respond_to?(:nope)].to_s
+<< [b.respond_to?(:class), b.respond_to?(:class_name), 5.respond_to?(:class_name), B.respond_to?(:class)].to_s
 << [B.respond_to?(:make), B.respond_to?(:greet), A.respond_to?(:make)].to_s
 << b.greet
 << [b.is_a?(Object), 5.is_a?(Object), nil.is_a?(Object), b.is_a?(A), A.new(1).is_a?(B)].to_s

@@ -1354,7 +1354,7 @@
 
   -> respond_to_method?(recv, method_name)
     method_name = method_name.to_s()
-    return true if method_name in ("to_s" "hash" "nil?" "==" "!=" "<=>" "is_a?" "respond_to?")
+    return true if method_name in ("to_s" "hash" "nil?" "==" "!=" "<=>" "is_a?" "respond_to?" "class" "class_name")
     if type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :object
       return lookup_method(recv[:w_class], method_name) != nil
     if type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :class

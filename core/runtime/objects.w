@@ -624,6 +624,14 @@ fn w_closure_call_0(cl_v) (i64) i64
     return ccall_nobox("__rt_call_fn3", cv$fn_ptr ## i64, caps, 0, 0)
   ccall_nobox("__rt_call_fn4", cv$fn_ptr ## i64, caps, 0, 0, 0)
 
+# `x()` on a variable: calls the closure it holds, and answers any other value.
+fn w_variable_call(v) (i64) i64
+  Tungsten.export!("w_variable_call")
+  Tungsten.inline!
+  if __wv_is_closure?(v)
+    return w_closure_call_0(v)
+  v
+
 fn w_closure_call_1(cl_v, a0) (i64, i64) i64
   Tungsten.export!("w_closure_call_1")
   Tungsten.inline!
@@ -2192,7 +2200,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
     mname = ptr_load_u64(slots) ## i64
     if !(__wv_is_stringy?(mname) || __wv_is_rope?(mname))
       return 1
-    if __arity_names?(wvalue_bits("to_s hash nil? == != <=> is_a? respond_to?"), w_rt_as_str(mname))
+    if __arity_names?(wvalue_bits("to_s hash nil? == != <=> is_a? respond_to? class class_name"), w_rt_as_str(mname))
       return 2
     if __wv_is_instance?(recv)
       cid = WObjectMetaView.at(recv & -16)$class_id ## i64

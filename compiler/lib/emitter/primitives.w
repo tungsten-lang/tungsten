@@ -643,6 +643,7 @@
   out << declare_fn("w_destructure_suffix", wv, join_arg_types4(wv, "i64", "i64", "i64"))
   out << declare_fn("w_closure_cell_new", "ptr", "")
   out << declare_fn("w_closure_call_0", wv, wv)
+  out << declare_fn("w_variable_call", wv, wv)
   out << declare_fn("w_closure_call_1", wv, wv2)
   out << declare_fn("w_closure_call_2", wv, wv3)
   out << declare_fn("w_closure_call_3", wv, join_arg_types4(wv, wv, wv, wv))

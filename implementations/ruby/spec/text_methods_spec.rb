@@ -183,7 +183,11 @@ RSpec.describe "the methods of a text" do
         .to eq([ "é", "\u{1F600}", "\u{D7FF}", "\u{10FFFF}" ])
     end
 
-    [ -1, 0x110000, 0xD800, 0xDFFF, 2**62, 10**20, -(10**20) ].each do |number|
+    it "makes half of a UTF-16 pair its three bytes" do
+      expect(answers("0xD800.chr", "0xDFFF.chr").map(&:bytes)).to eq([ [ 0xED, 0xA0, 0x80 ], [ 0xED, 0xBF, 0xBF ] ])
+    end
+
+    [ -1, 0x110000, 2**62, 10**20, -(10**20) ].each do |number|
       it "refuses #{number}" do
         expect(error_of("(0 + #{number}).chr")).to eq([ "RangeError", "#{number} out of char range" ])
       end

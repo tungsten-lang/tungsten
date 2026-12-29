@@ -1,0 +1,48 @@
+-- Relative bound for two inner products. The polynomial is
+-- t^2 + b t + c. Its value at the common squared norm a is D.
+import finite_frame_variance
+
+-> ftd.roots (k m : ℕ) (X : ℕ → ℕ → ℝ) (a b c : ℝ) : Prop :=
+  (∀ i < m, finite_l2.dot k (X i) (X i) = a) ∧
+  ∀ i < m, ∀ j < m, i ≠ j →
+    (finite_l2.dot k (X i) (X j))^2+b*finite_l2.dot k (X i) (X j)+c = 0
+
++ ftd.polynomial (k m : ℕ) (X : ℕ → ℕ → ℝ) (a b c : ℝ) (h : ftd.roots k m X a b c) :
+    ftd.square k m X+b*ftd.linear k m X+(m:ℝ)*((m:ℝ)*c) = (m:ℝ)*(a^2+b*a+c)
+  unfold ftd.square; unfold ftd.linear
+  rw [←sum_const_mul.real,←sum_add.real,←sum_const.real,←sum_add.real,←sum_const.real,←sum_const.real]
+  apply sum_below.congr; intro i hi
+  rw [←sum_const_mul.real,←sum_add.real,←sum_add.real]
+  rw [←sum_below.single.real (fun j => a^2+b*a+c) m i hi]
+  apply sum_below.congr; intro j hj; by_cases t : j = i
+  · rw [t,if_pos (by rfl),h.1 i hi]; ring
+  · rw [if_neg t,h.2 i hi j hj (by omega)]; ring
+
++ ftd.excess (k m : ℕ) (X : ℕ → ℕ → ℝ) (a b c r : ℝ)
+    (h : ftd.roots k m X a b c) (p : (k:ℝ)*r = (m:ℝ)*a) :
+    ftd.variance k m X r+b*finite_l2.dot k (fbi.total m X) (fbi.total m X) =
+      (m:ℝ)*(a^2+b*a+c-(m:ℝ)*c-r*a)
+  rw [ftd.variance_value k m X a r h.1,←ftd.totals]
+  linear_combination (ftd.polynomial k m X a b c h)+r*p
+
++ ftd.relative (k m : ℕ) (X : ℕ → ℕ → ℝ) (a b c r : ℝ)
+    (h : ftd.roots k m X a b c) (p : (k:ℝ)*r = (m:ℝ)*a) (v : 0 ≤ b) (w : 0 < m) :
+    (m:ℝ)*c+r*a ≤ a^2+b*a+c
+  have l := mul_nonneg.real _ _ v (fp.norm k (fbi.total m X))
+  by_contra t
+  have u := mul_pos.real (m:ℝ) ((m:ℝ)*c+r*a-(a^2+b*a+c)) ((cast_pos.real m).mpr w) (by linarith)
+  linarith [ftd.nonneg k m X r,ftd.excess k m X a b c r h p]
+
++ ftd.equality (k m : ℕ) (X : ℕ → ℕ → ℝ) (a b c r : ℝ)
+    (h : ftd.roots k m X a b c) (p : (k:ℝ)*r = (m:ℝ)*a) (v : 0 < b)
+    (q : (m:ℝ)*c+r*a = a^2+b*a+c) :
+    (∀ i < k, fbi.total m X i = 0) ∧ ∀ i < k, ∀ j < k, sqf.form m X i j = r*fp.unit i j
+  have l := fp.norm k (fbi.total m X)
+  have u := mul_nonneg.real b _ (by linarith) l
+  have t := ftd.excess k m X a b c r h p
+  have y := ftd.nonneg k m X r
+  have f : a^2+b*a+c-(m:ℝ)*c-r*a = 0 := by linarith
+  rw [f] at t
+  have e : finite_l2.dot k (fbi.total m X) (fbi.total m X) = 0
+    by_contra g; linarith [mul_pos.real b (finite_l2.dot k (fbi.total m X) (fbi.total m X)) v (by linarith)]
+  exact ⟨fsq.norm_zero k _ e,ftd.tight k m X r (by linarith)⟩

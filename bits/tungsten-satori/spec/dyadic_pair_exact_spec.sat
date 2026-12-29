@@ -1,0 +1,73 @@
+import dyadic_pair_exact
+import dyadic_strip_solver
+import dyadic_wire_limit
+
+-> dxq.x : sc.Expr := sc_arg 0
+-> dxq.y : sc.Expr := sc_arg 1
+-> dxq.xx : sc.Expr := sc_product dxq.x dxq.x
+-> dxq.yy : sc.Expr := sc_product dxq.y dxq.y
+-> dxq.a : sc.Expr := ic.copies (sc_product dxq.xx dxq.yy) 2
+-> dxq.b : sc.Expr := sc_sum (sc_product dxq.xx dxq.xx) (sc_product dxq.yy dxq.yy)
+-> dxq.c : sc.Expr := sc_product dxq.x dxq.y
+-> dxq.two : sc.Expr := ic.integer 1
+-> dxq.l : sc.Expr := ic.copies (sc_sum dxq.x dxq.y) 12
+-> dxq.r : sc.Expr := sc_sum (ic.copies (sc_sum dxq.xx dxq.yy) 4) (ic.integer 16)
+-> dxq.eight : sc.Expr := ic.integer 7
+
+-- The x and y exponents and their differences all span at least
+-- four. The equality locus includes the entire diagonal.
++ dxq.beyond : ¬prd.applies dxq.a dxq.b ∧ ¬prd.applies dxq.eight dxq.b
+  decide
+
++ dxq.square : db.pair_exact 1 dxq.a dxq.b ∧ db.pair_exact 0 dxq.a dxq.b
+  decide
+
++ dxq.checked : db.newBelow 1 (db.pair_expr dxq.a) (db.pair_expr dxq.b)
+  exact (db.pair_exact_iff 1 dxq.a dxq.b).mp dxq.square.1
+
++ dxq.weaken : ¬db.pair_exact 1 (sc_sum dxq.a sc_one) dxq.b
+  decide
+
+-- xy ≥ 2 at arity zero. The lower bound eight is attained
+-- at (sqrt 2, sqrt 2), but (1,1) refutes it on the full square.
++ dxq.hyperbola : db.pair_exact 0 dxq.eight dxq.b
+  decide
+
++ dxq.lower : db.newBelow 0 (db.pair_expr dxq.eight) (db.pair_expr dxq.b)
+  exact (db.pair_exact_iff 0 dxq.eight dxq.b).mp dxq.hyperbola
+
++ dxq.fail : ¬db.pair_exact 1 dxq.eight dxq.b
+  decide
+
++ dxq.reject : ¬db.newBelow 1 (db.pair_expr dxq.eight) (db.pair_expr dxq.b)
+  intro u; exact dxq.fail ((db.pair_exact_iff 1 dxq.eight dxq.b).mpr u)
+
++ dxq.separate : ∃ x y, db.rate_region 1 x y ∧ ∀ s : ℝ, 0 < s →
+    ∃ G, spectral.Point (db.Ndata 1 s) G ∧ G db.ap = s*log x ∧ G db.bp = s*log y ∧
+      G (db.pair_expr dxq.b) < G (db.pair_expr dxq.eight)
+  exact db.pair_exact_separator 1 dxq.eight dxq.b dxq.fail
+
++ dxq.product : db.pair_exact 0 dxq.two dxq.c ∧ db.project_solve 1 dxq.two dxq.c 0 = bi_no 1 1
+  decide
+
++ dxq.depth : db.project_solve 1 dxq.a dxq.b 0 = bi_yes ∧
+    db.project_solve 1 dxq.l dxq.r 0 = bi_more ∧ db.project_solve 1 dxq.l dxq.r 1 = bi_no (3/2) (3/2)
+  decide
+
++ dxq.pending : ¬db.newBelow 1 (db.pair_expr dxq.l) (db.pair_expr dxq.r)
+  exact db.project_more 1 dxq.l dxq.r 0 dxq.depth.2.1
+
+#axioms db.on_band_iff
+#axioms db.pair_exact_iff
+#axioms db.pair_exact_no
+#axioms db.pair_exact_separator
+#axioms db.project_yes_iff
+#axioms db.project_no_iff
+#axioms db.project_complete
+#axioms db.project_sound
+#axioms db.project_more
+#axioms dxq.checked
+#axioms dxq.lower
+#axioms dxq.reject
+#axioms dxq.separate
+#axioms dxq.pending

@@ -1,0 +1,37 @@
+-- Check the entire size classification of a dyadic monomial rule.
+import log_monomial_rank_proof
+
+-> mlp.classify (d : ℕ) (f : qp.Rule) : frc.Class :=
+  frc.issue (mlp.find d f) (mlp.refute d f) (mlp.dimension d f)
+
+-> mlp.validate (d : ℕ) (f : qp.Rule) (a : frc.Class) : Prop :=
+  frc.bounds (mlp.check d f) (mlp.reject d f) a
+
++ mlp.flags (d : ℕ) (f : qp.Rule) (t : pg.Test) :
+    mlp.rule d f t ↔ pg.flag (qp.dimension d f) t
+  rw [mlp.rule_iff,mr.rule_iff]
+
++ mlp.class_sound (d : ℕ) (f : qp.Rule) (a : frc.Class) (h : mlp.validate d f a) :
+    qp.dimension d f = frc.grade a
+  unfold mlp.validate at h
+  refine frc.bounds_sound (mlp.check d f) (mlp.reject d f) (qp.dimension d f) a ?_ ?_ h
+  · intro t w k; exact (mlp.flags d f t).mp (mlp.sound d f t w k)
+  · intro t ws k u; exact mlp.reject_sound d f t ws k ((mlp.flags d f t).mpr u)
+
++ mlp.class_complete (d : ℕ) (f : qp.Rule) (k : mlp.ready f) :
+    mlp.validate d f (mlp.classify d f)
+  rw [mlp.validate,mlp.classify,mlp.dimension_eq]
+  refine frc.bounds_complete (mlp.check d f) (mlp.reject d f) (mlp.find d f) (mlp.refute d f) (qp.dimension d f) ?_ ?_
+  · intro t h; exact mlp.complete d f k t ((mlp.flags d f t).mpr h)
+  · intro t h; exact mlp.reject_complete d f k t (by rw [mlp.flags]; exact h)
+
++ mlp.kind (d : ℕ) (f : qp.Rule) (a : frc.Class) (h : mlp.validate d f a) (s : ℝ) (i : 0 < s) :
+    pg.kind (qp.attained d s f) (frc.grade a)
+  exact (qp.dimension_iff d s i f _).mp (mlp.class_sound d f a h)
+
++ mlp.class_iff (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (s : ℝ) (i : 0 < s) (r : pg.Dimension) :
+    (∃ a, mlp.validate d f a ∧ frc.grade a = r) ↔ pg.kind (qp.attained d s f) r
+  rw [←qp.dimension_iff d s i f r]; constructor
+  · intro h; obtain ⟨a,u,e⟩ := h; rw [←e]; exact mlp.class_sound d f a u
+  · intro h; refine ⟨mlp.classify d f,mlp.class_complete d f k,?_⟩
+    rw [mlp.classify,frc.grade_at,mlp.dimension_eq,h]

@@ -1,0 +1,18 @@
+import finite_normal_overlap
+
+-- The center has trace three and vanishes on the constants.
++ ovt.center : smq.tr 15 fov.base = 3 ∧ fp.null 15 fov.base fov.one ∧
+    smq.inner 15 fov.base fov.base = 9/14
+  decide
+
++ ovt.margin : (71505:ℝ)/211080 < 5/14
+  decide
+
++ ovt.uniform (d n : ℕ) (h : (d:ℝ) = 15) (l : (n:ℝ) = 1113) (P : ℕ → ℕ → ℕ → ℝ)
+    (p : ∀ i < n, smq.tr d (P i) = 3) (b : ∀ i < n, fp.null d (P i) fov.one)
+    (y : ∀ i < n, ∀ j < n, 1 ≤ smq.inner d (P i) (P j)) :
+    5 ≤ 14*smq.inner d (fov.mean n P) (fov.mean n P)
+  have a : (∑ i < n, ∑ j < n, (1:ℝ)) ≤ ∑ i < n, ∑ j < n, smq.inner d (P i) (P j)
+    apply sum_le.real; intro i hi; apply sum_le.real; exact y i hi
+  rw [sum_const.real,sum_const.real,l,fov.mass d n l P p b (fov.mean n P) (by rfl) (fov.center d n h l P p b)] at a
+  linarith

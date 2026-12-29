@@ -1,0 +1,21 @@
+import simple_pairing_euclidean
+
++ trk.plane : ∃ A, ∀ i < 3, ∀ j < 3, finite_l2.dot 2 (A i) (A j) =
+    (if i = j ∧ i < 2 then 5 else 0)
+  exact fpr.gram 3 5 (by decide) 2 (fun i j => if i = j ∧ i < 2 then 5 else 0) (by decide) (by decide)
+
++ trk.empty : ∃ A, ∀ i < 4, ∀ j < 4, finite_l2.dot 0 (A i) (A j) = 0
+  exact fpr.gram 4 7 (by decide) 0 (fun i j => 0) (by decide) (by decide)
+
++ trk.flat : fpr.signs 3 1 3 (fun i j => if i = 2 ↔ j = 2 then 1 else -1)
+  decide
+
++ trk.euclidean : ∃ A, sqf.frame 23 276 A A 24 1
+  have h := (spn.through_forty_six 23 276 (by decide) (by decide) (by decide)).mpr (by decide)
+  have e : ((23:ℕ):ℝ)+1 = 24 := by decide
+  rw [←e]; exact (spn.euclidean 23 276 (by decide) (by decide)).mp h
+
++ trk.recover (M : ℕ → ℕ → ℝ) (h : fpr.signs 1128 7 168 M) :
+    ∃ A, ∀ i < 1128, ∀ j < 1128, finite_l2.dot 47 (A i) (A j) = M i j
+  obtain ⟨A,b,_⟩ := fpr.decode 47 1128 (by decide) 7 168 (by decide) (by decide) (by decide) M h
+  exact ⟨A,b⟩

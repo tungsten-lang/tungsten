@@ -1,0 +1,47 @@
+-- Each projection chooses its own three bucket masses, common
+-- denominator and multiplicity. Zero multiplicity discards a site.
+import six_log_capacity
+
+structure sdp.Row := (p : ℕ) (X : ℕ) (Y : ℕ) (Z : ℕ) (T : ℕ)
+
+-> sdp.valid (q : ℕ) (r : sdp.Row) : Prop :=
+  0 < r.X ∧ 0 < r.Y ∧ 0 < r.Z ∧ 0 < r.T ∧ r.X+r.Y+r.Z = r.T*(q+2)
+
+-> sdp.rate (r : sdp.Row) (v : ℕ) : ℝ := (r.p:ℝ)*(log (v:ℝ)-log (r.T:ℝ))
+
+-> sdp.charge (q n k a b c d e f : ℕ) (r : sdp.Row) : Prop :=
+  (r.p:ℝ)*log (k:ℝ)+(a:ℝ)*sdp.rate r r.X+(b:ℝ)*sdp.rate r r.Y+
+    (c:ℝ)*sdp.rate r r.Y+(d:ℝ)*sdp.rate r r.Z+(e:ℝ)*sdp.rate r r.X+
+    (f:ℝ)*sdp.rate r r.X ≤ (r.p:ℝ)*(n:ℝ)*log ((q+2:ℕ):ℝ)
+
++ sdp.cost (q n k a b c d e f : ℕ) (r : sdp.Row) (i : 0 < k)
+    (l : a+b+c+d+e+f = n) (w : sdp.valid q r)
+    (t : k*r.X^a*r.Y^b*r.Y^c*r.Z^d*r.X^e*r.X^f ≤ (r.X+r.Y+r.Z)^n) :
+    sdp.charge q n k a b c d e f r
+  obtain ⟨x,y,z,u,h⟩ := w
+  have m : 0 < r.X+r.Y+r.Z := by omega
+  have v := cw6.log_cost k n _ a b c d e f _ _ _ _ _ _ i m x y y z x x t
+  rw [h,cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr u) ((cast_pos.real (q+2)).mpr (by omega))] at v
+  have b0 := mul_le_mul_of_nonneg_left.real _ _ _ v (cast_nonneg.real r.p)
+  unfold sdp.charge
+  rw [←l] at b0 ⊢; simp only [cast_add.real,sdp.rate] at b0 ⊢; linarith
+
++ sdp.charges (q n a b c d e f k : ℕ) (i : 0 < k) (l : a+b+c+d+e+f = n)
+    (t : ∃ g h, cw6.Family n a b c d e f k g h) (A B C : sdp.Row)
+    (u : sdp.valid q A) (v : sdp.valid q B) (w : sdp.valid q C) :
+    sdp.charge q n k a b c d e f A ∧ sdp.charge q n k b a c e d f B ∧
+    sdp.charge q n k c a b f d e C
+  obtain ⟨g,h,p⟩ := t
+  have x := cw6.capacity n a b c d e f k g h p cw6.A (cw6.split A.X A.Y A.Z) (by left; rfl)
+  have y := cw6.capacity n a b c d e f k g h p cw6.B (cw6.split B.X B.Y B.Z) (by right; left; rfl)
+  have z := cw6.capacity n a b c d e f k g h p cw6.C (cw6.split C.X C.Y C.Z) (by right; right; rfl)
+  simp only [cw6.value,←mul_assoc.nat] at x y z
+  change k*B.Y^a*B.X^b*B.Y^c*B.X^d*B.Z^e*B.X^f ≤ (B.X+B.Y+B.Z)^n at y
+  change k*C.Y^a*C.Y^b*C.X^c*C.X^d*C.X^e*C.Z^f ≤ (C.X+C.Y+C.Z)^n at z
+  refine ⟨sdp.cost q n k a b c d e f A i l u x,?_,?_⟩
+  · apply sdp.cost q n k b a c e d f B i (by omega) v
+    refine le_trans.nat _ _ _ ?_ y
+    linarith
+  · apply sdp.cost q n k c a b f d e C i (by omega) w
+    refine le_trans.nat _ _ _ ?_ z
+    linarith

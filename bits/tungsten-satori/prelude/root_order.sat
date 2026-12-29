@@ -1,0 +1,60 @@
+-- Exact ordering without disjoint intervals. On an isolating
+-- interval the radical changes sign exactly once.
+import root_certificate
+import polynomial_radical
+
++ alg.orientation (p : list ℝ) (l h : ℝ)
+    (nz : ∀ y, l ≤ y → y ≤ h → ic.eval y p ≠ 0) (x : ℝ) (i : l ≤ x) (j : x ≤ h) :
+    0 < ic.eval l p*ic.eval x p
+  have a := nz l (by linarith) (by linarith)
+  have b : 0 < ic.eval l p*ic.eval l p := by nlinarith
+  have c : ∀ y, l ≤ y → y ≤ h → continuous_at (fun z => ic.eval l p*ic.eval z p) y
+    intro y k r; exact continuous_at.mul _ _ y (continuous_at.const (ic.eval l p) y) (ic.eval_cont p y)
+  have n : ∀ y, l ≤ y → y ≤ h → ic.eval l p*ic.eval y p ≠ 0
+    intro y k r z
+    obtain u | v := (mul_eq_zero.real _ _).mp z
+    · exact a u
+    · exact nz y k r v
+  exact mesh.positive (fun z => ic.eval l p*ic.eval z p) l h b c n x i j
+
++ alg.crosses (l x t r s : ℝ) (i : l ≤ x) (j : l ≤ t) (v : 0 < r*s) :
+    0 < (l-t)*r*((x-t)*s) ↔ x < t
+  constructor
+  · intro pos; by_contra bad
+    have u := mul_nonneg.real (t-l) (x-t) (by linarith) (by linarith)
+    nlinarith [mul_nonneg.real _ (r*s) u (by linarith)]
+  · intro w
+    have u := mul_pos.real (t-l) (t-x) (by linarith) (by linarith)
+    nlinarith [mul_pos.real _ _ u v]
+
+-> alg.left (a : alg.Root) : list ℝ := ic.scale (ic.eval a.lo (alg.radical a.poly)) (alg.radical a.poly)
+
++ alg.inside (a : alg.Root) (t : ℝ) (v : alg.Value a t) (x : ℝ) (i : a.lo ≤ x) (j : x ≤ a.hi) :
+    0 < ic.eval x (alg.left a) ↔ x < t
+  obtain ⟨z,w⟩ := alg.simple a.poly t v.live v.zero
+  have e : ∀ y, ic.eval y (alg.radical a.poly) = (y-t)*ic.eval y (ic.deflate t (alg.radical a.poly))
+    intro y; linarith [ic.horner_div t y (alg.radical a.poly)]
+  have n : ∀ y, a.lo ≤ y → y ≤ a.hi → ic.eval y (ic.deflate t (alg.radical a.poly)) ≠ 0
+    intro y m k u
+    have b := e y; rw [u,mul_zero.real] at b
+    rw [v.only y m k ((alg.radical_iff a.poly v.live y).mp b)] at u
+    exact w u
+  unfold alg.left; rw [ic.eval_scale,e a.lo,e x]
+  exact alg.crosses _ _ _ _ _ i v.low (alg.orientation _ _ _ n x i j)
+
+-> alg.lt (a b : alg.Root) : Prop :=
+  alg.test a (qf_pos (qf.opposite (cq.lin b.lo))) ∨
+    (¬alg.test a (qf_pos (cq.lin b.hi)) ∧ alg.test a (qf_pos (alg.left b)))
+
++ alg.lt_iff (a b : alg.Root) (x y : ℝ) (u : alg.Value a x) (v : alg.Value b y) :
+    alg.lt a b ↔ x < y
+  unfold alg.lt; simp only [alg.test_iff a x u,qf.at,qf.opposite,ic.eval_scale,cq.lin_eval]
+  constructor
+  · intro ok; obtain i | j := ok
+    · linarith [v.low]
+    · by_cases w : x < b.lo
+      · linarith [v.low]
+      · exact (alg.inside b y v x (by linarith) (by linarith [j.1])).mp j.2
+  · intro w; by_cases i : x < b.lo
+    · left; linarith
+    · right; exact ⟨by linarith [v.high],(alg.inside b y v x (by linarith) (by linarith [v.high])).mpr w⟩

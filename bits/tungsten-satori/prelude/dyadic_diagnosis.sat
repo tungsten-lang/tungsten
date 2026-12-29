@@ -1,0 +1,80 @@
+-- Choose a side that actually fails the requested test. Search at
+-- bounded precision, with a separate answer for unresolved roots.
+import dyadic_conflict
+
+-> qp.direction (d : ℕ) (f g : qp.Rule) (t : pg.Test) : qp.Side :=
+  if qp.fails d f g t qp_left then qp_left else qp_right
+
++ qp.direction_iff (d : ℕ) (f g : qp.Rule) (t : pg.Test) :
+    qp.fails d f g t (qp.direction d f g t) ↔ ¬qp.agrees d f g t
+  rw [qp.sides]; unfold qp.direction
+  by_cases k : qp.fails d f g t qp_left
+  · rw [if_pos k]; tauto
+  · rw [if_neg k]; tauto
+
+-> qp.attempt (d : ℕ) (f g : qp.Rule) (t : pg.Test) (s : qp.Side) (n : ℕ) : qp.Conflict :=
+  qp.Conflict.mk s (qp.exhibit d (qp.isolate f g s) t n)
+
++ qp.assemble (d : ℕ) (f g : qp.Rule) (t : pg.Test) (s : qp.Side) (p : ev.Proof)
+    (h : qp.evidence d (qp.isolate f g s) t p) : qp.confirm d f g t (qp.Conflict.mk s p)
+  unfold qp.confirm; exact h
+
++ qp.attempt_complete (d : ℕ) (f g : qp.Rule) (t : pg.Test) (s : qp.Side) (h : qp.fails d f g t s) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → qp.confirm d f g t (qp.attempt d f g t s n)
+  unfold qp.fails at h; rw [qp.split_eq] at h
+  obtain ⟨k,p⟩ := qp.exhibit_complete d (qp.isolate f g s) t h
+  refine ⟨k,?_⟩; intro n j; unfold qp.attempt
+  exact qp.assemble d f g t s _ (p n j)
+
++ qp.confirm_iff (d : ℕ) (f g : qp.Rule) (t : pg.Test) :
+    ¬qp.agrees d f g t ↔ ∃ c, qp.confirm d f g t c
+  constructor
+  · intro h; obtain ⟨p,k⟩ := (qp.conflict_iff d f g t (qp.direction d f g t)).mp ((qp.direction_iff d f g t).mpr h)
+    exact ⟨qp.Conflict.mk (qp.direction d f g t) p,k⟩
+  · intro h; obtain ⟨c,k⟩ := h; exact qp.refutes d f g t c k
+
+inductive qp.Diagnosis | qp_agree | qp_conflict (c : qp.Conflict) | qp_pending
+
+-> qp.report (ok : qp.Conflict → Prop) (c : qp.Conflict) : qp.Diagnosis :=
+  if ok c then qp_conflict c else qp_pending
+
+-> qp.diagnose (d : ℕ) (f g : qp.Rule) (t : pg.Test) (n : ℕ) : qp.Diagnosis :=
+  if qp.agrees d f g t then qp_agree else
+    qp.report (qp.confirm d f g t) (qp.attempt d f g t (qp.direction d f g t) n)
+
+-> qp.correct (a : Prop) (ok : qp.Conflict → Prop) : qp.Diagnosis → Prop
+  | qp_agree => a
+  | qp_conflict c => ok c
+  | qp_pending => ¬a
+
++ qp.report_ok (a : Prop) (ok : qp.Conflict → Prop) (c : qp.Conflict) (h : ¬a) :
+    qp.correct a ok (qp.report ok c)
+  unfold qp.report; by_cases k : ok c
+  · rw [if_pos k]; exact k
+  · rw [if_neg k]; exact h
+
++ qp.correct_at (d : ℕ) (f g : qp.Rule) (t : pg.Test) (n : ℕ) :
+    qp.correct (qp.agrees d f g t) (qp.confirm d f g t) (qp.diagnose d f g t n)
+  unfold qp.diagnose; by_cases k : qp.agrees d f g t
+  · rw [if_pos k]; exact k
+  · rw [if_neg k]; exact qp.report_ok _ _ _ k
+
++ qp.agree_iff (d : ℕ) (f g : qp.Rule) (t : pg.Test) (n : ℕ) :
+    qp.diagnose d f g t n = qp_agree ↔ qp.agrees d f g t
+  constructor
+  · intro h; have k := qp.correct_at d f g t n; rw [h] at k; exact k
+  · intro h; unfold qp.diagnose; rw [if_pos h]
+
++ qp.diagnose_sound (d : ℕ) (f g : qp.Rule) (t : pg.Test) (n : ℕ) (c : qp.Conflict)
+    (h : qp.diagnose d f g t n = qp_conflict c) : qp.confirm d f g t c
+  have k := qp.correct_at d f g t n; rw [h] at k; exact k
+
++ qp.diagnose_complete (d : ℕ) (f g : qp.Rule) (t : pg.Test) :
+    ¬qp.agrees d f g t ↔ ∃ k : ℕ, ∀ n : ℕ, k ≤ n → ∃ c, qp.diagnose d f g t n = qp_conflict c
+  constructor
+  · intro h; obtain ⟨k,p⟩ := qp.attempt_complete d f g t _ ((qp.direction_iff d f g t).mpr h)
+    refine ⟨k,?_⟩; intro n j
+    refine ⟨qp.attempt d f g t (qp.direction d f g t) n,?_⟩
+    unfold qp.diagnose; rw [if_neg h]; unfold qp.report; rw [if_pos (p n j)]
+  · intro h; obtain ⟨k,p⟩ := h; obtain ⟨c,u⟩ := p k (by omega)
+    exact qp.refutes d f g t c (qp.diagnose_sound d f g t k c u)

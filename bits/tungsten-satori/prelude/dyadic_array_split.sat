@@ -1,0 +1,60 @@
+-- The mixed-radix bijection also factors the signed numerator.
+import dyadic_array_form
+
++ da.zeros (m : ℕ) : 0/m = 0 ∧ 0%m = 0
+  by_cases e : m = 0
+  · rw [e]; decide
+  · have p := div_mod_unique.nat 0 m 0 0 (by simp) (by omega)
+    exact ⟨p.1.symm,p.2.symm⟩
+
++ da.qr (m i j : ℕ) (h : j < m) :
+    i = (m*i+j)/m ∧ j = (m*i+j)%m
+  exact div_mod_unique.nat (m*i+j) m i j rfl h
+
++ da.args_split (d : ℕ) (N : db.Array) (x y : ℕ → ℕ) (hy : ∀ s < d+3, y s < da.axes d N s) :
+    ∀ s, db.limit (d+1) (da.args d (da.mix (da.axes d N) x y)) s / N.dim s = db.limit (d+1) (da.args d x) s ∧
+      db.limit (d+1) (da.args d (da.mix (da.axes d N) x y)) s % N.dim s = db.limit (d+1) (da.args d y) s
+  intro s; unfold db.limit
+  by_cases h : s < d+1
+  · simp only [if_pos h]; unfold da.args
+    by_cases t : s = d
+    · rw [if_pos t,if_pos t,if_pos t,t]; unfold da.mix
+      have p := da.qr _ (x (d+2)) _ (hy (d+2) (by omega))
+      rw [(da.xy d N).2.2] at p ⊢
+      exact ⟨p.1.symm,p.2.symm⟩
+    · rw [if_neg t,if_neg t,if_neg t]; unfold da.mix
+      have p := da.qr _ (x s) _ (hy s (by omega))
+      rw [da.old_axis d N s (by omega)] at p ⊢
+      exact ⟨p.1.symm,p.2.symm⟩
+  · simp only [if_neg h]; exact da.zeros _
+
++ da.coeff_mul (d : ℕ) (M N : db.Array) (x y : ℕ → ℕ) (hy : ∀ s < d+3, y s < da.axes d N s) :
+    da.coeff d (db.times M N) (da.mix (da.axes d N) x y) = da.coeff d M x * da.coeff d N y
+  have a := da.qr _ (x (d+1)) _ (hy (d+1) (by omega))
+  have b := da.qr _ (x d) _ (hy d (by omega))
+  have f := da.args_split d N x y hy
+  have l : (fun s => db.limit (d+1) (da.args d (da.mix (da.axes d N) x y)) s / N.dim s) = db.limit (d+1) (da.args d x) := by funext s; exact (f s).1
+  have r : (fun s => db.limit (d+1) (da.args d (da.mix (da.axes d N) x y)) s % N.dim s) = db.limit (d+1) (da.args d y) := by funext s; exact (f s).2
+  rw [(da.xy d N).1] at a; rw [(da.xy d N).2.1] at b
+  simp [da.coeff,db.entry,db.times]
+  rw [l,r]; unfold da.mix
+  rw [(da.xy d N).1,(da.xy d N).2.1,←a.1,←a.2,←b.1,←b.2,pow_add.real,div_mul_div.real]
+
+-> da.split (m : ℕ → ℕ) (s i : ℕ) : ℕ := db.pair (i/m s) (i%m s)
+-> da.merge (m : ℕ → ℕ) (s i : ℕ) : ℕ := m s*db.fst i+db.snd i
+
++ da.unmix (m : ℕ → ℕ) (d : ℕ) (x y : ℕ → ℕ) (h : ∀ s < d, y s < m s) :
+    da.Rel (da.split m) (da.merge m) (db.limit d (da.mix m x y)) (da.pair (db.limit d x) (db.limit d y))
+  intro s; unfold da.split; unfold da.merge; unfold da.pair
+  rw [(db.pair_spec _ _).1,(db.pair_spec _ _).2]; unfold db.limit
+  by_cases e : s < d
+  · have p := da.qr _ (x s) _ (h s e)
+    simp only [if_pos e,da.mix,←p.1,←p.2]; exact ⟨rfl,rfl⟩
+  · simp [e,(da.zeros (m s)).1,(da.zeros (m s)).2]
+
++ da.kron (d : ℕ) (M N : db.Array) :
+    da.Iso (da.table d (db.times M N)) (da.product (da.table d M) (da.table d N))
+  refine ⟨da.split (da.axes d N),da.merge (da.axes d N),?_⟩; intro A B e
+  simp [da.table,da.product,da.axes_mul,da.grid_zip]
+  apply dt.grid_eq; intro x hx; rw [da.grid_scale]; apply dt.grid_eq; intro y hy
+  rw [da.coeff_mul d M N x y hy,e _ _ (da.unmix _ _ x y hy),mul_assoc.real]

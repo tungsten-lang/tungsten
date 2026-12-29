@@ -1,0 +1,93 @@
+-- One common floor on all fifteen cut balances. The two
+-- parameters u,v describe a mixture of a K(2,3) distance with
+-- a cut. The resulting price bounds are L=2u+v and T=6u+2v.
+import five_rank_witness
+
+-> fp.Floor (t x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) : Prop :=
+  t ≤ x01+x02+x03+x04 ∧
+  t ≤ x01+x12+x13+x14 ∧
+  t ≤ x02+x12+x23+x24 ∧
+  t ≤ x03+x13+x23+x34 ∧
+  t ≤ x04+x14+x24+x34 ∧
+  t ≤ x02+x03+x04+x12+x13+x14 ∧
+  t ≤ x01+x03+x04+x12+x23+x24 ∧
+  t ≤ x01+x02+x04+x13+x23+x34 ∧
+  t ≤ x01+x02+x03+x14+x24+x34 ∧
+  t ≤ x01+x02+x13+x14+x23+x24 ∧
+  t ≤ x01+x03+x12+x14+x23+x34 ∧
+  t ≤ x01+x04+x12+x13+x24+x34 ∧
+  t ≤ x02+x03+x12+x13+x24+x34 ∧
+  t ≤ x02+x04+x12+x14+x23+x34 ∧
+  t ≤ x03+x04+x13+x14+x23+x24
+
+-> fp.Roof (u v t x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) : Prop :=
+  u*((x02+x03+x04+x12+x13+x14)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) ≤ v*t ∧
+  u*((x01+x03+x04+x12+x23+x24)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) ≤ v*t ∧
+  u*((x01+x02+x04+x13+x23+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) ≤ v*t ∧
+  u*((x01+x02+x03+x14+x24+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) ≤ v*t ∧
+  u*((x01+x02+x13+x14+x23+x24)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) ≤ v*t ∧
+  u*((x01+x03+x12+x14+x23+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) ≤ v*t ∧
+  u*((x01+x04+x12+x13+x24+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) ≤ v*t ∧
+  u*((x02+x03+x12+x13+x24+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) ≤ v*t ∧
+  u*((x02+x04+x12+x14+x23+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) ≤ v*t ∧
+  u*((x03+x04+x13+x14+x23+x24)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) ≤ v*t
+
+-> fp.All (u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) : Prop :=
+  ∀ d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 : ℝ, fr.Fits (2*u+v) (6*u+2*v) d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 →
+    0 ≤ d01*x01+d02*x02+d03*x03+d04*x04+d12*x12+d13*x13+d14*x14+d23*x23+d24*x24+d34*x34
+
++ fp.reserve (u v t R A W Z : ℝ) (h : 0 < R) (ht : 0 ≤ t) (c : u*R ≤ v*t)
+    (l : 2*(2*u+v)+W ≤ A) (z : Z ≤ 6*u+2*v) :
+    0 ≤ R*(A-W-Z)+t*(3*A-3*W-2*Z)
+  have a := mul_le_mul_of_nonneg_left.real _ _ (R+3*t) l (by linarith)
+  have b := mul_le_mul_of_nonneg_left.real _ _ (R+2*t) z (by linarith)
+  linarith
+
++ fp.resolve (u v t : ℝ) (x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ)
+    (d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 : ℝ) (R : ℝ) (h : 0 < R)
+    (eq : R = (x02+x03+x04+x12+x13+x14)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34))
+    (p : fr.window (2*u+v) (6*u+2*v) d01 d02 d03 d04 d12 d13 d14 d23 d24 d34)
+    (ht : 0 ≤ t) (cost : u*R ≤ v*t)
+    (e0 : t ≤ x02+x12+x23+x24)
+    (e1 : t ≤ x03+x13+x23+x34)
+    (e2 : t ≤ x04+x14+x24+x34)
+    (e3 : t ≤ x01+x03+x04+x12+x23+x24)
+    (e4 : t ≤ x01+x02+x04+x13+x23+x34)
+    (e5 : t ≤ x01+x02+x03+x14+x24+x34)
+    (e6 : t ≤ x01+x02+x13+x14+x23+x24)
+    (e7 : t ≤ x01+x03+x12+x14+x23+x34)
+    (e8 : t ≤ x01+x04+x12+x13+x24+x34)
+    (t0 : 0 ≤ (d02+d12-d01))
+    (t1 : 0 ≤ (d03+d13-d01))
+    (t2 : 0 ≤ (d04+d14-d01))
+    (t3 : 0 ≤ (d03+d04-d34))
+    (t4 : 0 ≤ (d02+d04-d24))
+    (t5 : 0 ≤ (d02+d03-d23))
+    (t6 : 0 ≤ (d13+d14-d34))
+    (t7 : 0 ≤ (d12+d14-d24))
+    (t8 : 0 ≤ (d12+d13-d23)) :
+    0 ≤ d01*x01+d02*x02+d03*x03+d04*x04+d12*x12+d13*x13+d14*x14+d23*x23+d24*x24+d34*x34
+  have a : 2*(d01*x01+d02*x02+d03*x03+d04*x04+d12*x12+d13*x13+d14*x14+d23*x23+d24*x24+d34*x34) =
+      R*((d02+d03+d04+d12+d13+d14)-(d01+d23+d24+d34)) +
+      (x02+x12+x23+x24)*(d02+d12-d01) +
+      (x03+x13+x23+x34)*(d03+d13-d01) +
+      (x04+x14+x24+x34)*(d04+d14-d01) +
+      (x01+x03+x04+x12+x23+x24)*(d03+d04-d34) +
+      (x01+x02+x04+x13+x23+x34)*(d02+d04-d24) +
+      (x01+x02+x03+x14+x24+x34)*(d02+d03-d23) +
+      (x01+x02+x13+x14+x23+x24)*(d13+d14-d34) +
+      (x01+x03+x12+x14+x23+x34)*(d12+d14-d24) +
+      (x01+x04+x12+x13+x24+x34)*(d12+d13-d23)
+    rw [eq]; ring
+  unfold fr.window at p
+  have pay := fp.reserve u v t R _ _ _ h ht cost p.1 p.2
+  have r0 := mul_le_mul_of_nonneg_right.real _ _ _ e0 t0
+  have r1 := mul_le_mul_of_nonneg_right.real _ _ _ e1 t1
+  have r2 := mul_le_mul_of_nonneg_right.real _ _ _ e2 t2
+  have r3 := mul_le_mul_of_nonneg_right.real _ _ _ e3 t3
+  have r4 := mul_le_mul_of_nonneg_right.real _ _ _ e4 t4
+  have r5 := mul_le_mul_of_nonneg_right.real _ _ _ e5 t5
+  have r6 := mul_le_mul_of_nonneg_right.real _ _ _ e6 t6
+  have r7 := mul_le_mul_of_nonneg_right.real _ _ _ e7 t7
+  have r8 := mul_le_mul_of_nonneg_right.real _ _ _ e8 t8
+  linarith

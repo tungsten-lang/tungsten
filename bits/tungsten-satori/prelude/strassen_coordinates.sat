@@ -1,0 +1,63 @@
+-- Two spectral points which each see only one generator recover
+-- the product order on their powers, even with a common multiplier.
+import strassen_comparison
+
++ sc.power_mono (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (a : α) (m n : ℕ) (p : m ≤ n) : R (seg.power B a m) (seg.power B a n)
+  induction n with p n ih p
+  · have e : m = 0 := by omega
+    rw [e]; exact h.refl _
+  · rw [succ_eq_add_one.nat]; by_cases e : m = n+1
+    · rw [e]; exact h.refl _
+    · have t := ih (by omega)
+      have u := h.laws.unit (seg.power B a n)
+      have v := h.mul _ _ (seg.power B a n) (h.laws.bottom a)
+      have z := h.trans _ _ _ v (h.laws.times a (seg.power B a n))
+      change R (seg.power B a m) (B.mul (seg.power B a n) a)
+      exact sc.chain B R h _ _ _ _ t u.2 z
+
+-> sc.grid (B : seg.Ops α) (a b : α) (m n : ℕ) : α :=
+  B.mul (seg.power B a m) (seg.power B b n)
+
++ sc.grid_mono (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (a b : α) (m n k l : ℕ) (p : m ≤ k) (q : n ≤ l) :
+    R (sc.grid B a b m n) (sc.grid B a b k l)
+  exact sc.mul_both B R h _ _ _ _ (sc.power_mono B R h a m k p) (sc.power_mono B R h b n l q)
+
++ sc.grid_price (B : seg.Ops α) (R : α → α → Prop) (s : ℝ) (H : α → ℝ)
+    (p : spectral.Point (db.system B R s) H) (a b : α) (m n : ℕ) :
+    H (sc.grid B a b m n) = (m:ℝ)*H a + (n:ℝ)*H b
+  have ops := db.fixed B R s
+  unfold sc.grid
+  rw [p.additive _ _ _ (ops.tensor (seg.power B a m) (seg.power B b n)),seg.power_price _ s B ops H p,seg.power_price _ s B ops H p]
+
++ sc.grid_read (B : seg.Ops α) (R : α → α → Prop) (s : ℝ) (H : α → ℝ)
+    (p : spectral.Point (db.system B R s) H) (a b t : α) (m n k l : ℕ)
+    (q : R (B.mul (sc.grid B a b m n) t) (B.mul (sc.grid B a b k l) t)) :
+    (m:ℝ)*H a + (n:ℝ)*H b ≤ (k:ℝ)*H a + (l:ℝ)*H b
+  have ops := db.fixed B R s
+  have u := p.monotone (B.mul (sc.grid B a b m n) t) (B.mul (sc.grid B a b k l) t) q
+  have e : ∀ x y, H (B.mul x y) = H x + H y := by intro x y; exact p.additive _ _ _ (ops.tensor x y)
+  rw [e,e] at u
+  rw [sc.grid_price B R s H p a b m n,sc.grid_price B R s H p a b k l] at u
+  linarith
+
++ sc.grid_order (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (s : ℝ)
+    (a b : α) (P Q : α → ℝ) (p : spectral.Point (db.system B R s) P)
+    (q : spectral.Point (db.system B R s) Q)
+    (pa : 0 < P a) (pb : P b = 0) (qa : Q a = 0) (qb : 0 < Q b)
+    (t : α) (m n k l : ℕ) :
+    R (B.mul (sc.grid B a b m n) t) (B.mul (sc.grid B a b k l) t) ↔ m ≤ k ∧ n ≤ l
+  constructor
+  · intro r
+    have x := sc.grid_read B R s P a b t m n k l p r
+    have y := sc.grid_read B R s Q a b t m n k l q r
+    rw [pb] at x; rw [qa] at y
+    constructor
+    · by_contra bad
+      have e := mul_lt_mul_of_pos_right.real _ _ _ ((cast_lt.real k m).mpr (by omega)) pa
+      linarith
+    · by_contra bad
+      have e := mul_lt_mul_of_pos_right.real _ _ _ ((cast_lt.real l n).mpr (by omega)) qb
+      linarith
+  · intro r; exact h.mul _ _ t (sc.grid_mono B R h a b m n k l r.1 r.2)

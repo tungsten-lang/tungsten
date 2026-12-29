@@ -1,0 +1,70 @@
+-- Logarithmic capacity for an injective projection, without
+-- any prescribed histogram or common radix.
+import six_mixed_packing
+import six_site_prices
+import arithmetic_tensor_geometry
+
+-> mx.prod (Q : ℕ → ℕ) : ℕ → ℕ
+  | 0 => 1
+  | n+1 => Q n*mx.prod Q n
+
+-> mx.pool (Q : ℕ → ℕ) (n : ℕ) : ℕ := mx.prod (fun j => Q j+2) n
+-> mx.scale (A : ℕ → sdp.Row) (n : ℕ) : ℕ := mx.prod (fun j => (A j).T) n
+-> mx.col (A : ℕ → sdp.Row) (j : ℕ) : ℕ → ℕ := cw6.split (A j).X (A j).Y (A j).Z
+-> mx.score (D : ℕ → ℕ) (A : ℕ → sdp.Row) (n w : ℕ) : ℝ :=
+  log ((mx.mass D (mx.col A) n w):ℝ)-log ((mx.scale A n):ℝ)
+-> mx.good (Q : ℕ → ℕ) (A : ℕ → sdp.Row) : Prop := ∀ j, sdp.valid (Q j) (A j)
+
++ mx.positive (Q : ℕ → ℕ) (a : ∀ j, 0 < Q j) (n : ℕ) : 0 < mx.prod Q n
+  induction n with n ih
+  · decide
+  · rw [succ_eq_add_one.nat]; exact mul_pos.nat _ _ (a n) ih
+
++ mx.pool_pos (Q : ℕ → ℕ) (n : ℕ) : 0 < mx.pool Q n
+  exact mx.positive _ (by intro j; omega) n
+
++ mx.scale_pos (Q : ℕ → ℕ) (A : ℕ → sdp.Row) (a : mx.good Q A) (n : ℕ) : 0 < mx.scale A n
+  exact mx.positive _ (by intro j; exact (a j).2.2.2.1) n
+
++ mx.col_pos (Q : ℕ → ℕ) (A : ℕ → sdp.Row) (a : mx.good Q A) (j d : ℕ) : 0 < mx.col A j d
+  obtain ⟨x,y,z,_⟩ := a j
+  unfold mx.col; unfold cw6.split
+  by_cases i : d = 0
+  · rw [i]; exact x
+  · by_cases l : d = 1
+    · rw [l]; exact y
+    · simp [i,l]; exact z
+
++ mx.mass_pos (Q D : ℕ → ℕ) (A : ℕ → sdp.Row) (a : mx.good Q A)
+    (n : ℕ) : ∀ w, 0 < mx.mass D (mx.col A) n w
+  induction n with w n ih w
+  · decide
+  · rw [succ_eq_add_one.nat]; exact mul_pos.nat _ _ (mx.col_pos Q A a n (D (w%7))) (ih (w/7))
+
++ mx.size (Q : ℕ → ℕ) (A : ℕ → sdp.Row) (a : mx.good Q A) (n : ℕ) :
+    mx.total (mx.col A) n = mx.scale A n*mx.pool Q n
+  unfold mx.scale; unfold mx.pool
+  induction n with n ih
+  · decide
+  · rw [succ_eq_add_one.nat]; simp only [mx.total,mx.prod,ih]
+    have t : mx.col A n 0+mx.col A n 1+mx.col A n 2 = (A n).T*(Q n+2) := (a n).2.2.2.2
+    rw [t]; ring
+
++ mx.mean (Q D : ℕ → ℕ) (r : ∀ j, D j ≤ 2) (A : ℕ → sdp.Row) (a : mx.good Q A)
+    (k n : ℕ) (p : 0 < k) (f : ℕ → ℕ)
+    (u : ∀ i < k, ∀ j < k, cw6.agree D n (f i) (f j) → i = j) :
+    (∑ i < k, mx.score D A n (f i)) ≤ (k:ℝ)*(log ((mx.pool Q n):ℝ)-log (k:ℝ))
+  have t := mx.injective D r (mx.col A) k n f u
+  rw [mx.size Q A a] at t
+  have h := (cast_le.real _ _).mpr t
+  rw [cast_sum.real,cast_mul.real] at h
+  have g : ∀ i < k, 0 < ((mx.mass D (mx.col A) n (f i)):ℝ)
+    intro i _; exact (cast_pos.real _).mpr (mx.mass_pos Q D A a n (f i))
+  have s := atg.log_mean k _ p g
+  have m := (cast_pos.real _).mpr (mx.scale_pos Q A a n)
+  have l := (cast_pos.real _).mpr (mx.pool_pos Q n)
+  have j := (log_le_log _ _ (sum_below.pos.real _ k p g) (mul_pos.real _ _ m l)).mpr h
+  rw [log_mul _ _ m l] at j
+  have b := mul_le_mul_of_nonneg_left.real _ _ _ j (cast_nonneg.real k)
+  simp only [mx.score,sum_sub.real,sum_const.real]
+  linarith

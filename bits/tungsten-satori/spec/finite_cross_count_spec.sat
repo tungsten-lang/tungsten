@@ -1,0 +1,17 @@
+import finite_cross_count
+
++ tfm.size : fcx.size 3 4 2 (fun i => i) (fun i => i) = 10
+  decide
+
++ tfm.none : fcx.size 3 4 0 (fun i => i) (fun i => i) = 0
+  decide
+
++ tfm.repeat : ¬fcx.plan 2 2 2 fp.unit (fun i => 0) (fun i => 0)
+  decide
+
++ tfm.singular : ¬fcx.plan 2 3 2 (fun i j => 1) (fun i => i) (fun i => i)
+  decide
+
++ tfm.fresh (M : ℕ → ℕ → ℝ) (R S : ℕ → ℕ) (h : fcx.plan 5 7 3 M R S) :
+    R 0 ≠ R 2 ∧ S 0 ≠ S 2
+  exact fcx.fresh 5 7 3 M R S h 0 2 (by decide) (by decide)

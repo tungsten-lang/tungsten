@@ -1,0 +1,72 @@
+-- For pg_many the two traces are checked together on the same
+-- selected positions. Minimality is global for the requested test.
+import log_min_query
+
+-> mnc.pass (t : pg.Test) (rs : list fme.Row) : Prop := fme.test rs t
+
++ mnc.down (t : pg.Test) : mco.down (mnc.pass t)
+  intro xs ys h k
+  have u : ∀ z, fme.region xs z → fme.region ys z
+    intro z v; unfold fme.region at v ⊢
+    rw [list.all_iff] at v ⊢; intro r m; exact v r (h r m)
+  unfold mnc.pass at k ⊢; rw [fme.test_iff] at k ⊢
+  exact pg.large_mono _ _ u t k
+
+structure mnc.Cert := (ids : list ℕ) (trace : frc.No)
+
+-> mnc.check (rs : list fme.Row) (t : pg.Test) (w : mnc.Cert) : Prop :=
+  mco.accept (frc.keys rs) (frc.read rs) (mnc.pass t) (mnc.bound t) w.ids
+    (frc.verify (mnc.rows rs w.ids) t w.trace)
+
+-> mnc.seal (rs : list fme.Row) (t : pg.Test) (is : list ℕ) : mnc.Cert :=
+  mnc.Cert.mk is (frc.prove (mnc.rows rs is) t)
+
+-> mnc.search (rs : list fme.Row) (t : pg.Test) : mnc.Cert :=
+  mnc.seal rs t (mco.pick (frc.keys rs) (frc.read rs) (mnc.pass t) (mnc.bound t))
+
++ mnc.sound (rs : list fme.Row) (t : pg.Test) (w : mnc.Cert) (h : mnc.check rs t w) :
+    mco.optimal rs (mnc.pass t) (mnc.rows rs w.ids)
+  have a : frc.verify (mnc.rows rs w.ids) t w.trace → ¬mnc.pass t (map (frc.read rs) w.ids)
+    exact frc.test_sound (mnc.rows rs w.ids) t w.trace
+  exact mco.sound rs _ _ (mnc.source rs) _ (mnc.down t) (mnc.bound t) w.ids _ a h
+
++ mnc.local_test (rs : list fme.Row) (t : pg.Test) (is : list ℕ)
+    (h : ¬mnc.pass t (map (frc.read rs) is)) :
+    frc.verify (mnc.rows rs is) t (frc.prove (mnc.rows rs is) t)
+  exact frc.test_complete (mnc.rows rs is) t h
+
++ mnc.complete (rs : list fme.Row) (t : pg.Test) (h : ¬fme.test rs t) :
+    mnc.check rs t (mnc.search rs t)
+  have k : mco.found rs (mnc.pass t) (mnc.bound t) := mnc.test_bound rs t h
+  have v := mnc.local_test rs t (mco.pick (frc.keys rs) (frc.read rs) (mnc.pass t) (mnc.bound t))
+  have a := mco.complete rs _ _ (mnc.source rs) _ (mnc.down t) _ k _ v
+  exact a
+
++ mnc.reject (rs : list fme.Row) (t : pg.Test) (w : mnc.Cert) (h : mnc.check rs t w) :
+    ¬fme.test rs t
+  exact mco.failure rs _ (mnc.down t) _ (mnc.sound rs t w h)
+
++ mnc.search_iff (rs : list fme.Row) (t : pg.Test) :
+    mnc.check rs t (mnc.search rs t) ↔ ¬pg.large (fme.region rs) t
+  rw [←fme.test_iff]; exact ⟨mnc.reject rs t _,mnc.complete rs t⟩
+
++ mnc.minimum (rs : list fme.Row) (t : pg.Test) (w : mnc.Cert) (h : mnc.check rs t w) :
+    ¬pg.large (fme.region (mnc.rows rs w.ids)) t ∧
+      ∀ ys, length ys < length w.ids → (∀ r ∈ ys, r ∈ rs) → pg.large (fme.region ys) t
+  have a := mnc.sound rs t w h
+  rw [mco.no_shorter,mnc.length] at a
+  refine ⟨?_,?_⟩
+  · rw [←fme.test_iff]; exact a.2.1
+  · intro ys m k; rw [←fme.test_iff]; exact a.2.2 ys m k
+
++ mnc.distinct (rs : list fme.Row) (t : pg.Test) (w : mnc.Cert) (h : mnc.check rs t w) :
+    mco.unique w.ids ∧ mco.unique (mnc.rows rs w.ids)
+  have a : frc.verify (mnc.rows rs w.ids) t w.trace → ¬mnc.pass t (map (frc.read rs) w.ids)
+    exact frc.test_sound (mnc.rows rs w.ids) t w.trace
+  have v := (mco.accept_at (frc.keys rs) (frc.read rs) _ (mnc.down t) (mnc.bound t) w.ids _ a).mp h
+  exact ⟨mco.distinct _ _ (mco.pull_down (frc.read rs) _ (mnc.down t)) _ v.2.2,mco.distinct _ _ (mnc.down t) _ (mnc.sound _ _ _ h)⟩
+
++ mnc.agree (rs : list fme.Row) (t : pg.Test) (w v : mnc.Cert)
+    (h : mnc.check rs t w) (k : mnc.check rs t v) : length w.ids = length v.ids
+  have a := mco.agree _ _ _ _ (mnc.sound rs t w h) (mnc.sound rs t v k)
+  rw [mnc.length,mnc.length] at a; exact a

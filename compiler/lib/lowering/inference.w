@@ -15,9 +15,9 @@
 #                 language's own rules (int ⊕ int, float ⊕ float, `.size`
 #                 of an array is a machine int, string ⊕ string is text).
 # Name-based guesses about an UNKNOWN receiver are not evidence. `to_i` is a
-# machine integer only for a receiver that is one, or a float. Text, a boxed
+# machine integer only for a receiver that is one. Text, a float, a boxed
 # integer or an unknown value can answer with a heap BigInt, so the result
-# stays a boxed `:int`. `to_s` still answers by name (see its comment)
+# stays a boxed `:int`; so does `floor`, `ceil` and `round` of a float. `to_s` still answers by name (see its comment)
 # because the compiler's own sources depend on it.
 #
 # TUNGSTEN_INFER=boxed is the reference oracle: every untyped decimal
@@ -37,10 +37,10 @@
     return false
   ast_kind(index) == :range || (ast_kind(index) == :type_ascription && index.type_hint == "range")
 
-# Is `x.to_i` a machine integer for a receiver of this type? Floats convert
-# with fptosi, and a machine integer answers itself.
+# Is `x.to_i` a machine integer for a receiver of this type? A machine integer
+# answers itself. A float can stand for an integer of any size.
 -> machine_to_i_receiver?(t)
-  t in (:float :f64 :f32 :raw_int) || is_machine_int_type(t) || is_small_int_type(t)
+  t == :raw_int || is_machine_int_type(t) || is_small_int_type(t)
 
 -> infer_type(node, var_types, fn_return_types, infer_maps = nil)
   if infer_maps == nil
@@ -317,7 +317,7 @@
       if node.name in ("abs" "sin" "cos" "tan" "asin" "acos" "atan" "cbrt" "exp" "log" "expm1" "log1p" "truncate") && recv_t in (:float :f64 :f32)
         return recv_t in (:f64 :f32) ? :f64 : :float
       if node.name in ("floor" "ceil" "round") && recv_t in (:float :f64 :f32)
-        return :i64
+        return :int
       if node.name in ("nan?" "infinite?" "finite?" "zero?" "positive?" "negative?") && recv_t in (:float :f64 :f32)
         return :bool
       if node.name in ("zero?" "nonzero?" "one?" "even?" "odd?" "positive?" "negative?") && is_integer_like_type(recv_t)
@@ -330,6 +330,7 @@
       return machine_to_i_receiver?(recv_t) ? :i64 : :int
     # `a[from..to]` is a view of the array, not one of its elements.
     if node.name in ("\[]" "[]") && node.args != nil && node.args.size() == 1 && range_index?(node.args[0])
+      return recv_t if recv_t == :bool_array || is_array_type?(recv_t)
       return nil
     # bool_array is its own legacy type and not in is_array_type?, so name it
      # explicitly: arr[i] returns :bool, lining up with `id_bool(x) (bool) bool`

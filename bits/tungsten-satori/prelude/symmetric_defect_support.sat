@@ -1,0 +1,34 @@
+-- Every simple coordinate is present in the null line of a
+-- symmetric list. Otherwise deleting that coordinate loses span.
+import symmetric_defect_pivot
+
++ sdl.pivot (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) (l : 2 < k) (A B C D : ℕ → ℕ → ℝ)
+    (g : alt.split k r X A B) (e : alt.split k r Y C D) (q : sdl.sym k r Y)
+    (s : ℕ) (b : s < r) :
+    ∃ w, alt.null k (r+1) Y w ∧ w s ≠ 0
+  by_contra bad
+  have u : ∀ w, alt.null k (r+1) Y w → w s = 0
+    intro w p; by_contra f; exact bad ⟨w,p,f⟩
+  have p := sdl.at k r x X Y h A B C D g e q s b u
+  have y : sfm.twin k (A s) (B s)
+    intro i hi j hj
+    have v := u _ (sdl.skew k r x X Y h i j hi hj).1
+    unfold sdl.diff at v; rw [g s b i hi j hj,g s b j hj i hi] at v; linarith
+  have a := p s b; unfold fp.unit at a
+  have f : finite_l2.dot k (A s) (C s) ≠ 0
+    intro t; rw [t] at a; exact h.1 (by linarith)
+  have v : finite_l2.dot k (D s) (B s) ≠ 0
+    rw [finite_l2.dot_comm]; intro t; rw [t] at a; exact h.1 (by linarith)
+  have d : ∀ t < r, t ≠ s → ∀ z, alt.eval k Y (A s) z t = 0
+    intro t ht ne z
+    have o := p t ht; unfold fp.unit at o; rw [if_neg (by omega)] at o
+    obtain a1 | a1 := (mul_eq_zero.real (finite_l2.dot k (A s) (C t)) (finite_l2.dot k (B s) (D t))).mp (by linarith)
+    · rw [alt.entry k r Y C D e (A s) z t ht,finite_l2.dot_comm k (C t),a1]; ring
+    · rw [finite_l2.dot_comm] at a1
+      have b1 := sfm.annihilate k _ _ _ _ y a1 v
+      have e1 : alt.split k r Y D C
+        intro idx hu i hi j hj; rw [q i hi j hj idx (by omega),e idx hu j hj i hi]; ring
+      rw [alt.entry k r Y D C e1 (A s) z t ht,b1]; ring
+  have z := sdl.sparse k r x Y X (sdl.reverse k r x X Y h) l C D e s (A s) d
+  apply f; unfold finite_l2.dot; apply sum_below.eq_zero.real; intro i hi; rw [z i hi]; ring

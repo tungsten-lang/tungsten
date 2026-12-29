@@ -1,0 +1,54 @@
+-- In dimension 47, failure at eighteen vacancies forces a
+-- rank-four normal family with a transverse pair and a signed kernel.
+import finite_signed_kernel
+import finite_seventeen_completion
+
+-> fva.exception (k n d : ℕ) (A : ℕ → ℕ → ℝ) (M N : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  fva.blocked k n d A M 48 4 N ∧
+  ∃ i < n, ∃ j < n, i ≠ j ∧ 2*smq.inner d (N i) (N j) < 3 ∧
+    fxt.thin d (fbt.B k M (A i)) (fbt.B k M (A j)) ∧
+    ∃ w, fxt.common d (fbt.B k M (A i)) (fbt.B k M (A j)) w ∧ finite_l2.dot d w w = 1 ∧
+      ∃ a : ℝ, a*a = 1 ∧ fva.restricted k d (fbt.B k M) (A i) (A j) w a
+
++ fva.eighteen (k n d : ℕ) (nz : 0 < k) (y : (d:ℝ) = 18)
+    (r : ℕ) (A : ℕ → ℕ → ℝ) (det : flr.detect k n A)
+    (M N : ℕ → ℕ → ℕ → ℝ) (sym : ∀ i < d, smq.sym (M i)) (e : fbt.cross k d M)
+    (b : fva.blocked k n d A M 48 ((d:ℝ)-(r:ℝ)) N) :
+    fva.exception k n d A M N
+  have q : (d:ℝ)-(r:ℝ) = 4 := by rw [y,fva.four k n d r A M N y b]; decide
+  rw [q] at b
+  refine ⟨b,?_⟩
+  obtain ⟨h,_,j,t,_,_,o⟩ := b
+  obtain ⟨i,hi,l,hl,diff,c,p,v,f,g⟩ := fva.pair k n d _ 48 4 N h j (3/2) 5 8
+    (by decide) (by decide) (by rw [y]; decide)
+  obtain ⟨w,u,m⟩ := fxt.unit d _ _ (j i hi l hl)
+  refine ⟨i,hi,l,hl,diff,by linarith,p,w,u,m,?_⟩
+  exact (fva.restrict k n d nz A det M sym e (fun i => fbt.B k M (A i)) rfl t o i l hi hl p
+    v f g w u.2.1 u.2.2 m)
+
++ fva.obstruction (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1110 A A 48 1)
+    (bad : ¬∃ B, fqm.data 47 1128 7 B ∧ ∀ i < 1110, B i = A i) :
+    ∃ T N, smq.data 47 (1110+18) T 48 168 ∧ (∀ i < 1110, T i = smq.dyad (A i)) ∧
+      fva.exception 47 1110 18 A (fbt.tail 1110 T) N
+  have r : ((47:ℕ):ℝ)+1 = 48 := by decide
+  have c : fqm.scale 47 7 = 168 := by decide
+  have t7 : 7^2-1 = (48:ℝ) := by decide
+  rw [←r] at h
+  have f := fqr.span 47 1110 18 (by decide) (by decide) (by decide) 7 A (by decide) (by decide) h
+  obtain ⟨T,e,t,g⟩ := fqm.extend_matrices 47 1110 17 (by decide) 7 A (by decide) (by decide) h
+  have m : 1110+17+1 = 1110+18 := by decide
+  rw [m,r,c] at e; rw [m] at t
+  have no : ¬∃ v, finite_l2.dot 47 v v = 7 ∧ ∀ i < 1110, (finite_l2.dot 47 (A i) v)^2 = 1
+    intro a; obtain ⟨v,x,y⟩ := a
+    have frame := fqm.adjoin 47 1110 A 7 (by decide) h v x y
+    rw [r] at frame
+    obtain ⟨B,b,w,_⟩ := fsv.complete (1110+1) (by decide) (by decide) _ frame
+    apply bad; refine ⟨B,b,?_⟩
+    intro i hi; rw [w i (by omega),fbi.more,if_neg (by omega)]
+  obtain ⟨rank,N,p⟩ := fva.failure 47 1110 18 T 7 168 (by rw [t7]; exact e) t A g f
+    (by decide) (by decide) (by decide) (by decide) (by decide) 4 (by decide) (by decide) no
+  rw [t7] at p
+  refine ⟨T,N,e,g,?_⟩
+  exact (fva.eighteen 47 1110 18 (by decide) (by decide) rank A f _ N
+    (by intro i hi; rw [fbt.tail]; exact e.2.2.2.1 (1110+i) (by omega))
+    (fbt.remainder 47 1110 18 T 48 168 e A g) p)

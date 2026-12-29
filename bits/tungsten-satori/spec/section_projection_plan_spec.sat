@@ -1,0 +1,120 @@
+import planned_evidence
+-> zt.r : tf.Rect := tf.Rect.mk 1 2 1 2
+-> zt.g : fq.Form := fq_eq [[0,1],[0],[-1]]
+-> zt.a : fq.Form := fq_eq [[2,0,-1]]
+-> zt.h : fq.Form := fq_eq [[9],[-12],[4]]
+-> zt.q : fq.Form := fq_eq [[-1,1],[],[],[],[],[],[],[-1]]
+-> zt.cross : fq.Form := fq_eq [[0,-1],[],[],[-3],[],[],[1]]
+-> zt.sign : tf.Rect := tf.Rect.mk 0 4 (-1) 1
+-> zt.zero : tf.Rect := tf.Rect.mk 1 2 1 1
+-> zt.bad : tf.Rect := tf.Rect.mk 1 2 2 1
+-> zt.peak : fq.Form := fq_pos [[-8],[12],[-4]]
+-> zt.flat : fq.Form := fq_pos [[-9],[12],[-4]]
+-> zt.move : fq.Form := fq_eq [[-1],[0,1],[1,-1]]
+-> zt.pair : fq.Form := fq_and zt.a zt.g
+-> zt.odd : fq.Form := fq_eq [[],[],[],[1]]
+-> zt.positive : fq.Form := fq_pos [[0,1],[],[-1]]
+-> zt.at (r : tf.Rect) (f : fq.Form) (x : ℝ) : Prop := qf.at x (nx.project r f)
+
++ zt.whole : nx.project zt.r zt.g = qf_eq []
+  decide
+
++ zt.automatic : nx.sat zt.r zt.pair
+  decide
+
++ zt.degree_drop : zt.at zt.r zt.move 1
+  decide
+
++ zt.no_roots : ¬zt.at zt.sign (fq_eq [[1],[],[1]]) 0
+  decide
+
++ zt.both_roots : zt.at zt.sign zt.g (1/4)
+  decide
+
++ zt.touch : zt.at zt.sign zt.g 0
+  decide
+
++ zt.below : ¬zt.at zt.sign zt.g 2
+  decide
+
++ zt.negative_half : zt.at (tf.Rect.mk 0 4 (-2) (-1)) zt.g 3
+  decide
+
++ zt.reversed : ¬zt.at zt.bad zt.g 1
+  decide
+
++ zt.empty_base : ¬nx.sat (tf.Rect.mk 2 1 1 2) zt.g
+  decide
+
++ zt.collapsed : zt.at zt.zero zt.g 1 ∧ ¬zt.at zt.zero zt.g 2
+  decide
+
++ zt.strict_boundary : ¬zt.at zt.r zt.positive 1 ∧ zt.at zt.r zt.positive (3/2)
+  decide
+
++ zt.double : zt.at zt.r zt.h 1
+  decide
+
++ zt.strict_peak : zt.at zt.r zt.peak 1
+  decide
+
++ zt.strict_contact : ¬zt.at zt.r zt.flat 1
+  decide
+
++ zt.constant_zero : zt.at zt.r (fq_eq [[0],[0],[]]) 2
+  decide
+
++ zt.constant_pos : ¬zt.at zt.r (fq_pos [[0],[0],[]]) 1
+  decide
+
++ zt.root_at_end : zt.at zt.r zt.q 2
+  decide
+
++ zt.seventh : ¬zt.at zt.r zt.q (3/2)
+  decide
+
++ zt.two_powers : zt.at zt.r zt.cross 2
+  decide
+
++ zt.stride : nx.step [[1],[0],[],[-3],[],[],[1]] = 2
+  decide
+
++ zt.reject_stride : ¬nx.sparse [[1],[],[1],[0],[1],[1]]
+  decide
+
++ zt.reject_degree : ¬nx.sparse [[1],[],[1],[],[],[],[1]]
+  decide
+
++ zt.disjunction : zt.at zt.r (fq_or zt.g zt.q) (3/2)
+  decide
+
++ zt.same_column : ¬zt.at zt.r zt.pair (3/2)
+  decide
+
++ zt.incompatible : ¬zt.at zt.r (fq_and (fq_eq [[-1],[1]]) (fq_eq [[-2],[1]])) 1
+  decide
+
++ zt.fallback : tf.Projects zt.sign zt.odd (nx.project zt.sign zt.odd)
+  exact nx.project_at zt.sign zt.odd
+
++ zt.graph_dim : nx.dimension zt.r zt.g = pg_curve
+  decide
+
++ zt.point_dim : nx.dimension zt.r zt.pair = pg_finite
+  decide
+
++ zt.open_dim : nx.dimension zt.r zt.positive = pg_open
+  decide
+
++ zt.lift : tf.dimension zt.r zt.g = pg_curve
+  rw [←nx.dimension_eq]; exact zt.graph_dim
+
++ zt.interval : ¬set.finite (tf.pairs zt.r zt.g)
+  have h : nx.flag zt.r zt.g pg_many := by decide
+  exact (nx.flag_iff _ _ _).mp h
+
+#axioms zt.whole
+#axioms zt.strict_contact
+#axioms zt.fallback
+#axioms zt.lift
+#axioms zt.interval

@@ -1,0 +1,33 @@
+-- At width five the integer weight 6 gives equality.
+-- The rational weight 17/3 gives a strict contradiction.
+import simple_walsh_augmented
+import simple_dyadic_gate
+
++ wbr.six : ¬wbr.fit 6 20 5
+  intro h
+  have f := wbr.bound 6 20 5 h (17/3) (by decide)
+  have e : ¬((17/3)*(20:ℝ)*20 ≤ (17/3)*20+((17/3+1)*(2:ℝ)^5+(17/3)^2+(17/3)*20)*6) := by decide
+  exact e f
+
++ spn.no_six (A B : ℕ → ℕ → ℝ) : ¬spn.frame 6 21 A B
+  intro h
+  have b := spn.small 6 21 (by decide) (by decide) (by decide) A B h
+  have t : swt.low 6 = 1 := by decide
+  rw [t] at b
+  by_cases p : sel.count 21 (sws.bad 6 A B) = 0
+  · apply wbr.six
+    exact spn.border 6 21 0 19 5 (by decide) (by decide) A B h p (by decide) (by decide) (by decide)
+  · have g := spn.border 6 21 1 18 4 (by decide) (by decide) A B h (by omega) (by decide) (by decide) (by decide)
+    have z := wbr.size _ _ _ g
+    have e : (2:ℕ)^4 = 16 := by decide
+    rw [e] at z; omega
+
++ sfm.six_rank (x y : ℝ) (p : x ≠ 0) (r : ℕ) (U V A B C D : ℕ → ℕ → ℝ)
+    (h : sfm.simple x y 6 r U V A B C D) : 22 ≤ r
+  have t := sfm.simple_rank x y p 6 r (by decide) U V A B C D h
+  by_contra bad
+  have e : r = 21 := by omega
+  rw [e] at h
+  have f : sfm.realizes 6 21 x y := ⟨U,V,A,B,C,D,h⟩
+  obtain ⟨_,L,R,z⟩ := (sfm.triangular_iff 6 21 (by decide) (by decide) x y p).mp f
+  exact spn.no_six L R z

@@ -1,0 +1,60 @@
+-- Put all ordinary sites on one side of a cut and both wire
+-- endpoints on the other. The wire dimension disappears from the
+-- width of this factorization, regardless of the number of wires.
+import dyadic_wire_valuation
+
+-> ordinary.row (d i j : ℕ) : ℕ :=
+  db.row d (da.end j 0 0) (da.end j 0 0) (fun _ => db.pair i 0)
+
++ ordinary.active (d k n i j : ℕ) (pd : 0 < d) (pk : 0 < k) (hj : j < k^n) :
+    db.ab_entry d (db.repeat db.unit k) n (ordinary.row d i j) = db.bit (i = j)
+  have t := db.row_spec d (da.end j 0 0) (da.end j 0 0) (fun _ => db.pair i 0)
+  have site : ∀ s < d, db.fst (db.out (ordinary.row d i j) s) = i ∧ db.snd (db.out (ordinary.row d i j) s) = 0
+    intro s hs; unfold ordinary.row; rw [t.2.2 s hs]; exact db.pair_spec i 0
+  have a : db.za (ordinary.row d i j) = j ∧ db.ia (ordinary.row d i j) = 0 ∧ db.ka (ordinary.row d i j) = 0
+    simp only [ordinary.row,db.za,db.ia,db.ka,t.1]; simp only [da.end,(db.pair_spec _ _).1,(db.pair_spec _ _).2]
+  have b : db.zb (ordinary.row d i j) = j ∧ db.ib (ordinary.row d i j) = 0 ∧ db.kb (ordinary.row d i j) = 0
+    simp only [ordinary.row,db.zb,db.ib,db.kb,t.2.1]; simp only [da.end,(db.pair_spec _ _).1,(db.pair_spec _ _).2]
+  have e : db.core d db.unit = (db.identity 1).get d := by rfl
+  unfold db.ab_entry; unfold db.active; unfold db.raw
+  rw [a.1,dr.at_diagonal k n j pk,e]
+  unfold db.test
+  rw [a.1,b.1,a.2.1,b.2.1,a.2.2,b.2.2,db.len_repeat,dr.at_diagonal k n j pk]
+  by_cases same : i = j
+  · have u : ∀ s < d, db.fst (db.out (ordinary.row d i j) s) = j ∧ db.snd (db.out (ordinary.row d i j) s) < 1
+      intro s hs; rw [(site s hs).1,(site s hs).2]; exact ⟨same,by decide⟩
+    rw [if_pos (by exact ⟨⟨rfl,hj,by decide,by decide,by decide,by decide,u⟩,rfl⟩)]
+    unfold db.bit; rw [if_pos same]; simp [db.entry,db.identity,db.matrix]
+  · rw [if_neg (by intro bad; apply same; rw [←(site 0 pd).1,(bad.1.2.2.2.2.2.2 0 pd).1])]
+    unfold db.bit; rw [if_neg same]
+
++ ordinary.singleton (d : ℕ) : ∀ F, db.grid (fun _ => 1) d F = F (fun _ => 0)
+  induction d with F d ih F
+  · rfl
+  · rw [succ_eq_add_one.nat]; simp only [db.grid,dr.one_sum,ih]
+    congr 1; funext s; by_cases h : s = d <;> simp [h]
+
+-> ordinary.left (d : ℕ) (D : ℕ → ℕ → ℕ → ℕ → ℝ) (i z : ℕ) : ℝ :=
+  da.prod (fun s => D s (db.pair i 0) z 0) d
+
+-> ordinary.right (r : ℕ) (A B : ℕ → ℕ → ℕ → ℕ → ℝ) (j z : ℕ) : ℝ :=
+  ∑ a < r, A (da.end j 0 0) z 0 a * B (da.end j 0 0) z 0 a
+
++ ordinary.slice (d k w n m i j : ℕ) (pk : 0 < k) (D A B : ℕ → ℕ → ℕ → ℕ → ℝ) :
+    db.closed_eval d (db.at (db.repeat (dw.cell w) k) n) m D A B (ordinary.row d i j) =
+      ∑ z < m, ordinary.left d D i z * ordinary.right (2^(w*n)) A B j z
+  unfold db.closed_eval; apply sum_below.congr; intro z hz
+  have t := db.row_spec d (da.end j 0 0) (da.end j 0 0) (fun _ => db.pair i 0)
+  have core : db.core d (dw.cell (w*n)) = (db.identity 1).get d := by rfl
+  have row : ((db.identity 1).get d).rows = 1 := by rfl
+  have col : ((db.identity 1).get d).cols = 1 := by rfl
+  have u : (dw.cell (w*n)).u = w*n := by rfl
+  have c : db.coeff d ((db.identity 1).get d) D (ordinary.row d i j) z 0 0 = ordinary.left d D i z
+    have val : ∀ q, db.entry d ((db.identity 1).get d) 0 0 q = 1
+      intro q; simp [db.identity,db.matrix,db.entry]
+    have dim : ((db.identity 1).get d).dim = (fun _ => 1) := by rfl
+    unfold db.coeff; simp only [dim,val,one_mul.real,ordinary.singleton]
+    rw [←da.prod_old]; unfold ordinary.left; apply da.prod_eq; intro s hs; unfold ordinary.row; rw [t.2.2 s hs]
+  rw [dw.word k w n z pk,core,row,col,u,dr.one_sum,dr.one_sum,c]
+  unfold ordinary.row; rw [t.1,t.2.1]; unfold ordinary.right; rw [←sum_const_mul.real]
+  apply sum_below.congr; intro a ha; ring

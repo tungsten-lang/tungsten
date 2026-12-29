@@ -1,0 +1,64 @@
+-- Fold constants before projecting. Keeping a false equality branch
+-- in the projection can introduce needless critical polynomials.
+import plane_strict
+
+-> pg.conj (a b : fq.Form) : fq.Form :=
+  if a = fq_pos [] ∨ b = fq_pos [] then fq_pos [] else
+  if a = fq_eq [] then b else if b = fq_eq [] then a else fq_and a b
+
+-> pg.disj (a b : fq.Form) : fq.Form :=
+  if a = fq_eq [] ∨ b = fq_eq [] then fq_eq [] else
+  if a = fq_pos [] then b else if b = fq_pos [] then a else fq_or a b
+
++ pg.top (x y : ℝ) : fq.at x y (fq_eq [])
+  change (0 : ℝ) = 0; rfl
+
++ pg.bot (x y : ℝ) : ¬fq.at x y (fq_pos [])
+  change ¬(0 : ℝ) < 0; decide
+
++ pg.conj_at (x y : ℝ) (a b : fq.Form) :
+    fq.at x y (pg.conj a b) ↔ fq.at x y a ∧ fq.at x y b
+  have t := pg.top x y; have f := pg.bot x y
+  unfold pg.conj; by_cases k : a = fq_pos [] ∨ b = fq_pos []
+  · rw [if_pos k]; obtain h | h := k <;> rw [h] <;> tauto
+  · rw [if_neg k]; by_cases i : a = fq_eq []
+    · rw [if_pos i,i]; tauto
+    · rw [if_neg i]; by_cases j : b = fq_eq []
+      · rw [if_pos j,j]; tauto
+      · rw [if_neg j]; rfl
+
++ pg.disj_at (x y : ℝ) (a b : fq.Form) :
+    fq.at x y (pg.disj a b) ↔ fq.at x y a ∨ fq.at x y b
+  have t := pg.top x y; have f := pg.bot x y
+  unfold pg.disj; by_cases k : a = fq_eq [] ∨ b = fq_eq []
+  · rw [if_pos k]; obtain h | h := k <;> rw [h] <;> tauto
+  · rw [if_neg k]; by_cases i : a = fq_pos []
+    · rw [if_pos i,i]; tauto
+    · rw [if_neg i]; by_cases j : b = fq_pos []
+      · rw [if_pos j,j]; tauto
+      · rw [if_neg j]; rfl
+
+-> pg.compile (test : list (list ℝ) → fq.Form) : fq.Form → fq.Form
+  | fq_pos p => fq_pos p
+  | fq_eq p => test p
+  | fq_or a b => pg.disj (pg.compile test a) (pg.compile test b)
+  | fq_and a b => pg.conj (pg.compile test a) (pg.compile test b)
+
++ pg.compile_at (test : list (list ℝ) → fq.Form) (e : list (list ℝ) → Prop)
+    (x y : ℝ) (k : ∀ p, fq.at x y (test p) ↔ e p) (f : fq.Form) :
+    fq.at x y (pg.compile test f) ↔ pg.at e x y f
+  induction f with p p a b i j a b i j
+  · rfl
+  · exact k p
+  · simp only [pg.compile,pg.disj_at,pg.at,i,j]
+  · simp only [pg.compile,pg.conj_at,pg.at,i,j]
+
+-> pg.zero (p : list (list ℝ)) : fq.Form := if all ic.zeros p then fq_eq [] else fq_pos []
+-> pg.core (f : fq.Form) : fq.Form := pg.compile pg.zero f
+
++ pg.core_at (x y : ℝ) (f : fq.Form) :
+    fq.at x y (pg.core f) ↔ pg.at (all ic.zeros) x y f
+  unfold pg.core; apply pg.compile_at; intro p
+  unfold pg.zero; by_cases i : all ic.zeros p
+  · rw [if_pos i]; have t := pg.top x y; tauto
+  · rw [if_neg i]; have b := pg.bot x y; tauto

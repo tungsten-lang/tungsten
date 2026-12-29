@@ -1,0 +1,45 @@
+-- Subdivision for signed coefficient lists. Strict positivity
+-- guarantees eventual success, including at the endpoints.
+import coefficient_translation
+import interval_decomposition
+
+-> ic.cells (xs : list ℝ) : ℕ → ℝ → ℝ → Prop
+  | 0, l, h => ic.cell xs l h
+  | n+1, l, h => ic.cell xs l h ∨ (ic.cells xs n l ((l+h)/2) ∧ ic.cells xs n ((l+h)/2) h)
+
++ ic.cells_ok (xs : list ℝ) (n : ℕ) :
+    ∀ l h, 0 ≤ l → l ≤ h → ic.cells xs n l h → ic.on_interval l h xs
+  induction n with l h lo ord p n ih l h lo ord p
+  · exact ic.cell_ok xs l h lo p
+  · have e : ic.cell xs l h ∨ (ic.cells xs n l ((l+h)/2) ∧ ic.cells xs n ((l+h)/2) h) := by exact p
+    obtain a | b := e
+    · exact ic.cell_ok xs l h lo a
+    · intro x u v
+      by_cases low : x ≤ (l+h)/2
+      · exact ih l ((l+h)/2) lo (by linarith) b.1 x u low
+      · exact ih ((l+h)/2) h (by linarith) (by linarith) b.2 x (by linarith) v
+
++ ic.cell_search (xs : list ℝ) : mesh.Search (ic.cell xs) (ic.cells xs)
+  constructor
+  · intro l h p; exact p
+  · intro n l h u v
+    have e : ic.cell xs l h ∨ (ic.cells xs n l ((l+h)/2) ∧ ic.cells xs n ((l+h)/2) h)
+      right; exact ⟨u,v⟩
+    exact e
+
+-> ic.positive_check (l h : ℝ) (n : ℕ) (xs : list ℝ) : Prop :=
+  ic.cells (ic.shift l xs) n 0 (h-l)
+
++ ic.positive_ok (l h : ℝ) (ord : l ≤ h) (n : ℕ) (xs : list ℝ)
+    (p : ic.positive_check l h n xs) : ic.on_interval l h xs
+  intro x lo hi
+  have e := ic.cells_ok (ic.shift l xs) n 0 (h-l) (by decide) (by linarith) p (x-l) (by linarith) (by linarith)
+  have z : l+(x-l) = x := by ring
+  rw [ic.shift_eval,z] at e; exact e
+
++ ic.positive_eventual (l h : ℝ) (ord : l ≤ h) (xs : list ℝ)
+    (p : ∀ x, l ≤ x → x ≤ h → 0 < ic.eval x xs) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ic.positive_check l h m xs
+  have w : ∀ x, 0 ≤ x → x ≤ h-l → 0 < ic.eval x (ic.shift l xs)
+    intro x lo hi; rw [ic.shift_eval]; exact p (l+x) (by linarith) (by linarith)
+  exact mesh.eventual _ _ (ic.cell_search (ic.shift l xs)) 0 (h-l) (by linarith) (ic.cell_local _ 0 (h-l) w)

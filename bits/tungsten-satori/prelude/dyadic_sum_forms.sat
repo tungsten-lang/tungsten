@@ -1,0 +1,77 @@
+-- Disjoint local tags let two restrictions reuse the same copies.
+import dyadic_transport
+
+-> da.tag (k : ℕ) (x : ℕ → ℕ) (s : ℕ) : ℕ := db.pair k (x s)
+-> da.cat (M N : da.Form) : da.Form :=
+  da.Form.mk (fun f => M.eval (fun x => f (da.tag 0 x)) + N.eval (fun x => f (da.tag 1 x)))
+
++ da.finite_cat (M N : da.Form) (p : da.Finite M) (q : da.Finite N) : da.Finite (da.cat M N)
+  exact da.append (da.map (da.tag 0) M) (da.map (da.tag 1) N) _ (by intro f; simp [da.cat,da.map]) (da.remap _ _ p) (da.remap _ _ q)
+
+-> da.is (k s i : ℕ) : Prop := db.pair k (db.snd i) = i
+-> da.at (n k : ℕ) (x : ℕ → ℕ) : Prop := ∀ s < n, da.is k s (x s)
+-> da.tail (x : ℕ → ℕ) (s : ℕ) : ℕ := db.snd (x s)
+
++ da.tag_eq (n k : ℕ) (x y : ℕ → ℕ) :
+    (∀ s < n, x s = da.tag k y s) ↔ da.at n k x ∧ (∀ s < n, da.tail x s = y s)
+  unfold da.at; rw [←da.all]; apply da.check; intro s hs
+  unfold da.tag; unfold da.is; unfold da.tail
+  constructor
+  · intro e; rw [e,(db.pair_spec _ _).2]; exact ⟨rfl,rfl⟩
+  · intro e; rw [←e.2]; exact e.1.symm
+
++ da.tag_val (n k : ℕ) (M : da.Form) (p : da.Finite M) (x : ℕ → ℕ) :
+    M.eval (fun y => db.bit (∀ s < n, x s = da.tag k y s)) =
+      db.bit (da.at n k x)*da.value n M (da.tail x)
+  unfold da.value; rw [←da.scale M p]; congr 1; funext y
+  rw [db.bit_mul,da.tag_eq]
+
+-> da.branch (W V : ℕ → ℕ → ℕ → ℝ) (s i j : ℕ) : ℝ :=
+  if db.fst j = 0 then db.bit (da.is 0 s i)*W s (db.snd i) (db.snd j)
+  else db.bit (da.is 1 s i)*V s (db.snd i) (db.snd j)
+
++ da.tag_act (n : ℕ) (M N : da.Form) (p : da.Finite M) (q : da.Finite N)
+    (W V : ℕ → ℕ → ℕ → ℝ) (x : ℕ → ℕ) :
+    da.act n (da.cat M N) (da.branch W V) x =
+    db.bit (da.at n 0 x)*da.act n M W (da.tail x) + db.bit (da.at n 1 x)*da.act n N V (da.tail x)
+  have t : ∀ k T, da.Finite T → ∀ R : ℕ → ℕ → ℕ → ℝ,
+      db.bit (da.at n k x)*da.act n T R (da.tail x) =
+        da.act n T (fun s i j => db.bit (da.is k s i)*R s (db.snd i) j) x
+    intro k T h R; rw [da.mask n T h (fun s i j => R s (db.snd i) j) (da.is k) x]; simp [da.act,da.at,da.tail]
+  rw [t 0 M p W,t 1 N q V]
+  have l : ∀ s i y, da.branch W V s i (db.pair 0 y) = db.bit (da.is 0 s i)*W s (db.snd i) y
+    intro s i y; unfold da.branch; rw [(db.pair_spec _ _).1,(db.pair_spec _ _).2,if_pos (by decide)]
+  have r : ∀ s i y, da.branch W V s i (db.pair 1 y) = db.bit (da.is 1 s i)*V s (db.snd i) y
+    intro s i y; unfold da.branch; rw [(db.pair_spec _ _).1,(db.pair_spec _ _).2,if_neg (by decide)]
+  simp [da.cat,da.act,da.tag,l,r]
+
++ da.exclusive (n c : ℕ) (hn : 0 < n) (x : ℕ → ℕ) (a b u v : ℝ)
+    (p : seg.error c a u) (q : seg.error c b v) :
+    seg.error c (db.bit (da.at n 0 x)*a + db.bit (da.at n 1 x)*b)
+      (db.bit (da.at n 0 x)*u + db.bit (da.at n 1 x)*v)
+  by_cases e : da.at n 0 x
+  · have no : ¬da.at n 1 x
+      intro t; have l := e 0 hn; have r := t 0 hn; unfold da.is at l r
+      have eq : db.pair 0 (db.snd (x 0)) = db.pair 1 (db.snd (x 0)) := by rw [l,r]
+      have ne := (db.injective _ _ _ _ eq).1; omega
+    simp [db.bit,e,no]
+  · have w := da.mask_error c b v (da.at n 1 x) q
+    have z : db.bit (da.at n 0 x) = 0 := by unfold db.bit; rw [if_neg e]
+    rw [z,zero_mul.real,zero_mul.real,zero_add.real,zero_add.real]; exact w
+
++ da.join (n m h c : ℕ) (hn : 0 < n) (M N X Y : da.Form)
+    (a : da.Finite M) (b : da.Finite N) (u : da.Finite X) (v : da.Finite Y)
+    (p : da.Cert n m h c M N) (q : da.Cert n m h c X Y) :
+    da.Cert n m h c (da.cat M X) (da.cat N Y)
+  obtain ⟨W,w,e⟩ := p; obtain ⟨V,t,f⟩ := q
+  refine ⟨fun j => da.branch (W j) (V j),?_,?_⟩
+  · intro j s i k; unfold da.branch
+    by_cases z : db.fst k = 0
+    · rw [if_pos z]; exact dr.mask _ _ _ (w j s (db.snd i) (db.snd k))
+    · rw [if_neg z]; exact dr.mask _ _ _ (t j s (db.snd i) (db.snd k))
+  · intro x
+    have val : da.value n (da.cat M X) x = db.bit (da.at n 0 x)*da.value n M (da.tail x) + db.bit (da.at n 1 x)*da.value n X (da.tail x)
+      simp [da.value,da.cat]; rw [da.tag_val n 0 M a,da.tag_val n 1 X u]; unfold da.value; trivial
+    rw [val,sum_below.add.real (fun j => da.act n (da.cat N Y) (da.branch (W j) (V j)) x) (fun j => db.bit (da.at n 0 x)*da.act n N (W j) (da.tail x)) (fun j => db.bit (da.at n 1 x)*da.act n Y (V j) (da.tail x)) m (by intro j hj; exact da.tag_act n N Y b v (W j) (V j) x)]
+    rw [sum_const_mul.real,sum_const_mul.real]
+    exact da.exclusive n c hn x _ _ _ _ (e (da.tail x)) (f (da.tail x))

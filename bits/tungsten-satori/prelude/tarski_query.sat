@@ -1,0 +1,67 @@
+-- The signed Sturm–Tarski query. On crossing a distinct root of
+-- P the variation changes by twice the sign of Q at that root.
+-- A common root of P and Q contributes zero.
+import cauchy_jump
+import polynomial_poles
+
+-> cq.query (p q : list ℝ) : ℝ → ℝ → ℝ :=
+  cq.index p (ic.mul (ic.slope p) q)
+
++ cq.query_germs (p q : list ℝ) : cq.germs (cq.query p q)
+  exact cq.chain_germs _ _ _
+
++ cq.pole_face (a b q : list ℝ) (t d : ℝ) (dir : cq.dir d)
+    (pos : 0 < ic.eval t a*ic.eval t b) (nz : ic.eval t q ≠ 0) :
+    cq.pair (ic.mul (cq.lin t) a) (ic.mul b q) t d = d*cq.sign (ic.eval t q)
+  have u : ic.eval t a ≠ 0 := by intro z; rw [z] at pos; linarith
+  have v : ic.eval t b ≠ 0 := by intro z; rw [z] at pos; linarith
+  have w : cq.face (cq.lin t) t d = d
+    apply cq.unique (fun x => cq.sign (ic.eval x (cq.lin t))) t d _ _ dir (cq.limit (cq.lin t) t d dir)
+    refine ⟨1,by decide,?_⟩; intro x near side; rw [cq.lin_eval]; exact cq.side_sign t d x dir side
+  unfold cq.pair
+  rw [cq.factor (ic.mul (cq.lin t) a) (cq.lin t) a t d dir (by intro x; rw [ic.eval_mul])]
+  rw [cq.factor (ic.mul b q) b q t d dir (by intro x; rw [ic.eval_mul])]
+  rw [w,cq.away a t d u,cq.away b t d v,cq.away q t d nz]
+  have y := cq.pos _ pos; rw [cq.mul] at y
+  have e := congrArg (fun z : ℝ => d*cq.sign (ic.eval t q)*z) y
+  nlinarith
+
++ cq.common_root (p q c a b : list ℝ) (t : ℝ) (pole : cq.Pole p t c a b) (z : ic.eval t q = 0) :
+    cq.jump (cq.query p q) t = 0
+  have i : ic.eval t a ≠ 0 := by intro u; have h := pole.pos; rw [u] at h; linarith
+  have f : ∀ x, ic.eval x p = ic.eval x (ic.mul c (cq.lin t))*ic.eval x a
+    intro x; rw [pole.value x,ic.eval_mul,cq.lin_eval]; ring
+  have g : ∀ x, ic.eval x (ic.mul (ic.slope p) q) =
+      ic.eval x (ic.mul c (cq.lin t))*ic.eval x (ic.mul b (ic.deflate t q))
+    intro x
+    have e : ic.eval x q = (x-t)*ic.eval x (ic.deflate t q) := by linarith [ic.horner_div t x q]
+    simp only [ic.eval_mul,pole.slope x,cq.lin_eval,e]; ring
+  exact (cq.chain_jump t (length (ic.mul (ic.slope p) q)) p (ic.mul (ic.slope p) q)
+    (ic.mul c (cq.lin t)) a (ic.mul b (ic.deflate t q)) (by omega)
+    (ic.nonzero_mul _ _ pole.live (cq.lin_live t)) f g).1 i
+
++ cq.distinct_root (p q c a b : list ℝ) (t : ℝ) (pole : cq.Pole p t c a b) (nz : ic.eval t q ≠ 0) :
+    cq.jump (cq.query p q) t = 2*cq.sign (ic.eval t q)
+  have j : ic.eval t b ≠ 0 := by intro u; have h := pole.pos; rw [u] at h; linarith
+  have v : ic.eval t (ic.mul b q) ≠ 0 := by rw [ic.eval_mul]; exact mul_ne_zero.real _ _ j nz
+  have f : ∀ x, ic.eval x p = ic.eval x c*ic.eval x (ic.mul (cq.lin t) a)
+    intro x; rw [pole.value x,ic.eval_mul,cq.lin_eval]
+  have g : ∀ x, ic.eval x (ic.mul (ic.slope p) q) = ic.eval x c*ic.eval x (ic.mul b q)
+    intro x; rw [ic.eval_mul,ic.eval_mul,pole.slope x]; ring
+  have h := (cq.chain_jump t (length (ic.mul (ic.slope p) q)) p (ic.mul (ic.slope p) q)
+    c (ic.mul (cq.lin t) a) (ic.mul b q) (by omega) pole.live f g).2 v
+  change cq.jump (cq.chain (length (ic.mul (ic.slope p) q)) p (ic.mul (ic.slope p) q)) t = 2*cq.sign (ic.eval t q)
+  rw [h]; unfold cq.jump
+  have x : cq.pair (ic.mul (cq.lin t) a) (ic.mul b q) t (-1) = -1*cq.sign (ic.eval t q) :=
+    cq.pole_face a b q t (-1) (by decide) pole.pos nz
+  linarith [cq.pole_face a b q t 1 (by decide) pole.pos nz]
+
++ cq.query_jump (p q : list ℝ) (live : ¬ic.zeros p) (t : ℝ) :
+    cq.jump (cq.query p q) t = (if ic.eval t p = 0 then 2*cq.sign (ic.eval t q) else 0)
+  by_cases root : ic.eval t p = 0
+  · rw [if_pos root]
+    obtain ⟨c,a,b,h⟩ := cq.pole_length t (length p) p (by omega) live root
+    by_cases z : ic.eval t q = 0
+    · rw [cq.common_root p q c a b t h z,z,cq.zero]; ring
+    · exact cq.distinct_root p q c a b t h z
+  · rw [if_neg root]; exact cq.regular p _ t root

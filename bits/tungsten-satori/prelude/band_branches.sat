@@ -1,0 +1,44 @@
+-- Composition over a band uses the original coordinates. In
+-- particular it preserves the exceptional collapsed columns.
+import band_dimension
+import rectangle_difference
+
++ rb.or_dim (w : rb.Band) (ok : rb.admissible w) (f g : fq.Form) :
+    rb.dimension w (fq_or f g) = pg.join (rb.dimension w f) (rb.dimension w g)
+  rw [rb.rank_eq w ok,rb.rank_eq w ok,rb.rank_eq w ok,←pg.rank_or]
+  apply pg.rank_change; intro z; simp only [rb.pairs,fq.at]; tauto
+
+-> rb.split_dim (w : rb.Band) (f : fq.Form) : pg.Dimension := pg.branches (rb.dimension w) f
+
++ rb.split_eq (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) :
+    rb.split_dim w f = rb.dimension w f
+  have h : ∀ a, rb.dimension w a = pg.rank (pg.region (fun z => rb.inside w (fst z) (snd z)) a)
+    intro a; rw [rb.rank_eq w ok]; apply pg.rank_change; intro z; rfl
+  exact pg.branches_ok (fun z => rb.inside w (fst z) (snd z)) (rb.dimension w) h f
+
++ rb.split_iff (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) (k : pg.Dimension) :
+    rb.split_dim w f = k ↔ pg.kind (rb.pairs w f) k
+  rw [rb.split_eq w ok,rb.dimension_iff w ok]
+
++ rb.split_wide (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) (x : ℝ) :
+    fc.sol w.l w.h (pg.columns (rb.wide_formula w) f) x ↔ pg.wide (rb.pairs w f) x
+  have k : ∀ a u, fc.sol w.l w.h (rb.wide_formula w a) u ↔ pg.wide (pg.region (fun z => rb.inside w (fst z) (snd z)) a) u
+    intro a u; rw [rb.wide_at w ok]; apply pg.wide_change; intro z; rfl
+  rw [pg.columns_at w.l w.h (fun z => rb.inside w (fst z) (snd z)) (rb.wide_formula w) k f x]
+  apply pg.wide_change; intro z; rfl
+
++ rb.split_count (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) :
+    qf.count w.l w.h (pg.columns (rb.wide_formula w) f) = qf.count w.l w.h (rb.wide_formula w f)
+  have k := fc.transfer _ _ _ (rb.split_wide w ok f) (fc.count_ok w.l w.h (pg.columns (rb.wide_formula w) f))
+  have t := fc.transfer _ _ _ (rb.wide_at w ok f) (fc.count_ok w.l w.h (rb.wide_formula w f))
+  exact fc.same _ _ _ k t (fc.count_done w.l w.h (pg.columns (rb.wide_formula w) f)) (fc.count_done w.l w.h (rb.wide_formula w f))
+
+-> rb.distance (w : rb.Band) (f g : fq.Form) : pg.Dimension := rb.split_dim w (pg.xor f g)
+
++ rb.distance_iff (w : rb.Band) (ok : rb.admissible w) (f g : fq.Form) (k : pg.Dimension) :
+    rb.distance w f g = k ↔ pg.kind (pg.diff (rb.pairs w f) (rb.pairs w g)) k
+  have e : ∀ z, rb.pairs w (pg.xor f g) z ↔ pg.diff (rb.pairs w f) (rb.pairs w g) z
+    intro z; exact pg.diff_at (rb.inside w (fst z) (snd z)) f g (fst z) (snd z)
+  unfold rb.distance; rw [rb.split_iff w ok]; constructor
+  · exact pg.kind_change _ _ e k
+  · exact pg.kind_change _ _ (by intro z; exact (e z).symm) k

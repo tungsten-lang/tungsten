@@ -1,0 +1,57 @@
+-- Each independent equation accounts for two output directions.
+-- No diagonalization or positive definiteness on the source is needed.
+import finite_skew_pivot
+
++ fsk.pick (d : ℕ) (F : α → ℕ → ℝ) (E : α → Prop) (H : α → β → ℕ → ℝ)
+    (R : (β → β) → Prop) (m : ℕ) (P Y : ℕ → ℕ → ℝ) (D : β → β) (v : β)
+    (r : R D) (h : fsk.ready d F E H m P Y D v)
+    (l : ∃ x, E x ∧ fbi.orth d m P (F x) ∧ ∃ C, R C ∧ ∃ u, finite_l2.dot d (H x (C u)) (H x (C u)) ≠ 0) :
+    ∃ C u x, R C ∧ E x ∧ fbi.orth d m P (F x) ∧
+      finite_l2.dot d (H x (C u)) (H x (C u)) ≠ 0 ∧ fsk.ready d F E H m P Y C u
+  by_cases b : ∃ x, E x ∧ fbi.orth d m P (F x) ∧ finite_l2.dot d (H x (D v)) (H x (D v)) ≠ 0
+  · obtain ⟨x,e,f,g⟩ := b; exact ⟨D,v,x,r,e,f,g,h⟩
+  obtain ⟨x,e,f,C,s,u,g⟩ := l
+  refine ⟨C,u,x,s,e,f,g,?_⟩
+  intro y t q w a; apply h y t q w
+  right; right; by_contra z; exact b ⟨y,t,q,z⟩
+
++ fsk.grow (d : ℕ) (F : α → ℕ → ℝ) (E : α → Prop) (H : α → β → ℕ → ℝ)
+    (R : (β → β) → Prop) (a : fcm.mixed d F E H (fun _ => True)) (s : ∀ C, R C → fsk.skew d E H C)
+    (D : β → β) (r : R D) (v : β) (c : ℕ) (U : ℕ → ℕ → ℝ)
+    (b : ∀ x, E x → ∀ C, R C → ∀ u, fcm.support d c U (H x (C u)))
+    (bad : ∀ m, m+m ≤ c → ∀ P, ∃ x, E x ∧ fbi.orth d m P (F x) ∧ ∃ C, R C ∧ ∃ u,
+      finite_l2.dot d (H x (C u)) (H x (C u)) ≠ 0) (m : ℕ) :
+    ∃ X Y P C u, fbi.pair d (m+m) X Y ∧ (∀ i < m+m, fcm.support d c U (Y i)) ∧
+      R C ∧ fsk.ready d F E H m P Y C u
+  induction m with m ih
+  · exact ⟨fp.unit,fp.unit,fp.unit,D,v,by intro i hi; omega,by intro i hi; omega,r,
+      by intro y e t u l i hi; omega⟩
+  obtain ⟨X,Y,P,C,u,p,g,j,h⟩ := ih
+  obtain ⟨B,w,x,t,e,q,z,f⟩ := fsk.pick d F E H R m P Y C u j h (bad m (fcm.bound d c (m+m) U Y X p g) P)
+  obtain ⟨l,k⟩ := fsk.next d F E H a m P Y B w (s B t) f x e
+  obtain ⟨Z,y⟩ := fsk.append d (m+m) X Y p (H x w) (H x (B w)) (H x (B (B w)))
+    (f x e q w (by left; rfl)) (f x e q (B w) (by right; left; rfl)) z
+    (fsk.alt d F E H a B (s B t) x e x e w) (s B t x e x e w (B w))
+  have n : succ m+succ m = m+m+1+1 := by omega
+  refine ⟨Z,fbi.more (m+m+1) (fbi.more (m+m) Y (H x (B w))) (H x (B (B w))),fbi.more m P l,B,w,
+    by rw [n]; exact y,?_,t,k⟩
+  intro i hi; rw [fbi.more]; by_cases h0 : i = m+m+1
+  · rw [if_pos h0]; exact b x e B t (B w)
+  rw [if_neg h0]; by_cases h1 : i = m+m
+  · rw [if_pos h1]; exact b x e B t w
+  rw [if_neg h1]; exact g i (by omega)
+
++ fsk.compress (d : ℕ) (F : α → ℕ → ℝ) (E : α → Prop) (H : α → β → ℕ → ℝ)
+    (R : (β → β) → Prop) (a : fcm.mixed d F E H (fun _ => True)) (s : ∀ C, R C → fsk.skew d E H C)
+    (D : β → β) (r : R D) (v : β) (c : ℕ) (U : ℕ → ℕ → ℝ)
+    (b : ∀ x, E x → ∀ C, R C → ∀ u, fcm.support d c U (H x (C u))) :
+    ∃ m, m+m ≤ c ∧ ∃ P, ∀ x, E x → fbi.orth d m P (F x) → ∀ C, R C → ∀ u w, finite_l2.dot d (H x (C u)) w = 0
+  by_contra no
+  have bad : ∀ m, m+m ≤ c → ∀ P, ∃ x, E x ∧ fbi.orth d m P (F x) ∧ ∃ C, R C ∧ ∃ u,
+      finite_l2.dot d (H x (C u)) (H x (C u)) ≠ 0
+    intro m l P; by_contra g; apply no; refine ⟨m,l,P,?_⟩
+    intro x e q C f u w
+    have z : finite_l2.dot d (H x (C u)) (H x (C u)) = 0 := by by_contra j; exact g ⟨x,e,q,C,f,u,j⟩
+    rw [finite_l2.dot_comm]; exact flr.zero d w _ (fsq.norm_zero d _ z)
+  obtain ⟨X,Y,P,C,u,p,g,_⟩ := fsk.grow d F E H R a s D r v c U b bad (c+1)
+  have l := fcm.bound d c (c+1+(c+1)) U Y X p g; omega

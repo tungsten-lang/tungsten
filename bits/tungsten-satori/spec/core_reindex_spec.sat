@@ -1,0 +1,56 @@
+-- Transfer indices across ordered products without listing either.
+import core_subsequence
+
+-> rf3.src : list (list ℕ) := [[8,3],[5,0,6],[4],[2,1]]
+-> rf3.mask (i x : ℕ) : Prop := if i = 1 then ¬x = 0 else i ≠ 3 ∨ x = 1
+-> rf3.dst : list (list ℕ) := mrf.prune rf3.mask rf3.src 0
+-> rf3.unit : list (list ℕ) := []
+-> rf3.bits : ℕ → list (list ℕ)
+  | 0 => []
+  | n + 1 => [0,1] :: rf3.bits n
+-> rf3.half : list (list ℕ) := mrf.prune (fun (i : ℕ) (x : ℕ) => i > 0 ∨ x = 1) (rf3.bits 40) 0
+
++ rf3.begin : mrf.translate rf3.dst rf3.src 0 = [1]
+  decide
+
++ rf3.next : mrf.translate rf3.dst rf3.src 1 = [5]
+  decide
+
++ rf3.mid : mrf.translate rf3.dst rf3.src 2 = [7]
+  decide
+
++ rf3.last : mrf.translate rf3.dst rf3.src 3 = [11]
+  decide
+
++ rf3.past : mrf.translate rf3.dst rf3.src 4 = []
+  decide
+
++ rf3.back : mrf.translate rf3.src rf3.dst 7 = [2]
+  decide
+
++ rf3.removed : mrf.translate rf3.src rf3.dst 3 = []
+  decide
+
++ rf3.reorder : mrf.translate [[1,2],[4,3]] [[2,1],[3,4]] 1 = [2]
+  decide
+
++ rf3.dup : mrf.translate [[2,2]] [[2,2]] 1 = [0]
+  decide
+
++ rf3.id : mrf.translate rf3.unit rf3.unit 0 = [0]
+  decide
+
++ rf3.width : mrf.translate rf3.unit [[1]] 0 = []
+  decide
+
++ rf3.big : mrf.translate rf3.half (rf3.bits 40) 1 = [549755813889]
+  decide
+
++ rf3.return : mrf.translate (rf3.bits 40) rf3.half 549755813889 = [1]
+  decide
+
+#axioms mrf.translate_iff
+#axioms mrf.reverse
+#axioms mrf.index
+#axioms mrf.ordered
+#axioms mrf.kept

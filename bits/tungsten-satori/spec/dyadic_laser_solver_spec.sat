@@ -1,0 +1,60 @@
+-- Selection, arithmetic thresholds and checked comparisons.
+import dyadic_laser_solver
+import dyadic_graph_laser_solver
+import dyadic_laser_excess
+
++ lsp.dot : linw.dot 3 4 3 5 27 = 8
+  decide
+
++ lsp.slice : sel.count 16 (fun w => linw.dot 3 4 2 1 w = linw.dot 3 4 2 3 w) = 4
+  decide
+
++ lsp.uniform : db.laser_check 1280 320 320 640 (2^934) 320 4404
+  decide
+
++ lsp.weighted : db.laser_test 6600 3300 1650 1650 (2^5324) (2^4548) 2 1 1 22200
+  decide
+
++ lsp.sparse : ¬ db.laser_test 6600 3300 1650 1650 (2^5324) (2^4547) 2 1 1 22200
+  decide
+
++ lsp.size : ¬ db.laser_test 6600 3300 1650 1650 (2^5325) (2^4548) 2 1 1 22200
+  decide
+
++ lsp.discount : ¬ db.laser_test 6600 3300 1650 1650 (2^5324) (2^4548) 2 1 1 22197
+  decide
+
++ lsp.invalid : ¬ trw.room 3 1 1 1 0 1 1 100 ∧ ¬ db.laser_test 3 1 1 1 0 64 1 1 1 20
+  decide
+
++ lsp.unequal : db.hull_rate db.laser_bounds 2 2 4 = envp.Rate.mk 74 11 ∧
+    db.hull_rate db.laser_bounds 2 4 2 = envp.Rate.mk 74 11
+  decide
+
++ lsp.symmetric : db.hull_rate db.laser_bounds 1 1 1 = envp.Rate.mk 61 25
+  decide
+
++ lsp.mix : db.hull_rate db.laser_bounds 4 4 7 = envp.Rate.mk 689 55 ∧
+    db.hull_rate db.laser_bounds 4 4 5 = envp.Rate.mk 267 25
+  decide
+
++ lsp.gain : db.envelope_decide 0 (dnet.Word.mk 1 2 2 4) (dnet.unit 118) = dnet_unknown ∧
+    db.laser_decide 0 (dnet.Word.mk 1 2 2 4) (dnet.unit 118) = dnet_yes
+  decide
+
++ lsp.open : db.laser_decide 0 (dnet.Word.mk 1 2 2 4) (dnet.unit 105) = dnet_unknown
+  decide
+
++ lsp.reject : db.laser_decide 0 (dnet.unit 5) (dnet.Word.mk 1 1 1 1) = dnet_no ∧
+    db.laser_decide 0 (dnet.unit 0) (dnet.unit 2) = dnet_unknown
+  decide
+
++ lsp.cancel : db.laser_decide 1 (dnet.Word.mk 2 5 4 7) (dnet.Word.mk 212 3 2 3) = dnet_yes
+  decide
+
++ lsp.limit : db.excess_limit 50 45 db.laser_bounds = 32 ∧ db.excess_limit 320 288 db.price_bounds = 235
+  decide
+
++ lsp.conversion (d : ℕ) :
+    db.newBelow d (dnet.tensor (dnet.Word.mk 1 2 2 4)) (dnet.tensor (dnet.unit 106))
+  exact db.laser_yes d _ _ (by decide)

@@ -1,0 +1,34 @@
+-- A nonzero row gives a single exceptional polynomial in x. Outside
+-- its zero set the specialized polynomial in y is still nonzero.
+import section_coefficients
+import polynomial_exceptional_set
+
++ pg.zero_at (p : list (list ℝ)) (x : ℝ) (z : all ic.zeros p) : ic.zeros (bp.at x p)
+  induction p with z a p ih z
+  · trivial
+  · simp only [all] at z
+    have u := ih z.2; simp only [ic.zeros,bp.at,all,ic.zeros_eval a z.1] at u ⊢
+
++ pg.row (p : list (list ℝ)) (nz : ¬all ic.zeros p) :
+    ∃ a, ¬ic.zeros a ∧ ∀ x, ic.zeros (bp.at x p) → ic.eval x a = 0
+  induction p with nz a p ih nz
+  · exfalso; exact nz (by trivial)
+  · by_cases z : ic.zeros a
+    · have t : ¬all ic.zeros p := by intro h; apply nz; simp only [all]; exact ⟨z,h⟩
+      obtain ⟨r,l,u⟩ := ih t
+      refine ⟨r,l,?_⟩; intro x h
+      simp only [bp.at,ic.zeros,all] at h; exact u x h.2
+    · refine ⟨a,z,?_⟩; intro x h; simp only [bp.at,ic.zeros,all] at h; exact h.1
+
++ pg.live_mul (p q : list (list ℝ)) (u : ¬all ic.zeros p) (v : ¬all ic.zeros q) :
+    ¬all ic.zeros (br.mul p q)
+  obtain ⟨a,i,f⟩ := pg.row p u; obtain ⟨b,j,g⟩ := pg.row q v
+  obtain ⟨x,k⟩ := ic.nonzero_value _ (ic.nonzero_mul a b i j)
+  rw [ic.eval_mul] at k
+  have s : ¬ic.zeros (bp.at x p) := by intro h; apply k; rw [f x h]; ring
+  have t : ¬ic.zeros (bp.at x q) := by intro h; apply k; rw [g x h]; ring
+  intro h; have z := pg.zero_at _ x h
+  rw [bp.mul] at z; exact ic.nonzero_mul _ _ s t z
+
++ pg.live_one : ¬all ic.zeros [[1]]
+  decide

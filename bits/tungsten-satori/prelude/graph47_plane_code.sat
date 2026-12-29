@@ -1,0 +1,40 @@
+-- Drop the last retained row of the 894-row criterion. The
+-- completed table must still agree with every retained row.
+import graph47_plane_prefix
+
+-> g47.code893 (B : ℕ → ℕ → ℝ) (P Q : ℕ → ℕ) : Prop :=
+  (∀ i < 9, P i < 330 ∧ Q i < 330) ∧ g47.rank911 (g47.grow B P Q)
+
++ g47.compress893 (e : sqf.exists_at 47) :
+    ∃ B P Q F, srg.regular 165 36 3 9 F ∧ g47.family 893 F B (fun i => g47.labels (g47.keep i)) ∧
+      ∀ U, (∀ i < 893, ∀ j < 165, U i j = B i j) → g47.code893 U P Q
+  obtain ⟨B,P,Q,F,h,g,t⟩ := g47.compress894 e
+  refine ⟨B,P,Q,F,h,g47.restrict_family 893 894 _ _ _ g (by decide),?_⟩
+  intro U a
+  let D := fbi.more 893 U (B 893)
+  have v : ∀ i < 893, U i = D i
+    intro i hi; rw [D_def,fbi.more,if_neg (by omega)]
+  have z : ∀ i < 894, ∀ j < 165, D i j = B i j
+    intro i hi j hj; by_cases f : i = 893
+    · rw [D_def,fbi.more,if_pos f,f]
+    rw [←v i (by omega),a i (by omega) j hj]
+  have b := t D z
+  exact ⟨b.1,g47.copy911 _ _ (g47.drop_to911 _ b.2) (g47.grow_911 D U P Q v)⟩
+
++ g47.code893_iff : sqf.exists_at 47 ↔ ∃ B P Q, g47.code893 B P Q
+  constructor
+  · intro e; obtain ⟨B,P,Q,F,_,_,t⟩ := g47.compress893 e
+    exact ⟨B,P,Q,t B (by intro i hi j hj; rfl)⟩
+  intro e; obtain ⟨B,P,Q,h⟩ := e; exact g47.rank911_iff.mpr ⟨g47.grow B P Q,h.2⟩
+
++ g47.keep893 : range_embedding 893 911 g47.keep
+  refine ⟨?_,?_⟩
+  · intro i hi; rw [g47.keep]
+    by_cases u : i < 310
+    · rw [if_pos u]; omega
+    rw [if_neg u]; by_cases v : i < 620
+    · rw [if_pos v]; omega
+    rw [if_neg v]; by_cases w : i = 620
+    · rw [if_pos w]; omega
+    rw [if_neg w]; omega
+  intro i hi j hj; exact g47.keep_inj.inj i (by omega) j (by omega)

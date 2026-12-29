@@ -1,0 +1,42 @@
+-- The 165-column description and the 320-row description are
+-- mutually inverse on the bounded entries. No choice of new rows
+-- or second class is assumed.
+import graph47_dual_moments
+import graph47_unlabelled
+
++ g47.back_dot (F A : ℕ → ℕ → ℝ) (u : srg.regular 165 36 3 9 F) (h : g47.class 320 F A)
+    (y : ℕ → ℝ) (v : g47.dual A y) (i : ℕ) (hi : i < 320) :
+    finite_l2.dot 165 (g47.back A y) (A i) = 33-12*y i
+  have l : (∑ j < 165, finite_l2.dot 320 y (g47.col A j)*A i j) =
+      finite_l2.dot 320 (sqf.form 165 (g47.col A) i) y
+    unfold finite_l2.dot; rw [←sum_mul_const.real,sum_below.swap.real]
+    apply sum_below.congr; intro t ht; unfold sqf.form; rw [←sum_mul_const.real]
+    apply sum_below.congr; intro j hj; rw [g47.col]; ring
+  have b : 24*finite_l2.dot 165 (g47.back A y) (A i) =
+      80*(∑ j < 165, A i j)-(∑ j < 165, finite_l2.dot 320 y (g47.col A j)*A i j)
+    have t : finite_l2.dot 165 (g47.back A y) (A i) = ∑ j < 165, g47.back A y j*A i j := by unfold finite_l2.dot; trivial
+    rw [t,←sum_const_mul.real,←sum_const_mul.real,←sum_sub.real]
+    apply sum_below.congr; intro j hj; rw [g47.back]; ring
+  rw [l,g47.dual_action F A h y v i hi,g47.dual_degree F A u h y v i hi,(h.1 i hi).2.1] at b
+  linarith
+
++ g47.inverse (F A : ℕ → ℕ → ℝ) (u : srg.regular 165 36 3 9 F) (h : g47.class 320 F A)
+    (y : ℕ → ℝ) (v : g47.dual A y) :
+    g47.cross A (g47.back A y) ∧ ∀ i < 320, g47.short A (g47.back A y) i = y i
+  refine ⟨⟨g47.restore_set F A h y v,?_⟩,?_⟩
+  · intro i hi; rw [g47.back_dot F A u h y v i hi]; obtain t | t := v.1 i hi <;> rw [t] <;> decide
+  · intro i hi; rw [g47.short,g47.back_dot F A u h y v i hi]; obtain t | t := v.1 i hi <;> rw [t] <;> decide
+
++ g47.translated (F A : ℕ → ℕ → ℝ) (u : srg.regular 165 36 3 9 F) (h : g47.class 320 F A)
+    (y z : ℕ → ℝ) (v : g47.dual A y) (w : g47.dual A z) :
+    finite_l2.dot 320 y z = 44+2*finite_l2.dot 165 (g47.back A y) (g47.back A z)
+  obtain ⟨a,b⟩ := g47.inverse F A u h y v
+  obtain ⟨c,d⟩ := g47.inverse F A u h z w
+  rw [←g47.overlap F A u h _ _ a c]
+  unfold finite_l2.dot; apply sum_below.congr; intro i hi; rw [b i hi,d i hi]
+
++ g47.row_necessary : sqf.exists_at 47 → ∃ G, srg.regular 320 99 18 36 G
+  intro e; obtain ⟨F,B,C,u,h⟩ := g47.criterion.mp e
+  obtain ⟨T,p⟩ := g47.select 960 C 0
+  rw [(g47.limit 960 F B C u h).2.mp (by rfl) 0 (by decide)] at p
+  exact ⟨g47.small (fun i => B (T i)),g47.row_graph F _ u (g47.subclass 960 320 F B C h 0 T p)⟩

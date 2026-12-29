@@ -1,0 +1,32 @@
+-- A strict violation persists near its witness. Above some depth,
+-- every dyadic grid on the interval therefore detects the violation.
+import grid_detection
+import interval_comparison
+
++ ic.continuous (a : sc.Expr) (x : ℝ) : continuous_at (ic.at a) x
+  induction a with i a b u v a b u v
+  · exact continuous_at.const 1 x
+  · exact continuous_at.id x
+  · exact continuous_at.add (ic.at a) (ic.at b) x u v
+  · exact continuous_at.mul (ic.at a) (ic.at b) x u v
+
++ ic.cover (a b : sc.Expr) :
+    grid.Cover (fun y => ic.at b y < ic.at a y) (ic.counter a b)
+  constructor
+  · intro l h p; exact p
+  · intro n l h p; exact p
+
++ ic.eventual (a b : sc.Expr) (l h x : ℝ) (lo : l ≤ x) (hi : x ≤ h)
+    (gap : ic.at b x < ic.at a x) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ic.counter a b m l h
+  exact grid.strict (ic.at b) (ic.at a) (ic.counter a b) (ic.cover a b) l h x lo hi (ic.continuous b x) (ic.continuous a x) gap
+
++ ic.complete (a b : sc.Expr) (l h : ℝ) (ord : l ≤ h) :
+    (∀ x, l ≤ x → x ≤ h → ic.at a x ≤ ic.at b x) ↔ ∀ n, ¬ic.counter a b n l h
+  constructor
+  · intro r n p
+    obtain ⟨x,lo,hi,gap⟩ := ic.counter_sound a b n l h ord p
+    have t := r x lo hi; linarith
+  · intro r x lo hi; by_contra bad
+    obtain ⟨n,p⟩ := ic.eventual a b l h x lo hi (by linarith)
+    exact r n (p n (by omega))

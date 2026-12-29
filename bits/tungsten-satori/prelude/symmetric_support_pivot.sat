@@ -1,0 +1,75 @@
+-- An evaluation supported at a single ordinary coordinate
+-- vanishes, since the null line sees that coordinate.
+import symmetric_support_bounds
+import symmetric_defect_rigidity
+
++ sdi.except (n : ℕ) (a v : ℕ → ℝ) (t : ℕ) (h : finite_l2.dot n a v = 0)
+    (p : ∀ i < n, i ≠ t → a i = 0) (f : t < n → v t ≠ 0) :
+    ∀ i < n, a i = 0
+  intro i hi; by_cases u : i = t
+  · rw [u]
+    have ht : t < n := by omega
+    have e : finite_l2.dot n a v = a t*v t
+      rw [←sum_below.single.real (fun j => a j*v j) n t ht]
+      unfold finite_l2.dot; apply sum_below.congr; intro j hj
+      by_cases q : j = t
+      · rw [if_pos q]; ring
+      · rw [if_neg q,p j hj q]; ring
+    exact sdi.cancel (v t) (a t) (f ht) (by linarith)
+  · exact p i hi u
+
++ sdi.remove (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) (l : 2 < k) (A B C D : ℕ → ℕ → ℝ)
+    (g : alt.split k r X A B) (b : alt.split k r Y C D)
+    (w z u v : ℕ → ℝ) (t : ℕ) (m : alt.eval k X w u r+alt.eval k X z v r = 0)
+    (e : ∀ j < r, j ≠ t → alt.eval k X w u j+alt.eval k X z v j = 0) :
+    ∀ j < r+1, alt.eval k X w u j+alt.eval k X z v j = 0
+  have d : ∀ j < r+1, j ≠ t → alt.eval k X w u j+alt.eval k X z v j = 0
+    intro j hj f; by_cases y : j = r
+    · rw [y]; exact m
+    · exact e j (by omega) f
+  by_cases a : t < r
+  · have p := sdl.rigid k r x X Y h l A B C D g b
+    obtain ⟨f,q,c⟩ := sdl.pivot k r x Y X (sdl.reverse k r x X Y h) l C D A B b g p t a
+    have o : finite_l2.dot (r+1) (fun j => alt.eval k X w u j+alt.eval k X z v j) f = 0
+      have e1 := alt.closed k (r+1) X w u f q
+      have e2 := alt.closed k (r+1) X z v f q
+      have e3 : finite_l2.dot (r+1) (fun j => alt.eval k X w u j+alt.eval k X z v j) f =
+          finite_l2.dot (r+1) (alt.eval k X w u) f+finite_l2.dot (r+1) (alt.eval k X z v) f
+        unfold finite_l2.dot; rw [←sum_add.real]
+        apply sum_below.congr; intro j hj; ring
+      rw [e3,e1,e2]; ring
+    exact sdi.except (r+1) _ f t o d (by intro t1; exact c)
+  · intro j hj; by_cases y : j = r
+    · rw [y]; exact m
+    · exact e j (by omega) (by omega)
+
+-- Two independent directions need at least 2k-1 ordinary terms.
++ sdi.double (k r m : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) (l1 : 2 < k) (A B C D : ℕ → ℕ → ℝ)
+    (g : alt.split k r X A B) (b1 : alt.split k r Y C D)
+    (T : ℕ → ℕ) (w z : ℕ → ℝ) (c : sdi.cover r (m+1) T (sdi.obs k A w))
+    (d : sdi.cover r (m+1) T (sdi.obs k A z))
+    (i s : ℕ) (a : i < k) (b : s < k) (p : w i ≠ 0) (q : z i = 0) (f : z s ≠ 0) :
+    k+k ≤ m+2
+  by_contra bad
+  let F := fun j => if j = m then r else T j
+  obtain ⟨u,v,j,l,r1,r2,y⟩ := fdk.kernel k (m+1) (by omega) (fun j => sdl.row k X w (F j)) (fun j => sdl.row k X z (F j)) s b
+  have e : ∀ t < r+1, alt.eval k X w u t+alt.eval k X z v t = 0
+    apply sdi.remove k r x X Y h l1 A B C D g b1 w z u v (T m)
+    · have o := y m (by omega); rw [F_def,if_pos (by omega)] at o
+      rw [sdl.read,sdl.read]; exact o
+    · intro t ht ne; by_cases u1 : ∃ j < m, T j = t
+      · obtain ⟨o,ho,r3⟩ := u1
+        have v1 := y o (by omega); rw [F_def,if_neg (by omega),r3] at v1
+        rw [sdl.read,sdl.read]; exact v1
+      · have no : ¬∃ j < m+1, T j = t
+          intro p1; obtain ⟨o,ho,r3⟩ := p1
+          by_cases f1 : o = m
+          · rw [f1] at r3; exact ne r3.symm
+          · exact u1 ⟨o,by omega,r3⟩
+        rw [sdi.kill k r (m+1) X A B g T w u c t ht no,sdi.kill k r (m+1) X A B g T z v d t ht no]; ring
+  have z1 := sdi.inject k r x X Y h w z u v e i s a b p q f l j r1
+  obtain h1 | h1 := r2
+  · exact h1 z1.1
+  · exact h1 z1.2

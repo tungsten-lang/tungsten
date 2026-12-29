@@ -1,0 +1,89 @@
+-- Coefficientwise absolute bounds. Dom f b means every coefficient
+-- of f has absolute value at most the matching coefficient of b.
+import coefficient_cone
+
+-> ic.Dom (f b : ℝ → ℝ) : Prop :=
+  ic.Cone (fun t => b t+f t) ∧ ic.Cone (fun t => b t-f t)
+
++ ic.adjust (f b g c : ℝ → ℝ) (p : ic.Dom f b) (e : ∀ t, f t = g t)
+    (h : ic.Cone (fun t => c t-b t)) : ic.Dom g c
+  unfold ic.Dom at p ⊢
+  constructor
+  · apply ic.rename _ _ (ic.plus _ _ h p.1)
+    intro t; rw [e t]; ring
+  · apply ic.rename _ _ (ic.plus _ _ h p.2)
+    intro t; rw [e t]; ring
+
++ ic.dom_scalar (x : ℝ) (f : ℝ → ℝ) (p : ic.Cone f) :
+    ic.Dom (fun t => x*f t) (fun t => |x|*f t)
+  unfold ic.Dom
+  constructor
+  · have h : 0 ≤ |x|+x := by linarith [neg_le_abs.real x]
+    apply ic.rename _ _ (ic.factor _ _ h p); intro t; ring
+  · have h : 0 ≤ |x|-x := by linarith [le_abs_self.real x]
+    apply ic.rename _ _ (ic.factor _ _ h p); intro t; ring
+
++ ic.dom_exact (f : ℝ → ℝ) (p : ic.Cone f) : ic.Dom f f
+  unfold ic.Dom
+  constructor
+  · exact ic.plus f f p p
+  · apply ic.rename _ _ (ic.factor 0 f (by decide) p); intro t; ring
+
++ ic.dom_add (f b g c : ℝ → ℝ) (p : ic.Dom f b) (q : ic.Dom g c) :
+    ic.Dom (fun t => f t+g t) (fun t => b t+c t)
+  unfold ic.Dom at p q ⊢
+  constructor
+  · apply ic.rename _ _ (ic.plus _ _ p.1 q.1); intro t; ring
+  · apply ic.rename _ _ (ic.plus _ _ p.2 q.2); intro t; ring
+
+-- Pair equal signs for the sum, opposite signs for the difference.
++ ic.dom_mul (f b g c : ℝ → ℝ) (p : ic.Dom f b) (q : ic.Dom g c) :
+    ic.Dom (fun t => f t*g t) (fun t => b t*c t)
+  unfold ic.Dom at p q ⊢
+  constructor
+  · have u := ic.times _ _ p.1 q.1
+    have v := ic.times _ _ p.2 q.2
+    apply ic.rename _ _ (ic.factor (1/2) _ (by decide) (ic.plus _ _ u v)); intro t; ring
+  · have u := ic.times _ _ p.1 q.2
+    have v := ic.times _ _ p.2 q.1
+    apply ic.rename _ _ (ic.factor (1/2) _ (by decide) (ic.plus _ _ u v)); intro t; ring
+
+-- Compare the numerator to x times its fixed denominator. The
+-- denominator is a polynomial with nonnegative coefficients.
+-> ic.Near (N D : ℝ → ℝ) (x e : ℝ) : Prop :=
+  ic.Dom (fun t => N t-x*D t) (fun t => e*D t)
+
++ ic.near_add (N D M E : ℝ → ℝ) (x y k e : ℝ) (d : ic.Cone D) (u : ic.Cone E)
+    (p : ic.Near N D x k) (q : ic.Near M E y k) (le : k+k ≤ e) :
+    ic.Near (fun t => N t*E t+M t*D t) (fun t => D t*E t) (x+y) e
+  unfold ic.Near at p q ⊢
+  have a := ic.dom_mul _ _ _ _ p (ic.dom_exact E u)
+  have b := ic.dom_mul _ _ _ _ q (ic.dom_exact D d)
+  apply ic.adjust _ _ _ _ (ic.dom_add _ _ _ _ a b)
+  · intro t; ring
+  · apply ic.rename _ _ (ic.factor (e-(k+k)) _ (by linarith) (ic.times D E d u))
+    intro t; ring
+
++ ic.near_mul (N D M E : ℝ → ℝ) (x y k e : ℝ) (d : ic.Cone D) (u : ic.Cone E)
+    (p : ic.Near N D x k) (q : ic.Near M E y k) (le : k*k+(|x|+|y|)*k ≤ e) :
+    ic.Near (fun t => N t*M t) (fun t => D t*E t) (x*y) e
+  unfold ic.Near at p q ⊢
+  have a := ic.dom_mul _ _ _ _ p q
+  have b := ic.dom_mul _ _ _ _ (ic.dom_scalar x D d) q
+  have c := ic.dom_mul _ _ _ _ (ic.dom_scalar y E u) p
+  have v := ic.dom_add _ _ _ _ a (ic.dom_add _ _ _ _ b c)
+  apply ic.adjust _ _ _ _ v
+  · intro t; ring
+  · apply ic.rename _ _ (ic.factor (e-(k*k+(|x|+|y|)*k)) _ (by linarith) (ic.times D E d u))
+    intro t; ring
+
++ ic.near_order (N D M E : ℝ → ℝ) (x y k : ℝ) (d : ic.Cone D) (u : ic.Cone E)
+    (p : ic.Near N D x k) (q : ic.Near M E y k) (le : x+k ≤ y-k) :
+    ic.Cone (fun t => M t*D t-N t*E t)
+  unfold ic.Near at p q
+  unfold ic.Dom at p q
+  have a := ic.times _ _ p.2 u
+  have b := ic.times _ _ q.1 d
+  have c := ic.factor (y-x-k-k) _ (by linarith) (ic.times D E d u)
+  apply ic.rename _ _ (ic.plus _ _ c (ic.plus _ _ a b))
+  intro t; ring

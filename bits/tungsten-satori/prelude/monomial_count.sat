@@ -1,0 +1,54 @@
+-- Use the finite direction classification before general root
+-- isolation. Only the fallback uses the refinement depth.
+import direction_count
+import power_distance
+
+-> mr.count (d : ℕ) (f : qp.Rule) (n : ℕ) : fc.Answer :=
+  if mr.ready f then ray.count d (mr.test 0 0 f) (mr.dir f) (mr.cuts f)
+  else qp.count d f n
+
++ mr.count_ok (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (n : ℕ) :
+    fc.correct (qp.attained d s f) (mr.count d f n)
+  unfold mr.count; by_cases k : mr.ready f
+  · rw [if_pos k]; exact ray.count_ok d _ _ _ (mr.model d s hs f k) _ (mr.stable f)
+  · rw [if_neg k]; exact qp.count_ok d s hs f n
+
++ mr.done (d : ℕ) (f : qp.Rule) (k : mr.ready f) (n : ℕ) : fc.done (mr.count d f n)
+  rw [mr.count,if_pos k]; exact ray.count_done d _ _ _
+
++ mr.eventual (d : ℕ) (f : qp.Rule) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → fc.done (mr.count d f n)
+  by_cases u : mr.ready f
+  · exact ⟨0,by intro n j; exact mr.done d f u n⟩
+  · simp only [mr.count,if_neg u]; exact qp.count_eventual d f
+
++ mr.count_agrees (d : ℕ) (f : qp.Rule) (m n : ℕ)
+    (i : fc.done (mr.count d f m)) (j : fc.done (qp.count d f n)) :
+    mr.count d f m = qp.count d f n
+  exact fc.same _ _ _ (mr.count_ok d 1 (by linarith) f m) (qp.count_ok d 1 (by linarith) f n) i j
+
++ mr.count_exact (d : ℕ) (f : qp.Rule) (k : mr.ready f) (n : ℕ)
+    (s : ℝ) (hs : 0 < s) (m : ℝ) :
+    mr.count d f n = fc_exact m ↔ fc.size (qp.attained d s f) m
+  exact fc.exact_iff _ _ (mr.count_ok d s hs f n) (mr.done d f k n) m
+
++ mr.count_many (d : ℕ) (f : qp.Rule) (k : mr.ready f) (n : ℕ) :
+    mr.count d f n = fc_infinite ↔ mr.rule d f pg_many
+  rw [mr.rates d f pg_many 1 (by linarith)]
+  exact fc.infinite_iff _ _ (mr.count_ok d 1 (by linarith) f n) (mr.done d f k n)
+
++ dg.meet_ready (m n : ℕ) : mr.ready (dg.meet m n)
+  simp only [dg.meet,mr.ready,dg.ready]
+
++ dg.meet_count (d m n r : ℕ) (N : 1 ≤ n) :
+    mr.count d (dg.meet m n) r =
+      if m = n then fc_infinite else if d = 0 then fc_exact 0 else fc_exact 1
+  by_cases k : m = n
+  · rw [if_pos k,mr.count_many d _ (dg.meet_ready m n),mr.rule_iff,k,dg.meet_self,dg.dimension d n N]
+    decide
+  · rw [if_neg k]; by_cases i : d = 0
+    · rw [if_pos i,mr.count_exact d _ (dg.meet_ready m n) r 1 (by linarith),fc.none]
+      intro u; obtain ⟨z,a⟩ := u; exact (dg.only d m n k 1 (by linarith) z a).1 i
+    · rw [if_neg i,mr.count_exact d _ (dg.meet_ready m n) r 1 (by linarith),fc.one]
+      refine ⟨(1,1),(dg.intersection d m n k 1 (by linarith) 1 1).mpr ⟨i,rfl,rfl⟩,?_⟩
+      intro z a; exact (dg.only d m n k 1 (by linarith) z a).2

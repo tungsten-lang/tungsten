@@ -1,0 +1,85 @@
+-- One-sided Horner enclosure on a nonnegative interval. Applying
+-- the same test to the negative polynomial also gives an upper bound.
+import shared_rows
+
+-> mx.step (l h a : ℝ) : ℝ := if 0 ≤ a then l*a else h*a
+
++ mx.step_le (l h x a b : ℝ) (L : 0 ≤ l) (i : l ≤ x) (j : x ≤ h) (k : a ≤ b) :
+    mx.step l h a ≤ x*b
+  have z := mul_nonneg.real x (b-a) (by linarith) (by linarith)
+  unfold mx.step; by_cases e : 0 ≤ a
+  · rw [if_pos e]; nlinarith [mul_nonneg.real (x-l) a (by linarith) e]
+  · rw [if_neg e]; nlinarith [mul_nonneg.real (h-x) (-a) (by linarith) (by linarith)]
+
+-> mx.low (l h : ℝ) : list ℝ → ℝ
+  | [] => 0
+  | a :: p => a + mx.step l h (mx.low l h p)
+
++ mx.low_le (l h x : ℝ) (L : 0 ≤ l) (i : l ≤ x) (j : x ≤ h) (p : list ℝ) :
+    mx.low l h p ≤ ic.eval x p
+  induction p with a p ih
+  · simp only [mx.low,ic.eval]
+  · simp only [mx.low,ic.eval]; nlinarith [mx.step_le l h x _ _ L i j ih]
+
+-> mx.trim_sign (l h : ℝ) (w : Prop) (p : list ℝ) : qf.Form :=
+  if mx.cmp w 0 (mx.low l h p) then qf_eq [] else
+  if mx.cmp w 0 (-(mx.low l h (qf.opposite p))) then mx.sign w p else qf_pos []
+
++ mx.trim_sign_at (l h x : ℝ) (L : 0 ≤ l) (i : l ≤ x) (j : x ≤ h) (w : Prop) (p : list ℝ) :
+    qf.at x (mx.trim_sign l h w p) ↔ mx.cmp w 0 (ic.eval x p)
+  have a := mx.low_le l h x L i j p
+  have b := mx.low_le l h x L i j (qf.opposite p); rw [mx.opp] at b
+  have flip : ∀ u v : ℝ, u ≤ v → mx.cmp w 0 u → mx.cmp w 0 v
+    intro u v k z; rw [mx.minus] at z ⊢
+    exact mx.down w _ _ _ (by linarith) z
+  unfold mx.trim_sign; by_cases u : mx.cmp w 0 (mx.low l h p)
+  · rw [if_pos u]; exact ⟨fun _ => flip _ _ a u,fun _ => mx.true_at x⟩
+  · rw [if_neg u]; by_cases v : mx.cmp w 0 (-(mx.low l h (qf.opposite p)))
+    · rw [if_pos v,mx.sign_at]
+    · rw [if_neg v]; constructor
+      · intro k; exfalso; exact mx.false_at x k
+      · intro k; exfalso; exact v (flip _ _ (by linarith) k)
+
+-> mx.head : qf.Form → list ℝ
+  | qf_pos p => p
+  | qf_eq p => []
+  | qf_or a b => []
+  | qf_and a b => []
+
+-> mx.weak_pair (a b : qf.Form) : Prop := a = qf_pos (mx.head a) ∧ b = qf_eq (mx.head a)
+
++ mx.weak_pair_at (x : ℝ) (a b : qf.Form) (k : mx.weak_pair a b) :
+    qf.at x (qf_or a b) ↔ mx.cmp True 0 (ic.eval x (mx.head a))
+  have e : ∀ p, a = qf_pos p → b = qf_eq p →
+      (qf.at x (qf_or a b) ↔ mx.cmp True 0 (ic.eval x p))
+    intro p i j; rw [i,j]; simp only [qf.at,mx.cmp]
+    constructor <;> intro h <;> obtain u | u := h
+    · left; exact u
+    · right; linarith
+    · left; exact u
+    · right; linarith
+  exact e _ k.1 k.2
+
+-> mx.reduce (l h : ℝ) : qf.Form → qf.Form
+  | qf_pos p => mx.trim_sign l h False p
+  | qf_eq p => qf_eq p
+  | qf_or a b => if mx.weak_pair a b then mx.trim_sign l h True (mx.head a) else mx.or (mx.reduce l h a) (mx.reduce l h b)
+  | qf_and a b => mx.and (mx.reduce l h a) (mx.reduce l h b)
+
++ mx.reduce_at (l h x : ℝ) (L : 0 ≤ l) (i : l ≤ x) (j : x ≤ h) (f : qf.Form) :
+    qf.at x (mx.reduce l h f) ↔ qf.at x f
+  induction f with p p a b u v a b u v
+  · simp only [mx.reduce,mx.trim_sign_at l h x L i j,mx.cmp,qf.at]
+  · rfl
+  · simp only [mx.reduce]; by_cases k : mx.weak_pair a b
+    · rw [if_pos k,mx.trim_sign_at l h x L i j,mx.weak_pair_at x a b k]
+    · rw [if_neg k,mx.or_at,u,v]; rfl
+  · simp only [mx.reduce,mx.and_at,u,v,qf.at]
+
+-> mx.shrink (l h : ℝ) (f : qf.Form) : qf.Form := if 0 ≤ l then mx.reduce l h f else f
+
++ mx.shrink_at (l h x : ℝ) (i : l ≤ x) (j : x ≤ h) (f : qf.Form) :
+    qf.at x (mx.shrink l h f) ↔ qf.at x f
+  unfold mx.shrink; by_cases L : 0 ≤ l
+  · rw [if_pos L,mx.reduce_at l h x L i j]
+  · rw [if_neg L]

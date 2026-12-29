@@ -1,0 +1,77 @@
+-- Most certificates have no use for an elimination formula. Pass
+-- the real projection to the goal only for an x-interval witness.
+import shared_dimension
+
+-> mp.goal (engine : mp.Plan) (r : tf.Rect) (f : fq.Form) (m : ev.Mode) : fq.Form :=
+  if m = ev_x then ev.across f (engine.project r f) else ev.goal f (qf_eq []) m
+
++ mp.goal_eq (engine : mp.Plan) (r : tf.Rect) (f : fq.Form) (m : ev.Mode) :
+    mp.goal engine r f m = ev.goal f (engine.project r f) m
+  cases m <;> rfl
+
+-> mp.check (engine : mp.Plan) (r : tf.Rect) (f : fq.Form) (t : pg.Test) (c : ev.Proof) : Prop :=
+  ev.test c.mode = t ∧ ev.room r c.mode ∧ tf.verify r (mp.goal engine r f c.mode) c.point
+
++ mp.check_iff (engine : mp.Plan) (r : tf.Rect) (f : fq.Form) (t : pg.Test) (c : ev.Proof) :
+    mp.check engine r f t c ↔ ev.check r f (engine.project r f) t c
+  unfold mp.check; rw [mp.goal_eq engine]; rfl
+
++ mp.same (engine : mp.Plan) (r : tf.Rect) (f : fq.Form) (g : qf.Form) (t : pg.Test) (c : ev.Proof)
+    (k : c.mode ≠ ev_x) : mp.check engine r f t c ↔ ev.check r f g t c
+  have e : ∀ m, m ≠ ev_x → ev.goal f (qf_eq []) m = ev.goal f g m
+    intro m; cases m with z z z z
+    · rfl
+    · exfalso; exact z rfl
+    · rfl
+    · rfl
+  unfold mp.check; unfold mp.goal; rw [if_neg k,e c.mode k]; rfl
+
++ mp.sound (engine : mp.Plan) (valid : mp.valid engine) (r : tf.Rect) (f : fq.Form) (t : pg.Test) (c : ev.Proof) (k : mp.check engine r f t c) :
+    pg.large (tf.pairs r f) t ∧ tf.verify r f c.point ∧
+      ∃ x y, tf.Value c.point.a c.point.b x y ∧ tf.inside r x y ∧ fq.at x y f ∧ ev.local r f x y c.mode
+  have u := (mp.check_iff engine r f t c).mp k
+  have v := ev.sound r f _ (valid r f) t c u
+  exact ⟨v.1,ev.replay r f _ (valid r f) t c u,v.2⟩
+
+-- For a guarded x-interval keep the original projection with a
+-- nonvanishing constraint. Other modes project their own target.
+-> mp.plan (engine : mp.Plan) (r : tf.Rect) (f : fq.Form) (m : ev.Mode) : qf.Form :=
+  if m = ev_x then fc.free (engine.project r f) else engine.project r (mp.goal engine r f m)
+
++ mp.plan_at (engine : mp.Plan) (valid : mp.valid engine) (r : tf.Rect) (f : fq.Form) (m : ev.Mode) :
+    tf.Projects r (mp.goal engine r f m) (mp.plan engine r f m)
+  unfold mp.plan; by_cases k : m = ev_x
+  · rw [if_pos k,k,mp.goal_eq engine]; exact ev.project r f _ (valid r f)
+  · rw [if_neg k]; exact valid r (mp.goal engine r f m)
+
+-> mp.search (engine : mp.Plan) (r : tf.Rect) (f : fq.Form) (m : ev.Mode) (n : ℕ) : ev.Proof :=
+  ev.Proof.mk m (tf.search r (mp.goal engine r f m) (mp.plan engine r f m) n n)
+
+-> mp.find (engine : mp.Plan) (r : tf.Rect) (f : fq.Form) (t : pg.Test) (zs : list (ℝ × ℝ)) (n : ℕ) : ev.Proof :=
+  ev.probe r (mp.goal engine r f (mp.choose engine r f t)) (mp.choose engine r f t) (fun _ => mp.search engine r f (mp.choose engine r f t) n) zs
+
++ mp.eventual (engine : mp.Plan) (valid : mp.valid engine) (r : tf.Rect) (f : fq.Form) (t : pg.Test) (m : ev.Mode)
+    (e : ev.test m = t) (u : ev.supports r f (engine.project r f) m) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → mp.check engine r f t (mp.search engine r f m n)
+  have w : tf.holds r (mp.goal engine r f m) := by rw [mp.goal_eq engine]; exact u.2
+  obtain ⟨k,p⟩ := tf.complete _ _ _ (mp.plan_at engine valid r f m) w
+  refine ⟨k,?_⟩; intro n j
+  unfold mp.search; exact ⟨e,u.1,p n j⟩
+
++ mp.complete (engine : mp.Plan) (valid : mp.valid engine) (r : tf.Rect) (f : fq.Form) (t : pg.Test) (h : pg.large (tf.pairs r f) t) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → ∀ zs, mp.check engine r f t (mp.find engine r f t zs n)
+  have w := (ev.choose_iff _ _ _ (valid r f) t).mpr h
+  have e := ev.chosen r f t
+  rw [←mp.choose_eq engine valid] at w e
+  obtain ⟨k,p⟩ := mp.eventual engine valid r f t _ e w
+  refine ⟨k,?_⟩; intro n j zs
+  have v := (mp.check_iff engine r f t _).mp (p n j)
+  rw [mp.check_iff engine]; unfold mp.find; rw [mp.goal_eq engine]
+  exact ev.probe_ok r f _ t _ e w.1 (fun _ => mp.search engine r f (mp.choose engine r f t) n) v zs
+
++ mp.exists_iff (engine : mp.Plan) (valid : mp.valid engine) (r : tf.Rect) (f : fq.Form) (t : pg.Test) :
+    mp.flag engine r f t ↔ ∃ c, mp.check engine r f t c
+  rw [mp.flag_iff engine valid]; constructor
+  · intro h; obtain ⟨k,p⟩ := mp.complete engine valid r f t h
+    exact ⟨mp.find engine r f t [] k,p k (by omega) []⟩
+  · intro h; obtain ⟨c,v⟩ := h; exact (mp.sound engine valid r f t c v).1

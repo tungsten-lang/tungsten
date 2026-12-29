@@ -1,0 +1,36 @@
+import dyadic_hamiltonian
+
+-- Visit 0,2,4,1,3. The last two prices cannot be merged directly.
+-> pgs.v (i : ℕ) : ℕ := (2*i)%5
+-> pgs.w (L : ℝ) (i : ℕ) : ℝ :=
+  if i = 4 then 3*L/4 else if i = 3 then L/2 else L/4
+
++ pgs.placement : dpg.perm 5 pgs.v
+  decide
+
++ pgs.rotate (s : ℝ) (h : 0 < s) :
+    ∃ H, spectral.Point (db.Odata 3 s) H ∧
+       ∀ i < 5, dpg.read 5 pgs.v H i = pgs.w (s*log 2) i
+  have a : 0 < s*log 2 := mul_pos.real _ _ h (log_pos 2 (by decide))
+  have e : (∑ i < 5, pgs.w (s*log 2) i) = 2*(s*log 2)
+    change 0+(s*log 2)/4+(s*log 2)/4+(s*log 2)/4+(s*log 2)/2+3*(s*log 2)/4 = 2*(s*log 2)
+    linarith
+  apply (db.hamiltonian_face 3 pgs.v pgs.placement s h (pgs.w (s*log 2)) e).mpr
+  intro i hi; by_cases b : i = 4 <;> by_cases c : i = 3 <;> simp [pgs.w,b,c] <;> constructor <;> linarith
+
++ pgs.low (s : ℝ) (h : 0 < s) :
+    ¬∃ H, spectral.Point (db.Odata 3 s) H ∧ ∀ i < 5, dpg.read 5 pgs.v H i ≤ (s*log 2)/3
+  have a : 0 < s*log 2 := mul_pos.real _ _ h (log_pos 2 (by decide))
+  have b : dpg.box 5 (s*log 2) (fun _ => (s*log 2)/3)
+    intro i hi; constructor <;> linarith
+  intro v
+  have u := (db.hamiltonian_budget 3 pgs.v pgs.placement s h _ b).mp v
+  have t : 2*(s*log 2) ≤ ∑ i < 5, (s*log 2)/3 := u
+  have z : ((5:ℕ):ℝ) = 5 := by decide
+  rw [sum_const.real,z] at t; linarith
+
++ pgs.repeat : ¬dpg.perm 6 (fun i => (2*i)%6)
+  decide
+
++ pgs.out : ¬dpg.perm 4 (fun i => i+1)
+  decide

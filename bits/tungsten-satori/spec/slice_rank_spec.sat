@@ -1,0 +1,52 @@
+import slice_rectangles
+import slice_blocks
+
++ slice_test.empty : fp.proj 0 fp.unit ∧ fp.loss 0 fp.unit = 0
+  exact ⟨fp.id 0,fp.no_loss 0⟩
+
++ slice_test.dependent (v : ℕ → ℝ) :
+    ∃ R, fp.proj 7 R ∧ fp.loss 7 R ≤ 1 ∧ fp.null 7 R v ∧ fp.null 7 R (fun i => 3*v i)
+  obtain ⟨R,r,c,f,h⟩ := fp.step 7 fp.unit (fp.id _) v
+  rw [fp.no_loss] at c
+  refine ⟨R,r,by linarith,f,?_⟩
+  intro i hi
+  have e : fp.apply 7 R (fun j => 3*v j) i = 3 * fp.apply 7 R v i
+    apply sum_below.scale.real; intro j hj; ring
+  rw [e,f i hi]; ring
+
++ slice_test.edges : sl.first 5 29 = 5 ∧ sl.last 3 5 29 = 9 ∧ sl.last 3 5 15 = 5
+  decide
+
++ slice_test.rectangle : sl.Regular (sl.rect 2 3 5) (sl.first 5) (sl.last 3 5)
+  exact sl.rectangular 2 3 5
+
++ slice_test.large_left (A B : ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℝ) :
+    sl.cover (sl.rect 2 3 5) (sl.block 1000 2 A B P) 6
+  exact sl.choose _ (by decide) (by decide) 1000 2 A B P 6 (by decide)
+
++ slice_test.large_right (A B : ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℝ) :
+    sl.cover (sl.rect 2 3 5) (sl.block 2 1000 A B P) 10
+  exact sl.choose _ (by decide) (by decide) 2 1000 A B P 10 (by decide)
+
++ slice_test.small (A B : ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℝ) :
+    sl.cover (sl.rect 2 3 5) (sl.block 2 2 A B P) 4
+  exact sl.choose _ (by decide) (by decide) 2 2 A B P 4 (by decide)
+
+-- No single product, even with independently chosen real coordinates,
+-- approximates all entries at this tolerance.
++ slice_test.obstruction (x y z : ℕ → ℝ) :
+    ¬sl.close (sl.rect 2 3 5) (sl.target (sl.first 5) (sl.last 3 5)) (sl.atom x y z) (1/3600)
+  intro p
+  have bound := sl.robust (sl.rect 2 3 5) (sl.first 5) (sl.last 3 5) slice_test.rectangle (sl.atom x y z) 1 (1/3600) (sl.port_atom (sl.rect 2 3 5) x y z) p (by decide)
+  have no : ¬(((sl.rect 2 3 5).p:ℝ) ≤ 16*1) := by decide
+  exact no bound
+
+#axioms fp.step
+#axioms fp.family
+#axioms fp.residual
+#axioms sl.error
+#axioms sl.combine
+#axioms sl.choose
+#axioms sl.rectangular
+#axioms sl.signal
+#axioms sl.robust

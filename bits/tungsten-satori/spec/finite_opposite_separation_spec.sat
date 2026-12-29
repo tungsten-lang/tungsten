@@ -1,0 +1,14 @@
+import finite_opposite_separation
+
++ jnx.plane : fjn.plane 3 (fun _ : ℕ => fp.unit 2) (fun _ : ℕ => fp.unit 2) (fp.unit 0) (fp.unit 1)
+  refine ⟨by decide,?_,by decide,?_,by decide⟩
+  · constructor
+    · intro x; decide
+    intro x; decide
+  constructor
+  · intro x; decide
+  intro x; decide
+
++ jnx.common : smq.inner 3 (fun i => if i = 2 then fp.unit 3 else fp.unit i)
+    (fun i => if i = 2 then fp.unit 3 else fp.unit i) = 2
+  decide

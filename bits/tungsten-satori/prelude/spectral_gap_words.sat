@@ -1,0 +1,82 @@
+-- Positive integer combinations of products of the prescribed variables.
+-- Multiplicity is on the enlarged support, after embedding each factor.
+import segment_assembly
+
+structure spgap.Word β := (copies : ℕ) (factors : list β)
+
+-> spgap.price (s : ℝ) (a : β → ℝ) (t : spgap.Word β) : ℝ :=
+  (t.copies:ℝ) * spectral.value s (sum_list t.factors a)
+
+-> spgap.valid (ts : list (spgap.Word β)) : Prop :=
+  (∃ t, t ∈ ts) ∧ all (fun t : spgap.Word β => 0 < t.copies) ts
+
+-> spgap.build (B : seg.Ops α) (x : β → α) (t : spgap.Word β) : α :=
+  seg.more B (seg.body B x t.factors) (t.copies-1)
+
+-> spgap.sum (B : seg.Ops α) (x : β → α) (ts : list (spgap.Word β)) : α :=
+  seg.blocks B (spgap.build B x) ts
+
++ spgap.monomial (s : ℝ) (m : (β → ℝ) → ℝ) (h : spectral.monomial s m) :
+    ∃ t : spgap.Word β, 0 < t.copies ∧ ∀ a, spgap.price s a t = m a
+  apply h (fun f => ∃ t : spgap.Word β, 0 < t.copies ∧ ∀ a, spgap.price s a t = f a)
+  · intro n p; refine ⟨spgap.Word.mk n [],p,?_⟩
+    intro a; simp [spgap.price,spectral.value,sum_list,div_def.real,exp_zero]
+  · intro i k; induction k with k ih
+    · refine ⟨spgap.Word.mk 1 [],by decide,?_⟩
+      intro a; simp [spgap.price,spectral.value,sum_list,exp_zero]; rw [div_def.real,zero_mul.real,exp_zero]
+    · obtain ⟨t,p,e⟩ := ih
+      refine ⟨spgap.Word.mk t.copies (i :: t.factors),p,?_⟩
+      intro a
+      have q : (((k+1:ℕ):ℝ)*(a i/s)) = (k:ℝ)*(a i/s) + a i/s := by rw [cast_succ.real]; ring
+      rw [succ_eq_add_one.nat,q,exp_add,←e a]
+      simp [spgap.price,sum_list,spectral.value_add]
+      unfold spectral.value; ring
+  · intro f g u v
+    obtain ⟨t,p,e⟩ := u; obtain ⟨w,q,j⟩ := v
+    refine ⟨spgap.Word.mk (t.copies*w.copies) (t.factors ++ w.factors),mul_pos.nat _ _ p q,?_⟩
+    intro a; rw [←e a,←j a]
+    simp [spgap.price,seg.append,spectral.value_add]; ring
+
++ spgap.polynomial (s : ℝ) (p : (β → ℝ) → ℝ) (h : spectral.polynomial s p) :
+    ∃ ts, spgap.valid ts ∧ ∀ a, sum_list ts (spgap.price s a) = p a
+  apply h (fun f => ∃ ts, spgap.valid ts ∧ ∀ a, sum_list ts (spgap.price s a) = f a)
+  · intro m hm; obtain ⟨t,pos,u⟩ := spgap.monomial s m hm
+    refine ⟨[t],⟨⟨t,by simp⟩,by simp [all,pos]⟩,?_⟩
+    intro a; simp [sum_list,u]
+  · intro f g hf hg
+    obtain ⟨ts,v,t⟩ := hf; obtain ⟨ws,z,w⟩ := hg
+    refine ⟨ts ++ ws,⟨?_,(list.all_append _ ts ws).mpr ⟨v.2,z.2⟩⟩,?_⟩
+    · by_contra no
+      obtain ⟨i,u⟩ := v.1
+      have none : all (fun _ => False) (ts ++ ws)
+        apply list.all_of_mem; intro j hj; exact no ⟨j,hj⟩
+      exact list.all_mem _ ts i u ((list.all_append _ ts ws).mp none).1
+    · intro a; rw [←t a,←w a]; exact seg.append _ ts ws
+
++ spgap.build_price (D : spectral.Data α) (B : seg.Ops α) (s : ℝ) (hs : 0 < s)
+    (ops : seg.Fixed D s B) (x : β → α) (H : α → ℝ) (h : spectral.Point D H)
+    (t : spgap.Word β) (pos : 0 < t.copies) :
+    spectral.value s (H (spgap.build B x t)) = spgap.price s (fun i => H (x i)) t
+  unfold spgap.build; unfold spgap.price
+  rw [seg.copies_price D s hs B ops H h _ _ pos,seg.body_price D s B ops H h]
+
++ spgap.sum_price (D : spectral.Data α) (B : seg.Ops α) (s : ℝ) (hs : 0 < s)
+    (ops : seg.Fixed D s B) (x : β → α) (H : α → ℝ) (h : spectral.Point D H)
+    (ts : list (spgap.Word β)) : spgap.valid ts →
+    spectral.value s (H (spgap.sum B x ts)) = sum_list ts (spgap.price s (fun i => H (x i)))
+  unfold spgap.sum
+  induction ts with empty t ts ih ok
+  · obtain ⟨w,u⟩ := empty.1; simp at u
+  · have v := ok.2; simp only [all] at v
+    have head := spgap.build_price D B s hs ops x H h t v.1
+    have split : seg.blocks B (spgap.build B x) (t :: ts) =
+        (if ts = [] then spgap.build B x t else B.add (spgap.build B x t) (seg.blocks B (spgap.build B x) ts)) := by rfl
+    rw [split]
+    by_cases last : ts = []
+    · rw [if_pos last,head,last]; simp [sum_list]
+    · have nonempty : ∀ xs : list (spgap.Word β), xs ≠ [] → ∃ w, w ∈ xs
+        intro xs; induction xs with bad y ys step neq
+        · exfalso; exact bad rfl
+        · exact ⟨y,by simp⟩
+      have tail : spgap.valid ts := ⟨nonempty ts last,v.2⟩
+      rw [if_neg last,h.direct _ _ _ _ (ops.sum (spgap.build B x t) (seg.blocks B (spgap.build B x) ts)) hs,head,ih tail]; rfl

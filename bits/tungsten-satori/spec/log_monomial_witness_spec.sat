@@ -1,0 +1,118 @@
+-- Exact extraction and direct rule replay for dyadic rates.
+import log_monomial_conflict
+
+-> mlwt.x : sc.Expr := sc_arg 0
+-> mlwt.y : sc.Expr := sc_arg 1
+-> mlwt.three : sc.Expr := sc_sum mlp.two sc_one
+-> mlwt.x2 : sc.Expr := sc_product mlwt.x mlwt.x
+-> mlwt.y2 : sc.Expr := sc_product mlwt.y mlwt.y
+-> mlwt.a : qp.Rule := qp_eq mlwt.x2 mlp.two
+-> mlwt.b : qp.Rule := qp_eq mlwt.y2 mlp.two
+-> mlwt.c : qp.Rule := qp_eq mlwt.x2 mlwt.three
+-> mlwt.d : qp.Rule := qp_eq mlwt.y2 mlwt.three
+-> mlwt.e : qp.Rule := qp_eq mlp.xy mlp.two
+-> mlwt.grid : qp.Rule := qp_and (qp_or mlwt.a mlwt.c) (qp_or mlwt.b mlwt.d)
+-> mlwt.cut : qp.Rule := qp_lt (sc_product mlp.two mlp.xy) mlwt.three
+-> mlwt.strip : qp.Rule := qp_and (qp_lt mlp.two mlp.xy) (qp_lt mlp.xy mlwt.three)
+-> mlwt.skew : qp.Rule := qp_eq (sc_product mlp.two (sc_product mlwt.x2 mlwt.x)) (sc_product mlwt.three mlwt.y2)
+-> mlwt.point : qp.Rule := qp_and mlwt.a mlwt.b
+-> mlwt.thin : qp.Rule := qp_and mlwt.a (qp_not mlwt.b)
+-> mlwt.other : qp.Rule := qp_eq (sc_sum mlwt.x mlwt.y) mlp.two
+-> mlwt.at (x : fw.Root) : fw.Pair := fw.Pair.mk x x
+-> mlwt.unit : fw.Cert := fw.Cert.mk (mlwt.at fw.zero) (mlwt.at fw.zero) (mlwt.at fw.zero)
+-> mlwt.r : fw.Root := fw.Root.mk 2 2
+-> mlwt.pt : fw.Cert := fw.Cert.mk (mlwt.at mlwt.r) (mlwt.at mlwt.r) (mlwt.at mlwt.r)
+
++ mlwt.extract : mlp.check 0 mlwt.point pg_some (mlp.find 0 mlwt.point pg_some)
+  decide
+
++ mlwt.band : mlp.check 0 mlwt.strip pg_area (mlp.find 0 mlwt.strip pg_area)
+  decide
+
++ mlwt.curve : mlp.check 0 mlwt.skew pg_many (mlp.find 0 mlwt.skew pg_many)
+  decide
+
++ mlwt.explicit : mlp.check 0 mlwt.point pg_some mlwt.pt
+  decide
+
++ mlwt.equation : (exp (fw.val mlwt.r))^2 = 2
+  exact fw.rate mlwt.r (by decide)
+
++ mlwt.wrong : ¬mlp.check 1 mlwt.point pg_some mlwt.unit
+  decide
+
++ mlwt.repeated : ¬mlp.check 0 mlwt.point pg_many mlwt.pt
+  decide
+
++ mlwt.finite : ¬mlp.check 1 mlwt.grid pg_many (mlp.find 1 mlwt.grid pg_many)
+  decide
+
++ mlwt.grid_point : mlp.check 0 mlwt.grid pg_some (mlp.find 0 mlwt.grid pg_some)
+  decide
+
++ mlwt.outside_class : ¬mlp.check 1 mlwt.other pg_some mlwt.unit
+  decide
+
++ mlwt.arity_zero : ¬mlp.check 0 mlwt.cut pg_some mlwt.unit
+  decide
+
++ mlwt.positive_arity : mlp.check 1 mlwt.cut pg_some mlwt.unit
+  decide
+
++ mlwt.gained : mlp.check 1 mlwt.cut pg_area (mlp.find 1 mlwt.cut pg_area)
+  decide
+
++ mlwt.strict : ¬mlp.check 0 mlwt.strip pg_some mlwt.pt
+  decide
+
++ mlwt.line : mlp.check 0 mlwt.e pg_many (mlp.find 0 mlwt.e pg_many)
+  decide
+
++ mlwt.vertical : mlp.check 0 mlwt.thin pg_many (mlp.find 0 mlwt.thin pg_many)
+  decide
+
++ mlwt.zero_width : ¬mlp.check 1 mlwt.skew pg_area (mlp.find 1 mlwt.skew pg_area)
+  decide
+
+-> mlwt.cross : fw.Cert := fw.Cert.mk (fw.Pair.mk fw.zero fw.step) (mlwt.at fw.step) (mlwt.at fw.step)
+
++ mlwt.not_equal : ¬mlp.check 0 (qp_not mlwt.a) pg_many mlwt.cross
+  decide
+
++ mlwt.two_sides : mlp.check 0 (qp_not mlwt.a) pg_many (mlp.find 0 (qp_not mlwt.a) pg_many)
+  decide
+
++ mlwt.negated : mlp.check 0 (qp_not (qp_or (qp_not mlwt.strip) mlwt.e)) pg_area
+    (mlp.find 0 (qp_not (qp_or (qp_not mlwt.strip) mlwt.e)) pg_area)
+  decide
+
++ mlwt.disagree : mlp.confirm 0 mlwt.thin mlwt.a pg_some mlwt.pt
+  decide
+
++ mlwt.automatic : mlp.confirm 0 mlwt.thin mlwt.a pg_some (mlp.find 0 (qp.changed mlwt.thin mlwt.a) pg_some)
+  decide
+
++ mlwt.small : ¬mlp.confirm 0 mlwt.thin mlwt.a pg_many (mlp.find 0 (qp.changed mlwt.thin mlwt.a) pg_many)
+  decide
+
++ mlwt.reuse (d : ℕ) : mlp.check d mlwt.strip pg_area (mlp.find 0 mlwt.strip pg_area)
+  exact mlp.reuse 0 d (by intro h; rfl) mlwt.strip pg_area _ mlwt.band
+
++ mlwt.common (d : ℕ) : qp.simultaneous d mlwt.point (fw.rates mlwt.pt)
+  exact mlp.one_pair mlwt.point pg_some mlwt.pt mlwt.explicit d
+
++ mlwt.large (s : ℝ) (i : 0 < s) : pg.large (qp.attained 0 s mlwt.strip) pg_area
+  exact (mlp.rates 0 mlwt.strip pg_area s i).mp (mlp.sound 0 mlwt.strip pg_area _ mlwt.band)
+
++ mlwt.witness (d : ℕ) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ (V db.ap,V db.bp) = fw.rates mlwt.pt ∧
+      ∀ s : ℝ, 0 < s → spectral.Point (db.Ndata d s) (fun X => s*log (V X)) ∧
+      ¬(qp.holds (fun X => s*log (V X)) mlwt.thin ↔ qp.holds (fun X => s*log (V X)) mlwt.a)
+  exact mlp.one_conflict mlwt.thin mlwt.a pg_some mlwt.pt mlwt.disagree d
+
+#axioms mlwt.band
+#axioms mlwt.not_equal
+#axioms mlwt.automatic
+#axioms mlwt.common
+#axioms mlwt.large
+#axioms mlwt.witness

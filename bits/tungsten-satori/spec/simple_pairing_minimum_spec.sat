@@ -1,0 +1,31 @@
+import simple_score_optimal
+import simple_pairing_sample
+
++ trk.window (k n : ℕ) (l : 24 ≤ k) (u : k ≤ 30) (tri : 2*n = k*(k+1)) :
+    ¬spn.exists_at k n
+  intro p; have f := (spn.through_forty_six k n (by omega) (by omega) tri).mp p
+  omega
+
++ trk.extra (n : ℕ) (x z : ℝ) (p : x ≠ 0 ∨ z ≠ 0) (f : sfm.realizes 26 n x z) : 352 ≤ n
+  have e : ¬sqf.exists_at 26
+    intro h; have g := (sqf.small 26 (by decide) (by decide)).mp h; omega
+  have g := sfm.extra 26 n (by decide) x z p f (by right; exact e)
+  omega
+
++ trk.zero_first (k n : ℕ) (a : 1 < k) (z : ℝ) (p : z ≠ 0) (f : sfm.realizes k n 0 z) :
+    mkc.opt ≤ mxp.score (k:ℝ) (mfl.charge k n)
+  by_contra b
+  have g := (sfm.optimal k n a 0 z (by right; exact p) f).2.2.mp (by linarith)
+  exact p g.2.2.symm
+
++ trk.scaled : sfm.realizes 23 276 (-3) (-3)
+  exact sfm.attain (-3) (by decide)
+
++ trk.frac : ¬spn.sample 7 28 1 (fun i => 27) (fun i => 1/3)
+  exact spn.refute 7 28 1 (by decide) (by decide) (fun i => 27) (fun i => 1/3) (by decide) (by decide)
+
++ trk.future : spn.sample 47 1128 2 (fun i => 1127*i) (fun i => if i = 0 then -7 else 7) ↔ sqf.exists_at 47
+  exact spn.remaining 47 1128 2 (by decide) (by decide) (fun i => 1127*i) (fun i => if i = 0 then -7 else 7) (by unfold sws.listing; decide) (by decide)
+
++ trk.three : spn.exists_at 3 6
+  exact (spn.through_forty_six 3 6 (by decide) (by decide) (by decide)).mpr (by right; left; rfl)

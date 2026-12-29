@@ -1,0 +1,70 @@
+-- Four sites: all four degrees can agree and a pair cut can
+-- still obstruct the conversion. Five sites: the extra tests
+-- separate the metric and cut boundaries.
+import dyadic_graph_solver
+
+-> tg.id (i : ℕ) : ℕ := i
+-> tg.offset (i : ℕ) : ℕ := 6-i
+-> tg.path (i j : ℕ) : ℕ := if j = i+1 then 1 else 0
+-> tg.long (i j : ℕ) : ℕ := if i = 0 ∧ j = 3 then 1 else 0
+-> tg.pair (i j : ℕ) : ℕ := if (i = 0 ∧ j = 1) ∨ (i = 2 ∧ j = 3) then 1 else 0
+-> tg.cross (i j : ℕ) : ℕ := if (i = 0 ∧ j = 2) ∨ (i = 1 ∧ j = 3) then 1 else 0
+-> tg.cycle (i j : ℕ) : ℕ := tg.path i j + tg.long i j
+-> tg.diagonals (i j : ℕ) : ℕ := if j = i+2 then 1 else 0
+-> tg.empty (i j : ℕ) : ℕ := 0
+-> tg.zeros (i j : ℕ) : ℕ := if i < j ∧ j < 5 then 0 else 99
+
++ tg.four_yes : db.graph4_decide tg.long tg.path = dnet_yes
+  decide
+
++ tg.four_no : db.graph4_decide tg.cross tg.pair = dnet_no
+  decide
+
++ tg.reroute : db.oldBelow 2 (db.graph4 tg.id tg.long) (db.graph4 tg.id tg.path)
+  exact (db.graph4_yes_iff 2 tg.id (by decide) (by decide) _ _).mp tg.four_yes
+
++ tg.nondegree : ¬db.oldBelow 2 (db.graph4 tg.id tg.cross) (db.graph4 tg.id tg.pair)
+  exact (db.graph4_no_iff 2 tg.id (by decide) (by decide) _ _).mp tg.four_no
+
++ tg.half_paths : db.oldBelow 5 (db.graph4 tg.offset tg.diagonals) (db.graph4 tg.offset tg.cycle)
+  exact (db.graph4_yes_iff 5 tg.offset (by decide) (by decide) _ _).mp (by decide)
+
++ tg.isolated : db.graph5_decide (five.pad tg.diagonals) (five.pad tg.cycle) = dnet_yes
+  decide
+
++ tg.triangle : db.graph5_decide (fun i j => if j < 3 then 1 else 0) five.across = dnet_yes
+  decide
+
++ tg.unknown : db.graph5_decide five.within five.across = dnet_unknown
+  decide
+
++ tg.separate : db.graph_cuts five.within five.across ∧ ¬db.graph_metric_order five.within five.across
+  exact (db.graph5_unknown _ _).mp tg.unknown
+
++ tg.over : db.graph5_decide (fun i j => 2*five.within i j) five.across = dnet_no
+  decide
+
++ tg.obtained :
+    db.oldBelow 5 (db.graph5 tg.offset (fun i j => if j < 3 then 1 else 0)) (db.graph5 tg.offset five.across)
+  exact db.graph5_yes 5 tg.offset (by decide) _ _ tg.triangle
+
++ tg.excluded :
+    ¬db.oldBelow 5 (db.graph5 tg.offset (fun i j => 2*five.within i j)) (db.graph5 tg.offset five.across)
+  exact db.graph5_no 5 tg.offset (by decide) (by decide) _ _ tg.over
+
++ tg.off_table : db.graph5_decide tg.zeros tg.empty = dnet_yes
+  decide
+
++ tg.zero : db.graph5_decide tg.empty tg.zeros = dnet_yes
+  decide
+
++ tg.no_injection : ¬five.Distinct 5 (five.repeat tg.id)
+  decide
+
++ tg.same_arity : db.pentagon 5 tg.id ↔ db.pentagon 5 tg.offset
+  exact ⟨db.pentagon_move 5 tg.id tg.offset (by decide) (by decide) (by decide) (by decide),
+    db.pentagon_move 5 tg.offset tg.id (by decide) (by decide) (by decide) (by decide)⟩
+
++ tg.canonical (h : db.pentagon 3 tg.id) (f g : ℕ → ℕ → ℕ) :
+    db.oldBelow 3 (db.graph5 tg.id f) (db.graph5 tg.id g) ↔ db.graph_cuts f g
+  exact (db.graph5_criterion 3 tg.id (by decide) (by decide)).mp h f g

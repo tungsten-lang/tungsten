@@ -13,6 +13,29 @@ frame = RepresentationBasis.new(g,form,1,true).discover()
 if frame == nil || frame.system.kind != "A1"
   raise "missing quintic frame"
 
+# Both the classical and exceptional embeddings must include the
+# lowest-weight seed as well as all subsequent raised vectors.
++ TestLadder
+  -> new(@k)
+
+  -> action(i)
+    cols = []
+    @k.times -> (j) cols.push({j+1 => q_make(j+1,@k)})
+    cols.push({})
+    cols
+
+-> check_embedding(fit,d,n)
+  if fit.rows.size != n || fit.dual.size != d+3
+    raise "wrong embedding size"
+  fit.dual.each_with_index -> (read,i)
+    row = {}
+    read.each -> (j,q) poly_add_scaled!(row,fit.rows[j],q)
+    if row.size != 1 || row[i] != Q_ONE
+      raise "incorrect recovery of coordinate [i]"
+
+check_embedding(NaturalBracket.new(6).build(TensorSquare.new(frame.system,ctx)),6,36)
+check_embedding(PrincipalBracket.new(23,"F4",4).build(TestLadder.new(22)),23,52)
+
 [:input,:classified,:bounds].each -> (mode)
   lines = []
   transport = Sl2Transport.new("test",g,TY_RAT_SINGLETON,lines,frame)

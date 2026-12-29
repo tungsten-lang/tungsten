@@ -1,0 +1,81 @@
+-- Enumerate the failing selections up to the least attainable
+-- size. Represent all optima, including arbitrary reorderings.
+import core_ordered
+
+-> mco.bound (xs : list α) (p : list α → Prop) (cap : ℕ) : Prop :=
+  ¬p xs → mco.found xs p cap
+
+-> mco.family (xs : list α) (p : list α → Prop) (cap : ℕ) : list (list α) :=
+  filter (fun ys => ¬p ys) (mco.choices xs (length (mco.solve xs p cap)))
+
++ mco.no_repeats (xs : list α) (p : list α → Prop) (cap : ℕ) (h : mco.unique xs) :
+    mco.unique (mco.family xs p cap)
+  exact mco.unique_filter (fun ys => ¬p ys) _ (mco.unique_choices xs h (length (mco.solve xs p cap)))
+
++ mco.canonical (xs : list α) (p : list α → Prop) (cap : ℕ) (h : mco.unique xs)
+    (ys zs : list α) (i : ys ∈ mco.family xs p cap) (j : zs ∈ mco.family xs p cap)
+    (e : mco.same ys zs) : ys = zs
+  rw [mco.family,mco.in_filter] at i j
+  exact mco.ordered xs h (length (mco.solve xs p cap)) ys zs i.1 j.1 e
+
++ mco.family_sound (xs : list α) (p : list α → Prop) (d : mco.down p)
+    (cap : ℕ) (b : mco.bound xs p cap) (ys : list α) (m : ys ∈ mco.family xs p cap) :
+    mco.optimal xs p ys
+  rw [mco.family,mco.in_filter] at m
+  have k := mco.inside xs (length (mco.solve xs p cap)) ys m.1
+  have h := mco.solve_ok xs p d cap (b (by intro u; exact m.2 (d xs ys k.2 u)))
+  refine ⟨k.2,m.2,?_⟩
+  intro zs v e; have j := h.2.2 zs v e; omega
+
++ mco.enlarge (xs ys : list α) (n : ℕ) (h : mco.sub ys xs) (k : length ys ≤ n) :
+    ∃ zs, zs ∈ mco.choices xs n ∧ mco.sub ys zs
+  by_contra v
+  have d : mco.down (fun zs => ¬mco.sub ys zs)
+    intro us ws a b c; exact b (mco.chain _ _ _ a c)
+  have u : all (fun zs => ¬mco.sub ys zs) (mco.choices xs n)
+    rw [list.all_iff]; intro zs a l; exact v ⟨zs,a,l⟩
+  exact mco.cover xs n _ d u ys k h (mco.self ys)
+
++ mco.represent (xs : list α) (p : list α → Prop) (d : mco.down p)
+    (cap : ℕ) (b : mco.bound xs p cap) (ys : list α) (h : mco.optimal xs p ys) :
+    ∃ zs, zs ∈ mco.family xs p cap ∧ mco.same ys zs
+  have a := mco.solve_ok xs p d cap (b (mco.failure xs p d ys h))
+  have j := mco.agree xs p ys (mco.solve xs p cap) h a
+  obtain ⟨zs,m,k⟩ := mco.enlarge xs ys (length (mco.solve xs p cap)) h.1 (by omega)
+  have l : zs ∈ mco.family xs p cap
+    rw [mco.family,mco.in_filter]; exact ⟨m,by intro u; exact h.2.1 (d zs ys k u)⟩
+  have w := mco.family_sound xs p d cap b zs l
+  exact ⟨zs,l,k,mco.indispensable xs p d zs w ys k h.2.1⟩
+
++ mco.any_optimal (xs : list α) (p : list α → Prop) (d : mco.down p)
+    (cap : ℕ) (b : mco.bound xs p cap) :
+    (∃ ys, ys ∈ mco.family xs p cap) ↔ ¬p xs
+  constructor
+  · intro k; obtain ⟨ys,m⟩ := k; exact mco.failure xs p d ys (mco.family_sound xs p d cap b ys m)
+  · intro h; obtain ⟨zs,m,k⟩ := mco.represent xs p d cap b _ (mco.solve_ok xs p d cap (b h))
+    exact ⟨zs,m⟩
+
++ mco.optimal_iff (xs : list α) (p : list α → Prop) (d : mco.down p)
+    (cap : ℕ) (b : mco.bound xs p cap) (ys : list α) :
+    mco.optimal xs p ys ↔ ∃ zs, zs ∈ mco.family xs p cap ∧ mco.same ys zs ∧ length ys = length zs
+  constructor
+  · intro k; obtain ⟨zs,m,v⟩ := mco.represent xs p d cap b ys k
+    exact ⟨zs,m,v,mco.agree xs p ys zs k (mco.family_sound xs p d cap b zs m)⟩
+  · intro k; obtain ⟨zs,m,u,e⟩ := k
+    have a := mco.family_sound xs p d cap b zs m
+    refine ⟨mco.chain _ _ _ a.1 u.1,?_,?_⟩
+    · intro v; exact a.2.1 (d ys zs u.2 v)
+    · rw [e]; exact a.2.2
+
++ mco.agree_family (xs : list α) (p : list α → Prop) (d : mco.down p)
+    (cap : ℕ) (b : mco.bound xs p cap) (ys zs : list α)
+    (m : ys ∈ mco.family xs p cap) (k : zs ∈ mco.family xs p cap) : length ys = length zs
+  exact mco.agree xs p ys zs (mco.family_sound xs p d cap b ys m) (mco.family_sound xs p d cap b zs k)
+
++ mco.full (xs : list α) (ks : list β) (read : β → α) (a : mco.table xs ks read)
+    (p : list α → Prop) (d : mco.down p) : mco.pull read p ks ↔ p xs
+  have k : mco.sub xs (map read ks)
+    unfold mco.sub
+    rw [←list.all_iff,a (fun x => x ∈ map read ks),←list.all_map (fun x => x ∈ map read ks) read ks,list.all_iff]
+    intro x m; exact m
+  exact ⟨d (map read ks) xs k,d xs (map read ks) (mco.image xs ks read a ks (mco.self ks))⟩

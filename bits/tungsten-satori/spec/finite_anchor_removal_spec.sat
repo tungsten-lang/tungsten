@@ -1,0 +1,8 @@
+import finite_anchor_removal
+
++ cmt.block_size : 1077-2+(47-2)+(47-2) > 1128
+  decide
+
++ cmt.transverse : ∃ U V, fbi.pair 47 45 U V ∧
+    ∀ i < 45, finite_l2.dot 47 (U i) (fp.unit 0) = 0 ∧ finite_l2.dot 47 (U i) (fp.unit 1) = 0
+  exact fcm.normals 47 45 (by decide) (fp.unit 0) (fp.unit 1)

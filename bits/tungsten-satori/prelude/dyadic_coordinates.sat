@@ -1,0 +1,159 @@
+-- Each row encodes both endpoint coordinates and a tuple of the
+-- other old outputs. An endpoint has a block, base and wire index.
+-- The encoding enumerates all tuples, as shown by db.row_spec.
+import dyadic_words
+
+-> db.pair (a b : ℕ) : ℕ := (a+b)*(a+b)+a
+
++ db.pair_lt (a b c d : ℕ) (h : a+b < c+d) : db.pair a b < db.pair c d
+  have m := mul_le_mul.nat (a+b+1) (c+d) (a+b+1) (c+d) (by omega) (by omega) (by omega) (by omega)
+  unfold db.pair; nlinarith
+
++ db.injective (a b c d : ℕ) (h : db.pair a b = db.pair c d) : a = c ∧ b = d
+  have eq : a+b = c+d
+    by_contra ne
+    by_cases lt : a+b < c+d
+    · have k := db.pair_lt a b c d lt; omega
+    · have k := db.pair_lt c d a b (by omega); omega
+  unfold db.pair at h; rw [eq] at h; constructor <;> omega
+
+-> db.fst (n : ℕ) : ℕ := choice (fun a => ∃ b, db.pair a b = n)
+-> db.snd (n : ℕ) : ℕ := choice (fun b => db.pair (db.fst n) b = n)
+
++ db.pair_spec (i j : ℕ) : db.fst (db.pair i j) = i ∧ db.snd (db.pair i j) = j
+  have ex : ∃ b, db.pair (db.fst (db.pair i j)) b = db.pair i j
+    have ok : ∃ a b, db.pair a b = db.pair i j := by exact ⟨i,j,rfl⟩
+    unfold db.fst; exact choice.spec _ ok
+  apply db.injective; unfold db.snd; exact choice.spec _ ex
+
+-- One independent output coordinate per additional site.
+-> db.nth (x : ℕ) : ℕ → ℕ
+  | 0 => db.fst x
+  | s+1 => db.nth (db.snd x) s
+
+-> db.pack (q : ℕ → ℕ) : ℕ → ℕ
+  | 0 => 0
+  | d+1 => db.pair (q 0) (db.pack (fun i => q (i+1)) d)
+
++ db.unpack_coord (d : ℕ) : ∀ q : ℕ → ℕ, ∀ s < d, db.nth (db.pack q d) s = q s
+  induction d with q s bad d ih q s hs
+  · omega
+  · rw [succ_eq_add_one.nat]; simp only [db.pack]
+    by_cases z : s = 0
+    · rw [z]; exact (db.pair_spec (q 0) (db.pack (fun i => q (i+1)) d)).1
+    · have eq : s-1+1 = s := by omega
+      rw [←eq]; simp only [db.nth]
+      rw [(db.pair_spec _ _).2,ih _ (s-1) (by omega),eq]
+
+-> db.outA (r : ℕ) : ℕ := db.fst (db.fst r)
+-> db.outB (r : ℕ) : ℕ := db.snd (db.fst r)
+-> db.out (r s : ℕ) : ℕ := db.nth (db.snd r) s
+
+-> db.za (r : ℕ) : ℕ := db.fst (db.outA r)
+-> db.zb (r : ℕ) : ℕ := db.fst (db.outB r)
+-> db.ia (r : ℕ) : ℕ := db.fst (db.snd (db.outA r))
+-> db.ib (r : ℕ) : ℕ := db.fst (db.snd (db.outB r))
+-> db.ka (r : ℕ) : ℕ := db.snd (db.snd (db.outA r))
+-> db.kb (r : ℕ) : ℕ := db.snd (db.snd (db.outB r))
+
+-> db.test (d : ℕ) (M : db.Array) (xs : list db.Cell) (n r : ℕ) : Prop :=
+  db.za r = db.zb r ∧ db.za r < (length xs)^n ∧
+  db.ka r < 2^(db.at xs n (db.za r)).u ∧ db.kb r < 2^(db.at xs n (db.za r)).v ∧
+  db.ia r < M.rows ∧ db.ib r < M.cols ∧
+  (∀ s < d, db.fst (db.out r s) = db.za r ∧ db.snd (db.out r s) < M.dim s)
+
+-> db.active (d : ℕ) (xs : list db.Cell) (n r : ℕ) : Prop :=
+  db.test d (db.core d (db.at xs n (db.za r))) xs n r
+
+-> db.raw (d : ℕ) (xs : list db.Cell) (n r : ℕ) : ℝ :=
+  db.entry d (db.core d (db.at xs n (db.za r))) (db.ia r) (db.ib r) (fun s => db.snd (db.out r s))
+
+-- The old bundle enforces equality between the two endpoints. With p
+-- present they instead copy their respective wire indices to p.
+-> db.ab_entry (d : ℕ) (xs : list db.Cell) (n r : ℕ) : ℝ :=
+  if db.active d xs n r ∧ db.ka r = db.kb r then db.raw d xs n r else 0
+
+-> db.p_entry (d : ℕ) (xs : list db.Cell) (n r z i j : ℕ) : ℝ :=
+  if db.active d xs n r ∧ z = db.za r ∧ i = db.ka r ∧ j = db.kb r then db.raw d xs n r else 0
+
+-> db.radix (t : seg.Term db.Old) (n : ℕ) : ℕ := 2^(t.u*n)
+
+-> db.pick (d : ℕ) (t : seg.Term db.Old) (n r : ℕ) : ℕ :=
+  if db.active d (db.xs t) n r then db.radix t n * db.za r + db.ka r else 0
+
++ db.index (d : ℕ) (t : seg.Term db.Old) (p : 0 < t.n) (n r : ℕ) :
+    db.pick d t n r < seg.slices t n
+  unfold db.pick
+  by_cases hit : db.active d (db.xs t) n r
+  · rw [if_pos hit]
+    have slot := hit.2.1; have digit := hit.2.2.1
+    unfold db.xs at slot; rw [db.len_repeat] at slot
+    rw [db.target_width t p] at digit
+    have h := mul_le_mul_left.nat (db.radix t n) (db.za r+1) (t.n^n) (by omega)
+    rw [left_distrib.nat,mul_one.nat] at h
+    unfold db.radix at h ⊢; unfold seg.slices
+    rw [mul_pow.nat,←pow_mul.nat,mul_comm.nat (t.n^n)]; omega
+  · rw [if_neg hit]; exact pow_pos.nat (t.n*2^t.u) n (mul_pos.nat t.n (2^t.u) p (pow_pos.nat 2 t.u (by decide)))
+
++ db.diagonal (d : ℕ) (t : seg.Term db.Old) (p : 0 < t.n) (n r l : ℕ) :
+    db.p_entry d (db.xs t) n r (l/db.radix t n) (l%db.radix t n) (l%db.radix t n) =
+      db.ab_entry d (db.xs t) n r * (if l = db.pick d t n r then 1 else 0)
+  unfold db.p_entry; unfold db.ab_entry; unfold db.pick
+  by_cases hit : db.active d (db.xs t) n r
+  · rw [if_pos hit]
+    have h := hit.2.2.1
+    rw [db.target_width t p] at h
+    by_cases eq : l = db.radix t n * db.za r + db.ka r
+    · have m := div_mod_unique.nat l (db.radix t n) (db.za r) (db.ka r) eq h
+      rw [if_pos eq,mul_one.real,←m.1,←m.2]; simp [hit]
+    · have no : ¬(db.active d (db.xs t) n r ∧ l/db.radix t n = db.za r ∧ l%db.radix t n = db.ka r ∧ l%db.radix t n = db.kb r)
+        intro a; apply eq; rw [←a.2.1,←a.2.2.1,div_add_mod.nat]
+      rw [if_neg no,if_neg eq,mul_zero.real]
+  · simp [hit]
+
+-- At the new site the unrestricted factors have one further index k.
+-- Lift the old core with a singleton leg before multiplying. A zero
+-- slice is legitimate, so take it only after checking the whole tensor.
+-> db.extended (d : ℕ) (T : db.Cell) : db.Array :=
+  db.times (db.Array.mk (db.core d T).rows (db.core d T).cols
+    (fun s => if s < d then (db.core d T).dim s else 1)
+    (db.core d T).shift (fun i j q => (db.core d T).num i j (db.limit d q)))
+    ((db.dense T.extra).get (d+1))
+
+-> db.degree (d : ℕ) (T : db.Cell) : ℕ :=
+  if T.extra = [] then 1 else (db.extended d T).dim d
+
+-> db.section (d : ℕ) (M : db.Array) (k : ℕ) : db.Array :=
+  db.Array.mk M.rows M.cols M.dim M.shift
+    (fun i j q => M.num i j (fun s => if s = d then k else q s))
+
+-> db.face (d : ℕ) (T : db.Cell) (k : ℕ) : db.Array :=
+  if T.extra = [] then db.core d T else db.section d (db.extended d T) k
+
+-> db.output (d : ℕ) (xs : list db.Cell) (n r z i j k : ℕ) : ℝ :=
+  if k < db.degree d (db.at xs n (db.za r)) then
+    (if db.test d (db.face d (db.at xs n (db.za r)) k) xs n r ∧
+        z = db.za r ∧ i = db.ka r ∧ j = db.kb r
+      then db.entry d (db.face d (db.at xs n (db.za r)) k) (db.ia r) (db.ib r) (fun s => db.snd (db.out r s))
+      else 0)
+  else 0
+
++ db.output_zero (d : ℕ) (xs : list db.Cell) (n r z i j : ℕ)
+    (h : (db.at xs n (db.za r)).extra = []) :
+    db.output d xs n r z i j 0 = db.p_entry d xs n r z i j
+  unfold db.output
+  have deg : db.degree d (db.at xs n (db.za r)) = 1 := by unfold db.degree; rw [if_pos h]
+  have face : db.face d (db.at xs n (db.za r)) 0 = db.core d (db.at xs n (db.za r)) := by unfold db.face; rw [if_pos h]
+  rw [deg,if_pos (by decide),face]; rfl
+
+-- Every tuple of independently chosen local outputs is tested.
+-> db.row (d x y : ℕ) (q : ℕ → ℕ) : ℕ := db.pair (db.pair x y) (db.pack q d)
+
++ db.row_spec (d x y : ℕ) (q : ℕ → ℕ) :
+    db.outA (db.row d x y q) = x ∧ db.outB (db.row d x y q) = y ∧
+    ∀ s < d, db.out (db.row d x y q) s = q s
+  have e := db.pair_spec (db.pair x y) (db.pack q d)
+  refine ⟨?_,?_,?_⟩
+  · unfold db.outA; unfold db.row; rw [e.1,(db.pair_spec x y).1]
+  · unfold db.outB; unfold db.row; rw [e.1,(db.pair_spec x y).2]
+  · intro s hs; unfold db.out; unfold db.row; rw [e.2,db.unpack_coord d q s hs]

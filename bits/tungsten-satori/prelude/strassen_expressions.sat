@@ -1,0 +1,53 @@
+-- Positive semiring expressions. A variable may denote any tensor,
+-- and repeated occurrences are evaluated by the same valuation.
+import strassen_duality
+
+inductive sc.Expr | sc_one | sc_arg (i : ℕ) | sc_sum (a : sc.Expr) (b : sc.Expr) | sc_product (a : sc.Expr) (b : sc.Expr)
+
+-> sc.realize (B : seg.Ops α) (X : ℕ → α) : sc.Expr → α
+  | sc_one => B.one
+  | sc_arg i => X i
+  | sc_sum a b => B.add (sc.realize B X a) (sc.realize B X b)
+  | sc_product a b => B.mul (sc.realize B X a) (sc.realize B X b)
+
+-> sc.eval (q : ℕ → ℝ) : sc.Expr → ℝ
+  | sc_one => 1
+  | sc_arg i => q i
+  | sc_sum a b => sc.eval q a + sc.eval q b
+  | sc_product a b => sc.eval q a * sc.eval q b
+
++ sc.evaluate_expr (B : seg.Ops α) (R : α → α → Prop) (V : α → ℝ) (v : sc.Val B R V)
+    (X : ℕ → α) (q : ℕ → ℝ) (e : ∀ i, V (X i) = q i) (p : sc.Expr) :
+    V (sc.realize B X p) = sc.eval q p
+  induction p with i a b u w a b u w
+  · exact v.one
+  · exact e i
+  · simp only [sc.realize,sc.eval,v.add,u,w]
+  · simp only [sc.realize,sc.eval,v.mul,u,w]
+
+-> sc.joint (B : seg.Ops α) (R : α → α → Prop) (X : ℕ → α) (q : ℕ → ℝ) : Prop :=
+  ∃ V, sc.Val B R V ∧ ∀ i, V (X i) = q i
+
++ sc.expr_order (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (cap : sc.bounded B R) (closed : sc.PowerClosed B R) (X : ℕ → α) (a b : sc.Expr) :
+    R (sc.realize B X a) (sc.realize B X b) ↔ ∀ q, sc.joint B R X q → sc.eval q a ≤ sc.eval q b
+  rw [sc.val_order B R h cap closed]
+  constructor
+  · intro r q p; obtain ⟨V,v,e⟩ := p
+    have t := r V v; rw [sc.evaluate_expr B R V v X q e a,sc.evaluate_expr B R V v X q e b] at t; exact t
+  · intro r V v
+    have e : ∀ i, V (X i) = (fun j => V (X j)) i := by intro i; rfl
+    rw [sc.evaluate_expr B R V v X _ e a,sc.evaluate_expr B R V v X _ e b]
+    exact r (fun i => V (X i)) ⟨V,v,e⟩
+
++ sc.single_order (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (cap : sc.bounded B R) (closed : sc.PowerClosed B R) (X : α) (a b : sc.Expr) :
+    R (sc.realize B (fun _ => X) a) (sc.realize B (fun _ => X) b) ↔
+      ∀ q, (∃ V, sc.Val B R V ∧ V X = q) → sc.eval (fun _ => q) a ≤ sc.eval (fun _ => q) b
+  rw [sc.expr_order B R h cap closed]
+  constructor
+  · intro t q p; obtain ⟨V,v,e⟩ := p
+    exact t (fun _ => q) ⟨V,v,by intro i; exact e⟩
+  · intro t q p; obtain ⟨V,v,e⟩ := p
+    have u : q = (fun _ => V X) := by funext i; exact (e i).symm
+    rw [u]; exact t (V X) ⟨V,v,rfl⟩

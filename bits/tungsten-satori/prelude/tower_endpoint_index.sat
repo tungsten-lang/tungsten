@@ -1,0 +1,48 @@
+-- Signed queries with a symbolic upper endpoint. The same
+-- pseudo-remainders work because the endpoint affects only faces.
+import tower_endpoint_face
+
+-> te.edge (a : alg.Root) (b : tf.Root) (l : ℝ) (p q : list (list ℝ)) : ℝ :=
+  te.face a b p (-1)*te.face a b q (-1)-tf.face a p l 1*tf.face a q l 1
+
++ te.edge_at (a : alg.Root) (b : tf.Root) (x h : ℝ) (v : tf.Value a b x h) (l : ℝ) (p q : list (list ℝ)) :
+    te.edge a b l p q = cq.net (cq.pair (bp.at x p) (bp.at x q)) l h
+  simp only [te.edge,te.face_at a b x h v,tf.face_at a x v.first,cq.net,cq.pair]
+
+-> te.chain (a : alg.Root) (b : tf.Root) (l : ℝ) : ℕ → list (list ℝ) → list (list ℝ) → ℝ
+  | 0, p, q => 0
+  | n+1, p, q =>
+    if tf.sign a (bp.lead q) = 0 then te.chain a b l n p (fx.pop q)
+    else te.edge a b l p q - te.chain a b l n q (fx.next p q)
+
++ te.chain_at (a : alg.Root) (b : tf.Root) (x h : ℝ) (v : tf.Value a b x h) (l : ℝ) (lt : l < h) (n : ℕ) :
+    ∀ p q, ¬ic.zeros (bp.at x p) → length q ≤ n →
+      te.chain a b l n p q = cq.net (cq.index (bp.at x p) (bp.at x q)) l h
+  induction n with p q nz len n ih p q nz len
+  · rw [tf.stop l h (bp.at x p) _ (bp.zeros_at q (fx.empty q (by omega)) x)]; rfl
+  · rw [succ_eq_add_one.nat] at len ⊢
+    by_cases z : ic.eval x (bp.lead q) = 0
+    · simp only [te.chain,tf.sign_at a x v.first,tf.zero,if_pos z]
+      rw [ih p (fx.pop q) nz (by rw [fx.pop_length]; omega)]
+      exact (tf.replace l h lt (bp.at x p) (bp.at x q) (bp.at x (fx.pop q)) nz (by intro y; exact fx.pop_eval x y q z)).symm
+    · have pos : 0 < length q
+        by_contra bad; exact fx.pivot x q z (bp.zeros_at q (fx.empty q (by omega)) x)
+      have s := fx.next_short p q pos
+      simp only [te.chain,tf.sign_at a x v.first,tf.zero,if_neg z]
+      rw [te.edge_at a b x h v,ih q (fx.next p q) (fx.pivot x q z) (by omega)]
+      exact (tf.step x l h lt p q nz pos z).symm
+
+-> te.index (a : alg.Root) (b : tf.Root) (l : ℝ) (p q : list (list ℝ)) : ℝ := te.chain a b l (length q) p q
+
++ te.index_at (a : alg.Root) (b : tf.Root) (x h : ℝ) (v : tf.Value a b x h) (l : ℝ) (lt : l < h)
+    (p q : list (list ℝ)) (nz : ¬ic.zeros (bp.at x p)) :
+    te.index a b l p q = cq.net (cq.index (bp.at x p) (bp.at x q)) l h
+  exact te.chain_at a b x h v l lt (length q) p q nz (by omega)
+
+-> te.query (a : alg.Root) (b : tf.Root) (l : ℝ) (p q : list (list ℝ)) : ℝ :=
+  te.index a b l p (br.mul (bp.slope p) q)
+
++ te.query_at (a : alg.Root) (b : tf.Root) (x h : ℝ) (v : tf.Value a b x h) (l : ℝ) (lt : l < h)
+    (p q : list (list ℝ)) (nz : ¬ic.zeros (bp.at x p)) :
+    te.query a b l p q = cq.net (cq.query (bp.at x p) (bp.at x q)) l h
+  unfold te.query; rw [te.index_at a b x h v l lt p _ nz,bp.mul,bp.slope_at]; rfl

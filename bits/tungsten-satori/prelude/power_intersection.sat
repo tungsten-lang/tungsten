@@ -1,0 +1,59 @@
+-- Exact intersection of two dyadic power graphs. Distinct powers
+-- can agree only at y = 1, even if one exponent is zero.
+import dyadic_power_graph
+import monomial_rank
+
++ dg.one (n : ℕ) : (1 : ℝ)^n = 1
+  have u := pow_le_pow_right.real 1 0 n (by linarith) (by omega)
+  rw [pow_zero.real] at u
+  linarith [pow_le_one.real 1 n (by linarith) (by linarith)]
+
++ dg.collide (y : ℝ) (i : 1 ≤ y) (m n : ℕ) (k : m ≠ n) (e : y^m = y^n) : y = 1
+  by_contra z; have g : 1 < y := by linarith
+  by_cases a : m < n
+  · linarith [pow_lt_pow_right.real y m n g a]
+  · linarith [pow_lt_pow_right.real y n m g (by omega)]
+
+-> dg.meet (m n : ℕ) : qp.Rule := qp_and (dg.graph m) (dg.graph n)
+
++ dg.intersection (d m n : ℕ) (k : m ≠ n) (s : ℝ) (hs : 0 < s) (x y : ℝ) :
+    qp.attained d s (dg.meet m n) (x,y) ↔ d ≠ 0 ∧ x = 1 ∧ y = 1
+  rw [dg.meet,qp.and_at d s hs,dg.pair d m s hs,dg.pair d n s hs]
+  constructor
+  · intro h
+    have j := dg.collide y h.1.1.2.1.1 m n k (by rw [h.1.2,h.2.2])
+    have i := h.1.2; rw [j,dg.one] at i
+    refine ⟨?_,i.symm,j⟩; intro z
+    have u := h.1.1.2.2 z; rw [j,←i] at u; linarith
+  · intro h; rw [h.2.1,h.2.2,dg.one,dg.one]
+    have a : db.rate_region d 1 1 := ⟨by decide,by decide,by intro z; exfalso; exact h.1 z⟩
+    exact ⟨⟨a,rfl⟩,a,rfl⟩
+
++ dg.only (d m n : ℕ) (k : m ≠ n) (s : ℝ) (hs : 0 < s) (z : ℝ × ℝ)
+    (a : qp.attained d s (dg.meet m n) z) : d ≠ 0 ∧ z = (1,1)
+  rw [fc.eta z] at a ⊢
+  obtain ⟨u,i,j⟩ := (dg.intersection d m n k s hs _ _).mp a
+  exact ⟨u,by rw [i,j]⟩
+
++ dg.small (d m n : ℕ) (k : m ≠ n) (s : ℝ) (hs : 0 < s) :
+    set.finite (qp.attained d s (dg.meet m n))
+  refine set.finite_mono _ _ ?_ (set.finite_eq ((1,1) : ℝ × ℝ))
+  intro z a; exact (dg.only d m n k s hs z a).2
+
++ dg.distinct (d m n : ℕ) (k : m ≠ n) :
+    qp.dimension d (dg.meet m n) = if d = 0 then pg_empty else pg_finite
+  by_cases t : d = 0
+  · rw [if_pos t,qp.dimension_iff d 1 (by linarith)]; simp only [pg.kind]
+    intro h; obtain ⟨z,a⟩ := h; exact (dg.only d m n k 1 (by linarith) z a).1 t
+  · rw [if_neg t,qp.dimension_iff d 1 (by linarith)]; simp only [pg.kind]
+    exact ⟨dg.small d m n k 1 (by linarith),(1,1),(dg.intersection d m n k 1 (by linarith) 1 1).mpr ⟨t,rfl,rfl⟩⟩
+
++ dg.meet_self (d n : ℕ) : qp.dimension d (dg.meet n n) = qp.dimension d (dg.graph n)
+  rw [qp.rank_eq d 1 (by linarith),qp.rank_eq d 1 (by linarith)]
+  apply pg.rank_change; intro z; rw [dg.meet,qp.and_at d 1 (by linarith)]; tauto
+
++ dg.meet_rank (d m n : ℕ) (N : 1 ≤ n) :
+    mr.dimension d (dg.meet m n) = if m = n then pg_curve else if d = 0 then pg_empty else pg_finite
+  rw [mr.dimension_eq]; by_cases i : m = n
+  · rw [if_pos i,i,dg.meet_self,dg.dimension d n N]
+  · rw [if_neg i]; exact dg.distinct d m n i

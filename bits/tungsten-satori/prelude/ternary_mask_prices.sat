@@ -1,0 +1,29 @@
+-- A dual test for arbitrary ternary families. An affine split
+-- can be replaced by any positive integer witnesses X,Y,T.
+import ternary_family_capacity
+import weighted_log_majorant
+
+-> trw.dual (q : ℕ) (U V L : ℝ) : Prop :=
+  ∃ X Y T : ℕ, 0 < X ∧ 0 < Y ∧ 0 < T ∧ X+Y = T*(q+2) ∧
+    (2*U-V)*log (q:ℝ)+L*log (T:ℝ) ≤ L*log (X:ℝ) ∧
+    V*log (q:ℝ)+L*log (T:ℝ) ≤ L*log (Y:ℝ)
+
++ trw.log_capacity (k X Y n b : ℕ) (p : 0 < k) (i : 0 < X) (j : 0 < Y)
+    (t : k*(X^b*Y^(n-b)) ≤ (X+Y)^n) :
+    log (k:ℝ)+(b:ℝ)*log (X:ℝ)+((n-b:ℕ):ℝ)*log (Y:ℝ) ≤ (n:ℝ)*log ((X+Y:ℕ):ℝ)
+  have h := mul_pos.nat _ _ (pow_pos.nat X b i) (pow_pos.nat Y (n-b) j)
+  have v : 0 < X+Y := by omega
+  have r := (log_le_log _ _ ((cast_pos.real _).mpr (mul_pos.nat _ _ p h)) ((cast_pos.real _).mpr (pow_pos.nat _ n v))).mpr ((cast_le.real _ _).mpr t)
+  rw [cast_mul.real k,log_mul _ _ ((cast_pos.real _).mpr p) ((cast_pos.real _).mpr h),wlp.log_pair X Y _ _ i j,cast_pow.real,log_pow _ _ ((cast_pos.real _).mpr v)] at r
+  linarith
+
++ trw.mask_price (q n k b : ℕ) (p : 0 < k) (r : b ≤ n) (U V L : ℝ) (l : 0 ≤ L)
+    (w : trw.dual q U V L)
+    (t : ∀ X Y, k*(X^b*Y^(n-b)) ≤ (X+Y)^n) :
+    ((n:ℝ)*V+2*(b:ℝ)*(U-V))*log (q:ℝ)+L*log (k:ℝ) ≤ L*(n:ℝ)*log ((q+2:ℕ):ℝ)
+  obtain ⟨X,Y,T,i,j,h,e,a,c⟩ := w
+  have g := trw.log_capacity k X Y n b p i j (t X Y)
+  rw [e,cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr h) ((cast_pos.real (q+2)).mpr (by omega)),cast_sub.real n b r] at g
+  have u := (cast_le.real _ _).mpr r
+  have y : 0 ≤ (n:ℝ)-(b:ℝ) := by linarith
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ a (cast_nonneg.real b),mul_le_mul_of_nonneg_left.real _ _ _ c y,mul_le_mul_of_nonneg_left.real _ _ _ g l]

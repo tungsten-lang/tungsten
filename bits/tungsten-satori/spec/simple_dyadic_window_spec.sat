@@ -1,0 +1,48 @@
+import simple_dyadic_window
+import frame_small_examples
+
+-> dwt.B (i j : ℕ) : ℝ := frs.right i j/2
+
++ dwt.no_four (A B : ℕ → ℕ → ℝ) (h : spn.frame 4 10 A B) :
+    sel.count 10 (sws.bad 4 A B) = 0
+  have t := spn.small 4 10 (by decide) (by decide) (by decide) A B h
+  have e : swt.low 4 = 0 := by decide
+  rw [e] at t; omega
+
++ dwt.six (A B : ℕ → ℕ → ℝ) (h : spn.frame 6 21 A B) :
+    sel.count 21 (sws.bad 6 A B) ≤ 1
+  have t := spn.small 6 21 (by decide) (by decide) (by decide) A B h
+  have e : swt.low 6 = 1 := by decide
+  rw [e] at t; exact t
+
++ dwt.no_hit : swt.hits 7 28 2 frs.left dwt.B = 0
+  have t : ∀ i < 28, swt.diag 7 frs.left dwt.B i = 3 := by decide
+  have v : ¬fwt.near 2 3
+    apply fwt.not_near
+    · exact ⟨2,0,by decide⟩
+    · exact ⟨1,0,by decide⟩
+  unfold swt.hits; unfold sel.count
+  apply sum_below.eq_zero.nat; intro i hi; unfold sel.hit; rw [t i hi,if_neg v]
+
++ dwt.table :
+    swt.floor 24 300 11 2 = 188 ∧ swt.floor 24 300 11 3 = 0 ∧
+    swt.floor 25 325 12 2 = 211 ∧ swt.floor 25 325 12 3 = 0 ∧
+    swt.floor 26 351 13 2 = 235 ∧ swt.floor 26 351 13 3 = 15 ∧
+    swt.floor 27 378 13 2 = 248 ∧ swt.floor 27 378 13 3 = 0 ∧
+    swt.floor 28 406 14 2 = 274 ∧ swt.floor 28 406 14 3 = 0 ∧
+    swt.floor 29 435 15 2 = 301 ∧ swt.floor 29 435 15 3 = 15 ∧
+    swt.floor 30 465 16 2 = 329 ∧ swt.floor 30 465 16 3 = 43
+  decide
+
++ dwt.twenty_six (A B : ℕ → ℕ → ℝ) (h : spn.frame 26 351 A B)
+    (a : 13 ≤ sel.count 351 (sws.bad 26 A B)) :
+    235 ≤ swt.hits 26 351 2 A B ∧ 15 ≤ swt.hits 26 351 3 A B
+  have v := spn.eight 26 351 13 (by decide) (by decide) A B h a (by decide)
+  have t := spn.refined 26 351 12 (by decide) (by decide) A B h (by decide)
+  have f := spn.floor 26 351 13 3 (by decide) (by decide) A B h (by omega)
+  have e : swt.floor 26 351 13 3 = 15 := by decide
+  rw [e] at f; constructor <;> omega
+
++ dwt.sixteen :
+    swt.allowed 26 351 13 323 3 ∧ ¬swt.allowed 26 351 13 324 3
+  decide

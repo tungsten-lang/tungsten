@@ -1,0 +1,40 @@
+-- Finite, possibly empty families of open bounds on the real line.
+-- An unbounded side needs no artificial endpoint.
+import list
+import order
+
++ fme.top (xs : list α) (L : α → Prop) (f : α → ℝ) :
+    (∀ i ∈ xs, ¬L i) ∨ ∃ i ∈ xs, L i ∧ ∀ j ∈ xs, L j → f j ≤ f i
+  induction xs with i xs ih
+  · left; intro j h; exact False.elim h
+  · simp only [mem_cons]; obtain h | h := ih
+    · by_cases u : L i
+      · right; refine ⟨i,by left; rfl,u,?_⟩; intro j k v
+        obtain e | m := k
+        · rw [e]; linarith
+        · exfalso; exact h j m v
+      · left; intro j k; obtain e | m := k
+        · rw [e]; exact u
+        · exact h j m
+    · obtain ⟨a,m,p,b⟩ := h; right
+      by_cases g : L i ∧ f a < f i
+      · refine ⟨i,by left; rfl,g.1,?_⟩; intro j k v; obtain e | r := k
+        · rw [e]; linarith
+        · linarith [b j r v,g.2]
+      · refine ⟨a,by right; exact m,p,?_⟩; intro j k v; obtain e | r := k
+        · rw [e] at v ⊢; by_contra t; exact g ⟨v,by linarith⟩
+        · exact b j r v
+
++ fme.gap (xs : list α) (L U : α → Prop) (f : α → ℝ)
+    (h : ∀ i ∈ xs, L i → ∀ j ∈ xs, U j → f i < f j) :
+    ∃ a b : ℝ, a < b ∧ (∀ i ∈ xs, L i → f i ≤ a) ∧ (∀ i ∈ xs, U i → b ≤ f i)
+  obtain p | p := fme.top xs L f
+  · obtain q | q := fme.top xs U (fun z => -f z)
+    · exact ⟨0,1,by linarith,by intro i k v; exfalso; exact p i k v,by intro i k v; exfalso; exact q i k v⟩
+    · obtain ⟨j,m,u,r⟩ := q
+      exact ⟨f j-1,f j,by linarith,by intro i k v; exfalso; exact p i k v,by intro i k v; linarith [r i k v]⟩
+  · obtain ⟨i,n,l,s⟩ := p
+    obtain q | q := fme.top xs U (fun z => -f z)
+    · exact ⟨f i,f i+1,by linarith,s,by intro j k v; exfalso; exact q j k v⟩
+    · obtain ⟨j,m,u,r⟩ := q
+      exact ⟨f i,f j,h i n l j m u,s,by intro z k v; linarith [r z k v]⟩

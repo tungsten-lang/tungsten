@@ -1,0 +1,83 @@
+-- W(m,u) is the direct sum of m copies of u binary wires.
+-- There are exactly two necessary counts when d > 0. When d = 0,
+-- only the total number of endpoint labels matters.
+import dyadic_wire_minimum
+import dyadic_wire_zero_arity
+import strassen_batches
+
+-> db.old_wires (m u : ℕ) : db.Old :=
+  seg.more db.old (seg.power db.old db.wire u) (m-1)
+
++ dw.expand (d m u : ℕ) (pm : 0 < m) :
+    sc.same (db.oldBelow d) (sc.batch db.old db.wire m u) (db.old_wires m u)
+  have r := sc.expand db.old _ (db.order_old d) (seg.power db.old db.wire u) (m-1)
+  have e : m-1+1 = m := by omega
+  rw [e] at r; exact r
+
++ dw.convert (d m u k v : ℕ) (pm : 0 < m) (pk : 0 < k)
+    (size : m*2^u ≤ k*2^v) (blocks : d = 0 ∨ m ≤ k) :
+    db.oldBelow d (db.old_wires m u) (db.old_wires k v)
+  have t : db.oldBelow d (sc.batch db.old db.wire m u) (sc.batch db.old db.wire k v)
+    obtain z | b := blocks
+    · rw [z]
+      have h := db.order_old 0
+      have a := sc.batch_upper db.old _ h db.wire 2 m u (by decide) pm (db.wire_upper 0)
+      have b := sc.batch_lower db.old _ h db.wire 2 k v (by decide) pk db.wire_reverse
+      have e := sc.num_mono db.old _ h _ _ (mul_pos.nat _ _ pm (two_pow_pos.nat u)) size
+      exact sc.chain db.old _ h _ _ _ _ a e b
+    · exact sc.batch_mono db.old _ (db.order_old d) db.wire 2 (by decide) (db.wire_upper d) m k pm b u v size
+  exact sc.chain db.old _ (db.order_old d) _ _ _ _ (dw.expand d m u pm).2 t (dw.expand d k v pk).1
+
++ db.old_wires_catalyst (d : ℕ) (T : db.Old) (m u k v : ℕ) (pm : 0 < m) (pk : 0 < k) :
+    db.oldBelow d (db.old.mul (db.old_wires m u) T) (db.old.mul (db.old_wires k v) T) ↔
+      m*2^u ≤ k*2^v ∧ (d = 0 ∨ m ≤ k)
+  have h := db.order_old d
+  constructor
+  · intro p
+    have a := h.mul _ _ T (dw.expand d m u pm).1
+    have b := h.mul _ _ T (dw.expand d k v pk).2
+    have r := sc.chain db.old _ h _ _ _ _ a p b
+    constructor
+    · obtain ⟨V,f,e⟩ := db.wire_valuation d
+      have rate : V db.wire = ((2:ℕ):ℝ) := by rw [e]; decide
+      exact sc.batch_read db.old _ V f db.wire T 2 m k u v pm pk rate r
+    · by_cases z : d = 0
+      · left; exact z
+      · right; obtain ⟨V,f,e⟩ := db.ordinary_valuation d (by omega)
+        have rate : V db.wire = ((1:ℕ):ℝ) := by rw [e]; decide
+        have t := sc.batch_read db.old _ V f db.wire T 1 m k u v pm pk rate r
+        have one : ∀ n : ℕ, (1:ℕ)^n = 1 := by intro n; exact dr.one n db.unit
+        rw [one,one,mul_one.nat,mul_one.nat] at t; exact t
+  · intro p; exact h.mul _ _ T (dw.convert d m u k v pm pk p.1 p.2)
+
++ db.old_wires_order (d m u k v : ℕ) (pm : 0 < m) (pk : 0 < k) :
+    db.oldBelow d (db.old_wires m u) (db.old_wires k v) ↔
+      m*2^u ≤ k*2^v ∧ (d = 0 ∨ m ≤ k)
+  constructor
+  · intro p
+    exact (db.old_wires_catalyst d db.old.one m u k v pm pk).mp ((db.order_old d).mul _ _ db.old.one p)
+  · intro p; exact dw.convert d m u k v pm pk p.1 p.2
+
++ db.free_wire_iff (d : ℕ) (s : ℝ) (hs : 0 < s) :
+    (∃ H, spectral.Point (db.Odata d s) H ∧ H db.wire = 0) ↔ 0 < d
+  constructor
+  · intro t; obtain ⟨H,p,w⟩ := t
+    by_contra bad; have e : d = 0 := by omega
+    rw [e] at p
+    have a := db.wire_zero_arity s H p
+    have b := mul_pos.real _ _ hs (log_pos 2 (by decide))
+    linarith
+  · intro pd; exact db.min_wire d pd s hs
+
++ db.wire_reverse_iff (d : ℕ) :
+    db.oldBelow d (sc.num db.old 2) db.wire ↔ d = 0
+  constructor
+  · intro t; by_contra bad
+    obtain ⟨V,f,w⟩ := db.ordinary_valuation d (by omega)
+    have u := f.mono _ _ t
+    have diag : V (sc.num db.old 2) = 2
+      have r := sc.diagonal db.old _ V f 1
+      have e : ((1+1:ℕ):ℝ) = 2 := by decide
+      rw [e] at r; exact r
+    rw [diag,w] at u; linarith
+  · intro z; rw [z]; exact db.wire_reverse

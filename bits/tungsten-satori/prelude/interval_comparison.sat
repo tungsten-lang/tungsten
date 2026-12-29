@@ -1,0 +1,71 @@
+-- A sufficient certificate on a closed real interval. Check the right
+-- endpoint separately. The interior parameter t can grow without bound.
+import interval_substitution
+
+-> ic.test (a b : sc.Expr) (l h : ℝ) : Prop :=
+  ic.at a h ≤ ic.at b h ∧ ic.nonneg (ic.gap l h a b)
+
++ ic.param (l h q : ℝ) (lo : l ≤ q) (hi : q < h) :
+    ∃ t : ℝ, 0 ≤ t ∧ q*(1+t) = l+h*t
+  have p : 0 < h-q := by linarith
+  have e := mul_div_cancel.real (q-l) (h-q) (by linarith)
+  refine ⟨(q-l)/(h-q),?_,?_⟩
+  · exact (le_div_iff.real 0 (q-l) (h-q) p).mpr (by linarith)
+  · nlinarith
+
++ ic.bound (a b : sc.Expr) (l h : ℝ) (p : ic.test a b l h)
+    (q : ℝ) (lo : l ≤ q) (hi : q ≤ h) : ic.at a q ≤ ic.at b q
+  unfold ic.test at p
+  by_cases z : q = h
+  · rw [z]; exact p.1
+  · obtain ⟨t,ht,e⟩ := ic.param l h q lo (by linarith)
+    have u := ic.sound t ht _ p.2
+    rw [ic.identity l h q t e a b] at u
+    have v := mul_pos.real _ _ (ic.positive t ht a) (ic.positive t ht b)
+    by_contra bad
+    have w := mul_pos.real (ic.at a q-ic.at b q) _ (by linarith) v
+    nlinarith
+
+-- Depth is a budget. Either certify the current interval at once or
+-- recursively certify both closed halves, including their shared point.
+-> ic.check (a b : sc.Expr) : ℕ → ℝ → ℝ → Prop
+  | 0, l, h => ic.test a b l h
+  | n+1, l, h => ic.test a b l h ∨ (ic.check a b n l ((l+h)/2) ∧ ic.check a b n ((l+h)/2) h)
+
++ ic.check_sound (a b : sc.Expr) (n : ℕ) :
+    ∀ l h, ic.check a b n l h → ∀ q, l ≤ q → q ≤ h → ic.at a q ≤ ic.at b q
+  induction n with l h p q lo hi n ih l h p q lo hi
+  · exact ic.bound a b l h p q lo hi
+  · have split : ic.test a b l h ∨ (ic.check a b n l ((l+h)/2) ∧ ic.check a b n ((l+h)/2) h) := by exact p
+    obtain u | v := split
+    · exact ic.bound a b l h u q lo hi
+    · by_cases z : q ≤ (l+h)/2
+      · exact ih _ _ v.1 q lo z
+      · exact ih _ _ v.2 q (by linarith) hi
+
+-- Search the dyadic grid for a strict counterexample. Failure of
+-- ic.check alone does not furnish a counterexample.
+-> ic.counter (a b : sc.Expr) : ℕ → ℝ → ℝ → Prop
+  | 0, l, h => ic.at b l < ic.at a l ∨ ic.at b h < ic.at a h
+  | n+1, l, h => ic.counter a b n l ((l+h)/2) ∨ ic.counter a b n ((l+h)/2) h
+
++ ic.counter_sound (a b : sc.Expr) (n : ℕ) :
+    ∀ l h, l ≤ h → ic.counter a b n l h → ∃ q, l ≤ q ∧ q ≤ h ∧ ic.at b q < ic.at a q
+  induction n with l h ord p n ih l h ord p
+  · have edge : ic.at b l < ic.at a l ∨ ic.at b h < ic.at a h := by exact p
+    obtain u | v := edge
+    · exact ⟨l,by linarith,ord,u⟩
+    · exact ⟨h,ord,by linarith,v⟩
+  · have split : ic.counter a b n l ((l+h)/2) ∨ ic.counter a b n ((l+h)/2) h := by exact p
+    obtain u | v := split
+    · obtain ⟨q,lo,hi,w⟩ := ih l ((l+h)/2) (by linarith) u
+      exact ⟨q,lo,by linarith,w⟩
+    · obtain ⟨q,lo,hi,w⟩ := ih ((l+h)/2) h (by linarith) v
+      exact ⟨q,by linarith,hi,w⟩
+
++ ic.consistent (a b : sc.Expr) (n m : ℕ) (l h : ℝ) (ord : l ≤ h)
+    (p : ic.check a b n l h) : ¬ic.counter a b m l h
+  intro bad
+  obtain ⟨q,lo,hi,w⟩ := ic.counter_sound a b m l h ord bad
+  have u := ic.check_sound a b n l h p q lo hi
+  linarith

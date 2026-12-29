@@ -1,0 +1,38 @@
+-- The all-ones direction is absent from every normal space.
+import finite_weighted_variance
+
+-> fva.simplex (r : ℝ) : ℕ → ℕ → ℝ := stq.mix r 1 fp.unit (smq.dyad fov.one)
+
++ fva.gram (d : ℕ) (r : ℝ) :
+    smq.inner d (fva.simplex r) (fva.simplex r) = (d:ℝ)*(r*r+2*r+(d:ℝ))
+  have h : finite_l2.dot d fov.one fov.one = (d:ℝ)
+    rw [finite_l2.dot,fov.one,sum_const.real]; ring
+  rw [fva.simplex,stq.bilinear,smq.dyad_inner,smq.swap d fp.unit (smq.dyad fov.one),
+    stq.identity,stq.identity,fov.id,stq.dyad,h]; ring
+
++ fva.test (d : ℕ) (r : ℝ) (N : ℕ → ℕ → ℝ) (p : fp.null d N fov.one) :
+    smq.inner d (fva.simplex r) N = r*smq.tr d N
+  have e : finite_l2.dot d (fp.apply d N fov.one) fov.one = 0
+    rw [finite_l2.dot_comm]; exact flr.zero d fov.one _ p
+  rw [smq.swap,fva.simplex,stq.linear,stq.identity,stq.quadratic,e]; ring
+
++ fva.overlap (d n : ℕ) (w : ℕ → ℝ) (p : ∀ i < n, 0 ≤ w i) (m a r : ℝ)
+    (e : (∑ i < n, w i) = m*a) (pos : 0 < m*a) (pr : 0 < r) (ar : a^2 = r+1)
+    (W N : ℕ → ℕ → ℕ → ℝ)
+    (h : fsv.synth d n W w (stq.mix m 0 (fva.simplex r) (fva.simplex r)))
+    (c b : ℝ) (y : ∀ i < n, smq.inner d (W i) (W i) = (d:ℝ)*(r+(d:ℝ)))
+    (f : ∀ i < n, fp.proj d (N i) ∧ smq.tr d (N i) = c)
+    (z : ∀ i < n, smq.inner d (N i) (W i) = 0)
+    (g : ∀ i < n, fp.null d (N i) fov.one)
+    (l : ∀ i < n, ∀ j < n, b ≤ smq.inner d (N i) (N j)) (s u : ℝ) :
+    r*(2*s*u*c+u*u*(b-c)) ≤ s*s*(d:ℝ)*((d:ℝ)-1)
+  have v := fva.pencil d n w p m a e pos W N _ h _ c (r*c) b y
+    (by intro i hi; rw [fov.tr d _ (f i hi).1,(f i hi).2]) z
+    (by intro i hi; rw [fva.test d r _ (g i hi),(f i hi).2]) l s (r*u)
+  rw [fva.gram] at v
+  have q : s*s*a*a*((d:ℝ)*(r+(d:ℝ))) = s*s*(r+1)*((d:ℝ)*(r+(d:ℝ)))
+    linear_combination (s*s*((d:ℝ)*(r+(d:ℝ))))*ar
+  rw [q] at v
+  by_contra bad
+  have v0 : s*s*(d:ℝ)*((d:ℝ)-1) < r*(2*s*u*c+u*u*(b-c)) := by linarith
+  linarith [mul_lt_mul_of_pos_left.real _ _ r v0 pr]

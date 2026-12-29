@@ -1,0 +1,70 @@
+-- The second branch can fail for cost 5 by itself, or by taking
+-- rows 1 and 2 together. The first branch always costs 5.
+import log_reprice
+
+-> wr.dead : qp.Rule := qp_lt (sc_arg 0) sc_one
+-> wr.lt : qp.Rule := qp_lt (sc_arg 0) (sc_arg 1)
+-> wr.gt : qp.Rule := qp_lt (sc_arg 1) (sc_arg 0)
+-> wr.test : qp.Rule := qp_or wr.dead (qp_and wr.dead (qp_and wr.lt wr.gt))
+-> wr.w (i j : ℕ) : ℕ := if j = 0 then 5 else 2
+-> wr.p : mpw.Profile := mpw.profile 1 wr.test pg_some [] wr.w 1 2
+-> wr.req : mpw.Profile := mpw.profile 1 wr.test pg_some [mcf.no 1 0] wr.w 1 2
+-> wr.ban : mpw.Profile := mpw.profile 1 wr.test pg_some [mcf.no 1 2] wr.w 1 2
+-> wr.none : mpw.Profile := mpw.profile 1 wr.test pg_some [mcf.no 1 0,mcf.no 1 1] wr.w 1 2
+
++ wr.both : wr.p = mpw.Profile.mk [7] [10]
+  decide
+
++ wr.all (k : ℕ) :
+    mpw.price 1 wr.test pg_some [] (mpw.set wr.w 1 2 k) = [min (7+k) 10] ∧
+    (mpw.possible 1 wr.test pg_some [] (mpw.set wr.w 1 2 k) 1 2 ↔ 7+k ≤ 10) ∧
+    (mpw.forced 1 wr.test pg_some [] (mpw.set wr.w 1 2 k) 1 2 ↔ 7+k < 10)
+  exact mpw.threshold 1 wr.test pg_some [] wr.w 1 2 k 7 10 (by decide) wr.both
+
++ wr.sequence : map (mpw.quote wr.p) [0,1,2,3,4,1000000] = [[7],[8],[9],[10],[10],[10]]
+  decide
+
++ wr.below : mpw.must wr.p 2 ∧ mpw.can wr.p 2
+  decide
+
++ wr.tie : ¬mpw.must wr.p 3 ∧ mpw.can wr.p 3
+  decide
+
++ wr.above : ¬mpw.must wr.p 4 ∧ ¬mpw.can wr.p 4
+  decide
+
++ wr.permanent : wr.req = mpw.Profile.mk [7] []
+  decide
+
++ wr.rises : mpw.quote wr.req 1000000 = [1000007] ∧ mpw.must wr.req 1000000
+  decide
+
++ wr.banned : wr.ban = mpw.Profile.mk [] [10]
+  decide
+
++ wr.constant : mpw.quote wr.ban 0 = [10] ∧ ¬mpw.can wr.ban 0
+  decide
+
++ wr.impossible : wr.none = mpw.Profile.mk [] []
+  decide
+
++ wr.empty : mpw.quote wr.none 0 = [] ∧ ¬mpw.must wr.none 0 ∧ ¬mpw.can wr.none 0
+  decide
+
++ wr.repeat : mpw.cost (mpw.set wr.w 1 2 3) [[0],[1,2,2]] = 13
+  decide
+
++ wr.free : mpw.accept 1 wr.test pg_some [] (mpw.set wr.w 1 2 0)
+    (mlp.rebuild 1 wr.test pg_some [[0],[1,2,2]])
+  decide
+
++ wr.charged : ¬mpw.accept 1 wr.test pg_some [] (mpw.set wr.w 1 2 3)
+    (mlp.rebuild 1 wr.test pg_some [[0],[1,2,2]])
+  decide
+
+#axioms mpw.change
+#axioms mpw.witness
+#axioms mpw.shift
+#axioms mpw.reprice
+#axioms mpw.threshold
+#axioms mpw.classify

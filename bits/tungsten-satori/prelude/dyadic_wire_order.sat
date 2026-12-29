@@ -1,0 +1,38 @@
+-- Literal bundles of ap and bp are ordered coordinatewise. Neither
+-- count can be traded for the other, even with a common catalyst.
+import dyadic_full_segment
+import strassen_coordinates
+
+-> db.wires (m n : ℕ) : db.New := db.New.mk [db.Cell.mk [] [] m n]
+
++ db.wires_grid (m n : ℕ) : sc.grid db.new db.ap db.bp m n = db.wires m n
+  unfold sc.grid; rw [db.ap_power,db.bp_power]
+  change db.wires (m+0) (0+n) = db.wires m n
+  rw [add_zero.nat,zero_add.nat]
+
++ db.wires_catalyst (d : ℕ) (T : db.New) (m n k l : ℕ) :
+    db.newBelow d (db.new.mul (db.wires m n) T) (db.new.mul (db.wires k l) T) ↔
+      m ≤ k ∧ n ≤ l
+  obtain ⟨H,G,h,w,f,u⟩ := db.full_segment d 1 (by decide)
+  obtain ⟨p,x,a,b⟩ := f 1 (by decide) (by decide)
+  obtain ⟨q,y,c,e⟩ := f 0 (by decide) (by decide)
+  have pos := log_pos 2 (by decide)
+  have pa : 0 < G 1 db.ap := by rw [a]; linarith
+  have pb : G 1 db.bp = 0 := by rw [b]; ring
+  have qa : G 0 db.ap = 0 := by rw [c]; ring
+  have qb : 0 < G 0 db.bp := by rw [e]; linarith
+  rw [←db.wires_grid,←db.wires_grid]
+  exact sc.grid_order db.new (db.newBelow d) (db.order_new d) 1 db.ap db.bp (G 1) (G 0) p q pa pb qa qb T m n k l
+
++ db.wires_order (d m n k l : ℕ) :
+    db.newBelow d (db.wires m n) (db.wires k l) ↔ m ≤ k ∧ n ≤ l
+  have h := db.order_new d
+  constructor
+  · intro p; exact (db.wires_catalyst d db.new.one m n k l).mp (h.mul _ _ db.new.one p)
+  · intro p; rw [←db.wires_grid,←db.wires_grid]
+    exact sc.grid_mono db.new _ h db.ap db.bp m n k l p.1 p.2
+
++ db.wires_incomparable (d : ℕ) :
+    ¬db.newBelow d db.ap db.bp ∧ ¬db.newBelow d db.bp db.ap
+  change ¬db.newBelow d (db.wires 1 0) (db.wires 0 1) ∧ ¬db.newBelow d (db.wires 0 1) (db.wires 1 0)
+  rw [db.wires_order,db.wires_order]; decide

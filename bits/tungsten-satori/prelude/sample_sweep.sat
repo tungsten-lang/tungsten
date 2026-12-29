@@ -1,0 +1,82 @@
+-- Work over any nonzero polynomial in x. At each root use the
+-- support of the actual fiber, even if its dimension jumps.
+import sample_column
+
+-> lp.grid (r : tf.Rect) (f : fq.Form) (p : list ℝ) (z : ℝ × ℝ) : Prop :=
+  tf.pairs r f z ∧ ic.eval (fst z) p = 0 ∧ lp.node r.u r.w (fq.fiber (fst z) f) (snd z)
+
++ lp.live (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (f : fq.Form) :
+    ¬ic.zeros (bp.at x (tf.support a l h f))
+  rw [tf.support_at a x v]; exact qf.support_live _ _ _
+
+-> lp.sample_y (r : tf.Rect) (f : fq.Form) (a : alg.Root) (m : ℕ) : lx.Result :=
+  lp.column r f a (tf.support a r.u r.w f) m
+
++ lp.sample_y_ok (r : tf.Rect) (f : fq.Form) (p : list ℝ) (l h x : ℝ)
+    (v : alg.Value (alg.Root.mk p l h) x) (i : r.l ≤ l) (j : h ≤ r.h) (m : ℕ) :
+    lx.ok (tf.verify r f) (fun z => lp.grid r f p z ∧ fst z = x) (lp.sample_y r f (alg.Root.mk p l h) m)
+  have e := lp.column_ok r f (alg.Root.mk p l h) x v i j _ (lp.live _ x v r.u r.w f) m
+  unfold lp.sample_y
+  refine lx.transfer (tf.verify r f) (lp.row r f x (tf.support (alg.Root.mk p l h) r.u r.w f)) (fun z => lp.grid r f p z ∧ fst z = x) _ ?_ e
+  intro z; unfold lp.row; rw [tf.support_at _ x v]
+  constructor
+  · intro t; refine ⟨⟨t.1.1,?_,?_⟩,t.1.2⟩
+    · rw [t.1.2]; exact v.zero
+    · rw [t.1.2]; exact t.2
+  · intro t; refine ⟨⟨t.1.1,t.2⟩,?_⟩; rw [←t.2]; exact t.1.2.2
+
+-> lp.emit_x (r : tf.Rect) (f : fq.Form) (p : list ℝ) (m : ℕ) (l h : ℝ) (left : Prop) : lx.Result :=
+  if lx.owned p l h left then lp.sample_y r f (alg.Root.mk p l h) m else lx_list []
+
++ lp.emit_x_ok (r : tf.Rect) (f : fq.Form) (p : list ℝ) (m : ℕ) :
+    lx.leaf (tf.verify r f) (lp.grid r f p) fst r.l r.h (alg.isolating_cell p) (lp.emit_x r f p m)
+  intro l h left lo hi stop
+  unfold lp.emit_x; by_cases k : lx.owned p l h left
+  · rw [if_pos k]
+    obtain ⟨x,v,u⟩ := lx.owned_root p l h left stop k
+    refine lx.transfer _ _ _ _ ?_ (lp.sample_y_ok r f p l h x v lo hi m)
+    intro z; constructor
+    · intro w; exact ⟨w.1,by rw [w.2]; exact u⟩
+    · intro w; exact ⟨w.1,v.only (fst z) w.2.1 w.2.2.1 w.1.2.1⟩
+  · rw [if_neg k]; apply lx.empty; intro z u
+    exact k (lx.owns p l h left stop (fst z) u.2 u.1.2.1)
+
++ lp.emit_x_eventual (r : tf.Rect) (f : fq.Form) (p : list ℝ) :
+    lx.settles (alg.isolating_cell p) (lp.emit_x r f p)
+  intro l h stop
+  obtain empty | ok := stop
+  · refine ⟨0,?_⟩; intro m i left
+    have no : ¬lx.owned p l h left := by intro w; exact empty w.1
+    unfold lp.emit_x; rw [if_neg no]; trivial
+  · obtain ⟨x,v⟩ := (alg.valid_iff _).mp ok
+    obtain ⟨j,w⟩ := lp.column_eventual r f (alg.Root.mk p l h) x v _ (lp.live _ x v r.u r.w f)
+    refine ⟨j,?_⟩; intro m i left
+    unfold lp.emit_x; by_cases k : lx.owned p l h left
+    · rw [if_pos k]; exact w m i
+    · rw [if_neg k]; trivial
+
+-> lp.sweep (r : tf.Rect) (f : fq.Form) (p : list ℝ) (n m : ℕ) : lx.Result :=
+  lx.run (alg.isolating_cell p) (lp.emit_x r f p m) n r.l r.h True
+
++ lp.sweep_ok (r : tf.Rect) (f : fq.Form) (p : list ℝ) (n m : ℕ) :
+    lx.ok (tf.verify r f) (lp.grid r f p) (lp.sweep r f p n m)
+  unfold lp.sweep
+  have axis : lx.axis (lp.grid r f p) fst := by intro z t i j k; left; exact k
+  have bounds : ∀ z, lp.grid r f p z → r.l ≤ fst z ∧ fst z ≤ r.h
+    intro z t; exact ⟨t.1.1.1,t.1.1.2.1⟩
+  exact lx.full _ _ _ _ _ _ _ axis (lx.order p) (lp.emit_x_ok r f p m) bounds n
+
++ lp.sweep_eventual (r : tf.Rect) (f : fq.Form) (p : list ℝ) (nz : ¬ic.zeros p) :
+    ∃ j : ℕ, ∀ n m : ℕ, j ≤ n → j ≤ m → lx.done (lp.sweep r f p n m)
+  obtain ⟨j,w⟩ := lx.diagonal _ _ (lp.emit_x_eventual r f p) (lx.order p) r.l r.h (alg.local p nz r.l r.h)
+  exact ⟨j,by intro n m i k; exact w n m i k True⟩
+
++ lp.sweep_stable (r : tf.Rect) (f : fq.Form) (p : list ℝ) (n m k j : ℕ) (i : n ≤ k) (u : m ≤ j) :
+    lx.follows (lp.sweep r f p n m) (lp.sweep r f p k j)
+  unfold lp.sweep
+  have step : ∀ l h left, alg.isolating_cell p l h →
+      lx.follows (lp.emit_x r f p m l h left) (lp.emit_x r f p j l h left)
+    intro l h left stop; unfold lp.emit_x; by_cases z : lx.owned p l h left
+    · rw [if_pos z,if_pos z]; unfold lp.sample_y; unfold lp.column; exact lx.fixed _ _ m j u r.u r.w True
+    · rw [if_neg z,if_neg z]; unfold lx.follows; trivial
+  exact lx.refine (alg.isolating_cell p) (lp.emit_x r f p m) (lp.emit_x r f p j) step n k i r.l r.h True

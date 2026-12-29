@@ -2461,6 +2461,24 @@ fn w_fused_gpu_run(site_id, msl_v, blk_addr, n_arrs, n_scls, n) (i64, i64, i64, 
   s = sites + (site_id << 9)
   if raw_load_u64(s, 8) != 0
     return 0
+  out_wv = raw_load_u64(blk_addr, 0) ## i64
+  out_am = WArrayMetaView.at(__wv_arr_ptr(out_wv))
+  out_base = (out_am$slots ## i64) + ((out_am$start ## i64) << 2)
+  # Compare logical byte intervals, including any shift within a view.
+  # An in-place site runs on the CPU. For a shifted overlap the GPU must
+  # finish reading every input before any result reaches shared storage.
+  bytes = n << 2
+  stage_out = false
+  ai = 0 ## i64
+  while ai < n_arrs
+    input = raw_load_u64(blk_addr, (ai + 1) << 3) ## i64
+    am_in = WArrayMetaView.at(__wv_arr_ptr(input))
+    base_in = (am_in$slots ## i64) + ((am_in$start ## i64) << 2)
+    if base_in == out_base
+      return 0
+    if base_in < out_base + bytes && out_base < base_in + bytes
+      stage_out = true
+    ai += 1
   pool = __mg_pool_push()
   dev = raw_load_u64(st, 264) ## i64
   if dev == 0
@@ -2500,16 +2518,12 @@ fn w_fused_gpu_run(site_id, msl_v, blk_addr, n_arrs, n_scls, n) (i64, i64, i64, 
     raw_store_u64(s, 0, ps ## u64)
     raw_store_u64(s, 16, __mg_msg2(dev, wvalue_bits("newBufferWithLength:options:"), 64, 0) ## u64)
     raw_store_u64(s, 24, __mg_msg2(dev, wvalue_bits("newBufferWithLength:options:"), 4, 0) ## u64)
-  out_wv = raw_load_u64(blk_addr, 0) ## i64
-  out_am = WArrayMetaView.at(__wv_arr_ptr(out_wv))
-  out_base = (out_am$slots ## i64) + ((out_am$start ## i64) << 2)
   out_stable = ((raw_load_u64(s, 416) ## i64) == out_wv && (raw_load_u64(s, 424) ## i64) == out_base) ? 1 : 0
   raw_store_u64(s, 416, out_wv ## u64)
   raw_store_u64(s, 424, out_base ## u64)
-  if out_stable != 0 || n > (raw_load_u64(st, 256) ## i64)
+  if (out_stable != 0 && !stage_out) || n > (raw_load_u64(st, 256) ## i64)
     __mg_pool_pop(pool)
     return 0
-  bytes = n << 2
   psz = raw_load_u64(st, 232) ## i64
   arg_bufs = stack_alloc(64)
   copied_out = 0 ## i64
@@ -2520,11 +2534,12 @@ fn w_fused_gpu_run(site_id, msl_v, blk_addr, n_arrs, n_scls, n) (i64, i64, i64, 
     base = (am$slots ## i64) + ((am$start ## i64) << 2)
     off8 = k << 3
     wbuf = raw_load_u64(s + 160, off8) ## i64
-    if wbuf != 0 && (raw_load_u64(s + 224, off8) ## i64) == wv && (raw_load_u64(s + 288, off8) ## i64) == base && (raw_load_u64(s + 352, off8) ## i64) == bytes
+    can_wrap = k < n_arrs || !stage_out
+    if can_wrap && wbuf != 0 && (raw_load_u64(s + 224, off8) ## i64) == wv && (raw_load_u64(s + 288, off8) ## i64) == base && (raw_load_u64(s + 352, off8) ## i64) == bytes
       raw_store_u64(arg_bufs, off8, wbuf ## u64)
     else
       wrap = 0 ## i64
-      if (base & (psz - 1)) == 0 && (bytes & (psz - 1)) == 0
+      if can_wrap && (base & (psz - 1)) == 0 && (bytes & (psz - 1)) == 0
         wrap = __mg_msg4(dev, wvalue_bits("newBufferWithBytesNoCopy:length:options:deallocator:"), base, bytes, 0, 0)
       if wrap != 0
         if wbuf != 0
@@ -4604,7 +4619,7 @@ fn w_gfx_fit_full_height(window_v) (i64) i64
   vw = raw_load_f64(vf, 16)
   cw = raw_load_f64(cur, 16)
   w = cw > vw ? vw : cw
-  x = raw_load_f64(vf, 0) + ((vw - w) * ~0.5).floor()
+  x = raw_load_f64(vf, 0) + (((vw - w) * ~0.5).floor() ## i64)
   ffi_call_2i_4d_1i(msg_fp, win, __mg_sel(wvalue_bits("setFrame:display:")), raw_f64_to_bits(x), raw_load_u64(vf, 8) ## i64, raw_f64_to_bits(w), raw_load_u64(vf, 24) ## i64, 1)
   __gfx_fit_drawable(gw)
   __gfx_push_resize(gw)

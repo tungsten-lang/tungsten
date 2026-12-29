@@ -1,0 +1,49 @@
+-- The parameter t covers a whole fiber, even at a pinch. Finite
+-- image implies finite preimage only where the boundary gap is nonzero.
+import band_dimension
+
+-> rb.frame (w : rb.Band) : tf.Rect := tf.Rect.mk w.l w.h 0 1
+-> rb.sheet (w : rb.Band) (f : fq.Form) : ℝ × ℝ → Prop :=
+  tf.pairs (rb.frame w) (fq.pull w f)
+
++ rb.decode_at (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) (x t : ℝ)
+    (k : rb.sheet w f (x,t)) : rb.pairs w f (x,rb.y w x t)
+  have u : tf.inside (rb.frame w) x t ∧ fq.at x t (fq.pull w f) := k
+  obtain ⟨⟨i,j,a,b⟩,v⟩ := u
+  exact ⟨rb.decode w ok x t i j a b,(fq.pull_at w f x t (ok.2 x i j).1).mp v⟩
+
++ rb.encode_at (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) (x y : ℝ)
+    (k : rb.pairs w f (x,y)) : ∃ t, rb.sheet w f (x,t) ∧ rb.y w x t = y
+  have u : rb.inside w x y ∧ fq.at x y f := k
+  obtain ⟨t,i,j,e⟩ := rb.encode w ok x y u.1
+  have g := (fq.pull_at w f x t (ok.2 x u.1.1 u.1.2.1).1).mpr (by rw [e]; exact u.2)
+  exact ⟨t,⟨⟨u.1.1,u.1.2.1,i,j⟩,g⟩,e⟩
+
++ rb.pull_wide (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) (x : ℝ)
+    (h : pg.wide (rb.pairs w f) x) : pg.wide (rb.sheet w f) x
+  intro k; apply h
+  apply fc.project (pg.section (rb.sheet w f) x) _ (rb.y w x) k
+  intro y a; exact rb.encode_at w ok f x y a
+
+-> rb.parameter (w : rb.Band) (x y : ℝ) : ℝ :=
+  (y*ic.eval x w.r - ic.eval x w.q) / ic.eval x (rb.width w)
+
++ rb.parameter_y (w : rb.Band) (x t : ℝ) (pos : 0 < ic.eval x w.r)
+    (nz : ic.eval x (rb.width w) ≠ 0) : rb.parameter w x (rb.y w x t) = t
+  have h := rb.clear w x t pos; rw [←rb.width_eval] at h
+  have e : (rb.parameter w x (rb.y w x t) - t) * ic.eval x (rb.width w) = 0
+    unfold rb.parameter
+    have k := mul_div_cancel.real (rb.y w x t * ic.eval x w.r - ic.eval x w.q) _ nz
+    linarith
+  obtain a | b := (mul_eq_zero.real _ _).mp e
+  · linarith
+  · exfalso; exact nz b
+
++ rb.push_wide (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) (x : ℝ)
+    (nz : ic.eval x (rb.width w) ≠ 0) (h : pg.wide (rb.sheet w f) x) :
+    pg.wide (rb.pairs w f) x
+  intro k; apply h
+  apply fc.project (pg.section (rb.pairs w f) x) _ (rb.parameter w x) k
+  intro t a
+  have u : tf.inside (rb.frame w) x t := a.1
+  exact ⟨rb.y w x t,rb.decode_at w ok f x t a,rb.parameter_y w x t (ok.2 x u.1 u.2.1).1 nz⟩

@@ -12,6 +12,21 @@ cc=$(bin/commands/toolchain.sh cc)
 
 # Refresh the bit before selecting it as the compiler backend.
 bin/cinder info >/dev/null
+
+# A Cinder-built linker must calculate LC_LOAD_DYLIB sizes correctly.
+# The string length reaches align_up via a coalesced PHI inside a loop.
+# Checking the producer's own signature misses a malformed child image.
+if [[ $(uname -sm) == "Darwin arm64" ]]; then
+  bin/tungsten --cinder --release --no-lto -o "$work/self" bits/tungsten-cinder/bin/cinder.w
+  cat > "$work/child.ll" <<'IR'
+define i32 @main() {
+entry:
+  ret i32 0
+}
+IR
+  "$work/self" compile -mcpu=native -O3 --no-debug --no-lto "$work/child.ll" -o "$work/child"
+  "$work/child"
+fi
 for backend in --cinder --clang; do
   for spec in bit_count_intrinsics systems_runtime_ergonomics; do
     bin/tungsten "$backend" "spec/compiler/${spec}_spec.w"

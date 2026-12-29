@@ -1,0 +1,21 @@
+import finite_double_completion
+
++ jnx.endpoints : fjn.room 47 21 ∧ ¬fjn.room 47 22 ∧ fjn.room 79 27 ∧ ¬fjn.room 79 28 ∧
+    fjn.room 119 33 ∧ ¬fjn.room 119 34 ∧ fjn.room 167 39 ∧ ¬fjn.room 167 40
+  decide
+
++ jnx.strict : 27*26 = 9*(77+1) ∧ fjn.room 77 26 ∧ ¬fjn.room 77 27
+  decide
+
++ jnx.short79 : sqf.exists_at 79 ↔ fqm.near 79 3133
+  exact fjn.short 79 3133 27 (by decide) (by decide) (by decide)
+
++ jnx.short119 : sqf.exists_at 119 ↔ fqm.near 119 7107
+  exact fjn.short 119 7107 33 (by decide) (by decide) (by decide)
+
++ jnx.short167 : sqf.exists_at 167 ↔ fqm.near 167 13989
+  exact fjn.short 167 13989 39 (by decide) (by decide) (by decide)
+
++ jnx.samples (m : ℕ) (S : ℕ → ℕ) (D : ℕ → ℝ) (h : sws.listing m 3160 S) :
+    spn.sample 79 3160 m S D ↔ fqm.near 79 3133 ∧ spn.pattern 79 m D
+  exact spn.sample_double 79 3133 27 m (by decide) (by decide) (by decide) S D h

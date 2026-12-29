@@ -1,0 +1,55 @@
+-- After a power substitution the section can be affine. Use a
+-- single product test for a root, including a zero slope.
+import quadratic_projection
+
+-> nx.end (p : list (list ℝ)) (t : ℝ) : list ℝ := ic.trim (bp.plug t p)
+
++ nx.end_at (x t : ℝ) (p : list (list ℝ)) :
+    ic.eval x (nx.end p t) = br.value x t p
+  rw [nx.end,ic.trim_eval,bp.plug_at,bp.eval]
+
++ nx.affine_bounds (x l h y : ℝ) (p : list (list ℝ)) (k : bq.low p) (z : ic.zeros (bq.a p))
+    (u : l ≤ y) (v : y ≤ h) :
+    br.value x l p ≤ br.value x y p ∧ br.value x y p ≤ br.value x h p ∨
+    br.value x h p ≤ br.value x y p ∧ br.value x y p ≤ br.value x l p
+  simp only [bq.truncate p x l k,bq.truncate p x h k,bq.truncate p x y k,ic.zeros_eval _ z x,qm.value]
+  by_cases pos : 0 ≤ ic.eval x (bq.b p)
+  · have a := mul_nonneg.real _ (y-l) pos (by linarith)
+    have b := mul_nonneg.real _ (h-y) pos (by linarith)
+    left; constructor <;> nlinarith
+  · have a := mul_nonneg.real (0-ic.eval x (bq.b p)) (y-l) (by linarith) (by linarith)
+    have b := mul_nonneg.real (0-ic.eval x (bq.b p)) (h-y) (by linarith) (by linarith)
+    right; constructor <;> nlinarith
+
++ nx.affine_zero (x l h : ℝ) (i : l ≤ h) (p : list (list ℝ)) (k : bq.low p) (z : ic.zeros (bq.a p)) :
+    ¬0 < br.value x l p * br.value x h p ↔ ∃ y, l ≤ y ∧ y ≤ h ∧ br.value x y p = 0
+  constructor
+  · intro w; by_contra bad; apply w
+    rw [←bp.eval,←bp.eval]
+    have n : ∀ y, l ≤ y → y ≤ h → ic.eval y (bp.at x p) ≠ 0
+      intro y u v e; rw [bp.eval] at e; exact bad ⟨y,u,v,e⟩
+    exact alg.orientation (bp.at x p) l h n h i (by linarith)
+  · intro w; obtain ⟨y,u,v,e⟩ := w; obtain a | a := nx.affine_bounds x l h y p k z u v
+    · have j := mul_nonneg.real (0-br.value x l p) (br.value x h p) (by linarith [a.1]) (by linarith [a.2])
+      nlinarith
+    · have j := mul_nonneg.real (0-br.value x h p) (br.value x l p) (by linarith [a.1]) (by linarith [a.2])
+      nlinarith
+
+-> nx.affine (l h : ℝ) (eq : Prop) (p : list (list ℝ)) : qf.Form :=
+  if eq then qf.neg (qf_pos (ic.mul (nx.end p l) (nx.end p h)))
+  else qf_or (qf_pos (nx.end p l)) (qf_pos (nx.end p h))
+
++ nx.affine_at (l h : ℝ) (i : l ≤ h) (eq : Prop) (p : list (list ℝ))
+    (k : bq.low p) (z : ic.zeros (bq.a p)) (x : ℝ) :
+    qf.at x (nx.affine l h eq p) ↔ ∃ y, l ≤ y ∧ y ≤ h ∧ fq.at x y (nx.atom eq p)
+  unfold nx.affine; unfold nx.atom; by_cases w : eq
+  · rw [if_pos w,if_pos w,qf.neg_at]
+    simp only [qf.at,ic.eval_mul,nx.end_at,fq.at]; exact nx.affine_zero x l h i p k z
+  · rw [if_neg w,if_neg w]; simp only [qf.at,nx.end_at,fq.at]; constructor
+    · intro s; obtain a | a := s
+      · exact ⟨l,by linarith,i,a⟩
+      · exact ⟨h,i,by linarith,a⟩
+    · intro s; obtain ⟨y,u,v,a⟩ := s
+      obtain b | b := nx.affine_bounds x l h y p k z u v
+      · right; linarith [b.2]
+      · left; linarith [b.2]

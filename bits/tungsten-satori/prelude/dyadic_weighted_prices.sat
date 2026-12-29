@@ -1,0 +1,46 @@
+-- Allow any integral weights on the two terms. Rounding to a
+-- dyadic price can happen separately or after taking all rotations.
+import dyadic_weighted_grid
+import dyadic_triangle_placement
+
++ db.weighted_grid (g : dwg.Grid) (e : dwg.valid g) (d : ℕ) (s x y z : ℝ)
+    (t : db.triangle d s x y z) : dwg.holds g x y z (s*log 2)
+  obtain ⟨H,h,i,j,k⟩ := db.triangle_sites d s x y z t
+  have r := dwg.local g e (d+1) (by omega) s H h
+  rw [i,j,k] at r; unfold dwg.holds at r ⊢
+  have f : H dsa.full ≤ s*log 2 := dhx.full (d+1) s H h (fun i => i < 3)
+  exact le_trans.real _ _ _ r (mul_le_mul_of_nonneg_left.real _ _ _ (mul_le_mul_of_nonneg_right.real _ _ _ f (log_nonneg 2 (by decide))) (cast_nonneg.real g.bits))
+
++ dwg.pack (a r m : ℕ) (h : 0 < m) (t : 2^a ≤ m^r) (x : ℝ) (l : 0 ≤ x) :
+    (a:ℝ)*x*log 2 ≤ (r:ℝ)*x*log (m:ℝ)
+  have v := (logw.compare 2 m a r (by decide) h).mp t
+  have f : ((2:ℕ):ℝ) = 2 := by decide
+  rw [f] at v; linarith [mul_le_mul_of_nonneg_left.real _ _ x v l]
+
+-> dwg.fits (g : dwg.Grid) (a b c : ℕ) : Prop :=
+  dwg.valid g ∧ 2^a ≤ (g.m+1)^g.p ∧ 2^b ≤ (g.n+1)^g.p ∧ 2^c ≤ g.k^g.q
+
++ db.weighted_plane (g : dwg.Grid) (a b c : ℕ) (t : dwg.fits g a b c)
+    (d : ℕ) (s x y z : ℝ) (hs : 0 < s) (h : db.triangle d s x y z) :
+    (a:ℝ)*x+(b:ℝ)*y+(c:ℝ)*z ≤ (g.bits:ℝ)*(s*log 2)
+  obtain ⟨u,v,w,r⟩ := t; have j := db.weighted_grid g u d s x y z h
+  obtain ⟨i,k,l⟩ := db.triangle_bounds d s x y z hs h
+  unfold dwg.holds at j
+  by_contra bad
+  have f : (g.bits:ℝ)*(s*log 2) < (a:ℝ)*x+(b:ℝ)*y+(c:ℝ)*z := by linarith
+  linarith [mul_lt_mul_of_pos_right.real _ _ _ f (log_pos 2 (by decide)),dwg.pack a g.p (g.m+1) (by omega) v x i.1,dwg.pack b g.p (g.n+1) (by omega) w y k.1,dwg.pack c g.q g.k u.1 r z l.1]
+
+-> dwg.orbit (g : dwg.Grid) (r : ℕ) : Prop :=
+  dwg.valid g ∧ 2^r ≤ ((g.m+1)*(g.n+1))^g.p*g.k^g.q
+
++ dwg.total (g : dwg.Grid) (r : ℕ) (t : dwg.orbit g r) :
+    (r:ℝ)*log 2 ≤ (g.p:ℝ)*(log ((g.m+1:ℕ):ℝ)+log ((g.n+1:ℕ):ℝ))+(g.q:ℝ)*log (g.k:ℝ)
+  have l : 0 < g.m+1 := by omega
+  have u : 0 < g.n+1 := by omega
+  have v := mul_pos.nat _ _ l u
+  have h := t.2
+  have j := mul_pos.nat _ _ (pow_pos.nat _ g.p v) (pow_pos.nat _ g.q t.1.1)
+  rw [←cast_le.real,←log_le_log _ _ ((cast_pos.real _).mpr (two_pow_pos.nat r)) ((cast_pos.real _).mpr j),wlp.log_pair _ _ _ _ v t.1.1,cast_mul.real,cast_pow.real] at h
+  have f : ((2:ℕ):ℝ) = 2 := by decide
+  rw [f,log_pow 2 r (by decide),log_mul _ _ ((cast_pos.real _).mpr l) ((cast_pos.real _).mpr u)] at h
+  exact h

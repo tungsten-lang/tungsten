@@ -1,0 +1,39 @@
+import dyadic_listing_check
+-> jz.x : sc.Expr := sc_arg 0
+-> jz.y : sc.Expr := sc_arg 1
+-> jz.two : sc.Expr := sc_sum sc_one sc_one
+-> jz.ends (z : sc.Expr) : qp.Rule := qp_or (qp_eq z sc_one) (qp_eq z jz.two)
+-> jz.f : qp.Rule := qp_and (jz.ends jz.x) (jz.ends jz.y)
+-> jz.diag : qp.Rule := qp_eq jz.x jz.y
+-> jz.one : alg.Root := alg.Root.mk [-1,1] 1 1
+-> jz.hi : alg.Root := alg.Root.mk [-2,1] 2 2
+-> jz.low : tf.Root := tf.Root.mk [[-1],[1]] 1 1
+-> jz.rate_two : tf.Root := tf.Root.mk [[-2],[1]] 2 2
+-> jz.a : tf.Point := tf.Point.mk jz.one jz.low
+-> jz.b : tf.Point := tf.Point.mk jz.one jz.rate_two
+-> jz.c : tf.Point := tf.Point.mk jz.hi jz.low
+-> jz.d : tf.Point := tf.Point.mk jz.hi jz.rate_two
+
++ jz.check : qp.accept_list 0 jz.f 1 [jz.b,jz.c,jz.d]
+  decide
+
++ jz.wrong : ¬qp.accept_list 0 jz.f 1 [jz.a,jz.c,jz.d]
+  decide
+
++ jz.incomplete : ¬qp.accept_list 1 jz.f 1 [jz.b,jz.c,jz.d]
+  decide
+
++ jz.full : qp.accept_list 1 jz.f 1 [jz.a,jz.b,jz.c,jz.d]
+  decide
+
++ jz.exact (s : ℝ) (hs : 0 < s) :
+    qp.listed 0 s (qp_and jz.f jz.diag) (qp.filter jz.diag [jz.b,jz.c,jz.d])
+  have g := ((qp.accept_list_iff 0 s hs jz.f 1 _).mp jz.check).2
+  exact qp.filter_ok 0 s hs jz.f jz.diag _ g
+
+#axioms qp.accept_list_iff
+#axioms qp.accept_list_finite
+#axioms qp.accept_list_eventual
+#axioms qp.replay_list
+#axioms qp.accept_filter
+#axioms jz.exact

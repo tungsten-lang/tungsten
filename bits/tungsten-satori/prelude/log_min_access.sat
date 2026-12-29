@@ -1,0 +1,62 @@
+-- Direct access uses only the per-branch families. Neither the
+-- lookup nor certificate generation constructs the full product.
+import log_tie_rank
+import log_monomial_ties
+
+-> mlp.seek (d : ℕ) (f : qp.Rule) (t : pg.Test) (i : ℕ) : list (list (list ℕ)) :=
+  if mlp.ready f then mri.seek (mlp.options d f t) i else []
+
+-> mlp.fetch (d : ℕ) (f : qp.Rule) (t : pg.Test) (i : ℕ) : list (list mnc.Cert) :=
+  map (mlp.rebuild d f t) (mlp.seek d f t i)
+
++ mlp.seek_all (d : ℕ) (f : qp.Rule) (t : pg.Test) (i : ℕ) :
+    mlp.seek d f t i = mri.lookup (mlp.all_min d f t) i
+  by_cases k : mlp.ready f
+  · rw [mlp.seek,mlp.all_min,if_pos k,if_pos k,mri.seek_ok]
+  · rw [mlp.seek,mlp.all_min,if_neg k,if_neg k]; rfl
+
++ mlp.fetch_all (d : ℕ) (f : qp.Rule) (t : pg.Test) (i : ℕ) :
+    mlp.fetch d f t i = mri.lookup (map (mlp.rebuild d f t) (mlp.all_min d f t)) i
+  rw [mlp.fetch,mlp.seek_all,mri.map]
+
++ mlp.seek_miss (d : ℕ) (f : qp.Rule) (t : pg.Test) (i : ℕ) :
+    mlp.seek d f t i = [] ↔ mlp.ways d f t ≤ i
+  rw [mlp.seek_all,mri.empty_iff,mlp.all_size]
+
++ mlp.fetch_miss (d : ℕ) (f : qp.Rule) (t : pg.Test) (i : ℕ) :
+    mlp.fetch d f t i = [] ↔ mlp.ways d f t ≤ i
+  rw [mlp.fetch_all,mri.empty_iff,mco.length,mlp.all_size]
+
++ mlp.seek_hit (d : ℕ) (f : qp.Rule) (t : pg.Test) (i : ℕ) (h : i < mlp.ways d f t) :
+    ∃ v, v ∈ mlp.all_min d f t ∧ mlp.seek d f t i = [v]
+  rw [mlp.seek_all]; rw [←mlp.all_size] at h; exact mri.in_range _ i h
+
++ mlp.seek_read (d : ℕ) (f : qp.Rule) (t : pg.Test) (i : ℕ) (v : list (list ℕ))
+    (h : mlp.seek d f t i = [v]) : i < mlp.ways d f t ∧ v ∈ mlp.all_min d f t
+  rw [mlp.seek_all] at h
+  have k := mri.lookup_ok _ v i h; rw [←mlp.all_size]; exact ⟨k.1,k.2.1⟩
+
++ mlp.fetch_read (d : ℕ) (f : qp.Rule) (t : pg.Test) (i : ℕ) (ws : list mnc.Cert)
+    (h : mlp.fetch d f t i = [ws]) :
+    i < mlp.ways d f t ∧ mlp.min_check d f t ws ∧ mlp.seek d f t i = [map mnc.Cert.ids ws]
+  have u := h; rw [mlp.fetch_all] at u
+  have k := (mri.lookup_ok _ ws i u).1
+  rw [mco.length,mlp.all_size] at k
+  obtain ⟨v,m,e⟩ := mlp.seek_hit d f t i k
+  have z := mlp.all_sound d f t v m
+  rw [mlp.fetch,e] at h
+  have a := (mco.parts (mlp.rebuild d f t v) ws [] [] h).1
+  rw [←a,z.2]; exact ⟨k,z.1,e⟩
+
++ mlp.fetch_hit (d : ℕ) (f : qp.Rule) (t : pg.Test) (i : ℕ) (h : i < mlp.ways d f t) :
+    ∃ ws, mlp.fetch d f t i = [ws] ∧ mlp.min_check d f t ws
+  obtain ⟨v,m,e⟩ := mlp.seek_hit d f t i h
+  refine ⟨mlp.rebuild d f t v,?_,(mlp.all_sound d f t v m).1⟩
+  rw [mlp.fetch,e]; rfl
+
++ mlp.fetch_rates (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (t : pg.Test) (s : ℝ) (hs : 0 < s) :
+    (∃ ws, mlp.fetch d f t 0 = [ws]) ↔ ¬pg.large (qp.attained d s f) t
+  rw [←mlp.ways_rates d f k t s hs]
+  constructor
+  · intro h; obtain ⟨ws,e⟩ := h; exact (mlp.fetch_read d f t 0 ws e).1
+  · intro h; obtain ⟨ws,e,u⟩ := mlp.fetch_hit d f t 0 h; exact ⟨ws,e⟩

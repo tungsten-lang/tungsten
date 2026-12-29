@@ -5,7 +5,7 @@
 use cnf
 
 + WassatSumTrace
-  -> new(@n, @nc, @ls, @cs, @cl, @deadline, @work) (i64 i64 i64[] i64[] i64[] i64[] i64 i64[])
+  -> new(@n, @nc, @ls, @cs, @cl, @deadline, @work) (i64 i64 i64[] i64[] i64[] i64 i64[])
     @head = i32[@n+1]
     @link = i32[@nc]
     @pair = i8[@n+1]

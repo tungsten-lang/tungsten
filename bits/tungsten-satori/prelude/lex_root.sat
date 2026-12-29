@@ -1,0 +1,70 @@
+-- Stop at empty cells and isolating intervals. If a midpoint
+-- is a root, the cell starting there can exclude it.
+import lex_refine
+
+-> lx.owned (p : list ℝ) (l h : ℝ) (left : Prop) : Prop :=
+  alg.has p l h ∧ (left ∨ ic.eval l p ≠ 0)
+
++ lx.order (p : list ℝ) (l h : ℝ) (z : ¬alg.isolating_cell p l h) : l ≤ h
+  have t : alg.has p l h := by by_contra no; exact z (by left; exact no)
+  obtain ⟨x,i,j,k⟩ := (alg.has_iff _ _ _).mp t; linarith
+
++ lx.owned_root (p : list ℝ) (l h : ℝ) (left : Prop) (stop : alg.isolating_cell p l h)
+    (w : lx.owned p l h left) : ∃ x, alg.Value (alg.Root.mk p l h) x ∧ lx.inside l h left x
+  obtain empty | valid := stop
+  · exfalso; exact empty w.1
+  · obtain ⟨x,v⟩ := (alg.valid_iff _).mp valid
+    refine ⟨x,v,v.low,v.high,?_⟩
+    obtain i | j := w.2
+    · left; exact i
+    · right; intro e; apply j; rw [←e]; exact v.zero
+
++ lx.owns (p : list ℝ) (l h : ℝ) (left : Prop) (stop : alg.isolating_cell p l h)
+    (x : ℝ) (u : lx.inside l h left x) (z : ic.eval x p = 0) : lx.owned p l h left
+  have e := (alg.has_iff p l h).mpr ⟨x,u.1,u.2.1,z⟩
+  refine ⟨e,?_⟩
+  obtain i | j := u.2.2
+  · left; exact i
+  · right; intro b
+    obtain no | ok := stop
+    · exact no e
+    · obtain ⟨t,v⟩ := (alg.valid_iff _).mp ok
+      apply j
+      have w : l = t := v.only l (by change l ≤ l; linarith) (by change l ≤ h; linarith [u.1,u.2.1]) b
+      rw [v.only x u.1 u.2.1 z,w]
+
+-- Specialize the same tests at a certified first coordinate.
+-> lx.yhas (a : alg.Root) (p : list (list ℝ)) (l h : ℝ) : Prop :=
+  tf.restrict a l h p (fq_eq [])
+
++ lx.yhas_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (p : list (list ℝ))
+    (nz : ¬ic.zeros (bp.at x p)) (l h : ℝ) : lx.yhas a p l h ↔ alg.has (bp.at x p) l h
+  unfold lx.yhas; rw [tf.restrict_at a x v l h p nz]
+  unfold alg.has; simp only [fq.fiber,bp.at]
+
+-> lx.ystop (a : alg.Root) (p : list (list ℝ)) (l h : ℝ) : Prop :=
+  ¬lx.yhas a p l h ∨ tf.valid a (tf.Root.mk p l h)
+
++ lx.ystop_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (p : list (list ℝ))
+    (nz : ¬ic.zeros (bp.at x p)) (l h : ℝ) :
+    lx.ystop a p l h ↔ alg.isolating_cell (bp.at x p) l h
+  unfold lx.ystop; rw [lx.yhas_at a x v p nz,tf.valid_at a x v]
+  unfold alg.isolating_cell; trivial
+
+-> lx.yowned (a : alg.Root) (p : list (list ℝ)) (l h : ℝ) (left : Prop) : Prop :=
+  lx.yhas a p l h ∧ (left ∨ ¬tf.root a l p)
+
++ lx.yowned_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (p : list (list ℝ))
+    (nz : ¬ic.zeros (bp.at x p)) (l h : ℝ) (left : Prop) :
+    lx.yowned a p l h left ↔ lx.owned (bp.at x p) l h left
+  unfold lx.yowned; rw [lx.yhas_at a x v p nz,tf.root_at a x v l p]; unfold lx.owned; trivial
+
++ lx.yorder (a : alg.Root) (x : ℝ) (v : alg.Value a x) (p : list (list ℝ))
+    (nz : ¬ic.zeros (bp.at x p)) (l h : ℝ) (z : ¬lx.ystop a p l h) : l ≤ h
+  exact lx.order (bp.at x p) l h (by intro t; exact z ((lx.ystop_at a x v p nz l h).mpr t))
+
++ lx.ylocal (a : alg.Root) (x : ℝ) (v : alg.Value a x) (p : list (list ℝ))
+    (nz : ¬ic.zeros (bp.at x p)) (l h : ℝ) : mesh.local (lx.ystop a p) l h
+  intro t i j; obtain ⟨r,pos,w⟩ := alg.local (bp.at x p) nz l h t i j
+  refine ⟨r,pos,?_⟩; intro u b k m n r1 r2
+  exact (lx.ystop_at a x v p nz u b).mpr (w u b k m n r1 r2)

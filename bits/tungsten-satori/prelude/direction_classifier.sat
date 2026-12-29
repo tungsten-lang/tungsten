@@ -1,0 +1,66 @@
+-- Recover the four possible dimensions from the two interval
+-- scans, the axes, and the point with both rates equal to one.
+import direction_branches
+import interval_sweep_size
+
+-> ray.mid (D : ℝ → Prop) (xs : list ℝ) : Prop := sweep.scan D True xs 0 1
+-> ray.full (D : ℝ → Prop) (xs : list ℝ) : Prop := sweep.scan D False xs 0 1
+-> ray.any (D : ℝ → Prop) (xs : list ℝ) : Prop := D 0 ∨ D 1 ∨ ray.mid D xs
+
++ ray.ends (D : ℝ → Prop) (xs : list ℝ) (k : sweep.stable D xs 0 1) :
+    ray.any D xs ↔ ∃ t, ray.good D t
+  unfold ray.any; unfold ray.mid; rw [sweep.exists D xs 0 1 (by linarith) k]
+  constructor
+  · intro a; obtain b | b | b := a
+    · exact ⟨0,by decide,b⟩
+    · exact ⟨1,by decide,b⟩
+    · obtain ⟨t,u,v⟩ := b; exact ⟨t,⟨by linarith [u.1],by linarith [u.2]⟩,v⟩
+  · intro a; obtain ⟨t,u,v⟩ := a
+    by_cases i : t = 0
+    · left; rw [←i]; exact v
+    · right; by_cases j : t = 1
+      · left; rw [←j]; exact v
+      · right; exact ⟨t,⟨by linarith [u.1],by linarith [u.2]⟩,v⟩
+
++ ray.full_iff (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) (xs : list ℝ) (k : sweep.stable D xs 0 1) :
+    ray.full D xs ↔ pg.rich P
+  constructor
+  · intro a; exact ray.rich d P O D h (sweep.span D xs 0 1 (by linarith) k a)
+  · intro a; by_contra b; apply ray.thin d P O D h _ a
+    have u := sweep.finite D xs 0 1 (by linarith) k b
+    have v := set.finite_or _ _ (set.finite_eq (0 : ℝ)) (set.finite_or _ _ (set.finite_eq (1 : ℝ)) u)
+    refine set.finite_mono _ _ ?_ v; intro t w
+    by_cases i : t = 0
+    · left; exact i
+    · right; by_cases j : t = 1
+      · left; exact j
+      · right; exact ⟨⟨by linarith [w.1.1],by linarith [w.1.2]⟩,w.2⟩
+
+-> ray.infinite (d : ℕ) (D : ℝ → Prop) (xs : list ℝ) : Prop :=
+  if d = 0 then ray.mid D xs else ray.any D xs
+
++ ray.infinite_iff (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) (xs : list ℝ) (k : sweep.stable D xs 0 1) :
+    ray.infinite d D xs ↔ ¬set.finite P
+  rw [ray.many d P O D h]; unfold ray.infinite; by_cases z : d = 0
+  · rw [if_pos z]; unfold ray.mid; rw [sweep.exists D xs 0 1 (by linarith) k]
+    constructor
+    · intro a; obtain ⟨t,u,v⟩ := a
+      exact ⟨t,⟨⟨by linarith [u.1],by linarith [u.2]⟩,v⟩,by right; exact u⟩
+    · intro a; obtain ⟨t,u,v⟩ := a; obtain w | w := v
+      · exfalso; exact w z
+      · exact ⟨t,w,u.2⟩
+  · rw [if_neg z,ray.ends D xs k]; constructor
+    · intro a; obtain ⟨t,u⟩ := a; exact ⟨t,u,by left; exact z⟩
+    · intro a; obtain ⟨t,u,v⟩ := a; exact ⟨t,u⟩
+
+-> ray.rank (d : ℕ) (O : Prop) (D : ℝ → Prop) (xs : list ℝ) : pg.Dimension :=
+  pg.result (ray.full D xs) (ray.infinite d D xs) ((d ≠ 0 ∧ O) ∨ ray.any D xs)
+
++ ray.rank_eq (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) (xs : list ℝ) (k : sweep.stable D xs 0 1) :
+    ray.rank d O D xs = pg.rank P
+  unfold ray.rank
+  rw [ray.full_iff d P O D h xs k,ray.infinite_iff d P O D h xs k,ray.ends D xs k,←ray.some d P O D h]
+  unfold pg.rank; unfold pg.pack; simp only [pg.large]

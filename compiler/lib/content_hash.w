@@ -1444,6 +1444,11 @@ content_hash_field_roles = {
     return "cached-core:" + content_hash_identity_field(func[:name]) + content
   if lib_paths != nil && lib_paths[func[:source_path]] == true && func[:source_class] != nil
     return "lib-method:" + content_hash_identity_field(func[:name]) + content
+  # The emitter finds synthesized wrapper targets by source identity
+  # after deduplication. An identical inlined caller may otherwise win
+  # the name tie and erase the only definition the wrapper can bind.
+  if emitter_requires_source_identity?(func)
+    return "emitter-root:" + content_hash_identity_field(func[:name]) + content
   content
 
 -> content_hash_batch_worker(state)

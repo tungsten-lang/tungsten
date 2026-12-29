@@ -1,0 +1,69 @@
+import algebra.sl2_diagram
+import algebra.highest_e6
+
+-- B₆, C₆ and E₆ all have dimension 78. Keep the numbered diagram.
++ dyn.at78 (l m t a b c : ℕ) (size : m+l = 78)
+    (shape : dyn.family t a b c) (ranks : dyn.ranks l t a b c)
+    (D : dyn.Inventory l m t a b c) : l = 6 ∧ ((t = 2 ∧ a = 1) ∨ (t = 0 ∧ a = 1 ∧ b = 2 ∧ c = 2))
+  unfold dyn.family at shape
+  have norm : 2*l*l = 2*(l*l) := by ring
+  obtain ⟨simple,pos⟩ | ⟨pos,edge⟩ | ⟨branch,pos,arms⟩ := shape
+  · have count := D.chain simple
+    rw [dyn.linear] at count
+    have prod : l*(l+1) = l*l+l := by ring
+    by_cases low : l ≤ 7
+    · have sq := mul_le_mul_left.nat l l 7 low; omega
+    have sq := carrier.square l 8 (by omega); omega
+  · obtain ⟨two,one⟩ | ⟨two,x,y⟩ | ⟨three,x,y⟩ := edge
+    · have count := D.double two one
+      rw [dyn.signed] at count
+      by_cases low : l ≤ 5
+      · have sq := mul_le_mul_left.nat l l 5 low; omega
+      by_cases ok : l = 6
+      · refine ⟨ok,?_⟩; left; exact ⟨two,one⟩
+      have sq := carrier.square l 7 (by omega); omega
+    · have count := D.middle two x y
+      have rank := ranks.2.2 (by omega); omega
+    have count := D.triple three x y
+    have rank := ranks.2.2 (by omega); omega
+  obtain ⟨one,last⟩ | ⟨one,two,lo,hi⟩ := arms
+  · have count := D.fork branch one last
+    have price := dyn.even l
+    by_cases low : l ≤ 6
+    · have sq := mul_le_mul_left.nat l l 6 low; omega
+    have sq := carrier.square l 7 (by omega); omega
+  have count := D.exceptional branch one two lo hi
+  have rank := ranks.2.1 branch
+  obtain ⟨x,y⟩ | ⟨x,y⟩ | ⟨x,y⟩ := count
+  · refine ⟨x,?_⟩; right; exact ⟨branch,one,two,by omega⟩
+  · omega
+  omega
+
+-- Any numbering with the two length-two arms of E₆ works, regardless
+-- of the basis of the original quotient or which arm is listed first.
++ torus.e6 (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop)
+    (r : (ℕ → ℂ)) (m : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x z : ℕ → (ℕ → ℂ))
+    (N : diagram.Nodes n B P K T r 6 m e x z)
+    (labels : ∀ i < 6, ∀ j < 6, 0-complex.re (e j (x i)) = number.fork 2 2 i j) :
+    hw.result n B P 0 27
+  have table : ∀ i < 6, ∀ j < 6, small.E6.a i j = number.fork 2 2 i j := by decide
+  exact hw.realize n B P K T r 6 m e x z N small.E6.a (by intro i hi j hj; rw [table i hi j hj,labels i hi j hj]) 0 27 small.E6.table
+
++ torus.at78 (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t)
+    (r : (ℕ → ℂ)) (l m : ℕ) (D : diagram.Structure n B P K T r l m) (size : cx.codim P n = 78) :
+    hw.result n B P 1 13 ∨ hw.result n B P 2 12 ∨ hw.result n B P 0 27
+  obtain ⟨e,x,z,t,a,b,c,N,shape,sizes,layout,inventory,price⟩ := torus.catalog n B P S K T R sys zero r l m D
+  obtain ⟨rank,kind⟩ := dyn.at78 l m t a b c (by omega) shape sizes inventory
+  rw [rank] at N layout
+  have model : ∀ s d, hw.table 6 (fun i j => 0-complex.re (e j (x i))) s d → hw.result n B P s d := by
+    intro s d data
+    exact hw.realize n B P K T r 6 m e x z N (fun i j => 0-complex.re (e j (x i))) (by intro i hi j hj; rfl) s d data
+  obtain ⟨two,one⟩ | ⟨fork,one,two,last⟩ := kind
+  · obtain p | p := layout.double two one
+    · left; exact model 1 13 (hw.standard 6 1 _ small.B6.a 1 13 p (by unfold signed.standard; decide) small.B6.table)
+    right; left; exact model 2 12 (hw.standard 6 2 _ small.C6.a 2 12 p (by unfold signed.standard; decide) small.C6.table)
+  right; right
+  have labels := (layout.exceptional fork one two (by omega) (by omega)).2
+  have sub : 6-4 = 2 := by omega
+  rw [sub] at labels
+  exact torus.e6 n B P K T r m e x z N labels

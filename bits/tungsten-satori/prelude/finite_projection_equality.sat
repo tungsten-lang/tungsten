@@ -1,0 +1,47 @@
+-- Equality forces both a zero residual and equality in Cauchy.
+import finite_constant_projection
+
++ fpc.scalar (p E u s t : ℝ) (a : s^2 = 1)
+    (b : (s-u)^2 = (1-p)*(14-E)) (g : u^2 ≤ p*E)
+    (h : (u+4*s*p-(t+4*s)/14)^2 ≤ E+2*(4*s)*u+(4*s)^2*p -
+      2*((t+4*s)/14)*(t+4*s)+((t+4*s)/14)^2*14) :
+    (t+4*s)^2 ≤ 14*(5*E+72*p-52) ∧
+    ((t+4*s)^2 = 14*(5*E+72*p-52) → t+4*s ≠ 0 → 14*p = 1)
+  have r : 5*E+72*p-52 = E+8*s*u+16*p+4*(p*E-u^2) := by linarith
+  rw [mul_pow.real,a] at h
+  have y : 0 ≤ (u+4*s*p-(t+4*s)/14)^2 := by nlinarith
+  constructor
+  · linarith
+  · intro e f
+    have z : (u+4*s*p-(t+4*s)/14)^2 = 0 := by linarith
+    have w : u+4*s*p = (t+4*s)/14 := by nlinarith
+    have x : u^2 = p*E := by linarith
+    have v : 14*(E+8*s*u+16*p) = (t+4*s)^2 := by linarith
+    have c : (u+4*s*p)^2 = p*(E+8*s*u+16*p)
+      linear_combination x + (16*p^2)*a
+    have d : (14*p-1)*(t+4*s)^2 = 0
+      rw [w] at c
+      linear_combination (-14*p)*v - 196*c
+    obtain o | o := (mul_eq_zero.real _ _).mp d
+    · linarith
+    · exfalso; apply f; nlinarith
+
+-> fpc.price (Q : ℕ → ℕ → ℝ) (v : ℕ → ℝ) (i : ℕ) : ℝ :=
+  14*(5*fpr.energy 14 Q v+72*(1-Q i i)-52)
+
++ fpc.column (Q : ℕ → ℕ → ℝ) (q : fp.proj 14 Q) (a : fp.null 14 Q fpc.ones)
+    (v f : ℕ → ℝ) (i : ℕ) (hi : i < 14) (s : ∀ j < 14, (v j)^2 = 1)
+    (b : fp.null 14 Q f) (e : ∀ j < 14, j ≠ i → v j = f j) :
+    (fpc.total 14 v+4*v i)^2 ≤ fpc.price Q v i ∧
+    ((fpc.total 14 v+4*v i)^2 = fpc.price Q v i → fpc.total 14 v+4*v i ≠ 0 → 14*(1-Q i i) = 1)
+  have w := fpr.charge 14 Q q v i hi _ (fpr.spike 14 Q v f i hi b e)
+  have y : finite_l2.dot 14 v v = ((14:ℕ):ℝ)
+    unfold finite_l2.dot; apply sum_below.eq_one.real; intro j hj; linarith [s j hj]
+  have z : fp.apply 14 Q v i = v i-fpr.left 14 Q v i
+    change fp.apply 14 Q v i = v i-(v i-1*fp.apply 14 Q v i); ring
+  have c : ((14:ℕ):ℝ) = 14 := by decide
+  rw [z,y,c] at w
+  have r := fpc.remainder 14 Q q a v i hi (4*v i) ((fpc.total 14 v+4*v i)/14)
+  rw [c] at r
+  unfold fpc.price
+  exact fpc.scalar _ _ _ _ _ (s i hi) (by linarith) (fpr.leverage 14 Q q v i hi) r

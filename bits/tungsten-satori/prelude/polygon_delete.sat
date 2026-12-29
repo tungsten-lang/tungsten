@@ -1,0 +1,68 @@
+-- Delete one site and use its old number for the new site
+-- after insertion. All other sites stay in increasing order.
+import polygon_ear
+
+-> dhc.skip (r i : ℕ) : ℕ := if i < r then i else i+1
+-> dhc.slot (n r i : ℕ) : ℕ := if i = r then n else if i < r then i else i-1
+
++ dhc.skip_lt (r i j : ℕ) (h : i < j) : dhc.skip r i < dhc.skip r j
+  unfold dhc.skip
+  by_cases a : i < r <;> by_cases b : j < r <;> simp [a,b] <;> omega
+
++ dhc.skip_le (r i j : ℕ) (h : i ≤ j) : dhc.skip r i ≤ dhc.skip r j
+  by_cases a : i = j
+  · rw [a]; omega
+  · have t := dhc.skip_lt r i j (by omega); omega
+
++ dhc.skip_bound (r i n : ℕ) (a : i < n) : dhc.skip r i < n+1
+  unfold dhc.skip; by_cases b : i < r <;> simp [b] <;> omega
+
++ dhc.slot_bound (n r i : ℕ) (u : r < n+1) (a : i < n+1) (b : i ≠ r) : dhc.slot n r i < n
+  unfold dhc.slot; rw [if_neg b]; by_cases c : i < r <;> simp [c] <;> omega
+
++ dhc.slot_lt (n r i j : ℕ) (a : i < j) (b : i ≠ r) (c : j ≠ r) :
+    dhc.slot n r i < dhc.slot n r j
+  unfold dhc.slot; rw [if_neg b,if_neg c]
+  by_cases f : i < r <;> by_cases g : j < r <;> simp [f,g] <;> omega
+
++ dhc.skip_slot (n r i : ℕ) (a : i ≠ r) : dhc.skip r (dhc.slot n r i) = i
+  unfold dhc.slot; rw [if_neg a]
+  by_cases h : i < r
+  · rw [if_pos h,dhc.skip,if_pos h]
+  · rw [if_neg h,dhc.skip,if_neg (by omega)]; omega
+
+-> dhc.less (x : ℕ → ℝ) (r i : ℕ) : ℝ := x (dhc.skip r i)
+-> dhc.pull (C : ℕ → ℕ → Prop) (r i j : ℕ) : Prop := C (dhc.skip r i) (dhc.skip r j)
+
++ dhc.pull_ok (n r : ℕ) (C : ℕ → ℕ → Prop) (q : dhc.noncrossing (n+1) C) :
+    dhc.noncrossing n (dhc.pull C r)
+  intro a b c e u v w t
+  exact q _ _ _ _ (dhc.skip_lt r _ _ u) (dhc.skip_lt r _ _ v) (dhc.skip_lt r _ _ w) (dhc.skip_bound r _ _ t)
+
++ dhc.reduce (n r : ℕ) (a : 3 ≤ n) (b : r < n+1) (L : ℝ) (x : ℕ → ℝ)
+    (p : dhc.shape (n+1) L x) (f : dhc.fits (n+1) L x r) : dhc.shape n L (dhc.less x r)
+  have g : n+1-1 = n := by omega
+  have h : n+1-2 = n-1 := by omega
+  obtain ⟨s,u,v,w⟩ := p
+  obtain ⟨y,z,t⟩ := f
+  rw [g] at u v y; rw [h] at z
+  have t0 : n-1+1 = n := by omega
+  unfold dhc.shape; unfold dhc.less
+  refine ⟨?_,?_,?_,?_⟩
+  · intro i j k l; exact s _ _ (dhc.skip_le r i j k) (dhc.skip_bound r j n l)
+  · have m := dhc.skip_bound r (n-1) n (by omega)
+    have k := dhc.skip_bound r 0 n (by omega)
+    linarith [s (dhc.skip r (n-1)) n (by omega) (by omega),s 0 (dhc.skip r 0) (by omega) k]
+  · unfold dhc.skip
+    by_cases E : r = 0
+    · rw [if_neg (by omega),if_neg (by omega),t0]; exact y E
+    · by_cases J : r = n
+      · rw [if_pos (by omega),if_pos (by omega)]; exact z (by omega)
+      · rw [if_neg (by omega),if_pos (by omega),t0]; exact v
+  · intro i j e l; unfold dhc.skip
+    by_cases A : j < r
+    · rw [if_pos A,if_pos (by omega)]; exact w i j e (by omega)
+    · rw [if_neg A]
+      by_cases B : i < r
+      · rw [if_pos B]; exact t _ _ (by omega) (by omega) (by omega)
+      · rw [if_neg B]; exact w _ _ (by omega) (by omega)

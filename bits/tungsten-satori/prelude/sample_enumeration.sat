@@ -1,0 +1,32 @@
+-- Collect every required sample and truncate once, in lexicographic
+-- order across all fibers. A full result always has finite length.
+import sample_sweep
+import sample_obstruction
+import lex_rank_search
+
++ lp.enumeration (r : tf.Rect) (f : fq.Form) (g : qf.Form) :
+    lx.Enumeration (tf.verify r f) (lp.samples r f g) (lp.sweep r f (qf.support r.l r.h g))
+  have h : lx.Enumeration (tf.verify r f) (lp.grid r f (qf.support r.l r.h g)) (lp.sweep r f (qf.support r.l r.h g))
+    exact ⟨lp.sweep_ok r f _,lp.sweep_eventual r f _ (qf.support_live r.l r.h g),lp.sweep_stable r f _⟩
+  refine lx.transport _ (lp.grid r f (qf.support r.l r.h g)) (lp.samples r f g) _ ?_ h
+  intro z; simp only [lp.grid,lp.samples,lp.node]
+
+-> lp.run (r : tf.Rect) (f : fq.Form) (g : qf.Form) (n m : ℕ) : lx.Result :=
+  lp.truncate (lm.test r f g) (lp.sweep r f (qf.support r.l r.h g) n m)
+
++ lp.run_ok (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : lp.Projects r f g) :
+    lx.Enumeration (tf.verify r f) (lp.domain (tf.pairs r f)) (lp.run r f g)
+  exact lp.truncation (tf.verify r f) (lm.test r f g) (lp.samples r f g) (lp.good r f g) (lp.domain (tf.pairs r f)) (lp.sweep r f (qf.support r.l r.h g)) (lp.enumeration r f g) (lp.finite r f g) (lp.test_at r f g) (lp.exact r f g pr)
+
++ lp.small (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : lp.Projects r f g) :
+    set.finite (lp.domain (tf.pairs r f))
+  apply set.finite_mono _ _ _ (lp.finite r f g)
+  intro z h; exact ((lp.exact r f g pr z).mpr h).1
+
+-> lp.prefix (r : tf.Rect) (f : fq.Form) (g : ℕ → qf.Form) : ℕ → ℕ → lx.Result :=
+  lp.run r f (lp.plan f g)
+
++ lp.search (r : tf.Rect) (f : fq.Form) (g : ℕ → qf.Form) (pr : tf.Projects r f (g 0)) :
+    lp.Search (tf.verify r f) (tf.pairs r f) (lp.prefix r f g)
+  have h := lp.plan_ok r f g pr
+  exact ⟨lp.small r f _ h,lp.run_ok r f _ h⟩

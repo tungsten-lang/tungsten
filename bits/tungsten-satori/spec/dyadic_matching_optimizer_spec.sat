@@ -1,0 +1,52 @@
+import dyadic_matching_best
+
+-- With zero caps the singular size eight cannot be used for
+-- the shifted tensor. Check the jump from seven to nine.
+-> mko.zero : mxp.Ratio := mxp.Ratio.mk 0 1
+-> mko.flat (k : ℕ) : mkc.Sample := mkc.Sample.mk k 1 1
+-> mko.skip : mkc.Bracket :=
+  mkc.Bracket.mk mko.zero mko.zero (mxp.Ratio.mk 37 21) (mko.flat 7) (mko.flat 9) (mko.flat 10)
+
++ mko.checked : mkc.valid mko.skip
+  decide
+
++ mko.jump (k : ℕ) (h : 1 < k) (e : k ≠ 8) :
+    mkc.rate mko.skip 9 ≤ mkc.rate mko.skip k ∧ (mkc.rate mko.skip 9 = mkc.rate mko.skip k ↔ k = 9)
+  exact db.matching_optimal mko.skip mko.checked k h e
+
++ mko.no_skip : ¬mkc.next 6 9 ∧ ¬mkc.next 9 11
+  decide
+
++ mko.bad_den : ¬mxp.over (mxp.Ratio.mk 0 0) 4 1 ∧ ¬mxp.under (mxp.Ratio.mk 0 0) 4 1
+  decide
+
++ mko.sign : ¬mxp.under (mxp.Ratio.mk 1 2) 4 (-2) ∧ ¬mxp.over (mxp.Ratio.mk 1 2) 4 (-2)
+  decide
+
++ mko.directed : mxp.under (mxp.Ratio.mk 1 2) 2 (7/5) ∧ ¬mxp.over (mxp.Ratio.mk 1 2) 2 (7/5)
+  decide
+
+-- Two fractional caps. The center is rounded upward and both
+-- endpoint samples are rounded downward.
+-> mko.l : mkc.Sample := mkc.Sample.mk 38 (47407709/4194304) (267921791/2097152)
+-> mko.m : mkc.Sample := mkc.Sample.mk 39 (96471635/8388608) (2218908389/16777216)
+-> mko.u : mkc.Sample := mkc.Sample.mk 40 (49056877/4194304) (143443179/1048576)
+-> mko.trial : mkc.Bracket :=
+  mkc.Bracket.mk (mxp.Ratio.mk 2 3) (mxp.Ratio.mk 4 3) (mxp.Ratio.mk 1249 670) mko.l mko.m mko.u
+
++ mko.valid : mkc.valid mko.trial
+  decide
+
++ mko.separate (k : ℕ) (a : 1 < k) (b : k ≠ 8) (e : k ≠ 39) :
+    mkc.rate mko.trial 39 < 1249/670 ∧ 1249/670 < mkc.rate mko.trial k
+  exact mkc.separate mko.trial mko.valid k a b e
+
++ mko.bound (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 2 s) H)
+    (a : dhx.edge H 0 3+dhx.edge H 1 2 ≤ s*log 2*(2/3))
+    (b : dhx.edge H 2 3+dhx.edge H 0 1 ≤ s*log 2*(4/3)) :
+    dhx.edge H 0 2+dhx.edge H 1 3 < s*log 2*(1249/670)
+  exact (db.matching_best 2 (by decide) s hs H h (fun i => i) (by decide) (by decide) mko.trial mko.valid a b).2
+
++ mko.wrong : ¬mkc.valid (mkc.Bracket.mk (mxp.Ratio.mk 2 3) (mxp.Ratio.mk 4 3)
+    (mxp.Ratio.mk 1249 670) mko.l (mkc.Sample.mk 39 (96471634/8388608) (2218908389/16777216)) mko.u)
+  decide

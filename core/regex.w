@@ -1605,6 +1605,114 @@ use core/regex/vm_linear
     out.push(is_ascii ? s_str.slice(last_end, slen - last_end) : span_str(last_end, slen))
     out
 
+  # ---- What the text methods ask of a pattern ----
+  #
+  # `text.index(pattern)` is `pattern.index(text)`, and so on for each method
+  # below, for gsub and for split (core/runtime/strings.w sends them). Positions
+  # are byte offsets, as everywhere in the text methods.
+
+  # Where the first match at or after `start` begins, or nil.
+  -> index(subject, start = nil)
+    subject = contiguous_subject(subject)
+    return nil if subject == nil
+    from = start == nil ? 0 : start
+    from += subject.size if from < 0
+    return nil if from < 0 || from > subject.size
+    saved = find_saved_from(subject, characters_before(subject, from), 2)
+    return nil if saved == nil
+    sv = saved ## i64[]
+    byte_position(subject, sv[0])
+
+  # Where the last match at or before `limit` begins, or nil.
+  -> rindex(subject, limit = nil)
+    subject = contiguous_subject(subject)
+    return nil if subject == nil
+    last = limit == nil ? subject.size : limit
+    last += subject.size if last < 0
+    return nil if last < 0
+    # A limit inside a character is the limit at its first byte.
+    if last < subject.size
+      last = characters_before(subject, last + 1) - 1
+    else
+      last = characters_before(subject, subject.size)
+    at = last_start(subject, last)
+    at < 0 ? nil : byte_position(subject, at)
+
+  # How many matches there are, none overlapping another.
+  -> count(subject)
+    subject = contiguous_subject(subject)
+    return 0 if subject == nil
+    n = 0
+    from = 0
+    while true
+      saved = find_saved_from(subject, from, 2)
+      return n if saved == nil
+      n += 1
+      sv = saved ## i64[]
+      from = sv[1] == sv[0] ? sv[1] + 1 : sv[1]
+      return n if from > subject_characters(subject)
+
+  # The text of the first match, or nil.
+  -> slice(subject)
+    subject = contiguous_subject(subject)
+    return nil if subject == nil
+    saved = find_saved_from(subject, 0, 2)
+    return nil if saved == nil
+    sv = saved ## i64[]
+    b0 = sv[0] ## i64
+    e0 = sv[1] ## i64
+    (@subj_ascii ## i64) == 1 ? subject.slice(b0, e0 - b0) : span_str(b0, e0)
+
+  # Does the text begin with a match?
+  -> starts_with?(subject)
+    subject = contiguous_subject(subject)
+    return false if subject == nil
+    saved = find_saved_from(subject, 0, 2)
+    return false if saved == nil
+    sv = saved ## i64[]
+    sv[0] == 0
+
+  # match_data of the match that begins last.
+  -> last_match_data(subject)
+    subject = contiguous_subject(subject)
+    return nil if subject == nil
+    at = last_start(subject, subject.size)
+    at < 0 ? nil : match_data_from(subject, at)
+
+  # The character where the last match at or before the character `limit`
+  # begins, or -1. A search finds the first beginning from a place on, so this
+  # walks over all of them.
+  -> last_start(subject, limit)
+    at = -1
+    from = 0
+    while from <= limit
+      saved = find_saved_from(subject, from, 2)
+      return at if saved == nil
+      sv = saved ## i64[]
+      return at if sv[0] > limit
+      at = sv[0]
+      return at if at >= subject_characters(subject)
+      from = at + 1
+    at
+
+  # The length in characters of the text that was just searched.
+  -> subject_characters(subject)
+    (@subj_ascii ## i64) == 1 ? subject.size : @subj_len
+
+  # Byte offsets and character offsets of a text, one from the other.
+  -> characters_before(text, bytes)
+    return bytes if bytes == 0 || text.ascii?()
+    n = 0
+    i = 0
+    while i < bytes
+      n += 1 if (text.byte_at(i) & 0xC0) != 0x80
+      i += 1
+    n
+
+  -> byte_position(text, characters)
+    return characters if characters == 0 || (@subj_ascii ## i64) == 1
+    span_str(0, characters).size
+
   -> make_saved
     n = (@ncap * 2) ## i64
     s = i64[n]

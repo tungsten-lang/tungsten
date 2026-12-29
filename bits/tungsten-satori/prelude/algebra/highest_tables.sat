@@ -62,6 +62,18 @@ import algebra.highest_pairing
 + small.A5.table : hw.table 5 small.A5.a 0 6
   exact hw.without_form 5 6 small.A5.a small.A5.v small.A5.e small.A5.f small.A5.r small.A5.local
 
+-- small.A6 dimension 7
+-> small.A6.a (b k : ℕ) : ℝ := if b = 0 then (if k = 0 then (-2) else if k = 1 then (1) else 0) else if b = 1 then (if k = 0 then (1) else if k = 1 then (-2) else if k = 2 then (1) else 0) else if b = 2 then (if k = 1 then (1) else if k = 2 then (-2) else if k = 3 then (1) else 0) else if b = 3 then (if k = 2 then (1) else if k = 3 then (-2) else if k = 4 then (1) else 0) else if b = 4 then (if k = 3 then (1) else if k = 4 then (-2) else if k = 5 then (1) else 0) else if b = 5 then (if k = 4 then (1) else if k = 5 then (-2) else 0) else 0
+-> small.A6.v (b k : ℕ) : ℝ := if b = 0 then (if k = 0 then (1) else 0) else if b = 1 then (if k = 0 then (-1) else if k = 1 then (1) else 0) else if b = 2 then (if k = 1 then (-1) else if k = 2 then (1) else 0) else if b = 3 then (if k = 2 then (-1) else if k = 3 then (1) else 0) else if b = 4 then (if k = 3 then (-1) else if k = 4 then (1) else 0) else if b = 5 then (if k = 4 then (-1) else if k = 5 then (1) else 0) else if b = 6 then (if k = 5 then (-1) else 0) else 0
+-> small.A6.e (i b k : ℕ) : ℝ := if i = 0 then (if b = 0 then (if k = 1 then 1 else 0) else 0) else if i = 1 then (if b = 1 then (if k = 2 then 1 else 0) else 0) else if i = 2 then (if b = 2 then (if k = 3 then 1 else 0) else 0) else if i = 3 then (if b = 3 then (if k = 4 then 1 else 0) else 0) else if i = 4 then (if b = 4 then (if k = 5 then 1 else 0) else 0) else if i = 5 then (if b = 5 then (if k = 6 then 1 else 0) else 0) else 0
+-> small.A6.f (i b k : ℕ) : ℝ := if i = 0 then (if b = 1 then (if k = 0 then 1 else 0) else 0) else if i = 1 then (if b = 2 then (if k = 1 then 1 else 0) else 0) else if i = 2 then (if b = 3 then (if k = 2 then 1 else 0) else 0) else if i = 3 then (if b = 4 then (if k = 3 then 1 else 0) else 0) else if i = 4 then (if b = 5 then (if k = 4 then 1 else 0) else 0) else if i = 5 then (if b = 6 then (if k = 5 then 1 else 0) else 0) else 0
+-> small.A6.r (i b k : ℕ) : ℝ := if i = 1 then (if b = 0 then (if k = 0 then 1 else 0) else 0) else if i = 2 then (if b = 1 then (if k = 1 then 1 else 0) else 0) else if i = 3 then (if b = 2 then (if k = 2 then 1 else 0) else 0) else if i = 4 then (if b = 3 then (if k = 3 then 1 else 0) else 0) else if i = 5 then (if b = 4 then (if k = 4 then 1 else 0) else 0) else if i = 6 then (if b = 5 then (if k = 5 then 1 else 0) else 0) else 0
++ small.A6.local : hw.check 6 7 small.A6.a small.A6.v small.A6.e small.A6.f small.A6.r
+  unfold hw.check
+  decide
++ small.A6.table : hw.table 6 small.A6.a 0 7
+  exact hw.without_form 6 7 small.A6.a small.A6.v small.A6.e small.A6.f small.A6.r small.A6.local
+
 -- small.B2 dimension 5
 -> small.B2.a (b k : ℕ) : ℝ := if b = 0 then (if k = 0 then (-2) else if k = 1 then (1) else 0) else if b = 1 then (if k = 0 then (2) else if k = 1 then (-2) else 0) else 0
 -> small.B2.v (b k : ℕ) : ℝ := if b = 0 then (if k = 0 then (1) else 0) else if b = 1 then (if k = 0 then (-1) else if k = 1 then (2) else 0) else if b = 3 then (if k = 0 then (1) else if k = 1 then (-2) else 0) else if b = 4 then (if k = 0 then (-1) else 0) else 0
@@ -130,6 +142,40 @@ import algebra.highest_pairing
 + small.C3.table : hw.table 3 small.C3.a 2 6
   exact hw.with_form 3 6 small.C3.a small.C3.v small.C3.e small.C3.f small.C3.r 2 small.C3.q small.C3.inv small.C3.local small.C3.form
 
+-- small.B4 dimension 9
+-> small.B4.a (b k : ℕ) : ℝ := if b = 0 then (if k = 0 then (-2) else if k = 1 then (1) else 0) else if b = 1 then (if k = 0 then (1) else if k = 1 then (-2) else if k = 2 then (1) else 0) else if b = 2 then (if k = 1 then (1) else if k = 2 then (-2) else if k = 3 then (1) else 0) else if b = 3 then (if k = 2 then (2) else if k = 3 then (-2) else 0) else 0
+-> small.B4.v (b k : ℕ) : ℝ := if b = 0 then (if k = 0 then (1) else 0) else if b = 1 then (if k = 0 then (-1) else if k = 1 then (1) else 0) else if b = 2 then (if k = 1 then (-1) else if k = 2 then (1) else 0) else if b = 3 then (if k = 2 then (-1) else if k = 3 then (2) else 0) else if b = 5 then (if k = 2 then (1) else if k = 3 then (-2) else 0) else if b = 6 then (if k = 1 then (1) else if k = 2 then (-1) else 0) else if b = 7 then (if k = 0 then (1) else if k = 1 then (-1) else 0) else if b = 8 then (if k = 0 then (-1) else 0) else 0
+-> small.B4.e (i b k : ℕ) : ℝ := if i = 0 then (if b = 0 then (if k = 1 then 1 else 0) else if b = 7 then (if k = 8 then 1 else 0) else 0) else if i = 1 then (if b = 1 then (if k = 2 then 1 else 0) else if b = 6 then (if k = 7 then 1 else 0) else 0) else if i = 2 then (if b = 2 then (if k = 3 then 1 else 0) else if b = 5 then (if k = 6 then 1 else 0) else 0) else if i = 3 then (if b = 3 then (if k = 4 then 2 else 0) else if b = 4 then (if k = 5 then 2 else 0) else 0) else 0
+-> small.B4.f (i b k : ℕ) : ℝ := if i = 0 then (if b = 1 then (if k = 0 then 1 else 0) else if b = 8 then (if k = 7 then 1 else 0) else 0) else if i = 1 then (if b = 2 then (if k = 1 then 1 else 0) else if b = 7 then (if k = 6 then 1 else 0) else 0) else if i = 2 then (if b = 3 then (if k = 2 then 1 else 0) else if b = 6 then (if k = 5 then 1 else 0) else 0) else if i = 3 then (if b = 4 then (if k = 3 then 1 else 0) else if b = 5 then (if k = 4 then 1 else 0) else 0) else 0
+-> small.B4.r (i b k : ℕ) : ℝ := if i = 1 then (if b = 0 then (if k = 0 then 1 else 0) else 0) else if i = 2 then (if b = 1 then (if k = 1 then 1 else 0) else 0) else if i = 3 then (if b = 2 then (if k = 2 then 1 else 0) else 0) else if i = 4 then (if b = 3 then (if k = 3 then (1/2) else 0) else 0) else if i = 5 then (if b = 3 then (if k = 4 then (1/2) else 0) else 0) else if i = 6 then (if b = 2 then (if k = 5 then 1 else 0) else 0) else if i = 7 then (if b = 1 then (if k = 6 then 1 else 0) else 0) else if i = 8 then (if b = 0 then (if k = 7 then 1 else 0) else 0) else 0
++ small.B4.local : hw.check 4 9 small.B4.a small.B4.v small.B4.e small.B4.f small.B4.r
+  unfold hw.check
+  decide
+-> small.B4.q (b k : ℕ) : ℝ := if b = 0 then (if k = 8 then 1 else 0) else if b = 1 then (if k = 7 then -1 else 0) else if b = 2 then (if k = 6 then 1 else 0) else if b = 3 then (if k = 5 then -1 else 0) else if b = 4 then (if k = 4 then 1 else 0) else if b = 5 then (if k = 3 then -1 else 0) else if b = 6 then (if k = 2 then 1 else 0) else if b = 7 then (if k = 1 then -1 else 0) else if b = 8 then (if k = 0 then 1 else 0) else 0
+-> small.B4.inv (b k : ℕ) : ℝ := if b = 0 then (if k = 8 then 1 else 0) else if b = 1 then (if k = 7 then -1 else 0) else if b = 2 then (if k = 6 then 1 else 0) else if b = 3 then (if k = 5 then -1 else 0) else if b = 4 then (if k = 4 then 1 else 0) else if b = 5 then (if k = 3 then -1 else 0) else if b = 6 then (if k = 2 then 1 else 0) else if b = 7 then (if k = 1 then -1 else 0) else if b = 8 then (if k = 0 then 1 else 0) else 0
++ small.B4.form : hw.paired 4 9 1 small.B4.e small.B4.f small.B4.q small.B4.inv
+  unfold hw.paired
+  decide
++ small.B4.table : hw.table 4 small.B4.a 1 9
+  exact hw.with_form 4 9 small.B4.a small.B4.v small.B4.e small.B4.f small.B4.r 1 small.B4.q small.B4.inv small.B4.local small.B4.form
+
+-- small.C4 dimension 8
+-> small.C4.a (b k : ℕ) : ℝ := if b = 0 then (if k = 0 then (-2) else if k = 1 then (1) else 0) else if b = 1 then (if k = 0 then (1) else if k = 1 then (-2) else if k = 2 then (1) else 0) else if b = 2 then (if k = 1 then (1) else if k = 2 then (-2) else if k = 3 then (2) else 0) else if b = 3 then (if k = 2 then (1) else if k = 3 then (-2) else 0) else 0
+-> small.C4.v (b k : ℕ) : ℝ := if b = 0 then (if k = 0 then (1) else 0) else if b = 1 then (if k = 0 then (-1) else if k = 1 then (1) else 0) else if b = 2 then (if k = 1 then (-1) else if k = 2 then (1) else 0) else if b = 3 then (if k = 2 then (-1) else if k = 3 then (1) else 0) else if b = 4 then (if k = 2 then (1) else if k = 3 then (-1) else 0) else if b = 5 then (if k = 1 then (1) else if k = 2 then (-1) else 0) else if b = 6 then (if k = 0 then (1) else if k = 1 then (-1) else 0) else if b = 7 then (if k = 0 then (-1) else 0) else 0
+-> small.C4.e (i b k : ℕ) : ℝ := if i = 0 then (if b = 0 then (if k = 1 then 1 else 0) else if b = 6 then (if k = 7 then 1 else 0) else 0) else if i = 1 then (if b = 1 then (if k = 2 then 1 else 0) else if b = 5 then (if k = 6 then 1 else 0) else 0) else if i = 2 then (if b = 2 then (if k = 3 then 1 else 0) else if b = 4 then (if k = 5 then 1 else 0) else 0) else if i = 3 then (if b = 3 then (if k = 4 then 1 else 0) else 0) else 0
+-> small.C4.f (i b k : ℕ) : ℝ := if i = 0 then (if b = 1 then (if k = 0 then 1 else 0) else if b = 7 then (if k = 6 then 1 else 0) else 0) else if i = 1 then (if b = 2 then (if k = 1 then 1 else 0) else if b = 6 then (if k = 5 then 1 else 0) else 0) else if i = 2 then (if b = 3 then (if k = 2 then 1 else 0) else if b = 5 then (if k = 4 then 1 else 0) else 0) else if i = 3 then (if b = 4 then (if k = 3 then 1 else 0) else 0) else 0
+-> small.C4.r (i b k : ℕ) : ℝ := if i = 1 then (if b = 0 then (if k = 0 then 1 else 0) else 0) else if i = 2 then (if b = 1 then (if k = 1 then 1 else 0) else 0) else if i = 3 then (if b = 2 then (if k = 2 then 1 else 0) else 0) else if i = 4 then (if b = 3 then (if k = 3 then 1 else 0) else 0) else if i = 5 then (if b = 2 then (if k = 4 then 1 else 0) else 0) else if i = 6 then (if b = 1 then (if k = 5 then 1 else 0) else 0) else if i = 7 then (if b = 0 then (if k = 6 then 1 else 0) else 0) else 0
++ small.C4.local : hw.check 4 8 small.C4.a small.C4.v small.C4.e small.C4.f small.C4.r
+  unfold hw.check
+  decide
+-> small.C4.q (b k : ℕ) : ℝ := if b = 0 then (if k = 7 then 1 else 0) else if b = 1 then (if k = 6 then -1 else 0) else if b = 2 then (if k = 5 then 1 else 0) else if b = 3 then (if k = 4 then -1 else 0) else if b = 4 then (if k = 3 then 1 else 0) else if b = 5 then (if k = 2 then -1 else 0) else if b = 6 then (if k = 1 then 1 else 0) else if b = 7 then (if k = 0 then -1 else 0) else 0
+-> small.C4.inv (b k : ℕ) : ℝ := if b = 0 then (if k = 7 then -1 else 0) else if b = 1 then (if k = 6 then 1 else 0) else if b = 2 then (if k = 5 then -1 else 0) else if b = 3 then (if k = 4 then 1 else 0) else if b = 4 then (if k = 3 then -1 else 0) else if b = 5 then (if k = 2 then 1 else 0) else if b = 6 then (if k = 1 then -1 else 0) else if b = 7 then (if k = 0 then 1 else 0) else 0
++ small.C4.form : hw.paired 4 8 2 small.C4.e small.C4.f small.C4.q small.C4.inv
+  unfold hw.paired
+  decide
++ small.C4.table : hw.table 4 small.C4.a 2 8
+  exact hw.with_form 4 8 small.C4.a small.C4.v small.C4.e small.C4.f small.C4.r 2 small.C4.q small.C4.inv small.C4.local small.C4.form
+
 -- small.D4 dimension 8
 -> small.D4.a (b k : ℕ) : ℝ := if b = 0 then (if k = 0 then (-2) else if k = 1 then (1) else 0) else if b = 1 then (if k = 0 then (1) else if k = 1 then (-2) else if k = 2 then (1) else if k = 3 then (1) else 0) else if b = 2 then (if k = 1 then (1) else if k = 2 then (-2) else 0) else if b = 3 then (if k = 1 then (1) else if k = 3 then (-2) else 0) else 0
 -> small.D4.v (b k : ℕ) : ℝ := if b = 0 then (if k = 0 then (1) else 0) else if b = 1 then (if k = 0 then (-1) else if k = 1 then (1) else 0) else if b = 2 then (if k = 1 then (-1) else if k = 2 then (1) else if k = 3 then (1) else 0) else if b = 3 then (if k = 2 then (-1) else if k = 3 then (1) else 0) else if b = 4 then (if k = 2 then (1) else if k = 3 then (-1) else 0) else if b = 5 then (if k = 1 then (1) else if k = 2 then (-1) else if k = 3 then (-1) else 0) else if b = 6 then (if k = 0 then (1) else if k = 1 then (-1) else 0) else if b = 7 then (if k = 0 then (-1) else 0) else 0
@@ -146,6 +192,23 @@ import algebra.highest_pairing
   decide
 + small.D4.table : hw.table 4 small.D4.a 1 8
   exact hw.with_form 4 8 small.D4.a small.D4.v small.D4.e small.D4.f small.D4.r 1 small.D4.q small.D4.inv small.D4.local small.D4.form
+
+-- small.D5 dimension 10
+-> small.D5.a (b k : ℕ) : ℝ := if b = 0 then (if k = 0 then (-2) else if k = 1 then (1) else 0) else if b = 1 then (if k = 0 then (1) else if k = 1 then (-2) else if k = 2 then (1) else 0) else if b = 2 then (if k = 1 then (1) else if k = 2 then (-2) else if k = 3 then (1) else if k = 4 then (1) else 0) else if b = 3 then (if k = 2 then (1) else if k = 3 then (-2) else 0) else if b = 4 then (if k = 2 then (1) else if k = 4 then (-2) else 0) else 0
+-> small.D5.v (b k : ℕ) : ℝ := if b = 0 then (if k = 0 then (1) else 0) else if b = 1 then (if k = 0 then (-1) else if k = 1 then (1) else 0) else if b = 2 then (if k = 1 then (-1) else if k = 2 then (1) else 0) else if b = 3 then (if k = 2 then (-1) else if k = 3 then (1) else if k = 4 then (1) else 0) else if b = 4 then (if k = 3 then (-1) else if k = 4 then (1) else 0) else if b = 5 then (if k = 3 then (1) else if k = 4 then (-1) else 0) else if b = 6 then (if k = 2 then (1) else if k = 3 then (-1) else if k = 4 then (-1) else 0) else if b = 7 then (if k = 1 then (1) else if k = 2 then (-1) else 0) else if b = 8 then (if k = 0 then (1) else if k = 1 then (-1) else 0) else if b = 9 then (if k = 0 then (-1) else 0) else 0
+-> small.D5.e (i b k : ℕ) : ℝ := if i = 0 then (if b = 0 then (if k = 1 then 1 else 0) else if b = 8 then (if k = 9 then 1 else 0) else 0) else if i = 1 then (if b = 1 then (if k = 2 then 1 else 0) else if b = 7 then (if k = 8 then 1 else 0) else 0) else if i = 2 then (if b = 2 then (if k = 3 then 1 else 0) else if b = 6 then (if k = 7 then 1 else 0) else 0) else if i = 3 then (if b = 3 then (if k = 4 then 1 else 0) else if b = 5 then (if k = 6 then 1 else 0) else 0) else if i = 4 then (if b = 3 then (if k = 5 then 1 else 0) else if b = 4 then (if k = 6 then 1 else 0) else 0) else 0
+-> small.D5.f (i b k : ℕ) : ℝ := if i = 0 then (if b = 1 then (if k = 0 then 1 else 0) else if b = 9 then (if k = 8 then 1 else 0) else 0) else if i = 1 then (if b = 2 then (if k = 1 then 1 else 0) else if b = 8 then (if k = 7 then 1 else 0) else 0) else if i = 2 then (if b = 3 then (if k = 2 then 1 else 0) else if b = 7 then (if k = 6 then 1 else 0) else 0) else if i = 3 then (if b = 4 then (if k = 3 then 1 else 0) else if b = 6 then (if k = 5 then 1 else 0) else 0) else if i = 4 then (if b = 5 then (if k = 3 then 1 else 0) else if b = 6 then (if k = 4 then 1 else 0) else 0) else 0
+-> small.D5.r (i b k : ℕ) : ℝ := if i = 1 then (if b = 0 then (if k = 0 then 1 else 0) else 0) else if i = 2 then (if b = 1 then (if k = 1 then 1 else 0) else 0) else if i = 3 then (if b = 2 then (if k = 2 then 1 else 0) else 0) else if i = 4 then (if b = 3 then (if k = 3 then 1 else 0) else 0) else if i = 5 then (if b = 4 then (if k = 3 then 1 else 0) else 0) else if i = 6 then (if b = 4 then (if k = 4 then 1 else 0) else 0) else if i = 7 then (if b = 2 then (if k = 6 then 1 else 0) else 0) else if i = 8 then (if b = 1 then (if k = 7 then 1 else 0) else 0) else if i = 9 then (if b = 0 then (if k = 8 then 1 else 0) else 0) else 0
++ small.D5.local : hw.check 5 10 small.D5.a small.D5.v small.D5.e small.D5.f small.D5.r
+  unfold hw.check
+  decide
+-> small.D5.q (b k : ℕ) : ℝ := if b = 0 then (if k = 9 then 1 else 0) else if b = 1 then (if k = 8 then -1 else 0) else if b = 2 then (if k = 7 then 1 else 0) else if b = 3 then (if k = 6 then -1 else 0) else if b = 4 then (if k = 5 then 1 else 0) else if b = 5 then (if k = 4 then 1 else 0) else if b = 6 then (if k = 3 then -1 else 0) else if b = 7 then (if k = 2 then 1 else 0) else if b = 8 then (if k = 1 then -1 else 0) else if b = 9 then (if k = 0 then 1 else 0) else 0
+-> small.D5.inv (b k : ℕ) : ℝ := if b = 0 then (if k = 9 then 1 else 0) else if b = 1 then (if k = 8 then -1 else 0) else if b = 2 then (if k = 7 then 1 else 0) else if b = 3 then (if k = 6 then -1 else 0) else if b = 4 then (if k = 5 then 1 else 0) else if b = 5 then (if k = 4 then 1 else 0) else if b = 6 then (if k = 3 then -1 else 0) else if b = 7 then (if k = 2 then 1 else 0) else if b = 8 then (if k = 1 then -1 else 0) else if b = 9 then (if k = 0 then 1 else 0) else 0
++ small.D5.form : hw.paired 5 10 1 small.D5.e small.D5.f small.D5.q small.D5.inv
+  unfold hw.paired
+  decide
++ small.D5.table : hw.table 5 small.D5.a 1 10
+  exact hw.with_form 5 10 small.D5.a small.D5.v small.D5.e small.D5.f small.D5.r 1 small.D5.q small.D5.inv small.D5.local small.D5.form
 
 -- small.G2 dimension 7
 -> small.G2.a (b k : ℕ) : ℝ := if b = 0 then (if k = 0 then (-2) else if k = 1 then (1) else 0) else if b = 1 then (if k = 0 then (3) else if k = 1 then (-2) else 0) else 0

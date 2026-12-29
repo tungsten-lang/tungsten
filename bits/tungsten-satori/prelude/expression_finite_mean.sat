@@ -1,0 +1,39 @@
+-- A geometric mean lower bound on each input is preserved by
+-- all positive semiring expressions, at arbitrary finite arity.
+import finite_log_mean
+import expression_fractions
+
++ sc.finite_log_mean (n : ℕ) (hn : 0 < n) (A : ℕ → ℕ → ℝ) (T : ℕ → ℝ)
+    (a : ∀ i < n, ∀ k, 0 < A i k) (p : ∀ k, 0 < T k)
+    (b : ∀ k, (n:ℝ)*log (T k) ≤ ∑ i < n, log (A i k)) (e : sc.Expr) :
+    (n:ℝ)*log (sc.eval T e) ≤ ∑ i < n, log (sc.eval (A i) e)
+  have t : ∀ f, ∀ i < n, 0 < sc.eval (A i) f
+    intro f i hi; exact frx.positive _ (a i hi) f
+  have r : ∀ f, (n:ℝ)*log (sc.eval T f) ≤ (∑ i < n, log (sc.eval (A i) f)) ↔
+      ∀ z : ℕ → ℝ, (∑ i < n, z i) = 0 → (n:ℝ)*sc.eval T f ≤ ∑ i < n, sc.eval (A i) f*exp (z i)
+    intro f; exact flm.rescale n hn _ (t f) _ (frx.positive _ p f)
+  induction e with k f g u v f g u v
+  · simp only [sc.eval]; rw [sum_const.real]; linarith
+  · exact b k
+  · apply (r (sc_sum f g)).mpr; intro z hz
+    have l := (r f).mp u z hz
+    have m := (r g).mp v z hz
+    have s : (∑ i < n, sc.eval (A i) (sc_sum f g)*exp (z i)) =
+        (∑ i < n, sc.eval (A i) f*exp (z i)) + ∑ i < n, sc.eval (A i) g*exp (z i)
+      apply sum_below.add.real; intro i hi; simp only [sc.eval]; ring
+    rw [s]; simp only [sc.eval]; linarith
+  · have s : (∑ i < n, log (sc.eval (A i) (sc_product f g))) =
+        (∑ i < n, log (sc.eval (A i) f)) + ∑ i < n, log (sc.eval (A i) g)
+      apply sum_below.add.real; intro i hi; exact log_mul _ _ (t f i hi) (t g i hi)
+    rw [s]; simp only [sc.eval]
+    rw [log_mul _ _ (frx.positive _ p f) (frx.positive _ p g)]; linarith
+
++ sc.finite_mean (n : ℕ) (hn : 0 < n) (A : ℕ → ℕ → ℝ) (T : ℕ → ℝ)
+    (a : ∀ i < n, ∀ k, 0 < A i k) (p : ∀ k, 0 < T k)
+    (b : ∀ k, (n:ℝ)*log (T k) ≤ ∑ i < n, log (A i k)) (e : sc.Expr) :
+    (n:ℝ)*sc.eval T e ≤ ∑ i < n, sc.eval (A i) e
+  have f := sc.finite_log_mean n hn A T a p b e
+  have g := flm.amgm n _ (frx.positive _ p e) _ f
+  have s : (∑ i < n, exp (log (sc.eval (A i) e))) = ∑ i < n, sc.eval (A i) e
+    apply sum_below.congr; intro i hi; rw [exp_log _ (frx.positive _ (a i hi) e)]
+  rw [s] at g; exact g

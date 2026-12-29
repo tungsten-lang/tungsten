@@ -1,0 +1,51 @@
+-- Certified attainability can go beyond noncrossing requests.
+import polygon_cover_certificate
+
++ db.chord_certified (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (C : ℕ → ℕ → Prop)
+    (t : dcb.certificate (d+2) u b x C) :
+    ∃ H, db.chord_system d s v (dcb.caps (s*log 2) u) (dcb.floors (s*log 2) b) H ∧
+      ∀ i j, i < j → j < d+2 → dcb.encloses (d+2) x C i j →
+        dhx.edge H (v i) (v j) = s*log 2*dhc.dist 1 x i j
+  have p := mul_pos.real _ _ hs (log_pos 2 (by decide))
+  have k := dcb.scaled_plan (d+2) (by omega) u b x t.1 _ p
+  have f := dhc.face (d+2) (by omega) _ _ k.1
+  obtain ⟨H,h,e,w⟩ := db.chord_cover d s hs v a _ f C ((dcb.check_iff _ _).mp t.2.1)
+  have g : ∀ i j, i < j → j < d+2 → dcb.encloses (d+2) x C i j →
+      dhx.edge H (v i) (v j) = s*log 2*dhc.dist 1 x i j
+    intro i j y z q; rw [w i j y z (dcb.enclosed _ _ _ _ p _ _ q),dcb.distance _ _ _ p i j (by omega) z]
+  refine ⟨H,⟨h,?_,?_,?_⟩,g⟩
+  · rw [sum_below.congr _ _ _ e]; exact f.2
+  · intro i y; rw [e i y]; exact k.2.1 i y
+  · intro i j y z
+    by_cases r : 0 < b i j
+    · rw [g i j y z (t.2.2 i (by omega) j z y r)]
+      have m := (dcb.decode (d+2) (by omega) 1 u b x).mp t.1
+      unfold dcb.floors; exact mul_le_mul_of_nonneg_left.real _ _ _ (m.2.2 i j y z) (by linarith)
+    · have l : 0 ≤ dhx.edge H (v i) (v j)
+        exact dhx.nonneg d s H h (dj.ends (v i) (v j)) ⟨v i,a.1 i (by omega),by left; rfl⟩
+      unfold dcb.floors
+      linarith [mul_le_mul_of_nonneg_left.real (b i j) 0 (s*log 2) (by linarith) (by linarith)]
+
++ db.chord_yes (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (C : ℕ → ℕ → Prop)
+    (t : dcb.certificate (d+2) u b x C) : db.chord_possible d s v u b
+  obtain ⟨H,h,g⟩ := db.chord_certified d s hs v a u b x C t
+  exact ⟨H,h⟩
+
++ db.chord_limit (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (i j : ℕ) (g : i < j) (k : j < d+2)
+    (H : db.Old → ℝ) (h : db.chord_system d s v (dcb.caps (s*log 2) u) (dcb.floors (s*log 2) b) H) :
+    dhx.edge H (v i) (v j) ≤ s*log 2*dcb.peak (d+2) 1 u b i j
+  have p := mul_pos.real _ _ hs (log_pos 2 (by decide))
+  have e := dcb.scale_peak (d+2) 1 u b _ p i j (by omega) k
+  rw [mul_one.real] at e; rw [←e]; exact db.chord_upper d s hs v a _ _ i j g k H h
+
++ db.chord_exact (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (C : ℕ → ℕ → Prop)
+    (t : dcb.certificate (d+2) u b x C) (i j : ℕ) (g : i < j) (k : j < d+2)
+    (q : dcb.encloses (d+2) x C i j) (z : dhc.dist 1 x i j = dcb.peak (d+2) 1 u b i j) :
+    db.chord_optimal d s v u b i j (dcb.peak (d+2) 1 u b i j)
+  obtain ⟨H,h,w⟩ := db.chord_certified d s hs v a u b x C t
+  refine ⟨db.chord_limit d s hs v a u b i j g k,H,h,?_⟩
+  rw [w i j g k q,z]

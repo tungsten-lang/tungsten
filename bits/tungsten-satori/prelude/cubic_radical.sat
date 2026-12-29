@@ -1,0 +1,61 @@
+-- Evaluate p+q*t+r*t^2 for t^3=D. Multiplication reduces
+-- powers immediately. All coefficients remain natural numbers.
+import cubic_radical_order
+
+structure cro.Rad := (p : ℕ) (q : ℕ) (r : ℕ)
+
+-> cro.at (t : ℝ) (a : cro.Rad) : ℝ := (a.p:ℝ)+(a.q:ℝ)*t+(a.r:ℝ)*t^2
+-> cro.add (a b : cro.Rad) : cro.Rad := cro.Rad.mk (a.p+b.p) (a.q+b.q) (a.r+b.r)
+-> cro.mul (D : ℕ) (a b : cro.Rad) : cro.Rad :=
+  cro.Rad.mk (a.p*b.p+D*(a.q*b.r+a.r*b.q))
+    (a.p*b.q+a.q*b.p+D*(a.r*b.r)) (a.p*b.r+a.q*b.q+a.r*b.p)
+
++ cro.read (t : ℝ) (p q r : ℕ) : cro.at t (cro.Rad.mk p q r) = (p:ℝ)+(q:ℝ)*t+(r:ℝ)*t^2
+  rfl
+
++ cro.sum (t : ℝ) (a b : cro.Rad) : cro.at t (cro.add a b) = cro.at t a+cro.at t b
+  simp only [cro.at,cro.add,cast_add.real]; ring
+
++ cro.product (D : ℕ) (t : ℝ) (h : t^3 = (D:ℝ)) (a b : cro.Rad) :
+    cro.at t (cro.mul D a b) = cro.at t a*cro.at t b
+  rw [cro.mul,cro.read]; simp only [cro.at,cast_add.real,cast_mul.real]
+  rw [←h]; ring
+
+-> cro.rhs (D n : ℕ) (a : cro.Rad) : ℕ :=
+  a.q^3*D+a.r^3*D^2+3*a.q*a.r*D*n
+-> cro.le (D k : ℕ) (a : cro.Rad) : Prop :=
+  k < a.p ∨ (k-a.p)^3 ≤ cro.rhs D (k-a.p) a
+-> cro.lt (D k : ℕ) (a : cro.Rad) : Prop :=
+  k < a.p ∨ (k-a.p)^3 < cro.rhs D (k-a.p) a
+
++ cro.expand (D n : ℕ) (a : cro.Rad) (t : ℝ) (h : t^3 = (D:ℝ)) :
+    (cro.rhs D n a:ℝ) = ((a.q:ℝ)*t)^3 + ((a.r:ℝ)*t^2)^3 + 3*((a.q:ℝ)*t)*((a.r:ℝ)*t^2)*(n:ℝ)
+  have f : ((3:ℕ):ℝ) = 3 := by decide
+  simp only [cro.rhs,cast_mul.real,cast_add.real,cast_pow.real,f]
+  rw [←h]; ring
+
++ cro.order (D k : ℕ) (a : cro.Rad) (t : ℝ) (p : 0 ≤ t) (h : t^3 = (D:ℝ)) :
+    (cro.le D k a ↔ (k:ℝ) ≤ cro.at t a) ∧ (cro.lt D k a ↔ (k:ℝ) < cro.at t a)
+  have i := mul_nonneg.real _ _ (cast_nonneg.real a.q) p
+  have j := mul_nonneg.real _ _ (cast_nonneg.real a.r) (sq_nonneg.real t)
+  unfold cro.le; unfold cro.lt; unfold cro.at
+  by_cases l : k < a.p
+  · have f := (cast_lt.real k a.p).mpr l
+    constructor <;> constructor
+    · intro w; linarith
+    · intro w; left; exact l
+    · intro w; linarith
+    · intro w; left; exact l
+  · have b := cro.compare _ _ _ (cast_nonneg.real (k-a.p)) i j
+    rw [←cro.expand D (k-a.p) a t h,←cast_pow.real,cast_le.real,cast_lt.real,cast_sub.real k a.p (by omega)] at b
+    constructor
+    · rw [b.1]; constructor
+      · intro v; obtain w | w := v
+        · contradiction
+        · linarith
+      · intro v; right; linarith
+    · rw [b.2]; constructor
+      · intro v; obtain w | w := v
+        · contradiction
+        · linarith
+      · intro v; right; linarith

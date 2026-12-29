@@ -1,0 +1,116 @@
+-- Sites are in circular order, with nondecreasing coordinates
+-- on a circle of circumference 2L. Coincident sites are allowed.
+import arith
+import nat
+
+-> dhc.shape (n : ℕ) (L : ℝ) (x : ℕ → ℝ) : Prop :=
+  (∀ i j : ℕ, i ≤ j → j < n → x i ≤ x j) ∧
+  x (n-1)-x 0 ≤ 2*L ∧ L ≤ x (n-1)-x 0 ∧
+  ∀ i j : ℕ, i+1 = j → j < n → x j-x i ≤ L
+
+-> dhc.chord (n : ℕ) (C : ℕ → ℕ → Prop) (i j : ℕ) : Prop :=
+  i+1 < j ∧ j < n ∧ (0 < i ∨ j+1 < n) ∧ C i j
+
+-> dhc.noncrossing (n : ℕ) (C : ℕ → ℕ → Prop) : Prop :=
+  ∀ a b c e : ℕ, a < b → b < c → c < e → e < n → C a c → C b e → False
+
+-> dhc.free (n : ℕ) (C : ℕ → ℕ → Prop) (r : ℕ) : Prop :=
+  ∀ i j, dhc.chord n C i j → r ≠ i ∧ r ≠ j
+
+-- Removing r merges its two neighboring gaps. At the first
+-- and last site the merged gap goes through the origin.
+-> dhc.fits (n : ℕ) (L : ℝ) (x : ℕ → ℝ) (r : ℕ) : Prop :=
+  (r = 0 → L ≤ x (n-1)-x 1) ∧ (r+1 = n → L ≤ x (n-2)-x 0) ∧
+  ∀ i j : ℕ, i+1 = r → r+1 = j → j < n → x j-x i ≤ L
+
+-> dhc.ear (n : ℕ) (L : ℝ) (x : ℕ → ℝ) (C : ℕ → ℕ → Prop) : Prop :=
+  ∃ r < n, dhc.free n C r ∧ dhc.fits n L x r
+
+-- The first interior site of a shortest short chord is free.
++ dhc.short (n : ℕ) (L : ℝ) (x : ℕ → ℝ) (C : ℕ → ℕ → Prop)
+    (p : dhc.shape n L x) (q : dhc.noncrossing n C)
+    (a b : ℕ) (u : dhc.chord n C a b) (s : x b-x a ≤ L) : dhc.ear n L x C
+  let P := fun k : ℕ => ∃ i j, dhc.chord n C i j ∧ x j-x i ≤ L ∧ j-i = k
+  have v : P (b-a) := by rw [P_def]; exact ⟨a,b,u,s,rfl⟩
+  obtain ⟨k,t,h⟩ := nat.exists_least_of P _ v
+  rw [P_def] at t h
+  obtain ⟨i,j,w,z,e⟩ := t
+  obtain ⟨m,l,f,g⟩ := w
+  unfold dhc.ear; unfold dhc.fits
+  refine ⟨i+1,by omega,?_,?_,?_,?_⟩
+  · intro y r d
+    obtain ⟨o,c,B,D⟩ := d
+    constructor
+    · intro E
+      by_cases J : j < r
+      · exact q i y j r (by omega) (by omega) J c g D
+      · apply h (r-y) (by omega)
+        exact ⟨y,r,⟨o,c,B,D⟩,by linarith [p.1 i y (by omega) (by omega),p.1 r j (by omega) l],rfl⟩
+    · intro E
+      exact q y i r j (by omega) (by omega) (by omega) l D g
+  · intro E; omega
+  · intro E; omega
+  · intro y r A B D
+    have U : y = i := by omega
+    rw [U]; linarith [p.1 r j (by omega) l]
+
++ dhc.no_chords (n : ℕ) (a : 4 ≤ n) (L : ℝ) (x : ℕ → ℝ) (C : ℕ → ℕ → Prop)
+    (p : dhc.shape n L x) (u : ∀ i j, ¬dhc.chord n C i j) : dhc.ear n L x C
+  have f : ∀ r, dhc.free n C r
+    intro r i j h; exact False.elim (u i j h)
+  unfold dhc.ear; unfold dhc.fits
+  by_cases b : x 2-x 0 ≤ L
+  · refine ⟨1,by omega,f 1,by intro e; omega,by intro e; omega,?_⟩
+    intro i j h k l
+    have r : i = 0 := by omega
+    have t : j = 2 := by omega
+    rw [r,t]; exact b
+  · refine ⟨n-1,by omega,f _,by intro e; omega,?_,by intro i j h k l; omega⟩
+    intro e; linarith [p.1 2 (n-2) (by omega) (by omega)]
+
+-- If every requested diagonal is long in the linear order,
+-- diagonals incident to opposite ends would cross one another.
++ dhc.long (n : ℕ) (a : 4 ≤ n) (L : ℝ) (x : ℕ → ℝ) (C : ℕ → ℕ → Prop)
+    (p : dhc.shape n L x) (q : dhc.noncrossing n C)
+    (t : ∀ i j, dhc.chord n C i j → L < x j-x i) : dhc.ear n L x C
+  by_cases b : ∃ j, dhc.chord n C 0 j
+  · obtain ⟨j,h⟩ := b
+    have v := t 0 j h
+    obtain ⟨m,l,f,g⟩ := h
+    unfold dhc.ear; unfold dhc.fits
+    refine ⟨n-1,by omega,?_,by intro e; omega,?_,by intro i r u y z; omega⟩
+    · intro i r d
+      have w := t i r d
+      obtain ⟨o,c,B,D⟩ := d
+      refine ⟨by omega,?_⟩
+      intro e
+      have k : i < j
+        by_contra bad
+        rw [←e] at w; linarith [p.1 j i (by omega) (by omega),p.2.1]
+      exact q 0 i j r (by omega) k (by omega) c g D
+    · intro e; linarith [p.1 j (n-2) (by omega) (by omega)]
+  · by_cases z : ∃ i j, dhc.chord n C i j
+    · obtain ⟨i,j,u⟩ := z
+      have v := t i j u
+      have o : 0 < i
+        by_contra bad
+        have e : i = 0 := by omega
+        rw [e] at u; exact b ⟨j,u⟩
+      have l := u.2.1; have r0 := u.1
+      unfold dhc.ear; unfold dhc.fits
+      refine ⟨0,by omega,?_,?_,by intro e; omega,by intro y r u v w; omega⟩
+      · intro k r d
+        have h := d.1
+        refine ⟨?_,by omega⟩
+        intro e; rw [←e] at d; exact b ⟨r,d⟩
+      · intro e; linarith [p.1 1 i (by omega) (by omega),p.1 j (n-1) (by omega) (by omega)]
+    · apply dhc.no_chords n a L x C p
+      intro i j h; exact z ⟨i,j,h⟩
+
++ dhc.find_ear (n : ℕ) (a : 4 ≤ n) (L : ℝ) (x : ℕ → ℝ) (C : ℕ → ℕ → Prop)
+    (p : dhc.shape n L x) (q : dhc.noncrossing n C) : dhc.ear n L x C
+  by_cases v : ∃ i j, dhc.chord n C i j ∧ x j-x i ≤ L
+  · obtain ⟨i,j,h,b⟩ := v
+    exact dhc.short n L x C p q i j h b
+  · apply dhc.long n a L x C p q
+    intro i j h; by_contra bad; exact v ⟨i,j,h,by linarith⟩

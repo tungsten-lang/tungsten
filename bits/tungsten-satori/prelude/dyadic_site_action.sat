@@ -1,0 +1,71 @@
+-- Move sites of a finite form. The same permutation relabels output
+-- and supplier, so neither local height nor copy count changes.
+import dyadic_product_blocks
+
+-> dsym.row (p x : ℕ → ℕ) (s : ℕ) : ℕ := x (p s)
+-> dsym.move (p : ℕ → ℕ) (M : da.Form) : da.Form := da.map (dsym.row p) M
+
+prop_structure dsym.Action (n : ℕ) (p q : ℕ → ℕ) :=
+  undo : ∀ s, q (p s) = s
+  product : ∀ w : ℕ → ℝ, da.prod (fun s => w (p s)) n = da.prod w n
+
++ dsym.iso (p : ℕ → ℕ) (M N : da.Form) (e : da.Iso M N) :
+    da.Iso (dsym.move p M) (dsym.move p N)
+  obtain ⟨f,g,t⟩ := e
+  refine ⟨fun s => f (p s),fun s => g (p s),?_⟩
+  intro A B h; unfold dsym.move; simp [da.map]
+  apply t; intro x y r; apply h; intro s; exact r (p s)
+
++ dsym.times (p : ℕ → ℕ) (M N : da.Form) :
+    dsym.move p (da.product M N) = da.product (dsym.move p M) (dsym.move p N)
+  have e : ∀ x y, dsym.row p (da.pair x y) = da.pair (dsym.row p x) (dsym.row p y)
+    intro x y; funext s; rfl
+  simp [dsym.move,da.map,da.product,e]
+
++ dsym.plus (p : ℕ → ℕ) (M N : da.Form) :
+    dsym.move p (da.cat M N) = da.cat (dsym.move p M) (dsym.move p N)
+  have e : ∀ k x, dsym.row p (da.tag k x) = da.tag k (dsym.row p x)
+    intro k x; funext s; rfl
+  simp [dsym.move,da.map,da.cat,e]
+
++ dsym.unit (p : ℕ → ℕ) : dsym.move p da.unit = da.unit
+  have e : dsym.row p (fun _ => 0) = (fun _ => 0) := by funext s; rfl
+  simp [dsym.move,da.map,da.unit,da.atom,e]
+
++ dsym.pow (p : ℕ → ℕ) (M : da.Form) (k : ℕ) :
+    dsym.move p (da.pow M k) = da.pow (dsym.move p M) k
+  induction k with k ih
+  · exact dsym.unit p
+  · change dsym.move p (da.product M (da.pow M k)) = da.product (dsym.move p M) (da.pow (dsym.move p M) k)
+    rw [dsym.times,ih]
+
++ dsym.act (n : ℕ) (p q : ℕ → ℕ) (a : dsym.Action n p q) (M : da.Form)
+    (W : ℕ → ℕ → ℕ → ℝ) (x : ℕ → ℕ) :
+    da.act n (dsym.move p M) (fun s => W (p s)) x = da.act n M W (dsym.row q x)
+  simp [dsym.move,da.map,da.act]; congr 1; funext y
+  have e := a.product (fun s => W s (dsym.row q x s) (y s))
+  simp only [dsym.row,a.undo] at e; exact e
+
++ dsym.value (n : ℕ) (p q : ℕ → ℕ) (a : dsym.Action n p q) (M : da.Form) (x : ℕ → ℕ) :
+    da.value n (dsym.move p M) x = da.value n M (dsym.row q x)
+  rw [←da.identity,←da.identity]
+  exact dsym.act n p q a M (fun _ i j => db.bit (i = j)) x
+
++ dsym.cert (n : ℕ) (p q : ℕ → ℕ) (a : dsym.Action n p q) (m h c : ℕ)
+    (M N : da.Form) (w : da.Cert n m h c M N) :
+    da.Cert n m h c (dsym.move p M) (dsym.move p N)
+  obtain ⟨W,b,t⟩ := w
+  refine ⟨fun j s => W j (p s),by intro j s i k; exact b j (p s) i k,?_⟩
+  intro x; rw [dsym.value n p q a]
+  have e : (∑ j < m, da.act n (dsym.move p N) (fun s => W j (p s)) x) =
+      ∑ j < m, da.act n N (W j) (dsym.row q x)
+    apply sum_below.congr; intro j hj; exact dsym.act n p q a N (W j) x
+  rw [e]; exact t (dsym.row q x)
+
++ dsym.order (n : ℕ) (p q : ℕ → ℕ) (a : dsym.Action n p q)
+    (M N : da.Form) (r : da.Order n M N) :
+    da.Order n (dsym.move p M) (dsym.move p N)
+  intro eps pe c pc; obtain ⟨h,L,t⟩ := r eps pe c pc
+  refine ⟨h,L,?_⟩; intro k hk; obtain ⟨m,b,w⟩ := t k hk
+  have v := dsym.cert n p q a m _ _ _ _ w
+  rw [dsym.pow,dsym.pow] at v; exact ⟨m,b,v⟩

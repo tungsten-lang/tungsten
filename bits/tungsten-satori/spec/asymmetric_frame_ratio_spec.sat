@@ -1,0 +1,33 @@
+import asymmetric_frame_ratio
+
+-- Flipping just one column preserves every squared pairing.
+-> fra.A (t i : ℕ) : ℝ := if t = 2 ∨ i = t then 1 else 0
+-> fra.B (t i : ℕ) : ℝ := if t = 1 then (if i = 1 then -2 else 1)
+  else if t = 2 then 1 else if i = t then 2 else -1
+
++ fra.input : sqf.frame 2 3 fra.A fra.B 3 1
+  decide
+
++ fra.asymmetric : ¬sqf.sym 2 3 fra.A fra.B
+  decide
+
++ fra.correct : sqf.tight 2 3 (mxf.correct 2 fra.A fra.B) fra.B 12 4 4
+  exact sqf.normalize 2 3 (by decide) fra.A fra.B 3 1 (by decide) (by decide) fra.input
+
++ fra.direct : sqf.sym 2 3 (mxf.correct 2 fra.A fra.B) fra.B
+  decide
+
++ fra.mixed : fsq.faithful 3 (mxf.tests 2 3 fra.A fra.B)
+  have t := mxf.contract 2 3 (by decide) fra.A fra.B 3 1 6 9 fra.input (by decide) (by decide) (by decide)
+  exact mxf.basis 2 3 _ _ 3 1 6 9 fra.input t (by decide) (by decide) (by decide)
+
++ fra.wrong (A B : ℕ → ℕ → ℝ) : ¬sqf.frame 26 351 A B 24 1
+  intro p
+  have h := sqf.any_ratio 26 351 (by decide) (by decide) A B 24 1 (by decide) (by decide) p
+  have z : ((26:ℕ):ℝ) = 26 := by decide
+  rw [z] at h; linarith
+
+-- Strict separation of the levels matters. With d = 0 a repeated
+-- vector passes the squared-pairing test in every dimension.
++ fra.degenerate : sqf.frame 4 10 (fun t => fp.unit 0) (fun t => fp.unit 0) 0 1
+  decide

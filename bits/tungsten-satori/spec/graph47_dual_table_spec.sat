@@ -1,0 +1,18 @@
+import graph47_dual_table
+
++ tgr.decode (A : ℕ → ℕ → ℝ) (a : g47.start A) (y : ℕ → ℝ) (b : g47.dual A y) :
+    g47.short A (g47.back A y) 319 = y 319
+  exact (g47.inverse _ A a.1 (g47.begin A a) y b).2 319 (by decide)
+
++ tgr.restore (A : ℕ → ℕ → ℝ) (a : g47.start A) (x : ℕ → ℝ) (b : g47.cross A x) :
+    g47.back A (g47.short A x) 164 = x 164
+  exact (g47.encode _ A a.1 (g47.begin A a) x b).2 164 (by decide)
+
++ tgr.required (B : ℕ → ℕ → ℝ) (v : g47.valid B) : ∃ E, srg.regular 320 99 18 36 E
+  exact g47.row_necessary (g47.binary.mpr ⟨B,v⟩)
+
++ tgr.triple : (∃ B, g47.valid B) ↔ ∃ A Y Z, g47.triple A Y Z
+  rw [←g47.binary,g47.dual_table]
+
++ tgr.formula (A Y Z : ℕ → ℕ → ℝ) (t : g47.triple A Y Z) : sfm.realizes 47 1128 2 2
+  exact (sfm.incidence 2 2 (by decide)).mpr ⟨by rfl,g47.binary.mp (g47.dual_table.mpr ⟨A,Y,Z,t⟩)⟩

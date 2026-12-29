@@ -1,0 +1,89 @@
+-- Every member with only finitely many predecessors occurs at
+-- a boundary. Search these roots in order and replay its index
+-- against the full set. This also works for non-closed predicates.
+import sign_prefix
+import count_selection
+
++ fc.rank_boundary (l h : ℝ) (f : qf.Form) (i : ℕ) (x : ℝ) (p : fc.ranked (fc.sol l h f) i x) :
+    ic.eval x (fc.hull l h f) = 0
+  unfold fc.hull; by_cases z : ic.zeros (qf.equation f)
+  · rw [if_pos z]; by_contra k
+    have left : l < x
+      by_contra bad; have e : x = l := by linarith [p.1.1]
+      rw [e] at k; exact k (qf.ends l h f).1
+    obtain ⟨r,u,g⟩ := qf.off f x (qf.factors (ic.mul (cq.lin l) (cq.lin h)) (qf.guard f) x k).2
+    have cover := fc.finite _ _ p.2
+    refine fc.interval_infinite (fc.before (fc.sol l h f) x) ?_ cover
+    refine ⟨max l (x-r),x,max_lt.real _ _ _ left (by linarith),?_⟩
+    intro y a b
+    have near : |y-x| < r
+      apply abs_lt_of.real <;> linarith [le_max_right.real l (x-r)]
+    exact ⟨⟨by linarith [le_max_left.real l (x-r)],by linarith [p.1.2.1],(g y near).mpr p.1.2.2⟩,b⟩
+  · rw [if_neg z]; exact qf.required f x p.1.2.2
+
+-> qf.index_test (l h : ℝ) (f : qf.Form) (i : ℕ) (a : alg.Root) : Prop :=
+  ¬fc.test a (qf_pos [l,-1]) ∧ ¬fc.test a (qf_pos [-h,1]) ∧
+    fc.test a f ∧ qf.before_count l h f a = fc_exact (i : ℝ)
+
++ qf.index_at (l h : ℝ) (f : qf.Form) (i : ℕ) :
+    alg.evaluates (qf.index_test l h f i) (fc.ranked (fc.sol l h f) i)
+  intro a x v
+  unfold qf.index_test; rw [qf.before_iff l h f a x v]
+  have lo : ¬fc.test a (qf_pos [l,-1]) ↔ l ≤ x
+    rw [fc.test_at a x v]; simp only [qf.at,ic.eval]; constructor <;> intro t <;> linarith
+  have hi : ¬fc.test a (qf_pos [-h,1]) ↔ x ≤ h
+    rw [fc.test_at a x v]; simp only [qf.at,ic.eval]; constructor <;> intro t <;> linarith
+  rw [fc.test_at a x v f]; constructor
+  · intro u; exact ⟨⟨lo.mp u.1,hi.mp u.2.1,u.2.2.1⟩,u.2.2.2⟩
+  · intro u; exact ⟨lo.mpr u.1.1,hi.mpr u.1.2.1,u.1.2.2,u.2⟩
+
+-> qf.select (l h : ℝ) (f : qf.Form) (i n : ℕ) : alg.Answer :=
+  alg.scan (fc.hull l h f) (qf.index_test l h f i) n l h
+
++ qf.select_hit (l h : ℝ) (f : qf.Form) (i n : ℕ) (a : alg.Root) (ok : qf.select l h f i n = alg_hit a) :
+    l ≤ a.lo ∧ a.hi ≤ h ∧ ∃ x, alg.Value a x ∧ fc.ranked (fc.sol l h f) i x
+  have w := alg.scan_ok (fc.hull l h f) _ _ (qf.index_at l h f i) n l h
+  unfold qf.select at ok; rw [ok] at w; simp only [alg.correct,alg.least] at w
+  obtain ⟨u,v,x,t,b,k,g⟩ := w; exact ⟨u,v,x,t,k⟩
+
++ qf.select_none (l h : ℝ) (f : qf.Form) (i n : ℕ) (z : qf.select l h f i n = alg_none) :
+    ¬∃ x, fc.ranked (fc.sol l h f) i x
+  have w := alg.scan_ok (fc.hull l h f) _ _ (qf.index_at l h f i) n l h
+  unfold qf.select at z; rw [z] at w; simp only [alg.correct] at w
+  intro t; obtain ⟨x,k⟩ := t
+  exact w x k.1.1 k.1.2.1 (fc.rank_boundary l h f i x k) k
+
++ qf.select_eventual (l h : ℝ) (f : qf.Form) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → ∀ i : ℕ, alg.done (qf.select l h f i n)
+  obtain ⟨k,g⟩ := alg.scan_eventual (fc.hull l h f) (fc.hull_live l h f) l h
+  exact ⟨k,by intro n t i; exact g n t (qf.index_test l h f i)⟩
+
++ qf.select_stable (l h : ℝ) (f : qf.Form) (i n m : ℕ) (k : n ≤ m)
+    (w : alg.done (qf.select l h f i n)) : qf.select l h f i n = qf.select l h f i m
+  unfold qf.select at w ⊢
+  exact alg.stable (fc.hull l h f) (qf.index_test l h f i) n m k l h w
+
++ qf.find_index (l h : ℝ) (f : qf.Form) (i n : ℕ) (t : ∃ x, fc.ranked (fc.sol l h f) i x)
+    (b : alg.Answer) (e : qf.select l h f i n = b) (w : alg.done b) : ∃ a, b = alg_hit a
+  cases b with a
+  · exfalso; exact qf.select_none l h f i n e t
+  · exact ⟨a,rfl⟩
+  · exfalso; exact w
+
++ qf.select_iff (l h : ℝ) (f : qf.Form) (i : ℕ) :
+    (∃ n a, qf.select l h f i n = alg_hit a) ↔ ∃ x, fc.ranked (fc.sol l h f) i x
+  constructor
+  · intro t; obtain ⟨n,a,e⟩ := t
+    obtain ⟨u,v,x,k,w⟩ := qf.select_hit l h f i n a e
+    exact ⟨x,w⟩
+  · intro t; obtain ⟨k,w⟩ := qf.select_eventual l h f
+    exact ⟨k,qf.find_index l h f i k t (qf.select l h f i k) rfl (w k (by omega) i)⟩
+
++ qf.select_finite (l h : ℝ) (f : qf.Form) (m : ℝ) (c : qf.count l h f = fc_exact m) (i : ℕ) :
+    (∃ n a, qf.select l h f i n = alg_hit a) ↔ (i : ℝ) < m
+  rw [qf.select_iff]; exact fc.select_iff _ m ((qf.count_iff l h f m).mp c) i
+
++ qf.minimum_iff (l h : ℝ) (f : qf.Form) :
+    (∃ n a, qf.select l h f 0 n = alg_hit a) ↔
+      ∃ x, fc.sol l h f x ∧ ∀ y, fc.sol l h f y → x ≤ y
+  rw [qf.select_iff]; simp only [fc.rank_zero]

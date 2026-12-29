@@ -1,0 +1,31 @@
+-- A table may expose rows by any index type. Lifting the table
+-- through elimination preserves every predicate on its output.
+import log_trace_step
+import log_row_keys
+
+-> frc.table (rs : list fme.Row) (v : α → Prop) (row : α → fme.Row) : Prop :=
+  ∀ p : fme.Row → Prop, all p rs ↔ ∀ i, v i → p (row i)
+
++ frc.original (rs : list fme.Row) :
+    frc.table rs (fun i => i < length rs) (frc.read rs)
+  intro p; rw [←frc.keys_at rs (fun i => p (frc.read rs i))]
+  unfold frc.read; exact (frc.keys_all _ p rs).symm
+
++ frc.at_rows (rs : list fme.Row) (v : α → Prop) (row : α → fme.Row)
+    (h : frc.table rs v row) (p : fme.Row → Prop) :
+    (∀ r ∈ rs, p r) ↔ ∀ i, v i → p (row i)
+  rw [←list.all_iff]; exact h p
+
++ frc.crosses (rs : list fme.Row) (v : α → Prop) (row : α → fme.Row)
+    (h : frc.table rs v row) (b : Prop) (p : fme.Row → Prop) (r : fme.Row) :
+    all p (fme.rows b rs r) ↔
+      (fme.lower r → ∀ j, v j → fme.upper (row j) → p (fme.cross b r (row j)))
+  rw [fme.rows,frc.guard,fme.collect_all]
+  simp only [fme.keep_all,frc.at_rows rs v row h]
+
++ frc.project (rs : list fme.Row) (v : α → Prop) (row : α → fme.Row)
+    (h : frc.table rs v row) (b : Prop) :
+    frc.table (fme.project b rs) (frc.ok v row) (frc.eval b row)
+  intro p; rw [frc.both]
+  simp only [fme.project,list.all_append,fme.collect_all,fme.keep_all,frc.at_rows rs v row h,
+    frc.crosses rs v row h,frc.flat,frc.eval]

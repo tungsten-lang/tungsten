@@ -1,0 +1,49 @@
+-- The counterexample search is independent of the cubic restriction.
+-- The outer grid varies x. The inner grid varies height within a fiber.
+import rational_band
+
++ rb.cont (rs : list (list ℝ)) (f g : ℝ → ℝ) (t : ℝ) (a : continuous_at f t) (b : continuous_at g t) :
+    continuous_at (fun z => br.value (f z) (g z) rs) t
+  induction rs with p ps ih
+  · exact continuous_at.const 0 t
+  · have i := continuous_at.comp (fun x => ic.eval x p) f t (ic.eval_cont p (f t)) a
+    exact continuous_at.add _ _ t i (continuous_at.mul _ _ t b ih)
+
++ rb.vertical (w : rb.Band) (x t : ℝ) : continuous_at (fun z => rb.y w x z) t
+  unfold rb.y; auto
+
++ rb.horizontal (w : rb.Band) (x t : ℝ) (p : 0 < ic.eval x w.r) :
+    continuous_at (fun z => rb.y w z t) x
+  have q := ic.eval_cont w.q x
+  have u := continuous_at.sub _ _ x (ic.eval_cont w.p x) q
+  have v := continuous_at.add _ _ x q (continuous_at.mul _ _ x u (continuous_at.const t x))
+  have d := continuous_at.comp (fun y => 1/y) (fun z => ic.eval z w.r) x (continuous_at.inv_pos _ p) (ic.eval_cont w.r x)
+  exact continuous_at.mul _ _ x v d
+
+-> rb.neg (w : rb.Band) (rs : list (list ℝ)) (x t : ℝ) : Prop := br.value x (rb.y w x t) rs < 0
+-> rb.miss (w : rb.Band) (rs : list (list ℝ)) (n : ℕ) (x : ℝ) : Prop := grid.hit (rb.neg w rs x) n 0 1
+-> rb.column (w : rb.Band) (rs : list (list ℝ)) (n : ℕ) : ℝ := grid.pick (rb.miss w rs n) n w.l w.h
+-> rb.row (w : rb.Band) (rs : list (list ℝ)) (n : ℕ) (x : ℝ) : ℝ :=
+  rb.y w x (grid.pick (rb.neg w rs x) n 0 1)
+
++ rb.cover (P : ℝ → Prop) : grid.Cover P (grid.hit P)
+  constructor
+  · intro a b p; exact (grid.hit_zero P a b).mpr p
+  · intro n a b p; exact (grid.hit_next P n a b).mpr p
+
++ rb.row_eventual (w : rb.Band) (rs : list (list ℝ)) (x t : ℝ) (i : 0 ≤ t) (j : t ≤ 1)
+    (p : rb.neg w rs x t) : ∃ n : ℕ, ∀ m : ℕ, n ≤ m → rb.miss w rs m x
+  have c := rb.cont rs (fun _ => x) (fun z => rb.y w x z) t (continuous_at.const x t) (rb.vertical w x t)
+  exact grid.strict (fun z => br.value x (rb.y w x z) rs) (fun _ => 0) (grid.hit (rb.neg w rs x)) (rb.cover (rb.neg w rs x)) 0 1 t i j c (continuous_at.const 0 t) p
+
++ rb.miss_eventual (w : rb.Band) (ok : rb.admissible w) (rs : list (list ℝ)) (no : ¬rb.valid w rs) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → rb.miss w rs m (rb.column w rs m)
+  by_contra never; apply no; intro x y lo hi a b
+  by_contra bad; apply never
+  obtain ⟨t,i,j,e⟩ := rb.encode w ok x y ⟨lo,hi,a,b⟩
+  have c := rb.cont rs (fun z => z) (fun z => rb.y w z t) x (continuous_at.id x) (rb.horizontal w x t (ok.2 x lo hi).1)
+  have f : ∀ z, br.value z (rb.y w z t) rs < 0 → ∃ n : ℕ, ∀ m : ℕ, n ≤ m → rb.miss w rs m z
+    intro z p; exact rb.row_eventual w rs z t i j p
+  have h : br.value x (rb.y w x t) rs < 0 := by rw [e]; linarith
+  unfold rb.column
+  exact grid.diagonal_search (fun z => br.value z (rb.y w z t) rs) (fun _ => 0) (rb.miss w rs) f w.l w.h x lo hi c (continuous_at.const 0 x) h

@@ -1,0 +1,16 @@
+import finite_thin_witness
+
+-- Two coordinate lines in three dimensions have just one common normal.
+-> vat.axis (i j : ℕ) : ℝ := fp.unit 1 i*fp.unit 0 j
+
++ vat.plane (U : ℕ → ℕ → ℝ) (p : fsv.gram 1 3 U fp.unit) :
+    fov.normal 1 3 U (fva.normal 1 U fp.unit)
+  have v : fsv.inv 1 fp.unit fp.unit fp.unit := by decide
+  exact (fva.project 1 3 U fp.unit fp.unit fp.unit p v).1
+
++ vat.thin : fxt.thin 3 (fbi.map 1 fp.unit) (fbi.map 1 vat.axis)
+  have j : fpl.joint 3 (fbi.map 1 fp.unit) (fbi.map 1 vat.axis)
+    refine ⟨fp.unit 2,by decide,?_,?_⟩
+    · intro z; rw [←fbi.adjoint]; exact flr.zero 1 z _ (by decide)
+    intro z; rw [←fbi.adjoint]; exact flr.zero 1 z _ (by decide)
+  exact fva.thin 1 3 fp.unit vat.axis (fva.normal 1 fp.unit fp.unit) (fva.normal 1 vat.axis fp.unit) (vat.plane fp.unit (by decide)) (vat.plane vat.axis (by decide)) j (by decide)

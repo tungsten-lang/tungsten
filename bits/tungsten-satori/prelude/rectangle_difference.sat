@@ -1,0 +1,71 @@
+-- The symmetric difference tells where a proposed rewrite fails.
+-- An algebraic exception is witnessed by one nonzero polynomial.
+import branch_projection
+
+-> pg.xor (f g : fq.Form) : fq.Form :=
+  fq_or (fq_and f (fq.neg g)) (fq_and (fq.neg f) g)
+
++ pg.xor_at (f g : fq.Form) (x y : ℝ) :
+    fq.at x y (pg.xor f g) ↔ ¬(fq.at x y f ↔ fq.at x y g)
+  simp only [pg.xor,fq.at,fq.neg_at]; tauto
+
++ pg.diff_at (D : Prop) (f g : fq.Form) (x y : ℝ) :
+    (D ∧ fq.at x y (pg.xor f g)) ↔ ¬((D ∧ fq.at x y f) ↔ (D ∧ fq.at x y g))
+  rw [pg.xor_at]; tauto
+
+-> pg.except_on (P Q : ℝ × ℝ → Prop) (p : list (list ℝ)) : Prop :=
+  ¬all ic.zeros p ∧ ∀ x y, br.value x y p ≠ 0 → (P (x,y) ↔ Q (x,y))
+
++ pg.except_iff (P Q : ℝ × ℝ → Prop) (p : list (list ℝ)) :
+    pg.except_on P Q p ↔ ¬all ic.zeros p ∧ pg.vanish (pg.diff P Q) p
+  constructor
+  · intro h; refine ⟨h.1,?_⟩; intro x y u; by_contra k; exact u (h.2 x y k)
+  · intro h; refine ⟨h.1,?_⟩; intro x y u; by_contra k; exact u (h.2 x y k)
+
++ pg.except_small (P Q : ℝ × ℝ → Prop) (r : tf.Rect)
+    (b : ∀ x y, pg.diff P Q (x,y) → tf.inside r x y)
+    (p : list (list ℝ)) (e : pg.except_on P Q p) : pg.agree pg_area P Q
+  have h := (pg.except_iff P Q p).mp e
+  intro k; exact h.1 (pg.rich_dense (pg.diff P Q) r b k p h.2)
+
++ pg.except_trans (P Q R : ℝ × ℝ → Prop) (p q : list (list ℝ))
+    (a : pg.except_on P Q p) (b : pg.except_on Q R q) : pg.except_on P R (br.mul p q)
+  refine ⟨pg.live_mul p q a.1 b.1,?_⟩; intro x y k; rw [br.mul_eval] at k
+  have i := a.2 x y (by intro h; apply k; rw [h]; ring)
+  have j := b.2 x y (by intro h; apply k; rw [h]; ring)
+  tauto
+
+-> tf.distance (r : tf.Rect) (f g : fq.Form) : pg.Dimension :=
+  tf.split_dim r (pg.xor f g)
+
++ tf.diff_at (r : tf.Rect) (f g : fq.Form) (z : ℝ × ℝ) :
+    tf.pairs r (pg.xor f g) z ↔ pg.diff (tf.pairs r f) (tf.pairs r g) z
+  exact pg.diff_at (tf.inside r (fst z) (snd z)) f g (fst z) (snd z)
+
++ tf.distance_eq (r : tf.Rect) (f g : fq.Form) :
+    tf.distance r f g = pg.distance (tf.pairs r f) (tf.pairs r g)
+  unfold tf.distance; rw [tf.split_eq,tf.rank_eq]; exact pg.rank_change _ _ (tf.diff_at r f g)
+
++ tf.distance_iff (r : tf.Rect) (f g : fq.Form) (k : pg.Dimension) :
+    tf.distance r f g = k ↔ pg.kind (pg.diff (tf.pairs r f) (tf.pairs r g)) k
+  unfold tf.distance; rw [tf.split_iff]; constructor
+  · exact pg.kind_change _ _ (tf.diff_at r f g) k
+  · exact pg.kind_change _ _ (by intro z; exact (tf.diff_at r f g z).symm) k
+
+-> tf.exception (r : tf.Rect) (f g : fq.Form) : list (list ℝ) := pg.envelope r (pg.xor f g)
+
++ tf.exception_iff (r : tf.Rect) (f g : fq.Form) :
+    tf.distance r f g ≠ pg_open ↔ pg.except_on (tf.pairs r f) (tf.pairs r g) (tf.exception r f g)
+  constructor
+  · intro h
+    have n : ¬tf.interior r (pg.xor f g)
+      intro k; apply h; unfold tf.distance
+      exact (tf.split_iff r (pg.xor f g) pg_open).mpr ((tf.interior_iff r (pg.xor f g)).mp k)
+    have u := tf.interior_no r (pg.xor f g) n
+    rw [pg.except_iff]; refine ⟨u.1,?_⟩
+    intro x y t; exact u.2 x y ((tf.diff_at r f g (x,y)).mpr t)
+  · intro e
+    have b : ∀ x y, pg.diff (tf.pairs r f) (tf.pairs r g) (x,y) → tf.inside r x y
+      intro x y t; exact ((tf.diff_at r f g (x,y)).mpr t).1
+    have k := pg.except_small _ _ r b _ e
+    rw [tf.distance_eq]; exact (pg.agree_iff _ _ _).mp k

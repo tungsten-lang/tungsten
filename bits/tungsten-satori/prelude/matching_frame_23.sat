@@ -1,0 +1,40 @@
+-- A realization of the triangular simple-term count at 23 labels.
+import cyclic_pairing_23
+import symmetric_frame_identity
+import matching_price_floor
+
++ fr23.frame : sqf.frame 23 276 fr23.a fr23.b 864 36
+  intro i a j b; rw [fr23.gram i j a b]; unfold fp.unit
+  by_cases h : i = j
+  · rw [h]; ring
+  · rw [if_neg h,if_neg (by omega)]; ring
+
++ fr23.kernel (i j l m : ℕ) (a : i < 23) (b : j < 23) (g : l < 23) (h : m < 23) :
+    sqf.value 276 fr23.a fr23.b 300 i j l m = sfm.kernel 129600 129600 i j l m
+  exact sqf.identity 23 276 (by decide) _ _ 864 36 300 129600 fr23.frame (by decide) (by decide) (by decide) i j l m a b g h
+
+-> fr23.U (i j : ℕ) : ℝ := -(sqf.form 276 fr23.a i j)
+-> fr23.V (i j : ℕ) : ℝ := sqf.form 276 fr23.b i j
+-> fr23.A (i t : ℕ) : ℝ := 300*fr23.a t i
+-> fr23.B (i t : ℕ) : ℝ := fr23.a t i
+-> fr23.C (i t : ℕ) : ℝ := fr23.b t i
+
++ fr23.simple : sfm.simple 129600 129600 23 276 fr23.U fr23.V fr23.A fr23.B fr23.C fr23.C
+  intro i a j b l g m h
+  rw [←fr23.kernel i j l m a b g h]
+  have e : (∑ t < 276, fr23.A i t*fr23.B j t*fr23.C l t*fr23.C m t) =
+      300*sqf.sum 276 fr23.a fr23.b i j l m
+    unfold sqf.sum; rw [←sum_const_mul.real]
+    apply sum_below.congr; intro t ht; unfold fr23.A; unfold fr23.B; unfold fr23.C; ring
+  rw [e]; unfold sqf.value; unfold fr23.U; unfold fr23.V; ring
+
++ fr23.improves : log 322/log 23 < log 433/log 27
+  have t := (sfm.improvement 129600 129600 (by decide) 23 276 (by decide) _ _ _ _ _ _ fr23.simple).mpr (by decide)
+  have e : ((23:ℕ):ℝ) = 23 := by decide
+  have g : mfl.charge 23 276 = 322 := by decide
+  rw [e,g] at t; exact t
+
++ fr23.ratio : log 322/log 23 < 1+218/259
+  have p := (mxp.upper 23 322 477 259 (by decide) (by decide) (by decide)).mpr (by decide)
+  have l : ((477:ℕ):ℝ)/((259:ℕ):ℝ) = 1+218/259 := by decide
+  rw [l] at p; exact p

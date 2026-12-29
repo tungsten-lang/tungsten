@@ -1,0 +1,80 @@
+import dyadic_tensor_product
+
+-- A signed rectangular summand and a differently scaled right summand.
+-- The first two coordinates are sites, then column and row.
+-> mul_test.A : db.Array := db.Array.mk 2 1 (fun _ => 2) 2
+  (fun i j q => if i = 1 ∧ j = 0 ∧ q 0 = 1 ∧ q 1 = 0 then -5 else 0)
+-> mul_test.B : db.Array := db.Array.mk 1 2 (fun _ => 1) 3 (fun _ j _ => if j = 1 then 3 else 0)
+-> mul_test.S : db.Array := db.plus 2 mul_test.A mul_test.B
+
++ mul_test.signed :
+    db.entry 2 mul_test.S 1 0 (fun s => if s = 0 then 1 else 0) = -(5/4) ∧
+    db.entry 2 mul_test.S 2 2 (fun _ => 2) = 3/8
+  decide
+
++ mul_test.mixed :
+    db.entry 2 mul_test.S 2 0 (fun _ => 2) = 0 ∧
+    db.entry 2 mul_test.S 2 2 (fun s => if s = 0 then 2 else 1) = 0 ∧
+    db.entry 0 (db.plus 0 mul_test.A mul_test.B) 1 2 (fun _ => 0) = 0
+  decide
+
+-- A two-block fixed factor, repeated labels, independent wire
+-- digits, and the totalization of an empty block list.
+-> mul_test.T : db.Tensor := db.Tensor.mk (fun _ => mul_test.A)
+-> mul_test.U : db.New := db.new.add (db.general mul_test.T) db.ap
+-> mul_test.V : db.New := db.new.add db.bp db.bp
+
++ mul_test.open (d : ℕ) :
+    db.newBelow d (db.new.mul db.bp mul_test.U)
+      (db.new.mul mul_test.V mul_test.U)
+  exact db.mul_new d db.bp mul_test.V mul_test.U (db.project_new d db.bp db.bp)
+
++ mul_test.both (d : ℕ) :
+    db.newBelow d (db.new.mul db.new.one db.bp) (db.new.mul mul_test.U mul_test.V)
+  exact db.mul_mono_new d db.new.one mul_test.U db.bp mul_test.V (db.unit_new d mul_test.U) (db.project_new d db.bp db.bp)
+
++ mul_test.empty (d : ℕ) :
+    db.newBelow d (db.new.mul (db.New.mk []) db.new.one) (db.new.mul (db.New.mk []) mul_test.V)
+  exact db.mul_left_new d _ _ (db.New.mk []) (db.unit_new d mul_test.V)
+
+-- db.unit_wire uses a split binary identity. Multiplication groups
+-- the entire old sum into a single checked dense factor.
+-> mul_test.Z : db.Old := db.old.add (db.single [mul_test.T]) db.wire
+
++ mul_test.old (d : ℕ) :
+    db.oldBelow d (db.old.mul db.old.one mul_test.Z) (db.old.mul db.wire mul_test.Z)
+  exact db.mul_old d _ _ mul_test.Z (db.unit_wire d)
+
++ mul_test.old_both (d : ℕ) :
+    db.oldBelow d (db.old.mul db.old.one db.old.one) (db.old.mul db.wire mul_test.Z)
+  exact db.mul_mono_old d _ _ _ _ (db.unit_wire d) (db.unit_old d mul_test.Z)
+
++ mul_test.old_empty :
+    db.oldBelow 0 (db.old.mul (db.Old.mk []) db.old.one) (db.old.mul (db.Old.mk []) db.wire)
+  exact db.mul_left_old 0 _ _ (db.Old.mk []) (db.unit_wire 0)
+
++ mul_test.context (d : ℕ) : db.mul_context d
+  exact db.mul_new d
+
++ mul_test.closure (d : ℕ) (X Y : db.New)
+    (p : sc.generated db.new (db.newBelow d) X Y) : db.newBelow d X Y
+  exact (db.generated_iff d X Y).mp p
+
+#axioms dm.fixed_power
+#axioms dm.cross
+#axioms dm.order
+#axioms dm.grid_split
+#axioms dm.sum
+#axioms dm.group
+#axioms dm.old_iff
+#axioms db.mul_new
+#axioms db.mul_old
+#axioms db.mul_mono_new
+#axioms db.mul_mono_old
+#axioms db.compatibility
+#axioms db.order_new
+#axioms db.generated_iff
+#axioms db.strict_raw_iff
+#axioms db.powers_new
+#axioms db.comparison_of_reblock
+#axioms db.insertion_of_reblock

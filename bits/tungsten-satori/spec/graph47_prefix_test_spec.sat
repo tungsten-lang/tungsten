@@ -1,0 +1,19 @@
+import graph47_prefix_test
+
++ tjq.prefix (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (u : g47.family 912 F B C) :
+    g47.completable 912 F B C ↔ g47.supply 912 46 F B C ∧ g47.consistent 912 F B C
+  exact g47.prefix_test 912 F B C h u (by decide) (by decide)
+
++ tjq.conflict (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (b x : ℕ → ℝ) (p : g47.fits 912 F B C 2 b) (q : g47.fits 912 F B C 2 x)
+    (t : g47.different b x) (e : finite_l2.dot 165 b x = 21) : ¬g47.completable 912 F B C
+  intro v; have a := g47.no_conflict 912 F B C h (by decide) (by decide) v 2 b 2 x p q t
+  rw [e] at a; have z : ¬g47.link 2 2 21 := by decide
+  exact z a
+
++ tjq.tail_ignored : ¬g47.different (fun i => 0) (fp.unit 165)
+  decide
+
++ tjq.last_column : g47.different (fun i => 0) (fp.unit 164)
+  decide

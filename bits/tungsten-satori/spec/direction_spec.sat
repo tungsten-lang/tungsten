@@ -1,0 +1,86 @@
+import interval_witness
+import linear_directions
+
+-> sct.events : list ℝ := [2,1/2,1/3,1/2,0,-1,1,2/3]
+-> sct.dot (x : ℝ) : Prop := x = 1/3
+-> sct.band (x : ℝ) : Prop := 1/3 < x ∧ x < 1/2
+-> sct.either (x : ℝ) : Prop := sct.dot x ∨ sct.band x
+-> sct.line (x : ℝ) : Prop := 0 < sweep.line 3 (-2) x
+-> sct.line_cuts : list ℝ := sweep.breaks 3 (-2)
+-> sct.accept (D : ℝ → Prop) (p : Prop) (a b : ℝ) : Prop :=
+  sweep.proof D p sct.events 0 1 (a,b)
+
++ sct.one : sweep.scan sct.dot True sct.events 0 1
+  decide
+
++ sct.isolated : ¬sweep.scan sct.dot False sct.events 0 1
+  decide
+
++ sct.hit : sweep.pick sct.dot True sct.events 0 1 = (1/3,1/3)
+  decide
+
++ sct.gap : sweep.pick sct.band False sct.events 0 1 = (1/3,1/2)
+  decide
+
++ sct.band_hit : sweep.scan sct.band True sct.events 0 1
+  decide
+
++ sct.no_endpoint : ¬sweep.scan (fun x => x = 1) True sct.events 0 1
+  decide
+
++ sct.priority : sweep.pick sct.either True sct.events 0 1 = (1/3,1/3)
+  decide
+
++ sct.ignore_point : sweep.pick sct.either False sct.events 0 1 = (1/3,1/2)
+  decide
+
++ sct.half : sct.accept sct.band False (1/3) (1/2)
+  decide
+
++ sct.subinterval : sct.accept sct.band False (3/8) (7/16)
+  decide
+
++ sct.wrong : ¬sct.accept sct.dot True (1/2) (1/2)
+  decide
+
++ sct.wrong_mode : ¬sct.accept sct.dot False (1/3) (1/3)
+  decide
+
++ sct.reversed : ¬sct.accept sct.band False (1/2) (1/3)
+  decide
+
++ sct.cross : ¬sct.accept sct.band False (1/4) (1/2)
+  decide
+
++ sct.outside : ¬sct.accept (fun x => True) True 2 2
+  decide
+
++ sct.flat : sweep.breaks 0 0 = [] ∧ sweep.breaks 3 3 = []
+  decide
+
++ sct.root : sct.line_cuts = [2/5]
+  decide
+
++ sct.reverse_root : sweep.breaks (-3) 2 = [2/5]
+  decide
+
++ sct.ignored : sweep.pick (fun x => True) False [3,-1] 0 1 = (0,1)
+  decide
+
++ sct.affine : sweep.pick sct.line False sct.line_cuts 0 1 = (2/5,1)
+  decide
+
++ sct.negative : sweep.pick (fun x => x < -1) False [-1,5,-1] (-3) 0 = (-3,-1)
+  decide
+
++ sct.false : ¬sweep.scan (fun x => False) True sct.events 0 1
+  decide
+
++ sct.stable : sweep.stable sct.line sct.line_cuts 0 1
+  intro l h a b k x y i j; exact (sweep.fixed 3 (-2) l h k x y i j).1
+
++ sct.certified : ¬set.finite (sweep.part sct.line 0 1)
+  rw [←sweep.infinite _ _ 0 1 (by linarith) sct.stable]
+  exact sweep.replay _ False _ 0 1 (by linarith) sct.stable (2/5,1) (by decide)
+
+#axioms sct.certified

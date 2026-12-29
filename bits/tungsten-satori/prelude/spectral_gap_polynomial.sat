@@ -1,0 +1,61 @@
+-- Approximate an upper bound on X-Y by a ratio p/m in the pinned
+-- variables. Pay for a global bound only away from the prescribed tuple.
+import spectral_gap
+
++ spgap.strict (s a b : ℝ) (hs : 0 < s) :
+    spectral.value s a < spectral.value s b ↔ a < b
+  unfold spectral.value; rw [exp_lt_exp]
+  constructor
+  · intro h; by_contra bad
+    linarith [div_le_div_of_nonneg_right.real b a s (by linarith) (by linarith)]
+  · intro h; exact div_lt_div_of_pos_right.real _ _ _ h hs
+
++ spgap.constant (a : β → ℝ) (s : ℝ) (n : ℕ) (h : 0 < n) :
+    spectral.monomial s (fun _ : β → ℝ => (n:ℝ))
+  intro P c pow mul; exact c n h
+
++ spgap.envelope (D : spectral.Data α) (r : spectral.ranked D) (x : β → α) (a : β → ℝ)
+    (X Y : α) (s z : ℝ) (hs : 0 < s)
+    (gap : ∀ H, spgap.agrees D x a H → H X - H Y < z) :
+    ∃ m p, spectral.monomial s m ∧ spectral.polynomial s p ∧
+      p a < spectral.value s z * m a ∧ ∀ H, spectral.Point D H →
+        spectral.value s (H X - H Y) * m (fun i => H (x i)) < p (fun i => H (x i))
+  obtain ⟨ids,e,pe,near⟩ := spgap.stable D r x a X Y z gap
+  obtain ⟨n,d,pn,pd,lo,hi⟩ := spectral.between _ _ (spectral.value_pos s (z-e))
+    ((spgap.strict s (z-e) z hs).mpr (by linarith))
+  have dp := (cast_pos.real d).mpr pd
+  have np := (cast_pos.real n).mpr pn
+  obtain ⟨B,bd⟩ := spgap.bound D r X Y
+  obtain ⟨k,large⟩ := exists_nat_gt.real ((d:ℝ) * spectral.value s B)
+  have kp : 0 < (k:ℝ) := by linarith [mul_pos.real _ _ dp (spectral.value_pos s B)]
+  have margin : 0 < ((d:ℝ)*spectral.value s z - (n:ℝ))/(k:ℝ)
+    exact div_pos.real _ _ (by linarith) kp
+  obtain ⟨m,p,hm,hp,small,cover⟩ := spectral.amplify s a e hs pe ids _ margin
+  refine ⟨fun v => m v * (d:ℝ),fun v => m v * (n:ℝ) + p v * (k:ℝ),
+    spectral.times s _ _ hm (spgap.constant a s d pd),?_,?_,?_⟩
+  · intro P c add
+    apply add
+    · exact c _ (spectral.times s _ _ hm (spgap.constant a s n pn))
+    · exact (spectral.distribute s _ _ hp (spgap.constant a s k ((cast_pos.real k).mp kp))) P c add
+  · have u := mul_lt_mul_of_pos_left.real _ _ _ small kp
+    have eq : ∀ j : ℝ, (k:ℝ)*(j/(k:ℝ)) = j
+      intro j; rw [mul_comm.real,mul_div_cancel.real _ _ (by linarith)]
+    rw [←mul_assoc.real (k:ℝ) (((d:ℝ)*spectral.value s z-(n:ℝ))/(k:ℝ)) (m a),eq] at u
+    nlinarith
+  · intro H h
+    set v := fun i => H (x i) with hv
+    have mp := spectral.mon_pos s m hm v
+    have pp := spectral.poly_nonneg s p hp v
+    by_cases away : ∃ i ∈ ids, e < |v i - a i|
+    · have t := mul_le_mul_of_nonneg_left.real _ _ (d:ℝ) (spectral.value_mono s _ _ hs (bd H h)) (by linarith)
+      have j : (d:ℝ)*spectral.value s (H X - H Y) < (k:ℝ) := by linarith
+      have u := mul_lt_mul_of_pos_right.real _ _ _ j mp
+      have w := mul_le_mul_of_nonneg_right.real _ _ (k:ℝ) (cover v away) (by linarith)
+      nlinarith [mul_pos.real _ _ mp np]
+    · have t : H X - H Y < z-e
+        apply near H h
+        intro i hi; by_contra bad; exact away ⟨i,hi,by rw [hv]; linarith⟩
+      have j := mul_lt_mul_of_pos_left.real _ _ _ ((spgap.strict s (H X - H Y) (z-e) hs).mpr t) dp
+      have w : (d:ℝ)*spectral.value s (H X - H Y) < (n:ℝ) := by linarith
+      have u := mul_lt_mul_of_pos_right.real _ _ _ w mp
+      nlinarith [mul_nonneg.real _ (k:ℝ) pp (by linarith)]

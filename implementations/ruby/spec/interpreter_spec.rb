@@ -877,6 +877,23 @@ RSpec.describe Tungsten::Interpreter do
   # the argument's runtime type, mirroring the self-hosted interpreter's
   # select_typed_overload (see spec/compiler/overload_exact_tag_parity_spec.w).
 
+  it "keeps explicitly reopened shifts on the BigInt side of the signed i48 boundary" do
+    code = <<~W
+      + BigInt
+        -> <<(other)(Int)
+          7004
+        -> >>(other)(Int)
+          7005
+      -> shifts(x)
+        [type(x), x.type(), x.<<(1), x.>>(1)]
+      [shifts(1 << 47), shifts(-(1 << 47)), shifts(-(1 << 47) - 1), shifts(7)]
+    W
+    expect(run(code)).to eq([
+      ["BigInt", "BigInt", 7004, 7005], ["Int", "Int", -(1 << 48), -(1 << 46)],
+      ["BigInt", "BigInt", 7004, 7005], ["Int", "Int", 14, 3]
+    ])
+  end
+
   it "dispatches typed overloads by argument runtime type" do
     code = <<~W
       + TagBox
@@ -931,6 +948,27 @@ RSpec.describe Tungsten::Interpreter do
     expect(run(code)).to eq("number-arm bigint-arm")
   end
 
+  it "loads Core Vec3 and dispatches typed vector and scalar operators" do
+    code = <<~W
+      a = Vec3<f64>.new([~8.0, ~12.0, ~16.0] ## f64[3])
+      b = Vec3<f64>.new([~2.0, ~4.0, ~8.0] ## f64[3])
+      [(a / 2).x, (a / b).y, (a ⊙ b).z, (a * b).x]
+    W
+    expect(run(code)).to eq([4.0, 3.0, 128.0, 16.0])
+  end
+
+  it "reopens Vec3 without losing Vector ancestry or the Core constructor" do
+    code = <<~W
+      + Vec3
+        -> half
+          self / 2
+      v = Vec3<f64>.new([~6.0, ~8.0, ~10.0] ## f64[3])
+      [v.half.x, v.is_a?("Vector")]
+    W
+    expect(run(code)).to eq([3.0, true])
+  end
+
+  # Vec3 is a Core class. Reopening it keeps Vector as its superclass.
   it "matches typed overloads by user-class ancestry" do
     code = <<~W
       + TagVec
@@ -957,13 +995,13 @@ RSpec.describe Tungsten::Interpreter do
 
       Commands.new.commands
     W
-    expect(run(code)).to eq({ "install" => :ok })
+    expect(run(code)).to eq({ install: :ok })
   end
 
   # Hashes
 
   it "evaluates hash literals" do
-    expect(run("{ one: 1, two: 2 }")).to eq({ "one" => 1, "two" => 2 })
+    expect(run("{ one: 1, two: 2 }")).to eq({ one: 1, two: 2 })
   end
 
   it "evaluates empty hash" do
@@ -975,11 +1013,11 @@ RSpec.describe Tungsten::Interpreter do
   end
 
   it "indexes hashes with []" do
-    expect(run("h = { name: \"erik\" }\nh[\"name\"]")).to eq("erik")
+    expect(run("h = { name: \"erik\" }\nh[:name]")).to eq("erik")
   end
 
-  it "indexes hashes with indifferent string and symbol keys" do
-    expect(run("h = { name: \"erik\" }\n[h[\"name\"], h[:name]]")).to eq(["erik", "erik"])
+  it "distinguishes string and symbol hash keys" do
+    expect(run("h = { name: \"erik\" }\n[h[\"name\"], h[:name]]")).to eq([nil, "erik"])
   end
 
   # case/when

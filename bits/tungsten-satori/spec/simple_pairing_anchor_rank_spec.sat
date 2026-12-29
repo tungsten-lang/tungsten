@@ -1,0 +1,16 @@
+import simple_pairing_anchor_rank
+
++ cmt.shorter : (∃ A, sqf.frame 47 1110 A A 48 1 ∧ fcm.test 47 1110 A 0 1) ↔
+    ∃ A, fqr.prefix 47 1077 7 A ∧ fcm.test 47 1077 A 0 1
+  have q := fcm.short 47 1110 18 (by decide) (by decide) fcm.eighteen 7 (by decide) (by decide)
+  have e : ((47:ℕ):ℝ)+1 = 48 := by decide
+  rw [e] at q
+  rw [←q]; exact fcm.prefix 47 1077 4 (by decide) (by decide) 7 (by decide) (by decide) (fcm.linear 47 _ (by decide) (by decide))
+
++ cmt.shape : 1110+2*47 = 1204 ∧ 1077+2*47 = 1171 ∧ 2*1128 = 47*48
+  decide
+
++ cmt.other (a b : ℕ → ℕ) (h : symc.basis 47 1128 a b) :
+    (∃ A, sqf.frame 47 1110 A A 48 1 ∧ flr.detect 1128 1204 (fcm.matrix 47 1110 a b A 0 1)) ↔
+    ∃ A, fqr.prefix 47 1077 7 A ∧ flr.detect 1128 1171 (fcm.matrix 47 1077 a b A 0 1)
+  rw [←fcm.list1110 a b h,←fcm.list1077 a b h]

@@ -1,0 +1,53 @@
+-- A product of independent linear forms stays a product. This is what
+-- lets the second restriction be substituted by local matrix products.
+import dyadic_probe
+
++ dt.dot_scale (L : ℕ) (w f g : ℕ → ℝ) (c : ℝ) (h : ∀ i, f i = c*g i) :
+    dt.dot L w f = c*dt.dot L w g
+  unfold dt.dot; rw [←sum_const_mul.real]
+  apply sum_below.congr; intro i hi; rw [h i]; ring
+
++ dt.factor (L : ℕ) (W : dt.Weights) (D E : ℕ → ℕ → ℕ → ℕ → ℝ) (r z : ℕ) (u : ℕ → ℕ) (d : ℕ)
+    (e : ∀ s < d, E s (db.out r s) z (u s) = dt.dot L (W.D s) (fun x => D s x z (u s))) :
+    ∀ (R : (ℕ → ℕ) → ℕ) (c : ℝ), (∀ q s, s < d → db.out (R q) s = q s) →
+      dt.box L W.D d (fun q => c*db.local_prod D (R q) z u d) = c*db.local_prod E r z u d
+  induction d with e R c h d ih e R c h
+  · rfl
+  · rw [succ_eq_add_one.nat]; simp only [dt.box,db.local_prod]
+    rw [e d (by omega),←mul_assoc.real]
+    apply dt.dot_scale
+    intro i
+    have a := ih (by intro s hs; exact e s (by omega)) (fun q => R (fun s => if s = d then i else q s)) (c*D d i z (u d))
+      (by intro q s hs; rw [h _ s (by omega),if_neg (by omega)])
+    have b : ∀ q : ℕ → ℕ, db.out (R (fun s => if s = d then i else q s)) d = i
+      intro q; rw [h _ d (by omega)]; simp
+    have eq : ∀ q : ℕ → ℕ, c * (db.local_prod D (R (fun s => if s = d then i else q s)) z u d *
+        D d (db.out (R (fun s => if s = d then i else q s)) d) z (u d)) =
+        c*D d i z (u d)*db.local_prod D (R (fun s => if s = d then i else q s)) z u d
+      intro q; rw [b]; ring
+    simp only [eq]; rw [a]; ring
+
++ dt.rank (d L : ℕ) (W : dt.Weights) (D E : ℕ → ℕ → ℕ → ℕ → ℝ) (r z : ℕ)
+    (u : ℕ → ℕ) (A B P : ℕ → ℝ) (v : ℝ)
+    (e : ∀ s < d, E s (db.out r s) z (u s) = dt.dot L (W.D s) (fun x => D s x z (u s))) :
+    dt.probe d L W (fun t => v*db.local_prod D t.r z u d*A (db.outA t.r)*B (db.outB t.r)*P t.p) =
+      v*db.local_prod E r z u d * dt.dot L W.A A * dt.dot L W.B B * dt.dot L W.P P
+  unfold dt.probe
+  have inner : ∀ a b i, dt.box L W.D d (fun q =>
+      v*db.local_prod D (db.row d a b q) z u d*A (db.outA (db.row d a b q))*B (db.outB (db.row d a b q))*P i) =
+      (v*A a*B b*P i)*db.local_prod E r z u d
+    intro a b i
+    have t := dt.factor L W D E r z u d e (fun q => db.row d a b q) (v*A a*B b*P i)
+      (by intro q s hs; exact (db.row_spec d a b q).2.2 s hs)
+    rw [←t]; congr 1; funext q
+    rw [(db.row_spec d a b q).1,(db.row_spec d a b q).2.1]; ring
+  have mid : ∀ a b, dt.dot L W.P (fun i => (v*A a*B b*P i)*db.local_prod E r z u d) =
+      (v*A a*B b*db.local_prod E r z u d)*dt.dot L W.P P
+    intro a b; apply dt.dot_scale; intro i; ring
+  have left : ∀ a, dt.dot L W.B (fun b => v*A a*B b*db.local_prod E r z u d*dt.dot L W.P P) =
+      (v*A a*db.local_prod E r z u d*dt.dot L W.P P)*dt.dot L W.B B
+    intro a; apply dt.dot_scale; intro i; ring
+  simp [inner,mid,left]
+  have top := dt.dot_scale L W.A (fun a => v*A a*db.local_prod E r z u d*dt.dot L W.P P*dt.dot L W.B B) A
+    (v*db.local_prod E r z u d*dt.dot L W.P P*dt.dot L W.B B) (by intro i; ring)
+  rw [top]; ring

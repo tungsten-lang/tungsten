@@ -1,0 +1,48 @@
+-- Determine exactly which uniform charges would beat the 23-label
+-- construction. A decomposition is a hypothesis in both directions.
+import matching_frame_23
+
++ fr23.inner : ∀ k < 31, 24 ≤ k → (mfl.cost (k:ℝ))^120 < (k:ℝ)^221
+  decide
+
++ fr23.outer : ∀ k < 33, 31 ≤ k → (k:ℝ)^698 < (mfl.cost (k:ℝ))^379
+  decide
+
++ fr23.left : ((221:ℕ):ℝ)/((120:ℕ):ℝ) < mxp.score 23 322
+  exact (mxp.lower 23 322 221 120 (by decide) (by decide) (by decide)).mpr (by decide)
+
++ fr23.right : mxp.score 23 322 < ((698:ℕ):ℝ)/((379:ℕ):ℝ)
+  exact (mxp.upper 23 322 698 379 (by decide) (by decide) (by decide)).mpr (by decide)
+
++ fr23.window (k : ℕ) (u : 23 ≤ k) (v : k ≤ 32) :
+    mfl.rate (k:ℝ) < mxp.score 23 322 ↔ 24 ≤ k ∧ k ≤ 30
+  have a := mkc.at k (by omega)
+  constructor
+  · intro t
+    have b : 24 ≤ k
+      by_contra e
+      have q : k = 23 := by omega
+      have j : ((23:ℕ):ℝ) = 23 := by decide
+      have g : mfl.cost 23 = 322 := by decide
+      unfold mfl.rate at t; rw [q,j,g] at t; linarith
+    refine ⟨b,?_⟩; by_contra e
+    have m := (mxp.lower _ _ 698 379 a (mfl.pos _ a) (by decide)).mpr (fr23.outer k (by omega) (by omega))
+    unfold mfl.rate at t; linarith [fr23.right]
+  · intro z
+    have g := z.2
+    have m := (mxp.upper _ _ 221 120 a (mfl.pos _ a) (by decide)).mpr (fr23.inner k (by omega) z.1)
+    unfold mfl.rate; linarith [fr23.left]
+
++ sfm.beats_frame (x y : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 1 < k)
+    (U V A B C D : ℕ → ℕ → ℝ) (t : sfm.simple x y k r U V A B C D) :
+    mxp.score (k:ℝ) (mfl.charge k r) < mxp.score 23 322 ↔
+      24 ≤ k ∧ k ≤ 30 ∧ k*(k+1) = 2*r ∧ x = y
+  constructor
+  · intro h
+    have i : mxp.score 23 322 < mkc.opt := fr23.improves
+    obtain ⟨l,u,e,z⟩ := (sfm.improvement x y p k r a U V A B C D t).mp (by linarith)
+    rw [mfl.exact k r e] at h
+    obtain ⟨b,c⟩ := (fr23.window k l u).mp h
+    exact ⟨b,c,e,z⟩
+  · intro t; obtain ⟨l,u,e,z⟩ := t
+    rw [mfl.exact k r e]; exact (fr23.window k (by omega) (by omega)).mpr ⟨l,u⟩

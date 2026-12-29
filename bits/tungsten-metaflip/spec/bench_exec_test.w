@@ -30,8 +30,11 @@ expect(counts, "report says not killed", r["killed"], false)
 expect(counts, "CPU time is positive", r["cpu_s"] > 0.0, true)
 expect(counts, "CPU time is plausible", r["cpu_s"] < 5.0, true)
 expect(counts, "user + system add up", Math.abs(r["user_s"] + r["sys_s"] - r["cpu_s"]) < 0.000002, true)
-expect(counts, "retired instructions are counted", r["instr_retired"] > 1000000, true)
-expect(counts, "cycles are counted", r["cycles"] > 1000000, true)
+on macos
+  expect(counts, "retired instructions are counted", r["instr_retired"] > 1000000, true)
+  expect(counts, "cycles are counted", r["cycles"] > 1000000, true)
+on linux
+  expect(counts, "instructions are not counted there", r["instr_retired"], nil)
 expect(counts, "resident set is reported", r["max_rss_kb"] > 0, true)
 expect(counts, "wall time is at least the CPU time", r["wall_s"] + 0.05 >= r["cpu_s"], true)
 

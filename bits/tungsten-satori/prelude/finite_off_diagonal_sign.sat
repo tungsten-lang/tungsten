@@ -1,0 +1,33 @@
+-- If a separated product is positive away from the diagonal,
+-- the diagonal signs follow from any rectangle on three indices.
+import real
+import arith
+
++ fod.corner (a b c d : ℝ) (p : 0 < a*b) (q : 0 < c*d) (t : 0 < c*b) :
+    0 < a*d
+  by_contra bad
+  have u := mul_pos.real _ _ p q
+  have v := mul_nonneg.real (-(a*d)) (c*b) (by linarith) (by linarith)
+  linarith
+
++ fod.avoid (n : ℕ) (l : 2 < n) (i : ℕ) :
+    ∃ j m : ℕ, j < n ∧ m < n ∧ i ≠ j ∧ i ≠ m ∧ j ≠ m
+  by_cases p : i = 0
+  · exact ⟨1,2,by omega,by omega,by omega,by omega,by omega⟩
+  · by_cases q : i = 1
+    · exact ⟨0,2,by omega,by omega,by omega,by omega,by omega⟩
+    · exact ⟨0,1,by omega,by omega,by omega,by omega,by omega⟩
+
++ fod.sign (n : ℕ) (l : 2 < n) (a b : ℕ → ℝ)
+    (p : ∀ i < n, ∀ j < n, i ≠ j → 0 < a i*b j) :
+    ∀ i < n, ∀ j < n, |a i|*|b j| = a i*b j
+  intro i hi j hj; rw [←abs_mul.real]; apply abs_of_pos.real
+  by_cases u : i = j
+  · obtain ⟨s,t,m,g,f,h,v⟩ := fod.avoid n l i
+    exact fod.corner (a i) (b s) (a t) (b j) (p i hi s m f) (p t g j hj (by omega)) (p t g s m (by omega))
+  · exact p i hi j hj u
+
++ fod.positive (a b : ℝ) (p : a*b^2 = 1) : 0 < a
+  by_contra bad
+  have e := mul_nonneg.real (-a) (b^2) (by linarith) (by nlinarith)
+  linarith

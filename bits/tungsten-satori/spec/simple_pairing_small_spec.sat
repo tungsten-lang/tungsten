@@ -1,0 +1,34 @@
+import simple_pairing_small
+
++ tqc.spans (A B : ℕ → ℕ → ℝ) (h : spn.frame 7 28 A B)
+    (S : ℕ → ℕ) (g : sws.listing 22 28 S) :
+    fsb.sees 7 (fsb.pick A S) (fun i => i < 22)
+  exact spn.spans 7 28 22 (by decide) B A (spn.reverse 7 28 A B h) S g (by decide) (by decide)
+
++ tqc.limit : 2*6 = 3*(3+1) ∧ 2*7 > 3*(3+1)
+  decide
+
++ tqc.labels : 2^3 < 9
+  decide
+
++ tqc.empty : ¬spn.exists_at 4 10
+  exact spn.absent 4 10 (by decide) (by decide) (by decide)
+
++ tqc.cost (y : ℝ) : ¬sfm.realizes 4 10 1 y
+  intro t; obtain ⟨U,V,A,B,C,D,h⟩ := t
+  have b := sfm.four_rank 1 y (by decide) 10 U V A B C D h; omega
+
++ tqc.two : spn.exists_at 2 3
+  apply (spn.through_seven 2 3 (by decide) (by decide) (by decide)).mpr; decide
+
++ tqc.three : spn.exists_at 3 6
+  apply (spn.through_seven 3 6 (by decide) (by decide) (by decide)).mpr; decide
+
++ tqc.seven : sfm.realizes 7 28 1 1
+  apply (sfm.through_seven 7 28 (by decide) (by decide) (by decide) 1 1 (by decide)).mpr; decide
+
++ tqc.unequal : ¬sfm.realizes 7 28 1 2
+  intro t
+  have b := (sfm.through_seven 7 28 (by decide) (by decide) (by decide) 1 2 (by decide)).mp t
+  have c : (1:ℝ) ≠ 2 := by decide
+  exact c b.1

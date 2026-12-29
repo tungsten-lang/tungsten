@@ -1,0 +1,52 @@
+-- The linear score of a word minus the total weight is the
+-- difference between the loads on symbols 2 and 0. On a fixed
+-- score slice, every mixed triple has loads in arithmetic progression.
+import ternary_support
+import digit_projection
+
+-> trw.load (s m : ℕ) : ℕ → ℕ → ℕ → ℕ
+  | 0, x, w => 0
+  | n+1, x, w => (if x%3 = s then w%m else 0) + trw.load s m n (x/3) (w/m)
+
+-> trw.total (m : ℕ) : ℕ → ℕ → ℕ
+  | 0, w => 0
+  | n+1, w => w%m + trw.total m n (w/m)
+
++ trw.loads (m n : ℕ) : ∀ x w,
+    trw.load 0 m n x w + trw.load 1 m n x w + trw.load 2 m n x w = trw.total m n w ∧
+    trw.load 1 m n x w + 2*trw.load 2 m n x w = linw.dot 3 m n x w
+  induction n with x w n ih x w
+  · constructor <;> rfl
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨i,j⟩ := ih (x/3) (w/m)
+    have u := mod_lt.nat x 3 (by decide)
+    have v : x%3 = 0 ∨ x%3 = 1 ∨ x%3 = 2 := by omega
+    obtain t | t | t := v <;> simp [trw.load,trw.total,linw.dot,t] <;> constructor <;> omega
+
++ trw.local (s m n : ℕ) :
+    ∀ x y w, trw.agree s n x y → trw.load s m n x w = trw.load s m n y w
+  induction n with x y w e n ih x y w e
+  · rfl
+  · rw [succ_eq_add_one.nat] at e ⊢
+    simp only [trw.agree] at e; obtain ⟨p,q⟩ := e
+    simp only [trw.load]; rw [ih _ _ (w/m) q]
+    by_cases u : x%3 = s
+    · rw [if_pos u,if_pos (p.mp u)]
+    · rw [if_neg u,if_neg (by intro v; exact u (p.mpr v))]
+
+-> trw.mix (n x y z t : ℕ) : Prop :=
+  trw.agree 0 n x t ∧ trw.agree 1 n y t ∧ trw.agree 2 n z t
+
++ trw.progression (m n x y z t w v : ℕ)
+    (a : linw.dot 3 m n x w = v) (b : linw.dot 3 m n y w = v)
+    (r : trw.mix n x y z t) :
+    trw.load 2 m n x w + trw.load 2 m n z w = 2*trw.load 2 m n y w ∧
+    (trw.load 2 m n x w = trw.load 2 m n y w → linw.dot 3 m n t w = v)
+  obtain ⟨i,j,k⟩ := r
+  obtain ⟨l,o⟩ := trw.loads m n t w
+  rw [←trw.local _ m _ _ _ w i,←trw.local _ m _ _ _ w j,←trw.local _ m _ _ _ w k] at l
+  rw [←trw.local _ m _ _ _ w j,←trw.local _ m _ _ _ w k] at o
+  obtain ⟨u,p⟩ := trw.loads m n x w; obtain ⟨f,g⟩ := trw.loads m n y w
+  constructor
+  · omega
+  · intro e; omega

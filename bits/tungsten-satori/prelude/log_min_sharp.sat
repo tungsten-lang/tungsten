@@ -1,0 +1,96 @@
+-- The bounds survive restriction to actual rate rules, even
+-- with the entire arity box available for free. The crossing
+-- point x = y = sqrt(3) lies inside both arity regions.
+import log_monomial_minimum
+
+-> mlp.three : sc.Expr := sc_sum mlp.two sc_one
+
+-> mlp.corner : qp.Rule :=
+  qp_and (qp_not (qp_lt (sc_product (sc_arg 0) (sc_arg 0)) mlp.three))
+    (qp_not (qp_lt (sc_product (sc_arg 1) (sc_arg 1)) mlp.three))
+
+-> mlp.worst : pg.Test → qp.Rule
+  | pg_some => qp_and mlp.corner (qp_lt mlp.xy mlp.three)
+  | pg_many => qp_and (qp_eq (sc_arg 0) (sc_arg 1)) (qp_eq mlp.xy mlp.three)
+  | pg_area => qp_and mlp.corner (qp_not (qp_lt mlp.three mlp.xy))
+
+-> mlp.tight (d : ℕ) (t : pg.Test) : Prop :=
+  mlp.min_check d (mlp.worst t) t (mlp.minimize d (mlp.worst t) t) ∧
+    mnc.cost (mlp.minimize d (mlp.worst t) t) = mnc.bound t
+
++ mlp.one_case (t : pg.Test) : length (mlp.clauses (mlp.worst t) False) = 1
+  cases t <;> decide
+
++ mlp.tight_zero (t : pg.Test) : mlp.tight 0 t
+  cases t <;> decide
+
++ mlp.tight_one (t : pg.Test) : mlp.tight 1 t
+  cases t <;> decide
+
++ mlp.tight_all (d : ℕ) (t : pg.Test) : mlp.tight d t
+  by_cases h : d = 0
+  · rw [h]; exact mlp.tight_zero t
+  · have k := mlp.tight_one t
+    have j : mlp.box d = mlp.box 1 := by simp only [mlp.box,if_neg h]; rfl
+    simp only [mlp.tight,mlp.min_check,mlp.minimize,j]; exact k
+
++ mnc.replay_append (bs : list fme.Row) (xs ys : list (list fme.Row)) (t : pg.Test)
+    (vs : list mnc.Cert) (a : mnc.replay bs t ys vs) :
+    ∀ ws, mnc.replay bs t xs ws → mnc.replay bs t (xs ++ ys) (ws ++ vs)
+  induction xs with ws k rs xs ih ws k
+  · cases ws with h w ws z h <;> simp only [mnc.replay] at h; exact a
+  · cases ws with h w ws z h <;> simp only [mnc.replay] at h
+    simp only [append,mnc.replay]; exact ⟨h.1,ih ws h.2⟩
+
++ mnc.cost_append (ws vs : list mnc.Cert) : mnc.cost (ws ++ vs) = mnc.cost ws + mnc.cost vs
+  induction ws with w ws ih
+  · simp only [mnc.cost,append]; omega
+  · simp only [mnc.cost,append,ih]; omega
+
++ mlp.min_or (d : ℕ) (f g : qp.Rule) (t : pg.Test) (ws vs : list mnc.Cert)
+    (h : mlp.min_check d f t ws) (k : mlp.min_check d g t vs) :
+    mlp.min_check d (qp_or f g) t (ws ++ vs)
+  simp only [mlp.min_check,mlp.ready,mlp.clauses,if_neg (by tauto : ¬False)]
+  exact ⟨⟨h.1,k.1⟩,mnc.replay_append _ _ _ _ vs k.2 ws h.2⟩
+
++ mlp.min_add (d : ℕ) (f g : qp.Rule) (t : pg.Test) (ws vs us : list mnc.Cert)
+    (a : mlp.min_check d f t ws) (b : mlp.min_check d g t vs)
+    (c : mlp.min_check d (qp_or f g) t us) : mnc.cost us = mnc.cost ws + mnc.cost vs
+  rw [mlp.min_agree d _ t us (ws ++ vs) c (mlp.min_or d f g t ws vs a b),mnc.cost_append]
+
+-- Branch occurrences are charged separately. Repeating the
+-- same rule suffices to attain the bound for every positive size.
++ mlp.attains_max (d n : ℕ) (t : pg.Test) :
+    ∃ f ws, length (mlp.clauses f False) = n+1 ∧ mlp.min_check d f t ws ∧
+      mnc.cost ws = mnc.bound t * (n+1)
+  have h := mlp.tight_all d t
+  have j := mlp.one_case t
+  induction n with n ih
+  · refine ⟨mlp.worst t,mlp.minimize d (mlp.worst t) t,j,h.1,?_⟩
+    rw [h.2]; ring
+  · obtain ⟨f,ws,a,b,c⟩ := ih
+    refine ⟨qp_or (mlp.worst t) f,mlp.minimize d (mlp.worst t) t ++ ws,?_,mlp.min_or _ _ _ _ _ _ h.1 b,?_⟩
+    · change length (mlp.clauses (mlp.worst t) False ++ mlp.clauses f False) = n+1+1
+      rw [length_append,j,a]; omega
+    · rw [mnc.cost_append,h.2,c]; ring
+
++ mlp.bound_iff (d n : ℕ) (t : pg.Test) (k : ℕ) :
+    (∀ f ws, length (mlp.clauses f False) = n+1 → mlp.min_check d f t ws → mnc.cost ws ≤ k)
+      ↔ mnc.bound t * (n+1) ≤ k
+  constructor
+  · intro h; obtain ⟨f,ws,a,b,c⟩ := mlp.attains_max d n t
+    rw [←c]; exact h f ws a b
+  · intro h f ws a b
+    have e := mlp.min_cap d f t ws b; rw [a] at e; omega
+
++ mlp.sharp (d n : ℕ) (t : pg.Test) :
+    ∃ f, mlp.ready f ∧ length (mlp.clauses f False) = n+1 ∧
+      (∀ s : ℝ, 0 < s → ¬pg.large (qp.attained d s f) t) ∧
+      (∀ ws, mlp.min_check d f t ws → mnc.cost ws = mnc.bound t * (n+1)) ∧
+      ∀ ys, mnc.part (mlp.clauses f False) ys → mnc.total ys < mnc.bound t * (n+1) →
+        pg.large (fme.contains (mnc.attach (mlp.box d) ys)) t
+  obtain ⟨f,ws,a,b,c⟩ := mlp.attains_max d n t
+  refine ⟨f,b.1,a,?_,?_,?_⟩
+  · intro s i; exact (mlp.min_rates d f b.1 t s i).mp ⟨ws,b⟩
+  · intro vs k; rw [mlp.min_agree d f t vs ws k b,c]
+  · rw [←c]; exact (mlp.min_optimum d f t ws b).2

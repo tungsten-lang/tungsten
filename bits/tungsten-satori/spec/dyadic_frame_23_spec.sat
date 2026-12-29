@@ -1,0 +1,32 @@
+import dyadic_frame_budget
+import dyadic_chord_frame
+
++ dft.first : db.oldBelow 2 (xw.lines 23 2 3) (mmp.source 23 276)
+  exact db.frame_exchange 2 (by decide)
+
++ dft.uniform : fr23.certificate 2 (fun i => 1/2)
+    (fun i j => if i = 0 ∧ j = 2 then 1 else 0) 1 0 3 2 fr23.plan (218/259)
+  decide
+
++ dft.no (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (hv : dpg.perm 4 v) :
+    ¬db.chord_possible 2 s v (fun i => 1/2)
+      (fun i j => if i = 0 ∧ j = 2 then 1 else if i = 1 ∧ j = 3 then 218/259 else 0)
+  exact db.chord_frame_no 2 s hs v hv _ _ 1 0 3 2 (by decide) fr23.plan (by decide)
+
++ dft.unreachable (z N : ℕ) (p : 0 < z) (h : fr23.accepted z N) :
+    (z:ℝ)*(1+21/25) < (N:ℝ)
+  have t := db.frame_barrier z N h
+  have w : 0 < (z:ℝ) := by rw [←cast_zero.real,cast_lt.real]; exact p
+  have g : 1+21/25 < ((221:ℕ):ℝ)/((120:ℕ):ℝ) := by decide
+  exact lt_trans.real _ _ _ (mul_lt_mul_of_pos_left.real _ _ _ (lt_trans.real _ _ _ g fr23.left) w) t
+
++ dft.strict : ¬fr23.accepted 120 221
+  intro h
+  have r := db.frame_budget 120 221 h (by decide); omega
+
++ dft.threshold : fr23.accepted 259 477 ∧ ¬fr23.accepted 259 476
+  refine ⟨db.frame_rungs.1,?_⟩
+  intro h; have r := db.frame_budget 259 476 h (by decide); omega
+
++ dft.roundtrip : fr23.accepted 379 698
+  exact (db.frame_exact 379 698 (by decide)).mpr (by decide)

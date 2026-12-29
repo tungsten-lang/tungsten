@@ -1,0 +1,69 @@
+-- Include the zero pattern counts, the exceptional small
+-- alphabet, rounding boundaries and solver fallbacks.
+import dyadic_six_solver
+import dyadic_six_word
+import dyadic_six_excess
+import dyadic_graph_six_solver
+import six_price_packing
+import weighted_log_shift
+
++ ssp.pure : dlx.coeff (cw6.block 1) 2 0 0 = 1 ∧ dlx.coeff (cw6.block 7) 0 8 0 = 1 ∧
+    dlx.coeff (cw6.block 7) 0 0 8 = 1
+  decide
+
++ ssp.active : dlx.coeff (cw6.block 7) 0 6 6 = 1 ∧ dlx.coeff (cw6.block 7) 7 0 3 = 0 ∧
+    dlx.coeff (cw6.block 7) 0 0 1 = 0
+  decide
+
++ ssp.zero : cw6.value (cw6.by_code 2 1 1 0 1 0) 2 1 1 0 1 0 = 4
+  decide
+
++ ssp.shift : wlp.shift 10 30 74 19 62 ∧ ¬ wlp.shift 10 30 74 19 61
+  decide
+
+-> ssp.seven : cw6.Plan := cw6.Plan.mk 7 19872 9376 4688 4688 12 554 554 (2^19909) (2^15592) 43084
+
++ ssp.cost : cw6.ready ssp.seven ∧
+    ¬ cw6.ready (cw6.Plan.mk 7 19872 9376 4688 4688 12 554 554 (2^19909) (2^15592) 43083)
+  decide
+
++ ssp.fit : cw6.fits ssp.seven 13160 13160 26320 ∧ ¬ cw6.fits ssp.seven 13161 13160 26320
+  decide
+
++ ssp.budget : cw6.budget ssp.seven 6580 1 2 2 4 94 ∧ ¬ cw6.budget ssp.seven 6580 1 2 2 4 93
+  decide
+
++ ssp.direct (d : ℕ) :
+    db.newBelow d (dnet.tensor (dnet.Word.mk 1 2 2 4)) (dnet.tensor (dnet.unit 94))
+  exact db.six_word ssp.seven 6580 1 2 2 4 94 (by decide) d
+
++ ssp.rate : db.hull_rate db.six_bounds 2 2 4 = envp.Rate.mk 131 20 ∧
+    db.hull_rate db.six_bounds 4 2 2 = envp.Rate.mk 131 20
+  decide
+
++ ssp.sym : db.hull_rate db.six_bounds 1 1 1 = envp.Rate.mk 43 18
+  decide
+
++ ssp.tail : db.hull_rate db.six_bounds 1 1 32 = envp.Rate.mk 298 9
+  decide
+
++ ssp.gain : db.radix_decide 0 (dnet.Word.mk 1 2 2 4) (dnet.unit 94) = dnet_unknown ∧
+    db.six_decide 0 (dnet.Word.mk 1 2 2 4) (dnet.unit 94) = dnet_yes
+  decide
+
++ ssp.open : db.six_decide 0 (dnet.Word.mk 1 2 2 4) (dnet.unit 93) = dnet_unknown
+  decide
+
++ ssp.cancel : db.six_decide 1 (dnet.Word.mk 2 5 4 7) (dnet.Word.mk 188 3 2 3) = dnet_yes
+  decide
+
++ ssp.no : db.six_decide 0 (dnet.unit 5) (dnet.Word.mk 1 1 1 1) = dnet_no ∧
+    db.six_decide 0 (dnet.unit 0) (dnet.unit 2) = dnet_unknown
+  decide
+
++ ssp.limit : db.excess_limit 440 396 db.six_bounds = 250
+  decide
+
++ ssp.word (d : ℕ) :
+    db.newBelow d (dnet.tensor (dnet.Word.mk 1 2 2 4)) (dnet.tensor (dnet.unit 94))
+  exact db.six_yes d _ _ (by decide)

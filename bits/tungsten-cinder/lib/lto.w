@@ -1083,7 +1083,8 @@ LTO_SC = i64[4]
 CINDER_RT_ALIAS = "__cinder_rt."
 CINDER_RT_POOL = "__w_rt_bigint_cache"
 CINDER_RT_MALLOC = "cvar.WRuntimeWord.malloc"
-CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_free", "w_bigint_tdiv", "w_bigint_divexact"]
+CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_free", "w_bigint_tdiv", "w_bigint_divexact",
+  "w_bigint_sub_equal_top_finish_raw", "w_decimal_width_i64", "w_decimal_byte_i64"]
 
 # Each public root is a forwarding wrapper around a generated function.
 # Follow that first edge and then only alwaysinline helpers. A private
@@ -1218,12 +1219,15 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
 # The exact and truncating division dispatchers share one expansion
 # budget, including when the module calls both of them.
 -> cinder_needs_runtime_imports?(src)
+  # The imported recycler can promote its TLS base for the whole caller.
+  # Keep its address inside the runtime when a caller may change workers.
+  return false if cinder_ll_has_code?(src, "call i64 @w_goroutine_spawn(") || cinder_ll_has_code?(src, "call i64 @w_scheduler_start(")
   count = cinder_ll_count_code(src, "call i64 @w_bigint_divexact(", 9)
   return false if count > 8
   count += cinder_ll_count_code(src, "call i64 @w_bigint_tdiv(", 9 - count)
   return false if count > 8
   return true if count > 0
-  cinder_ll_has_code?(src, "call i64 @w_rt_bigint_from_u64(") || cinder_ll_has_code?(src, "call void @w_bigint_release_extern(")
+  cinder_ll_has_code?(src, "call i64 @w_rt_bigint_from_u64(") || cinder_ll_has_code?(src, "call void @w_bigint_release_extern(") || cinder_ll_has_code?(src, "call i64 @w_decimal_width_i64(") || cinder_ll_has_code?(src, "call i64 @w_bigint_sub_equal_top_finish_raw(")
 
 # The compiler itself embeds this header in @__static_slab. Only a
 # definition at the start of a line identifies the runtime module.
@@ -1242,6 +1246,7 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
   return false if ll_text == nil || lto_defines_hot_allocator?(ll_text)
   return true if cinder_ll_has_code?(ll_text, "_finish_raw(") || cinder_ll_has_code?(ll_text, "@__w_band_fast(") || cinder_ll_has_code?(ll_text, "@w_fast_idx_get(")
   return true if cinder_ll_has_code?(ll_text, "@w_index_raw_i64(") || cinder_ll_has_code?(ll_text, "@w_fast_idx_set(")
+  return true if cinder_ll_has_code?(ll_text, "@w_method_call_pic_")
   return true if cinder_ll_has_code?(ll_text, "@w_method_call_cached_") || cinder_ll_has_code?(ll_text, "@w_fast_sym_") || cinder_ll_has_code?(ll_text, "@w_hash_get(") || cinder_ll_has_code?(ll_text, "@w_hash_set(") || cinder_ll_has_code?(ll_text, "@w_fast_size(") || cinder_ll_has_code?(ll_text, "@w_fast_to_s(") || cinder_ll_has_code?(ll_text, "@__w_lt_fast(")
   return true if cinder_ll_has_code?(ll_text, "call i64 @w_bigint_gcd(") || cinder_ll_has_code?(ll_text, "call i64 @w_array_sort(")
   return true if cinder_ll_has_code?(ll_text, "call i64 @w_bigint_popcount(") || cinder_ll_has_code?(ll_text, "call i64 @w_bigint_hamdist(")
@@ -1684,6 +1689,7 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
   # 9. `w_hash_get` & `w_hash_set` direct splitmix64 open-addressed fast paths (folds constant symbol keys at LTO!)
   sb << "declare i64 @__hash_get_slow(i64, i64)\n"
   sb << "declare i64 @__hash_set_slow(i64, i64, i64)\n"
+  sb << "declare i64 @__hash_append_int(i64, i64, i64, i64)\n"
   sb << "declare i64 @__fast_size_slow(i64, ptr)\n"
   sb << "declare i64 @__fast_to_s_slow(i64, ptr)\n"
   sb << "declare i64 @w_int_to_s_fast(i64)\n\n"
@@ -1798,7 +1804,7 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
   sb << "  %d32 = load i32, ptr %ie, align 4\n"
   sb << "  %d = sext i32 %d32 to i64\n"
   sb << "  %ge0 = icmp sge i64 %d, 0\n"
-  sb << "  br i1 %ge0, label %chkk, label %slow\n"
+  sb << "  br i1 %ge0, label %chkk, label %miss\n"
   sb << "chkk:\n"
   sb << "  %doff = shl i64 %d, 3\n"
   sb << "  %kpp = getelementptr i8, ptr %hp, i64 16\n"
@@ -1806,12 +1812,22 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
   sb << "  %ks = getelementptr i8, ptr %kp, i64 %doff\n"
   sb << "  %kv = load i64, ptr %ks, align 8\n"
   sb << "  %keq = icmp eq i64 %kv, %key\n"
-  sb << "  br i1 %keq, label %hit, label %slow\n"
+  sb << "  br i1 %keq, label %hit, label %miss\n"
   sb << "hit:\n"
   sb << "  %vpp = getelementptr i8, ptr %hp, i64 24\n"
   sb << "  %vp = load ptr, ptr %vpp, align 8\n"
   sb << "  %vs = getelementptr i8, ptr %vp, i64 %doff\n"
   sb << "  store i64 %val, ptr %vs, align 8\n"
+  sb << "  ret i64 %val\n"
+  # Only a writable immediate-integer miss reaches the append leaf.
+  # Pass the SplitMix hash computed by the first probe.
+  sb << "miss:\n"
+  sb << "  br i1 %isfix, label %append, label %slow\n"
+  sb << "append:\n"
+  sb << "  %added = call i64 @__hash_append_int(i64 %hpi, i64 %key, i64 %val, i64 %h)\n"
+  sb << "  %success = icmp ne i64 %added, 0\n"
+  sb << "  br i1 %success, label %done, label %slow\n"
+  sb << "done:\n"
   sb << "  ret i64 %val\n"
   sb << "slow:\n"
   sb << "  %sv = call i64 @__hash_set_slow(i64 %hash_val, i64 %key, i64 %val)\n"

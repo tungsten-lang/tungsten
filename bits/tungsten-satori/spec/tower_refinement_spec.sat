@@ -1,0 +1,39 @@
+import tower_refinement
+
+-> tr.a : alg.Root := alg.Root.mk [-2,0,1] (7/5) (3/2)
+-> tr.p : list (list ℝ) := [[0,-1],[],[1]]
+-> tr.pos : fq.Form := fq_pos [[],[1]]
+-> tr.neg : fq.Form := fq_pos [[],[-1]]
+-> tr.f : fq.Form := fq_and (fq_eq [[-2,0,1]]) (fq_eq tr.p)
+-> tr.c : tf.Root := tf.locate tr.a 1 2 tr.f 6
+
++ tr.skipped : tf.zeros tr.a [[-2,0,1]] ∧ ¬tf.zeros tr.a (tf.support tr.a 1 2 tr.f)
+  decide
+
++ tr.bounds : tr.c.lo = 19/16 ∧ tr.c.hi = 77/64
+  decide
+
++ tr.hit : tf.accept tr.a 1 2 tr.f tr.c
+  decide
+
++ tr.different : tf.restrict tr.a (-2) 2 tr.p tr.pos ∧ tf.restrict tr.a (-2) 2 tr.p tr.neg ∧
+    ¬tf.restrict tr.a (-2) 2 tr.p (fq_and tr.pos tr.neg)
+  decide
+
++ tr.reversed : ¬tf.restrict tr.a 2 1 tr.p tr.pos
+  decide
+
++ tr.on_split : (tf.locate tr.a 0 1 (fq_eq [[-1],[2]]) 3).hi = 1/2
+  decide
+
++ tr.positive : tf.accept tr.a (-2) 2 (fq_and (fq_eq tr.p) tr.pos)
+    (tf.locate tr.a (-2) 2 (fq_and (fq_eq tr.p) tr.pos) 2)
+  decide
+
++ tr.no_equation : tf.accept tr.a 0 1 tr.pos (tf.locate tr.a 0 1 tr.pos 3)
+  decide
+
+#axioms tf.restrict_at
+#axioms tf.support_at
+#axioms tf.locate_at
+#axioms tf.eventual

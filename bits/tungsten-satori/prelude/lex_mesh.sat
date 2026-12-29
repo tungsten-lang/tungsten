@@ -1,0 +1,47 @@
+-- The inner depth can depend on the isolating interval.
+-- Once the outer grid is sufficiently fine, finitely many
+-- stopped cells give a uniform bound for all inner calls.
+import lex_cell
+
+-> lx.settles (stop : ℝ → ℝ → Prop) (emit : ℕ → ℝ → ℝ → Prop → lx.Result) : Prop :=
+  ∀ l h, stop l h → ∃ j : ℕ, ∀ m : ℕ, j ≤ m → ∀ left : Prop, lx.done (emit m l h left)
+
+-> lx.ready (stop : ℝ → ℝ → Prop) (emit : ℕ → ℝ → ℝ → Prop → lx.Result)
+    (n : ℕ) (l h : ℝ) : Prop :=
+  ∃ j : ℕ, ∀ k m : ℕ, n ≤ k → j ≤ m → ∀ left : Prop, lx.done (lx.run stop (emit m) k l h left)
+
++ lx.stopped (stop : ℝ → ℝ → Prop) (emit : ℕ → ℝ → ℝ → Prop → lx.Result)
+    (inner : lx.settles stop emit) (n : ℕ) (l h : ℝ) (z : stop l h) :
+    lx.ready stop emit n l h
+  obtain ⟨j,w⟩ := inner l h z
+  refine ⟨j,?_⟩; intro k m i t left
+  cases k with b
+  · simp only [lx.run,if_pos z]; exact w m t left
+  · rw [succ_eq_add_one.nat]; simp only [lx.run,if_pos z]; exact w m t left
+
++ lx.mesh (stop : ℝ → ℝ → Prop) (emit : ℕ → ℝ → ℝ → Prop → lx.Result)
+    (inner : lx.settles stop emit) : mesh.Search stop (lx.ready stop emit)
+  constructor
+  · exact lx.stopped stop emit inner 0
+  · intro n l h a b; by_cases z : stop l h
+    · exact lx.stopped stop emit inner (n+1) l h z
+    · obtain ⟨u,p⟩ := a; obtain ⟨v,q⟩ := b
+      refine ⟨u+v,?_⟩; intro k m i t left; cases k with w
+      · omega
+      · rw [succ_eq_add_one.nat]; simp only [lx.run,if_neg z]
+        exact lx.join_done _ _ (p w m (by omega) (by omega) left) (q w m (by omega) (by omega) False)
+
++ lx.eventual (stop : ℝ → ℝ → Prop) (emit : ℕ → ℝ → ℝ → Prop → lx.Result)
+    (inner : lx.settles stop emit) (ord : ∀ l h, ¬stop l h → l ≤ h)
+    (l h : ℝ) (local : mesh.local stop l h) : ∃ n : ℕ, lx.ready stop emit n l h
+  by_cases z : stop l h
+  · exact ⟨0,lx.stopped stop emit inner 0 l h z⟩
+  · obtain ⟨n,w⟩ := mesh.eventual stop (lx.ready stop emit) (lx.mesh stop emit inner) l h (ord l h z) local
+    exact ⟨n,w n (by omega)⟩
+
++ lx.diagonal (stop : ℝ → ℝ → Prop) (emit : ℕ → ℝ → ℝ → Prop → lx.Result)
+    (inner : lx.settles stop emit) (ord : ∀ l h, ¬stop l h → l ≤ h)
+    (l h : ℝ) (local : mesh.local stop l h) :
+    ∃ n : ℕ, ∀ k m : ℕ, n ≤ k → n ≤ m → ∀ left : Prop, lx.done (lx.run stop (emit m) k l h left)
+  obtain ⟨n,j,w⟩ := lx.eventual stop emit inner ord l h local
+  exact ⟨n+j,by intro k m i t left; exact w k m (by omega) (by omega) left⟩

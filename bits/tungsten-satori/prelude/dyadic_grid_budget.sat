@@ -1,0 +1,48 @@
+-- For a fixed orientation, the largest affordable p is also the
+-- easiest choice for both capacity and the power inequality.
+import dyadic_grid_triangle
+
+-> dgrid.cost (a b : ℕ) : ℕ := 2^a*2^b+1
+-> dgrid.room (a b : ℕ) : ℕ := (2^a-1)*(2^b-1)
+
+-> dgrid.fits (m n a b c p k : ℕ) : Prop :=
+  0 < p ∧ 0 < k ∧ p+k = dgrid.cost a b ∧ k ≤ dgrid.room a b ∧
+    k^k ≤ (2:ℕ)^(p*c) ∧ m*2^c*p ≤ n
+
+-> dgrid.pick (m n a b c : ℕ) : ℕ := min (n/(m*2^c)) (dgrid.cost a b-1)
+
+-> db.grid_budget (m n a b c : ℕ) : Prop :=
+  dgrid.fits m n a b c (dgrid.pick m n a b c) (dgrid.cost a b-dgrid.pick m n a b c)
+
++ dgrid.mono (p q k l c : ℕ) (pq : p ≤ q) (a : 0 < l) (b : l ≤ k) (t : k^k ≤ (2:ℕ)^(p*c)) :
+    l^l ≤ (2:ℕ)^(q*c)
+  have u := pow_le_pow_left.nat l k l (by omega) b
+  have v := pow_le_pow_right.nat k l k (by omega) b
+  have w := pow_le_pow_right.nat 2 (p*c) (q*c) (by decide) (mul_le_mul_right.nat c p q pq)
+  omega
+
++ dgrid.quotient (M n p : ℕ) (h : 0 < M) (v : M*p ≤ n) : p ≤ n/M
+  by_contra bad
+  have u : n/M ≤ p-1 := by omega
+  have t := (div_le_iff_lt_succ_mul.nat n (p-1) M h).mp u
+  have e : p-1+1 = p := by omega
+  rw [e,mul_comm.nat] at t; omega
+
++ dgrid.best (m n a b c p k : ℕ) (h : 0 < m) (t : dgrid.fits m n a b c p k) :
+    p ≤ dgrid.pick m n a b c ∧ db.grid_budget m n a b c
+  obtain ⟨l,r,e,i,j,v⟩ := t
+  have u := dgrid.quotient (m*2^c) n p (mul_pos.nat _ _ h (two_pow_pos.nat c)) v
+  have z : p ≤ dgrid.pick m n a b c ∧ dgrid.pick m n a b c ≤ n/(m*2^c) ∧ dgrid.pick m n a b c < dgrid.cost a b
+    unfold dgrid.pick; obtain x | y := min_cases.nat (n/(m*2^c)) (dgrid.cost a b-1)
+    · rw [x.1]; have w := x.2; omega
+    · rw [y.1]; have w := y.2; omega
+  obtain ⟨f,g,d⟩ := z
+  have y := mul_le_mul_left.nat (m*2^c) _ _ g
+  have q := div_mul_le.nat n (m*2^c)
+  exact ⟨f,by omega,by omega,by omega,by omega,dgrid.mono _ _ _ _ c f (by omega) (by omega) j,by omega⟩
+
++ db.grid_budget_iff (m n a b c : ℕ) (h : 0 < m) :
+    db.grid_budget m n a b c ↔ ∃ p k, dgrid.fits m n a b c p k
+  constructor
+  · intro t; exact ⟨dgrid.pick m n a b c,dgrid.cost a b-dgrid.pick m n a b c,t⟩
+  · intro v; obtain ⟨p,k,t⟩ := v; exact (dgrid.best m n a b c p k h t).2

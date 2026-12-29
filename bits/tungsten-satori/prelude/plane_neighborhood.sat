@@ -1,0 +1,37 @@
+-- A strict witness may sit on an edge. Intersect its neighborhood
+-- with each coordinate interval, allowing a one-sided piece.
+import plane_continuity
+
+-> pg.near (P : ℝ → ℝ → Prop) (x y : ℝ) : Prop :=
+  ∃ d : ℝ, 0 < d ∧ ∀ u v : ℝ, |u-x| < d → |v-y| < d → P u v
+
+-> pg.box (P : ℝ × ℝ → Prop) : Prop :=
+  ∃ a b c d : ℝ, a < b ∧ c < d ∧ ∀ x y, a < x → x < b → c < y → y < d → P (x,y)
+
++ pg.positive (p : list (list ℝ)) (x y : ℝ) (h : 0 < br.value x y p) :
+    pg.near (fun u v => 0 < br.value u v p) x y
+  obtain ⟨d,i,k⟩ := pg.polynomial p x y (br.value x y p) h
+  refine ⟨d,i,?_⟩; intro u v a b
+  have z := (abs_lt.real _ _).mp (k u v a b); linarith [z.1]
+
++ pg.combine (P Q R : ℝ → ℝ → Prop) (x y : ℝ) (a : pg.near P x y) (b : pg.near Q x y)
+    (g : ∀ u v, P u v → Q u v → R u v) : pg.near R x y
+  obtain ⟨i,w,p⟩ := a; obtain ⟨j,t,q⟩ := b
+  refine ⟨min i j,lt_min.real i j 0 w t,?_⟩; intro u v h k
+  have m := min_le_left.real i j; have n := min_le_right.real i j
+  exact g u v (p u v (by linarith) (by linarith)) (q u v (by linarith) (by linarith))
+
++ pg.widen (P Q : ℝ → ℝ → Prop) (x y : ℝ) (a : pg.near P x y)
+    (g : ∀ u v, P u v → Q u v) : pg.near Q x y
+  obtain ⟨d,h,k⟩ := a
+  exact ⟨d,h,by intro u v i j; exact g u v (k u v i j)⟩
+
++ pg.clip (l h x d : ℝ) (w : l < h) (i : l ≤ x) (j : x ≤ h) (k : 0 < d) :
+    ∃ a b : ℝ, a < b ∧ ∀ t, a < t → t < b → l < t ∧ t < h ∧ |t-x| < d
+  have u := lt_min.real h (x+d) l w (by linarith)
+  have v := lt_min.real h (x+d) (x-d) (by linarith) (by linarith)
+  refine ⟨max l (x-d),min h (x+d),max_lt.real _ _ _ u v,?_⟩
+  intro t a b
+  have g := le_max_left.real l (x-d); have f := min_le_left.real h (x+d)
+  refine ⟨by linarith,by linarith,?_⟩
+  apply abs_lt_of.real <;> linarith [le_max_right.real l (x-d),min_le_right.real h (x+d)]

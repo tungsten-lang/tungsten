@@ -1,0 +1,52 @@
+-- A Radon point lies in every convex set containing all points
+-- on either sign of a nonzero dependence. Zeros may be ignored.
+import plane_dependence
+import plane_convex
+
+-> phx.total (r s t u : ℝ) : ℝ := phx.pos r + phx.pos s + phx.pos t + phx.pos u
+
+-> phx.value (a b c d r s t u : ℝ) : ℝ :=
+  phx.pos r*a + phx.pos s*b + phx.pos t*c + phx.pos u*d
+
++ phx.equal_mass (r s t u : ℝ) (k : r+s+t+u = 0) :
+    phx.total r s t u = phx.total (-r) (-s) (-t) (-u)
+  unfold phx.total; linarith [phx.part r,phx.part s,phx.part t,phx.part u]
+
++ phx.equal_value (a b c d r s t u : ℝ) (k : r*a+s*b+t*c+u*d = 0) :
+    phx.value a b c d r s t u = phx.value a b c d (-r) (-s) (-t) (-u)
+  unfold phx.value
+  rw [←phx.part r,←phx.part s,←phx.part t,←phx.part u] at k
+  linarith
+
++ phx.weight (P : ℝ → ℝ → Prop) (a b r : ℝ) (h : 0 < r → P a b) :
+    phx.lift P (phx.pos r*a) (phx.pos r*b) (phx.pos r)
+  apply phx.ray P a b _ (phx.nonneg r)
+  intro k; apply h; by_contra i
+  rw [phx.pos,if_neg i] at k; linarith
+
+-> phx.side (a b c d e f g h r s t u x y : ℝ) : Prop :=
+  ∀ P : ℝ → ℝ → Prop, phx.convex P → (0 < r → P a e) → (0 < s → P b f) →
+    (0 < t → P c g) → (0 < u → P d h) → P x y
+
++ phx.side_ok (a b c d e f g h r s t u : ℝ) (k : 0 < phx.total r s t u) :
+    phx.side a b c d e f g h r s t u
+      (phx.value a b c d r s t u / phx.total r s t u)
+      (phx.value e f g h r s t u / phx.total r s t u)
+  intro P z i j l m
+  have v := phx.sum P z _ _ _ _ _ _ (phx.weight P a e r i) (phx.weight P b f s j)
+  have w := phx.sum P z _ _ _ _ _ _ v (phx.weight P c g t l)
+  have q := phx.sum P z _ _ _ _ _ _ w (phx.weight P d h u m)
+  obtain p | p := q
+  · unfold phx.total at k; exfalso; linarith [p.2.2]
+  · exact p.2
+
++ phx.radon (a b c d e f g h : ℝ) :
+    ∃ x y r s t u : ℝ, 0 < phx.total r s t u ∧ 0 < phx.total (-r) (-s) (-t) (-u) ∧
+      phx.side a b c d e f g h r s t u x y ∧ phx.side a b c d e f g h (-r) (-s) (-t) (-u) x y
+  obtain ⟨r,s,t,u,m,i,j,z⟩ := phx.depend a b c d e f g h
+  have k : 0 < phx.total r s t u := phx.mass r s t u m z
+  have l := phx.equal_mass r s t u m
+  have p : 0 < phx.total (-r) (-s) (-t) (-u) := by rw [←l]; exact k
+  refine ⟨phx.value a b c d r s t u / phx.total r s t u,phx.value e f g h r s t u / phx.total r s t u,r,s,t,u,k,p,phx.side_ok _ _ _ _ _ _ _ _ _ _ _ _ k,?_⟩
+  rw [phx.equal_value _ _ _ _ _ _ _ _ i,phx.equal_value _ _ _ _ _ _ _ _ j,l]
+  exact phx.side_ok _ _ _ _ _ _ _ _ _ _ _ _ p

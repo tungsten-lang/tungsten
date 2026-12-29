@@ -1,0 +1,17 @@
+import finite_triad_cases
+
++ jrx.five : fjp.ready 24 48 7 19
+  exact fjr.five 24 48 7 19 (by decide) (by decide) (by decide) (by decide) (by decide)
+
++ jrx.six : fjr.ready 24 48 7 18
+  exact fjr.six 24 48 7 18 (by decide) (by decide) (by decide) (by decide) (by decide)
+
++ jrx.seven : fjr.ready 24 48 7 17
+  exact fjr.seven 24 48 7 17 (by decide) (by decide) (by decide) (by decide) (by decide)
+
++ jrx.eight : fjp.ready 28 66 (sqrt 67) 20
+  apply fjr.eight 28 66 (sqrt 67) 20 (by decide)
+  · rw [(sqrt_spec 67 (by decide)).2]; decide
+  · decide
+  · decide
+  decide

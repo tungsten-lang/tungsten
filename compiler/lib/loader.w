@@ -881,6 +881,10 @@ loader_toolchain_state = {split_checked: false}
     # BigInt#to_i is likewise source-defined identity and a heap BigInt can
     # cross a parameter/native boundary without a literal in this AST.
     @bigint_to_i_unresolved = defined["BigInt"] != true && registry["BigInt"] != nil && @autoload_loaded["BigInt"] != true
+    # The complete method list of the integer classes, and what the other real
+    # numbers inherit: see the sends below.
+    @integer_source_method_unresolved = registry["Int"] != nil && registry["BigInt"] != nil && (@autoload_loaded["Int"] != true || @autoload_loaded["BigInt"] != true)
+    @real_source_method_unresolved = registry["Float"] != nil && registry["Decimal"] != nil && (@autoload_loaded["Float"] != true || @autoload_loaded["Decimal"] != true)
     # BigInts also cross literal, promotion, parameter, and native boundaries
     # without a reliable receiver-class node. Their five representation-only
     # predicates and in-place sign operations now live in source, so schedule
@@ -1215,11 +1219,11 @@ loader_toolchain_state = {split_checked: false}
         consider_autoload_name("Array", defined, registry, seen, pending)
         @array_source_method_unresolved = false
 
-      if @float_source_method_unresolved && call_name in ("to_f" "to_i" "to_s" "abs" "nan?" "infinite?" "finite?" "sqrt" "ceil" "floor" "round" "sq" "truncate")
+      if @float_source_method_unresolved && call_name in ("to_f" "to_i" "to_s" "abs" "nan?" "infinite?" "finite?" "sqrt" "ceil" "floor" "round" "sq" "truncate" "negate")
         consider_autoload_name("Float", defined, registry, seen, pending)
         @float_source_method_unresolved = false
 
-      if @decimal_source_method_unresolved && call_receiver != nil && call_name in ("abs" "ceil" "floor" "round" "sq" "sqrt" "to_d" "to_f" "to_i" "to_s" "normalize" "reciprocal" "inv" "sin" "cos" "tan" "arcsin" "arccos" "arctan" "sinh" "cosh" "tanh" "arcsinh" "arccosh" "arctanh")
+      if @decimal_source_method_unresolved && call_receiver != nil && call_name in ("abs" "negate" "ceil" "floor" "round" "sq" "sqrt" "to_d" "to_f" "to_i" "to_s" "normalize" "reciprocal" "inv" "sin" "cos" "tan" "arcsin" "arccos" "arctan" "sinh" "cosh" "tanh" "arcsinh" "arccosh" "arctanh")
         consider_autoload_name("Decimal", defined, registry, seen, pending)
         @decimal_source_method_unresolved = false
 
@@ -1250,6 +1254,24 @@ loader_toolchain_state = {split_checked: false}
       # receiverless call named "&" is BLOCK INVOCATION `&(args)` — gating
       # on it would autoload Integer/BigInt into every block-using program
       # (including the compiler itself, which broke stage identity).
+      #
+      # An integer that a program computes shows no more of its class than one
+      # it is given, so every method of the integer classes is listed here:
+      # their own, and those of Integer, Real, Number and Comparable. The
+      # receiver can be a small or a big integer, so both classes are needed.
+      # scripts/check-core-dispatch-contracts.rb compares the list with the
+      # class sources.
+      if @integer_source_method_unresolved && call_receiver != nil && call_name in ("abs" "abs!" "abs2" "between?" "binomial" "bit_count" "bit_length" "bit_set?" "cdiv" "cdivmod" "choose" "chr" "clamp" "clrbit" "cmod" "cmpabs" "combit" "congruent?" "cube" "digits" "divexact" "divisible?" "divisible_by?" "divmod" "double_factorial" "each_digit" "even?" "factor" "factorial" "fdiv" "fdivmod" "fib" "fib2" "fmod" "four?" "gcd" "gcdext" "hamdist" "hamming_distance" "invmod" "iroot" "iroot_rem" "isqrt" "isqrt_rem" "jacobi" "kronecker" "lcm" "legendre" "lucas" "lucas2" "max" "min" "modpow" "multifactorial" "neg!" "negate" "negative?" "next" "next_prime" "nextprime" "nonzero?" "odd?" "one" "one?" "perfect_power?" "perfect_square?" "popcount" "positive?" "pow" "powmod" "prev" "prev_prime" "prevprime" "prime?" "prime_12k?" "prime_30k?" "primorial" "remove_factor" "scan0" "scan1" "setbit" "sign" "size_in_base" "sizeinbase" "sq" "sqrt" "succ" "tdiv" "tdivmod" "tetrate" "three?" "tmod" "to_bytes" "to_f" "to_i" "to_s" "trailing_zeros" "tstbit" "two?" "zero" "zero?")
+        consider_autoload_name("Int", defined, registry, seen, pending)
+        consider_autoload_name("BigInt", defined, registry, seen, pending)
+        @integer_source_method_unresolved = false
+
+      # What a Float and a Decimal inherit from the same three.
+      if @real_source_method_unresolved && call_receiver != nil && call_name in ("abs2" "between?" "clamp" "cube" "divmod" "max" "min" "negative?" "nonzero?" "one" "one?" "positive?" "sign" "zero" "zero?")
+        consider_autoload_name("Float", defined, registry, seen, pending)
+        consider_autoload_name("Decimal", defined, registry, seen, pending)
+        @real_source_method_unresolved = false
+
       integer_op_send = call_receiver != nil && call_name in ("&" "|" "^" "/" "%" "divexact")
       if integer_op_send || call_name in ("to_i" "prev" "succ" "next" "zero?" "even?" "odd?" "negative?" "positive?" "sq" "sqrt" "gcd" "lcm" "chr" "pow" "modpow" "factorial" "primorial" "digits" "isqrt" "bit_length" "popcount" "bit_count" "to_s" "to_f" "abs" "prime?" "prime_12k?" "prime_30k?" "+" "-" "*")
         consider_autoload_name("Int", defined, registry, seen, pending)
@@ -1268,6 +1290,11 @@ loader_toolchain_state = {split_checked: false}
       # Legacy Base64 globals are source-defined bare calls.
       if call_receiver == nil && call_name in ("base64_encode" "base64_decode" "base64url_encode" "base64url_decode")
         consider_autoload_name("Base64", defined, registry, seen, pending)
+    # A local BigInt annotation can lower infix arithmetic directly to
+    # __w_bigint_*_src, even without a class reference or a method send.
+    if t == :assign && @bigint_predicates_unresolved && node.type_hint in ("big" "bigint" "bignum")
+      consider_autoload_name("BigInt", defined, registry, seen, pending)
+      @bigint_predicates_unresolved = false
     # Standalone ClassRef (Integer as a bare expression): same.
     if t == :class_ref
       consider_autoload_name(node.name, defined, registry, seen, pending)
@@ -1452,12 +1479,13 @@ loader_toolchain_state = {split_checked: false}
     nil
 
   -> cache_version
+    # v29: every method of an integer loads its class.
     # v28: the cache directory is shared between checkouts, so the key names
     # the toolchain root and the cwd that relative paths resolve against.
     # v27: installed packages can import bundled toolchain bit APIs.
     # v26: a time literal autoloads Time. v25 caches spliced the packed Date
     # class instead, so a cached program still called Time.parse on nil.
-    "loader-ast-v28"
+    "loader-ast-v30"
 
   # The compile/ directory of the shared build store, or TUNGSTEN_CACHE_DIR
   # when a run isolates itself. The same policy as the driver's
@@ -1778,6 +1806,13 @@ loader_toolchain_state = {split_checked: false}
     normalized = output.join("/")
     if absolute
       return "/" + normalized
+    # A relative entry can reach the installed Core through ../../core
+    # and again through an absolute autoload. Give the same file one
+    # identity on the use stack. Keep checkout-relative bootstrap paths.
+    if normalized.starts_with?("core/") && @runtime_id == "compiled-runtime"
+      root = env("TUNGSTEN_ROOT")
+      if root != nil && root.starts_with?("/") && File.expand_path(normalized) == root + "/" + normalized
+        return root + "/" + normalized
     normalized
 
   # A file under a checkout's core/ is a Core module, and Core is one tree

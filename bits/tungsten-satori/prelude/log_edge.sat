@@ -1,0 +1,54 @@
+-- Solve for each nonconstant row boundary at a supplied first
+-- coordinate. Replay instead evaluates the original inequality.
+import log_radical_ops
+
+-> fw.term (x : fw.Root) (m n : ℕ) : fw.Root :=
+  fw.add (fw.times x m) (fw.neg (fw.times x n))
+
+-> fw.offset (x : fw.Root) (r : fme.Row) : fw.Root :=
+  fw.add (fw.Root.mk (fme.pos r.c) 1) (fw.term x r.a r.b)
+
+-> fw.edge (x : fw.Root) (r : fme.Row) : fw.Root :=
+  if fme.lower r then fw.over (fw.neg (fw.offset x r)) (r.p-r.q)
+  else fw.over (fw.offset x r) (r.q-r.p)
+
+-> fw.holds (x y : fw.Root) (r : fme.Row) : Prop :=
+  fw.cmp r.weak (fw.neg (fw.term y r.p r.q)) (fw.offset x r)
+
++ fw.term_at (x : fw.Root) (m n : ℕ) :
+    fw.val (fw.term x m n) = ((m:ℝ)-(n:ℝ))*fw.val x
+  rw [fw.term,fw.add_at,fw.neg_at,fw.times_at,fw.times_at]; ring
+
++ fw.offset_at (x : fw.Root) (r : fme.Row) :
+    fw.val (fw.offset x r) = fme.base r (fw.val x)
+  rw [fw.offset,fw.add_at,fw.constant _ (fme.positive r.c),fw.term_at]; rfl
+
++ fw.lower_at (x : fw.Root) (r : fme.Row) (h : fme.lower r) :
+    fw.val (fw.edge x r) = fme.edge (fw.val x) r
+  rw [fw.edge,if_pos h,fme.edge]; symm
+  apply (div_eq_iff.real _ _ _ (by linarith [fme.up r h])).mpr
+  unfold fme.lower at h
+  have p := fw.over_at (fw.neg (fw.offset x r)) (r.p-r.q) (by omega)
+  rw [cast_sub.real _ _ (by omega),fw.neg_at,fw.offset_at] at p; exact p.symm
+
++ fw.upper_at (x : fw.Root) (r : fme.Row) (h : fme.upper r) :
+    fw.val (fw.edge x r) = fme.edge (fw.val x) r
+  have i : ¬fme.lower r := by unfold fme.lower; unfold fme.upper at h; omega
+  rw [fw.edge,if_neg i,fme.edge]; symm
+  apply (div_eq_iff.real _ _ _ (by linarith [fme.down r h])).mpr
+  unfold fme.upper at h
+  have p := fw.over_at (fw.offset x r) (r.q-r.p) (by omega)
+  rw [cast_sub.real _ _ (by omega),fw.offset_at] at p; unfold fme.slope; nlinarith
+
++ fw.holds_iff (x y : fw.Root) (r : fme.Row) :
+    fw.holds x y r ↔ fme.holds (fw.val x) (fw.val y) r
+  have e : fme.base r (fw.val x) + fme.slope r*fw.val y =
+      fme.base r (fw.val x) - (-(((r.p:ℝ)-(r.q:ℝ))*fw.val y))
+    unfold fme.slope; ring
+  rw [fw.holds,fw.cmp_at,fw.neg_at,fw.term_at,fw.offset_at,fme.holds,e,fme.diff]
+
++ fw.replay (x y : fw.Root) (rs : list fme.Row) :
+    all (fw.holds x y) rs ↔ all (fme.holds (fw.val x) (fw.val y)) rs
+  induction rs with r rs ih
+  · simp only [all]
+  · simp only [all,fw.holds_iff,ih]

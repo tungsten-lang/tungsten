@@ -1,0 +1,53 @@
+-- At the triangular count the coefficient identity fixes its
+-- own centering parameter. No pairing pattern is required as input.
+import centered_frame_inverse
+import frame_level_separation
+
++ sqf.criterion (k n : ℕ) (a : 1 < k) (y : 2*n = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (c x : ℝ) (l : 0 < x) :
+    sqf.centered k n A B c x ↔
+      c = (n:ℝ)+(k:ℝ)+1 ∧
+      ∃ e : ℝ, 0 < e ∧ c*(((k:ℝ)+1)*e) = 2*x ∧ sqf.frame k n A B (((k:ℝ)+1)*e) e
+  constructor
+  · intro p
+    have z := fsg.large k n a y
+    obtain ⟨d,e,f,m,s,u,v,t⟩ := sqf.inverse_levels k n y z A B c x (by linarith) p
+    have r : 0 < d := by by_contra bad; linarith [mul_nonneg.real c (-d) (by linarith) (by linarith)]
+    have w := sqf.any_ratio k n a y A B d e r s t
+    have f : (c-((n:ℝ)+(k:ℝ)+1))*e = 0 := by linarith
+    have m : c = (n:ℝ)+(k:ℝ)+1
+      obtain b | b := (mul_eq_zero.real _ _).mp f <;> linarith
+    rw [w] at u t; exact ⟨m,e,s,u,t⟩
+  · intro p; obtain ⟨m,e,s,u,t⟩ := p
+    intro i hi j hj v hv w hw
+    exact sqf.identity k n y A B _ e c x t (by rw [m]; ring) (by linarith) u i j v w hi hj hv hw
+
++ sqf.characterize (k n : ℕ) (a : 2 < k) (y : 2*n = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (c x : ℝ) (l : x ≠ 0) :
+    sqf.centered k n A B c x ↔
+      0 < x ∧ c = (n:ℝ)+(k:ℝ)+1 ∧
+      ∃ e : ℝ, 0 < e ∧ c*(((k:ℝ)+1)*e) = 2*x ∧ sqf.frame k n A B (((k:ℝ)+1)*e) e
+  constructor
+  · intro p
+    obtain ⟨d,e,f,m,s,u,v,t⟩ := sqf.inverse_levels k n y (fsg.large k n (by omega) y) A B c x l p
+    have r := (sqf.separated k n a y A B d e m t).1
+    have h : 0 < x := by linarith [mul_pos.real c d f r]
+    exact ⟨h,(sqf.criterion k n (by omega) y A B c x h).mp p⟩
+  · intro p; exact (sqf.criterion k n (by omega) y A B c x p.1).mpr p.2
+
++ sqf.formula (k n : ℕ) (A B : ℕ → ℕ → ℝ) (c x : ℝ) :
+    sfm.simple x x k n (mxf.block n A (-1)) (mxf.block n B 1)
+      (mxf.cols A c) (mxf.cols A 1) (mxf.cols B 1) (mxf.cols B 1) ↔
+    sqf.centered k n A B c x
+  have g : ∀ i j l m, mxf.block n A (-1) i j*mxf.block n B 1 l m+
+      (∑ t < n, mxf.cols A c i t*mxf.cols A 1 j t*mxf.cols B 1 l t*mxf.cols B 1 m t) =
+      sqf.value n A B c i j l m
+    intro i j l m
+    have e : (∑ t < n, mxf.cols A c i t*mxf.cols A 1 j t*mxf.cols B 1 l t*mxf.cols B 1 m t) =
+        c*sqf.sum n A B i j l m
+      unfold sqf.sum; rw [←sum_const_mul.real]; apply sum_below.congr
+      intro t ht; unfold mxf.cols; ring
+    rw [e]; unfold mxf.block; unfold sqf.value; ring
+  constructor
+  · intro p i hi j hj l hl m hm; rw [←g,p i hi j hj l hl m hm]
+  · intro p i hi j hj l hl m hm; rw [g,p i hi j hj l hl m hm]

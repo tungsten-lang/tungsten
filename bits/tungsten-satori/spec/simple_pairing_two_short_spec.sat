@@ -1,0 +1,10 @@
+import simple_pairing_two_short
+
++ tjq.existence : fqm.near 7 26
+  exact (fqm.classify_pair 7 26 (by decide) (by decide) (by decide)).mpr (by left; rfl)
+
++ tjq.exclusion : ¬fqm.near 46 1079
+  intro b; have f := (fqm.classify_pair 46 1079 (by decide) (by decide) (by decide)).mp b; omega
+
++ tjq.open : sqf.exists_at 47 ↔ fqm.near 47 1126
+  exact fqm.two_short 47 1126 (by decide) (by decide)

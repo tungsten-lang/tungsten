@@ -1,0 +1,44 @@
+-- Validate the size cap, source positions and a caller-supplied
+-- local refutation. Only smaller subsets are replayed globally.
+import core_positions
+
+-> mco.pick (ks : list β) (read : β → α) (p : list α → Prop) (cap : ℕ) : list β :=
+  mco.solve ks (mco.pull read p) cap
+
+-> mco.accept (ks : list β) (read : β → α) (p : list α → Prop) (cap : ℕ)
+    (is : list β) (evidence : Prop) : Prop :=
+  length is ≤ cap ∧ all (fun i => i ∈ ks) is ∧ evidence ∧
+    mco.lower ks (mco.pull read p) (length is)
+
++ mco.accept_at (ks : list β) (read : β → α) (p : list α → Prop) (d : mco.down p)
+    (cap : ℕ) (is : list β) (e : Prop) (h : e → ¬p (map read is)) :
+    mco.accept ks read p cap is e ↔
+      length is ≤ cap ∧ e ∧ mco.optimal ks (mco.pull read p) is
+  rw [mco.accept,mco.lower_iff _ _ (mco.pull_down read p d),list.all_iff,mco.no_shorter]
+  unfold mco.sub; unfold mco.pull; tauto
+
++ mco.sound (xs : list α) (ks : list β) (read : β → α) (t : mco.table xs ks read)
+    (p : list α → Prop) (d : mco.down p) (cap : ℕ) (is : list β) (e : Prop)
+    (h : e → ¬p (map read is)) (k : mco.accept ks read p cap is e) :
+    mco.optimal xs p (map read is)
+  have w := (mco.accept_at ks read p d cap is e h).mp k
+  exact mco.pull_optimal xs ks read t p is w.2.2
+
++ mco.pick_ok (xs : list α) (ks : list β) (read : β → α) (t : mco.table xs ks read)
+    (p : list α → Prop) (d : mco.down p) (cap : ℕ) (w : mco.found xs p cap) :
+    mco.optimal ks (mco.pull read p) (mco.pick ks read p cap)
+  exact mco.solve_ok ks _ (mco.pull_down read p d) cap (mco.pull_found xs ks read t p cap w)
+
++ mco.complete (xs : list α) (ks : list β) (read : β → α) (t : mco.table xs ks read)
+    (p : list α → Prop) (d : mco.down p) (cap : ℕ) (w : mco.found xs p cap)
+    (e : Prop) (h : ¬p (map read (mco.pick ks read p cap)) → e) :
+    mco.accept ks read p cap (mco.pick ks read p cap) e
+  have a := mco.pick_ok xs ks read t p d cap w
+  have u := mco.size _ _ _ a cap (mco.pull_found xs ks read t p cap w)
+  have v := (mco.no_shorter _ _ _).mp a
+  rw [mco.accept,list.all_iff,mco.lower_iff _ _ (mco.pull_down read p d)]
+  exact ⟨u,a.1,h a.2.1,v.2.2⟩
+
++ mco.failure (xs : list α) (p : list α → Prop) (d : mco.down p) (ys : list α)
+    (h : mco.optimal xs p ys) : ¬p xs
+  intro k; exact h.2.1 (d xs ys h.1 k)

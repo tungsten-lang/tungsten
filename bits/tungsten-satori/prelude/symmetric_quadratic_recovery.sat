@@ -1,0 +1,42 @@
+-- Quadratic forms are determined by their values on a frame.
+-- In particular a constant diagonal recovers the change of
+-- coordinates from the unweighted sum of the other squares.
+import symmetric_frame_metric
+
+-> sqf.upper (a b : ℕ → ℕ) (M : ℕ → ℕ → ℝ) (s : ℕ) : ℝ := M (a s) (b s)
+
++ sqf.evaluate (k n : ℕ) (a b : ℕ → ℕ) (h : symc.basis k n a b)
+    (A B M : ℕ → ℕ → ℝ) (g : sqf.sends k n A B M)
+    (s : ∀ i < k, ∀ j < k, M i j = M j i) (t : ℕ) (u : t < n) :
+    finite_l2.dot n (sqf.P a b A t) (sqf.upper a b M) = finite_l2.dot k (A t) (B t)
+  let F := fun i j => if i < k ∧ j < k then A t i*(A t j*M i j) else 0
+  have e : ∀ i j, F i j = F j i
+    intro i j; rw [F_def]
+    by_cases q : i < k ∧ j < k
+    · rw [if_pos q,if_pos (by omega),s i q.1 j q.2]; ring
+    · have z : ¬(j < k ∧ i < k) := by intro w; apply q; omega
+      rw [if_neg q,if_neg z]
+  have f : finite_l2.dot n (sqf.P a b A t) (sqf.upper a b M) =
+      ∑ i < k, ∑ j < k, F i j
+    rw [←h.2.2 F e]; apply sum_below.congr; intro r hr
+    obtain ⟨l,m⟩ := h.1.1 r hr
+    unfold sqf.P; unfold sqf.upper; rw [F_def,if_pos (by omega)]; ring
+  rw [f]; apply sum_below.congr; intro i hi
+  rw [←g t u i hi]; unfold finite_l2.dot
+  rw [←sum_const_mul.real]; apply sum_below.congr; intro j hj
+  rw [F_def,if_pos (by omega)]
+
++ fbi.constant (n : ℕ) (P Q : ℕ → ℕ → ℝ) (d e c R : ℝ)
+    (h : fbi.gram n P Q d e) (u : c*e = d+(n:ℝ)*e) (v : c*d ≠ 0)
+    (z : ℕ → ℝ) (b : ∀ i < n, finite_l2.dot n (P i) z = R) (i : ℕ) (a : i < n) :
+    (d+(n:ℝ)*e)*z i = R*fbi.total n Q i
+  let y := fun j => (d+(n:ℝ)*e)*z j-R*fbi.total n Q j
+  have f : fbi.orth n n P y
+    intro j l
+    have m : finite_l2.dot n (P j) y =
+        (d+(n:ℝ)*e)*finite_l2.dot n (P j) z-R*finite_l2.dot n (P j) (fbi.total n Q)
+      unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_const_mul.real,←sum_sub.real]
+      apply sum_below.congr; intro r hr; rw [y_def]; ring
+    rw [m,b j l,fbi.row_sum n P Q d e h j l]; ring
+  have t := fbi.full n n _ _ (fbi.flip n n _ _ (fbi.dual n P Q d e c h u v)) (by omega) y f i a
+  rw [y_def] at t; linarith

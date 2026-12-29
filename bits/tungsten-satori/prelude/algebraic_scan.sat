@@ -1,0 +1,102 @@
+-- Bounded search over distinct real roots with an arbitrary exact
+-- predicate on isolating intervals. Keep the leftmost match fixed.
+import root_refinement
+import interval_mesh
+
+inductive alg.Answer | alg_none | alg_hit (a : alg.Root) | alg_more
+
+-> alg.done : alg.Answer → Prop
+  | alg_none => True
+  | alg_hit a => True
+  | alg_more => False
+
+-> alg.least (p : list ℝ) (P : ℝ → Prop) (l h : ℝ) (a : alg.Root) : Prop :=
+  l ≤ a.lo ∧ a.hi ≤ h ∧ ∃ x, alg.Value a x ∧ ic.eval x p = 0 ∧ P x ∧
+    ∀ t, l ≤ t → t ≤ h → ic.eval t p = 0 → P t → x ≤ t
+
+-> alg.correct (p : list ℝ) (P : ℝ → Prop) (l h : ℝ) : alg.Answer → Prop
+  | alg_none => ∀ x, l ≤ x → x ≤ h → ic.eval x p = 0 → ¬P x
+  | alg_hit a => alg.least p P l h a
+  | alg_more => True
+
+-> alg.has (p : list ℝ) (l h : ℝ) : Prop := qf.restrict l h p (qf_eq [])
+
++ alg.has_iff (p : list ℝ) (l h : ℝ) :
+    alg.has p l h ↔ ∃ x, l ≤ x ∧ x ≤ h ∧ ic.eval x p = 0
+  unfold alg.has; rw [qf.restrict_iff]; constructor
+  · intro z; obtain ⟨x,i,j,t,k⟩ := z; exact ⟨x,i,j,t⟩
+  · intro z; obtain ⟨x,i,j,t⟩ := z; exact ⟨x,i,j,t,by change (0 : ℝ) = 0; rfl⟩
+
+-> alg.inspect (p : list ℝ) (test : alg.Root → Prop) (l h : ℝ) : alg.Answer :=
+  if alg.has p l h then
+    if alg.valid (alg.Root.mk p l h) then
+      if test (alg.Root.mk p l h) then alg_hit (alg.Root.mk p l h) else alg_none
+    else alg_more
+  else alg_none
+
+-> alg.evaluates (test : alg.Root → Prop) (P : ℝ → Prop) : Prop :=
+  ∀ a x, alg.Value a x → (test a ↔ P x)
+
++ alg.inspect_ok (p : list ℝ) (test : alg.Root → Prop) (P : ℝ → Prop)
+    (ev : alg.evaluates test P) (l h : ℝ) : alg.correct p P l h (alg.inspect p test l h)
+  unfold alg.inspect
+  by_cases e : alg.has p l h
+  · rw [if_pos e]; by_cases u : alg.valid (alg.Root.mk p l h)
+    · rw [if_pos u]; obtain ⟨x,v⟩ := (alg.valid_iff _).mp u
+      by_cases w : test (alg.Root.mk p l h)
+      · rw [if_pos w]; change alg.least p P l h (alg.Root.mk p l h); unfold alg.least
+        refine ⟨by change l ≤ l; linarith,by change h ≤ h; linarith,x,v,v.zero,(ev _ x v).mp w,?_⟩
+        intro t i j z r; rw [v.only t i j z]; linarith
+      · rw [if_neg w]; simp only [alg.correct]; intro t i j z r
+        rw [v.only t i j z] at r; exact w ((ev _ x v).mpr r)
+    · rw [if_neg u]; trivial
+  · rw [if_neg e]; simp only [alg.correct]; intro t i j z r
+    exact e ((alg.has_iff p l h).mpr ⟨t,i,j,z⟩)
+
+-- Do not report a later hit while an earlier cell is unresolved.
+-> alg.join : alg.Answer → alg.Answer → alg.Answer
+  | alg_none, b => b
+  | alg_hit a, b => alg_hit a
+  | alg_more, b => alg_more
+
++ alg.join_ok (p : list ℝ) (P : ℝ → Prop) (l h : ℝ) (a b : alg.Answer) :
+    alg.correct p P l ((l+h)/2) a → alg.correct p P ((l+h)/2) h b →
+      alg.correct p P l h (alg.join a b)
+  intro i j; cases a with aa
+  · cases b with bb
+    · simp only [alg.correct,alg.join] at i j ⊢; intro x u v z w
+      by_cases q : x ≤ (l+h)/2
+      · exact i x u q z w
+      · exact j x (by linarith) v z w
+    · simp only [alg.correct,alg.join,alg.least] at i j ⊢
+      obtain ⟨s,t,x,v,z,w,k⟩ := j
+      have lo : (l+h)/2 ≤ x := by linarith [v.low]
+      have hi : x ≤ h := by linarith [v.high]
+      refine ⟨by linarith,t,x,v,z,w,?_⟩; intro y m n d r
+      by_cases q : y ≤ (l+h)/2
+      · exfalso; exact i y m q d r
+      · exact k y (by linarith) n d r
+    · trivial
+  · simp only [alg.correct,alg.join,alg.least] at i ⊢
+    obtain ⟨s,t,x,v,z,w,k⟩ := i
+    have lo : l ≤ x := by linarith [v.low]
+    have hi : x ≤ (l+h)/2 := by linarith [v.high]
+    refine ⟨s,by linarith,x,v,z,w,?_⟩; intro y m n d r
+    by_cases q : y ≤ (l+h)/2
+    · exact k y m q d r
+    · linarith
+  · trivial
+
+-> alg.scan (p : list ℝ) (test : alg.Root → Prop) : ℕ → ℝ → ℝ → alg.Answer
+  | 0, l, h => alg.inspect p test l h
+  | n+1, l, h => if alg.done (alg.inspect p test l h) then alg.inspect p test l h
+      else alg.join (alg.scan p test n l ((l+h)/2)) (alg.scan p test n ((l+h)/2) h)
+
++ alg.scan_ok (p : list ℝ) (test : alg.Root → Prop) (P : ℝ → Prop) (ev : alg.evaluates test P)
+    (n : ℕ) : ∀ l h, alg.correct p P l h (alg.scan p test n l h)
+  induction n with l h n ih l h
+  · exact alg.inspect_ok p test P ev l h
+  · rw [succ_eq_add_one.nat]; simp only [alg.scan]
+    by_cases k : alg.done (alg.inspect p test l h)
+    · rw [if_pos k]; exact alg.inspect_ok p test P ev l h
+    · rw [if_neg k]; exact alg.join_ok p P l h _ _ (ih l ((l+h)/2)) (ih ((l+h)/2) h)

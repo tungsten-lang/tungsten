@@ -1,0 +1,45 @@
+-- Exactly one product of pairings is unrestricted. For k ≥ 3
+-- the number of remaining simple terms is at least k(k+1)/2.
+import matching_full_rank
+import matching_saturation
+
++ sfm.general (x y : ℝ) (p : x+y ≠ 0) (q : x-y ≠ 0) (k r : ℕ)
+    (U V A B C D : ℕ → ℕ → ℝ) (t : sfm.simple x y k r U V A B C D) :
+    k*k ≤ r+1
+  exact sfm.invertible k (r+1) x y p q _ _ (sfm.matrix_of_simple x y k r U V A B C D t)
+
++ sfm.equal_sign (x : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 3 ≤ k)
+    (U V A B C D : ℕ → ℕ → ℝ) (t : sfm.simple x x k r U V A B C D) :
+    k*(k+1) ≤ 2*r
+  have u := sfm.all_signs x x p k r a U V A B C D t
+  obtain ⟨m,i,j,h,s⟩ := sfm.list k
+  by_contra bad
+  have b : 2*(r+1) ≤ k*(k+1) := by omega
+  have e := sfm.saturation k r x p _ _ (sfm.matrix_of_simple x x k r U V A B C D t) b _ _ _ _ (sfm.split k r U A B) (sfm.split k r V C D)
+  have v := mul_le_mul_left.nat k 3 k a
+  linarith
+
++ sfm.unequal_sign (x y : ℝ) (p : x ≠ 0) (q : x ≠ y) (k r : ℕ) (a : 3 ≤ k)
+    (U V A B C D : ℕ → ℕ → ℝ) (t : sfm.simple x y k r U V A B C D) :
+    k*(k+1)+2*k ≤ 2*r+6
+  by_cases f : y = -x
+  · rw [f] at t
+    have v := sfm.alternating x p k r a U V A B C D t
+    have b : k-1+1 = k := by omega
+    have e := congrArg (fun z => z*(k+4)) b; linarith
+  · have v := sfm.general x y (by linarith) (by linarith) k r U V A B C D t
+    have u := mul_le_mul_left.nat k 3 k a
+    linarith
+
++ sfm.simple_rank (x y : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 3 ≤ k)
+    (U V A B C D : ℕ → ℕ → ℝ) (t : sfm.simple x y k r U V A B C D) :
+    k*(k+1) ≤ 2*r
+  by_cases d : x = y
+  · rw [←d] at t; exact sfm.equal_sign x p k r a U V A B C D t
+  · have l := sfm.unequal_sign x y p d k r a U V A B C D t; omega
+
++ sfm.minimal_sign (x y : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 4 ≤ k)
+    (U V A B C D : ℕ → ℕ → ℝ) (t : sfm.simple x y k r U V A B C D)
+    (z : 2*r ≤ k*(k+1)) : x = y
+  by_contra bad
+  have l := sfm.unequal_sign x y p bad k r (by omega) U V A B C D t; omega

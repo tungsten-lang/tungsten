@@ -1,0 +1,38 @@
+-- The first q columns consist of a constant vector shifted
+-- at a single coordinate. Compute their first and second moments.
+import dyadic_laser_block
+import dyadic_cycle_values
+
+-> dlx.delta (x t : ℕ) : ℝ := db.bit (x = t+1)
+
++ dlx.single (q x : ℕ) (p : 0 < x) (u : x < q+1) :
+    (∑ t < q, dlx.delta x t) = 1
+  unfold dlx.delta; apply dr.single q (x-1) 1 _ (by omega)
+  · unfold db.bit; rw [if_pos (by omega)]
+  · intro i h e; unfold db.bit; rw [if_neg (by omega)]
+
++ dlx.orthogonal (q x y : ℕ) (p : 0 < x) (u : x < q+1) :
+    (∑ t < q, dlx.delta x t*dlx.delta y t) = db.bit (x = y)
+  apply dr.single q (x-1) _ _ (by omega)
+  · unfold dlx.delta; unfold db.bit; rw [if_pos (by omega),one_mul.real]
+    have w : y = x-1+1 ↔ x = y := by constructor <;> intro t <;> omega
+    rw [w]
+  · intro i h e; unfold dlx.delta; unfold db.bit; rw [if_neg (by omega),zero_mul.real]
+
+-> dlx.base (q x i : ℕ) : ℝ := if x = 0 then 1 else 2+2*(q:ℝ)*dlx.delta x i
+
++ dlx.first (q x : ℕ) (p : 0 < x) (u : x < q+1) :
+    (∑ t < q, dlx.base q x t) = 4*(q:ℝ)
+  have e : x ≠ 0 := by omega
+  unfold dlx.base; simp only [if_neg e]; rw [sum_add.real,sum_const.real,sum_const_mul.real,dlx.single q x p u]; ring
+
++ dlx.second (q x y : ℕ) (p : 0 < x) (u : x < q+1) (r : 0 < y) (v : y < q+1) :
+    (∑ t < q, dlx.base q x t*dlx.base q y t) =
+      12*(q:ℝ)+4*(q:ℝ)*(q:ℝ)*db.bit (x = y)
+  have e : ∀ i, dlx.base q x i*dlx.base q y i =
+      4 + 4*(q:ℝ)*dlx.delta x i + 4*(q:ℝ)*dlx.delta y i +
+        4*(q:ℝ)*(q:ℝ)*(dlx.delta x i*dlx.delta y i)
+    intro i; unfold dlx.base; rw [if_neg (by omega),if_neg (by omega)]; ring
+  simp only [e]; rw [sum_add.real,sum_add.real,sum_add.real,sum_const.real]
+  rw [sum_const_mul.real,sum_const_mul.real,sum_const_mul.real,dlx.single q x p u,dlx.single q y r v,dlx.orthogonal q x y p u]
+  ring

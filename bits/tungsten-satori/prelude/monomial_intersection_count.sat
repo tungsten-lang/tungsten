@@ -1,0 +1,44 @@
+-- The test checks the candidate without evaluating any logarithms.
+-- Its accepted pair has a single realizing valuation at every positive scale.
+import monomial_intersection
+
++ mlp.pin_at (d : ℕ) (p q : mlp.Line) (a : mlp.ok p) (b : mlp.ok q) (i : mlp.det p q ≠ 0)
+    (s : ℝ) (hs : 0 < s) (z : ℝ × ℝ) :
+    qp.attained d s (mlp.intersection p q) z ↔ mlp.allowed d p q ∧ z = mlp.candidate p q
+  rw [←qp.rates_at d _ z s hs,mlp.pin d p q a b i]
+
++ mlp.feasible (d : ℕ) (p q : mlp.Line) (a : mlp.ok p) (b : mlp.ok q) (i : mlp.det p q ≠ 0) :
+    mlp.rule d (mlp.intersection p q) pg_some ↔ mlp.allowed d p q
+  rw [mlp.rule_iff,mr.simultaneous]; simp only [pg.large]
+  constructor
+  · intro h; obtain ⟨z,k⟩ := h; exact ((mlp.pin d p q a b i z).mp k).1
+  · intro h; refine ⟨mlp.candidate p q,?_⟩; rw [mlp.pin d p q a b i]; exact ⟨h,rfl⟩
+
++ mlp.realize (d : ℕ) (p q : mlp.Line) (a : mlp.ok p) (b : mlp.ok q) (i : mlp.det p q ≠ 0)
+    (h : mlp.rule d (mlp.intersection p q) pg_some) :
+    qp.simultaneous d (mlp.intersection p q) (mlp.candidate p q)
+  rw [mlp.pin d p q a b i]; exact ⟨(mlp.feasible d p q a b i).mp h,rfl⟩
+
++ mlp.intersection_count (d : ℕ) (p q : mlp.Line) (a : mlp.ok p) (b : mlp.ok q)
+    (i : mlp.det p q ≠ 0) (n : ℕ) :
+    mlp.count d (mlp.intersection p q) n = if mlp.allowed d p q then fc_exact 1 else fc_exact 0
+  have r := mlp.recognized p q a b
+  by_cases k : mlp.allowed d p q
+  · rw [if_pos k,mlp.exact d _ r n 1 (by linarith),fc.one]
+    refine ⟨mlp.candidate p q,?_,?_⟩
+    · rw [mlp.pin_at d p q a b i 1 (by linarith)]; exact ⟨k,rfl⟩
+    · intro z h; exact ((mlp.pin_at d p q a b i 1 (by linarith) z).mp h).2
+  · rw [if_neg k,mlp.exact d _ r n 1 (by linarith),fc.none]
+    intro h; obtain ⟨z,v⟩ := h; exact k ((mlp.pin_at d p q a b i 1 (by linarith) z).mp v).1
+
++ mlp.intersection_rank (d : ℕ) (p q : mlp.Line) (a : mlp.ok p) (b : mlp.ok q)
+    (i : mlp.det p q ≠ 0) :
+    mlp.dimension d (mlp.intersection p q) = if mlp.allowed d p q then pg_finite else pg_empty
+  rw [mlp.dimension_eq]; by_cases k : mlp.allowed d p q
+  · rw [if_pos k,qp.dimension_iff d 1 (by linarith)]; simp only [pg.kind]
+    constructor
+    · refine set.finite_mono _ _ ?_ (set.finite_eq (mlp.candidate p q))
+      intro z h; exact ((mlp.pin_at d p q a b i 1 (by linarith) z).mp h).2
+    · refine ⟨mlp.candidate p q,?_⟩; rw [mlp.pin_at d p q a b i 1 (by linarith)]; exact ⟨k,rfl⟩
+  · rw [if_neg k,qp.dimension_iff d 1 (by linarith)]; simp only [pg.kind]
+    intro h; obtain ⟨z,v⟩ := h; exact k ((mlp.pin_at d p q a b i 1 (by linarith) z).mp v).1

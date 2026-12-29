@@ -1,0 +1,111 @@
+-- Precompute the two conditional optima once. Evaluate any new
+-- natural price, including zero, without another geometric search.
+import log_reprice_pin
+
+-> mpw.cheaper : list ℕ → list ℕ → list ℕ
+  | [], ys => ys
+  | x :: xs, [] => x :: xs
+  | x :: xs, y :: ys => [min x y]
+
++ mpw.ext (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs us : list mcf.Pin) (w : ℕ → ℕ → ℕ)
+    (a : ∀ v, mpr.admissible d f t cs v ↔ mpr.admissible d f t us v) :
+    mpw.price d f t cs w = mpw.price d f t us w
+  by_cases h : ∃ v, mpr.admissible d f t us v
+  · obtain ⟨v,m,b,e⟩ := mpw.witness d f t us w h
+    rw [e,mpw.price_iff]; refine ⟨v,⟨(a v).mpr m.1,?_⟩,rfl⟩
+    intro z j; exact m.2 z ((a z).mp j)
+  · rw [(mpw.miss d f t us w).mpr h,mpw.miss]
+    intro u; obtain ⟨v,m⟩ := u; exact h ⟨v,(a v).mp m⟩
+
++ mpw.union (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs ls rs : list mcf.Pin) (w : ℕ → ℕ → ℕ)
+    (a : ∀ v, mpr.admissible d f t cs v ↔ mpr.admissible d f t ls v ∨ mpr.admissible d f t rs v) :
+    mpw.price d f t cs w = mpw.cheaper (mpw.price d f t ls w) (mpw.price d f t rs w)
+  by_cases h : ∃ v, mpr.admissible d f t ls v
+  · obtain ⟨v,m,b,e⟩ := mpw.witness d f t ls w h
+    by_cases g : ∃ u, mpr.admissible d f t rs u
+    · obtain ⟨u,r,c,z⟩ := mpw.witness d f t rs w g
+      rw [e,z]; simp only [mpw.cheaper]; rw [mpw.price_iff]
+      have bound : ∀ y, mpr.admissible d f t cs y → min (mpw.cost w v) (mpw.cost w u) ≤ mpw.cost w y
+        intro y l; rw [a y] at l; obtain j | j := l
+        · have q := m.2 y j; have o := min_le_left.nat (mpw.cost w v) (mpw.cost w u); omega
+        · have q := r.2 y j; have o := min_le_right.nat (mpw.cost w v) (mpw.cost w u); omega
+      obtain ⟨i,j⟩ | ⟨i,j⟩ := min_cases.nat (mpw.cost w v) (mpw.cost w u)
+      · refine ⟨v,⟨(a v).mpr (by left; exact m.1),?_⟩,i.symm⟩
+        rw [←i]; exact bound
+      · refine ⟨u,⟨(a u).mpr (by right; exact r.1),?_⟩,i.symm⟩
+        rw [←i]; exact bound
+    · have l : mpw.price d f t cs w = mpw.price d f t ls w
+        apply mpw.ext; intro y
+        have k : ¬mpr.admissible d f t rs y := by intro j; exact g ⟨y,j⟩
+        rw [a y]; tauto
+      rw [l,e,(mpw.miss d f t rs w).mpr g]; rfl
+  · rw [(mpw.miss d f t ls w).mpr h]; simp only [mpw.cheaper]
+    apply mpw.ext; intro y
+    have k : ¬mpr.admissible d f t ls y := by intro j; exact h ⟨y,j⟩
+    rw [a y]; tauto
+
++ mpw.split (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (w : ℕ → ℕ → ℕ)
+    (i j : ℕ) (a : mcf.position (mlp.clauses f False) i j) :
+    mpw.price d f t cs w =
+      mpw.cheaper (mpw.price d f t (mcf.yes i j :: cs) w) (mpw.price d f t (mcf.no i j :: cs) w)
+  apply mpw.union; intro v
+  rw [mpw.include d f t cs i j a,mpw.exclude d f t cs i j a]; tauto
+
+structure mpw.Profile := (take : list ℕ) (skip : list ℕ)
+
+-> mpw.profile (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin)
+    (w : ℕ → ℕ → ℕ) (i j : ℕ) : mpw.Profile :=
+  mpw.Profile.mk (mpw.price d f t (mcf.yes i j :: cs) (mpw.set w i j 0))
+    (mpw.price d f t (mcf.no i j :: cs) w)
+
+-> mpw.quote (p : mpw.Profile) (k : ℕ) : list ℕ :=
+  mpw.cheaper (map (fun n => n+k) p.take) p.skip
+
++ mpw.reprice (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (w : ℕ → ℕ → ℕ)
+    (i j k : ℕ) (a : mcf.position (mlp.clauses f False) i j) :
+    mpw.price d f t cs (mpw.set w i j k) = mpw.quote (mpw.profile d f t cs w i j) k
+  rw [mpw.split d f t cs _ i j a,mpw.taken d f t cs w i j k a,mpw.skipped d f t cs w i j k a]; rfl
+
++ mpw.threshold (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (w : ℕ → ℕ → ℕ)
+    (i j k x y : ℕ) (a : mcf.position (mlp.clauses f False) i j)
+    (h : mpw.profile d f t cs w i j = mpw.Profile.mk [x] [y]) :
+    mpw.price d f t cs (mpw.set w i j k) = [min (x+k) y] ∧
+      (mpw.possible d f t cs (mpw.set w i j k) i j ↔ x+k ≤ y) ∧
+      (mpw.forced d f t cs (mpw.set w i j k) i j ↔ x+k < y)
+  have b : mpw.price d f t (mcf.yes i j :: cs) (mpw.set w i j 0) = [x]
+    change (mpw.profile d f t cs w i j).take = [x]; rw [h]; rfl
+  have c : mpw.price d f t (mcf.no i j :: cs) w = [y]
+    change (mpw.profile d f t cs w i j).skip = [y]; rw [h]; rfl
+  have e := mpw.reprice d f t cs w i j k a
+  rw [h] at e
+  change mpw.price d f t cs (mpw.set w i j k) = [min (x+k) y] at e
+  have l : ¬[min (x+k) y] = []
+    intro g; have j1 : length ([] : list ℕ) = 1 := by rw [←g]; rfl
+    simp only [length] at j1
+  refine ⟨e,?_,?_⟩
+  · rw [mpw.possible,e,mpw.taken d f t cs w i j k a,b]
+    constructor
+    · intro u; simp only [map] at u
+      have r : x+k = min (x+k) y := (mco.parts _ _ _ _ u.2.2).1
+      rw [r]; exact min_le_right.nat (x+k) y
+    · intro u; refine ⟨a,l,?_⟩; rw [min_eq_left.nat _ _ u]; rfl
+  · rw [mpw.forced,e,mpw.skipped d f t cs w i j k a,c]
+    constructor
+    · intro u; by_contra g; apply u.2.2; rw [min_eq_right.nat (x+k) y (by omega)]
+    · intro u; refine ⟨a,l,?_⟩; rw [min_eq_left.nat (x+k) y (by omega)]
+      intro g; have j1 := (mco.parts _ _ _ _ g).1; omega
+
+-- These two comparisons cover one-sided and infeasible profiles too.
+-> mpw.can (p : mpw.Profile) (k : ℕ) : Prop :=
+  ¬mpw.quote p k = [] ∧ map (fun n => n+k) p.take = mpw.quote p k
+
+-> mpw.must (p : mpw.Profile) (k : ℕ) : Prop :=
+  ¬mpw.quote p k = [] ∧ ¬p.skip = mpw.quote p k
+
++ mpw.classify (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (w : ℕ → ℕ → ℕ)
+    (i j k : ℕ) (a : mcf.position (mlp.clauses f False) i j) :
+    (mpw.possible d f t cs (mpw.set w i j k) i j ↔ mpw.can (mpw.profile d f t cs w i j) k) ∧
+    (mpw.forced d f t cs (mpw.set w i j k) i j ↔ mpw.must (mpw.profile d f t cs w i j) k)
+  simp only [mpw.possible,mpw.forced,a,mpw.reprice d f t cs w i j k a,
+    mpw.taken d f t cs w i j k a,mpw.skipped d f t cs w i j k a]
+  constructor <;> rfl

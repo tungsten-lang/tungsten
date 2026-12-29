@@ -1,0 +1,17 @@
+import graph47_local
+
++ tgr.enumerate : ∃ T, sel.full 5 2 (fun i => if i = 1 ∨ i = 4 then 1 else 0) T
+  exact sel.exact_list 5 2 _ (by decide) (by decide)
+
++ tgr.empty : ∃ T, sel.full 0 0 (fun i => 2) T
+  exact sel.exact_list 0 0 _ (by decide) (by decide)
+
++ tgr.edge (E : ℕ → ℕ → ℝ) (h : srg.regular 1127 486 165 243 E) (p : E 7 9 = 1) :
+    ∃ F, srg.regular 165 36 3 9 F
+  obtain ⟨T,_,f⟩ := g47.local E h 7 9 (by decide) (by decide) (by decide) p
+  exact ⟨gnb.local E T,f⟩
+
++ tgr.nonedge (E : ℕ → ℕ → ℝ) (h : srg.regular 1127 486 165 243 E) (p : E 7 9 = 0) :
+    ∃ F, srg.regular 243 66 9 21 F
+  obtain ⟨T,_,f⟩ := g47.nonedge E h 7 9 (by decide) (by decide) (by decide) p
+  exact ⟨gnb.local E T,f⟩

@@ -64,14 +64,8 @@
     emit_wire_call_libm_f64(wfn, nil, libm_sym, nil, ftmp, fraw)
     return typed_value(:raw_f64, ftmp)
 
-  if recv_node != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && recv_type in (:float :f64 :f32) && method_name in ("floor" "ceil" "round")
-    fv = lower_expression(ctx, recv_node)
-    fraw = ensure_raw_f64(wfn, fv)
-    rtmp = next_temp(wfn)
-    emit_wire_call_libm_f64(wfn, nil, method_name, nil, rtmp, fraw)
-    itmp = next_temp(wfn)
-    emit_wire_fptosi_f64_i64(wfn, itmp, rtmp)
-    return typed_value(:raw_i64, itmp)
+  if recv_type in (:float :f64 :f32) && float_to_int_call?(node)
+    return f64_to_int_emit(wfn, lower_float_to_int_operand(ctx, node))
 
   if recv_node != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && recv_type in (:float :f64 :f32) && method_name in ("nan?" "finite?" "infinite?")
     fv = lower_expression(ctx, recv_node)
@@ -92,13 +86,6 @@
     fpred = method_name == "zero?" ? "oeq" : (method_name == "positive?" ? "ogt" : "olt")
     emit_wire_fcmp_f64(wfn, fraw, fpred, "0.0", btmp)
     return typed_value(:i1, btmp)
-
-  if recv_node != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && recv_type in (:float :f64 :f32) && method_name == "to_i"
-    fv = lower_expression(ctx, recv_node)
-    fraw = ensure_raw_f64(wfn, fv)
-    itmp = next_temp(wfn)
-    emit_wire_fptosi_f64_i64(wfn, itmp, fraw)
-    return typed_value(:raw_i64, itmp)
 
   if recv_node != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && is_integer_like_type(recv_type) && method_name in ("zero?" "nonzero?" "one?" "even?" "odd?" "positive?" "negative?") && core_operator_untouched?(ctx[:mod], "Int", method_name) && core_operator_untouched?(ctx[:mod], "Integer", method_name)
     zero_lit = Tungsten:AST:Int.new(0)
@@ -307,7 +294,7 @@
   # consuming machine op (`chk ^ s.size()`) never boxes. The emitted helper
   # extracts SSO-5 length with a memory(none) leaf; its read-only fallback
   # reads slab/heap/rope lengths without flattening ropes.
-  if recv_node != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && recv_type == :string && method_name in ("to_i" "to_f" "to_d") && env("TUNGSTEN_STRING_TYPED_CONVERT") != "0"
+  if recv_node != nil && node.block == nil && (node.args == nil || node.args.size() == 0) && recv_type == :string && method_name in ("to_i" "to_f" "to_d") && env("TUNGSTEN_STRING_TYPED_CONVERT") != "0" && (method_name != "to_i" || core_operator_untouched?(ctx[:mod], "String", "to_i"))
     receiver_val = lower_expression(ctx, recv_node)
     receiver_reg = ensure_i64_value(wfn, receiver_val)
     temp = next_temp(wfn)
@@ -324,6 +311,18 @@
     temp = next_temp(wfn)
     emit_wire_call_direct_i64(wfn, nil, [receiver_reg], nil, nil, "__w_string_byte_length_fast", nil, nil, temp)
     return typed_value(:raw_i64, temp)
+
+  # byte_at counts bytes, unlike the code-point subscript. Keep the
+  # boxed nil result for out-of-range accesses. A reopened method or
+  # non-machine argument still uses the original dispatch path.
+  if recv_node != nil && node.block == nil && method_name == "byte_at" && recv_type == :string && node.args.size() == 1 && core_operator_untouched?(ctx[:mod], "String", "byte_at")
+    index_type = infer_type(node.args[0], ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
+    if index_type in (:i64 :raw_i64 :raw_int :i32 :u32 :i16 :u16 :i8 :u8)
+      receiver_reg = ensure_i64_value(wfn, lower_expression(ctx, recv_node))
+      index_raw = ensure_raw_machine_int(wfn, lower_expression(ctx, node.args[0]), :i64, index_type)
+      temp = next_temp(wfn)
+      emit_wire_call_direct_i64(wfn, nil, [receiver_reg, index_raw], nil, nil, "w_string_byte_at_raw", nil, nil, temp)
+      return typed_value(:i64, temp)
 
   # String byte subscript with an integer-like index: pass the index as raw
   # i64 and skip the method IC plus boxed argument scratch. The emitted helper
@@ -416,6 +415,13 @@
 
   # Direct builtins for StringBuffer operations when receiver type is known.
   if recv_type == :string_buffer
+    if method_name in ("clear" "size") && node.block == nil && node.args.size() == 0 && core_operator_untouched?(ctx[:mod], "StringBuffer", method_name)
+      buf_reg = ensure_i64_value(wfn, lower_expression(ctx, recv_node))
+      buf_result = next_temp(wfn)
+      buf_entry = method_name == "clear" ? "w_strbuf_clear" : "w_strbuf_size"
+      emit_wire_call_direct_i64(wfn, nil, [buf_reg], nil, nil, buf_entry, nil, nil, buf_result)
+      return typed_value(:i64, buf_result)
+
     if method_name in ("append" "<<" "<</1") && node.args.size() == 1
       receiver_val = lower_expression(ctx, recv_node)
       receiver_reg = ensure_i64_value(wfn, receiver_val)
@@ -455,6 +461,10 @@
       receiver_reg = ensure_i64_value(wfn, receiver_val)
       arg_val = lower_expression(ctx, node.args[0])
       arg_reg = ensure_i64_value(wfn, arg_val)
+      if infer_type(node.args[0], ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps) != :string
+        text_reg = next_temp(wfn)
+        emit_wire_call_direct_i64(wfn, nil, [arg_reg], nil, nil, "w_text_argument", nil, nil, text_reg)
+        arg_reg = text_reg
       temp = next_temp(wfn)
       emit_wire_call_direct_i64(wfn, nil, [arg_reg, receiver_reg], nil, nil, "w_str_concat", nil, nil, temp)
       return rebind_local_i64(ctx, recv_node.name, temp, :string)

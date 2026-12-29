@@ -50,6 +50,8 @@
     ["w_case_int_key_lit"]
   when "__w_num_to_f64_fast"
     ["w_num_to_f64"]
+  when "__w_f64_to_int_fast"
+    ["w_f64_bits_to_int"]
   when "__w_ta_bounds_check"
     ["w_typed_index_error"]
   when "__w_ta_bounds_check_boxed"
@@ -82,6 +84,10 @@
     ["w_string_byte_length"]
   when "__w_int_temp_release"
     ["w_int_temp_release"]
+  when "__w_fast_to_i"
+    ["w_method_call_pic_0", "w_string_to_i_direct"]
+  when "__w_parsed_int_release"
+    ["w_bigint_release_extern"]
   when "__w_int_alias_seal"
     ["w_int_alias_seal"]
   when "__w_int_result_seal"
@@ -239,7 +245,7 @@
     fb = wire_get(inst, :rt_fallback)
     fb != nil ? [fb] : nil
   when :call_method_i64
-    out = ["w_method_call_cached", "w_method_call_cached_0", "w_method_call_cached_1", "w_method_call_cached_2", "w_method_call_cached_1_any", "w_method_call_cached_2_any", "w_method_call_cached_3_any"]
+    out = ["w_method_call_cached", "w_method_call_pic_0", "w_method_call_pic_1", "w_method_call_pic_2", "w_method_call_pic_1_any", "w_method_call_pic_2_any", "w_method_call_pic_3_any"]
     if wire_get(inst, :construct_fn) != nil
       out.push(wire_get(inst, :construct_recycle) == true ? "w_object_recycle_or_new" : "w_object_new")
     if wire_get(inst, :sym_idx_get) == true
@@ -247,7 +253,9 @@
     if wire_get(inst, :sym_idx_set) == true
       out.push("w_fast_sym_set")
     fb = wire_get(inst, :fast_builtin)
-    if fb != nil
+    if fb == :to_i
+      out.push("__w_fast_to_i")
+    elsif fb != nil
       out.push("w_fast_" + fb.to_s())
     out
   else
@@ -267,6 +275,26 @@
     # arity differs from this call site.
     core_reachability_add_function(registration[:fn_name], functions_by_name, live, queue)
     i += 1
+  nil
+
+# What a pattern is sent when a text method is called with one
+# (__ask_pattern in core/runtime/strings.w): a send that WIRE does not show.
+# Methods that the pattern has under the same name need no entry, unless the
+# compiler calls the runtime function directly.
+core_pattern_answers = {
+  "\[]" => "slice", "[]" => "slice", "include?" => "match?", "replace" => "gsub", "match?" => "=~",
+  "w_string_index" => "index", "w_string_rindex" => "rindex", "w_string_count" => "count"
+}
+
+-> core_reachability_root_pattern_answer(registrations_by_name, sent, functions_by_name, live, queue)
+  answer = core_pattern_answers[sent]
+  return nil if answer == nil
+  registrations = registrations_by_name[answer]
+  return nil if registrations == nil
+  registrations.each -> (registration)
+    func = functions_by_name[registration[:fn_name]]
+    if func != nil && func[:source_class] == "Regex"
+      core_reachability_add_function(registration[:fn_name], functions_by_name, live, queue)
   nil
 
 -> core_reachability_string_text_by_id(mod)
@@ -335,34 +363,6 @@
   if op in (:closure_new :memo_call0_i64 :memo_call1_i64 :memo_call2_i64)
     return wire_get(inst, :fn_name)
   nil
-
-# emit_artifact synthesizes stable BigInt source seams after ordinary function
-# rendering. Those wrapper references are not represented by WIRE edges, so
-# their source targets are explicit roots of the emission slice.
--> core_reachability_emitter_root?(func)
-  method = func[:source_method]
-  if func[:source_class] == nil && method in (
-      "__bigint_and_raw" "__bigint_or_raw" "__bigint_xor_raw"
-      "__bigint_and_mut_raw" "__bigint_or_mut_raw" "__bigint_xor_mut_raw"
-      "__bigint_compare_raw" "__bigint_sub1_1_raw" "__bigint_sub1_2_raw"
-      "__bigint_mul1_1_raw"
-      "__bigint_sqr2_raw" "__bigint_sqr3_raw" "__bigint_sqr4_raw"
-      "__bigint_sqr5_raw" "__bigint_sqr6_raw" "__bigint_sqr7_raw"
-      "__bigint_sqr8_raw" "__bigint_sqr16_raw"
-      "__bigint_mul2_raw" "__bigint_mul3_raw" "__bigint_mul4_raw"
-      "__bigint_mul5_raw" "__bigint_mul6_raw" "__bigint_mul7_raw"
-      "__bigint_mul8_raw" "__bigint_mul12_raw" "__bigint_mul15_raw"
-      "__bigint_mul16_raw" "__bigint_mul17_raw" "__bigint_mul21_raw"
-      "__bigint_mul24_raw"
-      "__bigint_mul1_2_raw" "__bigint_mul1_3_raw" "__bigint_mul1_4_raw"
-      "__bigint_mul1_5_raw" "__bigint_mul1_6_raw" "__bigint_mul1_7_raw"
-      "__bigint_mul1_8_raw" "__bigint_mul1_16_raw" "__bigint_mul1_24_raw"
-      "__bigint_mul1_32_raw" "__bigint_mul1_40_raw" "__bigint_mul1_48_raw"
-      "__bigint_mul1_64_raw")
-    return true
-  if func[:source_class] == "BigInt" && method in ("+" "-" "*" "&" "|" "^" "/" "%" "<<" ">>" "isqrt" "+__ovl_BigInt" "-__ovl_BigInt" "*__ovl_BigInt" "&__ovl_BigInt" "|__ovl_BigInt" "^__ovl_BigInt" "/__ovl_BigInt" "%__ovl_BigInt" "<<__ovl_Int" ">>__ovl_Int")
-    return true
-  false
 
 -> core_reachability_filter_registrations(mod, core_names, live, functions = nil)
   if functions == nil
@@ -486,7 +486,7 @@
   while fi < mod[:functions].size()
     func = mod[:functions][fi]
     is_non_core_export = func[:export_symbol] != nil && (core_names[func[:name]] != true || keep_slice_exports)
-    if prunable_names[func[:name]] != true || core_reachability_emitter_root?(func) || func[:export_keep] == true || is_non_core_export
+    if prunable_names[func[:name]] != true || emitter_requires_source_identity?(func) || func[:export_keep] == true || is_non_core_export
       core_reachability_add_function(func[:name], functions_by_name, live, queue)
     fi += 1
 
@@ -559,6 +559,7 @@
     while i < calls.size()
       call = calls[i]
       core_reachability_root_method(registrations_by_name, call[:name], call[:arity], functions_by_name, live, queue)
+      core_reachability_root_pattern_answer(registrations_by_name, call[:name], functions_by_name, live, queue)
       # Any failed type-class send can invoke one of these hooks.
       core_reachability_root_method(registrations_by_name, "method_missing", nil, functions_by_name, live, queue)
       core_reachability_root_method(registrations_by_name, "method_missing_set", nil, functions_by_name, live, queue)
@@ -592,6 +593,7 @@
           core_reachability_visit_symbol(target, functions_by_name, exports_by_sym, live, queue)
         else
           core_reachability_visit_symbol(target, functions_by_name, exports_by_sym, live, queue)
+          core_reachability_root_pattern_answer(registrations_by_name, target, functions_by_name, live, queue) if target != nil
         if export_syms.size() > 0
           inst_targets = core_reachability_inst_export_targets(inst)
           if inst_targets != nil

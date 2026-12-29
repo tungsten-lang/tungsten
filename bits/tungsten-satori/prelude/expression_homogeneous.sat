@@ -1,0 +1,32 @@
+-- Recognize positive homogeneous expressions and compute the
+-- common degree and total coefficient without expanding monomials.
+import interval_degree
+
+-> sc.degree : sc.Expr → ℕ
+  | sc_one => 0
+  | sc_arg i => 1
+  | sc_sum a b => sc.degree a
+  | sc_product a b => sc.degree a+sc.degree b
+-> sc.mass : sc.Expr → ℕ
+  | sc_one => 1
+  | sc_arg i => 1
+  | sc_sum a b => sc.mass a+sc.mass b
+  | sc_product a b => sc.mass a*sc.mass b
+-> sc.homogeneous : sc.Expr → Prop
+  | sc_one => True
+  | sc_arg i => True
+  | sc_sum a b => sc.homogeneous a ∧ sc.homogeneous b ∧ sc.degree a = sc.degree b
+  | sc_product a b => sc.homogeneous a ∧ sc.homogeneous b
+
++ sc.homogeneous_eval (t : ℝ) (e : sc.Expr) :
+    sc.homogeneous e → ic.at e t = (sc.mass e:ℝ)*t^(sc.degree e)
+  unfold ic.at
+  induction e with p i p a b f g p a b f g p
+  · simp [sc.eval,sc.mass,sc.degree]
+  · simp [sc.eval,sc.mass,sc.degree,pow_one.real]
+  · change sc.homogeneous a ∧ sc.homogeneous b ∧ sc.degree a = sc.degree b at p
+    simp only [sc.eval,sc.mass,sc.degree]
+    rw [f p.1,g p.2.1,p.2.2,cast_add.real]; ring
+  · change sc.homogeneous a ∧ sc.homogeneous b at p
+    simp only [sc.eval,sc.mass,sc.degree]
+    rw [f p.1,g p.2,cast_mul.real,pow_add.real]; ring

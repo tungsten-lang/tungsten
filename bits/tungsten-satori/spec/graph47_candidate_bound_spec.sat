@@ -1,0 +1,19 @@
+import graph47_candidate_bound
+
++ tvq.count (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (u : g47.family 912 F B C) :
+    g47.completable 912 F B C ↔ g47.supply 912 41 F B C ∧ g47.consistent 912 F B C
+  exact g47.count_test 912 F B C h u (by decide) (by decide)
+
++ tvq.one_left (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (u : g47.family 952 F B C) : g47.completable 952 F B C ↔ ∃ c b, g47.fits 952 F B C c b
+  constructor
+  · intro t; obtain ⟨D,E,g,p⟩ := t
+    exact ⟨E 952,D 952,g47.available 952 F B D C E p g 952 (by decide) (by decide)⟩
+  intro t; obtain ⟨c,b,v⟩ := t
+  have a := g47.add_row 952 F B C u c b v
+  have r : 952+1 = 953 := by decide
+  rw [r] at a
+  apply (g47.greedy 952 953 F B _ C _ h (by decide) (by decide) (by decide) a
+    (by intro i hi; rw [fbi.more,if_neg (by omega),if_neg (by omega)]; exact ⟨by rfl,by rfl⟩)).mpr
+  exact g47.finish_many F h 7 953 (by decide) (by decide) _ _ a

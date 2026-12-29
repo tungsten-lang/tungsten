@@ -1,0 +1,77 @@
+-- Exact finite cardinality witnessed by a list. Every member must
+-- occur once and every nonmember zero times. The real count is
+-- the cast of a natural number, suitable for signed root queries.
+import finite_set
+import arith
+
+-> fc.bit (A : Prop) : ℝ := if A then 1 else 0
+
++ fc.yes (A : Prop) (a : A) : fc.bit A = 1
+  unfold fc.bit; rw [if_pos a]
+
++ fc.no (A : Prop) (a : ¬A) : fc.bit A = 0
+  unfold fc.bit; rw [if_neg a]
+
++ fc.iff (A B : Prop) (v : A ↔ B) : fc.bit A = fc.bit B
+  by_cases h : A
+  · rw [fc.yes A h,fc.yes B (v.mp h)]
+  · rw [fc.no A h,fc.no B (by intro z; exact h (v.mpr z))]
+
++ fc.or (A B : Prop) (sep : A → ¬B) : fc.bit (A ∨ B) = fc.bit A + fc.bit B
+  by_cases h : A
+  · rw [fc.yes _ (by left; exact h),fc.yes A h,fc.no B (sep h)]; ring
+  · rw [fc.no A h,fc.iff (A ∨ B) B (by tauto)]; ring
+
+-> fc.hits (x : α) : list α → ℝ
+  | [] => 0
+  | y :: ys => fc.bit (x = y) + fc.hits x ys
+
+-> fc.lists (P : α → Prop) (ys : list α) : Prop := ∀ x, fc.hits x ys = fc.bit (P x)
+
+-> fc.size (P : α → Prop) (n : ℝ) : Prop :=
+  ∃ ys : list α, fc.lists P ys ∧ (length ys : ℝ) = n
+
++ fc.append (x : α) (ys zs : list α) : fc.hits x (ys ++ zs) = fc.hits x ys + fc.hits x zs
+  induction ys with y ys ih
+  · simp only [append,fc.hits]; ring
+  · simp only [append,fc.hits,ih]; ring
+
++ fc.change (P Q : α → Prop) (n : ℝ) (e : ∀ x, P x ↔ Q x) (s : fc.size P n) : fc.size Q n
+  obtain ⟨ys,w,h⟩ := s
+  refine ⟨ys,?_,h⟩; intro x; rw [w x,fc.iff _ _ (e x)]
+
++ fc.empty (P : α → Prop) (e : ∀ x, ¬P x) : fc.size P 0
+  refine ⟨[],?_,by decide⟩; intro x; rw [fc.no _ (e x)]; rfl
+
++ fc.atom (a : α) : fc.size (fun x => x = a) 1
+  refine ⟨[a],?_,by decide⟩; intro x; simp only [fc.hits]; ring
+
++ fc.single (P : α → Prop) (a : α) (e : ∀ x, P x → x = a) : fc.size P (fc.bit (P a))
+  by_cases k : P a
+  · rw [fc.yes _ k]; refine fc.change (fun x => x = a) P 1 ?_ (fc.atom a)
+    intro x; constructor
+    · intro z; rw [z]; exact k
+    · exact e x
+  · rw [fc.no _ k]; apply fc.empty; intro x v; exact k (by rw [←e x v]; exact v)
+
++ fc.union (P Q R : α → Prop) (m n : ℝ) (p : fc.size P m) (q : fc.size Q n)
+    (e : ∀ x, R x ↔ P x ∨ Q x) (sep : ∀ x, P x → ¬Q x) : fc.size R (m+n)
+  obtain ⟨ys,w,h⟩ := p; obtain ⟨zs,t,u⟩ := q
+  refine ⟨ys ++ zs,?_,?_⟩
+  · intro x; rw [fc.append,w x,t x,fc.iff _ _ (e x),fc.or _ _ (sep x)]
+  · rw [length_append,cast_add.real,h,u]
+
++ fc.nn (P : α → Prop) (n : ℝ) (s : fc.size P n) : 0 ≤ n
+  obtain ⟨ys,w,h⟩ := s; rw [←h]; exact cast_nonneg.real (length ys)
+
++ fc.absent (x : α) (ys : list α) : x ∉ ys → fc.hits x ys = 0
+  induction ys with i y ys ih i
+  · rfl
+  · have k : ¬(x = y ∨ x ∈ ys) := i
+    have a : x ≠ y := by intro z; exact k (by left; exact z)
+    have b : x ∉ ys := by intro z; exact k (by right; exact z)
+    simp only [fc.hits,fc.no _ a,ih b]; ring
+
++ fc.finite (P : α → Prop) (n : ℝ) (s : fc.size P n) : set.finite P
+  obtain ⟨ys,w,h⟩ := s; refine ⟨ys,?_⟩; intro x v
+  by_contra no; have k := w x; rw [fc.yes _ v,fc.absent _ _ no] at k; linarith

@@ -1,0 +1,18 @@
+import finite_trace_normal
+
+-> nqt.diag (i j : ℕ) : ℝ := if i < 3 then fp.unit i j else 0
+
++ nqt.loss : ¬fci.onto 4 (fbi.map 3 nqt.diag)
+  intro h; have t := fhn.size 3 4 _ h; omega
+
++ nqt.hyperplane : ∃ w, fhn.normal 4 (fbi.map 3 nqt.diag) w
+  obtain h | h := fhn.partial 3 4 nqt.diag (by decide) (by decide)
+  · exfalso; exact nqt.loss h
+  exact h
+
++ nqt.limiting : (4-1:ℝ)*smq.inner 3 (sqf.form 4 nqt.diag) (sqf.form 4 nqt.diag) =
+    (smq.tr 3 (sqf.form 4 nqt.diag))^2
+  decide
+
++ nqt.repaired : fsq.faithful 4 (stq.mix 1 1 (fhn.gram 3 nqt.diag) (smq.dyad (fp.unit 3)))
+  apply ftr.faithful; decide

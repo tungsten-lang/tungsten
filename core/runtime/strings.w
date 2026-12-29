@@ -668,6 +668,51 @@ fn w_string_byte_length(v) (i64) i64
     return WRopeView.at(v & -16)$total_len ## i64
   0
 
+# Decimal observers for unboxed machine integers. Unsigned magnitude
+# handles INT64_MIN. Exponents are bounded by 19, so 10^k fits a u64.
+fn __decimal_scale(k) (i64) u64
+  Tungsten.alwaysinline!
+  # Pack 10^0 through 10^3 into four 16-bit lanes. The low two
+  # bits of k select a lane and the remaining bits select a power
+  # of 10000. Keep the two smallest factors on the short path.
+  lanes = (0x03e8_0064_000a_0001 ## u64) >> ((k & 3) << 4)
+  small = (lanes & 65535) ## u64
+  if k < 8
+    return small * (1 + ((k >> 2) * 9999))
+  if k >= 16
+    return small * 10000000000000000
+  small * (k < 12 ? 100000000 : 1000000000000)
+
+fn w_decimal_width_i64(n) (i64) i64
+  Tungsten.export!("w_decimal_width_i64")
+  magnitude = n < 0 ? (0 ## u64) - (n ## u64) : (n ## u64)
+  # For short values the comparisons are independent. Keep the
+  # bit-length estimate below for wider integers.
+  if magnitude < 10000000
+    digits = 1 + ((magnitude >= 10) ? 1 : 0) + ((magnitude >= 100) ? 1 : 0) + ((magnitude >= 1000) ? 1 : 0)
+    digits += ((magnitude >= 10000) ? 1 : 0) + ((magnitude >= 100000) ? 1 : 0) + ((magnitude >= 1000000) ? 1 : 0)
+    return n < 0 ? digits + 1 : digits
+  # floor(bits * log10(2)) for all 1..64. The actual length is
+  # either k or k+1. Treat zero as a one-bit value for this estimate.
+  bits = 64 - (__w_bit_ctlz_u64(magnitude | 1) ## i64)
+  k = (bits * 1233) >> 12
+  digits = (magnitude | 1) < __decimal_scale(k) ? k : k + 1
+  n < 0 ? digits + 1 : digits
+
+fn w_decimal_byte_i64(n, width, index) (i64 i64 i64) i64
+  Tungsten.export!("w_decimal_byte_i64")
+  i = index < 0 ? index + width : index
+  if (i ## u64) >= (width ## u64)
+    return 0
+  if n < 0 && i == 0
+    return __wv_box_int(45)
+  magnitude = n < 0 ? (0 ## u64) - (n ## u64) : (n ## u64)
+  q = magnitude / __decimal_scale(width - 1 - i)
+  # A leading minus was handled above. At byte zero q is a digit.
+  if i == 0
+    return __wv_box_int(48 + (q ## i64))
+  __wv_box_int(48 + ((q % 10) ## i64))
+
 # ---- Register-Only SSO-5 Int#to_s (0..99_999 & -9_999..-1) + 2-Digit Table i64 ----
 
 fn __int_to_s_large(n) (i64) i64
@@ -1968,6 +2013,126 @@ fn w_strbuf_recycle(v) (i64) i64
     tls$strbuf_pool_count = cnt + 1
   0
 
+# The source and destination are disjoint, and total is a positive
+# multiple of slen. Grow a complete prefix, never copying overlapping ranges.
+fn __str_repeat_bytes(buf, p, slen, total) (i64 i64 i64 i64) i64
+  # Two adjacent copies of one byte can use the same bulk fill.
+  if slen == 1 || (slen == 2 && raw_load_u8(p, 0) == raw_load_u8(p, 1))
+    memset(buf, raw_load_u8(p, 0), total)
+    return 0
+  memcpy(buf, p, slen)
+  copied = slen
+  while copied < total
+    chunk = copied <= (total - copied) ? copied : (total - copied)
+    memcpy(buf + copied, buf, chunk)
+    copied += chunk
+  0
+
+# Return zero without changing anything if the scalar loop must run.
+# A positive signed range may span almost 2^64 iterations. Check the
+# unsigned difference before multiplying it, including the terminator.
+fn w_strbuf_try_fill(buf, str, first, last) (i64 i64 i64 i64) i64
+  Tungsten.export!("w_strbuf_try_fill")
+  if first >= last || !__wv_is_strbuf?(buf) || !__wv_is_string?(str)
+    return 0
+  count = (last ## u64) - (first ## u64) ## u64
+  # A single inline byte or a fused pair of identical bytes needs no
+  # borrowed view or ASCII scan. Use the ordinary reserve path on growth.
+  mode = ((str ## u64) >> 1) & 7
+  byte = (str >> 4) & 255
+  if mode == 1 || (mode == 2 && byte == ((str >> 12) & 255))
+    sv = WStrBufView.at(buf & -16)
+    pos = sv$size
+    room = sv$cap - pos - 1
+    if room >= 0 && count <= ((room ## u64) >> (mode - 1))
+      len = (count ## i64) << ((mode ## i64) - 1)
+      dest = (sv$data ## i64) + pos
+      # Two possibly overlapping stores cover the whole range without
+      # touching the prefix or the terminator, even on an unaligned append.
+      if len >= 32 && len <= 64
+        raw_memset(dest, byte, 32)
+        raw_memset(dest + len - 32, byte, 32)
+      else
+        memset(dest, byte, len)
+      raw_store_u8(dest, len, 0)
+      sv$size = pos + len
+      if byte >= 128
+        sv$flags = sv$flags & 0xBF
+      return 1
+  __strbuf_fill_string(buf, str, count)
+
+# Keep the view, reserve and copy temporaries off the byte-fill path.
+fn __strbuf_fill_string(buf, str, count) (i64 i64 u64) i64
+  Tungsten.noinline!
+  view = stack_alloc(16)
+  width = __str_bytes_view(str, view)
+  # Only inline and slab strings are independent of the growing buffer.
+  independent = (((str ## u64) >> 1) & 7) == 7 ? 0 : 1
+  __strbuf_fill_bytes(buf, ptr_load_u64(view) ## i64, width, count, 0, independent)
+
+# Adjacent literals can exceed the static slab limit as a pair. Alternating
+# literals form the same two-part pattern, rotated for an odd initial index
+# and followed by the first part alone for an odd number of iterations.
+fn w_strbuf_try_fill_pair(buf, a, b, first, last, alternating) (i64 i64 i64 i64 i64 i64) i64
+  Tungsten.export!("w_strbuf_try_fill_pair")
+  if first >= last || !__wv_is_strbuf?(buf) || !__wv_is_string?(a) || !__wv_is_string?(b)
+    return 0
+  swap = alternating != 0 && (first & 1) != 0
+  views = stack_alloc(32)
+  left = __str_bytes_view(swap ? b : a, views)
+  right = __str_bytes_view(swap ? a : b, views + 16)
+  if left > 61 || right > 61
+    return 0
+  seed = stack_alloc(128)
+  memcpy(seed, ptr_load_u64(views) ## i64, left)
+  memcpy(seed + left, ptr_load_u64(views + 16) ## i64, right)
+  count = (last ## u64) - (first ## u64) ## u64
+  tail = 0 ## i64
+  if alternating != 0
+    tail = (count & 1) != 0 ? left : 0
+    count = count >> 1
+  __strbuf_fill_bytes(buf, seed, left + right, count, tail, 1)
+
+# Reserve before the first store so an overflow or failed growth leaves
+# the original loop intact. The tail is always a prefix of the pattern.
+fn __strbuf_fill_bytes(buf, src, width, count, tail, independent) (i64 i64 i64 u64 i64 i64) i64
+  # The single-literal entry has no tail and the pair always owns its seed.
+  # Keep these constants visible when specializing each entry.
+  Tungsten.alwaysinline!
+  if width == 0 || (count == 0 && tail == 0)
+    return 1
+  sv = WStrBufView.at(buf & -16)
+  pos = sv$size
+  room = sv$cap - pos - 1
+  if room < 0
+    return 0
+  if room < tail || count > ((room - tail) ## u64) / (width ## u64)
+    if independent == 0 || pos > 0x7FFF_FFFF_FFFF_FFFE - tail
+      return 0
+    if count > ((0x7FFF_FFFF_FFFF_FFFE - pos - tail) ## u64) / (width ## u64)
+      return 0
+    needed = pos + (count ## i64) * width + tail + 1
+    cap = sv$cap
+    if cap <= 0x3FFF_FFFF_FFFF_FFFF && needed < cap * 2
+      needed = cap * 2
+    data_ptr = realloc(sv$data ## i64, needed) ## i64
+    if data_ptr == 0
+      return 0
+    sv$data = data_ptr ## u64
+    sv$cap = needed
+  total = (count ## i64) * width
+  dest = (sv$data ## i64) + pos
+  if total != 0
+    __str_repeat_bytes(dest, src, width, total)
+  if tail != 0
+    memcpy(dest + total, src, tail)
+  total += tail
+  raw_store_u8(dest, total, 0)
+  sv$size = pos + total
+  if w_rt_bytes_ascii_p(src, count == 0 ? tail : width) == 0
+    sv$flags = sv$flags & 0xBF
+  1
+
 fn w_strbuf_append(buf, str) (i64, i64) i64
   Tungsten.export!("w_strbuf_append")
   Tungsten.inline!
@@ -1978,6 +2143,15 @@ fn w_strbuf_append(buf, str) (i64, i64) i64
       if mode == 0
         return buf
       sz = sv$size
+      # A byte and its terminator fit in one unaligned short store,
+      # even when there is no room for a full SSO word.
+      if mode == 1 && sz + 1 < sv$cap
+        byte = ((str ## u64) >> 4) & 255
+        raw_store_u16(sv$data ## i64, sz, byte)
+        sv$size = sz + 1
+        if byte >= 128
+          sv$flags = sv$flags & 0xBF
+        return buf
       if sz + 8 < sv$cap
         raw_store_u64((sv$data ## i64) + sz, (str ## u64) >> 4)
         nsz = sz + (mode ## i64)
@@ -2017,6 +2191,39 @@ fn __strbuf_append_slow(buf, str) (i64, i64) i64
   memcpy((sv$data ## i64) + sz, p, slen)
   sv$size = sz + slen
   raw_store_u8(sv$data ## i64, sz + slen, 0)
+  buf
+
+# Internal consumer of w_decimal_width_i64. Write from the end of the
+# reserved range in pairs. ASCII digits and the sign preserve both
+# states of the buffer's ASCII flag, including a prior non-ASCII prefix.
+fn w_strbuf_append_decimal(buf, n, width) (i64 i64 i64) i64
+  Tungsten.export!("w_strbuf_append_decimal")
+  sv = WStrBufView.at(buf & -16)
+  start = sv$size
+  end_pos = start + width
+  if end_pos >= sv$cap
+    cap = (end_pos + 1) * 2
+    sv$data = realloc(sv$data ## i64, cap) ## u64
+    sv$cap = cap
+  data_ptr = sv$data ## i64
+  pos = end_pos
+  u = n < 0 ? (0 ## u64) - (n ## u64) : (n ## u64)
+  while u >= 100
+    q = u / 100
+    pair = u - q * 100
+    tens = (pair * 103) >> 10
+    pos -= 2
+    raw_store_u8(data_ptr, pos, (48 + tens) ## i64)
+    raw_store_u8(data_ptr, pos + 1, (48 + pair - tens * 10) ## i64)
+    u = q
+  tens = (u * 103) >> 10
+  raw_store_u8(data_ptr, pos - 1, (48 + u - tens * 10) ## i64)
+  if u >= 10
+    raw_store_u8(data_ptr, pos - 2, (48 + tens) ## i64)
+  if n < 0
+    raw_store_u8(data_ptr, start, 45)
+  raw_store_u8(data_ptr, end_pos, 0)
+  sv$size = end_pos
   buf
 
 fn w_strbuf_append_any(buf, val) (i64, i64) i64
@@ -2190,6 +2397,74 @@ fn w_string_trim_ascii(v, left_p, right_p) (i64, i64, i64) i64
     return v
   w_rt_string_n(p + lo, hi - lo)
 
+# ---- Arguments of the text methods ----
+#
+# `text.index(x)` and its relatives search for text. Three kinds of argument
+# are accepted: text (a String, a Symbol, a Char), and a Regex, which answers
+# for itself with the text as its argument: `text.index(/b/, 2)` is
+# `/b/.index(text, 2)`. Anything else is a TypeError. Reading the bits of a
+# number, nil or an object as the bits of a String gave wrong answers.
+
+fn __wv_is_pattern?(v) (i64) bool
+  Tungsten.noinline!
+  __wv_is_instance?(v) && w_type_name(v) == wvalue_bits("Regex")
+
+# `no implicit conversion of Int into String`
+fn w_text_type_error(v, wanted) (i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  if w_exception_wants_error() == 0
+    return w_raise(0)
+  msg = w_str_concat(w_str_concat(wvalue_bits("no implicit conversion of "), w_type_name(v)), w_str_concat(wvalue_bits(" into "), wanted))
+  w_raise_error_value(wvalue_bits("TypeError"), msg)
+
+# The flat String in an argument that has to be text.
+fn w_text_argument(v) (i64) i64
+  Tungsten.export!("w_text_argument")
+  if __wv_is_stringy?(v)
+    return v & -2
+  if __wv_is_rope?(v)
+    return w_rope_flatten(v)
+  if w_type_name(v) == wvalue_bits("Char")
+    return w_to_s(v)
+  w_text_type_error(v, wvalue_bits("String"))
+
+# `text.name(arg, rest)` for an argument that is not a String: the answer of a
+# pattern, or -1 when the argument is text after all.
+fn __ask_pattern(text, name, arg, rest, argc) (i64, i64, i64, i64, i64) i64
+  Tungsten.noinline!
+  if !__wv_is_pattern?(arg)
+    return -1
+  slots = stack_alloc(16)
+  ptr_store_u64(slots, 0, text ## u64)
+  ptr_store_u64(slots, 8, rest ## u64)
+  w_method_call_fast(arg, w_str_to_sym(name), slots, argc)
+
+# An index or a length: an integer, or a Float cut to one.
+fn __text_position(v) (i64) i64
+  if __wv_is_int?(v)
+    return __wv_as_int(v)
+  if __wv_is_double?(v) || __wv_is_bigint?(v)
+    n = __wv_is_double?(v) ? w_float_to_int(v) : v
+    # Past the end of every text, on either side.
+    return __wv_is_int?(n) ? __wv_as_int(n) : (w_lt(n, __wv_box_int(0)) == 2 ? -0x4000_0000_0000 : 0x4000_0000_0000)
+  w_text_type_error(v, wvalue_bits("Int"))
+  0
+
+# `text[x]` and `text.slice(x)`: the character at a position, the characters of
+# a range, the first match of a pattern, or a piece of text if it is in there.
+fn w_string_pick(recv, x) (i64, i64) i64
+  if __wv_is_int?(x)
+    return w_string_idx_raw(recv, __wv_as_int(x))
+  if __index_is_range?(x)
+    return __slice_by_range(recv, x)
+  found = __ask_pattern(recv, wvalue_bits("slice"), x, 0, 1) ## i64
+  if found != -1
+    return found
+  if __wv_is_stringy?(x) || __wv_is_rope?(x)
+    return w_string_index(recv, x, 0) == 0 ? 0 : w_text_argument(x)
+  w_string_idx_raw(recv, __text_position(x))
+
 fn w_string_index(recv, needle_v, offset_v) (i64, i64, i64) i64
   Tungsten.export!("w_string_index")
   __addr_np = stack_alloc(8)
@@ -2198,8 +2473,11 @@ fn w_string_index(recv, needle_v, offset_v) (i64, i64, i64) i64
   __addr_sp = stack_alloc(8)
   if __wv_is_rope?(recv)
     recv = w_rope_flatten(recv)
-  if __wv_is_rope?(needle_v)
-    needle_v = w_rope_flatten(needle_v)
+  if !__wv_is_stringy?(needle_v)
+    found = __ask_pattern(recv, wvalue_bits("index"), needle_v, offset_v, offset_v == 0 ? 1 : 2) ## i64
+    if found != -1
+      return found
+    needle_v = w_text_argument(needle_v)
   sb_a = 0 ## u64
   sb_b = 0 ## u64
   sp = 0
@@ -2244,8 +2522,11 @@ fn w_string_rindex(recv, needle_v, offset_v) (i64, i64, i64) i64
   __addr_sp = stack_alloc(8)
   if __wv_is_rope?(recv)
     recv = w_rope_flatten(recv)
-  if __wv_is_rope?(needle_v)
-    needle_v = w_rope_flatten(needle_v)
+  if !__wv_is_stringy?(needle_v)
+    found = __ask_pattern(recv, wvalue_bits("rindex"), needle_v, offset_v, offset_v == 0 ? 1 : 2) ## i64
+    if found != -1
+      return found
+    needle_v = w_text_argument(needle_v)
   sb_a = 0 ## u64
   sb_b = 0 ## u64
   sp = 0
@@ -2289,8 +2570,11 @@ fn w_string_count(recv, needle_v) (i64, i64) i64
   __addr_sp = stack_alloc(8)
   if __wv_is_rope?(recv)
     recv = w_rope_flatten(recv)
-  if __wv_is_rope?(needle_v)
-    needle_v = w_rope_flatten(needle_v)
+  if !__wv_is_stringy?(needle_v)
+    found = __ask_pattern(recv, wvalue_bits("count"), needle_v, 0, 1) ## i64
+    if found != -1
+      return found
+    needle_v = w_text_argument(needle_v)
   sb_a = 0 ## u64
   sb_b = 0 ## u64
   sp = 0
@@ -2420,12 +2704,7 @@ fn w_string_repeat(recv, count_v) (i64, i64) i64
     return 0xFFF9_0000_0000_0000
   total = slen * n
   buf = malloc(total + 1) ## i64
-  memcpy(buf, p, slen)
-  copied = slen
-  while copied < total
-    chunk = copied <= (total - copied) ? copied : (total - copied)
-    memcpy(buf + copied, buf, chunk)
-    copied += chunk
+  __str_repeat_bytes(buf, p, slen, total)
   raw_store_u8(buf, total, 0)
   w_rt_string_take(buf, total)
 
@@ -2458,6 +2737,13 @@ fn w_int_to_str_base_boxed(r, base_v) (i64, i64) i64
   raw_store_u8(out, pos, 0)
   w_rt_string_n_known_ascii(out, pos, 1)
 
+# The first invalid byte sees no carry or borrow from preceding
+# digits. Its high bit is set by one of the two range checks.
+fn __str_decimal_errors(p) (i64) u64
+  Tungsten.alwaysinline!
+  x = raw_load_u64(p, 0) ## u64
+  ((x - 0x3030_3030_3030_3030) | (x + 0x4646_4646_4646_4646)) & 0x8080_8080_8080_8080
+
 # String#to_i stops at the first non-digit, including an underscore.
 # Unlike the literal reader it can pass a contiguous span to the parser.
 fn __str_decimal_integer(start, limit, neg) (i64 i64 i64) i64
@@ -2471,13 +2757,22 @@ fn __str_decimal_integer(start, limit, neg) (i64 i64 i64) i64
       v = v * 10 + d
       cur += 1
     return w_int(neg != 0 ? (0 - v) : v)
-  # The first invalid byte sees no carry or borrow from preceding
-  # digits. Its high bit is set by one of the two range checks.
-  while limit - cur >= 8
-    x = raw_load_u64(cur, 0) ## u64
-    if (((x - 0x3030_3030_3030_3030) | (x + 0x4646_4646_4646_4646)) & 0x8080_8080_8080_8080) != 0
+  while limit - cur >= 32
+    lo = __str_decimal_errors(cur) | __str_decimal_errors(cur + 8)
+    hi = __str_decimal_errors(cur + 16) | __str_decimal_errors(cur + 24)
+    if (lo | hi) != 0
       break
+    cur += 32
+  # Either fewer than 32 bytes remain or the next block has a
+  # non-digit. At most one full half-block can still be valid.
+  if limit - cur >= 16 && (__str_decimal_errors(cur) | __str_decimal_errors(cur + 8)) == 0
+    cur += 16
+  if limit - cur >= 8 && __str_decimal_errors(cur) == 0
     cur += 8
+  # Validate a short suffix with a final overlapping load. At least
+  # 19 bytes are available. On a miss retain prefix semantics below.
+  if limit - cur < 8 && (limit == cur || __str_decimal_errors(limit - 8) == 0)
+    cur = limit
   while cur < limit
     c = raw_load_u8(cur)
     if c < 48 || c > 57
@@ -2564,6 +2859,14 @@ fn w_string_to_i_base(r_in, base) (i64, i64) i64
 
 fn w_string_to_i_direct(r) (i64) i64
   Tungsten.export!("w_string_to_i_direct")
+  # Plain heap strings beginning with a decimal digit can go
+  # straight to the digit scanner. Other representations, signs
+  # and leading whitespace retain the general prefix parser.
+  if ((r ## u64) & 0xFFFF_0000_0000_000F) == 0xFFF9_0000_0000_000E
+    ws = r & 0x0000_FFFF_FFFF_FFF0
+    n = (WStringMetaView.at(ws)$len_flags & 0x7FFF_FFFF) ## i64
+    if n > 0 && ((raw_load_u8(ws, 16) - 48) ## u64) < 10
+      return __str_decimal_integer(ws + 16, ws + 16 + n, 0)
   w_string_to_i_base(r, 10)
 
 fn w_string_to_f_direct(r_in) (i64) i64
@@ -3205,8 +3508,8 @@ fn w_string_split(r_in, sep_v, has_sep) (i64, i64, i64) i64
   sep = 0 ## i64
   sep_len = 1 ## i64
   space_buf = stack_alloc(8)
-  if has_sep != 0
-    sv = __wv_is_rope?(sep_v) ? w_rope_flatten(sep_v) : sep_v
+  if has_sep != 0 && sep_v != 0
+    sv = w_text_argument(sep_v)
     ptr_store_u64(__addr_ssb, 0)
     ptr_store_u64(__addr_sp, 0)
     sep_len = __str_ptr_len_fast(sv, ((sv ## u64) >> 1) & 7, __addr_ssb, __addr_sp)
@@ -3239,7 +3542,7 @@ fn w_string_split(r_in, sep_v, has_sep) (i64, i64, i64) i64
 fn w_string_replace(r_in, old_in, new_in) (i64, i64, i64) i64
   Tungsten.export!("w_string_replace")
   r = __wv_is_rope?(r_in) ? w_rope_flatten(r_in) : r_in
-  old_v = __wv_is_rope?(old_in) ? w_rope_flatten(old_in) : old_in
+  old_v = w_text_argument(old_in)
   new_v = __wv_is_rope?(new_in) ? w_rope_flatten(new_in) : new_in
   sc = stack_alloc(48)
   ptr_store_u64(sc, 0, 0)

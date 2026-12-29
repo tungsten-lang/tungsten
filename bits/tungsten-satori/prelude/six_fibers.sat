@@ -1,0 +1,50 @@
+-- A digit weight L multiplies across the word. Summing over
+-- a fiber simply replaces each weight by its local bucket sum.
+import six_multinomial
+
+-> cw6.product (L : ℕ → ℕ) : ℕ → ℕ → ℕ
+  | 0, w => 1
+  | n+1, w => L (w%7) * cw6.product L n (w/7)
+
+-> cw6.value (L : ℕ → ℕ) (a b c d e f : ℕ) : ℕ :=
+  (L 1)^a * (L 4)^b * (L 3)^c * (L 6)^d * (L 0)^e * (L 2)^f
+
++ cw6.factor (L : ℕ → ℕ) (n : ℕ) : ∀ w,
+    cw6.product L n w = cw6.value L (hist.size 7 1 n w) (hist.size 7 4 n w) (hist.size 7 3 n w)
+      (hist.size 7 6 n w) (hist.size 7 0 n w) (hist.size 7 2 n w) * (L 5)^(hist.size 7 5 n w)
+  induction n with w n ih w
+  · simp [cw6.product,hist.size,cw6.value]
+  · rw [succ_eq_add_one.nat]; simp only [cw6.product,hist.size]; rw [ih]
+    have h := mod_lt.nat w 7 (by decide)
+    have seven : w%7 = 0 ∨ w%7 = 1 ∨ w%7 = 2 ∨ w%7 = 3 ∨ w%7 = 4 ∨ w%7 = 5 ∨ w%7 = 6 := by omega
+    obtain u | u | u | u | u | u | u := seven <;> simp [cw6.value,sel.hit,u,pow_add.nat,pow_one.nat] <;> ring
+
++ cw6.constant (L : ℕ → ℕ) (n a b c d e f w : ℕ) (h : cw6.layer n a b c d e f w) :
+    cw6.product L n w = cw6.value L a b c d e f
+  obtain ⟨i,j,k,l,m,p,u⟩ := h
+  rw [cw6.factor,i,j,k,l,m,p,u,pow_zero.nat,mul_one.nat]
+
+-> cw6.bucket (D L : ℕ → ℕ) (i : ℕ) : ℕ :=
+  ∑ j < 7, sel.hit (D i = D j) * L j
+
+-> cw6.volume (D L : ℕ → ℕ) (n w : ℕ) : ℕ :=
+  ∑ i < 7^n, sel.hit (cw6.agree D n w i)*cw6.product L n i
+
++ cw6.column (D L : ℕ → ℕ) (n w j : ℕ) (p : j < 7) :
+    (∑ i < 7^n, sel.hit (cw6.agree D (n+1) w (i*7+j))*cw6.product L (n+1) (i*7+j)) =
+    (sel.hit (D (w%7) = D j)*L j)*cw6.volume D L n (w/7)
+  have g : ∀ i, cw6.product L (n+1) (i*7+j) = L j * cw6.product L n i
+    intro i; have h := div_mod_unique.nat (i*7+j) 7 i j (by ring) p
+    simp only [cw6.product,←h.1,←h.2]
+  unfold cw6.volume; rw [←sum_const_mul.nat]; apply sum_congr.nat; intro i hi
+  rw [g i,sel.same _ _ (cw6.test D n w i j p)]
+  by_cases h : D (w%7) = D j <;> simp [sel.hit,h] <;> ring
+
++ cw6.fiber (D L : ℕ → ℕ) (n : ℕ) : ∀ w,
+    cw6.volume D L n w = cw6.product (cw6.bucket D L) n w
+  induction n with w n ih w
+  · simp [cw6.volume,cw6.product,cw6.agree,sel.hit,sum_below]
+  · rw [succ_eq_add_one.nat]; simp only [cw6.product]; rw [←ih]
+    unfold cw6.volume; rw [pow_succ.nat,sel.chunks,sum_below.swap.nat]
+    unfold cw6.bucket; rw [←sum_mul_const.nat]
+    apply sum_congr.nat; intro j hj; exact cw6.column D L n w j hj

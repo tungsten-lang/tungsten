@@ -1,0 +1,59 @@
+-- Certificate interface for the triangular problem. The integer
+-- u locates k+2 between two consecutive odd squares. At a larger
+-- candidate dimension the answer reduces to a frame existence test.
+import centered_frame_range
+
+-> sqf.bracket (k u : ℕ) : Prop :=
+  (2*u+1)^2 ≤ k+2 ∧ k+2 < (2*u+3)^2
+
+-> sqf.known (k n : ℕ) (c x : ℝ) : Prop :=
+  x = 0 ∨ (x < 0 ∧ k = 2 ∧ c = 2) ∨
+    (0 < x ∧ c = (n:ℝ)+(k:ℝ)+1 ∧ (k = 2 ∨ k = 3 ∨ k = 7 ∨ k = 23))
+
+-> sqf.candidate (k n u : ℕ) (c x : ℝ) : Prop :=
+  47 ≤ k ∧ 0 < x ∧ c = (n:ℝ)+(k:ℝ)+1 ∧ k+2 = (2*u+1)^2
+
++ sqf.locate (k u : ℕ) (h : sqf.bracket k u) (g : ∃ v : ℕ, k+2 = (2*v+1)^2) :
+    k+2 = (2*u+1)^2
+  obtain ⟨l,r⟩ := h; obtain ⟨v,t⟩ := g
+  by_cases a : u < v
+  · have b : (2*u+3)^2 ≤ (2*v+1)^2 := by nlinarith
+    omega
+  · have b : (2*v+1)^2 ≤ (2*u+1)^2 := by nlinarith
+    omega
+
++ sqf.accept (k n : ℕ) (c x : ℝ) (a : 1 < k) (y : 2*n = k*(k+1))
+    (p : sqf.known k n c x) : sqf.feasible k n c x
+  by_cases b : k < 47
+  · exact (sqf.range k n a b y c x).mpr p
+  · obtain t | t := p
+    · rw [t]; exact sqf.zero k n c
+    · exfalso; obtain u | u := t
+      · have f := u.2.1; omega
+      · have f := u.2.2; omega
+
++ sqf.reduce (k n u : ℕ) (c x : ℝ) (y : 2*n = k*(k+1))
+    (p : sqf.candidate k n u c x) : sqf.feasible k n c x ↔ sqf.exists_at k
+  obtain ⟨a,b,g,t⟩ := p
+  constructor
+  · intro h
+    obtain z | z := (sqf.parameters k n (by omega) y c x).mp h
+    · exfalso; linarith
+    · obtain w | w := z
+      · exfalso; have f := w.1; linarith
+      · exact w.2.2
+  · exact sqf.realize k n (by omega) y c x b g
+
++ sqf.reject (k n u : ℕ) (c x : ℝ) (a : 1 < k) (y : 2*n = k*(k+1))
+    (b : sqf.bracket k u) (f : ¬sqf.known k n c x) (g : ¬sqf.candidate k n u c x) :
+    ¬sqf.feasible k n c x
+  intro p
+  by_cases l : k < 47
+  · exact f ((sqf.range k n a l y c x).mp p)
+  · obtain z | z := (sqf.parameters k n a y c x).mp p
+    · exact f (by left; exact z)
+    · obtain h | h := z
+      · exact f (by right; left; exact h)
+      · obtain ⟨pos,s,m,A,B,d,e,t,r,w,q⟩ := h
+        have v := sqf.odd_square k m (by omega) t A B d e r w q
+        exact g ⟨by omega,pos,s,sqf.locate k u b v⟩

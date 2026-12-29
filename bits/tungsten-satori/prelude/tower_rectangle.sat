@@ -1,0 +1,55 @@
+-- Turn arbitrary closed rectangles into constant bands for projection.
+-- Keep y in its original coordinates for certificates and rechecking.
+import tower_plan
+import band_quantifiers
+
+-> tf.band (r : tf.Rect) : rb.Band := rb.Band.mk r.l r.h [r.u] [r.w] [1]
+
++ tf.band_at (r : tf.Rect) (x y : ℝ) : rb.inside (tf.band r) x y ↔ tf.inside r x y
+  change (r.l ≤ x ∧ x ≤ r.h ∧ ic.eval x [r.u] ≤ y*ic.eval x [1] ∧ y*ic.eval x [1] ≤ ic.eval x [r.w]) ↔ tf.inside r x y
+  have ev : ∀ t : ℝ, ic.eval x [t] = t := by intro t; simp only [ic.eval]; ring
+  have one : y*1 = y := by ring
+  rw [ev,ev,ev,one]; rfl
+
+-> tf.shadow (r : tf.Rect) (f : fq.Form) : qf.Form :=
+  if r.u ≤ r.w then rb.some (tf.band r) f else qf_pos []
+
++ tf.shadow_at (r : tf.Rect) (f : fq.Form) : tf.Projects r f (tf.shadow r f)
+  intro x i j; rw [tf.column r f x i j]; unfold tf.shadow
+  by_cases e : r.u ≤ r.w
+  · have ok : rb.admissible (tf.band r)
+      refine ⟨?_,?_⟩
+      · change r.l ≤ r.h; linarith
+      · intro z a b; change 0 < ic.eval z [1] ∧ ic.eval z [r.u] ≤ ic.eval z [r.w]
+        simp only [ic.eval]; constructor <;> linarith
+    rw [if_pos e,rb.some_at _ f ok x i j]; simp only [tf.band_at]
+  · rw [if_neg e]; constructor
+    · intro k; change (0 : ℝ) < 0 at k; exfalso; linarith
+    · intro k; obtain ⟨y,h,v⟩ := k; exfalso; exact e (by linarith [h.2.2.1,h.2.2.2])
+
+-> tf.find (r : tf.Rect) (f : fq.Form) (n m : ℕ) : tf.Point :=
+  tf.search r f (tf.plan r f (fun _ => tf.shadow r f)) n m
+
++ tf.find_track (r : tf.Rect) (f : fq.Form) (ok : tf.holds r f) :
+    ∃ x y, tf.inside r x y ∧ fq.at x y f ∧ ∃ k j : ℕ, ∀ n m : ℕ, k ≤ n → j ≤ m →
+      tf.Encloses r (tf.find r f n m) x y n m
+  unfold tf.find
+  have pr := tf.plan_at r f (fun _ => tf.shadow r f) (tf.shadow_at r f) ok
+  exact tf.track r f (tf.plan r f (fun _ => tf.shadow r f)) pr ok
+
++ tf.find_complete (r : tf.Rect) (f : fq.Form) (ok : tf.holds r f) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → tf.verify r f (tf.find r f n n)
+  unfold tf.find
+  have pr := tf.plan_at r f (fun _ => tf.shadow r f) (tf.shadow_at r f) ok
+  exact tf.complete r f (tf.plan r f (fun _ => tf.shadow r f)) pr ok
+
++ tf.exists_iff (r : tf.Rect) (f : fq.Form) : tf.holds r f ↔ ∃ c, tf.verify r f c
+  exact tf.certificate_iff r f (tf.shadow r f) (tf.shadow_at r f)
+
++ tf.strip_iff (l h : ℝ) (f : fq.Form) :
+    fq.sat l h f ↔ ∃ c, tf.verify (tf.Rect.mk l h 0 1) f c
+  rw [fq.sat_iff,←tf.exists_iff]; constructor
+  · intro z; obtain ⟨x,y,i,j,a,b,w⟩ := z
+    exact ⟨x,y,⟨i,j,a,b⟩,w⟩
+  · intro z; obtain ⟨x,y,k,w⟩ := z
+    exact ⟨x,y,k.1,k.2.1,k.2.2.1,k.2.2.2,w⟩

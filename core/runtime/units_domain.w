@@ -2949,12 +2949,57 @@ fn w_rt_decimal_compare(a, b) (i64 i64) i64
   Tungsten.export!("w_rt_decimal_compare", "i32(i64,i64)")
   __dom_decimal_cmp(a, b)
 
+# The integer next to a Decimal, exactly. mode: 0 toward zero, -1 down, 1 up,
+# 2 nearest (a half away from zero).
+fn w_decimal_to_int(v, mode_v) (i64 i64) i64
+  Tungsten.export!("w_decimal_to_int")
+  mode = __rt_unbox_int(mode_v)
+  sb = stack_alloc(16)
+  __dom_decimal_extract_boxed(v, sb, sb + 8)
+  sig = raw_load_i64(sb, 0)
+  sc = raw_load_i64(sb, 8)
+  if sc >= 0
+    if sc == 0 || sig == __rt_box_int(0)
+      return __dom_mark_bigint_shared(sig)
+    return ccall_nobox("w_mul", sig, __dom_decimal_pow10_boxed(sc)) ## i64
+  drop = 0 - sc
+  neg = w_lt(sig, __rt_box_int(0)) == 2 ? 1 : 0
+  # A 64-bit limb has at most 20 digits, so with more places than that the
+  # value is below one tenth: no division, however small the number is.
+  limbs = 1
+  if __rt_is_bigint?(sig) != 0
+    limbs = __bi_signed_size(sig)
+    limbs = limbs < 0 ? (0 - limbs) : limbs
+  q = __rt_box_int(0)
+  exact = sig == q ? 1 : 0
+  half = 0
+  if exact == 0 && drop <= limbs * 20
+    dv = __dom_decimal_pow10_boxed(drop)
+    q = ccall_nobox("w_div", sig, dv) ## i64
+    rem = ccall_nobox("w_sub", sig, ccall_nobox("w_mul", q, dv) ## i64) ## i64
+    exact = w_eq(rem, __rt_box_int(0)) == 2 ? 1 : 0
+    if neg != 0
+      rem = ccall_nobox("w_neg", rem) ## i64
+    half = w_lt(ccall_nobox("w_mul", rem, __rt_box_int(2)) ## i64, dv) == 2 ? 0 : 1
+  away = 0
+  if mode == 2
+    away = half
+  elsif exact == 0 && ((mode == 1 && neg == 0) || (mode == -1 && neg != 0))
+    away = 1
+  if away == 0
+    return q
+  if neg != 0
+    return ccall_nobox("w_sub", q, __rt_box_int(1)) ## i64
+  ccall_nobox("w_add", q, __rt_box_int(1)) ## i64
+
 fn w_decimal_round(r, digits_v) (i64 i64) i64
   Tungsten.export!("w_decimal_round")
   digits = __rt_is_int?(digits_v) != 0 ? __rt_unbox_int(digits_v) : 0
   if digits <= 0
+    if __units_is_decimal_any(r) != 0
+      return w_decimal_to_int(r, __rt_box_int(2))
     d = __dom_as_numeric_f64(r)
-    return __dom_box_int_checked((d.round) ## i64)
+    return w_f64_bits_to_int(raw_f64_to_bits(d.round) ## i64)
   if __dom_decimal_is_bigsig(r) != 0
     sb = stack_alloc(16)
     __dom_decimal_extract_boxed(r, sb, sb + 8)
@@ -2979,6 +3024,9 @@ fn w_decimal_round(r, digits_v) (i64 i64) i64
     return r
   drop = (0 - sc) - digits
   if drop > 18
+    # Ten to the 19th is past an i64: only a half of it or more counts.
+    if drop == 19 && (sig >= 5_000_000_000_000_000_000 || sig <= -5_000_000_000_000_000_000)
+      return __dom_decimal(sig < 0 ? -1 : 1, 0 - digits)
     return __dom_decimal(0, 0 - digits)
   dv = __units_pow10_i64(drop)
   q = sig / dv
@@ -2995,7 +3043,8 @@ fn w_string_to_d_direct(r) (i64) i64
   sb = stack_alloc(16)
   if __units_parse_sig_scale_cstr(s, sb, sb + 8) == 0
     return __dom_decimal(0, 0)
-  __dom_decimal(raw_load_i64(sb, 0), raw_load_i32(sb, 8) ## i64)
+  # The parse above wraps past 18 digits; this one keeps them all.
+  __units_decimal_parse(r)
 
 # ---- 5. Currency & Percent ----
 

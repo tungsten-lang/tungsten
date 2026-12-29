@@ -1,0 +1,63 @@
+import algebraic_sample
+
+-> asq.p : list ℝ := [-2,0,1]
+-> asq.eq : qf.Form := qf_eq asq.p
+-> asq.pos : qf.Form := qf_pos [0,1]
+-> asq.right : qf.Form := qf_and asq.pos asq.eq
+-> asq.gap : qf.Form := qf_and (qf_pos [-2,3]) (qf_pos [3,-4])
+-> asq.ends : qf.Form := qf_or (qf_eq [0,1]) (qf_eq [-1,1])
+
++ asq.several : ¬qf.accept (-2) 2 asq.eq (qf.locate (-2) 2 asq.eq 0) ∧
+    qf.accept (-2) 2 asq.eq (qf.locate (-2) 2 asq.eq 1)
+  decide
+
++ asq.negative : (qf.locate (-2) 2 asq.eq 5).lo = -3/2 ∧ (qf.locate (-2) 2 asq.eq 5).hi = -11/8
+  decide
+
++ asq.positive : (qf.locate (-2) 2 asq.right 5).lo = 11/8 ∧
+    (qf.locate (-2) 2 asq.right 5).hi = 3/2 ∧ qf.accept (-2) 2 asq.right (qf.locate (-2) 2 asq.right 5)
+  decide
+
++ asq.filter : ¬qf.accept (-2) 2 asq.right (qf.locate (-2) 2 asq.eq 5)
+  decide
+
++ asq.leftmost : (qf.locate 0 1 asq.ends 1).lo = 0 ∧ (qf.locate 0 1 asq.ends 1).hi = 1/2 ∧
+    qf.accept 0 1 asq.ends (qf.locate 0 1 asq.ends 1)
+  decide
+
++ asq.middle : (qf.locate 0 2 (qf_eq [-1,1]) 1).hi = 1 ∧
+    qf.accept 0 2 (qf_eq [-1,1]) (qf.locate 0 2 (qf_eq [-1,1]) 1)
+  decide
+
++ asq.open : ¬qf.accept 0 1 asq.gap (qf.locate 0 1 asq.gap 4) ∧
+    qf.accept 0 1 asq.gap (qf.locate 0 1 asq.gap 6)
+  decide
+
++ asq.empty : ¬qf.accept 2 1 asq.pos (qf.locate 2 1 asq.pos 1) ∧
+    ¬qf.accept 0 1 (qf_pos []) (qf.locate 0 1 (qf_pos []) 2)
+  decide
+
++ asq.single : qf.accept 1 1 (qf_eq []) (qf.locate 1 1 (qf_eq []) 3)
+  decide
+
++ asq.independent : qf.accept 0 1 asq.gap (alg.Root.mk [-7,10] (2/3) (3/4))
+  decide
+
++ asq.proof : ∃ t, 0 ≤ t ∧ t ≤ 1 ∧ alg.Value (qf.locate 0 1 asq.gap 6) t ∧ qf.at t asq.gap
+  exact qf.sound 0 1 asq.gap _ asq.open.2
+
++ asq.cover : ∃ k : ℕ, ∀ n : ℕ, k ≤ n → qf.accept 0 1 asq.gap (qf.locate 0 1 asq.gap n)
+  exact qf.complete 0 1 asq.gap ((qf.certificate_iff 0 1 asq.gap).mpr ⟨alg.Root.mk [-7,10] (2/3) (3/4),asq.independent⟩)
+
+#axioms alg.first
+#axioms alg.bisect_box
+#axioms alg.radius
+#axioms alg.isolate
+#axioms alg.refine_iff
+#axioms qf.required
+#axioms qf.support_iff
+#axioms qf.locate_iff
+#axioms qf.complete
+#axioms qf.certificate_iff
+#axioms asq.proof
+#axioms asq.cover

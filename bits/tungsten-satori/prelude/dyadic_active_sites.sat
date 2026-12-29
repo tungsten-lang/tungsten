@@ -1,0 +1,57 @@
+-- Old tensors see the sites below d+2. Block labels at all the
+-- other (dummy) sites may be erased, also after taking powers.
+import dyadic_product_blocks
+
+-> dm.cut (n : ℕ) (M : da.Form) : da.Form := da.map (db.limit n) M
+
++ dm.finite (n : ℕ) (M : da.Form) (p : da.Finite M) : da.Finite (dm.cut n M)
+  exact da.remap (db.limit n) M p
+
++ dm.iso (n : ℕ) (M N : da.Form) (p : da.Iso M N) :
+    da.Iso (dm.cut n M) (dm.cut n N)
+  obtain ⟨f,g,t⟩ := p
+  refine ⟨fun s i => if s < n then f s i else 0,fun s i => if s < n then g s i else 0,?_⟩
+  intro A B h; simp [dm.cut,da.map]; apply t; intro x y e; apply h; intro s
+  by_cases a : s < n
+  · simp [db.limit,a,(e s).1,(e s).2]
+  · simp [db.limit,a]
+
++ dm.product (n : ℕ) (M N : da.Form) :
+    da.Iso (dm.cut n (da.product M N)) (da.product (dm.cut n M) (dm.cut n N))
+  apply dm.ident; intro F; simp [dm.cut,da.map,da.product]
+  congr 1; funext x; congr 1; funext y; congr 1; funext s
+  by_cases a : s < n <;> simp [da.pair,db.limit,a,db.pair]
+
++ dm.power (n : ℕ) (M : da.Form) (r : ℕ) :
+    da.Iso (dm.cut n (da.pow M r)) (da.pow (dm.cut n M) r)
+  induction r with r ih
+  · apply dm.ident; intro F; simp [da.pow,dm.cut,da.map,da.unit,da.atom]
+    congr 1; funext s; by_cases a : s < n <;> simp [db.limit,a]
+  · exact da.trans _ _ _ (dm.product n M (da.pow M r)) (da.congr _ _ _ _ (da.refl (dm.cut n M)) ih)
+
++ dm.act (n : ℕ) (M : da.Form) (W : ℕ → ℕ → ℕ → ℝ) (x : ℕ → ℕ) :
+    da.act n (dm.cut n M) W x = da.act n M W x
+  simp [da.act,dm.cut,da.map]; congr 1; funext y; apply da.prod_eq; intro s hs
+  unfold db.limit; rw [if_pos hs]
+
++ dm.cert (n m h c : ℕ) (M N : da.Form) :
+    da.Cert n m h c (dm.cut n M) (dm.cut n N) ↔ da.Cert n m h c M N
+  unfold da.Cert; simp only [←da.identity,dm.act]
+
++ dm.order (n : ℕ) (M N : da.Form) (x : da.Finite M) (y : da.Finite N) :
+    da.Order n (dm.cut n M) (dm.cut n N) ↔ da.Order n M N
+  constructor
+  · intro t eps pe c pc; obtain ⟨h,L,u⟩ := t eps pe c pc
+    refine ⟨h,L,?_⟩; intro r hr; obtain ⟨m,pay,w⟩ := u r hr
+    have a := da.finite_pow _ (dm.finite n M x) r; have b := dm.finite n _ (da.finite_pow N y r)
+    exact ⟨m,pay,(dm.cert n m (h*r) (c*r) _ _).mp (da.transfer _ _ _ _ _ _ _ _ (dm.power n M r) (dm.power n N r) a b w)⟩
+  · intro t eps pe c pc; obtain ⟨h,L,u⟩ := t eps pe c pc
+    refine ⟨h,L,?_⟩; intro r hr; obtain ⟨m,pay,w⟩ := u r hr
+    have a := dm.finite n _ (da.finite_pow M x r); have b := da.finite_pow _ (dm.finite n N y) r
+    have v := (dm.cert n m (h*r) (c*r) (da.pow M r) (da.pow N r)).mpr w
+    exact ⟨m,pay,da.transfer _ _ _ _ _ _ _ _ (da.symm _ _ (dm.power n M r)) (da.symm _ _ (dm.power n N r)) a b v⟩
+
++ dm.cat (n : ℕ) (X Y : da.Form) :
+    da.Iso (dm.cut n (da.cat X Y)) (dm.cut n (da.cat (dm.cut n X) (dm.cut n Y)))
+  apply dm.ident; intro F; simp [dm.cut,da.map,da.cat]
+  congr 1 <;> congr 1 <;> funext x <;> congr 1 <;> apply dr.limits <;> intro s hs <;> simp [da.tag,db.limit,hs]

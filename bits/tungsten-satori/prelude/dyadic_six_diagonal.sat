@@ -1,0 +1,43 @@
+-- Matching schedules carry exactly the three independent counters.
+import dyadic_six_support
+import dyadic_block_diagonal
+
++ cw6.reduce (q : ℕ) (p : 0 < q) (w a b c d e f : ℕ) (g : w%7 ≠ 5) :
+    dlx.coeff (cw6.block q) (cw6.head q cw6.A 4 w c e) (cw6.head q cw6.B 1 w a f) (cw6.head q cw6.C 1 w b d) *
+      db.bit (cw6.next q 1 w a = cw6.next q 1 w b ∧ cw6.next q 4 w c = cw6.next q 4 w d ∧
+        cw6.next q 3 w e = cw6.next q 3 w f) = db.bit (a = b ∧ c = d ∧ e = f)
+  have j : ∀ i, i%q+1 < q+1 := by intro i; have r := mod_lt.nat i q p; omega
+  have H := dlx.valid q p
+  obtain ⟨U,V,W⟩ := cw6.pure q p
+  obtain t | t | t | t | t | t := cw6.cases (w%7) (mod_lt.nat w 7 (by decide)) g
+  · simp [cw6.head,cw6.next,cw6.A,cw6.B,cw6.C,t,V]
+  · simp [cw6.head,cw6.next,cw6.A,cw6.B,cw6.C,t]
+    change dlx.coeff (cw6.block q) 0 (a%q+1) (b%q+1) * db.bit (a/q = b/q ∧ c = d ∧ e = f) = db.bit (a = b ∧ c = d ∧ e = f)
+    rw [cw6.old q _ _ _ (by omega) (j a) (j b),H.left (a%q+1) (j a) (b%q+1) (j b),dlx.same,db.bit_mul,←dlx.digits q a b]; simp only [←db.bit_mul]; ring
+  · simp [cw6.head,cw6.next,cw6.A,cw6.B,cw6.C,t,W]
+  · simp [cw6.head,cw6.next,cw6.A,cw6.B,cw6.C,t]
+    change dlx.coeff (cw6.block q) (e%q+1) (f%q+1) 0 * db.bit (a = b ∧ c = d ∧ e/q = f/q) = db.bit (a = b ∧ c = d ∧ e = f)
+    rw [cw6.old q _ _ _ (j e) (j f) (by omega),H.right (e%q+1) (j e) (f%q+1) (j f),dlx.same,db.bit_mul,←dlx.digits q e f]; simp only [←db.bit_mul]; ring
+  · simp [cw6.head,cw6.next,cw6.A,cw6.B,cw6.C,t]
+    change dlx.coeff (cw6.block q) (c%q+1) 0 (d%q+1) * db.bit (a = b ∧ c/q = d/q ∧ e = f) = db.bit (a = b ∧ c = d ∧ e = f)
+    rw [cw6.old q _ _ _ (j c) (by omega) (j d),H.middle (c%q+1) (j c) (d%q+1) (j d),dlx.same,db.bit_mul,←dlx.digits q c d]; simp only [←db.bit_mul]; ring
+  · simp [cw6.head,cw6.next,cw6.A,cw6.B,cw6.C,t,U]
+
++ cw6.diagonal (q : ℕ) (p : 0 < q) (n : ℕ) :
+    ∀ w a b c d e f, hist.size 7 5 n w = 0 → a < q^hist.size 7 1 n w → b < q^hist.size 7 1 n w →
+    c < q^hist.size 7 4 n w → d < q^hist.size 7 4 n w →
+    e < q^hist.size 7 3 n w → f < q^hist.size 7 3 n w →
+    dlx.prod (cw6.block q) n (cw6.stream q cw6.A 4 3 n w c e) (cw6.stream q cw6.B 1 3 n w a f) (cw6.stream q cw6.C 1 4 n w b d) =
+      db.bit (a = b ∧ c = d ∧ e = f)
+  induction n with w a b c d e f G A J C D E F n ih w a b c d e f G A J C D E F
+  · simp [hist.size] at A J C D E F
+    simp only [dlx.prod]; unfold db.bit; rw [if_pos (by refine ⟨?_,?_,?_⟩ <;> omega)]
+  · rw [succ_eq_add_one.nat] at G A J C D E F ⊢
+    obtain ⟨u,v⟩ := cw6.fresh n w G
+    obtain ⟨i,j⟩ := cw6.front q p cw6.A 4 3 n w c e
+    obtain ⟨k,l⟩ := cw6.front q p cw6.B 1 3 n w a f
+    obtain ⟨r,s⟩ := cw6.front q p cw6.C 1 4 n w b d
+    rw [cw6.step,i,j,k,l,r,s]
+    rw [ih (w/7) _ _ _ _ _ _ v (cw6.remaining q p _ _ _ _ A) (cw6.remaining q p _ _ _ _ J)
+      (cw6.remaining q p _ _ _ _ C) (cw6.remaining q p _ _ _ _ D) (cw6.remaining q p _ _ _ _ E) (cw6.remaining q p _ _ _ _ F)]
+    exact cw6.reduce q p _ _ _ _ _ _ _ u

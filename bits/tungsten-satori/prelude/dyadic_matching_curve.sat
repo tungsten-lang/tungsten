@@ -1,0 +1,33 @@
+-- The shifted exchange cost with unrounded matching caps A and B,
+-- extended to positive real alphabet sizes for the convexity proof.
+import exponential_cost_minimum
+
+-> mkc.overhead (x : ℝ) : ℝ := x*(x+1)/2+1
+-> mkc.cost (A B x : ℝ) : ℝ := exp (A*log x)+exp (B*log x)+mkc.overhead x
+
++ mkc.poly : mxp.Curve mkc.overhead
+  have u := mxp.scale _ (1/2) (mxp.add _ _ (mxp.nat 2) (mxp.nat 1)) (by decide)
+  have e : mkc.overhead = (fun x => 1/2*(x^2+x^1)+x^0)
+    funext x; unfold mkc.overhead; ring
+  rw [e]; exact mxp.add _ _ u (mxp.nat 0)
+
++ mkc.curve (A B : ℝ) : mxp.Curve (mkc.cost A B)
+  exact mxp.add _ _ (mxp.add _ _ (mxp.power A) (mxp.power B)) mkc.poly
+
++ mkc.pos (A B x : ℝ) (h : 1 < x) : 0 < mkc.cost A B x
+  unfold mkc.cost; unfold mkc.overhead
+  nlinarith [exp_pos (A*log x),exp_pos (B*log x)]
+
++ mkc.uniform (x : ℝ) (p : 1 < x) : mkc.cost 1 1 x = (x*x+5*x+2)/2
+  unfold mkc.cost; unfold mkc.overhead; rw [one_mul.real,exp_log x (by linarith)]; ring
+
++ mkc.compare (x A B T : ℝ) (p : 1 < x) (u : mkc.cost A B x ≤ T) :
+    mxp.score x (mkc.cost A B x) ≤ mxp.score x T
+  have z := mkc.pos A B x p
+  have g := (log_le_log _ T z (by linarith)).mpr u
+  unfold mxp.score
+  rw [div_le_iff.real _ _ _ (log_pos x p),mul_div_cancel.real _ (log x) (by linarith [log_pos x p])]
+  exact g
+
++ mkc.at (k : ℕ) (a : 1 < k) : 1 < (k:ℝ)
+  rw [←cast_one.real,cast_lt.real]; exact a

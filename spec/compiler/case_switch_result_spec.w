@@ -32,4 +32,37 @@ while n <= 4
   if consumed_switch(n) != expected
     raise "case expression lost its result"
   n += 1
+
+# The sparse membership test shifts by the low six bits of a key.
+# A possible hit still has to match the whole key, including its sign.
+-> sparse_result(value)
+  key = value ## i64
+  case key
+  when 0
+    17
+  when 7
+    233
+  when 12
+    47
+  when 23
+    313
+  when 37
+    7
+  when 45
+    199
+  when 61
+    139
+  else
+    83
+
+keys = [0, 7, 12, 23, 37, 45, 61]
+values = [17, 233, 47, 313, 7, 199, 139]
+i = 0
+while i < keys.size()
+  key = keys[i]
+  raise "sparse hit" if sparse_result(key) != values[i]
+  raise "sparse miss" if sparse_result(key + 1) != 83
+  raise "negative sparse alias" if sparse_result(key - 64) != 83
+  raise "positive sparse alias" if sparse_result(key + 64) != 83
+  i += 1
 << "case_switch_result_spec: all checks passed"

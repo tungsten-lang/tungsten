@@ -1,0 +1,45 @@
+-- An equation has a root iff the range reaches both half-lines.
+-- Strict positivity needs only the upper one, excluding zero.
+import quadratic_formula
+import root_order
+
++ nx.bracket (p : list ℝ) (l h s t : ℝ) (i : l ≤ s) (j : s ≤ h)
+    (k : l ≤ t) (m : t ≤ h) (a : ic.eval s p ≤ 0) (b : 0 ≤ ic.eval t p) :
+    ∃ y, l ≤ y ∧ y ≤ h ∧ ic.eval y p = 0
+  by_contra bad
+  have z : ∀ y, l ≤ y → y ≤ h → ic.eval y p ≠ 0
+    intro y u v e; exact bad ⟨y,u,v,e⟩
+  by_cases w : 0 ≤ ic.eval l p
+  · have c := alg.orientation p l h z s i j
+    nlinarith [mul_nonneg.real _ (0-ic.eval s p) w (by linarith)]
+  · have c := alg.orientation p l h z t k m
+    nlinarith [mul_nonneg.real (0-ic.eval l p) _ (by linarith) b]
+
+-> nx.atom (eq : Prop) (p : list (list ℝ)) : fq.Form := if eq then fq_eq p else fq_pos p
+
++ nx.atom_at (x y : ℝ) (eq : Prop) (p : list (list ℝ)) :
+    fq.at x y (nx.atom eq p) ↔ (if eq then br.value x y p = 0 else 0 < br.value x y p)
+  unfold nx.atom; by_cases z : eq
+  · rw [if_pos z,if_pos z]; rfl
+  · rw [if_neg z,if_neg z]; rfl
+
+-> nx.quad (l h : ℝ) (eq : Prop) (p : list (list ℝ)) : qf.Form :=
+  if eq then qf_and (nx.dip True l h p) (nx.dip True l h (nx.flip p))
+  else nx.dip False l h (nx.flip p)
+
++ nx.quad_at (l h : ℝ) (i : l ≤ h) (eq : Prop) (p : list (list ℝ)) (k : bq.low p) (x : ℝ) :
+    qf.at x (nx.quad l h eq p) ↔ ∃ y, l ≤ y ∧ y ≤ h ∧ fq.at x y (nx.atom eq p)
+  have tr : ∀ t, nx.hit True t ↔ t ≤ 0 := by intro t; rfl
+  have fa : ∀ t, nx.hit False t ↔ t < 0 := by intro t; rfl
+  unfold nx.quad; unfold nx.atom; by_cases w : eq
+  · rw [if_pos w,if_pos w]
+    simp only [qf.at,nx.dip_at x True l h i p k,nx.high_at x True l h i p k,fq.at,tr,fa]
+    constructor
+    · intro v; obtain ⟨⟨s,a,b,u⟩,t,c,d,z⟩ := v
+      rw [←bp.eval] at u z
+      obtain ⟨y,j,m,e⟩ := nx.bracket (bp.at x p) l h s t a b c d u (by linarith)
+      rw [bp.eval] at e; exact ⟨y,j,m,e⟩
+    · intro v; obtain ⟨y,a,b,z⟩ := v
+      exact ⟨⟨y,a,b,by linarith⟩,y,a,b,by linarith⟩
+  · rw [if_neg w,if_neg w,nx.high_at x False l h i p k]
+    simp only [fq.at,tr,fa]; constructor <;> intro v <;> obtain ⟨y,a,b,z⟩ := v <;> exact ⟨y,a,b,by linarith⟩

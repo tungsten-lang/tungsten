@@ -1,0 +1,51 @@
+-- A prefix split gives a weighted packing bound for arbitrary
+-- families of distinct masks. The labels need not be initial segments.
+import ternary_matching
+
+-> trw.mask_mass (s X Y : ℕ) : ℕ → ℕ → ℕ
+  | 0, w => 1
+  | n+1, w => (if w%3 = s then X else Y) * trw.mask_mass s X Y n (w/3)
+
++ trw.mass (s X Y n : ℕ) (p : s < 3) : ∀ w,
+    trw.mask_mass s X Y n w = X^trw.size s n w * Y^(n-trw.size s n w)
+  induction n with w n ih w
+  · simp [trw.mask_mass,trw.size]
+  · rw [succ_eq_add_one.nat]
+    simp only [trw.mask_mass,trw.size,ih]; unfold sel.hit
+    by_cases t : w%3 = s
+    · rw [if_pos t,if_pos t,add_comm.nat 1,pow_succ.nat]
+      have e : n+1-(trw.size s n (w/3)+1) = n-trw.size s n (w/3) := by omega
+      rw [e]; ring
+    · rw [if_neg t,if_neg t,zero_add.nat]
+      have e : n+1-trw.size s n (w/3) = n-trw.size s n (w/3)+1
+        have h := trw.sizes n (w/3)
+        have j : s = 0 ∨ s = 1 ∨ s = 2 := by omega
+        obtain a | a | a := j <;> rw [a] <;> omega
+      rw [e,pow_succ.nat]; ring
+
++ trw.pack (s X Y k n : ℕ) : ∀ (f : ℕ → ℕ) (P : ℕ → Prop),
+    (∀ i < k, ∀ j < k, P i → P j → trw.agree s n (f i) (f j) → i = j) →
+    (∑ i < k, sel.hit (P i)*trw.mask_mass s X Y n (f i)) ≤ (X+Y)^n
+  induction n with f P h n ih f P h
+  · simp only [trw.mask_mass,mul_one.nat,pow_zero.nat]
+    exact sel.at_most k P (by intro i a j b p q; exact h i a j b p q (by trivial))
+  · rw [succ_eq_add_one.nat] at h ⊢
+    let g := fun i => f i/3
+    let l := fun i => P i ∧ f i%3 = s
+    let r := fun i => P i ∧ ¬ f i%3 = s
+    have a : ∀ i < k, ∀ j < k, l i → l j → trw.agree s n (g i) (g j) → i = j
+      intro i u j v p q t; rw [l_def] at p q; rw [g_def] at t; apply h i u j v p.1 q.1
+      simp only [trw.agree]; exact ⟨by rw [p.2,q.2]; tauto,t⟩
+    have b : ∀ i < k, ∀ j < k, r i → r j → trw.agree s n (g i) (g j) → i = j
+      intro i u j v p q t; rw [r_def] at p q; rw [g_def] at t; apply h i u j v p.1 q.1
+      simp only [trw.agree]; exact ⟨by have m := p.2; have o := q.2; tauto,t⟩
+    have t : X*(∑ i < k, sel.hit (l i)*trw.mask_mass s X Y n (g i)) +
+        Y*(∑ i < k, sel.hit (r i)*trw.mask_mass s X Y n (g i)) ≤ X*(X+Y)^n+Y*(X+Y)^n
+      have c := mul_le_mul_left.nat X _ _ (ih g l a)
+      have d := mul_le_mul_left.nat Y _ _ (ih g r b)
+      omega
+    rw [←sum_const_mul.nat,←sum_const_mul.nat,←sum_add.nat,←right_distrib.nat,mul_comm.nat (X+Y),←pow_succ.nat] at t
+    refine le_trans.nat _ _ _ ?_ t
+    apply sum_le.nat; intro i hi
+    simp only [trw.mask_mass,g_def,l_def,r_def]; unfold sel.hit
+    by_cases p : P i <;> by_cases q : f i%3 = s <;> simp [p,q]

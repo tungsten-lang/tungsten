@@ -1,0 +1,74 @@
+import wire_lists
+
+-- The cubic with a tie at 4/3 that blocks db.wire_decide at every depth.
+-> solver_test.a : sc.Expr := db.compile [0,0,24]
+-> solver_test.b : sc.Expr := db.compile [0,16,0,9]
+
++ solver_test.cubic : db.oldBelow 1 (db.wire_expr solver_test.a) (db.wire_expr solver_test.b)
+  exact db.wire_yes solver_test.a solver_test.b 0 1 (by decide)
+
++ solver_test.quartic : db.oldBelow 3 (db.wire_sum [0,0,4]) (db.wire_sum [4,0,0,0,1])
+  exact db.lists_yes [0,0,4] [4,0,0,0,1] 0 3 (by decide) (by decide) (by decide)
+
++ solver_test.absent : ¬db.present [] ∧ ¬db.present [0,0,0] ∧ db.present [0,0,1,0]
+  decide
+
++ solver_test.padding : db.compile [0,2,0,0] = db.compile [0,2] ∧ db.compare_lists [0,2,0,0] [0,2] 0 1 = ic_yes
+  decide
+
++ solver_test.value (x : ℝ) : db.poly (db.compile [4,0,2,0]) x = 4 + 2*x*x
+  rw [db.compile_eval _ (by decide)]
+  simp only [db.coefficients,map,ic.eval]; ring
+
+-- The polynomial q(q-1)(2q-3) fails strictly between 1 and 3/2.
+-> solver_test.c : sc.Expr := db.compile [0,0,5]
+-> solver_test.d : sc.Expr := db.compile [0,3,0,2]
+
++ solver_test.more : db.wire_solve solver_test.c solver_test.d 1 1 = ic_more
+  decide
+
++ solver_test.no : db.wire_solve solver_test.c solver_test.d 2 1 = ic_no (5/4)
+  decide
+
++ solver_test.refute : ¬db.oldBelow 1 (db.wire_expr solver_test.c) (db.wire_expr solver_test.d)
+  exact db.wire_no solver_test.c solver_test.d 2 1 (5/4) solver_test.no
+
++ solver_test.separate (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata 1 s) H ∧ H db.wire = s*log (5/4) ∧
+      H (db.wire_expr solver_test.d) < H (db.wire_expr solver_test.c)
+  exact db.wire_separates solver_test.c solver_test.d 2 1 (5/4) solver_test.no s hs
+
++ solver_test.list_no : ¬db.oldBelow 1 (db.wire_sum [0,0,5]) (db.wire_sum [0,3,0,2])
+  exact db.lists_no [0,0,5] [0,3,0,2] 2 1 (5/4) (by decide) (by decide) (by decide)
+
++ solver_test.list_separate (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata 1 s) H ∧ H db.wire = s*log (5/4) ∧
+      H (db.wire_sum [0,3,0,2]) < H (db.wire_sum [0,0,5])
+  exact db.lists_separate [0,0,5] [0,3,0,2] 2 1 (5/4) (by decide) (by decide) (by decide) s hs
+
++ solver_test.scalar_order : db.oldBelow 0 (db.wire_sum [0,0,5]) (db.wire_sum [0,3,0,2])
+  exact db.lists_yes [0,0,5] [0,3,0,2] 0 0 (by decide) (by decide) (by decide)
+
++ solver_test.scalar_failure : db.wire_solve solver_test.d solver_test.c 0 0 = ic_no 2
+  decide
+
++ solver_test.fast : db.compare_lists [0,500000] [300000,0,200000] 0 1 = ic_no (5/4)
+  decide
+
+#axioms sc.solve_order
+#axioms db.rate_range
+#axioms db.wire_solve_iff
+#axioms db.wire_refute_iff
+#axioms db.wire_terminates
+#axioms db.wire_witness
+#axioms db.wire_separates
+#axioms db.compile_eval
+#axioms db.lists_iff
+#axioms db.lists_refute_iff
+#axioms db.lists_terminate
+#axioms db.lists_separate
+#axioms solver_test.cubic
+#axioms solver_test.quartic
+#axioms solver_test.list_no
+#axioms solver_test.list_separate
+#axioms solver_test.scalar_order

@@ -1,0 +1,57 @@
+-- The endpoint itself may become a root after specialization.
+-- Continue synthetic division until the one-sided sign is known.
+import sign_branch
+import section_faces
+
+-- Keep sign(c) itself. It already vanishes on the exceptional
+-- branch, so the mask only needs to multiply the higher terms.
+-> fx.first (c : list ℝ) (a : ℕ → list (list ℝ)) : list (list ℝ) :=
+  if ic.zeros c then a 0 else ic.trim c :: fx.branch c a (fun _ => [])
+
++ fx.first_at (x : ℝ) (c : list ℝ) (a : ℕ → list (list ℝ)) :
+    cq.sum x (fx.first c a) = (if ic.eval x c = 0 then cq.sum x (a 0) else cq.sign (ic.eval x c))
+  unfold fx.first; by_cases u : ic.zeros c
+  · rw [if_pos u,if_pos (ic.zeros_eval c u x)]
+  · rw [if_neg u]
+    change cq.sign (ic.eval x (ic.trim c)) + cq.sum x (fx.branch c a (fun _ => [])) =
+      (if ic.eval x c = 0 then cq.sum x (a 0) else cq.sign (ic.eval x c))
+    rw [fx.branch_at,ic.trim_eval]
+    by_cases z : ic.eval x c = 0
+    · rw [if_pos z,if_pos z,z,cq.zero]; ring
+    · rw [if_neg z,if_neg z]; simp only [cq.sum]; ring
+
+-> fx.read (t d : ℝ) : ℕ → list (list ℝ) → list (list ℝ)
+  | 0, p => []
+  | n+1, p => fx.first (bp.plug t p)
+      (fun _ => map (ic.mul [d]) (fx.read t d n (bp.deflate t p)))
+
++ fx.read_at (t d : ℝ) (dir : cq.dir d) (x : ℝ) (n : ℕ) :
+    ∀ p, cq.sum x (fx.read t d n p) = cq.read t d n (bp.at x p)
+  induction n with p n ih p
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    have e : fx.read t d (n+1) p = fx.first (bp.plug t p)
+        (fun _ => map (ic.mul [d]) (fx.read t d n (bp.deflate t p))) := by simp only [fx.read]
+    rw [e,fx.first_at,bp.plug_at]
+    by_cases z : ic.eval t (bp.at x p) = 0
+    · have a : ic.eval x [d] = d := by simp only [ic.eval]; ring
+      have b : cq.sign d = d := by obtain i | i := dir <;> rw [i] <;> decide
+      rw [if_pos z,cq.sum_scale,a,b,ih,bp.deflate_at]
+      simp only [cq.read,if_pos z]
+    · rw [if_neg z]
+      simp only [cq.sum,ic.trim_eval,bp.plug_at,cq.read,if_neg z,add_zero.real]
+
+-> fx.face (p : list (list ℝ)) (t d : ℝ) : list (list ℝ) := fx.read t d (length p) p
+
++ fx.face_at (p : list (list ℝ)) (t d x : ℝ) (dir : cq.dir d) :
+    cq.sum x (fx.face p t d) = cq.face (bp.at x p) t d
+  unfold fx.face; unfold cq.face; rw [bp.length_at,fx.read_at t d dir]
+
+-> fx.edge (p q : list (list ℝ)) : list (list ℝ) :=
+  bp.sub (cq.times (fx.face p 1 (-1)) (fx.face q 1 (-1))) (cq.times (fx.face p 0 1) (fx.face q 0 1))
+
++ fx.edge_at (p q : list (list ℝ)) (x : ℝ) :
+    cq.sum x (fx.edge p q) = cq.net (cq.pair (bp.at x p) (bp.at x q)) 0 1
+  unfold fx.edge; rw [bp.sub_at,cq.sum_times,cq.sum_times]
+  rw [fx.face_at p 1 _ x (by decide : cq.dir (-1)),fx.face_at q 1 _ x (by decide : cq.dir (-1))]
+  rw [fx.face_at p 0 1 x (by decide),fx.face_at q 0 1 x (by decide)]; rfl

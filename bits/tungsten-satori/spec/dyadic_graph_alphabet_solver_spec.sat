@@ -1,0 +1,75 @@
+-- Positive alphabet sizes, active projection, and graph certificates.
+import dyadic_alphabet_solver
+import dyadic_graph_alphabet_solver
+import dyadic_alphabet_extensions
+
+-> tal.two (i : ℕ) : Prop := i = 0 ∨ i = 2 ∨ i = 9
+-> tal.three (i : ℕ) : Prop := i < 3
+
++ tal.count : dal.weight 1 9 (fun i => 3 ≤ i) (fun i => 0) = 9
+  decide
+
++ tal.product :
+    da.Iso (dp.form 2 (db.old.mul (db.alphabet 3 tal.two) (db.alphabet 5 tal.two)))
+      (dp.form 2 (db.alphabet 15 tal.two))
+  exact dal.mul 2 3 5 tal.two (by decide) (by decide)
+
++ tal.enlarge : db.oldBelow 1 (db.alphabet 7 tal.two) (db.alphabet 9 tal.three)
+  exact (db.alphabet_iff 1 7 9 tal.two tal.three (by decide) (by decide)).mpr (by decide)
+
++ tal.capacity : ¬db.oldBelow 1 (db.alphabet 10 tal.two) (db.alphabet 9 tal.three)
+  rw [db.alphabet_iff 1 10 9 tal.two tal.three (by decide) (by decide)]; decide
+
++ tal.missing : ¬db.oldBelow 8 (db.alphabet 7 tal.two) (db.alphabet 100 tal.three)
+  rw [db.alphabet_iff 8 7 100 tal.two tal.three (by decide) (by decide)]; decide
+
++ tal.empty : db.oldBelow 1 (db.alphabet 9 (fun i => 3 ≤ i)) (db.alphabet 1 tal.two)
+  rw [db.alphabet_iff 1 9 1 _ _ (by decide) (by decide)]; decide
+
++ tal.singleton : db.oldBelow 0 (db.alphabet 100 tal.two) (db.alphabet 1 (fun i => False))
+  rw [db.alphabet_iff 0 100 1 _ _ (by decide) (by decide)]; decide
+
++ tal.unit : db.oldBelow 3 (db.alphabet 1 tal.three) (db.alphabet 2 (fun i => False))
+  rw [db.alphabet_iff 3 1 2 _ _ (by decide) (by decide)]; decide
+
++ tal.rect : db.oldBelow 1 (dal.request 2 3 6) (sc.num db.old 13)
+  exact db.alphabet_sum 2 3 6 (by decide) (by decide)
+
++ tal.good : dal.test 3 9 2 168 53 31 79
+  decide
+
++ tal.tight : ¬dal.test 3 9 2 168 53 31 78
+  decide
+
++ tal.short : ¬dal.test 3 8 2 168 53 31 79
+  decide
+
++ tal.bad_pack : ¬dal.test 3 9 2 169 53 31 79
+  decide
+
++ tal.price : db.newBelow 0 (seg.power db.new db.triangle_product 31) (seg.power db.new (sc.num db.new 2) 79)
+  exact db.alphabet_batch 0
+
+-> tal.want (i j : ℕ) : ℕ := if j < 3 then 4 else if i = 3 then 5 else 0
+-> tal.offer (i j : ℕ) : ℕ := if i < 3 ∧ 3 ≤ j then (if i = 2 ∧ j = 4 then 6 else 5) else 0
+-> tal.sites (i : ℕ) : ℕ := 10-2*i
+
++ tal.gain : db.graph_sum_decide tal.want tal.offer = dnet_unknown ∧
+    db.graph_peak tal.want tal.offer = 3 ∧ db.graph_margin tal.want tal.offer = 2 ∧
+    db.graph_alphabet_decide tal.want tal.offer = dnet_yes
+  decide
+
++ tal.convert : db.oldBelow 9 (db.graph5 tal.sites tal.want) (db.graph5 tal.sites tal.offer)
+  exact db.graph_alphabet_yes 9 (by decide) tal.sites (by decide) (by decide) _ _ tal.gain.2.2.2
+
++ tal.packet : db.oldBelow 9 (db.graph5 tal.sites tal.want) (db.graph5 tal.sites tal.offer)
+  exact db.graph_packet_yes 3 9 2 19 6 20 51 9 (by decide) tal.sites (by decide) (by decide) tal.want tal.offer (by decide)
+
++ tal.invalid : db.graph_packet_decide 3 9 2 19 6 20 50 tal.want tal.offer = dnet_unknown
+  decide
+
++ tal.obstruction : ¬db.oldBelow 9 (db.graph5 tal.sites tal.offer) (db.graph5 tal.sites tal.want)
+  exact db.graph_alphabet_no 9 tal.sites (by decide) (by decide) tal.offer tal.want (by decide)
+
++ tal.open : db.graph_alphabet_decide five.within five.across = dnet_unknown
+  decide

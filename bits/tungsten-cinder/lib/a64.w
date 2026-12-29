@@ -86,11 +86,15 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
   ((size == 64 ? 1 : 0) << 12) | (rot << 6) | imms
 
 + CinderA64
+  ro :last_bind
+  rw :loop_alignment
   rw :buf, :labels, :fix_off, :fix_lbl, :fix_kind, :failed
   rw :rel_off, :rel_sym, :rel_kind, :rel_add
   rw :site   # source position of the call being emitted, or nil (see `ll_sites.w`)
 
   -> new(init_words = 256)
+    @last_bind = -1
+    @loop_alignment = 4
     @buf = ByteBuf.new(init_words * 4)
     @labels = []
     @fix_off = []
@@ -132,8 +136,15 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
     id
 
   -> bind(lbl)
-    @labels[lbl] = @buf.len
+    @last_bind = @buf.len
+    @labels[lbl] = @last_bind
     nil
+
+  # Bind after the padding so the backedge never executes it. Offsets
+  # for branches and relocations still come from the ordinary emitter.
+  -> bind_loop(lbl)
+    align_bytes(@loop_alignment) if @loop_alignment > 4
+    bind(lbl)
 
   -> add_fix(lbl, kind)
     @fix_off.push(@buf.len)
@@ -721,6 +732,9 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
     csneg_w(rd, rn, rn, cc ^ 1)
   -> ccmp_xr(rn, rm, nzcv, cc)
     emit(0xFA400000 | (rm << 16) | ((cc & 15) << 12) | (rn << 5) | (nzcv & 15))
+  -> ccmn_xi(rn, imm5, nzcv, cc)
+    emit(0xBA400800 | ((imm5 & 31) << 16) | ((cc & 15) << 12) | (rn << 5) | (nzcv & 15))
+
   -> ccmp_xi(rn, imm5, nzcv, cc)
     emit(0xFA400800 | ((imm5 & 31) << 16) | ((cc & 15) << 12) | (rn << 5) | (nzcv & 15))
 
@@ -1188,6 +1202,9 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
 
   # ---- 128-bit NEON SIMD ----
 
+  # Byte offset into a packed control table, with no element scaling.
+  -> ldr_q_idx(qt, rn, rm)
+    emit(0x3CE06800 | (rm << 16) | (rn << 5) | qt)
   -> ldr_q(qt, rn, uoff = 0)
     emit(0x3DC00000 | ((uoff >> 4) << 10) | (rn << 5) | qt)
   -> str_q(qt, rn, uoff = 0)
@@ -1244,6 +1261,10 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
     emit(0x0E205800 | (vn << 5) | vd)
   -> addv_8b(bd, vn)
     emit(0x0E31B800 | (vn << 5) | bd)
+  -> udot_4s(vd, vn, vm)
+    emit(0x6E809400 | (vm << 16) | (vn << 5) | vd)
+  -> addv_4s(sd, vn)
+    emit(0x4EB1B800 | (vn << 5) | sd)
   -> uaddlv_16b(hd, vn)
     emit(0x6E303800 | (vn << 5) | hd)
   -> uaddlv_8b(hd, vn)
@@ -1259,6 +1280,8 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
     emit(0x6E60FC00 | (vm << 16) | (vn << 5) | vd)
   -> addp_d(dd, vn)
     emit(0x5EF1B800 | (vn << 5) | dd)
+  -> cmeq_16b(vd, vn, vm)
+    emit(0x6E208C00 | (vm << 16) | (vn << 5) | vd)
   -> cmeq_2d(vd, vn, vm)
     emit(0x6EE08C00 | (vm << 16) | (vn << 5) | vd)
   -> bic_16b(vd, vn, vm)
@@ -1277,6 +1300,9 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
     emit(0x4E201C00 | (vm << 16) | (vn << 5) | vd)
   -> eor_16b(vd, vn, vm)
     emit(0x6E201C00 | (vm << 16) | (vn << 5) | vd)
+  -> ext_16b(vd, vn, vm, bytes)
+    raise "Cinder arm64: EXT byte offset outside 0..15" if bytes < 0 || bytes > 15
+    emit(0x6E000000 | (vm << 16) | (bytes << 11) | (vn << 5) | vd)
   -> ushl_2d(vd, vn, vm)
     emit(0x6EE04400 | (vm << 16) | (vn << 5) | vd)
   -> fcmeq_2d(vd, vn, vm)
@@ -1401,6 +1427,14 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
     emit(0x6E60DC00 | (vm << 16) | (vn << 5) | vd)
   -> fmla_2d(vd, vn, vm)
     emit(0x4E60CC00 | (vm << 16) | (vn << 5) | vd)
+  -> frintn_2d(vd, vn)
+    emit(0x4E618800 | (vn << 5) | vd)
+  -> fcmeq_2d(vd, vn, vm)
+    emit(0x4E60E400 | (vm << 16) | (vn << 5) | vd)
+  -> facgt_2d(vd, vn, vm)
+    emit(0x6EE0EC00 | (vm << 16) | (vn << 5) | vd)
+  -> uminv_16b(dd, vn)
+    emit(0x6E31A800 | (vn << 5) | dd)
   -> fcmgt_2d(vd, vn, vm)
     emit(0x6EE0E400 | (vm << 16) | (vn << 5) | vd)
   -> faddp_d(dd, vn)
@@ -1465,6 +1499,11 @@ fn a64_encode_bitmask_imm_w(val, reg_bits) (i64 i64) i64
   -> ldar(rt, rn, bits)
     size = bits == 64 ? 3 : (bits == 32 ? 2 : (bits == 16 ? 1 : 0))
     emit(0x08DFFC00 | (size << 30) | (rn << 5) | rt)
+  # FEAT_LRCPC and FEAT_LRCPC2, for acquire (not seq_cst) loads.
+  -> ldapr_x(rt, rn)
+    emit(0xF8BFC000 | (rn << 5) | rt)
+  -> ldapur(rt, rn, bits, offset)
+    emit((bits == 64 ? 0xD9400000 : 0x99400000) | ((offset & 511) << 12) | (rn << 5) | rt)
   -> stlr(rt, rn, bits)
     size = bits == 64 ? 3 : (bits == 32 ? 2 : (bits == 16 ? 1 : 0))
     emit(0x089FFC00 | (size << 30) | (rn << 5) | rt)

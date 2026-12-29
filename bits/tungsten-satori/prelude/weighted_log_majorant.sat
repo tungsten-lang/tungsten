@@ -1,0 +1,35 @@
+-- A purely integer test turns an affine function into a
+-- uniform majorant of a weighted geometric mean.
+import weighted_log_product
+
+-> wlp.majorant (A B T p r : ℕ) : Prop :=
+  0 < A ∧ 0 < B ∧ 0 < T ∧ 0 < p ∧ 0 < r ∧
+    (T*p)^p*(T*r)^r ≤ (A*(p+r))^p*(B*(p+r))^r
+
++ wlp.affine (A B T p r : ℕ) (e : wlp.majorant A B T p r)
+    (x : ℝ) (h : 0 < x) :
+    (p:ℝ)*log x+((p:ℝ)+(r:ℝ))*log (T:ℝ) ≤
+      ((p:ℝ)+(r:ℝ))*log ((A:ℝ)*x+(B:ℝ))
+  obtain ⟨a,b,t,i,j,u⟩ := e
+  have v := (cast_pos.real _).mpr a
+  have w := (cast_pos.real _).mpr b
+  have k := (cast_pos.real _).mpr t
+  have l := (cast_pos.real _).mpr i
+  have m := (cast_pos.real _).mpr j
+  have d := mul_pos.real _ _ v h
+  have g := wlp.mean _ _ ((A:ℝ)*x+(B:ℝ)) _ _ d w l m (by linarith)
+  have o : 0 < (A:ℝ)*x+(B:ℝ) := by linarith
+  rw [log_mul _ _ v h,log_mul _ _ o l,log_mul _ _ o m] at g
+  have z : 0 < p+r := by omega
+  have i1 := mul_pos.nat _ _ t i
+  have i2 := mul_pos.nat _ _ t j
+  have j1 := mul_pos.nat _ _ a z
+  have j2 := mul_pos.nat _ _ b z
+  have U := mul_pos.nat _ _ (pow_pos.nat _ p i1) (pow_pos.nat _ r i2)
+  have V := mul_pos.nat _ _ (pow_pos.nat _ p j1) (pow_pos.nat _ r j2)
+  have f := (log_le_log _ _ ((cast_pos.real _).mpr U) ((cast_pos.real _).mpr V)).mpr ((cast_le.real _ _).mpr u)
+  rw [wlp.log_pair _ _ _ _ i1 i2,wlp.log_pair _ _ _ _ j1 j2] at f
+  simp only [cast_mul.real,cast_add.real] at f
+  have y : 0 < (p:ℝ)+(r:ℝ) := by linarith
+  rw [log_mul _ _ k l,log_mul _ _ k m,log_mul _ _ v y,log_mul _ _ w y] at f
+  linarith

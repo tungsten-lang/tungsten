@@ -2573,7 +2573,7 @@ module Tungsten
       if match_bytes?("↑↑")
         2.times { advance_utf8_char }
         set_token(:"↑↑", nil, @row, start_col)
-      elsif (operator = %w[∘ ∈ ∉ ∪ ∩ ⊆].find { |op| match_bytes?(op) })
+      elsif (operator = %w[∘ ∈ ∉ ∪ ∩ ⊆ ⊙ ⊗].find { |op| match_bytes?(op) })
         advance_utf8_char
         set_token(operator.to_sym, nil, @row, start_col)
       elsif match_bytes?("√")

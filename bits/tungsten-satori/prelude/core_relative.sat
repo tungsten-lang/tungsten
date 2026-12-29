@@ -1,0 +1,84 @@
+-- Minimize optional assumptions while retaining a fixed
+-- background. Only the optional assumptions count towards cost.
+import core_minimum
+
++ mco.append (xs ys : list α) (a : α) : a ∈ xs ++ ys ↔ a ∈ xs ∨ a ∈ ys
+  induction xs with b xs ih
+  · change a ∈ ys ↔ False ∨ a ∈ ys; tauto
+  · simp only [append,mem_cons,ih]; tauto
+
++ mco.prefix (bs xs ys : list α) (h : mco.sub ys xs) : mco.sub (bs ++ ys) (bs ++ xs)
+  intro a k; rw [mco.append] at k ⊢; obtain u | u := k
+  · left; exact u
+  · right; exact h a u
+
++ mco.trim (bs xs ys : list α) (h : mco.sub ys (bs ++ xs)) :
+    ∃ zs, length zs ≤ length ys ∧ mco.sub zs xs ∧ mco.sub ys (bs ++ zs)
+  induction ys with h a ys ih h
+  · exact ⟨[],by decide,by intro z m; exact False.elim m,by intro z m; exact False.elim m⟩
+  · have k := h a (by rw [mem_cons]; left; rfl)
+    obtain ⟨zs,m,v,u⟩ := ih (by intro z i; exact h z (by rw [mem_cons]; right; exact i))
+    rw [mco.append] at k; obtain e | e := k
+    · refine ⟨zs,by simp only [length]; omega,v,?_⟩
+      intro z i; rw [mem_cons] at i; obtain l | l := i
+      · rw [l,mco.append]; left; exact e
+      · exact u z l
+    · refine ⟨a :: zs,by simp only [length]; omega,?_,?_⟩
+      · intro z i; rw [mem_cons] at i; obtain l | l := i
+        · rw [l]; exact e
+        · exact v z l
+      · intro z i; rw [mem_cons] at i; obtain l | l := i
+        · rw [l,mco.append]; right; rw [mem_cons]; left; rfl
+        · exact mco.prefix bs (a :: zs) zs (mco.tail a zs zs (mco.self zs)) z (u z l)
+
+-> mco.relative (bs : list α) (p : list α → Prop) (xs : list α) : Prop := p (bs ++ xs)
+
++ mco.relative_down (bs : list α) (p : list α → Prop) (d : mco.down p) :
+    mco.down (mco.relative bs p)
+  intro xs ys h k; exact d _ _ (mco.prefix bs xs ys h) k
+
++ mco.relative_found (bs xs : list α) (p : list α → Prop) (d : mco.down p) (n : ℕ)
+    (w : mco.found (bs ++ xs) p n) : mco.found xs (mco.relative bs p) n
+  obtain ⟨ys,l,v,k⟩ := w
+  obtain ⟨zs,m,u,a⟩ := mco.trim bs xs ys v
+  exact ⟨zs,by omega,u,by intro h; exact k (d _ _ a h)⟩
+
++ mco.omit (bs : list α) (r : α) (g : r ∈ bs) :
+    ∀ zs : list α, r ∈ zs → ∃ us : list α, length us < length zs ∧ mco.sub us zs ∧ mco.sub zs (bs ++ us)
+  intro zs; induction zs with k a zs ih k
+  · exact False.elim k
+  · rw [mem_cons] at k; obtain e | e := k
+    · refine ⟨zs,by simp only [length]; omega,mco.tail a zs zs (mco.self zs),?_⟩
+      intro x i; rw [mem_cons] at i; rw [mco.append]
+      obtain j | j := i
+      · left; rw [j,←e]; exact g
+      · right; exact j
+    · obtain ⟨us,l,y,z⟩ := ih e
+      refine ⟨a :: us,by simp only [length]; omega,mco.cons a _ _ y,?_⟩
+      intro x i; rw [mem_cons] at i; simp only [mco.append,mem_cons]
+      obtain j | j := i
+      · tauto
+      · have t := z x j; rw [mco.append] at t; tauto
+
++ mco.indispensable (xs : list α) (p : list α → Prop) (d : mco.down p) (ys : list α)
+    (h : mco.optimal xs p ys) (zs : list α) (u : mco.sub zs ys) (k : ¬p zs) : mco.sub ys zs
+  intro r m; by_contra g
+  obtain ⟨us,l,v,e⟩ := mco.omit [r] r (by rw [mem_cons]; left; rfl) ys m
+  have t : mco.sub zs us
+    intro a i; have n := e a (u a i)
+    change a ∈ r :: us at n; rw [mem_cons] at n
+    obtain b | b := n
+    · rw [b] at i; exact False.elim (g i)
+    · exact b
+  exact k (d us zs t (mco.delete _ _ _ h us v l))
+
++ mco.no_base (bs xs : list α) (p : list α → Prop) (d : mco.down p)
+    (ys : list α) (h : mco.optimal xs (mco.relative bs p) ys) :
+    ∀ r ∈ ys, ¬r ∈ bs
+  intro r m g
+  obtain ⟨us,k,v,e⟩ := mco.omit bs r g ys m
+  have t : mco.sub (bs ++ ys) (bs ++ us)
+    intro z i; rw [mco.append] at i; obtain a | a := i
+    · rw [mco.append]; left; exact a
+    · exact e z a
+  exact h.2.1 (d (bs ++ us) (bs ++ ys) t (mco.delete _ _ _ h us v k))

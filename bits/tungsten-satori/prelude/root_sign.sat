@@ -1,0 +1,51 @@
+-- Evaluate polynomial signs at a certified real without computing
+-- a numerical approximation to its value.
+import root_certificate
+
++ tf.zero (v : ℝ) : cq.sign v = 0 ↔ v = 0
+  constructor
+  · intro h; by_contra bad
+    have e := cq.square v bad; rw [h] at e; linarith
+  · intro h; rw [h,cq.zero]
+
++ tf.pos (v : ℝ) : 0 < cq.sign v ↔ 0 < v
+  by_cases h : 0 < v
+  · rw [cq.pos v h]; constructor <;> intro u <;> linarith
+  · by_cases z : v = 0
+    · rw [z,cq.zero]
+    · rw [cq.neg v (by linarith)]; constructor <;> intro u <;> linarith
+
++ tf.flat (p q : list ℝ) (nz : ¬ic.zeros p) (l h : ℝ) (lt : l < h)
+    (no : ∀ t, l < t → t < h → ic.eval t p ≠ 0) : cq.net (cq.query p q) l h = 0
+  have z : ∀ t, l < t → t < h → cq.jump (cq.query p q) t = 0
+    intro t i j; rw [cq.query_jump _ _ nz,if_neg (no t i j)]
+  exact (cq.flat _ (cq.query_germs p q) l h lt
+    (by intro t i j; have e := z t i j; unfold cq.jump at e; linarith)).mpr z
+
+-- Interior roots need one signed query, including for repeated roots.
++ tf.single (a : alg.Root) (x : ℝ) (v : alg.Value a x) (q : list ℝ) (i : a.lo < x) (j : x < a.hi) :
+    cq.net (cq.query a.poly q) a.lo a.hi = 2*cq.sign (ic.eval x q)
+  have l := tf.flat _ q v.live _ _ i
+    (by intro t r s z; linarith [v.only t (by linarith) (by linarith) z])
+  have h := tf.flat _ q v.live _ _ j
+    (by intro t r s z; linarith [v.only t (by linarith) (by linarith) z])
+  have m := cq.query_jump a.poly q v.live x; rw [if_pos v.zero] at m
+  unfold cq.jump at m; unfold cq.net at l h ⊢; linarith
+
+-> tf.sign (a : alg.Root) (p : list ℝ) : ℝ :=
+  if ic.zeros (ic.slope p) then cq.sign (ic.eval 0 p)
+  else if ic.eval a.lo a.poly = 0 then cq.sign (ic.eval a.lo p)
+  else if ic.eval a.hi a.poly = 0 then cq.sign (ic.eval a.hi p)
+  else cq.net (cq.query a.poly p) a.lo a.hi / 2
+
++ tf.sign_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (p : list ℝ) :
+    tf.sign a p = cq.sign (ic.eval x p)
+  unfold tf.sign; by_cases c : ic.zeros (ic.slope p)
+  · rw [if_pos c,ic.constant_of_flat p c 0 x]
+  · rw [if_neg c]; by_cases l : ic.eval a.lo a.poly = 0
+    · rw [if_pos l,v.only a.lo (by linarith) (by linarith [v.low,v.high]) l]
+    · rw [if_neg l]; by_cases h : ic.eval a.hi a.poly = 0
+      · rw [if_pos h,v.only a.hi (by linarith [v.low,v.high]) (by linarith) h]
+      · have i : a.lo < x := by by_contra bad; apply l; have z : a.lo = x := by linarith [v.low]; rw [z]; exact v.zero
+        have j : x < a.hi := by by_contra bad; apply h; have z : a.hi = x := by linarith [v.high]; rw [z]; exact v.zero
+        rw [if_neg h,tf.single a x v p i j]; ring

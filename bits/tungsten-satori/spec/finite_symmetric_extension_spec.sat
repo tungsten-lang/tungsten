@@ -1,0 +1,18 @@
+import finite_symmetric_extension
+
++ tjq.empty_square :
+    ∃ T, smq.data 3 6 T 4 (2*sqrt 5) ∧ ∀ i < 6, smq.tr 3 (T i) = sqrt 5
+  have e : sqrt 5*sqrt 5 = 5 := (sqrt_spec 5 (by decide)).2
+  have s : ((6:ℕ):ℝ) = 6 := by decide
+  have t : ((3:ℕ):ℝ) = 3 := by decide
+  have g : stq.list 3 0 (fun i => fp.unit) (sqrt 5) 4
+    refine ⟨?_,?_,?_⟩ <;> intro i hi <;> omega
+  obtain ⟨T,h,p,_⟩ := stq.extend 3 6 (sqrt 5) 4 (2*sqrt 5) (by decide) (by decide) (by rw [s]; linarith) (by rw [s]; linarith) (by rw [s,t]; ring) 5 0 (by decide) _ g
+  exact ⟨T,h,p⟩
+
++ tjq.three_slots (A : ℕ → ℕ → ℝ) (u : sqf.frame 7 25 A A 8 1) :
+    ∃ T, smq.data 7 28 T 8 12 ∧ (∀ i < 28, smq.tr 7 (T i) = 3) ∧ ∀ i < 25, T i = smq.dyad (A i)
+  have p := fqm.extend_matrices 7 25 2 (by decide) 3 A (by decide) (by decide) u
+  have a : fqm.scale 7 3 = 12 := by decide
+  have b : ((7:ℕ):ℝ)+1 = 8 := by decide
+  rw [a,b] at p; exact p

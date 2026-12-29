@@ -1,0 +1,40 @@
+import algebraic_scan_mesh
+
+-> sa.p : list ℝ := [-2,0,1]
+-> sa.ok (a : alg.Root) : Prop := True
+-> sa.pos (a : alg.Root) : Prop := alg.test a (qf_pos [0,1])
+-> sa.big (a : alg.Root) : Prop := alg.test a (qf_pos [-2,1])
+-> sa.low : alg.Root := alg.Root.mk sa.p (-2) 0
+-> sa.high : alg.Root := alg.Root.mk sa.p 0 2
+
++ sa.unknown : alg.scan sa.p sa.pos 0 (-2) 2 = alg_more
+  decide
+
++ sa.first : alg.scan sa.p sa.ok 1 (-2) 2 = alg_hit sa.low
+  decide
+
++ sa.second : alg.scan sa.p sa.pos 1 (-2) 2 = alg_hit sa.high
+  decide
+
++ sa.reject : alg.scan sa.p sa.big 1 (-2) 2 = alg_none
+  decide
+
++ sa.reversed : alg.scan sa.p sa.ok 0 2 (-2) = alg_none
+  decide
+
++ sa.repeat : alg.scan [4,0,-4,0,1] sa.pos 2 (-2) 2 = alg_hit (alg.Root.mk [4,0,-4,0,1] 0 2)
+  decide
+
++ sa.boundary : alg.scan [0,0,1] sa.ok 0 0 0 = alg_hit (alg.Root.mk [0,0,1] 0 0)
+  decide
+
++ sa.flat : ¬alg.done (alg.scan [] sa.ok 2 0 1)
+  decide
+
++ sa.stable (n : ℕ) (i : 1 ≤ n) : alg.scan sa.p sa.pos n (-2) 2 = alg_hit sa.high
+  have k : alg.done (alg.scan sa.p sa.pos 1 (-2) 2) := by rw [sa.second]; trivial
+  rw [←alg.stable sa.p sa.pos 1 n i (-2) 2 k,sa.second]
+
+#axioms alg.scan_ok
+#axioms alg.scan_eventual
+#axioms alg.stable

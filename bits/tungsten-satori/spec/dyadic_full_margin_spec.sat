@@ -1,0 +1,45 @@
+-- A power certificate turns a full-price decision into a
+-- neighborhood that works for all old points, in all arities.
+import dyadic_full_margin
+
+-> dfm.x : sc.Expr := sc_arg 0
+-> dfm.y : sc.Expr := sc_arg 1
+-> dfm.sum : sc.Expr := sc_sum dfm.x dfm.y
+-> dfm.two : sc.Expr := sc_sum sc_one sc_one
+-> dfm.three : sc.Expr := sc_sum dfm.two sc_one
+-> dfm.four : sc.Expr := sc_sum dfm.two dfm.two
+
++ dfm.weights :
+    sc.weighted_degree (fun i => if i = 0 then 3 else 2) (sc_sum (sc_product dfm.x dfm.y) (sc_product dfm.y dfm.y)) = 5
+  decide
+
++ dfm.degree : db.full_degree (sc_product dfm.x dfm.sum) (sc_product dfm.y (sc_arg 3)) = 2
+  decide
+
++ dfm.minimum : ¬db.full_margin dfm.sum dfm.four 0 ∧ ¬db.full_margin dfm.sum dfm.four 1 ∧
+    ¬db.full_margin dfm.sum dfm.four 2 ∧ db.full_margin dfm.sum dfm.four 3
+  decide
+
++ dfm.index : db.full_index dfm.sum dfm.four 3 = 7
+  decide
+
++ dfm.all (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (w : 902*(s*log 2) ≤ 903*H db.wire) :
+    db.relative d s H (db.pair_expr dfm.sum) (db.pair_expr dfm.four) 0
+  apply db.full_margin_near dfm.sum dfm.four 3 dfm.minimum.2.2.2 d s hs H h 7 dfm.index.symm
+  have e : ((7:ℕ):ℝ) = 7 := by decide
+  have t : ((2^7:ℕ):ℝ) = 128 := by decide
+  rw [e,t]; linarith
+
++ dfm.tight : ¬∃ m : ℕ, 0 < m ∧ db.full_margin dfm.sum dfm.three m
+  rw [←db.full_margin_exists]; decide
+
++ dfm.weak (s : ℝ) (hs : 0 < s) : ∀ e : ℝ, 0 < e → db.uniform_near s dfm.sum dfm.three e
+  exact (db.full_weak_uniform s hs dfm.sum dfm.three).mp (by decide)
+
++ dfm.no_strict (s : ℝ) (hs : 0 < s) : ¬db.uniform_near s dfm.sum dfm.three 0
+  rw [←db.full_strict_uniform s hs]; decide
+
++ dfm.strict (s : ℝ) (hs : 0 < s) : db.uniform_near s dfm.sum dfm.four 0
+  apply (db.full_strict_uniform s hs dfm.sum dfm.four).mp
+  exact (db.full_margin_exists dfm.sum dfm.four).mpr ⟨3,by decide,dfm.minimum.2.2.2⟩

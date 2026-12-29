@@ -1,0 +1,86 @@
+-- Translate a single copy of the raw maps in both directions.
+import dyadic_label_support
+
+-> da.pack (d : ℕ) (W : ℕ → ℕ → ℕ → ℝ) : dt.Layer :=
+  dt.Layer.mk (fun s r z i => W s (da.old r) (da.site z i))
+    (fun r z a i => W (d+1) (dr.end r) (da.end z a i))
+    (fun r z b j => W d (dr.end r) (da.end z b j))
+    (fun w x y l z k i j => W (d+2) (da.port w l x y) (da.port z k i j))
+
++ da.pack_height (d h : ℕ) (W : ℕ → ℕ → ℕ → ℝ) (p : ∀ s i j, seg.dyadic h (W s i j)) :
+    dt.Height h (da.pack d W)
+  refine ⟨?_,?_,?_⟩
+  · intro s r z i; simp [da.pack]; exact p _ _ _
+  · intro r z a i; simp [da.pack]; exact ⟨p _ _ _,p _ _ _⟩
+  · intro w x y l z k i j; simp [da.pack]; exact p _ _ _
+
++ da.packed (d o m : ℕ) (W : ℕ → ℕ → ℕ → ℝ) (r w x y l : ℕ) :
+    da.Agree d o m W (da.addr d r w x y l) (da.plug o (da.pack d W)) r w x y l
+  have h := da.idx_spec d (da.port w l x y) (dr.end (db.outA r)) (dr.end (db.outB r)) (fun s => da.old (db.out r s))
+  unfold da.addr; unfold da.plug
+  by_cases t : o = 1
+  · rw [if_pos t]; refine ⟨?_,?_,?_,?_⟩
+    · intro s hs z i; rw [h.2.2.2 s hs]; rfl
+    · intro z a i; rw [h.2.1]; rfl
+    · intro z b i; rw [h.2.2.1]; rfl
+    · intro z hz k i j; have e : da.gate o i j = 1 := by simp [da.gate,db.bit,t]
+      rw [e,if_pos t,h.1,one_mul.real]; rfl
+  · rw [if_neg t]; simp [dt.wire,da.pack]; refine ⟨?_,?_,?_,?_⟩
+    · intro s hs z i; rw [h.2.2.2 s hs]; rfl
+    · intro z a i; rw [h.2.1]; rfl
+    · intro z b i; rw [h.2.2.1]; rfl
+    · intro z hz k i j; rw [if_neg t,mul_one.real,da.closed_gate o i j t]; rfl
+
+-> da.unpack (d : ℕ) (M : dt.Layer) (s x y : ℕ) : ℝ :=
+  if s < d then M.D s (da.out x) (da.z y) (da.a y)
+  else if s = d then M.B x (da.z y) (da.a y) (da.i y)
+  else if s = d+1 then M.A x (da.z y) (da.a y) (da.i y)
+  else M.P (da.z x) (da.x x) (da.y x) (da.a x) (da.z y) (da.a y) (da.x y) (da.y y)
+
++ da.unpack_height (d h : ℕ) (M : dt.Layer) (p : dt.Height h M) (s x y : ℕ) :
+    seg.dyadic h (da.unpack d M s x y)
+  unfold da.unpack; by_cases t : s < d
+  · rw [if_pos t]; exact p.site _ _ _ _
+  · rw [if_neg t]; by_cases a : s = d
+    · rw [if_pos a]; exact (p.ends x (da.z y) (da.a y) (da.i y)).2
+    · rw [if_neg a]; by_cases b : s = d+1
+      · rw [if_pos b]; exact (p.ends x (da.z y) (da.a y) (da.i y)).1
+      · rw [if_neg b]; exact p.port _ _ _ _ _ _ _ _
+
++ da.plug_spec (o : ℕ) (M : dt.Layer) :
+    (da.plug o M).D = M.D ∧ (da.plug o M).A = M.A ∧ (da.plug o M).B = M.B
+  unfold da.plug; by_cases e : o = 1
+  · rw [if_pos e]; exact ⟨rfl,rfl,rfl⟩
+  · rw [if_neg e]; exact ⟨rfl,rfl,rfl⟩
+
++ da.unpack_A (d : ℕ) (M : dt.Layer) (s x y : ℕ) (h : s = d+1) :
+    da.unpack d M s x y = M.A x (da.z y) (da.a y) (da.i y)
+  unfold da.unpack; rw [if_neg (by omega),if_neg (by omega),if_pos h]
+
++ da.unpack_B (d : ℕ) (M : dt.Layer) (s x y : ℕ) (h : s = d) :
+    da.unpack d M s x y = M.B x (da.z y) (da.a y) (da.i y)
+  unfold da.unpack; rw [if_neg (by omega),if_pos h]
+
++ da.unpack_P (d : ℕ) (M : dt.Layer) (s x y : ℕ) (h : s = d+2) :
+    da.unpack d M s x y = M.P (da.z x) (da.x x) (da.y x) (da.a x) (da.z y) (da.a y) (da.x y) (da.y y)
+  unfold da.unpack; rw [if_neg (by omega),if_neg (by omega),if_neg (by omega)]
+
++ da.unpacked (d o m : ℕ) (M : dt.Layer) (x : ℕ → ℕ) :
+    da.Agree d o m (da.unpack d M) x (da.plug o M) (da.row d x)
+      (da.z (x (d+2))) (da.x (x (d+2))) (da.y (x (d+2))) (da.a (x (d+2)))
+  have e := db.row_spec d (x (d+1)) (x d) (fun t => da.out (x t))
+  have u := da.plug_spec o M
+  unfold da.row; refine ⟨?_,?_,?_,?_⟩
+  · intro s hs z i; unfold da.unpack; rw [if_pos hs,u.1,e.2.2 s hs]
+    simp only [da.site,da.z,da.a,(db.pair_spec _ _).1,(db.pair_spec _ _).2]
+  · intro z a i; have h := da.end_spec z a i
+    rw [u.2.1,e.1]
+    rw [da.unpack_A d M (d+1) _ _ (by rfl),h.1,h.2.1,h.2.2]
+  · intro z b i; have h := da.end_spec z b i
+    rw [u.2.2,e.2.1]
+    rw [da.unpack_B d M d _ _ (by rfl),h.1,h.2.1,h.2.2]
+  · intro z hz k i j; unfold da.plug; by_cases t : o = 1
+    · have g : da.gate o i j = 1 := by simp [da.gate,db.bit,t]
+      rw [if_pos t,if_pos t,g,one_mul.real]; have a := da.port_spec z k i j
+      rw [da.unpack_P d M (d+2) _ _ (by rfl),a.1,a.2.1,a.2.2.1,a.2.2.2]
+    · rw [if_neg t,if_neg t,mul_one.real,da.closed_gate o i j t]; rfl

@@ -1,0 +1,12 @@
+import graph47_fourteen_sample
+
++ pxt.table_count : 946 = 320+320+306 ∧ 44*(946+165-44) = 46948
+  decide
+
++ pxt.no_shift : (∃ B, g47.table 946 B g47.band) ↔ ∃ d R S Y, g47.sample946 d R S Y
+  rw [←g47.fourteen_short,←g47.sample946_iff]
+
++ pxt.lastbit (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (h : g47.sample946 d R S Y)
+    (p : fcx.selected d R S 945 164) : ∃ D E, g47.table 960 D E ∧ D 945 164 = Y 945 164
+  obtain ⟨D,E,g,_,v⟩ := g47.restore946 _ _ _ _ h
+  exact ⟨D,E,g,v 945 (by decide) 164 (by decide) p⟩

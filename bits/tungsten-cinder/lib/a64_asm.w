@@ -29,7 +29,7 @@ use ./a64
     val = t.to_i()
   neg ? (0 - val) : val
 
-# Returns [reg_num, kind] where kind is :x, :w, :q, :v, :sp, or nil
+# Returns [reg_num, kind] for a scalar, vector, or general register.
 -> a64_asm_parse_reg(tok)
   t = tok.strip()
   return [31, :sp] if t == "sp"
@@ -51,6 +51,7 @@ use ./a64
   return [rn, :w] if c0 == 119   # 'w'
   return [rn, :q] if c0 == 113   # 'q'
   return [rn, :v] if c0 == 118   # 'v'
+  return [rn, :b] if c0 == 98
   return [rn, :s] if c0 == 115
   return [rn, :d] if c0 == 100   # 'd'
   nil
@@ -494,6 +495,12 @@ use ./a64
             a.lsl_x(rd[0], rn[0], rm[0]) if ml == "lsl"
             a.lsr_x(rd[0], rn[0], rm[0]) if ml == "lsr"
             a.asr_x(rd[0], rn[0], rm[0]) if ml == "asr"
+      elsif ml == "udiv" || ml == "sdiv"
+        rd = a64_asm_parse_reg(ops[0]); rn = a64_asm_parse_reg(ops[1]); rm = a64_asm_parse_reg(ops[2])
+        if rd[1] == :w
+          ml == "udiv" ? a.udiv_w(rd[0], rn[0], rm[0]) : a.sdiv_w(rd[0], rn[0], rm[0])
+        else
+          ml == "udiv" ? a.udiv_x(rd[0], rn[0], rm[0]) : a.sdiv_x(rd[0], rn[0], rm[0])
       elsif ml == "mul" || ml == "umulh" || ml == "smulh"
         rd = a64_asm_parse_reg(ops[0]); rn = a64_asm_parse_reg(ops[1]); rm = a64_asm_parse_reg(ops[2])
         a.mul_x(rd[0], rn[0], rm[0])   if ml == "mul"
@@ -566,11 +573,44 @@ use ./a64
         a.cnt_16b(vd[0], vn[0]) if ml == "cnt.16b"
         a.uadalp_8h(vd[0], vn[0]) if ml == "uadalp.8h"
         a.uaddlv_8h(vd[0], vn[0]) if ml == "uaddlv.8h"
-      elsif ml == "fmov"
-        rd = a64_asm_parse_reg(ops[0]); sn = a64_asm_parse_reg(ops[1])
-        if rd == nil || sn == nil || rd[1] != :w || sn[1] != :s
-          raise "Cinder arm64: expected fmov wD, sN"
-        a.fmov_w_s(rd[0], sn[0])
+      elsif ml in ("fmul.2d" "fadd.2d" "facgt.2d" "fcmeq.2d" "fadd")
+        rd = a64_asm_parse_reg(ops[0]); rn = a64_asm_parse_reg(ops[1]); rm = a64_asm_parse_reg(ops[2])
+        fp_kind = ml == "fadd" ? :d : :v
+        if rd == nil || rn == nil || rm == nil || rd[1] != fp_kind || rn[1] != fp_kind || rm[1] != fp_kind
+          raise "Cinder arm64: invalid FP operands for " + ml
+        a.fmul_2d(rd[0], rn[0], rm[0]) if ml == "fmul.2d"
+        a.fadd_2d(rd[0], rn[0], rm[0]) if ml == "fadd.2d"
+        a.facgt_2d(rd[0], rn[0], rm[0]) if ml == "facgt.2d"
+        a.fcmeq_2d(rd[0], rn[0], rm[0]) if ml == "fcmeq.2d"
+        a.fadd_d(rd[0], rn[0], rm[0]) if ml == "fadd"
+      elsif ml in ("fmov" "frintn" "fcmp" "frintn.2d" "faddp.2d" "uminv.16b")
+        rd = a64_asm_parse_reg(ops[0]); rn = a64_asm_parse_reg(ops[1])
+        if rd == nil || rn == nil
+          raise "Cinder arm64: expected two registers for " + ml
+        if ml == "fmov" && rd[1] == :w && rn[1] == :s
+          a.fmov_w_s(rd[0], rn[0])
+        elsif ml == "fmov" && rd[1] == :x && rn[1] == :d
+          a.fmov_x_d(rd[0], rn[0])
+        elsif ml == "fmov" && rd[1] == :d && rn[1] == :x
+          a.fmov_d_x(rd[0], rn[0])
+        elsif ml == "frintn" && rd[1] == :d && rn[1] == :d
+          a.frintn_d(rd[0], rn[0])
+        elsif ml == "fcmp" && rd[1] == :d && rn[1] == :d
+          a.fcmp_d(rd[0], rn[0])
+        elsif ml == "frintn.2d" && rd[1] == :v && rn[1] == :v
+          a.frintn_2d(rd[0], rn[0])
+        elsif ml == "faddp.2d" && rd[1] == :d && rn[1] == :v
+          a.faddp_d(rd[0], rn[0])
+        elsif ml == "uminv.16b" && rd[1] == :b && rn[1] == :v
+          a.uminv_16b(rd[0], rn[0])
+        else
+          raise "Cinder arm64: invalid register pair for " + ml
+      elsif ml == "ext.16b"
+        raise "Cinder arm64: expected ext.16b vD, vN, vM, #bytes" if ops.size() != 4
+        vd = a64_asm_parse_reg(ops[0]); vn = a64_asm_parse_reg(ops[1]); vm = a64_asm_parse_reg(ops[2])
+        if vd == nil || vn == nil || vm == nil || vd[1] != :v || vn[1] != :v || vm[1] != :v
+          raise "Cinder arm64: expected vector registers for ext.16b"
+        a.ext_16b(vd[0], vn[0], vm[0], a64_asm_parse_int(ops[3]))
       elsif ml == "ushl.2d"
         vd = a64_asm_parse_reg(ops[0]); vn = a64_asm_parse_reg(ops[1]); vm = a64_asm_parse_reg(ops[2])
         a.ushl_2d(vd[0], vn[0], vm[0])

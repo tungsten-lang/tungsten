@@ -1,0 +1,42 @@
+-- Tensor powers of the three rows, using base 17 for output letters
+-- and base 18 for the diagonal entries. The last site carries the weight.
+import dyadic_three_forms
+
+-> lzr.factor (s x t : ℕ) : ℝ :=
+  if s = 2 then lzr.row x t*lzr.weight t else lzr.row x t
+
+-> lzr.power (s : ℕ) : ℕ → ℕ → ℕ → ℝ
+  | 0, x, t => 1
+  | n+1, x, t => lzr.factor s (x%17) (t%18)*lzr.power s n (x/17) (t/18)
+
+-> lzr.prod : ℕ → ℕ → ℕ → ℕ → ℝ
+  | 0, x, y, z => 1
+  | n+1, x, y, z => lzr.coeff (x%17) (y%17) (z%17)*lzr.prod n (x/17) (y/17) (z/17)
+
++ lzr.split (s n x i j : ℕ) (h : j < 18) :
+    lzr.power s (n+1) x (i*18+j) =
+    lzr.factor s (x%17) j*lzr.power s n (x/17) i
+  have t := div_mod_unique.nat (i*18+j) 18 i j (by ring) h
+  simp only [lzr.power,←t.1,←t.2]
+
++ lzr.expand (n : ℕ) : ∀ x y z,
+    (∑ t < 18^n, lzr.power 0 n x t*lzr.power 1 n y t*lzr.power 2 n z t) =
+    lzr.prod n x y z
+  induction n with x y z n ih x y z
+  · simp [lzr.power,lzr.prod,dr.one_sum]
+  · rw [succ_eq_add_one.nat,pow_succ.nat,dt.chunks]
+    simp only [lzr.prod]; rw [←ih,←sum_const_mul.real]
+    apply sum_below.congr; intro i hi
+    unfold lzr.coeff; rw [←sum_mul_const.real]
+    apply sum_below.congr; intro j hj
+    rw [lzr.split _ _ _ _ _ hj,lzr.split _ _ _ _ _ hj,lzr.split _ _ _ _ _ hj]
+    simp [lzr.factor]; ring
+
++ lzr.height (s n : ℕ) (u : s < 2) : ∀ x t, ∃ h, seg.dyadic h (lzr.power s n x t)
+  induction n with x t n ih x t
+  · exact ⟨0,da.one 0⟩
+  · obtain ⟨a,p⟩ := dsa.dyadic _ (lzr.integral (x%17) (t%18))
+    obtain ⟨b,q⟩ := ih (x/17) (t/18)
+    rw [succ_eq_add_one.nat]; have e : ¬s = 2 := by omega
+    simp only [lzr.power,lzr.factor,if_neg e]
+    exact ⟨a+b,db.dyadic_mul _ _ _ _ p q⟩

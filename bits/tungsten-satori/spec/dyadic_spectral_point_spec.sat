@@ -1,0 +1,65 @@
+import dyadic_spectral_point
+
+-- The two boundary values are both part of the finite code.
++ point_test.endpoints :
+    (∃ k : ℕ, k < 2^(1+1+2) ∧ (k:ℝ) = 2^1*(-2)+2^(1+1)) ∧
+    (∃ k : ℕ, k < 2^(1+1+2) ∧ (k:ℝ) = 2^1*2+2^(1+1))
+  exact ⟨dx.offset 1 (-2) (by exact ⟨by decide,-4,by decide⟩),dx.offset 1 2 (by exact ⟨by decide,4,by decide⟩)⟩
+
+-- A nonzero modular shift does not destroy bit recovery.
++ point_test.shift (v : ℕ) (h : seg.error 2 (dx.bit v 0) 9) : binary.bit v 0 = 1
+  have q : seg.error 2 (dx.bit 1 0) 9 := by exact ⟨-2,by decide⟩
+  have a := dx.read v 1 0 9 h q
+  have e : binary.bit 1 0 = 1 := by decide
+  rw [a,e]
+
+-- The bound uses no condition on the right factor.
++ point_test.narrow (A B : ℕ → ℕ → ℝ) (u : ∀ i j, seg.dyadic 1 (A i j)) :
+    ¬(∀ i < 16, ∀ j < 16, seg.error 6 (db.bit (i = j)) (∑ k < 1, A i k*B j k))
+  intro p; have b := dx.bound 16 1 1 4 A B (by decide) u p; omega
+
++ point_test.reflect (d : ℕ) : ¬db.oldBelow d (sc.num db.old 3) (sc.num db.old 2)
+  intro bad; have e := (db.diagonals_old d 3 2 (by decide) (by decide)).mp bad; omega
+
++ point_test.zero_arity : ∃ H, spectral.Point (db.Odata 0 1) H
+  exact db.point_old 0 1 (by decide)
+
++ point_test.zero_scale (d : ℕ) : ∃ H, spectral.Point (db.Odata d 0) H
+  exact (db.point_old_iff d 0).mpr (by decide)
+
++ point_test.negative (d : ℕ) : ¬(∃ H, spectral.Point (db.Odata d (-1)) H)
+  intro bad; have e := (db.point_old_iff d (-1)).mp bad; linarith
+
++ point_test.feasible (d : ℕ) :
+    spectral.finite (spectral.test (db.Odata d 1)) ∧ spectral.finite (spectral.test (db.Ndata d 1))
+  exact ⟨(db.finite_old_iff d 1).mpr (by decide),(db.finite_new_iff d 1).mpr (by decide)⟩
+
++ point_test.half (d : ℕ) :
+    ∃ H G, spectral.Point (db.Odata d 1) H ∧ spectral.Point (db.Ndata d 1) G ∧
+      (∀ X, G (db.lift X) = H X) ∧ G db.ap = G db.bp
+  obtain ⟨H,p,f⟩ := db.segment d 1 (by decide)
+  obtain ⟨G,q,e,a,b⟩ := f (1/2) (by decide) (by decide)
+  refine ⟨H,G,p,q,e,?_⟩
+  have t : (1:ℝ)-1/2 = 1/2 := by decide
+  rw [a,b,t]
+
+#axioms dx.capacity
+#axioms dx.bound
+#axioms dx.slice
+#axioms dx.price
+#axioms db.no_four_old
+#axioms dp.order
+#axioms db.dist_old
+#axioms db.order_old
+#axioms sc.safe_iff
+#axioms sc.val_iff
+#axioms sc.exists_iff
+#axioms db.diagonals_old
+#axioms db.valuation_old
+#axioms db.all_scales
+#axioms db.point_old
+#axioms db.segment
+#axioms db.point_old_iff
+#axioms db.point_new_iff
+#axioms db.finite_old_iff
+#axioms db.finite_new_iff

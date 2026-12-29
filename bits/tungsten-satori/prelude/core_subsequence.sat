@@ -1,0 +1,85 @@
+-- The rank after stable filtering counts earlier survivors.
+-- This specification may traverse the product. Use mrf.translate
+-- on the factors for direct access.
+import core_reindex
+
+-> mrf.before (p : α → Prop) : list α → ℕ → ℕ
+  | [], i => 0
+  | a :: xs, 0 => 0
+  | a :: xs, i + 1 => if p a then mrf.before p xs i + 1 else mrf.before p xs i
+
++ mrf.mono (p : α → Prop) (xs : list α) :
+    ∀ i j, i ≤ j → mrf.before p xs i ≤ mrf.before p xs j
+  induction xs with i j k a xs ih i j k
+  · simp only [mrf.before]
+  · cases i with u s z u
+    · simp only [mrf.before]; omega
+    · cases j with v t y v
+      · omega
+      · have h := ih s y (by omega)
+        by_cases b : p a
+        · simp only [succ_eq_add_one.nat,mrf.before,if_pos b]; omega
+        · simp only [succ_eq_add_one.nat,mrf.before,if_neg b]
+
++ mrf.lookup_before (p : α → Prop) (xs : list α) (x : α) :
+    ∀ i, mri.lookup xs i = [x] → p x →
+      mri.lookup (filter p xs) (mrf.before p xs i) = [x]
+  induction xs with i e k a xs ih i e k
+  · have b := (mri.lookup_ok [] x i e).1; simp only [length] at b; omega
+  · cases i with u j z u
+    · have l := (mco.parts a x [] [] u).1
+      rw [l,mrf.cons,if_pos k]; rfl
+    · have h := ih j u k
+      by_cases b : p a
+      · simp only [mrf.cons,if_pos b,succ_eq_add_one.nat,mrf.before]; exact h
+      · simp only [mrf.cons,if_neg b,succ_eq_add_one.nat,mrf.before]
+
++ mrf.index (q : ℕ → α → Prop) (xss : list (list α)) (h : all mco.unique xss)
+    (n i j : ℕ) (e : mrf.translate xss (mrf.prune q xss n) i = [j]) :
+    j = mrf.before (fun v => mrf.allow q v n) (mco.grid xss) i
+  have k := mrf.unique q xss h n
+  rw [mrf.translate_iff xss _ k] at e
+  obtain ⟨v,a,b⟩ := e
+  have m := (mri.read _ j v b).2.1; rw [mrf.mem] at m
+  refine mri.only (mrf.prune q xss n) k v j _ b ?_
+  rw [mrf.seek]
+  rw [mri.seek_ok] at a
+  exact mrf.lookup_before (fun v => mrf.allow q v n) (mco.grid xss) v i a m.2
+
++ mrf.ordered (q : ℕ → α → Prop) (xss : list (list α)) (h : all mco.unique xss)
+    (n i j a b : ℕ)
+    (u : mrf.translate (mrf.prune q xss n) xss i = [a])
+    (v : mrf.translate (mrf.prune q xss n) xss j = [b]) (lt : i < j) : a < b
+  have k := mrf.unique q xss h n
+  rw [mrf.reverse _ _ k h] at u v
+  have c := mrf.index q xss h n a i u
+  have d := mrf.index q xss h n b j v
+  by_contra t
+  have r := mrf.mono (fun w => mrf.allow q w n) (mco.grid xss) b a (by omega)
+  omega
+
++ mrf.present (q : ℕ → α → Prop) (xss : list (list α)) (n i : ℕ) :
+    i < mco.ways (mrf.prune q xss n) ↔ ∃ j, mrf.translate (mrf.prune q xss n) xss i = [j]
+  constructor
+  · intro h; obtain ⟨v,m,k⟩ := mri.hit _ i h
+    rw [mrf.mem] at m
+    refine ⟨mri.rank xss v,?_⟩
+    rw [mrf.transfer _ _ i v k,mri.locate_hit xss v m.1]
+  · intro h; obtain ⟨j,e⟩ := h; by_contra a
+    rw [mrf.out _ _ _ (by omega)] at e
+    have l : length ([] : list ℕ) = 1 := by rw [e]; rfl
+    simp only [length] at l
+
++ mrf.kept (q : ℕ → α → Prop) (xss : list (list α)) (n i : ℕ)
+    (v : list α) (e : mri.seek xss i = [v]) :
+    (∃ j, mrf.translate xss (mrf.prune q xss n) i = [j]) ↔ mrf.allow q v n
+  have m := (mri.read xss i v e).2.1
+  rw [mrf.transfer _ _ i v e]
+  constructor
+  · intro u; obtain ⟨j,a⟩ := u; by_contra k
+    have b : ¬v ∈ mco.grid (mrf.prune q xss n) := by rw [mrf.mem]; tauto
+    rw [mri.locate_miss _ v b] at a
+    have l : length ([] : list ℕ) = 1 := by rw [a]; rfl
+    simp only [length] at l
+  · intro k; have b := (mrf.mem q xss n v).mpr ⟨m,k⟩
+    exact ⟨mri.rank (mrf.prune q xss n) v,mri.locate_hit _ _ b⟩

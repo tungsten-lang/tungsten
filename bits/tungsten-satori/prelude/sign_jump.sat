@@ -1,0 +1,77 @@
+-- Sum jumps over an open interval using the two inward values.
+-- No list of roots and no assumption on their multiplicities is needed.
+import sign_germ
+
++ cq.inward (F : ℝ → ℝ → ℝ) (g : cq.germs F) (t : ℝ) :
+    ∃ r : ℝ, 0 < r ∧ ∀ x, |x-t| < r →
+      (x < t → F x (-1) = F t (-1)) ∧ (t < x → F x (-1) = F t 1)
+  obtain ⟨a,i,f⟩ := g t (-1) (by decide)
+  obtain ⟨b,j,h⟩ := g t 1 (by decide)
+  refine ⟨min a b,lt_min.real a b 0 i j,?_⟩
+  intro x near; rw [abs_lt.real] at near
+  have l := near.1; have u := near.2
+  have p := min_le_left.real a b; have q := min_le_right.real a b
+  constructor
+  · intro k; apply cq.unique (fun z => F z 0) x (-1) _ _ (by decide) (g x (-1) (by decide))
+    refine ⟨x-t+a,by linarith,?_⟩; intro z v s; rw [abs_lt.real] at v
+    exact f z (by apply abs_lt_of.real <;> linarith [v.1]) (by linarith)
+  · intro k; apply cq.unique (fun z => F z 0) x (-1) _ _ (by decide) (g x (-1) (by decide))
+    refine ⟨x-t,by linarith,?_⟩; intro z v s; rw [abs_lt.real] at v
+    exact h z (by apply abs_lt_of.real <;> linarith [v.1]) (by linarith [v.1])
+
+-> cq.rises (F : ℝ → ℝ → ℝ) (l h : ℝ) : Prop :=
+  ∀ t, l < t → t < h → F t (-1) ≤ F t 1
+
++ cq.monotone (F : ℝ → ℝ → ℝ) (g : cq.germs F) (l h : ℝ) (lt : l < h)
+    (p : cq.rises F l h) : F l 1 ≤ F h (-1)
+  have full : h = l ∨ F l 1 ≤ F h (-1)
+    apply interval.propagate (fun x => x = l ∨ F l 1 ≤ F x (-1)) l h (by linarith) (by left; rfl)
+    intro t lo hi; obtain ⟨r,k,u⟩ := cq.inward F g t
+    have cut : ∃ s : ℝ, 0 < s ∧ s ≤ r ∧ (l ≠ t → s ≤ t-l)
+      by_cases z : l = t
+      · exact ⟨r,k,by linarith,by intro v; exfalso; exact v z⟩
+      · exact ⟨min r (t-l),lt_min.real _ _ _ k (by linarith),min_le_left.real _ _,by intro v; exact min_le_right.real _ _⟩
+    obtain ⟨s,ps,le,w⟩ := cut
+    refine ⟨s,ps,?_⟩; intro x y a b c d e f past
+    by_cases eq : x = y
+    · rw [←eq]; exact past
+    · right
+      by_cases start : l = t
+      · rw [(u y (by apply abs_lt_of.real <;> linarith)).2 (by linarith),start]; linarith
+      · have w : F l 1 ≤ F t (-1)
+          by_cases z : x = t
+          · rw [z] at past; obtain i | i := past
+            · exfalso; linarith
+            · exact i
+          · obtain i | i := past
+            · exfalso; linarith [w start]
+            · rw [(u x (by apply abs_lt_of.real <;> linarith)).1 (by linarith)] at i; exact i
+        by_cases z : t = y
+        · rw [←z]; exact w
+        · rw [(u y (by apply abs_lt_of.real <;> linarith)).2 (by linarith)]
+          linarith [p t (by linarith) (by linarith)]
+  obtain a | a := full
+  · exfalso; linarith
+  · exact a
+
+-> cq.jump (F : ℝ → ℝ → ℝ) (t : ℝ) : ℝ := F t 1 - F t (-1)
+-> cq.net (F : ℝ → ℝ → ℝ) (l h : ℝ) : ℝ := F h (-1) - F l 1
+
++ cq.flat (F : ℝ → ℝ → ℝ) (g : cq.germs F) (l h : ℝ) (lt : l < h)
+    (p : cq.rises F l h) :
+    cq.net F l h = 0 ↔ ∀ t, l < t → t < h → cq.jump F t = 0
+  unfold cq.net; unfold cq.jump
+  constructor
+  · intro z t a b
+    have i := cq.monotone F g l t a (by intro x u v; exact p x u (by linarith))
+    have j := cq.monotone F g t h b (by intro x u v; exact p x (by linarith) v)
+    linarith [p t a b]
+  · intro z
+    have c : cq.germs (fun x d => 0-F x d)
+      apply cq.germ_sub (fun _ _ => 0) F _ g
+      intro t d k; exact ⟨1,by decide,by intro x near side; rfl⟩
+    have q : cq.rises (fun x d => 0-F x d) l h
+      intro t a b; linarith [z t a b]
+    have i := cq.monotone F g l h lt p
+    have j := cq.monotone (fun x d => 0-F x d) c l h lt q
+    linarith

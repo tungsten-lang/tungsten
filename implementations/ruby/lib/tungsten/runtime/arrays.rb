@@ -3,7 +3,10 @@
 module Tungsten
   # Preserve the u8 element type at binary I/O boundaries. Unlike byte
   # literals, typed arrays still have ordinary Array methods and display.
-  class U8Array < Array
+  class TypedArrayValue < Array
+  end
+
+  class U8Array < TypedArrayValue
   end
 
   module Runtime
@@ -69,13 +72,29 @@ module Tungsten
         end
       end
 
+      def self.view(array, start, count)
+        raise Tungsten::Error, "expected Array" unless array.is_a?(::Array)
+
+        start = start.to_i
+        count = count.to_i
+        start += array.size if start.negative?
+        return if start.negative? || start > array.size || count.negative?
+
+        slice(array, start...(start + count))
+      end
+
       # `array[range]`, sharing its elements. A slice of a frozen array is
       # frozen.
       def self.slice(array, range)
         slice = array[range]
         return slice unless slice
 
-        slice = (array.is_a?(U8Array) ? U8ArraySlice : ArraySlice).new(slice)
+        kind = case array
+               when U8Array then U8ArraySlice
+               when TypedArrayValue then TypedArraySlice
+               else ArraySlice
+               end
+        slice = kind.new(slice)
         place = array.shared_place if array.is_a?(SharedArray)
         return slice.freeze if array.frozen? && !place
 
@@ -114,6 +133,9 @@ module Tungsten
         return super unless place
 
         index = args[0]
+        if args.size == 2 && index.is_a?(::Integer) && is_a?(TypedArrayValue) && !index.between?(-size, size - 1)
+          raise Tungsten::Error, "array index out of bounds"
+        end
         return grow_or_write(place) { super } unless args.size == 2 && index.is_a?(::Integer) && index < size
 
         super
@@ -214,6 +236,10 @@ module Tungsten
     # Slices have classes of their own because Ruby takes long to collect an
     # object that was extended.
     class ArraySlice < ::Array
+      include SharedArray
+    end
+
+    class TypedArraySlice < TypedArrayValue
       include SharedArray
     end
 

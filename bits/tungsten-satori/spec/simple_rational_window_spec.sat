@@ -1,0 +1,29 @@
+import simple_rational_window
+import simple_pairing_conjugates
+
++ srt.cyclic : sfm.rational_formula 23 276 1 1
+  have g : spn.exists_at 23 276
+    apply (sfm.equal_iff 23 276 (by decide) (by decide) 129600 (by decide)).mp
+    exact ⟨fr23.U,fr23.V,fr23.A,fr23.B,fr23.C,fr23.C,fr23.simple⟩
+  exact spn.over_rat 23 276 (by decide) (by decide) 1 ⟨1,rat_cast_one.real⟩ g
+
++ srt.boundary (A B : ℕ → ℕ → ℝ) (h : spn.frame 4 10 A B) :
+    fsl.rational (finite_l2.dot 4 (A 9) (B 9))
+  exact spn.rational 4 10 (by decide) (by decide) A B h 9 (by decide)
+
++ srt.transfer (A B C D : ℕ → ℕ → ℝ) (h : spn.frame 26 351 A B)
+    (s : ∀ i < 351, ∀ j < 351, i ≠ j → finite_l2.dot 26 (A i) (B j) = finite_l2.dot 26 (C i) (D j)) :
+    finite_l2.dot 26 (A 350) (B 350) = finite_l2.dot 26 (C 350) (D 350)
+  exact spn.unique 26 351 (by decide) (by decide) A B C D h s 350 (by decide)
+
++ srt.exception :
+    ¬∀ A B C D, spn.frame 3 6 A B →
+      (∀ i < 6, ∀ j < 6, i ≠ j → finite_l2.dot 3 (A i) (B j) = finite_l2.dot 3 (C i) (D j)) →
+      finite_l2.dot 3 (A 0) (B 0) = finite_l2.dot 3 (C 0) (D 0)
+  intro h
+  obtain ⟨A,B,C,D,p,_,t,g⟩ := spc.ambiguous
+  exact g 0 (by decide) (h A B C D p t)
+
++ srt.any (z : ℝ) : sfm.realizes 26 351 (3/7) z ↔ sfm.rational_formula 26 351 (3/7) z
+  have g : fsl.rational (3/7) := ⟨3/7,by decide⟩
+  exact sfm.over_rat 26 351 (by decide) (by decide) _ z (by decide) g

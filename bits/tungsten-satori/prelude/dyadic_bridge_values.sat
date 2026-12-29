@@ -1,0 +1,44 @@
+-- Evaluate the six independent edge sums. The two endpoint
+-- outputs already determine all six input labels if they exist.
+import dyadic_bridge_filter
+
++ dbr.six (n : ℕ) (p : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Prop)
+    (u : ∀ a b c d e f i j k l m r, p a b c d e f → p i j k l m r →
+      a = i ∧ b = j ∧ c = k ∧ d = l ∧ e = m ∧ f = r) :
+    (∑ a < n, ∑ b < n, ∑ c < n, ∑ d < n, ∑ e < n, ∑ f < n, db.bit (p a b c d e f)) =
+      db.bit (∃ a < n, ∃ b < n, ∃ c < n, ∃ d < n, ∃ e < n, ∃ f < n, p a b c d e f)
+  have z : ∀ a b c, (∑ d < n, ∑ e < n, ∑ f < n, db.bit (p a b c d e f)) =
+      db.bit (∃ d < n, ∃ e < n, ∃ f < n, p a b c d e f)
+    intro a b c; apply dpath.three; intro d e f l m r t h
+    exact (u a b c d e f a b c l m r t h).2.2.2
+  simp only [z]; apply dpath.three n (fun a b c => ∃ d < n, ∃ e < n, ∃ f < n, p a b c d e f); intro a b c i j k t h
+  obtain ⟨d,hd,e,he,f,hf,y⟩ := t
+  obtain ⟨l,hl,m,hm,r,hr,v⟩ := h
+  have w := u a b c d e f i j k l m r y v
+  exact ⟨w.1,w.2.1,w.2.2.1⟩
+
+-> dbr.live (K : ℕ) (x : ℕ → ℕ) (a b c d e f : ℕ) : Prop :=
+  dbr.hit K x (dbr.tri a c e) (dbr.tri b d f)
+
++ dbr.unique (K : ℕ) (x : ℕ → ℕ) (a b c d e f i j k l m r : ℕ)
+    (t : dbr.live K x a b c d e f) (h : dbr.live K x i j k l m r) :
+    a = i ∧ b = j ∧ c = k ∧ d = l ∧ e = m ∧ f = r
+  have w : ∀ s < 3, dbr.tri a c e s = dbr.tri i k m s ∧ dbr.tri b d f s = dbr.tri j l r s
+    intro s hs; unfold dbr.live at t h
+    have y := dbr.edges K x _ _ t s hs
+    have z := dbr.edges K x _ _ h s hs
+    rw [y.1,y.2,z.1,z.2]; exact ⟨rfl,rfl⟩
+  have y := w 0 (by decide); have z := w 1 (by decide); have v := w 2 (by decide)
+  exact ⟨y.1,y.2,z.1,z.2,v⟩
+
+-> dbr.strip (m i : ℕ) : da.Form := da.product (dj.diag m (dj.ends i 4)) (dj.diag m (dj.ends 3 i))
+-> dbr.source (m : ℕ) : da.Form := da.product (dbr.strip m 0) (da.product (dbr.strip m 1) (dbr.strip m 2))
+-> dbr.W (K s x y : ℕ) : ℝ := db.bit (dbr.allow K s x y)
+-> dbr.survives (K m : ℕ) (x : ℕ → ℕ) : Prop :=
+  ∃ a < m, ∃ b < m, ∃ c < m, ∃ d < m, ∃ e < m, ∃ f < m, dbr.live K x a b c d e f
+
++ dbr.action (K m : ℕ) (x : ℕ → ℕ) :
+    da.act 5 (dbr.source m) (dbr.W K) x = db.bit (dbr.survives K m x)
+  have y := dbr.six m (dbr.live K x) (dbr.unique K x)
+  unfold dbr.survives; rw [←y]
+  simp [da.act,dbr.source,dbr.strip,da.product,dj.diag,dbr.W,da.prod_bit,dbr.live,dbr.hit,dbr.row,dbr.path,dbr.tri]

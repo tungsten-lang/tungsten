@@ -1,0 +1,209 @@
+-- An independent counting obstruction for deterministic label codes.
+-- There is no assertion that arbitrary dyadic maps have this property.
+import dyadic_bridge_solver
+import finite_range
+import sum_range
+
+-> dcode.count (f : ℕ → ℕ) (u n : ℕ) : ℕ := ∑ j < n, (if u = f j then 1 else 0)
+
++ dcode.total (f : ℕ → ℕ) (Q M : ℕ) : (∑ u < Q, dcode.count f u M) ≤ M
+  have h : ∀ i < M, (∑ u < Q, (if u = f i then (1:ℕ) else 0)) ≤ 1
+    intro i hi; by_cases l : f i < Q
+    · have e := sum_below.single.nat (fun _ => 1) Q (f i) l
+      simp only [one_mul.nat] at e; omega
+    · have e := sum_below.single_out.nat (fun _ => 1) Q (f i) (by omega)
+      simp only [one_mul.nat] at e; omega
+  unfold dcode.count; rw [sum_below.swap.nat]
+  have t := sum_below.le_const.nat _ 1 M h; rw [mul_one.nat] at t; exact t
+
++ dcode.step (f : ℕ → ℕ) (u i j : ℕ) (h : i < j) (a : u = f i) :
+    dcode.count f u i < dcode.count f u j
+  have z : (∑ s < i+1, (if u = f s then (1:ℕ) else 0)) ≤ (∑ s < j, (if u = f s then (1:ℕ) else 0))
+    apply sum_below.mono.nat
+    · omega
+    · intro s p q; omega
+  rw [sum_below_succ,if_pos a] at z; unfold dcode.count; omega
+
++ dcode.unique (f : ℕ → ℕ) (u i j : ℕ) (a : u = f i) (b : u = f j)
+    (e : dcode.count f u i = dcode.count f u j) : i = j
+  by_cases h : i < j
+  · have p := dcode.step f u i j h a; omega
+  by_cases w : j < i
+  · have p := dcode.step f u j i w b; omega
+  omega
+
++ dcode.small (Q M : ℕ) (p : 0 < Q) (a b c : ℕ → ℕ) :
+    ∃ u < Q, Q*(dcode.count a u M + dcode.count b u M + dcode.count c u M) ≤ 3*M
+  by_contra bad
+  have e : ∀ u < Q, 3*M < Q*(dcode.count a u M + dcode.count b u M + dcode.count c u M)
+    intro u h; by_contra z; exact bad ⟨u,h,by omega⟩
+  have z := sum_below.const_lt.nat _ _ Q p e
+  have w : (∑ u < Q, Q*(dcode.count a u M + dcode.count b u M + dcode.count c u M)) =
+      Q*(∑ u < Q, (dcode.count a u M + dcode.count b u M + dcode.count c u M))
+    apply sum_below.scale.nat; intro i hi; rfl
+  rw [w,sum_add.nat,sum_add.nat] at z
+  have t := dcode.total a Q M; have v := dcode.total b Q M; have r := dcode.total c Q M
+  have l := mul_le_mul_left.nat Q ((∑ u < Q, dcode.count a u M)+(∑ u < Q, dcode.count b u M)+(∑ u < Q, dcode.count c u M)) (3*M) (by omega)
+  omega
+
+-- A code uses three local alphabets of size M and one alphabet
+-- of size B along the spine. Each local decoder sees only its
+-- own symbol. For fixed u, all four symbols must determine v.
+-> dcode.code (Q V M B : ℕ) : Prop :=
+  ∃ a b c : ℕ → ℕ, ∀ u < Q, ∃ x y z w : ℕ → ℕ,
+    (∀ v < V, x v < M ∧ y v < M ∧ z v < M ∧ w v < B ∧ u = a (x v) ∧ u = b (y v) ∧ u = c (z v)) ∧
+    (∀ v < V, ∀ r < V, x v = x r → y v = y r → z v = z r → w v = w r → v = r)
+
+-> dcode.index (a b c : ℕ → ℕ) (u M B i j k t : ℕ) : ℕ :=
+  B*(dcode.count c u M*(dcode.count b u M*dcode.count a u i + dcode.count b u j) + dcode.count c u k)+t
+
++ dcode.split (m a b x y : ℕ) (h : x < m) (p : y < m) (eq : m*a+x = m*b+y) :
+    a = b ∧ x = y
+  have u := div_mod_unique.nat (m*a+x) m a x rfl h
+  have v := div_mod_unique.nat (m*a+x) m b y eq p
+  exact ⟨by rw [v.1,←u.1],by rw [v.2,←u.2]⟩
+
++ dcode.uniform (Q V M B : ℕ) (p : 0 < Q) (t : dcode.code Q V M B) :
+    ∃ A D C : ℕ, Q*(A+D+C) ≤ 3*M ∧ V ≤ A*D*C*B
+  obtain ⟨a,b,c,h⟩ := t
+  obtain ⟨u,l,m⟩ := dcode.small Q M p a b c
+  obtain ⟨x,y,z,w,f,g⟩ := h u l
+  refine ⟨dcode.count a u M,dcode.count b u M,dcode.count c u M,m,?_⟩
+  have e : ∀ v < V, dcode.count a u (x v) < dcode.count a u M ∧
+      dcode.count b u (y v) < dcode.count b u M ∧ dcode.count c u (z v) < dcode.count c u M
+    intro v hv; obtain ⟨i,j,k,r,d,s,o⟩ := f v hv
+    exact ⟨dcode.step a u _ _ i d,dcode.step b u _ _ j s,dcode.step c u _ _ k o⟩
+  apply nat.inj_bound V _ (fun v => dcode.index a b c u M B (x v) (y v) (z v) (w v))
+  · intro v hv; obtain ⟨i,j,k⟩ := e v hv; unfold dcode.index
+    exact dr.join_lt _ _ _ _ (dr.join_lt _ _ _ _ (dr.join_lt _ _ _ _ i j) k) (f v hv).2.2.2.1
+  · intro v hv r hr eq; unfold dcode.index at eq
+    obtain ⟨i,j,k,d,o,a1,a2⟩ := f v hv
+    obtain ⟨i2,j2,k2,d2,o2,b1,b2⟩ := f r hr
+    have s := dcode.split _ _ _ _ _ d d2 eq
+    have q := dcode.split _ _ _ _ _ (e v hv).2.2 (e r hr).2.2 s.1
+    have n := dcode.split _ _ _ _ _ (e v hv).2.1 (e r hr).2.1 q.1
+    exact g v hv r hr (dcode.unique a u _ _ o o2 n.1) (dcode.unique b u _ _ a1 b1 n.2) (dcode.unique c u _ _ a2 b2 q.2) s.2
+
++ dcode.amgm (x y z : ℕ) : 27*(x*y*z) ≤ (x+y+z)*(x+y+z)*(x+y+z)
+  apply (cast_le.real _ _).mp
+  have k : ((27:ℕ):ℝ) = 27 := by decide
+  simp only [cast_mul.real,cast_add.real,k]
+  have l := cast_nonneg.real x; have r := cast_nonneg.real y; have h := cast_nonneg.real z
+  have p := mul_nonneg.real (((x:ℝ)+(y:ℝ)-2*(z:ℝ))^2) (4*(x:ℝ)+4*(y:ℝ)+(z:ℝ)) (sq_nonneg.real _) (by linarith)
+  have q := mul_nonneg.real (((x:ℝ)-(y:ℝ))^2) (z:ℝ) (sq_nonneg.real _) h
+  nlinarith
+
++ dcode.bound (Q V M B : ℕ) (p : 0 < Q) (t : dcode.code Q V M B) :
+    Q*Q*Q*V ≤ M*M*M*B
+  obtain ⟨a,b,c,e,f⟩ := dcode.uniform Q V M B p t
+  have l := dcode.amgm (Q*a) (Q*b) (Q*c)
+  have w : Q*a+Q*b+Q*c = Q*(a+b+c) := by ring
+  rw [w] at l
+  have r := pow_le_pow_left.nat (Q*(a+b+c)) (3*M) 3 (by omega) e
+  have j : ∀ x : ℕ, x^3 = x*x*x := by intro x; ring
+  rw [j,j] at r
+  have u : 27*(Q*a*(Q*b)*(Q*c)) = 27*(Q*Q*Q*(a*b*c)) := by ring
+  have v : 3*M*(3*M)*(3*M) = 27*(M*M*M) := by ring
+  have h : Q*Q*Q*(a*b*c) ≤ M*M*M := by omega
+  have g := mul_le_mul_right.nat B _ _ h
+  have d := mul_le_mul_left.nat (Q*Q*Q) _ _ f
+  rw [←mul_assoc.nat] at d; omega
+
+-- Even a copy index at each middle site, with the same
+-- subexponential budget as the modular order, cannot change the slope.
++ dcode.overhead (n R : ℕ) (hn : 0 < n) (r : dt.budget (1/4) n R) : R*R*R < 2^n
+  have z := (cast_lt.real 0 n).mpr hn; rw [cast_zero.real] at z
+  have p := mul_pos.real _ _ z (log_pos 2 (by decide))
+  have m := mul_le_mul.real _ _ _ _ r.2 r.2 (cast_nonneg.real R) (by linarith [exp_pos (1/4*(n:ℝ)*log 2)])
+  rw [←exp_add] at m
+  have w := mul_le_mul.real _ _ _ _ m r.2 (cast_nonneg.real R) (by linarith [exp_pos (1/4*(n:ℝ)*log 2+1/4*(n:ℝ)*log 2)])
+  rw [←exp_add] at w
+  have h := (exp_lt_exp (1/4*(n:ℝ)*log 2+1/4*(n:ℝ)*log 2+1/4*(n:ℝ)*log 2) ((n:ℝ)*log 2)).mpr (by linarith)
+  rw [exp_nat_mul,exp_log 2 (by decide)] at h
+  have two : ((2:ℕ):ℝ) = 2 := by decide
+  apply (cast_lt.real _ _).mp; rw [cast_mul.real,cast_mul.real,cast_pow.real,two]; linarith
+
++ dcode.rate (k b q t n R : ℕ) (hn : 0 < n) (r : dt.budget (1/4) n R)
+    (h : dcode.code (2^(q*n)) (2^(t*n)) (R*2^(2*k*n)) (2^(b*n))) :
+    3*q+t ≤ 6*k+b
+  have l := dcode.bound _ _ _ _ (two_pow_pos.nat (q*n)) h
+  have a : ∀ x y : ℕ, R*x*(R*x)*(R*x)*y = R*R*R*(x*x*x*y) := by intro x y; ring
+  rw [a,←pow_add.nat,←pow_add.nat,←pow_add.nat,←pow_add.nat,←pow_add.nat,←pow_add.nat] at l
+  have u : q*n+q*n+q*n+t*n = (3*q+t)*n := by ring
+  have v : 2*k*n+2*k*n+2*k*n+b*n = (6*k+b)*n := by ring
+  rw [u,v] at l
+  have w := mul_lt_mul_of_pos_right.nat _ _ _ (dcode.overhead n R hn r) (two_pow_pos.nat ((6*k+b)*n))
+  rw [←pow_add.nat] at w
+  by_contra bad
+  have j := mul_le_mul_right.nat n (1+(6*k+b)) (3*q+t) (by omega)
+  rw [right_distrib.nat,one_mul.nat] at j
+  have f := pow_le_pow_right.nat 2 _ _ (by decide) j; omega
+
++ dcode.obstruction (n R : ℕ) (hn : 0 < n) (r : dt.budget (1/4) n R) :
+    ¬dcode.code (2^(2*n)) (2^n) (R*2^(2*n)) 1
+  intro h
+  have e := dcode.rate 1 0 2 1 n R hn r (by simp; exact h)
+  omega
+
+-- The relaxed code problem is exact. Split the portion of the
+-- wire label left after the spine evenly among the three alphabets.
++ dcode.recover (G v r : ℕ) (a : v%G = r%G) (b : v/G = r/G) : v = r
+  rw [←div_add_mod.nat v G,a,b,div_add_mod.nat]
+
++ dcode.build (Q V M B G : ℕ) (p : 0 < G) (c : Q*G ≤ M) (e : V ≤ B*G*G*G) :
+    dcode.code Q V M B
+  refine ⟨fun x => x/G,fun y => y/G,fun z => z/G,?_⟩
+  intro u hu
+  refine ⟨fun v => G*u+v%G,fun v => G*u+(v/G)%G,fun v => G*u+(v/G/G)%G,fun v => v/G/G/G,?_,?_⟩
+  · intro v hv
+    have j : ∀ x, G*u+x%G < M ∧ u = (G*u+x%G)/G
+      intro x; have y := mod_lt.nat x G p; have z := dr.join_lt u _ Q G hu y
+      exact ⟨by omega,(div_mod_unique.nat (G*u+x%G) G u (x%G) rfl y).1⟩
+    have f := (div_lt_iff_lt_mul.nat v (B*G*G) G p).mpr (by omega)
+    have g := (div_lt_iff_lt_mul.nat (v/G) (B*G) G p).mpr f
+    have w := (div_lt_iff_lt_mul.nat (v/G/G) B G p).mpr g
+    exact ⟨(j v).1,(j (v/G)).1,(j (v/G/G)).1,w,(j v).2,(j (v/G)).2,(j (v/G/G)).2⟩
+  · intro v hv r hr a b d y
+    apply dcode.recover G _ _ (by omega)
+    apply dcode.recover G _ _ (by omega)
+    exact dcode.recover G _ _ (by omega) y
+
++ dcode.three (k b q t : ℕ) (c : q ≤ 2*k) (e : 3*q+t ≤ 6*k+b) :
+    dcode.code (2^(q*3)) (2^(t*3)) (2^(2*k*3)) (2^(b*3))
+  apply dcode.build _ _ _ _ (2^(t-b)) (two_pow_pos.nat (t-b))
+  · rw [←pow_add.nat]; apply pow_le_pow_right.nat <;> omega
+  · rw [←pow_add.nat,←pow_add.nat,←pow_add.nat]; apply pow_le_pow_right.nat <;> omega
+
+-> dcode.possible (k b q t : ℕ) : Prop :=
+  ∃ n : ℕ, 0 < n ∧ ∃ R, dt.budget (1/4) n R ∧
+    dcode.code (2^(q*n)) (2^(t*n)) (R*2^(2*k*n)) (2^(b*n))
+
++ dcode.exact (k b q t : ℕ) (c : q ≤ 2*k) :
+    dcode.possible k b q t ↔ 3*q+t ≤ 6*k+b
+  constructor
+  · intro z; obtain ⟨n,p,R,r,h⟩ := z; exact dcode.rate k b q t n R p r h
+  · intro h; refine ⟨3,by decide,1,?_,?_⟩
+    · refine ⟨by decide,?_⟩
+      have l := dt.exp_le 0 (1/4) (by linarith) 3
+      simp [exp_zero] at l; rw [cast_one.real]; exact l
+    · rw [one_mul.nat]; exact dcode.three k b q t c h
+
++ db.bridge_code_iff (k b q t : ℕ) :
+    db.book_refine 3 k b q t = dnet_yes ↔ dbr.cuts k b q t ∧ dcode.possible k b q t
+  change (if dbr.cuts k b q t then (if dbr.room k b q t then dnet_yes else dnet_unknown) else dnet_no) = dnet_yes ↔
+    dbr.cuts k b q t ∧ dcode.possible k b q t
+  by_cases c : dbr.cuts k b q t
+  · rw [if_pos c]; have a := dcode.exact k b q t c.1
+    by_cases h : dbr.room k b q t
+    · rw [if_pos h]; exact ⟨by intro y; exact ⟨c,a.mpr h⟩,by intro y; rfl⟩
+    · rw [if_neg h]; constructor
+      · intro e; exfalso; have bad : dnet_unknown ≠ dnet_yes := by decide; exact bad e
+      · intro y; exfalso; exact h (a.mp y.2)
+  · rw [if_neg c]; constructor
+    · intro e; exfalso; have bad : dnet_no ≠ dnet_yes := by decide; exact bad e
+    · intro y; exfalso; exact c y.1
+
++ db.bridge_uncodable (k b q t : ℕ) (e : db.book_refine 3 k b q t = dnet_unknown) :
+    ¬dcode.possible k b q t
+  intro h; obtain ⟨a,u,c⟩ := (db.bridge_unknown k b q t).mp e
+  have p := (dcode.exact k b q t a).mp h; omega

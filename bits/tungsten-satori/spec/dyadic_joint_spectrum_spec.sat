@@ -1,0 +1,97 @@
+import dyadic_rate_region
+import dyadic_wire_limit
+
+-- Observing only bit 1 allows a disagreement at 0 but never at 1.
++ region_test.free : bf.free 3 (fun i => i) (fun x => binary.bit x 1) 0
+  refine ⟨1,0,by decide,?_,by decide,by decide⟩; intro j hj lt; omega
+
++ region_test.fixed : ¬bf.free 3 (fun i => i) (fun x => binary.bit x 1) 1
+  intro h; obtain ⟨x,y,e,a,b,c⟩ := h; omega
+
++ region_test.code : bf.short 2 (bf.join 1 (fun x => binary.bit x 0) (fun x => binary.bit x 1))
+  exact bf.pack 1 1 _ _ (by intro x; exact binary.bit_lt x 0) (by intro x; exact binary.bit_lt x 1)
+
+-- An approximation may be very far from the target in the real metric.
++ region_test.wrap : seg.error 4 1 17 ∧ ¬(|(1:ℝ)-17| ≤ 1/16)
+  constructor
+  · exact ⟨-1,by decide⟩
+  · decide
+
++ region_test.order : bf.ordered 30 (sl.first 5) (sl.last 3 5)
+  exact bf.rect_order 2 3 5
+
++ region_test.rectangular :
+    db.at (db.repeat (sw.cell 3 2) 7) 4 20 = sw.cell 12 8
+  exact sw.power_cell 3 2 7 (by decide) 4 20
+
++ region_test.prices (s : ℝ) (hs : 0 < s) :
+    ∃ G, spectral.Point (db.Ndata 0 s) G ∧ G db.ap = 3*(s*log 2)/4 ∧ G db.bp = 2*(s*log 2)/3
+  have p := mul_pos.real s _ hs (log_pos 2 (by decide))
+  apply (db.pair_prices 0 s _ _ hs).mpr
+  exact ⟨⟨by linarith,by linarith⟩,⟨by linarith,by linarith⟩,by intro e; linarith⟩
+
++ region_test.interior : db.pair_values 0 (3/2) (3/2)
+  exact (db.pair_spectrum 0 _ _).mpr (by decide)
+
++ region_test.beyond_boundary : ¬db.admissible 0 (3/2) (3/2)
+  decide
+
++ region_test.below : ¬db.pair_values 0 (4/3) (4/3)
+  rw [db.pair_spectrum]; decide
+
++ region_test.hyperbola : db.pair_values 0 (4/3) (3/2)
+  rw [db.pair_spectrum]; decide
+
++ region_test.corners : db.pair_values 0 2 2 ∧ db.pair_values 0 1 2 ∧ db.pair_values 0 2 1
+  simp only [db.pair_spectrum]; decide
+
++ region_test.change : ¬db.pair_values 0 1 1 ∧ db.pair_values 1 1 1
+  simp only [db.pair_spectrum]; decide
+
++ region_test.arities (d : ℕ) : db.pair_values d (5/4) (7/4)
+  rw [db.pair_spectrum]
+  exact ⟨by decide,by decide,by intro z; decide⟩
+
++ region_test.not_in_box : ¬db.pair_values 1 (9/4) 1
+  rw [db.pair_spectrum]; decide
+
+-- This comparison holds on the entire boundary of the square.
+-- The square solver's interior witness is now usable at arity zero.
+-> region_test.x : sc.Expr := sc_arg 0
+-> region_test.y : sc.Expr := sc_arg 1
+-> region_test.sq : sc.Expr :=
+  sc_sum (sc_product region_test.x region_test.x) (sc_product region_test.y region_test.y)
+-> region_test.a : sc.Expr := ic.copies (sc_sum region_test.x region_test.y) 12
+-> region_test.b : sc.Expr := sc_sum (ic.copies region_test.sq 4) (ic.integer 16)
+
++ region_test.reject :
+    ¬db.newBelow 0 (db.pair_expr region_test.a) (db.pair_expr region_test.b)
+  exact db.region_decide_no 0 region_test.a region_test.b 1 (3/2) (3/2) (by decide) (by decide)
+
++ region_test.witness :
+    ∃ V, sc.Val db.new (db.newBelow 0) V ∧ V db.ap = 3/2 ∧ V db.bp = 3/2 ∧
+      V (db.pair_expr region_test.b) < V (db.pair_expr region_test.a) ∧
+      ∀ s : ℝ, 0 < s → spectral.Point (db.Ndata 0 s) (fun X => s*log (V X)) ∧
+        s*log (V (db.pair_expr region_test.b)) < s*log (V (db.pair_expr region_test.a))
+  exact db.region_witness 0 region_test.a region_test.b (3/2) (3/2) (by decide) (by decide)
+
+#axioms bf.count
+#axioms bf.pivot
+#axioms bf.isolate
+#axioms bf.robust
+#axioms bf.observe
+#axioms bf.choose
+#axioms sw.entry
+#axioms sw.expand
+#axioms sw.supply
+#axioms sw.read_bound
+#axioms sw.bound
+#axioms sw.compare
+#axioms sw.realize
+#axioms db.pair_spectrum
+#axioms db.simultaneous_rates
+#axioms db.pair_prices
+#axioms db.region_order
+#axioms db.region_strict
+#axioms db.region_witness
+#axioms db.region_decide_no

@@ -1,0 +1,95 @@
+-- Multinomial counts for words in any positive base. Keep the
+-- identity in multiplicative form, including symbols of count zero.
+import finite_selection
+import factorial
+
+-> hist.size (b i : ℕ) : ℕ → ℕ → ℕ
+  | 0, w => 0
+  | n+1, w => sel.hit (w%b = i) + hist.size b i n (w/b)
+
+-> hist.cell (b n : ℕ) (f : ℕ → ℕ) (w : ℕ) : Prop :=
+  ∀ i < b, hist.size b i n w = f i
+
+-> hist.weight (f : ℕ → ℕ) : ℕ → ℕ
+  | 0 => 1
+  | b+1 => hist.weight f b * fact (f b)
+
+-> hist.take (f : ℕ → ℕ) (j i : ℕ) : ℕ := if i = j then f i - 1 else f i
+
++ hist.cut (f : ℕ → ℕ) (j b : ℕ) (p : 0 < f j) :
+    hist.weight f b = hist.weight (hist.take f j) b * (if j < b then f j else 1)
+  induction b with b ih
+  · rw [if_neg (by omega)]; simp [hist.weight]
+  · rw [succ_eq_add_one.nat]; simp only [hist.weight]; rw [ih]
+    by_cases e : b = j
+    · have t : fact (f j) = f j * fact (f j - 1)
+        have h := fact_succ (f j - 1)
+        have z : f j - 1 + 1 = f j := by omega
+        rw [z] at h; exact h
+      rw [e,if_neg (by omega),if_pos (by omega),t]; simp [hist.take]; ring
+    · have k : j < b+1 ↔ j < b := by constructor <;> intro h <;> omega
+      rw [k]; have g : hist.take f j b = f b := by rw [hist.take,if_neg e]
+      rw [g]; ring
+
++ hist.remaining (f : ℕ → ℕ) (j b n : ℕ) (p : 0 < f j) (u : j < b)
+    (e : (∑ i < b, f i) = n+1) : (∑ i < b, hist.take f j i) = n
+  have t : (∑ i < b, f i) = (∑ i < b, hist.take f j i) + ∑ i < b, 1*(if i = j then 1 else 0)
+    rw [←sum_add.nat]; apply sum_congr.nat; intro i hi; unfold hist.take
+    by_cases l : i = j
+    · rw [l,if_pos (by rfl)]; omega
+    · rw [if_neg l]; omega
+  rw [sum_below.single.nat (fun i => 1) b j u] at t; omega
+
++ hist.cons (b n w j i : ℕ) (u : j < b) :
+    hist.size b i (n+1) (w*b+j) = sel.hit (j = i) + hist.size b i n w
+  have t := div_mod_unique.nat (w*b+j) b w j (by ring) u
+  simp only [hist.size,←t.1,←t.2]
+
++ hist.tail (b n w j : ℕ) (u : j < b) (f : ℕ → ℕ) (p : 0 < f j) :
+    hist.cell b (n+1) f (w*b+j) ↔ hist.cell b n (hist.take f j) w
+  constructor
+  · intro h i hi; have a := h i hi
+    rw [hist.cons _ _ _ _ _ u] at a; unfold sel.hit at a; unfold hist.take
+    by_cases r : i = j
+    · rw [r,if_pos (by rfl)] at a ⊢; omega
+    · rw [if_neg (by omega)] at a; rw [if_neg r]; omega
+  · intro h i hi; have a := h i hi; unfold hist.take at a
+    rw [hist.cons _ _ _ _ _ u]; unfold sel.hit
+    by_cases r : i = j
+    · rw [r,if_pos (by rfl)] at a ⊢; omega
+    · rw [if_neg r] at a; rw [if_neg (by omega)]; omega
+
+-> hist.formula (b n : ℕ) : Prop :=
+  ∀ f, (∑ i < b, f i) = n → sel.count (b^n) (hist.cell b n f)*hist.weight f b = fact n
+
++ hist.part (b n : ℕ) (ih : hist.formula b n) (f : ℕ → ℕ)
+    (e : (∑ i < b, f i) = n+1) (j : ℕ) (u : j < b) :
+    sel.count (b^n) (fun w => hist.cell b (n+1) f (w*b+j)) * hist.weight f b = f j * fact n
+  by_cases p : 0 < f j
+  · have l : sel.count (b^n) (fun w => hist.cell b (n+1) f (w*b+j)) = sel.count (b^n) (hist.cell b n (hist.take f j))
+      unfold sel.count; apply sum_congr.nat; intro w hw; exact sel.same _ _ (hist.tail b n w j u f p)
+    have h := ih _ (hist.remaining f j b n p u e)
+    rw [l,hist.cut f j b p,if_pos u,←h]; ring
+  · have l : sel.count (b^n) (fun w => hist.cell b (n+1) f (w*b+j)) = 0
+      unfold sel.count; apply sum_below.eq_zero.nat; intro w hw; unfold sel.hit; apply if_neg
+      intro h; have a := h j u; rw [hist.cons _ _ _ _ _ u,sel.hit,if_pos (by rfl)] at a; omega
+    have z : f j = 0 := by omega
+    rw [l,z]; ring
+
++ hist.base (b : ℕ) (f : ℕ → ℕ) (h : ∀ i < b, f i = 0) : hist.weight f b = 1
+  induction b with h b ih h
+  · rfl
+  · rw [succ_eq_add_one.nat]; simp only [hist.weight]
+    rw [ih (by intro i hi; exact h i (by omega)),h b (by omega)]; decide
+
++ hist.multinomial (b n : ℕ) : hist.formula b n
+  induction n with n ih
+  · intro f e
+    have h : ∀ i < b, f i = 0
+      intro i hi; have a := single_le_sum.nat f b i (by intro j hj; omega) hi; omega
+    have k : hist.cell b 0 f 0 := by intro i hi; rw [h i hi]; rfl
+    rw [hist.base b f h,pow_zero.nat]; unfold sel.count; simp [sum_below,sel.hit,k]; decide
+  · intro f e; rw [succ_eq_add_one.nat] at e ⊢
+    unfold sel.count; rw [pow_succ.nat,sel.chunks,sum_below.swap.nat,←sum_mul_const.nat]
+    have a : (∑ j < b, f j*fact n) = fact (n+1) := by rw [sum_mul_const.nat,e,fact_succ]
+    rw [←a]; apply sum_congr.nat; intro j hj; exact hist.part b n ih f e j hj

@@ -1,0 +1,100 @@
+-- A real off-face contribution, sharp boundaries, an unresolved
+-- cut-feasible instance, and extension at a strictly submaximal price.
+import dyadic_book_frontier
+
++ tbook.diagonal : (∑ i < 4, ∑ j < 4, db.bit (1 = i ∧ 2 = j ∧ 3 = i+j)*(-5)) = -5
+  exact dsum.select 3 1 2 3 (-5) (-5) ⟨by intro z; omega,by intro z; rfl,by intro z; decide⟩
+
++ tbook.strict : (∑ i < 4, ∑ j < 4, db.bit (1 = i ∧ 2 = j ∧ 2 = i+j)*(-5)) = 0
+  exact dsum.select 3 1 2 2 0 (-5) ⟨by intro z; omega,by intro z; omega,by intro z; exfalso; exact z rfl⟩
+
++ tbook.empty : (∑ i < 1, ∑ j < 1, db.bit (0 = i ∧ 0 = j ∧ 0 = i+j)*7) = 7
+  exact dsum.select 0 0 0 0 7 7 ⟨by intro z; omega,by intro z; rfl,by intro z; decide⟩
+
+-> tbook.P (s : ℕ) : Prop := dj.ends 1 2 s
+-> tbook.Q (s : ℕ) : Prop := True
+-> tbook.x (s : ℕ) : ℕ :=
+  if s = 0 then db.pair 2 0 else if s = 1 then db.pair 1 2 else db.pair 1 1
+
++ tbook.sites : dpath.sites 1 0 tbook.P tbook.Q
+  refine ⟨by decide,by decide,by decide,?_⟩
+  intro s hs; unfold tbook.Q; unfold tbook.P; unfold dj.ends
+  constructor; intro h; omega; intro h; trivial
+
++ tbook.hit : dpath.hit 1 0 4 tbook.P tbook.Q tbook.x 1 1 3
+  intro s hs; by_cases a : s = 0
+  · rw [a]; exact ⟨2,by decide,1,by decide,by decide,by decide⟩
+  · by_cases b : s = 1
+    · rw [b]; exact ⟨1,by decide,2,by decide,by decide,by decide⟩
+    · have e : s = 2 := by omega
+      rw [e]; exact ⟨1,by decide,1,by decide,by decide,by decide⟩
+
++ tbook.gap : dpath.weight 0 (tbook.x 0) + dpath.weight 1 (tbook.x 2) = dpath.weight 2 (tbook.x 1) + 1
+  have a : tbook.x 0 = db.pair 2 0 := by rfl
+  have b : tbook.x 1 = db.pair 1 2 := by rfl
+  have c : tbook.x 2 = db.pair 1 1 := by rfl
+  simp only [a,b,c,dpath.weight,(db.pair_spec _ _).1,(db.pair_spec _ _).2]
+
++ tbook.filtered :
+    da.act 3 (dpath.source 1 0 8 tbook.P) (dpath.W 1 0 4 tbook.P tbook.Q) tbook.x = 1 ∧
+    da.value 3 (dpath.target 1 4 tbook.Q) tbook.x = 0
+  have a := dpath.action 1 0 4 8 tbook.P tbook.Q tbook.sites tbook.x
+  have b := dpath.value 1 0 4 tbook.P tbook.Q tbook.sites tbook.x
+  have yes : dpath.survives 1 0 4 8 tbook.P tbook.Q tbook.x
+    exact ⟨1,by decide,1,by decide,3,by decide,tbook.hit⟩
+  have no : ¬dpath.out 1 4 tbook.Q tbook.x
+    intro z; obtain ⟨u,p,v,q,h⟩ := z
+    have e := (dpath.bounds 1 0 4 tbook.P tbook.Q tbook.sites tbook.x u v p q h).1
+    change dpath.weight 0 (tbook.x 0) + dpath.weight 1 (tbook.x 2) = dpath.weight 2 (tbook.x 1) at e
+    have f := tbook.gap; omega
+  unfold db.bit at a b; rw [if_pos yes] at a; rw [if_neg no] at b
+  exact ⟨a,b⟩
+
++ tbook.none : db.book_decide 0 0 3 1 2 = dnet_yes ∧ db.book_decide 0 7 3 1 3 = dnet_no
+  decide
+
++ tbook.single : db.book_decide 1 3 3 6 0 = dnet_yes ∧ db.book_decide 1 3 2 6 0 = dnet_no
+  decide
+
++ tbook.pair : db.book_decide 2 3 1 5 2 = dnet_yes ∧ db.book_decide 2 3 1 5 3 = dnet_no
+  decide
+
++ tbook.pages : db.book_decide 5 2 0 2 8 = dnet_yes ∧ db.book_decide 5 2 0 2 9 = dnet_no
+  decide
+
++ tbook.mix : db.book_decide 5 2 0 3 4 = dnet_yes ∧ db.book_decide 5 2 0 3 5 = dnet_unknown
+  decide
+
++ tbook.open : db.book_decide 3 1 0 2 1 = dnet_unknown
+  decide
+
++ tbook.off : db.book_decide 4 0 9 1 0 = dnet_no ∧ db.book_decide 4 0 9 0 9 = dnet_yes
+  decide
+
++ tbook.zero : db.book_decide 0 0 0 0 0 = dnet_yes ∧ db.book_decide 3 0 0 0 1 = dnet_no
+  decide
+
++ tbook.proved : db.oldBelow 5 (db.diagonal_wire 3 4) (db.book 5 2 0)
+  exact db.book_yes 5 2 0 3 4 (by decide)
+
++ tbook.refuted : ¬db.oldBelow 5 (db.diagonal_wire 5 0) (db.book 5 2 12)
+  exact db.book_no 5 2 12 5 0 (by decide)
+
++ tbook.capacity : db.oldBelow 4 (sc.num db.old 64) (db.book 4 3 2) ∧
+    ¬db.oldBelow 4 (sc.num db.old 65) (db.book 4 3 2)
+  rw [db.book_subrank 4 3 2 64 (by decide),db.book_subrank 4 3 2 65 (by decide)]
+  decide
+
++ tbook.sharp : db.book_tight 2
+  exact db.book_yes 2 1 0 2 0 (by decide)
+
++ tbook.ceiling (H : db.Old → ℝ) (h : spectral.Point (db.Odata 6 1) H)
+    (w : H db.wire = (9/10)*log 2) :
+    ∃ G, db.extension 6 1 H G ∧ (1/50)*log 2 ≤ db.excess H G
+  obtain ⟨G,g,e,t⟩ := db.detour_extension 6 (by decide) 1 (by decide) H h
+  have a : ((6:ℕ):ℝ) = 6 := by decide
+  rw [a] at e; exact ⟨G,g,by linarith⟩
+
++ tbook.boundary (H : db.Old → ℝ) (h : spectral.Point (db.Odata 4 0) H) :
+    ¬H db.wire < 0*log 2
+  rw [db.zero_old 4 H h,zero_mul.real]; decide

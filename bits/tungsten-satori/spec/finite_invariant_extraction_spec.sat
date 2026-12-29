@@ -1,0 +1,11 @@
+import finite_invariant_extraction
+
+-- At codimension three in dimension five the old half-space
+-- estimate does not apply. The skew bound still supplies a seed.
++ jtq.seed (S : α → ℕ → ℝ) (H : α → (ℕ → ℝ) → ℕ → ℝ) (h : fjb.laws 5 S H)
+    (E : α → Prop) (t : ∀ x, E x → fjb.center 5 H x) (a : α) (b : fjb.cover 5 3 S E) :
+    ∃ x, E x ∧ finite_l2.dot 5 (S x) (S x) ≠ 0 ∧ ∀ v, fjb.quiet 5 H (H x v)
+  exact fjb.seed 5 3 (by decide) S H h E t a b
+
++ jtq.over_half : 5 ≤ 3+3 ∧ 3*3 < 2*5
+  decide

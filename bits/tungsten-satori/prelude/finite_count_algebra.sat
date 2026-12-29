@@ -1,0 +1,55 @@
+-- The cover in set.finite may repeat entries and contain elements
+-- outside the predicate. Partition by equality to the head.
+import finite_count_answer
+
++ fc.reduce (xs : list α) : ∀ P : α → Prop, (∀ x, P x → x ∈ xs) → ∃ n, fc.size P n
+  induction xs with P h y ys ih P h
+  · exact ⟨0,fc.empty P (by intro x v; exact h x v)⟩
+  · have rest : ∀ x, P x ∧ x ≠ y → x ∈ ys
+      intro x v; have k : x = y ∨ x ∈ ys := h x v.1
+      obtain a | b := k
+      · exfalso; exact v.2 a
+      · exact b
+    obtain ⟨n,t⟩ := ih (fun x => P x ∧ x ≠ y) rest
+    have a := fc.single (fun x => P x ∧ x = y) y (by intro x w; exact w.2)
+    refine ⟨fc.bit (P y ∧ y = y) + n,?_⟩
+    refine fc.union _ _ P _ _ a t ?_ ?_
+    · intro x; by_cases z : x = y <;> tauto
+    · intro x w k; exact k.2 w.2
+
++ fc.finite_iff (P : α → Prop) : set.finite P ↔ ∃ n, fc.size P n
+  constructor
+  · intro v; obtain ⟨xs,t⟩ := v; exact fc.reduce xs P t
+  · intro v; obtain ⟨n,t⟩ := v; exact fc.finite P n t
+
++ fc.difference (P Q : α → Prop) (m n : ℝ) (p : fc.size P m) (q : fc.size Q n)
+    (sub : ∀ x, Q x → P x) : fc.size (fun x => P x ∧ ¬Q x) (m-n)
+  obtain ⟨k,w⟩ := (fc.finite_iff _).mp (set.finite_and_left P (fun x => ¬Q x) (fc.finite P m p))
+  have e : ∀ x, P x ↔ Q x ∨ P x ∧ ¬Q x
+    intro x; have a := sub x; tauto
+  have z := fc.unique P m (n+k) p (fc.union _ _ _ _ _ q w e (by intro x u v; exact v.2 u))
+  have a : m-n = k := by linarith
+  rw [a]; exact w
+
++ fc.mono (P Q : α → Prop) (m n : ℝ) (p : fc.size P m) (q : fc.size Q n)
+    (sub : ∀ x, Q x → P x) : n ≤ m
+  have k := fc.nn _ _ (fc.difference P Q m n p q sub); linarith
+
++ fc.equal_iff (P Q : α → Prop) (m n : ℝ) (p : fc.size P m) (q : fc.size Q n)
+    (sub : ∀ x, Q x → P x) : m = n ↔ ∀ x, P x → Q x
+  constructor
+  · intro e x h; by_contra bad
+    have z := fc.difference P Q m n p q sub
+    have k : m-n = 0 := by linarith
+    rw [k] at z; exact (fc.none _).mp z ⟨x,h,bad⟩
+  · intro t
+    exact fc.unique P m n p (fc.change Q P n (by intro x; exact ⟨sub x,t x⟩) q)
+
++ fc.inclusion_exclusion (P Q : α → Prop) (m n k : ℝ) (p : fc.size P m) (q : fc.size Q n)
+    (both : fc.size (fun x => P x ∧ Q x) k) : fc.size (fun x => P x ∨ Q x) (m+n-k)
+  have w := fc.difference Q (fun x => P x ∧ Q x) n k q both (by intro x h; exact h.2)
+  have e : m+n-k = m+(n-k) := by ring
+  rw [e]
+  refine fc.union _ _ _ _ _ p w ?_ ?_
+  · intro x; tauto
+  · intro x u v; exact v.2 ⟨u,v.1⟩

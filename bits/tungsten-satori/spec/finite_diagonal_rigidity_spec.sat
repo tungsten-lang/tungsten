@@ -1,0 +1,24 @@
+import finite_diagonal_rigidity
+import walsh
+
++ wrt.loss (m : ℕ) (v : ℕ → ℝ) : fpr.energy m fp.unit v = 0
+  have h : finite_l2.dot m v (fp.apply m fp.unit v) = finite_l2.dot m v v
+    unfold finite_l2.dot; apply sum_below.congr; intro i hi
+    change v i*finite_l2.dot m (fp.unit i) v = v i*v i
+    rw [finite_l2.dot_comm,fp.read m i v hi]
+  have e := fpr.split m fp.unit (fp.id m) v; rw [h] at e; linarith
+
++ wrt.injection (f : ℕ → ℝ) (p : ∀ i < 10, 0 ≤ f i) :
+    (∑ j < 5, f (2*j+1)) ≤ ∑ i < 10, f i
+  exact forr.sum 5 10 (fun j => 2*j+1) (by decide) f p
+
++ wrt.sums (f : ℕ → ℝ) :
+    (∑ j < 3, (finite_l2.dot 4 f (fun i => walsh.row 3 (2*i+1) (j+2)))^2) ≤ 8*finite_l2.dot 4 f f
+  exact forr.restrict 4 8 8 3 (walsh.row 3) 8 (walsh.orthogonal 3) (fun i => 2*i+1) (fun j => j+2) (by decide) (by decide) f
+
++ wrt.no_one (X Y : ℕ → ℕ → ℝ) :
+    ¬∀ i < 8, ∀ j < 8, i ≠ j → finite_l2.dot 1 (X i) (Y j) = walsh.row 3 i j
+  intro h
+  have s : ∀ i < 8, ∀ j < 8, (walsh.row 3 i j)^2 = 1 := by decide
+  have t := forr.rigidity 8 1 8 8 (walsh.row 3) X Y 8 3 (walsh.orthogonal 3) (fun i => i) (fun i => i) (by decide) (by decide) s h (by decide) (by decide)
+  linarith

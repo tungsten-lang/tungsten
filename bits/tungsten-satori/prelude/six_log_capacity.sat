@@ -1,0 +1,49 @@
+-- A positive monomial bound becomes a linear bound in logs.
+import six_packing
+import ternary_dual_prices
+
++ cw6.log_cost (k n M a b c d e f u v w x y z : ℕ)
+    (h : 0 < k) (m : 0 < M) (hu : 0 < u) (hv : 0 < v) (hw : 0 < w) (hx : 0 < x) (hy : 0 < y) (hz : 0 < z)
+    (p : k * u^a * v^b * w^c * x^d * y^e * z^f ≤ M^n) :
+    log (k:ℝ)+(a:ℝ)*log (u:ℝ)+(b:ℝ)*log (v:ℝ)+(c:ℝ)*log (w:ℝ)+(d:ℝ)*log (x:ℝ)+(e:ℝ)*log (y:ℝ)+(f:ℝ)*log (z:ℝ) ≤ (n:ℝ)*log (M:ℝ)
+  have pu := pow_pos.nat u a hu
+  have qu := mul_pos.nat _ _ h pu
+  have pv := pow_pos.nat v b hv
+  have qv := mul_pos.nat _ _ qu pv
+  have pw := pow_pos.nat w c hw
+  have qw := mul_pos.nat _ _ qv pw
+  have px := pow_pos.nat x d hx
+  have qx := mul_pos.nat _ _ qw px
+  have py := pow_pos.nat y e hy
+  have qy := mul_pos.nat _ _ qx py
+  have pz := pow_pos.nat z f hz
+  have qz := mul_pos.nat _ _ qy pz
+  have t := (log_le_log _ _ ((cast_pos.real _).mpr qz) ((cast_pos.real _).mpr (pow_pos.nat M n m))).mpr ((cast_le.real _ _).mpr p)
+  rw [cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr qy) ((cast_pos.real _).mpr pz)] at t
+  rw [cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr qx) ((cast_pos.real _).mpr py)] at t
+  rw [cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr qw) ((cast_pos.real _).mpr px)] at t
+  rw [cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr qv) ((cast_pos.real _).mpr pw)] at t
+  rw [cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr qu) ((cast_pos.real _).mpr pv)] at t
+  rw [cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr h) ((cast_pos.real _).mpr pu)] at t
+  simp only [cast_pow.real] at t
+  rw [log_pow _ _ ((cast_pos.real _).mpr hu),log_pow _ _ ((cast_pos.real _).mpr hv),log_pow _ _ ((cast_pos.real _).mpr hw),log_pow _ _ ((cast_pos.real _).mpr hx),log_pow _ _ ((cast_pos.real _).mpr hy),log_pow _ _ ((cast_pos.real _).mpr hz),log_pow _ _ ((cast_pos.real _).mpr m)] at t
+  exact t
+
+-> cw6.split (X Y Z i : ℕ) : ℕ := if i = 0 then X else if i = 1 then Y else Z
+
++ cw6.total_cost (n a b c d e f k X Y Z : ℕ) (t : ∃ g h, cw6.Family n a b c d e f k g h)
+    (p : 0 < k) (i : 0 < X) (j : 0 < Y) (l : 0 < Z) :
+    3*log (k:ℝ)+((a:ℝ)+(b:ℝ)+(c:ℝ))*(log (X:ℝ)+2*log (Y:ℝ))+
+      ((d:ℝ)+(e:ℝ)+(f:ℝ))*(2*log (X:ℝ)+log (Z:ℝ)) ≤ 3*(n:ℝ)*log ((X+Y+Z:ℕ):ℝ)
+  obtain ⟨g,h,r⟩ := t
+  have m : 0 < X+Y+Z := by omega
+  have p0 := cw6.capacity n a b c d e f k g h r cw6.A (cw6.split X Y Z) (by left; rfl)
+  simp only [cw6.value,←mul_assoc.nat] at p0
+  have h0 := cw6.log_cost k n _ a b c d e f X Y Y Z X X p m i j j l i i p0
+  have p1 := cw6.capacity n a b c d e f k g h r cw6.B (cw6.split X Y Z) (by right; left; rfl)
+  simp only [cw6.value,←mul_assoc.nat] at p1
+  have h1 := cw6.log_cost k n _ a b c d e f Y X Y X Z X p m j i j i l i p1
+  have p2 := cw6.capacity n a b c d e f k g h r cw6.C (cw6.split X Y Z) (by right; right; rfl)
+  simp only [cw6.value,←mul_assoc.nat] at p2
+  have h2 := cw6.log_cost k n _ a b c d e f Y Y X X X Z p m j j i i i l p2
+  linarith

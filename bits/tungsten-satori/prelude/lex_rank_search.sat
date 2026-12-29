@@ -1,0 +1,33 @@
+-- An enumeration of the finite-rank part settles all index queries
+-- at once. The remainder, when nonempty, has no least element.
+import lex_finite_rank
+
+prop_structure lp.Search (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result) :=
+  finite : set.finite (lp.domain P)
+  enum : lx.Enumeration V (lp.domain P) E
+
++ lp.remainder (P : ℝ × ℝ → Prop) (s : set.finite (lp.domain P)) (z : ℝ × ℝ)
+    (p : P z) (h : ¬lp.domain P z) : ∃ u, lx.before P z u ∧ ¬lp.domain P u
+  by_contra k; apply h; refine ⟨p,?_⟩
+  apply set.finite_mono _ _ _ s; intro t a; by_contra b; exact k ⟨t,a,b⟩
+
++ lp.settle (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (e : lp.Search V P E) :
+    ∃ j cs, lx.items V cs (lp.domain P) ∧ ∀ n m : ℕ, j ≤ n → j ≤ m → E n m = lx_list cs
+  obtain ⟨j,w⟩ := e.enum.eventual
+  have d := w j j (by omega) (by omega)
+  have b := e.enum.sound j j
+  obtain ⟨cs,k⟩ := lx.finite_list _ _ _ b d e.finite
+  rw [k] at b
+  refine ⟨j,cs,b,?_⟩; intro n m a c
+  rw [lx.agree _ _ _ e.enum n m j j (w n m a c) d,k]
+
++ lp.all_finite (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (e : lp.Search V P E) (s : set.finite P) : lx.Enumeration V P E
+  exact lx.transport _ _ _ _ (lp.finite_all P s) e.enum
+
++ lp.transport (V : tf.Point → Prop) (P Q : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (h : ∀ z, P z ↔ Q z) (e : lp.Search V P E) : lp.Search V Q E
+  have a := lp.change P Q h
+  refine ⟨?_,lx.transport _ _ _ _ a e.enum⟩
+  exact set.finite_mono _ _ (by intro z t; exact (a z).mpr t) e.finite

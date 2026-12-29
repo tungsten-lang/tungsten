@@ -1,0 +1,83 @@
+-- Four edge labels a,b,c,e around 0,A,1,B. Each site sees two.
+-- The intended labels form the progression u,u+v,u+2v,u+3v.
+import dyadic_anchor_bound
+import dyadic_face_order
+
++ dc4.variance (a b c t : ℕ) (h : a+b+c = 3*t) :
+    3*(t*t) ≤ a*a+b*b+c*c ∧ (a*a+b*b+c*c = 3*(t*t) → a = t ∧ b = t ∧ c = t)
+  have f : (a:ℝ)+(b:ℝ)+(c:ℝ) = 3*(t:ℝ)
+    have e : (((a+b+c):ℕ):ℝ) = (((3*t):ℕ):ℝ) := by rw [h]
+    have k : ((3:ℕ):ℝ) = 3 := by decide
+    rw [cast_add.real,cast_add.real,cast_mul.real,k] at e; exact e
+  have u := sq_nonneg.real ((a:ℝ)-(t:ℝ))
+  have v := sq_nonneg.real ((b:ℝ)-(t:ℝ))
+  have w := sq_nonneg.real ((c:ℝ)-(t:ℝ))
+  have m : ((a:ℝ)+(b:ℝ)+(c:ℝ))*(t:ℝ) = 3*(t:ℝ)*(t:ℝ) := by rw [f]
+  have k : ((3:ℕ):ℝ) = 3 := by decide
+  constructor
+  · apply (cast_le.real _ _).mp
+    rw [cast_add.real,cast_add.real,cast_mul.real,cast_mul.real,cast_mul.real,cast_mul.real,cast_mul.real,k]
+    nlinarith
+  · intro e
+    have g : (((a*a+b*b+c*c):ℕ):ℝ) = (((3*(t*t)):ℕ):ℝ) := by rw [e]
+    simp only [cast_add.real,cast_mul.real,k] at g
+    have same : ∀ i : ℕ, ((i:ℝ)-(t:ℝ))^2 ≤ 0 → i = t
+      intro i p
+      have z : (i:ℝ) = (t:ℝ)
+        by_contra bad
+        have n : (i:ℝ)-(t:ℝ) ≠ 0 := by linarith
+        have r := mul_ne_zero.real _ _ n n
+        apply r; nlinarith [sq_nonneg.real ((i:ℝ)-(t:ℝ))]
+      have a := (cast_le.real i t).mp (by linarith)
+      have b := (cast_le.real t i).mp (by linarith)
+      omega
+    exact ⟨same a (by nlinarith),same b (by nlinarith),same c (by nlinarith)⟩
+
+-> dc4.row (d a b c e : ℕ) : ℕ → ℕ :=
+  da.pair (da.pair (dj.label (dj.ends 0 (d+1)) a) (dj.label (dj.ends 1 (d+1)) b))
+    (da.pair (dj.label (dj.ends d 1) c) (dj.label (dj.ends d 0) e))
+
+-> dc4.code (d u v : ℕ) : ℕ → ℕ := dc4.row d u (u+v) (u+2*v) (u+3*v)
+
+-> dc4.fits (d : ℕ) (x : ℕ → ℕ) (a b c e : ℕ) : Prop :=
+  ∀ s < d+2, dc4.row d a b c e s = dc4.code d (db.fst (x s)) (db.snd (x s)) s
+
++ dc4.labels (d : ℕ) (x : ℕ → ℕ) (a b c e : ℕ) (p : dc4.fits d x a b c e) :
+    (a = db.fst (x 0) ∧ e = db.fst (x 0)+3*db.snd (x 0)) ∧
+    (a = db.fst (x (d+1)) ∧ b = db.fst (x (d+1))+db.snd (x (d+1))) ∧
+    (b = db.fst (x 1)+db.snd (x 1) ∧ c = db.fst (x 1)+2*db.snd (x 1)) ∧
+    (c = db.fst (x d)+2*db.snd (x d) ∧ e = db.fst (x d)+3*db.snd (x d))
+  have z := p 0 (by omega)
+  have u := p (d+1) (by omega)
+  have v := p 1 (by omega)
+  have y := p d (by omega)
+  simp only [dc4.code,dc4.row,da.pair,da.pairs] at z u v y
+  have h : ∀ i j k, dj.label (dj.ends i j) k i = k := by intro i j k; simp [dj.label,dj.ends]
+  have t : ∀ i j k, dj.label (dj.ends i j) k j = k := by intro i j k; simp [dj.label,dj.ends]
+  simp only [h,t] at z u v y
+  exact ⟨⟨z.1.1,z.2.2⟩,⟨u.1.1,u.1.2⟩,⟨v.1.2,v.2.1⟩,⟨y.2.1,y.2.2⟩⟩
+
+-> dc4.weight (z : ℕ) : ℕ := db.snd z * db.snd z
+
+-> dc4.balance (d : ℕ) (x : ℕ → ℕ) : Prop :=
+  dc4.weight (x (d+1)) + dc4.weight (x 1) + dc4.weight (x d) = 3*dc4.weight (x 0)
+
++ dc4.slope (d : ℕ) (x : ℕ → ℕ) (a b c e : ℕ) (p : dc4.fits d x a b c e) :
+    db.snd (x (d+1)) + db.snd (x 1) + db.snd (x d) = 3*db.snd (x 0)
+  obtain ⟨⟨i,j⟩,⟨k,l⟩,⟨m,n⟩,⟨r,s⟩⟩ := dc4.labels d x a b c e p
+  omega
+
++ dc4.rigid (d : ℕ) (x : ℕ → ℕ) (a b c e : ℕ) (p : dc4.fits d x a b c e)
+    (balance : dc4.balance d x) :
+    ∀ s, dj.prefix d 2 s → db.fst (x s) = db.fst (x 0) ∧ db.snd (x s) = db.snd (x 0)
+  obtain ⟨u,v,w⟩ := (dc4.variance _ _ _ _ (dc4.slope d x a b c e p)).2 balance
+  obtain ⟨⟨i,j⟩,⟨k,l⟩,⟨m,n⟩,⟨r,t⟩⟩ := dc4.labels d x a b c e p
+  intro s hs; unfold dj.prefix at hs; unfold dj.ends at hs
+  obtain h | h := hs
+  · by_cases z : s = 0
+    · rw [z]; exact ⟨rfl,rfl⟩
+    · have eq : s = 1 := by omega
+      rw [eq]; exact ⟨by omega,v⟩
+  · obtain z | z := h
+    · rw [z]; exact ⟨by omega,w⟩
+    · rw [z]; exact ⟨by omega,u⟩

@@ -1,0 +1,92 @@
+-- A sample polynomial for an arbitrary predicate stable off the
+-- zeros of B. If its truth set contains an open piece, minimize
+-- -B² there, extended by zero elsewhere. Isolated points are
+-- covered as well, since they must be roots of B.
+import sign_projection
+
+-> qf.hill (p : list ℝ) : list ℝ := ic.scale (-1) (ic.mul p p)
+-> qf.samples (p : list ℝ) : list ℝ := ic.slope (qf.hill p)
+-> qf.mask (P : ℝ → Prop) (p : list ℝ) (x : ℝ) : ℝ := if P x then ic.eval x (qf.hill p) else 0
+
++ qf.hill_eval (p : list ℝ) (x : ℝ) : ic.eval x (qf.hill p) = 0-ic.eval x p*ic.eval x p
+  unfold qf.hill; rw [ic.eval_scale,ic.eval_mul]; ring
+
++ qf.peak (p : list ℝ) (x : ℝ) (nz : ic.eval x p ≠ 0) : ic.eval x (qf.hill p) < 0
+  rw [qf.hill_eval]
+  by_cases s : 0 < ic.eval x p
+  · linarith [mul_pos.real _ _ s s]
+  · have w : 0 < 0-ic.eval x p := by linarith
+    nlinarith [mul_pos.real _ _ w w]
+
++ qf.samples_live (p : list ℝ) (l : ℝ) (nz : ¬ic.zeros p) (z : ic.eval l p = 0) :
+    ¬ic.zeros (qf.samples p)
+  intro bad; obtain ⟨x,h⟩ := ic.nonzero_value p nz
+  have e := ic.constant_of_flat (qf.hill p) bad l x
+  have a : ic.eval l (qf.hill p) = 0 := by rw [qf.hill_eval,z]; ring
+  linarith [qf.peak p x h]
+
++ qf.root_sample (p : list ℝ) (t : ℝ) (z : ic.eval t p = 0) : ic.eval t (qf.samples p) = 0
+  have f : ∀ x, ic.eval x (qf.hill p) = (x-t)*ic.eval x (ic.scale (-1) (ic.mul p (ic.deflate t p)))
+    intro x; rw [qf.hill_eval,ic.eval_scale,ic.eval_mul]
+    have e := ic.horner_div t x p; rw [z] at e
+    nlinarith [congrArg (fun u : ℝ => ic.eval x p*u) e]
+  unfold qf.samples
+  rw [cq.slope_step _ _ t t f,ic.eval_scale,ic.eval_mul,z]; ring
+
++ qf.mask_cont (P : ℝ → Prop) (p : list ℝ) (t : ℝ)
+    (off : ic.eval t p ≠ 0 → qf.stable P t) : continuous_at (qf.mask P p) t
+  by_cases z : ic.eval t p = 0
+  · have zero : ic.eval t (qf.hill p) = 0 := by rw [qf.hill_eval,z]; ring
+    have center : qf.mask P p t = 0
+      unfold qf.mask; by_cases g : P t
+      · rw [if_pos g,zero]
+      · rw [if_neg g]
+    have c := ic.eval_cont (qf.hill p) t
+    unfold continuous_at at c ⊢
+    intro e he; obtain ⟨r,u,f⟩ := c e he
+    refine ⟨r,u,?_⟩; intro x near; rw [center]; unfold qf.mask
+    by_cases h : P x
+    · rw [if_pos h,←zero]; exact f x near
+    · rw [if_neg h]; have eq : |(0:ℝ)-0| = 0 := by decide
+      rw [eq]; exact he
+  · obtain ⟨r,u,g⟩ := off z
+    by_cases h : P t
+    · apply continuous_at.congr_near (fun x => ic.eval x (qf.hill p)) _ t r u (ic.eval_cont (qf.hill p) t)
+      intro x near; unfold qf.mask; rw [if_pos ((g x near).mpr h)]
+    · apply continuous_at.congr_near (fun _ => 0) _ t r u (continuous_at.const 0 t)
+      intro x near; unfold qf.mask; rw [if_neg (by intro a; exact h ((g x near).mp a))]
+
++ qf.take_sample (P : ℝ → Prop) (p : list ℝ) (l h : ℝ)
+    (off : ∀ t, ic.eval t p ≠ 0 → qf.stable P t) (a : ic.eval l p = 0) (b : ic.eval h p = 0)
+    (x : ℝ) (i : l < x) (j : x < h) (ok : P x) :
+    ∃ t, l < t ∧ t < h ∧ ic.eval t (qf.samples p) = 0 ∧ P t
+  by_cases z : ic.eval x p = 0
+  · exact ⟨x,i,j,qf.root_sample p x z,ok⟩
+  · have cont : ∀ t, l ≤ t → t ≤ h → continuous_at (qf.mask P p) t
+      intro t lo hi; exact qf.mask_cont P p t (off t)
+    obtain ⟨t,lo,hi,m⟩ := mesh.minimum (qf.mask P p) l h (by linarith) cont
+    have value := m x (by linarith) (by linarith)
+    unfold qf.mask at value; rw [if_pos ok] at value
+    have neg := qf.peak p x z
+    have w : P t := by by_contra bad; rw [if_neg bad] at value; linarith
+    rw [if_pos w] at value
+    have live : ic.eval t p ≠ 0
+      intro u; rw [qf.hill_eval p t,u] at value; nlinarith
+    have left : l < t := by by_contra bad; have e : t = l := by linarith; rw [e] at live; exact live a
+    have right : t < h := by by_contra bad; have e : t = h := by linarith; rw [e] at live; exact live b
+    obtain ⟨r,pos,g⟩ := off t live
+    set u := min (t-l) (r/2) with du
+    set v := min (h-t) (r/2) with dv
+    have pu : 0 < u := by rw [du]; exact lt_min.real _ _ _ (by linarith) (by linarith)
+    have pv : 0 < v := by rw [dv]; exact lt_min.real _ _ _ (by linarith) (by linarith)
+    have near : ic.minimum_at (qf.hill p) (t-u) (t+v) t
+      intro y low high
+      rw [du] at low; rw [dv] at high
+      have d := min_le_left.real (t-l) (r/2); have e := min_le_left.real (h-t) (r/2)
+      have f := min_le_right.real (t-l) (r/2); have s := min_le_right.real (h-t) (r/2)
+      have k := (g y (by apply abs_lt_of.real <;> linarith)).mpr w
+      have z := m y (by linarith) (by linarith); unfold qf.mask at z
+      rw [if_pos k,if_pos w] at z; exact z
+    refine ⟨t,left,right,?_,w⟩
+    unfold qf.samples; rw [ic.slope_eval]
+    exact (ic.double_factor (qf.hill p) (t-u) (t+v) t (by linarith) (by linarith) near).1

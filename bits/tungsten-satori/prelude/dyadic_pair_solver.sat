@@ -1,0 +1,29 @@
+-- Automatic square certificates for concrete wire expressions.
+import dyadic_pair_witness
+import bivariate_decision
+
++ db.pair_decide_yes (d : ℕ) (a b : sc.Expr) (n : ℕ) (p : bi.decide_pair a b n = bi_yes) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  exact db.from_square d a b (bi.decide_yes a b n p)
+
++ db.pair_decide_no (d : ℕ) (a b : sc.Expr) (n : ℕ) (x y : ℝ)
+    (ok : db.admissible d x y) (p : bi.decide_pair a b n = bi_no x y) :
+    ¬db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  exact db.pair_reject d a b n x y ok ((bi.decide_no a b n x y).mp p)
+
++ db.pair_decide_separator (d : ℕ) (a b : sc.Expr) (n : ℕ) (x y : ℝ)
+    (ok : db.admissible d x y) (p : bi.decide_pair a b n = bi_no x y) (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Ndata d s) H ∧ H db.ap = s*log x ∧ H db.bp = s*log y ∧
+      H (db.pair_expr b) < H (db.pair_expr a)
+  exact db.pair_separator d a b n x y ok ((bi.decide_no a b n x y).mp p) s hs
+
++ db.pair_decide_iff (d : ℕ) (pd : 0 < d) (a b : sc.Expr) (ok : bi.covered a b) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔ ∃ n, bi.decide_pair a b n = bi_yes
+  rw [db.square_order d pd]; exact bi.decide_iff a b ok
+
++ db.pair_negative_iff (d : ℕ) (pd : 0 < d) (a b : sc.Expr) :
+    ¬db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔ ∃ n, ∃ x y, bi.decide_pair a b n = bi_no x y
+  constructor
+  · intro no; rw [db.square_order d pd] at no
+    obtain ⟨n,f⟩ := bi.reject_eventual a b no; exact ⟨n,f n (by omega)⟩
+  · intro h; obtain ⟨n,x,y,p⟩ := h; exact db.pair_decide_no d a b n x y (by left; exact pd) p

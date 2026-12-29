@@ -1,0 +1,65 @@
+-- Costs count optional row occurrences across alternatives.
+-- The competitors retain the same alternatives and may only
+-- use rows of the corresponding original branch.
+import log_min_union
+
+-> mnc.cost : list mnc.Cert → ℕ
+  | [] => 0
+  | w :: ws => length (mnc.Cert.ids w) + mnc.cost ws
+
+-> mnc.total : list (list fme.Row) → ℕ
+  | [] => 0
+  | rs :: xs => length rs + mnc.total xs
+
++ mnc.cost_eq (bs : list fme.Row) (xs : list (list fme.Row)) (t : pg.Test) :
+    ∀ ws, mnc.replay bs t xs ws → mnc.cost ws = mnc.total (mnc.selected xs ws)
+  induction xs with ws k rs xs ih ws k
+  · cases ws with h w ws z h <;> simp only [mnc.replay] at h; rfl
+  · cases ws with h w ws z h <;> simp only [mnc.replay] at h
+    simp only [mnc.cost,mnc.total,mnc.selected,mnc.restrict,mnc.length,ih ws h.2]
+
++ mnc.cap (bs : list fme.Row) (xs : list (list fme.Row)) (t : pg.Test) :
+    ∀ ws, mnc.replay bs t xs ws → mnc.cost ws ≤ mnc.bound t * length xs
+  induction xs with ws k rs xs ih ws k
+  · cases ws with h w ws z h <;> simp only [mnc.replay] at h
+    simp only [mnc.cost,length,mul_zero.nat]
+  · cases ws with h w ws z h <;> simp only [mnc.replay] at h
+    have u : length w.ids ≤ mnc.bound t := h.1.1
+    have v := ih ws h.2
+    have e : mnc.bound t * (length xs+1) = mnc.bound t * length xs + mnc.bound t := by ring
+    simp only [mnc.cost,length,e]; omega
+
++ mnc.least (bs : list fme.Row) (xs : list (list fme.Row)) (t : pg.Test) :
+    ∀ ws, mnc.replay bs t xs ws → ∀ ys, mnc.part xs ys →
+      ¬fme.run (mnc.attach bs ys) t → mnc.cost ws ≤ mnc.total ys
+  induction xs with ws k ys a b rs xs ih ws k ys a b
+  · cases ws with h w ws z h <;> simp only [mnc.replay] at h
+    simp only [mnc.cost]; omega
+  · cases ws with h w ws z h <;> simp only [mnc.replay] at h
+    cases ys with u v r0 zs ys e u v r1 <;> simp only [mnc.part] at u
+    change ¬(fme.test (bs ++ zs) t ∨ fme.run (mnc.attach bs ys) t) at v
+    have q := ih ws h.2 ys u.2 (by tauto)
+    have r := (mnc.focus_sound bs rs t w h.1).2.2
+    have s : ¬mco.relative bs (mnc.pass t) zs
+      intro g; exact v (by left; exact g)
+    have j := r zs u.1 s
+    rw [mnc.length] at j
+    simp only [mnc.cost,mnc.total]; omega
+
++ mnc.fewer (bs : list fme.Row) (xs : list (list fme.Row)) (t : pg.Test)
+    (ws : list mnc.Cert) (h : mnc.replay bs t xs ws)
+    (ys : list (list fme.Row)) (g : mnc.part xs ys) (k : mnc.total ys < mnc.cost ws) :
+    pg.large (fme.contains (mnc.attach bs ys)) t
+  rw [←fme.run_iff]; by_contra e
+  have i := mnc.least bs xs t ws h ys g e; omega
+
++ mnc.same_cost (bs : list fme.Row) (xs : list (list fme.Row)) (t : pg.Test)
+    (ws vs : list mnc.Cert) (h : mnc.replay bs t xs ws) (k : mnc.replay bs t xs vs) :
+    mnc.cost ws = mnc.cost vs
+  have a := mnc.selected_ok bs xs t ws h
+  have b := mnc.selected_ok bs xs t vs k
+  have u := mnc.least bs xs t ws h _ b.1 b.2
+  have v := mnc.least bs xs t vs k _ a.1 a.2
+  rw [←mnc.cost_eq bs xs t vs k] at u
+  rw [←mnc.cost_eq bs xs t ws h] at v
+  omega

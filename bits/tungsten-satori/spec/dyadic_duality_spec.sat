@@ -1,0 +1,90 @@
+import dyadic_cancellation
+import dyadic_wire_polynomials
+
+-- Ties must be allowed. At every point the two sides have the same
+-- price, so a strict comparison test alone cannot handle this case.
++ dual_test.tie (d : ℕ) (X Y : db.Old) :
+    db.oldBelow d (db.old.mul X Y) (db.old.mul Y X)
+  apply (db.duality_old d 1 (by decide) _ _).mpr
+  intro H h; have ops := db.fixed db.old (db.oldBelow d) 1
+  have t : spectral.Point (db.system db.old (db.oldBelow d) 1) H := by exact h
+  rw [t.additive _ _ _ (ops.tensor X Y),t.additive _ _ _ (ops.tensor Y X)]
+  linarith
+
++ dual_test.zero (X Y : db.Old) (p : ∀ V, sc.Val db.old (db.oldBelow 0) V → V X ≤ V Y) :
+    db.oldBelow 0 X Y
+  exact (db.values_old 0 X Y).mpr p
+
++ dual_test.mix (d : ℕ) (X Y T Z : db.New) :
+    db.newBelow d (db.new.add (db.new.mul (seg.power db.new X 5) T) Z)
+      (db.new.add (db.new.mul (seg.power db.new Y 5) T) Z) ↔ db.newBelow d X Y
+  rw [db.cancel_sum_new,db.cancel_product_new,db.cancel_power_new d X Y 5 (by decide)]
+
++ dual_test.reverse (d : ℕ) (X Y T Z : db.Old) :
+    db.oldBelow d (db.old.mul (db.old.add (seg.power db.old X 2) Z) T)
+      (db.old.mul (db.old.add (seg.power db.old Y 2) Z) T) ↔ db.oldBelow d X Y
+  rw [db.cancel_product_old,db.cancel_sum_old,db.cancel_power_old d X Y 2 (by decide)]
+
+-- Compare q^2+2 with 3q. The endpoints agree, but q = 3/2
+-- separates the reverse comparison as soon as d is positive.
+-> dual_test.x : sc.Expr := sc_arg 0
+-> dual_test.a : sc.Expr := sc_sum (sc_product dual_test.x dual_test.x) (sc_sum sc_one sc_one)
+-> dual_test.b : sc.Expr := sc_sum dual_test.x (sc_sum dual_test.x dual_test.x)
+
++ dual_test.eval (q : ℝ) :
+    db.poly dual_test.a q = q*q+2 ∧ db.poly dual_test.b q = 3*q
+  simp only [db.poly,dual_test.a,dual_test.b,dual_test.x,sc.eval]; ring
+
++ dual_test.endpoints :
+    db.poly dual_test.a 1 = db.poly dual_test.b 1 ∧ db.poly dual_test.a 2 = db.poly dual_test.b 2
+  decide
+
++ dual_test.forward (d : ℕ) :
+    db.oldBelow d (db.wire_expr dual_test.a) (db.wire_expr dual_test.b)
+  rw [db.polynomial_order]; intro q lo hi z
+  rw [(dual_test.eval q).1,(dual_test.eval q).2]
+  have t := mul_nonneg.real (q-1) (2-q) (by linarith) (by linarith)
+  nlinarith
+
++ dual_test.backward (d : ℕ) :
+    db.oldBelow d (db.wire_expr dual_test.b) (db.wire_expr dual_test.a) ↔ d = 0
+  constructor
+  · intro p; by_contra h
+    have t := (db.polynomial_interval d (by omega) _ _).mp p (3/2) (by decide) (by decide)
+    have bad : ¬db.poly dual_test.b (3/2) ≤ db.poly dual_test.a (3/2) := by decide
+    exact bad t
+  · intro e; rw [e,db.polynomial_at_two]; decide
+
++ dual_test.witness (d : ℕ) (pd : 0 < d) (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ H (db.wire_expr dual_test.a) < H (db.wire_expr dual_test.b)
+  apply (db.separate_old d s hs _ _).mp
+  rw [dual_test.backward]; omega
+
+#axioms sc.double
+#axioms sc.duality
+#axioms sc.val_order
+#axioms sc.expr_order
+#axioms sc.single_order
+#axioms dq.form_blocks
+#axioms da.power_closed
+#axioms dp.live
+#axioms dq.cut_copies
+#axioms dp.blocks
+#axioms db.power_closure_old
+#axioms db.strict_comparison_old
+#axioms db.duality_old
+#axioms db.duality_new
+#axioms db.values_old
+#axioms db.values_new
+#axioms db.separate_old
+#axioms db.separate_new
+#axioms db.cancel_sum_old
+#axioms db.cancel_product_old
+#axioms db.cancel_power_old
+#axioms db.cancel_sum_new
+#axioms db.cancel_product_new
+#axioms db.cancel_power_new
+#axioms db.polynomial_order
+#axioms db.polynomial_interval
+#axioms db.polynomial_at_two
+#axioms dual_test.backward

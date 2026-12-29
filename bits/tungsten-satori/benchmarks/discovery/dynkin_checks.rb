@@ -314,7 +314,7 @@ def numbering_proof(lines, type, nodes)
 end
 
 def check_dynkin_families(satori, path)
-  lines = ["import algebra.sl2_diagram"]
+  lines = ["import algebra.sl2_diagram", "import algebra.highest_sparse"]
   highest_proofs(satori, lines)
   adjoints = []
   orbits = {}
@@ -373,7 +373,7 @@ def check_dynkin_families(satori, path)
     abort "wrong #{type} orbits" unless orbits.fetch(type) == dims
   end
   signed += high_rank_proofs(lines)
-  abort "wrong pairing census" unless signs.tally == { 1 => 14, -1 => 15, 0 => 26 }
+  abort "wrong pairing census" unless signs.tally == { 1 => 14, -1 => 15, 0 => 32 }
   puts "Checked #{signed} signed systems up to rank 32"
   puts "Found #{signs.count(1)} symmetric, #{signs.count(-1)} alternating and #{signs.count(0)} dual pairings"
   puts "Matched #{classical} signed classical roots"
@@ -383,7 +383,7 @@ def check_dynkin_families(satori, path)
   abort out unless ok && out.scan(/^✓ ([\w.]+) :/).flatten == File.read(path).scan(/^\+ ([\w.]+)/).flatten &&
     out.scan(/^✓ sample\.\w+\.spectrum /).size == HIGHEST_CASES.size &&
     out.scan(/^✓ sample\.\w+\.count /).size == HIGHEST_CASES.size &&
-    out.scan(/^✓ small\.\w+\.spectrum /).size == 12 &&
+    out.scan(/^✓ small\.\w+\.spectrum /).size == 16 &&
     out.scan(/^✓ diagram\.\w+number /).size == ROOT_TYPES.size &&
     out.scan(/^✓ diagram\.\w+layout /).size == ROOT_TYPES.size &&
     out.scan(/^✓ diagram\.\w+shape /).size == ROOT_TYPES.size &&
@@ -398,7 +398,7 @@ def check_dynkin_families(satori, path)
     out.scan(/^✓ diagram\.\w+natural /).size == ROOT_TYPES.keys.count { |type| type.start_with?("A") } &&
     out.scan(/^✓ diagram\.\w+dimension /).size == ROOT_TYPES.size
   puts "Certified node permutations and layouts on #{ROOT_TYPES.size} recovered diagrams"
-  puts "Audited 12 recognition models and #{HIGHEST_CASES.size} highest-weight spectra with exact multiplicity checks"
+  puts "Audited 16 recognition models and #{HIGHEST_CASES.size} highest-weight spectra with exact multiplicity checks"
   puts "Derived Serre relations on #{ROOT_TYPES.size} diagrams and proved descent for #{signs.size} minuscule modules"
   puts "Certified #{ROOT_TYPES.size} quotient inventories and #{adjoints.size} fundamental adjoints"
   puts "Audited #{orbits.values.sum(&:size)} minuscule modules on #{orbits.values.flatten.sum} weight lines"

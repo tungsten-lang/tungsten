@@ -28,6 +28,10 @@ module Tungsten
              when /arm64|aarch64/i then "arm64"
              end
       features = detect_features(os, arch)
+      if os == "macos" && arch == "arm64" && ENV["TUNGSTEN_TARGET"].to_s.empty? &&
+         ENV["TUNGSTEN_MARCH_ARGS"] == "-mcpu=apple-m3" && `sysctl -n machdep.cpu.brand_string`.strip == "Apple M3 Max"
+        features << "apple_m3_max"
+      end
       { os: os, arch: arch, features: features }
     end
 

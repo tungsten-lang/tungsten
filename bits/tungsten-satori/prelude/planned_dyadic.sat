@@ -1,0 +1,71 @@
+-- A second implementation of the same size tests and replay format.
+-- For interval projections the guard is specific to the chosen plan.
+import dyadic_diagnosis
+import planned_evidence
+
+-> nx.rule (d : ℕ) (f : qp.Rule) (t : pg.Test) : Prop :=
+  nx.flag qp.square (qp.target d f) t
+
++ nx.rule_iff (d : ℕ) (f : qp.Rule) (t : pg.Test) :
+    nx.rule d f t ↔ pg.flag (qp.dimension d f) t
+  unfold nx.rule; unfold qp.target
+  rw [nx.flag_iff,←tf.flag,ev.prune_eq,qp.dim_rect]
+
++ nx.rates (d : ℕ) (f : qp.Rule) (t : pg.Test) (s : ℝ) (hs : 0 < s) :
+    nx.rule d f t ↔ pg.large (qp.attained d s f) t
+  rw [nx.rule_iff,qp.flag d s hs]
+
++ nx.rank (d : ℕ) (f : qp.Rule) :
+    nx.dimension qp.square (qp.target d f) = qp.dimension d f
+  unfold qp.target; rw [nx.dimension_eq,ev.prune_eq,qp.dim_rect]
+
+-> nx.evidence (d : ℕ) (f : qp.Rule) (t : pg.Test) (c : ev.Proof) : Prop :=
+  nx.check qp.square (qp.target d f) t c
+
+-> nx.exhibit (d : ℕ) (f : qp.Rule) (t : pg.Test) (n : ℕ) : ev.Proof :=
+  nx.find qp.square (qp.target d f) t qp.hints n
+
++ nx.evidence_iff (d : ℕ) (f : qp.Rule) (t : pg.Test) :
+    pg.flag (qp.dimension d f) t ↔ ∃ c, nx.evidence d f t c
+  rw [←nx.rule_iff]; unfold nx.rule; unfold nx.evidence; exact nx.exists_iff _ _ _
+
++ nx.exhibit_complete (d : ℕ) (f : qp.Rule) (t : pg.Test) (h : pg.flag (qp.dimension d f) t) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → nx.evidence d f t (nx.exhibit d f t n)
+  rw [←nx.rule_iff] at h; unfold nx.rule at h; rw [nx.flag_iff] at h
+  obtain ⟨k,p⟩ := nx.complete _ _ _ h
+  unfold nx.evidence; unfold nx.exhibit; exact ⟨k,by intro n j; exact p n j qp.hints⟩
+
++ nx.verified (d : ℕ) (f : qp.Rule) (t : pg.Test) (c : ev.Proof) (ok : nx.evidence d f t c) :
+    qp.verify d f c.point
+  unfold nx.evidence at ok; unfold qp.verify
+  exact ev.restore qp.square (qp.constrained d f) c.point (nx.sound _ _ _ _ ok).2.1
+
+-> nx.confirm (d : ℕ) (f g : qp.Rule) (t : pg.Test) (c : qp.Conflict) : Prop :=
+  nx.evidence d (qp.isolate f g c.side) t c.proof
+
++ nx.compatible (d : ℕ) (f g : qp.Rule) (t : pg.Test) (c : qp.Conflict)
+    (k : c.proof.mode ≠ ev_x) : nx.confirm d f g t c ↔ qp.confirm d f g t c
+  unfold nx.confirm; unfold nx.evidence; unfold qp.confirm; unfold qp.evidence
+  exact nx.same _ _ _ _ _ k
+
++ nx.restriction (d : ℕ) (f g : qp.Rule) (t : pg.Test) (c : qp.Conflict)
+    (ok : nx.confirm d f g t c) :
+    pg.flag (qp.dimension d (qp_and (qp.context f g c.side) (qp.keep f g c.side))) t ∧
+      qp.dimension d (qp_and (qp.context f g c.side) (qp.lose f g c.side)) = pg_empty
+  unfold nx.confirm at ok
+  have h := (nx.evidence_iff d (qp.isolate f g c.side) t).mpr ⟨c.proof,ok⟩
+  unfold qp.isolate at h; exact ⟨h,qp.never d (qp.lose f g c.side)⟩
+
++ nx.counterexample (d : ℕ) (f g : qp.Rule) (t : pg.Test) (c : qp.Conflict)
+    (ok : nx.confirm d f g t c) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ tf.Value c.proof.point.a c.proof.point.b (V db.ap) (V db.bp) ∧
+      ∀ a : ℝ, 0 < a → spectral.Point (db.Ndata d a) (fun X => a*log (V X)) ∧
+        qp.holds (fun X => a*log (V X)) (qp.keep f g c.side) ∧
+        ¬qp.holds (fun X => a*log (V X)) (qp.lose f g c.side) ∧
+        ∀ p, qp.test c.proof.point p ↔ qp.holds (fun X => a*log (V X)) p
+  unfold nx.confirm at ok
+  have h := nx.verified d _ t _ ok
+  obtain ⟨V,v,b,w⟩ := qp.verified d _ _ h
+  refine ⟨V,v,b,?_⟩; intro a i; obtain ⟨k,u,j⟩ := w a i
+  simp only [qp.isolate,qp.context,qp.holds] at u
+  exact ⟨k,u.2,u.1,j⟩

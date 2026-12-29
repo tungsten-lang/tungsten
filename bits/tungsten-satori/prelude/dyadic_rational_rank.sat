@@ -1,0 +1,47 @@
+-- Pointwise rational rank certificates require neither a global
+-- height bound nor a fixed denominator. The last site is real.
+import dyadic_rational_entries
+import dyadic_rational_face
+import dyadic_sum_algorithm
+
+-> xq.Decomp (n r : ℕ) (M : da.Form) : Prop :=
+  ∃ W : ℕ → ℕ → ℕ → ℝ, (∀ s, s+1 < n → ∀ i j, xq.rational (W s i j)) ∧
+    ∃ t, t ≠ 0 ∧ ∀ x, (∑ j < r, da.prod (fun s => W s (x s) j) n) = t*da.value n M x
+
++ xq.of_dyadic (n r h : ℕ) (M : da.Form) (c : da.Decomp n r h M) : xq.Decomp n r M
+  obtain ⟨W,w,g⟩ := c
+  refine ⟨W,?_,1,by decide,?_⟩
+  · intro s hs i j; exact xq.dyadic h _ (w s i j)
+  · intro x; rw [one_mul.real]; exact g x
+
++ xq.bound (n r : ℕ) (M : da.Form) (p : 0 < n) (m : da.Finite M) (c : xq.Decomp n r M) :
+    da.Order n M (dj.diag r (fun _ => True))
+  have e : n = n-1+1 := by omega
+  rw [e] at c ⊢
+  obtain ⟨W,w,t,u,g⟩ := c
+  have z : ∀ s < n-1, ∀ i j, xq.rational (W s i j)
+    intro s hs i j; exact w s (by omega) i j
+  apply xq.projective (n-1) _ _ m (dj.finite r (fun _ => True)) W z t u
+  intro x; rw [←g]; simp [da.act,dj.diag,dj.label]
+
++ xq.numeral (d r : ℕ) (pos : 0 < r) :
+    da.Iso (dp.form d (sc.num db.old r)) (dm.cut (d+2) (dj.diag r (fun _ => True)))
+  have h := dsa.num d (r-1)
+  have e : r-1+1 = r := by omega
+  rw [e] at h; exact h
+
++ db.rational_rank_old (d r : ℕ) (X : db.Old) (M : da.Form)
+    (pos : 0 < r) (rep : da.Iso (dp.form d X) M) (m : da.Finite M)
+    (cert : xq.Decomp (d+2) r M) : db.oldBelow d X (sc.num db.old r)
+  have p := xq.bound (d+2) r M (by omega) m cert
+  have a := (dm.order (d+2) M _ m (dj.finite r (fun _ => True))).mpr p
+  have b := da.trans _ _ _ (da.symm _ _ (dp.visible d X)) (dm.iso (d+2) _ _ rep)
+  apply dp.below
+  exact da.change _ _ _ _ _ b (xq.numeral d r pos) (dm.finite (d+2) M m) (dp.finite d (sc.num db.old r)) a
+
++ db.rational_rank_new (d r : ℕ) (X : db.New) (M : da.Form)
+    (pos : 0 < r) (rep : da.Iso (rd.form d X) M) (m : da.Finite M)
+    (cert : xq.Decomp (d+3) r M) : db.newBelow d X (sc.num db.new r)
+  have a := xq.bound (d+3) r M (by omega) m cert
+  apply (dsym.new_order d X _).mpr
+  exact da.change _ _ _ _ _ rep (dj.numeral d r pos) m (da.finite_tensor d 1 (db.newBlocks (sc.num db.new r))) a

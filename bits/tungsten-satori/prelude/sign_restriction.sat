@@ -1,0 +1,32 @@
+-- Restrict a formula to an algebraic equality. When the equation
+-- is nontrivial, use its roots directly as the sample set.
+import sign_decision
+
+-> qf.restrict (l h : ℝ) (p : list ℝ) (f : qf.Form) : Prop :=
+  if ic.zeros p then qf.sat l h f else
+  l ≤ h ∧ ((ic.eval l p = 0 ∧ qf.at l f) ∨ (ic.eval h p = 0 ∧ qf.at h f) ∨
+    (l < h ∧ qf.at_root l h p f))
+
++ qf.restrict_iff (l h : ℝ) (p : list ℝ) (f : qf.Form) :
+    qf.restrict l h p f ↔ ∃ x, l ≤ x ∧ x ≤ h ∧ ic.eval x p = 0 ∧ qf.at x f
+  unfold qf.restrict; by_cases z : ic.zeros p
+  · rw [if_pos z,qf.sat_iff]; constructor
+    · intro v; obtain ⟨x,i,j,u⟩ := v; exact ⟨x,i,j,ic.zeros_eval p z x,u⟩
+    · intro v; obtain ⟨x,i,j,w,u⟩ := v; exact ⟨x,i,j,u⟩
+  · rw [if_neg z]; constructor
+    · intro v; obtain a | b := v.2
+      · exact ⟨l,by linarith,v.1,a⟩
+      · obtain c | d := b
+        · exact ⟨h,v.1,by linarith,c⟩
+        · obtain ⟨x,i,j,w,u⟩ := (qf.at_root_iff l h p f d.1 z).mp d.2
+          exact ⟨x,by linarith,by linarith,w,u⟩
+    · intro v; obtain ⟨x,i,j,w,u⟩ := v
+      refine ⟨by linarith,?_⟩; by_cases a : x = l
+      · left; rw [←a]; exact ⟨w,u⟩
+      · right; by_cases b : x = h
+        · left; rw [←b]; exact ⟨w,u⟩
+        · right; exact ⟨by linarith,(qf.at_root_iff l h p f (by linarith) z).mpr ⟨x,by linarith,by linarith,w,u⟩⟩
+
++ qf.restrict_eq (l h : ℝ) (p : list ℝ) (f : qf.Form) :
+    qf.restrict l h p f ↔ qf.sat l h (qf_and (qf_eq p) f)
+  rw [qf.restrict_iff,qf.sat_iff]; simp only [qf.at]

@@ -1982,6 +1982,39 @@ describe "Cinder self-hosted Mach-O 64 & ELF64 direct executable linker" ->
     expect(plain.add_obj_buf("p.o", cinder_compile_ll_x64("define i32 @main() {\nentry:\n  ret i32 0\n}\n").build_bytes())).to eq(true)
     expect(cinder_spec_elf_import_versions(plain.link_to_buf()) == nil).to eq(true)
 
+  it "applies the target text alignment to live Mach-O atoms and keeps alternate entries together" ->
+    ir = <<~LLVM
+      define i32 @first() {
+      entry:
+        ret i32 41
+      }
+      define i32 @main() {
+      entry:
+        ret i32 0
+      }
+    LLVM
+    bytes = cinder_compile_ll_a64(ir, true).build_bytes()
+    profile = CinderTuning.new("apple-m3-max")
+    expect(profile.macho_text_alignment()).to eq(16)
+    expect(CinderTuning.new("apple-m5-max").macho_text_alignment()).to eq(4)
+    expect(CinderTuning.new("generic").macho_text_alignment()).to eq(4)
+    [16, 32, 64].each ->(alignment)
+      profile.load_text("macho-text-align=" + alignment.to_s())
+      linker = MachO64ExecLinker.new(profile)
+      linker.export_dynamic = true
+      expect(linker.add_obj_buf("pair.o", bytes)).to eq(true)
+      expect(linker.link_to_buf("pair") != nil).to eq(true)
+      text = linker.explicit_objs[0].sections[1]
+      expect(text.atom_out_off[1]).to eq(alignment)
+    profile.load_text("macho-text-align=13")
+    expect(profile.macho_text_alignment()).to eq(4)
+    linker = MachO64ExecLinker.new(CinderTuning.new("apple-m3-max"))
+    expect(linker.add_obj_buf("alternate.o", bytes)).to eq(true)
+    obj = linker.explicit_objs[0]
+    obj.sym_ndesc[1] = 0x0200 ## u16
+    expect(linker.link_to_buf("alternate") != nil).to eq(true)
+    expect(obj.sections[1].ds_enabled).to eq(false)
+
   it "keeps an unreferenced leading function only when exporting it" ->
     ir = <<~LLVM
       define i32 @unreachable_first() {
@@ -2758,6 +2791,45 @@ describe "Cinder ARM64 scalar selection" ->
       expect(cinder_spec_has_insn?(text, 0x6D2003A0, 0xFFE003E0)).to eq(true)
       expect(cinder_spec_has_insn?(text, 0x6D6003A0, 0xFFE003E0)).to eq(true)
 
+  it "selects independent and paired saves for the M3 register bank" ->
+    ir = read_file(__DIR__ + "/fixtures/scalar.ll")
+    cfg = CinderOptConfig.new(3)
+    cfg.mcpu = "apple-m3"
+    cfg.mtune = "generic"
+    opt = cinder_compile_ll_a64(ir, true, cfg).text
+    expect(cinder_spec_has_insn?(opt, 0x6D2003A0, 0xFFE003E0)).to eq(true)
+    expect(cinder_spec_has_insn?(opt, 0x6D6003A0, 0xFFE003E0)).to eq(true)
+    # LDR/STR via SP with an offset of at least 1024 bytes.
+    expect(cinder_spec_has_insn?(opt, 0xF90203E0, 0xFFFE03E0)).to eq(true)
+    expect(cinder_spec_has_insn?(opt, 0xF94203E0, 0xFFFE03E0)).to eq(true)
+    cfg.mtune = "apple-m3"
+    # large_frame has a large stack buffer but only two integer
+    # arguments live across the call. Keep their saves independent.
+    small = cinder_compile_ll_a64(ir, true, cfg).text
+    expect(cinder_spec_has_insn?(small, 0xF90203E0, 0xFFFE03E0)).to eq(true)
+    expect(cinder_spec_has_insn?(small, 0xF94203E0, 0xFFFE03E0)).to eq(true)
+    # A single use would leave the eight arguments on the stack.
+    # Reuse each after both calls to exercise the register bank.
+    bank = <<~LLVM
+      declare void @touch_frame(ptr)
+      declare i64 @combine(i64, i64, i64, i64, i64, i64, i64, i64)
+      define i64 @bank(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %f, i64 %g, i64 %h) {
+      entry:
+        %buf = alloca [1024 x i8], align 16
+        call void @touch_frame(ptr %buf)
+        %res = call i64 @combine(i64 %a, i64 %b, i64 %c, i64 %d, i64 %e, i64 %f, i64 %g, i64 %h)
+        %alt = call i64 @combine(i64 %h, i64 %g, i64 %f, i64 %e, i64 %d, i64 %c, i64 %b, i64 %a)
+        %pair = xor i64 %alt, %res
+        %byte = load i8, ptr %buf
+        %u = zext i8 %byte to i64
+        %sum = add i64 %pair, %u
+        ret i64 %sum
+      }
+    LLVM
+    paired = cinder_compile_ll_a64(bank, true, cfg).text
+    expect(cinder_spec_has_insn?(paired, 0xA92003A0, 0xFFE003E0)).to eq(true)
+    expect(cinder_spec_has_insn?(paired, 0xA96003A0, 0xFFE003E0)).to eq(true)
+
   it "separates backward numbering from cycles and collapses dependent PHIs" ->
     ir = <<~LLVM
       define i64 @dag(i1 %c, i64 %a) {
@@ -3065,6 +3137,39 @@ describe "Cinder target CPU: chip, features, OS version & tuning" ->
     raw = capture("xxd -p '" + o_path + "' | tr -d '\\n'").strip()
     expect(raw.index("3200000018000000010000000004" + "0f00") != nil).to eq(true)
 
+  it "scores independent load leads and instruction forms only on the measured target" ->
+    profile = CinderTuning.new("spec")
+    before = profile.identity()
+    expect(profile.reduction_schedule(true, false)).to eq([4, true])
+    profile.load_text("macho-sum-ldp-2=41\n")
+    expect(profile.reduction_schedule(true, false)).to eq([4, true])
+    profile.load_text("macho-sum-ldp-1=53\nmacho-sum-ldp-4=50\nmacho-sum-ldr-1=55\nmacho-sum-ldr-2=50\nmacho-sum-ldr-4=58\n")
+    expect(profile.reduction_schedule(true, false)).to eq([2, true])
+    expect(profile.reduction_schedule(false, false)).to eq([4, true])
+    expect(profile.reduction_schedule(true, true)).to eq([4, true])
+    expect(profile.identity() != before).to eq(true)
+    profile.load_text("macho-sum-ldr-1=30\n")
+    expect(profile.reduction_schedule(true, false)).to eq([1, false])
+    profile.load_text("macho-sum-ldr-1=-1\n")
+    expect(profile.reduction_schedule(true, false)).to eq([4, true])
+
+  it "compares paired scalar schedules per platform and rejects incomplete costs" ->
+    m3 = CinderTuning.new("apple-m3-max")
+    expect(m3.prefer?(true, "address-index", "address-pair")).to eq(true)
+    expect(m3.prefer?(false, "address-index", "address-pair")).to eq(false)
+    expect(m3.prefer?(true, "data-select", "data-branch")).to eq(true)
+    expect(m3.prefer?(true, "stable-select", "stable-branch")).to eq(false)
+    expect(m3.prefer?(true, "carry-interleave", "carry-ahead")).to eq(false)
+    expect(m3.prefer?(true, "mul1-madd", "mul1-split")).to eq(true)
+    t = CinderTuning.new("generic")
+    t.load_text("elf-carry-interleave=15\n")
+    expect(t.prefer?(false, "carry-interleave", "carry-ahead")).to eq(false)
+    t.load_text("elf-carry-ahead=42\nmacho-mul4-madd=100\nmacho-mul4-split=85\n")
+    expect(t.prefer?(false, "carry-interleave", "carry-ahead")).to eq(true)
+    expect(t.prefer?(true, "mul4-madd", "mul4-split", true)).to eq(false)
+    t.load_text("elf-carry-ahead=-1\n")
+    expect(t.prefer?(false, "carry-interleave", "carry-ahead")).to eq(false)
+
   it "loads a chip's tuning profile and applies it to the inline threshold" ->
     t = CinderTuning.new("spec-chip").load_text("# measured\ninline-threshold-o2=200\nbogus=1\n")
     expect(t.get("inline-threshold-o2")).to eq(200)
@@ -3248,6 +3353,50 @@ describe "Cinder ARM64 array loops" ->
     mask = 0xFFE0FC00
     obj = cinder_compile_ll_a64(ir, true, cfg)
     expect(cinder_spec_has_insn?(obj.text, opcode, mask)).to eq(true)
+    # The measured M3 schedule consumes each pair before issuing the
+    # next. Other profiles retain the four independent load pairs.
+    [["apple-m3", "", true, 1], ["apple-m3", "", false, 4],
+     ["apple-m5", "", true, 4], ["apple-m5", "apple-m3", true, 1]].each ->(profile)
+      target = CinderOptConfig.new(3)
+      target.mcpu = profile[0]
+      target.mtune = profile[1]
+      expect(target.bind_target("arm64", false)).to eq(true)
+      code = cinder_compile_ll_a64(ir, profile[2], target).text
+      i = 0
+      pairs = 0
+      while i < code.len
+        word = code.read_u32_le(i)
+        break if (word & mask) == opcode
+        pairs += 1 if (word & 0xFFC00000) == 0xAD400000 || (word & 0xFFC00000) == 0xACC00000
+        i += 4
+      expect(i < code.len).to eq(true)
+      expect(pairs).to eq(profile[3])
+    # Exercise each chosen plan in the encoder as well as the scorer.
+    # A group contains two single loads or one pair. Only the final
+    # load may advance the base, regardless of its distance to use.
+    CINDER_LOAD_ORDERS.each ->(order)
+      target = CinderOptConfig.new(3)
+      target.mcpu = "apple-m3"
+      target.mtune = "spec-" + order
+      expect(target.bind_target("arm64", false)).to eq(true)
+      CINDER_LOAD_ORDERS.each ->(candidate)
+        cost = candidate == order ? 10 : 50
+        target.tuning().load_text("macho-sum-" + candidate + "=" + cost.to_s())
+      code = cinder_compile_ll_a64(ir, true, target).text
+      ahead = 0
+      consumed = false
+      writes = 0
+      i = 0
+      while i < code.len
+        word = code.read_u32_le(i)
+        consumed = true if (word & mask) == opcode
+        op = word & 0xFFC00000
+        if op == 0xAD400000 || op == 0xACC00000 || op == 0x3DC00000 || op == 0x3CC00000
+          ahead += 1 if !consumed
+          writes += 1 if op == 0xACC00000 || (word & 0xFFE00C00) == 0x3CC00400
+        i += 4
+      expect(ahead).to eq(order.split("-")[1].to_i() * (order.starts_with?("ldp") ? 1 : 2))
+      expect(writes).to eq(1)
     guarded = ir.gsub("load i64, ptr %p,", "load atomic i64, ptr %p acquire,")
     volatile_ir = ir.gsub("load i64", "load volatile i64")
     stepped = ir.gsub("add i64 %i, 1", "add i64 %i, 2")
@@ -3255,6 +3404,23 @@ describe "Cinder ARM64 array loops" ->
     [guarded, volatile_ir, stepped, dependent].each ->(src)
       scalar = cinder_compile_ll_a64(src, true, cfg)
       expect(cinder_spec_has_insn?(scalar.text, opcode, mask)).to eq(false)
+    # The extra mask in the range-sum helper must reach the vector
+    # loop. A varying mask cannot be broadcast across the lanes.
+    mapped = ir.gsub("i64 %limit)", "i64 %limit, i64 %bias, i64 %stride)")
+    terms = <<~LLVM
+      %neg = sub i64 0, %stride
+      %x = xor i64 %val, %bias
+      %m = and i64 %x, %neg
+      %sum = add i64 %total, %m
+    LLVM
+    mapped = mapped.gsub("%sum = add i64 %total, %val", terms)
+    varying = mapped.gsub("sub i64 0, %stride", "sub i64 0, %i")
+    masked_load = mapped.gsub("load i64", "load volatile i64")
+    [mapped, varying, masked_load].each ->(src)
+      text = cinder_compile_ll_a64(src, true, cfg).text
+      expect(cinder_spec_has_insn?(text, 0x6E201C00, mask)).to eq(src == mapped)
+      expect(cinder_spec_has_insn?(text, 0x4E201C00, mask)).to eq(src == mapped)
+      expect(cinder_spec_has_insn?(text, opcode, mask)).to eq(src == mapped)
     cfg.disable_pass("simd")
     scalar = cinder_compile_ll_a64(ir, true, cfg)
     expect(cinder_spec_has_insn?(scalar.text, opcode, mask)).to eq(false)
@@ -4856,6 +5022,7 @@ describe "Cinder scalar loop optimizations" ->
 
   it "emits compact ARM64 cache probes only for native imports of the expected type" ->
     cfg = CinderOptConfig.new(3)
+    expect(cfg.bind_target("arm64", false)).to eq(true)
     cfg.lto_mode = :full
     hot = cinder_runtime_hot_lto_ir(true, true)
     expect(hot.index("define i64 @w_method_call_cached_0(")).to eq(nil)
@@ -4907,6 +5074,266 @@ describe "Cinder scalar loop optimizations" ->
       expect(obj.text_rel_sym.include?("_w_fast_size")).to eq(true)
       # ldr x0, [x12, x10, lsl #3] reads a boxed slot after the checks.
       expect(cinder_spec_has_insn?(obj.text, 0xF86A7980)).to eq(compact)
+
+  it "filters sparse i64 switches but keeps exact comparisons for alias keys" ->
+    ir = <<~LLVM
+      define i64 @sparse(i64 %v) {
+      entry:
+        switch i64 %v, label %miss [
+          i64 0, label %a
+          i64 1, label %b
+          i64 2, label %c
+          i64 63, label %d
+        ]
+      a:
+        ret i64 10
+      b:
+        ret i64 11
+      c:
+        ret i64 12
+      d:
+        ret i64 13
+      miss:
+        ret i64 14
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    [ir, ir.gsub("i64 63", "i64 3"), ir.gsub("i64 63", "i64 64"), ir.gsub("i64 63", "i64 -1")].each ->(src)
+      obj = cinder_compile_ll_a64(src, true, cfg, true)
+      # TBZ w10, #0, miss. A set bit must still compare all 64 bits.
+      expect(cinder_spec_has_insn?(obj.text, 0x3600000A, 0xFFF8001F)).to eq(src == ir)
+      expect(cinder_spec_has_insn?(obj.text, 0xF100FC1F, 0xFFFFFC1F)).to eq(src == ir)
+
+  it "decodes cyclic reads only for trusted, read-only unit-step loops" ->
+    ir = <<~LLVM
+      declare i64 @get(i64, i64)
+      declare i64 @convert(i64)
+      declare void @touch(i64)
+      define private i64 @__w_array_get_i64_fast(i64 %arr, i64 %idx) alwaysinline nounwind "tungsten-array-get-i64" {
+      entry:
+        %got = call i64 @get(i64 %arr, i64 %idx)
+        ret i64 %got
+      }
+      define private i64 @__w_cast_i64_fast(i64 %arg) alwaysinline nounwind "tungsten-cast-i64" {
+      entry:
+        %converted = call i64 @convert(i64 %arg)
+        ret i64 %converted
+      }
+      define i64 @cycle(i64 %array, i64 %n) {
+      entry:
+        br label %head
+      head:
+        %i = phi i64 [ 0, %entry ], [ %next, %body ]
+        %sum = phi i64 [ 0, %entry ], [ %add, %body ]
+        %more = icmp slt i64 %i, %n
+        br i1 %more, label %body, label %done
+      body:
+        %idx = and i64 %i, 3
+        %v = call i64 @__w_array_get_i64_fast(i64 %array, i64 %idx)
+        %raw = call i64 @__w_cast_i64_fast(i64 %v)
+        %add = add i64 %sum, %raw
+        %next = add i64 %i, 1
+        br label %head
+      done:
+        ret i64 %sum
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    untrusted = ir.gsub("tungsten-cast-i64", "other")
+    writer = ir.gsub("%add = add", "call void @touch(i64 %array)\n  %add = add")
+    stride = ir.gsub("add i64 %i, 1", "add i64 %i, 2")
+    [ir, untrusted, writer, stride, ir.gsub("and i64 %i, 3", "and i64 %i, 5")].each ->(src)
+      obj = cinder_compile_ll_a64(src, true, cfg, true)
+      # str x13, [sp, x17, lsl #3] writes the local decoded word.
+      expect(cinder_spec_has_insn?(obj.text, 0xF8317BED)).to eq(src == ir)
+
+  it "probes a second way only for paired runtime imports" ->
+    ir = <<~LLVM
+      declare i64 @w_method_call_pic_1_any(i64, i64, i64, ptr)
+      define i64 @send(i64 %recv, i64 %name, i64 %arg, ptr %cache) {
+      entry:
+        %result = call i64 @w_method_call_pic_1_any(i64 %recv, i64 %name, i64 %arg, ptr %cache)
+        ret i64 %result
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    expect(cfg.bind_target("arm64", false)).to eq(true)
+    # A pure forwarding wrapper tail-branches to the runtime. Make the
+    # result live after the call to exercise native dispatch too.
+    tail = cinder_compile_ll_a64(ir, true, cfg, true)
+    expect(tail.text_rel_sym.include?("_w_method_call_pic_1_any")).to eq(true)
+    ir = ir.gsub("ret i64 %result", "%next = add i64 %result, 1\n  ret i64 %next")
+    single = ir.gsub("w_method_call_pic_", "w_method_call_cached_")
+    [ir, single].each ->(input)
+      obj = cinder_compile_ll_a64(input, true, cfg, true)
+      # add x14, x3, #24 and ldar x11, [x14]. The legacy ABI may
+      # point to just one way at the very end of a mapped page.
+      expect(cinder_spec_has_insn?(obj.text, 0x9100606E)).to eq(input == ir)
+      expect(cinder_spec_has_insn?(obj.text, 0xC8DFFDCB)).to eq(input == ir)
+      expect(cinder_spec_has_insn?(obj.text, 0xC8DFFC6B)).to eq(true)
+      # ccmp x9, #0, #4, eq rejects both an invalid tag and null.
+      expect(cinder_spec_has_insn?(obj.text, 0xFA400924)).to eq(true)
+    # A static selector is needed only by the miss call. Its high word
+    # (movk x1, #0xfff9, lsl #48) should immediately precede that call.
+    named = ir.gsub("i64 %name, i64 %arg, ptr %cache)\n", "i64 u0xfff9000000000613, i64 %arg, ptr %cache)\n")
+    site = cinder_compile_ll_a64(named, true, cfg, true)
+    expect(site.text_rel_off.size()).to eq(1)
+    expect(site.text.read_u32_le(site.text_rel_off[0] - 4)).to eq(0xF2FFFF21)
+    plain = cinder_compile_ll_a64(ir, true, cfg, false)
+    expect(cinder_spec_has_insn?(plain.text, 0x9100606E)).to eq(false)
+
+  it "biases the TLS base only for a fixed site and still addresses earlier slots" ->
+    ir = <<~LLVM
+      @.ic = internal thread_local global [6 x [24 x i8]] zeroinitializer, align 8
+      declare i64 @w_method_call_pic_1_any(i64, i64, i64, ptr)
+      define i64 @loop_send(i64 %obj, i64 %name, i64 %n) {
+      entry:
+        br label %loop
+      loop:
+        %i = phi i64 [ 0, %entry ], [ %next, %loop ]
+        %site = getelementptr [24 x i8], ptr @.ic, i64 4
+        %a = call i64 @w_method_call_pic_1_any(i64 %obj, i64 %name, i64 %i, ptr %site)
+        %next = add i64 %i, 1
+        %more = icmp slt i64 %next, %n
+        br i1 %more, label %loop, label %exit
+      exit:
+        %b = call i64 @w_method_call_pic_1_any(i64 %obj, i64 %name, i64 %a, ptr @.ic)
+        %out = add i64 %b, 1
+        ret i64 %out
+      }
+    LLVM
+    dynamic = ir.gsub("ptr @.ic, i64 4", "ptr @.ic, i64 %i")
+    explicit = "declare ptr @llvm.threadlocal.address.p0(ptr)\n" + ir.gsub(
+      "%site = getelementptr \[24 x i8], ptr @.ic,",
+      "%base = call ptr @llvm.threadlocal.address.p0(ptr @.ic)\n  %site = getelementptr \[24 x i8], ptr %base,"
+    )
+    [true, false].each ->(enabled)
+      cfg = CinderOptConfig.new(3)
+      expect(cfg.bind_target("arm64", false)).to eq(true)
+      cfg.disable_pass("licm") if !enabled
+      text = cinder_compile_ll_a64(ir, true, cfg, true).text
+      # add x28, x28, #96 in the prologue, sub x3, x28, #96 at exit.
+      expect(cinder_spec_has_insn?(text, 0x9101839C)).to eq(enabled)
+      expect(cinder_spec_has_insn?(text, 0xD1018383)).to eq(enabled)
+      expect(cinder_spec_has_insn?(text, 0xC8DFFDCB)).to eq(true)
+      with_tls = cinder_compile_ll_a64(explicit, true, cfg, true).text
+      expect(cinder_spec_has_insn?(with_tls, 0x9101839C)).to eq(enabled)
+      expect(cinder_spec_has_insn?(with_tls, 0xD1018383)).to eq(enabled)
+      expect(cinder_spec_has_insn?(with_tls, 0xC8DFFDCB)).to eq(true)
+    cfg = CinderOptConfig.new(3)
+    text = cinder_compile_ll_a64(dynamic, true, cfg, true).text
+    expect(cinder_spec_has_insn?(text, 0x9101839C)).to eq(false)
+
+  it "drops only the mask completely overwritten by a high-halfword tag" ->
+    ir = <<~LLVM
+      define i64 @box(i64 %x) {
+      entry:
+        %payload = and i64 %x, 281474976710655
+        %tagged = or i64 %payload, u0xfffa000000000000
+        ret i64 %tagged
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    text = cinder_compile_ll_a64(ir, true, cfg).text
+    expect(cinder_spec_has_insn?(text, 0xF2FFFF40, 0xFFFFFFE0)).to eq(true)
+    expect(cinder_spec_has_insn?(text, 0xD340BC00, 0xFFFFFC00)).to eq(false)
+    ptr = ir.gsub("281474976710655", "281474976710640")
+    text = cinder_compile_ll_a64(ptr, true, cfg).text
+    # A pointer box still clears the low four bits.
+    expect(cinder_spec_has_insn?(text, 0x927CAC00, 0xFFFFFC00)).to eq(true)
+
+  it "stores immediate string bytes without requiring a slab and keeps growth available" ->
+    ir = <<~LLVM
+      declare i64 @w_strbuf_append(i64, i64)
+      define i64 @append(i64 %buf, i64 %other) {
+      entry:
+        %ret = call i64 @w_strbuf_append(i64 %buf, i64 u0xfff9000000000612)
+        ret i64 %ret
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    one = "u0xfff9000000000612"
+    five = "u0xfff906564636261a"
+    [one, five, "u0xfff9000000000613", "%other"].each ->(operand)
+      obj = cinder_compile_ll_a64(ir.gsub(one, operand), true, cfg)
+      expect(obj.text_rel_sym.include?("_w_strbuf_append")).to eq(true)
+      # strh w7, [x3] for one byte plus NUL or [x3, #4] for the fifth.
+      expect(cinder_spec_has_insn?(obj.text, 0x79000067)).to eq(operand == one)
+      expect(cinder_spec_has_insn?(obj.text, 0x79000867)).to eq(operand == five)
+
+  it "carries a literal buffer header across a loop with a late preheader only when invariant" ->
+    ir = <<~LLVM
+      declare i64 @w_strbuf_append(i64, i64)
+      declare void @observe(i64)
+      declare i64 @finish(i64, i64, i64, i64, i64)
+      define i64 @write(i64 %buf, i64 %other, i64 %n, i64 %x, i64 %y, i1 %go) {
+      entry:
+        br i1 %go, label %pre, label %exit
+      loop:
+        %i = phi i64 [ 0, %pre ], [ %next, %body ]
+        %more = icmp slt i64 %i, %n
+        br i1 %more, label %body, label %exit
+      body:
+        %a = call i64 @w_strbuf_append(i64 %buf, i64 u0xfff9000000000612)
+        %b = call i64 @w_strbuf_append(i64 %buf, i64 u0xfff9000000000622)
+        %next = add i64 %i, 1
+        br label %loop
+      pre:
+        call void @observe(i64 %buf)
+        br label %loop
+      exit:
+        %v = call i64 @finish(i64 %x, i64 %x, i64 %y, i64 %y, i64 %buf)
+        ret i64 %v
+      }
+    LLVM
+    other = ir.gsub("i64 %buf, i64 u0xfff9000000000622", "i64 %other, i64 u0xfff9000000000622")
+    effect = ir.gsub("%b = call", "call void @observe(i64 %buf)\n  %b = call")
+    variant = ir.gsub("%a = call", "%odd = trunc i64 %i to i1\n  %pick = select i1 %odd, i64 %buf, i64 %other\n  %a = call")
+    variant = variant.gsub("append(i64 %buf", "append(i64 %pick")
+    [ir, other, effect, variant].each ->(input)
+      cfg = CinderOptConfig.new(3)
+      text = cinder_compile_ll_a64(input, true, cfg, true).text
+      # ldp xSize, xCap, [x2, #16] after a cold append, or the usual
+      # per-append ldr x4, [x2, #16] when the header may have changed.
+      expect(cinder_spec_has_insn?(text, 0xA9410040, 0xFFFF83E0)).to eq(input == ir)
+      expect(cinder_spec_has_insn?(text, 0xF9400844)).to eq(input != ir)
+
+  it "uses spare preserved registers for costly loop constants only with LICM" ->
+    ir = <<~LLVM
+      define i64 @step(i64 %start, i64 %n) {
+      entry:
+        br label %loop
+      loop:
+        %x = phi i64 [ %start, %entry ], [ %next, %loop ]
+        %i = phi i64 [ 0, %entry ], [ %j, %loop ]
+        %p = mul i64 %x, 1664525
+        %sum = add i64 %p, 1013904223
+        %next = and i64 %sum, 2147483647
+        %j = add i64 %i, 1
+        %again = icmp slt i64 %j, %n
+        br i1 %again, label %loop, label %exit
+      exit:
+        ret i64 %next
+      }
+    LLVM
+    [true, false].each ->(enabled)
+      cfg = CinderOptConfig.new(3)
+      cfg.disable_pass("licm") if !enabled
+      text = cinder_compile_ll_a64(ir, true, cfg).text
+      # Check the register fields of MADD itself. A remaining MOV in the
+      # loop would put the multiplier in x10 or the addend in x11.
+      found = false
+      off = 0
+      while off + 4 <= text.len
+        word = text.read_u32_le(off)
+        if (word & 0xFFE08000) == 0x9B000000 && ((word >> 10) & 31) != 31
+          m = (word >> 16) & 31
+          a = (word >> 10) & 31
+          expect(m >= 19 && m <= 28).to eq(enabled)
+          expect(a >= 19 && a <= 28).to eq(enabled)
+          found = true
+        off += 4
+      expect(found).to eq(true)
 
   it "recognizes only literal boxed-array read names on native one-argument calls" ->
     ir = <<~LLVM
@@ -5000,11 +5427,13 @@ describe "Cinder scalar loop optimizations" ->
       fast += 1 if sym == name
       slow += 1 if sym == "_impl"
     expect(fast).to eq(1)
-    # The fallback is the only call left: the export, a bare jump to the
-    # private body, shares its entry.
+    # The runtime export shares the private entry at O3. Only the
+    # helper's fallback needs a relocation back to the original body.
     expect(slow).to eq(1)
-    entry = native.sym_off[native.sym_map["_impl"]]
-    expect(native.sym_off[native.sym_map["_bigint_gcd_any"]]).to eq(entry)
+    body = native.sym_map["_impl"]
+    wrapper = native.sym_map["_bigint_gcd_any"]
+    expect(body != nil && wrapper != nil).to eq(true)
+    expect(native.sym_off[wrapper]).to eq(native.sym_off[body])
     expect(native.text_rel_sym.include?("_w_bigint_gcd")).to eq(false)
     plain = cinder_compile_ll_a64(ir, true, cfg, true)
     expect(plain.text_rel_sym.include?(name)).to eq(false)
@@ -5044,6 +5473,35 @@ describe "Cinder scalar loop optimizations" ->
     expect(cinder_spec_has_insn?(obj.text, 0xCA41782B)).to eq(true)
     expect(cinder_spec_has_insn?(obj.text, 0xB8AB79F0)).to eq(true)
     expect(obj.text_rel_sym.include?("_w_index_raw_i64")).to eq(true)
+    # A tagged loop key permits the stride, direct and grouped versions.
+    # Check the directory load and the byte-indexed NEON group access.
+    key = "%x = add i64 %k, %i\n  %bits = and i64 %x, 281474976710655\n  %tag = or i64 %bits, -1688849860263936\n  "
+    tagged = ir.gsub("%value = call", key + "%value = call").gsub("i64 %h, i64 %k)", "i64 %h, i64 %tag)")
+    probe_cfg = CinderOptConfig.new(3)
+    probe_cfg.lto_mode = :full
+    probe_cfg.mcpu = "apple-m3"
+    expect(probe_cfg.bind_target("arm64", false)).to eq(true)
+    fast = cinder_compile_ll_a64(tagged, true, probe_cfg, true)
+    expect(cinder_spec_has_insn?(fast.text, 0x78B179D1)).to eq(true)
+    # ldrb w12, [x13, #11] reads the verified shift outside the loop.
+    expect(cinder_spec_has_insn?(fast.text, 0x39402DAC)).to eq(true)
+    # CMN x17, #2 sends only the ambiguous bucket to the SIMD probe.
+    expect(cinder_spec_has_insn?(fast.text, 0xB1000A3F)).to eq(true)
+    # The paired loop uses two slices of one product and reads a
+    # signed halfword from each directory before comparing full keys.
+    expect(cinder_spec_has_insn?(fast.text, 0x8A508111)).to eq(true)
+    expect(cinder_spec_has_insn?(fast.text, 0x8A50C510)).to eq(true)
+    expect(cinder_spec_has_insn?(fast.text, 0x78B179F1)).to eq(true)
+    expect(cinder_spec_has_insn?(fast.text, 0x78B07970)).to eq(true)
+    expect(cinder_spec_has_insn?(obj.text, 0x39402DAC)).to eq(false)
+    expect(cinder_spec_has_insn?(fast.text, 0x3CF16960)).to eq(true)
+    expect(cinder_spec_has_insn?(obj.text, 0x78B179D1)).to eq(false)
+    probe_cfg.disable_pass("simd")
+    scalar = cinder_compile_ll_a64(tagged, true, probe_cfg, true)
+    expect(cinder_spec_has_insn?(scalar.text, 0x3CF16960)).to eq(false)
+    expect(cinder_spec_has_insn?(scalar.text, 0x39402DAC)).to eq(true)
+    expect(cinder_spec_has_insn?(scalar.text, 0xB1000A3F)).to eq(false)
+    expect(cinder_spec_has_insn?(scalar.text, 0x78B07970)).to eq(false)
     plain = cinder_compile_ll_a64(ir, true, cfg)
     expect(cinder_spec_has_insn?(plain.text, 0xCA41782B)).to eq(false)
     decl = "declare i64 @w_index_raw_i64(i64, i64)"
@@ -5361,7 +5819,10 @@ describe "Cinder scalar loop optimizations" ->
     slots = fn_ir.val_slot
     expect(slots[ids["i"]] == slots[ids["next"]]).to eq(false)
     expect(slots[ids["total"]] == slots[ids["sum"]]).to eq(true)
-    obj = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(3))
+    # Keep the loop under test. Series reduction replaces it entirely.
+    cfg = CinderOptConfig.new(3)
+    cfg.disable_pass("strength-reduce")
+    obj = cinder_compile_ll_a64(ir, true, cfg)
     # Conditional branch with a negative displacement back to the body.
     expect(cinder_spec_has_insn?(obj.text, 0x54800000, 0xFF800010)).to eq(true)
 
@@ -5708,6 +6169,69 @@ describe "Cinder scalar loop optimizations" ->
         loads += 1 if ins.op == :load
       expect(loads).to eq(1)
 
+  it "guards mandatory array reads, handles late preheaders and rejects clobbers" ->
+    ir = <<~LLVM
+      declare void @touch()
+      define i64 @visit(ptr %array, ptr %out, i64 %n) {
+      entry:
+        br label %setup
+      head:
+        %i = phi i64 [ 2, %setup ], [ %next, %latch ]
+        %more = icmp slt i64 %i, %n
+        br i1 %more, label %body, label %done
+      body:
+        %field = getelementptr i8, ptr %array, i64 16
+        %buf = load ptr, ptr %field, align 8, !tbaa !31416
+        %first = getelementptr i8, ptr %array, i64 4
+        %raw = load i32, ptr %first, align 4, !tbaa !31416
+        %start = sext i32 %raw to i64
+        %pos = add i64 %start, %i
+        %p = getelementptr i8, ptr %buf, i64 %pos
+        %v = load i8, ptr %p, align 1, !tbaa !31417
+        %zero = icmp eq i8 %v, 0
+        br i1 %zero, label %write, label %latch
+      write:
+        store i8 1, ptr %out, align 1, !tbaa !31417
+        br label %latch
+      latch:
+        %next = add i64 %i, 1
+        br label %head
+      done:
+        ret i64 %i
+      setup:
+        br label %head
+      }
+    LLVM
+    good = ir + LL_WARRAY_TBAA
+    aliasing = good.gsub("ptr %out, align 1, !tbaa !31417", "ptr %out, align 1")
+    call = good.gsub("write:\n", "write:\n  call void @touch()\n")
+    ordered = good.gsub("load i32", "load volatile i32")
+    bypass = good.gsub("body:\n", "body:\n  br i1 %more, label %conditional, label %latch\nconditional:\n")
+    [good, aliasing, call, ordered, bypass, ir].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      f = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      nblocks = f.blocks.size()
+      ll_pass_licm(f, info)
+      pre = f.blocks[f.blk_map["setup"]]
+      term = pre.insts[pre.insts.size() - 1]
+      if input == good
+        expect(term.op).to eq(:cond_br)
+        compare = pre.insts[pre.insts.size() - 2]
+        expect(compare.k0).to eq(LLOP_IMM)
+        expect(compare.v0).to eq(2)
+        expect(f.blocks[term.v1].insts[0].op).to eq(:load)
+        join = f.blocks[term.v2]
+        expect(join.phis.size()).to eq(2)
+        expect(join.insts[0].op).to eq(:sext)
+        expect(join.insts[1].op).to eq(:gep)
+        expect(f.blocks[f.blk_map["head"]].phis[0].extra[0][0]).to eq(join.id)
+        f.blocks[f.blk_map["body"]].insts.each ->(ins)
+          expect(ins.pred == :array_header).to eq(false)
+      else
+        expect(f.blocks.size()).to eq(nblocks)
+        expect(term.op).to eq(:br)
+
   it "forwards array headers only across stores with compatible element metadata" ->
     ir = <<~LLVM
       declare void @touch()
@@ -5890,6 +6414,33 @@ describe "Cinder scalar loop optimizations" ->
     LLVM
     obj = cinder_compile_ll_a64(ir, true, CinderOptConfig.new(3))
     expect(cinder_spec_has_insn?(obj.text, 0xDA800400, 0xFFE00C00)).to eq(true)
+
+  it "folds a negation after a tag test only for a single-use x and -x choice" ->
+    ir = <<~LLVM
+      define i64 @signed_size(i64 %tag, i64 %size) {
+      entry:
+        %view = and i64 %tag, 1
+        %flip = icmp ne i64 %view, 0
+        %negative = sub i64 0, %size
+        %result = select i1 %flip, i64 %negative, i64 %size
+        ret i64 %result
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    obj = cinder_compile_ll_a64(ir, true, cfg)
+    expect(cinder_spec_has_insn?(obj.text, 0xF200001F, 0xFF80001F)).to eq(true)
+    # CNEG uses CSNEG with the inverse condition.
+    expect(cinder_spec_has_insn?(obj.text, 0xDA800400, 0xFFE0FC00)).to eq(true)
+    expect(cinder_spec_has_insn?(obj.text, 0x9A9F07E0, 0xFFFF0FE0)).to eq(false)
+    reversed = ir.gsub("%flip, i64 %negative, i64 %size", "%flip, i64 %size, i64 %negative")
+    obj = cinder_compile_ll_a64(reversed, true, cfg)
+    expect(cinder_spec_has_insn?(obj.text, 0xDA801400, 0xFFE0FC00)).to eq(true)
+    shared = ir.gsub("ret i64 %result", "%both = xor i64 %result, %negative\n  ret i64 %both")
+    unrelated = ir.gsub("sub i64 0, %size", "sub i64 0, %tag")
+    offset = ir.gsub("sub i64 0,", "sub i64 1,")
+    [shared, unrelated, offset].each ->(example)
+      obj = cinder_compile_ll_a64(example, true, cfg)
+      expect(cinder_spec_has_insn?(obj.text, 0xDA800400, 0xFFE00C00)).to eq(false)
 
   it "branches directly on constant selections and preserves shared Boolean results" ->
     ir = <<~LLVM
@@ -6141,6 +6692,94 @@ describe "Cinder scalar loop optimizations" ->
     expect(branch.op).to eq(:cond_br)
     expect(fn_ir.blocks[branch.v1].phis[0].extra.size()).to eq(2)
     expect(fn_ir.blocks[branch.v2].phis[0].extra.size()).to eq(2)
+
+  it "removes signed index adjustment only when the index cannot be negative" ->
+    ir = <<~LLVM
+      define i64 @index(i64 %i, i64 %n) {
+      entry:
+        %j = and i64 %i, 3
+        %negative = icmp slt i64 %j, 0
+        %wrapped = add i64 %j, %n
+        %index = select i1 %negative, i64 %wrapped, i64 %j
+        ret i64 %index
+      }
+    LLVM
+    negative = ir.gsub("and i64 %i, 3", "and i64 %i, -4")
+    wide = ir.gsub("and i64 %i, 3", "add i64 %i, 3")
+    reversed = ir.gsub("slt", "sge")
+    [ir, negative, wide, reversed].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_pass_const_fold(fn_ir, CinderOptConfig.new(3))
+      insts = fn_ir.blocks[0].insts
+      result = input == ir ? "j" : (input == reversed ? "wrapped" : "index")
+      expect(insts[insts.size() - 1].v0).to eq(fn_ir.val_map[result])
+
+  it "preserves the pointer between a tag comparison and a conditional null test" ->
+    ir = <<~LLVM
+      declare i64 @slow(i64)
+      define i64 @checked(i64 %v, i64 %tag) {
+      entry:
+        %big = icmp eq i64 %tag, 65531
+        %bits = and i64 %v, 281474976710648
+        %valid = icmp ne i64 %bits, 0
+        %both = and i1 %big, %valid
+        br i1 %both, label %hit, label %other
+      hit:
+        ret i64 %bits
+      other:
+        %fallback = call i64 @slow(i64 %v)
+        ret i64 %fallback
+      }
+    LLVM
+    cfg = CinderOptConfig.new(3)
+    [ir, ir.gsub("and i64 %v", "xor i64 %v")].each ->(input)
+      obj = cinder_compile_ll_a64(input, true, cfg)
+      expect(cinder_spec_has_insn?(obj.text, 0xFA400804, 0xFFFFFC1F)).to eq(input == ir)
+      expect(obj.text_rel_sym.include?("_slow")).to eq(true)
+
+  it "removes a signed boxing check only for bounded products and shifts" ->
+    ir = <<~LLVM
+      define i64 @key(i64 %x, i1 %c) {
+      entry:
+        br i1 %c, label %a, label %b
+      a:
+        br label %test
+      b:
+        br label %test
+      test:
+        %k = phi i64 [ 12, %a ], [ 14, %b ]
+        %low = and i64 %x, 4095
+        %prod = mul i64 %low, %low
+        %shift = shl i64 %prod, %k
+        %key = add i64 %shift, 8193
+        %left = shl i64 %key, 16
+        %right = ashr i64 %left, 16
+        %fits = icmp eq i64 %right, %key
+        br i1 %fits, label %small, label %wide
+      small:
+        ret i64 %key
+      wide:
+        ret i64 -1
+      }
+    LLVM
+    zero = ir.gsub("%low, %low", "%low, 0")
+    unknown = ir.gsub("%low, %low", "%x, %low")
+    negative = ir.gsub("%low, %low", "%low, -1")
+    # 2^32 squared would look like zero after an unchecked i64 wrap.
+    overflow = ir.gsub("4095", "4294967296")
+    wide = ir.gsub("14, %b", "24, %b")
+    [ir, zero, unknown, negative, overflow, wide].each ->(input)
+      info = ll_scan_module_and_emit_globals(input, MachO64Writer.new(), true)
+      src = cinder_heap_str_ptr(wvalue_bits(input) ## i64)
+      fn_ir = ll_parse_function(input, src, info, info.fn_spans[0], false)
+      ll_fold_narrow_guards(fn_ir)
+      checks = 0
+      fn_ir.blocks.each ->(blk)
+        blk.insts.each ->(ins)
+          checks += 1 if ins.op == :icmp
+      expect(checks).to eq((input == ir || input == zero) ? 0 : 1)
 
   it "shares a repeated range check only when the next literal lies outside the range" ->
     ir = <<~LLVM

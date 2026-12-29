@@ -80,6 +80,8 @@
     return 0
   if ast_kind(node) == :var && node.name == name
     return 1
+  if ast_kind(node) == :call && node.receiver == nil && node.name == name
+    return 1
   if ast_kind(node) == :assign
     return closure_binding_var_use_count(node.value, name)
   if ast_kind(node) == :block
@@ -137,10 +139,12 @@
     return false
   if !binding_confined_to_stmts?(ctx, name, stmts)
     return false
-  if closure_binding_var_use_count(stmts, name) != 1
+  if closure_binding_var_use_count(ctx[:fn_body], name) != 1
     return false
   closure_binding_consumed_as_iter_arg?(stmts[idx + 1], name)
 
+# An arm may assign the closure and leave it for a read after the join.
+# The arm alone is never enough to establish that the binding is dead.
 -> closure_binding_no_escape?(ctx, name)
   stmts = ctx[:enclosing_stmts]
   if !binding_confined_to_stmts?(ctx, name, stmts)

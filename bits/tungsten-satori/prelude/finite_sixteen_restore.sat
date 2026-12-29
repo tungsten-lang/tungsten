@@ -1,0 +1,32 @@
+-- The kernel of one contraction eliminates the constant
+-- coefficient of every product used in the incidence argument.
+import finite_sixteen_extraction
+
++ fxt.restore (k n d : ℕ) (m : 2 ≤ k) (lt : d < k) (y : (d:ℝ) = 16) (l : (n:ℝ) = 1112)
+    (T : ℕ → ℕ → ℕ → ℝ) (h : smq.data k (n+d) T 48 168)
+    (t : ∀ i < n+d, smq.tr k (T i) = 7)
+    (A : ℕ → ℕ → ℝ) (b : ∀ i < n, T i = smq.dyad (A i))
+    (r : flr.detect k n A) (o : 0 < n) :
+    ∃ v, finite_l2.dot k v v = 7 ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+  have g := h.2.2.2.2.2
+  let M := fbt.tail n T
+  have v : ∀ i < d, smq.sym (M i)
+    intro i hi; rw [M_def,fbt.tail]; exact h.2.2.2.1 (n+i) (by omega)
+  have e : fbt.cross k d M := by rw [M_def]; exact fbt.remainder k n d T _ _ h A b
+  have t0 : ∀ i < d, smq.tr k (M i) = 7
+    intro i hi; rw [M_def,fbt.tail,t (n+i) (by omega)]
+  have j : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = 48*fp.unit i j+1
+    intro i hi j hj; rw [M_def]; unfold fbt.tail; rw [g (n+i) (by omega) (n+j) (by omega)]
+    unfold fp.unit; by_cases q : j = i
+    · rw [if_pos q,if_pos (by omega)]
+    · rw [if_neg q,if_neg (by omega)]
+  have z : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1
+    intro i hi j hj; rw [fbt.test,←b i hi,M_def,fbt.tail,g (n+j) (by omega) i (by omega),fp.unit,if_neg (by omega)]; ring
+  have L := fxt.probes k n d lt A r T 48 168 h b M M_def v (fhn.probes k d n M v e A r z)
+  apply fxt.extract k d n m y l M v e t0 j A r o z L
+  intro X Y; apply fov.account k n d A (fbt.rows k M (A 0)) 168
+  intro i hi w hw; rw [fbt.sum k d M v e (A 0) (z 0 o) i w hi hw]
+  have q := h.2.2.2.2.1 i hi w hw
+  rw [sum_below.split.real] at q
+  rw [←q,M_def,fbt.total,fbt.tail]; congr 1
+  unfold sqf.form; apply sum_below.congr; intro x hx; rw [b x hx,smq.dyad]

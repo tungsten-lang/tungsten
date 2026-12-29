@@ -1,0 +1,96 @@
+-- Compactness with an arbitrary family of prescribed coordinates
+-- and a lower bound on one price difference.
+import spectral_extension
+
+-> spgap.agrees (D : spectral.Data α) (x : β → α) (a : β → ℝ) (H : α → ℝ) : Prop :=
+  spectral.Point D H ∧ ∀ i, H (x i) = a i
+
+-> spgap.tests (D : spectral.Data α) (x : β → α) (a : β → ℝ)
+    (X Y : α) (z : ℝ) (t : (α → ℝ) → ℝ) : Prop :=
+  spectral.more D x a t ∨ t = (fun g => z - (g X - g Y))
+
++ spgap.forget (D : spectral.Data α) (x : β → α) (a : β → ℝ)
+    (X Y : α) (z : ℝ) (ts : list ((α → ℝ) → ℝ)) (e : ℝ) (g : α → ℝ)
+    (pass : spectral.passes (spgap.tests D x a X Y z) ts e g) :
+    spectral.passes (spectral.test D) ts e g
+  apply spectral.restrict_tests D x a ts e g
+  unfold spectral.passes at pass ⊢
+  apply list.all_imp _ _ ts _ pass
+  intro t ht p valid; apply p; left; exact valid
+
++ spgap.limit (D : spectral.Data α) (r : spectral.ranked D) (x : β → α) (a : β → ℝ)
+    (X Y : α) (z : ℝ)
+    (fin : ∀ ids : list β, ∀ e : ℝ, 0 < e → ∃ H, spectral.Point D H ∧
+      (∀ i ∈ ids, |H (x i) - a i| ≤ e) ∧ z-e ≤ H X - H Y) :
+    ∃ H, spgap.agrees D x a H ∧ z ≤ H X - H Y
+  have bound : spectral.control (spgap.tests D x a X Y z)
+    intro y; obtain ⟨ts,b,B,ok⟩ := spectral.rank_control D r y
+    exact ⟨ts,b,B,fun g pass => ok g (spgap.forget D x a X Y z ts 1 g pass)⟩
+  have valid : spectral.finite (spgap.tests D x a X Y z)
+    intro ts e p
+    obtain ⟨ids,pr⟩ := spectral.project D x a ts
+    obtain ⟨H,h,near,lo⟩ := fin ids e p
+    have t := pr H h e p near
+    refine ⟨H,?_⟩; unfold spectral.passes at t ⊢
+    apply list.all_imp _ _ ts _ t
+    intro q member ok test
+    obtain u | v := test
+    · exact ok u
+    · rw [v]; linarith
+  obtain ⟨H,h⟩ := spectral.compact (spgap.tests D x a X Y z) bound valid
+  have old : spectral.cluster (spectral.test D) H
+    intro ts ys e p
+    obtain ⟨g,pass,near⟩ := h ts ys e p
+    exact ⟨g,spgap.forget D x a X Y z ts e g pass,near⟩
+  refine ⟨H,⟨spectral.closed D H old,?_⟩,?_⟩
+  · intro i; apply spectral.close_eq; intro e p
+    obtain ⟨g,v,u,w,k⟩ := spectral.sample (spgap.tests D x a X Y z) H h
+      (fun g => |g (x i) - a i|) (by left; right; exact ⟨i,rfl⟩) (x i) (x i) (x i) e p
+    rw [abs_le.real] at v; rw [abs_lt.real] at u
+    constructor <;> linarith [u.1,u.2,v.1,v.2]
+  · by_contra bad
+    have p : 0 < (z - (H X - H Y))/4 := by linarith
+    obtain ⟨g,v,u,w,k⟩ := spectral.sample (spgap.tests D x a X Y z) H h
+      (fun g => z - (g X - g Y)) (by right; rfl) X Y X _ p
+    rw [abs_lt.real] at u w; linarith [u.2,w.1]
+
++ spgap.stable (D : spectral.Data α) (r : spectral.ranked D) (x : β → α) (a : β → ℝ)
+    (X Y : α) (z : ℝ) (gap : ∀ H, spgap.agrees D x a H → H X - H Y < z) :
+    ∃ ids : list β, ∃ e : ℝ, 0 < e ∧ ∀ H, spectral.Point D H →
+      (∀ i ∈ ids, |H (x i) - a i| ≤ e) → H X - H Y < z-e
+  by_contra no
+  have fin : ∀ ids : list β, ∀ e : ℝ, 0 < e → ∃ H, spectral.Point D H ∧
+      (∀ i ∈ ids, |H (x i) - a i| ≤ e) ∧ z-e ≤ H X - H Y
+    intro ids e p; by_contra fail; apply no
+    refine ⟨ids,e,p,?_⟩; intro H h near; by_contra bad; exact fail ⟨H,h,near,by linarith⟩
+  obtain ⟨H,h,u⟩ := spgap.limit D r x a X Y z fin
+  linarith [gap H h]
+
++ spgap.bound (D : spectral.Data α) (r : spectral.ranked D) (X Y : α) :
+    ∃ b : ℝ, ∀ H, spectral.Point D H → H X - H Y ≤ b
+  obtain ⟨l,u,b,hl,lx,xu,hu⟩ := r X
+  obtain ⟨m,v,c,hm,my,yv,hv⟩ := r Y
+  refine ⟨b,?_⟩; intro H h
+  linarith [h.calibrated u b hu,h.monotone X u xu,h.calibrated m 0 hm,h.monotone m Y my]
+
++ spgap.maximum (D : spectral.Data α) (r : spectral.ranked D) (x : β → α) (a : β → ℝ)
+    (X Y : α) (ok : ∃ H, spgap.agrees D x a H) :
+    ∃ H, spgap.agrees D x a H ∧ ∀ G, spgap.agrees D x a G → G X - G Y ≤ H X - H Y
+  set S := fun b : ℝ => ∃ G, spgap.agrees D x a G ∧ b = G X - G Y with hs
+  obtain ⟨F,f⟩ := ok
+  have lo : S (F X - F Y) := by rw [hs]; exact ⟨F,f,rfl⟩
+  obtain ⟨b,bd⟩ := spgap.bound D r X Y
+  have hi : upper_bound S b
+    intro t st; rw [hs] at st; obtain ⟨G,g,e⟩ := st; rw [e]; exact bd G g.1
+  obtain ⟨z,u⟩ := sup_exists S ⟨F X - F Y,lo⟩ ⟨b,hi⟩
+  have fin : ∀ ids : list β, ∀ e : ℝ, 0 < e → ∃ H, spectral.Point D H ∧
+      (∀ i ∈ ids, |H (x i) - a i| ≤ e) ∧ z-e ≤ H X - H Y
+    intro ids e p
+    obtain ⟨t,v,w⟩ := is_sup.exists_gt S z (z-e) u (by linarith)
+    rw [hs] at v; obtain ⟨G,g,q⟩ := v
+    refine ⟨G,g.1,?_,by linarith⟩
+    intro i hi; rw [g.2 i,abs_le.real]; constructor <;> linarith
+  obtain ⟨H,h,v⟩ := spgap.limit D r x a X Y z fin
+  refine ⟨H,h,?_⟩; intro G g
+  have s : S (G X - G Y) := by rw [hs]; exact ⟨G,g,rfl⟩
+  linarith [u.1 _ s]

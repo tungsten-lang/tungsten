@@ -1,0 +1,20 @@
+import simple_pairing_graph
+
+-> trk.cycle (i j : ℕ) : ℝ := if i+1 = j ∨ j+1 = i ∨ i+4 = j ∨ j+4 = i then 1 else 0
+
++ trk.pentagon : srg.regular 5 2 0 1 trk.cycle
+  decide
+
++ trk.anchor : fpr.signs 3 1 3 (fpr.border 2 1 (fun i j => 1))
+  exact fpr.restore 2 1 3 (by decide) (fun i j => 1) (by decide)
+
++ trk.independent : (∃ M, fpr.signs 28 3 12 M) ↔ ∃ E, srg.regular 27 10 1 5 E
+  exact srg.equivalent 27 3 12 10 1 5 (by decide)
+
++ trk.forced_graph : spn.sample 47 1128 2 (fun i => 1127*i) (fun i => if i = 0 then 7 else -7) ↔
+    ∃ E, srg.regular 1127 486 165 243 E
+  exact spn.sample_graph 2 (fun i => 1127*i) (fun i => if i = 0 then 7 else -7) (by decide) (by decide)
+
++ trk.backward (E : ℕ → ℕ → ℝ) (h : srg.regular 1127 486 165 243 E) :
+    sfm.realizes 47 1128 (-5) (-5)
+  exact (sfm.graph (-5) (-5) (by decide)).mpr ⟨by rfl,E,h⟩

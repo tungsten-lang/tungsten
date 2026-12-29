@@ -1,0 +1,20 @@
+-- At positive multiplicities a rate test depends only on the
+-- ratio of the unit budget to the multiplicity.
+import envelope_budget
+
++ envp.ratio (m n M N : ℕ) (i : 0 < m) (j : 0 < n) (p : 0 < M) (q : 0 < N)
+    (h : n*M ≤ N*m) :
+    log (n:ℝ)-log (m:ℝ) ≤ log (N:ℝ)-log (M:ℝ)
+  have a := (log_le_log _ _ ((cast_pos.real _).mpr (mul_pos.nat _ _ j p)) ((cast_pos.real _).mpr (mul_pos.nat _ _ q i))).mpr ((cast_le.real _ _).mpr h)
+  rw [cast_mul.real,cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr j) ((cast_pos.real _).mpr p),log_mul _ _ ((cast_pos.real _).mpr q) ((cast_pos.real _).mpr i)] at a
+  linarith
+
++ envp.raise (m n M N : ℕ) (i : 0 < m) (j : 0 < n) (p : 0 < M) (q : 0 < N)
+    (r : envp.Rate) (v : envp.fits m n r) (h : n*M ≤ N*m) : envp.fits M N r
+  apply (envp.fits_iff M N p q r).mpr
+  have t := (envp.fits_iff m n i j r).mp v
+  exact le_trans.real _ _ _ t (mul_le_mul_of_nonneg_left.real _ _ _ (envp.ratio m n M N i j p q h) (cast_nonneg.real r.den))
+
++ envp.reject (m n M N : ℕ) (i : 0 < m) (j : 0 < n) (p : 0 < M) (q : 0 < N)
+    (r : envp.Rate) (v : envp.fits m n r) (e : ¬envp.fits M N r) : N*m < n*M
+  by_contra t; exact e (envp.raise m n M N i j p q r v (by omega))

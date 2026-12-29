@@ -1,0 +1,10 @@
+import finite_plane_dimension
+
++ pxt.neither : ¬fci.onto 7 (fbi.map 5 fp.unit) ∧ ¬∃ v, fhn.normal 7 (fbi.map 5 fp.unit) v
+  constructor
+  · intro h; have a := fhn.size 5 7 fp.unit h; omega
+  intro h; obtain ⟨v,b⟩ := h; have a := fpl.one_bound 5 7 fp.unit v b; omega
+
++ pxt.extra : fpl.fill 7 (fbi.map 5 fp.unit)
+  apply fpl.stack_fill 5 7 0 (by decide) fp.unit fp.unit
+  intro x _ a i hi; have c := a i (by omega); rw [finite_l2.dot_comm,fp.read 5 i _ hi] at c; exact c

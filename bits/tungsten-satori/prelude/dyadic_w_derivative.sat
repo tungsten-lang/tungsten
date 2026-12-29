@@ -1,0 +1,39 @@
+-- A W tensor supplies any first variation of a product of four
+-- integral factors. The distinguished first site uses the flipped bit.
+import dyadic_w_face
+import dyadic_double_rows
+
+-> xt.swap (A a : ℕ → ℝ) (t j : ℕ) : ℝ := if j = 0 then A t else a t
+
++ xt.swap_int (A a : ℕ → ℝ) (p : ∀ i, dsa.int (A i)) (q : ∀ i, dsa.int (a i)) :
+    ∀ i j, dsa.int (xt.swap A a i j)
+  intro i j; unfold xt.swap; by_cases r : j = 0
+  · rw [if_pos r]; exact p i
+  · rw [if_neg r]; exact q i
+
+-> xt.first (n : ℕ) (A B C D a b c e : ℕ → ℝ) (x : ℕ → ℕ) : ℝ :=
+  (a (x 0)*B (x 1)*C (x 2)*D (x 3) + A (x 0)*b (x 1)*C (x 2)*D (x 3) +
+   A (x 0)*B (x 1)*c (x 2)*D (x 3) + A (x 0)*B (x 1)*C (x 2)*e (x 3))*xw.tail n x
+
++ xt.derivative (d : ℕ) (p : 2 ≤ d) (A B C D a b c e : ℕ → ℝ)
+    (ha : ∀ i, dsa.int (A i)) (hb : ∀ i, dsa.int (B i))
+    (hc : ∀ i, dsa.int (C i)) (hd : ∀ i, dsa.int (D i))
+    (u : ∀ i, dsa.int (a i)) (v : ∀ i, dsa.int (b i))
+    (w : ∀ i, dsa.int (c i)) (y : ∀ i, dsa.int (e i)) :
+    xw.from d db.w_four (xt.first (d+2) A B C D a b c e)
+  have r := xz.local d p _ _ (xt.model d p) (xt.swap a A) (xt.swap B b) (xt.swap C c) (xt.swap D e) (xt.swap_int a A u ha) (xt.swap_int B b hb v) (xt.swap_int C c hc w) (xt.swap_int D e hd y)
+  obtain ⟨W,g,f⟩ := r; refine ⟨W,g,?_⟩; intro x; rw [f]
+  simp [xz.image,xt.table,sum_below,xt.swap,xt.label,xt.first]; ring
+
++ xt.row_map (d : ℕ) (p : 2 ≤ d) (k i : ℕ) :
+    xw.from d db.w_four (fun x => xw.row (d+2) k i x+xz.row (d+2) k i x)
+  have a : ∀ t, dsa.int (-(xz.adjust k i t))
+    intro t; exact dsa.neg _ (xz.integral k i t)
+  have b : ∀ t, dsa.int (∑ j < k, xw.R j t)
+    intro t; exact dsa.sum (fun j => xw.R j t) (by intro j; exact xz.right j t) k
+  have c : ∀ t, dsa.int (-(∑ j < k, xw.L j t))
+    intro t; exact dsa.neg _ (dsa.sum (fun j => xw.L j t) (by intro j; exact xz.left j t) k)
+  have u := xt.derivative d p (xw.L i) (xw.R i) (xw.L i) (xw.R i) (fun t => -(xz.adjust k i t)) (fun t => ∑ j < k, xw.R j t) (fun t => -(∑ j < k, xw.L j t)) (fun t => ∑ j < k, xw.R j t) (xz.left i) (xz.right i) (xz.left i) (xz.right i) a b c b
+  obtain ⟨W,w,f⟩ := u; refine ⟨W,w,?_⟩; intro x; rw [f]
+  simp only [xt.first,xw.row,xz.row,xz.rest,xw.A,xw.B,xw.C,xw.D,xz.adjust]
+  rw [sum_mul_const.real]; ring

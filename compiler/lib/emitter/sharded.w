@@ -48,8 +48,7 @@
   text.slice(0, idx) + replacement + text.slice(idx + nlen, text.size() - idx - nlen)
 
 -> shard_rewrite_shared_decls(decls_out)
-  out = shard_replace_first(decls_out, "define i64 @__w_bigint_sqr4_locked_exact(", "define linkonce_odr hidden i64 @__w_bigint_sqr4_locked_exact(")
-  shard_replace_first(out, "define i64 @__w_bigint_sqr5_locked_exact(", "define linkonce_odr hidden i64 @__w_bigint_sqr5_locked_exact(")
+  shard_replace_first(decls_out, "define i64 @__w_bigint_sqr5_locked_exact(", "define linkonce_odr hidden i64 @__w_bigint_sqr5_locked_exact(")
 
 -> shard_extract_seams_decls(seams_str)
   if seams_str == nil || seams_str == ""
@@ -120,10 +119,14 @@
       shard0 << " = hidden thread_local global i64 0, align 8\n"
       others << lhs
       others << " = external hidden thread_local global i64, align 8\n"
-    elsif ln.index(" = internal global ") != nil
-      eq = ln.index(" = internal global ")
+    elsif ln.index(" = internal global ") != nil || ln.index(" = hidden global ") != nil
+      # One shard defines the variable. On Linux the table of program slots is
+      # a hidden one from the start (artifact.w): a copy in every shard was a
+      # duplicate symbol at the link.
+      word = ln.index(" = internal global ") != nil ? " = internal global " : " = hidden global "
+      eq = ln.index(word)
       lhs = ln.slice(0, eq)
-      rest = ln.slice(eq + 19, ln.size() - eq - 19)
+      rest = ln.slice(eq + word.size(), ln.size() - eq - word.size())
       sp = rest.index(" ")
       ty = sp != nil ? rest.slice(0, sp) : rest
       align_sfx = rest.ends_with?(", align 8") ? ", align 8" : ""

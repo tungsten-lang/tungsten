@@ -1,0 +1,69 @@
+-- A certificate list denotes successive minima of the remaining set.
+-- Remove the value, so a different bracket for the same point cannot
+-- produce another occurrence.
+import count_selection
+
+-> lx.lt (z t : ℝ × ℝ) : Prop :=
+  fst z < fst t ∨ (fst z = fst t ∧ snd z < snd t)
+
++ lx.irrefl (z : ℝ × ℝ) : ¬lx.lt z z
+  intro h; obtain a | b := h
+  · linarith
+  · linarith [b.2]
+
++ lx.asymm (z t : ℝ × ℝ) (h : lx.lt z t) : ¬lx.lt t z
+  intro u; unfold lx.lt at h u
+  obtain i | i := h
+  · obtain j | j := u
+    · linarith
+    · linarith [j.1]
+  · obtain j | j := u
+    · linarith [i.1]
+    · linarith [i.2,j.2]
+
+-> lx.names (c : tf.Point) (z : ℝ × ℝ) : Prop := tf.Value c.a c.b (fst z) (snd z)
+
++ lx.unique (c : tf.Point) (z t : ℝ × ℝ) (h : lx.names c z) (u : lx.names c t) : z = t
+  have w := tf.unique c.a c.b _ _ _ _ h u
+  rw [fc.eta z,fc.eta t,w.1,w.2]
+
+-> lx.tail (P : ℝ × ℝ → Prop) (z t : ℝ × ℝ) : Prop := P t ∧ t ≠ z
+
+-> lx.items (V : tf.Point → Prop) : list tf.Point → (ℝ × ℝ → Prop) → Prop
+  | [], P => ∀ z, ¬P z
+  | c :: cs, P => V c ∧ ∃ z, lx.names c z ∧ P z ∧
+      (∀ t, lx.tail P z t → lx.lt z t) ∧ lx.items V cs (lx.tail P z)
+
++ lx.change (V : tf.Point → Prop) (cs : list tf.Point) :
+    ∀ P Q : ℝ × ℝ → Prop, (∀ z, P z ↔ Q z) → lx.items V cs P → lx.items V cs Q
+  induction cs with P Q e h c cs ih P Q e h
+  · simp only [lx.items] at h ⊢; intro z u; exact h z ((e z).mpr u)
+  · simp only [lx.items] at h ⊢; obtain ⟨w,z,a,b,g,k⟩ := h
+    refine ⟨w,z,a,(e z).mp b,?_,?_⟩
+    · intro t u; exact g t ⟨(e t).mpr u.1,u.2⟩
+    · apply ih (lx.tail P z) (lx.tail Q z) _ k
+      intro t; unfold lx.tail; rw [e]
+
++ lx.single (V : tf.Point → Prop) (c : tf.Point) (P : ℝ × ℝ → Prop) (z : ℝ × ℝ)
+    (v : V c) (a : lx.names c z) (p : P z) (only : ∀ t, P t → t = z) : lx.items V [c] P
+  simp only [lx.items]; refine ⟨v,z,a,p,?_,?_⟩
+  · intro t h; exfalso; exact h.2 (only t h.1)
+  · intro t h; exact h.2 (only t h.1)
+
++ lx.append (V : tf.Point → Prop) (cs ds : list tf.Point) :
+    ∀ P Q R : ℝ × ℝ → Prop, lx.items V cs P → lx.items V ds Q →
+      (∀ z, R z ↔ P z ∨ Q z) → (∀ z t, P z → Q t → lx.lt z t) → lx.items V (cs ++ ds) R
+  induction cs with P Q R h u e lt c cs ih P Q R h u e lt
+  · simp only [append]; simp only [lx.items] at h
+    refine lx.change V ds Q R ?_ u; intro z; rw [e]; have b := h z; tauto
+  · simp only [lx.items,append] at h ⊢; obtain ⟨w,z,a,b,g,k⟩ := h
+    refine ⟨w,z,a,(e z).mpr (by left; exact b),?_,?_⟩
+    · intro t v; obtain j | j := (e t).mp v.1
+      · exact g t ⟨j,v.2⟩
+      · exact lt z t b j
+    · refine ih (lx.tail P z) Q (lx.tail R z) k u ?_ ?_
+      · intro t
+        have neq : Q t → t ≠ z
+          intro s r; rw [r] at s; exact lx.irrefl z (lt z z b s)
+        unfold lx.tail; rw [e]; tauto
+      · intro x y s r; exact lt x y s.1 r

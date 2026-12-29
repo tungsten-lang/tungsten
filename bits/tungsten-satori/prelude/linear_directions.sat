@@ -1,0 +1,46 @@
+-- An affine function on the segment is determined by its two
+-- endpoint values. The zero list is empty for constant functions,
+-- including the identically zero function.
+import interval_sweep_size
+
+-> sweep.line (u v x : ℝ) : ℝ := u*x + v*(1-x)
+
+-> sweep.breaks (u v : ℝ) : list ℝ := if u = v then [] else [(-v)/(u-v)]
+
+-> sweep.same (x y : ℝ) : Prop := (0 < x ↔ 0 < y) ∧ (x = 0 ↔ y = 0)
+
++ sweep.scale (r : ℝ) (h : 0 < r) (x : ℝ) : sweep.same (r*x) x
+  unfold sweep.same; by_cases i : 0 < x
+  · have b := mul_pos.real r x h i; constructor <;> constructor <;> intro z <;> linarith
+  · by_cases j : x = 0
+    · rw [j]; constructor <;> constructor <;> intro z <;> linarith
+    · have b := mul_pos.real r (-x) h (by linarith)
+      constructor <;> constructor <;> intro z <;> nlinarith
+
++ sweep.mult (r x y : ℝ) (i : 0 < x) (j : 0 < y) :
+    sweep.same (r*x) (r*y)
+  rw [mul_comm.real r x,mul_comm.real r y]
+  have a := sweep.scale x i r; have b := sweep.scale y j r
+  unfold sweep.same at a b ⊢; tauto
+
++ sweep.factor (u v x : ℝ) (e : u ≠ v) :
+    sweep.line u v x = (u-v)*(x-(-v)/(u-v))
+  have k := mul_div_cancel.real (-v) (u-v) (by linarith)
+  unfold sweep.line; nlinarith
+
++ sweep.fixed (u v a b : ℝ) (k : ¬pg.any (sweep.inside a b) (sweep.breaks u v))
+    (x y : ℝ) (i : sweep.inside a b x) (j : sweep.inside a b y) :
+    sweep.same (sweep.line u v x) (sweep.line u v y)
+  by_cases e : u = v
+  · rw [e]; have z : sweep.line v v x = sweep.line v v y := by unfold sweep.line; ring
+    rw [z]; unfold sweep.same; tauto
+  · simp only [sweep.breaks,if_neg e,pg.any,sweep.inside] at k
+    rw [sweep.factor u v x e,sweep.factor u v y e]
+    by_cases t : (-v)/(u-v) ≤ a
+    · exact sweep.mult _ _ _ (by linarith [i.1]) (by linarith [j.1])
+    · have w : b ≤ (-v)/(u-v)
+        by_contra m; exact k ⟨by linarith,by linarith⟩
+      have p : ∀ z : ℝ, (u-v)*(z-(-v)/(u-v)) = (v-u)*((-v)/(u-v)-z)
+        intro z; ring
+      rw [p x,p y]
+      exact sweep.mult _ _ _ (by linarith [i.2]) (by linarith [j.2])

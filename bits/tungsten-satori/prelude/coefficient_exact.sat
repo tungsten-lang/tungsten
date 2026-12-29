@@ -1,0 +1,55 @@
+-- A bounded, subdivision-free test for any real polynomial on a
+-- nonempty closed interval. A negative interior minimum is stationary.
+import critical_sign
+
++ cq.critical (p : list ℝ) (l h : ℝ) (ord : l ≤ h) :
+    ic.on_interval l h p ↔ 0 ≤ ic.eval l p ∧ 0 ≤ ic.eval h p ∧ cq.good (ic.slope p) p l h
+  constructor
+  · intro f
+    exact ⟨f l (by linarith) ord,f h ord (by linarith),by intro t i j z; exact f t (by linarith) (by linarith)⟩
+  · intro q x i j; obtain ⟨a,b,g⟩ := q
+    obtain ⟨t,lo,hi,m⟩ := ic.argmin_exists p l h ord
+    have v := m x i j
+    by_contra bad
+    have u : l < t
+      by_contra no; have z : t = l := by linarith
+      rw [z] at v; linarith
+    have w : t < h
+      by_contra no; have z : t = h := by linarith
+      rw [z] at v; linarith
+    have z : ic.eval t (ic.slope p) = 0
+      rw [ic.slope_eval]; exact (ic.double_factor p l h t u w m).1
+    linarith [g t u w z]
+
+-> cq.test (l h : ℝ) (p : list ℝ) : Prop :=
+  0 ≤ ic.eval l p ∧ 0 ≤ ic.eval h p ∧
+    (l = h ∨ ic.zeros (ic.slope p) ∨ cq.net (cq.loss (ic.slope p) p) l h = 0)
+
++ cq.exact (l h : ℝ) (p : list ℝ) (ord : l ≤ h) :
+    cq.test l h p ↔ ic.on_interval l h p
+  rw [cq.critical p l h ord]
+  constructor
+  · intro f; obtain ⟨a,b,g⟩ := f; refine ⟨a,b,?_⟩
+    by_cases e : l = h
+    · intro t i j z; exfalso; linarith
+    · by_cases c : ic.zeros (ic.slope p)
+      · intro t i j z; rw [ic.constant_of_flat p c t l]; exact a
+      · obtain u | u := g
+        · exfalso; exact e u
+        · obtain v | v := u
+          · exfalso; exact c v
+          · exact (cq.no_loss _ p c l h (by linarith)).mp v
+  · intro f; obtain ⟨a,b,g⟩ := f; refine ⟨a,b,?_⟩
+    by_cases e : l = h
+    · left; exact e
+    · right; by_cases c : ic.zeros (ic.slope p)
+      · left; exact c
+      · right; exact (cq.no_loss _ p c l h (by linarith)).mpr g
+
++ cq.counterexample (l h : ℝ) (p : list ℝ) (ord : l ≤ h) :
+    ¬cq.test l h p ↔ ∃ x, l ≤ x ∧ x ≤ h ∧ ic.eval x p < 0
+  constructor
+  · intro no; by_contra bad; apply no; apply (cq.exact l h p ord).mpr
+    intro x i j; by_contra neg; exact bad ⟨x,i,j,by linarith⟩
+  · intro f ok; obtain ⟨x,i,j,z⟩ := f
+    linarith [(cq.exact l h p ord).mp ok x i j]

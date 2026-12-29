@@ -1,0 +1,100 @@
+-- Exact witnesses for simultaneous conditions on a closed rectangle.
+-- Verification depends only on the two roots, domain and input formula.
+-- Search can use any proved existential projection to the first axis.
+import tower_refinement
+
+structure tf.Rect := (l : ℝ) (h : ℝ) (u : ℝ) (w : ℝ)
+structure tf.Point := (a : alg.Root) (b : tf.Root)
+
+-> tf.inside (r : tf.Rect) (x y : ℝ) : Prop := r.l ≤ x ∧ x ≤ r.h ∧ r.u ≤ y ∧ y ≤ r.w
+-> tf.holds (r : tf.Rect) (f : fq.Form) : Prop := ∃ x y, tf.inside r x y ∧ fq.at x y f
+
+-> tf.verify (r : tf.Rect) (f : fq.Form) (c : tf.Point) : Prop :=
+  r.l ≤ c.a.lo ∧ c.a.hi ≤ r.h ∧ alg.valid c.a ∧ tf.accept c.a r.u r.w f c.b
+
++ tf.sound (r : tf.Rect) (f : fq.Form) (c : tf.Point) (ok : tf.verify r f c) :
+    ∃ x y, tf.inside r x y ∧ tf.Value c.a c.b x y ∧ fq.at x y f
+  obtain ⟨i,j,v,l,h,t,k⟩ := ok
+  obtain ⟨x,y,w,e⟩ := (tf.cert_iff c.a c.b f).mp ⟨⟨v,t⟩,k⟩
+  have a : c.b.lo ≤ y := w.second.low
+  have b : y ≤ c.b.hi := w.second.high
+  exact ⟨x,y,⟨by linarith [w.first.low],by linarith [w.first.high],by linarith,by linarith⟩,w,e⟩
+
++ tf.recheck (r : tf.Rect) (f : fq.Form) (c : tf.Point) (ok : tf.verify r f c) (g : fq.Form) :
+    tf.test c.a c.b g ↔ tf.verify r (fq_and f g) c
+  obtain ⟨i,j,v,l,h,t,k⟩ := ok
+  constructor
+  · intro u; exact ⟨i,j,v,l,h,t,by change tf.test c.a c.b f ∧ tf.test c.a c.b g; exact ⟨k,u⟩⟩
+  · intro u; have z : tf.test c.a c.b f ∧ tf.test c.a c.b g := u.2.2.2.2.2.2
+    exact z.2
+
+-> tf.Projects (r : tf.Rect) (f : fq.Form) (g : qf.Form) : Prop :=
+  ∀ x, r.l ≤ x → x ≤ r.h → (qf.at x g ↔ qf.sat r.u r.w (fq.fiber x f))
+
++ tf.project_iff (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g) :
+    qf.sat r.l r.h g ↔ tf.holds r f
+  rw [qf.sat_iff]; constructor
+  · intro h; obtain ⟨x,i,j,u⟩ := h
+    obtain ⟨y,l,k,v⟩ := (qf.sat_iff _ _ _).mp ((pr x i j).mp u)
+    exact ⟨x,y,⟨i,j,l,k⟩,(fq.fiber_at x y f).mp v⟩
+  · intro h; obtain ⟨x,y,k,v⟩ := h
+    exact ⟨x,k.1,k.2.1,(pr x k.1 k.2.1).mpr ((qf.sat_iff r.u r.w (fq.fiber x f)).mpr
+      ⟨y,k.2.2.1,k.2.2.2,(fq.fiber_at x y f).mpr v⟩)⟩
+
+-> tf.lift (r : tf.Rect) (f : fq.Form) (a : alg.Root) (m : ℕ) : tf.Point :=
+  tf.Point.mk a (tf.locate a r.u r.w f m)
+
+-> tf.search (r : tf.Rect) (f : fq.Form) (g : qf.Form) (n m : ℕ) : tf.Point :=
+  tf.lift r f (qf.locate r.l r.h g n) m
+
+-- Independent refinements give widths (h−l)/2^n and (w−u)/2^m.
+prop_structure tf.Encloses (r : tf.Rect) (c : tf.Point) (x y : ℝ) (n m : ℕ) :=
+  value : tf.Value c.a c.b x y
+  left : r.l ≤ c.a.lo
+  right : c.a.hi ≤ r.h
+  bottom : r.u ≤ c.b.lo
+  top : c.b.hi ≤ r.w
+  width : 2^n*(c.a.hi-c.a.lo) = r.h-r.l
+  height : 2^m*(c.b.hi-c.b.lo) = r.w-r.u
+
++ tf.verify_of (r : tf.Rect) (f : fq.Form) (c : tf.Point) (x y : ℝ) (n m : ℕ)
+    (box : tf.Encloses r c x y n m) (ok : fq.at x y f) : tf.verify r f c
+  have e := (tf.cert_iff c.a c.b f).mpr ⟨x,y,box.value,ok⟩
+  exact ⟨box.left,box.right,e.1.1,box.bottom,box.top,e.1.2,e.2⟩
+
++ tf.join (r : tf.Rect) (f : fq.Form) (a : alg.Root) (x y : ℝ) (n m : ℕ)
+    (p q : list ℝ) (u : alg.Value a x) (first : alg.Box p r.l r.h x n a)
+    (v : alg.Value (qf.locate r.u r.w (fq.fiber x f) m) y)
+    (second : alg.Box q r.u r.w y m (qf.locate r.u r.w (fq.fiber x f) m)) :
+    tf.Encloses r (tf.lift r f a m) x y n m
+  rw [←tf.locate_at a x u] at v second
+  exact ⟨⟨u,v⟩,first.lower,first.upper,second.lower,second.upper,first.width,second.width⟩
+
+-- The second threshold is independent of which sufficiently refined
+-- certificate is used for x. All later searches isolate the same pair.
++ tf.track (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g)
+    (ok : tf.holds r f) :
+    ∃ x y, tf.inside r x y ∧ fq.at x y f ∧ ∃ k j : ℕ, ∀ n m : ℕ, k ≤ n → j ≤ m →
+      tf.Encloses r (tf.search r f g n m) x y n m
+  obtain ⟨x,s,b,k,h⟩ := (qf.locate_iff r.l r.h g).mp ((tf.project_iff r f g pr).mpr ok)
+  have hit := (pr x s.low s.high).mp s.yes
+  obtain ⟨y,t,c,j,u⟩ := (qf.locate_iff r.u r.w (fq.fiber x f)).mp hit
+  refine ⟨x,y,⟨s.low,s.high,t.low,t.high⟩,(fq.fiber_at x y f).mp t.yes,k,j,?_⟩
+  intro n m i z; unfold tf.search
+  exact tf.join r f _ x y n m _ _ (h n i) (b n) (u m z) (c m)
+
++ tf.complete (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g)
+    (ok : tf.holds r f) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → tf.verify r f (tf.search r f g n n)
+  obtain ⟨x,y,i,v,k,j,t⟩ := tf.track r f g pr ok
+  refine ⟨k+j,?_⟩; intro n z
+  exact tf.verify_of r f _ x y n n (t n n (by omega) (by omega)) v
+
++ tf.certificate_iff (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g) :
+    tf.holds r f ↔ ∃ c, tf.verify r f c
+  constructor
+  · intro h; obtain ⟨k,t⟩ := tf.complete r f g pr h
+    exact ⟨tf.search r f g k k,t k (by omega)⟩
+  · intro h; obtain ⟨c,u⟩ := h
+    obtain ⟨x,y,k,v,w⟩ := tf.sound r f c u
+    exact ⟨x,y,k,w⟩

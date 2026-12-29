@@ -1,0 +1,45 @@
+import dyadic_cycle_size
+import dyadic_power_graph
+
+-> cts.x : sc.Expr := sc_arg 0
+-> cts.y : sc.Expr := sc_arg 1
+-> cts.z : sc.Expr := sc_arg 2
+-> cts.cube : sc.Expr := dg.power cts.x 3
+-> cts.mix : sc.Expr := sc_sum sc_one (sc_sum cts.y (sc_product cts.x cts.z))
+
+-- The minimum of x^3+y^3+z^3 is attained at the common cube
+-- root of four. Detect equality and a failure one unit higher.
++ cts.tie : db.cycle_test 0 12 cts.cube ∧ ¬db.cycle_strict 0 12 cts.cube ∧ ¬db.cycle_test 0 13 cts.cube
+  decide
+
++ cts.order : db.newBelow 0 (sc.num db.new 12) (db.cycle cts.cube)
+  exact (db.cycle_test_iff 0 12 (by decide) cts.cube).mp cts.tie.1
+
++ cts.no_gain : ¬sc.gain db.new (db.newBelow 0) (sc.num db.new 12) (db.cycle cts.cube)
+  rw [←db.cycle_strict_iff 0 12 (by decide)]; exact cts.tie.2.1
+
++ cts.linear : db.cycle_strict 0 4 cts.x ∧ ¬db.cycle_test 0 5 cts.x
+  decide
+
++ cts.corner : db.cycle_test 1 3 cts.x ∧ ¬db.cycle_strict 1 3 cts.x ∧ ¬db.cycle_test 1 4 cts.x
+  decide
+
+-- Every coefficient is nonzero. At positive arity the expression
+-- has a rational tie despite the two nonconstant terms.
++ cts.mixed : db.cycle_strict 0 15 cts.mix ∧ ¬db.cycle_test 0 16 cts.mix ∧
+    db.cycle_test 5 9 cts.mix ∧ ¬db.cycle_strict 5 9 cts.mix
+  decide
+
++ cts.deep : db.cycle_test 0 3145728 (dg.power cts.z 30) ∧
+    ¬db.cycle_strict 0 3145728 (dg.power cts.z 30)
+  decide
+
++ cts.below_constant : db.cycle_strict 0 2 sc_one ∧ ¬db.cycle_strict 0 3 sc_one
+  decide
+
++ cts.find : db.cycle_size 0 cts.x = 4 ∧ db.cycle_size 0 cts.cube = 12 ∧
+    db.cycle_size 0 cts.mix = 15 ∧ db.cycle_size 1 cts.mix = 9
+  decide
+
++ cts.large : db.cycle_size 0 (dg.power cts.z 30) = 3145728
+  decide

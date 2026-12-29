@@ -1,0 +1,45 @@
+-- Match a checked local trace by the set of its original keys.
+-- The digit search is executable even on reordered certificates.
+import core_rank
+import log_tie_product
+
+-> mnc.key (w : mnc.Cert) (is : list ℕ) : Prop :=
+  all (fun i => i ∈ is) w.ids ∧ all (fun i => i ∈ w.ids) is
+
++ mnc.key_iff (w : mnc.Cert) (is : list ℕ) : mnc.key w is ↔ mco.same w.ids is
+  simp only [mnc.key,list.all_iff,mco.same,mco.sub]
+
++ mnc.key_eq (bs rs : list fme.Row) (t : pg.Test) (w : mnc.Cert)
+    (is : list ℕ) (m : is ∈ mnc.ties bs rs t) (h : mco.same w.ids is) :
+    ∀ js ∈ mnc.ties bs rs t, mnc.key w js ↔ js = is
+  intro js k; rw [mnc.key_iff]
+  constructor
+  · intro e; apply mnc.ties_order bs rs t js is k m
+    exact ⟨mco.chain _ _ _ h.1 e.2,mco.chain _ _ _ e.1 h.2⟩
+  · intro e; rw [e]; exact h
+
++ mnc.factor_once (bs : list fme.Row) (t : pg.Test) (xs : list (list fme.Row)) :
+    all mco.unique (mnc.factors bs t xs)
+  rw [mnc.factors,list.all_map,list.all_iff]; intro rs k; exact mnc.ties_once bs rs t
+
+-> mnc.offset (bs : list fme.Row) (t : pg.Test) (xs : list (list fme.Row)) (ws : list mnc.Cert) : ℕ :=
+  mri.number mnc.key (mnc.factors bs t xs) ws
+
++ mnc.offset_eq (bs : list fme.Row) (t : pg.Test) (xs : list (list fme.Row)) :
+    ∀ ws v, v ∈ mnc.vectors bs t xs → mnc.matches ws v →
+      mnc.offset bs t xs ws = mri.rank (mnc.factors bs t xs) v
+  induction xs with ws v m k rs xs ih ws v m k
+  · simp only [mnc.vectors,mnc.factors,map,mco.grid,mem_cons,mem_nil] at m; rw [m]; rfl
+  · rw [mnc.vector_step] at m; obtain ⟨is,us,a,b,c⟩ := m
+    rw [c] at k ⊢
+    cases ws with h w ws z h <;> simp only [mnc.matches] at h
+    have j := mri.digit_eq (mnc.key w) (fun i => i = is) (mnc.ties bs rs t) (mnc.key_eq bs rs t w is a h.1)
+    have l := ih ws us b h.2
+    change mri.digit (mnc.key w) (mnc.ties bs rs t) * mnc.ways bs t xs + mnc.offset bs t xs ws =
+      mri.rank (mnc.ties bs rs t :: mnc.factors bs t xs) (is :: us)
+    rw [j,l,mri.rank_cons]; rfl
+
++ mnc.matches_refl (ws : list mnc.Cert) : mnc.matches ws (map mnc.Cert.ids ws)
+  induction ws with w ws ih
+  · trivial
+  · simp only [mnc.matches,map,mco.same]; exact ⟨⟨mco.self _,mco.self _⟩,ih⟩

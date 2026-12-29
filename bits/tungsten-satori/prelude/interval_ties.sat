@@ -1,0 +1,45 @@
+-- A tie with strict inequality to its left must land on a grid
+-- boundary if the original coefficient checker succeeds.
+import interval_strict
+
+-> mesh.inside (x : ℝ) : ℕ → ℝ → ℝ → Prop
+  | 0, l, h => l < x ∧ x < h
+  | n+1, l, h => mesh.inside x n l ((l+h)/2) ∨ mesh.inside x n ((l+h)/2) h
+
++ mesh.bounds (x : ℝ) (n : ℕ) :
+    ∀ l h, mesh.inside x n l h → l < x ∧ x < h
+  induction n with l h p n ih l h p
+  · exact p
+  · have w : mesh.inside x n l ((l+h)/2) ∨ mesh.inside x n ((l+h)/2) h := by exact p
+    obtain a | b := w
+    · obtain ⟨lo,hi⟩ := ih _ _ a; constructor <;> linarith
+    · obtain ⟨lo,hi⟩ := ih _ _ b; constructor <;> linarith
+
++ mesh.thirds (x : ℝ) (n : ℕ) :
+    ∀ l h, l < h → (3*x = l+l+h ∨ 3*x = l+h+h) → mesh.inside x n l h
+  induction n with l h ord p n ih l h ord p
+  · change l < x ∧ x < h
+    obtain a | b := p <;> constructor <;> linarith
+  · change mesh.inside x n l ((l+h)/2) ∨ mesh.inside x n ((l+h)/2) h
+    obtain a | b := p
+    · left; apply ih l ((l+h)/2) (by linarith); right; linarith
+    · right; apply ih ((l+h)/2) h (by linarith); left; linarith
+
++ ic.tie_obstruction (a b : sc.Expr) (x : ℝ) (tie : ic.at a x = ic.at b x) (n : ℕ) :
+    ∀ l h, mesh.inside x n l h → (∀ q, l ≤ q → q < x → ic.at a q < ic.at b q) →
+      ¬ic.check a b n l h
+  induction n with l h cell strict test n ih l h cell strict test
+  · obtain ⟨lo,hi⟩ := mesh.bounds x 0 l h cell
+    have u := ic.interior a b l h test (strict l (by linarith) lo) x (by linarith) hi
+    linarith
+  · obtain ⟨lo,hi⟩ := mesh.bounds x (n+1) l h cell
+    have split : ic.test a b l h ∨ (ic.check a b n l ((l+h)/2) ∧ ic.check a b n ((l+h)/2) h) := by exact test
+    obtain p | q := split
+    · have u := ic.interior a b l h p (strict l (by linarith) lo) x (by linarith) hi
+      linarith
+    · have sub : mesh.inside x n l ((l+h)/2) ∨ mesh.inside x n ((l+h)/2) h := by exact cell
+      obtain u | v := sub
+      · exact ih _ _ u strict q.1
+      · have f : ∀ y, (l+h)/2 ≤ y → y < x → ic.at a y < ic.at b y
+          intro y low high; exact strict y (by linarith) high
+        exact ih _ _ v f q.2

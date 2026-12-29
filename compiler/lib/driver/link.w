@@ -238,6 +238,29 @@
     return "-O0"
   "-O3"
 
+# Native M3 Max loop headers benefit from an 8-byte boundary. This costs
+# at most one instruction per loop. Leave other chips and size profiles
+# to LLVM, and respect an explicit alignment in TUNGSTEN_CLANG_OPT.
+-> clang_loop_flags
+  return "" if !release_mode || debug_enabled || cpu_target_mode != "native" || cross_target != ""
+  opt = env("TUNGSTEN_CLANG_OPT")
+  opt = profile_opt_flag() if opt == nil || opt == ""
+  return "" if opt != "-O3" && !opt.starts_with?("-O3 ")
+  return "" if opt.index("-falign-loops") != nil || opt.index("-fno-align-loops") != nil
+  return "" if !detect_target()[:features].include?("apple_m3_max")
+  " -falign-loops=8"
+
+# Cluster the small PIC entry points ahead of unrelated runtime code.
+# Restrict the measured layout to the default native M3 Max release
+# profile. User codegen and link overrides take precedence.
+-> clang_dispatch_order_path
+  return nil if clang_loop_flags() == "" || !native_w_runtime_available?()
+  opt = env("TUNGSTEN_CLANG_OPT")
+  return nil if (opt != nil && opt != "" && opt != "-O3") || extra_opt_flags.size() != 0
+  dir = resolve_runtime_dir()
+  path = dir + (dir.ends_with?("/") ? "" : "/") + "apple-m3-max.order"
+  file?(path) ? path : nil
+
 -> clang_extra_pass_flags
   return "" if extra_opt_flags.size() == 0
   mapped = []
@@ -370,8 +393,14 @@
   # called it from an error's list of calls. Programs without debug tables
   # print no calls and keep the smaller functions.
   frames = debug_enabled ? " --frame-pointers" : ""
-  sig << "runtime-w-clang-v3"
+  sig << "runtime-w-clang-v4"
   sig << frames
+  sig << "|"
+  # program_slice.w is lowered by this compiler. A change in lowering
+  # can change the archive even when all runtime sources are identical.
+  compiler_digest = digest_file64(exe)
+  return nil if compiler_digest == nil
+  sig << u64_hex(compiler_digest)
   sig << "|"
   sig << cross_target
   sig << "|"
@@ -595,20 +624,21 @@
 
   g_incremental[:temp_shard_dir] = nil
   parallel_objs = nil
+  codegen_opt = clang_opt + clang_loop_flags()
   if cross_target == "" && !full_runtime_lto
     if clang_opt == "-O3" && !frame_pointers && env("TUNGSTEN_PARALLEL_CODEGEN") == "1"
       parallel_objs = parallel_codegen_objects(ll_path, verbose)
     if parallel_objs == nil
-      parallel_objs = native_sharded_codegen_objects(ll_path, clang_opt, store_entries, verbose)
+      parallel_objs = native_sharded_codegen_objects(ll_path, codegen_opt, store_entries, verbose)
   elsif cross_target == "" && full_runtime_lto && !full_lto && release_mode && env("TUNGSTEN_SHARD_THINLTO") != "0"
-    parallel_objs = native_sharded_codegen_objects(ll_path, clang_opt, store_entries, verbose, "-flto=thin")
+    parallel_objs = native_sharded_codegen_objects(ll_path, codegen_opt, store_entries, verbose, "-flto=thin")
 
   clang_cmd = StringBuffer(0)
   if extra_opt_flags.include?("--print-passes")
-    << "\[tungsten:clang\] opt=" + clang_opt + " debug=" + debug_enabled.to_s() + " fast=" + fast_mode.to_s() + " lto=" + full_runtime_lto.to_s()
+    << "\[tungsten:clang\] opt=" + codegen_opt + " debug=" + debug_enabled.to_s() + " fast=" + fast_mode.to_s() + " lto=" + full_runtime_lto.to_s()
   clang_cmd << host_c_compiler()
   clang_cmd << " "
-  clang_cmd << clang_opt
+  clang_cmd << codegen_opt
   clang_cmd << " "
   clang_cmd << debug_compile_flag()
   clang_cmd << " "
@@ -673,6 +703,11 @@
     # symbol would break the link.
     clang_cmd << "-fveclib=Darwin_libsystem_m "
     clang_cmd << "-Wl,-dead_strip -Wl,-stack_size,0x8000000 "
+    order = clang_dispatch_order_path()
+    if order != nil
+      clang_cmd << "-Xlinker -order_file -Xlinker "
+      clang_cmd << dev_runtime_shell_quote(order)
+      clang_cmd << " "
     # --info-plist: the bundle keys of a bare executable (CFBundleName names
     # it in the menu bar). The plist's contents are in incremental_identity,
     # which keys both the irbin and the link-artifact caches.

@@ -1,0 +1,94 @@
+-- Direct sum preservation in the original two restriction orders.
+-- The arbitrary third summand may have several or repeated blocks.
+import dyadic_form_order
+
++ db.add_new (d : ℕ) (X Y Z : db.New) (xy : db.newBelow d X Y) :
+    db.newBelow d (db.new.add X Z) (db.new.add Y Z)
+  unfold db.newBelow; rw [dc.sum,dc.sum]
+  apply (da.open_iff d _ _).mpr
+  have x : ∀ xs, da.Good 1 xs := by intro xs; left; rfl
+  exact da.append_order d 1 (db.newBlocks X) (db.newBlocks Y) (db.newBlocks Z) (dr.nonempty db.unit Y.blocks) (x _) (x _) (x _) ((da.open_iff d (db.newBlocks X) (db.newBlocks Y)).mp xy)
+
++ db.add_rep (X Z : db.Old) (xs zs : list db.Cell) (x : db.represents X xs) (z : db.represents Z zs) :
+    db.represents (db.old.add X Z) (xs ++ zs)
+  have e : db.oldBlocks (db.old.add X Z) = db.oldBlocks X ++ db.oldBlocks Z
+    exact db.safe_append [] X.blocks Z.blocks
+  refine ⟨?_,da.clean xs zs x.2 z.2⟩
+  rw [e,x.1,z.1,db.map_append]
+
++ db.add_old (d : ℕ) (X Y Z : db.Old) (xy : db.oldBelow d X Y) :
+    db.oldBelow d (db.old.add X Z) (db.old.add Y Z)
+  obtain ⟨xs,ys,x,y,t⟩ := xy
+  have z := db.rep_old Z
+  have a := db.add_rep X Z _ _ x z; have b := db.add_rep Y Z _ _ y z
+  refine ⟨xs ++ map db.bare (db.oldBlocks Z),ys ++ map db.bare (db.oldBlocks Z),a,b,?_⟩
+  apply (da.closed_iff d (xs ++ map db.bare (db.oldBlocks Z)) (ys ++ map db.bare (db.oldBlocks Z)) b.2).mpr
+  exact da.append_order d 0 xs ys (map db.bare (db.oldBlocks Z)) (dt.nonempty Y ys y) (by right; exact x.2) (by right; exact y.2) (by right; exact z.2) ((da.closed_iff d xs ys y.2).mp t)
+
+-- Commuting the two tagged summands puts the restriction on the
+-- other side. Transitivity then permits changing both inputs.
+
+-> da.switch (s i : ℕ) : ℕ := db.pair (1-db.fst i) (db.snd i)
+
++ da.cat_flip (X Y : da.Form) : da.Iso (da.cat X Y) (da.cat Y X)
+  refine ⟨da.switch,da.switch,?_⟩; intro A B e; simp [da.cat]
+  rw [add_comm.real]; congr 1 <;> congr 1 <;> funext x <;> apply e <;> intro s <;>
+    simp only [da.switch,da.tag,(db.pair_spec _ _).1,(db.pair_spec _ _).2]
+
++ da.reflexive (n : ℕ) (X : da.Form) : da.Order n X X
+  intro eps pe c pc; refine ⟨0,0,?_⟩; intro r hr
+  refine ⟨1,⟨by decide,dr.budget eps pe r⟩,fun _ _ i j => db.bit (i = j),?_,?_⟩
+  · intro j s x y; exact db.bit_height _ _
+  · intro x; rw [dr.one_sum,da.identity]; exact dr.exact _ _
+
++ db.plus_old (d : ℕ) (X Y : db.Old) : db.oldBelow d (db.old.add X Y) (db.old.add Y X)
+  have x := db.rep_old X; have y := db.rep_old Y
+  have a := db.add_rep X Y _ _ x y; have b := db.add_rep Y X _ _ y x
+  set xs := map db.bare (db.oldBlocks X) with ax
+  set ys := map db.bare (db.oldBlocks Y) with ay
+  refine ⟨xs ++ ys,ys ++ xs,a,b,?_⟩
+  have p : da.Good 0 (xs ++ ys) := by right; exact a.2
+  have q : da.Good 0 (ys ++ xs) := by right; exact b.2
+  apply (da.closed_iff d (xs ++ ys) (ys ++ xs) b.2).mpr
+  apply (da.equivalent d 0 _ _ p q (dt.nonempty _ _ b)).mpr
+  have l := da.append_tensor d 0 xs ys; have r := da.append_tensor d 0 ys xs
+  have f := da.cat_flip (da.tensor d 0 xs) (da.tensor d 0 ys)
+  have u := da.finite_cat _ _ (da.finite_tensor d 0 ys) (da.finite_tensor d 0 xs)
+  exact da.change (da.arity d 0) _ _ _ _ (da.trans _ _ _ l f) r u (da.finite_tensor d 0 (ys ++ xs)) (da.reflexive (da.arity d 0) (da.cat (da.tensor d 0 ys) (da.tensor d 0 xs)))
+
++ db.add_left_new (d : ℕ) (X Y Z : db.New) (xy : db.newBelow d X Y) :
+    db.newBelow d (db.new.add Z X) (db.new.add Z Y)
+  have p := db.trans_new d _ _ _ (db.plus_new d Z X) (db.add_new d X Y Z xy)
+  exact db.trans_new d _ _ _ p (db.plus_new d Y Z)
+
++ db.add_left_old (d : ℕ) (X Y Z : db.Old) (xy : db.oldBelow d X Y) :
+    db.oldBelow d (db.old.add Z X) (db.old.add Z Y)
+  have p := db.trans_old d _ _ _ (db.plus_old d Z X) (db.add_old d X Y Z xy)
+  exact db.trans_old d _ _ _ p (db.plus_old d Y Z)
+
++ db.add_mono_new (d : ℕ) (X Y U V : db.New) (xy : db.newBelow d X Y) (uv : db.newBelow d U V) :
+    db.newBelow d (db.new.add X U) (db.new.add Y V)
+  exact db.trans_new d _ _ _ (db.add_new d X Y U xy) (db.add_left_new d U V Y uv)
+
++ db.add_mono_old (d : ℕ) (X Y U V : db.Old) (xy : db.oldBelow d X Y) (uv : db.oldBelow d U V) :
+    db.oldBelow d (db.old.add X U) (db.old.add Y V)
+  exact db.trans_old d _ _ _ (db.add_old d X Y U xy) (db.add_left_old d U V Y uv)
+
+-- After the direct sum proof, db.Contexts has just the tensor
+-- factor obligation. Its earlier callers keep the same signatures.
+-> db.mul_context (d : ℕ) : Prop :=
+  ∀ X Y Z, db.newBelow d X Y → db.newBelow d (db.new.mul X Z) (db.new.mul Y Z)
+
++ db.contexts (d : ℕ) (mul : db.mul_context d) : db.Contexts d
+  exact ⟨db.add_new d,mul⟩
+
++ db.comparison_of_mul (d : ℕ) (mul : db.mul_context d) (step : db.reblock d)
+    (s : ℝ) (hs : 0 < s) : seg.comparison (db.Ndata d s) s
+  exact db.comparison_of_contexts d (db.contexts d mul) step s hs
+
++ db.insertion_of_mul (d : ℕ) (mul : db.mul_context d) (step : db.reblock d)
+    (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (old : spectral.Point (db.Odata d s) H)
+    (rho : ℝ) (lo : 0 ≤ rho) (hi : rho ≤ 1) :
+    ∃ G, spectral.Point (db.Ndata d s) G ∧ (∀ x, G (db.lift x) = H x) ∧
+      G db.ap = rho*H db.wire ∧ G db.bp = (1-rho)*H db.wire
+  exact db.insertion_of_contexts d (db.contexts d mul) step s hs H old rho lo hi

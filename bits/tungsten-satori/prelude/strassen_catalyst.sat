@@ -1,0 +1,88 @@
+-- Absorb the additive buffer using the strict unit gap. In particular
+-- there is ONE multiplier working at all powers, even without any
+-- cancellation law in the original order.
+import strassen_separation
+
++ sc.expand (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (x : α) (n : ℕ) :
+    sc.same R (B.mul (sc.num B (n+1)) x) (seg.more B x n)
+  induction n with n ih
+  · exact h.laws.unit x
+  · rw [succ_eq_add_one.nat,sc.next B (n+1) (by omega)]
+    have d := h.laws.dist (sc.num B (n+1)) B.one x
+    have e := h.laws.unit x
+    exact ⟨h.trans _ _ _ d.1 (sc.add_both B R h _ _ _ _ ih.1 e.1),h.trans _ _ _ (sc.add_both B R h _ _ _ _ ih.2 e.2) d.2⟩
+
++ sc.repeat_buffer (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (a b z : α)
+    (r : R (B.add a z) (B.add b z)) (m : ℕ) (p : 0 < m) :
+    R (B.add (B.mul (sc.num B m) a) z) (B.add (B.mul (sc.num B m) b) z)
+  have step := sc.chain B R h _ _ _ _ (h.laws.plus z a) r (h.laws.plus b z)
+  have iter : ∀ n, R (B.add z (seg.more B a n)) (B.add z (seg.more B b n))
+    intro n; induction n with n ih
+    · exact step
+    · exact sc.paste B R h z z z _ _ _ _ ih step
+  have e := sc.expand B R h a (m-1); have f := sc.expand B R h b (m-1)
+  have eq : m-1+1 = m := by omega
+  rw [eq] at e f
+  have l := h.trans _ _ _ (h.add _ _ z e.1) (h.laws.plus (seg.more B a (m-1)) z)
+  have u := h.trans _ _ _ (h.laws.plus z (seg.more B b (m-1))) (h.add _ _ z f.2)
+  exact sc.chain B R h _ _ _ _ l (iter (m-1)) u
+
++ sc.enlarge (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (x y : α) :
+    R x (B.mul x y)
+  exact sc.chain B R h _ _ _ _ (h.laws.unit x).2 (h.mul _ _ x (h.laws.bottom y)) (h.laws.times y x)
+
+-- If (t*x + 1) + z ≤ t*y + z, take m ≥ z*x + 1. Repeating
+-- the inequality m times shares z, and (m*t + z)*x + 1 fits
+-- on the left. On the right, z ≤ z*y.
++ sc.absorb (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (bound : sc.bounded B R)
+    (x y : α) (g : sc.gain B (sc.buffer B R) x y) : sc.gain B R x y
+  unfold sc.gain at g ⊢; obtain ⟨t,r⟩ := g; unfold sc.buffer at r
+  obtain ⟨z,u⟩ := r
+  obtain ⟨m,p,hi⟩ := bound (B.add (B.mul z x) B.one)
+  have step := sc.repeat_buffer B R h _ _ z u m p
+  set M := sc.num B m with eq
+  use B.add (B.mul M t) z
+  have a := h.add _ _ B.one (h.laws.dist (B.mul M t) z x).1
+  have b := h.laws.group (B.mul (B.mul M t) x) (B.mul z x) B.one
+  have c := h.trans _ _ _ hi (h.trans _ _ _ (h.laws.unit M).2 (h.laws.times B.one M))
+  have l := sc.chain B R h _ _ _ _ a b.1 (sc.add_both B R h _ _ _ _ (h.laws.assoc M t x).1 c)
+  have v := h.trans _ _ _ (sc.split B R h (B.mul t x) B.one M).2 (h.laws.project (B.mul M (B.add (B.mul t x) B.one)) z)
+  have w := sc.add_both B R h _ _ _ _ (h.laws.assoc M t y).2 (sc.enlarge B R h z y)
+  have f := h.trans _ _ _ w (h.laws.dist (B.mul M t) z y).2
+  exact sc.chain B R h _ _ _ _ l v (h.trans _ _ _ step f)
+
++ sc.dichotomy (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (bound : sc.bounded B R)
+    (x y : α) : sc.gain B R x y ∨ ∃ V, sc.Val B R V ∧ V y ≤ V x
+  by_cases g : sc.gain B (sc.buffer B R) x y
+  · left; exact sc.absorb B R h bound x y g
+  · right
+    have sub := sc.buffer_sub B R h
+    obtain ⟨V,v,p⟩ := sc.separate B _ (sc.buffer_order B R h) (sc.buffer_cancel B R h)
+      (sc.lift_bound B R _ sub bound) x y g
+    refine ⟨V,⟨v.one,v.positive,?_,v.add,v.mul⟩,p⟩
+    intro i j r; exact v.mono i j (sub i j r)
+
++ sc.iterate (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (t x y : α)
+    (le : R (B.mul t x) (B.mul t y)) (n : ℕ) :
+    R (B.mul t (seg.power B x n)) (B.mul t (seg.power B y n))
+  induction n with n ih
+  · exact h.refl (B.mul t B.one)
+  · have l := sc.chain B R h _ _ _ _ (h.laws.assoc t (seg.power B x n) x).2
+      (h.mul _ _ x ih) (sc.cross B R h t (seg.power B y n) x)
+    have r := sc.chain B R h _ _ _ _ (h.mul _ _ (seg.power B y n) le)
+      (sc.cross B R h t y (seg.power B y n)) (h.laws.assoc t (seg.power B y n) y).1
+    exact h.trans _ _ _ l r
+
+-> sc.powers (B : seg.Ops α) (R : α → α → Prop) (x y : α) : Prop :=
+  ∃ k : ℕ, 0 < k ∧ ∀ n : ℕ, R (seg.power B x n) (seg.more B (seg.power B y n) (k-1))
+
++ sc.uniform (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (bound : sc.bounded B R)
+    (x y : α) (g : sc.gain B R x y) : sc.powers B R x y
+  obtain ⟨t,r⟩ := g
+  obtain ⟨k,p,cap⟩ := bound t
+  refine ⟨k,p,?_⟩; intro n
+  have step := h.trans _ _ _ (h.laws.project (B.mul t x) B.one) r
+  have start := h.trans _ _ _ (sc.enlarge B R h (seg.power B x n) t) (h.laws.times (seg.power B x n) t)
+  have last := sc.expand B R h (seg.power B y n) (k-1)
+  have eq : k-1+1 = k := by omega; rw [eq] at last
+  exact sc.chain B R h _ _ _ _ start (sc.iterate B R h t x y step n) (h.trans _ _ _ (h.mul _ _ (seg.power B y n) cap) last.1)

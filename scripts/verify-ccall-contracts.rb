@@ -102,7 +102,8 @@ end
 class EmitterContracts
   attr_reader :contracts
 
-  def initialize(path)
+  def initialize(path, actual)
+    @actual = actual
     @lines = File.readlines(path, chomp: true)
     @source_path = path.delete_prefix(ROOT + "/")
     @env = {}
@@ -152,6 +153,16 @@ class EmitterContracts
           evaluate(expression)
         end
         @env[name] = value if value
+      end
+      # The shared runtime table emits all-boxed signatures. Read their
+      # arity from declare_runtime and compare with the independent export
+      # and header below, just as for the explicit declarations.
+      if (match = stripped.match(/\Aout << declare_boxed_call\("([a-z0-9_]+)"\)\z/))
+        symbol = match[1]
+        boxed = Type.new(llvm: "i64", abi: "value")
+        args = Array.new(@actual.fetch(symbol).args.size, boxed)
+        @contracts[symbol] = Contract.new(symbol: symbol, return_type: boxed, args: args, source: source)
+        next
       end
       next unless stripped =~ /\Aout << declare_fn(?:_attrs|_noreturn)?\((.*)\)\z/
 
@@ -524,8 +535,8 @@ def signature(contract, semantic: true)
   values + contract.args.map { |arg| [arg.llvm, semantic ? arg.abi : nil] }
 end
 
-emitter = EmitterContracts.new(EMITTER).contracts
 actual = parse_actual_emitter
+emitter = EmitterContracts.new(EMITTER, actual).contracts
 header = parse_c_contracts(RUNTIME_H)
 exports = tracked_files(RUNTIME_W).sort.map { |path| parse_export_contracts(path) }.reduce({}, :merge)
 abort "ccall-contracts: no exported runtime definitions in #{RUNTIME_W}" if exports.empty?

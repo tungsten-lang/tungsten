@@ -1,0 +1,86 @@
+-- A block of length j used t times has exactly j*t letters.
+-- Repeating the supplier k times gives k^t independently tagged copies.
+import dyadic_tensor_product
+
+-> dq.form (d : ℕ) (X : db.New) : da.Form := da.tensor d 1 (db.newBlocks X)
+-> dq.copies (k : ℕ) (X : da.Form) : da.Form := da.bundle k (fun _ => X)
+
++ dq.finite (d : ℕ) (X : db.New) : da.Finite (dq.form d X)
+  exact da.finite_tensor d 1 (db.newBlocks X)
+
++ dq.finite_copies (k : ℕ) (X : da.Form) (p : da.Finite X) : da.Finite (dq.copies k X)
+  exact da.finite_bundle k (fun _ => X) (by intro i; exact p)
+
++ dq.power (d : ℕ) (X : db.New) (j : ℕ) :
+    da.Iso (dq.form d (seg.power db.new X j)) (da.pow (dq.form d X) j)
+  induction j with j ih
+  · have a : da.Iso (dq.form d db.new.one) (da.cell d 1 db.unit)
+      exact da.bundle_one (da.letter d 1 [db.unit])
+    exact da.trans _ _ _ a (da.cell_one d 1)
+  · have a : da.Iso (dq.form d (db.new.mul (seg.power db.new X j) X))
+        (da.product (dq.form d X) (dq.form d (seg.power db.new X j)))
+      unfold dq.form; rw [dc.mul]; exact dm.cross d _ _
+    exact da.trans _ _ _ a (da.congr _ _ _ _ (da.refl (dq.form d X)) ih)
+
++ dq.add (X : da.Form) (j t : ℕ) :
+    da.Iso (da.pow X (j+t)) (da.product (da.pow X j) (da.pow X t))
+  induction j with j ih
+  · rw [zero_add.nat]; exact da.symm _ _ (da.neutral (da.pow X t))
+  · have e : j+1+t = j+t+1 := by omega
+    rw [succ_eq_add_one.nat,e]; exact da.trans _ _ _ (da.congr _ _ _ _ (da.refl X) ih) (da.symm _ _ (da.assoc X (da.pow X j) (da.pow X t)))
+
++ dq.mul (X : da.Form) (j t : ℕ) :
+    da.Iso (da.pow (da.pow X j) t) (da.pow X (j*t))
+  induction t with t ih
+  · rw [mul_zero.nat]; exact da.refl da.unit
+  · rw [succ_eq_add_one.nat,left_distrib.nat,mul_one.nat,add_comm.nat (j*t) j]
+    exact da.trans _ _ _ (da.congr _ _ _ _ (da.refl (da.pow X j)) ih) (da.symm _ _ (dq.add X j (j*t)))
+
++ dq.next (k : ℕ) (X : da.Form) :
+    da.Iso (dq.copies (k+1) X) (da.cat (dq.copies k X) X)
+  have a : da.Iso (dq.copies (k+1) X) (da.cat (dq.copies k X) (dq.copies 1 X))
+    refine ⟨da.side k,da.offset k,?_⟩; intro A B e
+    simp [dq.copies,da.bundle,da.cat,sum_below.split.real]
+    congr 1
+    · apply sum_below.congr; intro i hi; congr 1; funext x; exact e _ _ (da.left_side k i hi x)
+    · rw [dr.one_sum]; congr 1; funext x; exact e _ _ (da.right_side k 0 x)
+  have b : da.Iso (dq.copies 1 X) X := by exact da.bundle_one (fun _ => X)
+  exact da.trans _ _ _ a (da.cats _ _ _ _ (da.refl (dq.copies k X)) b)
+
++ dq.more (d : ℕ) (Y : db.New) (k : ℕ) :
+    da.Iso (dq.form d (seg.more db.new Y k)) (dq.copies (k+1) (dq.form d Y))
+  induction k with k ih
+  · exact da.symm _ _ (da.bundle_one (fun _ => dq.form d Y))
+  · have a : da.Iso (dq.form d (db.new.add (seg.more db.new Y k) Y))
+        (da.cat (dq.form d (seg.more db.new Y k)) (dq.form d Y))
+      unfold dq.form; rw [dc.sum]; exact da.append_tensor d 1 _ _
+    have b := da.cats _ _ _ _ ih (da.refl (dq.form d Y))
+    exact da.trans _ _ _ a (da.trans _ _ _ b (da.symm _ _ (dq.next (k+1) (dq.form d Y))))
+
++ dq.copy_iso (k : ℕ) (X Y : da.Form) (p : da.Iso X Y) :
+    da.Iso (dq.copies k X) (dq.copies k Y)
+  exact da.bundles k (fun _ => X) (fun _ => Y) (by intro i; exact p)
+
++ dq.copy_pow (k t : ℕ) (X : da.Form) (p : da.Finite X) :
+    da.Iso (da.pow (dq.copies k X) t) (dq.copies (k^t) (da.pow X t))
+  induction t with t ih
+  · rw [pow_zero.nat]; exact da.symm _ _ (da.bundle_one (fun _ => da.unit))
+  · rw [succ_eq_add_one.nat,pow_succ.nat]
+    have a := da.congr _ _ _ _ (da.refl (dq.copies k X)) ih
+    have b : da.Iso (dq.copies (k^t*k) (da.product X (da.pow X t)))
+        (da.product (dq.copies k X) (dq.copies (k^t) (da.pow X t)))
+      exact da.bundle_product k (k^t) (fun _ => X) (fun _ => da.pow X t) (by intro i; exact p)
+    exact da.trans _ _ _ a (da.symm _ _ b)
+
++ dq.target (d : ℕ) (X : db.New) (j t : ℕ) :
+    da.Iso (da.pow (dq.form d (seg.power db.new X j)) t) (da.pow (dq.form d X) (j*t))
+  exact da.trans _ _ _ (da.pow_iso _ _ (dq.power d X j) t) (dq.mul (dq.form d X) j t)
+
++ dq.supply (d : ℕ) (Y : db.New) (k j t : ℕ) (pk : 0 < k) :
+    da.Iso (da.pow (dq.form d (seg.more db.new (seg.power db.new Y j) (k-1))) t)
+      (dq.copies (k^t) (da.pow (dq.form d Y) (j*t)))
+  have a := dq.more d (seg.power db.new Y j) (k-1)
+  have e : k-1+1 = k := by omega
+  rw [e] at a
+  have b := dq.copy_pow k t _ (dq.finite d (seg.power db.new Y j))
+  exact da.trans _ _ _ (da.pow_iso _ _ a t) (da.trans _ _ _ b (dq.copy_iso (k^t) _ _ (dq.target d Y j t)))

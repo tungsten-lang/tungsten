@@ -1,0 +1,62 @@
+-- Fused base and extra lists each evaluate as tensor products.
+-- Padding the base adds just one singleton slice.
+import dyadic_array_split
+
++ da.lift_mul (d : ℕ) (M N : db.Array) :
+    dr.lift d (db.times M N) = db.times (dr.lift d M) (dr.lift d N)
+  simp [dr.lift,db.times]; congr 1
+  · funext s; by_cases h : s < d <;> simp [h]
+  · funext a; funext b; funext q; congr 1
+    · congr 1; funext s; unfold db.limit
+      by_cases h : s < d
+      · simp [h]; rfl
+      · simp [h,(da.zeros (N.dim s)).1]
+    · congr 1; funext s; unfold db.limit
+      by_cases h : s < d
+      · simp [h]; rfl
+      · simp [h,(da.zeros (N.dim s)).2]
+
++ da.table_one (d e : ℕ) : da.Iso (da.table d ((db.identity 1).get e)) da.unit
+  refine ⟨fun _ _ => 0,fun _ _ => 0,?_⟩; intro A B h
+  have ax : da.axes d ((db.identity 1).get e) = (fun _ => 1)
+    funext s; simp [da.axes,db.identity,db.matrix]
+  simp [da.table,ax,da.unit,da.atom]
+  rw [←db.grid_one (d+3) (B (fun _ => 0))]
+  apply dt.grid_eq; intro x hx
+  have val : da.coeff d ((db.identity 1).get e) x = 1
+    have l : x (d+1) = 0 := by have m := hx (d+1) (by omega); omega
+    have r : x d = 0 := by have m := hx d (by omega); omega
+    unfold da.coeff; rw [l,r]; simp [db.entry,db.identity,db.matrix]
+  rw [val,one_mul.real]; apply h; intro s; refine ⟨rfl,?_⟩
+  unfold db.limit; by_cases hs : s < d+3
+  · rw [if_pos hs]; have u := hx s hs; omega
+  · rw [if_neg hs]
+
++ da.lift_one (d : ℕ) : dr.lift d ((db.identity 1).get d) = (db.identity 1).get d
+  simp [db.identity,db.matrix,dr.lift]
+
++ da.lists (d e : ℕ) (L : db.Array → db.Array)
+    (one : L ((db.identity 1).get e) = (db.identity 1).get e)
+    (mul : ∀ M N, L (db.times M N) = db.times (L M) (L N)) (xs ys : list db.Tensor) :
+    da.Iso (da.table d (L ((db.dense (xs ++ ys)).get e)))
+      (da.product (da.table d (L ((db.dense xs).get e))) (da.table d (L ((db.dense ys).get e))))
+  induction xs with x xs ih
+  · simp only [append,db.dense,one]
+    have p := da.congr _ _ _ _ (da.table_one d e) (da.refl (da.table d (L ((db.dense ys).get e))))
+    exact da.symm _ _ (da.trans _ _ _ p (da.neutral (da.table d (L ((db.dense ys).get e)))))
+  · have step : ∀ ts, L ((db.dense (x :: ts)).get e) =
+        db.times (L (db.checked e (x.get e))) (L ((db.dense ts).get e))
+      intro ts; exact mul (db.checked e (x.get e)) ((db.dense ts).get e)
+    simp only [append,step]
+    set A := L (db.checked e (x.get e)) with eq
+    set B := L ((db.dense xs).get e) with eb
+    set C := L ((db.dense ys).get e) with ec
+    have l := da.kron d A (L ((db.dense (xs ++ ys)).get e))
+    have b := da.congr _ _ _ _ (da.refl (da.table d A)) ih
+    have t := da.congr _ _ _ _ (da.kron d A B) (da.refl (da.table d C))
+    exact da.trans _ _ _ (da.trans _ _ _ l b) (da.symm _ _ (da.trans _ _ _ t (da.assoc (da.table d A) (da.table d B) (da.table d C))))
+
++ da.shuffle_four (A B C D : da.Form) (b : da.Finite B) (c : da.Finite C) :
+    da.Iso (da.product (da.product A B) (da.product C D)) (da.product (da.product A C) (da.product B D))
+  have m := da.congr _ _ _ _ (da.refl A) (da.move B C D b c)
+  exact da.trans _ _ _ (da.assoc A B (da.product C D)) (da.trans _ _ _ m (da.symm _ _ (da.assoc A C (da.product B D))))

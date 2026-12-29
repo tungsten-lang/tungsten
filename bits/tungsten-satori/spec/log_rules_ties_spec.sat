@@ -1,0 +1,133 @@
+-- Test branchwise positions and the distinction between supported,
+-- passing, and unsupported rules. The large count uses no grid.
+import log_monomial_ties
+
+-> ties2.duo : qp.Rule := qp_or mlp.twins mlp.twins
+-> ties2.low : qp.Rule := qp_lt mlp.xy mlp.two
+-> ties2.mix : qp.Rule := qp_or mlp.twins ties2.low
+-> ties2.pin : qp.Rule := qp_and (qp_eq (sc_arg 0) sc_one) (qp_eq (sc_arg 1) sc_one)
+-> ties2.bad : qp.Rule := qp_eq (sc_sum (sc_arg 0) (sc_arg 1)) mlp.two
+-> ties2.shift : qp.Rule := qp_and ties2.low (qp_lt mlp.xy sc_one)
+-> ties2.twice : qp.Rule := qp_and ties2.low ties2.low
+-> ties2.reverse : list mnc.Cert := mlp.rebuild 0 ties2.pin pg_some [[2,0]]
+-> ties2.choices : list (list (list ℕ)) := [[[0],[0]],[[0],[1]],[[1],[0]],[[1],[1]]]
+
++ ties2.zero : mnc.ways [] pg_some [] = 1
+  decide
+
++ ties2.empty : mnc.vectors [] pg_some [] = [[]]
+  decide
+
++ ties2.free : mnc.vectors phx.triangle pg_many [[],[]] = [[[],[]]]
+  decide
+
++ ties2.live : mnc.vectors [] pg_many [phx.triangle,[]] = []
+  decide
+
++ ties2.shape : mlp.options 1 ties2.duo pg_some = [[[0],[1]],[[0],[1]]]
+  decide
+
++ ties2.grid : mlp.all_min 1 ties2.duo pg_some = ties2.choices
+  decide
+
++ ties2.ways : mlp.ways 1 ties2.duo pg_many = 4
+  decide
+
++ ties2.both : mlp.mandatory 1 ties2.duo pg_some 0 (fun j => j ≤ 1)
+  decide
+
++ ties2.neither : ¬mlp.forced 1 ties2.duo pg_some 0 0 ∧ ¬mlp.forced 1 ties2.duo pg_some 0 1
+  decide
+
++ ties2.past : ¬mlp.mandatory 1 ties2.duo pg_some 2 (fun j => True)
+  decide
+
++ ties2.end : ¬mlp.forced 1 ties2.duo pg_area 1 2
+  decide
+
++ ties2.one : mlp.ways 0 ties2.mix pg_some = 2
+  decide
+
++ ties2.forced : mlp.forced 0 ties2.mix pg_some 1 0
+  decide
+
++ ties2.unforced : ¬mlp.forced 0 ties2.mix pg_some 0 0
+  decide
+
++ ties2.changed : mlp.ways 1 ties2.mix pg_some = 0
+  decide
+
++ ties2.survives : mlp.rule 1 ties2.mix pg_some
+  decide
+
++ ties2.silent : ¬mlp.mandatory 1 ties2.mix pg_some 0 (fun j => True)
+  decide
+
++ ties2.alias : mlp.all_min 0 ties2.twice pg_some = [[[0]],[[1]]]
+  decide
+
++ ties2.swap : mlp.all_min 0 ties2.shift pg_some = [[[0]],[[1]]]
+  decide
+
++ ties2.single : mlp.all_min 1 ties2.shift pg_some = [[[1]]]
+  decide
+
++ ties2.must : mlp.forced 1 ties2.shift pg_some 0 1
+  decide
+
++ ties2.pin_some : mlp.all_min 0 ties2.pin pg_some = [[[0,2]]]
+  decide
+
++ ties2.pin_many : mlp.all_min 1 ties2.pin pg_many = [[[0,2]]]
+  decide
+
++ ties2.pin_area : mlp.all_min 1 ties2.pin pg_area = [[[0]],[[2]]]
+  decide
+
++ ties2.ordered : ¬([[2,0]] ∈ mlp.all_min 0 ties2.pin pg_some)
+  decide
+
++ ties2.external : mlp.min_check 0 ties2.pin pg_some ties2.reverse
+  decide
+
++ ties2.trace : mlp.min_check 1 ties2.duo pg_some (mlp.rebuild 1 ties2.duo pg_some [[1],[0]])
+  decide
+
++ ties2.invalid : ¬mlp.min_check 1 ties2.duo pg_some (mlp.rebuild 1 ties2.duo pg_some [[0],[2]])
+  decide
+
++ ties2.missing : ¬([[0]] ∈ mlp.all_min 1 ties2.duo pg_some)
+  decide
+
++ ties2.mismatch : ¬([[0],[1],[]] ∈ mlp.all_min 1 ties2.duo pg_some)
+  decide
+
++ ties2.unsupported : ¬mlp.ready ties2.bad ∧ mlp.ways 0 ties2.bad pg_area = 0
+  decide
+
++ ties2.guard : mlp.all_min 1 (qp_or ties2.bad mlp.twins) pg_area = []
+  decide
+
++ ties2.bad_group : ¬mlp.mandatory 0 ties2.bad pg_area 0 (fun i => True)
+  decide
+
++ ties2.million : mlp.ways 1 (mlp.copies mlp.twins 19) pg_some = 1048576
+  decide
+
++ ties2.projection (s : ℝ) (hs : 0 < s) : ¬pg.large (qp.attained 0 s ties2.mix) pg_some
+  exact (mlp.ways_rates 0 ties2.mix (by decide) pg_some s hs).mp (by decide)
+
++ ties2.million_size : length (mlp.all_min 1 (mlp.copies mlp.twins 19) pg_some) = 1048576
+  rw [mlp.all_size]; exact ties2.million
+
+#axioms mco.grid_size
+#axioms mco.all_at
+#axioms mnc.vector_unique
+#axioms mnc.every_iff
+#axioms mlp.all_sound
+#axioms mlp.all_complete
+#axioms mlp.ways_rates
+#axioms mlp.forced_iff
+#axioms mlp.ways_or
+#axioms mlp.exponential
+#axioms ties2.million_size

@@ -1,0 +1,75 @@
+-- The reverse matching has scalar coefficient y. The cross
+-- matching is a product U(a,b)V(c,d) of arbitrary pairings.
+-- Each extra term may also use two arbitrary pairings.
+import symmetric_flattening
+import matching_cost_floor
+
+-> sfm.factor (x y : ℝ) (k r : ℕ)
+    (U V : ℕ → ℕ → ℝ) (X Y : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  ∀ a < k, ∀ b < k, ∀ c < k, ∀ d < k,
+    sfm.kernel x y a b c d = U a b*V c d+(∑ i < r, X a b i*Y c d i)
+
++ sfm.overhead (x y : ℝ) (p : x ≠ 0) (q : x+y ≠ 0) (k r : ℕ)
+    (U V : ℕ → ℕ → ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (t : sfm.factor x y k r U V X Y) : k*(k+1) ≤ 2*(r+1)
+  let A := fun a b i => if i = r then U a b else X a b i
+  let B := fun c d i => if i = r then V c d else Y c d i
+  apply sfm.rank x y p q k (r+1) A B
+  intro a ha b hb c hc d hd
+  have e : (∑ i < r, A a b i*B c d i) = (∑ i < r, X a b i*Y c d i)
+    apply sum_below.congr; intro i hi
+    rw [A_def,B_def,if_neg (by omega),if_neg (by omega)]
+  rw [sum_below_succ,e,A_def,B_def,if_pos (by omega),if_pos (by omega),t a ha b hb c hc d hd]; ring
+
++ sfm.compare (k r : ℕ) (u : k*(k+1) ≤ 2*(r+1)) :
+    sfm.cost (k:ℝ) ≤ 2*(k:ℝ)+(r:ℝ)
+  have h := (cast_le.real _ _).mpr u
+  have m : ((2:ℕ):ℝ) = 2 := by decide
+  rw [cast_mul.real,cast_mul.real,cast_add.real,cast_add.real,cast_one.real,m] at h
+  unfold sfm.cost; linarith
+
++ sfm.barrier (k : ℕ) (a : 1 < k) (T : ℝ) (u : sfm.cost (k:ℝ) ≤ T) :
+    46/25 < mxp.score (k:ℝ) T
+  have l := sfm.floor k a
+  have t : 1 < (k:ℝ) := by rw [←cast_one.real,cast_lt.real]; exact a
+  have p := sfm.positive k a
+  have b := (log_le_log _ T p (by linarith)).mpr u
+  unfold mxp.score at l ⊢
+  rw [lt_div_iff.real _ _ _ (log_pos _ t)] at l ⊢; linarith
+
++ sfm.limit (x y : ℝ) (p : x ≠ 0) (q : x+y ≠ 0) (k r : ℕ) (a : 1 < k)
+    (U V : ℕ → ℕ → ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (t : sfm.factor x y k r U V X Y) (T : ℝ) (u : 2*(k:ℝ)+(r:ℝ) ≤ T) :
+    1+21/25 < mxp.score (k:ℝ) T
+  have e := sfm.compare k r (sfm.overhead x y p q k r U V X Y t)
+  linarith [sfm.barrier k a T (by linarith)]
+
++ sfm.power (k r : ℕ) (a : 1 < k) (h : k*(k+1) ≤ 2*(r+1)) :
+    (k:ℝ)^46 < (2*(k:ℝ)+(r:ℝ))^25
+  have e := sfm.compare k r h
+  have t : 1 < (k:ℝ) := by rw [←cast_one.real,cast_lt.real]; exact a
+  have s : 0 < 2*(k:ℝ)+(r:ℝ) := by linarith [sfm.positive k a]
+  apply (mxp.lower _ _ 46 25 t s (by decide)).mp
+  have m : ((46:ℕ):ℝ)/((25:ℕ):ℝ) = 46/25 := by decide
+  rw [m]; exact sfm.barrier k a _ e
+
+-- Any four-factor decomposition at this price would have to
+-- cancel the diagonal. The coefficient of the swap is forced.
++ sfm.forced (x y : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 1 < k)
+    (U V : ℕ → ℕ → ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (t : sfm.factor x y k r U V X Y)
+    (h : (2*(k:ℝ)+(r:ℝ))^25 ≤ (k:ℝ)^46) : y = -x
+  by_contra e
+  have u := sfm.overhead x y p (by linarith) k r U V X Y t
+  linarith [sfm.power k r a u]
+
++ sfm.scalar (k r : ℕ) (a : 1 < k)
+    (U V : ℕ → ℕ → ℝ) (A B C D : ℕ → ℕ → ℝ)
+    (t : ∀ i < k, ∀ j < k, ∀ l < k, ∀ m < k,
+      sfm.kernel 1 1 i j l m = U i j*V l m+(∑ u < r, A i u*B j u*C l u*D m u)) :
+    (k:ℝ)^46 < (2*(k:ℝ)+(r:ℝ))^25
+  apply sfm.power k r a
+  apply sfm.overhead 1 1 (by decide) (by decide) k r U V (fun i j u => A i u*B j u) (fun l m u => C l u*D m u)
+  intro i hi j hj l hl m hm
+  rw [t i hi j hj l hl m hm]; congr 1
+  apply sum_below.congr; intro u hu; ring

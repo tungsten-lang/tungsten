@@ -11,6 +11,7 @@ use ./macho64_exec
 use ./elf64
 use ./ll_a64
 use ./ll_x64
+use ./ll_a64_reuse
 use ./lto
 
 -> cinder_shq(s)
@@ -303,7 +304,7 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
   return "" if rt_dig == ""
   tc_sig = file?(tc) ? cinder_hash_file_content(tc) : "no-tc"
   cn_sig = cinder_backend_digest(root)
-  tune_sig = cinder_native_rt_tuning_sig()
+  tune_sig = cinder_native_rt_tuning_sig() + "|" + rt_cfg.tuning().identity()
   key = "runtime-w-v4|" + tgt + "|" + rt_cfg.cpu().identity() + "|" + rt_cfg.mtune + "|" + rt_dig + "|" + tc_sig + "|" + cn_sig + "|" + tune_sig
   ar_name = "runtime-w-v1-" + cinder_fnv64_hex(key) + ".a"
   comp_dir = cinder_comp_cache_dir(root)
@@ -810,9 +811,9 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
 
 # Direct Pure-Tungsten Mach-O 64 `MH_EXECUTE` Linker + In-Process SHA-256 Code Signer!
 # Returns `:ok`, `:fallback` (when an input `.o`/`.a` contains unsupported exotic relocations), or `:err`.
--> cinder_direct_link_macho_buf(obj_label, obj_bb, out_path, rt_archive, companions, needs, extra_link_args = "", min_os = "", rt_buf = nil)
-  lnk = MachO64ExecLinker.new()
-  lnk.sdk_ver_u32 = cinder_macho_version_u32(min_os) if min_os != ""
+-> cinder_direct_link_macho_buf(obj_label, obj_bb, out_path, rt_archive, companions, needs, extra_link_args = "", cfg = nil, rt_buf = nil)
+  lnk = MachO64ExecLinker.new(cfg == nil ? nil : cfg.tuning())
+  lnk.sdk_ver_u32 = cinder_macho_version_u32(cinder_macos_min_version(cfg)) if cfg != nil
   return :fallback if !lnk.add_obj_buf(obj_label, obj_bb)
   ci = 0
   while ci < companions.size()
@@ -1000,7 +1001,7 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
 # Even a small caller can expand into several inlined runtime bodies.
 # Standalone -c and pass timing always compile. TUNGSTEN_SHARD_CACHE=0
 # bypasses both reads and writes.
--> cinder_module_object_path(root, modules, tgt, cfg, has_imports)
+-> cinder_module_object_path(root, modules, tgt, cfg, has_imports, reuse = nil)
   return "" if !cfg.lto_enabled?() || cfg.debug || cfg.print_passes || cfg.opt_level < 2
   return "" if env("TUNGSTEN_SHARD_CACHE") == "0"
   return "" if !has_imports && cinder_blen(modules[0]) < 262144
@@ -1008,7 +1009,7 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
   return "" if backend == "missing" || backend == "no-cn"
   cpu = cfg.cpu()
   flags = [backend, tgt, cfg.os_version, cpu.chip(), cpu.feature_list().join(","),
-           cfg.inline_threshold().to_s(), LL_FAST_PARSE.to_s(), cfg.to_cli_args().join("\n"),
+           cfg.tuning().identity(), LL_FAST_PARSE.to_s(), cfg.to_cli_args().join("\n"),
            env("TUNGSTEN_DYNAMIC_EXPORTS") == "1" ? "export" : "internal"]
   size = 1024
   modules.each ->(ir)
@@ -1017,6 +1018,7 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
   flags.each ->(flag)
     key.put_u32_le(cinder_blen(flag))
     key.put_ascii(flag)
+  reuse.configure(cinder_comp_cache_dir(root), key) if reuse != nil
   modules.each ->(ir)
     key.put_u64_le(cinder_blen(ir))
     key.put_ascii(ir)
@@ -1178,7 +1180,11 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
   keep_obj = env("CINDER_KEEP_OBJ") == "1"
   obj_path = out_path + ".cinder.o"
 
-  cache_path = cinder_module_object_path(root, lto_mods, tgt, cfg, imports != nil)
+  reuse = nil
+  if !is_x64 && cfg.jobs > 1 && env("CINDER_FUNCTION_CACHE") != "0" && env("TUNGSTEN_INCREMENTAL") != "0"
+    reuse = LLA64Reuse.new()
+  cache_path = cinder_module_object_path(root, lto_mods, tgt, cfg, imports != nil, reuse)
+  reuse = nil if cache_path == ""
   cached = cache_path != "" ? cinder_read_module_object(cache_path) : nil
   if cached == nil && (cfg.lto_enabled?() || lto_mods.size() > 1)
     eff_src = cinder_lto_merge_modules(lto_mods, cfg.lto_enabled?(), cfg)
@@ -1195,7 +1201,7 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
     if is_x64
       bb_o = cinder_compile_ll_x64(eff_src, cfg).build_bytes()
     else
-      bb_o = cinder_compile_ll_a64(eff_src, is_mac, cfg, compact_calls).build_bytes()
+      bb_o = cinder_compile_ll_a64(eff_src, is_mac, cfg, compact_calls, false, reuse).build_bytes()
     if cache_path != "" && bb_o != nil && bb_o.len > 0
       cinder_write_module_object(root, cache_path, bb_o, needs, uses_rt)
   tb1 = clock
@@ -1228,7 +1234,7 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
         # The import reader has already loaded this archive. Preserve the
         # exact bytes through the direct link, without a second file read.
         rt_buf = imports != nil && imports[1] == rt_a ? imports[2] : nil
-        d_res = cinder_direct_link_macho_buf(label_for_err, bb_o, out_path, rt_a, comps, needs, extra_native_args, cinder_macos_min_version(cfg), rt_buf)
+        d_res = cinder_direct_link_macho_buf(label_for_err, bb_o, out_path, rt_a, comps, needs, extra_native_args, cfg, rt_buf)
       else
         elf_mach = is_x64 ? ELF_EM_X86_64 : ELF_EM_AARCH64
         d_res = cinder_direct_link_elf_buf(elf_mach, label_for_err, bb_o, out_path, rt_a, comps, needs, extra_native_args)
@@ -1599,7 +1605,7 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
       obj_bb.write_file(out_path + ".cinder.o")
     d_ok = false
     if is_mac && !is_x64
-      d_ok = cinder_direct_link_macho_buf(in_path, obj_bb, out_path, "", [], needs, extra_link_args, cinder_macos_min_version(cfg)) == :ok
+      d_ok = cinder_direct_link_macho_buf(in_path, obj_bb, out_path, "", [], needs, extra_link_args, cfg) == :ok
     else
       d_ok = cinder_direct_link_elf_buf(is_x64 ? ELF_EM_X86_64 : ELF_EM_AARCH64, in_path, obj_bb, out_path, "", [], needs, extra_link_args) == :ok
     t_end = (ccall_nobox("__w_clock_ns_raw") ## i64)
@@ -1808,7 +1814,7 @@ fn cinder_fnv64_update(p, n, h) (i64 i64 u64) u64
           elsif first_bb != nil
             dr = :err
             if is_mac_n && !is_x64_n
-              dr = cinder_direct_link_macho_buf(first_o, first_bb, out_path, rt_d[0], rt_d[1], needs_def, rest_sb.to_s(), cinder_macos_min_version(cfg))
+              dr = cinder_direct_link_macho_buf(first_o, first_bb, out_path, rt_d[0], rt_d[1], needs_def, rest_sb.to_s(), cfg)
             else
               dr = cinder_direct_link_elf_buf(is_x64_n ? ELF_EM_X86_64 : ELF_EM_AARCH64, first_o, first_bb, out_path, rt_d[0], rt_d[1], needs_def, rest_sb.to_s())
             if dr == :ok

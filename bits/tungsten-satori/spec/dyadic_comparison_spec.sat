@@ -1,0 +1,117 @@
+import dyadic_comparison
+
+-- A model where points exist. Code the positive natural n+1 by n.
+-> cmp_test.B : seg.Ops ℕ := seg.Ops.mk 0 (fun x y => x*y+x+y) (fun x y => x+y+1)
+-> cmp_test.V (n : ℕ) : ℝ := (n:ℝ)+1
+-> cmp_test.le (x y : ℕ) : Prop := x ≤ y
+
++ cmp_test.val : sc.Val cmp_test.B cmp_test.le cmp_test.V
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · change ((0:ℕ):ℝ)+1 = 1; decide
+  · intro x; unfold cmp_test.V; linarith [cast_nonneg.real x]
+  · intro x y h; unfold cmp_test.le at h; unfold cmp_test.V; linarith [(cast_le.real x y).mpr h]
+  · intro x y; change ((x+y+1:ℕ):ℝ)+1 = (x:ℝ)+1+((y:ℝ)+1)
+    rw [cast_succ.real,cast_add.real]; ring
+  · intro x y; change ((x*y+x+y:ℕ):ℝ)+1 = ((x:ℝ)+1)*((y:ℝ)+1)
+    rw [cast_add.real,cast_add.real,cast_mul.real]; ring
+
++ cmp_test.no_gain (x : ℕ) : ¬ sc.gain cmp_test.B (sc.generated cmp_test.B cmp_test.le) x x
+  intro g
+  have low : ∀ a, cmp_test.le cmp_test.B.one a := by intro a; change 0 ≤ a; omega
+  have t := sc.gain_lt _ _ low _ cmp_test.val x x g
+  linarith
+
++ cmp_test.point (s : ℝ) (hs : 0 < s) :
+    spectral.Point (db.system cmp_test.B cmp_test.le s) (fun n => s*log (cmp_test.V n))
+  exact sc.point _ _ _ hs _ cmp_test.val
+
++ cmp_test.gap (s : ℝ) (hs : 0 < s) :
+    sc.strict (db.system cmp_test.B cmp_test.le s) s 1 2
+  intro H point
+  have v := sc.evaluate cmp_test.B cmp_test.le s hs H point
+  have e := v.add 1 cmp_test.B.one
+  have f : cmp_test.B.add 1 cmp_test.B.one = 2 := by rfl
+  rw [f,v.one] at e; linarith
+
+-- The comparison direction matters. The same model refutes reversal.
++ cmp_test.reverse (s : ℝ) (hs : 0 < s) :
+    ¬sc.strict (db.system cmp_test.B cmp_test.le s) s 2 1
+  intro bad
+  have p := cmp_test.point s hs
+  have lt := bad _ p; have gt := cmp_test.gap s hs _ p; linarith
+
+-- A strict dyadic pair with no semiring or power closure hypotheses.
++ cmp_test.summand (d : ℕ) (s : ℝ) (hs : 0 < s) (X : db.New) :
+    sc.strict (db.Ndata d s) s X (db.new.add X db.new.one) ∧
+    db.newBelow d X (db.new.add X db.new.one)
+  refine ⟨?_,db.project_new d X db.new.one⟩
+  apply (db.strict_iff d s hs X (db.new.add X db.new.one)).mpr
+  unfold sc.gain; use db.new.one
+  intro R h inc
+  exact h.trans _ _ _ (h.add _ _ db.new.one (h.laws.unit X).1) (h.laws.unit (db.new.add X db.new.one)).2
+
++ cmp_test.uniform (d : ℕ) (X : db.New) :
+    ∃ k : ℕ, 0 < k ∧ ∀ n, sc.generated db.new (db.newBelow d) (seg.power db.new X n)
+      (seg.more db.new (seg.power db.new (db.new.add X db.new.one) n) (k-1))
+  exact db.strict_powers d 1 (by decide) X _ (cmp_test.summand d 1 (by decide) X).1
+
+-- General p factor, unequal bundles and duplicate direct summands.
+-> cmp_test.mixed (T : db.Tensor) : db.New :=
+  db.new.add (db.new.mul db.ap (db.general T)) (db.new.add db.bp db.bp)
+
++ cmp_test.permute (d : ℕ) (T : db.Tensor) :
+    db.newBelow d (db.new.add (cmp_test.mixed T) db.ap) (db.new.add db.ap (cmp_test.mixed T))
+  exact db.plus_new d _ _
+
++ cmp_test.empty (d : ℕ) :
+    db.newBelow d (db.New.mk []) (db.new.mul db.new.one (db.New.mk []))
+  exact (db.one_new d (db.New.mk [])).2
+
++ cmp_test.boundary : dc.rotate 2 3 1 = 4 ∧ dc.rotate 2 3 2 = 0 ∧ dc.rotate 2 3 4 = 2
+  decide
+
+-- Block length 4, two full blocks and three leftover factors.
++ cmp_test.overhead : ((32:ℕ):ℝ) ≤ exp (1*((11:ℕ):ℝ)*log 2)
+  have lo := log_le_sub_one (1/2) (by decide)
+  have e := log_mul 2 (1/2) (by decide) (by decide)
+  have one : (2:ℝ)*(1/2) = 1 := by decide
+  rw [one,log_one] at e
+  have two : ((2:ℕ):ℝ) = 2 := by decide
+  have four : ((4:ℕ):ℝ) = 4 := by decide
+  have t := dc.overhead 1 (by decide) 2 4 2 4 2 3 (by decide) (by decide)
+    (by rw [two,four]; linarith) (by rw [two]; linarith [log_le_sub_one 2 (by decide)])
+    (by rw [one_mul.real,exp_nat_mul,exp_log 2 (by decide)]; decide)
+  exact t
+
+-- The finite test uses both the original slice coordinates and the
+-- original precision predicate. Reindexing works at height zero.
++ cmp_test.trial (d n c : ℕ) (X Y : db.New) (e : dc.into (db.newBlocks X) (db.newBlocks Y)) :
+    dc.trial d X Y n 1 0 0 c
+  obtain ⟨f,g,h⟩ := e n
+  refine ⟨dc.D g,dc.A g,dc.A g,dc.P ((length (db.newBlocks X))^n) f,?_,?_,?_,?_⟩
+  · intro s r z i; unfold dc.D; exact db.bit_height _ _
+  · intro r z a i; unfold dc.A; exact ⟨db.bit_height _ _,db.bit_height _ _⟩
+  · intro w x y l z k i j; unfold dc.P; exact db.bit_height _ _
+  · intro r w x y l; rw [one_mul.nat,dc.action d _ _ n r w x y l f g h]
+    exact dr.exact _ _
+#axioms sc.maximal
+#axioms sc.valuation
+#axioms sc.separate
+#axioms sc.absorb
+#axioms sc.dichotomy
+#axioms sc.uniform
+#axioms sc.strict_iff
+#axioms dc.action
+#axioms dc.projection
+#axioms db.project_new
+#axioms db.plus_new
+#axioms db.one_new
+#axioms db.preorder
+#axioms db.strict_iff
+#axioms db.strict_old_iff
+#axioms db.strict_powers
+#axioms db.comparison_iff
+#axioms db.comparison_scale
+#axioms db.close_powers
+#axioms db.comparison
+#axioms db.insertion_of_maps

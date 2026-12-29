@@ -1,0 +1,12 @@
+import graph47_cutoff_run
+
++ ovt.boundary : g47.cutoff 960
+  refine ⟨by decide,by decide,?_⟩; intro F B C h u
+  exact ⟨B,C,u,by intro i hi; exact ⟨by rfl,by rfl⟩⟩
+
++ ovt.earlier : g47.cutoff 946
+  exact ⟨by decide,by decide,by intro F B C h u; exact g47.finish_fourteen 946 F B C h u (by decide) (by decide)⟩
+
++ ovt.empty (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (g : g47.family 946 F B C) :
+    g47.end_at 946 946 F B C
+  exact ⟨g,by decide,by left; rfl⟩

@@ -145,30 +145,89 @@ import order
   rw [ci,cj]
   exact left
 
-+ carrier.octic (n : ℕ) (data : carrier.slot n 8) : 24 ≤ n
+-- In weights divisible by four, an orthogonal block of the wrong
+-- parity needs a mate. Otherwise the first two even offsets vanish.
++ carrier.four (n t : ℕ) (data : carrier.slot n (4*t)) (pos : 2 ≤ t) :
+    52 ≤ n ∨ ∃ r, (t*2+1 ≤ r ∧ r*r ≤ n+1) ∨
+      (t*2+5 ≤ r ∧ r*r ≤ 2*n+r) ∨ (t*2+4 ≤ r ∧ r*r+r ≤ 2*n)
   unfold carrier.slot at data
   obtain big | ⟨r,a,b,i,j,z,live,wt,top,kind⟩ := data
-  · omega
+  · left; exact big
+  right; use r
   unfold carrier.room at kind
   obtain ⟨cost,room⟩ | ortho | symp := kind
-  · have hr : 5 ≤ r := by omega
-    have sq := carrier.square r 5 hr
-    omega
-  · obtain ⟨cost,pa,pb,room⟩ := ortho
-    have hr : 8 ≤ r := by
+  · left; exact ⟨by omega,cost⟩
+  · right
+    obtain ⟨cost,pa,pb,room⟩ := ortho
+    have hr : t*2+5 ≤ r := by
       obtain two | ⟨same,one,flip⟩ := room
       · omega
       have bad := carrier.exterior i j z live top flip
       unfold carrier.pair at pa
       obtain ⟨u,even⟩ | mate := pa <;> omega
-    have sq := carrier.square r 8 hr
-    omega
+    left; exact ⟨hr,by omega⟩
+  right
   obtain ⟨cost,pa,pb,room⟩ := symp
-  have hr : 7 ≤ r := by
+  have hr : t*2+4 ≤ r := by
     obtain two | ⟨same,one,flip⟩ := room
     · omega
     have bad := carrier.symmetric i j z live top flip
     unfold carrier.pair at pa
     obtain ⟨u,odd⟩ | mate := pa <;> omega
-  have sq := carrier.square r 7 hr
+  right; exact ⟨hr,cost⟩
+
++ carrier.octic (n : ℕ) (data : carrier.slot n 8) : 24 ≤ n
+  obtain big | ⟨r,⟨hr,cost⟩ | ⟨hr,cost⟩ | ⟨hr,cost⟩⟩ := carrier.four n 2 data (by omega)
+  · omega
+  · have sq := carrier.square r 5 hr; omega
+  · have sq := carrier.square r 9 hr; omega
+  have sq := carrier.square r 8 hr; omega
+
++ carrier.dodecic (n : ℕ) (data : carrier.slot n 12) : 48 ≤ n
+  obtain big | ⟨r,⟨hr,cost⟩ | ⟨hr,cost⟩ | ⟨hr,cost⟩⟩ := carrier.four n 3 data (by omega)
+  · omega
+  · have sq := carrier.square r 7 hr; omega
+  · have sq := carrier.square r 11 hr; omega
+  have sq := carrier.square r 10 hr; omega
+
++ carrier.tetradecic (n : ℕ) (data : carrier.slot n 14) : 36 ≤ n
+  unfold carrier.slot at data
+  obtain big | ⟨r,a,b,i,j,z,live,wt,top,kind⟩ := data
+  · omega
+  unfold carrier.room at kind
+  obtain ⟨cost,room⟩ | ortho | symp := kind
+  · have sq := carrier.square r 8 (by omega)
+    omega
+  · obtain ⟨cost,pa,pb,room⟩ := ortho
+    have hr : 9 ≤ r := by
+      obtain two | ⟨same,one,flip⟩ := room
+      · omega
+      have bad := carrier.exterior i j z live top flip
+      omega
+    have sq := carrier.square r 9 hr
+    omega
+  obtain ⟨cost,pa,pb,room⟩ := symp
+  have sq := carrier.square r 8 (by omega)
+  omega
+
+-- Below F4, the largest possible classical defining module has
+-- dimension ten. Its exterior square cannot contain the top diagonal.
++ carrier.high (n k : ℕ) (data : carrier.slot n k) (high : 18 ≤ k) : 52 ≤ n
+  unfold carrier.slot at data
+  obtain big | ⟨r,a,b,i,j,z,live,wt,top,kind⟩ := data
+  · exact big
+  unfold carrier.room at kind
+  obtain ⟨cost,room⟩ | ortho | symp := kind
+  · have sq := carrier.square r 10 (by omega)
+    omega
+  · obtain ⟨cost,pa,pb,room⟩ := ortho
+    have hr : 11 ≤ r := by
+      obtain two | ⟨same,one,flip⟩ := room
+      · omega
+      have bad := carrier.exterior i j z live top flip
+      omega
+    have sq := carrier.square r 11 hr
+    omega
+  obtain ⟨cost,pa,pb,room⟩ := symp
+  have sq := carrier.square r 10 (by omega)
   omega

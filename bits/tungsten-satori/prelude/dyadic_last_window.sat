@@ -1,0 +1,72 @@
+-- Pointwise dyadic entries away from the last site suffice.
+-- A finite window on the actual input and output listings makes
+-- the height uniform. No bound is needed on unused coordinates.
+import dyadic_last_order
+
++ dl.max (n : ℕ) (P : ℕ → ℕ → Prop) (p : ∀ i, ∃ h, P i h)
+    (up : ∀ i h k, P i h → h ≤ k → P i k) : ∃ h, ∀ i < n, P i h
+  obtain ⟨f,t⟩ := choice.function P p
+  obtain ⟨h,q⟩ := dwf.max n f
+  exact ⟨h,by intro i hi; exact up i _ _ (t i) (q i hi)⟩
+
++ dl.window (n m : ℕ) (x : ℕ → ℕ → ℕ) : ∃ b, ∀ i < m, ∀ s < n, x i s ≤ b
+  apply dl.max m (fun i b => ∀ s < n, x i s ≤ b)
+  · intro i; exact dwf.max n (x i)
+  · intro i h k e l s hs; have t := e s hs; omega
+
++ dl.uniform (n A B : ℕ) (W : ℕ → ℕ → ℕ → ℝ) (w : ∀ s < n, ∀ i j, ∃ h, seg.dyadic h (W s i j)) :
+    ∃ h, ∀ s < n, ∀ i ≤ A, ∀ j ≤ B, seg.dyadic h (W s i j)
+  have t : ∃ h, ∀ s < n, s < n → ∀ i < A+1, ∀ j < B+1, seg.dyadic h (W s i j)
+    apply dl.max n (fun s h => s < n → ∀ i < A+1, ∀ j < B+1, seg.dyadic h (W s i j))
+    · intro s; by_cases y : s < n
+      · have a : ∃ h, ∀ i < A+1, ∀ j < B+1, seg.dyadic h (W s i j)
+          apply dl.max (A+1) (fun i h => ∀ j < B+1, seg.dyadic h (W s i j))
+          · intro i; exact dl.max (B+1) (fun j h => seg.dyadic h (W s i j)) (w s y i) (by intro j h k p q; exact dt.pad h k _ p q)
+          · intro i h k p q j hj; exact dt.pad h k _ (p j hj) q
+        obtain ⟨h,f⟩ := a; exact ⟨h,by intro u; exact f⟩
+      · exact ⟨0,by intro z; exfalso; exact y z⟩
+    · intro s h k p q hs i hi j hj; exact dt.pad h k _ (p hs i hi j hj) q
+  obtain ⟨h,f⟩ := t; exact ⟨h,by intro s hs i hi j hj; exact f s hs hs i (by omega) j (by omega)⟩
+
+-> dl.crop (A B : ℕ) (W : ℕ → ℕ → ℕ → ℝ) (s i j : ℕ) : ℝ :=
+  db.bit (i ≤ A)*(if j ≤ B then W s i j else 0)
+
++ dl.trim (n : ℕ) (M N : da.Form) (m : da.Finite M) (r : da.Finite N) (W : ℕ → ℕ → ℕ → ℝ) :
+    ∃ A B : ℕ, ∀ x, (da.act n N (dl.crop A B W) x = da.act n N W x) ∨
+      (da.value n M x = 0 ∧ da.act n N (dl.crop A B W) x = 0)
+  obtain ⟨u,h,a,z,w,g⟩ := m; obtain ⟨v,k,b,y,l,t⟩ := r
+  obtain ⟨A,p⟩ := dl.window n u z; obtain ⟨B,q⟩ := dl.window n v y
+  refine ⟨A,B,?_⟩; intro x
+  have e : da.act n N (dl.crop A B W) x = db.bit (∀ s < n, x s ≤ A)*da.act n N W x
+    have mask : da.act n N (dl.crop A B W) x =
+        db.bit (∀ s < n, x s ≤ A)*da.act n N (fun s i j => if j ≤ B then W s i j else 0) x :=
+      da.mask n N r (fun s i j => if j ≤ B then W s i j else 0) (fun s i => i ≤ A) x
+    rw [mask]
+    congr 1; unfold da.act; rw [t,t]; apply sum_below.congr; intro i hi
+    congr 1; apply da.prod_eq; intro s hs; rw [if_pos (q i hi s hs)]
+  by_cases j : ∀ s < n, x s ≤ A
+  · left; rw [e]; unfold db.bit; rw [if_pos j,one_mul.real]
+  · right; rw [e]; unfold db.bit; rw [if_neg j,zero_mul.real]
+    constructor
+    · unfold da.value; rw [g]; apply sum_below.eq_zero.real; intro i hi
+      have o : ¬(∀ s < n, x s = z i s)
+        intro u; apply j; intro s hs; rw [u s hs]; exact p i hi s hs
+      unfold db.bit; rw [if_neg o,mul_zero.real]
+    · rfl
+
++ dwf.pointwise (n k : ℕ) (site : ℕ → ℕ) (hi : ∀ i < k, site i < n+1)
+    (good face : (ℕ → ℕ) → Prop) (rule : dwf.Rule k good face)
+    (a : ℕ → ℕ → ℕ) (M N : da.Form) (m : da.Finite M) (r : da.Finite N)
+    (W : ℕ → ℕ → ℕ → ℝ) (w : ∀ s < n, ∀ i j, ∃ h, seg.dyadic h (W s i j))
+    (f : dwf.map (n+1) site good face a M N W) : da.Order (n+1) M N
+  obtain ⟨A,B,e⟩ := dl.trim (n+1) M N m r W
+  obtain ⟨h,g⟩ := dl.uniform n A B W w
+  apply dwf.last_order n k h site hi good face rule a M N m r (dl.crop A B W)
+  · intro s hs i j; unfold dl.crop; by_cases p : i ≤ A
+    · apply dr.mask; by_cases q : j ≤ B
+      · rw [if_pos q]; exact g s hs i p j q
+      · rw [if_neg q]; exact dr.zero h
+    · unfold db.bit; rw [if_neg p,zero_mul.real]; exact dr.zero h
+  · intro x; obtain l | u := e x
+    · rw [l]; exact f x
+    · rw [u.1,u.2]; exact dwf.zero _ _ _

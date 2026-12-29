@@ -430,6 +430,457 @@
   else
     nil
 
+# Fold only a complete read-only range reduction over machine locals.
+# The helper returns -1 if the representation or range needs the usual
+# loop. A real sum of -1 simply takes the original loop as well.
+# For a repeated reduction the inner range must be reset to the same
+# constant and no other write may intervene. Addition and multiplication
+# of raw i64 values agree modulo 2^64, including when the trip count wraps.
+-> lower_range_sum_loop?(ctx, node, outer = nil, counter = nil, limit = nil)
+  return false if ctx[:overflow_mode] != nil || node.body.size() != 2
+  test = node.condition
+  return false if ast_kind(test) != :binary_op || test.op != :LT
+  return false if ast_kind(test.left) != :var || !(ast_kind(test.right) in (:var :int))
+  bound = nil
+  if ast_kind(test.right) == :var
+    bound = test.right.name
+    return false if ctx[:var_types][bound] != :i64
+  elsif outer == nil || test.right.value <= 0 || test.right.value > 2147483647
+    return false
+  add = node.body[0]
+  inc = node.body[1]
+  return false if ast_kind(add) != :compound_assign || ast_kind(inc) != :compound_assign
+  return false if add.op != :PLUS || inc.op != :PLUS || ast_kind(inc.value) != :int || inc.value.value != 1
+  return false if ast_kind(add.target) != :var || ast_kind(inc.target) != :var
+  call = add.value
+  # The outer index can supply a different bit mask on every pass.
+  # Both operand orders are equivalent for these three raw operators.
+  mode = nil
+  if outer != nil && ast_kind(call) == :binary_op && call.op in (:CARET :AMPERSAND :PIPE)
+    mode = call.op == :CARET ? "0" : (call.op == :AMPERSAND ? "1" : "2")
+    if ast_kind(call.right) == :var && call.right.name == counter
+      call = call.left
+    elsif ast_kind(call.left) == :var && call.left.name == counter
+      call = call.right
+    else
+      return false
+  return false if ast_kind(call) != :call || call.block != nil || call.receiver == nil
+  return false if ast_kind(call.receiver) != :var || call.args.size() != 1 || ast_kind(call.args[0]) != :var
+  iv = test.left.name
+  sum = add.target.name
+  return false if inc.target.name != iv || call.args[0].name != iv || sum == iv || sum == bound || bound == iv
+  types = ctx[:var_types]
+  return false if types[sum] != :i64 || types[iv] != :i64
+  wfn = ctx[:func]
+  return false if wfn[:var_slots][iv] == nil || wfn[:var_slots][sum] == nil
+  cells = wfn[:heap_slot_names]
+  return false if cells != nil && (cells[iv] || cells[sum] || (bound != nil && cells[bound]) || cells[call.receiver.name])
+  receiver_type = types[call.receiver.name]
+  if mode != nil
+    return false if call.name != "\[]" || receiver_type != :typed_array_i64
+    return false if !core_operator_untouched?(ctx[:mod], "Array", "\[]")
+    helper = "w_array_range_bit_sum"
+  elsif call.name == "byte_at" && receiver_type == :string
+    return false if !core_operator_untouched?(ctx[:mod], "String", "byte_at")
+    helper = "w_string_byte_sum"
+  elsif call.name == "\[]" && receiver_type == :typed_array_u8 && outer != nil
+    return false if !core_operator_untouched?(ctx[:mod], "Array", "\[]")
+    helper = wire_target[:llvm_apple_m3_max] ? "__w_array_byte_sum_fast" : "w_array_byte_sum"
+  else
+    return false
+  done = next_label(wfn, "bytes.done")
+  if outer != nil
+    init = outer.body[0]
+    return false if ast_kind(init) != :assign || ast_kind(init.target) != :var || init.target.name != iv
+    return false if init.type_hint != nil || ast_kind(init.value) != :int || init.value.value < 0 || init.value.value > 2147483647
+    return false if counter == iv || counter == bound || counter == sum || limit == iv || limit == sum
+    first = init.value.value.to_s()
+    start_at = lv_raw_int_value(ctx, wfn, counter)
+    end_at = lv_raw_int_value(ctx, wfn, limit)
+    entered = next_temp(wfn)
+    probe = next_label(wfn, "bytes.probe")
+    emit_wire_icmp_i64(wfn, start_at, "slt", end_at, entered)
+    emit_wire_cond_br(wfn, entered, done, nil, probe)
+    start_block(wfn, probe)
+  else
+    first = lv_raw_int_value(ctx, wfn, iv)
+  last = bound == nil ? test.right.value.to_s() : lv_raw_int_value(ctx, wfn, bound)
+  initial = lv_raw_int_value(ctx, wfn, sum)
+  str = ensure_i64_value(wfn, lower_expression(ctx, call.receiver))
+  delta = next_temp(wfn)
+  ok = next_temp(wfn)
+  fast = next_label(wfn, "bytes.fast")
+  slow = next_label(wfn, "bytes.slow")
+  args = [str, first, last]
+  if mode != nil
+    args.push(start_at)
+    args.push(end_at)
+    args.push(mode)
+  emit_wire_call_direct_i64(wfn, nil, args, nil, nil, helper, nil, nil, delta)
+  emit_wire_icmp_i64(wfn, delta, "ne", "-1", ok)
+  emit_wire_cond_br(wfn, ok, slow, nil, fast)
+  start_block(wfn, fast)
+  if outer != nil
+    if mode == nil
+      count = next_temp(wfn)
+      repeated = next_temp(wfn)
+      emit_wire_sub_i64(wfn, end_at, start_at, count)
+      emit_wire_mul_i64(wfn, delta, count, repeated)
+      delta = repeated
+    emit_wire_store_i64(wfn, wfn[:var_slots][counter], end_at)
+  result = next_temp(wfn)
+  emit_wire_add_i64(wfn, initial, delta, result)
+  emit_wire_store_i64(wfn, wfn[:var_slots][sum], result)
+  emit_wire_store_i64(wfn, wfn[:var_slots][iv], last)
+  emit_wire_br(wfn, done, nil, nil)
+  start_block(wfn, slow)
+  lower_while_core(ctx, outer == nil ? node : outer)
+  emit_wire_br(wfn, done, nil, nil) if !block_terminated(wfn)
+  start_block(wfn, done)
+  true
+
+-> dot_load?(ctx, expr, iv)
+  return false if ast_kind(expr) != :call || expr.name != "\[]" || expr.block != nil || expr.args.size() != 1
+  return false if expr.receiver == nil || ast_kind(expr.receiver) != :var
+  return false if ast_kind(expr.args[0]) != :var || expr.args[0].name != iv
+  name = expr.receiver.name
+  cells = ctx[:func][:heap_slot_names]
+  ctx[:var_types][name] == :typed_array_f64 && (cells == nil || !cells[name])
+
+# Cinder emits the exact-sum guard directly. On LLVM, try a vector
+# reduction only when all products and all partial sums are exact.
+-> lower_exact_dot_loop?(ctx, node)
+  return false if !wire_target[:arm64] || wire_target[:cinder_arm64] || ctx[:overflow_mode] != nil
+  return false if node.body.size() != 2 || ast_kind(node.condition) != :binary_op || node.condition.op != :LT
+  test = node.condition
+  return false if ast_kind(test.left) != :var || !(ast_kind(test.right) in (:var :int))
+  iv = test.left.name
+  add = node.body[0]
+  inc = node.body[1]
+  return false if ast_kind(add) != :compound_assign || ast_kind(inc) != :compound_assign
+  return false if add.op != :PLUS || inc.op != :PLUS || ast_kind(inc.target) != :var || inc.target.name != iv
+  return false if ast_kind(inc.value) != :int || inc.value.value != 1 || ast_kind(add.target) != :var
+  prod = add.value
+  return false if ast_kind(prod) != :binary_op || prod.op != :STAR
+  return false if !dot_load?(ctx, prod.left, iv) || !dot_load?(ctx, prod.right, iv)
+  return false if !core_operator_untouched?(ctx[:mod], "Array", "\[]")
+  sum = add.target.name
+  wfn = ctx[:func]
+  cells = wfn[:heap_slot_names]
+  return false if cells != nil && (cells[iv] || cells[sum])
+  return false if wfn[:var_slot_types][sum] != "double" || wfn[:var_slots][sum] == nil
+  return false if ctx[:var_types][iv] != :i64 || wfn[:var_slots][iv] == nil
+  if ast_kind(test.right) == :int
+    return false if test.right.value < 32 || test.right.value > 2147483647
+    last = test.right.value.to_s()
+  else
+    bound = test.right.name
+    return false if bound == iv || ctx[:var_types][bound] != :i64 || (cells != nil && cells[bound])
+    last = lv_raw_int_value(ctx, wfn, bound)
+  first = lv_raw_int_value(ctx, wfn, iv)
+  lhs = ensure_i64_value(wfn, lower_expression(ctx, prod.left.receiver))
+  rhs = ensure_i64_value(wfn, lower_expression(ctx, prod.right.receiver))
+  seed = next_temp(wfn)
+  bits = next_temp(wfn)
+  raw = next_temp(wfn)
+  ok = next_temp(wfn)
+  value = next_temp(wfn)
+  emit_wire_load_double(wfn, wfn[:var_slots][sum], seed)
+  emit_wire_bitcast_f64_i64(wfn, bits, seed)
+  emit_wire_call_direct_i64(wfn, nil, [lhs, rhs, first, last, bits], nil, nil, "w_array_try_exact_dot", nil, nil, raw)
+  emit_wire_icmp_i64(wfn, raw, "ne", "-1", ok)
+  slow = next_label(wfn, "dot.slow")
+  fast = next_label(wfn, "dot.fast")
+  done = next_label(wfn, "dot.done")
+  emit_wire_cond_br(wfn, ok, slow, nil, fast)
+  start_block(wfn, fast)
+  emit_wire_bitcast_i64_f64(wfn, value, raw)
+  emit_wire_store_double(wfn, wfn[:var_slots][sum], value)
+  emit_wire_store_i64(wfn, wfn[:var_slots][iv], last)
+  emit_wire_br(wfn, done, nil, nil)
+  start_block(wfn, slow)
+  lower_while_core(ctx, node)
+  emit_wire_br(wfn, done, nil, nil) if !block_terminated(wfn)
+  start_block(wfn, done)
+  true
+
+# Return two writes in even/odd order only when the decision depends
+# solely on the low bit of the raw induction variable.
+-> literal_parity_writes(branch, iv)
+  return nil if branch.elsif_clauses != nil && branch.elsif_clauses.size() != 0
+  return nil if branch.then_body.size() != 1 || branch.else_body == nil || branch.else_body.size() != 1
+  test = branch.condition
+  return nil if ast_kind(test) != :binary_op || !(test.op in (:EQ :NEQ))
+  return nil if ast_kind(test.right) != :int || !(test.right.value in (0 1))
+  mask = test.left
+  return nil if ast_kind(mask) != :binary_op || mask.op != :AMPERSAND
+  return nil if ast_kind(mask.left) != :var || mask.left.name != iv
+  return nil if ast_kind(mask.right) != :int || mask.right.value != 1
+  if (test.op == :EQ) == (test.right.value == 0)
+    return [branch.then_body[0], branch.else_body[0]]
+  [branch.else_body[0], branch.then_body[0]]
+
+# Bulk operations consume a complete unit-step range. Heap cells
+# may be visible to a closure and dynamic operators can have effects.
+-> lower_bulk_loop?(ctx, node)
+  return false if ctx[:overflow_mode] != nil || node.body.size() < 2
+  test = node.condition
+  return false if ast_kind(test) != :binary_op || test.op != :LT
+  return false if ast_kind(test.left) != :var || ast_kind(test.right) != :var
+  inc = node.body[node.body.size() - 1]
+  return false if ast_kind(inc) != :compound_assign || inc.op != :PLUS || ast_kind(inc.target) != :var
+  return false if ast_kind(inc.value) != :int || inc.value.value != 1
+  iv = test.left.name
+  bound = test.right.name
+  return false if inc.target.name != iv || iv == bound
+  types = ctx[:var_types]
+  return false if types[iv] != :i64 || types[bound] != :i64
+  wfn = ctx[:func]
+  return false if wfn[:var_slots][iv] == nil
+  cells = wfn[:heap_slot_names]
+  return false if cells != nil && (cells[iv] || cells[bound])
+  if node.body.size() == 2 && ast_kind(node.body[0]) == :compound_assign
+    add = node.body[0]
+    return false if add.op != :PLUS || ast_kind(add.target) != :var || ast_kind(add.value) != :int
+    name = add.target.name
+    return false if name == iv || name == bound || (cells != nil && cells[name])
+    return false if !is_bigint_type(types[name]) || ctx[:mut_accumulators] == nil || !ctx[:mut_accumulators][name]
+    return false if int_literal_exceeds_i64?(inc.value) || int_literal_exceeds_i64?(add.value)
+    step = add.value.value
+    return false if step < 1 || step > 140737488355327 || integer_contract_reopened?(ctx[:mod])
+    return false if sum_chunk_var(node, ctx[:mut_accumulators], types, ctx[:mod]) != name
+    lower_while_sum_chunked(ctx, node, name, {iv: iv, bound: bound, step: step})
+    return true
+  if node.body.size() == 3 && ast_kind(node.body[1]) == :while
+    return lower_range_sum_loop?(ctx, node.body[1], node, iv, bound)
+  if node.body.size() == 2 && ast_kind(node.body[0]) == :call && node.body[0].name == "\[]="
+    return lower_contiguous_copy?(ctx, node, iv, bound, cells)
+  if node.body.size() == 2 && ast_kind(node.body[0]) == :if && wire_target[:cinder_arm64]
+    scan = byte_scan_spec(ctx, node.body[0], iv, bound, cells)
+    if scan != nil
+      lower_while_core(ctx, node, nil, nil, scan)
+      return true
+  lower_literal_fill_loop?(ctx, node, iv, bound, cells)
+
+# In a unit-step loop whose only other statement is an equality
+# guard, a miss has no effect except to advance the counter. Keep
+# the original condition and body at the first possible hit. It may
+# change the array, so discard the rest of the probe after each hit.
+-> byte_scan_spec(ctx, branch, iv, bound, cells)
+  return nil if branch.else_body != nil || (branch.elsif_clauses != nil && branch.elsif_clauses.size() != 0)
+  cond = branch.condition
+  return nil if ast_kind(cond) != :binary_op || cond.op != :EQ || ast_kind(cond.right) != :int
+  call = cond.left
+  return nil if ast_kind(call) != :call || call.name != "\[]" || call.block != nil || call.args.size() != 1
+  return nil if call.receiver == nil || ast_kind(call.receiver) != :var || ast_kind(call.args[0]) != :var || call.args[0].name != iv
+  name = call.receiver.name
+  return nil if ctx[:var_types][name] != :typed_array_u8 || (cells != nil && cells[name])
+  return nil if (ctx[:bindings] != nil && ctx[:bindings][iv] != nil) || int_literal_exceeds_i64?(cond.right)
+  byte = cond.right.value
+  return nil if byte < 0 || byte > 255 || integer_contract_reopened?(ctx[:mod])
+  return nil if !core_operator_untouched?(ctx[:mod], "Array", "\[]")
+  {counter: iv, bound: bound, receiver: call.receiver, byte: byte}
+
+# On little-endian ARM64, subtraction can mark extra bytes after
+# the first zero, but never before it. Only use the first set bit.
+-> byte_match_bits(wfn, arr, index, byte)
+  word = next_temp(wfn)
+  emit_wire_typed_array_load_u64(wfn, arr, index, word)
+  if byte != 0
+    pattern = (byte ## u64) * (0x0101010101010101 ## u64)
+    diff = next_temp(wfn)
+    emit_wire_xor_i64(wfn, word, (pattern ## i64).to_s(), diff)
+    word = diff
+  sub = next_temp(wfn)
+  inv = next_temp(wfn)
+  bits = next_temp(wfn)
+  mask = next_temp(wfn)
+  emit_wire_sub_i64(wfn, word, "72340172838076673", sub)
+  emit_wire_xor_i64(wfn, word, "-1", inv)
+  emit_wire_and_i64(wfn, sub, inv, bits)
+  emit_wire_and_i64(wfn, bits, "-9187201950435737472", mask)
+  mask
+
+-> emit_byte_scan(ctx, scan, retry_label)
+  wfn = ctx[:func]
+  first = lv_raw_int_value(ctx, wfn, scan[:counter])
+  last = lv_raw_int_value(ctx, wfn, scan[:bound])
+  arr = ensure_i64_value(wfn, lower_expression(ctx, scan[:receiver]))
+  probe = next_label(wfn, "bytes.probe")
+  single = next_label(wfn, "bytes.single")
+  size = next_temp(wfn)
+  remaining = next_temp(wfn)
+  nonneg = next_temp(wfn)
+  fits = next_temp(wfn)
+  valid = next_temp(wfn)
+  full = next_temp(wfn)
+  safe = next_temp(wfn)
+  emit_wire_ta_size_raw(wfn, size, arr)
+  emit_wire_icmp_i64(wfn, first, "sge", "0", nonneg)
+  emit_wire_icmp_i64(wfn, last, "ule", size, fits)
+  emit_wire_and_i1(wfn, nonneg, fits, valid)
+  emit_wire_sub_i64(wfn, last, first, remaining)
+  emit_wire_icmp_i64(wfn, remaining, "sge", "16", full)
+  emit_wire_and_i1(wfn, valid, full, safe)
+  emit_wire_cond_br(wfn, safe, single, nil, probe)
+  start_block(wfn, probe)
+  second = next_temp(wfn)
+  emit_wire_add_i64(wfn, first, "8", second)
+  lo = byte_match_bits(wfn, arr, first, scan[:byte])
+  hi = byte_match_bits(wfn, arr, second, scan[:byte])
+  # cttz(0) is 64, so a complete miss advances exactly 16 bytes.
+  # Branch on the masks directly, independent of the new index.
+  low_bit = next_temp(wfn)
+  high_bit = next_temp(wfn)
+  upper = next_temp(wfn)
+  in_low = next_temp(wfn)
+  bit = next_temp(wfn)
+  skip = next_temp(wfn)
+  pos = next_temp(wfn)
+  emit_wire_cttz_i64(wfn, low_bit, lo)
+  emit_wire_cttz_i64(wfn, high_bit, hi)
+  emit_wire_add_i64(wfn, high_bit, "64", upper)
+  emit_wire_icmp_i64(wfn, lo, "ne", "0", in_low)
+  emit_wire_select_i64(wfn, in_low, upper, bit, low_bit)
+  emit_wire_lshr_i64(wfn, bit, "3", skip)
+  emit_wire_add_i64(wfn, first, skip, pos)
+  emit_wire_store_i64(wfn, wfn[:var_slots][scan[:counter]], pos)
+  matches = next_temp(wfn)
+  found = next_temp(wfn)
+  emit_wire_or_i64(wfn, lo, hi, matches)
+  emit_wire_icmp_i64(wfn, matches, "ne", "0", found)
+  emit_wire_cond_br(wfn, found, retry_label, nil, single)
+  start_block(wfn, single)
+
+# Accept i or i +/- a small literal. The runtime checks both endpoints
+# before changing the destination. Other expressions stay in the loop.
+-> contiguous_copy_offset(index, iv)
+  return 0 if ast_kind(index) == :var && index.name == iv
+  return nil if ast_kind(index) != :binary_op || !(index.op in (:PLUS :MINUS))
+  return nil if ast_kind(index.left) != :var || index.left.name != iv
+  return nil if ast_kind(index.right) != :int || index.right.value < 0 || index.right.value > 2147483647
+  index.op == :PLUS ? index.right.value : 0 - index.right.value
+
+-> lower_contiguous_copy?(ctx, node, iv, bound, cells)
+  # LLVM already versions this loop and uses an inline vector path.
+  # Calling the runtime instead roughly doubles the cost of short copies.
+  return false if !wire_target[:cinder_arm64]
+  if !core_operator_untouched?(ctx[:mod], "Array", "\[]") || !core_operator_untouched?(ctx[:mod], "Array", "\[]=")
+    return false
+  store = node.body[0]
+  return false if store.block != nil || store.args.size() != 2 || store.receiver == nil || ast_kind(store.receiver) != :var
+  load = store.args[1]
+  return false if ast_kind(load) != :call || load.name != "\[]" || load.block != nil || load.args.size() != 1
+  return false if load.receiver == nil || ast_kind(load.receiver) != :var
+  src = load.receiver.name
+  dst = store.receiver.name
+  return false if cells != nil && (cells[src] || cells[dst])
+  t = ctx[:var_types][src]
+  # Packed elements, boxed values, and floating-point conversions have
+  # different store semantics. Only equal, byte-aligned integers qualify.
+  return false if t != ctx[:var_types][dst] || !(t in (:typed_array_u8 :typed_array_i8 :typed_array_u16 :typed_array_i16 :typed_array_u32 :typed_array_i32 :typed_array_u64 :typed_array_i64))
+  from = contiguous_copy_offset(load.args[0], iv)
+  to = contiguous_copy_offset(store.args[0], iv)
+  return false if from == nil || to == nil
+  wfn = ctx[:func]
+  first = lv_raw_int_value(ctx, wfn, iv)
+  last = lv_raw_int_value(ctx, wfn, bound)
+  # Tiny copies finish in fewer cycles than a call and two range checks.
+  # This is only a cost test. The runtime verifies both endpoints even
+  # when the subtraction wraps for an extreme input.
+  slow = next_label(wfn, "copy.slow")
+  probe = next_label(wfn, "copy.probe")
+  count = next_temp(wfn)
+  enough = next_temp(wfn)
+  emit_wire_sub_i64(wfn, last, first, count)
+  emit_wire_icmp_i64(wfn, count, "sge", "16", enough)
+  emit_wire_cond_br(wfn, enough, slow, nil, probe)
+  start_block(wfn, probe)
+  a = ensure_i64_value(wfn, lower_expression(ctx, store.receiver))
+  b = ensure_i64_value(wfn, lower_expression(ctx, load.receiver))
+  copied = next_temp(wfn)
+  width = typed_array_element_bits(t) >> 3
+  args = [a, b, first, last, to.to_s(), from.to_s(), width.to_s()]
+  emit_wire_call_direct_i64(wfn, nil, args, nil, nil, "w_array_try_copy_disjoint", nil, nil, copied)
+  finish_bulk_loop(ctx, node, iv, last, copied, "copy", slow)
+
+-> lower_literal_fill_loop?(ctx, node, iv, bound, cells)
+  wfn = ctx[:func]
+  types = ctx[:var_types]
+  # Never materialize a heap string on a zero trip. Check the byte
+  # length of the entire pattern, including multibyte characters.
+  limit = ctx[:mod][:no_static_slab] == true ? 5 : 61
+  recv = nil
+  pattern = ""
+  second = nil
+  writes = node.body
+  count = writes.size() - 1
+  alternating = count == 1 && ast_kind(writes[0]) == :if
+  if alternating
+    writes = literal_parity_writes(writes[0], iv)
+    return false if writes == nil
+    count = 2
+  remaining = limit
+  i = 0
+  while i < count
+    append = writes[i]
+    if ast_kind(append) == :binary_op && append.op == :LSHIFT
+      target = append.left
+      str = append.right
+      selector = "<<"
+    elsif ast_kind(append) == :call && append.name == "append" && append.block == nil && append.args.size() == 1
+      target = append.receiver
+      str = append.args[0]
+      selector = "append"
+    else
+      return false
+    return false if target == nil || ast_kind(target) != :var || ast_kind(str) != :string
+    if recv == nil
+      recv = target
+      return false if types[recv.name] != :string_buffer || (cells != nil && cells[recv.name])
+    return false if target.name != recv.name || !core_operator_untouched?(ctx[:mod], "StringBuffer", selector)
+    bytes = utf8_byte_length(str.value)
+    return false if bytes > limit
+    if (alternating && i == 1) || bytes > remaining
+      return false if second != nil
+      second = ""
+      remaining = limit
+    if second == nil
+      pattern += str.value
+    else
+      second += str.value
+    remaining -= bytes
+    i += 1
+  first = lv_raw_int_value(ctx, wfn, iv)
+  last = lv_raw_int_value(ctx, wfn, bound)
+  buf = ensure_i64_value(wfn, lower_expression(ctx, recv))
+  literal = ensure_i64_value(wfn, lower_string(ctx, Tungsten:AST:String.new(pattern)))
+  filled = next_temp(wfn)
+  if second == nil
+    emit_wire_call_direct_i64(wfn, nil, [buf, literal, first, last], nil, nil, "w_strbuf_try_fill", nil, nil, filled)
+  else
+    other = ensure_i64_value(wfn, lower_string(ctx, Tungsten:AST:String.new(second)))
+    args = [buf, literal, other, first, last, alternating ? "1" : "0"]
+    emit_wire_call_direct_i64(wfn, nil, args, nil, nil, "w_strbuf_try_fill_pair", nil, nil, filled)
+  finish_bulk_loop(ctx, node, iv, last, filled, "append")
+
+-> finish_bulk_loop(ctx, node, iv, last, success, prefix, slow = nil)
+  wfn = ctx[:func]
+  ok = next_temp(wfn)
+  fast = next_label(wfn, prefix + ".fast")
+  slow = next_label(wfn, prefix + ".slow") if slow == nil
+  done = next_label(wfn, prefix + ".done")
+  emit_wire_icmp_i64(wfn, success, "ne", "0", ok)
+  emit_wire_cond_br(wfn, ok, slow, nil, fast)
+  start_block(wfn, fast)
+  emit_wire_store_i64(wfn, wfn[:var_slots][iv], last)
+  emit_wire_br(wfn, done, nil, nil)
+  start_block(wfn, slow)
+  lower_while_core(ctx, node)
+  emit_wire_br(wfn, done, nil, nil) if !block_terminated(wfn)
+  start_block(wfn, done)
+  true
+
 -> lower_while(ctx, node)
   static_cond = static_bool_value(node.condition)
   if static_cond == :false
@@ -448,6 +899,9 @@
   # these loops (measured 4.8x, matching the typed path). Locals live in
   # shared alloca slots, so no merge plumbing is needed.
   if static_cond == nil
+    return nil if lower_exact_dot_loop?(ctx, node)
+    return nil if lower_range_sum_loop?(ctx, node)
+    return nil if lower_bulk_loop?(ctx, node)
     ver = loop_version_spec(node, ctx[:var_types], ctx[:func])
     if ver != nil
       return lower_while_versioned(ctx, node, ver)
@@ -512,7 +966,7 @@
     return nil
   lower_while_core(ctx, node)
 
--> lower_while_sum_chunked(ctx, node, name)
+-> lower_while_sum_chunked(ctx, node, name, counted = nil)
   wfn = ctx[:func]
   # r must live in its slot: the flush writes memory and every later read
   # loads it, so a register binding would go stale.
@@ -525,18 +979,60 @@
   emit_wire_store_i64(wfn, partial_slot, "0")
   prev_chunk = ctx[:sum_chunk]
   ctx[:sum_chunk] = {var: name, partial: partial_slot, acc: r_slot}
-  lower_while_core(ctx, node)
+  if counted == nil
+    lower_while_core(ctx, node)
+  else
+    # The ordinary chunker hides a constant add from the later ownership
+    # pass. Fill its partial directly when the whole range fits one
+    # inline integer. Only subtract ordered endpoints, interpreting the
+    # distance as unsigned even when the range crosses zero.
+    first = lv_raw_int_value(ctx, wfn, counted[:iv])
+    last = lv_raw_int_value(ctx, wfn, counted[:bound])
+    entered = next_temp(wfn)
+    count = next_temp(wfn)
+    fits = next_temp(wfn)
+    emit_wire_icmp_i64(wfn, first, "slt", last, entered)
+    check = next_label(wfn, "sc.count")
+    fast = next_label(wfn, "sc.batch")
+    slow = next_label(wfn, "sc.loop")
+    done = next_label(wfn, "sc.end")
+    emit_wire_cond_br(wfn, entered, done, nil, check)
+    start_block(wfn, check)
+    emit_wire_sub_i64(wfn, last, first, count)
+    cap = (140737488355327 / counted[:step]).to_s()
+    emit_wire_icmp_i64(wfn, count, "ule", cap, fits)
+    emit_wire_cond_br(wfn, fits, slow, :likely, fast)
+    start_block(wfn, fast)
+    total = next_temp(wfn)
+    emit_wire_mul_i64(wfn, count, counted[:step].to_s(), total)
+    emit_wire_store_i64(wfn, partial_slot, total)
+    emit_wire_store_i64(wfn, wfn[:var_slots][counted[:iv]], last)
+    emit_wire_br(wfn, done, nil, nil)
+    start_block(wfn, slow)
+    lower_while_core(ctx, node)
+    emit_wire_br(wfn, done, nil, nil)
+    start_block(wfn, done)
   ctx[:sum_chunk] = prev_chunk
-  # Flush the pending partial once. partial == 0 (zero-trip loop) costs
-  # one add_mut identity return.
+  # Counted loops only accumulate positive steps. Even after an
+  # overflow flush their pending partial is a nonnegative raw word.
   pcur = next_temp(wfn)
   emit_wire_load_i64(wfn, partial_slot, pcur)
-  boxed = next_temp(wfn)
-  emit_wire_call_direct_i64(wfn, nil, [pcur], nil, nil, "w_int", nil, nil, boxed)
   racc = next_temp(wfn)
   emit_wire_load_i64(wfn, r_slot, racc)
   racc2 = next_temp(wfn)
-  emit_wire_call_direct_i64(wfn, nil, [racc, boxed], "preserve_mostcc", nil, "w_bigint_add_mut", nil, nil, racc2)
+  if counted != nil && env("TUNGSTEN_BIGINT_SMALL_MUT") != "0"
+    emit_wire_call_direct_i64(wfn, nil, [racc, pcur], nil, nil, "w_bigint_add_small_mut", nil, nil, racc2)
+    # Preserve the mutate-if-unique proof for the caller's release
+    # pass. A terminal return can transfer this private accumulator.
+    cells = wfn[:heap_slot_names]
+    if (cells == nil || !cells[name]) && !wfn[:params].include?(name)
+      if wfn[:owned_counted_sums] == nil
+        wfn[:owned_counted_sums] = {}
+      wfn[:owned_counted_sums][racc2] = r_slot
+  else
+    boxed = next_temp(wfn)
+    emit_wire_call_direct_i64(wfn, nil, [pcur], nil, nil, "w_int", nil, nil, boxed)
+    emit_wire_call_direct_i64(wfn, nil, [racc, boxed], "preserve_mostcc", nil, "w_bigint_add_mut", nil, nil, racc2)
   emit_wire_store_i64(wfn, r_slot, racc2)
   range_binding_invalidate(ctx, name)
   nil
@@ -1159,7 +1655,35 @@
   licm_rewrite_stmts(node.body, candidates, undo)
   undo
 
--> lower_while_core(ctx, node, guards = nil, slow_label = nil)
+# Native Apple M3 Max hints. A short parity loop can alternate
+# straight-line bodies after peeling the odd trip. For a byte scatter
+# the address recurrence benefits from eight independent stores.
+-> apple_m3_unroll_count(ctx, node)
+  body = node.body
+  return 0 if body.size() < 2 || body.size() > 3
+  step = body[body.size() - 1]
+  return 0 if ast_kind(step) != :compound_assign || step.op != :PLUS || ast_kind(step.target) != :var
+  iv = step.target.name
+  return 0 if ctx[:var_types][iv] != :i64
+  test = node.condition
+  return 0 if ast_kind(test) != :binary_op || test.op != :LT || ast_kind(test.left) != :var || test.left.name != iv
+  if body.size() == 2 && ast_kind(step.value) == :var && ctx[:var_types][step.value.name] == :i64
+    store = body[0]
+    return 0 if ast_kind(store) != :call || store.name != "\[]=" || store.block != nil || store.args.size() != 2
+    return 0 if store.receiver == nil || ast_kind(store.receiver) != :var || ctx[:var_types][store.receiver.name] != :typed_array_u8
+    return 0 if ast_kind(store.args[0]) != :var || store.args[0].name != iv || ast_kind(store.args[1]) != :int
+    return 8
+  return 0 if ast_kind(step.value) != :int || step.value.value != 1
+  branch = body[body.size() - 2]
+  return 0 if ast_kind(branch) != :if || branch.then_body.size() != 1 || branch.else_body != nil
+  parity = branch.condition
+  return 0 if ast_kind(parity) != :binary_op || !(parity.op in (:EQ :NEQ))
+  mask = parity.left
+  return 0 if ast_kind(mask) != :binary_op || mask.op != :AMPERSAND || ast_kind(mask.left) != :var || mask.left.name != iv
+  return 0 if ast_kind(mask.right) != :int || mask.right.value != 1
+  2
+
+-> lower_while_core(ctx, node, guards = nil, slow_label = nil, scan = nil)
   wfn = ctx[:func]
 
   # Constant-fold the loop condition. `while true` (and `until false`,
@@ -1178,6 +1702,8 @@
   loop_unroll_count = 0
   if loop_flags[1]
     loop_unroll_count = carry_chain_unroll_count(ctx, node)
+  elsif wire_target[:llvm_apple_m3_max]
+    loop_unroll_count = apple_m3_unroll_count(ctx, node)
   # Inside a `Math.promote` / `Math.trap` block, suppress loop-var unboxing so
   # accumulators stay boxed WValues: their +/-/* then route through the
   # guarded path (lower_binary_op), which promotes to BigInt (promote) or
@@ -1261,6 +1787,7 @@
 
   # Body
   start_block(wfn, body_label)
+  emit_byte_scan(ctx, scan, cont_label) if scan != nil
   if guards != nil
     gi = 0
     while gi < guards.size()
@@ -2384,6 +2911,41 @@
   # already have the bit baked into their literal value, so they
   # don't need this flag.
   materialize_bindings(ctx)
+  # Most values in a sparse word-sized domain miss. Test membership
+  # before entering the comparison tree. Mask the shift count for LLVM,
+  # then keep the full key in the switch to reject aliases such as -1
+  # and 127 for key 63. Share the existing default edge and arm bodies.
+  if !wire_target[:cinder_arm64] && !interned_switch && cases.size() >= 4 && cases.size() <= 12 && min_v >= 0 && max_v <= 63 && max_v - min_v + 1 >= 4 * cases.size()
+    bits = 0 ## u64
+    i = 0
+    while i < cases.size()
+      bits = bits | ((1 ## u64) << cases[i][:value])
+      i += 1
+    shift = next_temp(wfn)
+    shifted = next_temp(wfn)
+    bit = next_temp(wfn)
+    present = next_temp(wfn)
+    probe = next_label(wfn, "case.probe")
+    emit_wire_and_i64(wfn, subj_raw, "63", shift)
+    emit_wire_lshr_i64(wfn, (bits ## i64).to_s(), shift, shifted)
+    emit_wire_and_i64(wfn, shifted, "1", bit)
+    emit_wire_icmp_i64(wfn, bit, "ne", "0", present)
+    emit_wire_cond_br(wfn, present, default_label, :unlikely, probe)
+    start_block(wfn, probe)
+    # Keep sparse hits on a comparison tree on AArch64. LLVM otherwise
+    # builds a second, dependent table lookup after the membership test.
+    # A stride of five lowers to one shifted add, keeps every case an
+    # immediate, and is invertible modulo 2^64 (even for unbounded keys).
+    # Apply it only to the hit edge. Dense switches in the same function
+    # must remain eligible for tables.
+    if wire_target[:arm64]
+      spaced = next_temp(wfn)
+      emit_wire_mul_i64(wfn, subj_raw, "5", spaced)
+      subj_raw = spaced
+      i = 0
+      while i < cases.size()
+        cases[i][:value] = cases[i][:value] * 5
+        i += 1
   emit_wire_switch_i64(wfn, cases, default_label, symbol_switch, subj_raw)
 
   end_reachable = false

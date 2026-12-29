@@ -9,12 +9,12 @@ module Tungsten
     # != !== !~ are defined in terms of equality operators
     # || &&     are not user-definable
     # <= < > >= are not user-definable, use <=>
-    VALID_METHOD_NAMES = %i[ID ID_WITH_ARITY TYPE KEYWORD NAME CONSTANT << == === =~ >> + - * / // ~ ~~ % %% & &( | ^ ** [] []? []= <=> <-> %+ %- %* %** +@ -@ ~@ < > <= >= != ! !~ ≈ <(]
+    VALID_METHOD_NAMES = %i[ID ID_WITH_ARITY TYPE KEYWORD NAME CONSTANT << == === =~ >> + - * / // ⊙ ⊗ ~ ~~ % %% & &( | ^ ** [] []? []= <=> <-> %+ %- %* %** +@ -@ ~@ < > <= >= != ! !~ ≈ <(]
 
     # Operator tokens that can follow a `.` as an explicit method call
     # (`self.<=>(other)`, `a.+(b)`) — the compiled parser routes dot-call
     # names through the same expect_method_name_value as definitions.
-    DOT_OPERATOR_NAMES = %i[| ^ << == === =~ >> + - * / // ~ ~~ % %% ** <=> <-> < > <= >= != !~ ≈ %+ %- %* %**]
+    DOT_OPERATOR_NAMES = %i[| ^ << == === =~ >> + - * / // ⊙ ⊗ ~ ~~ % %% ** <=> <-> < > <= >= != !~ ≈ %+ %- %* %**]
     EMPTY_ARGS = [].freeze
 
     # `<` already consumed: an identifier/int hard against a `>`, `,`, or
@@ -509,9 +509,12 @@ module Tungsten
         when :SP
           next_token
         when :TYPE_HINT
-          # After a method's body it is a heading of the next lines (`## Rounding`).
-          break if exp.is_a?(Def) || exp.is_a?(Fn)
-
+          # Parsing a bodyless declaration consumes its newline. A following
+          # documentation line must leave the method visible to the class.
+          if (exp.is_a?(Def) || exp.is_a?(Fn)) && @token.row > exp.location_row
+            next_token
+            next
+          end
           # Postfix coercions are expressions, not comments and not limited
           # to assignment RHSes: `$size ## i64`, `(a + b) ## u64`, and
           # native-call results all use this form in Core. Assignment keeps
@@ -1016,7 +1019,7 @@ module Tungsten
     # .<< .>>) ride at the same precedence as their scalar counterparts
     # (Julia convention).
     parse_operator :add_or_sub,  :mul_or_div,  nil,                   %i[+ - %+ %- .+ .- ±]
-    parse_operator :mul_or_div,  :pow,         nil,                   %i[* / // % %* .* ./]
+    parse_operator :mul_or_div,  :pow,         nil,                   %i[* / // ⊙ ⊗ % %* .* ./]
     parse_operator :pow,         :unary,       nil,                   %i[** %** ↑↑], right_assoc: true
 
     # Override parse_logical_or to handle | and » with compound unit scanning.
@@ -1179,10 +1182,15 @@ module Tungsten
     def parse_atomic_method_suffix(atomic)
       # @todo lots of body
       while true
-        # A multiline block consumes the dedent and the preceding newline.
-        # Leave an array on the following line for the statement parser.
-        if atomic.is_a?(Call) && atomic.block && atomic.location_row && @token.row > atomic.location_row
-          break if @token.type?(:"[") || @token.type?(:"[]")
+        # A dedent can consume the newline before a standalone array.
+        # Definitions and control flow cannot take an indexing suffix.
+        if @token.type?(:"[") || @token.type?(:"[]")
+          case atomic
+          when ClassDef, ModuleDef, Def, Fn, If, While, Begin, Case, CaseExpr
+            break
+          when Call
+            break if atomic.block && atomic.location_row && @token.row > atomic.location_row
+          end
         end
 
         case @token.type
@@ -1282,18 +1290,12 @@ module Tungsten
         when :"[]="
           error "expected space after ']', e.g. array[i] = value"
         when :"[]"
-          # Same rule as `[` below: after a control-flow statement a `[]` on
-          # the next line is a new (empty) array literal, not an index call
-          # on the statement's value (`while … / i = i + 1 / []`).
-          break if atomic.is_a?(If) || atomic.is_a?(While) || atomic.is_a?(Begin) || atomic.is_a?(Case) || atomic.is_a?(CaseExpr)
           check_void_value(atomic)
 
           next_token_skip_space
 
           atomic = Call.new(atomic, "[]")
         when :"["
-          # Don't treat [ as indexing after control flow — it's a new array literal
-          break if atomic.is_a?(If) || atomic.is_a?(While) || atomic.is_a?(Begin) || atomic.is_a?(Case) || atomic.is_a?(CaseExpr)
           check_void_value(atomic)
 
           next_token_skip_whitespace
@@ -2143,7 +2145,7 @@ module Tungsten
           # symbol-style key: name: value
           if keyword_label_token?
             key_name = @token.value.to_s
-            key = StringLiteral.new(key_name)
+            key = Symbol.new(key_name)
             next_token  # past label
             next_token_skip_whitespace_all  # past :
             # Shorthand: {name:} or {name:, ...} → {name: name}
@@ -2346,7 +2348,9 @@ module Tungsten
       line = []
       flush_line = lambda do
         if kind == "data" && !line.empty?
-          if line[0] == "field" && line[1]
+          # A generic inline array uses "T name[N]", with the extent
+          # following the field name. Its reader exposes the whole array.
+          if line[1] && (line[0] == "field" || (line[2] == :"[" && line[1].is_a?(String)))
             fields << line[1]
           end
         end
@@ -2367,7 +2371,7 @@ module Tungsten
         when :NL
           flush_line.call if depth > 0
         else
-          line << @token.value.to_s if depth > 0 && @token.respond_to?(:value) && @token.value
+          line << (@token.value ? @token.value.to_s : @token.type) if depth.positive? && !@token.type?(:SP)
         end
 
         next_token

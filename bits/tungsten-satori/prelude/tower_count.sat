@@ -1,0 +1,49 @@
+-- Exact number of distinct second coordinates above a certified x.
+import tower_bulk
+import tower_count_shortcuts
+
+-> tf.edge_bit (a : alg.Root) (y : ℝ) (f : fq.Form) : ℝ :=
+  fc.bit (fc.test a (fq.line y f))
+
++ tf.edge_bit_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (y : ℝ) (f : fq.Form) :
+    tf.edge_bit a y f = fc.bit (qf.at y (fq.fiber x f))
+  unfold tf.edge_bit; apply fc.iff; rw [fc.test_at a x v,fq.line_at,fq.fiber_at]
+
+-> tf.total (a : alg.Root) (l h : ℝ) (f : fq.Form) : ℝ :=
+  if l < h then tf.edge_bit a l f + tf.edge_bit a h f + tf.fast_open a l h f
+  else if l = h then tf.edge_bit a l f else 0
+
++ tf.total_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (f : fq.Form) :
+    tf.total a l h f = fc.total l h (fq.fiber x f)
+  unfold tf.total; unfold fc.total; rw [tf.edge_bit_at a x v l,tf.edge_bit_at a x v h]
+  by_cases i : l < h
+  · rw [if_pos i,if_pos i,tf.fast_at a x v l h i]
+  · rw [if_neg i,if_neg i]
+
+-> tf.count (a : alg.Root) (l h : ℝ) (f : fq.Form) : fc.Answer :=
+  if tf.bulk a l h f then fc_infinite else fc_exact (tf.total a l h f)
+
++ tf.count_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (f : fq.Form) :
+    tf.count a l h f = qf.count l h (fq.fiber x f)
+  unfold tf.count; unfold qf.count; rw [tf.bulk_at a x v,tf.total_at a x v]
+
++ tf.count_done (a : alg.Root) (l h : ℝ) (f : fq.Form) : fc.done (tf.count a l h f)
+  unfold tf.count; by_cases e : tf.bulk a l h f
+  · rw [if_pos e]; trivial
+  · rw [if_neg e]; trivial
+
+-> tf.section (l h : ℝ) (f : fq.Form) (x y : ℝ) : Prop := l ≤ y ∧ y ≤ h ∧ fq.at x y f
+
++ tf.count_ok (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (f : fq.Form) :
+    fc.correct (tf.section l h f x) (tf.count a l h f)
+  rw [tf.count_at a x v]
+  refine fc.transfer (fc.sol l h (fq.fiber x f)) _ _ ?_ (fc.count_ok l h (fq.fiber x f))
+  intro y; unfold fc.sol; unfold tf.section; rw [fq.fiber_at]
+
++ tf.count_iff (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (f : fq.Form) (n : ℝ) :
+    tf.count a l h f = fc_exact n ↔ fc.size (tf.section l h f x) n
+  exact fc.exact_iff _ _ (tf.count_ok a x v l h f) (tf.count_done a l h f) n
+
++ tf.infinite_iff (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (f : fq.Form) :
+    tf.count a l h f = fc_infinite ↔ ¬set.finite (tf.section l h f x)
+  exact fc.infinite_iff _ _ (tf.count_ok a x v l h f) (tf.count_done a l h f)

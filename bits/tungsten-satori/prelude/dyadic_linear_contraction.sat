@@ -1,0 +1,46 @@
+-- Multiplication of local powers of two adds the exponents.
+-- The two free indices separate, each giving an equality test.
+import dyadic_linear_sums
+
++ dli.multiply (a b c d e i j r : ℕ) (p q u v : ℝ) (z : a+b+c+d+e = r+i+j) :
+    2^a*2^b*2^c*(v*2^d)*(p*q/u*2^e) = v*(2^r/u)*(p*2^i)*(q*2^j)
+  have y : (2:ℝ)^a*2^b*2^c*2^d*2^e = 2^r*2^i*2^j
+    rw [←pow_add.real,←pow_add.real,←pow_add.real,←pow_add.real,z,pow_add.real,pow_add.real]
+  have div : ∀ x : ℝ, x/u = x*(1/u) := by intro x; rw [←mul_div_assoc.real,mul_one.real]
+  calc
+    2^a*2^b*2^c*(v*2^d)*(p*q/u*2^e) = 2^a*2^b*2^c*2^d*2^e*(p*q/u*v) := by ring
+    _ = 2^r*2^i*2^j*(p*q/u*v) := by rw [y]
+    _ = v*(2^r/u)*(p*2^i)*(q*2^j) := by rw [div (p*q),div (2^r)]; ring
+
+-> dli.scale (K : ℕ) (x : ℕ → ℕ) : ℝ := 2^(dli.rest K x)/2^(dli.norm K (x 4))
+
++ dli.factorize (K : ℕ) (P : ℕ → ℝ) (x : ℕ → ℕ) (h : dli.box K x)
+    (i j : ℕ) (hi : i < 10*K+1) (hj : j < 10*K+1) :
+    dli.core K P x i (i+dli.X K (x 0)) j (j+dli.X K (x 1)) =
+      db.bit (dli.lin K x)*dli.scale K x*(P i*2^(i*dli.t K x))*(P j*2^(j*dli.r K x))
+  have l := (dli.range K 4 _ (h 4 (by decide))).1
+  have eq : 26*K-dli.slot K (x 4) i j = 6*dli.X K (x 4)+i+j := by unfold dli.slot; omega
+  have f : (i+dli.X K (x 0)+(j+dli.X K (x 1))+(dli.slot K (x 4) i j+dli.X K (x 2))+3*dli.X K (x 3) = 26*K) ↔ dli.lin K x
+    unfold dli.slot; unfold dli.lin; constructor <;> intro t <;> omega
+  have g : db.bit True = 1 := by decide
+  have u : ∀ p : Prop, p → db.bit p = 1 := by intro p hp; unfold db.bit; rw [if_pos hp]
+  unfold dli.core; unfold dli.term; unfold dli.edge; unfold dli.last; unfold dli.right; unfold dli.left
+  rw [u _ hi,u _ hj,g,f,eq]
+  simp only [one_mul.real,dli.scale]; apply dli.multiply
+  unfold dli.rest; unfold dli.t; unfold dli.r; ring
+
+-> dli.pick (K : ℕ) (P : ℕ → ℝ) : Prop :=
+  ∀ t < 10*K, (∑ i < 10*K+1, P i*2^(i*t)) = db.bit (t = 5*K)
+
++ dli.contract (K m : ℕ) (big : 32*K ≤ m) (P : ℕ → ℝ) (p : dli.pick K P)
+    (x : ℕ → ℕ) (h : dli.box K x) :
+    da.act 5 (dbr.source m) (dli.raw K P) x = db.bit (dli.pass K x)*dli.scale K x
+  rw [dli.reduce K m big P x h]
+  obtain ⟨a,b⟩ := dli.bounds K x h
+  have e : db.bit (dli.pass K x)*dli.scale K x =
+      db.bit (dli.lin K x)*dli.scale K x*(∑ i < 10*K+1, P i*2^(i*dli.t K x))*(∑ j < 10*K+1, P j*2^(j*dli.r K x))
+    rw [p _ a,p _ b]; unfold dli.pass; rw [←db.bit_mul,←db.bit_mul]; ring
+  rw [e,←sum_const_mul.real (db.bit (dli.lin K x)*dli.scale K x),←sum_mul_const.real]
+  apply sum_below.congr; intro i hi; rw [←sum_const_mul.real]
+  apply sum_below.congr; intro j hj
+  exact dli.factorize K P x h i j hi hj

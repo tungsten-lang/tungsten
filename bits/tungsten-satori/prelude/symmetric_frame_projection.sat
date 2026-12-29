@@ -1,0 +1,37 @@
+-- A symmetric pairing with the forced ratio is a scaled orthogonal
+-- projection, even when its initial two vector lists differ.
+import finite_projection_gram
+import asymmetric_frame_ratio
+
+-> fpr.value (k n : ℕ) : ℝ := (k:ℝ)+1+(n:ℝ)
+
++ fpr.operator (k n : ℕ) (A B : ℕ → ℕ → ℝ) (R : ℝ)
+    (h : sqf.tight k n A B (R*((k:ℝ)+1)) R R) :
+    ∀ i < n, ∀ j < k, fop.act k n B (A i) j = fpr.value k n * B i j
+  obtain ⟨y,a,b,p,s,r⟩ := h
+  have u : fpr.value k n * R = R*((k:ℝ)+1)+(n:ℝ)*R := by unfold fpr.value; ring
+  have v : fpr.value k n * (R*((k:ℝ)+1)) ≠ 0
+    exact mul_ne_zero.real _ _ (by unfold fpr.value; linarith [cast_nonneg.real k,cast_nonneg.real n]) (by linarith)
+  obtain ⟨W,g⟩ := sqf.axes k n y A B _ _ _ p u v
+  have e := sqf.maps k n A B W g s
+  have z : ∀ j < k, ∀ l < k, sqf.form n B j l = fpr.value k n * sqf.change n B W j l
+    intro j hj l hl
+    have d := sqf.recover k n y A B _ _ _ _ R p u v e (by intro i hi m hm; exact sqf.symmetric k n A B W g s i m hi hm) r j hj l hl
+    rw [←u] at d
+    by_contra t
+    exact mul_ne_zero.real R (sqf.form n B j l-fpr.value k n*sqf.change n B W j l) (by linarith) (by linarith) (by linarith)
+  intro i hi j hj
+  rw [←fop.entry,←e i hi j hj,finite_l2.dot_comm k (A i)]
+  unfold finite_l2.dot; rw [←sum_const_mul.real]
+  apply sum_below.congr; intro l hl; rw [z j hj l hl]; ring
+
+-> fpr.matrix (k : ℕ) (A B : ℕ → ℕ → ℝ) (i : ℕ) : ℕ → ℝ := fbi.map k B (A i)
+
++ fpr.projection (k n : ℕ) (A B : ℕ → ℕ → ℝ) (R : ℝ)
+    (h : sqf.tight k n A B (R*((k:ℝ)+1)) R R) :
+    fpr.law n (fpr.value k n) (fpr.matrix k A B)
+  intro i hi j hj
+  change fop.form k n B (A i) (A j) = fpr.value k n * finite_l2.dot k (B j) (A i)
+  rw [←fop.right]
+  unfold finite_l2.dot; rw [←sum_const_mul.real]; apply sum_below.congr
+  intro l hl; rw [fpr.operator k n A B R h j hj l hl]; ring

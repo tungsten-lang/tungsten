@@ -1,0 +1,38 @@
+-- Append anchor p on the left and q on the right. Both
+-- appended vectors have all normalized pairings equal to one.
+import simple_walsh_border
+
+-> wbr.end (m : ℕ) (S : ℕ → ℕ) (p i : ℕ) : ℕ := if i = m then p else S i
+
++ wbr.extend (m r : ℕ) (S : ℕ → ℕ) (p : ℕ)
+    (s : sws.listing m r S) (f : p < r) (g : ∀ i < m, S i ≠ p) :
+    sws.listing (m+1) r (wbr.end m S p)
+  constructor
+  · intro i hi; unfold wbr.end; by_cases a : i = m
+    · rw [if_pos a]; exact f
+    · rw [if_neg a]; exact s.1 _ (by omega)
+  · intro i hi j hj e; unfold wbr.end at e; by_cases a : i = m
+    · rw [if_pos a] at e; by_contra z; rw [if_neg (by omega)] at e; exact g j (by omega) e.symm
+    · rw [if_neg a] at e; by_cases b : j = m
+      · rw [if_pos b] at e; exfalso; exact g i (by omega) e
+      · rw [if_neg b] at e; exact s.2 i (by omega) j (by omega) e
+
++ wbr.index (m d : ℕ) (U : ℕ → ℕ) (a : ∀ i < m, U i < 2^d) :
+    ∀ i < m+1, wbr.end m U 0 i < 2^d
+  intro i hi; unfold wbr.end; by_cases h : i = m
+  · rw [if_pos h]; exact pow_pos.nat _ _ (by decide)
+  · rw [if_neg h]; exact a i (by omega)
+
++ wbr.norm (k r m p q : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
+    (a : p < r) (b : q < r) (u : p ≠ q) (S : ℕ → ℕ)
+    (g : sws.listing m r S) (t : ∀ i < m, S i ≠ p ∧ S i ≠ q) :
+    (∀ i < m+1, (finite_l2.dot k (A (wbr.end m S p i)) (B q))^2 = 1) ∧
+    (∀ j < m+1, (finite_l2.dot k (A p) (B (wbr.end m S q j)))^2 = 1)
+  constructor
+  · intro i hi; unfold wbr.end; by_cases e : i = m
+    · rw [if_pos e]; exact (h p a q b).mpr u
+    · rw [if_neg e]; exact (h _ (g.1 i (by omega)) q b).mpr (t i (by omega)).2
+  · intro j hj; unfold wbr.end; by_cases e : j = m
+    · rw [if_pos e]; exact (h p a q b).mpr u
+    · rw [if_neg e]; have r1 := (t j (by omega)).1
+      exact (h p a _ (g.1 j (by omega))).mpr (by omega)

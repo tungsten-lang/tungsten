@@ -1,0 +1,15 @@
+import graph47_missing_block
+
++ tfm.row (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F) (u : g47.family 959 F B C) :
+    (∑ i < 165, g47.last B i) = 66
+  exact (g47.last_set F B C h u).2
+
++ tfm.column (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F) (u : g47.family 959 F B C)
+    (i : ℕ) (hi : i < 165) : (∑ t < 959, B t i) = 383 ∨ (∑ t < 959, B t i) = 384
+  have b := (g47.last_set F B C h u).1 i hi; rw [g47.last] at b
+  obtain e | e := b
+  · right; linarith
+  · left; linarith
+
++ tfm.probe (X : ℕ → ℕ → ℝ) : finite_l2.dot 47 g47.probe (g47.mid X 164) = -3
+  exact g47.probe_mid X 164

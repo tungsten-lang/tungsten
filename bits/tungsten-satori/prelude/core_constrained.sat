@@ -1,0 +1,98 @@
+-- Replay external evidence in its original order, testing smaller
+-- selections only on the free keys. Enumerate ties on demand.
+import core_residual
+
+-> mop.check (r : α → Prop) (xs : list α) (p : list α → Prop) (cap : ℕ)
+    (ys : list α) (evidence : Prop) : Prop :=
+  length ys ≤ length (filter r xs) + cap ∧
+    all (fun x => x ∈ xs) ys ∧ all (fun x => x ∈ ys) (filter r xs) ∧ evidence ∧
+    mco.lower (mop.free r xs) (mop.rest r xs p) (length ys - length (filter r xs))
+
++ mop.check_iff (r : α → Prop) (xs : list α) (h : mco.unique xs) (p : list α → Prop)
+    (d : mco.down p) (cap : ℕ) (b : mco.bound xs p cap)
+    (ys : list α) (e : Prop) (a : e → ¬p ys) :
+    mop.check r xs p cap ys e ↔ mop.best r xs p ys ∧ e
+  simp only [mop.check,list.all_iff]
+  constructor
+  · intro k
+    have u : mop.candidate r xs p ys := ⟨⟨k.2.1,k.2.2.1⟩,a k.2.2.2.1⟩
+    exact ⟨(mop.lower r xs h p d ys u).mp k.2.2.2.2,k.2.2.2.1⟩
+  · intro k
+    exact ⟨mop.cap r xs p d cap b ys k.1,k.1.1.1.1,k.1.1.1.2,k.2,(mop.lower r xs h p d ys k.1.1).mpr k.1⟩
+
++ mop.extract (r : α → Prop) (xs : list α) (h : mco.unique xs) (p : list α → Prop)
+    (d : mco.down p) (ys : list α) (k : mop.best r xs p ys) :
+    mco.optimal (mop.free r xs) (mop.rest r xs p) (mop.free r ys)
+  have a := mop.project r xs p d ys k.1
+  have b := mop.cost r xs ys h k.1.1
+  refine ⟨a.1,a.2,?_⟩; intro zs m e
+  have c := k.2 (filter r xs ++ zs) ⟨mop.extend r xs zs m,e⟩
+  rw [length_append] at c; omega
+
+-> mop.family (r : α → Prop) (xs : list α) (p : list α → Prop) (cap : ℕ) : list (list α) :=
+  map (fun zs => filter r xs ++ zs) (mco.family (mop.free r xs) (mop.rest r xs p) cap)
+
++ mop.cancel (bs xs ys : list α) : bs ++ xs = bs ++ ys → xs = ys
+  induction bs with e a bs ih e
+  · exact e
+  · exact ih (mco.cons_inj a (bs ++ xs) (bs ++ ys) e)
+
++ mop.once (r : α → Prop) (xs : list α) (h : mco.unique xs) (p : list α → Prop) (cap : ℕ) :
+    mco.unique (mop.family r xs p cap)
+  rw [mop.family]; apply mco.unique_map
+  · intro a b e; exact mop.cancel (filter r xs) a b e
+  · exact mco.no_repeats _ _ _ (mco.unique_filter (fun x => ¬r x) xs h)
+
++ mop.sound (r : α → Prop) (xs : list α) (h : mco.unique xs) (p : list α → Prop)
+    (d : mco.down p) (cap : ℕ) (b : mco.bound xs p cap) (ys : list α)
+    (m : ys ∈ mop.family r xs p cap) : mop.best r xs p ys
+  rw [mop.family,mco.in_map] at m; obtain ⟨zs,a,e⟩ := m; rw [←e]
+  exact mop.lift r xs h p d zs (mco.family_sound _ _ (mop.down r xs p d) cap (mop.bound r xs p d cap b) zs a)
+
++ mop.complete (r : α → Prop) (xs : list α) (h : mco.unique xs) (p : list α → Prop)
+    (d : mco.down p) (cap : ℕ) (b : mco.bound xs p cap) (ys : list α) (k : mop.best r xs p ys) :
+    ∃ zs, zs ∈ mop.family r xs p cap ∧ mco.same ys zs
+  obtain ⟨us,m,a⟩ := mco.represent _ _ (mop.down r xs p d) cap (mop.bound r xs p d cap b)
+    (mop.free r ys) (mop.extract r xs h p d ys k)
+  have u := (mop.reduce r xs ys k.1.1).2
+  refine ⟨filter r xs ++ us,?_,?_,?_⟩
+  · rw [mop.family,mco.in_map]; exact ⟨us,m,rfl⟩
+  · exact mco.chain _ _ _ (mco.prefix (filter r xs) _ _ a.1) u.1
+  · exact mco.chain _ _ _ u.2 (mco.prefix (filter r xs) _ _ a.2)
+
++ mop.strip (r : α → Prop) (xs us vs : list α) (a : mco.sub us (mop.free r xs))
+    (b : mco.sub (filter r xs ++ us) (filter r xs ++ vs)) : mco.sub us vs
+  intro x k
+  have c := a x k; rw [mop.free,mco.in_filter] at c
+  have e := b x (by rw [mco.append]; right; exact k)
+  rw [mco.append] at e; obtain m | m := e
+  · rw [mco.in_filter] at m; exact False.elim (c.2 m.2)
+  · exact m
+
++ mop.canonical (r : α → Prop) (xs : list α) (h : mco.unique xs) (p : list α → Prop)
+    (d : mco.down p) (cap : ℕ) (b : mco.bound xs p cap) (ys zs : list α)
+    (m : ys ∈ mop.family r xs p cap) (k : zs ∈ mop.family r xs p cap)
+    (a : mco.same ys zs) : ys = zs
+  rw [mop.family,mco.in_map] at m k
+  obtain ⟨us,u,e⟩ := m; obtain ⟨vs,v,g⟩ := k
+  rw [←e,←g] at a ⊢
+  have l := mco.family_sound _ _ (mop.down r xs p d) cap (mop.bound r xs p d cap b) us u
+  have j := mco.family_sound _ _ (mop.down r xs p d) cap (mop.bound r xs p d cap b) vs v
+  have w : mco.same us vs := ⟨mop.strip r xs us vs l.1 a.1,mop.strip r xs vs us j.1 a.2⟩
+  have z := mco.canonical (mop.free r xs) (mop.rest r xs p) cap
+    (mco.unique_filter (fun x => ¬r x) xs h) us vs u v w
+  rw [z]
+
++ mop.exists (r : α → Prop) (xs : list α) (h : mco.unique xs) (p : list α → Prop)
+    (d : mco.down p) (cap : ℕ) (b : mco.bound xs p cap) :
+    (∃ ys, ys ∈ mop.family r xs p cap) ↔ ¬p xs
+  constructor
+  · intro k; obtain ⟨ys,m⟩ := k
+    exact mop.failure r xs p d ys (mop.sound r xs h p d cap b ys m).1
+  · intro k
+    obtain ⟨ys,m,a⟩ := mop.complete r xs h p d cap b _ (mop.solve_ok r xs h p d cap b k)
+    exact ⟨ys,m⟩
+
++ mop.reuse (r : α → Prop) (xs : list α) (p : list α → Prop) (ys : list α)
+    (u : mco.optimal xs p ys) (k : mop.fit r xs ys) : mop.best r xs p ys
+  refine ⟨⟨k,u.2.1⟩,?_⟩; intro zs m; exact u.2.2 zs m.1.1 m.2

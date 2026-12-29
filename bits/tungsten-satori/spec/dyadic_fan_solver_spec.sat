@@ -1,0 +1,76 @@
+-- Overlap at site 1, a shortage on the first A arm, and three
+-- different placements of the endpoint wire price.
+import dyadic_fan_solver
+import sum_support
+
+-> tfan.a (i : ℕ) : ℕ := if i = 0 then 1 else if i = 1 then 3 else 2
+-> tfan.b (i : ℕ) : ℕ := if i = 0 then 3 else if i = 1 then 1 else 2
+-> tfan.u (i : ℕ) : ℕ := if i = 0 then 2 else if i = 1 then 0 else 1
+-> tfan.v (i : ℕ) : ℕ := if i = 1 then 1 else 0
+-> tfan.page (j i : ℕ) : Prop := j ≤ i ∧ i ≤ j+1
+-> tfan.c (j : ℕ) : ℕ := j+1
+-> tfan.zero (i : ℕ) : ℕ := 0
+
++ tfan.room : db.fan_room 3 tfan.a tfan.b 5 tfan.u tfan.v 2 tfan.c = 2
+  decide
+
++ tfan.fit :
+    db.oldBelow 3 (db.request 3 tfan.u tfan.v 2 2 tfan.page tfan.c) (db.fan 3 tfan.a tfan.b 5)
+  exact db.fan_yes 3 tfan.a tfan.b 5 tfan.u tfan.v 2 2 tfan.page tfan.c (by decide)
+
++ tfan.one_extra :
+    ¬db.oldBelow 3 (db.request 3 tfan.u tfan.v 3 2 tfan.page tfan.c) (db.fan 3 tfan.a tfan.b 5)
+  exact db.fan_no 3 tfan.a tfan.b 5 tfan.u tfan.v 3 2 tfan.page tfan.c (by decide)
+
++ tfan.side : db.fan_obstruction 3 tfan.a tfan.b 5 tfan.u tfan.v 3 2 tfan.page tfan.c = 1
+  decide
+
++ tfan.overlap : db.fan_obstruction 3 tfan.a tfan.b 50 tfan.u tfan.v 0 2 tfan.page (fun j => 2) = 3
+  decide
+
++ tfan.last : db.fan_obstruction 5 tfan.zero tfan.zero 4 tfan.zero tfan.zero 0 2 (fun j i => True) tfan.c = 6
+  decide
+
++ tfan.single_toll : dh.toll 3 2 tfan.page tfan.c (fun i => i < 3) = 3
+  decide
+
++ tfan.no_middle : db.fan_decide 0 tfan.a tfan.b 3 tfan.u tfan.v 0 2 tfan.page tfan.c = dnet_yes ∧
+    db.fan_decide 0 tfan.a tfan.b 3 tfan.u tfan.v 1 2 tfan.page tfan.c = dnet_no
+  decide
+
++ tfan.no_pages : db.fan_decide 3 tfan.a tfan.b 0 tfan.u tfan.v 0 0 tfan.page tfan.c = dnet_yes
+  decide
+
++ tfan.ignore : db.fan_decide 2 tfan.zero tfan.zero 3 tfan.zero tfan.zero 0 2 (fun j i => 2 ≤ i) tfan.c = dnet_yes
+  decide
+
++ tfan.zero_room : db.fan_room 1 tfan.zero tfan.zero 0 tfan.a tfan.b 0 tfan.c = 0 ∧
+    db.fan_decide 1 tfan.zero tfan.zero 0 tfan.a tfan.b 0 0 tfan.page tfan.c = dnet_no
+  decide
+
++ tfan.uniform : db.fan_decide 23 (fun i => 3) (fun i => 3) 2 tfan.zero tfan.zero 65 1
+    (fun j i => True) (fun j => 6) = dnet_yes
+  decide
+
++ tfan.total (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) :
+    db.fan_decide d a b k u v t n P c ≠ dnet_unknown
+  intro h; obtain y | r := db.fan_complete d a b k u v t n P c
+  · rw [y] at h; have z : dnet_yes ≠ dnet_unknown := by decide; exact z h
+  · rw [r] at h; have z : dnet_no ≠ dnet_unknown := by decide; exact z h
+
++ tfan.corner (s w : ℝ) (hs : 0 < s) (lo : 0 ≤ w) (hi : w ≤ s*log 2) :
+    ∃ H, spectral.Point (db.Odata 4 s) H ∧ H db.wire = w ∧ H (db.bc 4 2) = s*log 2 ∧ H (db.ac 4 1) = w
+  obtain ⟨H,h,e,f⟩ := db.path_corner 4 2 (by decide) s w hs lo hi (fun i => i < 2)
+  have x := (f 2 (by decide)).2; have y := (f 1 (by decide)).1
+  unfold dh.spike at x y; unfold dh.left at x y
+  exact ⟨H,h,e,by linarith,by linarith⟩
+
++ tfan.pinned (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 4 s) H)
+    (e : dpath.total 4 H = 2*(s*log 2)+2*H db.wire) :
+    H (db.page 4 (tfan.page 1)) = H db.wire + dh.mass 4 H (tfan.page 1) 4
+  exact (db.minimum_iff_pages 4 s hs H h).mp (by rw [e]; ring) (tfan.page 1)
+
++ tfan.idle (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 6 s) H) :
+    2*du.cost H (du.block 6 3 3) ≤ dc4.path 6 H 3 + H db.wire
+  exact db.local_perimeter 6 3 (by decide) s hs H h

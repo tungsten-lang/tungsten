@@ -1,0 +1,65 @@
+-- The largest integer demand under asymptotic comparison.
+import dyadic_cycle_test
+import dyadic_bisection
+import expression_bit_bound
+
++ trf.center_range (d : ℕ) : 1 ≤ db.center d ∧ db.center d ≤ 2
+  have h := db.center_cube d
+  have p : 1 ≤ db.center d^3 ∧ db.center d^3 ≤ 4
+    rw [h]; by_cases a : d = 0
+    · rw [if_pos a]; decide
+    · rw [if_neg a]; decide
+  constructor
+  · by_contra bad
+    have u := pow_lt_pow_left.real (db.center d) 1 3 (le_of_lt.real _ _ (trf.center_pos d)) (by linarith) (by decide)
+    linarith [p.1]
+  · by_contra bad
+    have u := pow_lt_pow_left.real 2 (db.center d) 3 (by decide) (by linarith) (by decide)
+    linarith [p.2]
+
+-> trf.center_args (d : ℕ) : ℕ → ℝ := trf.args (db.center d) (db.center d) (db.center d)
+
++ trf.range (d : ℕ) (e : sc.Expr) :
+    1 ≤ db.cycle_min d e ∧ db.cycle_min d e < (((2^(sc.bits e+2)):ℕ):ℝ)
+  have a := trf.center_range d
+  have f : ∀ n, 1 ≤ (trf.center_args d) n ∧ (trf.center_args d) n ≤ 2
+    intro n
+    change 1 ≤ trf.args (db.center d) (db.center d) (db.center d) n ∧ trf.args (db.center d) (db.center d) (db.center d) n ≤ 2
+    by_cases u : n = 0 <;> by_cases v : n = 1 <;> simp [trf.args,u,v] <;> exact a
+  have low : ∀ b, 1 ≤ sc.eval (trf.center_args d) b
+    intro b; induction b with n r s i j r s i j
+    · decide
+    · exact (f n).1
+    · simp only [sc.eval]; linarith
+    · simp only [sc.eval]
+      linarith [mul_le_mul.real _ _ _ _ i j (by decide) (by linarith)]
+  have high := sc.bit_bound (trf.center_args d) (by intro n; linarith [(f n).1]) (by intro n; exact (f n).2) e
+  have c : ((2:ℕ):ℝ) = 2 := by decide
+  change 1 ≤ 3*sc.eval (trf.center_args d) e ∧ 3*sc.eval (trf.center_args d) e < (((2^(sc.bits e+2)):ℕ):ℝ)
+  rw [cast_pow.real,c,pow_add.real]
+  constructor <;> linarith [low e]
+
+-> db.cycle_size (d : ℕ) (e : sc.Expr) : ℕ :=
+  bis.last (fun k => db.cycle_test d k e) (sc.bits e+2) 0
+
++ db.cycle_size_bounds (d : ℕ) (e : sc.Expr) :
+    (db.cycle_size d e:ℝ) ≤ db.cycle_min d e ∧ db.cycle_min d e < (db.cycle_size d e:ℝ)+1
+  have a := trf.range d e
+  have l : db.cycle_test d 0 e
+    rw [(trf.cycle_order d 0 e).1,cast_zero.real]; linarith [a.1]
+  have h : ¬db.cycle_test d (0+2^(sc.bits e+2)) e
+    rw [(trf.cycle_order d _ e).1,zero_add.nat]; linarith [a.2]
+  have b := bis.bracket (fun k => db.cycle_test d k e) (sc.bits e+2) 0 l h
+  change db.cycle_test d (db.cycle_size d e) e ∧ ¬db.cycle_test d (db.cycle_size d e+1) e at b
+  rw [(trf.cycle_order d _ e).1,(trf.cycle_order d _ e).1,cast_succ.real] at b
+  exact ⟨b.1,by linarith [b.2]⟩
+
++ db.cycle_size_iff (d k : ℕ) (p : 0 < k) (e : sc.Expr) :
+    db.newBelow d (sc.num db.new k) (db.cycle e) ↔ k ≤ db.cycle_size d e
+  rw [←db.cycle_test_iff d k p e,(trf.cycle_order d k e).1]
+  obtain ⟨a,b⟩ := db.cycle_size_bounds d e
+  constructor
+  · intro h; by_contra bad
+    have t := (cast_le.real (db.cycle_size d e+1) k).mpr (by omega)
+    rw [cast_succ.real] at t; linarith
+  · intro h; linarith [(cast_le.real _ _).mpr h]

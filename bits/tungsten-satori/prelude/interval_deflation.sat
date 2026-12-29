@@ -1,0 +1,99 @@
+-- Synthetic division in ascending coefficient order. Deflation
+-- discards exactly one slot of each nonempty coefficient list.
+import coefficient_reflection
+import interval_extrema
+
+-> ic.suffix (r : ℝ) : list ℝ → list ℝ
+  | [] => []
+  | a :: xs => ic.eval r (a :: xs) :: ic.suffix r xs
+
+-> ic.deflate (r : ℝ) (xs : list ℝ) : list ℝ := ic.suffix r (list.tail xs)
+
++ ic.suffix_length (r : ℝ) (xs : list ℝ) : length (ic.suffix r xs) = length xs
+  induction xs with a xs ih
+  · rfl
+  · simp only [ic.suffix,length,ih]
+
++ ic.shorter (r : ℝ) (xs : list ℝ) (n : ℕ) (bound : length xs ≤ n+1) :
+    length (ic.deflate r xs) ≤ n
+  unfold ic.deflate; rw [ic.suffix_length]
+  cases xs with a xs
+  · change 0 ≤ n; omega
+  · change length xs + 1 ≤ n+1 at bound
+    change length xs ≤ n; omega
+
++ ic.scale_length (r : ℝ) (xs : list ℝ) : length (ic.scale r xs) = length xs
+  induction xs with a xs ih
+  · rfl
+  · simp only [ic.scale,length,ih]
+
++ ic.horner_div (r x : ℝ) (xs : list ℝ) :
+    ic.eval x xs - ic.eval r xs = (x-r)*ic.eval x (ic.deflate r xs)
+  induction xs with a xs ih
+  · simp [ic.eval,ic.deflate,list.tail,ic.suffix]
+  · have e : ic.eval x (ic.suffix r xs) = ic.eval r xs+x*ic.eval x (ic.deflate r xs)
+      cases xs with b ys
+      · simp [ic.eval,ic.deflate,list.tail,ic.suffix]
+      · rfl
+    change a+x*ic.eval x xs-(a+r*ic.eval r xs) = (x-r)*ic.eval x (ic.suffix r xs)
+    rw [e]
+    have u := congrArg (fun t : ℝ => x*t) ih
+    nlinarith
+
+-> ic.minimum_at (xs : list ℝ) (l h r : ℝ) : Prop :=
+  ∀ x, l ≤ x → x ≤ h → ic.eval r xs ≤ ic.eval x xs
+
++ ic.argmin_exists (xs : list ℝ) (l h : ℝ) (ord : l ≤ h) :
+    ∃ r, l ≤ r ∧ r ≤ h ∧ ic.minimum_at xs l h r
+  exact mesh.minimum (fun t => ic.eval t xs) l h ord (by intro x lo hi; exact ic.eval_cont xs x)
+
++ ic.quot_left (xs : list ℝ) (l h r : ℝ) (lo : l < r) (hi : r ≤ h)
+    (m : ic.minimum_at xs l h r) :
+    ∀ x, l ≤ x → x ≤ r → ic.eval x (ic.deflate r xs) ≤ 0
+  have left : ∀ x, l ≤ x → x < r → ic.eval x (ic.deflate r xs) ≤ 0
+    intro x u v
+    have p := m x u (by linarith)
+    have e := ic.horner_div r x xs
+    by_contra bad
+    have t := mul_pos.real (r-x) (ic.eval x (ic.deflate r xs)) (by linarith) (by linarith)
+    nlinarith
+  intro x u v; by_cases z : x = r
+  · rw [z]; exact mesh.left_sign (fun t => ic.eval t (ic.deflate r xs)) l r lo (ic.eval_cont _ r) left
+  · exact left x u (by linarith)
+
++ ic.quot_right (xs : list ℝ) (l h r : ℝ) (lo : l ≤ r) (hi : r < h)
+    (m : ic.minimum_at xs l h r) :
+    ∀ x, r ≤ x → x ≤ h → 0 ≤ ic.eval x (ic.deflate r xs)
+  have right : ∀ x, r < x → x ≤ h → 0 ≤ ic.eval x (ic.deflate r xs)
+    intro x u v
+    have p := m x (by linarith) v
+    have e := ic.horner_div r x xs
+    by_contra bad
+    have t := mul_pos.real (x-r) (0-ic.eval x (ic.deflate r xs)) (by linarith) (by linarith)
+    nlinarith
+  intro x u v; by_cases z : x = r
+  · rw [z]; exact mesh.right_sign (fun t => ic.eval t (ic.deflate r xs)) r h hi (ic.eval_cont _ r) right
+  · exact right x (by linarith) v
+
+-- At an interior minimum the two signs force the first quotient
+-- to vanish. Dividing again gives a nonnegative polynomial on both
+-- sides, including the minimum itself by continuity.
++ ic.double_factor (xs : list ℝ) (l h r : ℝ) (lo : l < r) (hi : r < h)
+    (m : ic.minimum_at xs l h r) :
+    ic.eval r (ic.deflate r xs) = 0 ∧
+      ∀ x, l ≤ x → x ≤ h → 0 ≤ ic.eval x (ic.deflate r (ic.deflate r xs))
+  have left := ic.quot_left xs l h r lo (by linarith) m
+  have right := ic.quot_right xs l h r (by linarith) hi m
+  have a := left r (by linarith) (by linarith)
+  have b := right r (by linarith) (by linarith)
+  have z : ic.eval r (ic.deflate r xs) = 0 := by linarith
+  have q : ic.minimum_at (ic.deflate r xs) r h r
+    intro t u v; rw [z]; exact right t u v
+  refine ⟨z,?_⟩; intro x low high
+  by_cases le : r ≤ x
+  · exact ic.quot_right (ic.deflate r xs) r h r (by linarith) hi q x le high
+  · have p := left x low (by linarith)
+    have e := ic.horner_div r x (ic.deflate r xs)
+    by_contra bad
+    have t := mul_pos.real (r-x) (0-ic.eval x (ic.deflate r (ic.deflate r xs))) (by linarith) (by linarith)
+    nlinarith

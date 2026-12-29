@@ -1,0 +1,178 @@
+import monomial_intersection_count
+
+-> axt.x : sc.Expr := sc_arg 0
+-> axt.y : sc.Expr := sc_arg 1
+-> axt.three : sc.Expr := sc_sum mlp.two sc_one
+-> axt.x2 : sc.Expr := sc_product axt.x axt.x
+-> axt.y2 : sc.Expr := sc_product axt.y axt.y
+-> axt.a : qp.Rule := qp_eq axt.x2 mlp.two
+-> axt.b : qp.Rule := qp_eq axt.y2 mlp.two
+-> axt.c : qp.Rule := qp_eq axt.x2 axt.three
+-> axt.d : qp.Rule := qp_eq axt.y2 axt.three
+-> axt.e : qp.Rule := qp_eq mlp.xy mlp.two
+-> axt.grid : qp.Rule := qp_and (qp_or axt.a axt.c) (qp_or axt.b axt.d)
+-> axt.cut : qp.Rule := qp_lt (sc_product mlp.two mlp.xy) axt.three
+-> axt.strip : qp.Rule := qp_and (qp_lt mlp.two mlp.xy) (qp_lt mlp.xy axt.three)
+-> axt.skew : qp.Rule := qp_eq (sc_product mlp.two (dg.power axt.x 3)) (sc_product axt.three axt.y2)
+-> axt.nonmono : qp.Rule := qp_eq (sc_sum axt.x axt.y) mlp.two
+-> axt.half : qp.Rule := qp_lt mlp.xy mlp.two
+-> axt.sum : qp.Rule := qp_eq (sc_sum axt.x axt.x) axt.three
+-> axt.below : qp.Rule := qp_lt axt.x2 mlp.two
+-> axt.thin : qp.Rule := qp_and axt.a (qp_not axt.b)
+
++ axt.unequal : ¬mr.ready axt.skew ∧ mlp.use axt.skew
+  decide
+
++ axt.like : mlp.use axt.sum ∧ mlp.dimension 0 axt.sum = pg_curve
+  decide
+
++ axt.mixed : ¬mlp.ready axt.nonmono
+  decide
+
++ axt.other : mlp.rule 1 axt.nonmono pg_some
+  decide
+
++ axt.equal : ¬mlp.use (dg.graph 5) ∧ mlp.dimension 0 (dg.graph 5) = pg_curve
+  decide
+
++ axt.product : mlp.dimension 0 axt.e = pg_curve
+  decide
+
++ axt.boundary : mlp.dimension 0 (qp_and axt.a axt.b) = pg_finite
+  decide
+
++ axt.none : mlp.dimension 0 axt.cut = pg_empty
+  decide
+
++ axt.area : mlp.dimension 1 axt.cut = pg_open
+  decide
+
++ axt.band : mlp.dimension 0 axt.strip = pg_open
+  decide
+
++ axt.skew_curve : mlp.dimension 0 axt.skew = pg_curve
+  decide
+
++ axt.puncture : mlp.dimension 0 axt.thin = pg_curve
+  decide
+
++ axt.strip_many : mlp.rule 0 axt.strip pg_many
+  decide
+
++ axt.point_missing : ¬mlp.rule 0 (qp_and axt.below axt.b) pg_some
+  decide
+
++ axt.point_present : mlp.rule 1 (qp_and axt.below axt.b) pg_some
+  decide
+
++ axt.negation : mlp.valid 0 (qp_not axt.cut) ∧ ¬mlp.valid 1 (qp_not axt.cut)
+  decide
+
++ axt.double : mlp.valid 0 (qp_not (qp_not (qp_not axt.half)))
+  decide
+
++ axt.point_error : mlp.distance 0 axt.thin axt.a = pg_finite
+  decide
+
++ axt.removable : mlp.agrees 1 axt.thin axt.a pg_many
+  decide
+
++ axt.detect : ¬mlp.agrees 1 axt.thin axt.a pg_some
+  decide
+
++ axt.nested : mlp.dimension 1 (qp_not (qp_or (qp_not axt.strip) axt.e)) = pg_open
+  decide
+
++ axt.all (d : ℕ) (h : qp.Rule) :
+    mlp.rule d (qp_and h axt.thin) pg_many ↔ mlp.rule d (qp_and h axt.a) pg_many
+  exact (mlp.substitute_all axt.thin axt.a pg_many).mp axt.removable d h
+
++ axt.uniform : pg.large (fun z => ∀ d, qp.simultaneous d axt.strip z) pg_many
+  exact (mlp.common axt.strip pg_many).mp axt.strip_many
+
++ axt.no_point (s : ℝ) (p : 0 < s) : ¬∃ z, qp.attained 0 s (qp_and axt.below axt.b) z
+  intro h; exact axt.point_missing ((mlp.rates 0 (qp_and axt.below axt.b) pg_some s p).mpr h)
+
+#axioms axt.point_error
+#axioms axt.detect
+#axioms axt.all
+#axioms axt.uniform
+#axioms axt.no_point
+
+-> axt.coin : qp.Rule := qp_and axt.a axt.b
+-> axt.union : qp.Rule := qp_or axt.grid axt.coin
+-> axt.minus : qp.Rule := qp_and axt.grid (qp_not axt.e)
+-> axt.slant : mlp.Line := mlp.Line.mk (sc_product mlp.two (dg.power axt.x 3)) (sc_product axt.three axt.y2)
+-> axt.hyper : mlp.Line := mlp.Line.mk mlp.xy mlp.two
+-> axt.vertical : mlp.Line := mlp.Line.mk (sc_sum axt.x axt.x) axt.three
+-> axt.base : mlp.Line := mlp.Line.mk axt.y sc_one
+
++ axt.four : mlp.count 0 axt.grid 0 = fc_exact 4
+  decide
+
++ axt.overlap : mlp.count 0 axt.union 0 = fc_exact 4
+  decide
+
++ axt.three_left : mlp.count 0 axt.minus 0 = fc_exact 3
+  decide
+
++ axt.single : mlp.count 0 axt.coin 0 = fc_exact 1
+  decide
+
++ axt.zero : mlp.count 0 axt.cut 0 = fc_exact 0
+  decide
+
++ axt.infinite : mlp.count 1 axt.cut 0 = fc_infinite
+  decide
+
++ axt.parallel : mlp.count 0 (qp_and axt.a axt.c) 0 = fc_exact 0
+  decide
+
++ axt.fallback : mlp.count 1 axt.nonmono 0 = mr.count 1 axt.nonmono 0
+  decide
+
++ axt.homogeneous : mlp.count 0 (dg.meet 4 5) 0 = fc_exact 0
+  decide
+
++ axt.all_four : fc.size (fun z => ∀ d, qp.simultaneous d axt.grid z) 4
+  have k := mlp.count_common axt.grid 0
+  rw [axt.four] at k; exact k
+
++ axt.size (s : ℝ) (i : 0 < s) : fc.size (qp.attained 0 s axt.minus) 3
+  exact (mlp.exact 0 axt.minus (by decide) 0 s i 3).mp axt.three_left
+
++ axt.det : mlp.det axt.slant axt.hyper = 5 ∧ mlp.det axt.hyper axt.slant = -5
+  decide
+
++ axt.degenerate : mlp.det axt.slant axt.slant = 0
+  decide
+
++ axt.hit : mlp.rule 0 (mlp.intersection axt.slant axt.hyper) pg_some
+  decide
+
++ axt.reversed : mlp.count 0 (mlp.intersection axt.hyper axt.slant) 0 = fc_exact 1
+  decide
+
++ axt.diagonal : mlp.count 0 (mlp.intersection axt.slant axt.slant) 0 = fc_infinite
+  decide
+
++ axt.excluded : ¬mlp.rule 0 (mlp.intersection axt.vertical axt.base) pg_some
+  decide
+
++ axt.included : mlp.rule 1 (mlp.intersection axt.vertical axt.base) pg_some
+  decide
+
++ axt.criterion : ¬mlp.allowed 0 axt.vertical axt.base
+  rw [←mlp.feasible 0 _ _ (by decide) (by decide) (by decide)]; exact axt.excluded
+
++ axt.point (d : ℕ) :
+    qp.simultaneous d (mlp.intersection axt.slant axt.hyper) (mlp.candidate axt.slant axt.hyper)
+  apply (qp.common _ _).mp
+  exact mlp.realize 0 axt.slant axt.hyper (by decide) (by decide) (by decide) axt.hit
+
+#axioms axt.overlap
+#axioms axt.three_left
+#axioms axt.all_four
+#axioms axt.size
+#axioms axt.criterion
+#axioms axt.point

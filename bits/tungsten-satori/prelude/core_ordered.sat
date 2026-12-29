@@ -1,0 +1,122 @@
+-- Distinct input keys give a single ordered representative for
+-- each set of keys. The source values behind the keys may coincide.
+import core_relative
+
++ mco.in_filter (p : α → Prop) (xs : list α) (x : α) :
+    x ∈ filter p xs ↔ x ∈ xs ∧ p x
+  induction xs with a xs ih
+  · constructor
+    · intro h; exact False.elim h
+    · intro h; exact h.1
+  · by_cases h : p a
+    · simp only [filter,if_pos h,mem_cons,ih]; constructor
+      · intro k; obtain m | m := k
+        · rw [m]; exact ⟨by left; rfl,h⟩
+        · tauto
+      · tauto
+    · simp only [filter,if_neg h,mem_cons,ih]
+      have k : x = a → ¬p x := by intro e; rw [e]; exact h
+      tauto
+
++ mco.in_map (f : α → β) (xs : list α) (y : β) :
+    y ∈ map f xs ↔ ∃ a, a ∈ xs ∧ f a = y
+  induction xs with a xs ih
+  · constructor
+    · intro h; exact False.elim h
+    · intro h; obtain ⟨x,m,e⟩ := h; exact False.elim m
+  · simp only [map,mem_cons,ih]; constructor
+    · intro h; obtain e | e := h
+      · exact ⟨a,by left; rfl,e.symm⟩
+      · obtain ⟨x,m,u⟩ := e; exact ⟨x,by right; exact m,u⟩
+    · intro h; obtain ⟨x,m,u⟩ := h; obtain e | e := m
+      · left; rw [←u,e]
+      · right; exact ⟨x,e,u⟩
+
++ mco.unique_filter (p : α → Prop) (xs : list α) (h : mco.unique xs) : mco.unique (filter p xs)
+  induction xs with h a xs ih h
+  · trivial
+  · simp only [mco.unique] at h
+    by_cases e : p a
+    · simp only [filter,if_pos e,mco.unique,mco.in_filter]
+      exact ⟨by tauto,ih h.2⟩
+    · simp only [filter,if_neg e]; exact ih h.2
+
++ mco.unique_map (f : α → β) (j : ∀ a b, f a = f b → a = b) (xs : list α)
+    (h : mco.unique xs) : mco.unique (map f xs)
+  induction xs with h a xs ih h
+  · trivial
+  · simp only [mco.unique] at h; simp only [map,mco.unique,mco.in_map]
+    refine ⟨?_,ih h.2⟩
+    intro u; obtain ⟨b,m,e⟩ := u; have i := j b a e
+    rw [i] at m; exact h.1 m
+
++ mco.unique_append (xs ys : list α) (h : mco.unique xs) (k : mco.unique ys)
+    (d : ∀ x ∈ xs, ¬x ∈ ys) : mco.unique (xs ++ ys)
+  induction xs with h d a xs ih h d
+  · exact k
+  · simp only [mco.unique] at h
+    simp only [append,mco.unique,mco.append]
+    have j := d a (by rw [mem_cons]; left; rfl)
+    exact ⟨by tauto,ih h.2 (by intro x m; exact d x (by rw [mem_cons]; right; exact m))⟩
+
+-> mco.drop : list α → list α
+  | [] => []
+  | a :: xs => xs
+
++ mco.cons_inj (a : α) (xs ys : list α) (e : a :: xs = a :: ys) : xs = ys
+  change mco.drop (a :: xs) = mco.drop (a :: ys); rw [e]
+
++ mco.inside (xs : list α) (n : ℕ) (ys : list α) (m : ys ∈ mco.choices xs n) :
+    length ys ≤ n ∧ mco.sub ys xs
+  exact list.all_mem _ _ _ m (mco.range xs n)
+
++ mco.unique_choices (xs : list α) (h : mco.unique xs) :
+    ∀ n, mco.unique (mco.choices xs n)
+  induction xs with h n a xs ih h n
+  · simp only [mco.choices,mco.unique,mem_nil]
+  · simp only [mco.unique] at h
+    by_cases z : n = 0
+    · rw [z,mco.zero]; simp only [mco.unique,mem_nil]
+    · simp only [mco.choices,if_neg z]
+      apply mco.unique_append
+      · exact mco.unique_map (fun ys => a :: ys) (mco.cons_inj a) _ (ih h.2 (n-1))
+      · exact ih h.2 n
+      · intro ys m v; rw [mco.in_map] at m
+        obtain ⟨zs,i,e⟩ := m
+        apply h.1; apply (mco.inside xs n ys v).2 a
+        rw [←e,mem_cons]; left; rfl
+
+-> mco.same (xs ys : list α) : Prop := mco.sub xs ys ∧ mco.sub ys xs
+
++ mco.drop_sub (a : α) (xs ys : list α) (h : mco.sub (a :: xs) (a :: ys)) (k : ¬a ∈ xs) :
+    mco.sub xs ys
+  intro x m; have u := h x (by rw [mem_cons]; right; exact m)
+  rw [mem_cons] at u; obtain e | e := u
+  · rw [e] at m; exact False.elim (k m)
+  · exact e
+
++ mco.no_head (a : α) (xs : list α) (h : ¬a ∈ xs) (n : ℕ) (ys : list α)
+    (m : ys ∈ mco.choices xs n) : ¬a ∈ ys
+  intro k; exact h ((mco.inside xs n ys m).2 a k)
+
++ mco.ordered (xs : list α) (h : mco.unique xs) :
+    ∀ n ys zs, ys ∈ mco.choices xs n → zs ∈ mco.choices xs n → mco.same ys zs → ys = zs
+  induction xs with h n ys zs m v e a xs ih h n ys zs m v e
+  · simp only [mco.choices,mem_cons,mem_nil] at m v; rw [m,v]
+  · simp only [mco.unique] at h
+    by_cases z : n = 0
+    · rw [z,mco.zero] at m v; simp only [mem_cons,mem_nil] at m v; rw [m,v]
+    · simp only [mco.choices,if_neg z,mco.append,mco.in_map] at m v
+      obtain u | u := m
+      · obtain ⟨bs,i,b⟩ := u; rw [←b] at e ⊢
+        obtain w | w := v
+        · obtain ⟨cs,j,c⟩ := w; rw [←c] at e ⊢
+          have l := mco.no_head a xs h.1 (n-1) bs i
+          have r := mco.no_head a xs h.1 (n-1) cs j
+          have t := ih h.2 (n-1) bs cs i j ⟨mco.drop_sub a bs cs e.1 l,mco.drop_sub a cs bs e.2 r⟩
+          rw [t]
+        · exact False.elim (mco.no_head a xs h.1 n zs w (e.1 a (by rw [mem_cons]; left; rfl)))
+      · obtain w | w := v
+        · obtain ⟨cs,j,c⟩ := w; rw [←c] at e
+          exact False.elim (mco.no_head a xs h.1 n ys u (e.2 a (by rw [mem_cons]; left; rfl)))
+        · exact ih h.2 n ys zs u w e

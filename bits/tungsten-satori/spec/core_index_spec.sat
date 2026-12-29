@@ -1,0 +1,98 @@
+-- Order agrees with the Cartesian product, last factor fastest.
+import core_rank
+
+-> ri1.mix : list (list ℕ) := [[8,3],[5,0,6],[4],[2,1]]
+-> ri1.none : list (list ℕ) := []
+-> ri1.repeat : list (list ℕ) := [[7,7],[1,2]]
+-> ri1.bits : ℕ → list (list ℕ)
+  | 0 => []
+  | n + 1 => [0,1] :: ri1.bits n
+
+-> ri1.zeros : ℕ → list ℕ
+  | 0 => []
+  | n + 1 => 0 :: ri1.zeros n
+
++ ri1.base : mri.seek ri1.none 0 = [[]]
+  decide
+
++ ri1.base_end : mri.seek ri1.none 1 = []
+  decide
+
++ ri1.unit : mri.locate ri1.none [] = [0]
+  decide
+
++ ri1.extra : mri.locate ri1.none [0] = []
+  decide
+
++ ri1.no_first : mri.seek [[],[2,3]] 0 = []
+  decide
+
++ ri1.no_last : mri.seek [[1,2],[]] 1 = []
+  decide
+
++ ri1.zero : mri.seek [[1,2],[],[1,2]] 0 = []
+  decide
+
++ ri1.first : mri.seek ri1.mix 0 = [[8,5,4,2]]
+  decide
+
++ ri1.one : mri.seek ri1.mix 1 = [[8,5,4,1]]
+  decide
+
++ ri1.inside : mri.seek ri1.mix 4 = [[8,6,4,2]]
+  decide
+
++ ri1.boundary : mri.seek ri1.mix 6 = [[3,5,4,2]]
+  decide
+
++ ri1.last : mri.seek ri1.mix 11 = [[3,6,4,1]]
+  decide
+
++ ri1.past : mri.seek ri1.mix 12 = []
+  decide
+
++ ri1.outside : mri.seek ri1.mix 2000 = []
+  decide
+
++ ri1.digit : mri.locate ri1.mix [3,0,4,1] = [9]
+  decide
+
++ ri1.back : mri.locate ri1.mix [8,6,4,1] = [5]
+  decide
+
++ ri1.wrong : mri.locate ri1.mix [8,6,5,1] = []
+  decide
+
++ ri1.long : mri.locate ri1.mix [8,6,4,1,0] = []
+  decide
+
++ ri1.short : mri.locate ri1.mix [8,6,4] = []
+  decide
+
++ ri1.first_copy : mri.locate ri1.repeat [7,1] = [0]
+  decide
+
++ ri1.other_copy : mri.seek ri1.repeat 2 = [[7,1]]
+  decide
+
++ ri1.big : mri.seek (ri1.bits 20) 524288 = [1 :: ri1.zeros 19]
+  decide
+
++ ri1.inverse : mri.locate (ri1.bits 20) (1 :: ri1.zeros 19) = [524288]
+  decide
+
++ ri1.blocks (n : ℕ) : mco.ways (ri1.bits n) = 2 ^ n
+  induction n with n ih
+  · rfl
+  · simp only [ri1.bits,mco.ways,ih,length,succ_eq_add_one.nat]; rw [pow_succ_left.nat]
+
++ ri1.no_wrap (n : ℕ) : mri.seek (ri1.bits n) (2^n) = []
+  rw [mri.miss,ri1.blocks]; omega
+
+#axioms mri.lookup_ok
+#axioms mri.unique_index
+#axioms mri.seek_ok
+#axioms mri.read
+#axioms mri.seek_rank
+#axioms mri.inverse
+#axioms ri1.no_wrap

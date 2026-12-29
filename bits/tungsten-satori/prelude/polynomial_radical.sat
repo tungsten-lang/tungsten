@@ -1,0 +1,60 @@
+-- The quotient P/gcd(P,P') has the same real roots as P.
+-- Every such root is simple, even when all roots of P are repeated.
+import tarski_query
+
++ ic.cancel_product (g u v : list ℝ) (nz : ¬ic.zeros g)
+    (eq : ∀ x, ic.eval x g*ic.eval x u = ic.eval x g*ic.eval x v) :
+    ∀ x, ic.eval x u = ic.eval x v
+  intro x; by_contra bad
+  have n : ¬ic.zeros (ic.add u (ic.scale (-1) v))
+    apply ic.eval_nz _ x; rw [ic.eval_add,ic.eval_scale]; linarith
+  obtain ⟨y,a⟩ := ic.nonzero_value _ (ic.nonzero_mul g _ nz n)
+  apply a; rw [ic.eval_mul,ic.eval_add,ic.eval_scale]; nlinarith [eq y]
+
++ alg.cross (p : list ℝ) (t : ℝ) (c a b : list ℝ) (pole : cq.Pole p t c a b)
+    (s : ic.Common) (h : ic.CommonSpec p (ic.slope p) s) (nz : ¬ic.zeros p) (x : ℝ) :
+    ic.eval x s.u*ic.eval x b = (x-t)*(ic.eval x a*ic.eval x s.v)
+  have i : ∀ y, ic.eval y (ic.mul p b) = ic.eval y (ic.mul (cq.lin t) (ic.mul a (ic.slope p)))
+    intro y; rw [ic.eval_mul,ic.eval_mul,ic.eval_mul,cq.lin_eval,pole.value y,pole.slope y]; ring
+  obtain ⟨r,w⟩ := ic.nonzero_value p nz
+  have v := ic.eval_nz s.g r (ic.live_divisor _ _ s h r w)
+  have e := ic.cancel_product s.g (ic.mul s.u b) (ic.mul (cq.lin t) (ic.mul a s.v)) v
+  have f : ∀ y, ic.eval y s.g*ic.eval y (ic.mul s.u b) = ic.eval y s.g*ic.eval y (ic.mul (cq.lin t) (ic.mul a s.v))
+    intro y; have z := i y
+    simp only [ic.eval_mul,cq.lin_eval] at z ⊢
+    rw [h.left y,h.right y] at z; nlinarith
+  have u := e f x; simp only [ic.eval_mul,cq.lin_eval] at u; exact u
+
+-> alg.radical (p : list ℝ) : list ℝ := (ic.common p (ic.slope p)).u
+
++ alg.simple (p : list ℝ) (t : ℝ) (nz : ¬ic.zeros p) (z : ic.eval t p = 0) :
+    ic.eval t (alg.radical p) = 0 ∧ ic.eval t (ic.deflate t (alg.radical p)) ≠ 0
+  obtain ⟨c,a,b,k⟩ := cq.pole_length t (length p) p (by omega) nz z
+  have h := ic.common_ok p (ic.slope p) nz
+  have eq := alg.cross p t c a b k (ic.common p (ic.slope p)) h nz
+  have pos := k.pos
+  have zero : ic.eval t (alg.radical p) = 0
+    unfold alg.radical
+    have u : ic.eval t (ic.common p (ic.slope p)).u*ic.eval t b = 0 := by nlinarith [eq t]
+    obtain i | j := (mul_eq_zero.real _ _).mp u
+    · exact i
+    · rw [j] at pos; exfalso; linarith
+  refine ⟨zero,?_⟩
+  have e : ∀ x, ic.eval x (ic.mul (ic.deflate t (alg.radical p)) b) =
+      ic.eval x (ic.mul a (ic.common p (ic.slope p)).v)
+    apply ic.cancel_product (cq.lin t) _ _ (cq.lin_live t)
+    intro y; rw [cq.lin_eval,ic.eval_mul,ic.eval_mul,←eq y]
+    have f := ic.horner_div t y (alg.radical p); rw [zero] at f
+    unfold alg.radical at f ⊢
+    nlinarith [congrArg (fun w : ℝ => w*ic.eval y b) f]
+  intro bad; have g := e t; rw [ic.eval_mul,ic.eval_mul,bad] at g
+  have v : ic.eval t a*ic.eval t (ic.common p (ic.slope p)).v = 0 := by linarith
+  obtain i | j := (mul_eq_zero.real _ _).mp v
+  · rw [i] at pos; linarith
+  · exact h.apart t zero j
+
++ alg.radical_iff (p : list ℝ) (nz : ¬ic.zeros p) (x : ℝ) :
+    ic.eval x (alg.radical p) = 0 ↔ ic.eval x p = 0
+  constructor
+  · intro z; unfold alg.radical at z; rw [(ic.common_ok p (ic.slope p) nz).left x,z]; ring
+  · intro z; exact (alg.simple p x nz z).1

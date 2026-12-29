@@ -1,0 +1,43 @@
+-- Completeness is for nonnegative comparison against every
+-- pseudometric. No realization of the ten extra metrics as
+-- spectral points is assumed.
+import five_metric_order
+
+-> five.All (x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) : Prop :=
+  ∀ d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 : ℝ, five.Metric d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 →
+    0 ≤ d01*x01+d02*x02+d03*x03+d04*x04+d12*x12+d13*x13+d14*x14+d23*x23+d24*x24+d34*x34
+
++ five.tests (x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) :
+    five.All x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 ↔
+    five.Cuts x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 ∧ five.Extra x01 x02 x03 x04 x12 x13 x14 x23 x24 x34
+  constructor
+  · intro h
+    constructor
+    · refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+      · linarith [h 1 1 1 1 0 0 0 0 0 0 (by decide)]
+      · linarith [h 1 0 0 0 1 1 1 0 0 0 (by decide)]
+      · linarith [h 0 1 0 0 1 0 0 1 1 0 (by decide)]
+      · linarith [h 0 0 1 0 0 1 0 1 0 1 (by decide)]
+      · linarith [h 0 0 0 1 0 0 1 0 1 1 (by decide)]
+      · linarith [h 0 1 1 1 1 1 1 0 0 0 (by decide)]
+      · linarith [h 1 0 1 1 1 0 0 1 1 0 (by decide)]
+      · linarith [h 1 1 0 1 0 1 0 1 0 1 (by decide)]
+      · linarith [h 1 1 1 0 0 0 1 0 1 1 (by decide)]
+      · linarith [h 1 1 0 0 0 1 1 1 1 0 (by decide)]
+      · linarith [h 1 0 1 0 1 0 1 1 0 1 (by decide)]
+      · linarith [h 1 0 0 1 1 1 0 0 1 1 (by decide)]
+      · linarith [h 0 1 1 0 1 1 0 0 1 1 (by decide)]
+      · linarith [h 0 1 0 1 1 0 1 1 0 1 (by decide)]
+      · linarith [h 0 0 1 1 0 1 1 1 1 0 (by decide)]
+    · refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+      · linarith [h 2 1 1 1 1 1 1 2 2 2 (by decide)]
+      · linarith [h 1 2 1 1 1 2 2 1 1 2 (by decide)]
+      · linarith [h 1 1 2 1 2 1 2 1 2 1 (by decide)]
+      · linarith [h 1 1 1 2 2 2 1 2 1 1 (by decide)]
+      · linarith [h 1 1 2 2 2 1 1 1 1 2 (by decide)]
+      · linarith [h 1 2 1 2 1 2 1 1 2 1 (by decide)]
+      · linarith [h 1 2 2 1 1 1 2 2 1 1 (by decide)]
+      · linarith [h 2 1 1 2 1 1 2 2 1 1 (by decide)]
+      · linarith [h 2 1 2 1 1 2 1 1 2 1 (by decide)]
+      · linarith [h 2 2 1 1 2 1 1 1 1 2 (by decide)]
+  · intro t; exact five.compare x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 t.1 t.2

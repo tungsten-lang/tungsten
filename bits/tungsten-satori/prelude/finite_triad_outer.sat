@@ -1,0 +1,33 @@
+-- At the outer codimensions the two-normal theorem suffices.
+import finite_triad_budget
+
++ fjr.five (d : ℕ) (r a h : ℝ) (g : 24 ≤ d) (p : 49 ≤ a*a)
+    (q : h ≤ (d:ℝ)-2) (c : (d:ℝ)-h ≤ 5) (b : 2*((d:ℝ)*((d:ℝ)-1)) ≤ 23*r) :
+    fjp.ready d r a h
+  have y : 24 ≤ (d:ℝ)
+    have z : ((24:ℕ):ℝ) = 24 := by decide
+    linarith [(cast_le.real _ _).mpr g]
+  have pr : 0 < r := by nlinarith
+  have j : ((3:ℕ):ℝ) = 3 := by decide
+  have m : ((3+(0+1:ℕ):ℕ):ℝ) = 4 := by decide
+  refine ⟨3,1,((d:ℝ)-10)^2-3,(d:ℝ)-10,283/100,10,23,by decide,by omega,by linarith,by decide,
+    by nlinarith,by linarith,by linarith,by linarith,?_,by linarith [mul_nonneg.real r (5-((d:ℝ)-h)) (by linarith) (by linarith)]⟩
+  apply fjp.scale _ _ _ p (by linarith)
+  have t : h*(h-1) ≤ ((d:ℝ)-2)*((d:ℝ)-3) := by nlinarith
+  nlinarith [sq_nonneg.real ((d:ℝ)-24)]
+
++ fjr.eight (d : ℕ) (r a h : ℝ) (g : 28 ≤ d) (p : 49 ≤ a*a)
+    (pr : 48 ≤ r) (c : (d:ℝ)-h = 8) (b : 2*((d:ℝ)*((d:ℝ)-1)) ≤ 23*r) :
+    fjp.ready d r a h
+  have y : 28 ≤ (d:ℝ)
+    have z : ((28:ℕ):ℝ) = 28 := by decide
+    linarith [(cast_le.real _ _).mpr g]
+  have j : ((6:ℕ):ℝ) = 6 := by decide
+  have m : ((6+(0+3:ℕ):ℕ):ℝ) = 9 := by decide
+  refine ⟨6,3,((d:ℝ)-20)^2-6,(d:ℝ)-20,49/20,16,23,by decide,by omega,by linarith,by decide,
+    by nlinarith,by linarith,by linarith,by linarith,?_,?_⟩
+  · apply fjp.scale _ _ _ p (by linarith)
+    have m0 : h = (d:ℝ)-8 := by linarith
+    rw [m0]; nlinarith [sq_nonneg.real ((d:ℝ)-28)]
+  rw [c]
+  linarith

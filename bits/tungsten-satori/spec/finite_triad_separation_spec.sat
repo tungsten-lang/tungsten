@@ -1,0 +1,9 @@
+import finite_triad_separation
+
+-- The third coordinate can be the only active one at the anchor.
++ jrx.last (L : ℕ → α → ℕ → ℝ) (t : ∀ i < 2, ∀ j < 2, fhn.pair 3 (L i) (L j))
+    (x y : α) (l : fjr.link 3 2 L x y (fp.unit 0) (fp.unit 1) (fp.unit 2))
+    (e : finite_l2.dot 3 (L 0 x) (L 0 y) = 0) (h : L 0 x = fp.unit 2)
+    (b : fjn.values 3 2 L x (fp.unit 0)) (c : fjn.values 3 2 L x (fp.unit 1)) :
+    fjn.values 3 2 L y (fp.unit 2)
+  exact fjr.last 3 2 L t x y _ _ _ 0 (by decide) l e (by rw [h]; decide) b c

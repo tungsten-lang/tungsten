@@ -2,6 +2,54 @@
 
 ## Unreleased
 
+- **Powers modulo a small even number are right** — `7.pow(2, 1000)` gave 0, or
+  a different number at each run, or never ended: setting up the reduction
+  overwrote a modulus below 2^47, and the first remainder was read from freed
+  memory. A modulus of exactly 2^64 did not end either.
+  `spec/numeric/integer_known_answers_spec.w`.
+- **`fmod` and `cmod` stay inside their memory** — with a dividend shorter than
+  the divisor they wrote past the end of the result, and the program crashed
+  somewhere later. `fdiv` answered 1 instead of -1 when a negative quotient of
+  two large integers rounds down from 0.
+- **`next_prime` works outside a checkout** — past 2^47 it crashed when the
+  program was not started in the source tree and `TUNGSTEN_ROOT` was not set,
+  as did `prev_prime` and other tests of primes that size.
+- **`size_in_base` is exact** — it was one too small for one random number in
+  six, and for negative powers of two.
+- **Numbers negate** — `negate` answered nil for every Int, Float and Decimal.
+  `-x` of the float 0.0 is -0.0, so `~1.0 / -x` is minus infinity.
+- **`chr` rejects what is no codepoint** — a negative number, a surrogate, a
+  number above 0x10FFFF or a large integer raises a `RangeError` instead of
+  giving broken text. `0.chr` is a text of one zero byte, no longer empty.
+- **Large floats become the integer they hold** — `to_i`, `floor`, `ceil` and
+  `round` of a Float or Decimal past 64 bits are exact on every engine. NaN and
+  the infinities raise a `RangeError`. A cast (`x ## i64`, `x ## u64`) stops at
+  the limit of the type, and NaN gives 0. `spec/parity/float_to_integer_spec.w`.
+- **NaN stays a float whatever its sign bits** — on x86-64, where the processor
+  makes NaN with the sign set, `~0.0 / ~0.0` in an array or variable was taken
+  for another kind of value.
+- **Text methods take patterns, and reject the rest** — `index`, `rindex`,
+  `count`, `include?`, `starts_with?`, `slice`, `s[...]`, `partition`,
+  `rpartition`, `split_once` and `rsplit_once` accept a regex, as `gsub`, `sub`,
+  `scan` and `split` do. An argument that is neither text nor a pattern raises
+  `TypeError: no implicit conversion of Int into String`. Before, some of these
+  calls crashed or did not return. `spec/parity/text_method_patterns_spec.w`.
+- **Methods of numbers do not depend on the rest of the program** — in a small
+  program 50 methods of Int, 55 of large integers and 11 each of Float and
+  Decimal were undefined (`12.divmod(5)`, `2.5.sign`), because the compiler
+  did not load the class that defines them. `rake check:dispatch_contracts`
+  compares its list with the classes.
+- **A method that calls its block, called without one, raises an error** —
+  `[1, 2].map` ended a compiled program with a memory fault.
+  `spec/parity/missing_block_spec.w`.
+- **128-bit variables at the top level link with Cinder** —
+  `spec/parity/i128_top_level_spec.w`.
+- **The interpreter keeps the width of a typed parameter** — a parameter
+  declared `u64` lost its type in the body, and a shift by an `i64` count made
+  it negative: `lcm` of two numbers between 2^47 and 2^64 was wrong there.
+  `spec/numeric/typed_parameter_arithmetic_spec.w`.
+- **Metaflip's benchmark meter runs on Linux** — it reads the CPU clock of the
+  child there. Instructions and cycles are reported on macOS only.
 - **Arithmetic on two large integers works in small programs** — a compiled
   program whose only use of big integers was `+`, `-`, `*`, `/`, `%`, `&`, `|`,
   `^`, `<<` or `>>` on two of them did not start (`Symbol not found:

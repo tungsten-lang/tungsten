@@ -1,0 +1,43 @@
+-- Strict comparison and contact on a rational band. The
+-- domain test rejects malformed or reversed bands.
+import rectangle_strict
+import rational_band_exact
+
++ rb.pull_positive (w : rb.Band) (p : list (list ℝ)) (x t : ℝ) (pos : 0 < ic.eval x w.r) :
+    0 < br.value x t (rb.pull w p) ↔ 0 < br.value x (rb.y w x t) p
+  rw [rb.pull_eval w p x t pos]
+  have k := pow_pos.real _ (length p) pos
+  constructor
+  · intro u; by_contra bad
+    have n := mul_nonneg.real (ic.eval x w.r ^ (length p)) (0-br.value x (rb.y w x t) p) (by linarith) (by linarith)
+    nlinarith
+  · intro u; exact mul_pos.real _ _ k u
+
++ rb.pull_strict (w : rb.Band) (p : list (list ℝ)) (ok : rb.admissible w) :
+    bp.positive w.l w.h (rb.pull w p) ↔ ∀ x y, rb.inside w x y → 0 < br.value x y p
+  constructor
+  · intro f x y k; obtain ⟨t,u,v,e⟩ := rb.encode w ok x y k
+    rw [←e]; exact (rb.pull_positive w p x t (ok.2 x k.1 k.2.1).1).mp (f x k.1 k.2.1 t u v)
+  · intro f x i j t u v
+    exact (rb.pull_positive w p x t (ok.2 x i j).1).mpr (f x _ (rb.decode w ok x t i j u v))
+
+-> rb.strict (w : rb.Band) (p : list (list ℝ)) : Prop :=
+  rb.domain w ∧ bp.strict w.l w.h (rb.pull w p)
+
++ rb.strict_iff (w : rb.Band) (p : list (list ℝ)) :
+    rb.strict w p ↔ rb.admissible w ∧ ∀ x y, rb.inside w x y → 0 < br.value x y p
+  unfold rb.strict; rw [rb.domain_iff,bp.strict_iff]
+  constructor
+  · intro u; exact ⟨u.1,(rb.pull_strict w p u.1).mp u.2⟩
+  · intro u; exact ⟨u.1,(rb.pull_strict w p u.1).mpr u.2⟩
+
++ rb.contact_iff (w : rb.Band) (p : list (list ℝ)) (nn : rb.exact w p) :
+    ¬rb.strict w p ↔ ∃ x y, rb.inside w x y ∧ br.value x y p = 0
+  have u := (rb.exact_iff w p).mp nn
+  constructor
+  · intro no; by_contra bad; apply no; apply (rb.strict_iff w p).mpr
+    refine ⟨u.1,?_⟩; intro x y k
+    have a := u.2 x y k.1 k.2.1 k.2.2.1 k.2.2.2
+    by_contra z; exact bad ⟨x,y,k,by linarith⟩
+  · intro v s; obtain ⟨x,y,k,z⟩ := v
+    linarith [((rb.strict_iff w p).mp s).2 x y k]

@@ -1,0 +1,51 @@
+-- Independent constraints on consecutive coordinates of a product.
+import core_filter
+
+-> mrf.prune (q : ℕ → α → Prop) : list (list α) → ℕ → list (list α)
+  | [], i => []
+  | xs :: xss, i => filter (q i) xs :: mrf.prune q xss (i+1)
+
+-> mrf.allow (q : ℕ → α → Prop) : list α → ℕ → Prop
+  | [], i => True
+  | a :: v, i => q i a ∧ mrf.allow q v (i+1)
+
++ mrf.stable (q : ℕ → α → Prop) (xss : list (list α)) :
+    ∀ i, mco.grid (mrf.prune q xss i) =
+      filter (fun v => mrf.allow q v i) (mco.grid xss)
+  induction xss with i xs xss ih i
+  · simp only [mrf.prune,mco.grid,filter,mrf.allow]
+  · have e := mrf.mix (q i) (fun v => mrf.allow q v (i+1)) (fun v => mrf.allow q v i)
+      (by intro a v; simp only [mrf.allow]) xs (mco.grid xss)
+    simp only [mrf.prune,mco.grid,ih,e]
+
++ mrf.count (q : ℕ → α → Prop) (xss : list (list α)) (i : ℕ) :
+    mco.ways (mrf.prune q xss i) = length (filter (fun v => mrf.allow q v i) (mco.grid xss))
+  rw [←mco.grid_size,mrf.stable]
+
++ mrf.seek (q : ℕ → α → Prop) (xss : list (list α)) (i j : ℕ) :
+    mri.seek (mrf.prune q xss i) j =
+      mri.lookup (filter (fun v => mrf.allow q v i) (mco.grid xss)) j
+  rw [mri.seek_ok,mrf.stable]
+
++ mrf.mem (q : ℕ → α → Prop) (xss : list (list α)) (i : ℕ) (v : list α) :
+    v ∈ mco.grid (mrf.prune q xss i) ↔ v ∈ mco.grid xss ∧ mrf.allow q v i
+  rw [mrf.stable,mco.in_filter]
+
++ mrf.unique (q : ℕ → α → Prop) (xss : list (list α)) (h : all mco.unique xss) :
+    ∀ i, all mco.unique (mrf.prune q xss i)
+  induction xss with h i xs xss ih h i
+  · simp only [mrf.prune,all]
+  · simp only [all] at h; simp only [mrf.prune,all]
+    exact ⟨mco.unique_filter _ _ h.1,ih h.2 (i+1)⟩
+
++ mrf.compose (p q : ℕ → α → Prop) (xss : list (list α)) :
+    ∀ i, mrf.prune q (mrf.prune p xss i) i = mrf.prune (fun i a => p i a ∧ q i a) xss i
+  induction xss with i xs xss ih i
+  · rfl
+  · simp only [mrf.prune,mrf.both,ih]
+
++ mrf.shape (xss : list (list α)) : ∀ v ∈ mco.grid xss, length v = length xss
+  induction xss with v m xs xss ih v m
+  · simp only [mco.grid,mem_cons,mem_nil] at m; rw [m]; rfl
+  · rw [mco.grid_step] at m; obtain ⟨a,as,u,k,e⟩ := m
+    rw [e]; simp only [length,ih as k]

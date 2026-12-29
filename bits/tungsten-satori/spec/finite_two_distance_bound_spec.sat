@@ -1,0 +1,13 @@
+import finite_two_distance_bound
+
+-> tgr.line (i j : ℕ) : ℝ := if i = 0 then 1 else -1
+
++ tgr.antipodal : ftd.roots 1 2 tgr.line 1 2 1
+  decide
+
++ tgr.tight : (∀ i < 1, fbi.total 2 tgr.line i = 0) ∧
+    ∀ i < 1, ∀ j < 1, sqf.form 2 tgr.line i j = 2*fp.unit i j
+  exact ftd.equality 1 2 tgr.line 1 2 1 2 tgr.antipodal (by decide) (by decide) (by decide)
+
++ tgr.axes : ftd.variance 2 2 fp.unit 1+1*finite_l2.dot 2 (fbi.total 2 fp.unit) (fbi.total 2 fp.unit) = 2
+  rw [ftd.excess 2 2 fp.unit 1 1 0 1 (by decide) (by decide)]; decide

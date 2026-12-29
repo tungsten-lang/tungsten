@@ -1,0 +1,65 @@
+-- Compare the dense lists directly, without expanding repeated sums.
+-- Any list defines a polynomial. Only present lists denote old tensors.
+import wire_coefficients
+import dyadic_wire_witness
+
+-> db.wire_sum (xs : list ℕ) : db.Old := db.wire_expr (db.compile xs)
+
+-> db.gap_list (xs ys : list ℕ) : list ℝ :=
+  ic.add (db.coefficients ys) (ic.scale (-1) (db.coefficients xs))
+
+-> db.compare_lists (xs ys : list ℕ) (n d : ℕ) : ic.Answer :=
+  ic.solve (db.start_rate d) 2 n (db.gap_list xs ys)
+
++ db.gap_list_eval (xs ys : list ℕ) (p : db.present xs) (q : db.present ys) (x : ℝ) :
+    ic.eval x (db.gap_list xs ys) = db.poly (db.compile ys) x - db.poly (db.compile xs) x
+  unfold db.gap_list
+  rw [ic.eval_add,ic.eval_scale,db.compile_eval ys q,db.compile_eval xs p]; ring
+
++ db.list_order (xs ys : list ℕ) (d : ℕ) (p : db.present xs) (q : db.present ys) :
+    db.oldBelow d (db.wire_sum xs) (db.wire_sum ys) ↔ ic.on_interval (db.start_rate d) 2 (db.gap_list xs ys)
+  unfold db.wire_sum; unfold db.wire_expr
+  rw [sc.single_order db.old _ (db.order_old d) (db.bounded_old d) (db.closed_old d)]
+  constructor
+  · intro f x lo hi
+    have u := f x ((db.rate_range d x).mpr ⟨lo,hi⟩)
+    rw [db.gap_list_eval xs ys p q]; unfold db.poly; linarith
+  · intro f x v; obtain ⟨lo,hi⟩ := (db.rate_range d x).mp v
+    have u := f x lo hi; rw [db.gap_list_eval xs ys p q] at u; unfold db.poly at u; linarith
+
++ db.lists_iff (xs ys : list ℕ) (d : ℕ) (p : db.present xs) (q : db.present ys) :
+    db.oldBelow d (db.wire_sum xs) (db.wire_sum ys) ↔ ∃ n, db.compare_lists xs ys n d = ic_yes
+  rw [db.list_order xs ys d p q]
+  unfold ic.on_interval; unfold db.compare_lists
+  exact ic.solve_iff _ _ (db.rate_le d) (db.gap_list xs ys)
+
++ db.lists_refute_iff (xs ys : list ℕ) (d : ℕ) (p : db.present xs) (q : db.present ys) :
+    ¬db.oldBelow d (db.wire_sum xs) (db.wire_sum ys) ↔
+      ∃ n, ∃ x, db.compare_lists xs ys n d = ic_no x
+  rw [db.list_order xs ys d p q]
+  unfold db.compare_lists
+  exact ic.refute_iff _ _ (db.rate_le d) (db.gap_list xs ys)
+
++ db.lists_terminate (xs ys : list ℕ) (d : ℕ) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ic.finished (db.compare_lists xs ys m d)
+  unfold db.compare_lists
+  exact ic.solve_eventual _ _ (db.rate_le d) (db.gap_list xs ys)
+
++ db.lists_yes (xs ys : list ℕ) (n d : ℕ) (p : db.present xs) (q : db.present ys)
+    (u : db.compare_lists xs ys n d = ic_yes) :
+    db.oldBelow d (db.wire_sum xs) (db.wire_sum ys)
+  exact (db.lists_iff xs ys d p q).mpr ⟨n,u⟩
+
++ db.lists_no (xs ys : list ℕ) (n d : ℕ) (x : ℝ) (p : db.present xs) (q : db.present ys)
+    (u : db.compare_lists xs ys n d = ic_no x) :
+    ¬db.oldBelow d (db.wire_sum xs) (db.wire_sum ys)
+  exact (db.lists_refute_iff xs ys d p q).mpr ⟨n,x,u⟩
+
++ db.lists_separate (xs ys : list ℕ) (n d : ℕ) (x : ℝ) (p : db.present xs) (q : db.present ys)
+    (u : db.compare_lists xs ys n d = ic_no x) (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ H db.wire = s*log x ∧ H (db.wire_sum ys) < H (db.wire_sum xs)
+  unfold db.compare_lists at u
+  obtain ⟨lo,hi,g⟩ := ic.no_sound _ _ (db.rate_le d) n (db.gap_list xs ys) x u
+  rw [db.gap_list_eval xs ys p q] at g
+  obtain ⟨V,v,e,w,f⟩ := db.witness_at (db.compile xs) (db.compile ys) d x ⟨lo,hi,by linarith⟩
+  exact ⟨fun X => s*log (V X),f s hs⟩

@@ -1,0 +1,64 @@
+-- A polynomial and a closed isolating interval describe a real
+-- value. The polynomial need not be square-free or irreducible.
+import sturm_closed
+import sign_restriction
+
+structure alg.Root := (poly : list ℝ) (lo : ℝ) (hi : ℝ)
+
+-> alg.valid (a : alg.Root) : Prop :=
+  a.lo ≤ a.hi ∧ ¬ic.zeros a.poly ∧ cq.closed a.lo a.hi a.poly = 2
+
+prop_structure alg.Value (a : alg.Root) (t : ℝ) :=
+  low : a.lo ≤ t
+  high : t ≤ a.hi
+  zero : ic.eval t a.poly = 0
+  only : ∀ x, a.lo ≤ x → x ≤ a.hi → ic.eval x a.poly = 0 → x = t
+  live : ¬ic.zeros a.poly
+
++ alg.unique (a : alg.Root) (x y : ℝ) (u : alg.Value a x) (v : alg.Value a y) : x = y
+  exact v.only x u.low u.high u.zero
+
++ alg.valid_iff (a : alg.Root) : alg.valid a ↔ ∃ t, alg.Value a t
+  constructor
+  · intro ok; obtain ⟨le,nz,two⟩ := ok
+    have ex : ∃ t, a.lo ≤ t ∧ t ≤ a.hi ∧ ic.eval t a.poly = 0
+      by_contra no
+      have u := cq.empty a.poly nz a.lo a.hi le (by intro x i j z; exact no ⟨x,i,j,z⟩)
+      linarith
+    obtain ⟨t,i,j,z⟩ := ex
+    exact ⟨t,i,j,z,(cq.closed_one a.poly nz a.lo a.hi t i j z).mp two,nz⟩
+  · intro ex; obtain ⟨t,u⟩ := ex
+    exact ⟨by linarith [u.low,u.high],u.live,(cq.closed_one a.poly u.live a.lo a.hi t u.low u.high u.zero).mpr u.only⟩
+
+-> alg.test (a : alg.Root) (f : qf.Form) : Prop := qf.restrict a.lo a.hi a.poly f
+
++ alg.test_iff (a : alg.Root) (t : ℝ) (u : alg.Value a t) (f : qf.Form) :
+    alg.test a f ↔ qf.at t f
+  unfold alg.test; rw [qf.restrict_iff]; constructor
+  · intro ex; obtain ⟨x,i,j,z,w⟩ := ex; rw [u.only x i j z] at w; exact w
+  · intro w; exact ⟨t,u.low,u.high,u.zero,w⟩
+
+-> alg.cert (a : alg.Root) (f : qf.Form) : Prop := alg.valid a ∧ alg.test a f
+
++ alg.cert_iff (a : alg.Root) (f : qf.Form) :
+    alg.cert a f ↔ ∃ t, alg.Value a t ∧ qf.at t f
+  constructor
+  · intro ok; obtain ⟨t,u⟩ := (alg.valid_iff a).mp ok.1
+    exact ⟨t,u,(alg.test_iff a t u f).mp ok.2⟩
+  · intro ex; obtain ⟨t,u,w⟩ := ex
+    exact ⟨(alg.valid_iff a).mpr ⟨t,u⟩,(alg.test_iff a t u f).mpr w⟩
+
+-- Intersect the two intervals before checking for a common root.
+-> alg.same (a b : alg.Root) : Prop :=
+  qf.restrict (max a.lo b.lo) (min a.hi b.hi) a.poly (qf_eq b.poly)
+
++ alg.same_iff (a b : alg.Root) (x y : ℝ) (u : alg.Value a x) (v : alg.Value b y) :
+    alg.same a b ↔ x = y
+  unfold alg.same; rw [qf.restrict_iff]; simp only [qf.at]
+  constructor
+  · intro ex; obtain ⟨t,i,j,z,w⟩ := ex
+    have h := u.only t (by linarith [le_max_left.real a.lo b.lo]) (by linarith [min_le_left.real a.hi b.hi]) z
+    have k := v.only t (by linarith [le_max_right.real a.lo b.lo]) (by linarith [min_le_right.real a.hi b.hi]) w
+    linarith
+  · intro e; rw [←e] at v
+    exact ⟨x,max_le.real _ _ _ u.low v.low,le_min.real _ _ _ u.high v.high,u.zero,v.zero⟩

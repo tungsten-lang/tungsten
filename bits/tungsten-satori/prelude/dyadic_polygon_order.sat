@@ -1,0 +1,45 @@
+-- Convert the universal minimum into weak comparison and
+-- gain in the original asymptotic order on old tensors.
+import dyadic_polygon_minimum
+import dyadic_wire_strict
+
++ dpg.units (d k : ℕ) (p : 0 < k) (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow d) V) :
+    V (sc.num db.old k) = (k:ℝ)
+  have f := sc.diagonal db.old _ V v (k-1)
+  have h : k-1+1 = k := by omega
+  rw [h] at f; exact f
+
++ dpg.generated (d : ℕ) (X Y : db.Old) :
+    sc.generated db.old (db.oldBelow d) X Y ↔ db.oldBelow d X Y
+  exact ⟨sc.closed db.old _ (db.order_old d) X Y,sc.include db.old (db.oldBelow d) X Y⟩
+
++ db.old_gain_iff (d : ℕ) (X Y : db.Old) :
+    sc.gain db.old (db.oldBelow d) X Y ↔ ∀ V, sc.Val db.old (db.oldBelow d) V → V X < V Y
+  have t := db.strict_old_iff d 1 (by decide) X Y
+  unfold sc.gain at t; simp only [dpg.generated] at t
+  unfold db.Odata at t; rw [sc.strict_values_iff db.old _ 1 (by decide)] at t
+  exact t.symm
+
++ db.polygon_order (d : ℕ) (v : ℕ → ℕ) (p : dpg.perm (d+2) v)
+    (m : ℕ) (a : 0 < m) (R : ℕ → ℕ → ℕ) (b : dpg.balanced (d+2) m R)
+    (e : sc.Expr) (k : ℕ) (u : 0 < k) :
+    db.oldBelow d (sc.num db.old k) (db.polygon_sum d v m R e) ↔ (k:ℝ) ≤ db.polygon_min d m e
+  rw [db.values_old]
+  constructor
+  · intro h
+    obtain ⟨V,f,g⟩ := db.polygon_point d v p
+    have q := h V f; rw [g m a R b e,dpg.units d k u V f] at q; exact q
+  · intro h V f; rw [dpg.units d k u V f]
+    exact le_trans.real _ _ _ h (db.polygon_floor d v p m a R b e V f)
+
++ db.polygon_gain (d : ℕ) (v : ℕ → ℕ) (p : dpg.perm (d+2) v)
+    (m : ℕ) (a : 0 < m) (R : ℕ → ℕ → ℕ) (b : dpg.balanced (d+2) m R)
+    (e : sc.Expr) (k : ℕ) (u : 0 < k) :
+    sc.gain db.old (db.oldBelow d) (sc.num db.old k) (db.polygon_sum d v m R e) ↔ (k:ℝ) < db.polygon_min d m e
+  rw [db.old_gain_iff]
+  constructor
+  · intro h
+    obtain ⟨V,f,g⟩ := db.polygon_point d v p
+    have q := h V f; rw [g m a R b e,dpg.units d k u V f] at q; exact q
+  · intro h V f; rw [dpg.units d k u V f]
+    linarith [db.polygon_floor d v p m a R b e V f]

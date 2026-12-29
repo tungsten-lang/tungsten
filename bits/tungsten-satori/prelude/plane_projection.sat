@@ -1,0 +1,72 @@
+-- Avoid general elimination across a conjunction if either factor is
+-- independent of y. For a single equation in x this also preserves
+-- the original polynomial for the exact first-coordinate counter.
+import tower_rectangle
+import list_access
+
+-> pg.fixed : fq.Form → Prop
+  | fq_pos p => all ic.zeros (list.tail p)
+  | fq_eq p => all ic.zeros (list.tail p)
+  | fq_or a b => pg.fixed a ∧ pg.fixed b
+  | fq_and a b => pg.fixed a ∧ pg.fixed b
+
++ pg.constant (p : list (list ℝ)) (h : all ic.zeros (list.tail p)) (x u v : ℝ) :
+    br.value x u p = br.value x v p
+  cases p with a p
+  · rfl
+  · change all ic.zeros p at h
+    simp only [br.value,bq.zero p x u h,bq.zero p x v h]; ring
+
++ pg.fixed_at (x u v : ℝ) (f : fq.Form) (k : pg.fixed f) : fq.at x u f ↔ fq.at x v f
+  induction f with p k p k a b i j k a b i j k
+  · simp only [fq.at,pg.constant p k x u v]
+  · simp only [fq.at,pg.constant p k x u v]
+  · simp only [pg.fixed] at k; simp only [fq.at,i k.1,j k.2]
+  · simp only [pg.fixed] at k; simp only [fq.at,i k.1,j k.2]
+
+-> pg.atom (r : tf.Rect) (f : fq.Form) : qf.Form :=
+  if r.u ≤ r.w ∧ pg.fixed f then fq.line r.u f else tf.shadow r f
+
++ pg.atom_at (r : tf.Rect) (f : fq.Form) : tf.Projects r f (pg.atom r f)
+  unfold pg.atom; by_cases t : r.u ≤ r.w ∧ pg.fixed f
+  · rw [if_pos t]; intro x i j; rw [tf.column r f x i j,fq.line_at]
+    constructor
+    · intro h; exact ⟨r.u,⟨i,j,by linarith,t.1⟩,h⟩
+    · intro h; obtain ⟨y,k,w⟩ := h; exact (pg.fixed_at x y r.u f t.2).mp w
+  · rw [if_neg t]; exact tf.shadow_at r f
+
+-> pg.intersection (r : tf.Rect) (a b : fq.Form) (u v : qf.Form) : qf.Form :=
+  if pg.fixed a ∨ pg.fixed b then qf_and u v else tf.shadow r (fq_and a b)
+
+-> pg.fold (base : fq.Form → qf.Form) (meet : fq.Form → fq.Form → qf.Form → qf.Form → qf.Form) : fq.Form → qf.Form
+  | fq_pos p => base (fq_pos p)
+  | fq_eq p => base (fq_eq p)
+  | fq_or a b => qf_or (pg.fold base meet a) (pg.fold base meet b)
+  | fq_and a b => meet a b (pg.fold base meet a) (pg.fold base meet b)
+
+-> pg.project (r : tf.Rect) (f : fq.Form) : qf.Form :=
+  pg.fold (pg.atom r) (pg.intersection r) f
+
++ pg.project_at (r : tf.Rect) (f : fq.Form) : tf.Projects r f (pg.project r f)
+  unfold pg.project
+  induction f with p p a b i j a b i j
+  · exact pg.atom_at r (fq_pos p)
+  · exact pg.atom_at r (fq_eq p)
+  · intro x k l
+    simp only [pg.fold,qf.at,i x k l,j x k l,tf.column r a x k l,tf.column r b x k l,tf.column r (fq_or a b) x k l,fq.at]
+    constructor
+    · intro h; obtain u | v := h
+      · obtain ⟨y,t,w⟩ := u; exact ⟨y,t,by left; exact w⟩
+      · obtain ⟨y,t,w⟩ := v; exact ⟨y,t,by right; exact w⟩
+    · intro h; obtain ⟨y,t,w⟩ := h; obtain u | v := w
+      · left; exact ⟨y,t,u⟩
+      · right; exact ⟨y,t,v⟩
+  · simp only [pg.fold,pg.intersection]; by_cases h : pg.fixed a ∨ pg.fixed b
+    · rw [if_pos h]; intro x k l
+      simp only [qf.at,i x k l,j x k l,tf.column r a x k l,tf.column r b x k l,tf.column r (fq_and a b) x k l,fq.at]
+      constructor
+      · intro w; obtain ⟨⟨u,t,A⟩,v,s,B⟩ := w; obtain e | e := h
+        · exact ⟨v,s,(pg.fixed_at x u v a e).mp A,B⟩
+        · exact ⟨u,t,A,(pg.fixed_at x v u b e).mp B⟩
+      · intro w; obtain ⟨y,t,A,B⟩ := w; exact ⟨⟨y,t,A⟩,y,t,B⟩
+    · rw [if_neg h]; exact tf.shadow_at r (fq_and a b)

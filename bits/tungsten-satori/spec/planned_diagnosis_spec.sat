@@ -1,0 +1,100 @@
+import planned_diagnosis
+-> y4.x : sc.Expr := sc_arg 0
+-> y4.y : sc.Expr := sc_arg 1
+-> y4.radical : qp.Rule := qp_eq (sc_product y4.x y4.x) (sc_sum sc_one sc_one)
+-> y4.parabola : qp.Rule := qp_eq (sc_product y4.y y4.y) y4.x
+-> y4.both : qp.Rule := qp_and y4.radical y4.parabola
+-> y4.none : qp.Rule := qp_lt sc_one sc_one
+-> y4.p : tf.Point := tf.Point.mk (alg.Root.mk [-2,0,1] 1 (3/2)) (tf.Root.mk [[0,-1],[],[1]] 1 (5/4))
+-> y4.cert (m : ev.Mode) : qp.Conflict := qp.Conflict.mk qp_left (ev.Proof.mk m y4.p)
+-> y4.direction (c : qp.Conflict) : ℕ := if c.side = qp_left then 1 else 2
+-> y4.code : qp.Diagnosis → ℕ
+  | qp_agree => 0
+  | qp_conflict c => y4.direction c
+  | qp_pending => 3
+-> y4.below : qp.Rule := qp_lt (sc_product y4.x y4.y) (sc_sum sc_one sc_one)
+-> y4.wrong : qp.Conflict := qp.Conflict.mk qp_right (ev.Proof.mk ev_x y4.p)
+-> y4.single : qp.Rule := qp_eq y4.x sc_one
+-> y4.others : qp.Rule := qp_lt sc_one y4.x
+-> y4.triple : sc.Expr := sc_sum y4.x (sc_sum y4.x y4.x)
+-> y4.four : sc.Expr := sc_sum (sc_sum sc_one sc_one) (sc_sum sc_one sc_one)
+-> y4.twins : qp.Rule := qp_or (qp_eq y4.triple y4.four) (qp_eq y4.triple (sc_sum y4.four sc_one))
+
++ y4.nested : nx.confirm 1 y4.both y4.none pg_some (y4.cert ev_point)
+  decide
+
++ y4.arity_zero : ¬nx.confirm 0 y4.both y4.none pg_some (y4.cert ev_point)
+  decide
+
++ y4.line : nx.confirm 1 y4.radical y4.none pg_many (y4.cert ev_y)
+  decide
+
++ y4.isolated : ¬nx.confirm 1 y4.both y4.none pg_many (y4.cert ev_y)
+  decide
+
++ y4.order : qp.test y4.p (qp_lt y4.y y4.x)
+  decide
+
++ y4.product : qp.test y4.p y4.below
+  decide
+
++ y4.graph : nx.confirm 1 y4.parabola y4.none pg_many (y4.cert ev_x)
+  decide
+
++ y4.orientation : ¬nx.confirm 1 y4.parabola y4.none pg_many y4.wrong
+  decide
+
++ y4.exchange : nx.confirm 1 y4.none y4.parabola pg_many y4.wrong
+  decide
+
++ y4.wrong_axis : ¬nx.confirm 1 y4.parabola y4.none pg_many (y4.cert ev_y)
+  decide
+
++ y4.interior : ¬nx.confirm 1 y4.parabola y4.none pg_area (y4.cert ev_box)
+  decide
+
++ y4.old_check : ¬qp.confirm 0 y4.both y4.none pg_some (y4.cert ev_point)
+  have k : ((y4.cert ev_point).proof).mode ≠ ev_x := by decide
+  rw [←nx.compatible _ _ _ _ _ k]; exact y4.arity_zero
+
++ y4.all_x : nx.project qp.square (qp.target 1 y4.parabola) = qf_eq []
+  decide
+
++ y4.curve : nx.dimension qp.square (qp.target 1 y4.parabola) = pg_curve
+  decide
+
++ y4.exact : nx.rule 1 y4.both pg_some ∧ ¬nx.rule 1 y4.both pg_many
+  decide
+
++ y4.search : y4.code (nx.diagnose 1 y4.both y4.none pg_some 2) = 1
+  decide
+
++ y4.thin : y4.code (nx.diagnose 1 y4.parabola y4.none pg_many 0) = 1
+  decide
+
++ y4.generic : nx.diagnose 1 y4.parabola y4.none pg_area 0 = qp_agree
+  decide
+
++ y4.classifies : qp.dimension 1 y4.parabola = pg_curve
+  rw [←nx.rank]; exact y4.curve
+
++ y4.area : qp.agrees 1 y4.parabola y4.none pg_area
+  exact (nx.agree_iff 1 y4.parabola y4.none pg_area 0).mp y4.generic
+
++ y4.split : y4.code (nx.diagnose 0 y4.single y4.others pg_some 0) = 1 ∧ y4.code (nx.diagnose 0 y4.single y4.others pg_many 0) = 2
+  decide
+
++ y4.pending : nx.diagnose 1 y4.twins y4.none pg_some 0 = qp_pending
+  decide
+
++ y4.refined : y4.code (nx.diagnose 1 y4.twins y4.none pg_some 2) = 1
+  decide
+
++ y4.infinitely_many : ¬qp.agrees 1 y4.parabola y4.none pg_many
+  rw [nx.confirm_iff]; exact ⟨y4.cert ev_x,y4.graph⟩
+
+#axioms y4.old_check
+#axioms y4.graph
+#axioms y4.search
+#axioms y4.classifies
+#axioms y4.infinitely_many

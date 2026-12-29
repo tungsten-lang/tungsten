@@ -1,0 +1,45 @@
+-- Transport the two arm prices separately. Swapping the endpoints
+-- reverses every path, and transposing two middle sites reindexes it.
+import dyadic_minimal_profile
+
++ dh.edge (d i j : ℕ) (a : i < d+2) (b : j < d+2) (s : ℝ) (H : db.Old → ℝ)
+    (h : spectral.Point (db.Odata d s) H) (X Y : db.Old) (P Q : ℕ → Prop)
+    (x : dj.rep d X P) (y : dj.rep d Y Q) (e : ∀ k < d+2, P (dsym.swap i j k) ↔ Q k) :
+    H (db.swap_old i j X) = H Y
+  have t := du.swap d i j a b s H h X P Q x e
+  have v := dj.same d _ _ _ _ y (dj.form d Q) (by intro k hk; rfl)
+  rw [sc.same_price db.old (db.oldBelow d) s H h _ _ v]; exact t
+
++ dh.flip (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    ∃ F, spectral.Point (db.Odata d s) F ∧ F db.wire = H db.wire ∧
+      ∀ i < d, F (db.ac d i) = H (db.bc d i) ∧ F (db.bc d i) = H (db.ac d i)
+  have l : dsym.swap d (d+1) d = d+1 := by simp [dsym.swap]
+  have r : dsym.swap d (d+1) (d+1) = d := by rw [du.eq]; exact l.symm
+  have t := dh.edge d d (d+1) (by omega) (by omega) s H h
+  refine ⟨fun X => H (db.swap_old d (d+1) X),db.swap_old_point d d (d+1) (by omega) (by omega) s H h,?_,?_⟩
+  · refine t _ _ _ _ (dj.rep_wire d) (dj.rep_wire d) ?_
+    intro k hk; unfold dj.ends; rw [du.eq d (d+1) k d,du.eq d (d+1) k (d+1),l,r]; constructor <;> intro u <;> omega
+  · intro i hi
+    have y : dsym.swap d (d+1) i = i := by unfold dsym.swap; rw [if_neg (by omega),if_neg (by omega)]
+    constructor
+    · refine t _ _ _ _ (dj.rep_ac d i hi) (dj.rep_bc d i hi) ?_
+      intro k hk; unfold dj.ends; rw [du.eq d (d+1) k i,du.eq d (d+1) k (d+1),y,r]; constructor <;> intro u <;> omega
+    · refine t _ _ _ _ (dj.rep_bc d i hi) (dj.rep_ac d i hi) ?_
+      intro k hk; unfold dj.ends; rw [du.eq d (d+1) k d,du.eq d (d+1) k i,l,y]; constructor <;> intro u <;> omega
+
++ dh.exchange (d i j : ℕ) (a : i < d) (b : j < d) (s : ℝ) (H : db.Old → ℝ)
+    (h : spectral.Point (db.Odata d s) H) :
+    ∃ F, spectral.Point (db.Odata d s) F ∧ F db.wire = H db.wire ∧
+      ∀ r < d, F (db.ac d r) = H (db.ac d (dsym.swap i j r)) ∧ F (db.bc d r) = H (db.bc d (dsym.swap i j r))
+  have l : dsym.swap i j d = d := by unfold dsym.swap; rw [if_neg (by omega),if_neg (by omega)]
+  have r : dsym.swap i j (d+1) = d+1 := by unfold dsym.swap; rw [if_neg (by omega),if_neg (by omega)]
+  have t := dh.edge d i j (by omega) (by omega) s H h
+  refine ⟨fun X => H (db.swap_old i j X),db.swap_old_point d i j (by omega) (by omega) s H h,?_,?_⟩
+  · refine t _ _ _ _ (dj.rep_wire d) (dj.rep_wire d) ?_
+    intro k hk; unfold dj.ends; rw [du.eq i j k d,du.eq i j k (d+1),l,r]
+  · intro u hu; have v := dsym.inside_swap d i j a b u hu
+    constructor
+    · refine t _ _ _ _ (dj.rep_ac d u hu) (dj.rep_ac d _ v) ?_
+      intro k hk; unfold dj.ends; rw [du.eq i j k u,du.eq i j k (d+1),r]
+    · refine t _ _ _ _ (dj.rep_bc d u hu) (dj.rep_bc d _ v) ?_
+      intro k hk; unfold dj.ends; rw [du.eq i j k d,du.eq i j k u,l]

@@ -1,0 +1,49 @@
+-- Replace the average over the old rows by an exact scalar
+-- term and an error bounded by the third moment of one Gram.
+import finite_centered_contraction
+
++ fov.measure_sum (k d n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (D A : ℕ → ℕ → ℝ) :
+    (∑ l < n, smq.inner d D (fhn.gram k (fbt.rows k M (A l)))) =
+      ∑ i < d, ∑ j < k, fop.form k n A (M i j) (fov.combo d M (D i) j)
+  simp only [fov.measure]; rw [sum_below.swap.real]; apply sum_below.congr; intro i hi
+  rw [sum_below.swap.real]; apply sum_below.congr; intro j hj; rw [fop.fold]
+
++ fov.balance (k d n : ℕ) (A U : ℕ → ℕ → ℝ)
+    (a : ∀ x y, fop.form k n A x y+fop.form k d U x y = 168*finite_l2.dot k x y)
+    (x y : ℕ → ℝ) :
+    0 ≤ 3*(8*fop.form k n A x y-1272*finite_l2.dot k x y+48*finite_l2.dot k y y)+
+      finite_l2.dot k (fov.err k d U x) (fov.err k d U x)
+  let w := fov.err k d U x
+  have e : finite_l2.dot k w y = fop.form k d U x y-9*finite_l2.dot k x y
+    rw [w_def,fov.err,fp.subtract,fop.left]
+  have l := fp.norm k (fun i => w i-12*y i)
+  rw [fp.subtract,finite_l2.dot_comm k w,fp.subtract,finite_l2.dot_comm k y (fun i => w i-12*y i),
+    fp.subtract,finite_l2.dot_comm k y w,e] at l
+  rw [←w_def]; linarith [a x y]
+
++ fov.block (k d n : ℕ) (A U : ℕ → ℕ → ℝ)
+    (a : ∀ x y, fop.form k n A x y+fop.form k d U x y = 168*finite_l2.dot k x y)
+    (X Y : ℕ → ℕ → ℝ) :
+    0 ≤ 3*(8*(∑ j < k, fop.form k n A (X j) (Y j))-1272*smq.inner k X Y+48*smq.inner k Y Y)+
+      (∑ j < k, finite_l2.dot k (fov.err k d U (X j)) (fov.err k d U (X j)))
+  unfold smq.inner
+  rw [←sum_const_mul.real 8,←sum_const_mul.real 1272,←sum_const_mul.real 48,←sum_sub.real,←sum_add.real,
+    ←sum_const_mul.real 3,←sum_add.real]
+  apply sum_nonneg.real; intro j hj; exact fov.balance k d n A U a _ _
+
++ fov.bound (k d n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (A U : ℕ → ℕ → ℝ)
+    (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = 48*fp.unit i j+1)
+    (a : ∀ x y, fop.form k n A x y+fop.form k d U x y = 168*finite_l2.dot k x y)
+    (v : (∑ i < d, ∑ j < k, finite_l2.dot k (fov.err k d U (M i j)) (fov.err k d U (M i j))) ≤ 2835)
+    (D : ℕ → ℕ → ℝ) (c : fov.centered d D) :
+    0 ≤ 8*(∑ i < n, smq.inner d D (fhn.gram k (fbt.rows k M (A i))))+2304*smq.inner d D D+945
+  let Y := fun i => fov.combo d M (D i)
+  have u : 0 ≤ 3*(8*(∑ i < d, ∑ j < k, fop.form k n A (M i j) (Y i j))-
+        1272*(∑ i < d, smq.inner k (M i) (Y i))+48*(∑ i < d, smq.inner k (Y i) (Y i)))+
+      (∑ i < d, ∑ j < k, finite_l2.dot k (fov.err k d U (M i j)) (fov.err k d U (M i j)))
+    rw [←sum_const_mul.real 8,←sum_const_mul.real 1272,←sum_const_mul.real 48,←sum_sub.real,←sum_add.real,
+      ←sum_const_mul.real 3,←sum_add.real]
+    apply sum_nonneg.real; intro i hi; exact fov.block k d n A U a _ _
+  obtain ⟨p,q⟩ := fov.weights k d M g D c
+  rw [Y_def,p,q,←fov.measure_sum] at u
+  linarith

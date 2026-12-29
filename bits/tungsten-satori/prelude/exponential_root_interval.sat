@@ -1,0 +1,34 @@
+-- Directed enclosures for x^(p/q). Every comparison reduces to
+-- natural powers, so a rational witness can be checked by decide.
+import exponential_cost_score
+
+structure mxp.Ratio :=
+  (p : ℕ)
+  (q : ℕ)
+
+-> mxp.num (a : mxp.Ratio) : ℝ := (a.p:ℝ)/(a.q:ℝ)
+-> mxp.term (a : mxp.Ratio) (x : ℝ) : ℝ := exp (mxp.num a*log x)
+
+-> mxp.over (a : mxp.Ratio) (x y : ℝ) : Prop :=
+  0 < a.q ∧ 0 ≤ y ∧ x^a.p ≤ y^a.q
+-> mxp.under (a : mxp.Ratio) (x y : ℝ) : Prop :=
+  0 < a.q ∧ 0 ≤ y ∧ y^a.q ≤ x^a.p
+
++ mxp.back (a : mxp.Ratio) (x : ℝ) (v : 0 < a.q) (u : 0 < x) :
+    (mxp.term a x)^a.q = x^a.p
+  have b : 0 < (a.q:ℝ) := by rw [←cast_zero.real,cast_lt.real]; exact v
+  have m : (a.q:ℝ)*(mxp.num a*log x) = (a.p:ℝ)*log x
+    rw [←mul_assoc.real,mul_comm.real (a.q:ℝ)]
+    unfold mxp.num; rw [mul_div_cancel.real _ _ (by linarith)]
+  unfold mxp.term; rw [←exp_nat_mul,m,exp_nat_mul,exp_log x u]
+
++ mxp.over_ok (a : mxp.Ratio) (x y : ℝ) (u : 0 < x) (t : mxp.over a x y) :
+    mxp.term a x ≤ y
+  apply pow_le_pow_cancel.real _ _ a.q (by have j := t.1; omega) t.2.1
+  rw [mxp.back a x t.1 u]; exact t.2.2
+
++ mxp.under_ok (a : mxp.Ratio) (x y : ℝ) (u : 0 < x) (t : mxp.under a x y) :
+    y ≤ mxp.term a x
+  have w : 0 ≤ mxp.term a x := exp_nonneg _
+  apply pow_le_pow_cancel.real _ _ a.q (by have j := t.1; omega) w
+  rw [mxp.back a x t.1 u]; exact t.2.2

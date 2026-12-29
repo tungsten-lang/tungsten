@@ -1,0 +1,40 @@
+-- The three-site estimate holds on any three distinct labels,
+-- with the price of their diagonal in place of the full unit.
+import dyadic_metric_interval
+
++ dpg.triple (d i j k : ℕ) (a : i < d+2) (b : j < d+2) (c : k < d+2)
+    (l : i ≠ j) (t : i ≠ k) (v : j ≠ k) :
+    (∀ x < 3, dit.place i j k x < d+2) ∧ five.Distinct 3 (dit.place i j k)
+  have f : ∀ r < 3, (r = 0 ∧ dit.place i j k r = i) ∨
+      (r = 1 ∧ dit.place i j k r = j) ∨ (r = 2 ∧ dit.place i j k r = k)
+    intro r hr
+    have z : r = 0 ∨ r = 1 ∨ r = 2 := by omega
+    obtain e | e | e := z
+    · rw [e]; left; exact ⟨rfl,rfl⟩
+    · rw [e]; right; left; exact ⟨rfl,rfl⟩
+    · rw [e]; right; right; exact ⟨rfl,rfl⟩
+  constructor
+  · intro x hx; obtain ⟨m,n⟩ | ⟨m,n⟩ | ⟨m,n⟩ := f x hx <;> omega
+  · intro x hx y hy p; obtain ⟨u,m⟩ | ⟨u,m⟩ | ⟨u,m⟩ := f x hx <;> obtain ⟨w,n⟩ | ⟨w,n⟩ | ⟨w,n⟩ := f y hy <;> omega
+
++ db.three_perimeter (d i j k : ℕ) (a : i < d+2) (b : j < d+2) (c : k < d+2)
+    (l : i ≠ j) (t : i ≠ k) (v : j ≠ k) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    2*du.cost H (dit.three i j k) ≤ dhx.edge H i j + dhx.edge H i k + dhx.edge H j k
+  have f := dpg.triple d i j k a b c l t v
+  have g := dpg.triple d (d+1) d 0 (by omega) (by omega) (by omega) (by omega) (by omega) (by omega)
+  obtain ⟨G,u,r,m⟩ := db.transport_supports d 3 _ _ g.1 f.1 g.2 f.2 s H h
+  have q := r (fun _ => True)
+  rw [dit.side_three d s G u,dit.side_three d s H h] at q
+  change du.cost G (dit.three (d+1) d 0) = du.cost H (dit.three i j k) at q
+  have p := du.congr d s G u (du.block d 0 0) (dit.three (d+1) d 0)
+    (by intro x hx; unfold du.block; unfold dit.three; unfold dj.ends; constructor <;> intro e <;> omega)
+  have z := db.local_perimeter d 0 (by omega) s hs G u
+  unfold dc4.path at z; rw [p,q,←dhx.armA d s G u 0 (by omega),←dhx.armB d s G u 0 (by omega),←dhx.wire d s G u] at z
+  have w : ∀ x < 3, ∀ y < 3, dhx.edge G (dit.place (d+1) d 0 x) (dit.place (d+1) d 0 y) = dhx.edge H (dit.place i j k x) (dit.place i j k y)
+    intro x hx y hy; have e := r (dj.ends x y)
+    rw [dit.side_edge d 3 s G u _ x y hx hy,dit.side_edge d 3 s H h _ x y hx hy] at e; exact e
+  have e : dhx.edge G (d+1) d = dhx.edge H i j := w 0 (by decide) 1 (by decide)
+  have x : dhx.edge G (d+1) 0 = dhx.edge H i k := w 0 (by decide) 2 (by decide)
+  have y : dhx.edge G d 0 = dhx.edge H j k := w 1 (by decide) 2 (by decide)
+  rw [e,x,y] at z; linarith

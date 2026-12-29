@@ -1,0 +1,47 @@
+-- Size certificates apply to ordinary rules as well as disagreements.
+-- Recompute the domain and projection from the rule and arity.
+import dyadic_rewrites
+import rectangle_pruning
+
+-> qp.target (d : ℕ) (f : qp.Rule) : fq.Form := ev.prune (qp.constrained d f)
+
+-> qp.evidence (d : ℕ) (f : qp.Rule) (t : pg.Test) (c : ev.Proof) : Prop :=
+  ev.check qp.square (qp.target d f) (pg.project qp.square (qp.target d f)) t c
+
+-- Try the center, edges and corners before algebraic isolation.
+-> qp.hints : list (ℝ × ℝ) :=
+  [(3/2,3/2),(1,3/2),(2,3/2),(3/2,1),(3/2,2),(1,2),(2,1),(1,1),(2,2)]
+
+-> qp.exhibit (d : ℕ) (f : qp.Rule) (t : pg.Test) (n : ℕ) : ev.Proof :=
+  ev.quick qp.square (qp.target d f) (pg.project qp.square (qp.target d f)) t qp.hints n
+
++ qp.evidence_iff (d : ℕ) (f : qp.Rule) (t : pg.Test) :
+    pg.flag (qp.dimension d f) t ↔ ∃ c, qp.evidence d f t c
+  rw [qp.dim_rect,←ev.prune_eq]; unfold qp.evidence; exact ev.exists_iff _ _ _ (pg.project_at qp.square (qp.target d f)) t
+
++ qp.exhibit_complete (d : ℕ) (f : qp.Rule) (t : pg.Test) (u : pg.flag (qp.dimension d f) t) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → qp.evidence d f t (qp.exhibit d f t n)
+  rw [qp.dim_rect,←ev.prune_eq,tf.flag] at u
+  unfold qp.evidence; unfold qp.exhibit
+  obtain ⟨k,p⟩ := ev.quick_complete _ _ _ (pg.project_at qp.square (qp.target d f)) t u
+  exact ⟨k,by intro n j; exact p n j qp.hints⟩
+
++ qp.evidence_sound (d : ℕ) (f : qp.Rule) (t : pg.Test) (c : ev.Proof) (ok : qp.evidence d f t c) :
+    pg.large (qp.simultaneous d f) t ∧ qp.verify d f c.point
+  have k := (qp.evidence_iff d f t).mpr ⟨c,ok⟩
+  rw [qp.rank_uniform,pg.flag_rank] at k
+  unfold qp.verify; unfold qp.evidence at ok
+  exact ⟨k,ev.restore qp.square (qp.constrained d f) c.point (ev.replay _ _ _ (pg.project_at qp.square (qp.target d f)) t c ok)⟩
+
++ qp.exhibited (d : ℕ) (f : qp.Rule) (t : pg.Test) (c : ev.Proof) (ok : qp.evidence d f t c) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ tf.Value c.point.a c.point.b (V db.ap) (V db.bp) ∧
+      ev.local qp.square (qp.constrained d f) (V db.ap) (V db.bp) c.mode ∧
+      ∀ s : ℝ, 0 < s → spectral.Point (db.Ndata d s) (fun X => s*log (V X)) ∧
+        qp.holds (fun X => s*log (V X)) f ∧
+        ∀ g, qp.test c.point g ↔ qp.holds (fun X => s*log (V X)) g
+  obtain ⟨V,v,p,h⟩ := qp.verified d f c.point (qp.evidence_sound d f t c ok).2
+  unfold qp.evidence at ok
+  obtain ⟨x,y,w,i,u,z⟩ := (ev.sound _ _ _ (pg.project_at qp.square (qp.target d f)) t c ok).2
+  have e := tf.unique _ _ _ _ _ _ w p
+  rw [e.1,e.2] at z
+  exact ⟨V,v,p,ev.restore_local _ _ _ _ _ z,h⟩

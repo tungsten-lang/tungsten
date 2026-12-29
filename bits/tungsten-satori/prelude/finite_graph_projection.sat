@@ -1,0 +1,52 @@
+-- The row product equations on a bordered sign matrix are exactly
+-- the degree and common-neighbor equations on its negative edges.
+import finite_regular_graph
+
++ srg.convert (n : ℕ) (a c d l u : ℝ) (p : srg.params n a c d l u)
+    (Q E : ℕ → ℕ → ℝ) (h : srg.rep n a Q E) (s : srg.graph n E)
+    (b : ∀ i < n, (∑ j < n, E i j) = d) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    finite_l2.dot n (Q i) (Q j)+1 = c*Q i j ↔
+    finite_l2.dot n (E i) (E j) = u+(l-u)*E i j+(d-u)*fp.unit i j
+  obtain ⟨_,_,_,t,v,w⟩ := p
+  have r : finite_l2.dot n (Q i) (Q j)+1-c*Q i j =
+      4*(finite_l2.dot n (E i) (E j)-(u+(l-u)*E i j+(d-u)*fp.unit i j))
+    rw [srg.dot n a Q E h i hi,srg.sum n a Q E h j hj,b j hj]
+    rw [finite_l2.dot_comm n (E i) (Q j),srg.dot n a Q E h j hj,b i hi,finite_l2.dot_comm n (E j) (E i)]
+    rw [h j hj i hi,h i hi j hj,s.2.2 j hj i hi,fp.sym n _ (fp.id n) j i hj hi]
+    linear_combination t+(E i j)*v+(fp.unit i j)*w
+  constructor <;> intro g <;> linarith
+
++ srg.from_block (n : ℕ) (a c d l u : ℝ) (p : srg.params n a c d l u)
+    (Q : ℕ → ℕ → ℝ) (h : fpr.block n a c Q) : ∃ E, srg.regular n d l u E
+  obtain ⟨E,s,r⟩ := srg.read n a c Q h
+  have b : ∀ i < n, (∑ j < n, E i j) = d
+    intro i hi; have t := h.2.2.2.1 i hi
+    rw [srg.sum n a Q E r i hi] at t; linarith [p.2.2.1]
+  refine ⟨E,s,b,?_⟩
+  intro i hi j hj
+  exact (srg.convert n a c d l u p Q E r s b i j hi hj).mp (h.2.2.2.2 i hi j hj)
+
++ srg.to_block (n : ℕ) (a c d l u : ℝ) (p : srg.params n a c d l u)
+    (E : ℕ → ℕ → ℝ) (h : srg.regular n d l u E) : ∃ Q, fpr.block n a c Q
+  let Q := fun i j => 1+(a-1)*fp.unit i j-2*E i j
+  have r : srg.rep n a Q E := by intro i hi j hj; rw [Q_def]
+  refine ⟨Q,?_,?_,?_,?_,?_⟩
+  · intro i hi; rw [r i hi i hi,h.1.1 i hi,fp.unit,if_pos (by rfl)]; ring
+  · intro i hi j hj e; rw [r i hi j hj,fp.unit,if_neg (by omega)]
+    obtain t | t := h.1.2.1 i hi j hj
+    · left; rw [t]; ring
+    · right; rw [t]; ring
+  · intro i hi j hj; rw [r i hi j hj,r j hj i hi,h.1.2.2 i hi j hj,fp.sym n _ (fp.id n) i j hi hj]
+  · intro i hi; rw [srg.sum n a Q E r i hi,h.2.1 i hi]; exact p.2.2.1
+  · intro i hi j hj
+    exact (srg.convert n a c d l u p Q E r h.1 h.2.1 i j hi hj).mpr (h.2.2 i hi j hj)
+
++ srg.equivalent (n : ℕ) (a c d l u : ℝ) (p : srg.params n a c d l u) :
+    (∃ M, fpr.signs (n+1) a c M) ↔ ∃ E, srg.regular n d l u E
+  constructor
+  · intro h; obtain ⟨M,t⟩ := h
+    obtain ⟨Q,b,v⟩ := fpr.anchor n a c M t
+    exact srg.from_block n a c d l u p Q (fpr.cut n a c p.1 Q b v)
+  · intro h; obtain ⟨E,t⟩ := h
+    obtain ⟨Q,b⟩ := srg.to_block n a c d l u p E t
+    exact ⟨fpr.border n a Q,fpr.restore n a c p.2.1 Q b⟩

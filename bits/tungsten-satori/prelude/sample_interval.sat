@@ -1,0 +1,54 @@
+-- Detect a non-boundary solution below a cut without sampling
+-- the whole continuum. Both the cut and the original endpoints
+-- must be zeros of the same guard used by the sampler.
+import sign_select
+import sign_bulk_search
+
+-> lp.edge (l h : ℝ) (g : qf.Form) (x : ℝ) : Prop := ic.eval x (fc.hull l h g) = 0
+-> lp.node (l h : ℝ) (g : qf.Form) (x : ℝ) : Prop := ic.eval x (qf.support l h g) = 0
+
++ lp.edge_node (l h : ℝ) (g : qf.Form) (x : ℝ) (e : lp.edge l h g x) : lp.node l h g x
+  unfold lp.edge at e; unfold fc.hull at e; unfold lp.node; unfold qf.support
+  by_cases z : ic.zeros (qf.equation g)
+  · rw [if_pos z] at e ⊢; exact qf.root_sample _ x e
+  · rw [if_neg z] at e ⊢; exact e
+
++ lp.node_finite (l h : ℝ) (g : qf.Form) :
+    set.finite (fc.sol l h (qf_eq (qf.support l h g)))
+  by_contra b
+  have u := (fc.wide_iff l h (qf_eq (qf.support l h g))).mpr b
+  exact qf.support_live l h g u.1
+
++ lp.bound (l h : ℝ) (g : qf.Form) (x : ℝ) (v : fc.sol l h g x)
+    (s : set.finite (fc.before (fc.sol l h g) x)) : lp.edge l h g x
+  obtain ⟨n,xs,u,e⟩ := (fc.finite_iff _).mp s
+  exact fc.rank_boundary l h g (length xs) x ⟨v,xs,u,rfl⟩
+
++ lp.detect (l h : ℝ) (g : qf.Form) (b : ℝ) (j : b ≤ h) (cut : b = h ∨ lp.edge l h g b)
+    (x : ℝ) (v : fc.sol l h g x) (i : x ≤ b) (k : ¬lp.edge l h g x) :
+    ∃ t, fc.sol l h g t ∧ t < b ∧ lp.node l h g t ∧ ¬lp.edge l h g t
+  unfold lp.edge at k; unfold fc.hull at k
+  have z : ic.zeros (qf.equation g)
+    by_contra w; rw [if_neg w] at k; exact k (qf.required g x v.2.2)
+  rw [if_pos z] at k
+  have stop : ic.eval b (qf.base l h g) = 0
+    obtain a | a := cut
+    · rw [a]; exact (qf.ends l h g).2
+    · unfold lp.edge at a; unfold fc.hull at a; rw [if_pos z] at a; exact a
+  have low : l < x
+    by_contra w; have e : x = l := by linarith [v.1]
+    rw [e] at k; exact k (qf.ends l h g).1
+  have high : x < b
+    by_contra w; have e : x = b := by linarith
+    rw [e] at k; exact k stop
+  have free := (fc.free_at g x).mpr ⟨v.2.2,(qf.factors _ _ x k).2⟩
+  obtain ⟨t,a,d,u,w⟩ := qf.take_sample (fun y => qf.at y (fc.free g)) (qf.base l h g) l b
+    (fc.away l h g) (qf.ends l h g).1 stop x low high free
+  have p := (fc.free_at g t).mp w
+  refine ⟨t,⟨by linarith,by linarith,p.1⟩,d,?_,?_⟩
+  · unfold lp.node; unfold qf.support; rw [if_pos z]; exact u
+  · unfold lp.edge; unfold fc.hull; rw [if_pos z]
+    simp only [qf.base,ic.eval_mul,cq.lin_eval]
+    intro eq; obtain s | r := (mul_eq_zero.real _ _).mp eq
+    · obtain m | n := (mul_eq_zero.real _ _).mp s <;> linarith
+    · exact p.2 r

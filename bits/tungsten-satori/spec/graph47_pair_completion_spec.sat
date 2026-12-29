@@ -1,0 +1,14 @@
+import graph47_pair_completion
+
++ tjq.band : g47.band 319 = 0 ∧ g47.band 320 = 1 ∧ g47.band 640 = 2 ∧ g47.band 957 = 2
+  decide
+
++ tjq.probe_energy (X B : ℕ → ℕ → ℝ) :
+    fop.form 47 1126 (g47.layout X B g47.band) g47.probe g47.probe = 2518
+  have v := g47.energy 958 X B g47.band (by intro i hi; rw [g47.band]; by_cases g : i < 640 <;> by_cases t : i < 320 <;> simp [g,t] <;> decide)
+  have a : 168+958 = 1126 := by decide
+  rw [a] at v; rw [v]; decide
+
++ tjq.restore (B : ℕ → ℕ → ℝ) (u : g47.table 958 B g47.band) :
+    ∃ D E, g47.table 960 D E ∧ g47.prefix 958 B g47.band D E
+  exact g47.table_pair B g47.band u

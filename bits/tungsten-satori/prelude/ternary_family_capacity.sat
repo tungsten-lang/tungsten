@@ -1,0 +1,34 @@
+-- The progression condition already forces each mask map to
+-- be injective, independently of how the family was obtained.
+import ternary_mask_packing
+
++ trw.refl (s n : ℕ) : ∀ w, trw.agree s n w w
+  induction n with w n ih w
+  · trivial
+  · rw [succ_eq_add_one.nat]; simp only [trw.agree]; exact ih _
+
++ trw.separate (n a b c k : ℕ) (f h : ℕ → ℕ) (p : trw.Family n a b c k f h)
+    (i j : ℕ) (u : i < k) (v : j < k) (e : trw.adj n (f i) (f j)) : i = j
+  have t := (p.member j v).1
+  obtain x | y | z := e
+  · have m : trw.mix n (f i) (f j) (f j) (f j) := ⟨x,trw.refl 1 n _,trw.refl 2 n _⟩
+    obtain ⟨l,r⟩ := p.face i u j v j v _ t m
+    exact (r (by omega)).1
+  · have m : trw.mix n (f j) (f i) (f j) (f j) := ⟨trw.refl 0 n _,y,trw.refl 2 n _⟩
+    obtain ⟨l,r⟩ := p.face j v i u j v _ t m
+    exact (r (by omega)).2.1
+  · have m : trw.mix n (f j) (f j) (f i) (f j) := ⟨trw.refl 0 n _,trw.refl 1 n _,z⟩
+    obtain ⟨l,r⟩ := p.face j v j v i u _ t m
+    exact (r rfl).2.1.symm
+
++ trw.capacity (n a b c k : ℕ) (f h : ℕ → ℕ) (p : trw.Family n a b c k f h)
+    (s u X Y : ℕ) (l : s < 3) (r : ∀ i < k, trw.size s n (f i) = u) :
+    k*(X^u*Y^(n-u)) ≤ (X+Y)^n
+  have e : ∀ i < k, ∀ j < k, True → True → trw.agree s n (f i) (f j) → i = j
+    intro i v j w _ _ t; apply trw.separate n a b c k f h p i j v w
+    have g : s = 0 ∨ s = 1 ∨ s = 2 := by omega
+    obtain m | m | m := g <;> rw [m] at t <;> unfold trw.adj <;> tauto
+  have t := trw.pack s X Y k n f (fun _ => True) e
+  refine le_trans.nat _ _ _ ?_ t
+  rw [←sum_const.nat]; apply sum_le.nat; intro i v
+  rw [trw.mass s X Y n l,r i v]; simp [sel.hit]

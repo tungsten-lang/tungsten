@@ -1,0 +1,19 @@
+import finite_common_signs
+
+-> tvq.signs (i : ℕ) (y : ℕ → ℝ) (j : ℕ) : ℝ := (if i = j then -1 else 1)*y j
+
++ tvq.first_flip : tvq.signs 0 (fun j => 2) 0 = -2 ∧ tvq.signs 0 (fun j => 2) 1 = 2
+  decide
+
++ tvq.comm : fci.action 3 3 (fun y => y) tvq.signs
+  refine ⟨?_,?_,?_⟩
+  · intro i hi y z; unfold finite_l2.dot; apply sum_below.congr; intro j hj; unfold tvq.signs; ring
+  · intro i hi y z; unfold finite_l2.dot; apply sum_below.congr; intro j hj; unfold tvq.signs
+    by_cases h : i = j
+    · rw [if_pos h]; ring
+    rw [if_neg h]; ring
+  intro i hi j hj y z; unfold finite_l2.dot; apply sum_below.congr; intro t ht; unfold tvq.signs; ring
+
++ tvq.pick : ∃ w, finite_l2.dot 3 w (fun i => 1) ≠ 0 ∧
+    ∀ i < 3, ∃ s, s*s = 1 ∧ fci.sign 3 (fun y => y) (tvq.signs i) w s
+  exact fci.common 3 3 (fun y : ℕ → ℝ => y) tvq.signs (by intro w; exact ⟨w,by intro i hi; rfl⟩) tvq.comm (fun i => 1) (by decide) 3 (by decide)

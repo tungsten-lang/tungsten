@@ -1,0 +1,65 @@
+-- If two real polynomials agree on the positive ray, all their
+-- coefficients agree, including implicit trailing zeros.
+import interval_coefficients
+import continuous_real
+import arith
+
++ ic.eval_cont (xs : list ℝ) (x : ℝ) : continuous_at (fun t => ic.eval t xs) x
+  induction xs with y ys ih
+  · exact continuous_at.const 0 x
+  · have m := continuous_at.mul (fun t => t) (fun t => ic.eval t ys) x (continuous_at.id x) ih
+    exact continuous_at.add (fun t => y) (fun t => t*ic.eval t ys) x (continuous_at.const y x) m
+
++ ic.close_zero (f : ℝ → ℝ) (c : continuous_at f 0) (z : ∀ t, 0 < t → f t = 0) :
+    f 0 = 0
+  by_contra bad
+  have pos : 0 < |f 0| := by obtain u | v := abs_cases.real (f 0) <;> linarith
+  unfold continuous_at at c
+  obtain ⟨r,p,g⟩ := c _ pos
+  have e := g (r/2) (by apply abs_lt_of.real <;> linarith)
+  have h : f 0 - 0 = f 0 := by ring
+  rw [z (r/2) (by linarith),abs_sub_comm.real,h] at e
+  linarith
+
+-> ic.agree (xs ys : list ℝ) : Prop := ∀ t, 0 < t → ic.eval t xs = ic.eval t ys
+
++ ic.constant (xs ys : list ℝ) (p : ic.agree xs ys) : list.getD 0 xs 0 = list.getD 0 ys 0
+  have c := continuous_at.sub (fun t => ic.eval t xs) (fun t => ic.eval t ys) 0 (ic.eval_cont xs 0) (ic.eval_cont ys 0)
+  have z : ∀ t, 0 < t → ic.eval t xs - ic.eval t ys = 0
+    intro t pt; unfold ic.agree at p; rw [p t pt]; ring
+  have e := ic.close_zero _ c z
+  have a := ic.head 0 xs; have b := ic.head 0 ys; linarith
+
++ ic.strip (xs ys : list ℝ) (p : ic.agree xs ys) : ic.agree (list.tail xs) (list.tail ys)
+  have e := ic.constant xs ys p
+  unfold ic.agree at p ⊢
+  intro t ht; have q := p t ht
+  have a := ic.head t xs; have b := ic.head t ys
+  have u : t*(ic.eval t (list.tail xs)-ic.eval t (list.tail ys)) = 0 := by nlinarith
+  obtain z | w := (mul_eq_zero.real _ _).mp u <;> linarith
+
++ ic.coeff_eq (i : ℕ) :
+    ∀ xs ys, ic.agree xs ys → list.getD 0 xs i = list.getD 0 ys i
+  induction i with xs ys p i ih xs ys p
+  · exact ic.constant xs ys p
+  · have e := ih _ _ (ic.strip xs ys p)
+    cases xs with a as <;> cases ys with b bs <;> exact e
+
++ ic.nonneg_iff (xs : list ℝ) : ic.nonneg xs ↔ ∀ i, 0 ≤ list.getD 0 xs i
+  unfold ic.nonneg
+  induction xs with x xs ih
+  · simp [all,list.getD]; constructor
+    · intro p i; trivial
+    · intro p; trivial
+  · simp only [all]
+    constructor
+    · intro p i; cases i with j
+      · exact p.1
+      · exact ih.mp p.2 j
+    · intro p
+      exact ⟨p 0,ih.mpr (by intro i; exact p (i+1))⟩
+
++ ic.reflect (xs ys : list ℝ) (eq : ic.agree xs ys) (p : ic.nonneg ys) : ic.nonneg xs
+  apply (ic.nonneg_iff xs).mpr
+  intro i; rw [ic.coeff_eq i xs ys eq]
+  exact (ic.nonneg_iff ys).mp p i

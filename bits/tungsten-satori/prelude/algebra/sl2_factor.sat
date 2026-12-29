@@ -112,6 +112,49 @@ prop_structure factor.Natural (g : ℝ → ℝ → γ → γ → γ) (zero : γ)
   obtain ⟨K,left,right,detect,skew,adj,cost⟩ := kind
   exact ⟨K,left,right,detect,by intro u; exact skew (proj u),adj,cost⟩
 
+-- A rule prices an arbitrary full matrix action by its minimum
+-- dimension and the two isometry cases by their highest tensor slots.
+-> factor.rule (k bound : ℕ) : Prop :=
+  ∃ t, ((k = 5 ∧ t = 7) ∨ 2*t ≤ k+2) ∧ bound+1 ≤ t*t ∧
+    ∀ d, carrier.slot d k → bound ≤ d
+
++ factor.degree5 : factor.rule 5 36
+  exact ⟨7,by left; constructor <;> rfl,by omega,carrier.quintic⟩
+
++ factor.degree8 : factor.rule 8 24
+  exact ⟨5,by right; omega,by omega,carrier.octic⟩
+
++ factor.degree12 : factor.rule 12 48
+  exact ⟨7,by right; omega,by omega,carrier.dodecic⟩
+
++ factor.degree14 : factor.rule 14 36
+  exact ⟨8,by right; omega,by omega,carrier.tetradecic⟩
+
++ factor.degree16 : factor.rule 16 52
+  refine ⟨9,by right; omega,by omega,?_⟩
+  intro n data
+  obtain big | ⟨r,⟨hr,cost⟩ | ⟨hr,cost⟩ | ⟨hr,cost⟩⟩ := carrier.four n 4 data (by omega)
+  · omega
+  · have sq := carrier.square r 9 hr; omega
+  · have sq := carrier.square r 13 hr; omega
+  have sq := carrier.square r 12 hr; omega
+
++ factor.high (k : ℕ) (high : 18 ≤ k) : factor.rule k 52
+  exact ⟨10,by right; omega,by omega,by intro d slot; exact carrier.high d k slot high⟩
+
++ factor.degree22 : factor.rule 22 52
+  exact factor.high 22 (by omega)
+
++ factor.cap (k bound : ℕ) (rule : factor.rule k bound) : bound ≤ 52
+  obtain ⟨t,rank,price,exclude⟩ := rule
+  exact exclude 52 (by left; omega)
+
++ factor.basic (k bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) :
+    factor.rule k bound
+  obtain ⟨five,a⟩ | ⟨eight,b⟩ := degree
+  · rw [five,a]; exact factor.degree5
+  rw [eight,b]; exact factor.degree8
+
 + factor.limit (br : α → α → α) (z : α) (scale : ℕ → α → α)
     (proj : α → γ) (d : ℕ)
     (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (S : γ → β → β) (J : β → β) (r : ℕ)
@@ -125,31 +168,24 @@ prop_structure factor.Natural (g : ℝ → ℝ → γ → γ → γ) (zero : γ)
     (simple : ∀ w, w ≠ z → (∀ u t, (∀ x, S (proj t) x = o) → ∀ x, S (proj (br u t)) x = o) →
       (∀ x, S (proj w) x = o) → ∀ w x, S (proj w) x = o)
     (nv : v ≠ z) (ev : br e v = z) (k : ℕ) (hv : br h v = scale k v)
-    (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) : bound ≤ d
+    (bound : ℕ) (degree : factor.rule k bound) : bound ≤ d
   have comm : ∀ u x, S (proj u) (J x) = J (S (proj u) x) := by
     intro u x
     exact linear (proj u) x
+  obtain ⟨t,minimum,price,exclude⟩ := degree
   obtain full | iso := family
   · have live := carrier.faithful br z scale m o c (fun u => S (proj u)) P simple v nv
     have size : r+r = r ∨ (r+r = r+r ∧ ∃ T, linear.Imag m o T ∧ ∀ u x, S (proj u) (T x) = T (S (proj u) x)) := by
       right
       exact ⟨rfl,J,im,comm⟩
-    obtain ⟨five,large⟩ | ⟨eight,small⟩ := degree
-    · have rank := linear.bound br z scale m o c (fun u => S (proj u)) P e f h he hf ef k v live ev hv (r+r) r D size 7 (by left; exact ⟨five,rfl⟩)
-      have sq := carrier.square r 7 rank
-      omega
-    have rank := linear.bound br z scale m o c (fun u => S (proj u)) P e f h he hf ef k v live ev hv (r+r) r D size 5 (by right; exact ⟨eight,rfl⟩)
-    have sq := carrier.square r 5 rank
+    have rank := linear.bound br z scale m o c (fun u => S (proj u)) P e f h he hf ef k v live ev hv (r+r) r D size t minimum
+    have sq := carrier.square r t rank
+    have lower := mul_le_mul_left.nat t t r rank
+    have eq : r*t = t*r := by ring
     omega
   have M := paired.matrix br z scale m o c (fun u => S (proj u)) P e f h he hf ef simple d r D J im comm (factor.restrict proj d r m o S J iso)
   have slot := carrier.detect d z (br e) (br h) scale M k v nv ev hv
-  obtain ⟨five,large⟩ | ⟨eight,small⟩ := degree
-  · rw [five] at slot
-    rw [large]
-    exact carrier.quintic d slot
-  rw [eight] at slot
-  rw [small]
-  exact carrier.octic d slot
+  exact exclude d slot
 
 + factor.minimum (br : α → α → α) (z : α) (scale : ℕ → α → α)
     (g : ℝ → ℝ → γ → γ → γ) (zero : γ) (b : γ → γ → γ)
@@ -165,7 +201,7 @@ prop_structure factor.Natural (g : ℝ → ℝ → γ → γ → γ) (zero : γ)
     (nv : v ≠ z) (ev : br e v = z) (k : ℕ) (hv : br h v = scale k v)
     (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) : bound ≤ d ∧ d ≤ n
   refine ⟨?_,factor.rank g zero proj I n d Q.span Q.frame⟩
-  exact factor.limit br z scale proj d m o c S J r Q.size Q.imag Q.comm Q.family P e f h v he hf ef simple nv ev k hv bound degree
+  exact factor.limit br z scale proj d m o c S J r Q.size Q.imag Q.comm Q.family P e f h v he hf ef simple nv ev k hv bound (factor.basic k bound degree)
 
 + factor.bound.real (mix : ℝ → ℝ → α → α → α) (z : α) (br : α → α → α) (coord : ℕ → α → ℝ)
     (L : sl2.Lie.real mix z coord br)

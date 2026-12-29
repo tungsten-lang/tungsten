@@ -1,0 +1,37 @@
+-- Test the row span or solve for any prescribed row pairings using
+-- just the trace and squared Frobenius norm of the frame operator.
+import finite_trace_rank
+
++ ftr.onto (k d : ℕ) (U : ℕ → ℕ → ℝ)
+    (h : ((d:ℝ)-1)*smq.inner k (sqf.form d U) (sqf.form d U) < (smq.tr k (sqf.form d U))^2)
+    (w : ℕ → ℝ) : ∃ y, ∀ i < d, finite_l2.dot k (U i) y = w i
+  let G := fun i => fbi.map k U (U i)
+  have t : smq.tr d G = smq.tr k (sqf.form d U)
+    unfold smq.tr; unfold sqf.form; rw [sum_below.swap.real]
+    apply sum_below.congr; intro i hi; rw [G_def,fbi.map,finite_l2.dot]
+  have p : smq.inner d G G = smq.inner k (sqf.form d U) (sqf.form d U)
+    unfold smq.inner; rw [←ftd.axis]; unfold ftd.square; apply sum_below.congr; intro i hi
+    rw [finite_l2.dot]
+    apply sum_below.congr; intro j hj; rw [G_def,fbi.map,finite_l2.dot_comm,pow_two.real,finite_l2.dot]
+  obtain ⟨x,f⟩ := fsq.solve d G (ftr.faithful d G (by rw [t,p]; exact h)) w
+  refine ⟨finite_l2.transform d U x,?_⟩
+  intro i hi; rw [fbi.adjoint,finite_l2.dot_comm]; rw [G_def] at f; exact f i hi
+
++ ftr.cover (k d : ℕ) (U : ℕ → ℕ → ℝ) (a : ℝ) (p : 0 < d)
+    (z : ((d:ℝ)-1)^2 < a^2)
+    (t : smq.tr k (sqf.form d U) = (d:ℝ)*a)
+    (e : smq.inner k (sqf.form d U) (sqf.form d U) = (d:ℝ)*(a^2-1+(d:ℝ)))
+    (w : ℕ → ℝ) : ∃ y, ∀ i < d, finite_l2.dot k (U i) y = w i
+  apply ftr.onto k d U w
+  rw [t,e]
+  have v := mul_pos.real (d:ℝ) (a^2-((d:ℝ)-1)^2) ((cast_pos.real d).mpr p) (by linarith)
+  linarith
+
++ ftr.equiangular (k n : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ)
+    (h : ftd.roots k n A a 0 (-1)) (p : 0 < n)
+    (q : ((k:ℝ)-1)*(a^2-1+(n:ℝ)) < (n:ℝ)*a^2) : flr.detect k n A
+  have f : ftd.square k n A = (n:ℝ)*(a^2-1+(n:ℝ)) := by linarith [ftd.polynomial k n A a 0 (-1) h]
+  apply ftr.detect
+  rw [f,smq.tr,ftd.trace k n A a h.1]
+  have v := mul_pos.real (n:ℝ) ((n:ℝ)*a^2-((k:ℝ)-1)*(a^2-1+(n:ℝ))) ((cast_pos.real n).mpr p) (by linarith)
+  linarith

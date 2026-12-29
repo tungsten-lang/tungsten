@@ -1,0 +1,52 @@
+-- Compile endpoint, derivative and determinant signs to one-variable
+-- formulas. No division by a coefficient is needed at specialization.
+import quadratic_crossing
+import quadratic_sections
+import plane_projection
+
+-> nx.limit (weak : Prop) (p : list ℝ) : qf.Form :=
+  if weak then qf.neg (qf_pos p) else qf_pos (ic.scale (-1) p)
+
++ nx.limit_at (x : ℝ) (weak : Prop) (p : list ℝ) :
+    qf.at x (nx.limit weak p) ↔ nx.hit weak (ic.eval x p)
+  unfold nx.limit; unfold nx.hit; by_cases w : weak
+  · rw [if_pos w,if_pos w,qf.neg_at]; simp only [qf.at]; constructor <;> intro h <;> linarith
+  · rw [if_neg w,if_neg w]; simp only [qf.at,ic.eval_scale]; constructor <;> intro h <;> linarith
+
+-> nx.slope (p : list (list ℝ)) (t : ℝ) : list ℝ :=
+  ic.add (ic.scale (t+t) (bq.a p)) (bq.b p)
+
++ nx.slope_at (x : ℝ) (p : list (list ℝ)) (t : ℝ) :
+    ic.eval x (nx.slope p t) = ic.eval x (bq.a p)*(t+t)+ic.eval x (bq.b p)
+  simp only [nx.slope,ic.eval_add,ic.eval_scale]; ring
+
+-> nx.dip (weak : Prop) (l h : ℝ) (p : list (list ℝ)) : qf.Form :=
+  qf_or (nx.limit weak (bq.edge p l)) (qf_or (nx.limit weak (bq.edge p h))
+    (qf_and (qf_and (nx.limit False (nx.slope p l)) (qf_pos (nx.slope p h))) (nx.limit weak (bq.det p))))
+
++ nx.dip_at (x : ℝ) (weak : Prop) (l h : ℝ) (i : l ≤ h) (p : list (list ℝ)) (k : bq.low p) :
+    qf.at x (nx.dip weak l h p) ↔ ∃ y, l ≤ y ∧ y ≤ h ∧ nx.hit weak (br.value x y p)
+  have w := nx.below weak (ic.eval x (bq.a p)) (ic.eval x (bq.b p)) (ic.eval x (bq.c p)) l h i
+  simp only [nx.dip,qf.at,nx.limit_at,bq.edge_eval,bq.det_eval,nx.slope_at]
+  have neg : ∀ t, nx.hit False t ↔ t < 0 := by intro t; rfl
+  unfold nx.turn at w; rw [neg,←w]
+  constructor
+  · intro z; obtain ⟨y,u,v,t⟩ := z; refine ⟨y,u,v,?_⟩; rw [bq.truncate _ _ _ k]; exact t
+  · intro z; obtain ⟨y,u,v,t⟩ := z; rw [bq.truncate _ _ _ k] at t; exact ⟨y,u,v,t⟩
+
+-> nx.flip (p : list (list ℝ)) : list (list ℝ) :=
+  [ic.scale (-1) (bq.c p),ic.scale (-1) (bq.b p),ic.scale (-1) (bq.a p)]
+
++ nx.flip_low (p : list (list ℝ)) : bq.low (nx.flip p)
+  simp only [nx.flip,bq.low,list.tail,all]
+
++ nx.flip_at (p : list (list ℝ)) (x y : ℝ) (k : bq.low p) :
+    br.value x y (nx.flip p) = 0-br.value x y p
+  rw [bq.truncate p x y k]; simp only [nx.flip,br.value,ic.eval_scale,qm.value]; ring
+
++ nx.high_at (x : ℝ) (weak : Prop) (l h : ℝ) (i : l ≤ h) (p : list (list ℝ)) (k : bq.low p) :
+    qf.at x (nx.dip weak l h (nx.flip p)) ↔ ∃ y, l ≤ y ∧ y ≤ h ∧ nx.hit weak (0-br.value x y p)
+  rw [nx.dip_at x weak l h i _ (nx.flip_low p)]
+  constructor
+  · intro z; obtain ⟨y,u,v,t⟩ := z; rw [nx.flip_at p x y k] at t; exact ⟨y,u,v,t⟩
+  · intro z; obtain ⟨y,u,v,t⟩ := z; refine ⟨y,u,v,?_⟩; rw [nx.flip_at p x y k]; exact t

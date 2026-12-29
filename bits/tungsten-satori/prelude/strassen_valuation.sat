@@ -1,0 +1,104 @@
+-- Use the same denominator on both sides. The additive error on the
+-- n-grid is bounded by 2, the multiplicative error on the n²-grid
+-- by n*(V x+V y+1). No continuity or choice of a convergent sequence.
+import strassen_cuts
+
++ sc.limit (x y C : ℝ) (t : ∀ n : ℕ, 0 < n → (n:ℝ)*x ≤ (n:ℝ)*y+C) : x ≤ y
+  by_contra bad
+  have p : 0 < x-y := by linarith
+  obtain ⟨n,v⟩ := exists_nat_gt.real (C/(x-y))
+  have e := (div_lt_iff.real _ _ _ p).mp v
+  have u := t (n+1) (by omega)
+  rw [cast_succ.real] at u; linarith
+
++ sc.unique (x y C : ℝ) (t : ∀ n : ℕ, 0 < n →
+    (n:ℝ)*x ≤ (n:ℝ)*y+C ∧ (n:ℝ)*y ≤ (n:ℝ)*x+C) : x = y
+  apply le_antisymm.real
+  · apply sc.limit x y C; intro n hn; exact (t n hn).1
+  · apply sc.limit y x C; intro n hn; exact (t n hn).2
+
++ sc.bracket (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (total : sc.total R)
+    (bound : sc.bounded B R) (x : α) (v : ℝ) (cut : sc.price B R x v) (n : ℕ) (pn : 0 < n) :
+    ∃ k : ℕ, 0 < k ∧ R (sc.num B k) (B.mul (sc.num B n) x) ∧ R (B.mul (sc.num B n) x) (sc.num B (k+1)) ∧
+      (k:ℝ) ≤ (n:ℝ)*v ∧ (n:ℝ)*v ≤ (k:ℝ)+1
+  obtain ⟨k,pk,lo,hi⟩ := sc.grid B R h total bound (B.mul (sc.num B n) x)
+  have u := (cut (k+1) n (by omega) pn).2 hi
+  rw [cast_succ.real] at u
+  exact ⟨k,pk,lo,hi,(cut k n pk pn).1 lo,u⟩
+
++ sc.price_mono (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (total : sc.total R)
+    (bound : sc.bounded B R) (V : α → ℝ) (c : ∀ x, sc.price B R x (V x))
+    (x y : α) (xy : R x y) : V x ≤ V y
+  apply sc.limit (V x) (V y) 1; intro n pn
+  obtain ⟨k,pk,a,b,u,v⟩ := sc.bracket B R h total bound x (V x) (c x) n pn
+  have l := (c y k n pk pn).1 (h.trans _ _ _ a (sc.mul_left B R h (sc.num B n) x y xy))
+  linarith
+
++ sc.price_add (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (total : sc.total R)
+    (bound : sc.bounded B R) (V : α → ℝ) (c : ∀ x, sc.price B R x (V x))
+    (x y : α) : V (B.add x y) = V x + V y
+  apply sc.unique _ _ 2; intro n pn
+  obtain ⟨k,pk,a,b,u,v⟩ := sc.bracket B R h total bound x (V x) (c x) n pn
+  obtain ⟨l,pl,f,g,w,z⟩ := sc.bracket B R h total bound y (V y) (c y) n pn
+  have d := sc.split B R h x y (sc.num B n)
+  have lo := sc.chain B R h _ _ _ _ (sc.num_add B R h k l pk pl).2 (sc.add_both B R h _ _ _ _ a f) d.2
+  have hi := sc.chain B R h _ _ _ _ d.1 (sc.add_both B R h _ _ _ _ b g) (sc.num_add B R h (k+1) (l+1) (by omega) (by omega)).1
+  have low := (c (B.add x y) (k+l) n (by omega) pn).1 lo
+  have high := (c (B.add x y) (k+1+(l+1)) n (by omega) pn).2 hi
+  rw [cast_add.real] at low
+  rw [cast_add.real,cast_succ.real,cast_succ.real] at high
+  constructor <;> linarith
+
++ sc.product_error (n k l x y z : ℝ) (pn : 1 ≤ n) (pk : 0 ≤ k) (pl : 0 ≤ l)
+    (u : k ≤ n*x) (v : n*x ≤ k+1) (w : l ≤ n*y) (r : n*y ≤ l+1)
+    (lo : k*l ≤ n*n*z) (hi : n*n*z ≤ (k+1)*(l+1)) :
+    n*z ≤ n*(x*y)+(x+y+1) ∧ n*(x*y) ≤ n*z+(x+y+1)
+  have a := mul_le_mul.real _ _ _ _ u w pl (by linarith)
+  have b := mul_le_mul.real _ _ _ _ v r (by linarith) (by linarith)
+  have pos : 0 < n := by linarith
+  refine ⟨?_,?_⟩
+  · by_contra bad
+    have t := mul_lt_mul_of_pos_left.real (n*(x*y)+(x+y+1)) (n*z) n (by linarith) pos
+    linarith
+  · by_contra bad
+    have t := mul_lt_mul_of_pos_left.real (n*z+(x+y+1)) (n*(x*y)) n (by linarith) pos
+    linarith
+
++ sc.price_mul (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (total : sc.total R)
+    (bound : sc.bounded B R) (V : α → ℝ) (c : ∀ x, sc.price B R x (V x))
+    (x y : α) : V (B.mul x y) = V x * V y
+  apply sc.unique _ _ (V x+V y+1); intro n pn
+  obtain ⟨k,pk,a,b,u,v⟩ := sc.bracket B R h total bound x (V x) (c x) n pn
+  obtain ⟨l,pl,f,g,w,z⟩ := sc.bracket B R h total bound y (V y) (c y) n pn
+  have t := sc.num_mul B R h n n pn pn
+  have left := sc.chain B R h _ _ _ _ (sc.num_mul B R h k l pk pl).2 (sc.mul_both B R h _ _ _ _ a f)
+    (sc.reorder B R h (sc.num B n) x (sc.num B n) y)
+  have right := sc.chain B R h _ _ _ _ (sc.reorder B R h (sc.num B n) (sc.num B n) x y)
+    (sc.mul_both B R h _ _ _ _ b g) (sc.num_mul B R h (k+1) (l+1) (by omega) (by omega)).1
+  have lo := h.trans _ _ _ left (h.mul _ _ (B.mul x y) t.1)
+  have hi := h.trans _ _ _ (h.mul _ _ (B.mul x y) t.2) right
+  have pp := mul_pos.nat n n pn pn
+  have low := (c (B.mul x y) (k*l) (n*n) (mul_pos.nat k l pk pl) pp).1 lo
+  have high := (c (B.mul x y) ((k+1)*(l+1)) (n*n) (mul_pos.nat _ _ (by omega) (by omega)) pp).2 hi
+  rw [cast_mul.real,cast_mul.real] at low
+  rw [cast_mul.real,cast_mul.real,cast_succ.real,cast_succ.real] at high
+  have e := (cast_le.real 1 n).mpr (by omega); rw [cast_one.real] at e
+  exact sc.product_error _ _ _ _ _ _ e (cast_nonneg.real k) (cast_nonneg.real l) u v w z low high
+
+prop_structure sc.Val (B : seg.Ops α) (R : α → α → Prop) (V : α → ℝ) :=
+  one : V B.one = 1
+  positive : ∀ x, 0 < V x
+  mono : ∀ x y, R x y → V x ≤ V y
+  add : ∀ x y, V (B.add x y) = V x + V y
+  mul : ∀ x y, V (B.mul x y) = V x * V y
+
++ sc.valuation (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (safe : sc.safe B R)
+    (total : sc.total R) (bound : sc.bounded B R) : ∃ V, sc.Val B R V
+  obtain ⟨V,c⟩ := choice.function (sc.price B R) (sc.price_exists B R h safe bound)
+  have e : sc.num B 1 = B.one := by rfl
+  have unit := c B.one 1 1 (by decide) (by decide)
+  rw [e,cast_one.real,one_mul.real] at unit
+  have one := le_antisymm.real _ _ (unit.2 (h.laws.unit B.one).1) (unit.1 (h.laws.unit B.one).2)
+  have mono := sc.price_mono B R h total bound V c
+  refine ⟨V,one,?_,mono,sc.price_add B R h total bound V c,sc.price_mul B R h total bound V c⟩
+  intro x; have l := mono _ _ (h.laws.bottom x); linarith

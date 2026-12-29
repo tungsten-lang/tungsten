@@ -1,0 +1,55 @@
+-- On the first r coordinates both legs of a contraction factor.
+-- The final coordinate will be an unrestricted matrix.
+import alternating_symmetric_rows
+
+-> alt.split (k r : ℕ) (X : ℕ → ℕ → ℕ → ℝ) (A B : ℕ → ℕ → ℝ) : Prop :=
+  ∀ t < r, ∀ i < k, ∀ j < k, X i j t = A t i*B t j
+
++ alt.entry (k r : ℕ) (X : ℕ → ℕ → ℕ → ℝ) (A B : ℕ → ℕ → ℝ)
+    (g : alt.split k r X A B) (w z : ℕ → ℝ) (t : ℕ) (p : t < r) :
+    alt.eval k X w z t = finite_l2.dot k (A t) w*finite_l2.dot k (B t) z
+  unfold alt.eval; unfold finite_l2.transform; unfold finite_l2.dot
+  rw [←sum_mul_const.real]
+  apply sum_below.congr; intro i hi
+  rw [←sum_const_mul.real,←sum_const_mul.real]
+  apply sum_below.congr; intro j hj; rw [g t p i hi j hj]; ring
+
++ alt.polar (a b c d : ℝ) (u : a*b = 0) (e : a*d+c*b = 0) : a*d = 0
+  obtain t | t := (mul_eq_zero.real _ _).mp u
+  · rw [t]; ring
+  · rw [t] at e; linarith
+
+-- Let the chosen symmetric coordinates detect every other one.
+-- Vanishing on the diagonal and on a mixed pair then forces
+-- vanishing of the unsymmetrized contraction.
+-> alt.detect (k r m : ℕ) (X : ℕ → ℕ → ℕ → ℝ) (t : ℕ → ℕ) : Prop :=
+  ∀ w z, (∀ i < m, alt.sym k X w z (t i) = 0) → ∀ l < r, alt.sym k X w z l = 0
+
++ alt.propagate (k r m : ℕ) (X : ℕ → ℕ → ℕ → ℝ) (A B : ℕ → ℕ → ℝ)
+    (g : alt.split k r X A B) (t : ℕ → ℕ) (h : alt.detect k r m X t)
+    (w z : ℕ → ℝ) (a : ∀ i < m, alt.sym k X w w (t i) = 0)
+    (b : ∀ i < m, alt.sym k X w z (t i) = 0) :
+    ∀ l < r, alt.eval k X w z l = 0
+  intro l p
+  have u := h w w a l p; have v := h w z b l p
+  unfold alt.sym at u v
+  rw [alt.entry k r X A B g w w l p] at u
+  rw [alt.entry k r X A B g w z l p,alt.entry k r X A B g z w l p] at v
+  rw [alt.entry k r X A B g w z l p]
+  exact alt.polar _ _ _ _ (by linarith) v
+
+-> alt.choice (m : ℕ) (A B : ℕ → ℕ → ℝ) (t : ℕ → ℕ) (P : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < m, P i = A (t i) ∨ P i = B (t i)
+
++ alt.erase (k r m : ℕ) (X : ℕ → ℕ → ℕ → ℝ) (A B : ℕ → ℕ → ℝ)
+    (g : alt.split k r X A B) (t : ℕ → ℕ) (q : ∀ i < m, t i < r)
+    (P : ℕ → ℕ → ℝ) (h : alt.choice m A B t P) (w z : ℕ → ℝ)
+    (a : fbi.orth k m P w) (b : fbi.orth k m P z) :
+    ∀ i < m, alt.sym k X w z (t i) = 0
+  intro i hi
+  unfold alt.sym
+  rw [alt.entry k r X A B g w z _ (q i hi),alt.entry k r X A B g z w _ (q i hi)]
+  have u := a i hi; have v := b i hi
+  obtain e | e := h i hi
+  · rw [e] at u v; rw [u,v]; ring
+  · rw [e] at u v; rw [u,v]; ring

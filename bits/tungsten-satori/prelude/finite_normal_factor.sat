@@ -1,0 +1,45 @@
+-- Extract a rank-one form even when none of the contractions
+-- is onto, provided each has a one-dimensional complement.
+import finite_normal_extension
+
++ fhn.probes (k d n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i)) (h : fbt.cross k d M)
+    (A : ℕ → ℕ → ℝ) (r : flr.detect k n A) (p : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1) :
+    fhn.tests d n (fun i => fbt.B k M (A i)) A
+  have v : ∀ i < n, ∀ j < n, ∀ l < d, fbt.B k M (A i) (A i) l = fbt.B k M (A j) (A j) l
+    intro i hi j hj l hl; rw [p i hi l hl,p j hj l hl]
+  refine ⟨?_,?_,?_⟩
+  · intro i hi j hj; constructor
+    · intro y z; rw [fbt.fold k d M s h (A i),fbt.fold k d M s h (A j),fci.replace d _ _ (v i hi j hj)]
+    intro y z; exact fbt.exchange k d M s h (A i) y (A j) z
+  · intro i hi j hj u; exact fbt.flip k d M s u (A i) (A j)
+  intro i hi u e
+  obtain ⟨x,g⟩ := e
+  by_contra b
+  have z : fbi.orth k n A (fbt.vec k d M u (A i))
+    intro j hj; rw [←fbt.pair]; by_contra t; exact b ⟨j,hj,t⟩
+  apply g; rw [fbt.pair]; exact flr.span k n A r _ z x
+
++ fhn.factor (k d n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i)) (h : fbt.cross k d M)
+    (A : ℕ → ℕ → ℝ) (r : flr.detect k n A) (p : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1)
+    (o : 0 < n) (l : 0 < d)
+    (u : ∀ i < n, fci.onto d (fbt.B k M (A i)) ∨ ∃ w, fhn.normal d (fbt.B k M (A i)) w) :
+    ∃ w v, finite_l2.dot d w (fbt.B k M (A 0) (A 0)) = 1 ∧
+      (∀ y z, finite_l2.dot d w (fbt.B k M y z) = finite_l2.dot k y v*finite_l2.dot k z v) ∧
+      ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+  have e : ∀ i < n, ∀ j < n, ∀ m < d, fbt.B k M (A i) (A i) m = fbt.B k M (A j) (A j) m
+    intro i hi j hj m hm; rw [p i hi m hm,p j hj m hm]
+  have z : ∀ i < n, finite_l2.dot d (fbt.B k M (A i) (A i)) (fbt.B k M (A i) (A i)) ≠ 0
+    intro i hi g; have b := fsq.norm_zero d _ g 0 l; rw [p i hi 0 l] at b; linarith
+  by_cases a : ∃ j < n, fci.onto d (fbt.B k M (A j))
+  · obtain ⟨j,hj,b⟩ := a
+    obtain ⟨w,v,q,f,c⟩ := fbt.factor k d n M s h A r (A j) (by intro i hi; exact e i hi j hj) b (z j hj)
+    refine ⟨w,v,?_,f,c⟩
+    rw [finite_l2.dot_comm,fci.replace d _ _ (e 0 o j hj),finite_l2.dot_comm,q]
+  have N : ∀ i < n, ∃ w, fhn.normal d (fbt.B k M (A i)) w
+    intro i hi; obtain b | b := u i hi
+    · exfalso; exact a ⟨i,hi,b⟩
+    exact b
+  obtain ⟨w,q,f⟩ := fhn.signs d n _ A (fhn.probes k d n M s h A r p) N o _ (z 0 o)
+  have t := fbt.rank_one k d n M s A r (A 0) w q f
+  refine ⟨w,fbt.vec k d M w (A 0),q,t,?_⟩
+  intro i hi; rw [pow_two.real,←t,finite_l2.dot_comm,fci.replace d _ _ (e i hi 0 o),finite_l2.dot_comm,q]

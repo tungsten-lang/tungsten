@@ -1,0 +1,60 @@
+-- The two caps 2/3 and 4/3 give a minimum at k = 39. The
+-- least strict shifted ratio with denominator ≤ 329 is 151/81.
+import dyadic_matching_precision
+
+-> mkr.plan : mkc.Bracket := mkc.Bracket.mk (mxp.Ratio.mk 2 3) (mxp.Ratio.mk 4 3) (mxp.Ratio.mk 1249 670)
+  (mkc.Sample.mk 38 (47407709/4194304) (267921791/2097152))
+  (mkc.Sample.mk 39 (96471635/8388608) (2218908389/16777216))
+  (mkc.Sample.mk 40 (49056877/4194304) (143443179/1048576))
+
++ mkr.valid : mkc.valid mkr.plan
+  decide
+
+-> mkr.precision : mkc.Precision :=
+  mkc.Precision.mk 329 (mxp.Ratio.mk 494 265) (mxp.Ratio.mk 151 81) (mkc.Sample.mk 39 (192943269/16777216) (554727097/4194304))
+
++ mkr.precise : mkc.precise mkr.plan mkr.precision
+  decide
+
++ mkr.attain : xy.test (mkc.bid mkr.plan mkr.precision) ∧
+    xz.fits (mkc.bid mkr.plan mkr.precision).A (mxp.num mkr.plan.A) 1 ∧
+    xz.fits (mkc.bid mkr.plan mkr.precision).B (mxp.num mkr.plan.B) 1 ∧
+    0 < (mkc.bid mkr.plan mkr.precision).z ∧ (mkc.bid mkr.plan mkr.precision).z ≤ 329
+  exact db.matching_bid mkr.plan mkr.valid mkr.precision mkr.precise
+
++ mkr.least (r : xy.Plan) (h : xy.test r)
+    (x : xz.fits r.A (mxp.num mkr.plan.A) 1) (y : xz.fits r.B (mxp.num mkr.plan.B) 1)
+    (t : r.z ≤ 329) : 151*r.z ≤ 81*r.N
+  exact db.matching_budget mkr.plan mkr.valid mkr.precision mkr.precise r h x y t
+
++ mkr.bound (d : ℕ) (p : 2 ≤ d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (v : ℕ → ℕ) (q : ∀ i < 4, v i < d+2) (f : five.Distinct 4 v)
+    (a : dhx.edge H (v 0) (v 3)+dhx.edge H (v 1) (v 2) ≤ s*log 2*(2/3))
+    (b : dhx.edge H (v 2) (v 3)+dhx.edge H (v 0) (v 1) ≤ s*log 2*(4/3)) :
+    dhx.edge H (v 0) (v 2)+dhx.edge H (v 1) (v 3) ≤ s*log 2*mkc.rate mkr.plan 39 ∧
+    dhx.edge H (v 0) (v 2)+dhx.edge H (v 1) (v 3) < s*log 2*(151/81)
+  exact db.matching_precise d p s hs H h v q f mkr.plan mkr.valid mkr.precision mkr.precise a b
+
++ mkr.gap (n z : ℕ) (a : 494*z < 265*n) (b : 81*n < 151*z) : 346 ≤ z
+  exact farey.gap 494 265 151 81 n z (by decide) a b
+
++ mkr.last : mkc.precise mkr.plan
+    (mkc.Precision.mk 345 mkr.precision.lo mkr.precision.hi mkr.precision.lower)
+  decide
+
++ mkr.over : ¬mkc.precise mkr.plan
+    (mkc.Precision.mk 346 mkr.precision.lo mkr.precision.hi mkr.precision.lower)
+  decide
+
++ mkr.small : ¬mkc.precise mkr.plan
+    (mkc.Precision.mk 80 mkr.precision.lo mkr.precision.hi mkr.precision.lower)
+  decide
+
++ mkr.unrelated : ¬mkc.precise mkr.plan
+    (mkc.Precision.mk 329 mkr.precision.lo mkr.precision.hi mkr.plan.u)
+  decide
+
++ mkr.det : ¬mkc.precise mkr.plan
+    (mkc.Precision.mk 329 (mxp.Ratio.mk 493 265) mkr.precision.hi mkr.precision.lower)
+  decide

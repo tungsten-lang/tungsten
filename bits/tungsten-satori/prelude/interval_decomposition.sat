@@ -1,0 +1,62 @@
+-- Assemble the certificate after factoring at a minimum. Every
+-- remainder is shorter, including the zero and constant cases.
+import interval_certificate
+import interval_deflation
+
+-> ic.on_interval (l h : ℝ) (xs : list ℝ) : Prop := ∀ x, l ≤ x → x ≤ h → 0 ≤ ic.eval x xs
+
++ ic.attach (l h : ℝ) (xs ys : list ℝ) (m : ℝ) (pm : 0 ≤ m)
+    (factor : ic.Certificate) (ok : ic.valid factor)
+    (e : ∀ x, ic.eval x xs = m+ic.eval x (ic.render l h factor)*ic.eval x ys)
+    (q : ic.Certificate) (w : ic.replay l h ys q) :
+    ic.replay l h xs (cp_plus (cp_const m) (cp_mul factor q))
+  obtain ⟨v,f⟩ := (ic.replay_iff l h ys q).mp w
+  apply (ic.replay_iff _ _ _ _).mpr
+  constructor
+  · change 0 ≤ m ∧ ic.valid factor ∧ ic.valid q
+    exact ⟨pm,ok,v⟩
+  · intro x; rw [e x,f x]
+    simp only [ic.render,ic.eval,ic.eval_add,ic.eval_mul]; ring
+
++ ic.left_factor (xs : list ℝ) (l h : ℝ) (ord : l < h)
+    (pos : ic.on_interval l h xs) (m : ic.minimum_at xs l h l) :
+    ic.on_interval l h (ic.deflate l xs) ∧
+      (∀ p, ic.replay l h (ic.deflate l xs) p →
+        ic.replay l h xs (cp_plus (cp_const (ic.eval l xs)) (cp_mul cp_left p)))
+  have left : l ≤ l := by linarith
+  constructor
+  · exact ic.quot_right xs l h l left ord m
+  · intro q p
+    apply ic.attach l h xs (ic.deflate l xs) (ic.eval l xs) (pos l left (by linarith)) cp_left (by decide) _ _ p
+    intro x; have t := ic.horner_div l x xs
+    simp only [ic.render,ic.eval]; nlinarith
+
++ ic.right_factor (xs : list ℝ) (l h : ℝ) (ord : l < h)
+    (pos : ic.on_interval l h xs) (m : ic.minimum_at xs l h h) :
+    ic.on_interval l h (ic.scale (-1) (ic.deflate h xs)) ∧
+      (∀ p, ic.replay l h (ic.scale (-1) (ic.deflate h xs)) p →
+        ic.replay l h xs (cp_plus (cp_const (ic.eval h xs)) (cp_mul cp_right p)))
+  have right : h ≤ h := by linarith
+  constructor
+  · intro x u v; rw [ic.eval_scale]
+    have t := ic.quot_left xs l h h ord right m x u v; linarith
+  · intro q p
+    apply ic.attach l h xs _ (ic.eval h xs) (pos h (by linarith) right) cp_right (by decide) _ _ p
+    intro x; have t := ic.horner_div h x xs
+    simp only [ic.render,ic.eval,ic.eval_scale]; nlinarith
+
++ ic.center_factor (xs : list ℝ) (l h r : ℝ) (lo : l < r) (hi : r < h)
+    (pos : ic.on_interval l h xs) (m : ic.minimum_at xs l h r) :
+    ic.on_interval l h (ic.deflate r (ic.deflate r xs)) ∧
+      (∀ p, ic.replay l h (ic.deflate r (ic.deflate r xs)) p →
+        ic.replay l h xs (cp_plus (cp_const (ic.eval r xs)) (cp_mul (cp_square [0-r,1]) p)))
+  obtain ⟨z,g⟩ := ic.double_factor xs l h r lo hi m
+  refine ⟨g,?_⟩; intro q p
+  have pr := pos r (by linarith) (by linarith)
+  apply ic.attach l h xs _ (ic.eval r xs) pr (cp_square [0-r,1]) (by decide) _ _ p
+  intro x
+  have e := ic.horner_div r x xs
+  have f := ic.horner_div r x (ic.deflate r xs)
+  rw [z] at f
+  have u := congrArg (fun y : ℝ => (x-r)*y) f
+  simp only [ic.render,ic.eval_mul,ic.eval]; nlinarith

@@ -1,0 +1,76 @@
+-- Double-count equal entries of two enumerations. They need
+-- not have the same order or any specified sorting relation.
+import finite_count
+
+-> fc.dot : list α → list α → ℝ
+  | [], ys => 0
+  | x :: xs, ys => fc.hits x ys + fc.dot xs ys
+
++ fc.right (xs : list α) (y : α) (ys : list α) :
+    fc.dot xs (y :: ys) = fc.hits y xs + fc.dot xs ys
+  induction xs with x xs ih
+  · simp only [fc.dot,fc.hits]
+  · have e : fc.bit (x = y) = fc.bit (y = x)
+      apply fc.iff; constructor <;> intro z <;> exact z.symm
+    simp only [fc.dot,fc.hits,ih,e]; ring
+
++ fc.symm (xs ys : list α) : fc.dot xs ys = fc.dot ys xs
+  induction xs with x xs ih
+  · induction ys with y ys ih
+    · rfl
+    · rw [fc.right,ih]; simp only [fc.dot]
+  · rw [fc.right]; simp only [fc.dot,ih]
+
++ fc.positive (x : α) (xs : list α) : 0 ≤ fc.hits x xs ∧ (x ∈ xs → 0 < fc.hits x xs)
+  induction xs with y xs ih
+  · constructor
+    · change (0 : ℝ) ≤ 0; linarith
+    · intro h; exfalso; exact h
+  · simp only [fc.hits]
+    by_cases z : x = y
+    · rw [fc.yes _ z]; constructor
+      · linarith [ih.1]
+      · intro h; linarith [ih.1]
+    · rw [fc.no _ z]; constructor
+      · linarith [ih.1]
+      · intro h; have k : x = y ∨ x ∈ xs := h
+        obtain a | b := k
+        · exfalso; exact z a
+        · linarith [ih.2 b]
+
++ fc.full (xs ys : list α) : (∀ x, x ∈ xs → fc.hits x ys = 1) → fc.dot xs ys = (length xs : ℝ)
+  induction xs with k x xs ih k
+  · rfl
+  · have h : ∀ t, t = x ∨ t ∈ xs → fc.hits t ys = 1 := k
+    have first := h x (by left; rfl)
+    have rest := ih (by intro t g; exact h t (by right; exact g))
+    simp only [fc.dot,first,rest,length,cast_succ.real]; ring
+
++ fc.match (P : α → Prop) (xs ys : list α) (u : fc.lists P xs) (v : fc.lists P ys) :
+    fc.dot xs ys = (length xs : ℝ)
+  apply fc.full; intro x t; rw [v x]; apply fc.yes
+  by_contra bad; have k := (fc.positive x xs).2 t; rw [u x,fc.no _ bad] at k; linarith
+
++ fc.unique (P : α → Prop) (m n : ℝ) (a : fc.size P m) (b : fc.size P n) : m = n
+  obtain ⟨xs,u,h⟩ := a; obtain ⟨ys,v,k⟩ := b
+  rw [←h,←k,←fc.match P xs ys u v,←fc.match P ys xs v u,fc.symm]
+
++ fc.one (P : α → Prop) : fc.size P 1 ↔ ∃ x, P x ∧ ∀ y, P y → y = x
+  constructor
+  · intro h
+    have ok : ∃ x, P x
+      by_contra bad
+      have z := fc.empty P (by intro x v; exact bad ⟨x,v⟩)
+      linarith [fc.unique P 1 0 h z]
+    obtain ⟨a,p⟩ := ok
+    obtain ⟨xs,u,w⟩ := h
+    cases xs with x xs
+    · change (0 : ℝ) = 1 at w; exfalso; linarith
+    · cases xs with y ys
+      · have single : ∀ t, P t → t = x
+          intro t v; by_contra bad
+          have k := u t; simp only [fc.hits,fc.no _ bad,fc.yes _ v] at k; linarith
+        exact ⟨a,p,by intro t v; rw [single t v,single a p]⟩
+      · simp only [length,cast_succ.real] at w; exfalso; linarith [cast_nonneg.real (length ys)]
+  · intro h; obtain ⟨x,v,k⟩ := h
+    have w := fc.single P x k; rw [fc.yes _ v] at w; exact w

@@ -1,0 +1,49 @@
+-- Two nonzero polynomials can vanish at the same parameter. A
+-- continuous sign test on a nontrivial interval may ignore both
+-- zero sets, without the need to isolate their roots.
+import coefficient_decision
+
++ ic.nonzero_value (p : list ℝ) (nz : ¬ic.zeros p) : ∃ t, ic.eval t p ≠ 0
+  by_contra bad; apply nz; apply ic.zeros_of_agree
+  intro t pos
+  change ic.eval t p = 0
+  by_contra ne; exact bad ⟨t,ne⟩
+
++ ic.off_roots (p : list ℝ) (nz : ¬ic.zeros p) (f : ℝ → ℝ)
+    (l h : ℝ) (ord : l < h) (c : ∀ x, continuous_at f x)
+    (ok : ∀ x, l ≤ x → x ≤ h → ic.eval x p ≠ 0 → 0 ≤ f x) :
+    ∀ x, l ≤ x → x ≤ h → 0 ≤ f x
+  obtain ⟨t,v⟩ := ic.nonzero_value p nz
+  apply ic.cancel_square p t v f l h ord (by intro x lo hi; exact c x)
+  intro x lo hi
+  by_cases z : ic.eval x p = 0
+  · rw [z]; linarith
+  · exact mul_nonneg.real _ _ (by nlinarith) (ok x lo hi z)
+
++ ic.nonzero_mul (a d : list ℝ) (u : ¬ic.zeros a) (v : ¬ic.zeros d) :
+    ¬ic.zeros (ic.mul a d)
+  obtain ⟨s,k⟩ := ic.nonzero_value d v
+  by_contra z; apply k
+  have near : ∀ x, ic.eval x a ≠ 0 → ic.eval x d = 0
+    intro x nz
+    have p := ic.zeros_eval _ z x; rw [ic.eval_mul] at p
+    obtain q | q := (mul_eq_zero.real _ _).mp p
+    · exfalso; exact nz q
+    · exact q
+  have p := ic.off_roots a u (fun x => ic.eval x d) (s-1) (s+1) (by linarith) (ic.eval_cont d)
+  have i := p (by intro x lo hi ne; rw [near x ne]; decide) s (by linarith) (by linarith)
+  have c : ∀ x, continuous_at (fun y => 0-ic.eval y d) x
+    intro x; exact continuous_at.sub _ _ x (continuous_at.const 0 x) (ic.eval_cont d x)
+  have q := ic.off_roots a u (fun x => 0-ic.eval x d) (s-1) (s+1) (by linarith) c
+  have j := q (by intro x lo hi ne; rw [near x ne]; decide) s (by linarith) (by linarith)
+  linarith
+
++ ic.off_pair (a d : list ℝ) (u : ¬ic.zeros a) (v : ¬ic.zeros d)
+    (f : ℝ → ℝ) (l h : ℝ) (ord : l < h) (c : ∀ x, continuous_at f x)
+    (ok : ∀ x, l ≤ x → x ≤ h → ic.eval x a ≠ 0 → ic.eval x d ≠ 0 → 0 ≤ f x) :
+    ∀ x, l ≤ x → x ≤ h → 0 ≤ f x
+  apply ic.off_roots _ (ic.nonzero_mul a d u v) f l h ord c
+  intro x lo hi nz; rw [ic.eval_mul] at nz
+  have i : ic.eval x a ≠ 0 := by intro z; rw [z] at nz; apply nz; ring
+  have j : ic.eval x d ≠ 0 := by intro z; rw [z] at nz; apply nz; ring
+  exact ok x lo hi i j

@@ -1,0 +1,47 @@
+-- Eliminate y without introducing roots or dividing by a polynomial.
+-- Only tests on the remaining x interval survive.
+import quadratic_rows
+import polynomial_union_search
+
+-> bq.edge (rs : list (list ℝ)) (y : ℝ) : list ℝ :=
+  ic.add (ic.scale (y*y) (bq.a rs)) (ic.add (ic.scale y (bq.b rs)) (bq.c rs))
+-> bq.middle (rs : list (list ℝ)) : list ℝ :=
+  ic.add (ic.scale 4 (bq.a rs)) (ic.add (ic.scale 3 (bq.b rs)) (ic.scale 2 (bq.c rs)))
+-> bq.det (rs : list (list ℝ)) : list ℝ :=
+  ic.add (ic.scale 4 (ic.mul (bq.a rs) (bq.c rs))) (ic.opposed (bq.b rs) (bq.b rs))
+
++ bq.edge_eval (rs : list (list ℝ)) (x y : ℝ) :
+    ic.eval x (bq.edge rs y) = qm.value (ic.eval x (bq.a rs)) (ic.eval x (bq.b rs)) (ic.eval x (bq.c rs)) y
+  simp only [bq.edge,ic.eval_add,ic.eval_scale,qm.value]; ring
+
++ bq.middle_eval (rs : list (list ℝ)) (x : ℝ) :
+    ic.eval x (bq.middle rs) = qm.middle (ic.eval x (bq.a rs)) (ic.eval x (bq.b rs)) (ic.eval x (bq.c rs))
+  simp only [bq.middle,ic.eval_add,ic.eval_scale,qm.middle]; ring
+
++ bq.det_eval (rs : list (list ℝ)) (x : ℝ) :
+    ic.eval x (bq.det rs) = qm.det (ic.eval x (bq.a rs)) (ic.eval x (bq.b rs)) (ic.eval x (bq.c rs))
+  simp only [bq.det,ic.eval_add,ic.eval_scale,ic.eval_mul,ic.opposed_eval,qm.det]; ring
+
++ bq.section (rs : list (list ℝ)) (x : ℝ) (p : bq.low rs) :
+    (∀ y, 1 ≤ y → y ≤ 2 → 0 ≤ br.value x y rs) ↔
+      0 ≤ ic.eval x (bq.edge rs 1) ∧ 0 ≤ ic.eval x (bq.edge rs 2) ∧
+        (0 ≤ ic.eval x (bq.middle rs) ∨ 0 ≤ ic.eval x (bq.det rs))
+  rw [bq.edge_eval,bq.edge_eval,bq.middle_eval,bq.det_eval,←qm.nonnegative]
+  constructor
+  · intro f y lo hi; rw [←bq.truncate rs x y p]; exact f y lo hi
+  · intro f y lo hi; rw [bq.truncate rs x y p]; exact f y lo hi
+
+-> bq.conditions (rs : list (list ℝ)) (l h : ℝ) : Prop :=
+  ic.on_interval l h (bq.edge rs 1) ∧ ic.on_interval l h (bq.edge rs 2) ∧
+    ic.either (bq.middle rs) (bq.det rs) l h
+
++ bq.eliminate (rs : list (list ℝ)) (l h : ℝ) (p : bq.low rs) :
+    (∀ x y, l ≤ x → x ≤ h → 1 ≤ y → y ≤ 2 → 0 ≤ br.value x y rs) ↔ bq.conditions rs l h
+  constructor
+  · intro f
+    have g : ∀ x, l ≤ x → x ≤ h → 0 ≤ ic.eval x (bq.edge rs 1) ∧ 0 ≤ ic.eval x (bq.edge rs 2) ∧
+        (0 ≤ ic.eval x (bq.middle rs) ∨ 0 ≤ ic.eval x (bq.det rs))
+      intro x lo hi; apply (bq.section rs x p).mp; intro y u v; exact f x y lo hi u v
+    exact ⟨by intro x lo hi; exact (g x lo hi).1,by intro x lo hi; exact (g x lo hi).2.1,by intro x lo hi; exact (g x lo hi).2.2⟩
+  · intro f x y lo hi u v
+    exact (bq.section rs x p).mpr ⟨f.1 x lo hi,f.2.1 x lo hi,f.2.2 x lo hi⟩ y u v

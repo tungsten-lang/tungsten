@@ -1,0 +1,47 @@
+-- A square linear system with trivial kernel is onto.
+-- Homogenize one right hand side and normalize the final coordinate.
+import finite_kernel_vectors
+import finite_pair_reconstruction
+
+-> fsq.faithful (n : ℕ) (P : ℕ → ℕ → ℝ) : Prop :=
+  ∀ w, fbi.orth n n P w → ∀ i < n, w i = 0
+
++ fsq.solve (n : ℕ) (P : ℕ → ℕ → ℝ) (p : fsq.faithful n P) (b : ℕ → ℝ) :
+    ∃ x, ∀ i < n, finite_l2.dot n (P i) x = b i
+  let Q := fun i j => if j = n then -(b i) else P i j
+  obtain ⟨w,l,h,a,c⟩ := fbi.kernel (n+1) n (by omega) Q
+  have u : ∀ i < n, finite_l2.dot n (P i) w = b i*w n
+    intro i hi
+    have e := h i hi; unfold finite_l2.dot at e; rw [sum_below_succ] at e
+    have r : (∑ j < n, Q i j*w j) = finite_l2.dot n (P i) w
+      apply sum_below.congr; intro j hj; rw [Q_def,if_neg (by omega)]
+    rw [r,Q_def,if_pos (by omega)] at e; linarith
+  have z : w n ≠ 0
+    intro y
+    have r : fbi.orth n n P w
+      intro i hi; rw [u i hi,y]; ring
+    have b : l ≠ n := by intro e; rw [e] at c; exact c y
+    exact c (p w r l (by omega))
+  refine ⟨fun j => (1/w n)*w j,?_⟩
+  intro i hi
+  have t : finite_l2.dot n (P i) (fun j => (1/w n)*w j) = (1/w n)*finite_l2.dot n (P i) w
+    unfold finite_l2.dot; rw [←sum_const_mul.real]
+    apply sum_below.congr; intro j hj; ring
+  rw [t,u i hi,mul_comm.real (b i),←mul_assoc.real,mul_div_cancel.real _ _ z]; ring
+
++ fsq.transpose (n : ℕ) (P : ℕ → ℕ → ℝ)
+    (h : fsq.faithful n (fun i j => P j i)) : fsq.faithful n P
+  intro w t i hi
+  obtain ⟨v,b⟩ := fsq.solve n _ h (fp.unit i)
+  have r : finite_l2.dot n w (fp.unit i) = finite_l2.dot n v (fbi.map n P w)
+    rw [←fbi.adjoint]; apply sum_below.congr; intro j hj
+    have y : finite_l2.transform n P v j = fp.unit i j
+      rw [←b j hj]; apply sum_below.congr; intro l hl; ring
+    unfold finite_l2.transform at y; rw [y]; rfl
+  rw [←fp.read n i w hi,r]
+  apply sum_below.eq_zero.real; intro j hj; change v j*finite_l2.dot n (P j) w = 0; rw [t j hj]; ring
+
++ fsq.norm_zero (n : ℕ) (w : ℕ → ℝ) (p : finite_l2.dot n w w = 0) :
+    ∀ i < n, w i = 0
+  intro i hi
+  have t := fp.term n w i hi; nlinarith

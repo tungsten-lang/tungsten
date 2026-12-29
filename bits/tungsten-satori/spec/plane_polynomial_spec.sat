@@ -1,0 +1,46 @@
+import plane_obstruction
+-> pdo.square : tf.Rect := tf.Rect.mk 0 1 0 1
+-> pdo.diag : fq.Form := fq_eq [[0,-1],[1]]
+-> pdo.x : fq.Form := fq_eq [[0,1]]
+-> pdo.pos : fq.Form := fq_pos [[],[1]]
+-> pdo.pad : fq.Form := fq_eq [[],[0,0],[0]]
+
++ pdo.identity : pg.core pdo.pad = fq_eq []
+  decide
+
++ pdo.impossible : pg.core (fq_and pdo.diag pdo.pos) = fq_pos []
+  decide
+
++ pdo.live : pg.core (fq_or pdo.diag pdo.pos) = pdo.pos
+  decide
+
++ pdo.or_true : pg.core (fq_or pdo.pad pdo.diag) = fq_eq []
+  decide
+
++ pdo.cancel : pg.core (fq_eq (br.add [[2,1],[3]] [[-2,-1],[-3]])) = fq_eq []
+  decide
+
++ pdo.axes : pg.envelope pdo.square (fq_or pdo.diag pdo.x) = br.mul [[0,-1],[1]] [[0,1]]
+  decide
+
++ pdo.vertical : pg.envelope (tf.Rect.mk 2 2 1 2) pdo.pos = [[-2,1]]
+  decide
+
++ pdo.horizontal : pg.envelope (tf.Rect.mk 0 1 3 2) pdo.pad = [[-3],[1]]
+  decide
+
++ pdo.nonzero : ¬all ic.zeros (pg.envelope pdo.square (fq_or pdo.diag pdo.x))
+  exact pg.live_envelope _ _
+
++ pdo.one_sided : ∃ a b : ℝ, a < b ∧ ∀ t, a < t → t < b → 0 < t ∧ t < 1 ∧ |t-1| < 1/8
+  exact pg.clip 0 1 1 (1/8) (by decide) (by decide) (by decide) (by decide)
+
++ pdo.neighbor : pg.near (fun x y => 0 < br.value x y [[-1],[0,1]]) 2 1
+  exact pg.positive [[-1],[0,1]] 2 1 (by decide)
+
+#axioms pg.polynomial
+#axioms pg.box_rich
+#axioms pg.rich_dense
+#axioms pg.live_mask
+#axioms pg.obstruction
+#axioms pdo.neighbor

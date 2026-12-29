@@ -1,0 +1,18 @@
+import finite_moment_rank
+
+-> tvq.tri (i j : ℕ) : ℝ := if i = 0 then 1 else fp.unit 1 j
+-> tvq.singular (i j : ℕ) : ℝ := if i = 2 then 0 else fp.unit i j
+
++ tvq.triangular : fsq.faithful 2 tvq.tri
+  exact ftr.faithful 2 tvq.tri (by decide)
+
++ tvq.equality : smq.tr 3 tvq.singular = 2 ∧ smq.inner 3 tvq.singular tvq.singular = 2 ∧
+    fbi.orth 3 3 tvq.singular (fp.unit 2)
+  decide
+
++ tvq.no_inverse : ¬fsq.faithful 3 tvq.singular
+  intro h; have t := h (fp.unit 2) tvq.equality.2.2 2 (by decide)
+  rw [fp.unit,if_pos (by rfl)] at t; linarith
+
++ tvq.three_coords (w : ℕ → ℝ) : ∃ y, ∀ i < 3, finite_l2.dot 5 (fp.unit i) y = w i
+  exact ftr.onto 5 3 fp.unit (by decide) w

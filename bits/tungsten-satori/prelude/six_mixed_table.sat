@@ -1,0 +1,22 @@
+-- Join a short list of exact tests to a symbolic tail without
+-- losing the three fixed multiplicities.
+import six_mixed_prices
+import six_mixed_tail
+
+-> mx.entry (p r : ℕ) (A B : ℕ → sdp.Row) (u v q : ℕ) : Prop :=
+  (A q).p = p ∧ (B q).p = r ∧ sdp.test q u u v (p+r+r) (A q) (B q) (B q)
+
+-> mx.extend (h p x y : ℕ) (A : ℕ → sdp.Row) (q : ℕ) : sdp.Row :=
+  if q < h then A q else mx.linear p x y q
+
++ mx.stitch (p r x y i j h : ℕ) (A B : ℕ → sdp.Row) (u v : ℕ)
+    (l : ∀ q < h, 0 < q → mx.entry p r A B u v q)
+    (t : ∀ q, h ≤ q → 0 < q → sdp.test q u u v (p+r+r) (mx.linear p x y q) (mx.linear r i j q) (mx.linear r i j q))
+    (Q : ℕ → ℕ) (g : ∀ j, 0 < Q j) :
+    mx.rule Q u u v p r r (fun n => mx.extend h p x y A (Q n))
+      (fun n => mx.extend h r i j B (Q n)) (fun n => mx.extend h r i j B (Q n))
+  intro n; have k := g n
+  by_cases w : Q n < h
+  · obtain ⟨a,b,c⟩ := l (Q n) w k
+    simp only [mx.extend,if_pos w]; exact ⟨k,a,b,b,c⟩
+  · simp only [mx.extend,if_neg w]; exact ⟨k,rfl,rfl,rfl,t _ (by omega) k⟩

@@ -1,0 +1,66 @@
+-- Lift the univariate sample polynomial through specialization at x.
+-- An atom that becomes identically zero at the selected x contributes
+-- no factor to the guard. An implied equation may disappear too.
+import tower_test
+import algebraic_sample
+
+-> tf.keep (a : alg.Root) (p : list (list ℝ)) : list (list ℝ) :=
+  if tf.zeros a p then [[1]] else p
+
++ tf.keep_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (p : list (list ℝ)) :
+    bp.at x (tf.keep a p) = qf.keep (bp.at x p)
+  unfold tf.keep; unfold qf.keep; rw [tf.zeros_at a x v]
+  by_cases z : ic.zeros (bp.at x p)
+  · simp only [if_pos z,bp.at,fx.one]
+  · rw [if_neg z,if_neg z]
+
+-> tf.guard (a : alg.Root) : fq.Form → list (list ℝ)
+  | fq_pos p => tf.keep a p
+  | fq_eq p => tf.keep a p
+  | fq_or f g => br.mul (tf.guard a f) (tf.guard a g)
+  | fq_and f g => br.mul (tf.guard a f) (tf.guard a g)
+
++ tf.guard_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (f : fq.Form) :
+    bp.at x (tf.guard a f) = qf.guard (fq.fiber x f)
+  induction f with p p f g i j f g i j
+  · exact tf.keep_at a x v p
+  · exact tf.keep_at a x v p
+  · simp only [tf.guard,fq.fiber,qf.guard,bp.mul,i,j]
+  · simp only [tf.guard,fq.fiber,qf.guard,bp.mul,i,j]
+
+-> tf.equation (a : alg.Root) : fq.Form → list (list ℝ)
+  | fq_pos p => []
+  | fq_eq p => p
+  | fq_or f g => br.mul (tf.equation a f) (tf.equation a g)
+  | fq_and f g => if tf.zeros a (tf.equation a f) then tf.equation a g else tf.equation a f
+
++ tf.equation_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (f : fq.Form) :
+    bp.at x (tf.equation a f) = qf.equation (fq.fiber x f)
+  induction f with p p f g i j f g i j
+  · rfl
+  · rfl
+  · simp only [tf.equation,fq.fiber,qf.equation,bp.mul,i,j]
+  · simp only [tf.equation,fq.fiber,qf.equation,tf.zeros_at a x v,i]
+    by_cases z : ic.zeros (qf.equation (fq.fiber x f))
+    · rw [if_pos z,if_pos z]; exact j
+    · rw [if_neg z,if_neg z]; exact i
+
+-> tf.base (a : alg.Root) (l h : ℝ) (f : fq.Form) : list (list ℝ) :=
+  br.mul (br.mul (fq.lin l) (fq.lin h)) (tf.guard a f)
+-> tf.points (a : alg.Root) (l h : ℝ) (f : fq.Form) : list (list ℝ) :=
+  bp.slope (br.scale bp.minus (br.mul (tf.base a l h f) (tf.base a l h f)))
+
++ tf.points_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (f : fq.Form) :
+    bp.at x (tf.points a l h f) = qf.points l h (fq.fiber x f)
+  unfold tf.points; unfold tf.base
+  rw [bp.slope_at,bp.scale,bp.mul,bp.mul,bp.mul,fq.lin_at,fq.lin_at,tf.guard_at a x v,fq.minus]; rfl
+
+-> tf.support (a : alg.Root) (l h : ℝ) (f : fq.Form) : list (list ℝ) :=
+  if tf.zeros a (tf.equation a f) then tf.points a l h f else tf.equation a f
+
++ tf.support_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (f : fq.Form) :
+    bp.at x (tf.support a l h f) = qf.support l h (fq.fiber x f)
+  unfold tf.support; unfold qf.support; rw [tf.zeros_at a x v,tf.equation_at a x v]
+  by_cases z : ic.zeros (qf.equation (fq.fiber x f))
+  · rw [if_pos z,if_pos z]; exact tf.points_at a x v l h f
+  · rw [if_neg z,if_neg z]; exact tf.equation_at a x v f

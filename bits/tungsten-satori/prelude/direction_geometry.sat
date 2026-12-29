@@ -1,0 +1,72 @@
+-- Intersect each ray with the log-rate square and, in arity
+-- zero, the extra half-plane. Only axial rays can collapse.
+import log_directions
+
+-> ray.good (D : ℝ → Prop) (t : ℝ) : Prop := ray.unit t ∧ D t
+
+-> ray.thick (d : ℕ) (t : ℝ) : Prop := d ≠ 0 ∨ 0 < t ∧ t < 1
+
++ ray.ray (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop) (h : ray.model d P O D)
+    (t r : ℝ) (k : ray.good D t) (a : 0 < r) (b : d = 0 → ray.w ≤ r)
+    (i : t*r ≤ ray.w) (j : (1-t)*r ≤ ray.w) :
+    P (exp (t*r),exp ((1-t)*r))
+  have e : t*r+(1-t)*r = r := by ring
+  have p : 0 < t*r+(1-t)*r := by linarith
+  have z : ray.box d (t*r) ((1-t)*r)
+    exact ⟨mul_nonneg.real _ _ k.1.1 (by linarith),i,mul_nonneg.real _ _ (by linarith [k.1.2]) (by linarith),j,by rw [e]; exact b⟩
+  have w := ray.angle_of _ _ t p (by rw [e])
+  exact ray.put d P O D h _ _ z p (by rw [w]; exact k.2)
+
++ ray.at_zero (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) : P (1,1) ↔ d ≠ 0 ∧ O
+  rw [h 1 1]; simp only [log_one]
+  unfold db.rate_region; unfold bi.in_range
+  tauto
+
++ ray.at_rate (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) (x y : ℝ) (k : P (x,y)) :
+    (x = 1 ∧ y = 1 ∧ d ≠ 0 ∧ O) ∨
+    (ray.box d (log x) (log y) ∧ 0 < log x+log y ∧ ray.good D (ray.angle (log x) (log y)))
+  have v := (h x y).mp k
+  have u := ray.logs d x y v.1
+  have b := v.2
+  by_cases a : 0 < log x+log y
+  · right; rw [if_pos a] at b; exact ⟨u,a,ray.inside _ _ u.1 u.2.2.1 a,b⟩
+  · left; rw [if_neg a] at b
+    have i : log x = 0 := by linarith [u.1,u.2.2.1]
+    have j : log y = 0 := by linarith [u.1,u.2.2.1]
+    have f := exp_log x (by linarith [v.1.1.1]); have g := exp_log y (by linarith [v.1.2.1.1])
+    rw [i,exp_zero] at f; rw [j,exp_zero] at g
+    refine ⟨f.symm,g.symm,?_,b⟩; intro z; linarith [ray.pos,u.2.2.2.2 z]
+
++ ray.some (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) : (∃ z, P z) ↔ (d ≠ 0 ∧ O) ∨ ∃ t, ray.good D t
+  constructor
+  · intro k; obtain ⟨z,v⟩ := k; rw [fc.eta z] at v
+    obtain a | a := ray.at_rate d P O D h _ _ v
+    · left; exact a.2.2
+    · right; exact ⟨ray.angle (log (fst z)) (log (snd z)),a.2.2⟩
+  · intro k; obtain a | a := k
+    · exact ⟨(1,1),(ray.at_zero d P O D h).mpr a⟩
+    · obtain ⟨t,v⟩ := a
+      have i := mul_nonneg.real t ray.w v.1.1 (by linarith [ray.pos])
+      have j := mul_nonneg.real (1-t) ray.w (by linarith [v.1.2]) (by linarith [ray.pos])
+      have f := ray.ray d P O D h t ray.w v ray.pos (by intro z; linarith) (by nlinarith) (by nlinarith)
+      exact ⟨(exp (t*ray.w),exp ((1-t)*ray.w)),f⟩
+
++ ray.length (d : ℕ) (t : ℝ) (u : ray.unit t) (k : ray.thick d t) :
+    ∃ l h : ℝ, l < h ∧ ∀ r, l < r → r < h → 0 < r ∧ (d = 0 → ray.w ≤ r) ∧ t*r ≤ ray.w ∧ (1-t)*r ≤ ray.w
+  obtain v | v := k
+  · refine ⟨0,ray.w,ray.pos,?_⟩; intro r i j
+    have a := mul_nonneg.real t r u.1 (by linarith)
+    have b := mul_nonneg.real (1-t) r (by linarith [u.2]) (by linarith)
+    exact ⟨i,by intro z; exfalso; exact v z,by nlinarith,by nlinarith⟩
+  · have a := mul_pos.real t ray.w v.1 ray.pos
+    have b := mul_pos.real (1-t) ray.w (by linarith [v.2]) ray.pos
+    have c := lt_min.real (ray.w+t*ray.w) (ray.w+(1-t)*ray.w) ray.w (by linarith) (by linarith)
+    refine ⟨ray.w,min (ray.w+t*ray.w) (ray.w+(1-t)*ray.w),c,?_⟩; intro r i j
+    have p := mul_pos.real t (r-ray.w) v.1 (by linarith)
+    have q := mul_pos.real (1-t) (r-ray.w) (by linarith [v.2]) (by linarith)
+    have m := min_le_left.real (ray.w+t*ray.w) (ray.w+(1-t)*ray.w)
+    have n := min_le_right.real (ray.w+t*ray.w) (ray.w+(1-t)*ray.w)
+    exact ⟨by linarith [ray.pos],by intro z; linarith,by nlinarith,by nlinarith⟩

@@ -1,0 +1,77 @@
+import dyadic_transitivity
+
+-- Nonzero modular multiple, maximal residual, signed dyadic multiplier.
++ chain_test.scale : seg.error 3 (-(1/2)*(16+1/16)) (-(1/2)*0)
+  have w : seg.dyadic 1 (-(1/2)) := by exact ⟨by decide,-1,by decide⟩
+  have e : seg.error (3+1) (16+1/16) 0 := by exact ⟨1,by decide⟩
+  exact dt.scale 3 1 _ _ _ w e
+
++ chain_test.margin : seg.error 2 (8+1/8) (-8-1/8)
+  have a : seg.error (2+1) (8+1/8) 0 := by exact ⟨1,by decide⟩
+  have b : seg.error (2+1) 0 (-8-1/8) := by exact ⟨1,by decide⟩
+  exact dt.chain 2 _ _ _ a b
+
+-- Each first copy receives all of the second copies. Check both
+-- sides of a boundary with two copies of three blocks in each group.
+-> chain_test.layer (j : ℕ) : dt.Layer :=
+  dt.Layer.mk (fun _ _ z _ => ((10*j+z:ℕ):ℝ)) (fun _ _ _ _ => 0)
+    (fun _ _ _ _ => 0) (fun _ _ _ _ _ _ _ _ => 0)
+
++ chain_test.copies :
+    (dt.stack (2*3) chain_test.layer).D 0 0 5 0 = 5 ∧
+    (dt.stack (2*3) chain_test.layer).D 0 0 6 0 = 10 ∧
+    (dt.stack (2*3) chain_test.layer).D 0 0 17 0 = 25
+  decide
+
+-> chain_test.T : db.Tensor := db.Tensor.mk (fun _ =>
+  db.Array.mk 3 2 (fun _ => 2) 1 (fun i j q => if i = 2 ∧ j = 0 ∧ q 0 = 1 then -3 else 0))
+
+-> chain_test.X : db.New := db.new.add db.ap (db.general chain_test.T)
+-> chain_test.Y : db.New := db.new.add db.bp (db.lift db.wire)
+
++ chain_test.finite (d n c : ℕ) (hn : 0 < n) :
+    ∃ g, dc.trial d (db.new.mul chain_test.X chain_test.Y) (db.new.mul chain_test.X chain_test.Y) n (1*1) g g c
+  have size : ((1:ℕ):ℝ) ≤ 2^n := by rw [cast_one.real]; exact one_le_pow.real _ _ (by linarith)
+  have f := db.swap_trial d chain_test.X chain_test.Y n (c+1)
+  have g := db.swap_trial d chain_test.Y chain_test.X n
+    (dt.precision d (db.newBlocks (db.new.mul chain_test.Y chain_test.X)) c (0+0))
+  exact ⟨dt.rate d (db.new.mul chain_test.Y chain_test.X) 0 0 0 0,db.trial_trans d _ _ _ n 1 1 0 0 0 0 c hn size f g⟩
+
++ chain_test.open (d : ℕ) :
+    db.newBelow d chain_test.X (db.new.add chain_test.Y chain_test.X)
+  exact db.trans_new d _ _ _ (db.project_new d chain_test.X chain_test.Y) (db.plus_new d chain_test.X chain_test.Y)
+
+-- Unpack a wire on one block only. A word can contain both this
+-- block and a signed tensor, with the wire preceding the tensor.
+-> chain_test.M : db.Old := db.old.add db.wire (db.single [chain_test.T])
+-> chain_test.split : list db.Cell := [db.Cell.mk [] [] 1 1,db.bare [chain_test.T]]
+
++ chain_test.rep : db.represents chain_test.M chain_test.split
+  exact ⟨rfl,by simp [chain_test.split,db.bare,all]⟩
+
++ chain_test.resplit (d n : ℕ) :
+    ∃ R, ∀ r, db.ab_entry d chain_test.split n r =
+      db.ab_entry d (map db.bare (db.oldBlocks chain_test.M)) n (dt.row d R r)
+  exact db.resplit d n chain_test.M _ _ chain_test.rep (db.rep_old chain_test.M)
+
++ chain_test.invalid : dt.encode 3 1 (db.pair 0 2) = 6 ∧ dt.encode 3 1 (db.pair 2 1) = 5
+  unfold dt.encode
+  rw [(db.pair_spec 0 2).1,(db.pair_spec 0 2).2,(db.pair_spec 2 1).1,(db.pair_spec 2 1).2]; decide
+
++ chain_test.old (d : ℕ) : db.oldBelow d db.old.one (db.old.mul db.wire chain_test.M)
+  exact db.trans_old d _ _ _ (db.unit_old d (db.old.mul chain_test.M db.wire)) (db.times_old d chain_test.M db.wire)
+
+#axioms dt.scale
+#axioms dt.substitute
+#axioms dt.recover
+#axioms dt.compose_at
+#axioms db.trial_trans
+#axioms db.open_trans
+#axioms db.trans_new
+#axioms dt.glue
+#axioms db.closed_trans
+#axioms db.resplit
+#axioms db.trans_old
+#axioms db.restrictions
+#axioms db.comparison_of_contexts
+#axioms db.insertion_of_contexts

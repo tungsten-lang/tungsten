@@ -1,0 +1,50 @@
+-- Extract the first rank-one factor, using the multiplication
+-- of two linear measurements in addition to the Gram identities.
+import finite_sixteen_pair
+import finite_overlap_restore
+
++ fxt.extract (k d n : ℕ) (m : 2 ≤ k) (h : (d:ℝ) = 16) (l : (n:ℝ) = 1112)
+    (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i)) (u : fbt.cross k d M)
+    (t : ∀ i < d, smq.tr k (M i) = 7)
+    (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = 48*fp.unit i j+1)
+    (A : ℕ → ℕ → ℝ) (r : flr.detect k n A) (o : 0 < n)
+    (e : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1)
+    (lift : fxt.lift k n d A M)
+    (a : ∀ x y, fop.form k n A x y+fop.form k d (fbt.rows k M (A 0)) x y = 168*finite_l2.dot k x y) :
+    ∃ v, finite_l2.dot k v v = 7 ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+  have p : (7:ℝ)^2-1 = 48 := by decide
+  have g0 : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = (7^2-1)*fp.unit i j+1
+    rw [p]; exact g
+  have b : ∀ i < n, fxt.stats d (fhn.gram k (fbt.rows k M (A i)))
+    intro i hi
+    obtain ⟨x,y⟩ := fov.moments k d (fbt.rows k M (A i))
+    obtain ⟨f,j⟩ := fbt.moments k d M 7 48 t g (sqf.form d (fbt.rows k M (A i)))
+      (by intro j hj y0 hy; exact fbt.sum k d M s u (A i) (e i hi) j y0 hj hy)
+    rw [h] at f j; constructor <;> linarith
+  have tests := fhn.probes k d n M s u A r e
+  have active := fpl.total k d n M s 7 (by decide) g0 A r o e
+  have y : 12 < d := (cast_lt.real _ _).mp (by have v : ((12:ℕ):ℝ) = 12 := by decide; linarith)
+  have F : ∀ i < n, fcm.range d 3 (fbt.B k M (A i))
+    intro x hx; apply fcm.cover k d 3 M 7 s u t g0 _ (e x hx) (by omega) (by decide)
+    rw [h]; decide
+  let L := fun i => fbt.B k M (A i)
+  have z : (∀ i < n, ∀ j < n, fpl.joint d (L i) (L j)) → fxt.narrow d n L
+    intro c
+    have T : fxt.net k d n L A
+      refine ⟨?_,?_,c,?_⟩
+      · rw [L_def]; exact tests
+      · intro i hi; rw [L_def]; exact fxt.test d _ (F i hi)
+      intro i hi; exact ⟨fbt.rows k M (A i),by rw [L_def,fbt.B]⟩
+    apply fxt.all k d n L A T o (by rw [L_def]; exact active) M L_def lift
+    · intro i hi j hj w; rw [L_def,finite_l2.dot]; apply sum_below.congr; intro v hv
+      rw [e i hi v hv,e j hj v hv]
+  have B : (∀ x, smq.inner d (fhn.gram k (fbt.rows k M (A 0))) (smq.dyad x) ≤ 17*finite_l2.dot d x x) →
+      ∀ R, fp.proj d R → 7248*smq.tr d R ≤ ∑ i < n, smq.inner d R (fhn.gram k (fbt.rows k M (A i)))
+    intro E R p0
+    exact fxt.lower k n d M A R g (by intro x; linarith [a x x,fxt.adjoint k d (fbt.rows k M (A 0)) E x]) p0
+  rw [L_def] at z
+  obtain ⟨i,hi,j,hj,S⟩ := fxt.select k d n m o h l (fun i => fbt.rows k M (A i)) A tests active b z B
+  obtain ⟨V,v⟩ := fcm.intersect d 3 3 _ _ (F i hi) (F j hj)
+  obtain ⟨w,x,q,f,Y⟩ := fcm.factor k d n M s u A r e o i j hi hj S (3+3) V v (by omega)
+  refine ⟨x,?_,Y⟩; apply fbt.length k d M (A 0) w x 7 _ q f
+  intro j0 h0; rw [t j0 h0,e 0 o j0 h0]; ring

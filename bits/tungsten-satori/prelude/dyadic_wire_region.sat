@@ -1,0 +1,37 @@
+-- Sharp information about the third edge, including which lower
+-- bounds can be met by a single point. The arity-zero faces are
+-- treated separately because the full diagonal spans three sites.
+import dyadic_wire_square
+import dyadic_triangle_inequality
+
++ db.third_minimum (d : ℕ) (pd : 0 < d) (s x y : ℝ) (hs : 0 < s)
+    (a : 0 ≤ x ∧ x ≤ s*log 2) (b : 0 ≤ y ∧ y ≤ s*log 2) :
+    db.triangle d s x y |x-y| ∧ ∀ z, db.triangle d s x y z → |x-y| ≤ z
+  exact ⟨db.triangle_min d pd s x y hs a b,by intro z t; exact (db.triangle_constraints d s x y z hs t).1⟩
+
++ db.third_maximum (d : ℕ) (s x y : ℝ) (hs : 0 < s)
+    (a : 0 ≤ x) (b : 0 ≤ y) (cap : x+y ≤ s*log 2) (zero : d = 0 → x+y = s*log 2) :
+    db.triangle d s x y (x+y) ∧ ∀ z, db.triangle d s x y z → z ≤ x+y
+  exact ⟨db.triangle_line d s x y hs a b cap zero,by intro z t; exact (db.triangle_le d s x y z t).1⟩
+
++ db.saturated_edge (d : ℕ) (s x y : ℝ) (hs : 0 < s) (a : 0 ≤ x) (b : 0 ≤ y) (e : x+y = s*log 2) :
+    db.triangle d s x y (s*log 2)
+  rw [←e]; exact db.triangle_line d s x y hs a b (by linarith) (by intro u; exact e)
+
++ db.zero_face (s x y z : ℝ) (hs : 0 < s) (pair : x+y = s*log 2) :
+    db.triangle 0 s x y z → |x-y| ≤ z ∧ x ≤ z ∧ y ≤ z ∧ z ≤ s*log 2
+  intro t; have h := db.triangle_constraints 0 s x y z hs t
+  obtain ⟨p,q,r⟩ := h.2.2 rfl
+  exact ⟨h.1,by linarith,by linarith,(db.triangle_bounds 0 s x y z hs t).2.2.2⟩
+
++ db.third_zero (d : ℕ) (s x y : ℝ) (hs : 0 < s) :
+    db.triangle d s x y 0 ↔ x = y ∧ 0 ≤ x ∧ x ≤ s*log 2 ∧ (d = 0 → x = s*log 2)
+  constructor
+  · intro t
+    have h := db.triangle_constraints d s x y 0 hs t
+    have a := h.1; rw [abs_le.real] at a
+    obtain ⟨p,q⟩ := (db.triangle_bounds d s x y 0 hs t).1
+    refine ⟨by linarith,p,q,?_⟩; intro z; linarith [(h.2.2 z).2.2]
+  · intro t; obtain ⟨e,a,b,r⟩ := t; rw [←e]
+    have u := db.triangle_difference d s x x hs a (by linarith) b r
+    rw [sub_self.real] at u; exact u

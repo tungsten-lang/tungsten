@@ -1,0 +1,38 @@
+-- Linear certificates have different polynomials and wider, overlapping
+-- brackets than the prefix returned for this mixed solution set.
+import rectangle_inverse_rank
+-> oir.r : tf.Rect := tf.Rect.mk 0 1 0 1
+-> oir.f : fq.Form := fq_and (fq_eq [[0,-1,1]]) (fq_eq [[],[-1,1],[1,-1]])
+-> oir.c (x y : ℝ) : tf.Point :=
+  tf.Point.mk (alg.Root.mk [-x,1] 0 1) (tf.Root.mk [[-y],[1]] 0 1)
+
++ oir.first : tf.position oir.r oir.f (oir.c 0 0) 1 2 = lp_valid (fc_exact 0)
+  decide
+
++ oir.second : tf.position oir.r oir.f (oir.c 0 1) 1 2 = lp_valid (fc_exact 1)
+  decide
+
++ oir.third : tf.position oir.r oir.f (oir.c 1 0) 1 2 = lp_valid (fc_exact 2)
+  decide
+
++ oir.later : tf.position oir.r oir.f (oir.c 1 1) 1 2 = lp_valid fc_infinite
+  decide
+
++ oir.before_search : tf.position oir.r oir.f (oir.c 0 (1/2)) 0 0 = lp_invalid
+  decide
+
++ oir.pending : tf.position oir.r oir.f (oir.c 0 1) 0 0 = lp_valid fc_more
+  decide
+
++ oir.bad_bracket : tf.position oir.r oir.f (oir.c 2 0) 1 2 = lp_invalid
+  decide
+
++ oir.infinite : ∃ z, lx.names (oir.c 1 1) z ∧ tf.pairs oir.r oir.f z ∧ ¬set.finite (lx.before (tf.pairs oir.r oir.f) z)
+  exact ((tf.position_iff oir.r oir.f (oir.c 1 1) 1 2 fc_infinite (by trivial)).mp oir.later).2.2
+
+#axioms lp.last_cut
+#axioms lp.pending
+#axioms lp.invalid
+#axioms lp.position_iff
+#axioms tf.roundtrip
+#axioms oir.infinite

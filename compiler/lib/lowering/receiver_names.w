@@ -213,7 +213,7 @@
       last_arg = node.args[last_idx]
       if last_arg != nil && is_ast_node?(last_arg) && ast_kind(last_arg) == :var
         bound = ctx[:closure_bindings][last_arg.name]
-        if bound != nil
+        if bound != nil && ctx[:local_assignment_counts] != nil && ctx[:local_assignment_counts][last_arg.name] == 1
           # Drop the closure arg from positional args; pass it as the block.
           new_args = []
           ai = 0

@@ -1,0 +1,116 @@
+-- Pick the first admissible root. This choice stays fixed when
+-- the requested depth changes, even for a disconnected truth set.
+import root_certificate
+
++ alg.least_open (p : list ℝ) (P : ℝ → Prop) (h : ℝ) (ts : list ℝ) :
+    ∀ l, cq.roots p h ts l → ∀ x, l < x → x < h → ic.eval x p = 0 → P x →
+      ∃ t, l < t ∧ t < h ∧ ic.eval t p = 0 ∧ P t ∧
+        ∀ y, l < y → y < h → ic.eval y p = 0 → P y → t ≤ y
+  induction ts with l roots x i j z w a ts ih l roots x i j z w
+  · simp only [cq.roots] at roots; exfalso; exact roots x i j z
+  · simp only [cq.roots] at roots; obtain ⟨m,n,b,g,u⟩ := roots
+    have first : ∀ y, l < y → ic.eval y p = 0 → a ≤ y
+      intro y k v; by_contra bad; exact g y k (by linarith) v
+    by_cases ok : P a
+    · exact ⟨a,m,n,b,ok,by intro y k r v q; exact first y k v⟩
+    · have after : ∀ y, l < y → ic.eval y p = 0 → P y → a < y
+        intro y k v q; by_contra bad
+        have e : a = y := by linarith [first y k v]
+        rw [e] at ok; exact ok q
+      obtain ⟨t,r,s,c,d,f⟩ := ih a u x (after x i z w) j z w
+      exact ⟨t,by linarith,s,c,d,by intro y k r v q; exact f y (after y k v q) r v q⟩
+
+prop_structure alg.First (p : list ℝ) (f : qf.Form) (l h t : ℝ) :=
+  low : l ≤ t
+  high : t ≤ h
+  zero : ic.eval t p = 0
+  yes : qf.at t f
+  least : ∀ y, l ≤ y → y ≤ h → ic.eval y p = 0 → qf.at y f → t ≤ y
+
++ alg.first (p : list ℝ) (f : qf.Form) (l h : ℝ) (nz : ¬ic.zeros p) (ok : qf.restrict l h p f) :
+    ∃ t, alg.First p f l h t
+  obtain ⟨x,i,j,z,w⟩ := (qf.restrict_iff l h p f).mp ok
+  obtain ⟨ts,u⟩ := cq.enumerate p nz (l-1) (h+1)
+  obtain ⟨t,a,b,c,d,g⟩ := alg.least_open p (fun y => l ≤ y ∧ y ≤ h ∧ qf.at y f) (h+1) ts (l-1) u x
+    (by linarith) (by linarith) z ⟨i,j,w⟩
+  refine ⟨t,d.1,d.2.1,c,d.2.2,?_⟩; intro y k r v s
+  exact g y (by linarith) (by linarith) v ⟨k,r,s⟩
+
+-> alg.bisect (p : list ℝ) (f : qf.Form) : ℕ → ℝ → ℝ → alg.Root
+  | 0, l, h => alg.Root.mk p l h
+  | n+1, l, h => if qf.restrict l ((l+h)/2) p f then alg.bisect p f n l ((l+h)/2)
+      else alg.bisect p f n ((l+h)/2) h
+
+prop_structure alg.Box (p : list ℝ) (l h t : ℝ) (n : ℕ) (a : alg.Root) :=
+  poly : a.poly = p
+  lower : l ≤ a.lo
+  low : a.lo ≤ t
+  high : t ≤ a.hi
+  upper : a.hi ≤ h
+  width : 2^n*(a.hi-a.lo) = h-l
+
++ alg.bisect_box (p : list ℝ) (f : qf.Form) (t : ℝ) (n : ℕ) :
+    ∀ l h, alg.First p f l h t → alg.Box p l h t n (alg.bisect p f n l h)
+  induction n with l h a n ih l h a
+  · simp only [alg.bisect]; exact ⟨rfl,by change l ≤ l; linarith,a.low,a.high,by change h ≤ h; linarith,by rw [pow_zero.real,one_mul.real]; rfl⟩
+  · rw [succ_eq_add_one.nat]; simp only [alg.bisect]
+    have i := a.low; have j := a.high
+    by_cases u : qf.restrict l ((l+h)/2) p f
+    · rw [if_pos u]
+      obtain ⟨x,r,s,z,w⟩ := (qf.restrict_iff l ((l+h)/2) p f).mp u
+      have b : t ≤ (l+h)/2 := by linarith [a.least x r (by linarith) z w]
+      have v := ih l ((l+h)/2) ⟨i,b,a.zero,a.yes,by intro y k e; exact a.least y k (by linarith)⟩
+      refine ⟨v.poly,v.lower,v.low,v.high,by linarith [v.upper],?_⟩
+      rw [pow_succ.real]; nlinarith [v.width]
+    · rw [if_neg u]
+      have b : (l+h)/2 ≤ t
+        by_contra bad; exact u ((qf.restrict_iff l ((l+h)/2) p f).mpr ⟨t,i,by linarith,a.zero,a.yes⟩)
+      have v := ih ((l+h)/2) h ⟨b,j,a.zero,a.yes,by intro y k e; exact a.least y (by linarith) e⟩
+      refine ⟨v.poly,by linarith [v.lower],v.low,v.high,v.upper,?_⟩
+      rw [pow_succ.real]; nlinarith [v.width]
+
++ alg.radius (p : list ℝ) (nz : ¬ic.zeros p) (t : ℝ) :
+    ∃ r : ℝ, 0 < r ∧ ∀ x, |x-t| < r → ic.eval x p = 0 → x = t
+  obtain ⟨a,i,f⟩ := cq.limit p t 1 (by decide)
+  obtain ⟨b,j,g⟩ := cq.limit p t (-1) (by decide)
+  refine ⟨min a b,lt_min.real _ _ _ i j,?_⟩
+  intro x near z
+  by_cases u : t < x
+  · have e := f x (by linarith [min_le_left.real a b]) (by linarith)
+    rw [z,cq.zero] at e
+    have v := cq.face_square_length t 1 (by decide) (length p) p (by omega) nz
+    rw [←e] at v; linarith
+  · by_cases w : x < t
+    · have e := g x (by linarith [min_le_right.real a b]) (by linarith)
+      rw [z,cq.zero] at e
+      have v := cq.face_square_length t (-1) (by decide) (length p) p (by omega) nz
+      rw [←e] at v; linarith
+    · linarith
+
++ alg.narrow (p : list ℝ) (l h t : ℝ) (n : ℕ) (a : alg.Root) (v : alg.Box p l h t n a)
+    (r : ℝ) (fine : h-l < 2^n*r) : a.hi-a.lo < r
+  by_contra bad
+  have u := mul_le_mul_of_nonneg_left.real r (a.hi-a.lo) (2^n) (by linarith) (by linarith [pow_pos.real 2 n (by decide)])
+  linarith [v.width]
+
++ alg.isolate (p : list ℝ) (nz : ¬ic.zeros p) (l h t : ℝ) (z : ic.eval t p = 0) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → ∀ a, alg.Box p l h t n a → alg.Value a t
+  obtain ⟨r,i,f⟩ := alg.radius p nz t
+  obtain ⟨k,g⟩ := grid.depth l h r i
+  refine ⟨k,?_⟩; intro n le a v
+  have w := alg.narrow p l h t n a v r (g n le)
+  refine ⟨v.low,v.high,by rw [v.poly]; exact z,?_,by rw [v.poly]; exact nz⟩
+  intro x u b q; rw [v.poly] at q
+  exact f x (by apply abs_lt_of.real <;> linarith [v.low,v.high]) q
+
++ alg.refine_iff (p : list ℝ) (f : qf.Form) (l h : ℝ) (nz : ¬ic.zeros p) :
+    qf.restrict l h p f ↔ ∃ t, alg.First p f l h t ∧
+      (∀ n, alg.Box p l h t n (alg.bisect p f n l h)) ∧
+      ∃ k : ℕ, ∀ n : ℕ, k ≤ n → alg.Value (alg.bisect p f n l h) t
+  constructor
+  · intro ok; obtain ⟨t,u⟩ := alg.first p f l h nz ok
+    have b : ∀ n, alg.Box p l h t n (alg.bisect p f n l h) := by intro n; exact alg.bisect_box p f t n l h u
+    obtain ⟨k,g⟩ := alg.isolate p nz l h t u.zero
+    exact ⟨t,u,b,k,by intro n le; exact g n le _ (b n)⟩
+  · intro ex; obtain ⟨t,u,w⟩ := ex
+    exact (qf.restrict_iff l h p f).mpr ⟨t,u.low,u.high,u.zero,u.yes⟩

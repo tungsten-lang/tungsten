@@ -240,75 +240,21 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
   # migration proceeds arm by arm, each with its own gate. See
   # benchmarks/runtime_ports/README.md.
   -> +(other)(BigInt)
-    an = $size ## i64
-    if ($value & 1) == 1
-      an = 0 - an
-    bn = other$size ## i64
-    if (other$value & 1) == 1
-      bn = 0 - bn
+    an = __bigint_view_size($value ## i64, $size ## i64) ## i64
+    bn = __bigint_view_size(other$value ## i64, other$size ## i64) ## i64
 
     on macos && arm64
-      # Complete scalar-word shapes before testing equal widths so existing
-      # add1 callers pay no new dispatch work.
       if bn == 1
-        if an == 1
-          return wvalue_from_bits(
-            __bigint_add1_1_raw($value ## i64, other$value ## i64)
-          )
-        case an
-          2 =>
-            return wvalue_from_bits(
-              __bigint_add1_2_raw($value ## i64, other$value ## i64)
-            )
-          3 =>
-            return wvalue_from_bits(
-              __bigint_add1_3_raw($value ## i64, other$value ## i64)
-            )
-          4 =>
-            return wvalue_from_bits(
-              __bigint_add1_4_raw($value ## i64, other$value ## i64)
-            )
-          5 =>
-            return wvalue_from_bits(
-              __bigint_add1_5_raw($value ## i64, other$value ## i64)
-            )
-          6 =>
-            return wvalue_from_bits(
-              __bigint_add1_6_raw($value ## i64, other$value ## i64)
-            )
-          7 =>
-            return wvalue_from_bits(
-              __bigint_add1_7_raw($value ## i64, other$value ## i64)
-            )
-          8 =>
-            return wvalue_from_bits(
-              __bigint_add1_8_raw($value ## i64, other$value ## i64)
-            )
-        if an > 8 && an <= 4096
-          wide_n = an ## i64
-          result = ccall_rawargs("w_bigint_alloc_hot", wide_n) ## BigInt
-          mask_wide = 281474976710640 ## i64
-          rp_wide = (result$value & mask_wide) + 16 ## i64
-          ap_wide = ($value & mask_wide) + 16 ## i64
-          word = other$limbs[0] ## u64
-          size = __bigint_word_wide(rp_wide, ap_wide, wide_n, word ## i64, 0) ## i64
-          if size > wide_n
-            return wvalue_from_bits(
-              ccall_nobox(
-                "w_bigint_add1_wide_finish_raw",
-                result$value, wide_n, 1 ## i64
-              ) ## i64
-            )
-          result$size = size
-          return result
-        return ccall("w_bigint_add", self, other)
+        return wvalue_from_bits(__bigint_add_word_raw($value ## i64, other$value ## i64, an))
 
       # Equal positive widths have a known carry position. Keep the
-      # fixed kernels and use the quad loop for all remaining widths.
+      # fixed kernels as direct compares, avoiding an extra mask test
+      # and branch per switch arm. Other widths use the variable-length loop.
       if an == bn
-        # Widths three and two first, as direct compares: they are the most
-        # common equal-width shapes, and add@3's original single-compare
-        # route measured 6% slower behind the switch's compare cluster.
+        if an == 4
+          return wvalue_from_bits(
+            __bigint_add4_equal_raw($value ## i64, other$value ## i64)
+          )
         if an == 3
           return wvalue_from_bits(
             __bigint_add3_equal_raw($value ## i64, other$value ## i64)
@@ -317,26 +263,18 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
           return wvalue_from_bits(
             __bigint_add2_equal_raw($value ## i64, other$value ## i64)
           )
-        # The remaining leaves are the multiples of four with fixed C
-        # kernels; one mask test sends every other width straight to C.
-        if (an & 3) == 0
-          case an
-            4 =>
-              return wvalue_from_bits(
-                __bigint_add4_equal_raw($value ## i64, other$value ## i64)
-              )
-            8 =>
-              return wvalue_from_bits(
-                __bigint_add8_equal_raw($value ## i64, other$value ## i64)
-              )
-            16 =>
-              return wvalue_from_bits(
-                __bigint_add16_equal_raw($value ## i64, other$value ## i64)
-              )
-            24 =>
-              return wvalue_from_bits(
-                __bigint_add24_equal_raw($value ## i64, other$value ## i64)
-              )
+        if an == 8
+          return wvalue_from_bits(
+            __bigint_add8_equal_raw($value ## i64, other$value ## i64)
+          )
+        if an == 16
+          return wvalue_from_bits(
+            __bigint_add16_equal_raw($value ## i64, other$value ## i64)
+          )
+        if an == 24
+          return wvalue_from_bits(
+            __bigint_add24_equal_raw($value ## i64, other$value ## i64)
+          )
         if an >= 5
           return wvalue_from_bits(
             __bigint_add_equal_generic_raw(
@@ -364,64 +302,12 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
     ccall("w_add", self, other)
 
   -> -(other)(BigInt)
-    an = $size ## i64
-    if ($value & 1) == 1
-      an = 0 - an
-    bn0 = other$size ## i64
-    if (other$value & 1) == 1
-      bn0 = 0 - bn0
+    an = __bigint_view_size($value ## i64, $size ## i64) ## i64
+    bn0 = __bigint_view_size(other$value ## i64, other$size ## i64) ## i64
 
     on macos && arm64
-      # Complete scalar-word shapes with one word test and a width switch,
-      # exactly like the + worker: a linear chain of eight two-operand
-      # compares ahead of the equal-width leaves measured as a 10-15% tax on
-      # every equal-width subtraction.
       if bn0 == 1
-        if an == 1
-          return wvalue_from_bits(
-            __bigint_sub1_1_raw($value ## i64, other$value ## i64)
-          )
-        case an
-          2 =>
-            return wvalue_from_bits(
-              __bigint_sub1_2_raw($value ## i64, other$value ## i64)
-            )
-          3 =>
-            return wvalue_from_bits(
-              __bigint_sub1_3_raw($value ## i64, other$value ## i64)
-            )
-          4 =>
-            return wvalue_from_bits(
-              __bigint_sub1_4_raw($value ## i64, other$value ## i64)
-            )
-          5 =>
-            return wvalue_from_bits(
-              __bigint_sub1_5_raw($value ## i64, other$value ## i64)
-            )
-          6 =>
-            return wvalue_from_bits(
-              __bigint_sub1_6_raw($value ## i64, other$value ## i64)
-            )
-          7 =>
-            return wvalue_from_bits(
-              __bigint_sub1_7_raw($value ## i64, other$value ## i64)
-            )
-          8 =>
-            return wvalue_from_bits(
-              __bigint_sub1_8_raw($value ## i64, other$value ## i64)
-            )
-        # A one-word subtraction can shrink by at most one limb.
-        # Here even the shorter result must remain a heap BigInt.
-        if an > 8 && an <= 4096
-          wide_n = an ## i64
-          result = ccall_rawargs("w_bigint_alloc_hot", wide_n) ## BigInt
-          mask_wide = 281474976710640 ## i64
-          rp_wide = (result$value & mask_wide) + 16 ## i64
-          ap_wide = ($value & mask_wide) + 16 ## i64
-          word = other$limbs[0] ## u64
-          rlen = __bigint_word_wide(rp_wide, ap_wide, wide_n, word ## i64, 1) ## i64
-          result$size = rlen
-          return result
+        return wvalue_from_bits(__bigint_sub_word_raw($value ## i64, other$value ## i64, an))
 
       # The equal-width subtraction kernel compares magnitudes and
       # handles cancellation. Keep negative inputs on the signed path.
@@ -455,6 +341,17 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
             return wvalue_from_bits(
               __bigint_sub24_equal_raw($value ## i64, other$value ## i64)
             )
+        # Beyond the last fixed chain, subtract directly into an
+        # n-word result. Equal magnitudes need no buffer.
+        if an > 24
+          left = ($value & 281474976710654) + 16 ## i64
+          right = (other$value & 281474976710654) + 16 ## i64
+          order = __bigint_equal_compare_raw(left, right, an) ## i64
+          if order > 0
+            return wvalue_from_bits(__bigint_sub_ordered_raw(left, right, an, 0))
+          if order < 0
+            return wvalue_from_bits(__bigint_sub_ordered_raw(right, left, an, 1))
+          return wvalue_from_bits(-1688849860263936)  # immediate zero
         if an >= 5
           return wvalue_from_bits(
             __bigint_sub_equal_generic_raw(
@@ -520,26 +417,23 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
       return ccall("w_bigint_mul_builtin_exact", self, other)
 
     raw_b = other$size ## i64
-    an = raw_a ## i64
-    if ($value & 1) == 1
-      an = 0 - raw_a
-    bn = raw_b ## i64
-    if (other$value & 1) == 1
-      bn = 0 - raw_b
-    am = raw_a ## i64
-    if raw_a < 0
-      am = 0 - raw_a
-    bm = raw_b ## i64
-    if raw_b < 0
-      bm = 0 - raw_b
+    # Compare the stored widths after applying the relative sign.
+    # Both fixed kernels read magnitudes and return a positive product.
+    on macos && arm64 with apple_m3_max
+      relative_b = (($value ^ other$value) & 1) == 0 ? raw_b : (0 - raw_b) ## i64
+      if raw_a == relative_b
+        width = raw_a < 0 ? (0 - raw_a) : raw_a ## i64
+        if width == 2
+          return wvalue_from_bits(__bigint_mul2_raw($value ## i64, other$value ## i64))
+        if width == 4
+          return wvalue_from_bits(__bigint_mul4_raw($value ## i64, other$value ## i64))
 
-    if am < 2 || bm < 2 || am > 24 || bm > 24
-      on macos && arm64
-        # Exact C-shaped positive 1x1 and Nx1 leaves. Gate on positive
-        # one-limb once, then switch on `an + bn` instead of cascading 14
-        # two-way width branches.
-        if an > 0 && bn > 0 && (an == 1 || bn == 1)
-          sum_ab = an + bn ## i64
+    on macos && arm64
+      # The fixed word workers identify the wider operand by its raw
+      # size. Check both signed headers and overlays before entering.
+      if raw_a == 1 || raw_b == 1
+        if raw_a > 0 && raw_b > 0 && (($value | other$value) & 1) == 0
+          sum_ab = raw_a + raw_b ## i64
           case sum_ab
           when 2
             return wvalue_from_bits(
@@ -573,30 +467,24 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
             return wvalue_from_bits(
               __bigint_mul1_8_raw($value ## i64, other$value ## i64)
             )
-          when 17
-            return wvalue_from_bits(
-              __bigint_mul1_16_raw($value ## i64, other$value ## i64)
-            )
-          when 25
-            return wvalue_from_bits(
-              __bigint_mul1_24_raw($value ## i64, other$value ## i64)
-            )
-          when 33
-            return wvalue_from_bits(
-              __bigint_mul1_32_raw($value ## i64, other$value ## i64)
-            )
-          when 41
-            return wvalue_from_bits(
-              __bigint_mul1_40_raw($value ## i64, other$value ## i64)
-            )
-          when 49
-            return wvalue_from_bits(
-              __bigint_mul1_48_raw($value ## i64, other$value ## i64)
-            )
-          when 65
-            return wvalue_from_bits(
-              __bigint_mul1_64_raw($value ## i64, other$value ## i64)
-            )
+          if sum_ab >= 10 && sum_ab <= 0x7FFF_FFFF
+            return wvalue_from_bits(ccall_nobox("w_bigint_mul1_wide_raw", $value ## i64, other$value ## i64, sum_ab - 1 ## i64))
+        return ccall("w_bigint_mul_builtin_exact", self, other)
+
+    an = raw_a ## i64
+    if ($value & 1) == 1
+      an = 0 - raw_a
+    bn = raw_b ## i64
+    if (other$value & 1) == 1
+      bn = 0 - raw_b
+    am = raw_a ## i64
+    if raw_a < 0
+      am = 0 - raw_a
+    bm = raw_b ## i64
+    if raw_b < 0
+      bm = 0 - raw_b
+
+    if am < 2 || bm < 2 || am > 24 || bm > 24
       return ccall("w_bigint_mul_builtin_exact", self, other)
 
     # Out-of-line schoolbook body (see __bigint_times_general_raw): keeps
@@ -895,29 +783,11 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
         %rq = inttoptr i64 %rp to ptr
         %lq = inttoptr i64 %lp to ptr
         %sq = inttoptr i64 %sp to ptr
-        %islong4 = icmp eq i64 %ln, 4
-        %isshort4 = icmp eq i64 %sn, 4
-        %eq4 = and i1 %islong4, %isshort4
-        br i1 %eq4, label %fast4, label %general
-      fast4:
-        %f4l0 = load <2 x i64>, ptr %lq, align 8
-        %f4s0 = load <2 x i64>, ptr %sq, align 8
-        %f4lg1 = getelementptr inbounds i64, ptr %lq, i64 2
-        %f4sg1 = getelementptr inbounds i64, ptr %sq, i64 2
-        %f4rg1 = getelementptr inbounds i64, ptr %rq, i64 2
-        %f4l1 = load <2 x i64>, ptr %f4lg1, align 8
-        %f4s1 = load <2 x i64>, ptr %f4sg1, align 8
-        %f4r0 = xor <2 x i64> %f4l0, %f4s0
-        %f4r1 = xor <2 x i64> %f4l1, %f4s1
-        store <2 x i64> %f4r0, ptr %rq, align 8
-        store <2 x i64> %f4r1, ptr %f4rg1, align 8
-        ret i64 0
-      general:
         %s4 = and i64 %sn, -4
         %ahas4 = icmp ne i64 %s4, 0
         br i1 %ahas4, label %av4, label %amid
       av4:
-        %i = phi i64 [ 0, %general ], [ %inext, %av4 ]
+        %i = phi i64 [ 0, %entry ], [ %inext, %av4 ]
         %i2 = or i64 %i, 2
         %alg0 = getelementptr inbounds i64, ptr %lq, i64 %i
         %asg0 = getelementptr inbounds i64, ptr %sq, i64 %i
@@ -937,7 +807,7 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
         %adone4 = icmp uge i64 %inext, %s4
         br i1 %adone4, label %amid, label %av4
       amid:
-        %j = phi i64 [ 0, %general ], [ %s4, %av4 ]
+        %j = phi i64 [ 0, %entry ], [ %s4, %av4 ]
         %arem = sub i64 %sn, %j
         %ahas2 = icmp uge i64 %arem, 2
         br i1 %ahas2, label %apair, label %aoddpre
@@ -1029,6 +899,17 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
       bn = 0 - bn
     if $value == other$value
       return ccall("w_bit_xor", self, other)
+    mask = 281474976710640 ## i64
+    pa = ($value & mask) + 16 ## i64
+    pb = (other$value & mask) + 16 ## i64
+
+    # A four-limb pair needs no ordering or tail copy. The vector result
+    # tells us whether the top limb survived. Seal only on cancellation.
+    if an == 4 && bn == 4
+      return wvalue_from_bits(__bigint_bw_xor4_result(pa, pb))
+    on macos && arm64 with apple_m3_max
+      if an == bn && an > 8 && an <= 16
+        return wvalue_from_bits(__bigint_bw_xor16_result(pa, pb, an))
     if an == 1 && bn == 1
       w = ($limbs[0] ## u64) ^ (other$limbs[0] ## u64)
       if w <= 140737488355327
@@ -1040,10 +921,9 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
       return r1
     if an < 2 || bn < 2 || an > 4096 || bn > 4096
       return ccall("w_bit_xor", self, other)
-
-    mask = 281474976710640 ## i64
-    pa = ($value & mask) + 16 ## i64
-    pb = (other$value & mask) + 16 ## i64
+    on arm64
+      if an == bn && an > 8
+        return wvalue_from_bits(ccall_nobox("w_bigint_xor_wide_raw", pa, pb, an))
 
     lp = pa ## i64
     ln = an ## i64
@@ -1078,6 +958,13 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
   -> /(other)(BigInt)
     an = $size ## i64
     bn = other$size ## i64
+    on macos && arm64
+      # Equal positive stored lengths need no normalization. Either
+      # value can still have a sign overlay.
+      if an == bn && an >= 2
+        return wvalue_from_bits(
+          __bigint_div_equal_raw($value ## i64, other$value ## i64, an, ($value ^ other$value) & 1)
+        )
     amask = an >> 63 ## i64
     bmask = bn >> 63 ## i64
     am = (an ^ amask) - amask ## i64
@@ -1095,20 +982,35 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
       signed_q = ((quotient ## i64) ^ mask) - mask ## i64
       return wvalue_from_bits(int_tag | (signed_q & 281474976710655))
     on macos && arm64
-      asign42 = ((an >> 63) & 1) ^ ($value & 1) ## i64
-      bsign42 = ((bn >> 63) & 1) ^ (other$value & 1) ## i64
-      if am == 4 && bm == 2 && asign42 == 0 && bsign42 == 0
+      a_negative = (amask ^ $value) & 1 ## i64
+      b_negative = (bmask ^ other$value) & 1 ## i64
+      if am == bm && am >= 2
         return wvalue_from_bits(
-          __bigint_div_42_raw($value ## i64, other$value ## i64)
+          __bigint_div_equal_raw($value ## i64, other$value ## i64, am, a_negative ^ b_negative)
         )
-      if am == 6 && bm == 3 && asign42 == 0 && bsign42 == 0
-        return wvalue_from_bits(
-          __bigint_div_63_raw($value ## i64, other$value ## i64)
-        )
-      if am == 8 && bm == 4 && asign42 == 0 && bsign42 == 0
-        return wvalue_from_bits(
-          __bigint_div_84_raw($value ## i64, other$value ## i64)
-        )
+      if bm == 1 && am >= 8
+        d = other$limbs[0] ## i64
+        if (d & (d - 1)) != 0
+          return wvalue_from_bits(
+            ccall_nobox("w_rt_bigint_div_word", $value ## i64, am ## i64, d ## i64, (a_negative ^ b_negative) ## i64) ## i64
+          )
+      if am == bm * 2 && (a_negative | b_negative) == 0
+        if bm == 2
+          return wvalue_from_bits(
+            __bigint_div_42_raw($value ## i64, other$value ## i64)
+          )
+        if bm == 3
+          return wvalue_from_bits(
+            __bigint_div_63_raw($value ## i64, other$value ## i64)
+          )
+        if bm == 4
+          return wvalue_from_bits(
+            __bigint_div_84_raw($value ## i64, other$value ## i64)
+          )
+        if bm > 4
+          return wvalue_from_bits(
+            ccall_nobox("w_rt_bigint_div_half", $value ## i64, other$value ## i64, bm ## i64) ## i64
+          )
     ccall("w_bigint_div", self, other)
 
   -> /(other)(Number)
@@ -1140,21 +1042,48 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
         return wvalue_from_bits(result$value ^ 1)
       return result
     on macos && arm64
-      asign42 = ((an >> 63) & 1) ^ ($value & 1) ## i64
-      bsign42 = ((bn >> 63) & 1) ^ (other$value & 1) ## i64
-      if am == 4 && bm == 2 && asign42 == 0 && bsign42 == 0
+      a_negative = (amask ^ $value) & 1 ## i64
+      if am == bm && am >= 2
+        # v_hi < u_hi < 2*v_hi proves the quotient magnitude is one
+        # regardless of all the lower limbs. Halve u_hi
+        # for the upper bound so doubling v_hi cannot overflow.
+        top = $limbs[am - 1] ## u64
+        divisor_top = other$limbs[am - 1] ## u64
+        if (top >> 1) < divisor_top
+          if top > divisor_top
+            ap = ($value & 281474976710654) + 16 ## i64
+            bp = (other$value & 281474976710654) + 16 ## i64
+            if am == 2
+              return wvalue_from_bits(__bigint_sub2_ordered_raw(ap, bp, a_negative))
+            return wvalue_from_bits(__bigint_sub_ordered_raw(ap, bp, am, a_negative))
         return wvalue_from_bits(
-          __bigint_mod_42_raw($value ## i64, other$value ## i64)
+          ccall_nobox("w_rt_bigint_mod_equal", $value ## i64, other$value ## i64, am ## i64, a_negative ## i64) ## i64
         )
-      if am == 6 && bm == 3 && asign42 == 0 && bsign42 == 0
-        return wvalue_from_bits(
-          __bigint_mod_63_raw($value ## i64, other$value ## i64)
-        )
-      if am == 8 && bm == 4 && asign42 == 0 && bsign42 == 0
-        mask84 = 281474976710654 ## i64
-        ap84 = ($value & mask84) + 16 ## i64
-        bp84 = (other$value & mask84) + 16 ## i64
-        return wvalue_from_bits(__bigint_mod_84_raw(ap84, bp84))
+      if bm == 1 && am >= 8
+        d = other$limbs[0] ## i64
+        if (d & (d - 1)) != 0
+          return wvalue_from_bits(
+            ccall_nobox("w_rt_bigint_mod_word", $value ## i64, am ## i64, d ## i64, a_negative ## i64) ## i64
+          )
+      b_negative = (bmask ^ other$value) & 1 ## i64
+      if am == bm * 2 && (a_negative | b_negative) == 0
+        if bm == 2
+          return wvalue_from_bits(
+            __bigint_mod_42_raw($value ## i64, other$value ## i64)
+          )
+        if bm == 3
+          return wvalue_from_bits(
+            __bigint_mod_63_raw($value ## i64, other$value ## i64)
+          )
+        if bm == 4
+          mask84 = 281474976710654 ## i64
+          ap84 = ($value & mask84) + 16 ## i64
+          bp84 = (other$value & mask84) + 16 ## i64
+          return wvalue_from_bits(__bigint_mod_84_raw(ap84, bp84))
+        if bm > 4
+          return wvalue_from_bits(
+            ccall_nobox("w_rt_bigint_mod_half", $value ## i64, other$value ## i64, bm ## i64) ## i64
+          )
     ccall("w_bigint_mod", self, other)
 
   -> %(other)(Number)
@@ -1186,6 +1115,15 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
           r1$limbs[1] = hi
         r1$size = out1
         return r1
+      on macos && arm64 with apple_m3_max
+        if pos_n >= 8 && pos_n <= 512 && (pos_n & 7) == 0
+          last = $limbs[pos_n - 1] ## u64
+          top = __bigint_shr_u64(last, 64 - k) ## u64
+          count = pos_n + (top == 0 ? 0 : 1) ## i64
+          dest = ccall_rawargs("w_bigint_alloc_hot", count) ## BigInt
+          return wvalue_from_bits(
+            __bigint_shl_blocks(dest$value ## i64, $value ## i64, pos_n, k, top ## i64)
+          )
       if pos_n >= 65 && pos_n <= 512
         top_src = $limbs[pos_n - 1] ## u64
         carry = __bigint_shr_u64(top_src, 64 - k) ## u64
@@ -1453,6 +1391,9 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
 
   # `Int` answers these from its inline payload. A BigInt holds an address
   # there, so it needs its own.
+  -> chr
+    ccall("w_chr_range_error", self)
+
   -> prime_12k?
     prime?
 

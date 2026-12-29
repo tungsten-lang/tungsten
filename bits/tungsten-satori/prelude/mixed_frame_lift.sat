@@ -1,0 +1,47 @@
+-- With P and Q the two frame operators, use Qw + x u
+-- whenever P u = w. The resulting bilinear form is symmetric
+-- and its diagonal is positive on every row of A.
+import mixed_frame_basis
+
+-> mxf.pre (k n : ℕ) (A : ℕ → ℕ → ℝ) (w u : ℕ → ℝ) : Prop :=
+  ∀ i < k, fop.act k n A u i = w i
+
+-> mxf.raise (k n : ℕ) (B : ℕ → ℕ → ℝ) (x : ℝ) (w u : ℕ → ℝ) (i : ℕ) : ℝ :=
+  fop.act k n B w i+x*u i
+
++ mxf.read (k n : ℕ) (A : ℕ → ℕ → ℝ) (w u v : ℕ → ℝ) (h : mxf.pre k n A w u) :
+    finite_l2.dot k w v = fop.form k n A u v
+  rw [←fop.left]; unfold finite_l2.dot
+  apply sum_below.congr; intro i hi; rw [h i hi]
+
++ mxf.add (k n : ℕ) (B : ℕ → ℕ → ℝ) (x : ℝ) (w u v : ℕ → ℝ) :
+    finite_l2.dot k v (mxf.raise k n B x w u) =
+    fop.form k n B v w+x*finite_l2.dot k v u
+  rw [←fop.right]; unfold finite_l2.dot
+  rw [←sum_const_mul.real,←sum_add.real]
+  apply sum_below.congr; intro i hi; unfold mxf.raise; ring
+
++ mxf.symmetric (k n : ℕ) (A B : ℕ → ℕ → ℝ) (x : ℝ) (w u z v : ℕ → ℝ)
+    (p : mxf.pre k n A w u) (q : mxf.pre k n A z v) :
+    finite_l2.dot k z (mxf.raise k n B x w u) = finite_l2.dot k w (mxf.raise k n B x z v)
+  rw [mxf.add,mxf.add,mxf.read k n A z v u q,mxf.read k n A w u v p,fop.swap k n B z w,fop.swap k n A v u]
+
++ mxf.positive (k n : ℕ) (A B : ℕ → ℕ → ℝ) (d e x : ℝ)
+    (p : sqf.frame k n A B d e) (l : 0 < d+e) (r : 0 < x)
+    (i : ℕ) (a : i < n) (u : ℕ → ℝ) (h : mxf.pre k n A (A i) u) :
+    0 < finite_l2.dot k (A i) (mxf.raise k n B x (A i) u)
+  have t := fp.term n (fbi.map k B (A i)) i a
+  have g := p i a i a
+  have s : fp.unit i i = 1 := by unfold fp.unit; trivial
+  rw [s,finite_l2.dot_comm] at g
+  have w : 0 < fop.form k n B (A i) (A i)
+    change finite_l2.dot k (B i) (A i)*finite_l2.dot k (B i) (A i) ≤ fop.form k n B (A i) (A i) at t
+    linarith
+  rw [mxf.add,mxf.read k n A (A i) u u h]
+  linarith [mul_nonneg.real x (fop.form k n A u u) (by linarith) (fop.nonneg k n A u)]
+
++ mxf.join (k n : ℕ) (A B : ℕ → ℕ → ℝ) (x : ℝ) (w u z : ℕ → ℝ)
+    (p : mxf.pre k n A w u) :
+    fop.form k n A z (mxf.raise k n B x w u) =
+    fop.form k n B (fop.act k n A z) w+x*finite_l2.dot k z w
+  rw [←fop.left,mxf.add,fop.left,finite_l2.dot_comm k z w,mxf.read k n A w u z p,fop.swap k n A u z]

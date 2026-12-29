@@ -1,0 +1,24 @@
+import sample_interval
+
+-> osi.all : qf.Form := qf_eq []
+-> osi.roots : qf.Form := qf_eq [0,-1,1]
+
++ osi.middle : lp.node 0 1 osi.all (1/2) ∧ ¬lp.edge 0 1 osi.all (1/2)
+  decide
+
++ osi.endpoints : lp.edge 0 1 osi.all 0 ∧ lp.edge 0 1 osi.all 1
+  decide
+
++ osi.forced : ¬lp.node 0 1 osi.roots (1/2) ∧ lp.node 0 1 osi.roots 1
+  decide
+
++ osi.collapsed : lp.edge 1 1 osi.all 1
+  decide
+
++ osi.left_piece :
+    ∃ t, fc.sol 0 2 (qf_pos [1,-1]) t ∧ t < 1 ∧ lp.node 0 2 (qf_pos [1,-1]) t ∧ ¬lp.edge 0 2 (qf_pos [1,-1]) t
+  exact lp.detect 0 2 (qf_pos [1,-1]) 1 (by decide) (by right; decide) (1/3) (by decide) (by decide) (by decide)
+
+#axioms lp.bound
+#axioms lp.detect
+#axioms osi.left_piece

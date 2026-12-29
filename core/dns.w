@@ -5,8 +5,8 @@
 # lookup(host, timeout_ms = 5000) answers [IPv4 addresses, IPv6 addresses, TTL in seconds]
 # (addresses as Strings; TTL 0 when the platform does not report it), [[], [], ttl] for a
 # name with no addresses, or nil when no answer came in time or the resolver is
-# unavailable. It blocks the calling thread (call it from a Thread to resolve many names
-# at once).
+# unavailable. Native go tasks park during resolver I/O. Other callers block their thread
+# until the lookup finishes.
 #
 # On macOS it asks mDNSResponder through DNS-SD over one connection kept open for the
 # life of the process, so lookups follow the system's configuration: /etc/hosts, VPN and

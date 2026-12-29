@@ -1,0 +1,44 @@
+-- Diagonal orthogonality supplies the missing equation at each pivot.
+-- Crossing then propagates the zero to every old index.
+import finite_triad_escape
+
++ fjr.first (d n : ℕ) (L : ℕ → α → ℕ → ℝ) (t : ∀ i < n, ∀ j < n, fhn.pair d (L i) (L j))
+    (x y : α) (p w z : ℕ → ℝ) (i : ℕ) (hi : i < n)
+    (l : fjr.link d n L x y p w z) (e : finite_l2.dot d (L i x) (L i y) = 0)
+    (a : finite_l2.dot d p (L i y) ≠ 0) (b : finite_l2.dot d w (L i y) = 0)
+    (c : finite_l2.dot d z (L i y) = 0) (u : finite_l2.dot d w (L i x) = 0)
+    (v : finite_l2.dot d z (L i x) = 0) : fjn.values d n L x p
+  have r : finite_l2.dot d p (L i x) = 0
+    rw [l i hi i hi,b,c,mul_zero.real,mul_zero.real] at e
+    by_contra bad; exact mul_ne_zero.real _ _ bad a (by linarith)
+  intro j hj; have h := (t i hi j hj).2 x y
+  rw [l i hi j hj,l j hj i hi,r,b,c,u,v] at h
+  by_contra bad; exact mul_ne_zero.real _ _ bad a (by linarith)
+
++ fjr.second (d n : ℕ) (L : ℕ → α → ℕ → ℝ) (t : ∀ i < n, ∀ j < n, fhn.pair d (L i) (L j))
+    (x y : α) (p w z : ℕ → ℝ) (i : ℕ) (hi : i < n)
+    (l : fjr.link d n L x y p w z) (e : finite_l2.dot d (L i x) (L i y) = 0)
+    (a : finite_l2.dot d w (L i y) ≠ 0) (b : finite_l2.dot d z (L i y) = 0)
+    (u : fjn.values d n L x p) (v : finite_l2.dot d z (L i x) = 0) : fjn.values d n L x w
+  have r : finite_l2.dot d w (L i x) = 0
+    rw [l i hi i hi,b,u i hi] at e
+    by_contra bad; exact mul_ne_zero.real _ _ bad a (by linarith)
+  intro j hj; have h := (t i hi j hj).2 x y
+  rw [l i hi j hj,l j hj i hi,r,b,u i hi,u j hj,v] at h
+  by_contra bad; exact mul_ne_zero.real _ _ bad a (by linarith)
+
++ fjr.last (d n : ℕ) (L : ℕ → α → ℕ → ℝ) (t : ∀ i < n, ∀ j < n, fhn.pair d (L i) (L j))
+    (x y : α) (p w z : ℕ → ℝ) (i : ℕ) (hi : i < n)
+    (l : fjr.link d n L x y p w z) (e : finite_l2.dot d (L i x) (L i y) = 0)
+    (a : finite_l2.dot d z (L i x) ≠ 0) (b : fjn.values d n L x p)
+    (c : fjn.values d n L x w) : fjn.values d n L y z
+  have r : finite_l2.dot d z (L i y) = 0
+    rw [l i hi i hi,b i hi,c i hi] at e
+    by_contra bad; exact mul_ne_zero.real _ _ a bad (by linarith)
+  intro j hj; have h := (t i hi j hj).2 x y
+  rw [l i hi j hj,l j hj i hi,r,b i hi,c i hi,b j hj,c j hj] at h
+  by_contra bad; exact mul_ne_zero.real _ _ a bad (by linarith)
+
++ fjr.reduce (d n : ℕ) (L : ℕ → α → ℕ → ℝ) (x y : α) (p w z : ℕ → ℝ)
+    (l : fjr.link d n L x y p w z) (h : fjn.values d n L y z) : fjn.link d n L x y p w
+  intro i hi j hj; rw [l i hi j hj,h j hj]; ring

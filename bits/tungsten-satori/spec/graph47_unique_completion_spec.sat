@@ -1,0 +1,16 @@
+import graph47_unique_completion
+
++ tfm.gap (B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (p : g47.table 959 B C) :
+    ∃ c, c ≠ 0 ∧ g47.count 959 C c = 319
+  obtain ⟨c,t,g,_⟩ := g47.table_complete B C p
+  exact ⟨c,t,g.2.1⟩
+
++ tfm.end (B D : ℕ → ℕ → ℝ) (C E : ℕ → ℕ) (u : g47.table 960 B C) (v : g47.table 960 D E)
+    (f : ∀ t < 959, ∀ i < 165, B t i = D t i) (g : ∀ t < 959, C t = E t) :
+    B 959 164 = D 959 164
+  exact (g47.determined B D C E u v f g).2 164 (by decide)
+
++ tfm.class (B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : g47.table 959 B C) (p : g47.gap C 2)
+    (w : C 958 = 2) : finite_l2.dot 165 (B 958) (g47.last B) = 18 ∨ finite_l2.dot 165 (B 958) (g47.last B) = 30
+  have t := g47.last_link _ B C h.2.2 (g47.validate 959 B C h) 2 p 958 (by decide)
+  rw [g47.link,if_pos w] at t; exact t

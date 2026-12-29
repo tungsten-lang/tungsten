@@ -1,0 +1,60 @@
+-- Each sign has a nonzero input, witnessed by the corresponding
+-- signed combination of the original two vectors.
+import finite_signed_image
+
++ fva.witness (k d n : ℕ) (U : ℕ → ℕ → ℕ → ℝ) (L : ℕ → (ℕ → ℝ) → ℕ → ℝ)
+    (u : L = fun i => fbi.map k (U i))
+    (A : ℕ → ℕ → ℝ) (t : fhn.tests d n L A)
+    (o : ∀ i < n, ∀ j < n, ∀ w, finite_l2.dot d w (L i (A i)) = finite_l2.dot d w (L j (A j)))
+    (i j : ℕ) (hi : i < n) (hj : j < n)
+    (v : ℕ → ℝ) (p : fpl.normal d (L i) v) (g : fhn.active d v (L j)) (a : ℝ) (e : a*a = 1) :
+    ∃ x, fva.side d (L i) (L j) a x ∧ finite_l2.dot d (L i x) (L i x) ≠ 0
+  let x := fun m => A i m-(-a)*A j m
+  have f : ∀ m z, finite_l2.dot d z (L m x) =
+      finite_l2.dot d z (L m (A i))+a*finite_l2.dot d z (L m (A j))
+    intro m z; rw [u,x_def,fxt.subtract]; ring
+  refine ⟨x,?_,?_⟩
+  · intro z; rw [finite_l2.dot_comm,finite_l2.dot_comm d (L j x),f,f j,
+      o i hi j hj z,t.2.1 i hi j hj z]
+    linear_combination -(finite_l2.dot d z (L j (A j)))*e
+  intro z
+  obtain ⟨m,hm,l⟩ := t.2.2 j hj v g
+  rw [(t.1 i hi m hm).1 x x] at z
+  have y := flr.zero d v (L m x) (fsq.norm_zero d _ z)
+  rw [f,t.2.1 m hm i hi v,t.2.1 m hm j hj v,p (A m)] at y
+  exact mul_ne_zero.real a _ (by intro c; rw [c] at e; linarith) l (by linarith)
+
+-> fva.restricted (k d : ℕ) (B : (ℕ → ℝ) → (ℕ → ℝ) → ℕ → ℝ)
+    (u v w : ℕ → ℝ) (a : ℝ) : Prop :=
+  (∃ x, fva.side d (B u) (B v) a x ∧ finite_l2.dot d (B u x) (B u x) ≠ 0) ∧
+  ∀ x, fva.side d (B u) (B v) a x → ∀ z,
+    finite_l2.dot d w (B z x) = 0 ∧
+    ∃ y, ∀ t, finite_l2.dot d (B z x) t = finite_l2.dot d (B u y) t+a*finite_l2.dot d (B v y) t
+
++ fva.restrict (k n d : ℕ) (nz : 0 < k) (A : ℕ → ℕ → ℝ) (r : flr.detect k n A)
+    (M : ℕ → ℕ → ℕ → ℝ) (sym : ∀ i < d, smq.sym (M i)) (cross : fbt.cross k d M)
+    (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (u : L = fun i => fbt.B k M (A i))
+    (t : fhn.tests d n L A)
+    (o : ∀ i < n, ∀ j < n, ∀ w, finite_l2.dot d w (L i (A i)) = finite_l2.dot d w (L j (A j)))
+    (i j : ℕ) (hi : i < n) (hj : j < n) (b : fxt.thin d (L i) (L j))
+    (v : ℕ → ℝ) (p : fpl.normal d (L i) v) (g : fhn.active d v (L j))
+    (w : ℕ → ℝ) (f : fpl.normal d (L i) w) (l : fpl.normal d (L j) w) (h : finite_l2.dot d w w = 1) :
+    ∃ a : ℝ, a*a = 1 ∧ fva.restricted k d (fbt.B k M) (A i) (A j) w a
+  have sp : fva.split d (L i) (L j) w
+    rw [u] at b f l ⊢
+    exact fva.span k d nz (fbt.rows k M (A i)) (fbt.rows k M (A j)) b w f l h
+  obtain ⟨a,e,zero⟩ := fva.kernel d n L A t i j hi hj w sp f l h
+  have m := fva.witness k d n (fun m => fbt.rows k M (A m)) L (by rw [u,fbt.B]) A t o i j hi hj v p g a e
+  have pair := t.1 i hi j hj
+  rw [u] at m sp f l b zero pair
+  refine ⟨a,e,m,?_⟩; intro x side z
+  have null : finite_l2.dot d w (fbt.B k M z x) = 0
+    rw [fbt.flip k d M sym,fbt.pair]
+    apply flr.span k n A r
+    intro y hy; rw [←fbt.pair,fbt.flip k d M sym]; exact zero x side y hy
+  refine ⟨null,?_⟩
+  have eq : ∀ y, finite_l2.dot d (fbt.B k M z x) (fbt.B k M (A i) y) =
+      a*finite_l2.dot d (fbt.B k M z x) (fbt.B k M (A j) y)
+    intro y; rw [fbt.exchange k d M sym cross z x (A i) y,
+      fbt.exchange k d M sym cross z x (A j) y,side (fbt.B k M z y)]
+  exact fva.image k d (fbt.rows k M (A i)) (fbt.rows k M (A j)) w sp pair f l h b a _ null eq e

@@ -1,0 +1,36 @@
+-- For each index i use a mixed test with first argument B_i
+-- and second argument the image of B_i under the A frame operator.
+import mixed_frame_contraction
+import finite_schur_span
+
+-> mxf.tests (k n : ℕ) (A B : ℕ → ℕ → ℝ) (i : ℕ) : ℕ → ℝ :=
+  mxf.mix k A B (B i) (fop.act k n A (B i))
+
++ mxf.balance (k n : ℕ) (A B : ℕ → ℕ → ℝ) (c x : ℝ) (h : mxf.law k n A B c x) :
+    fse.balance n (mxf.tests k n A B) (fun i => fbi.map k A (B i))
+      (fun i => fbi.map k B (fop.act k n A (B i))) (fun i => fop.form k n A (B i) (B i)) c x
+  intro i hi j hj
+  have t := h (B i) (B j) (fop.act k n A (B i)) (fop.act k n A (B j))
+  rw [fop.right,fop.right,fop.right,fop.right,fop.swap k n A (B j) (B i)] at t
+  unfold fse.gram; unfold mxf.tests; unfold fop.form at t ⊢; exact t
+
++ mxf.basis (k n : ℕ) (A B : ℕ → ℕ → ℝ) (d e c x : ℝ)
+    (p : sqf.frame k n A B d e) (h : mxf.law k n A B c x) (r : 0 < x)
+    (a : d ≠ 0) (b : d+(n:ℝ)*e ≠ 0) : fsq.faithful n (mxf.tests k n A B)
+  apply fse.span n _ _ _ _ c x d e (mxf.balance k n A B c x h) r _ a b
+  intro i hi j hj
+  unfold fbi.map; rw [p j hj i hi,fp.sym n _ (fp.id n) j i hj hi]
+
++ mxf.separate (k n : ℕ) (A B : ℕ → ℕ → ℝ) (f : fsq.faithful n (mxf.tests k n A B))
+    (c : ℝ) (g : c ≠ 0) (u v : ℕ → ℝ)
+    (p : ∀ i < n, c*finite_l2.dot n (mxf.tests k n A B i) u =
+      c*finite_l2.dot n (mxf.tests k n A B i) v) :
+    ∀ j < n, u j = v j
+  have h : fbi.orth n n (mxf.tests k n A B) (fun i => u i-1*v i)
+    intro i hi
+    rw [finite_l2.dot_comm,fp.subtract,finite_l2.dot_comm n u,finite_l2.dot_comm n v]
+    obtain t | t := (mul_eq_zero.real c
+      (finite_l2.dot n (mxf.tests k n A B i) u-finite_l2.dot n (mxf.tests k n A B i) v)).mp (by linarith [p i hi])
+    · exfalso; exact g t
+    · linarith
+  intro j hj; have y := f _ h j hj; linarith

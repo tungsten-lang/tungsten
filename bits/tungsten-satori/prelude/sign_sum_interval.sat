@@ -1,0 +1,52 @@
+-- A nonnegative sign sum can be supported entirely on isolated
+-- roots of its guard. Test that finite set as well as the cells.
+import sign_sum_decision
+
+-> ss.interior (l h : ℝ) (ps : list (list ℝ)) : Prop :=
+  ss.test l h ps ∧ cq.net (cq.trace (ss.guard ps) ps) l h = 0
+
++ ss.interior_iff (l h : ℝ) (ord : l < h) (ps : list (list ℝ)) (nn : ∀ x, 0 ≤ cq.sum x ps) :
+    ss.interior l h ps ↔ ∀ x, l < x → x < h → cq.sum x ps = 0
+  have k := bp.always _ nn
+  unfold ss.interior
+  rw [ss.trace_iff l h ord ps k,cq.trace_zero _ ps l h ord (ss.live ps) nn]
+  constructor
+  · intro f x i j
+    by_cases z : ic.eval x (ss.guard ps) = 0
+    · exact f.2 x i j z
+    · by_contra bad; obtain ⟨t,a,b,v,w⟩ := ss.sample l h ps x i j z bad
+      exact w (f.1 t a b v)
+  · intro u; constructor <;> intro x i j z <;> exact u x i j
+
+-> ss.closed (l h : ℝ) (ps : list (list ℝ)) : Prop :=
+  h < l ∨ (cq.sum l ps = 0 ∧ (l = h ∨ (cq.sum h ps = 0 ∧ ss.interior l h ps)))
+
++ ss.closed_iff (l h : ℝ) (ps : list (list ℝ)) (nn : ∀ x, 0 ≤ cq.sum x ps) :
+    ss.closed l h ps ↔ ∀ x, l ≤ x → x ≤ h → cq.sum x ps = 0
+  unfold ss.closed; constructor
+  · intro u x i j; obtain a | b := u
+    · exfalso; linarith
+    · by_cases s : x = l
+      · rw [s]; exact b.1
+      · obtain c | d := b.2
+        · exfalso; linarith
+        · by_cases t : x = h
+          · rw [t]; exact d.1
+          · exact (ss.interior_iff l h (by linarith) ps nn).mp d.2 x (by linarith) (by linarith)
+  · intro u; by_cases s : h < l
+    · left; exact s
+    · right; refine ⟨u l (by linarith) (by linarith),?_⟩
+      by_cases t : l = h
+      · left; exact t
+      · right; refine ⟨u h (by linarith) (by linarith),?_⟩
+        apply (ss.interior_iff l h (by linarith) ps nn).mpr
+        intro x i j; exact u x (by linarith) (by linarith)
+
++ ss.exists_iff (l h : ℝ) (ps : list (list ℝ)) (P : ℝ → Prop) (ok : ∀ x, qf.weight (P x) (cq.sum x ps)) :
+    ¬ss.closed l h ps ↔ ∃ x, l ≤ x ∧ x ≤ h ∧ P x
+  have f := ss.closed_iff l h ps (by intro x; exact (ok x).1)
+  constructor
+  · intro no; by_contra bad; apply no; apply f.mpr
+    intro x i j; by_contra nz; exact bad ⟨x,i,j,(ok x).2.mpr (by linarith [(ok x).1])⟩
+  · intro v z; obtain ⟨x,i,j,u⟩ := v
+    linarith [(ok x).2.mp u,f.mp z x i j]

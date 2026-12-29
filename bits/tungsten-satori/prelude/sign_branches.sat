@@ -1,0 +1,72 @@
+-- A finite family of alternatives need not be pairwise disjoint.
+-- A conjunction pairs alternatives. The result still tests both
+-- requirements at the same point.
+import rectangle_union_dimension
+
+-> pg.any (p : α → Prop) : list α → Prop
+  | [] => False
+  | a :: xs => p a ∨ pg.any p xs
+
++ pg.any_append (p : α → Prop) (xs ys : list α) :
+    pg.any p (xs ++ ys) ↔ pg.any p xs ∨ pg.any p ys
+  induction xs with a xs i
+  · simp only [append,pg.any]
+  · simp only [append,pg.any,i]; tauto
+
++ pg.any_change (p q : α → Prop) (e : ∀ a, p a ↔ q a) (xs : list α) :
+    pg.any p xs ↔ pg.any q xs
+  induction xs with a xs i
+  · rfl
+  · simp only [pg.any,e a,i]
+
+-> pg.cross (op : α → α → α) (ys : list α) : list α → list α
+  | [] => []
+  | x :: xs => map (fun y => op x y) ys ++ pg.cross op ys xs
+
++ pg.any_row (p : α → Prop) (op : α → α → α) (e : ∀ a b, p (op a b) ↔ p a ∧ p b)
+    (x : α) (ys : list α) :
+    pg.any p (map (fun y => op x y) ys) ↔ p x ∧ pg.any p ys
+  induction ys with y ys i
+  · simp only [map,pg.any]
+  · simp only [map,pg.any,e x y,i]; tauto
+
++ pg.any_cross (p : α → Prop) (op : α → α → α) (e : ∀ a b, p (op a b) ↔ p a ∧ p b)
+    (xs ys : list α) : pg.any p (pg.cross op ys xs) ↔ pg.any p xs ∧ pg.any p ys
+  induction xs with x xs i
+  · simp only [pg.cross,pg.any]
+  · simp only [pg.cross,pg.any_append,pg.any_row p op e x ys,i,pg.any]; tauto
+
+-- Dispatch on the first result. In particular a full-dimensional
+-- branch determines the answer without inspecting the remaining list.
+-> pg.merge : pg.Dimension → pg.Dimension → pg.Dimension
+  | pg_empty, b => b
+  | pg_finite, b => if b = pg_empty then pg_finite else b
+  | pg_curve, b => if b = pg_open then pg_open else pg_curve
+  | pg_open, b => pg_open
+
++ pg.merge_eq (a b : pg.Dimension) : pg.merge a b = pg.join a b
+  cases a <;> cases b <;> decide
+
+-> pg.combine_dims (solve : α → pg.Dimension) : list α → pg.Dimension
+  | [] => pg_empty
+  | a :: xs => pg.merge (solve a) (pg.combine_dims solve xs)
+
++ pg.combine_correct (solve : α → pg.Dimension) (Q : α → ℝ × ℝ → Prop)
+    (ok : ∀ a, solve a = pg.rank (Q a)) (xs : list α) :
+    pg.combine_dims solve xs = pg.rank (fun z => pg.any (fun a => Q a z) xs)
+  induction xs with a xs i
+  · simp only [pg.combine_dims,pg.any]; symm
+    rw [pg.rank_empty]; intro h; obtain ⟨z,w⟩ := h; exact w
+  · simp only [pg.combine_dims,pg.merge_eq,ok a,i,pg.any,pg.rank_or]
+
++ pg.combine_eq (solve : α → pg.Dimension) (Q : α → ℝ × ℝ → Prop)
+    (ok : ∀ a, solve a = pg.rank (Q a)) (xs : list α) (f : α)
+    (e : ∀ z, pg.any (fun a => Q a z) xs ↔ Q f z) :
+    pg.combine_dims solve xs = solve f
+  rw [pg.combine_correct solve Q ok,ok f]; exact pg.rank_change _ _ e
+
++ pg.any_restrict (p : α → Prop) (k : Prop) (xs : list α) :
+    pg.any (fun a => k ∧ p a) xs ↔ k ∧ pg.any p xs
+  induction xs with a xs i
+  · simp only [pg.any]
+  · simp only [pg.any,i]; tauto

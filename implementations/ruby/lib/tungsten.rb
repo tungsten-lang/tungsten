@@ -106,6 +106,7 @@ module Tungsten
   autoload :MultisetLiteral,     "tungsten/literals/set_literal"
   autoload :StringBuffer,        "tungsten/literals/string_buffer"
   autoload :Time,                "tungsten/literals/time"
+  autoload :TypedArrayValue,     "tungsten/runtime/arrays"
   autoload :U8Array,             "tungsten/runtime/arrays"
   autoload :UUID,                "tungsten/literals/uuid"
   autoload :Week,                "tungsten/literals/week"

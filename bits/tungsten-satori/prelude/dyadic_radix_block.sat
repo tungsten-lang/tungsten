@@ -1,0 +1,59 @@
+-- A symbolic block for every positive alphabet size. The rational
+-- identities below are independent of the size of the alphabet.
+import dyadic_radix_rows
+
++ dlx.empty (q y : ℕ) (h : y < q+1) : dlx.value q 0 y = 0
+  rw [dlx.evaluate]; by_cases u : y = 0
+  · rw [u]; simp [dlx.last,dlx.end,dlx.base,sum_const.real]; ring
+  · have z : ∀ t, dlx.base q 0 t = 1 := by intro t; simp [dlx.base]
+    simp only [z,one_mul.real]
+    rw [dlx.first q y (by omega) h]; simp [dlx.last,dlx.end,u]; ring
+
++ dlx.slice (q x y : ℕ) (u : x < q+1) (v : y < q+1) :
+    dlx.value q x y = db.bit (0 < x ∧ x = y) * dlx.scale q
+  by_cases a : x = 0
+  · rw [a,dlx.empty q y v]; simp [db.bit]
+  by_cases b : y = 0
+  · have e : dlx.value q x 0 = dlx.value q 0 x
+      unfold dlx.value; apply sum_below.congr; intro i h; ring
+    rw [b,e,dlx.empty q x u]; unfold db.bit; rw [if_neg (by omega),zero_mul.real]
+  have i : 0 < x := by omega
+  rw [dlx.evaluate,dlx.second q x y i u (by omega) v]
+  have j : (0 < x ∧ x = y) ↔ x = y := by simp [i]
+  rw [j]; simp [dlx.last,dlx.end,a,b,dlx.scale]; ring
+
+-> dlx.map (q s x t : ℕ) : ℝ :=
+  if s = 2 then dlx.row q x t * dlx.mass q t / dlx.scale q else dlx.row q x t
+
+-> dlx.radix (q : ℕ) : dlx.Block := dlx.Block.mk q (q+2) (dlx.map q)
+
++ dlx.cancel (q x y : ℕ) (p : 0 < q) (u : x < q+1) (v : y < q+1)
+    (a b c : ℕ) (e : a = 0 ∧ b = x ∧ c = y ∨ a = x ∧ b = 0 ∧ c = y ∨ a = x ∧ b = y ∧ c = 0) :
+    dlx.coeff (dlx.radix q) a b c = db.bit (0 < x ∧ x = y)
+  have r := (cast_pos.real q).mpr p
+  have w : 0 < dlx.scale q := mul_pos.real _ _ (mul_pos.real 12 (q:ℝ) (by decide) r) r
+  have d : dlx.scale q ≠ 0 := by linarith
+  change (∑ t < q+2, dlx.map q 0 a t * dlx.map q 1 b t * dlx.map q 2 c t) = db.bit (0 < x ∧ x = y)
+  have f : ∀ t, dlx.map q 0 a t * dlx.map q 1 b t * dlx.map q 2 c t * dlx.scale q =
+      dlx.row q x t * dlx.row q y t * dlx.mass q t
+    intro t
+    change dlx.row q a t * dlx.row q b t * (dlx.row q c t * dlx.mass q t / dlx.scale q) * dlx.scale q =
+      dlx.row q x t * dlx.row q y t * dlx.mass q t
+    rw [mul_assoc.real _ _ (dlx.scale q),mul_div_cancel.real _ _ d]
+    obtain l | h | k := e
+    · rw [l.1,l.2.1,l.2.2,dlx.zero]; ring
+    · rw [h.1,h.2.1,h.2.2,dlx.zero]; ring
+    · rw [k.1,k.2.1,k.2.2,dlx.zero]; ring
+  rw [←mul_div_cancel_right.real (∑ t < q+2, dlx.map q 0 a t * dlx.map q 1 b t * dlx.map q 2 c t) _ d]
+  apply (div_eq_iff.real _ _ _ d).mpr
+  rw [←dlx.slice q x y u v,←sum_mul_const.real]
+  unfold dlx.value; apply sum_below.congr; intro i hi; exact f i
+
++ dlx.valid (q : ℕ) (p : 0 < q) : dlx.Valid (dlx.radix q)
+  refine ⟨p,?_,?_,?_,?_,?_⟩
+  · change 0 < q+2; omega
+  · intro s hs x t; change ∃ h, seg.dyadic h (dlx.map q s x t)
+    unfold dlx.map; rw [if_neg (by omega)]; exact dsa.dyadic _ (dlx.integer q x t)
+  · intro x u y v; apply dlx.cancel q x y p u v; left; exact ⟨rfl,rfl,rfl⟩
+  · intro x u y v; apply dlx.cancel q x y p u v; right; left; exact ⟨rfl,rfl,rfl⟩
+  · intro x u y v; apply dlx.cancel q x y p u v; right; right; exact ⟨rfl,rfl,rfl⟩

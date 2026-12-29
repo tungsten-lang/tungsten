@@ -1,0 +1,41 @@
+-- Arbitrary scales, including the collapsed segment at zero.
+import dyadic_fiber_optimum
+
++ fo.zero (d : ℕ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d 0) H) :
+    ∃ G, db.extension d 0 H G ∧ G db.ap = 0 ∧ G db.bp = 0
+  exact db.split_pair d 0 H p 0 0 (by decide) (by decide) (by rw [db.zero_old d H p]; ring)
+
++ fo.invalid (d : ℕ) (s : ℝ) (h : s < 0) :
+    ¬∃ H G, spectral.Point (db.Odata d s) H ∧ db.pareto d s H G ∧ db.peak 2 3 G = db.optimum 2 3 H
+  rw [db.minimax_exists d s 2 3 (by decide) (by decide)]; linarith
+
++ fo.no_slack (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H)
+    (x y : ℝ) (h : x+y < H db.wire) :
+    ¬∃ G, db.extension d s H G ∧ G db.ap ≤ x ∧ G db.bp ≤ y
+  rw [db.budget_iff d s H p]; intro k; linarith [k.2.2]
+
++ fo.negative (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H) :
+    ¬∃ G, db.extension d s H G ∧ G db.ap ≤ -1 ∧ G db.bp ≤ H db.wire + 2
+  rw [db.budget_iff d s H p]; intro k; linarith [k.1]
+
++ fo.left (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H) :
+    ∃ G, db.pareto d s H G ∧ G db.ap = 0 ∧ G db.bp = H db.wire
+  obtain ⟨G,g,a,b⟩ := db.split_pair d s H p 0 _ (by decide) (db.wire_nonneg d s H p) (by ring)
+  exact ⟨G,(db.pareto_iff d s H p G).mpr ⟨g,by linarith⟩,a,b⟩
+
++ fo.asymmetric (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H)
+    (z : ℝ) : (∃ G, db.extension d s H G ∧ 2*G db.ap ≤ z ∧ 3*G db.bp ≤ z) ↔ 6*H db.wire ≤ 5*z
+  rw [db.peak_feasible d s H p 2 3 z (by decide) (by decide),db.optimum,div_le_iff.real _ _ _ (by decide)]
+  constructor <;> intro h <;> linarith
+
++ fo.unique (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (G : db.New → ℝ)
+    (g : db.extension d s H G) (h : db.peak 2 3 G = db.optimum 2 3 H) :
+    5*G db.ap = 3*H db.wire ∧ 5*G db.bp = 2*H db.wire
+  obtain ⟨a,b⟩ := (db.peak_bound d s H G g 2 3 (by decide) (by decide)).2.mp h
+  rw [a,b]; constructor <;> ring
+
+#axioms db.split_at
+#axioms db.budget_iff
+#axioms db.pareto_iff
+#axioms db.minimax
+#axioms db.minimax_exists

@@ -1,0 +1,63 @@
+-- A rectangular block consists of one pair of end vectors per
+-- entry and a third vector that can depend on both indices.
+import slice_cover
+
+-> sl.block (m n : ℕ) (A B : ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℝ) (i j k : ℕ) : ℝ :=
+  ∑ r < m, ∑ s < n, sl.atom (A r) (B s) (P r s) i j k
+
++ sl.block_test (D : sl.Box) (m n : ℕ) (A B : ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℝ) (x y z : ℕ → ℝ) :
+    sl.test D (sl.block m n A B P) x y z =
+      ∑ r < m, ∑ s < n, finite_l2.dot D.a x (A r) * finite_l2.dot D.b y (B s) * finite_l2.dot D.p z (P r s)
+  have eq : sl.block m n A B P = (fun i j k => ∑ r < m, ∑ s < n, sl.atom (A r) (B s) (P r s) i j k) := by rfl
+  rw [eq,sl.test_sum D m (fun r i j k => ∑ s < n, sl.atom (A r) (B s) (P r s) i j k)]
+  apply sum_below.congr; intro r hr
+  rw [sl.test_sum D n (fun s => sl.atom (A r) (B s) (P r s))]
+  apply sum_below.congr; intro s hs; exact sl.atom_test D (A r) (B s) (P r s) x y z
+
++ sl.left (D : sl.Box) (h : 0 ≤ D.u) (m n : ℕ) (A B : ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℝ) :
+    sl.cover D (sl.block m n A B P) (D.u*(m:ℝ))
+  intro X Y Z a b c
+  obtain ⟨U,u,i,p,f⟩ := fp.family D.a X a A m
+  refine ⟨U,Y,Z,u,b,c,i,by intro v h; exact h,by intro v h; exact h,?_,?_⟩
+  · unfold sl.cost; nlinarith [mul_le_mul_of_nonneg_left.real _ _ _ p h]
+  · intro x y z e g t; rw [sl.block_test]
+    apply sum_below.eq_zero.real; intro r hr
+    apply sum_below.eq_zero.real; intro s hs
+    rw [e (A r) (f r hr)]; ring
+
++ sl.right (D : sl.Box) (h : 0 ≤ D.v) (m n : ℕ) (A B : ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℝ) :
+    sl.cover D (sl.block m n A B P) (D.v*(n:ℝ))
+  intro X Y Z a b c
+  obtain ⟨V,v,j,p,f⟩ := fp.family D.b Y b B n
+  refine ⟨X,V,Z,a,v,c,by intro u h; exact h,j,by intro u h; exact h,?_,?_⟩
+  · unfold sl.cost; nlinarith [mul_le_mul_of_nonneg_left.real _ _ _ p h]
+  · intro x y z e g t; rw [sl.block_test]
+    apply sum_below.eq_zero.real; intro r hr
+    apply sum_below.eq_zero.real; intro s hs
+    rw [g (B s) (f s hs)]; ring
+
++ sl.port_atom (D : sl.Box) (A B P : ℕ → ℝ) : sl.cover D (sl.atom A B P) 1
+  intro X Y Z a b c
+  obtain ⟨W,w,p,f,h⟩ := fp.step D.p Z c P
+  refine ⟨X,Y,W,a,b,w,by intro u e; exact e,by intro u e; exact e,h,?_,?_⟩
+  · unfold sl.cost; linarith
+  · intro x y z i j k; rw [sl.atom_test,k P f]; ring
+
++ sl.port (D : sl.Box) (m n : ℕ) (A B : ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℝ) :
+    sl.cover D (sl.block m n A B P) ((m:ℝ)*(n:ℝ))
+  have r : (∑ i < m, ∑ j < n, (1:ℝ)) = (m:ℝ)*(n:ℝ) := by simp [sum_const.real]
+  rw [←r]
+  apply sl.collect D (fun i a b c => ∑ j < n, sl.atom (A i) (B j) (P i j) a b c) (fun i => ∑ j < n, (1:ℝ)) m
+  intro i hi
+  apply sl.collect D (fun j => sl.atom (A i) (B j) (P i j)) (fun j => 1) n
+  intro j hj; exact sl.port_atom D _ _ _
+
++ sl.choose (D : sl.Box) (u : 0 ≤ D.u) (v : 0 ≤ D.v) (m n : ℕ)
+    (A B : ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℝ) (r : ℝ)
+    (h : D.u*(m:ℝ) ≤ r ∨ D.v*(n:ℝ) ≤ r ∨ (m:ℝ)*(n:ℝ) ≤ r) :
+    sl.cover D (sl.block m n A B P) r
+  obtain l | t := h
+  · exact sl.increase D _ _ r (sl.left D u m n A B P) l
+  · obtain b | p := t
+    · exact sl.increase D _ _ r (sl.right D v m n A B P) b
+    · exact sl.increase D _ _ r (sl.port D m n A B P) p

@@ -1,0 +1,159 @@
+-- Eliminate y while keeping x free. The resulting univariate
+-- formula can be combined with other tests or quantified again.
+import sign_threshold
+import fiber_decision
+
+-> qe.has (f : fq.Form) (x : ℝ) : Prop := ∃ y, 0 ≤ y ∧ y ≤ 1 ∧ fq.at x y f
+
+-> qe.general (f : fq.Form) : qf.Form :=
+  qf_or (fq.line 0 f) (qf_or (fq.line 1 f) (qe.positive (fq.project f)))
+
++ qe.general_at (f : fq.Form) (x : ℝ) : qf.at x (qe.general f) ↔ qe.has f x
+  simp only [qe.general,qf.at,fq.line_at,qe.positive_at,←(fq.project_at f x).2]
+  constructor
+  · intro v; obtain a | b := v
+    · exact ⟨0,by decide,by decide,a⟩
+    · obtain c | d := b
+      · exact ⟨1,by decide,by decide,c⟩
+      · obtain ⟨y,i,j,h⟩ := d; exact ⟨y,by linarith,by linarith,h⟩
+  · intro v; obtain ⟨y,i,j,h⟩ := v
+    by_cases a : y = 0
+    · left; rw [a] at h; exact h
+    · right; by_cases b : y = 1
+      · left; rw [b] at h; exact h
+      · right; exact ⟨y,by linarith,by linarith,h⟩
+
+-- For affine fibers only the two endpoint values are needed.
++ qe.affine (p : list (list ℝ)) (d : length p ≤ 2) (x y : ℝ) :
+    br.value x y p = br.value x 0 p + (br.value x 1 p-br.value x 0 p)*y
+  cases p with a p
+  · simp only [br.value]; ring
+  · cases p with b p
+    · simp only [br.value]; ring
+    · cases p with c p
+      · simp only [br.value]; ring
+      · change length p+1+1+1 ≤ 2 at d; omega
+
++ qe.cross (a b : ℝ) : (¬0 < a*b) ↔ ∃ t : ℝ, 0 ≤ t ∧ t ≤ 1 ∧ a+(b-a)*t = 0
+  constructor
+  · intro h; by_cases z : a = b
+    · have u : a = 0
+        rw [←z] at h; nlinarith
+      exact ⟨0,by decide,by decide,by linarith⟩
+    · by_cases v : a < b
+      · have k : 0 < b-a := by linarith
+        have i : a ≤ 0 := by by_contra bad; exact h (mul_pos.real _ _ (by linarith) (by linarith))
+        have j : 0 ≤ b := by by_contra bad; nlinarith [mul_pos.real (0-a) (0-b) (by linarith) (by linarith)]
+        exact ⟨(0-a)/(b-a),(le_div_iff.real _ _ _ k).mpr (by linarith),(div_le_iff.real _ _ _ k).mpr (by linarith),
+          by nlinarith [mul_div_cancel.real (0-a) (b-a) (by linarith)]⟩
+      · have k : 0 < a-b := by linarith
+        have i : 0 ≤ a := by by_contra bad; nlinarith [mul_pos.real (0-a) (0-b) (by linarith) (by linarith)]
+        have j : b ≤ 0 := by by_contra bad; exact h (mul_pos.real _ _ (by linarith) (by linarith))
+        exact ⟨a/(a-b),(le_div_iff.real _ _ _ k).mpr (by linarith),(div_le_iff.real _ _ _ k).mpr (by linarith),
+          by nlinarith [mul_div_cancel.real a (a-b) (by linarith)]⟩
+  · intro v h; obtain ⟨t,i,j,z⟩ := v
+    have e : a*b = (0-t)*(1-t)*(b-a)*(b-a) := by nlinarith [congrArg (fun x : ℝ => (b-(b-a)*t)*x) z]
+    nlinarith [mul_nonneg.real _ ((b-a)*(b-a)) (mul_nonneg.real t (1-t) i (by linarith)) (by nlinarith)]
+
+-> qe.edges (p : list (list ℝ)) : qf.Form := qf_or (qf_pos (bp.plug 0 p)) (qf_pos (bp.plug 1 p))
+-> qe.span (p : list (list ℝ)) : qf.Form := qf.neg (qf_pos (ic.mul (bp.plug 0 p) (bp.plug 1 p)))
+
++ qe.edges_at (p : list (list ℝ)) (d : length p ≤ 2) (x : ℝ) :
+    qf.at x (qe.edges p) ↔ qe.has (fq_pos p) x
+  simp only [qe.edges,qf.at,bp.plug_at,bp.eval,qe.has,fq.at]
+  constructor
+  · intro h; obtain u | v := h
+    · exact ⟨0,by decide,by decide,u⟩
+    · exact ⟨1,by decide,by decide,v⟩
+  · intro h; obtain ⟨t,i,j,k⟩ := h; rw [qe.affine p d x t] at k
+    by_cases u : 0 < br.value x 0 p
+    · left; exact u
+    · right; by_contra v
+      nlinarith [mul_nonneg.real (0-br.value x 1 p) t (by linarith) i,
+        mul_nonneg.real (0-br.value x 0 p) (1-t) (by linarith) (by linarith)]
+
++ qe.span_at (p : list (list ℝ)) (d : length p ≤ 2) (x : ℝ) :
+    qf.at x (qe.span p) ↔ qe.has (fq_eq p) x
+  unfold qe.span; rw [qf.neg_at]
+  simp only [qf.at,ic.eval_mul,bp.plug_at,bp.eval,qe.cross]
+  constructor
+  · intro v; obtain ⟨t,i,j,k⟩ := v
+    exact ⟨t,i,j,by unfold fq.at; rw [qe.affine p d x t]; exact k⟩
+  · intro v; obtain ⟨t,i,j,k⟩ := v
+    exact ⟨t,i,j,by rw [←qe.affine p d x t]; exact k⟩
+
+-> qe.some : fq.Form → qf.Form
+  | fq_pos p => if length p ≤ 2 then qe.edges p else qe.general (fq_pos p)
+  | fq_eq p => if length p ≤ 2 then qe.span p else qe.general (fq_eq p)
+  | fq_or a b => qf_or (qe.some a) (qe.some b)
+  | fq_and a b => qe.general (fq_and a b)
+
++ qe.some_at (f : fq.Form) (x : ℝ) : qf.at x (qe.some f) ↔ qe.has f x
+  induction f with p p a b i j a b i j
+  · by_cases d : length p ≤ 2
+    · simp only [qe.some,if_pos d,qe.edges_at p d]
+    · simp only [qe.some,if_neg d,qe.general_at]
+  · by_cases d : length p ≤ 2
+    · simp only [qe.some,if_pos d,qe.span_at p d]
+    · simp only [qe.some,if_neg d,qe.general_at]
+  · simp only [qe.some,qf.at,i,j]; constructor
+    · intro v; obtain u | w := v
+      · obtain ⟨t,r,s,h⟩ := u
+        exact ⟨t,r,s,by change fq.at x t a ∨ fq.at x t b; left; exact h⟩
+      · obtain ⟨t,r,s,h⟩ := w
+        exact ⟨t,r,s,by change fq.at x t a ∨ fq.at x t b; right; exact h⟩
+    · intro v; obtain ⟨t,r,s,h⟩ := v; change fq.at x t a ∨ fq.at x t b at h
+      obtain u | w := h
+      · left; exact ⟨t,r,s,u⟩
+      · right; exact ⟨t,r,s,w⟩
+  · exact qe.general_at (fq_and a b) x
+
+-- Dualizing the whole formula is unnecessary for an affine atom.
+-- Equality or strict positivity throughout is equivalent to the
+-- same requirement at the two endpoints.
+-> qe.linear : fq.Form → Prop
+  | fq_pos p => length p ≤ 2
+  | fq_eq p => length p ≤ 2
+  | fq_or a b => False
+  | fq_and a b => False
+
++ qe.ends (f : fq.Form) (x : ℝ) (lin : qe.linear f) (a : fq.at x 0 f) (b : fq.at x 1 f) :
+    ∀ y, 0 ≤ y → y ≤ 1 → fq.at x y f
+  intro y i j; cases f with p p u v u v
+  · change 0 < br.value x 0 p at a
+    change 0 < br.value x 1 p at b
+    change 0 < br.value x y p
+    rw [qe.affine p lin x y]
+    by_cases z : y = 1
+    · rw [z]; linarith
+    · nlinarith [mul_pos.real _ (1-y) a (by linarith),mul_nonneg.real (br.value x 1 p) y (by linarith) i]
+  · change br.value x 0 p = 0 at a
+    change br.value x 1 p = 0 at b
+    change br.value x y p = 0
+    rw [qe.affine p lin x y,a,b]; ring
+  · exact False.elim lin
+  · exact False.elim lin
+
+-> qe.each (f : fq.Form) : qf.Form :=
+  if qe.linear f then qf_and (fq.line 0 f) (fq.line 1 f) else qf.neg (qe.some (fq.neg f))
+
++ qe.each_at (f : fq.Form) (x : ℝ) :
+    qf.at x (qe.each f) ↔ ∀ y, 0 ≤ y → y ≤ 1 → fq.at x y f
+  unfold qe.each; by_cases z : qe.linear f
+  · simp only [if_pos z,qf.at,fq.line_at]; constructor
+    · intro v; exact qe.ends f x z v.1 v.2
+    · intro v; exact ⟨v 0 (by decide) (by decide),v 1 (by decide) (by decide)⟩
+  · rw [if_neg z,qf.neg_at,qe.some_at]; constructor
+    · intro v y i j; by_contra no; exact v ⟨y,i,j,(fq.neg_at f x y).mpr no⟩
+    · intro v k; obtain ⟨y,i,j,h⟩ := k; exact (fq.neg_at f x y).mp h (v y i j)
+
+-> qe.cover (l h : ℝ) (f : fq.Form) : Prop := qf.valid l h (qe.some f)
+-> qe.column (l h : ℝ) (f : fq.Form) : Prop := qf.sat l h (qe.each f)
+
++ qe.cover_iff (l h : ℝ) (f : fq.Form) :
+    qe.cover l h f ↔ ∀ x, l ≤ x → x ≤ h → ∃ y, 0 ≤ y ∧ y ≤ 1 ∧ fq.at x y f
+  unfold qe.cover; rw [qf.valid_iff]; simp only [qe.some_at,qe.has]
+
++ qe.column_iff (l h : ℝ) (f : fq.Form) :
+    qe.column l h f ↔ ∃ x, l ≤ x ∧ x ≤ h ∧ ∀ y, 0 ≤ y → y ≤ 1 → fq.at x y f
+  unfold qe.column; rw [qf.sat_iff]; simp only [qe.each_at]

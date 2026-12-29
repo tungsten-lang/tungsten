@@ -270,8 +270,14 @@ fn __bi_pool_take(tls, capacity) (i64 i64) i64
 fn w_rt_bigint_alloc_raw(cap_in) (i64) i64
   Tungsten.export!("w_rt_bigint_alloc_raw")
   req = cap_in < 1 ? 1 : (cap_in & 0x7FFF_FFFF)
+  __bi_alloc_from_pool(__bi_tls_slot(0), req)
+
+# Keep bucket selection and new storage off the hot-slot path. Callers
+# that already checked the slot can reuse the thread-local address.
+fn __bi_alloc_from_pool(tls, req) (i64 i64) i64
+  Tungsten.noinline!
   alloc_cap = w_rt_bigint_alloc_capacity(req)
-  b = __bi_pool_take(__bi_tls_slot(0), alloc_cap)
+  b = __bi_pool_take(tls, alloc_cap)
   if b != 0
     return b
   __bi_alloc_fresh(alloc_cap)
@@ -287,7 +293,10 @@ fn __bi_no_memory() i64
 fn __bi_alloc_fresh(alloc_cap) (i64) i64
   Tungsten.alwaysinline!
   sz = (16 + alloc_cap * 8 + 15) & -16
-  b = raw_malloc(sz)
+  __bi_init_fresh(raw_malloc(sz), alloc_cap)
+
+fn __bi_init_fresh(b, alloc_cap) (i64 i64) i64
+  Tungsten.alwaysinline!
   if b == 0
     return __bi_no_memory()
   # Zero shared count, sign, length and padding together with the
@@ -310,13 +319,25 @@ fn w_rt_bigint_alloc_raw_hot(cap_in) (i64) i64
 
 fn __bi_alloc_hot_from_tls(tls, req) (i64 i64) i64
   Tungsten.alwaysinline!
-  slot = __bi_hot_slot(tls, req)
-  hw = raw_load_u64(slot, 0)
-  if hw != 0
-    if req == 1 || __rt_ult64(raw_load_u32(tls, 28) - req, req) != 0
-      raw_store_u64(slot, 0, 0)
-      return hw
-  w_rt_bigint_alloc_raw(req)
+  if req == 1
+    return __bi_alloc_exact_from_tls(tls, 1)
+  __bi_alloc_hot_wide(tls, req)
+
+# For a known multi-limb request, the unsigned difference checks
+# req <= capacity < 2 * req, including non-power-of-two lengths.
+fn __bi_wide_fits(tls, req) (i64 i64) i64
+  Tungsten.alwaysinline!
+  __rt_ult64(raw_load_u32(tls, 28) - req, req)
+
+fn __bi_alloc_hot_wide(tls, req) (i64 i64) i64
+  Tungsten.alwaysinline!
+  # Return directly on a hit so the inlined caller needs no second
+  # null check on the result of a try-take operation.
+  hw = raw_load_u64(tls, 16)
+  if hw != 0 && __bi_wide_fits(tls, req) != 0
+    raw_store_u64(tls, 16, 0)
+    return hw
+  __bi_alloc_from_pool(tls, req)
 
 # Several one-word results can be live together. Once the hot slot
 # has been taken, try the top of bucket zero without looking up TLS
@@ -583,7 +604,9 @@ fn w_rt_bn_page_hazard(dst, src) (i64 i64) i64
 
 fn w_rt_bigint_normalize(b) (i64) i64
   Tungsten.export!("w_rt_bigint_normalize")
-  Tungsten.inline!
+  # Sealers just stored the signed size. Keep that value available to
+  # the trim loop across changes to the backend's inlining budget.
+  Tungsten.alwaysinline!
   sz = raw_load_i32(b, 4)
   neg = sz < 0 ? 1 : 0
   abs_len = neg != 0 ? (0 - sz) : sz
@@ -729,11 +752,124 @@ fn w_rt_integer_low_i64(v) (i64) i64
 # ==============================================================================
 
 on arm64
-  # Positive binary operations on at least eight common limbs. Advance
-  # by the remainder first, then by eight. The first two stores may
-  # overlap, which is safe because the destination is freshly allocated.
+  # Positive binary operations on at least eight common limbs. For
+  # XOR (op 2) on whole 16-limb blocks, select the operation once.
+  # Interleave the two inputs and advance once per 32 limbs. If there
+  # is a leading half-block, enter at label 7. Its first offset is
+  # 128, so the adjusted bases never cause an out-of-range access.
+  #
+  # For partial groups (label 9), leave 9..16 limbs for two
+  # independent loads from the ends. Any overlapping stores agree
+  # because the destination is fresh. The last vector supplies the
+  # high word without a load dependent on the paired store.
   fn __asm_bn_bitwise(rp, ap, bp, n, op) (i64 i64 i64 i64 i64) i64
     asm <<~ASM
+      tbz x4, #1, 5f
+      cmp x3, #16
+      b.lo 3f
+      and x5, x3, #15
+      cbnz x5, 9f
+      tbz x3, #4, 6f
+      sub x1, x1, #128
+      sub x2, x2, #128
+      sub x0, x0, #128
+      add x3, x3, #16
+      b 7f
+    6:
+      ldp q0, q1, [x1, #0]
+      ldp q4, q5, [x2, #0]
+      ldp q2, q3, [x1, #32]
+      ldp q6, q7, [x2, #32]
+      eor.16b v0, v0, v4
+      eor.16b v1, v1, v5
+      eor.16b v2, v2, v6
+      eor.16b v3, v3, v7
+      stp q0, q1, [x0, #0]
+      stp q2, q3, [x0, #32]
+      ldp q0, q1, [x1, #64]
+      ldp q4, q5, [x2, #64]
+      ldp q2, q3, [x1, #96]
+      ldp q6, q7, [x2, #96]
+      eor.16b v0, v0, v4
+      eor.16b v1, v1, v5
+      eor.16b v2, v2, v6
+      eor.16b v3, v3, v7
+      stp q0, q1, [x0, #64]
+      stp q2, q3, [x0, #96]
+    7:
+      ldp q0, q1, [x1, #128]
+      ldp q4, q5, [x2, #128]
+      ldp q2, q3, [x1, #160]
+      ldp q6, q7, [x2, #160]
+      eor.16b v0, v0, v4
+      eor.16b v1, v1, v5
+      eor.16b v2, v2, v6
+      eor.16b v3, v3, v7
+      stp q0, q1, [x0, #128]
+      stp q2, q3, [x0, #160]
+      ldp q0, q1, [x1, #192]
+      ldp q4, q5, [x2, #192]
+      ldp q2, q3, [x1, #224]
+      ldp q6, q7, [x2, #224]
+      eor.16b v0, v0, v4
+      eor.16b v1, v1, v5
+      eor.16b v2, v2, v6
+      eor.16b v3, v3, v7
+      stp q0, q1, [x0, #192]
+      stp q2, q3, [x0, #224]
+      subs x3, x3, #32
+      add x1, x1, #256
+      add x2, x2, #256
+      add x0, x0, #256
+      b.ne 6b
+      ldr x0, [x0, #-8]
+      ret
+    9:
+      ldp q0, q1, [x1]
+      ldp q4, q5, [x2]
+      ldp q2, q3, [x1, #32]
+      ldp q6, q7, [x2, #32]
+      eor.16b v0, v0, v4
+      eor.16b v1, v1, v5
+      eor.16b v2, v2, v6
+      eor.16b v3, v3, v7
+      stp q0, q1, [x0]
+      stp q2, q3, [x0, #32]
+      sub x3, x3, #8
+      add x1, x1, #64
+      add x2, x2, #64
+      add x0, x0, #64
+      cmp x3, #16
+      b.hi 9b
+    3:
+      sub x3, x3, #8
+      ldp q0, q1, [x1]
+      ldp q4, q5, [x2]
+      add x5, x1, x3, lsl #3
+      add x6, x2, x3, lsl #3
+      ldp q2, q3, [x1, #32]
+      ldp q6, q7, [x2, #32]
+      add x7, x0, x3, lsl #3
+      ldp q16, q17, [x5]
+      ldp q20, q21, [x6]
+      eor.16b v0, v0, v4
+      eor.16b v1, v1, v5
+      ldp q18, q19, [x5, #32]
+      ldp q22, q23, [x6, #32]
+      eor.16b v2, v2, v6
+      eor.16b v3, v3, v7
+      eor.16b v16, v16, v20
+      eor.16b v17, v17, v21
+      stp q0, q1, [x0]
+      stp q2, q3, [x0, #32]
+      eor.16b v18, v18, v22
+      eor.16b v19, v19, v23
+      ext.16b v20, v19, v19, #8
+      stp q16, q17, [x7]
+      stp q18, q19, [x7, #32]
+      fmov x0, d20
+      ret
+    5:
       and x5, x3, #7
       mov x6, #8
       cmp x5, #0
@@ -750,17 +886,10 @@ on arm64
       and.16b v3, v3, v7
       b 4f
     2:
-      tbz x4, #0, 3f
       orr.16b v0, v0, v4
       orr.16b v1, v1, v5
       orr.16b v2, v2, v6
       orr.16b v3, v3, v7
-      b 4f
-    3:
-      eor.16b v0, v0, v4
-      eor.16b v1, v1, v5
-      eor.16b v2, v2, v6
-      eor.16b v3, v3, v7
     4:
       stp q0, q1, [x0]
       stp q2, q3, [x0, #32]
@@ -780,6 +909,18 @@ on arm64
     Tungsten.export!("w_bigint_bitwise_wide_raw")
     Tungsten.alwaysinline!
     __asm_bn_bitwise(rp, ap, bp, n, op)
+
+  # The caller proved both positive inputs have n > 8 limbs. Keep the
+  # allocation and final size store in the same frame as the vector call.
+  # A zero high word is the only case needing a scan or demotion.
+  fn w_bigint_xor_wide_raw(ap, bp, n) (i64 i64 i64) i64
+    Tungsten.export!("w_bigint_xor_wide_raw")
+    r = __bi_alloc_hot_wide(__bi_tls_slot(0), n)
+    top = __asm_bn_bitwise(r + 16, ap, bp, n, 2)
+    raw_store_u32(r, 4, n)
+    if top == 0
+      return w_rt_bigint_normalize(r)
+    __bi_box(r)
 
   # Equal 5..8-limb products into a 16-limb hot slot. Keep the tail
   # in x4 onward. Zero-extend a seven-limb multiplier to eight,
@@ -1321,6 +1462,12 @@ on arm64
       ret
     ASM
 
+  # In a full block subtract the four low products first, then the
+  # previous borrow and three high products. Only the second chain
+  # depends on x17 from the previous block. Both borrows contribute
+  # to the outgoing high word, which is bounded by v. Both loads
+  # from each input use the same base. Fetch the dividend low pair
+  # first so the borrow chain can start before the high pair arrives.
   fn __asm_bn_submul_from_1(rp, mp, up, n, v) (i64 i64 i64 i64 i64) i64
     asm <<~ASM
       mov x17, xzr
@@ -1353,8 +1500,8 @@ on arm64
       lsr w3, w3, #2
       cbz w3, 4f
     3:
-      ldp x5, x6, [x2], #16
-      ldp x7, x8, [x2], #16
+      ldp x7, x8, [x2, #16]
+      ldp x5, x6, [x2], #32
       mul x9, x5, x4
       umulh x13, x5, x4
       mul x10, x6, x4
@@ -1363,20 +1510,21 @@ on arm64
       umulh x15, x7, x4
       mul x12, x8, x4
       umulh x16, x8, x4
-      adds x9, x9, x17
-      adcs x10, x10, x13
-      adcs x11, x11, x14
-      adcs x12, x12, x15
-      adc x17, x16, xzr
-      ldp x5, x6, [x1], #16
-      ldp x7, x8, [x1], #16
+      ldp x5, x6, [x1]
+      ldp x7, x8, [x1, #16]
+      add x1, x1, #32
       subs x9, x5, x9
       sbcs x10, x6, x10
       sbcs x11, x7, x11
       sbcs x12, x8, x12
-      cinc x17, x17, lo
-      stp x9, x10, [x0], #16
-      stp x11, x12, [x0], #16
+      cinc x16, x16, lo
+      subs x9, x9, x17
+      sbcs x10, x10, x13
+      sbcs x11, x11, x14
+      sbcs x12, x12, x15
+      cinc x17, x16, lo
+      stp x11, x12, [x0, #16]
+      stp x9, x10, [x0], #32
       subs w3, w3, #1
       b.ne 3b
     4:
@@ -1541,11 +1689,12 @@ on arm64
       ret
     ASM
 
-  # Difference for an even Karatsuba split with a positive multiple
-  # of four words per half. Keep the ordering in flags through the
+  # Difference for an even Karatsuba split with a positive even
+  # number of words per half. Keep the ordering in flags through the
   # pointer swap, then use a single forward borrow chain.
-  fn __asm_bn_diff4(r, a, b, n) (i64 i64 i64 i64) i64
+  fn __asm_bn_diff_even(r, a, b, n) (i64 i64 i64 i64) i64
     asm <<~ASM
+      mov x17, x3
       lsr x16, x3, #2
     1:
       sub x3, x3, #1
@@ -1563,6 +1712,13 @@ on arm64
       mov x3, #1
       cneg x3, x3, lo
       cmp xzr, xzr
+      tbz x17, #1, 3f
+      ldp x4, x5, [x1], #16
+      ldp x8, x9, [x2], #16
+      subs x4, x4, x8
+      sbcs x5, x5, x9
+      stp x4, x5, [x0], #16
+      cbz x16, 4f
     3:
       ldp x4, x5, [x1], #32
       ldp x6, x7, [x1, #-16]
@@ -1576,6 +1732,7 @@ on arm64
       stp x6, x7, [x0, #-16]
       sub x16, x16, #1
       cbnz x16, 3b
+    4:
       mov x0, x3
       ret
     ASM
@@ -1658,24 +1815,31 @@ on arm64
       ret
     ASM
 
-  # Produce n adjacent-word funnels from n+1 input limbs, n >= 8.
+  # Produce n adjacent-word funnels from n+1 input limbs, n >= 5.
   # The left count is 1..63. USHL interprets a negative count as a
   # logical right shift. Both shifts use the same pair of input streams.
+  # For 5..8 pairs, process the first and last four. The overlapping
+  # stores agree and both loads stay within the n+1 input limbs.
+  # For 9+ pairs, walk backwards by eight until the first eight pairs
+  # cover what remains. At label 2, x2 is the signed offset from eight
+  # (-3..0), so x2 + 4 locates the last four pairs in this window.
   fn __asm_bn_funnel(rp, ap, n, left) (i64 i64 i64 i64) i64
     asm <<~ASM
       sub x4, x3, #64
       dup.2d v16, x3
       dup.2d v17, x4
       add x5, x1, #8
-      and x6, x2, #7
-      mov x7, #8
-      cmp x6, #0
-      csel x6, x7, x6, eq
+      subs x2, x2, #8
+      b.ls 2f
     1:
-      ldp q0, q1, [x1]
-      ldp q2, q3, [x1, #32]
-      ldp q4, q5, [x5]
-      ldp q6, q7, [x5, #32]
+      add x3, x1, x2, lsl #3
+      add x4, x5, x2, lsl #3
+      add x6, x0, x2, lsl #3
+      ldp q0, q1, [x3]
+      ldp q2, q3, [x3, #32]
+      ldp q4, q5, [x4]
+      ldp q6, q7, [x4, #32]
+      subs x2, x2, #8
       ushl.2d v0, v0, v17
       ushl.2d v1, v1, v17
       ushl.2d v2, v2, v17
@@ -1688,14 +1852,33 @@ on arm64
       orr.16b v1, v1, v5
       orr.16b v2, v2, v6
       orr.16b v3, v3, v7
-      stp q0, q1, [x0]
-      stp q2, q3, [x0, #32]
-      subs x2, x2, x6
-      add x0, x0, x6, lsl #3
+      stp q0, q1, [x6]
+      stp q2, q3, [x6, #32]
+      b.gt 1b
+      mov x2, xzr
+    2:
+      add x6, x2, #4
+      ldp q0, q1, [x1]
+      ldp q4, q5, [x5]
       add x1, x1, x6, lsl #3
       add x5, x5, x6, lsl #3
-      mov x6, #8
-      b.ne 1b
+      add x6, x0, x6, lsl #3
+      ldp q2, q3, [x1]
+      ldp q6, q7, [x5]
+      ushl.2d v0, v0, v17
+      ushl.2d v1, v1, v17
+      ushl.2d v4, v4, v16
+      ushl.2d v5, v5, v16
+      ushl.2d v2, v2, v17
+      ushl.2d v3, v3, v17
+      ushl.2d v6, v6, v16
+      ushl.2d v7, v7, v16
+      orr.16b v0, v0, v4
+      orr.16b v1, v1, v5
+      orr.16b v2, v2, v6
+      orr.16b v3, v3, v7
+      stp q0, q1, [x0]
+      stp q2, q3, [x6]
       mov x0, xzr
       ret
     ASM
@@ -1806,14 +1989,201 @@ fn w_rt_bn_mul_1(rp, up, n, v) (i64 i64 i64 i64) i64
   Tungsten.alwaysinline!
   __asm_bn_mul_1(rp, up, n, v, 0)
 
+on macos && arm64 with apple_m3_max
+  # Whole groups of eight limbs, 1 <= k < 64, distinct buffers.
+  # Only the first group needs a zero below the low word. Splice it
+  # in registers, then load both streams independently with the carry
+  # stream trailing by eight bytes. Never read before or past src.
+  fn __asm_bn_shl_groups(dst, src, words, k) (i64 i64 i64 i64) i64
+    asm <<~ASM
+      add x5, x1, #56
+      ldp q2, q3, [x1, #32]
+      ldp q0, q1, [x1], #64
+      sub x4, x3, #64
+      dup.2d v16, x3
+      dup.2d v17, x4
+      eor.16b v18, v18, v18
+      ext.16b v4, v18, v0, #8
+      ext.16b v5, v0, v1, #8
+      ext.16b v6, v1, v2, #8
+      ext.16b v7, v2, v3, #8
+      b 2f
+    1:
+      ldp q2, q3, [x1, #32]
+      ldp q6, q7, [x5, #32]
+      ldp q0, q1, [x1], #64
+      ldp q4, q5, [x5], #64
+    2:
+      subs x2, x2, #8
+      ushl.2d v0, v0, v16
+      ushl.2d v1, v1, v16
+      ushl.2d v4, v4, v17
+      ushl.2d v5, v5, v17
+      ushl.2d v2, v2, v16
+      ushl.2d v3, v3, v16
+      ushl.2d v6, v6, v17
+      ushl.2d v7, v7, v17
+      orr.16b v0, v0, v4
+      orr.16b v1, v1, v5
+      orr.16b v2, v2, v6
+      orr.16b v3, v3, v7
+      stp q2, q3, [x0, #32]
+      stp q0, q1, [x0], #64
+      b.ne 1b
+      ret
+    ASM
+
+# M3 Max schedule. Peel 1, 2 and 4 words before the eight-word loop.
+# Load both input pairs before storing so exact in-place aliases work.
+# The outgoing carry normally depends only on the last two operands.
+# CMN or CMP starts the next block independently of the previous chain.
+# The exceptions propagate the incoming flag: complementary words for
+# addition (xor + 1 wraps to zero), equal words for subtraction. CBZ
+# preserves the true ADCS/SBCS flag in these cases, including at exit.
+on macos && arm64 with apple_m3_max
+  fn __asm_bn_add_blocks(r, a, b, m) (i64 i64 i64 i64) i64
+    asm <<~ASM
+      ubfx x16, x3, #2, #30
+      cmn xzr, xzr
+      tbz w3, #0, 1f
+      ldr x4, [x1], #8
+      ldr x8, [x2], #8
+      adcs x12, x4, x8
+      str x12, [x0], #8
+    1:
+      tbz w3, #1, 2f
+      ldp x4, x5, [x1], #16
+      ldp x8, x9, [x2], #16
+      adcs x12, x4, x8
+      adcs x13, x5, x9
+      stp x12, x13, [x0], #16
+    2:
+      cbz x16, 4f
+      tbnz x16, #0, 6f
+    3:
+      ldp x4, x5, [x1]
+      ldp x6, x7, [x1, #16]
+      add x1, x1, #32
+      ldp x8, x9, [x2]
+      ldp x10, x11, [x2, #16]
+      add x2, x2, #32
+      adcs x12, x4, x8
+      adcs x13, x5, x9
+      adcs x14, x6, x10
+      adcs x15, x7, x11
+      stp x12, x13, [x0]
+      stp x14, x15, [x0, #16]
+      add x0, x0, #32
+      sub x16, x16, #1
+    6:
+      ldp x4, x5, [x1]
+      ldp x6, x7, [x1, #16]
+      add x1, x1, #32
+      ldp x8, x9, [x2]
+      ldp x10, x11, [x2, #16]
+      add x2, x2, #32
+      eor x17, x7, x11
+      add x17, x17, #1
+      adcs x12, x4, x8
+      adcs x13, x5, x9
+      adcs x14, x6, x10
+      adcs x15, x7, x11
+      stp x12, x13, [x0]
+      stp x14, x15, [x0, #16]
+      add x0, x0, #32
+      cbz x17, 5f
+      cmn x7, x11
+    5:
+      sub x16, x16, #1
+      cbnz x16, 3b
+    4:
+      cset x0, hs
+      ret
+    ASM
+
+  fn __asm_bn_sub_blocks(r, a, b, m) (i64 i64 i64 i64) i64
+    asm <<~ASM
+      ubfx x16, x3, #2, #30
+      cmp xzr, xzr
+      tbz w3, #0, 1f
+      ldr x4, [x1], #8
+      ldr x8, [x2], #8
+      sbcs x12, x4, x8
+      str x12, [x0], #8
+    1:
+      tbz w3, #1, 2f
+      ldp x4, x5, [x1], #16
+      ldp x8, x9, [x2], #16
+      sbcs x12, x4, x8
+      sbcs x13, x5, x9
+      stp x12, x13, [x0], #16
+    2:
+      cbz x16, 4f
+      tbnz x16, #0, 6f
+    3:
+      ldp x4, x5, [x1]
+      ldp x6, x7, [x1, #16]
+      add x1, x1, #32
+      ldp x8, x9, [x2]
+      ldp x10, x11, [x2, #16]
+      add x2, x2, #32
+      sbcs x12, x4, x8
+      sbcs x13, x5, x9
+      sbcs x14, x6, x10
+      sbcs x15, x7, x11
+      stp x12, x13, [x0]
+      stp x14, x15, [x0, #16]
+      add x0, x0, #32
+      sub x16, x16, #1
+    6:
+      ldp x4, x5, [x1]
+      ldp x6, x7, [x1, #16]
+      add x1, x1, #32
+      ldp x8, x9, [x2]
+      ldp x10, x11, [x2, #16]
+      add x2, x2, #32
+      eor x17, x7, x11
+      sbcs x12, x4, x8
+      sbcs x13, x5, x9
+      sbcs x14, x6, x10
+      sbcs x15, x7, x11
+      stp x12, x13, [x0]
+      stp x14, x15, [x0, #16]
+      add x0, x0, #32
+      cbz x17, 5f
+      cmp x7, x11
+    5:
+      sub x16, x16, #1
+      cbnz x16, 3b
+    4:
+      cset x0, lo
+      ret
+    ASM
+
 fn w_rt_bn_add_n(r, a, b, m) (i64 i64 i64 i64) i64
   Tungsten.export!("w_rt_bn_add_n")
   Tungsten.alwaysinline!
+  on macos && arm64 with apple_m3_max
+    return __asm_bn_add_blocks(r, a, b, m)
   __asm_bn_add_n(r, a, b, m)
+
+# The two positive magnitudes have n >= 5 words. Keep the hot pool take
+# and result publication in the same frame. A bootstrap runtime can be
+# built for a more general CPU than its caller, so select the carry loop
+# inside the runtime and always export the entry.
+fn w_bigint_add_equal_wide_raw(a, b, n) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_add_equal_wide_raw")
+  r = __bi_alloc_hot_wide(__bi_tls_slot(0), n + 1)
+  carry = w_rt_bn_add_n(r + 16, __bi_ptr(a) + 16, __bi_ptr(b) + 16, n)
+  raw_store_u64(r + 16, n * 8, carry)
+  raw_store_u32(r, 4, n + carry)
+  __bi_box(r)
 
 fn w_rt_bn_sub_n(r, a, b, m) (i64 i64 i64 i64) i64
   Tungsten.export!("w_rt_bn_sub_n")
   Tungsten.alwaysinline!
+  on macos && arm64 with apple_m3_max
+    return __asm_bn_sub_blocks(r, a, b, m)
   __asm_bn_sub_n(r, a, b, m)
 
 fn w_rt_bn_add16_fixed(r, a, b) (i64 i64 i64) i64
@@ -1940,6 +2310,46 @@ fn w_rt_bn_modinv_odd(c) (i64) i64
 # 4. Schoolbook (with Sparse-Zero Skip!), Karatsuba, Toom-3, & Transform Ladder
 # ==============================================================================
 
+on macos && arm64 with apple_m3_max
+  # Multiply n positive-length limbs by four. Keep the four columns
+  # in registers, retiring the low word after each input limb. The
+  # low-half carry goes into x8, separate from the high-half chain.
+  fn __asm_bn_mul4(rp, ap, bp, n) (i64 i64 i64 i64) i64
+    asm <<~ASM
+      ldp x12, x13, [x2]
+      ldp x14, x15, [x2, #16]
+      mov x4, xzr
+      mov x5, xzr
+      mov x6, xzr
+      mov x7, xzr
+    1:
+      ldr x9, [x1], #8
+      mul x10, x12, x9
+      mul x11, x13, x9
+      adds x4, x4, x10
+      mul x10, x14, x9
+      adcs x5, x5, x11
+      mul x11, x15, x9
+      adcs x6, x6, x10
+      umulh x10, x12, x9
+      adcs x7, x7, x11
+      umulh x11, x13, x9
+      adc x8, xzr, xzr
+      str x4, [x0], #8
+      adds x4, x5, x10
+      umulh x10, x14, x9
+      adcs x5, x6, x11
+      umulh x11, x15, x9
+      adcs x6, x7, x10
+      adc x7, x8, x11
+      subs x3, x3, #1
+      b.ne 1b
+      stp x4, x5, [x0]
+      stp x6, x7, [x0, #16]
+      mov x0, xzr
+      ret
+    ASM
+
 fn w_rt_bigint_mul_schoolbook_into(out, a_in, na_in, b_in, nb_in) (i64 i64 i64 i64 i64) i64
   Tungsten.export!("w_rt_bigint_mul_schoolbook_into")
   na = __rt_sext32(na_in) ## i64
@@ -1962,11 +2372,22 @@ fn w_rt_bigint_mul_schoolbook_into(out, a_in, na_in, b_in, nb_in) (i64 i64 i64 i
 # equal-width Karatsuba leaves can enter the row kernel directly.
 fn __bi_mul_ordered(out, a, na, b, nb) (i64 i64 i64 i64 i64) i64
   Tungsten.alwaysinline!
+  on macos && arm64 with apple_m3_max
+    if nb == 4
+      return __asm_bn_mul4(out, a, b, na)
   j = 0 ## i64
   on arm64
     if nb >= 8
       j = __asm_bn_mul_blocks8(out, a, b, na, nb, 0)
       if j == nb
+        return 0
+      # A full block initialized the accumulator. Finish a two-word
+      # tail in one pass without the general row dispatch.
+      if j + 2 == nb
+        lo = raw_load_u64(b, j * 8) ## i64
+        hi = raw_load_u64(b, (j + 1) * 8) ## i64
+        carry = __asm_bn_addmul_2s(out + j * 8, a, na ## i64, lo, hi, 0)
+        raw_store_u64(out, (na + nb - 1) * 8, carry)
         return 0
   __bi_mul_tail(out, a, na, b, nb, j)
 
@@ -2159,6 +2580,11 @@ fn w_rt_bn_sqr16_split(out, a) (i64 i64) i64
 # case directly so a leaf needs no recursive Karatsuba frame.
 fn __bi_mul_child(out, a, b, n, sc) (i64 i64 i64 i64 i64) i64
   Tungsten.alwaysinline!
+  on macos && arm64 with apple_m3_max
+    # The recursive workspace has 64 spare words at a leaf. The
+    # fixed split uses 33, including the extra carry in the middle.
+    if n == 16
+      return __bi_mul16(out, a, b, sc)
   if n <= 24
     return __bi_mul_ordered(out, a, n, b, n)
   __bi_mul_eq(out, a, b, n, sc, 0)
@@ -2169,8 +2595,8 @@ fn __bi_mul_difference(out, x, h, hin) (i64 i64 i64 i64) i64
   Tungsten.alwaysinline!
   upper = (x + h * 8) ## i64
   on arm64
-    if hin == h && (h & 3) == 0
-      return __asm_bn_diff4(out, upper, x, h)
+    if hin == h && (h & 1) == 0
+      return __asm_bn_diff_even(out, upper, x, h)
   top = hin > h ? raw_load_u64(upper, h * 8) : 0
   sign = top != 0 ? 1 : w_rt_bn_cmp_n(upper, x, h)
   if sign == 0
@@ -2188,13 +2614,124 @@ fn __bi_mul_difference(out, x, h, hin) (i64 i64 i64 i64) i64
 fn __bi_mul_eq(out, a, b, n, sc, stride) (i64 i64 i64 i64 i64 i64) i64
   if n <= 24
     return w_rt_bigint_mul_schoolbook_into(out, a, n, b, n)
+  __bi_mul_split(out, a, b, n, sc, stride)
+
+on macos && arm64 with apple_m3_max
+  # One full 8-by-8 product. The first row initializes the
+  # accumulator, and there are no previous blocks to merge. After
+  # the low additions ADCS materializes the carry and clears C.
+  fn __asm_bn_mul8(rp, ap, bp) (i64 i64 i64) i64
+    asm <<~ASM
+      stp x19, x20, [sp, #-32]!
+      stp x21, x22, [sp, #16]
+      ldp x12, x13, [x2]
+      ldp x14, x15, [x2, #16]
+      ldp x16, x17, [x2, #32]
+      ldp x19, x20, [x2, #48]
+      ldr x21, [x1], #8
+      mov x3, #8
+      mul x4, x12, x21
+      mul x5, x13, x21
+      mul x6, x14, x21
+      mul x7, x15, x21
+      mul x8, x16, x21
+      mul x9, x17, x21
+      mul x10, x19, x21
+      mul x11, x20, x21
+      adds x22, xzr, xzr
+      b 3f
+    2:
+      ldr x21, [x1], #8
+      mul x2, x12, x21
+      adds x4, x4, x2
+      mul x2, x13, x21
+      adcs x5, x5, x2
+      mul x2, x14, x21
+      adcs x6, x6, x2
+      mul x2, x15, x21
+      adcs x7, x7, x2
+      mul x2, x16, x21
+      adcs x8, x8, x2
+      mul x2, x17, x21
+      adcs x9, x9, x2
+      mul x2, x19, x21
+      adcs x10, x10, x2
+      mul x2, x20, x21
+      adcs x11, x11, x2
+      adcs x22, xzr, xzr
+    3:
+      str x4, [x0], #8
+      umulh x2, x12, x21
+      adcs x4, x5, x2
+      umulh x2, x13, x21
+      adcs x5, x6, x2
+      umulh x2, x14, x21
+      adcs x6, x7, x2
+      umulh x2, x15, x21
+      adcs x7, x8, x2
+      umulh x2, x16, x21
+      adcs x8, x9, x2
+      umulh x2, x17, x21
+      adcs x9, x10, x2
+      umulh x2, x19, x21
+      adcs x10, x11, x2
+      umulh x2, x20, x21
+      adc x11, x22, x2
+      subs x3, x3, #1
+      b.ne 2b
+      stp x4, x5, [x0, #0]
+      stp x6, x7, [x0, #16]
+      stp x8, x9, [x0, #32]
+      stp x10, x11, [x0, #48]
+      ldp x21, x22, [sp, #16]
+      ldp x19, x20, [sp], #32
+      mov x0, xzr
+      ret
+    ASM
+
+  # Exact eight-limb halves need neither odd-size handling nor
+  # recursive dispatch. Reuse the general split's carry and sign logic.
+  fn __bi_mul16(out, a, b, sc) (i64 i64 i64 i64) i64
+    Tungsten.alwaysinline!
+    da = sc + 128
+    db = da + 64
+    sign = __asm_bn_diff_even(da, a + 64, a, 8)
+    if sign != 0
+      sign *= __asm_bn_diff_even(db, b + 64, b, 8)
+    __asm_bn_mul8(out, a, b)
+    __asm_bn_mul8(out + 128, a + 64, b + 64)
+    if sign != 0
+      __asm_bn_mul8(sc, da, db)
+    __bi_mul_join(out, sc, da, sign, 8, 8)
+
+# Tune a small outermost balanced product. At most 13 limbs per
+# half means three schoolbook children and 4*13+2 words of scratch.
+fn w_rt_bigint_mul_split_small(out, a, b, n) (i64 i64 i64 i64) i64
+  Tungsten.export!("w_rt_bigint_mul_split_small")
+  if n < 8 || n > 25
+    return w_rt_bigint_mul_dispatch(out, a, n, b, n)
+  on macos && arm64 with apple_m3_max
+    # Only the paired tail (two words beyond a group of four)
+    # benefits from fixing the scratch alignment on this CPU.
+    buf = stack_alloc(560) ## i64
+    if n == 16
+      return __bi_mul16(out, a, b, buf)
+    half = ((n + 1) >> 1) ## i64
+    if (half & 3) == 2
+      buf = (buf + 127) & -128
+    return __bi_mul_split(out, a, b, n, buf, 0)
+  __bi_mul_split(out, a, b, n, stack_alloc(432), 0)
+
+fn __bi_mul_split(out, a, b, n, sc, stride) (i64 i64 i64 i64 i64 i64) i64
   h = n >> 1
   hin = n - h
   # z0 in out[0..2h), z2 in out[2h..2n)
-  da = sc
+  # Both differences die when the three products join. Reuse their
+  # space for mid, leaving the product beside them.
+  z1 = sc
+  da = z1 + (2 * hin) * 8
   db = da + hin * 8
-  z1 = db + hin * 8
-  mid = z1 + (2 * hin) * 8
+  mid = da
   child_sc = mid + (2 * hin + 2) * 8
 
   sign = __bi_mul_difference(da, a, h, hin)
@@ -2208,6 +2745,11 @@ fn __bi_mul_eq(out, a, b, n, sc, stride) (i64 i64 i64 i64 i64 i64) i64
   else
     __bi_kara_products(out, a, b, h, hin, da, db, z1, child_sc, stride)
 
+  __bi_mul_join(out, z1, mid, sign, h, hin)
+
+fn __bi_mul_join(out, z1, mid, sign, h, hin) (i64 i64 i64 i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  n = h + hin
   # mid = z0 + z2 (z0 has 2*h limbs, z2 has 2*hin limbs, 2*h <= 2*hin)
   c_sum = w_rt_bn_add_n(mid, out, out + (2 * h) * 8, 2 * h)
   mlen = 2 * hin
@@ -2233,9 +2775,10 @@ fn __bi_sqr_eq(out, a, n, sc, stride) (i64 i64 i64 i64 i64) i64
     return __bi_sqr_school(out, a, n)
   h = n >> 1
   hin = n - h
-  da = sc
-  z1 = da + hin * 8
-  mid = z1 + (2 * hin) * 8
+  # Share the product layout. The difference dies before mid is written.
+  z1 = sc
+  da = z1 + (2 * hin) * 8
+  mid = da
   child_sc = mid + (2 * hin + 2) * 8
 
   if hin == h
@@ -2280,7 +2823,7 @@ fn __bi_kara_scratch_need(n_in) (i64) i64
   n = n_in
   while n > 24
     hin = n - (n >> 1)
-    total = total + 6 * hin + 4
+    total = total + 4 * hin + 4
     n = hin
   total + 64
 
@@ -2342,6 +2885,9 @@ fn w_rt_bigint_sqr_dispatch(out, a, na_in) (i64 i64 i64) i64
     return 0
   if na < 48
     return __bi_sqr_school(out, a, na)
+  if na <= 64
+    # One split, no recursive workspace. 5*32+2 words at most.
+    return __bi_sqr_eq(out, a, na, stack_alloc(1296), 0)
   if na >= 2048
     top = __rt_sext32(ccall_nobox("w_rt_bn_top_choice", na, na, 1) ## i64)
     if top == 1  # BN_TOP_SSA
@@ -2641,20 +3187,32 @@ fn w_bigint_alloc_hot(cap) (i64) i64
   c = cap < 1 ? 1 : cap
   __bi_box(w_rt_bigint_alloc_raw_hot(c))
 
+# Fixed power-of-two classes need neither rounding nor a spare-word
+# check. Finish the tagged hit here so it can return without crossing
+# the cold allocation path.
+fn __bi_boxed_exact_wide(cap) (i64) i64
+  Tungsten.alwaysinline!
+  tls = __bi_tls_slot(0)
+  hw = raw_load_u64(tls, 16)
+  if hw != 0 && raw_load_u32(tls, 28) == cap
+    raw_store_u64(tls, 16, 0)
+    return __bi_box(hw)
+  __bi_box(__bi_alloc_from_pool(tls, cap))
+
 fn w_bigint_alloc_hot4_raw() i64
   Tungsten.export!("w_bigint_alloc_hot4_raw")
   Tungsten.alwaysinline!
-  __bi_box(w_rt_bigint_alloc_raw_hot_exact(4))
+  __bi_boxed_exact_wide(4)
 
 fn w_bigint_alloc_hot8_raw() i64
   Tungsten.export!("w_bigint_alloc_hot8_raw")
   Tungsten.alwaysinline!
-  __bi_box(w_rt_bigint_alloc_raw_hot_exact(8))
+  __bi_boxed_exact_wide(8)
 
 fn w_bigint_alloc_hot16_raw() i64
   Tungsten.export!("w_bigint_alloc_hot16_raw")
   Tungsten.alwaysinline!
-  __bi_box(w_rt_bigint_alloc_raw_hot_exact(16))
+  __bi_boxed_exact_wide(16)
 
 fn w_bigint_alloc_hot32_raw() i64
   Tungsten.export!("w_bigint_alloc_hot32_raw")
@@ -2664,7 +3222,7 @@ fn w_bigint_alloc_hot32_raw() i64
 fn w_bigint_alloc_hot32_exact_raw() i64
   Tungsten.export!("w_bigint_alloc_hot32_exact_raw")
   Tungsten.alwaysinline!
-  __bi_box(w_rt_bigint_alloc_raw_hot_exact(32))
+  __bi_boxed_exact_wide(32)
 
 fn w_bigint_alloc_hot64_raw() i64
   Tungsten.export!("w_bigint_alloc_hot64_raw")
@@ -3025,6 +3583,25 @@ fn w_bigint_mul1_8_finish_raw(v, size) (i64 i64) i64
   Tungsten.alwaysinline!
   __bi_set_size_finish(v, size)
 
+# The positive word arm has already checked both signs and widths.
+# Consume that proof once for all wide products, including odd widths.
+# A nonzero one-word multiplier can grow the result by at most one limb.
+fn w_bigint_mul1_wide_raw(a, b, n) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_mul1_wide_raw")
+  ap = __bi_ptr(a)
+  bp = __bi_ptr(b)
+  src = ap
+  scalar = bp
+  if raw_load_u32(ap, 4) == 1
+    src = bp
+    scalar = ap
+  word = raw_load_u64(scalar, 16)
+  r = __bi_alloc_hot_wide(__bi_tls_slot(0), n + 1)
+  carry = w_rt_bn_mul_1(r + 16, src + 16, n, word)
+  raw_store_u64(r + 16, n * 8, carry)
+  raw_store_u32(r, 4, n + (carry != 0 ? 1 : 0))
+  __bi_box(r)
+
 fn w_bigint_mul1_16_kernel_raw(rp, ap, word) (i64 i64 i64) i64
   Tungsten.export!("w_bigint_mul1_16_kernel_raw")
   Tungsten.alwaysinline!
@@ -3216,6 +3793,11 @@ fn w_bigint_sub_equal_top_finish_raw(v, len, negative, top) (i64 i64 i64 i64) i6
   if top != 0
     raw_store_u32(r, 4, negative != 0 ? (0 - len) : len)
     return v
+  __bi_trim_equal_sub(r, len, negative)
+
+# Keep normalization and demotion out of each inlined fixed-size kernel.
+fn __bi_trim_equal_sub(r, len, negative) (i64 i64 i64) i64
+  Tungsten.noinline!
   sz = len
   while sz > 0 && raw_load_u64(r + 16, (sz - 1) * 8) == 0
     sz -= 1
@@ -3227,6 +3809,15 @@ fn w_bigint_sub_equal_finish_raw(v, len, negative) (i64 i64 i64) i64
   Tungsten.alwaysinline!
   r = __bi_ptr(v)
   w_bigint_sub_equal_top_finish_raw(v, len, negative, raw_load_u64(r + 16, (len - 1) * 8))
+
+# The two inputs point at n magnitude words, with n >= 2 and lp > sp.
+# Subtraction cannot need a spare carry limb. Keep the pointer unboxed
+# through the borrow chain and let the usual finisher handle cancellation.
+fn w_bigint_sub_ordered_raw(lp, sp, n, negative) (i64 i64 i64 i64) i64
+  Tungsten.export!("w_bigint_sub_ordered_raw")
+  r = __bi_alloc_hot_wide(__bi_tls_slot(0), n)
+  w_rt_bn_sub_n(r + 16, lp, sp, n)
+  w_bigint_sub_equal_top_finish_raw(__bi_box(r), n, negative, raw_load_u64(r + 16, (n - 1) * 8))
 
 fn w_bigint_sub2_equal_finish_raw(low, high, negative) (i64 i64 i64) i64
   Tungsten.export!("w_bigint_sub2_equal_finish_raw")
@@ -3707,7 +4298,7 @@ fn w_bigint_lcm(r, arg) (i64 i64) i64
 fn __bi_funnel(rp, ap, n, left) (i64 i64 i64 i64) i64
   Tungsten.alwaysinline!
   on arm64
-    if n >= 8
+    if n >= 5
       return __asm_bn_funnel(rp, ap, n, left)
   i = 0 ## i64
   while i < n
@@ -3716,6 +4307,48 @@ fn __bi_funnel(rp, ap, n, left) (i64 i64 i64 i64) i64
     raw_store_u64(rp, i * 8, __rt_lshr64(lo, 64 - left) | (hi << left))
     i += 1
   0
+
+# Keep the extra fragment and variable shifts out of the whole-word
+# path. Both paths use the same carry sizing and storage initialization.
+fn __bi_shl_partial_word(mag, neg, k) (i64 i64 i64) i64
+  Tungsten.noinline!
+  __bi_shl_word_wide(mag, neg, k)
+
+# One nonzero word shifted by at least one whole limb always needs
+# a heap result. Size it from the actual carry, including when the
+# shift ends exactly at an allocation boundary.
+fn __bi_shl_word_wide(mag, neg, k) (i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  words = k >> 6
+  # Split at a limb boundary without constructing an i128 shift.
+  # A whole-word shift has no upper fragment and never shifts by 64.
+  bits = k & 63
+  hi = 0
+  if bits != 0
+    hi = ((mag ## u64) >> (64 - bits)) ## i64
+  len = words + (hi == 0 ? 1 : 2)
+  tls = __bi_tls_slot(0)
+  # A thread doing its first wide shift has neither a parked block
+  # nor a pool. Avoid a second TLS lookup and the empty bucket walk.
+  parked = raw_load_u64(tls, 16)
+  r = 0
+  if parked != 0 && __bi_wide_fits(tls, len) != 0
+    raw_store_u64(tls, 16, 0)
+    r = parked
+    raw_memset(r + 16, 0, words * 8)
+  elsif parked == 0 && raw_load_u64(tls, 0) == 0
+    # A fresh bucket can be nearly twice as wide as the result. Only
+    # the low whole words need clearing. The stores below define the top.
+    r = __bi_alloc_fresh(w_rt_bigint_alloc_capacity(len))
+    raw_memset(r + 16, 0, words * 8)
+  else
+    r = w_rt_bigint_alloc_raw(len)
+    raw_memset(r + 16, 0, words * 8)
+  raw_store_u64(r + 16, words * 8, mag << bits)
+  if hi != 0
+    raw_store_u64(r + 24, words * 8, hi)
+  raw_store_u32(r, 4, neg != 0 ? 0 - len : len)
+  __bi_box(r)
 
 fn __bi_shl_nonneg(a, k) (i64 i64) i64
   if k == 0
@@ -3727,8 +4360,17 @@ fn __bi_shl_nonneg(a, k) (i64 i64) i64
     return __rt_box_int(0)
   neg = la < 0 ? 1 : 0
   nmag = neg != 0 ? (0 - la) : la
-  if nmag == 1 && k < 64
-    sh = ((raw_load_u64(ma, 0) ## u64) ## u128) << (k ## u128)
+  limb_sh = k >> 6
+  bit_sh = k & 63
+  outn = nmag + limb_sh + 1
+  if outn > 0x7FFF_FFFF
+    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("shift result too large")))
+  if nmag == 1
+    # A single input word produces at most two significant words at
+    # any displacement. Write them directly after the zero prefix.
+    if limb_sh != 0
+      return __bi_shl_word_wide(raw_load_u64(ma, 0), neg, k)
+    sh = ((raw_load_u64(ma, 0) ## u64) ## u128) << (bit_sh ## u128)
     lo = (sh ## u64) ## i64
     hi = ((sh >> 64) ## u64) ## i64
     if hi == 0
@@ -3738,11 +4380,6 @@ fn __bi_shl_nonneg(a, k) (i64 i64) i64
     raw_store_u64(r + 16, 8, hi)
     raw_store_u32(r, 4, neg != 0 ? -2 : 2)
     return __bi_box(r)
-  limb_sh = k >> 6
-  bit_sh = k & 63
-  outn = nmag + limb_sh + 1
-  if outn > 0x7FFF_FFFF
-    w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("shift result too large")))
   r = w_rt_bigint_alloc_raw_hot(outn)
   if limb_sh > 0
     raw_memset(r + 16, 0, limb_sh * 8)
@@ -3926,6 +4563,23 @@ fn w_bigint_xor_c(a, b) (i64 i64) i64
 
 fn w_bit_shl(a_in, b_in) (i64 i64) i64
   Tungsten.export!("w_bit_shl")
+  Tungsten.alwaysinline!
+  # A wide shift of an inline integer needs neither the overloaded
+  # dispatcher nor a temporary view of the operand's magnitude.
+  if __rt_is_int?(a_in) != 0 && __rt_is_int?(b_in) != 0
+    k = __rt_unbox_int(b_in)
+    if k >= 64 && (k >> 6) <= 0x7FFF_FFFD
+      a = __rt_unbox_int(a_in)
+      if a == 0
+        return a_in
+      mag = a < 0 ? 0 - a : a
+      neg = a < 0 ? 1 : 0
+      if (k & 63) != 0
+        return __bi_shl_partial_word(mag, neg, k)
+      return __bi_shl_word_wide(mag, neg, k & -64)
+  __bi_shl_dispatch(a_in, b_in)
+
+fn __bi_shl_dispatch(a_in, b_in) (i64 i64) i64
   if __rt_is_strbuf?(a_in) != 0
     return w_strbuf_append(a_in, w_to_s(b_in))
   if __rt_is_string?(a_in) != 0 || __rt_is_rope?(a_in) != 0
@@ -3977,12 +4631,95 @@ fn w_bit_shr(a_in, b_in) (i64 i64) i64
   k = __rt_unbox_int(b)
   k < 0 ? __bi_shl_nonneg(a, 0 - k) : __bi_shr_nonneg(a, k)
 
+fn __bi_shl_many(dst, src, n, k) (i64 i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  on macos && arm64 with apple_m3_max
+    if (n & 7) == 0
+      return __asm_bn_shl_groups(dst, src, n, k)
+  __bi_shl_partial(dst, src, n, k)
+
+# Keep the remainder loop and its vector temporaries out of the
+# fixed-width and whole-group paths.
+fn __bi_shl_partial(dst, src, n, k) (i64 i64 i64 i64) i64
+  Tungsten.noinline!
+  raw_store_u64(dst, 0, raw_load_u64(src, 0) << k)
+  __bi_funnel(dst + 8, src, n - 1, k)
+
+# Lowering proved b is a tagged count in 1..63. A typed BigInt can
+# still hold an immediate value, so retain the receiver guard.
+fn w_bigint_shl_limb(a, b) (i64 i64) i64
+  Tungsten.export!("w_bigint_shl_limb")
+  Tungsten.alwaysinline!
+  if __rt_is_bigint?(a) == 0
+    return __bi_shl_dispatch(a, b)
+  __bi_shl_limb(a, b & 63)
+
 fn w_bigint_shl(a, b) (i64 i64) i64
   Tungsten.export!("w_bigint_shl")
+  # Put the typed path in the exported entry. With just an inline
+  # hint Clang emits a branch to a separate private implementation.
+  Tungsten.alwaysinline!
   if __rt_is_bigint?(a) != 0 && __rt_is_int?(b) != 0
     k = __rt_unbox_int(b)
+    # Sub-limb shifts of a multi-limb magnitude cannot shrink to a
+    # tagged integer. The source remains borrowed, even on a sign view.
+    if __rt_ult64(k - 1, 63) != 0
+      return __bi_shl_limb(a, k)
     return k < 0 ? __bi_shr_nonneg(a, 0 - k) : __bi_shl_nonneg(a, k)
-  w_bit_shl(a, b)
+  # Keep the inline-integer constructor out of this typed entry.
+  # A demoted receiver can use the general shift's one-word path.
+  __bi_shl_dispatch(a, b)
+
+# A shift by 1..63 never shrinks a multi-word magnitude.
+fn __bi_shl_limb(a, k) (i64 i64) i64
+  Tungsten.alwaysinline!
+  # Resolve TLS before the sign, endpoints and carry become live.
+  tls = __bi_tls_slot(0)
+  # A sign view changes the output sign, never the top limb's offset.
+  size = raw_load_i32(__bi_ptr(a), 4)
+  mask = size >> 63
+  n = (size ^ mask) - mask
+  sign = mask ^ (0 - (a & 1))
+  if __rt_ult64(n - 2, 0x7FFF_FFFF - 2) != 0
+    src = __bi_ptr(a) + 16
+    top = raw_load_u64(src, (n - 1) * 8)
+    carry = __rt_lshr64(top, 64 - k)
+    len = carry == 0 ? n : (n + 1)
+    # The guard proves 2 <= len <= INT32_MAX, even with a carry.
+    # Skip the single-word pool and request normalization.
+    r = raw_load_u64(tls, 16)
+    if r != 0 && __bi_wide_fits(tls, len) != 0
+      raw_store_u64(tls, 16, 0)
+      return __bi_shl_write(r, src, n, k, (len ^ sign) - sign, carry, top)
+    return __bi_shl_refill(tls, len, src, n, k, sign, carry)
+  __bi_shl_nonneg(a, k)
+
+# Keep the allocating call off the hot continuation. Otherwise the
+# shift count, endpoints, carry and signed size all need saved registers.
+fn __bi_shl_refill(tls, len, src, n, k, sign, carry) (i64 i64 i64 i64 i64 i64 i64) i64
+  Tungsten.noinline!
+  r = __bi_alloc_from_pool(tls, len)
+  __bi_shl_write(r, src, n, k, (len ^ sign) - sign, carry, raw_load_u64(src, (n - 1) * 8))
+
+fn __bi_shl_write(r, src, n, k, signed_len, carry, top) (i64 i64 i64 i64 i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  raw_store_u32(r, 4, signed_len)
+  # The kernels write exactly n limbs. Commit the disjoint carry
+  # first so neither its value nor its offset lives across the call.
+  if carry != 0
+    raw_store_u64(r + 16, n * 8, carry)
+  if n == 4
+    low = raw_load_u64(src, 0)
+    raw_store_u64(r + 16, 0, low << k)
+    # Both endpoints are already live. Load each middle limb once.
+    mid1 = raw_load_u64(src, 8)
+    mid2 = raw_load_u64(src, 16)
+    raw_store_u64(r, 24, __rt_lshr64(low, 64 - k) | (mid1 << k))
+    raw_store_u64(r, 32, __rt_lshr64(mid1, 64 - k) | (mid2 << k))
+    raw_store_u64(r, 40, __rt_lshr64(mid2, 64 - k) | (top << k))
+  else
+    __bi_shl_many(r + 16, src, n, k)
+  return __bi_box(r)
 
 fn w_bigint_shr(a, b) (i64 i64) i64
   Tungsten.export!("w_bigint_shr")
@@ -4171,15 +4908,28 @@ fn __bi_dec_chunks_small(limbs, n, chunks) (i64 i64 i64) i64
   raw_store_u64(chunks, count * 8, last)
   count + 1
 
-# Eight validated ASCII digits in little-endian byte order. Fold
-# pairs into bytes, four digits into halfwords and eight into a word.
-# The largest partial results are 99, 9999 and 99999999 respectively.
+# Eight validated ASCII digits in little-endian byte order. Multiply
+# alternate pairs in parallel. The low word sums to at most 9999, so
+# the high word holds the weighted sum without any incoming carry.
 fn __bi_dec_eight(p) (i64) u64
   Tungsten.alwaysinline!
   x = (raw_load_u64(p, 0) ## u64) & 0x0F0F_0F0F_0F0F_0F0F
-  x = (x * 10 + (x >> 8)) & 0x00FF_00FF_00FF_00FF
-  x = (x * 100 + (x >> 16)) & 0x0000_FFFF_0000_FFFF
-  (x * 10000 + (x >> 32)) & 0xFFFF_FFFF
+  # Each odd byte of the product is ten times the previous
+  # digit plus this one. No pair exceeds 99, so no byte carries.
+  pairs = x * 2561
+  even = (pairs >> 8) & 0x0000_00FF_0000_00FF
+  odd = (pairs >> 24) & 0x0000_00FF_0000_00FF
+  ((even * 0x000F_4240_0000_0064 + odd * 0x0000_2710_0000_0001) ## u64) >> 32
+
+fn __bi_dec_group(p) (i64) u64
+  Tungsten.alwaysinline!
+  # Form the first pair just as in __bi_dec_eight, then
+  # append the third digit. No bytes outside this group are read.
+  prefix = (raw_load_u32(p, 0) ## u64) & 0x000F_0F0F
+  head = (((prefix * 2561) >> 8) & 255) * 10 + (prefix >> 16)
+  # Scale the prefix independently of the middle eight digits. Even
+  # the largest 19-digit group fits in a single unsigned word.
+  head * 10000000000000000 + __bi_dec_eight(p + 3) * 100000000 + __bi_dec_eight(p + 11)
 
 # The leading group has 1..19 digits. Never load past its last byte.
 fn __bi_dec_head(digits, count) (i64 i64) u64
@@ -4195,21 +4945,103 @@ fn __bi_dec_head(digits, count) (i64 i64) u64
     return v * 100000000 + __bi_dec_eight(digits + i)
   v
 
+on arm64
+  # Four Horner steps in base 10^19. Keep the radix in x6 and the
+  # partial magnitude in x1..x5. ADCS folds each high product into
+  # the next low product without materializing individual carries.
+  fn __asm_bn_dec_seed(out, head, a, b, c, d, radix) (i64 u64 u64 u64 u64 u64 u64) i64
+    asm <<~ASM
+      mul x7, x1, x6
+      umulh x8, x1, x6
+      adds x1, x7, x2
+      adc x2, x8, xzr
+
+      mul x7, x1, x6
+      umulh x8, x1, x6
+      mul x9, x2, x6
+      umulh x10, x2, x6
+      adds x1, x7, x3
+      adcs x2, x9, x8
+      adc x3, x10, xzr
+
+      mul x7, x1, x6
+      umulh x8, x1, x6
+      mul x9, x2, x6
+      umulh x10, x2, x6
+      mul x11, x3, x6
+      umulh x12, x3, x6
+      adds x1, x7, x4
+      adcs x2, x9, x8
+      adcs x3, x11, x10
+      adc x4, x12, xzr
+
+      mul x7, x1, x6
+      umulh x8, x1, x6
+      mul x9, x2, x6
+      umulh x10, x2, x6
+      mul x11, x3, x6
+      umulh x12, x3, x6
+      mul x13, x4, x6
+      umulh x14, x4, x6
+      adds x1, x7, x5
+      adcs x2, x9, x8
+      adcs x3, x11, x10
+      adcs x4, x13, x12
+      adc x5, x14, xzr
+      stp x1, x2, [x0]
+      stp x3, x4, [x0, #16]
+      str x5, [x0, #32]
+      ret
+    ASM
+
+# Seed the multiply loop from five groups in registers. Each new group
+# can add at most one word. Interior nodes can begin with any number
+# of zeros, so normalize the seed before handing it to mul_1.
+fn __bi_dec_seed(out, first, p) (i64 u64 i64) i64
+  Tungsten.alwaysinline!
+  on arm64
+    __asm_bn_dec_seed(out, first, __bi_dec_group(p), __bi_dec_group(p + 19), __bi_dec_group(p + 38), __bi_dec_group(p + 57), 0x8AC7_2304_89E8_0000 ## u64)
+  on !arm64
+    radix = (0x8AC7_2304_89E8_0000 ## u64) ## u128
+    a = (first ## u128) * radix + (__bi_dec_group(p) ## u128)
+    b0 = ((a ## u64) ## u128) * radix + (__bi_dec_group(p + 19) ## u128)
+    b1 = (((a >> 64) ## u64) ## u128) * radix + (((b0 >> 64) ## u64) ## u128)
+    c0 = ((b0 ## u64) ## u128) * radix + (__bi_dec_group(p + 38) ## u128)
+    c1 = ((b1 ## u64) ## u128) * radix + (((c0 >> 64) ## u64) ## u128)
+    c2 = (((b1 >> 64) ## u64) ## u128) * radix + (((c1 >> 64) ## u64) ## u128)
+    d0 = ((c0 ## u64) ## u128) * radix + (__bi_dec_group(p + 57) ## u128)
+    d1 = ((c1 ## u64) ## u128) * radix + (((d0 >> 64) ## u64) ## u128)
+    d2 = ((c2 ## u64) ## u128) * radix + (((d1 >> 64) ## u64) ## u128)
+    d3 = (((c2 >> 64) ## u64) ## u128) * radix + (((d2 >> 64) ## u64) ## u128)
+    raw_store_u64(out, 0, (d0 ## u64) ## i64)
+    raw_store_u64(out, 8, (d1 ## u64) ## i64)
+    raw_store_u64(out, 16, (d2 ## u64) ## i64)
+    raw_store_u64(out, 24, (d3 ## u64) ## i64)
+    raw_store_u64(out, 32, ((d3 >> 64) ## u64) ## i64)
+  # A nonzero prefix contributes at least 10^76, hence four words.
+  if first != 0
+    return raw_load_u64(out, 32) == 0 ? 4 : 5
+  n = 5
+  while n > 0 && raw_load_u64(out, n * 8 - 8) == 0
+    n -= 1
+  n
+
 fn __bi_dec_parse_small(digits, count) (i64 i64) i64
-  cap = (count * 3322) / 64000 + 3
-  r = w_rt_bigint_alloc_raw_hot(cap)
+  cap = (count + 18) / 19
+  r = __bi_alloc_hot_from_tls(__bi_tls_slot(0), cap)
   out = r + 16
-  first = count % 19
-  if first == 0
-    first = 19
+  first = count - (cap - 1) * 19
   chunk = __bi_dec_head(digits, first) ## u64
   p = first
   n = 0
-  if chunk != 0
+  if cap >= 5
+    n = __bi_dec_seed(out, chunk, digits + p)
+    p += 76
+  elsif chunk != 0
     raw_store_u64(out, 0, chunk ## i64)
     n = 1
   while p < count
-    chunk = __bi_dec_head(digits + p, 19) ## u64
+    chunk = __bi_dec_group(digits + p) ## u64
     p += 19
     carry = __asm_bn_mul_1(out, out, n, 0x8AC7_2304_89E8_0000 ## i64, chunk ## i64)
     if carry != 0
@@ -4299,12 +5131,35 @@ fn __bi_dec_write_head(buf, top, neg) (i64 u64 i64) i64
     start = 1
   else
     __bi_dec_write_group(buf + 2, top)
-    while start < 20 && raw_load_u8(buf, start) == 48
-      start += 1
+    # Read only the initialized 19 digits. The first differing bit
+    # in each little-endian word identifies the first nonzero byte.
+    zeros = 0x3030_3030_3030_3030 ## i64
+    prefix = raw_load_u64(buf, 2) ^ zeros
+    if prefix == 0
+      start += 8
+      prefix = raw_load_u64(buf, 10) ^ zeros
+    if prefix != 0
+      start += (ctz(prefix ## u64) ## i64) >> 3
+    else
+      start = 18
+      while start < 20 && raw_load_u8(buf, start) == 48
+        start += 1
   if neg != 0
     start -= 1
     raw_store_u8(buf, start, 45)
   start
+
+# Keep the fixed-width digit loop separate from the conversion's
+# allocation and sign handling, leaving registers for the reciprocals.
+fn __bi_dec_write_tail(out, chunks, count) (i64 i64 i64) i64
+  Tungsten.noinline!
+  dst = out
+  i = count
+  while i > 0
+    i -= 1
+    __bi_dec_write_group(dst, raw_load_u64(chunks, i * 8) ## u64)
+    dst += 19
+  0
 
 fn __bi_to_s_base10_fast(bi, signed_sz) (i64 i64) i64
   neg = signed_sz < 0 ? 1 : 0
@@ -4336,11 +5191,7 @@ fn __bi_to_s_base10_fast(bi, signed_sz) (i64 i64) i64
     if out == 0
       w_rt_die(__alg_non_sso_data_ptr(wvalue_bits("out of memory formatting decimal digits")))
   raw_memcpy(out, head + start, pos)
-  ci = nchunks - 2
-  while ci >= 0
-    __bi_dec_write_group(out + pos, raw_load_u64(chunks, ci * 8) ## u64)
-    pos += 19
-    ci -= 1
+  __bi_dec_write_tail(out + pos, chunks, nchunks - 1)
   result = w_rt_string_n_known_ascii(out, total_len, 1)
   if n > 64
     raw_free(chunks)
@@ -4408,7 +5259,7 @@ fn w_rt_bigint_from_dec_digits(digits, count, neg) (i64 i64 i64) i64
   # groups fit in u128, including all 20-digit single-limb results.
   if count <= 38
     prefix = __bi_dec_head(digits, count - 19) ## u128
-    suffix = __bi_dec_head(digits + count - 19, 19) ## u128
+    suffix = __bi_dec_group(digits + count - 19) ## u128
     value = prefix * ((0x8AC7_2304_89E8_0000 ## u64) ## u128) + suffix
     high = (value >> 64) ## u64
     pair = w_rt_bigint_alloc_raw_hot(2)
@@ -4581,6 +5432,44 @@ fn w_numeric_to_i64(v) (i64) i64
     return (__rt_unbox_f64(v)) ## i64
   w_cast_i64(v)
 
+# The integer a double (given by its bits) stands for, cut toward zero: an
+# inline Int, or a BigInt with every digit. NaN and the infinities stand for
+# no integer. Compiled code converts doubles below 2^47 itself
+# (__w_f64_to_int_fast in compiler/lib/emitter/primitives.w).
+fn w_f64_bits_to_int(bits) (i64) i64
+  Tungsten.export!("w_f64_bits_to_int")
+  exponent = (bits >> 52) & 2047
+  if exponent < 1086
+    return w_int((raw_bits_to_f64(bits ## u64)) ## i64)
+  if exponent == 2047
+    __f64_no_integer(bits)
+  mantissa = (bits & 0x000F_FFFF_FFFF_FFFF) | 0x0010_0000_0000_0000
+  magnitude = w_bit_shl(w_int(mantissa), w_int(exponent - 1075))
+  bits < 0 ? w_neg(magnitude) : magnitude
+
+fn w_float_to_int(v) (i64) i64
+  Tungsten.export!("w_float_to_int")
+  w_f64_bits_to_int(v - 0x0001_0000_0000_0000)
+
+fn __f64_no_integer(bits) (i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  if w_exception_wants_error() == 0
+    return w_raise(0)
+  msg = wvalue_bits("cannot convert NaN to an integer")
+  if (bits & 0x000F_FFFF_FFFF_FFFF) == 0
+    msg = bits < 0 ? wvalue_bits("cannot convert -Infinity to an integer") : wvalue_bits("cannot convert Infinity to an integer")
+  w_raise_error_value(wvalue_bits("RangeError"), msg)
+
+# `Int#chr` of a number that is not the codepoint of a character.
+fn w_chr_range_error(v) (i64) i64
+  Tungsten.export!("w_chr_range_error")
+  Tungsten.cold!
+  Tungsten.noinline!
+  if w_exception_wants_error() == 0
+    return w_raise(0)
+  w_raise_error_value(wvalue_bits("RangeError"), w_str_concat(w_to_s(v), wvalue_bits(" out of char range")))
+
 # ==============================================================================
 # 9. Mutate-in-Place & Dying-Destination Entries (preserve_mostcc i64)
 # ==============================================================================
@@ -4657,18 +5546,55 @@ fn __bi_sub_mut_impl(a, b) (i64 i64) i64
   Tungsten.export!("w_bigint_sub_mut", "preserve_mostcc i64()")
   __bi_addsub_mut_body(a, b, 1)
 
+# The ownership pass proved the old accumulator dies at this add.
+# Keep the (possibly borrowed) seed and every sign alias immutable.
+# The existing latch releases an old allocation only on replacement.
+fn w_bigint_loop_add(a, b, seed) (i64 i64 i64) i64
+  Tungsten.export!("w_bigint_loop_add")
+  Tungsten.alwaysinline!
+  if __rt_is_bigint?(a) != 0 && (a & 15) == 0 && __bi_ptr(a) >= 16
+    if (__rt_is_int?(seed) != 0 || __rt_is_bigint?(seed) != 0) && __rt_is_int?(b) != 0 && __rt_unbox_int(b) > 0
+      ba = __bi_ptr(a)
+      n = raw_load_i32(ba, 4)
+      # The first batch still borrows the seed. Add the known positive
+      # word into a fresh result without redispatching both operands.
+      if (seed & -2) == a
+        if n >= 2
+          r = __bi_alloc_hot_wide(__bi_tls_slot(0), n)
+          return w_rt_bigint_add_word_into(ba + 16, n, 0, __rt_unbox_int(b), r)
+      elsif raw_load_u16(ba, 0) == 1 && n > 0
+        low = raw_load_u64(ba + 16, 0)
+        sum = low + __rt_unbox_int(b)
+        if __rt_ult64(sum, low) == 0
+          raw_store_u64(ba + 16, 0, sum)
+          return a
+  w_add(a, b)
+
 fn w_bigint_add_small_mut(a, mag) (i64 i64) i64
   Tungsten.export!("w_bigint_add_small_mut")
-  if (mag == 1 || mag == 2) && __bi_mut_safe?(a) != 0
+  # A counted loop supplies the whole positive partial as a raw word.
+  # Positive length subsumes the nonzero test in __bi_mut_safe?.
+  # Test the inline sign alias and the shared bit before writing.
+  if __rt_is_bigint?(a) != 0 && (a & 1) == 0
     ba = __bi_ptr(a)
     as = raw_load_i32(ba, 4)
-    if as > 0
+    if as > 0 && raw_load_u8(ba, 1) == 0
       before = raw_load_u64(ba + 16, 0)
       res = before + mag
       if __rt_ult64(res, before) == 0 && (as > 1 || __rt_ule64(res, 0x7FFF_FFFF_FFFF) == 0)
         raw_store_u64(ba + 16, 0, res)
         return a
-  __bi_addsub_mut_body(a, w_rt_bigint_from_u64(mag), 0)
+  __bi_add_small_fallback(a, mag)
+
+fn __bi_add_small_fallback(a, mag) (i64 i64) i64
+  Tungsten.noinline!
+  delta = w_rt_bigint_from_u64(mag)
+  r = __bi_addsub_mut_body(a, delta, 0)
+  # The fallback marks a returned delta shared. Drop our reference
+  # when a large partial required a temporary heap word.
+  if __rt_is_bigint?(delta) != 0
+    w_rt_bigint_release_if_live(__bi_ptr(delta))
+  r
 
 fn w_bigint_sub_small_mut(a, mag) (i64 i64) i64
   Tungsten.export!("w_bigint_sub_small_mut")
@@ -5062,7 +5988,9 @@ fn w_mul(a, b) (i64 i64) i64
     return __bi_call_method_1(a, wvalue_bits("*"), b)
   if __rt_is_double?(a) != 0 || __rt_is_double?(b) != 0
     return __rt_box_f64(__bi_num_to_f64_any(a) * __bi_num_to_f64_any(b))
-  if __rt_is_stringy?(a) != 0 && __rt_is_int?(b) != 0
+  # Concatenation can produce a rope. Repeat already flattens it, just
+  # as it does for statically typed String multiplication.
+  if __rt_is_int?(b) != 0 && (__rt_is_stringy?(a) != 0 || __rt_is_rope?(a) != 0)
     return w_string_repeat(a, b)
   __bi_box_int_checked(w_to_i64(a) * w_to_i64(b))
 
@@ -5181,6 +6109,43 @@ fn w_mod(a, b) (i64 i64) i64
     w_zero_division()
   __bi_box_int_checked(w_to_i64(a) % bv)
 
+# Exponentiation has already resolved numeric dispatch. Two heap
+# operands can bypass the generic multiply and its immediate scratch.
+# Keep the mixed and potentially demoted cases on the checked path.
+fn __bi_pow_product(a, b) (i64 i64) i64
+  Tungsten.noinline!
+  if __rt_is_bigint?(a) != 0 && __rt_is_bigint?(b) != 0
+    return w_bigint_mul_builtin_exact(a, b)
+  w_mul(a, b)
+
+# For exponents 3..5 there are at most two intermediate magnitudes.
+# Keep them in disjoint stack ranges. Each normalized product loses at
+# most one leading word. With n >= 2 the final result cannot demote.
+fn __bi_pow_short(a, n, neg, e) (i64 i64 i64 i64) i64
+  Tungsten.noinline!
+  square = stack_alloc(768)
+  __bi_sqr_school(square, a, n)
+  sn = 2 * n
+  if raw_load_u64(square, (sn - 1) * 8) == 0
+    sn -= 1
+  factor = square
+  if e == 5
+    factor = square + 256
+    __bi_sqr_school(factor, square, sn)
+    sn *= 2
+    if raw_load_u64(factor, (sn - 1) * 8) == 0
+      sn -= 1
+  len = e == 4 ? 2 * sn : sn + n
+  r = __bi_alloc_hot_wide(__bi_tls_slot(0), len)
+  if e == 4
+    __bi_sqr_school(r + 16, square, sn)
+  else
+    __bi_mul_ordered(r + 16, factor, sn, a, n)
+  if raw_load_u64(r + 16, (len - 1) * 8) == 0
+    len -= 1
+  raw_store_u32(r, 4, neg != 0 && e != 4 ? (0 - len) : len)
+  __bi_box(r)
+
 fn w_pow(base, ex) (i64 i64) i64
   Tungsten.export!("w_pow")
   if __rt_is_int?(ex) != 0
@@ -5194,10 +6159,16 @@ fn w_pow(base, ex) (i64 i64) i64
         return __rt_box_int(1)
       if e == 1
         return w_bigint_mark_shared_value(base)
+      if e >= 3 && e <= 5 && __rt_is_bigint?(base) != 0
+        signed_n = __bi_signed_size(base)
+        n = signed_n < 0 ? (0 - signed_n) : signed_n
+        # At most 32 words for the square and 64 for the fourth power.
+        if n >= 2 && n <= 16
+          return __bi_pow_short(__bi_ptr(base) + 16, n, signed_n < 0 ? 1 : 0, e)
       m = e ## u64
       factor = base
       while (m & 1) == 0
-        nxt = w_mul(factor, factor)
+        nxt = __bi_pow_product(factor, factor)
         if factor != base && __rt_is_bigint?(factor) != 0
           w_rt_bigint_release_if_live(__bi_ptr(factor))
         factor = nxt
@@ -5205,12 +6176,12 @@ fn w_pow(base, ex) (i64 i64) i64
       result = factor
       m = m >> 1
       while m != 0
-        nxt = w_mul(factor, factor)
+        nxt = __bi_pow_product(factor, factor)
         if factor != base && factor != result && __rt_is_bigint?(factor) != 0
           w_rt_bigint_release_if_live(__bi_ptr(factor))
         factor = nxt
         if (m & 1) != 0
-          merged = w_mul(result, factor)
+          merged = __bi_pow_product(result, factor)
           if result != base && result != factor && __rt_is_bigint?(result) != 0
             w_rt_bigint_release_if_live(__bi_ptr(result))
           result = merged
@@ -5235,7 +6206,8 @@ fn w_neg(v) (i64) i64
   if __rt_is_int?(v) != 0
     return __bi_box_int_checked(0 - __rt_unbox_int(v))
   if __rt_is_double?(v) != 0
-    return __rt_box_f64(~0.0 - __rt_unbox_f64(v))
+    # From -0.0, so that the negation of 0.0 is -0.0.
+    return __rt_box_f64(raw_bits_to_f64(0x8000_0000_0000_0000 ## u64) - __rt_unbox_f64(v))
   if __bi_has_domain_operand?(v, v) != 0
     r_dom = ccall_nobox("w_rt_domain_neg", v) ## i64
     if r_dom != 4

@@ -1,0 +1,37 @@
+-- Full enumeration on a closed rectangle, with the two
+-- subdivision depths independent.
+import lex_compare
+import rectangle_count
+
+-> tf.enumerate (r : tf.Rect) (f : fq.Form) : ℕ → ℕ → lx.Result :=
+  lx.plan r f (fun _ => tf.shadow r f)
+
++ tf.enumeration (r : tf.Rect) (f : fq.Form) :
+    lx.Enumeration (tf.verify r f) (tf.pairs r f) (tf.enumerate r f)
+  unfold tf.enumerate
+  exact lx.plan_enumeration r f (fun _ => tf.shadow r f) (tf.shadow_at r f)
+
++ tf.enumerate_iff (r : tf.Rect) (f : fq.Form) :
+    (∃ n m cs, tf.enumerate r f n m = lx_list cs) ↔ set.finite (tf.pairs r f)
+  exact lx.finite_iff _ _ _ (tf.enumeration r f)
+
++ tf.enumerate_infinite (r : tf.Rect) (f : fq.Form) :
+    (∃ n m, tf.enumerate r f n m = lx_infinite) ↔ ¬set.finite (tf.pairs r f)
+  exact lx.infinite_iff _ _ _ (tf.enumeration r f)
+
++ tf.enumerate_count (r : tf.Rect) (f : fq.Form) (n m k : ℕ)
+    (i : lx.done (tf.enumerate r f n m)) (j : fc.done (tf.card r f k)) :
+    lx.count (tf.enumerate r f n m) = tf.card r f k
+  exact lx.compare _ _ _ _ ((tf.enumeration r f).sound n m) (tf.card_ok r f k) i j
+
+-> tf.select (r : tf.Rect) (f : fq.Form) (i n m : ℕ) : lx.Lookup :=
+  lx.select i (tf.enumerate r f n m)
+
++ tf.select_hit (r : tf.Rect) (f : fq.Form) (i n m : ℕ) (c : tf.Point)
+    (k : tf.select r f i n m = lx_hit c) :
+    tf.verify r f c ∧ ∃ z, lx.names c z ∧ lx.rank (tf.pairs r f) i z
+  unfold tf.select at k; exact lx.hit _ _ _ ((tf.enumeration r f).sound n m) i c k
+
++ tf.select_iff (r : tf.Rect) (f : fq.Form) (i : ℕ) (z : ℝ × ℝ) (p : set.finite (tf.pairs r f)) :
+    (∃ n m c, tf.select r f i n m = lx_hit c ∧ lx.names c z) ↔ lx.rank (tf.pairs r f) i z
+  unfold tf.select; exact lx.named_iff _ _ _ (tf.enumeration r f) p i z

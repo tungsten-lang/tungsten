@@ -43,6 +43,15 @@ define i64 @w_bigint_tdiv(i64 %x, i64 %y) {
 define i64 @w_bigint_divexact(i64 %x, i64 %y) {
   ret i64 %x
 }
+define i64 @w_bigint_sub_equal_top_finish_raw(i64 %v, i64 %len, i64 %neg, i64 %top) {
+  ret i64 %v
+}
+define i64 @w_decimal_width_i64(i64 %n) {
+  ret i64 1
+}
+define i64 @w_decimal_byte_i64(i64 %n, i64 %width, i64 %index) {
+  ret i64 48
+}
 attributes #2 = { alwaysinline }
 LLVM
 
@@ -79,6 +88,13 @@ LLVM
       raise "import does not share its runtime definition"
   if !cinder_needs_runtime_imports?(IMPORT_CALLER) || cinder_needs_runtime_imports?("; call i64 @w_bigint_divexact(i64 0, i64 0)\n")
     raise "wrong runtime import trigger"
+  ["w_goroutine_spawn", "w_scheduler_start"].each ->(entry)
+    spawn = "call i64 @" + entry + "("
+    if cinder_needs_runtime_imports?(IMPORT_CALLER + "  " + spawn + "i64 4)\n")
+      raise "recycler TLS may outlive its worker"
+    quoted_spawn = "@probe = private constant \[32 x i8\] c\"" + spawn + "\"\n"
+    if !cinder_needs_runtime_imports?(quoted_spawn + "; " + spawn + "\n" + IMPORT_CALLER)
+      raise "text mentioning workers disabled ordinary runtime imports"
   call = "  call i64 @w_bigint_divexact(i64 6, i64 3)\n"
   eight = ""
   i = 0

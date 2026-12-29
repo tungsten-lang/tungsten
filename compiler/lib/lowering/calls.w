@@ -120,6 +120,14 @@
   receiver = node.receiver
   args = node.args
 
+  if ctx[:specialized_callback] != nil && ctx[:specialized_callback][:sites][node] == true
+    return lower_callback_invocation(ctx, node, ctx[:specialized_callback])
+  if ctx[:callback_sites] != nil && ctx[:callback_sites][node] != nil
+    cb = ctx[:callback_sites][node]
+    if cb[:callee] != nil
+      return lower_callback_consumer(ctx, node, cb)
+    return lower_callback_invocation(ctx, node, cb)
+
   # `f(1, _)` — explicit partial application (see placeholder_lambda_for_call).
   placeholder_lambda = placeholder_lambda_for_call(ctx, node)
   if placeholder_lambda != nil
@@ -1258,6 +1266,16 @@
     # Only compilers with the shared-array store guard can request
     # sharing. An older bootstrap compiler still gets an eager copy.
     fn_name = "w_array_dup_cow" if fn_name == "w_array_dup"
+    # Float#floor, #ceil and #round are ccall("w_float_to_int", Math.floor(x))
+    # and so on. Convert Math's raw double without boxing it in between.
+    if fn_name == "w_float_to_int" && args.size() == 2 && ast_kind(args[1]) == :call
+      math_call = args[1]
+      math_recv = math_call.receiver
+      if math_call.name in ("floor" "ceil" "round") && math_call.block == nil && math_call.args != nil && math_call.args.size() == 1 && math_recv != nil && ast_kind(math_recv) in (:var :class_ref) && math_recv.name == "Math"
+        raw_operand = ensure_raw_f64(wfn, lower_expression(ctx, math_call.args[0]))
+        rounded = next_temp(wfn)
+        emit_wire_call_libm_f64(wfn, nil, math_call.name, nil, rounded, raw_operand)
+        return f64_to_int_emit(wfn, rounded)
 
     # Top-level fns compile under `__w_<name>` (the seam namespace that
     # lets source fns override weak runtime defaults), and every call to
@@ -1319,30 +1337,6 @@
     nargs = args.size()
     ctx[:mod][:ccall_fns][fn_name] = nargs - 1
 
-    # Float rounding source methods spell their historical boundary as
-    #
-    #   ccall_nobox("w_numeric_to_i64", Math.floor/ceil/round(value))
-    #
-    # Generic lowering would box Math's f64 result, call back into C only to
-    # unbox it, then convert it. Recognize exactly that composition and keep
-    # it raw: unbox the original operand once, call the same libm function,
-    # and emit the same fptosi operation Clang uses for the old C handler's
-    # `(int64_t)` cast. The outer source-level w_int retains exact boxing.
-    if fn_name == "w_numeric_to_i64" && nargs == 2
-      math_call = args[1]
-      if math_call != nil && ast_kind(math_call) == :call && math_call.block == nil && math_call.args != nil && math_call.args.size() == 1 && math_call.name in ("floor" "ceil" "round")
-        math_recv = math_call.receiver
-        math_recv_name = nil
-        if math_recv != nil && ast_kind(math_recv) in (:var :class_ref)
-          math_recv_name = math_recv.name
-        if math_recv_name == "Math"
-          operand = lower_expression(ctx, math_call.args[0])
-          raw_operand = ensure_raw_f64(wfn, operand)
-          rounded = next_temp(wfn)
-          emit_wire_call_libm_f64(wfn, nil, math_call.name, nil, rounded, raw_operand)
-          converted = next_temp(wfn)
-          emit_wire_fptosi_f64_i64(wfn, converted, rounded)
-          return typed_value(:raw_i64, converted)
     lowered_args = []
     lowered_arg_types = []
     i = 1
@@ -1606,6 +1600,15 @@
       math_lowered = lower_math_intrinsic_call(ctx, name, math_runtime, args)
       if math_lowered != nil
         return math_lowered
+
+  if receiver == nil && ctx[:mod][:known_fn_defs][name] != nil
+    literal = node.block
+    if literal == nil && args.size() > 0 && is_ast_node?(args[args.size() - 1]) && ast_kind(args[args.size() - 1]) == :block
+      literal = args[args.size() - 1]
+    if literal != nil
+      plan = callback_consumer(ctx, node, literal)
+      if plan != nil
+        return lower_callback_consumer(ctx, node, plan)
 
   # Known function → direct call. A `*rest` parameter is one physical
   # Array slot in the callee ABI, so collect the source call's middle args

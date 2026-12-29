@@ -1,0 +1,101 @@
+-- Subtract only after checking all the cuts. The minimum of
+-- the fifteen unsigned differences then has a price witness.
+import five_price_witness
+import five_rank_network
+
+-> db.graph_margin (f g : ℕ → ℕ → ℕ) : ℕ :=
+  (min (fr.load0 g-fr.load0 f) (min (fr.load1 g-fr.load1 f) (min (fr.load2 g-fr.load2 f)
+    (min (fr.load3 g-fr.load3 f) (min (fr.load4 g-fr.load4 f) (min (fr.load01 g-fr.load01 f)
+    (min (fr.load02 g-fr.load02 f) (min (fr.load03 g-fr.load03 f) (min (fr.load04 g-fr.load04 f)
+    (min (fr.load12 g-fr.load12 f) (min (fr.load13 g-fr.load13 f) (min (fr.load14 g-fr.load14 f)
+    (min (fr.load23 g-fr.load23 f) (min (fr.load24 g-fr.load24 f) (fr.load34 g-fr.load34 f)))))))))))))))
+
++ fp.low (a b c : ℕ) : a ≤ min b c ↔ a ≤ b ∧ a ≤ c
+  constructor
+  · intro h; exact ⟨le_trans.nat _ _ _ h (min_le_left.nat b c),le_trans.nat _ _ _ h (min_le_right.nat b c)⟩
+  · intro h; exact le_min.nat _ _ _ h.1 h.2
+
++ fp.reach (a b : ℕ) (x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ)
+    (x : fp.Hit (a:ℝ) x01 x02 x03 x04 x12 x13 x14 x23 x24 x34) (y : fp.Hit (b:ℝ) x01 x02 x03 x04 x12 x13 x14 x23 x24 x34) :
+    fp.Hit ((min a b:ℕ):ℝ) x01 x02 x03 x04 x12 x13 x14 x23 x24 x34
+  obtain u | v := min_cases.nat a b
+  · rw [u.1]; exact x
+  · rw [v.1]; exact y
+
++ fp.level (a b c : ℕ) (p : b ≤ a) (r : c ≤ a-b) (x : ℝ)
+    (e : (a:ℝ)-(b:ℝ) = x) : (c:ℝ) ≤ x
+  have t := (cast_le.real _ _).mpr r; rw [cast_sub.real _ _ p,e] at t; exact t
+
++ fp.floor (f g : ℕ → ℕ → ℕ) (c : db.graph_cuts f g) :
+    fp.Floor (db.graph_margin f g:ℝ) ((g 0 1:ℝ)-(f 0 1:ℝ)) ((g 0 2:ℝ)-(f 0 2:ℝ)) ((g 0 3:ℝ)-(f 0 3:ℝ)) ((g 0 4:ℝ)-(f 0 4:ℝ)) ((g 1 2:ℝ)-(f 1 2:ℝ))
+      ((g 1 3:ℝ)-(f 1 3:ℝ)) ((g 1 4:ℝ)-(f 1 4:ℝ)) ((g 2 3:ℝ)-(f 2 3:ℝ)) ((g 2 4:ℝ)-(f 2 4:ℝ)) ((g 3 4:ℝ)-(f 3 4:ℝ))
+  have h := le_refl.nat (db.graph_margin f g)
+  simp only [db.graph_margin,fp.low] at h
+  obtain ⟨b0,b1,b2,b3,b4,b01,b02,b03,b04,b12,b13,b14,b23,b24,b34⟩ := h
+  obtain ⟨p0,p1,p2,p3,p4,p01,p02,p03,p04,p12,p13,p14,p23,p24,p34⟩ := c
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · unfold fr.load0 at b0; apply fp.level _ _ _ p0 b0; simp only [cast_add.real]; ring
+  · unfold fr.load1 at b1; apply fp.level _ _ _ p1 b1; simp only [cast_add.real]; ring
+  · unfold fr.load2 at b2; apply fp.level _ _ _ p2 b2; simp only [cast_add.real]; ring
+  · unfold fr.load3 at b3; apply fp.level _ _ _ p3 b3; simp only [cast_add.real]; ring
+  · unfold fr.load4 at b4; apply fp.level _ _ _ p4 b4; simp only [cast_add.real]; ring
+  · unfold fr.load01 at b01; apply fp.level _ _ _ p01 b01; simp only [cast_add.real]; ring
+  · unfold fr.load02 at b02; apply fp.level _ _ _ p02 b02; simp only [cast_add.real]; ring
+  · unfold fr.load03 at b03; apply fp.level _ _ _ p03 b03; simp only [cast_add.real]; ring
+  · unfold fr.load04 at b04; apply fp.level _ _ _ p04 b04; simp only [cast_add.real]; ring
+  · unfold fr.load12 at b12; apply fp.level _ _ _ p12 b12; simp only [cast_add.real]; ring
+  · unfold fr.load13 at b13; apply fp.level _ _ _ p13 b13; simp only [cast_add.real]; ring
+  · unfold fr.load14 at b14; apply fp.level _ _ _ p14 b14; simp only [cast_add.real]; ring
+  · unfold fr.load23 at b23; apply fp.level _ _ _ p23 b23; simp only [cast_add.real]; ring
+  · unfold fr.load24 at b24; apply fp.level _ _ _ p24 b24; simp only [cast_add.real]; ring
+  · unfold fr.load34 at b34; apply fp.level _ _ _ p34 b34; simp only [cast_add.real]; ring
+
++ fp.hit (f g : ℕ → ℕ → ℕ) (c : db.graph_cuts f g) :
+    fp.Hit (db.graph_margin f g:ℝ) ((g 0 1:ℝ)-(f 0 1:ℝ)) ((g 0 2:ℝ)-(f 0 2:ℝ)) ((g 0 3:ℝ)-(f 0 3:ℝ)) ((g 0 4:ℝ)-(f 0 4:ℝ)) ((g 1 2:ℝ)-(f 1 2:ℝ))
+      ((g 1 3:ℝ)-(f 1 3:ℝ)) ((g 1 4:ℝ)-(f 1 4:ℝ)) ((g 2 3:ℝ)-(f 2 3:ℝ)) ((g 2 4:ℝ)-(f 2 4:ℝ)) ((g 3 4:ℝ)-(f 3 4:ℝ))
+  obtain ⟨p0,p1,p2,p3,p4,p01,p02,p03,p04,p12,p13,p14,p23,p24,p34⟩ := c
+  unfold db.graph_margin
+  apply fp.reach
+  · refine ⟨1,1,1,1,0,0,0,0,0,0,by decide,?_⟩
+    unfold fr.load0; rw [cast_sub.real _ _ p0]; simp only [cast_add.real]; ring
+  apply fp.reach
+  · refine ⟨1,0,0,0,1,1,1,0,0,0,by decide,?_⟩
+    unfold fr.load1; rw [cast_sub.real _ _ p1]; simp only [cast_add.real]; ring
+  apply fp.reach
+  · refine ⟨0,1,0,0,1,0,0,1,1,0,by decide,?_⟩
+    unfold fr.load2; rw [cast_sub.real _ _ p2]; simp only [cast_add.real]; ring
+  apply fp.reach
+  · refine ⟨0,0,1,0,0,1,0,1,0,1,by decide,?_⟩
+    unfold fr.load3; rw [cast_sub.real _ _ p3]; simp only [cast_add.real]; ring
+  apply fp.reach
+  · refine ⟨0,0,0,1,0,0,1,0,1,1,by decide,?_⟩
+    unfold fr.load4; rw [cast_sub.real _ _ p4]; simp only [cast_add.real]; ring
+  apply fp.reach
+  · refine ⟨0,1,1,1,1,1,1,0,0,0,by decide,?_⟩
+    unfold fr.load01; rw [cast_sub.real _ _ p01]; simp only [cast_add.real]; ring
+  apply fp.reach
+  · refine ⟨1,0,1,1,1,0,0,1,1,0,by decide,?_⟩
+    unfold fr.load02; rw [cast_sub.real _ _ p02]; simp only [cast_add.real]; ring
+  apply fp.reach
+  · refine ⟨1,1,0,1,0,1,0,1,0,1,by decide,?_⟩
+    unfold fr.load03; rw [cast_sub.real _ _ p03]; simp only [cast_add.real]; ring
+  apply fp.reach
+  · refine ⟨1,1,1,0,0,0,1,0,1,1,by decide,?_⟩
+    unfold fr.load04; rw [cast_sub.real _ _ p04]; simp only [cast_add.real]; ring
+  apply fp.reach
+  · refine ⟨1,1,0,0,0,1,1,1,1,0,by decide,?_⟩
+    unfold fr.load12; rw [cast_sub.real _ _ p12]; simp only [cast_add.real]; ring
+  apply fp.reach
+  · refine ⟨1,0,1,0,1,0,1,1,0,1,by decide,?_⟩
+    unfold fr.load13; rw [cast_sub.real _ _ p13]; simp only [cast_add.real]; ring
+  apply fp.reach
+  · refine ⟨1,0,0,1,1,1,0,0,1,1,by decide,?_⟩
+    unfold fr.load14; rw [cast_sub.real _ _ p14]; simp only [cast_add.real]; ring
+  apply fp.reach
+  · refine ⟨0,1,1,0,1,1,0,0,1,1,by decide,?_⟩
+    unfold fr.load23; rw [cast_sub.real _ _ p23]; simp only [cast_add.real]; ring
+  apply fp.reach
+  · refine ⟨0,1,0,1,1,0,1,1,0,1,by decide,?_⟩
+    unfold fr.load24; rw [cast_sub.real _ _ p24]; simp only [cast_add.real]; ring
+  · refine ⟨0,0,1,1,0,1,1,1,1,0,by decide,?_⟩
+    unfold fr.load34; rw [cast_sub.real _ _ p34]; simp only [cast_add.real]; ring

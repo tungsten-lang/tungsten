@@ -1,0 +1,47 @@
+-- Count neighbors only in the same histogram. The weights may
+-- vanish at unused symbols, including the gap at code 5.
+import six_fibers
+
+-> cw6.conflict (n a b c d e f w t : ℕ) : Prop :=
+  cw6.layer n a b c d e f t ∧ cw6.adj n w t
+
+-> cw6.room (a b c d e f m : ℕ) (L : ℕ → ℕ) : Prop :=
+  0 < cw6.value L a b c d e f ∧
+  2*(cw6.value (cw6.bucket cw6.A L) a b c d e f + cw6.value (cw6.bucket cw6.B L) a b c d e f +
+    cw6.value (cw6.bucket cw6.C L) a b c d e f) ≤ m*cw6.value L a b c d e f
+
++ cw6.volume_bound (n a b c d e f w : ℕ) (L : ℕ → ℕ) :
+    sel.count (7^n) (cw6.conflict n a b c d e f w)*cw6.value L a b c d e f ≤
+      cw6.volume cw6.A L n w + cw6.volume cw6.B L n w + cw6.volume cw6.C L n w
+  unfold cw6.volume; unfold sel.count; rw [←sum_mul_const.nat,←sum_add.nat,←sum_add.nat]
+  apply sum_le.nat; intro i hi; by_cases t : cw6.conflict n a b c d e f w i
+  · have g : sel.hit (cw6.conflict n a b c d e f w i) = 1 := by unfold sel.hit; rw [if_pos t]
+    obtain ⟨p,h⟩ := t
+    rw [g,one_mul.nat,cw6.constant L n a b c d e f i p]
+    obtain q | q | q := h <;> unfold sel.hit <;> rw [if_pos q,one_mul.nat] <;> omega
+  · unfold sel.hit; rw [if_neg t,zero_mul.nat]; omega
+
++ cw6.sparse (n a b c d e f m : ℕ) (L : ℕ → ℕ) (h : cw6.room a b c d e f m L)
+    (w : ℕ) (g : cw6.layer n a b c d e f w) :
+    2*sel.count (7^n) (cw6.conflict n a b c d e f w) ≤ m
+  have l := cw6.volume_bound n a b c d e f w L
+  rw [cw6.fiber,cw6.fiber,cw6.fiber,cw6.constant _ _ _ _ _ _ _ _ _ g,cw6.constant _ _ _ _ _ _ _ _ _ g,cw6.constant _ _ _ _ _ _ _ _ _ g] at l
+  obtain ⟨p,u⟩ := h; by_contra bad
+  have s : m < 2*sel.count (7^n) (cw6.conflict n a b c d e f w) := by omega
+  linarith [mul_lt_mul_of_pos_right.nat _ _ _ s p]
+
+-> cw6.enough (n a b c d e f k m : ℕ) : Prop :=
+  2*((n*(6*m)+1)*k)*fact a*fact b*fact c*fact d*fact e*fact f ≤ fact n
+
++ cw6.population (n a b c d e f k m : ℕ) (g : a+b+c+d+e+f = n) (h : cw6.enough n a b c d e f k m) :
+    2*((n*(6*m)+1)*k) ≤ sel.count (7^n) (cw6.layer n a b c d e f)
+  have l := cw6.multinomial n a b c d e f g
+  unfold cw6.enough at h; by_contra bad
+  have p : sel.count (7^n) (cw6.layer n a b c d e f) < 2*((n*(6*m)+1)*k) := by omega
+  have x := mul_lt_mul_of_pos_right.nat _ _ _ p (fact_pos a)
+  have y := mul_lt_mul_of_pos_right.nat _ _ _ x (fact_pos b)
+  have z := mul_lt_mul_of_pos_right.nat _ _ _ y (fact_pos c)
+  have i := mul_lt_mul_of_pos_right.nat _ _ _ z (fact_pos d)
+  have j := mul_lt_mul_of_pos_right.nat _ _ _ i (fact_pos e)
+  have r := mul_lt_mul_of_pos_right.nat _ _ _ j (fact_pos f)
+  omega

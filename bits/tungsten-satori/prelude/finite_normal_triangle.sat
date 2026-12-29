@@ -1,0 +1,41 @@
+-- Pairwise compatibility is forced on any triangle where two
+-- normal functionals at a vertex are independent.
+import finite_normal_pair
+
+-> fhn.lift (d : ℕ) (F : α → ℕ → ℝ) (v t : ℕ → ℝ) (x : α) : Prop :=
+  ∀ u, finite_l2.dot d (F x) u = finite_l2.dot d t u - finite_l2.dot d v t*finite_l2.dot d v u
+
++ fhn.wedge (d : ℕ) (F G : α → ℕ → ℝ) (v w t : ℕ → ℝ)
+    (p : fhn.pair d F G) (a : fhn.normal d F v) (b : fhn.normal d G w)
+    (s : ℝ) (h : ∀ z, finite_l2.dot d v (G z) = s*finite_l2.dot d w (F z))
+    (x y : α) (f : fhn.lift d F v t x) (g : fhn.lift d G w t y) (u : ℕ → ℝ) :
+    finite_l2.dot d (F y) u - finite_l2.dot d (G x) u =
+      s*(finite_l2.dot d v t*finite_l2.dot d w u - finite_l2.dot d w t*finite_l2.dot d v u)
+  obtain ⟨z,e⟩ := a.2.2 u
+  have r := e (F y)
+  rw [finite_l2.dot_comm d (F z),p.1 y z,g (G z),b.2.1 z,a.2.1 y,finite_l2.dot_comm d u] at r
+  have q := e (G x)
+  rw [finite_l2.dot_comm d (F z),←p.2 x z,f (G z),h z,h x,finite_l2.dot_comm d u] at q
+  have i := e w; rw [finite_l2.dot_comm d (F z),finite_l2.dot_comm d u] at i
+  have j := f w; rw [finite_l2.dot_comm d (F x),finite_l2.dot_comm d t] at j
+  linear_combination -r + q + (s*finite_l2.dot d v t)*i - (s*finite_l2.dot d v u)*j
+
++ fhn.dependent (d : ℕ) (F G H : α → ℕ → ℝ) (v w r : ℕ → ℝ)
+    (p : fhn.pair d F G) (q : fhn.pair d F H) (m : fhn.pair d G H)
+    (a : fhn.normal d F v) (b : fhn.normal d G w) (c : fhn.normal d H r)
+    (e : fhn.link d F G v w) (f : fhn.link d F H v r) (g : ¬fhn.link d G H w r)
+    (x z : α) :
+    finite_l2.dot d v (G x)*finite_l2.dot d v (H z) =
+      finite_l2.dot d v (H x)*finite_l2.dot d v (G z)
+  obtain bad | alt := fhn.alternative d G H w r m b c
+  · exfalso; exact g bad
+  obtain ⟨i,u⟩ := a.2.2 (F x)
+  obtain ⟨j,t⟩ := b.2.2 (F x)
+  obtain ⟨l,y⟩ := c.2.2 (F x)
+  have A := fhn.wedge d F G v w (F x) p a b 1 (by intro s; rw [e s]; ring) i j u t (H z)
+  have B := fhn.wedge d F H v r (F x) q a c 1 (by intro s; rw [f s]; ring) i l u y (G z)
+  have C := fhn.wedge d G H w r (F x) m b c (-1) (by intro s; rw [alt s]; ring) j l t y (F z)
+  rw [q.2 j z,m.2 i z,a.2.1 x,←e x] at A
+  rw [p.2 l z,a.2.1 x,←f x] at B
+  rw [←e x,←f x,←e z,←f z] at C
+  linarith

@@ -1,0 +1,64 @@
+-- The least semiring preorder containing le. This distinguishes a
+-- formal comparison from its interpretation by actual restriction maps.
+import strassen_catalyst
+
+-> sc.generated (B : seg.Ops α) (le : α → α → Prop) (x y : α) : Prop :=
+  ∀ R, sc.Order B R → sc.sub le R → R x y
+
++ sc.include (B : seg.Ops α) (le : α → α → Prop) : sc.sub le (sc.generated B le)
+  intro x y r R h e; exact e x y r
+
++ sc.induct (B : seg.Ops α) (le : α → α → Prop) (x y : α)
+    (p : ∀ R, sc.Order B R → sc.sub le R → sc.same R x y) : sc.same (sc.generated B le) x y
+  refine ⟨?_,?_⟩
+  · intro R h e; exact (p R h e).1
+  · intro R h e; exact (p R h e).2
+
++ sc.closure (B : seg.Ops α) (le : α → α → Prop) : sc.Order B (sc.generated B le)
+  refine ⟨⟨?_,?_,?_,?_,?_,?_,?_,?_⟩,?_,?_,?_,?_⟩
+  · intro x y R h e; exact h.laws.plus x y
+  · intro x y z; apply sc.induct; intro R h e; exact h.laws.group x y z
+  · intro x y R h e; exact h.laws.times x y
+  · intro x y z; apply sc.induct; intro R h e; exact h.laws.assoc x y z
+  · intro x y z; apply sc.induct; intro R h e; exact h.laws.dist x y z
+  · intro x; apply sc.induct; intro R h e; exact h.laws.unit x
+  · intro x y R h e; exact h.laws.project x y
+  · intro x R h e; exact h.laws.bottom x
+  · intro x R h e; exact h.refl x
+  · intro x y z a b R h e; exact h.trans x y z (a R h e) (b R h e)
+  · intro x y z a R h e; exact h.add x y z (a R h e)
+  · intro x y z a R h e; exact h.mul x y z (a R h e)
+
++ sc.closed (B : seg.Ops α) (le : α → α → Prop) (h : sc.Order B le) :
+    sc.sub (sc.generated B le) le
+  intro x y p; exact p le h (by intro a b u; exact u)
+
+-> sc.by_value (V : α → ℝ) (x y : α) : Prop := V x ≤ V y
+
++ sc.respects (B : seg.Ops α) (le : α → α → Prop) (V : α → ℝ) (v : sc.Val B le V)
+    (low : ∀ x, le B.one x) : sc.Order B (sc.by_value V)
+  refine ⟨⟨?_,?_,?_,?_,?_,?_,?_,?_⟩,?_,?_,?_,?_⟩
+  · intro x y; unfold sc.by_value; rw [v.add,v.add]; linarith
+  · intro x y z; unfold sc.same; unfold sc.by_value; simp only [v.add]; constructor <;> linarith
+  · intro x y; unfold sc.by_value; rw [v.mul,v.mul]; linarith
+  · intro x y z; unfold sc.same; unfold sc.by_value; simp only [v.mul]; constructor <;> linarith
+  · intro x y z; unfold sc.same; unfold sc.by_value; simp only [v.mul,v.add]; constructor <;> linarith
+  · intro x; unfold sc.same; unfold sc.by_value; simp only [v.mul,v.one]; constructor <;> linarith
+  · intro x y; unfold sc.by_value; rw [v.add]; linarith [v.positive y]
+  · intro x; exact v.mono _ _ (low x)
+  · intro x; unfold sc.by_value; linarith
+  · intro x y z a b; unfold sc.by_value at a b ⊢; linarith
+  · intro x y z a; unfold sc.by_value at a ⊢; rw [v.add,v.add]; linarith
+  · intro x y z a; unfold sc.by_value at a ⊢; rw [v.mul,v.mul]
+    exact mul_le_mul_of_nonneg_right.real _ _ _ a (by linarith [v.positive z])
+
++ sc.gain_lt (B : seg.Ops α) (le : α → α → Prop) (low : ∀ x, le B.one x)
+    (V : α → ℝ) (v : sc.Val B le V) (x y : α) (g : sc.gain B (sc.generated B le) x y) :
+    V x < V y
+  obtain ⟨t,step⟩ := g
+  have inc : sc.sub le (sc.by_value V) := by intro a b p; exact v.mono a b p
+  have a := step _ (sc.respects B le V v low) inc
+  unfold sc.by_value at a; rw [v.add,v.mul,v.mul,v.one] at a
+  by_contra bad
+  have b := mul_le_mul_of_nonneg_left.real (V y) (V x) (V t) (by linarith) (by linarith [v.positive t])
+  linarith

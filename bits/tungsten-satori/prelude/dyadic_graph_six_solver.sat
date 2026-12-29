@@ -1,0 +1,39 @@
+-- Discharge the large product comparison once. The decision
+-- procedure only uses the cuts and two small integer coefficients.
+import dyadic_six_caps
+import dyadic_graph_radix_solver
+
+-> db.graph_six_decide (f g : ℕ → ℕ → ℕ) : dnet.Result :=
+  dar.run f g (7*db.graph_peak f g ≤ 22*db.graph_margin f g)
+
++ cw6.graph_test (R B : ℕ) : dar.test 18 43 R B ↔ 7*R ≤ 22*B
+  have a : dar.a 18 43 = 7 := by decide
+  have b : dar.b 18 43 = 22 := by decide
+  unfold dar.test; rw [a,b]; constructor <;> intro h <;> omega
+
++ db.graph_six_yes_iff (f g : ℕ → ℕ → ℕ) :
+    db.graph_six_decide f g = dnet_yes ↔ db.graph_rate_order 18 43 f g
+  unfold db.graph_six_decide; rw [dar.yes,db.graph_rate_iff 18 43 (by decide),cw6.graph_test]
+
++ db.graph_six_yes (d : ℕ) (hd : 3 ≤ d) (v : ℕ → ℕ) (w : five.Inside d v) (p : five.Distinct 5 v)
+    (f g : ℕ → ℕ → ℕ) (e : db.graph_six_decide f g = dnet_yes) :
+    db.oldBelow d (db.graph5 v f) (db.graph5 v g)
+  unfold db.graph_six_decide at e; rw [dar.yes] at e
+  exact db.graph_rate_yes 18 43 (by decide) db.triangle_43 d hd v w p f g e.1 ((cw6.graph_test _ _).mpr e.2)
+
++ db.graph_six_no (d : ℕ) (v : ℕ → ℕ) (w : five.Inside d v) (p : five.Distinct 5 v)
+    (f g : ℕ → ℕ → ℕ) (e : db.graph_six_decide f g = dnet_no) :
+    ¬db.oldBelow d (db.graph5 v f) (db.graph5 v g)
+  unfold db.graph_six_decide at e
+  intro h; exact (dar.no _ _ _).mp e (db.graph5_necessary d v w p f g h)
+
++ db.graph_six_refines (f g : ℕ → ℕ → ℕ)
+    (h : db.graph_radix_decide f g ≠ dnet_unknown) :
+    db.graph_six_decide f g = db.graph_radix_decide f g
+  unfold db.graph_six_decide; unfold db.graph_radix_decide at h ⊢
+  by_cases c : db.graph_cuts f g
+  · have e : 15*db.graph_peak f g ≤ 44*db.graph_margin f g
+      by_contra n; exact h ((dar.unknown _ _ _).mpr ⟨c,n⟩)
+    have l : 7*db.graph_peak f g ≤ 22*db.graph_margin f g := by omega
+    rw [(dar.yes _ _ _).mpr ⟨c,l⟩,(dar.yes _ _ _).mpr ⟨c,e⟩]
+  · rw [(dar.no _ _ _).mpr c,(dar.no _ _ _).mpr c]

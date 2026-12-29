@@ -1,0 +1,26 @@
+-- Project along an off-diagonal sign, then remove all the
+-- exceptional rows. Only k-1-n binary coordinates remain.
+import simple_walsh_anchor
+
++ sws.compress (k r n m d p q : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
+    (a : p < r) (b : q < r) (u : p ≠ q) (T S : ℕ → ℕ) (D : ℕ → ℤ)
+    (l : k ≤ n+1+d) (f : sws.listing n r T) (g : sws.listing m r S)
+    (z : ∀ i < n, p ≠ T i ∧ q ≠ T i)
+    (j0 : ∀ i < m, S i ≠ p ∧ S i ≠ q) (v : ∀ i < m, ∀ j < n, S i ≠ T j)
+    (t : ∀ i < n, fpar.exception (finite_l2.dot k (A (T i)) (B (T i))))
+    (e : ∀ i < m, fpar.rem ((D i):ℝ) 1 ∧ fpar.rem (((D i):ℝ)*finite_l2.dot k (A (S i)) (B (S i))) 1) :
+    wcp.table k m m d (sws.scale k p q A B S (fun i => ((D i):ℝ)*(1/2))) (fun j => B (S j))
+  obtain ⟨C,y⟩ := spm.block k r n A B h T (by intro i hi; exact ⟨f.1 i hi,t i hi⟩) f.2 p q a b u
+    (by intro i hi; exact (z i hi).1) (by intro i hi; exact (z i hi).2)
+  have w : finite_l2.dot k (A p) (B q) ≠ 0
+    intro x; have t1 := (h p a q b).mpr u; rw [x] at t1; linarith
+  apply wcp.anchor k n m m d (sws.scale k p q A B T (fun i => ((C i):ℝ))) (fun j => B (T j)) _ _ (A p) (B q) l w
+  · exact sws.annihilate k r n p q A B h a b u T _
+  · exact sws.annihilate k r m p q A B h a b u S _
+  · intro i hi j hj; rw [sws.value]; exact y i hi j hj
+  · intro i hi j hj; rw [sws.value]
+    have o := (z i hi).2; have o1 := v j hj i hi
+    exact fpar.weight _ _ (spm.side k r A B h p q a b u _ _ (f.1 i hi) (g.1 j hj) (by omega) (j0 j hj).1 (by omega)).1
+  · intro i hi j hj; rw [sws.value]; have o := (z j hj).1
+    exact sws.side _ _ (spm.side k r A B h p q a b u _ _ (g.1 i hi) (f.1 j hj) (j0 i hi).2 (by omega) (v i hi j hj)).1
+  · exact sws.clean k r m p q A B h a b u S D g j0 e

@@ -758,6 +758,18 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   # compiled method bodies. Other gvars hold boxed WValues and stay non-int.
   when :gvar
     return node.name == "$value"
+  when :view_field_var
+    # Only scalar machine fields of a proven raw layout. A w64/object
+    # already holds a WValue. A pointer or an inline array is not an int.
+    if mod == nil || mod[:view_raw_classes] == nil || node.receiver == nil || node.field == "value"
+      return false
+    recv = infer_type(node.receiver, declared_types, mod[:fn_return_types], lowering_infer_maps)
+    if recv == nil || mod[:view_raw_classes][recv.to_s()] != true
+      return false
+    layout = mod[:view_layouts][recv.to_s()]
+    if layout == nil || layout[node.field] == nil
+      return false
+    return layout[node.field][:type] in ("i64" "u64" "i32" "u32" "i16" "u16" "i8" "u8")
   when :unary_op
     return int_shaped_node?(node.operand, declared_types, mod)
   # `expr ## i64` / `## u64` names a machine-int representation for the whole
@@ -1066,6 +1078,12 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     value = node.value
     if target != nil && ast_kind(target) == :var
       vname = target.name
+      # Track View.at(ptr) in this round's scratch type map. The ordinary
+      # candidate seed is i64 until the first round eliminates the view
+      # itself. Never let a reassignment establish a layout across a join.
+      if t == :assign && value != nil && ast_kind(value) == :call && value.name == "at" && node.type_hint == nil && promote_scan_state[:writes] != nil && promote_scan_state[:writes][vname] == 1
+        if value.receiver != nil && ast_kind(value.receiver) in (:class_ref :var) && value.block == nil && value.args.size() == 1 && mod[:view_raw_classes][value.receiver.name] == true
+          declared_types[vname] = normalize_type_symbol(value.receiver.name)
       rec = ensure_promote_record(records, vname)
       if int_shaped_node?(value, declared_types, mod)
         rec[:has_int_assign] = true
@@ -1407,7 +1425,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
       i += 1
   promoted
 
--> raw_int_candidate_map(body, declared_types, mod = nil, raw_return = false, is_toplevel = false)
+-> raw_int_candidate_map(body, declared_types, mod = nil, raw_return = false, is_toplevel = false, writes = nil)
   candidates = {}
   hinted = {}
   collect_raw_candidate_names_list(body, candidates, hinted, declared_types)
@@ -1467,10 +1485,13 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
       mod[:promote_raw_return] = true
     if mod != nil && has_typed_ctx
       mod[:promote_typed_context] = true
+    if mod != nil && mod[:view_raw_classes] != nil
+      promote_scan_state[:writes] = writes
     promote_scan_state[:filter] = candidates
     promote_scan_state[:def_filter] = def_filter
     promote_scan_state[:skip_defs] = !first_round
     visit_promote_list(body, records, known, mod)
+    promote_scan_state[:writes] = nil
     promote_scan_state[:filter] = nil
     promote_scan_state[:def_filter] = nil
     promote_scan_state[:skip_defs] = false
@@ -1850,7 +1871,9 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     cls = k.slice(0, dot)
     next if !(cls in ("Integer" "Int" "BigInt" "Numeric" "Comparable"))
     sel = k.slice(dot + 1, k.size() - dot - 1)
-    slash = sel.index("/")
+    # BigInt.//1 is the one-argument division operator. Only the last
+    # slash separates the selector from its arity.
+    slash = sel.rindex("/")
     sel = sel.slice(0, slash) if slash != nil
     if sel in ("+" "-" "*" "/" "%" "**" "<<" ">>" "&" "|" "^" "~" "-@" "+@" "<=>" "==" "!=" "<" ">" "<=" ">=" "===" "eql?" "equal?" "coerce" "div" "mod" "modulo" "divmod" "quo" "pow" "to_int" "to_i") || int_temp_reader_method?(sel)
       if !definition_from_core?(asts[k]) && ast_get(asts[k], :overload_dispatcher) != true
@@ -3394,7 +3417,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
 #   while ...
 #     y = <pure elementwise tree>            # old y dies here
 #
-# Every other use of y in the lexical scope must be a read-only []/size/length
+# Every other use of y in the lexical scope must be a scalar []/size/length
 # receiver use or one of those update RHS trees. A bare copy, call argument,
 # capture, store, return, or unknown use rejects the candidate. The seed and
 # each update are pure dot/libm trees, so they cannot retain an alias; the
@@ -3432,7 +3455,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   false
 
 -> fused_reuse_walk(node, var_name, st)
-  if node == nil || st[:ok] != true
+  if node == nil || st[:rejection] != nil
     return nil
   if !is_ast_node?(node)
     if type(node) == "Array"
@@ -3454,32 +3477,36 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
       nval = node.value
       if st[:assigns] == 1
         if !fused_reuse_seed?(nval)
-          st[:ok] = false
+          st[:rejection] = :no_fresh_seed
       else
         if ast_get(nval, :reuse_safe) == true || !fused_reuse_tree?(nval)
-          st[:ok] = false
+          st[:rejection] = :unsupported_update
         else
           st[:updates].push(node)
       return nil
   if k == :call
     recv = node.receiver
     if recv != nil && is_ast_node?(recv) && ast_kind(recv) == :var && recv.name == var_name
+      # A range subscript exposes the destination's storage to another array.
+      if node.name == "[]" && node.args != nil && node.args.size() == 1 && range_index?(node.args[0])
+        st[:rejection] = :possible_alias
+        return nil
       if node.block == nil && node.name in ("[]" "\[]" "size" "length")
         fused_reuse_walk(node.args, var_name, st)
         return nil
-      st[:ok] = false
+      st[:rejection] = :unsafe_receiver
       return nil
   if k == :var && node.name == var_name
-    st[:ok] = false
+    st[:rejection] = :possible_alias
     return nil
 
   kid = kind_id_table[k]
   if kid == nil
-    st[:ok] = false
+    st[:rejection] = :unknown_use
     return nil
   keys = slab_keys_table[kid]
   if keys == nil
-    st[:ok] = false
+    st[:rejection] = :unknown_use
     return nil
   n_keys = keys.size()
   i = 0
@@ -3489,9 +3516,10 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   nil
 
 # Mark only reassignments; the first assignment must allocate the unique seed.
--> mark_fused_reuse_assignments(body)
+-> mark_fused_reuse_assignments(body, explain)
   if body == nil || type(body) != "Array"
     return nil
+  proofs = explain ? {} : nil
   seeds = []
   n_body = body.size()
   i = 0
@@ -3507,11 +3535,13 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   si = 0
   while si < n_seeds
     candidate = seeds[si]
-    st = {ok: true, assigns: 0, updates: []}
+    st = {rejection: nil, assigns: 0, updates: []}
     fused_reuse_walk(body, candidate[:name], st)
+    if explain && proofs[candidate[:name]] == nil
+      proofs[candidate[:name]] = {seed: candidate[:node], rejection: st[:rejection]}
     updates = st[:updates]
     n_updates = updates.size()
-    if st[:ok] == true && st[:assigns] > 1 && n_updates > 0
+    if st[:rejection] == nil && st[:assigns] > 1 && n_updates > 0
       ui = 0
       while ui < n_updates
         upd = updates[ui]
@@ -3519,7 +3549,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
         ast_set(upd.value, :auto_reuse_target, true)
         ui += 1
     si += 1
-  nil
+  proofs
 
 # ==== Mutate-if-unique accumulator analysis (E4 stage 1) ====
 #

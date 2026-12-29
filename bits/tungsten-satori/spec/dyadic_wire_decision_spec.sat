@@ -1,0 +1,97 @@
+import dyadic_wire_decision
+import dyadic_wire_limit
+import interval_ties
+
+-> min_test.x : sc.Expr := sc_arg 0
+-> min_test.xx : sc.Expr := sc_product min_test.x min_test.x
+-> min_test.cube : sc.Expr := sc_product min_test.xx min_test.x
+-> min_test.a : sc.Expr := ic.copies min_test.x 24
+-> min_test.b : sc.Expr := sc_sum (ic.copies min_test.xx 9) (ic.integer 15)
+
++ min_test.gap (q : ℝ) :
+    ic.at min_test.b q - ic.at min_test.a q = (3*q-4)*(3*q-4)
+  change db.poly (ic.copies min_test.xx 9) q + ic.at (ic.integer 15) q - db.poly (ic.copies min_test.x 24) q = (3*q-4)*(3*q-4)
+  rw [db.copies_eval _ 9 (by decide),db.copies_eval _ 24 (by decide),ic.integer_eval]
+  simp only [db.poly,min_test.xx,min_test.x,sc.eval]; ring
+
+-- The exact tie at 4/3 lies inside a cell at every subdivision depth.
++ min_test.never (n : ℕ) : ¬ic.check min_test.a min_test.b n 1 2
+  have cell := mesh.thirds (4/3) n 1 2 (by decide) (by decide)
+  apply ic.tie_obstruction _ _ (4/3) (by decide) n 1 2 cell
+  intro q lo hi
+  have p := mul_pos.real (4-3*q) (4-3*q) (by linarith) (by linarith)
+  have e := min_test.gap q; nlinarith
+
++ min_test.exact : db.wire_argmin min_test.a min_test.b 1 = 4/3
+  decide
+
++ min_test.prove :
+    db.oldBelow 1 (db.wire_expr min_test.a) (db.wire_expr min_test.b)
+  exact db.decide_sound min_test.a min_test.b 0 1 (by decide)
+
++ min_test.tie (s : ℝ) (hs : 0 < s) :
+    ¬sc.strict (db.Odata 1 s) s (db.wire_expr min_test.a) (db.wire_expr min_test.b)
+  rw [db.quadratic_strict _ _ 1 (by decide) s hs]; decide
+
++ min_test.strict_zero (s : ℝ) (hs : 0 < s) :
+    sc.strict (db.Odata 0 s) s (db.wire_expr min_test.a) (db.wire_expr min_test.b)
+  rw [db.quadratic_strict _ _ 0 (by decide) s hs]; decide
+
+-- Adding a common cubic leaves the same quadratic difference.
++ min_test.cancel :
+    db.wire_decide (sc_sum min_test.a min_test.cube) (sc_sum min_test.cube min_test.b) 0 2 = ic_proved
+  decide
+
++ min_test.leading : ¬ic.quadratic min_test.cube min_test.b
+  decide
+
++ min_test.ends :
+    qm.argmin 0 (-1) 1 2 = 2 ∧ qm.argmin (-1) 3 1 2 = 1 ∧ qm.argmin (-1) 2 1 2 = 2
+  decide
+
++ min_test.clip :
+    qm.argmin 1 0 1 2 = 1 ∧ qm.argmin 1 (-8) 1 2 = 2 ∧ qm.argmin 1 4 (-3) (-1) = -2
+  decide
+
++ min_test.constant : qm.argmin 0 0 3 3 = 3
+  decide
+
+-- The counterexample to 5q ≤ 2q²+3 is available at depth zero.
+-> min_test.five : sc.Expr := ic.copies min_test.x 5
+-> min_test.quad : sc.Expr := sc_sum (ic.copies min_test.xx 2) (ic.integer 2)
+
++ min_test.witness : db.wire_argmin min_test.five min_test.quad 1 = 5/4
+  decide
+
++ min_test.refute : ¬db.oldBelow 1 (db.wire_expr min_test.five) (db.wire_expr min_test.quad)
+  exact db.refutation_sound min_test.five min_test.quad 0 1 (by decide)
+
++ min_test.higher :
+    db.wire_decide min_test.x min_test.cube 0 1 = ic_proved ∧
+    db.wire_decide min_test.cube min_test.x 0 1 = ic_refuted
+  decide
+
+-- Multiplying the preceding inequality by q passes at the endpoints,
+-- fails at 5/4, and raises the degree beyond the quadratic shortcut.
++ min_test.refine :
+    db.wire_decide (sc_product min_test.five min_test.x) (sc_product min_test.quad min_test.x) 0 1 = ic_unknown ∧
+    db.wire_decide (sc_product min_test.five min_test.x) (sc_product min_test.quad min_test.x) 2 1 = ic_refuted
+  decide
+
+#axioms qm.minimum
+#axioms ic.degree_iff
+#axioms ic.quadratic_iff
+#axioms ic.quadratic_order
+#axioms ic.quadratic_strict
+#axioms ic.tie_obstruction
+#axioms db.min_rate
+#axioms db.gap_attained
+#axioms db.quadratic_order
+#axioms db.quadratic_strict
+#axioms db.decide_low
+#axioms db.decide_sound
+#axioms db.refutation_sound
+#axioms db.decide_refutation
+#axioms db.decide_strict
+#axioms min_test.never
+#axioms min_test.prove

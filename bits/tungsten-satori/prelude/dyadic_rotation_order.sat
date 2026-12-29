@@ -1,0 +1,59 @@
+-- Matching concrete tensors have the same finite form on the
+-- active sites. This gives both implications for the raw orders.
+import dyadic_rotation
+
++ rd.finite (d : ℕ) (Y : db.New) : da.Finite (rd.active d Y)
+  exact dm.finite (d+3) _ (da.finite_tensor d 1 (db.newBlocks Y))
+
++ rd.order (d : ℕ) (Y Z : db.New) :
+    db.newBelow d Y Z ↔ da.Order (d+1+2) (rd.active d Y) (rd.active d Z)
+  rw [dm.new_iff]
+  have e : d+1+2 = d+3 := by omega
+  rw [e]
+  exact (dm.order (d+3) _ _ (da.finite_tensor d 1 (db.newBlocks Y)) (da.finite_tensor d 1 (db.newBlocks Z))).symm
+
++ rd.compare (d : ℕ) (X Y : db.Old) (U V : db.New) (x : rd.match d X U) (y : rd.match d Y V) :
+    db.oldBelow (d+1) X Y ↔ db.newBelow d U V
+  have p : db.oldBelow (d+1) X Y ↔ da.Order (d+1+2) (dp.form (d+1) X) (dp.form (d+1) Y)
+    exact dm.old_iff (d+1) X Y
+  rw [p,rd.order]; unfold rd.match at x y
+  constructor
+  · intro h
+    exact da.change _ _ _ _ _ (da.symm _ _ x) (da.symm _ _ y) (dp.finite (d+1) X) (rd.finite d V) h
+  · intro h; exact da.change _ _ _ _ _ x y (rd.finite d U) (dp.finite (d+1) Y) h
+
++ db.rotate_iff (d : ℕ) (X Y : db.Old) :
+    db.newBelow d (db.rotate X) (db.rotate Y) ↔ db.oldBelow (d+1) X Y
+  exact (rd.compare d X Y _ _ (rd.rotate d X) (rd.rotate d Y)).symm
+
++ rd.same (d : ℕ) (X : db.Old) (U : db.New) (x : rd.match d X U) :
+    sc.same (db.newBelow d) (db.rotate X) U
+  have r := db.refl_old (d+1) X
+  exact ⟨(rd.compare d X X _ _ (rd.rotate d X) x).mp r,(rd.compare d X X _ _ x (rd.rotate d X)).mp r⟩
+
++ rd.add (d : ℕ) (X Y : db.Old) (U V : db.New) (x : rd.match d X U) (y : rd.match d Y V) :
+    rd.match d (db.old.add X Y) (db.new.add U V)
+  unfold rd.match at x y ⊢
+  have f : da.Iso (rd.form d (db.new.add U V)) (da.cat (rd.form d U) (rd.form d V))
+    unfold rd.form; rw [dc.sum]; exact da.append_tensor d 1 (db.newBlocks U) (db.newBlocks V)
+  have a := dm.iso (d+3) _ _ f
+  have b := dm.cat (d+3) (rd.form d U) (rd.form d V)
+  have c := dm.iso (d+3) _ _ (da.cats _ _ _ _ x y)
+  have t := dp.sum (d+1) X Y
+  have e : d+1+2 = d+3 := by omega
+  rw [e] at t
+  have q : da.Iso (rd.active d (db.new.add U V)) (dm.cut (d+3) (da.cat (rd.active d U) (rd.active d V)))
+    exact da.trans _ _ _ a b
+  exact da.trans _ _ _ (da.trans _ _ _ t c) (da.symm _ _ q)
+
++ rd.mul (d : ℕ) (X Y : db.Old) (U V : db.New) (x : rd.match d X U) (y : rd.match d Y V) :
+    rd.match d (db.old.mul X Y) (db.new.mul U V)
+  unfold rd.match at x y ⊢
+  have f : da.Iso (rd.form d (db.new.mul U V)) (da.product (rd.form d V) (rd.form d U))
+    unfold rd.form; rw [dc.mul]; exact dm.cross d (db.newBlocks U) (db.newBlocks V)
+  have a := dm.iso (d+3) _ _ f
+  have b := dm.product (d+3) (rd.form d V) (rd.form d U)
+  have c := da.comm _ _ (rd.finite d V) (rd.finite d U)
+  have p := da.trans _ _ _ (dp.mul (d+1) X Y) (da.congr _ _ _ _ x y)
+  have q : da.Iso (rd.active d (db.new.mul U V)) (da.product (rd.active d V) (rd.active d U)) := by exact da.trans _ _ _ a b
+  exact da.trans _ _ _ p (da.symm _ _ (da.trans _ _ _ q c))

@@ -1,0 +1,20 @@
+-- The strict endpoint is twenty-three vacancies for k=47.
+import finite_reflection_completion
+
++ fjp.twenty_three_cut : fxt.cutoff 47 1128 1105 7
+  exact fjp.threshold 47 1105 23 (by decide) (by decide) (by decide) 7 (by decide) (by decide)
+
++ fjp.prefix (n : ℕ) (l : 1105 ≤ n) (u : n ≤ 1128)
+    (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 n A A 48 1) :
+    ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < n, B i = A i) ∧
+      ∀ x, finite_l2.dot 47 x x = 7 →
+        ((∀ i < n, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, n ≤ i ∧ fqh.line 47 x (B i))
+  have r : ((47:ℕ):ℝ)+1 = 48 := by decide
+  rw [←r] at h
+  exact fxt.recognize 47 1128 1105 7 fjp.twenty_three_cut n l u (by left; omega) A h
+
++ fjp.twenty_three (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1105 A A 48 1) :
+    ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1105, B i = A i) ∧
+      ∀ x, finite_l2.dot 47 x x = 7 →
+        ((∀ i < 1105, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, 1105 ≤ i ∧ fqh.line 47 x (B i))
+  exact fjp.prefix 1105 (by decide) (by decide) A h

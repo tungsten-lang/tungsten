@@ -1,0 +1,75 @@
+import dyadic_strict_comparison
+
+-- Both errors carry a nonzero modular multiple. A real-only
+-- estimate on the difference would fail even for this pair.
++ reblock_test.modular : seg.error 1 ((-1)*(1/2)) (7*(65/2))
+  have p : seg.error 3 (-1) 7 := by exact ⟨-1,by decide⟩
+  have q : seg.error 5 (1/2) (65/2) := by exact ⟨-1,by decide⟩
+  have x : seg.dyadic 1 (1/2) := by exact ⟨by decide,1,by decide⟩
+  have y : seg.dyadic 3 7 := by exact ⟨by decide,56,by decide⟩
+  exact dq.combine 1 3 1 (-1) 7 (1/2) (65/2) p q x y
+
+-- Supply two copies of each length-4 block. The initial trial
+-- projects to its first summand, with one copy and height zero.
++ reblock_test.input (d t b : ℕ) (W : db.New) :
+    dc.trial d W (db.new.add W W) t 1 0 0 b
+  have a : dc.into (db.newBlocks W) (db.newBlocks (db.new.add W W))
+    rw [dc.sum]
+    apply dc.lift (db.newBlocks W) _ (dr.nonempty db.unit W.blocks) (fun i => i) (fun i => i)
+    intro i hi; rw [length_append]
+    exact ⟨by omega,rfl,dc.left _ _ i hi⟩
+  obtain ⟨f,g,h⟩ := a t
+  refine ⟨dc.D g,dc.A g,dc.A g,dc.P ((length (db.newBlocks W))^t) f,?_,?_,?_,?_⟩
+  · intro s r z i; unfold dc.D; exact db.bit_height _ _
+  · intro r z l i; unfold dc.A; exact ⟨db.bit_height _ _,db.bit_height _ _⟩
+  · intro w x y l z k i j; unfold dc.P; exact db.bit_height _ _
+  · intro r w x y l; rw [one_mul.nat,dc.action d _ _ t r w x y l f g h]; exact dr.exact _ _
+
+-- One pair of linear height rates works at the block boundary
+-- and with the maximal remainder. The constant is independent of t.
++ reblock_test.convert (d : ℕ) (X : db.New) :
+    ∃ a u v : ℕ, 0 < a ∧ ∀ t r : ℕ, 0 < t → r < 4 →
+      ∃ q : ℕ, 0 < q ∧ q ≤ a*2^t ∧ dc.trial d X X (4*t+r) q u v 3
+  obtain ⟨a,b,pa,pb,convert⟩ := db.reblocking d X X 2 4 3 (by decide) (by decide) (by decide)
+  obtain ⟨u,v,step⟩ := convert 0 0
+  refine ⟨a,u,v,pa,?_⟩; intro t r pt hr
+  have e := step t r 1 pt hr (by decide) (reblock_test.input d t b (seg.power db.new X 4))
+  rw [mul_one.nat] at e; exact e
+
++ reblock_test.remainder :
+    ∃ q u v : ℕ, 0 < q ∧ dc.trial 0 (db.new.add db.ap db.bp) (db.new.add db.ap db.bp) 11 q u v 3
+  obtain ⟨a,u,v,pa,f⟩ := reblock_test.convert 0 (db.new.add db.ap db.bp)
+  obtain ⟨q,pq,cost,trial⟩ := f 2 3 (by decide) (by decide)
+  exact ⟨q,u,v,pq,trial⟩
+
++ reblock_test.gain (d : ℕ) (X Y : db.New)
+    (p : sc.gain db.new (db.newBelow d) X Y) : db.newBelow d X Y
+  obtain ⟨T,t⟩ := p; exact db.cancel_gain d X Y T t
+
++ reblock_test.strict (d : ℕ) (s : ℝ) (hs : 0 < s) (X Y : db.New)
+    (p : sc.strict (db.Ndata d s) s X Y) : db.newBelow d X Y
+  exact db.strict_comparison d s hs X Y p
+
++ reblock_test.midpoint (d : ℕ) (H : db.Old → ℝ) (old : spectral.Point (db.Odata d 1) H) :
+    ∃ G, spectral.Point (db.Ndata d 1) G ∧ (∀ X, G (db.lift X) = H X) ∧
+      G db.ap = (1/2)*H db.wire ∧ G db.bp = (1/2)*H db.wire
+  have p := db.insert d 1 (by decide) H old (1/2) (by decide) (by decide)
+  have h : (1:ℝ)-1/2 = 1/2 := by decide
+  rw [h] at p; exact p
+
+#axioms dq.target
+#axioms dq.supply
+#axioms dq.read
+#axioms dq.write
+#axioms dq.flatten
+#axioms dq.blocks
+#axioms dq.height
+#axioms dq.combine
+#axioms dq.product
+#axioms dq.extend
+#axioms db.reblocking
+#axioms db.power_closure
+#axioms db.gain
+#axioms db.cancel_gain
+#axioms db.strict_comparison
+#axioms db.insert

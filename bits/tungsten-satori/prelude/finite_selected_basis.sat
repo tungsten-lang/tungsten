@@ -1,0 +1,52 @@
+-- Select a square biorthogonal system from any family that
+-- separates vectors, restricting the allowed indices explicitly.
+import finite_kernel_vectors
+import finite_pair_reconstruction
+
+-> fsb.sees (k : ℕ) (A : ℕ → ℕ → ℝ) (G : ℕ → Prop) : Prop :=
+  ∀ w i, i < k → w i ≠ 0 → ∃ j, G j ∧ finite_l2.dot k (A j) w ≠ 0
+
+-> fsb.pick (A : ℕ → ℕ → ℝ) (T : ℕ → ℕ) (i : ℕ) : ℕ → ℝ := A (T i)
+
++ fsb.select (k : ℕ) (A : ℕ → ℕ → ℝ) (G : ℕ → Prop) (s : fsb.sees k A G) (m : ℕ)
+    (l : m ≤ k) :
+    ∃ T P, (∀ i < m, G (T i)) ∧ fbi.pair k m P (fsb.pick A T)
+  induction m with l m ih l
+  · exact ⟨fun i => i,fun i => fp.unit i,by intro i hi; omega,by intro i hi; omega⟩
+  · obtain ⟨T,P,t,h⟩ := ih (by omega)
+    obtain ⟨w,i,a,b,c⟩ := fbi.kernel k m (by omega) (fsb.pick A T)
+    obtain ⟨j,g,v⟩ := s w i b c
+    let u := fun r => (1/finite_l2.dot k (A j) w)*w r
+    have f : ∀ y, finite_l2.dot k y u = (1/finite_l2.dot k (A j) w)*finite_l2.dot k y w
+      intro y; unfold finite_l2.dot; rw [←sum_const_mul.real]
+      apply sum_below.congr; intro r hr; rw [u_def]; ring
+    have q : fbi.orth k m (fsb.pick A T) u
+      intro idx ht; rw [f,a idx ht]; ring
+    have p : finite_l2.dot k u (A j) = 1
+      rw [finite_l2.dot_comm,f,mul_div_cancel.real _ _ v]
+    have e := fbi.extend k m P (fsb.pick A T) h u (A j) q p
+    let R := fun s => if s = m then j else T s
+    refine ⟨R,fbi.clear k m P u (A j),?_,?_⟩
+    · intro o ho; by_cases r : o = m
+      · rw [R_def,if_pos r]; exact g
+      · rw [R_def,if_neg r]; exact t o (by omega)
+    · intro o ho d hd
+      have y : fsb.pick A R d = fbi.more m (fsb.pick A T) (A j) d
+        unfold fsb.pick; unfold fbi.more; rw [R_def]; by_cases r : d = m
+        · rw [if_pos r,if_pos r]
+        · rw [if_neg r,if_neg r]; rfl
+      rw [y]; exact e o (by omega) d (by omega)
+
++ fsb.read (k : ℕ) (A P : ℕ → ℕ → ℝ) (T : ℕ → ℕ) (h : fbi.pair k k P (fsb.pick A T))
+    (i j : ℕ) (hi : i < k) (hj : j < k) :
+    finite_l2.dot k (A (T j)) (P i) = if i = j then 1 else 0
+  rw [finite_l2.dot_comm]; exact h i hi j hj
+
++ fsb.recover (k : ℕ) (A P : ℕ → ℕ → ℝ) (T : ℕ → ℕ) (h : fbi.pair k k P (fsb.pick A T))
+    (w z : ℕ → ℝ) :
+    finite_l2.dot k w z = ∑ i < k, finite_l2.dot k (P i) w*finite_l2.dot k (A (T i)) z
+  rw [finite_l2.dot_comm]
+  have e : finite_l2.dot k z w = finite_l2.dot k z (finite_l2.transform k (fsb.pick A T) (fbi.map k P w))
+    unfold finite_l2.dot; apply sum_below.congr; intro t ht
+    rw [←fbi.reconstruct k k _ _ (fbi.flip k k _ _ h) (by omega) w t ht]
+  rw [e,fbi.adjoint]; unfold finite_l2.dot; apply sum_below.congr; intro i hi; unfold fbi.map; unfold fsb.pick; trivial

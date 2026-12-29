@@ -1,0 +1,67 @@
+import root_order
+
+-> ar.p : list ℝ := [-2,0,1]
+-> ar.q : list ℝ := [-3,0,1]
+-> ar.r : list ℝ := ic.mul ar.p ar.p
+-> ar.a : alg.Root := alg.Root.mk ar.r 1 2
+-> ar.b : alg.Root := alg.Root.mk ar.q 1 2
+-> ar.neg : alg.Root := alg.Root.mk ar.p (-2) 0
+-> ar.alt : alg.Root := alg.Root.mk (ic.mul ar.p [1,1]) (7/5) (3/2)
+-> ar.zero : alg.Root := alg.Root.mk [0,0,1] 0 1
+-> ar.one : alg.Root := alg.Root.mk [1,-2,1] 0 1
+
++ ar.ends : cq.closed 0 1 [0,-1,1] = 4 ∧ cq.twice 0 1 [0,-1,1] = 0
+  decide
+
++ ar.singleton : cq.closed 1 1 [1,-2,1] = 2 ∧ cq.closed 0 0 [1,-2,1] = 0
+  decide
+
++ ar.repeat : cq.closed (-2) 2 ar.r = 4 ∧ cq.closed 1 2 ar.r = 2
+  decide
+
++ ar.good : alg.valid ar.a ∧ alg.valid ar.b ∧ alg.valid ar.alt ∧ alg.valid ar.neg
+  decide
+
++ ar.reject : ¬alg.valid (alg.Root.mk ar.p (-2) 2) ∧ ¬alg.valid (alg.Root.mk ar.p 0 1) ∧
+    ¬alg.valid (alg.Root.mk [] 0 0) ∧ ¬alg.valid (alg.Root.mk [0,0] 0 1) ∧ ¬alg.valid (alg.Root.mk ar.q 2 1)
+  decide
+
++ ar.equal : alg.same ar.a ar.alt ∧ alg.same ar.alt ar.a ∧ ¬alg.same ar.a ar.neg
+  decide
+
++ ar.touch : alg.same ar.zero (alg.Root.mk [0,1] (-1) 0) ∧ ¬alg.same ar.zero ar.one
+  decide
+
++ ar.overlap : alg.lt ar.a ar.b ∧ ¬alg.lt ar.b ar.a ∧ ¬alg.lt ar.a ar.alt ∧ ¬alg.lt ar.alt ar.a
+  decide
+
++ ar.boundary : alg.valid ar.zero ∧ alg.valid ar.one ∧ alg.lt ar.zero ar.one ∧ ¬alg.lt ar.one ar.zero
+  decide
+
++ ar.outside : alg.lt ar.neg ar.zero ∧ alg.lt ar.neg ar.b ∧ ¬alg.lt ar.b ar.neg
+  decide
+
++ ar.reuse : alg.test ar.a (qf_eq ar.p) ∧ alg.test ar.a (qf_pos [-7,5]) ∧ ¬alg.test ar.a (qf_pos [-3,2])
+  decide
+
++ ar.proof : ∃ x, ∃ y, alg.Value ar.a x ∧ alg.Value ar.b y ∧ x < y
+  obtain ⟨x,u⟩ := (alg.valid_iff ar.a).mp ar.good.1
+  obtain ⟨y,v⟩ := (alg.valid_iff ar.b).mp ar.good.2.1
+  exact ⟨x,y,u,v,(alg.lt_iff ar.a ar.b x y u v).mp ar.overlap.1⟩
+
++ ar.coincide (x y : ℝ) (u : alg.Value ar.a x) (v : alg.Value ar.alt y) : x = y
+  exact (alg.same_iff ar.a ar.alt x y u v).mp ar.equal.1
+
+#axioms cq.two_roots
+#axioms cq.closed_one
+#axioms alg.valid_iff
+#axioms alg.test_iff
+#axioms alg.same_iff
+#axioms ic.cancel_product
+#axioms alg.cross
+#axioms alg.simple
+#axioms alg.radical_iff
+#axioms alg.inside
+#axioms alg.lt_iff
+#axioms ar.proof
+#axioms ar.coincide

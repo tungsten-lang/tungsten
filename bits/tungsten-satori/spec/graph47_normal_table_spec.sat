@@ -1,0 +1,10 @@
+import graph47_normal_table
+
++ nqt.equal_answers : (∃ B, g47.rank912 B) ↔ ∃ B, g47.rank913 B
+  rw [←g47.rank912_iff,←g47.rank913_iff]
+
++ nqt.labels : g47.labels 319 = 2 ∧ g47.labels 639 = 2 ∧ g47.labels 911 = 2 ∧ 319+319+274 = 912
+  decide
+
++ nqt.graph (B : ℕ → ℕ → ℝ) (h : g47.rank912 B) : srg.regular 165 36 3 9 (g47.local913 B)
+  exact h.1

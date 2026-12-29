@@ -1,0 +1,97 @@
+-- For d vacancies the three-direction trace test is
+-- (d-4)(d-1) < 4(k+2). Use the two-direction theorem up to twelve.
+import normal_edge_insert
+import simple_pairing_sixteen
+
+-> nef.room (k d : ℕ) : Prop := d < k ∧ (d-4)*(d-1) < 4*(k+2)
+
++ nef.less (k d m : ℕ) (b : nef.room k d) (l : m ≤ d) : nef.room k m
+  have t : (m-4)*(m-1) ≤ (d-4)*(d-1)
+    have x : m-4 ≤ d-4 := by omega
+    have y : m-1 ≤ d-1 := by omega
+    nlinarith
+  obtain ⟨u,v⟩ := b
+  exact ⟨by omega,by omega⟩
+
++ nef.cast (k d : ℕ) (b : nef.room k d) (a : ℝ) (z : a^2 = (k:ℝ)+2) (l : 12 < d) :
+    ((d:ℝ)-4)*((d:ℝ)-1) < 4*a^2
+  have t := (cast_lt.real _ _).mpr b.2
+  have c : ((2:ℕ):ℝ) = 2 := by decide
+  have C : ((4:ℕ):ℝ) = 4 := by decide
+  have h : ((d-4:ℕ):ℝ)+4 = (d:ℝ)
+    have e : d-4+4 = d := by omega
+    rw [←C,←cast_add.real,e]
+  have g : ((d-1:ℕ):ℝ)+1 = (d:ℝ)
+    have e : d-1+1 = d := by omega
+    rw [←cast_one.real,←cast_add.real,e]
+  have x : ((d-4:ℕ):ℝ) = (d:ℝ)-4 := by linarith
+  have y : ((d-1:ℕ):ℝ) = (d:ℝ)-1 := by linarith
+  simp only [cast_mul.real,cast_add.real,c,C,x,y] at t
+  rw [z]; exact t
+
++ nef.insert (k n l : ℕ) (u : 32 ≤ k) (y : 2*(n+(l+1)) = k*(k+1)) (b : nef.room k (l+1))
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+  by_cases j : l+1 ≤ 12
+  · have c : fpl.room k (l+1)
+      have m : (l+1-3)*(l+1-1) ≤ 9*11
+        have b0 : l+1-3 ≤ 9 := by omega
+        have b1 : l+1-1 ≤ 11 := by omega
+        nlinarith
+      exact ⟨by omega,by omega⟩
+    exact fpl.insert k n l (by omega) y c a A p z h
+  have f := fqr.span k n (l+1) (by omega) (by have w := b.1; omega) y a A p z h
+  have m : n+l+1 = n+(l+1) := by omega
+  obtain ⟨T,e,t,g⟩ := fqm.extend_matrices k n l (by rw [m]; exact y) a A p z h
+  have v : (k:ℝ)+1 = a^2-1 := by linarith
+  rw [m,v] at e; rw [m] at t
+  have s := b.1
+  exact nef.restore k n (l+1) T a _ e t A g f (by nlinarith) (by omega) b.1 p (by linarith [cast_nonneg.real k]) (nef.cast k _ b a z (by omega))
+
++ nef.complete (k : ℕ) (u : 32 ≤ k) (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2) (d : ℕ) :
+    ∀ n, 2*(n+d) = k*(k+1) → nef.room k d → ∀ A, sqf.frame k n A A ((k:ℝ)+1) 1 →
+      ∃ B, fqm.data k (n+d) a B ∧ ∀ i < n, B i = A i
+  induction d with n y b A h d ih n y b A h
+  · have e : n+0 = n := by omega
+    rw [e] at y ⊢
+    exact ⟨A,⟨y,p,z,fqm.diagonal k n a A p z h,h⟩,by intro i hi; rfl⟩
+  · rw [succ_eq_add_one.nat] at y b ⊢
+    obtain ⟨v,r,t⟩ := nef.insert k n d u y b a A p z h
+    have g : n+(d+1) = n+1+d := by omega
+    rw [g]
+    obtain ⟨B,w,e⟩ := ih (n+1) (by omega) (nef.less k (d+1) d b (by omega)) _ (fqm.adjoin k n A a z h v r t)
+    refine ⟨B,w,?_⟩
+    intro i hi; rw [e i (by omega),fbi.more,if_neg (by omega)]
+
+
++ nef.threshold (k n d : ℕ) (u : 32 ≤ k) (y : 2*(n+d) = k*(k+1))
+    (b : nef.room k d) (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2) :
+    fxt.cutoff k (n+d) n a
+  intro m l h A g
+  have w : n+d = m+(n+d-m) := by omega
+  rw [w]
+  exact nef.complete k u a p z (n+d-m) m (by omega) (nef.less k d _ b (by omega)) A g
+
++ nef.short (k n d : ℕ) (u : 32 ≤ k) (y : 2*(n+d) = k*(k+1))
+    (b : nef.room k d) : sqf.exists_at k ↔ fqm.near k n
+  let a := sqrt ((k:ℝ)+2)
+  have z : a^2 = (k:ℝ)+2 := by rw [a_def,pow_two.real,(sqrt_spec _ (by linarith [cast_nonneg.real k])).2]
+  have p : 0 < a
+    have h : 0 ≤ a := by rw [a_def]; exact (sqrt_spec _ (by linarith [cast_nonneg.real k])).1
+    nlinarith [cast_nonneg.real k]
+  exact fxt.near k (n+d) n a (nef.threshold k n d u y b a p z) (by omega) y n (by omega) (by omega)
+
++ nef.recognize (k n d : ℕ) (u : 32 ≤ k) (y : 2*(n+d) = k*(k+1)) (b : nef.room k d)
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
+    ∃ B, fqm.data k (n+d) a B ∧ (∀ i < n, B i = A i) ∧
+      ∀ x, finite_l2.dot k x x = a →
+        ((∀ i < n, (finite_l2.dot k (A i) x)^2 = 1) ↔ ∃ i < n+d, n ≤ i ∧ fqh.line k x (B i))
+  have t := nef.threshold k n d u y b a p z
+  exact fxt.recognize k (n+d) n a t n (by omega) (by omega) (by left; have w := b.1; omega) A h
+
++ spn.sample_edges (k n d m : ℕ) (u : 32 ≤ k) (y : 2*(n+d) = k*(k+1))
+    (b : nef.room k d) (S : ℕ → ℕ) (D : ℕ → ℝ) (p : sws.listing m (n+d) S) :
+    spn.sample k (n+d) m S D ↔ fqm.near k n ∧ spn.pattern k m D
+  rw [spn.sample_iff k (n+d) m (by omega) y S D p,nef.short k n d u y b]

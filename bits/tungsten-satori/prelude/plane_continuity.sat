@@ -1,0 +1,46 @@
+-- Joint continuity in the two coordinates. One radius controls
+-- both errors, so a strict inequality holds on a product of intervals.
+import continuous_real
+import section_coefficients
+import coefficient_reflection
+
+-> pg.cont (f : ℝ → ℝ → ℝ) (x y : ℝ) : Prop :=
+  ∀ e : ℝ, 0 < e → ∃ d : ℝ, 0 < d ∧ ∀ u v : ℝ,
+    |u-x| < d → |v-y| < d → |f u v-f x y| < e
+
++ pg.add (f g : ℝ → ℝ → ℝ) (x y : ℝ) (a : pg.cont f x y) (b : pg.cont g x y) :
+    pg.cont (fun u v => f u v + g u v) x y
+  intro e p
+  obtain ⟨i,h,k⟩ := a (e/2) (by linarith)
+  obtain ⟨j,t,w⟩ := b (e/2) (by linarith)
+  refine ⟨min i j,lt_min.real i j 0 h t,?_⟩; intro u v l r
+  have q := min_le_left.real i j; have s := min_le_right.real i j
+  have z := (abs_lt.real _ _).mp (k u v (by linarith) (by linarith))
+  have m := (abs_lt.real _ _).mp (w u v (by linarith) (by linarith))
+  apply abs_lt_of.real <;> linarith [z.1,z.2,m.1,m.2]
+
++ pg.mul (f g : ℝ → ℝ → ℝ) (x y : ℝ) (a : pg.cont f x y) (b : pg.cont g x y) :
+    pg.cont (fun u v => f u v * g u v) x y
+  intro e p
+  obtain ⟨d,lo,hi,small⟩ := bounded_step_radius.real (|f x y|+|g x y|+1) e p
+  obtain ⟨i,h,k⟩ := a d lo; obtain ⟨j,t,w⟩ := b d lo
+  refine ⟨min i j,lt_min.real i j 0 h t,?_⟩; intro u v l r
+  have q := min_le_left.real i j; have s := min_le_right.real i j
+  have z := k u v (by linarith) (by linarith)
+  have m := w u v (by linarith) (by linarith)
+  have bound := max_lt.real _ _ _ z m
+  have err := mul_error_le.real (f u v) (g u v) (f x y) (g x y) (by linarith)
+  have yes := mul_le_mul_of_nonneg_left.real (max |f u v-f x y| |g u v-g x y|) d (|f x y|+|g x y|+1) (by linarith [bound]) (by linarith [abs_nonneg.real (f x y),abs_nonneg.real (g x y)])
+  linarith
+
++ pg.polynomial (p : list (list ℝ)) (x y : ℝ) :
+    pg.cont (fun u v => br.value u v p) x y
+  induction p with r p ih
+  · intro e a; refine ⟨e,a,?_⟩; intro u v i j
+    simp only [br.value]; apply abs_lt_of.real <;> linarith
+  · have a : pg.cont (fun u v => ic.eval u r) x y
+      intro e t; obtain ⟨d,i,h⟩ := ic.eval_cont r x e t
+      exact ⟨d,i,by intro u v j k; exact h u j⟩
+    have b : pg.cont (fun u v => v) x y
+      intro e t; exact ⟨e,t,by intro u v j k; exact k⟩
+    exact pg.add (fun u v => ic.eval u r) (fun u v => v * br.value u v p) x y a (pg.mul (fun u v => v) (fun u v => br.value u v p) x y b ih)

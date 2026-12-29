@@ -200,21 +200,30 @@ target_probe_cache_state = {
 # reads the host directly and does not depend on clang's CPU table.
 native_cpu_memo = {}
 
--> target_native_cpu_cache_key(cc)
-  key = "native-arm-cpu-v3" + target_probe_cache_field(cc) + target_probe_cache_field(env("TUNGSTEN_CC"))
-  on macos && arm64
+# Key and resolve the CPU using the same observation. The runtime can
+# read the brand even on a host where invoking sysctl is disallowed.
+-> target_apple_brand
+  if native_cpu_memo[:brand] == nil
     if runtime_identity() == "compiled-runtime"
-      key += target_probe_cache_field(ccall("w_sysctl_str", "machdep.cpu.brand_string"))
+      native_cpu_memo[:brand] = ccall("w_sysctl_str", "machdep.cpu.brand_string")
+    else
+      native_cpu_memo[:brand] = capture("sysctl -n machdep.cpu.brand_string 2>/dev/null").strip()
+  native_cpu_memo[:brand]
+
+-> target_native_cpu_cache_key(cc)
+  key = "native-arm-cpu-v4" + target_probe_cache_field(cc) + target_probe_cache_field(env("TUNGSTEN_CC"))
+  on macos && arm64
+    key += target_probe_cache_field(target_apple_brand())
   key
 
 -> target_native_cpu_cache_path(key)
   dir = target_probe_cache_state[:persistent_dir]
   if dir == nil
     return nil
-  dir + "/native-arm-cpu-v3-" + wyhash64_hex_string(key) + ".twc"
+  dir + "/native-arm-cpu-v4-" + wyhash64_hex_string(key) + ".twc"
 
 -> target_native_cpu_cache_entry_valid?(entry, key)
-  type(entry) == "Hash" && entry[:version] == "native-arm-cpu-v3" && entry[:key] == key && entry[:day] == target_probe_cache_today() && type(entry[:flags]) == "String" && entry[:flags] != ""
+  type(entry) == "Hash" && entry[:version] == "native-arm-cpu-v4" && entry[:key] == key && entry[:day] == target_probe_cache_today() && type(entry[:flags]) == "String" && entry[:flags] != ""
 
 -> target_native_cpu_cache_lookup(key)
   if !target_probe_cache_enabled?
@@ -239,7 +248,7 @@ native_cpu_memo = {}
 -> target_native_cpu_cache_store(key, flags)
   if !target_probe_cache_enabled? || flags == nil || flags == ""
     return flags
-  entry = {version: "native-arm-cpu-v3", key: key, day: target_probe_cache_today(), flags: flags}
+  entry = {version: "native-arm-cpu-v4", key: key, day: target_probe_cache_today(), flags: flags}
   target_probe_cache_state[:entries][key] = entry
   if target_probe_disk_cache_enabled?
     if ccall("w_core_cache_write", target_native_cpu_cache_path(key), entry) == true
@@ -259,7 +268,7 @@ native_cpu_memo = {}
   flags = "-mcpu=native"
   target = detect_target()
   if target[:os] == "macos" && target[:arch] == "arm64"
-    gen = apple_m_generation(capture("sysctl -n machdep.cpu.brand_string 2>/dev/null").strip())
+    gen = apple_m_generation(target_apple_brand())
     name = "apple-m" + gen.to_s()
     if gen > 0 && host_cc_supports_mcpu?(name)
       flags = "-mcpu=" + name
@@ -362,6 +371,10 @@ detect_target_memo = {}
       arch = "arm64"
 
   features = detect_features(os, arch)
+  # Native tuning, never inherited by target_from_triple or generic builds.
+  # Use the same resolved -mcpu as the binary and Core cache keys.
+  if os == "macos" && arch == "arm64" && env("TUNGSTEN_MARCH_ARGS") == "-mcpu=apple-m3"
+    features.push("apple_m3_max") if target_apple_brand() == "Apple M3 Max"
   detect_target_memo[:target] = { os: os, arch: arch, features: features }
   detect_target_memo[:target]
 

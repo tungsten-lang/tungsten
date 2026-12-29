@@ -1,0 +1,30 @@
+-- A skew operator commuting with the parameter action supplies
+-- two independent outputs for the price of one scalar test.
+import finite_mixed_compression
+
+-> fsk.skew (d : ℕ) (E : α → Prop) (H : α → β → ℕ → ℝ) (D : β → β) : Prop :=
+  ∀ x, E x → ∀ y, E y → ∀ u v, finite_l2.dot d (H x u) (H y (D v)) =
+    -(finite_l2.dot d (H x (D u)) (H y v))
+
++ fsk.alt (d : ℕ) (F : α → ℕ → ℝ) (E : α → Prop) (H : α → β → ℕ → ℝ)
+    (a : fcm.mixed d F E H (fun _ => True)) (D : β → β) (r : fsk.skew d E H D)
+    (x : α) (e : E x) (y : α) (f : E y) (v : β) :
+    finite_l2.dot d (H x v) (H y (D v)) = 0
+  have p := r x e y f v v
+  rw [a.2 x e y f (D v) (by trivial) v (by trivial),finite_l2.dot_comm d (H y (D v))] at p
+  linarith
+
++ fsk.append (d m : ℕ) (X Y : ℕ → ℕ → ℝ) (p : fbi.pair d m X Y)
+    (u v w : ℕ → ℝ) (h : fbi.orth d m Y u) (g : fbi.orth d m Y v)
+    (a : finite_l2.dot d v v ≠ 0) (b : finite_l2.dot d u v = 0)
+    (q : finite_l2.dot d u w = -(finite_l2.dot d v v)) :
+    ∃ Z, fbi.pair d (m+1+1) Z (fbi.more (m+1) (fbi.more m Y v) w)
+  obtain ⟨W,l⟩ := fcm.append d m X Y p v g a
+  have j : finite_l2.dot d u w ≠ 0 := by intro k; apply a; linarith
+  let z := fdj.scale (1/finite_l2.dot d u w) u
+  have o : fbi.orth d (m+1) (fbi.more m Y v) z
+    apply fbi.more_orth
+    · intro i hi; rw [finite_l2.dot_comm,z_def,fdj.left,finite_l2.dot_comm d u (Y i),h i hi]; ring
+    rw [finite_l2.dot_comm,z_def,fdj.left,b]; ring
+  have t : finite_l2.dot d z w = 1 := by rw [z_def,fdj.left,mul_div_cancel.real _ _ j]
+  exact ⟨fbi.clear d (m+1) W z w,fbi.extend d (m+1) W _ l z w o t⟩

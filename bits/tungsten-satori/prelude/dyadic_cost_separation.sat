@@ -1,0 +1,14 @@
+-- The exponent 2960/1607 separates the minimum from both neighbors.
+import exp_order
+
++ mkc.left : (26:ℝ)^2960 < 404^1607
+  decide
+
++ mkc.center : (433:ℝ)^1607 < 27^2960
+  decide
+
++ mkc.right : (28:ℝ)^2960 < 463^1607
+  decide
+
++ mkc.limit : (27:ℝ)^46 < 433^25
+  decide

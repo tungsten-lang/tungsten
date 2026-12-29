@@ -1,0 +1,68 @@
+-- Emit each endpoint check once and each directed comparison once.
+-- Feasibility of the tail supplies all its singleton witnesses.
+import shared_rows
+
+-> mx.each (f : mx.Row → qf.Form) : list mx.Row → qf.Form
+  | [] => qf_eq []
+  | a :: xs => mx.and (f a) (mx.each f xs)
+
+-> mx.fold (one : mx.Row → qf.Form) (both : mx.Row → mx.Row → qf.Form) : list mx.Row → qf.Form
+  | [] => qf_eq []
+  | a :: xs => mx.and (one a) (mx.and (mx.each (both a) xs) (mx.fold one both xs))
+
++ mx.each_at (x : ℝ) (P : mx.Row → ℝ → Prop) (R : ℝ → Prop) (f : mx.Row → qf.Form)
+    (k : ∀ a, (∃ y, P a y) → (qf.at x (f a) ↔ ∃ y, P a y ∧ R y))
+    (xs : list mx.Row) (v : ∃ y, mx.common P xs y) :
+    qf.at x (mx.each f xs) ↔ all (fun a => ∃ y, P a y ∧ R y) xs
+  induction xs with v a xs ih v
+  · simp only [mx.each,all,mx.true_at]
+  · obtain ⟨y,t⟩ := v; have w : P a y ∧ mx.common P xs y := t
+    simp only [mx.each,all,mx.and_at,k a ⟨y,w.1⟩,ih ⟨y,w.2⟩]
+
++ mx.fold_at (x : ℝ) (P : mx.Row → ℝ → Prop) (c : ∀ a, mx.convex (P a))
+    (one : mx.Row → qf.Form) (both : mx.Row → mx.Row → qf.Form)
+    (u : ∀ a, qf.at x (one a) ↔ ∃ y, P a y)
+    (v : ∀ a b, (∃ y, P a y) → (∃ y, P b y) → (qf.at x (both a b) ↔ ∃ y, P b y ∧ P a y))
+    (xs : list mx.Row) : qf.at x (mx.fold one both xs) ↔ mx.pairs P xs
+  induction xs with a xs ih
+  · simp only [mx.fold,mx.pairs,mx.true_at]
+  · simp only [mx.fold,mx.pairs,mx.and_at,u a,ih]
+    by_cases i : ∃ y, P a y
+    · by_cases j : mx.pairs P xs
+      · have e := mx.each_at x P (P a) (both a) (fun b => v a b i) xs ((mx.helly P c xs).mp j)
+        rw [e]
+      · tauto
+    · tauto
+
+-> mx.both (a b : mx.Row) : qf.Form := mx.and (mx.allow a b) (mx.allow b a)
+
++ mx.both_at (x l h : ℝ) (L : 0 ≤ l) (a b : mx.Row)
+    (u : ∃ y, mx.in_box l h (mx.at x a) y) (v : ∃ y, mx.in_box l h (mx.at x b) y) :
+    qf.at x (mx.both a b) ↔ ∃ y, mx.in_box l h (mx.at x b) y ∧ mx.in_box l h (mx.at x a) y
+  simp only [mx.both,mx.and_at,mx.allow_at]; constructor
+  · intro k; exact mx.pair l h L (mx.at x b) (mx.at x a) v u k.2 k.1
+  · intro k; obtain ⟨y,s,t⟩ := k; have Y : 0 ≤ y := by linarith [s.1]
+    exact ⟨mx.passes _ _ y Y t.2.2 s.2.2,mx.passes _ _ y Y s.2.2 t.2.2⟩
+
+-> mx.solve (l h : ℝ) (xs : list mx.Row) : qf.Form := mx.fold (mx.solo l h) mx.both xs
+
++ mx.box_at (x l h y : ℝ) (xs : list mx.Row) :
+    mx.common (fun p => mx.in_box l h (mx.at x p)) xs y ↔
+    (xs = [] ∨ l ≤ y ∧ y ≤ h) ∧ all (fun p => mx.ok (mx.at x p) y) xs
+  unfold mx.common; induction xs with a xs ih
+  · simp only [all]
+  · simp only [all] at ih ⊢
+    have n : a :: xs ≠ [] := by intro z; have h := congrArg length z; simp only [length] at h; omega
+    simp only [mx.in_box,n] at ih ⊢; tauto
+
++ mx.solve_at (x l h : ℝ) (L : 0 ≤ l) (i : l ≤ h) (xs : list mx.Row) :
+    qf.at x (mx.solve l h xs) ↔ ∃ y, l ≤ y ∧ y ≤ h ∧ all (fun p => mx.ok (mx.at x p) y) xs
+  have c : ∀ a, mx.convex (mx.in_box l h (mx.at x a)) := by intro a; exact mx.interval l h L (mx.at x a)
+  rw [mx.solve,mx.fold_at x (fun a => mx.in_box l h (mx.at x a)) c (mx.solo l h) mx.both (mx.solo_at x l h L i) (mx.both_at x l h L),mx.helly (fun a => mx.in_box l h (mx.at x a)) c]
+  constructor
+  · intro k; obtain ⟨y,t⟩ := k; have w := (mx.box_at x l h y xs).mp t
+    obtain z | z := w.1
+    · rw [z]; exact ⟨l,by linarith,i,by simp only [all]⟩
+    · exact ⟨y,z.1,z.2,w.2⟩
+  · intro k; obtain ⟨y,a,b,t⟩ := k
+    exact ⟨y,(mx.box_at x l h y xs).mpr ⟨by right; exact ⟨a,b⟩,t⟩⟩

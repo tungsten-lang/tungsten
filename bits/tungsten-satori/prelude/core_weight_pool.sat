@@ -1,0 +1,70 @@
+-- A cap on ONE failure of the full list need not cover its cheapest
+-- failure. Require the cap for every failing subset of the source.
+import core_weight
+
+-> mwt.bounded (xs : list α) (p : list α → Prop) (cap : ℕ) : Prop :=
+  ∀ ys, mco.sub ys xs → mco.bound ys p cap
+
+-> mwt.pool (r : α → Prop) (xs : list α) (p : list α → Prop) (cap : ℕ) : list (list α) :=
+  map (fun zs => filter r xs ++ zs)
+    (filter (fun zs => ¬mop.rest r xs p zs) (mco.choices (mop.free r xs) cap))
+
++ mwt.distinct (xs : list α) (h : mco.unique xs) :
+    ∀ n ys, ys ∈ mco.choices xs n → mco.unique ys
+  induction xs with h n ys m a xs ih h n ys m
+  · simp only [mco.choices,mem_cons,mem_nil] at m; rw [m]; trivial
+  · simp only [mco.unique] at h
+    by_cases z : n = 0
+    · rw [z,mco.zero] at m; simp only [mem_cons,mem_nil] at m; rw [m]; trivial
+    · simp only [mco.choices,if_neg z,mco.append,mco.in_map] at m
+      obtain k | k := m
+      · obtain ⟨zs,u,e⟩ := k; rw [←e]; simp only [mco.unique]
+        exact ⟨mco.no_head a xs h.1 (n-1) zs u,ih h.2 (n-1) zs u⟩
+      · exact ih h.2 n ys k
+
++ mwt.member (r : α → Prop) (xs : list α) (h : mco.unique xs) (p : list α → Prop)
+    (cap : ℕ) (ys : list α) (k : ys ∈ mwt.pool r xs p cap) :
+    mop.candidate r xs p ys ∧ mco.unique ys ∧ length ys ≤ length (filter r xs) + cap
+  rw [mwt.pool,mco.in_map] at k
+  obtain ⟨zs,m,e⟩ := k; rw [mco.in_filter] at m; rw [←e]
+  have b := mco.inside (mop.free r xs) cap zs m.1
+  refine ⟨⟨mop.extend r xs zs b.2,m.2⟩,?_,?_⟩
+  · apply mco.unique_append
+    · exact mco.unique_filter r xs h
+    · have u := mco.unique_filter (fun x => ¬r x) xs h
+      exact mwt.distinct (mop.free r xs) u cap zs m.1
+    · intro x a l; have t := b.2 x l
+      rw [mop.free,mco.in_filter] at t; exact t.2 ((mco.in_filter r xs x).mp a).2
+  · rw [length_append]; omega
+
+-- The returned member uses only keys in the original competitor.
+-- This stronger form also preserves every omission, even at cost zero.
++ mwt.shrink (r : α → Prop) (xs : list α) (h : mco.unique xs) (p : list α → Prop)
+    (d : mco.down p) (cap : ℕ) (b : mwt.bounded xs p cap)
+    (ys : list α) (k : mop.candidate r xs p ys) :
+    ∃ zs, zs ∈ mwt.pool r xs p cap ∧ mco.sub zs ys
+  obtain ⟨us,l,m,a⟩ := b ys k.1.1 k.2
+  have q := mco.unique_filter (fun x => ¬r x) xs h
+  have v : mco.sub (filter (fun x => x ∈ us) (mop.free r xs)) us
+    intro x e; rw [mco.in_filter] at e; exact e.2
+  have c := mop.card _ (mco.unique_filter (fun x => x ∈ us) (mop.free r xs) q) us v
+  have j := mwt.choose (fun x => x ∈ us) (mop.free r xs) cap (by omega)
+  refine ⟨filter r xs ++ filter (fun x => x ∈ us) (mop.free r xs),?_,?_⟩
+  · rw [mwt.pool,mco.in_map]
+    refine ⟨filter (fun x => x ∈ us) (mop.free r xs),?_,rfl⟩
+    rw [mco.in_filter]; refine ⟨j,?_⟩
+    intro g; apply a; refine d (filter r xs ++ filter (fun x => x ∈ us) (mop.free r xs)) us ?_ g
+    intro x e; have u := k.1.1 x (m x e)
+    rw [mco.append]; by_cases i : r x
+    · left; rw [mco.in_filter]; exact ⟨u,i⟩
+    · right; rw [mco.in_filter,mop.free,mco.in_filter]; exact ⟨⟨u,i⟩,e⟩
+  · intro x e; rw [mco.append] at e; obtain i | i := e
+    · exact k.1.2 x i
+    · exact m x (v x i)
+
++ mwt.dominate (w : α → ℕ) (r : α → Prop) (xs : list α) (h : mco.unique xs)
+    (p : list α → Prop) (d : mco.down p) (cap : ℕ) (b : mwt.bounded xs p cap)
+    (ys : list α) (k : mop.candidate r xs p ys) :
+    ∃ zs, zs ∈ mwt.pool r xs p cap ∧ mwt.cost w zs ≤ mwt.cost w ys
+  obtain ⟨zs,u,v⟩ := mwt.shrink r xs h p d cap b ys k
+  exact ⟨zs,u,mwt.mono w zs (mwt.member r xs h p cap zs u).2.1 ys v⟩

@@ -1,0 +1,39 @@
+-- A finite certificate only checks the excluded dimensions.
+-- D=1 recovers the parity bound in small dimensions.
+import simple_walsh_energy
+
+-> sws.gate (k r D : ℕ) : Prop :=
+  D ≤ 1 ∨ (2*k+13 < r ∧ ∀ d < D, 0 < d → ¬sws.possible k r d)
+
++ spn.limit (k r D : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B) (g : sws.gate k r D) :
+    sel.count r (sws.bad k A B)+1+D ≤ k
+  let n := sel.count r (sws.bad k A B)
+  have b : n+2 ≤ k := by rw [n_def]; exact spn.parity k r l y A B h
+  have t : n+1+D ≤ k
+    obtain v | v := g
+    · omega
+    · have e := spn.possible k r n (k-(n+1)) l y A B h n_def.symm v.1 (by omega)
+      by_contra z; exact v.2 _ (by omega) (by omega) e
+  rw [n_def] at t; exact t
+
++ spn.odd_count (k r D : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B) (g : sws.gate k r D) :
+    r+1+D ≤ k + sel.count r (fun i => fpar.unit (finite_l2.dot k (A i) (B i)))
+  have a := spn.limit k r D l y A B h g
+  have b := sws.ordinary k r l y A B h; omega
+
+-> sws.minimum (k : ℕ) : ℕ := if k ≤ 26 then 12 else 13
+
++ sws.seven : ∀ k < 31, 24 ≤ k →
+    sws.gate k (k*(k+1)/2) (sws.minimum k) ∧
+    sws.possible k (k*(k+1)/2) (sws.minimum k)
+  decide
+
++ spn.window_units (k r : ℕ) (a : 24 ≤ k) (b : k ≤ 30) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B) :
+    r+1+sws.minimum k ≤ k + sel.count r (fun i => fpar.unit (finite_l2.dot k (A i) (B i)))
+  have t := (sws.seven k (by omega) a).1
+  have u : k*(k+1)/2 = r := by omega
+  rw [u] at t
+  exact spn.odd_count k r _ (by omega) y A B h t

@@ -1,0 +1,72 @@
+-- Compare rational rates before evaluating any large powers.
+import envelope_duality
+
+-> envp.pick (x y : envp.Rate) : envp.Rate :=
+  if x.num*y.den ≤ y.num*x.den then x else y
+
+-> envp.best (b : envp.Rate) : list envp.Rate → envp.Rate
+  | [] => b
+  | x :: xs => envp.pick x (envp.best b xs)
+
++ envp.order (x y : envp.Rate) (p : 0 < x.den) (q : 0 < y.den)
+    (L h : ℝ) (l : 0 ≤ L) (u : x.num*y.den ≤ y.num*x.den) (e : envp.above L h x) :
+    envp.above L h y
+  have t := (cast_le.real _ _).mpr u; rw [cast_mul.real,cast_mul.real] at t
+  unfold envp.above at e ⊢
+  rw [envp.scaled (x.den:ℝ) _ _ ((cast_pos.real _).mpr p)]
+  linarith [mul_lt_mul_of_pos_left.real _ _ _ e ((cast_pos.real _).mpr q),mul_le_mul_of_nonneg_right.real _ _ _ t l]
+
++ envp.best_spec (b : envp.Rate) (p : 0 < b.den) (xs : list envp.Rate)
+    (u : all (fun r : envp.Rate => 0 < r.den) xs) (L h : ℝ) (l : 0 ≤ L) :
+    0 < (envp.best b xs).den ∧
+    (envp.above L h (envp.best b xs) ↔ envp.above L h b ∧ all (envp.above L h) xs)
+  induction xs with u x xs ih u
+  · simp only [envp.best,all]
+  · simp only [all] at u
+    obtain ⟨q,z⟩ := ih u.2
+    let y := envp.best b xs
+    have j : 0 < y.den := by rw [y_def]; exact q
+    have i : envp.above L h (envp.pick x y) ↔ envp.above L h x ∧ envp.above L h y
+      unfold envp.pick
+      by_cases r : x.num*y.den ≤ y.num*x.den
+      · rw [if_pos r]; exact ⟨fun t => ⟨t,envp.order x y u.1 j L h l r t⟩,fun t => t.1⟩
+      · rw [if_neg r]; constructor
+        · intro t; exact ⟨envp.order y x j u.1 L h l (by omega) t,t⟩
+        · intro t; exact t.2
+    rw [y_def] at i
+    have w : envp.best b (x :: xs) = envp.pick x (envp.best b xs) := by rfl
+    constructor
+    · rw [w]; unfold envp.pick; by_cases r : x.num*(envp.best b xs).den ≤ (envp.best b xs).num*x.den
+      · rw [if_pos r]; exact u.1
+      · rw [if_neg r]; exact q
+    · rw [w,i,z]; simp only [all] <;> tauto
+
+-> envp.ceiling : envp.Row := envp.Row.mk 1 0 1
+-> envp.price (rs : list envp.Row) (P Q : ℕ) : envp.Rate :=
+  envp.best (envp.Rate.mk P 1) (envp.options (envp.ceiling :: rs) P Q)
+
++ envp.price_spec (rs : list envp.Row) (P Q : ℕ) (p : 0 < P) (pos : ∀ r ∈ rs, 0 < r.c)
+    (L h : ℝ) (l : 0 ≤ L) :
+    0 < (envp.price rs P Q).den ∧
+    (envp.limit (envp.ceiling :: rs) P Q L h ↔
+      ((envp.price rs P Q).num:ℝ)*L ≤ ((envp.price rs P Q).den:ℝ)*h)
+  have a : ∀ r ∈ envp.ceiling :: rs, 0 < r.c
+    intro r m; rw [mem_cons] at m; obtain e | n := m
+    · rw [e]; decide
+    · exact pos r n
+  have v := envp.positive _ P Q a
+  obtain ⟨u,k⟩ := envp.best_spec (envp.Rate.mk P 1) (by decide) _ v L h l
+  have z := envp.dual _ P Q p a L h
+  have b : ¬envp.rise P Q envp.ceiling
+    change ¬Q*1 < P*0; omega
+  have t : envp.side P envp.ceiling = envp.Rate.mk P 1
+    change envp.Rate.mk (P*1) 1 = envp.Rate.mk P 1; rw [mul_one.nat]
+  have w : envp.above L h (envp.price rs P Q) ↔ ¬envp.limit (envp.ceiling :: rs) P Q L h
+    unfold envp.price; rw [k,z]; constructor
+    · intro f; exact f.2
+    · intro f; refine ⟨?_,f⟩; rw [←t]
+      exact ((envp.options_iff _ _ _ _).mp f).1 envp.ceiling (by rw [mem_cons]; left; rfl) b
+  unfold envp.above at w; refine ⟨u,?_⟩
+  constructor
+  · intro f; by_contra bad; exact w.mp (by linarith) f
+  · intro f; by_contra bad; linarith [w.mpr bad]

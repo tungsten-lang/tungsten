@@ -1,0 +1,69 @@
+import sign_select
+import count_refinement
+
+-> os.f : qf.Form := qf_eq [0,-1,0,1]
+-> os.mid : alg.Root := alg.Root.mk [0,-1,0,1] (-1/2) 0
+-> os.all : qf.Form := qf_eq []
+-> os.open : qf.Form := qf_pos [0,1]
+-> os.sqrt : alg.Root := alg.Root.mk [-2,0,1] 0 2
+
++ os.pending : qf.select (-1) 1 os.f 1 1 = alg_more
+  decide
+
++ os.middle : qf.select (-1) 1 os.f 1 2 = alg_hit os.mid
+  decide
+
++ os.replay (n : ℕ) (k : 2 ≤ n) : qf.select (-1) 1 os.f 1 n = alg_hit os.mid
+  have w : alg.done (qf.select (-1) 1 os.f 1 2) := by rw [os.middle]; trivial
+  rw [←qf.select_stable (-1) 1 os.f 1 2 n k w,os.middle]
+
++ os.past : qf.select (-1) 1 os.f 3 2 = alg_none
+  decide
+
++ os.range (i : ℕ) : (∃ n a, qf.select (-1) 1 os.f i n = alg_hit a) ↔ (i : ℝ) < 3
+  exact qf.select_finite (-1) 1 os.f 3 (by decide) i
+
++ os.positive : qf.select (-2) 2 (qf_eq [-2,0,1]) 1 1 = alg_hit os.sqrt
+  decide
+
++ os.above : qf.prefix 0 2 (qf_eq [-1,1]) os.sqrt = fc_exact 1
+  decide
+
++ os.infinite : qf.prefix 0 2 os.all os.sqrt = fc_infinite
+  decide
+
++ os.least : qf.select 0 1 os.all 0 1 = alg_hit (alg.Root.mk [0,-1,1] 0 (1/2))
+  decide
+
++ os.no_second : qf.select 0 1 os.all 1 1 = alg_none
+  decide
+
++ os.no_first : qf.select 0 1 os.open 0 1 = alg_none
+  decide
+
++ os.no_minimum : ¬∃ x, fc.sol 0 1 os.open x ∧ ∀ y, fc.sol 0 1 os.open y → x ≤ y
+  intro t; obtain ⟨x,h⟩ := t
+  exact qf.select_none 0 1 os.open 0 1 os.no_first ⟨x,(fc.rank_zero _ x).mpr h⟩
+
++ os.reverse : qf.select 1 0 os.all 0 0 = alg_none
+  decide
+
+-- Left child is still unresolved, right child already infinite.
++ os.early : fc.run [0,-1,0,1] (fun a => fc_infinite) 1 (-1) 2 True = fc_infinite
+  decide
+
++ os.deeper (n : ℕ) (le : 1 ≤ n) :
+    fc.run [0,-1,0,1] (fun a => fc_infinite) n (-1) 2 True = fc_infinite
+  have w : fc.done (fc.run [0,-1,0,1] (fun a => fc_infinite) 1 (-1) 2 True)
+    rw [os.early]; trivial
+  rw [←fc.refine [0,-1,0,1] (fun a => fc_infinite) 1 n le (-1) 2 True w,os.early]
+
+#axioms fc.rank_unique
+#axioms fc.select_iff
+#axioms fc.plan_refine
+#axioms qf.prefix_iff
+#axioms qf.before_iff
+#axioms qf.select_eventual
+#axioms qf.select_finite
+#axioms os.no_minimum
+#axioms os.deeper

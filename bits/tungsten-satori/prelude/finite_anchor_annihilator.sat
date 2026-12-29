@@ -1,0 +1,36 @@
+-- If the scalar also vanishes, surjectivity of a single
+-- contraction forces the remaining coefficients to be zero.
+import finite_anchor_dual
+
++ fcm.component (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i))
+    (a b : ℕ → ℕ) (l : ℕ) (h : symc.basis k l a b) (x y : ℕ → ℝ) (i : ℕ) (hi : i < d) :
+    finite_l2.dot l (fcm.coords a b (M i)) (fcm.row a b x y) = 2*fbt.B k M x y i
+  rw [finite_l2.dot_comm,fcm.read k l a b h _ (s i hi),fcm.flip k _ (s i hi),fcm.eval,
+    finite_l2.dot_comm,fbt.B,fbi.map,fbt.rows]; rfl
+
++ fcm.vanish (k n : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (r c : ℝ) (p : smq.data k (n+k) T r c)
+    (a b : ℕ → ℕ) (h : symc.basis k (n+k) a b)
+    (x : ℕ → ℝ) (o : fci.onto k (fbt.B k (fbt.tail n T) x))
+    (w : ℕ → ℝ) (t : finite_l2.dot (n+k) (fbi.total (n+k) (smq.P a b T)) w = 0)
+    (q : fbi.orth (n+k) n (smq.P a b T) w)
+    (g : ∀ y, finite_l2.dot (n+k) (fcm.row a b x y) w = 0) :
+    ∀ i < n+k, w i = 0
+  let Y := fbi.adjust (n+k) (smq.P a b T) (r+((n+k:ℕ):ℝ)) r
+  have u : ∀ i < n, fbi.map (n+k) Y w i = 0
+    intro i hi; rw [Y_def]; exact fcm.adjust _ _ _ w t i (q i hi)
+  have f : fbi.pair (n+k) (n+k) (smq.Q a b T) Y := by rw [Y_def]; exact fcm.dual k (n+k) a b h T r c p
+  let v := fun i => fbi.map (n+k) Y w (n+i)
+  obtain ⟨y,e⟩ := o v
+  have s : ∀ i < k, smq.sym (fbt.tail n T i)
+    intro i hi; rw [fbt.tail]; exact p.2.2.2.1 (n+i) (by omega)
+  have z : ∀ i < k, finite_l2.dot (n+k) (smq.Q a b T (n+i)) (fcm.row a b x y) = 2*v i
+    intro i hi
+    have b0 := fcm.component k k _ s a b (n+k) h x y i hi
+    rw [e i hi] at b0; exact b0
+  have j : 2*finite_l2.dot k v v = 0
+    rw [←g y,fcm.suffix n k _ Y f w u,finite_l2.dot,←sum_const_mul.real]
+    apply sum_below.congr; intro i hi; have a0 := z i hi; unfold finite_l2.dot at a0; rw [a0,v_def]; ring
+  have l := fsq.norm_zero k v (by linarith)
+  intro i hi
+  rw [←fp.read (n+k) i w hi,finite_l2.dot_comm,fcm.suffix n k _ Y f w u]
+  apply sum_below.eq_zero.real; intro m hm; have c0 := l m hm; rw [v_def] at c0; rw [c0]; ring

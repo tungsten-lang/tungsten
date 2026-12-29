@@ -1,0 +1,47 @@
+-- Recover the two levels of a square pairing matrix from
+-- its centered rows, allowing either sign of the multiplier.
+import finite_centered_pairing
+
+-> fcp.rows (n : ℕ) (M : ℕ → ℕ → ℝ) (c L : ℝ) : Prop :=
+  ∀ i < n, ∀ j < n, c*M i j-(∑ t < n, M i t) = L*fp.unit i j
+
++ fcp.total (n : ℕ) (M : ℕ → ℕ → ℝ) (c L : ℝ) (p : fcp.rows n M c L)
+    (i : ℕ) (a : i < n) :
+    (c-(n:ℝ))*(∑ t < n, M i t) = L
+  have e : (∑ j < n, c*M i j-(∑ t < n, M i t)) = ∑ j < n, L*fp.unit i j
+    apply sum_below.congr; intro j hj; exact p i a j hj
+  have h := fp.read n i (fun _ => L) a
+  unfold finite_l2.dot at h
+  rw [sum_sub.real,sum_const_mul.real,sum_const.real,h] at e; linarith
+
++ fcp.levels (n : ℕ) (M : ℕ → ℕ → ℝ) (c L : ℝ) (p : fcp.rows n M c L)
+    (m : 1 < n) (l : L ≠ 0) (q : ∀ i < n, 0 ≤ M 0 i) :
+    ∃ d e : ℝ, 0 < c ∧ d ≠ 0 ∧ 0 < e ∧ c*d = L ∧ c*e = d+(n:ℝ)*e ∧
+      ∀ i < n, ∀ j < n, M i j = d*fp.unit i j+e
+  let R := ∑ i < n, M 0 i
+  have g : (c-(n:ℝ))*R = L := by rw [R_def]; exact fcp.total n M c L p 0 (by omega)
+  have a : 0 < R
+    have b : 0 ≤ R := by rw [R_def]; apply sum_nonneg.real; exact q
+    by_contra bad; have u : R = 0 := by linarith
+    rw [u] at g; exact l (by linarith)
+  have f : c*M 0 1 = R
+    have s := p 0 (by omega) 1 m
+    have t : fp.unit 0 1 = 0 := by decide
+    rw [t] at s; rw [R_def]; linarith
+  have h : 0 < c
+    by_contra bad; linarith [mul_nonneg.real (-c) (M 0 1) (by linarith) (q 1 m)]
+  have e : 0 < M 0 1
+    by_contra bad; linarith [mul_nonneg.real c (-(M 0 1)) (by linarith) (by linarith)]
+  let d := (c-(n:ℝ))*M 0 1
+  have z : c*d = L := by rw [d_def]; linear_combination (c-(n:ℝ))*f+g
+  have u : d ≠ 0 := by intro v; rw [v] at z; exact l (by linarith)
+  have b : c-(n:ℝ) ≠ 0 := by intro v; rw [v] at g; exact l (by linarith)
+  refine ⟨d,M 0 1,h,u,e,z,by rw [d_def]; ring,?_⟩
+  intro i hi j hj
+  have t : (c-(n:ℝ))*((∑ t < n, M i t)-R) = 0
+    linear_combination (fcp.total n M c L p i hi)-g
+  have v : (∑ t < n, M i t) = R
+    obtain y | y := (mul_eq_zero.real _ _).mp t <;> linarith
+  have r : c*(M i j-(d*fp.unit i j+M 0 1)) = 0
+    linear_combination (p i hi j hj)-(fp.unit i j)*z+v-f
+  obtain y | y := (mul_eq_zero.real _ _).mp r <;> linarith

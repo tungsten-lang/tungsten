@@ -1,0 +1,59 @@
+-- There may be isolated pinches. They matter for counting but
+-- cannot account for infinitely many infinite fibers unless the
+-- width is identically zero.
+import band_pull_columns
+
++ rb.wide_width (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) (x : ℝ)
+    (h : pg.wide (rb.pairs w f) x) : ic.eval x (rb.width w) ≠ 0
+  have k := (rb.wide_at w ok f x).mpr h
+  simp only [fc.sol,rb.wide_formula,qf.at,rb.positive_width] at k
+  have u : 0 < ic.eval x (rb.width w) := k.2.2.1
+  intro z; linarith
+
++ rb.wide_pull_iff (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) (x : ℝ) :
+    pg.wide (rb.pairs w f) x ↔ ic.eval x (rb.width w) ≠ 0 ∧ pg.wide (rb.sheet w f) x
+  constructor
+  · intro k; exact ⟨rb.wide_width w ok f x k,rb.pull_wide w ok f x k⟩
+  · intro k; exact rb.push_wide w ok f x k.1 k.2
+
++ rb.rich_pull_iff (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) :
+    pg.rich (rb.pairs w f) ↔ ¬ic.zeros (rb.width w) ∧ pg.rich (rb.sheet w f)
+  constructor
+  · intro h; constructor
+    · intro z; obtain ⟨x,t⟩ := pg.has (pg.wide (rb.pairs w f)) h
+      exact rb.wide_width w ok f x t (ic.zeros_eval _ z x)
+    · intro k; exact h (set.finite_mono _ _ (rb.pull_wide w ok f) k)
+  · intro u; obtain ⟨n,h⟩ := u
+    have s : set.finite (fc.sol w.l w.h (qf_eq (rb.width w)))
+      by_contra z; exact n ((fc.wide_iff _ _ _).mpr z).1
+    intro k; apply h
+    have g := set.finite_or _ _ k s
+    refine set.finite_mono (pg.wide (rb.sheet w f)) _ ?_ g
+    intro x j; by_cases t : ic.eval x (rb.width w) = 0
+    · right; obtain ⟨y,v⟩ := pg.has (pg.section (rb.sheet w f) x) j
+      have a : tf.inside (rb.frame w) x y := v.1
+      exact ⟨a.1,a.2.1,t⟩
+    · left; exact rb.push_wide w ok f x t j
+
+-> rb.has_room (w : rb.Band) (f : fq.Form) : Prop :=
+  ¬ic.zeros (rb.width w) ∧ tf.interior (rb.frame w) (fq.pull w f)
+
++ rb.room_iff (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) :
+    rb.has_room w f ↔ pg.box (rb.pairs w f)
+  rw [←rb.interior_iff w ok,fc.bulk_iff,fc.wide_iff,pg.finite_change _ _ (rb.wide_at w ok f)]
+  unfold rb.has_room; rw [tf.interior_rich]; exact (rb.rich_pull_iff w ok f).symm
+
++ rb.room_cert (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) :
+    pg.box (rb.pairs w f) ↔ ¬ic.zeros (rb.width w) ∧ w.l < w.h ∧
+      ∃ c, tf.verify (rb.frame w) (pg.core (fq.pull w f)) c
+  rw [←rb.room_iff w ok]; unfold rb.has_room; rw [tf.interior_cert]
+  constructor
+  · intro k; exact ⟨k.1,k.2.1,k.2.2.2⟩
+  · intro k; exact ⟨k.1,k.2.1,by decide,k.2.2⟩
+
++ rb.room_find (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) (h : pg.box (rb.pairs w f)) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n →
+      tf.verify (rb.frame w) (pg.core (fq.pull w f)) (tf.find (rb.frame w) (pg.core (fq.pull w f)) n n)
+  have q := (rb.room_iff w ok f).mpr h
+  have u := (tf.interior_possible (rb.frame w) (fq.pull w f)).mp q.2
+  exact tf.find_complete _ _ u.2.2

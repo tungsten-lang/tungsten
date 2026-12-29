@@ -1,0 +1,13 @@
+import finite_binary_staircase
+
+-> rqt.bits (i j : ℕ) : ℝ :=
+  if j = 0 then (if i < 2 then 1 else 0) else if i%2 = 0 then 0 else 1
+
++ rqt.signed : fbr.bit 2 2 (rqt.bits 1) = 0 ∧ fbr.bit 2 3 (rqt.bits 0) = 1 ∧ fbr.bit 2 1 (rqt.bits 3) = 1
+  decide
+
++ rqt.words : ∃ T P, range_embedding 3 4 T ∧ fbr.triangle 2 2 (fun i => rqt.bits (T i)) P
+  exact fbr.choose 2 2 4 (by decide) rqt.bits (by decide)
+
++ rqt.depth : 2^9 < 2*320 ∧ 2*320 ≤ 2^10
+  decide

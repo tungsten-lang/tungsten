@@ -1,0 +1,67 @@
+import dyadic_uniform_barrier
+
++ mkt.center : mxp.score 27 (mkc.cost 1 1 27) = mkc.opt
+  rw [mkc.price]; rfl
+
++ mkt.far : mkc.opt < mxp.score 100000 (mkc.cost 1 1 100000)
+  have u : mkc.sep < mxp.score 100000 (mkc.cost 1 1 100000) := mkc.others 100000 (by decide) (by decide)
+  linarith [mkc.below]
+
++ mkt.bracket : 21/25 < mkc.opt-1 ∧ mkc.opt-1 < 277/329 ∧ 277/329 < (16:ℝ)/19
+  have v : mkc.sep < 606/329 := by decide
+  exact ⟨by linarith [mkc.above],by linarith [mkc.below],by decide⟩
+
++ mkt.short : ¬mkc.accepted 310 571
+  intro h; have r := db.uniform_short 310 571 h (by decide); omega
+
++ mkt.endpoint : ¬mkc.accepted 25 46
+  intro h; have r := db.uniform_unreachable 25 46 h
+  have e : ((25:ℕ):ℝ)*(1+21/25) = ((46:ℕ):ℝ) := by decide
+  linarith
+
++ mkt.zero : ¬mkc.accepted 0 0
+  intro h; have r := db.uniform_unreachable 0 0 h
+  rw [cast_zero.real] at r; linarith
+
+-> mkt.rim (i : ℕ) : ℝ := 1/2
+-> mkt.req (i j : ℕ) : ℝ := if i = 0 ∧ j = 2 then 1 else 0
+
++ mkt.side : xw.peak 2 mkt.rim mkt.req 1 2+xw.peak 2 mkt.rim mkt.req 0 3 = 1
+  decide
+
++ mkt.left : xw.peak 2 mkt.rim mkt.req 3 2 = 1/2
+  decide
+
++ mkt.right : xw.peak 2 mkt.rim mkt.req 1 0 = 1/2
+  decide
+
++ mkt.other : xw.peak 2 mkt.rim mkt.req 3 2+xw.peak 2 mkt.rim mkt.req 1 0 = 1
+  decide
+
++ mkt.floor : xw.need mkt.req 0 2 = 1
+  decide
+
++ mkt.shifted (w : xy.Plan) : ¬xy.certificate 2 mkt.rim mkt.req 1 0 3 2 w (21/25)
+  intro h; obtain ⟨t,a,b,c⟩ := h
+  rw [mkt.side] at a; rw [mkt.other] at b; rw [mkt.floor] at c
+  have p : mkc.accepted w.z w.N := by left; exact ⟨w,t,a,b,rfl,rfl⟩
+  linarith [db.uniform_unreachable _ _ p]
+
++ mkt.w (w : xz.Plan) : ¬xt.certificate 2 mkt.rim mkt.req 1 0 3 2 w (21/25)
+  intro h; obtain ⟨t,a,b,c⟩ := h
+  rw [mkt.side] at a; rw [mkt.other] at b; rw [mkt.floor] at c
+  have r : mkc.uniform_plan w := ⟨a,b,by left; exact t⟩
+  have p : mkc.accepted w.z w.N := by right; exact ⟨w,r,rfl,rfl⟩
+  linarith [db.uniform_unreachable _ _ p]
+
++ mkt.integral (w : xz.Plan) : ¬xz.certificate 2 mkt.rim mkt.req 1 0 3 2 w (21/25)
+  intro h; obtain ⟨t,a,b,u,v,c⟩ := h
+  rw [mkt.side] at a; rw [mkt.other] at b; rw [mkt.floor] at c
+  rw [mkt.left] at u; rw [mkt.right] at v
+  have r : mkc.uniform_plan w := ⟨a,b,by right; exact ⟨t,u,v⟩⟩
+  have p : mkc.accepted w.z w.N := by right; exact ⟨w,r,rfl,rfl⟩
+  linarith [db.uniform_unreachable _ _ p]
+
++ mkt.next : xy.certificate 2 mkt.rim mkt.req 1 0 3 2
+    (xy.Plan.mk 27 xy.whole xy.whole 433 329 606) (277/329)
+  decide

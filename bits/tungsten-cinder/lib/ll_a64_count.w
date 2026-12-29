@@ -331,10 +331,10 @@ use ./a64
     outer = @a.new_label()
     inner = @a.new_label()
     next_group = @a.new_label()
-    @a.bind(outer)
+    @a.bind_loop(outer)
     emit_ops(@init)
     @a.mov_imm64(R_X10, @limit)
-    @a.bind(inner)
+    @a.bind_loop(inner)
     emit_ops(@body)
     # A lane contributes one until its first successful exit test.
     # The sum of two all-ones/zero masks is zero only if both are off.

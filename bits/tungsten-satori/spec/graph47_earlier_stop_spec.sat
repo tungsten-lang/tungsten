@@ -1,0 +1,13 @@
+import graph47_earlier_stop
+
++ nqt.steps : 949-912 = 37 ∧ 953-949 = 4
+  decide
+
++ nqt.stuck (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ)
+    (h : srg.regular 165 36 3 9 F) (t : g47.stop 948 F B C) : ¬g47.completable 948 F B C
+  intro g
+  have z := (g47.decision 948 948 F B B C C h (by decide) (by decide) t (by intro i hi; exact ⟨by rfl,by rfl⟩)).mp g
+  omega
+
++ nqt.reduced (B : ℕ → ℕ → ℝ) : g47.screen37 B ↔ g47.screen41 B
+  rw [←g47.fewer,←g47.reduced]

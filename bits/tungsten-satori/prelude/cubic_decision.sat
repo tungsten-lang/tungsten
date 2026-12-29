@@ -1,0 +1,63 @@
+-- Closed interval search. At a single parameter value the endpoint
+-- degeneracy must be checked using its actual specialized values.
+import cubic_band
+import cubic_elimination
+
+-> hc.scalar (a b c d : ℝ) : Prop :=
+  if a = 0 then 0 ≤ b ∧ 0 ≤ d ∧ (0 ≤ c ∨ 0 ≤ hc.delta b c d) else
+  if d = 0 then 0 ≤ a ∧ 0 ≤ c ∧ (0 ≤ b ∨ 0 ≤ hc.delta a b c) else
+  0 ≤ a ∧ 0 ≤ d ∧ (0 ≤ b ∨ 0 ≤ hc.det a b c d) ∧ (0 ≤ c ∨ 0 ≤ hc.det a b c d)
+
++ hc.scalar_iff (a b c d : ℝ) : hc.ok a b c d ↔ hc.scalar a b c d
+  unfold hc.scalar
+  by_cases u : a = 0
+  · rw [if_pos u,u,hc.strip,hc.qsign]
+  · rw [if_neg u]
+    by_cases v : d = 0
+    · rw [if_pos v,v,hc.strip_right,hc.qsign]
+    · rw [if_neg v]; constructor
+      · intro p; obtain ⟨i,j⟩ := hc.ends a b c d p
+        exact ⟨i,j,(hc.mixed a b c d (by linarith) (by linarith)).mp p⟩
+      · intro p; obtain ⟨i,j,k⟩ := p
+        exact (hc.mixed a b c d (by linarith) (by linarith)).mpr k
+
+-> hc.check (s : hc.Family) (l h : ℝ) (n : ℕ) : Prop :=
+  if l < h then sg.check l h n (hc.rule s) else
+    hc.scalar (ic.eval l s.a) (ic.eval l s.b) (ic.eval l s.c) (ic.eval l s.d)
+
++ hc.sound (s : hc.Family) (l h : ℝ) (ord : l ≤ h) (n : ℕ) (p : hc.check s l h n) : hc.valid s l h
+  unfold hc.check at p
+  by_cases lt : l < h
+  · rw [if_pos lt] at p; exact (hc.eliminate s l h lt).mpr (sg.sound l h ord n _ p)
+  · rw [if_neg lt] at p; intro x lo hi
+    have z : x = l := by linarith
+    rw [z]; exact (hc.scalar_iff _ _ _ _).mpr p
+
++ hc.eventual (s : hc.Family) (l h : ℝ) (ord : l ≤ h) (p : hc.valid s l h) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → hc.check s l h m
+  by_cases lt : l < h
+  · obtain ⟨n,f⟩ := sg.eventual l h ord _ ((hc.eliminate s l h lt).mp p)
+    use n; intro m le; unfold hc.check; rw [if_pos lt]; exact f m le
+  · use 0; intro m le; unfold hc.check; rw [if_neg lt]
+    exact (hc.scalar_iff _ _ _ _).mp (p l (by linarith) ord)
+
+-> bc.verify (rs : list (list ℝ)) (p q r : list ℝ) (l h : ℝ) (n : ℕ) : Prop :=
+  bc.low rs ∧ hc.check (bc.change rs p q r) l h n
+
++ bc.sound (rs : list (list ℝ)) (p q r : list ℝ) (l h : ℝ)
+    (ord : l ≤ h) (good : bc.ordered p q r l h) (n : ℕ) (ok : bc.verify rs p q r l h n) :
+    bc.band rs p q r l h
+  exact (bc.section rs p q r l h ok.1 good).mpr (hc.sound _ l h ord n ok.2)
+
++ bc.eventual (rs : list (list ℝ)) (p q r : list ℝ) (l h : ℝ)
+    (ord : l ≤ h) (good : bc.ordered p q r l h) (deg : bc.low rs) (ok : bc.band rs p q r l h) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → bc.verify rs p q r l h m
+  obtain ⟨n,f⟩ := hc.eventual _ l h ord ((bc.section rs p q r l h deg good).mp ok)
+  use n; intro m le; exact ⟨deg,f m le⟩
+
++ bc.verify_iff (rs : list (list ℝ)) (p q r : list ℝ) (l h : ℝ)
+    (ord : l ≤ h) (good : bc.ordered p q r l h) (deg : bc.low rs) :
+    bc.band rs p q r l h ↔ ∃ n, bc.verify rs p q r l h n
+  constructor
+  · intro ok; obtain ⟨n,f⟩ := bc.eventual rs p q r l h ord good deg ok; exact ⟨n,f n (by omega)⟩
+  · intro ok; obtain ⟨n,f⟩ := ok; exact bc.sound rs p q r l h ord good n f

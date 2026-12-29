@@ -473,6 +473,54 @@ sso5_sym_text_cache = {}
     i += 1
   typed_value(target_type, arr)
 
+# Use the trip count as a capacity hint for a fresh {} followed by
+# a zero-based loop assigning h[key(i)] = value. Follow simple
+# temporaries to the key. A varying expression can still repeat keys
+# or exit early, so cap the initial storage at 8192 slots. No loop or
+# expression is evaluated here, and growth stays enabled.
+-> hash_literal_capacity_hint(ctx)
+  stmts = ctx[:enclosing_stmts]
+  i = ctx[:enclosing_stmt_idx]
+  if stmts == nil || i == nil || i + 2 >= stmts.size()
+    return 0
+  bind = stmts[i]
+  if ast_kind(bind) != :assign || ast_kind(bind.value) != :hash_literal || bind.value.entries.size() != 0 || ast_kind(bind.target) != :var
+    return 0
+  init = stmts[i + 1]
+  loop_node = stmts[i + 2]
+  if ast_kind(init) != :assign || ast_kind(init.target) != :var || ast_kind(init.value) != :int || init.value.value != 0 || ast_kind(loop_node) != :while
+    return 0
+  iv = init.target.name
+  test = loop_node.condition
+  if iv == bind.target.name || ast_kind(test) != :binary_op || test.op != :LT || ast_kind(test.left) != :var || test.left.name != iv || ast_kind(test.right) != :int
+    return 0
+  bound = test.right.value
+  body = loop_node.body
+  if bound < 32 || body.size() < 2
+    return 0
+  step = body[body.size() - 1]
+  if ast_kind(step) != :compound_assign || step.op != :PLUS || ast_kind(step.target) != :var || step.target.name != iv || ast_kind(step.value) != :int || step.value.value != 1
+    return 0
+  varying = [iv]
+  j = 0
+  # Bound the lookahead and the set of tracked temporaries.
+  while j < body.size() - 1 && j < 16
+    stmt = body[j]
+    store = ast_kind(stmt) == :call && stmt.name == "[]=" && stmt.receiver != nil && ast_kind(stmt.receiver) == :var && stmt.receiver.name == bind.target.name && stmt.args.size() == 2
+    if !store && (ast_kind(stmt) != :assign || ast_kind(stmt.target) != :var || stmt.target.name == bind.target.name || stmt.target.name == iv)
+      return 0
+    expr = store ? stmt.args[0] : stmt.value
+    k = 0
+    while k < varying.size()
+      if closure_binding_var_use_count(expr, varying[k]) != 0
+        if store
+          return bound > 4096 ? 4096 : bound
+        varying.push(stmt.target.name)
+        break
+      k += 1
+    j += 1
+  0
+
 -> lower_hash_literal(ctx, node)
   wfn = ctx[:func]
   hash_reg = next_temp(wfn)
@@ -497,8 +545,12 @@ sso5_sym_text_cache = {}
     emit_wire_call_recycle_or_new_hash(wfn, hash_reg)
     track_recycle_temp(wfn, hash_reg, :hash, recycle_scope_needs_cleanup?(ctx, wfn))
     return typed_value(:i64, hash_reg)
-  emit_wire_call_direct_i64(wfn, nil, [], nil, nil, "w_hash_new", nil, nil, hash_reg)
   entries = node.entries
+  hint = entries.size() == 0 ? hash_literal_capacity_hint(ctx) : 0
+  if hint > 0
+    emit_wire_call_direct_i64(wfn, nil, [hint.to_s()], nil, nil, "w_rt_hash_new_with_cap", nil, nil, hash_reg)
+  else
+    emit_wire_call_direct_i64(wfn, nil, [], nil, nil, "w_hash_new", nil, nil, hash_reg)
   i = 0
   while i < entries.size()
     entry = entries[i]

@@ -250,6 +250,23 @@ while limbs <= 32
     delta += 1
   limbs += 1
 
+# The 2n by n quotient loop derives its first row and the number of
+# omitted low limbs from j. Cover both values of the leading digit,
+# normalized and unnormalized divisors, and near-boundary remainders.
+-> check_quotient_rows(scale, d)
+  divisor = d ## big
+  [scale - 3, scale + 5].each ->(quotient)
+    [0, divisor >> 1, divisor - 1].each ->(rest)
+      numerator = (quotient * divisor + rest) ## big
+      check("quotient row", numerator / divisor, quotient)
+      check("row remainder", numerator % divisor, rest)
+      check("row input", numerator, quotient * divisor + rest)
+
+[3, 5, 7, 8, 9, 15, 16, 17, 64, 65].each ->(width)
+  scale = 1 << (64 * width)
+  check_quotient_rows(scale, (scale >> 1) + (scale >> 4) + 13)
+  check_quotient_rows(scale, (scale >> 31) + (scale >> 35) + 19)
+
 # Explicit operator sends
 check("explicit_div", a./(b), q_want)
 check("explicit_mod", a.%(b), r_want)

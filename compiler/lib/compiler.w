@@ -4,7 +4,9 @@
 use lowering
 use return_inference
 use cfg
+use wire_recurrences
 use ownership
+use borrowed_blocks
 use escape
 use content_hash
 use call_sites
@@ -246,6 +248,7 @@ use target
   fns = mod[:functions]
   n_fns = fns.size()
   candidates = {}
+  affine = {}
   fi = 0
   while fi < n_fns
     func = fns[fi]
@@ -259,6 +262,8 @@ use target
         pi += 1
       instrs = func[:blocks][0][:instructions]
       n_instrs = instrs.size()
+      if n_instrs == 4 && n_params == 1 && func[:alwaysinline] && wire_kind(instrs[3]) == :ret_i64
+        affine[func[:name]] = wire_affine_constants(instrs, 0, param_regs[0], wire_get(instrs[3], :value))
       if n_instrs == 1 && wire_kind(instrs[0]) == :ret_i64
         rv = wire_get(instrs[0], :value)
         pidx = wire_leaf_param_index(rv, param_regs)
@@ -337,8 +342,6 @@ use target
                     ti += 1
                 candidates[func[:name]] = {kind: :call_direct, arity: n_params, inner_name: inner_name, arg_idxs: a_idxs, arg_lits: a_lits, arg_types: atypes}
     fi += 1
-  if candidates.size() == 0
-    return 0
   inlined = 0
   fi = 0
   while fi < n_fns
@@ -348,6 +351,11 @@ use target
       n_blocks = blocks.size()
       bi = 0
       while bi < n_blocks
+        if bi + 1 < n_blocks && blocks[bi][:label].starts_with?("while.cond.")
+          wire_fold_affine_loop(func, bi, affine)
+          wire_defer_low_mask(func, bi)
+          wire_skip_stable_periods(func, bi)
+          wire_group_halvings(func, bi)
         instrs = blocks[bi][:instructions]
         n_instrs = instrs.size()
         ii = 0
@@ -433,6 +441,79 @@ use target
   v = s.to_i()
   v >= lo && v <= hi
 
+# Scalar replacement of a machine integer's decimal string. The guarded
+# :to_s call proves Core dispatch. Accept only length, byte reads and typed
+# StringBuffer appends that consume the bytes immediately. A store,
+# phi, return or unknown consumer keeps the entire string.
+# Reuse the producer's SSA name for its width, which dominates every read.
+-> wire_decimal_observers(blocks, producers, boxes, cand_boxes)
+  candidates = {}
+  raw = {}
+  pi = 0
+  while pi < producers.size()
+    site = producers[pi]
+    pi += 1
+    p = site[0][site[1]]
+    receiver = wire_get(p, :receiver)
+    if boxes[receiver] != nil
+      t = wire_get(p, :temp)
+      candidates[t] = true
+      raw[t] = boxes[receiver]
+  return 0 if candidates.size() == 0
+
+  escaped = {}
+  readers = {}
+  bi = 0
+  while bi < blocks.size()
+    instrs = blocks[bi][:instructions]
+    bi += 1
+    i = 0
+    while i < instrs.size()
+      inst = instrs[i]
+      i += 1
+      if wire_kind(inst) == :call_direct_i64 && wire_get(inst, :src_line) == nil
+        name = wire_get(inst, :name)
+        if name in ("__w_string_byte_length_fast" "w_string_byte_at_raw" "w_strbuf_append")
+          args = wire_get(inst, :args)
+          t = wire_sequence_get(args, name == "w_strbuf_append" ? 1 : 0)
+          if candidates[t] == true
+            if name != "__w_string_byte_length_fast"
+              other = wire_sequence_get(args, name == "w_strbuf_append" ? 0 : 1)
+              escaped[other] = true if candidates[other] == true
+            readers[t] = [] if readers[t] == nil
+            readers[t].push([instrs, i - 1])
+            next
+      wire_mark_used_temps(inst, candidates, escaped)
+
+  count = 0
+  pi = 0
+  while pi < producers.size()
+    site = producers[pi]
+    pi += 1
+    p = site[0][site[1]]
+    t = wire_get(p, :temp)
+    next if readers[t] == nil || escaped[t] == true
+    cand_boxes[wire_get(p, :receiver)] = true
+    count += 1
+    site[0][site[1]] = wire_make_call_direct_i64(nil, [raw[t]], nil, nil, "w_decimal_width_i64", nil, nil, t)
+    ri = 0
+    while ri < readers[t].size()
+      location = readers[t][ri]
+      ri += 1
+      instrs = location[0]
+      i = location[1]
+      user = instrs[i]
+      dst = wire_get(user, :temp)
+      if wire_get(user, :name) == "__w_string_byte_length_fast"
+        instrs[i] = wire_make_add_i64(t, "0", dst)
+      elsif wire_get(user, :name) == "w_strbuf_append"
+        sink = wire_sequence_get(wire_get(user, :args), 0)
+        instrs[i] = wire_make_call_direct_i64(nil, [sink, raw[t], t], nil, nil, "w_strbuf_append_decimal", nil, nil, dst)
+      else
+        idx = wire_sequence_get(wire_get(user, :args), 1)
+        instrs[i] = wire_make_call_direct_i64(nil, [raw[t], t, idx], nil, nil, "w_decimal_byte_i64", nil, nil, dst)
+  count
+
 -> wire_elim_box_unbox_roundtrips_fn(func)
   blocks = func[:blocks]
   n_blocks = blocks.size()
@@ -443,6 +524,7 @@ use target
   proven_u47 = {}
   box_count = 0
   int_box_count = 0
+  decimals = nil
   bi = 0
   while bi < n_blocks
     instrs = blocks[bi][:instructions]
@@ -509,6 +591,9 @@ use target
                   u64_box_src[t] = a0
                 box_count += 1
                 int_box_count += 1
+      elsif op == :call_method_i64 && wire_get(inst, :fast_builtin) == :to_s
+        decimals = [] if decimals == nil
+        decimals.push([instrs, ii])
       elsif op == :nanbox_int
         t = wire_get(inst, :temp)
         raw = wire_get(inst, :raw)
@@ -529,6 +614,8 @@ use target
   subst = {}
   cand_boxes = {}
   eliminated = 0
+  if decimals != nil
+    eliminated = wire_decimal_observers(blocks, decimals, i64_box_src, cand_boxes)
   bi = 0
   while bi < n_blocks
     instrs = blocks[bi][:instructions]
@@ -737,6 +824,7 @@ use target
     mod[:wire_inlined_calls] = wire_inline_tiny_leaves(mod)
   if env("TUNGSTEN_BOX_ELIM") != "0"
     mod[:wire_box_roundtrips_eliminated] = wire_elim_box_unbox_roundtrips(mod)
+  wire_borrow_blocks(mod) if release_mode
   t_cfg = clock() - cfg_started_at
 
   # Escape summaries first: ownership consults mod[:fn_escs] to avoid
@@ -961,5 +1049,5 @@ use target
 
   ir
 
--> compile_to_wire(ast, source_path, verbose = false, fast_mode = false, math_mode = :precise, source_manifest = nil)
-  lower_ast(ast, source_path, verbose, fast_mode, nil, math_mode, false, source_manifest, false)
+-> compile_to_wire(ast, source_path, verbose = false, fast_mode = false, math_mode = :precise, source_manifest = nil, explain = false)
+  lower_ast(ast, source_path, verbose, fast_mode, nil, math_mode, false, source_manifest, false, false, explain)

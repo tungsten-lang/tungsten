@@ -1,0 +1,55 @@
+import dyadic_old_batches
+
+-- The two arities differ already for two slots and one wire.
++ batch_test.two :
+    db.oldBelow 0 (sc.num db.old 2) db.wire ∧ ¬db.oldBelow 1 (sc.num db.old 2) db.wire
+  rw [db.wire_reverse_iff,db.wire_reverse_iff]; decide
+
++ batch_test.min :
+    (∃ H, spectral.Point (db.Odata 3 1) H ∧ H db.wire = 0) ∧
+    ¬(∃ H, spectral.Point (db.Odata 0 1) H ∧ H db.wire = 0)
+  rw [db.free_wire_iff 3 1 (by decide),db.free_wire_iff 0 1 (by decide)]; decide
+
+-- The total endpoint count agrees on the nose. Only the direction
+-- which increases the number of blocks works at positive arity.
++ batch_test.exchange (d : ℕ) :
+    db.oldBelow d (db.old_wires 3 5) (db.old_wires 12 3)
+  rw [db.old_wires_order d 3 5 12 3 (by decide) (by decide)]
+  exact ⟨by decide,by right; decide⟩
+
++ batch_test.reverse (d : ℕ) (T : db.Old) :
+    db.oldBelow d (db.old.mul (db.old_wires 12 3) T) (db.old.mul (db.old_wires 3 5) T) ↔ d = 0
+  rw [db.old_wires_catalyst d T 12 3 3 5 (by decide) (by decide)]
+  constructor
+  · intro p; obtain z | no := p.2
+    · exact z
+    · omega
+  · intro e; exact ⟨by decide,by left; exact e⟩
+
+-- Extra blocks cannot make up for a missing endpoint label.
++ batch_test.short (d : ℕ) (T : db.Old) :
+    ¬db.oldBelow d (db.old.mul (db.old_wires 3 5) T) (db.old.mul (db.old_wires 95 0) T)
+  rw [db.old_wires_catalyst d T 3 5 95 0 (by decide) (by decide)]
+  intro p; have no : ¬(3*2^5 ≤ (95:ℕ)*2^0) := by decide
+  exact no p.1
+
++ batch_test.slack (d : ℕ) :
+    db.oldBelow d (db.old_wires 1 0) (db.old_wires 2 3)
+  rw [db.old_wires_order d 1 0 2 3 (by decide) (by decide)]
+  exact ⟨by decide,by right; decide⟩
+
+#axioms dx.power_bound
+#axioms ordinary.active
+#axioms ordinary.slice
+#axioms ordinary.four
+#axioms db.ordinary_valuation
+#axioms db.min_wire
+#axioms dw.restore
+#axioms db.wire_reverse
+#axioms db.wire_zero_arity
+#axioms sc.batch_mono
+#axioms sc.batch_read
+#axioms db.old_wires_catalyst
+#axioms db.old_wires_order
+#axioms db.free_wire_iff
+#axioms db.wire_reverse_iff

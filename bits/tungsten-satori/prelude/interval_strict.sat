@@ -1,0 +1,75 @@
+-- The constant coefficient suffices to rule out an interior tie
+-- after a successful test. The right endpoint is handled separately.
+import interval_positive
+
++ ic.eval_lower (xs : list ℝ) (p : ic.nonneg xs) (t : ℝ) (ht : 0 ≤ t) :
+    ic.eval 0 xs ≤ ic.eval t xs
+  cases xs with y ys
+  · simp [ic.eval]
+  · unfold ic.nonneg at p; simp only [all] at p
+    have w := mul_nonneg.real t _ ht (ic.sound t ht ys p.2)
+    simp only [ic.eval]; linarith
+
++ ic.interior (a b : sc.Expr) (l h : ℝ) (p : ic.test a b l h) (edge : ic.at a l < ic.at b l)
+    (x : ℝ) (lo : l ≤ x) (hi : x < h) : ic.at a x < ic.at b x
+  obtain ⟨t,ht,e⟩ := ic.param l h x lo hi
+  have z : l*(1+0) = l+h*0 := by ring
+  unfold ic.test at p
+  have m := ic.eval_lower _ p.2 t ht
+  rw [ic.identity l h l 0 z a b,ic.identity l h x t e a b] at m
+  have u := mul_pos.real _ _ (ic.positive 0 (by decide) a) (ic.positive 0 (by decide) b)
+  have v := mul_pos.real _ _ (ic.positive t ht a) (ic.positive t ht b)
+  have w := mul_pos.real (ic.at b l-ic.at a l) _ (by linarith) u
+  by_contra bad
+  have g := mul_nonneg.real (ic.at a x-ic.at b x) (ic.eval t (ic.den a)*ic.eval t (ic.den b)) (by linarith) (by linarith)
+  nlinarith
+
+-> ic.strict_test (a b : sc.Expr) (l h : ℝ) : Prop :=
+  ic.at a l < ic.at b l ∧ ic.at a h < ic.at b h ∧ ic.nonneg (ic.gap l h a b)
+
++ ic.strict_bound (a b : sc.Expr) (l h : ℝ) (p : ic.strict_test a b l h)
+    (x : ℝ) (lo : l ≤ x) (hi : x ≤ h) : ic.at a x < ic.at b x
+  obtain ⟨left,right,gap⟩ := p
+  by_cases z : x = h
+  · rw [z]; exact right
+  · exact ic.interior a b l h ⟨by linarith,gap⟩ left x lo (by linarith)
+
+-> ic.strict_check (a b : sc.Expr) : ℕ → ℝ → ℝ → Prop
+  | 0, l, h => ic.strict_test a b l h
+  | n+1, l, h => ic.strict_test a b l h ∨
+      (ic.strict_check a b n l ((l+h)/2) ∧ ic.strict_check a b n ((l+h)/2) h)
+
++ ic.strict_sound (a b : sc.Expr) (n : ℕ) :
+    ∀ l h, ic.strict_check a b n l h → ∀ x, l ≤ x → x ≤ h → ic.at a x < ic.at b x
+  induction n with l h p x lo hi n ih l h p x lo hi
+  · exact ic.strict_bound a b l h p x lo hi
+  · have split : ic.strict_test a b l h ∨ (ic.strict_check a b n l ((l+h)/2) ∧ ic.strict_check a b n ((l+h)/2) h) := by exact p
+    obtain u | v := split
+    · exact ic.strict_bound a b l h u x lo hi
+    · by_cases z : x ≤ (l+h)/2
+      · exact ih _ _ v.1 x lo z
+      · exact ih _ _ v.2 x (by linarith) hi
+
++ ic.strict_search (a b : sc.Expr) : mesh.Search (ic.strict_test a b) (ic.strict_check a b)
+  constructor
+  · intro l h p; exact p
+  · intro n l h p q
+    have u : ic.strict_test a b l h ∨ (ic.strict_check a b n l ((l+h)/2) ∧ ic.strict_check a b n ((l+h)/2) h)
+      right; exact ⟨p,q⟩
+    exact u
+
++ ic.strict_eventual (a b : sc.Expr) (l h : ℝ) (ord : l ≤ h)
+    (gap : ∀ x, l ≤ x → x ≤ h → ic.at a x < ic.at b x) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ic.strict_check a b m l h
+  apply mesh.eventual _ _ (ic.strict_search a b) l h ord
+  intro x lo hi
+  obtain ⟨r,p,f⟩ := ic.local_gap a b x (gap x lo hi)
+  refine ⟨r,p,?_⟩; intro u v low mid high left right
+  exact ⟨gap u low (by linarith),gap v (by linarith) high,f u v left right⟩
+
++ ic.strict_iff (a b : sc.Expr) (l h : ℝ) (ord : l ≤ h) :
+    (∀ x, l ≤ x → x ≤ h → ic.at a x < ic.at b x) ↔ ∃ n : ℕ, ic.strict_check a b n l h
+  constructor
+  · intro p; obtain ⟨n,f⟩ := ic.strict_eventual a b l h ord p
+    exact ⟨n,f n (by omega)⟩
+  · intro w; obtain ⟨n,p⟩ := w; exact ic.strict_sound a b n l h p

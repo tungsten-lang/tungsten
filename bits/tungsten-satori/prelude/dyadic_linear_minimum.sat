@@ -1,0 +1,30 @@
+-- The spectral bound is attained separately at each wire price.
+-- Every given point also has an extension with the improved excess.
+import dyadic_linear_solver
+
++ db.three_minimum (s w : ℝ) (hs : 0 < s) (lo : 0 ≤ w) (hi : w ≤ s*log 2) :
+    ∃ H, spectral.Point (db.Odata 3 s) H ∧ H db.wire = w ∧ dpath.total 3 H = 2*(s*log 2)+w ∧
+      ∀ F, spectral.Point (db.Odata 3 s) F → F db.wire = w → dpath.total 3 H ≤ dpath.total 3 F
+  obtain ⟨H,h,e,p⟩ := db.path_profile 2 s w hs lo hi
+  have two : ((2:ℕ):ℝ) = 2 := by decide
+  rw [two] at p
+  have y : dpath.total 3 H = 2*(s*log 2)+w := by change dpath.total (2+1) H = 2*(s*log 2)+w; linarith
+  refine ⟨H,h,e,y,?_⟩; intro F f r
+  rw [y,←r]; exact db.three_price s F f
+
++ db.three_extension (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 3 s) H) :
+    ∃ G, db.extension 3 s H G ∧ 2*(s*log 2-H db.wire) ≤ 3*db.excess H G
+  obtain ⟨i,hi,t⟩ := dj.best 3 (dc4.path 3 H) (by decide)
+  have w := dc4.major 3 (dc4.path 3 H) _ t
+  have y := db.three_price s H h
+  have a : ((3:ℕ):ℝ) = 3 := by decide
+  rw [a] at w; unfold dpath.total at y
+  obtain ⟨G,g,z,x,b⟩ := db.anchor_pair 3 i hi s hs H h
+  refine ⟨G,g,?_⟩; unfold db.excess; rw [x,b]; unfold dc4.path at w y; linarith
+
++ db.three_separation :
+    db.oldBelow 3 (db.diagonal_wire 2 1) (db.book 3 1 0) ∧
+    ¬dcode.possible 1 0 2 1 ∧
+    ¬db.oldBelow 3 (db.diagonal_wire 2 2) (db.book 3 1 0)
+  have p := db.linear_escape 1 0 2 1 (by decide)
+  exact ⟨p.1,p.2,db.linear_no 3 1 0 2 2 (by decide)⟩

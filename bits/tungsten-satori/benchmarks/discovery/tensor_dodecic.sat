@@ -1,0 +1,5 @@
+-> dodecic (a b c d e f g h i j k l m : ℚ) : ℚ :=
+    a*g*m - 6*a*h*l + 15*a*i*k - 10*a*j^2 - 6*b*f*m + 30*b*g*l - 54*b*h*k +
+    30*b*i*j + 15*c*e*m - 54*c*f*l + 24*c*g*k + 150*c*h*j - 135*c*i^2 -
+    10*d^2*m + 30*d*e*l + 150*d*f*k - 430*d*g*j + 270*d*h*i - 135*e^2*k +
+    270*e*f*j + 495*e*g*i - 540*e*h^2 - 540*f^2*i + 720*f*g*h - 280*g^3

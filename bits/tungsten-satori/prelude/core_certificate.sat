@@ -1,0 +1,52 @@
+-- A lower-bound replay checks every input subset of size at most
+-- n-1. The upper bound can use an independent proof of failure.
+import core_shortest
+
+-> mco.lower (xs : list α) (p : list α → Prop) (n : ℕ) : Prop :=
+  n = 0 ∨ all p (mco.choices xs (n-1))
+
++ mco.lower_iff (xs : list α) (p : list α → Prop) (d : mco.down p) (n : ℕ) :
+    mco.lower xs p n ↔ mco.below xs p n
+  rw [mco.lower,mco.choices_iff _ _ _ d]; constructor
+  · intro h zs m v; obtain k | k := h
+    · exfalso; omega
+    · exact k zs (by omega) v
+  · intro h; by_cases e : n = 0
+    · left; exact e
+    · right; intro zs m v; exact h zs (by omega) v
+
++ mco.size (xs : list α) (p : list α → Prop) (ys : list α)
+    (h : mco.optimal xs p ys) (k : ℕ) (w : mco.found xs p k) : length ys ≤ k
+  obtain ⟨zs,m,v,e⟩ := w; have u := h.2.2 zs v e; omega
+
++ mco.agree (xs : list α) (p : list α → Prop) (ys zs : list α)
+    (h : mco.optimal xs p ys) (k : mco.optimal xs p zs) : length ys = length zs
+  have u := h.2.2 zs k.1 k.2.1; have v := k.2.2 ys h.1 h.2.1; omega
+
++ mco.chain (xs ys zs : list α) (a : mco.sub ys xs) (b : mco.sub zs ys) : mco.sub zs xs
+  intro z m; exact a z (b z m)
+
++ mco.delete (xs : list α) (p : list α → Prop) (ys : list α)
+    (h : mco.optimal xs p ys) (zs : list α) (u : mco.sub zs ys) (m : length zs < length ys) : p zs
+  exact ((mco.no_shorter _ _ _).mp h).2.2 zs m (mco.chain _ _ _ h.1 u)
+
+-> mco.unique : list α → Prop
+  | [] => True
+  | a :: xs => ¬a ∈ xs ∧ mco.unique xs
+
++ mco.duplicate (ys : list α) (h : ¬mco.unique ys) :
+    ∃ zs, length zs < length ys ∧ mco.sub zs ys ∧ mco.sub ys zs
+  induction ys with h a ys ih h
+  · exact False.elim (h (by trivial))
+  · simp only [mco.unique] at h; by_cases m : a ∈ ys
+    · refine ⟨ys,by simp only [length]; omega,mco.tail a ys ys (mco.self ys),?_⟩
+      intro z k; rw [mem_cons] at k; obtain i | i := k
+      · rw [i]; exact m
+      · exact i
+    · obtain ⟨zs,l,u,v⟩ := ih (by tauto)
+      exact ⟨a :: zs,by simp only [length]; omega,mco.cons _ _ _ u,mco.cons _ _ _ v⟩
+
++ mco.distinct (xs : list α) (p : list α → Prop) (d : mco.down p)
+    (ys : list α) (h : mco.optimal xs p ys) : mco.unique ys
+  by_contra k; obtain ⟨zs,m,u,v⟩ := mco.duplicate ys k
+  exact h.2.1 (d zs ys v (mco.delete xs p ys h zs u m))

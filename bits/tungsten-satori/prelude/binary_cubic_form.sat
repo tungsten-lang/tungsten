@@ -1,0 +1,38 @@
+-- Closed positive quadrant. A vanishing pure coefficient lets us
+-- remove one coordinate, even along the axis where it vanishes.
+import binary_quadratic_form
+
+-> hc.form (a b c d u v : ℝ) : ℝ := a*u*u*u+b*u*u*v+c*u*v*v+d*v*v*v
+-> hc.ok (a b c d : ℝ) : Prop := ∀ u v, 0 ≤ u → 0 ≤ v → 0 ≤ hc.form a b c d u v
+
++ hc.ends (a b c d : ℝ) (p : hc.ok a b c d) : 0 ≤ a ∧ 0 ≤ d
+  have i := p 1 0 (by decide) (by decide)
+  have j := p 0 1 (by decide) (by decide)
+  unfold hc.form at i j; constructor <;> linarith
+
++ hc.reverse (a b c d : ℝ) (p : hc.ok a b c d) : hc.ok d c b a
+  intro u v i j
+  have e : hc.form d c b a u v = hc.form a b c d v u := by unfold hc.form; ring
+  rw [e]; exact p v u j i
+
++ hc.cont_q (a b c u : ℝ) : continuous_at (fun v => hc.quad a b c u v) 0
+  unfold hc.quad; auto
+
++ hc.strip (b c d : ℝ) : hc.ok 0 b c d ↔ hc.qok b c d
+  have e : ∀ u v, hc.form 0 b c d u v = v*hc.quad b c d u v
+    intro u v; unfold hc.form; unfold hc.quad; ring
+  constructor
+  · intro p u v i j
+    have g : ∀ t, 0 < t → 0 ≤ hc.quad b c d u t
+      intro t pt
+      apply hc.unscale t _ pt; rw [←e]; exact p u t i (by linarith)
+    by_cases pos : 0 < v
+    · exact g v pos
+    · have z : v = 0 := by linarith
+      rw [z]; exact mesh.right_sign _ 0 1 (by decide) (hc.cont_q b c d u) (by intro t lt le; exact g t lt)
+  · intro p u v i j; rw [e]; exact mul_nonneg.real _ _ j (p u v i j)
+
++ hc.strip_right (a b c : ℝ) : hc.ok a b c 0 ↔ hc.qok a b c
+  constructor
+  · intro p; exact hc.qswap c b a ((hc.strip c b a).mp (hc.reverse _ _ _ _ p))
+  · intro p; exact hc.reverse 0 c b a ((hc.strip c b a).mpr (hc.qswap _ _ _ p))

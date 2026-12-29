@@ -1,0 +1,63 @@
+-- Face of p(x,z) at z = y where x,y are given by a triangular
+-- certificate. During synthetic division the coefficients depend
+-- on both x and y. Keep these polynomials symbolic up to sign tests.
+import tower_test
+
+-> te.at (x y : ℝ) : list (list (list ℝ)) → list ℝ
+  | [] => []
+  | r :: p => br.value x y r :: te.at x y p
+
+-> te.lift : list (list ℝ) → list (list (list ℝ))
+  | [] => []
+  | c :: p => [c] :: te.lift p
+
++ te.lift_at (x y : ℝ) (p : list (list ℝ)) :
+    te.at x y (te.lift p) = bp.at x p
+  induction p with c p ih
+  · rfl
+  · simp only [te.at,te.lift,br.value,mul_zero.real,add_zero.real,bp.at,ih]
+
+-> te.plug : list (list (list ℝ)) → list (list ℝ)
+  | [] => []
+  | r :: p => br.add r ([] :: te.plug p)
+
++ te.plug_at (x y : ℝ) (p : list (list (list ℝ))) :
+    br.value x y (te.plug p) = ic.eval y (te.at x y p)
+  induction p with r p ih
+  · rfl
+  · simp only [te.plug,br.add_eval,br.value,te.at,ic.eval,zero_add.real,ih]
+
+-> te.suffix : list (list (list ℝ)) → list (list (list ℝ))
+  | [] => []
+  | r :: p => te.plug (r :: p) :: te.suffix p
+
++ te.suffix_at (x y : ℝ) (p : list (list (list ℝ))) :
+    te.at x y (te.suffix p) = ic.suffix y (te.at x y p)
+  induction p with r p ih
+  · rfl
+  · simp only [te.suffix,te.at,te.plug_at,ih,ic.suffix]
+
+-> te.deflate (p : list (list (list ℝ))) : list (list (list ℝ)) := te.suffix (list.tail p)
+
++ te.deflate_at (x y : ℝ) (p : list (list (list ℝ))) :
+    te.at x y (te.deflate p) = ic.deflate y (te.at x y p)
+  unfold te.deflate; unfold ic.deflate; rw [te.suffix_at]; cases p with r p <;> rfl
+
+-> te.read (a : alg.Root) (b : tf.Root) (d : ℝ) : ℕ → list (list (list ℝ)) → ℝ
+  | 0, p => 0
+  | n+1, p => if tf.sign2 a b (te.plug p) = 0 then d*te.read a b d n (te.deflate p)
+      else tf.sign2 a b (te.plug p)
+
++ te.read_at (a : alg.Root) (b : tf.Root) (x y : ℝ) (v : tf.Value a b x y) (d : ℝ) (n : ℕ) :
+    ∀ p, te.read a b d n p = cq.read y d n (te.at x y p)
+  induction n with p n ih p
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    simp only [te.read,cq.read,tf.sign2_at a b x y v,te.plug_at,tf.zero,ih,te.deflate_at]
+
+-> te.face (a : alg.Root) (b : tf.Root) (p : list (list ℝ)) (d : ℝ) : ℝ :=
+  te.read a b d (length p) (te.lift p)
+
++ te.face_at (a : alg.Root) (b : tf.Root) (x y : ℝ) (v : tf.Value a b x y) (p : list (list ℝ)) (d : ℝ) :
+    te.face a b p d = cq.face (bp.at x p) y d
+  unfold te.face; unfold cq.face; rw [bp.length_at,te.read_at a b x y v,te.lift_at]

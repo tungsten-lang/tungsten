@@ -1,0 +1,72 @@
+-- Complete tests for substitution. Necessity only needs the two
+-- restrictions obtained by negating the respective alternatives.
+import dyadic_difference
+
++ qp.never (d : ℕ) (f : qp.Rule) : qp.dimension d (qp_and (qp_not f) f) = pg_empty
+  have h : (0 : ℝ) < 1 := by decide
+  rw [qp.dimension_iff d 1 h]; simp only [pg.kind]
+  intro k; obtain ⟨z,H,⟨u,v⟩,e⟩ := k
+  simp only [qp.holds] at v; exact v.1 v.2
+
++ qp.swap_and (d : ℕ) (f g : qp.Rule) :
+    qp.dimension d (qp_and f g) = qp.dimension d (qp_and g f)
+  rw [qp.dim_rect,qp.dim_rect]; apply tf.congr_dim; intro x y k
+  simp only [qp.constrained_at,qp.form,fq.at]; tauto
+
++ qp.substitute_iff (d : ℕ) (f g : qp.Rule) (t : pg.Test) :
+    qp.agrees d f g t ↔ ∀ h, pg.flag (qp.dimension d (qp_and h f)) t ↔ pg.flag (qp.dimension d (qp_and h g)) t
+  constructor
+  · intro k; exact qp.restrict_test d f g t k
+  · intro h; have i := h (qp_not f); have j := h (qp_not g)
+    rw [qp.never] at i j
+    have k : ¬pg.flag pg_empty t := by cases t <;> decide
+    unfold qp.agrees; unfold qp.distance; unfold qp.changed
+    rw [qp.split_eq,qp.or_dim,pg.flag_join,qp.swap_and d f (qp_not g)]
+    tauto
+
++ qp.preserve_infinite (d : ℕ) (f g h : qp.Rule) (e : qp.agrees d f g pg_many) :
+    qp.infinite d (qp_and h f) ↔ qp.infinite d (qp_and h g)
+  have hs : (0 : ℝ) < 1 := by decide
+  have v := qp.restrict_test d f g pg_many e h
+  rw [qp.flag d 1 hs,qp.flag d 1 hs] at v
+  rw [qp.infinite_iff d 1 hs,qp.infinite_iff d 1 hs]; exact v
+
++ qp.preserve_interior (d : ℕ) (f g h : qp.Rule) (e : qp.agrees d f g pg_area) :
+    qp.interior d (qp_and h f) ↔ qp.interior d (qp_and h g)
+  have v := qp.restrict_test d f g pg_area e h
+  rw [qp.dim_rect,qp.dim_rect,tf.flag,tf.flag] at v
+  rw [qp.area,qp.area,tf.interior_rich,tf.interior_rich]; exact v
+
+-> qp.exception (d : ℕ) (f g : qp.Rule) : list (list ℝ) :=
+  pg.envelope qp.square (qp.constrained d (qp.changed f g))
+
++ qp.off_curve (d : ℕ) (f g : qp.Rule) (e : qp.agrees d f g pg_area) :
+    ¬all ic.zeros (qp.exception d f g) ∧
+      ∀ s : ℝ, 0 < s → ∀ H, spectral.Point (db.Ndata d s) H →
+        br.value (spectral.value s (H db.ap)) (spectral.value s (H db.bp)) (qp.exception d f g) ≠ 0 →
+          (qp.holds H f ↔ qp.holds H g)
+  have k : ¬qp.interior d (qp.changed f g)
+    unfold qp.agrees at e; unfold qp.distance at e
+    rw [qp.split_eq,qp.dim_rect,tf.flag] at e
+    rw [qp.area,tf.interior_rich]; exact e
+  have v := qp.interior_no d (qp.changed f g) k
+  unfold qp.exception; refine ⟨v.1,?_⟩; intro s hs H p nz; by_contra bad; apply nz
+  exact v.2 s hs (spectral.value s (H db.ap)) (spectral.value s (H db.bp)) ⟨H,⟨p,(qp.changed_at H f g).mpr bad⟩,rfl⟩
+
++ qp.generic_iff (d : ℕ) (f g : qp.Rule) :
+    qp.agrees d f g pg_area ↔
+      ∃ p, ¬all ic.zeros p ∧ ∀ s : ℝ, 0 < s → ∀ H, spectral.Point (db.Ndata d s) H →
+        br.value (spectral.value s (H db.ap)) (spectral.value s (H db.bp)) p ≠ 0 →
+          (qp.holds H f ↔ qp.holds H g)
+  constructor
+  · intro e; exact ⟨qp.exception d f g,qp.off_curve d f g e⟩
+  · intro h; obtain ⟨p,n,w⟩ := h
+    have hs : (0 : ℝ) < 1 := by decide
+    unfold qp.agrees; unfold qp.distance; rw [qp.split_eq,qp.flag d 1 hs]
+    have b : ∀ x y, qp.attained d 1 (qp.changed f g) (x,y) → tf.inside qp.square x y
+      intro x y u; exact ((qp.attained_at d 1 hs (qp.changed f g) (x,y)).mpr u).1
+    intro k; apply n; apply pg.rich_dense _ qp.square b k p
+    intro x y t; obtain ⟨H,⟨v,u⟩,e⟩ := t
+    have q : br.value (fst (qp.values 1 H)) (snd (qp.values 1 H)) p = 0
+      by_contra nz; exact (qp.changed_at H f g).mp u (w 1 hs H v nz)
+    rw [e] at q; exact q

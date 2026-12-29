@@ -1,0 +1,46 @@
+-- Every four planar points have a nontrivial affine dependence.
+-- Work with two equations after translating by the fourth point.
+import arith
+
++ phx.kernel (a b c d e f : ℝ) :
+    ∃ r s t : ℝ, r*a+s*b+t*c = 0 ∧ r*d+s*e+t*f = 0 ∧ ¬(r = 0 ∧ s = 0 ∧ t = 0)
+  by_cases k : a*e-b*d = 0
+  · by_cases i : a = 0
+    · by_cases j : d = 0
+      · exact ⟨1,0,0,by rw [i]; ring,by rw [j]; ring,by decide⟩
+      · refine ⟨e,-d,0,?_,by ring,?_⟩
+        · linarith
+        · intro h; linarith [h.2.1]
+    · refine ⟨b,-a,0,by ring,?_,?_⟩
+      · linarith
+      · intro h; linarith [h.2.1]
+  · refine ⟨b*f-c*e,c*d-a*f,a*e-b*d,by ring,by ring,?_⟩
+    intro h; exact k h.2.2
+
++ phx.depend (a b c d e f g h : ℝ) :
+    ∃ r s t u : ℝ, r+s+t+u = 0 ∧ r*a+s*b+t*c+u*d = 0 ∧ r*e+s*f+t*g+u*h = 0 ∧
+      ¬(r = 0 ∧ s = 0 ∧ t = 0)
+  obtain ⟨r,s,t,x,y,k⟩ := phx.kernel (a-d) (b-d) (c-d) (e-h) (f-h) (g-h)
+  exact ⟨r,s,t,-(r+s+t),by ring,by linarith,by linarith,k⟩
+
+-> phx.pos (a : ℝ) : ℝ := if 0 < a then a else 0
+
++ phx.nonneg (a : ℝ) : 0 ≤ phx.pos a
+  unfold phx.pos; by_cases i : 0 < a
+  · rw [if_pos i]; linarith
+  · rw [if_neg i]; linarith
+
++ phx.part (a : ℝ) : phx.pos a - phx.pos (-a) = a
+  unfold phx.pos; by_cases i : 0 < a
+  · rw [if_pos i,if_neg (by linarith)]; ring
+  · rw [if_neg i]; by_cases j : 0 < -a
+    · rw [if_pos j]; ring
+    · rw [if_neg j]; linarith
+
++ phx.mass (r s t u : ℝ) (z : r+s+t+u = 0) (k : ¬(r = 0 ∧ s = 0 ∧ t = 0)) :
+    0 < phx.pos r + phx.pos s + phx.pos t + phx.pos u
+  by_contra h; apply k
+  have a := phx.nonneg r; have b := phx.nonneg s; have c := phx.nonneg t; have d := phx.nonneg u
+  have i := phx.nonneg (-r); have j := phx.nonneg (-s); have l := phx.nonneg (-t); have m := phx.nonneg (-u)
+  have v := phx.part r; have w := phx.part s; have x := phx.part t; have y := phx.part u
+  exact ⟨by linarith,by linarith,by linarith⟩

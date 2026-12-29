@@ -1,0 +1,53 @@
+-- Indexing uses only the local re-optimized factors.
+import log_reopt_family
+
+-> mpr.seek (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) : list (list (list ℕ)) :=
+  if mcf.valid f cs then mri.seek (mpr.options d f t cs) i else []
+
+-> mpr.fetch (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) : list (list mnc.Cert) :=
+  map (mlp.rebuild d f t) (mpr.seek d f t cs i)
+
++ mpr.seek_all (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) :
+    mpr.seek d f t cs i = mri.lookup (mpr.family d f t cs) i
+  by_cases k : mcf.valid f cs
+  · rw [mpr.seek,mpr.family,if_pos k,if_pos k,mri.seek_ok]
+  · rw [mpr.seek,mpr.family,if_neg k,if_neg k]; rfl
+
++ mpr.fetch_all (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) :
+    mpr.fetch d f t cs i = mri.lookup (map (mlp.rebuild d f t) (mpr.family d f t cs)) i
+  rw [mpr.fetch,mpr.seek_all,mri.map]
+
++ mpr.seek_miss (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) :
+    mpr.seek d f t cs i = [] ↔ mpr.count d f t cs ≤ i
+  rw [mpr.seek_all,mri.empty_iff,mpr.family_size]
+
++ mpr.fetch_miss (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) :
+    mpr.fetch d f t cs i = [] ↔ mpr.count d f t cs ≤ i
+  rw [mpr.fetch_all,mri.empty_iff,mco.length,mpr.family_size]
+
++ mpr.seek_hit (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) (h : i < mpr.count d f t cs) :
+    ∃ v, v ∈ mpr.family d f t cs ∧ mpr.seek d f t cs i = [v]
+  rw [mpr.seek_all]; rw [←mpr.family_size] at h; exact mri.in_range _ i h
+
++ mpr.seek_read (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) (v : list (list ℕ))
+    (h : mpr.seek d f t cs i = [v]) : i < mpr.count d f t cs ∧ v ∈ mpr.family d f t cs
+  rw [mpr.seek_all] at h
+  have k := mri.lookup_ok _ v i h; rw [←mpr.family_size]; exact ⟨k.1,k.2.1⟩
+
++ mpr.fetch_read (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) (ws : list mnc.Cert)
+    (h : mpr.fetch d f t cs i = [ws]) :
+    i < mpr.count d f t cs ∧ mpr.accept d f t cs ws ∧ mpr.seek d f t cs i = [map mnc.Cert.ids ws]
+  have u := h; rw [mpr.fetch_all] at u
+  have k := (mri.lookup_ok _ ws i u).1
+  rw [mco.length,mpr.family_size] at k
+  obtain ⟨v,m,e⟩ := mpr.seek_hit d f t cs i k
+  have z := mpr.family_ok d f t cs v m
+  rw [mpr.fetch,e] at h
+  have a := (mco.parts (mlp.rebuild d f t v) ws [] [] h).1
+  rw [←a,z.2]; exact ⟨k,z.1,e⟩
+
++ mpr.fetch_hit (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) (h : i < mpr.count d f t cs) :
+    ∃ ws, mpr.fetch d f t cs i = [ws] ∧ mpr.accept d f t cs ws
+  obtain ⟨v,m,e⟩ := mpr.seek_hit d f t cs i h
+  refine ⟨mlp.rebuild d f t v,?_,(mpr.family_ok d f t cs v m).1⟩
+  rw [mpr.fetch,e]; rfl

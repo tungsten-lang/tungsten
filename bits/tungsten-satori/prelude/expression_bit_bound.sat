@@ -1,0 +1,21 @@
+-- A structural power-of-two bound, for choosing an initial
+-- search interval without evaluating the expression over reals.
+import expression_fractions
+
+-> sc.bits : sc.Expr → ℕ
+  | sc_one => 0
+  | sc_arg n => 1
+  | sc_sum a b => sc.bits a + sc.bits b + 1
+  | sc_product a b => sc.bits a + sc.bits b
+
++ sc.bit_bound (q : ℕ → ℝ) (p : ∀ i, 0 < q i) (h : ∀ i, q i ≤ 2) (e : sc.Expr) :
+    sc.eval q e ≤ 2^(sc.bits e)
+  induction e with n a b i j a b i j
+  · decide
+  · simp only [sc.eval,sc.bits,pow_one.real]; exact h n
+  · simp only [sc.eval,sc.bits]; rw [pow_succ_left.real]
+    have u := pow_le_pow_right.real 2 (sc.bits a) (sc.bits a+sc.bits b) (by decide) (by omega)
+    have v := pow_le_pow_right.real 2 (sc.bits b) (sc.bits a+sc.bits b) (by decide) (by omega)
+    linarith
+  · simp only [sc.eval,sc.bits]; rw [pow_add.real]
+    exact mul_le_mul.real _ _ _ _ i j (le_of_lt.real _ _ (frx.positive q p b)) (by linarith [frx.positive q p a])

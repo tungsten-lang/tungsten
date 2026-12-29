@@ -1,0 +1,19 @@
+import finite_triad_pivot
+
+-> jrx.zero (i : ℕ) : ℕ → ℝ := fp.unit 3
+
++ jrx.shared (i : ℕ) (h : i < 3) : fjn.shared 3 jrx.zero jrx.zero (fp.unit i)
+  have e : fpl.normal 3 jrx.zero (fp.unit i)
+    intro j; rw [jrx.zero,finite_l2.dot_comm,fp.read 3 i _ h,fp.unit,if_neg (by omega)]
+  exact ⟨e,e⟩
+
++ jrx.axes : fjr.triad 3 jrx.zero jrx.zero (fp.unit 0) (fp.unit 1) (fp.unit 2)
+  exact ⟨⟨by decide,jrx.shared 0 (by decide),by decide,jrx.shared 1 (by decide),by decide⟩,
+    by decide,jrx.shared 2 (by decide),by decide,by decide⟩
+
++ jrx.not_plane : ¬fjn.full 3 jrx.zero jrx.zero
+  intro h
+  have t := jrx.axes
+  have q := h _ _ t.1 (fp.unit 2) t.2.2.1 (by decide) (by decide) (fp.unit 2)
+  have e : finite_l2.dot 3 (fp.unit 2) (fp.unit 2) ≠ 0 := by decide
+  exact e q

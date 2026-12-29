@@ -1,0 +1,73 @@
+-- A family of integer linear maps indexed by words w of n digits
+-- in base m. Count equalities without any distribution assumptions.
+import finite_selection
+
+-> linw.dot (b m : ℕ) : ℕ → ℕ → ℕ → ℕ
+  | 0, x, w => 0
+  | n+1, x, w => x%b*(w%m) + linw.dot b m n (x/b) (w/m)
+
++ linw.step (b m n x w i : ℕ) (t : i < m) :
+    linw.dot b m (n+1) x (w*m+i) = x%b*i + linw.dot b m n (x/b) w
+  have h := div_mod_unique.nat (w*m+i) m w i (by ring) t
+  simp only [linw.dot,←h.1,←h.2]
+
++ linw.bound (b m n : ℕ) (p : 0 < b) (q : 0 < m) :
+    ∀ x w, linw.dot b m n x w ≤ n*((b-1)*m)
+  induction n with x w n ih x w
+  · simp [linw.dot]
+  · rw [succ_eq_add_one.nat,right_distrib.nat,one_mul.nat]
+    have a := mod_lt.nat x b p; have c := mod_lt.nat w m q
+    have l := mul_le_mul_right.nat (w%m) (x%b) (b-1) (by omega)
+    have r := mul_le_mul_left.nat (b-1) (w%m) m (by omega)
+    have v := ih (x/b) (w/m)
+    simp only [linw.dot]; omega
+
++ linw.root (a b x y i j : ℕ) (d : a ≠ b)
+    (p : a*i+x = b*i+y) (q : a*j+x = b*j+y) : i = j
+  by_contra bad
+  obtain l | l := lt_or_gt_of_ne.nat a b d <;> obtain r | r := lt_or_gt_of_ne.nat i j bad
+  · have e := mul_pos.nat (b-a) (j-i) (by omega) (by omega)
+    have u : b = a+(b-a) := by omega
+    have v : j = i+(j-i) := by omega
+    rw [u] at p q; rw [v] at q; linarith
+  · have e := mul_pos.nat (b-a) (i-j) (by omega) (by omega)
+    have u : b = a+(b-a) := by omega
+    have v : i = j+(i-j) := by omega
+    rw [u] at p q; rw [v] at p; linarith
+  · have e := mul_pos.nat (a-b) (j-i) (by omega) (by omega)
+    have u : a = b+(a-b) := by omega
+    have v : j = i+(j-i) := by omega
+    rw [u] at p q; rw [v] at q; linarith
+  · have e := mul_pos.nat (a-b) (i-j) (by omega) (by omega)
+    have u : a = b+(a-b) := by omega
+    have v : i = j+(i-j) := by omega
+    rw [u] at p q; rw [v] at p; linarith
+
++ linw.collisions (b m n : ℕ) (p : 0 < b) :
+    ∀ x < b^n, ∀ y < b^n, x ≠ y →
+    m*sel.count (m^n) (fun w => linw.dot b m n x w = linw.dot b m n y w) ≤ m^n
+  induction n with x l y r d n ih x l y r d
+  · rw [pow_zero.nat] at l r; omega
+  · rw [succ_eq_add_one.nat,pow_succ.nat] at l r
+    rw [succ_eq_add_one.nat,pow_succ.nat]
+    unfold sel.count; rw [sel.chunks]
+    by_cases t : x%b = y%b
+    · have e : x/b ≠ y/b := by intro h; apply d; have u := div_add_mod.nat x b; rw [t,h,div_add_mod.nat] at u; exact u.symm
+      have c := ih (x/b) ((div_lt_iff_lt_mul.nat _ _ _ p).mpr l) (y/b) ((div_lt_iff_lt_mul.nat _ _ _ p).mpr r) e
+      have z : ∀ w, (∑ i < m, sel.hit (linw.dot b m (n+1) x (w*m+i) = linw.dot b m (n+1) y (w*m+i))) =
+          m*sel.hit (linw.dot b m n (x/b) w = linw.dot b m n (y/b) w)
+        intro w; apply sum_below.eq_const.nat; intro i hi; rw [linw.step _ _ _ _ _ _ hi,linw.step _ _ _ _ _ _ hi,t]
+        apply sel.same; constructor <;> intro s <;> omega
+      simp only [z,sum_const_mul.nat]; unfold sel.count at c
+      rw [mul_comm.nat (m^n) m]
+      exact mul_le_mul_left.nat m _ _ c
+    · have h : ∀ w < m^n, (∑ i < m, sel.hit (linw.dot b m (n+1) x (w*m+i) = linw.dot b m (n+1) y (w*m+i))) ≤ 1
+        intro w hw
+        change sel.count m (fun i => linw.dot b m (n+1) x (w*m+i) = linw.dot b m (n+1) y (w*m+i)) ≤ 1
+        apply sel.at_most
+        intro i u j v a c
+        rw [linw.step _ _ _ _ _ _ u,linw.step _ _ _ _ _ _ u] at a
+        rw [linw.step _ _ _ _ _ _ v,linw.step _ _ _ _ _ _ v] at c
+        exact linw.root _ _ _ _ _ _ t a c
+      have k := sum_below.le_const.nat _ _ _ h
+      rw [mul_one.nat] at k; rw [mul_comm.nat (m^n) m]; exact mul_le_mul_left.nat m _ _ k

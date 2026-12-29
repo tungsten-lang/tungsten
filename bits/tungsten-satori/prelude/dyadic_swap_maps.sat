@@ -1,0 +1,55 @@
+-- Precompose the height-zero identity selectors with local changes
+-- of output coordinates. No local map can inspect another site's row.
+import dyadic_row_swap
+
+-> ds.D (f : ℕ → ℕ) (F : ℕ → ds.Route) (s x z i : ℕ) : ℝ :=
+  dc.D (fun j => j) s (ds.site f F s x) z i
+
+-> ds.A (f : ℕ → ℕ) (F : ℕ → ds.Route) (x z a i : ℕ) : ℝ :=
+  dc.A (fun j => j) (ds.endpoint f (fun w => (F w).a) x) z a i
+
+-> ds.B (f : ℕ → ℕ) (F : ℕ → ds.Route) (x z b i : ℕ) : ℝ :=
+  dc.A (fun j => j) (ds.endpoint f (fun w => (F w).b) x) z b i
+
+-> ds.P (d m : ℕ) (f : ℕ → ℕ) (F : ℕ → ds.Route) (w x y l : ℕ) : ℕ → ℕ → ℕ → ℕ → ℝ :=
+  dc.P m (fun j => j) (f w) x y ((F w).q d l)
+
++ ds.local_prod (f : ℕ → ℕ) (F : ℕ → ds.Route) (r u z : ℕ) (q : ℕ → ℕ) (d : ℕ)
+    (p : ∀ s < d, db.out u s = ds.site f F s (db.out r s)) :
+    db.local_prod (ds.D f F) r z q d = db.local_prod (dc.D (fun j => j)) u z q d
+  induction d with p d ih p
+  · rfl
+  · rw [succ_eq_add_one.nat]; simp only [db.local_prod]
+    rw [ih (by intro s hs; exact p s (by omega)),p d (by omega)]; rfl
+
++ ds.coeff (d : ℕ) (M : db.Array) (f : ℕ → ℕ) (F : ℕ → ds.Route) (r z a b : ℕ) :
+    db.coeff d M (ds.D f F) r z a b = db.coeff d M (dc.D (fun j => j)) (ds.row d f F r) z a b
+  have e := db.row_spec d (ds.endpoint f (fun w => (F w).a) (db.outA r))
+    (ds.endpoint f (fun w => (F w).b) (db.outB r)) (fun s => ds.site f F s (db.out r s))
+  unfold db.coeff; congr 1; funext q; rw [ds.local_prod f F r (ds.row d f F r) z q d e.2.2]
+
++ ds.part (d : ℕ) (T : db.Cell) (M : db.Array) (f : ℕ → ℕ) (F : ℕ → ds.Route)
+    (P : ℕ → ℕ → ℝ) (r z : ℕ) :
+    db.part d T M (ds.D f F) (ds.A f F) (ds.B f F) P r z =
+      db.part d T M (dc.D (fun i => i)) (dc.A (fun i => i)) (dc.A (fun i => i)) P (ds.row d f F r) z
+  have e := db.row_spec d (ds.endpoint f (fun w => (F w).a) (db.outA r))
+    (ds.endpoint f (fun w => (F w).b) (db.outB r)) (fun s => ds.site f F s (db.out r s))
+  unfold db.part; apply sum_below.congr; intro a ha; apply sum_below.congr; intro b hb
+  apply sum_below.congr; intro i hi; apply sum_below.congr; intro j hj
+  rw [ds.coeff]; unfold ds.row; rw [e.1,e.2.1]; rfl
+
++ ds.action (d : ℕ) (xs ys : list db.Cell) (n : ℕ) (f : ℕ → ℕ) (F : ℕ → ds.Route)
+    (p : ds.Plan d xs ys n f F) (r w x y l : ℕ) :
+    db.action d (db.at ys n) ((length ys)^n) (ds.D f F) (ds.A f F) (ds.B f F)
+      (ds.P d ((length ys)^n) f F w x y l) r = db.output d xs n r w x y l
+  have id := dc.action d ys ys n (ds.row d f F r) (f w) x y ((F w).q d l) (fun i => i) (fun i => i)
+    (by intro i hi; exact ⟨hi,rfl,rfl⟩)
+  rw [←ds.output d xs ys n f F p r (ds.row d f F r) w x y l (ds.row_spec d f F r),←id]
+  unfold db.action; apply sum_below.congr; intro z hz; apply sum_below.congr; intro k hk
+  rw [ds.part]; rfl
+
++ ds.heights (f : ℕ → ℕ) (F : ℕ → ds.Route) :
+    db.bounded 0 (ds.D f F) ∧ db.maps 0 (ds.A f F) (ds.B f F)
+  refine ⟨?_,?_⟩
+  · intro s x z i; unfold ds.D; unfold dc.D; exact db.bit_height _ _
+  · intro x z a i; unfold ds.A; unfold ds.B; unfold dc.A; exact ⟨db.bit_height _ _,db.bit_height _ _⟩

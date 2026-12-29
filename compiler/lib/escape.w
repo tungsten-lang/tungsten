@@ -2,11 +2,13 @@
 # Bottom-up walk: leaf functions first, callers use callee summaries.
 # Stores results in mod[:fn_escs] keyed by function name.
 
+use runtime_calls
 # Known impure operations (I/O, syscalls, mutation)
 -> init_escape_impure_calls_map()
-  m = {}
+  m = runtime_call_set(:impure, true, {})
   names = [
     "w_puts", "w_print", "w_write_file", "w_read_file",
+    "w_array_try_copy_disjoint",
     "w_system", "w_exit", "w_raise", "w_reraise", "w_env",
     "w_goroutine_spawn", "w_thread_spawn", "w_thread_spawn_slots", "w_flush", "w_read_bytes", "w_read_line_stdin",
     "w_slab_freeze_safe",
@@ -44,11 +46,10 @@ escape_impure_calls_map = init_escape_impure_calls_map()
 # operand (a side effect), so this list must never be used to justify
 # dead-call elimination, reordering, or CSE — only escape marking.
 -> init_escape_pure_builtins_map()
-  m = {}
+  m = runtime_call_set(:noescape, true, {})
   names = [
     "__w_add_fast", "__w_sub_fast", "__w_mul_fast", "__w_div_fast", "__w_mod_fast",
     "__w_shl_fast", "__w_shr_fast", "__w_band_fast", "__w_bor_fast", "__w_bxor_fast",
-    "w_bigint_shr", "w_bigint_shl", "w_bigint_add", "w_bigint_sub", "w_bigint_div", "w_bigint_mod", "w_bigint_mul_builtin_exact",
     "w_add", "w_sub", "w_mul", "w_div", "w_mod",
     "w_eq", "w_neq", "w_eq_lit", "w_neq_lit", "w_lt", "w_gt", "w_lte", "w_gte",
     "__w_eq_fast", "__w_neq_fast", "__w_eq_lit_fast", "__w_neq_lit_fast",
@@ -57,7 +58,7 @@ escape_impure_calls_map = init_escape_impure_calls_map()
     "w_bit_and", "w_bit_or", "w_bit_xor", "w_bit_shl", "w_bit_shr",
     "w_negate", "w_not", "w_to_s", "w_int_to_s", "w_to_i", "w_to_f",
     "w_string", "w_str_to_sym", "w_str_concat", "w_str_concat_free_rhs", "w_str_concat_free_lhs",
-    "w_str_length", "w_string_byte_length", "__w_type", "w_hash_new", "w_array_new",
+    "w_str_length", "w_string_byte_length", "__w_type", "w_hash_new", "w_rt_hash_new_with_cap", "w_array_new",
     "w_box_int_checked", "w_wire_sequence_from_array", "w_check_array_ebits"
   ]
   i = 0
@@ -77,6 +78,8 @@ escape_pure_builtins_map = init_escape_pure_builtins_map()
     "w_array_get", "w_array_get_i64", "w_array_idx_i64", "__w_array_get_i64_fast", "__w_array_idx_i64_fast",
     "__w_ta_bounds_check", "__w_ta_bounds_check_boxed", "__w_ta_frozen", "__w_ta_frozen_or_nil",
     "w_array_params_check",
+    "w_array_try_decode_period",
+    "w_array_byte_sum", "__w_array_byte_sum_fast", "w_array_range_bit_sum", "w_array_try_exact_dot",
     "w_array_size", "w_bool_array_size", "w_bool_array_get", "w_bytes_length", "w_bytes_get",
     "w_array_min_signed", "w_array_min_unsigned", "w_array_min_float",
     "w_array_max_signed", "w_array_max_unsigned", "w_array_max_float",
@@ -292,8 +295,8 @@ escape_consuming_builtins_map = init_escape_consuming_builtins_map()
           call_name = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_VOID_NAME)
           args = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_DIRECT_VOID_ARGS)
         kept = container_store_first_kept(call_name)
-        if is_escape_array_read_call(call_name)
-          # an element read / reduction / bounds check: the container is neither kept nor returned
+        if is_escape_array_read_call(call_name) || call_name == "w_array_try_copy_disjoint"
+          # The containers may be written but are neither kept nor returned.
           ignored = nil
         elsif kept != nil
           # The container keeps the stored key/value, not itself; the result

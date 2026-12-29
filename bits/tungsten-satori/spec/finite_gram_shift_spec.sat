@@ -1,0 +1,15 @@
+import finite_gram_shift
+
++ rqt.shift_ok : fsq.faithful 2 (fqr.shift 2 fp.unit)
+  exact ftr.faithful 2 _ (by decide)
+
++ rqt.shift_bad : ¬fsq.faithful 2 (fqr.shift 1 fp.unit)
+  intro h; have z := h (fp.unit 0) (by decide) 0 (by decide)
+  rw [fp.unit,if_pos (by rfl)] at z; linarith
+
++ rqt.spectral (A G : ℕ → ℕ → ℝ) (h : sqf.frame 7 21 A A 8 1)
+    (g : ∀ i < 21, ∀ j < 21, finite_l2.dot 7 (A i) (A j) = G i j) :
+    fsq.faithful 21 (fqr.shift 12 G) ↔ fqr.regular 7 21 3 A
+  have e : fqm.scale 7 3 = 12 := by decide
+  rw [←e]; unfold fqr.regular
+  exact fqr.shift_iff 7 21 A G _ (by decide) g (fqr.bound 7 21 6 (by decide) (by decide) 3 A (by decide) (by decide) h)

@@ -1,0 +1,14 @@
+import finite_fano_frame
+
++ rqt.reinsert : ∃ B, fqm.data 7 28 3 B ∧ ∀ i < 21, B i = fqr.by_sign i
+  have p := (fqr.no_extra 7 21 3 _ fp.unit).mpr fqr.basis7
+  exact fqr.complete 7 (by decide) 3 (by decide) (by decide) 7 21 0 (by decide) (by decide) fqr.by_sign fp.unit (by decide) p
+
++ rqt.not_necessary :
+    (∃ B, fqm.data 7 28 3 B ∧ ∀ i < 24, B i = fqr.by_line i) ∧ ¬∃ P, fqr.test 7 24 3 3 fqr.by_line P
+  refine ⟨⟨fqr.by_line,fqr.blocks,by intro i hi; rfl⟩,?_⟩
+  intro h; obtain ⟨P,t⟩ := h; exact fqr.boundary7 P t
+
++ rqt.saturated : fop.form 7 21 fqr.by_line (fp.unit 3) (fp.unit 3) = 12 ∧
+    fop.form 7 21 fqr.by_sign (fp.unit 3) (fp.unit 3) = 9
+  decide

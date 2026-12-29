@@ -1,0 +1,50 @@
+-- Enumerate the one-row and two-row certificates. This is
+-- quadratic in the row count and independent of the threshold.
+import envelope_rates
+import log_eliminate
+
+-> envp.options (rs : list envp.Row) (P Q : ℕ) : list envp.Rate :=
+  fme.collect (fun i => fme.keep (¬envp.rise P Q i) (envp.side P i)) rs ++
+  fme.collect (fun i => if envp.rise P Q i then
+    fme.collect (fun j => fme.keep (envp.fall P Q j) (envp.meet P Q i j)) rs else []) rs
+
++ envp.options_iff (rs : list envp.Row) (P Q : ℕ) (f : envp.Rate → Prop) :
+    all f (envp.options rs P Q) ↔
+      (∀ i ∈ rs, ¬envp.rise P Q i → f (envp.side P i)) ∧
+      ∀ i ∈ rs, envp.rise P Q i → ∀ j ∈ rs, envp.fall P Q j → f (envp.meet P Q i j)
+  unfold envp.options; rw [list.all_append,fme.collect_all,fme.collect_all]
+  constructor
+  · intro t; refine ⟨?_,?_⟩
+    · intro i m; exact (fme.keep_all _ _ _).mp (t.1 i m)
+    · intro i m u j n v; have k := t.2 i m; rw [if_pos u,fme.collect_all] at k
+      exact (fme.keep_all _ _ _).mp (k j n) v
+  · intro t; refine ⟨?_,?_⟩
+    · intro i m; exact (fme.keep_all _ _ _).mpr (t.1 i m)
+    · intro i m; by_cases u : envp.rise P Q i
+      · rw [if_pos u,fme.collect_all]; intro j n; exact (fme.keep_all _ _ _).mpr (t.2 i m u j n)
+      · rw [if_neg u]; exact list.all_nil f
+
++ envp.positive (rs : list envp.Row) (P Q : ℕ) (pos : ∀ r ∈ rs, 0 < r.c) :
+    all (fun r : envp.Rate => 0 < r.den) (envp.options rs P Q)
+  rw [envp.options_iff]; constructor
+  · intro i m t; exact pos i m
+  · intro i m u j n v; have l := envp.det P Q i j u v (pos i m) (pos j n)
+    change 0 < i.a*j.c-j.a*i.c; omega
+
++ envp.dual (rs : list envp.Row) (P Q : ℕ) (p : 0 < P) (pos : ∀ r ∈ rs, 0 < r.c) (L h : ℝ) :
+    ¬envp.limit rs P Q L h ↔ all (envp.above L h) (envp.options rs P Q)
+  rw [envp.breach rs P Q p L h pos,ray.iff,envp.options_iff]
+  constructor
+  · intro t; constructor
+    · intro i m u; rw [envp.rises] at u
+      exact (envp.side_iff P L h i).mpr (t.1 i m (by linarith))
+    · intro i m u j n v
+      apply (envp.meet_iff P Q p L h i j u v (pos i m) (pos j n)).mpr
+      exact t.2 i m ((envp.rises P Q i).mp u) j n ((envp.falls P Q j).mp v)
+  · intro t; constructor
+    · intro i m u; apply (envp.side_iff P L h i).mp; apply t.1 i m
+      rw [envp.rises]; linarith
+    · intro i m r j n s
+      have u := (envp.rises P Q i).mpr r
+      have v := (envp.falls P Q j).mpr s
+      exact (envp.meet_iff P Q p L h i j u v (pos i m) (pos j n)).mp (t.2 i m u j n v)

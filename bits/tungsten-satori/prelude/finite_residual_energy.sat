@@ -1,0 +1,44 @@
+-- Rank of the missing frame operator tested on the orthogonal
+-- complement of r additional rows. Only the prefix is needed.
+import finite_frame_probe
+
+-> fqr.test (k n r : ℕ) (a : ℝ) (A P : ℕ → ℕ → ℝ) : Prop :=
+  ∀ x, fbi.orth k r P x → fop.form k n A x x = fqm.scale k a*finite_l2.dot k x x →
+    ∀ i < k, x i = 0
+
++ fqr.more (k n r : ℕ) (a : ℝ) (A P : ℕ → ℕ → ℝ) (t : fqr.test k n r a A P) (v : ℕ → ℝ) :
+    fqr.test k (n+1) (r+1) a (fbi.more n A v) (fbi.more r P v)
+  intro x u e
+  obtain ⟨p,g⟩ := flr.more k r P v x u
+  apply t x p
+  have b : (∑ i < n, finite_l2.dot k x (fbi.more n A v i)*finite_l2.dot k x (fbi.more n A v i)) =
+      fop.form k n A x x
+    rw [fop.fold]; apply sum_below.congr; intro i hi; rw [fbi.more,if_neg (by omega)]
+  rw [fop.fold,sum_below_succ,b,fbi.more,if_pos (by rfl),finite_l2.dot_comm k x v,g] at e
+  linarith
+
++ fqr.energy (k n : ℕ) (a : ℝ) (A : ℕ → ℕ → ℝ) (h : fqm.data k n a A) (x : ℕ → ℝ) :
+    fop.form k n A x x = fqm.scale k a*finite_l2.dot k x x
+  have t := fqm.second k n a A h x x
+  rw [←(fqm.parameters k n h.1 a h.2.2.1).1] at t
+  have u : a*(fop.form k n A x x-fqm.scale k a*finite_l2.dot k x x) = 0 := by linarith
+  obtain q | q := (mul_eq_zero.real _ _).mp u <;> linarith [h.2.1]
+
++ fqr.suffix (k n d r : ℕ) (a : ℝ) (A P : ℕ → ℕ → ℝ) (h : fqm.data k (n+d) a A) :
+    fqr.test k n r a A P ↔
+      ∀ x, fbi.orth k r P x → (∀ j < d, finite_l2.dot k (A (n+j)) x = 0) → ∀ i < k, x i = 0
+  have e : ∀ x, fop.form k n A x x + finite_l2.dot d (fun i => finite_l2.dot k (A (n+i)) x)
+      (fun i => finite_l2.dot k (A (n+i)) x) = fqm.scale k a*finite_l2.dot k x x
+    intro x; rw [←fqr.energy k (n+d) a A h x]
+    unfold fop.form; unfold finite_l2.dot; rw [sum_below.split.real]; unfold fbi.map; unfold finite_l2.dot; trivial
+  constructor
+  · intro t x p f; apply t x p
+    have b := e x; rw [flr.zero d _ _ f] at b; linarith
+  intro t x p g; apply t x p
+  apply fsq.norm_zero d (fun i => finite_l2.dot k (A (n+i)) x)
+  linarith [e x]
+
++ fqr.congr (k n r : ℕ) (a : ℝ) (A B P : ℕ → ℕ → ℝ) (t : fqr.test k n r a A P)
+    (h : ∀ i < n, A i = B i) : fqr.test k n r a B P
+  intro x u e; apply t x u
+  rw [←e,fop.fold,fop.fold]; apply sum_below.congr; intro i hi; rw [h i hi]

@@ -180,7 +180,7 @@ use ./a64
   -> transpose_dot
     a = @a
     pair = a.new_label()
-    a.bind(pair)
+    a.bind_loop(pair)
     if @single
       a.ldr_d(2, 9)
       a.fcvtl_2d_2s(2, 2)
@@ -258,7 +258,7 @@ use ./a64
     else
       a.fmov_d(3, 0)
       a.fmov_d(4, 1)
-    a.bind(stripe)
+    a.bind_loop(stripe)
     a.mov_r(9, 0)
     a.mov_r(10, 1)
     a.mov_r(11, 4)
@@ -270,7 +270,7 @@ use ./a64
     a.b_cond(CC_EQ, dot)
     transpose_dot()
     a.b(scale)
-    a.bind(dot)
+    a.bind_loop(dot)
     if @single
       a.ldr_s(2, 9)
       a.fcvt_d_s(2, 2)

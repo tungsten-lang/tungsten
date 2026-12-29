@@ -1,0 +1,44 @@
+-- Reorder a full list and keep deleting dispensable rows.
+-- The original basis stays in the suffix throughout.
+import finite_anchor_swap
+import finite_normal_ranked
+import finite_residual_bound
+
++ fcm.shrink (k n d : ℕ) (v : 3 ≤ k) (l : d+6 < k+k) (pd : 0 < d) (a : ℝ)
+    (A : ℕ → ℕ → ℝ) (h : fqm.data k (n+1+d) a A)
+    (r : fqr.regular k (n+1) a A) (u : fcm.test k (n+1) A 0 1) :
+    ∃ B, fqm.data k (n+1+d) a B ∧ fqr.regular k n a B ∧ fcm.test k n B 0 1
+  have size := h.1
+  have o : 2 ≤ n := by nlinarith
+  have f : sqf.frame k (n+1) A A ((k:ℝ)+1) 1 := by intro i hi j hj; exact h.2.2.2.2 i (by omega) j (by omega)
+  have m : n+1 = n-1+2 := by omega
+  rw [m] at size f u
+  obtain ⟨i,b,c,q⟩ := fcm.remove k (n-1) d (by omega) size l A f a h.2.2.1 h.2.1 u
+  rw [←m] at b q
+  obtain ⟨g,e⟩ := fcm.reorder k (n+1) d a A h r n i (by omega) b
+  refine ⟨fun j => A (fcm.swap n i j),g,?_,?_⟩
+  · apply fhn.drop k n a _ e
+    intro x; apply fqr.bound k (n+1) (d-1) (by omega) (by omega) a _ h.2.1 h.2.2.1
+    intro j hj y hy; exact g.2.2.2.2 j (by omega) y (by omega)
+  intro Q s y j w; simp only [] at y j w
+  rw [fcm.fixed n i 0 (by omega) (by omega)] at j
+  rw [fcm.fixed n i 1 (by omega) (by omega)] at w
+  have z : ∀ t < n+1, t ≠ i → fcm.eval k Q (A t) (A t) = 0
+    intro t ht x
+    have p : fcm.swap n i t < n
+      by_cases a0 : t = n
+      · rw [a0,fcm.swap,if_pos (by rfl)]; omega
+      rw [fcm.fixed n i t a0 x]; omega
+    have b0 := y _ p; rw [fcm.twice] at b0; exact b0
+  exact q Q s z j w
+
++ fcm.select (k : ℕ) (v : 3 ≤ k) (a : ℝ) (c : ℕ) : ∀ n, c+6 ≤ k →
+    ∀ A, fqm.data k (n+(k+c)) a A →
+      ∃ B, fqm.data k (n+(k+c)) a B ∧ fqr.regular k n a B ∧ fcm.test k n B 0 1
+  induction c with n l A h c ih n l A h
+  · have t : k+0 = k := by omega
+    rw [t] at h ⊢; exact fcm.base k n v a A h
+  have e : n+(k+(c+1)) = n+1+(k+c) := by omega
+  rw [succ_eq_add_one.nat,e] at h ⊢
+  obtain ⟨B,f,q,g⟩ := ih (n+1) (by omega) A h
+  exact fcm.shrink k n (k+c) v (by omega) (by omega) a B f q g

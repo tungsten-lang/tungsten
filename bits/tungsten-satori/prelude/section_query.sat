@@ -1,0 +1,42 @@
+-- A Tarski query in y is now a sum of signs in x. Reduce the
+-- numerator first so high powers in the test incur no extra edges.
+import section_chain
+
++ cq.reduce_index (p q r u : list ℝ) (m : ℝ) (pos : 0 < m) (a : ¬ic.zeros p) (b : ¬ic.zeros q)
+    (rem : ∀ y, ic.eval y r = m*ic.eval y q-ic.eval y p*ic.eval y u) :
+    cq.net (cq.index p q) 0 1 = cq.net (cq.index p r) 0 1
+  have i := cq.reciprocity q p r u m pos b rem 0 1 (by decide)
+  have j := cq.reciprocity p q p [] 1 (by decide) a (by intro y; simp only [ic.eval]; ring) 0 1 (by decide)
+  have h : cq.net (cq.pair p q) 0 1 = cq.net (cq.pair q p) 0 1
+    unfold cq.net; unfold cq.pair; ring
+  linarith
+
++ bp.reduce_index (p q : list (list ℝ)) (a : ¬bp.zeros p) (b : ¬bp.zeros q) :
+    bp.generic (fun x => bp.index p q x = bp.index p (bp.rem q p) x)
+  have k := bp.both _ _ (bp.live p a) (bp.live q b)
+  apply bp.lift _ _ (bp.both _ _ k (bp.except _ (bp.leading p a).2)); intro x v
+  have h := bp.division x (bp.trim p) v.2 q
+  obtain ⟨u,f⟩ := h.rem
+  have rem : ∀ y, ic.eval y (bp.at x (bp.rem q p)) =
+      ic.eval x (bp.divide (bp.trim p) q).factor*ic.eval y (bp.at x q)-ic.eval y (bp.at x p)*ic.eval y u
+    intro y; unfold bp.rem; rw [f y,bp.trim_eval]
+  exact cq.reduce_index _ _ _ u _ h.pos v.1.1 v.1.2 rem
+
+-> bp.project (p q : list (list ℝ)) : list (list ℝ) :=
+  if bp.zeros q then [] else bp.chain (length p) p (bp.rem q p)
+
++ bp.project_at (p q : list (list ℝ)) (nz : ¬bp.zeros p) :
+    bp.generic (fun x => cq.sum x (bp.project p q) = bp.index p q x)
+  unfold bp.project; by_cases z : bp.zeros q
+  · rw [if_pos z]; apply bp.always; intro x; rw [bp.zero_index p q z]; rfl
+  · rw [if_neg z]; have m := bp.rem_short q p nz
+    have k := bp.chain_at (length p) p (bp.rem q p) nz (by omega)
+    apply bp.lift _ _ (bp.both _ _ k (bp.reduce_index p q nz z))
+    intro x v; rw [v.1,v.2]
+
+-> bp.query (p q : list (list ℝ)) : list (list ℝ) := bp.project p (br.mul (bp.slope p) q)
+
++ bp.query_at (p q : list (list ℝ)) (nz : ¬bp.zeros p) :
+    bp.generic (fun x => cq.sum x (bp.query p q) = cq.net (cq.query (bp.at x p) (bp.at x q)) 0 1)
+  apply bp.lift _ _ (bp.project_at p (br.mul (bp.slope p) q) nz)
+  intro x v; unfold bp.index at v; rw [bp.mul,bp.slope_at] at v; exact v

@@ -10,6 +10,15 @@ module Tungsten::AST
       end
     end
 
+    it "starts a new array after a definition consumes its dedent" do
+      ["[]", "[1, 2].each ->(x) f(x)"].each do |array|
+        parsed = described_class.parse("-> f(n)\n  n + 1\n#{array}")
+        expect(parsed.list.size).to eq(2)
+        expect(parsed.list.first).to be_a(Def)
+        expect(parsed.list.last).to eq(described_class.parse(array).list.first)
+      end
+    end
+
     it "keeps a same-line condition inside the arrow block" do
       inline = described_class.parse("[1].each ->(x) out.push(x) if x > 0")
       expect(inline).to eq(described_class.parse("[1].each ->(x)\n  out.push(x) if x > 0"))
@@ -313,7 +322,7 @@ module Tungsten::AST
 
       hash = described_class.parse("{go: 1}").list[0]
       expect(hash).to be_a(HashLiteral)
-      expect(hash.entries.map(&:first)).to eq([ StringLiteral.new("go") ])
+      expect(hash.entries.map(&:first)).to eq([ Tungsten::AST::Symbol.new("go") ])
     end
 
     it "parses fn and on as names outside their keyword forms" do
@@ -376,6 +385,24 @@ module Tungsten::AST
       defn = result.list[0]
       expect(defn.param_types).to eq([ :BigInt ])
       expect(defn.args.size).to eq(1)
+    end
+
+    it "distinguishes division arity from a double slash method" do
+      division = described_class.parse("-> //1(Vector)\n  @1").list.first
+      expect(division.name).to eq("/")
+      expect(division.param_types).to eq([:Vector])
+      expect(division.args.size).to eq(1)
+      expect(described_class.parse("-> //(x) x").list.first.name).to eq("//")
+      expect(described_class.parse("-> /(x) x").list.first.name).to eq("/")
+    end
+
+    it "parses the Vec3 elementwise product operator and its arity" do
+      product = described_class.parse("-> ⊙/1\n  @1").list.first
+      expect(product.name).to eq("⊙")
+      expect(product.args.size).to eq(1)
+      %w[⊙ ⊗].each do |op|
+        expect(described_class.parse("a #{op} b").list.first.operator.to_s).to eq(op)
+      end
     end
 
     it "parses builtin param types with a return annotation and inline body" do

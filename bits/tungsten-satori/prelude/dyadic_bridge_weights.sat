@@ -1,0 +1,60 @@
+-- Ordered tests. The second need only have the right sign
+-- on equality in the first. This property survives addition.
+import dyadic_bridge_labels
+
+-> dbr.l (a : ℕ → ℕ) : ℕ := a 0 + a 1 + a 2
+-> dbr.r (a : ℕ → ℕ) : ℕ := a 3 + a 4
+-> dbr.s (a : ℕ → ℕ) : ℕ := a 5 + a 6 + a 7 + a 9
+-> dbr.good (a : ℕ → ℕ) : Prop := dbr.l a ≤ dbr.r a ∧ (dbr.l a = dbr.r a → a 8 ≤ dbr.s a)
+-> dbr.face (a : ℕ → ℕ) : Prop := dbr.l a = dbr.r a ∧ a 8 = dbr.s a
+
++ dbr.rule : dwf.Rule 10 dbr.good dbr.face
+  refine ⟨?_,?_,?_⟩
+  · exact ⟨⟨by decide,by intro h; decide⟩,rfl,rfl⟩
+  · intro a b ha hb
+    obtain ⟨u,v⟩ := ha; obtain ⟨p,q⟩ := hb
+    have x : dbr.l (dwf.plus a b) = dbr.l a + dbr.l b := by simp only [dwf.plus,dbr.l]; omega
+    have y : dbr.r (dwf.plus a b) = dbr.r a + dbr.r b := by simp only [dwf.plus,dbr.r]; omega
+    have z : dbr.s (dwf.plus a b) = dbr.s a + dbr.s b := by simp only [dwf.plus,dbr.s]; omega
+    unfold dbr.good; unfold dbr.face; rw [x,y,z]; unfold dwf.plus
+    refine ⟨⟨by omega,?_⟩,?_⟩
+    · intro e; have g := v (by omega); have h := q (by omega); omega
+    constructor
+    · intro f; obtain ⟨e,k⟩ := f; have g := v (by omega); have h := q (by omega)
+      exact ⟨⟨by omega,by omega⟩,by omega,by omega⟩
+    · intro f; obtain ⟨⟨c,d⟩,e,k⟩ := f; exact ⟨by omega,by omega⟩
+  · intro a b t h
+    simp only [dbr.face,dbr.l,dbr.r,dbr.s] at h ⊢
+    rw [←t 0 (by decide),←t 1 (by decide),←t 2 (by decide),←t 3 (by decide),←t 4 (by decide),
+      ←t 5 (by decide),←t 6 (by decide),←t 7 (by decide),←t 8 (by decide),←t 9 (by decide)]
+    exact h
+
+-> dbr.sq (x : ℕ) : ℕ := x*x
+-> dbr.norm (K u : ℕ) : ℕ :=
+  dbr.sq (dbr.dig K u 0) + dbr.sq (dbr.dig K u 1) + dbr.sq (dbr.dig K u 2) + dbr.sq (dbr.sum K u)
+-> dbr.cross (K u i : ℕ) : ℕ := 2*(dbr.dig K u i * (dbr.dig K u i + dbr.sum K u))
+-> dbr.site (i : ℕ) : ℕ := if i < 5 then i else i-5
+-> dbr.weight (K i z : ℕ) : ℕ :=
+  if i < 3 then dbr.cross K (db.fst z) i else
+  if i < 5 then dbr.norm K (db.fst z) else
+  if i < 8 then dbr.sq (dbr.tint K (db.fst z)) else
+  if i = 8 then 2*(dbr.tint K (db.fst z) * dbr.sum K (db.snd z))+3*dbr.sq (dbr.tint K (db.fst z)) else
+  2*(dbr.tint K (db.fst z) * dbr.sum K (db.snd z))
+
+-> dbr.grade (K : ℕ) (x : ℕ → ℕ) : ℕ → ℕ := dwf.read dbr.site (dbr.weight K) x
+
++ dbr.first (K : ℕ) (x : ℕ → ℕ) :
+    dbr.l (dbr.grade K x) = dbr.cross K (dbr.u x 0) 0 + dbr.cross K (dbr.u x 1) 1 + dbr.cross K (dbr.u x 2) 2 ∧
+    dbr.r (dbr.grade K x) = dbr.norm K (dbr.u x 3) + dbr.norm K (dbr.u x 4)
+  exact ⟨rfl,rfl⟩
+
++ dbr.second (K : ℕ) (x : ℕ → ℕ) :
+    dbr.s (dbr.grade K x) =
+      dbr.sq (dbr.tint K (dbr.u x 0)) + dbr.sq (dbr.tint K (dbr.u x 1)) + dbr.sq (dbr.tint K (dbr.u x 2)) +
+        2*(dbr.tint K (dbr.u x 4) * dbr.sum K (dbr.v x 4)) ∧
+    dbr.grade K x 8 = 2*(dbr.tint K (dbr.u x 3) * dbr.sum K (dbr.v x 3)) + 3*dbr.sq (dbr.tint K (dbr.u x 3))
+  exact ⟨rfl,rfl⟩
+
++ dbr.ineq (a b : ℕ) : 2*(a*b) ≤ a*a+b*b ∧ (2*(a*b) = a*a+b*b → a = b)
+  obtain ⟨u,v⟩ := dpath.square b b a a (by omega)
+  exact ⟨by omega,by intro e; have h := v (by omega); omega⟩

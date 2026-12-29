@@ -1,4 +1,7 @@
 + Decimal < Real
+  -> negate
+    -self
+
   # Exact scalar operations backed by the packed/heap Decimal runtime.
   -> abs
     self < 0 ? -self : self
@@ -6,8 +9,9 @@
   -> to_f
     ccall("w_num_to_float", self)
 
+  # Exact, not by way of a Float: a Decimal can hold more digits than one.
   -> to_i
-    self.to_f().to_i()
+    ccall("w_decimal_to_int", self, 0)
 
   -> to_d
     self
@@ -16,14 +20,14 @@
     ccall("w_to_s", self)
 
   -> floor
-    self.to_f().floor()
+    ccall("w_decimal_to_int", self, -1)
 
   -> ceil
-    self.to_f().ceil()
+    ccall("w_decimal_to_int", self, 1)
 
   -> round(digits = 0)
     if digits == nil || digits <= 0
-      return self.to_f().round()
+      return ccall("w_decimal_to_int", self, 2)
     ccall("w_decimal_round", self, digits)
 
   -> sqrt

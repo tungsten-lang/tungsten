@@ -1,0 +1,43 @@
+-- Definite results persist when exhaustive checking is enabled
+-- and when the bound on integer weights is increased.
+import dyadic_hyperfan_search
+
++ dhx.refine (p q r s : Prop) (positive : p → r) (negative : q → s) (valid : r → ¬s)
+    (known : (if p then dnet_yes else if q then dnet_no else dnet_unknown) ≠ dnet_unknown) :
+    (if r then dnet_yes else if s then dnet_no else dnet_unknown) =
+      (if p then dnet_yes else if q then dnet_no else dnet_unknown)
+  by_cases a : p
+  · rw [if_pos (positive a),if_pos a]
+  · rw [if_neg a] at known ⊢; by_cases b : q
+    · have t : ¬r := by intro z; exact valid z (negative b)
+      rw [if_neg t,if_pos (negative b),if_pos b]
+    · rw [if_neg b] at known; exfalso; exact known rfl
+
++ dhx.consistent (B : ℕ) (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (yes : dhx.proved B d a b k u v t n P c) : ¬(dhx.family d n P ∧ ¬dhx.all d a b k u v t n P c)
+  intro h; apply h.2; apply (db.all_splits d a b k u v t n P c).mpr
+  exact db.hyperfan_necessary d a b k u v t n P c h.1 (dhx.proof B d a b k u v t n P c yes)
+
++ db.hyperfan_refines (B : ℕ) (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (known : db.hyperfan_decide d a b k u v t n P c ≠ dnet_unknown) :
+    db.hyperfan_search B d a b k u v t n P c = db.hyperfan_decide d a b k u v t n P c
+  unfold db.hyperfan_decide at known ⊢; unfold db.hyperfan_search
+  apply dhx.refine _ _ _ _ _ _ (dhx.consistent B d a b k u v t n P c) known
+  · intro y; left; exact y
+  · intro h; refine ⟨h.1,?_⟩; intro t0; apply h.2
+    obtain ⟨l,m⟩ := (db.all_splits d a b k u v t n P c).mp t0
+    exact ⟨l,m _,m _⟩
+
++ db.hyperfan_monotone (B C : ℕ) (e : B ≤ C) (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (known : db.hyperfan_search B d a b k u v t n P c ≠ dnet_unknown) :
+    db.hyperfan_search C d a b k u v t n P c = db.hyperfan_search B d a b k u v t n P c
+  unfold db.hyperfan_search at known ⊢
+  apply dhx.refine _ _ _ _ _ (by intro h; exact h) (dhx.consistent C d a b k u v t n P c) known
+  intro u0; obtain x | y := u0
+  · left; exact x
+  · right; refine ⟨y.1,?_⟩; rw [db.weight_search]
+    obtain ⟨f,hf,z⟩ := (db.weight_search B d a b k u v t n P c).mp y.2
+    exact ⟨f,by intro i hi; have r := hf i hi; omega,z⟩

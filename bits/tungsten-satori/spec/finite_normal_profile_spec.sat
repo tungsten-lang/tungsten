@@ -1,0 +1,12 @@
+import finite_normal_profile
+
++ vat.projection : smq.tr 3 (fva.normal 2 fp.unit fp.unit) = 1 ∧
+    smq.inner 3 (fva.normal 2 fp.unit fp.unit) (fhn.gram 2 fp.unit) = 0
+  decide
+
++ vat.no_joint (k n : ℕ) (U : ℕ → ℕ → ℕ → ℝ) (N : ℕ → ℕ → ℕ → ℝ)
+    (p : fva.profile k n 21 U 80 4 N)
+    (j : ∀ i < n, ∀ l < n, fpl.joint 21 (fbi.map k (U i)) (fbi.map k (U l))) : False
+  have bad := fva.joint k n 21 U 80 4 N p j
+  have no : ¬(80*(8*4+16) ≤ 9*((21:ℕ):ℝ)*(((21:ℕ):ℝ)-1)) := by decide
+  exact no bad

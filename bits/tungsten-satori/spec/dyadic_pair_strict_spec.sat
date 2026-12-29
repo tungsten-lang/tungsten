@@ -1,0 +1,55 @@
+import dyadic_pair_strict
+import dyadic_wire_limit
+
+-> dsq.x : sc.Expr := sc_arg 0
+-> dsq.y : sc.Expr := sc_arg 1
+-> dsq.xx : sc.Expr := sc_product dsq.x dsq.x
+-> dsq.yy : sc.Expr := sc_product dsq.y dsq.y
+-> dsq.xy : sc.Expr := sc_product dsq.x dsq.y
+-> dsq.two : sc.Expr := ic.integer 1
+-> dsq.a : sc.Expr := ic.copies (sc_sum dsq.x dsq.y) 12
+-> dsq.b : sc.Expr := sc_sum (ic.copies (sc_sum dsq.xx dsq.yy) 4) (ic.integer 17)
+-> dsq.c : sc.Expr := sc_sum dsq.b sc_one
+
+-- The gap is (2x−3)² + (2y−3)². Its only zero lies
+-- strictly inside the square, invisible on each of its edges.
++ dsq.tight : db.pair_tight 1 dsq.a dsq.b
+  decide
+
++ dsq.order : db.newBelow 1 (db.pair_expr dsq.a) (db.pair_expr dsq.b)
+  exact ((db.pair_tight_iff 1 dsq.a dsq.b).mp dsq.tight).1
+
++ dsq.tie : ∃ V, sc.Val db.new (db.newBelow 1) V ∧ ∀ s : ℝ, 0 < s →
+    spectral.Point (db.Ndata 1 s) (fun X => s*log (V X)) ∧
+      s*log (V (db.pair_expr dsq.a)) = s*log (V (db.pair_expr dsq.b))
+  exact db.pair_contact 1 dsq.a dsq.b dsq.tight
+
++ dsq.no_gain : ¬sc.gain db.new (db.newBelow 1) (db.pair_expr dsq.a) (db.pair_expr dsq.b)
+  intro u; exact dsq.tight.2 ((db.pair_gain_iff 1 dsq.a dsq.b).mpr u)
+
++ dsq.strict : db.pair_strict 1 dsq.a dsq.c
+  decide
+
++ dsq.gain : sc.gain db.new (db.newBelow 1) (db.pair_expr dsq.a) (db.pair_expr dsq.c)
+  exact (db.pair_gain_iff 1 dsq.a dsq.c).mp dsq.strict
+
++ dsq.scales (s : ℝ) (hs : 0 < s) :
+    sc.strict (db.Ndata 1 s) s (db.pair_expr dsq.a) (db.pair_expr dsq.c)
+  exact (db.pair_strict_iff 1 s hs dsq.a dsq.c).mp dsq.strict
+
++ dsq.hyperbola : db.pair_tight 0 dsq.two dsq.xy ∧ ¬db.pair_tight 1 dsq.two dsq.xy
+  decide
+
++ dsq.lower : db.pair_strict 0 sc_one dsq.xy ∧ ¬db.pair_strict 1 sc_one dsq.xy
+  decide
+
+#axioms db.wire_inside
+#axioms db.strict_rates
+#axioms db.pair_strict_iff
+#axioms db.pair_gain_iff
+#axioms db.pair_strict_order
+#axioms db.pair_tight_iff
+#axioms db.pair_contact
+#axioms dsq.tie
+#axioms dsq.gain
+#axioms dsq.no_gain

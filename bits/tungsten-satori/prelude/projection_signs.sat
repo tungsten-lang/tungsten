@@ -1,0 +1,81 @@
+-- Keep the polynomial guard small. In particular a zero comparison
+-- between two opposite copies of the same bound is a constant.
+import power_pair
+
+-> mx.truth (p : Prop) : qf.Form := if p then qf_eq [] else qf_pos []
+
++ mx.true_at (x : ℝ) : qf.at x (qf_eq [])
+  change (0 : ℝ) = 0; rfl
+
++ mx.false_at (x : ℝ) : ¬qf.at x (qf_pos [])
+  change ¬(0 : ℝ) < 0; decide
+
++ mx.truth_at (x : ℝ) (p : Prop) : qf.at x (mx.truth p) ↔ p
+  have a := mx.true_at x; have b := mx.false_at x
+  unfold mx.truth; by_cases h : p
+  · rw [if_pos h]; tauto
+  · rw [if_neg h]; tauto
+
+-> mx.and (a b : qf.Form) : qf.Form :=
+  if a = qf_pos [] ∨ b = qf_pos [] then qf_pos [] else
+  if a = qf_eq [] then b else if b = qf_eq [] ∨ a = b then a else qf_and a b
+
+-> mx.or (a b : qf.Form) : qf.Form :=
+  if a = qf_eq [] ∨ b = qf_eq [] then qf_eq [] else
+  if a = qf_pos [] then b else if b = qf_pos [] ∨ a = b then a else qf_or a b
+
++ mx.and_at (x : ℝ) (a b : qf.Form) :
+    qf.at x (mx.and a b) ↔ qf.at x a ∧ qf.at x b
+  have t := mx.true_at x; have f := mx.false_at x
+  unfold mx.and; by_cases k : a = qf_pos [] ∨ b = qf_pos []
+  · rw [if_pos k]; obtain h | h := k <;> rw [h] <;> tauto
+  · rw [if_neg k]; by_cases i : a = qf_eq []
+    · rw [if_pos i,i]; tauto
+    · rw [if_neg i]; by_cases j : b = qf_eq [] ∨ a = b
+      · rw [if_pos j]; obtain h | h := j <;> rw [h] <;> tauto
+      · rw [if_neg j]; rfl
+
++ mx.or_at (x : ℝ) (a b : qf.Form) :
+    qf.at x (mx.or a b) ↔ qf.at x a ∨ qf.at x b
+  have t := mx.true_at x; have f := mx.false_at x
+  unfold mx.or; by_cases k : a = qf_eq [] ∨ b = qf_eq []
+  · rw [if_pos k]; obtain h | h := k <;> rw [h] <;> tauto
+  · rw [if_neg k]; by_cases i : a = qf_pos []
+    · rw [if_pos i,i]; tauto
+    · rw [if_neg i]; by_cases j : b = qf_pos [] ∨ a = b
+      · rw [if_pos j]; obtain h | h := j <;> rw [h] <;> tauto
+      · rw [if_neg j]; rfl
+
+-> mx.sign (weak : Prop) (p : list ℝ) : qf.Form :=
+  if ic.zeros (list.tail p) then mx.truth (mx.cmp weak 0 (ic.eval 0 p))
+  else if weak then qf_or (qf_pos (ic.trim p)) (qf_eq (ic.trim p)) else qf_pos (ic.trim p)
+
++ mx.flat (p : list ℝ) (h : ic.zeros (list.tail p)) (x : ℝ) : ic.eval x p = ic.eval 0 p
+  cases p with a p
+  · rfl
+  · change ic.zeros p at h; simp only [ic.eval,ic.zeros_eval _ h]; ring
+
++ mx.sign_at (x : ℝ) (weak : Prop) (p : list ℝ) :
+    qf.at x (mx.sign weak p) ↔ mx.cmp weak 0 (ic.eval x p)
+  unfold mx.sign; by_cases k : ic.zeros (list.tail p)
+  · rw [if_pos k,mx.truth_at,mx.flat p k x]
+  · rw [if_neg k]; by_cases w : weak
+    · rw [if_pos w]; simp only [qf.at,ic.trim_eval,mx.cmp,w]
+      constructor <;> intro h <;> obtain v | v := h
+      · left; exact v
+      · right; linarith
+      · left; exact v
+      · right; linarith
+    · rw [if_neg w]; simp only [qf.at,ic.trim_eval,mx.cmp,w]
+
+-> mx.test (w : Prop) (a b : list ℝ) : qf.Form :=
+  mx.sign w (ic.add b (qf.opposite a))
+
++ mx.test_at (x : ℝ) (w : Prop) (a b : list ℝ) :
+    qf.at x (mx.test w a b) ↔ mx.cmp w (ic.eval x a) (ic.eval x b)
+  rw [mx.test,mx.sign_at]; simp only [qf.opposite,ic.eval_add,ic.eval_scale,mx.cmp]
+  constructor <;> intro k <;> obtain u | u := k
+  · left; linarith
+  · right; exact ⟨u.1,by linarith [u.2]⟩
+  · left; linarith
+  · right; exact ⟨u.1,by linarith [u.2]⟩

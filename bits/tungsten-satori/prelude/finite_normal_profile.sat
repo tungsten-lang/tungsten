@@ -1,0 +1,76 @@
+-- The moment identities and common-image bounds use the same
+-- integer rank. Keep both conclusions available for extraction.
+import finite_normal_bound
+
+-> fva.profile (k n d : ℕ) (U : ℕ → ℕ → ℕ → ℝ) (r c : ℝ)
+    (N : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  (∀ i < n, fov.normal k d (U i) (N i) ∧ smq.tr d (N i) = c) ∧
+  (∀ j : ℕ, j < d → c < (j:ℝ)+1 → ∀ i < n, fcm.range d j (fbi.map k (U i))) ∧
+  c*(r+(d:ℝ)) ≤ (d:ℝ)*((d:ℝ)-1) ∧
+  ∀ l, (∀ i < n, ∀ j < n, l ≤ smq.inner d (N i) (N j)) →
+    ∀ s u, r*(2*s*u*c+u*u*(l-c)) ≤ s*s*(d:ℝ)*((d:ℝ)-1)
+
++ fva.trace (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (a r : ℝ) (ar : a^2 = r+1) (pr : 0 < r)
+    (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = r*fp.unit i j+1)
+    (t0 : ∀ i < d, smq.tr k (M i) = a) (H P X : ℕ → ℕ → ℝ)
+    (tot : H = fbt.total d M) (inv : fsv.inv k H P X) :
+    ((d:ℝ)-smq.tr k P)*(r+(d:ℝ)) ≤ (d:ℝ)*((d:ℝ)-1)
+  obtain ⟨t,y⟩ := fbt.moments k d M a r t0 g H (by rw [tot]; intro i hi j hj; rfl)
+  have v := ftr.cauchy k P H
+  rw [fxt.inclusion k P H inv.2.2.1,fov.tr k P inv.2.1,t,y] at v
+  have e : ((d:ℝ)*a)^2 = (d:ℝ)*(d:ℝ)*(r+1)
+    linear_combination ((d:ℝ)*(d:ℝ))*ar
+  by_cases empty : d = 0
+  · have h : (d:ℝ) = 0 := by rw [empty,cast_zero.real]
+    have u := fov.positive k P
+    rw [fov.tr k P inv.2.1] at u
+    rw [h]; nlinarith [mul_nonneg.real (smq.tr k P) r u (by nlinarith)]
+  have pd := (cast_lt.real 0 d).mpr (by omega)
+  rw [cast_zero.real] at pd
+  by_contra bad
+  have j : (d:ℝ)*((d:ℝ)-1) < ((d:ℝ)-smq.tr k P)*(r+(d:ℝ)) := by linarith
+  linarith [mul_lt_mul_of_pos_left.real _ _ _ j pd]
+
++ fva.build (k n d : ℕ) (o : 0 < n) (lt : d < k)
+    (T : ℕ → ℕ → ℕ → ℝ) (a r b : ℝ) (h : smq.data k (n+d) T r b)
+    (t : ∀ i < n, smq.tr k (T i) = a) (x : a^2 = (k:ℝ)+2) (pa : 0 < a)
+    (pr : 0 < r) (ar : a^2 = r+1)
+    (A : ℕ → ℕ → ℝ) (a0 : ∀ i < n, T i = smq.dyad (A i)) (detect : flr.detect k n A)
+    (M : ℕ → ℕ → ℕ → ℝ) (m0 : M = fbt.tail n T) (v : ∀ i < d, smq.sym (M i))
+    (e : fbt.cross k d M)
+    (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = r*fp.unit i j+1)
+    (t0 : ∀ i < d, smq.tr k (M i) = a)
+    (z : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1) :
+    ∃ rank : ℕ, ∃ N, fva.profile k n d (fun i => fbt.rows k M (A i)) r ((d:ℝ)-(rank:ℝ)) N
+  let H := fbt.total d M
+  have hs : fsv.sym k H
+    intro i hi j hj; rw [H_def,fbt.total]; apply sum_below.congr; intro u hu; rw [v u hu i j]
+  obtain ⟨rank,P,X,inv,y⟩ := fsv.inverse k H hs
+  let U := fun i => fbt.rows k M (A i)
+  have form : ∀ i < n, fsv.gram k d (U i) H
+    intro i hi j hj l hl; rw [U_def,H_def]; exact fbt.sum k d M v e _ (z i hi) j l hj hl
+  let N := fun i => fva.normal k (U i) X
+  have pj : ∀ i < n, fov.normal k d (U i) (N i) ∧ smq.tr d (N i) = (d:ℝ)-(rank:ℝ)
+    intro i hi; rw [N_def,←y]; exact fva.project k d (U i) H P X (form i hi) inv
+  have nn := fov.positive d (N 0)
+  rw [fov.tr d _ (pj 0 o).1.1,(pj 0 o).2] at nn
+  have less : smq.tr k P < (k:ℝ) := by linarith [(cast_lt.real _ _).mpr lt]
+  rw [←U_def]; refine ⟨rank,N,pj,?_,?_,?_⟩
+  · intro j hj l i hi
+    have h0 := (cast_lt.real _ _).mpr hj
+    have h1 : (j:ℝ)+1 ≤ (d:ℝ)
+      have v0 := (cast_le.real (j+1) d).mpr (by omega)
+      rw [cast_add.real,cast_one.real] at v0; exact v0
+    exact fsv.cover k d j (U i) H P X (form i hi) inv (by linarith) (by linarith)
+  · rw [←y]; exact fva.trace k d M a r ar pr g t0 H P X H_def inv
+  intro l low s u
+  exact (fva.bound k n d T a r b h t x pa pr ar A a0 detect M m0 v g t0 z H P X H_def inv less
+    U U_def form N _ l pj low s u)
+
++ fva.joint (k n d : ℕ) (U : ℕ → ℕ → ℕ → ℝ) (r c : ℝ) (N : ℕ → ℕ → ℕ → ℝ)
+    (p : fva.profile k n d U r c N)
+    (j : ∀ i < n, ∀ l < n, fpl.joint d (fbi.map k (U i)) (fbi.map k (U l))) :
+    r*(8*c+16) ≤ 9*(d:ℝ)*((d:ℝ)-1)
+  have v : ∀ i < n, ∀ l < n, 1 ≤ smq.inner d (N i) (N l)
+    intro i hi l hl; exact fva.common k d _ _ _ _ (p.1 i hi).1 (p.1 l hl).1 (j i hi l hl)
+  linarith [p.2.2.2 1 v 3 4]

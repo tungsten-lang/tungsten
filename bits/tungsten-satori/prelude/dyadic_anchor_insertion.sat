@@ -1,0 +1,49 @@
+-- Insert p on a--c instead of a--b, for any ordinary site c.
+-- Relabeling back fixes the old point, even off the three wires.
+import dyadic_fiber_relabel
+import dyadic_fiber_pair
+
++ db.anchor_split (d i : ℕ) (hi : i < d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (x z : ℝ) (lo : 0 ≤ x) (pos : 0 ≤ z) (cost : x+z = H (db.ac d i)) :
+    ∃ G, db.extension d s H G ∧ G db.ap = x ∧ G (db.cp d i) = z
+  have f := db.swap_old_point d i d (by omega) (by omega) s H h
+  obtain ⟨F,g,u,v⟩ := db.split_pair d s _ f x z lo pos cost
+  obtain ⟨G,p,t⟩ := db.unswap_extension d i d (by omega) (by omega) s hs H h F g
+  have a : dsym.swap i d (d+1) = d+1 := by unfold dsym.swap; rw [if_neg (by omega),if_neg (by omega)]
+  have b : dsym.swap i d (d+2) = d+2 := by unfold dsym.swap; rw [if_neg (by omega),if_neg (by omega)]
+  have c : dsym.swap i d i = d := by rfl
+  have l : dsym.matches d (dsym.swap i d) db.ap db.ap
+    apply dsym.match_edge d i d (d+1) (d+2) db.ap db.ap (dsym.ap d)
+    rw [a,b]; exact dsym.ap d
+  have r : dsym.matches d (dsym.swap i d) (db.cp d i) db.bp
+    apply dsym.match_edge d i d i (d+2) (db.cp d i) db.bp (dsym.cp d i hi)
+    rw [c,b]; exact dsym.bp d
+  exact ⟨G,p,by rw [t _ _ l,u],by rw [t _ _ r,v]⟩
+
++ db.anchor_triangle (d i : ℕ) (hi : i < d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (G : db.New → ℝ) (g : db.extension d s H G) :
+    db.triangle d s (G (db.cp d i)) (G db.bp) (H (db.bc d i))
+  obtain ⟨F,f,t⟩ := db.swap_extension d i (d+1) (by omega) (by omega) s hs H G g
+  have a : dsym.swap i (d+1) (d+1) = i := by simp [dsym.swap,if_neg (by omega)]
+  have b : dsym.swap i (d+1) (d+2) = d+2 := by unfold dsym.swap; rw [if_neg (by omega),if_neg (by omega)]
+  have c : dsym.swap i (d+1) d = d := by unfold dsym.swap; rw [if_neg (by omega),if_neg (by omega)]
+  have l : dsym.matches d (dsym.swap i (d+1)) db.ap (db.cp d i)
+    apply dsym.match_edge d i (d+1) (d+1) (d+2) db.ap (db.cp d i) (dsym.ap d)
+    rw [a,b]; exact dsym.cp d i hi
+  have r : dsym.matches d (dsym.swap i (d+1)) db.bp db.bp
+    apply dsym.match_edge d i (d+1) d (d+2) db.bp db.bp (dsym.bp d)
+    rw [c,b]; exact dsym.bp d
+  exact ⟨F,f.1,t _ _ l,t _ _ r,f.2 db.wire⟩
+
++ db.anchor_pair (d i : ℕ) (hi : i < d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    ∃ G, db.extension d s H G ∧ G (db.cp d i) = 0 ∧
+      G db.ap = H (db.ac d i) ∧ G db.bp = H (db.bc d i)
+  have f := db.swap_old_point d i d (by omega) (by omega) s H h
+  have u : 0 ≤ H (db.ac d i) := by exact (db.wire_range d s _ f).1
+  obtain ⟨G,g,x,z⟩ := db.anchor_split d i hi s hs H h _ 0 u (by decide) (by ring)
+  have t := db.anchor_triangle d i hi s hs H G g
+  have a := db.triangle_constraints d s _ _ _ hs t
+  obtain ⟨b,c⟩ := (abs_le.real _ _).mp a.1
+  exact ⟨G,g,z,x,by linarith [a.2.1]⟩

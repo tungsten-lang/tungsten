@@ -1,0 +1,30 @@
+import matching_frame_window
+import matching_multilinear
+
++ frt.diagonal : (finite_l2.dot 23 (fr23.a 275) (fr23.b 275))^2 = 900
+  decide
+
++ frt.wrap : (finite_l2.dot 23 (fr23.a 275) (fr23.b 253))^2 = 36
+  decide
+
++ frt.distinct : (finite_l2.dot 23 (fr23.a 1) (fr23.b 202))^2 = 36
+  decide
+
++ frt.sharp (x y : ℝ) (p : x ≠ 0) (r : ℕ) (U V A B C D : ℕ → ℕ → ℝ)
+    (h : sfm.simple x y 23 r U V A B C D) :
+    276 ≤ r ∧ (r = 276 → x = y)
+  have t := sfm.simple_rank x y p 23 r (by decide) _ _ _ _ _ _ h
+  exact ⟨by omega,by intro e; exact sfm.minimal_sign x y p 23 r (by decide) _ _ _ _ _ _ h (by omega)⟩
+
++ frt.beyond (y : ℝ) (k r : ℕ) (a : 1 < k) (U V A B C D : ℕ → ℕ → ℝ)
+    (t : sfm.simple 1 y k r U V A B C D)
+    (b : mxp.score (k:ℝ) (mfl.charge k r) < mxp.score 23 322) :
+    24 ≤ k ∧ k ≤ 30 ∧ 1 = y
+  obtain ⟨l,u,_,e⟩ := (sfm.beats_frame 1 y (by decide) k r a _ _ _ _ _ _ t).mp b
+  exact ⟨l,u,e⟩
+
++ frt.middle (a b c d : ℕ → ℝ) :
+    mmp.pair 23 fr23.U a b*mmp.pair 23 fr23.V c d+
+      (∑ t < 276, mmp.form 23 fr23.A t a*mmp.form 23 fr23.B t b*mmp.form 23 fr23.C t c*mmp.form 23 fr23.C t d) =
+    129600*(∑ i < 23, ∑ j < 23, a i*b j*c i*d j)+129600*(∑ i < 23, ∑ j < 23, a i*b j*c j*d i)
+  exact mmp.identity 129600 129600 23 276 _ _ _ _ _ _ fr23.simple a b c d

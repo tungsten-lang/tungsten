@@ -55,7 +55,7 @@
     u8  flags
     u8  iter_depth
     u8  gc_flags
-    u8  _pad
+    u8  dir_shift  # Shift in bits 0..5. Bit 7 permits ambiguous slots. 64 selects paired slots.
     u32 used
     u64 keys
     u64 values

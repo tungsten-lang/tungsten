@@ -1,0 +1,45 @@
+-- A complete counter on arbitrary closed rectangles.
+-- At finite depth fc_more carries no conclusion. All resolved
+-- depths give the same finite number or the same infinite answer.
+import count_selection
+import tower_rectangle
+
+-> tf.card (r : tf.Rect) (f : fq.Form) (n : ℕ) : fc.Answer :=
+  fc.plan r f (fun _ => tf.shadow r f) n
+
++ tf.card_ok (r : tf.Rect) (f : fq.Form) (n : ℕ) : fc.correct (tf.pairs r f) (tf.card r f n)
+  unfold tf.card
+  exact fc.plan_ok r f (fun _ => tf.shadow r f) (tf.shadow_at r f) n
+
++ tf.card_eventual (r : tf.Rect) (f : fq.Form) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → fc.done (tf.card r f n)
+  unfold tf.card; exact fc.plan_eventual r f (fun _ => tf.shadow r f)
+
++ tf.card_stable (r : tf.Rect) (f : fq.Form) (n m : ℕ)
+    (i : fc.done (tf.card r f n)) (j : fc.done (tf.card r f m)) :
+    tf.card r f n = tf.card r f m
+  exact fc.same _ _ _ (tf.card_ok r f n) (tf.card_ok r f m) i j
+
++ tf.card_iff (r : tf.Rect) (f : fq.Form) (s : ℝ) :
+    (∃ n : ℕ, tf.card r f n = fc_exact s) ↔ fc.size (tf.pairs r f) s
+  constructor
+  · intro h; obtain ⟨n,w⟩ := h
+    have k := tf.card_ok r f n; rw [w] at k; exact k
+  · intro h; obtain ⟨k,w⟩ := tf.card_eventual r f
+    exact ⟨k,(fc.exact_iff _ _ (tf.card_ok r f k) (w k (by omega)) s).mpr h⟩
+
++ tf.card_infinite (r : tf.Rect) (f : fq.Form) :
+    (∃ n : ℕ, tf.card r f n = fc_infinite) ↔ ¬set.finite (tf.pairs r f)
+  constructor
+  · intro h; obtain ⟨n,w⟩ := h
+    have k := tf.card_ok r f n; rw [w] at k; exact k
+  · intro h; obtain ⟨k,w⟩ := tf.card_eventual r f
+    exact ⟨k,(fc.infinite_iff _ _ (tf.card_ok r f k) (w k (by omega))).mpr h⟩
+
++ tf.card_unique (r : tf.Rect) (f : fq.Form) :
+    (∃ n : ℕ, tf.card r f n = fc_exact 1) ↔ ∃ z, tf.pairs r f z ∧ ∀ w, tf.pairs r f w → w = z
+  rw [tf.card_iff,fc.one]
+
++ tf.card_empty (r : tf.Rect) (f : fq.Form) :
+    (∃ n : ℕ, tf.card r f n = fc_exact 0) ↔ ¬tf.holds r f
+  rw [tf.card_iff,fc.none,tf.pairs_iff]

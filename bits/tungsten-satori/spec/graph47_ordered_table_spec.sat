@@ -1,0 +1,11 @@
+import graph47_ordered_table
+
++ tfm.boundary : g47.band 319 = 0 ∧ g47.band 320 = 1 ∧ g47.band 639 = 1 ∧
+    g47.band 640 = 2 ∧ g47.band 958 = 2 ∧ g47.band 959 = 2
+  decide
+
++ tfm.short (B : ℕ → ℕ → ℝ) (h : g47.table 960 B g47.band) : g47.short_table B
+  unfold g47.short_table; exact g47.trim B g47.band h (by decide)
+
++ tfm.equivalent : (∃ B, g47.short_table B) ↔ ∃ B, g47.valid B
+  rw [←g47.compact,g47.binary]

@@ -1,0 +1,102 @@
+-- Direct replay, local compression, and the sharp bounds.
+import log_helly_modes
+import log_helly_sharp
+
+-> pht.x : fme.Row := fme.Row.mk 1 0 0 0 1 True
+-> pht.y : fme.Row := fme.Row.mk 0 0 1 0 1 True
+-> pht.z (w : Prop) : fme.Row := fme.Row.mk 0 1 0 1 1 w
+-> pht.flat (w : Prop) : fme.Row := fme.Row.mk 2 2 3 3 1 w
+-> pht.trace : frc.Step (frc.Step ℕ) := frc_cross (frc_keep 0) (frc_cross 1 2)
+-> pht.proof (n : ℕ) : phx.Cert := phx.Cert.mk (phx.Triple.mk 0 1 n) pht.trace
+
++ pht.direct : phx.check phx.triangle (pht.proof 2)
+  decide
+
++ pht.boundary : ¬phx.check [pht.x,pht.y,pht.z True] (pht.proof 2)
+  decide
+
++ pht.index : ¬phx.check phx.triangle (pht.proof 3)
+  decide
+
++ pht.order : ¬phx.check [pht.y,pht.x,pht.z False] (pht.proof 2)
+  decide
+
++ pht.local_index : ¬phx.check (phx.triangle ++ [pht.x])
+    (phx.Cert.mk (phx.Triple.mk 0 1 2) (frc_cross (frc_keep 3) (frc_cross 1 2)))
+  decide
+
++ pht.extract : phx.check phx.triangle (phx.search phx.triangle)
+  decide
+
++ pht.false : phx.check [pht.flat False] (phx.search [pht.flat False])
+  decide
+
++ pht.repetitions : phx.check [pht.flat False]
+    (phx.Cert.mk (phx.Triple.mk 0 0 0) (frc_keep (frc_keep 0)))
+  decide
+
++ pht.absent : ¬phx.check [pht.flat False]
+    (phx.Cert.mk (phx.Triple.mk 0 0 1) (frc_keep (frc_keep 0)))
+  decide
+
++ pht.empty : ¬phx.check [] (phx.search [])
+  decide
+
++ pht.ray : ¬phx.check [pht.x,pht.x,pht.y] (phx.search [pht.x,pht.x,pht.y])
+  decide
+
++ pht.reuse : ¬phx.feasible [pht.z False,pht.flat True,pht.y,pht.x]
+  apply phx.transfer phx.triangle _ (pht.proof 2) pht.direct
+  rw [←list.all_iff]; decide
+
+-> pht.four : list fme.Row :=
+  [pht.y,fme.Row.mk 1 0 0 1 (1/2) True,
+   fme.Row.mk 0 1 1 0 1 True,fme.Row.mk 0 0 0 1 1 True]
+-> pht.raw : frc.Step (frc.Step ℕ) := frc_cross (frc_cross 0 1) (frc_cross 2 3)
+
++ pht.source : frc.check pht.four False False pht.raw ∧ length (phx.pool pht.raw) = 4
+  decide
+
++ pht.compress : phx.check pht.four (phx.shrink pht.four pht.raw)
+  decide
+
++ pht.compress_size : length (phx.rows pht.four (phx.shrink pht.four pht.raw).idx) = 3
+  decide
+
++ pht.pairs : phx.local phx.triangle 2 phx.feasible
+  decide
+
++ pht.triples : phx.local phx.diagonals 3 (fun ys => fme.query ys True False)
+  decide
+
++ pht.diagonal : phx.feasible phx.diagonals ∧ ¬fme.query phx.diagonals True False
+  decide
+
++ pht.fiber : phx.mode_check phx.diagonals False True (phx.mode_search phx.diagonals False True)
+  decide
+
++ pht.area : phx.mode_check phx.diagonals True True (phx.mode_search phx.diagonals True True)
+  decide
+
++ pht.flat_ok : phx.feasible (map (phx.tight True True) [pht.flat True])
+  decide
+
+-> pht.vertical : list fme.Row := [pht.x,fme.Row.mk 0 1 0 0 1 True]
+
++ pht.vertical_live : phx.feasible (map (phx.tight False True) pht.vertical)
+  decide
+
++ pht.vertical_thin : phx.mode_check pht.vertical True True (phx.mode_search pht.vertical True True)
+  decide
+
++ pht.wrong_mode : ¬phx.mode_check pht.vertical False True (phx.mode_search pht.vertical True True)
+  decide
+
+#axioms phx.helly
+#axioms phx.search_iff
+#axioms phx.shrink_ok
+#axioms phx.mode_triples
+#axioms phx.mode_iff
+#axioms phx.sharp
+#axioms phx.four_needed
+#axioms pht.reuse

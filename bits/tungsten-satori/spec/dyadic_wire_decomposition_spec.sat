@@ -1,0 +1,96 @@
+import dyadic_wire_decomposition
+import dyadic_wire_limit
+import interval_ties
+
+-- 4q² ≤ q⁴ + 4 with an interior tie at sqrt 2. The square
+-- certificate itself uses only integer coefficients.
+-> cp_test.x : sc.Expr := sc_arg 1
+-> cp_test.xx : sc.Expr := sc_product cp_test.x cp_test.x
+-> cp_test.cube : sc.Expr := sc_product cp_test.xx cp_test.x
+-> cp_test.a : sc.Expr := ic.copies cp_test.xx 4
+-> cp_test.b : sc.Expr := sc_sum (sc_product cp_test.xx cp_test.xx) (ic.integer 3)
+
++ cp_test.quartic (d : ℕ) :
+    db.oldBelow d (db.wire_expr cp_test.a) (db.wire_expr cp_test.b)
+  exact db.certify_all cp_test.a cp_test.b d (cp_square [-2,0,1]) (by decide)
+
++ cp_test.wrong_root : ¬ic.replay 1 2 (ic.diff cp_test.a cp_test.b) (cp_square [-3,0,1])
+  decide
+
++ cp_test.unknown : db.wire_decide cp_test.a cp_test.b 3 1 = ic_unknown
+  decide
+
++ cp_test.exist :
+    ∃ rs, length rs ≤ length (ic.diff cp_test.a cp_test.b) ∧ ic.hints 1 2 (ic.diff cp_test.a cp_test.b) rs
+  exact (db.wire_hints_iff _ _ 1 (by decide)).mp (cp_test.quartic 1)
+
+-- q(3q-4)² has a zero inside every dyadic cell containing 4/3.
+-- The first hint removes a double root, the second peels off 9q.
+-> cp_test.u : sc.Expr := ic.copies cp_test.xx 24
+-> cp_test.v : sc.Expr := sc_sum (ic.copies cp_test.cube 9) (ic.copies cp_test.x 16)
+
++ cp_test.cubic (d : ℕ) :
+    db.oldBelow d (db.wire_expr cp_test.u) (db.wire_expr cp_test.v)
+  exact db.certify_hints cp_test.u cp_test.v d [4/3,1] (by decide)
+
++ cp_test.miss : ¬ic.hints 1 2 (ic.diff cp_test.u cp_test.v) [3/2,1]
+  decide
+
++ cp_test.incomplete : ¬ic.hints 1 2 (ic.diff cp_test.u cp_test.v) [4/3]
+  decide
+
++ cp_test.gap (x : ℝ) :
+    ic.at cp_test.v x - ic.at cp_test.u x = x*(3*x-4)*(3*x-4)
+  change db.poly (ic.copies cp_test.cube 9) x + db.poly (ic.copies cp_test.x 16) x - db.poly (ic.copies cp_test.xx 24) x = x*(3*x-4)*(3*x-4)
+  rw [db.copies_eval _ 9 (by decide),db.copies_eval _ 16 (by decide),db.copies_eval _ 24 (by decide)]
+  simp only [db.poly,cp_test.cube,cp_test.xx,cp_test.x,sc.eval]; ring
+
++ cp_test.stuck (n : ℕ) : db.wire_decide cp_test.u cp_test.v n 1 = ic_unknown
+  have cell := mesh.thirds (4/3) n 1 2 (by decide) (by decide)
+  have no : ¬ic.check cp_test.u cp_test.v n 1 2
+    apply ic.tie_obstruction _ _ (4/3) (by decide) n 1 2 cell
+    intro q lo hi
+    have p := mul_pos.real (4-3*q) (4-3*q) (by linarith) (by linarith)
+    have z := mul_pos.real q _ (by linarith) p
+    have e := cp_test.gap q; nlinarith
+  have bad : ¬db.wire_check cp_test.u cp_test.v n 1 := by exact no
+  have low : ¬db.low_degree cp_test.u cp_test.v 1 := by decide
+  have miss := (db.wire_grid_order _ _ 1).mp (cp_test.cubic 1) n
+  unfold db.wire_decide; rw [if_neg low,if_neg bad,if_neg miss]
+
+-- Both endpoint factors and a squared interior factor.
++ cp_test.both : ic.hints 1 2 [-32,96,-106,51,-9] [1,2,4/3]
+  decide
+
++ cp_test.explicit :
+    ic.replay 1 2 [-32,96,-106,51,-9] (cp_mul cp_left (cp_mul cp_right (cp_square [-4,3])))
+  decide
+
++ cp_test.negative : ¬ic.replay 1 2 [-1] (cp_const (-1))
+  decide
+
++ cp_test.terms : ic.replay (-1) 1 [2,0,1] (cp_plus (cp_const 2) (cp_square [0,1]))
+  decide
+
++ cp_test.zero : ic.hints 1 2 [0,0,0] []
+  decide
+
++ cp_test.arity_zero : db.wire_replay cp_test.b cp_test.a 0 (cp_const 0) ↔ db.poly cp_test.b 2 ≤ db.poly cp_test.a 2
+  decide
+
+#axioms mesh.minimum
+#axioms ic.horner_div
+#axioms ic.double_factor
+#axioms ic.replay_iff
+#axioms ic.replay_sound
+#axioms ic.reduce
+#axioms ic.hints_iff
+#axioms ic.certificate_iff
+#axioms ic.expr_certificate
+#axioms sc.interval_certificate
+#axioms db.wire_certificate_iff
+#axioms db.certificate_or_counter
+#axioms db.wire_hints_iff
+#axioms cp_test.quartic
+#axioms cp_test.cubic
+#axioms cp_test.stuck

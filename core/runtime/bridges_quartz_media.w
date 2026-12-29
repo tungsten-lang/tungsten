@@ -17056,7 +17056,7 @@ fn __mlv_render_span(lvs, ol, orr, i0, i1, hs) (i64, i64, i64, i64, i64, f64) i6
         age = raw_load_i64(v, 80)
         i = i0
         while i < i1
-          p = pos.floor
+          p = pos.floor ## i64
           k = p ## i64
           if k + 32 >= zframes
             __p3_atomic_store_i32(v, 0)
@@ -17075,7 +17075,7 @@ fn __mlv_render_span(lvs, ol, orr, i0, i1, hs) (i64, i64, i64, i64, i64, f64) i6
           yr = ~0.0
           if sinc_tab != 0
             pf = (pos - p) * ~512.0
-            pfl = pf.floor
+            pfl = pf.floor ## i64
             b0 = (pfl ## i64) * 64
             uf = pf - pfl
             q0 = k - 31

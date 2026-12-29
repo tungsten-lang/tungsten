@@ -1,0 +1,55 @@
+-- Removing finitely many common points leaves a curve of
+-- disagreements between two different positive powers.
+import power_intersection
+import monomial_agreement
+import monomial_witness
+
++ dg.separate (P Q : ℝ × ℝ → Prop) (h : ¬set.finite P)
+    (a : ¬pg.rich P) (b : ¬pg.rich Q) (k : set.finite (fun z => P z ∧ Q z)) :
+    pg.distance P Q = pg_curve
+  unfold pg.distance; apply dg.curve
+  · intro e; apply h
+    refine set.finite_mono _ _ ?_ (set.finite_or _ _ k e)
+    intro z u; unfold pg.diff; tauto
+  · intro e
+    have t : pg.large (fun z => P z ∨ Q z) pg_area
+      have sub : ∀ z, pg.diff P Q z → P z ∨ Q z := by intro z v; unfold pg.diff at v; tauto
+      exact pg.large_mono (pg.diff P Q) _ sub pg_area e
+    have j := (pg.rich_or P Q).mp t; tauto
+
++ dg.distance (d m n : ℕ) (M : 1 ≤ m) (N : 1 ≤ n) :
+    mr.distance d (dg.graph m) (dg.graph n) = if m = n then pg_empty else pg_curve
+  rw [mr.distance_eq,qp.distance_eq d 1 (by linarith)]
+  by_cases i : m = n
+  · rw [if_pos i,i,pg.identical_iff]; intro z; rfl
+  · rw [if_neg i]
+    refine dg.separate _ _ (dg.many d m M 1 (by linarith)) (dg.thin d m M 1 (by linarith)) (dg.thin d n N 1 (by linarith)) ?_
+    refine set.finite_mono _ _ ?_ (dg.small d m n i 1 (by linarith))
+    intro z k; rw [dg.meet,qp.and_at d 1 (by linarith)]; exact k
+
++ dg.agreement (d m n : ℕ) (M : 1 ≤ m) (N : 1 ≤ n) (t : pg.Test) :
+    mr.agrees d (dg.graph m) (dg.graph n) t ↔ m = n ∨ t = pg_area
+  rw [mr.agrees_iff]; unfold qp.agrees
+  rw [←mr.distance_eq,dg.distance d m n M N]; by_cases i : m = n
+  · rw [if_pos i]; cases t <;> simp only [i,pg.flag] <;> decide
+  · rw [if_neg i]; cases t <;> simp only [i,pg.flag] <;> decide
+
++ dg.substitution (d m n : ℕ) (M : 1 ≤ m) (N : 1 ≤ n) (t : pg.Test) :
+    (∀ f, mr.rule d (qp_and f (dg.graph m)) t ↔ mr.rule d (qp_and f (dg.graph n)) t) ↔
+      m = n ∨ t = pg_area
+  rw [←mr.substitute_iff,dg.agreement d m n M N]
+
++ dg.monomial (n : ℕ) :
+    mr.mono (dg.power (sc_arg 1) n) ∧ mr.coeff (dg.power (sc_arg 1) n) = 1
+  induction n with n ih
+  · decide
+  · change mr.mono (sc_product (sc_arg 1) (dg.power (sc_arg 1) n)) ∧ mr.coeff (sc_product (sc_arg 1) (dg.power (sc_arg 1) n)) = 1
+    simp only [mr.mono,mr.coeff,ih.1,ih.2]
+
++ dg.ready (n : ℕ) : mr.ready (dg.graph n)
+  have k := dg.monomial n
+  simp only [dg.graph,mr.ready,mr.pair,mr.mono,mr.coeff,k.1,k.2]
+
++ dg.replay (d m n : ℕ) (M : 1 ≤ m) (N : 1 ≤ n) (t : pg.Test) :
+    (∃ c, mr.confirm d (dg.graph m) (dg.graph n) t c) ↔ m ≠ n ∧ t ≠ pg_area
+  rw [←mr.confirm_iff _ _ _ (dg.ready m) (dg.ready n),←mr.agrees_iff,dg.agreement d m n M N]; tauto

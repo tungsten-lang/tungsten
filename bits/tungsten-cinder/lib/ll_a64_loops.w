@@ -1,4 +1,4 @@
-# Lower unit-stride integer fills, reductions and arithmetic maps
+# Lower integer fills, reductions and arithmetic maps
 # after SSA optimization. Account for every operation in the loop and
 # guard dependencies at runtime when the array bases can alias.
 use ./ll_parser
@@ -24,12 +24,17 @@ use ./a64
     @bias = nil
     @scale = 1
     @map = nil
+    @mask_op = nil
+    @negate_mask = false
     @stream = false
     @reduce = nil
+    @byte_sum = false
+    @byte_stride = nil
     @header = false
     @ahead = nil
     @fp_steps = nil
     @cycle_ops = nil
+    @ordered_dot = false
     @peer = nil
     @peer_address = nil
     @peer_is_dst = false
@@ -62,14 +67,14 @@ use ./a64
     return [ins.k0, ins.v0] if ins.k1 == LLOP_VAL && ins.v1 == id
     nil
 
-  -> back_value(ph, ty = LLTY_I64)
+  -> back_value(ph, ty = LLTY_I64, any_start = false)
     return -1 if ph.ty != ty || ph.extra.size() != 2
     a = ph.extra[0]
     b = ph.extra[1]
     edge = a[0] == @body.id ? a : b
     init = a[0] == @body.id ? b : a
     return -1 if edge[0] != @body.id || edge[1] != LLOP_VAL || init[0] == @body.id
-    return -1 if ph.dst == @iv.dst && (init[1] != LLOP_IMM || init[2] != 0)
+    return -1 if !any_start && ph.dst == @iv.dst && (init[1] != LLOP_IMM || init[2] != 0)
     edge[2]
 
   -> match_address?(id, stride = 8, refs = 1)
@@ -153,7 +158,31 @@ use ./a64
       return false
     true
 
-  # Fold a single array stream with an optional invariant map operation.
+  # Split (word OP bias) & mask before matching the inner map. A mask
+  # formed as -stride can remain inside the loop when the preheader
+  # has two successors. Only take a private, invariant negation.
+  -> masked_input(ins)
+    return ins if ins.op != :and
+    side = 0
+    while side < 2
+      k = side == 0 ? ins.k1 : ins.k0
+      v = side == 0 ? ins.v1 : ins.v0
+      id = side == 0 ? ins.v0 : ins.v1
+      if (side == 0 ? ins.k0 : ins.k1) == LLOP_VAL && @defs[id] != nil
+        if invariant?(k, v)
+          return ins if @defs[id].op == :load
+          @mask_op = [k, v]
+          return take(id)
+        neg = k == LLOP_VAL ? @defs[v] : nil
+        if neg != nil && neg.op == :sub && neg.k0 == LLOP_IMM && neg.v0 == 0 && invariant?(neg.k1, neg.v1)
+          return nil if take(v) == nil
+          @mask_op = [neg.k1, neg.v1]
+          @negate_mask = true
+          return take(id)
+      side += 1
+    ins
+
+  # Fold a single array stream with an optional invariant map and mask.
   # Integer addition wraps modulo 2^64. Floating-point reductions cannot
   # be reordered under the default math rules.
   -> match_reduction?()
@@ -163,6 +192,12 @@ use ./a64
     rhs = other(fold, @acc.dst)
     return false if rhs == nil || rhs[0] != LLOP_VAL
     load = take(rhs[1])
+    return false if load == nil
+    if @reduce == :add && load.op == :zext && load.ty == LLTY_I64 && load.ty2 == LLTY_I8 && load.k0 == LLOP_VAL
+      byte = take(load.v0)
+      @byte_sum = true
+      return byte != nil && byte.op == :load && byte.ty == LLTY_I8 && byte.k0 == LLOP_VAL && byte.v2 == 0 && array_address?(byte.v0, 1, nil, 1)
+    load = masked_input(load)
     return false if load == nil
     if load.op == :add || load.op == :sub || load.op == :xor || load.op == :or || load.op == :and
       @map = load.op
@@ -334,7 +369,7 @@ use ./a64
     advance = @a.new_label()
     save = @a.new_label()
     @a.b(save)
-    @a.bind(advance)
+    @a.bind_loop(advance)
     i = 0
     while i < width
       @a.mul_4s(R_D0 + i, R_D0 + i, R_D4)
@@ -355,6 +390,27 @@ use ./a64
     @a.umov_w_s(R_X11, R_D0 + width - 1, 3)
     @fc.commit_dst64(@acc.dst, R_X11)
     nil
+
+  # Accept only sum += a[i] * b[i] with separate multiplication and
+  # addition. Keep the additions ordered unless exactness is proven,
+  # including the initial sum.
+  -> match_ordered_dot?()
+    return false if @acc.ty != LLTY_F64 || @fc.opt_cfg.strict_math || @fc.opt_cfg.opt_level < 3
+    fold = take(back_value(@acc, LLTY_F64))
+    return false if fold == nil || fold.op != :fadd || fold.k0 != LLOP_VAL || fold.v0 != @acc.dst || fold.k1 != LLOP_VAL
+    mul = take(fold.v1)
+    return false if mul == nil || mul.op != :fmul || mul.k0 != LLOP_VAL || mul.k1 != LLOP_VAL
+    left = take(mul.v0)
+    right = take(mul.v1)
+    return false if left == nil || right == nil
+    [left, right].each ->(load)
+      return false if load.op != :load || load.ty != LLTY_F64 || load.k0 != LLOP_VAL || load.v2 != 0
+    return false if !array_address?(right.v0, 1)
+    @peer_address = [@base, @offset, @header]
+    return false if !array_address?(left.v0, 1)
+    return false if take(@inc.dst, @inc_refs) == nil || @matched != @defs.size()
+    @ordered_dot = true
+    true
 
   -> match?(pred_count)
     br = @head.insts[1]
@@ -387,7 +443,8 @@ use ./a64
       elsif ins.op != :gep
         header = ins.op == :load && ins.pred == :array_header && (ins.ty == LLTY_PTR || ins.ty == LLTY_I32)
         stream = ins.ty == LLTY_I32 && @acc != nil && (ins.op == :trunc || ins.op == :store)
-        return false if !header && !stream
+        byte = ins.ty == LLTY_I8 && ((ins.op == :load && @acc != nil) || (ins.op == :store && @acc == nil))
+        return false if !header && !stream && !byte
       if ins.op == :store
         return false if store != nil
         store = ins
@@ -397,11 +454,23 @@ use ./a64
       i += 1
     return false if !invariant?(@cmp.k1, @cmp.v1)
     return false if @cmp.k1 == LLOP_IMM && @cmp.v1 < 16
-    @inc = @defs[back_value(@iv)]
+    byte_fill = store != nil && store.ty == LLTY_I8
+    @inc = @defs[back_value(@iv, LLTY_I64, byte_fill)]
     return false if @inc == nil || @inc.op != :add || @inc.ty != LLTY_I64
     step = other(@inc, @iv.dst)
+    if byte_fill
+      return false if @fc.opt_cfg.opt_level < 3 || !@fc.opt_cfg.pass_enabled?("unroll-loops") || !@fc.opt_cfg.apple_m3_schedule?(@fc.is_macho)
+      return false if step == nil || !invariant?(step[0], step[1]) || !invariant?(store.k0, store.v0)
+      return false if store.v2 != 0 || store.k1 != LLOP_VAL || !array_address?(store.v1, 1, store, 1)
+      # match_address? treats an index shared with the backedge as
+      # i + 1. Here the increment need not be one.
+      return false if @inc_refs != 1 || take(@inc.dst) == nil || @matched != @defs.size()
+      @byte_stride = step
+      @bias = [store.k0, store.v0]
+      return true
     return false if step == nil || step[0] != LLOP_IMM || step[1] != 1
     if fp && @acc != nil && store == nil
+      return true if match_ordered_dot?()
       return match_fp_cycle?()
     if fp
       return false if @acc != nil || store == nil || (store.ty != LLTY_F32 && store.ty != LLTY_F64) || !match_float_map?(store)
@@ -526,7 +595,7 @@ use ./a64
     a.movz_x(R_X5, 1)
     a.movz_x(R_X11, 0)
     a.movz_x(R_X12, 0)
-    a.bind(again)
+    a.bind_loop(again)
     emit_cycle_step()
     a.add_i(R_X16, R_X11, 1)
     cycle_bits(R_X17)
@@ -614,6 +683,7 @@ use ./a64
   # Check that the address is also independent of the outer loop and
   # that the only carried state is the accumulator and unit counter.
   -> repeated_bound(incoming)
+    return nil if @mask_op != nil
     return nil if @reduce != :xor && @reduce != :add
     return nil if @map != :add || @bias[0] != LLOP_VAL || @cmp.k1 != LLOP_IMM
     return nil if @fc.opt_cfg.opt_level < 3 || !@fc.opt_cfg.pass_enabled?("strength-reduce")
@@ -675,7 +745,7 @@ use ./a64
       @a.orr_xi(R_X17, R_X17, 1)
       @a.mul_x(R_X2, R_X16, R_X17)
     repeat_label = @a.new_label()
-    @a.bind(repeat_label)
+    @a.bind_loop(repeat_label)
     @a.ldr_x_post(R_X1, R_X9, 8)
     if @reduce == :xor
       # The XOR of an entire 64-bit cycle is zero, so the prefix
@@ -709,7 +779,7 @@ use ./a64
     repeat_label = @a.new_label()
     finish = @a.new_label()
     @a.cbz_x(R_X11, finish) if @cmp.k1 != LLOP_IMM
-    @a.bind(repeat_label)
+    @a.bind_loop(repeat_label)
     if width == 4
       @a.ldp_q(R_D0, R_D1, R_X9)
       @a.ldp_q(R_D2, R_D3, R_X9, 32)
@@ -754,36 +824,99 @@ use ./a64
       @a.bind(done)
     nil
 
+  # Each UADDLV sums sixteen bytes (at most 4080). Accumulate each
+  # widened subtotal in a 64-bit lane so even very long scans wrap
+  # exactly like the scalar loop. The final partial group is scalar.
+  -> emit_byte_sum
+    width = @fc.opt_cfg.pass_enabled?("unroll-loops") ? 4 : 1
+    loop_label = @a.new_label()
+    tail = @a.new_label()
+    scalar = @a.new_label()
+    done = @a.new_label()
+    @fc.load_op64(R_X16, LLOP_VAL, @acc.dst)
+    @a.lsr_xi(R_X11, R_X10, width == 4 ? 6 : 4)
+    @a.cbz_x(R_X11, tail)
+    @a.fmov_d_x(R_D0, R_X16)
+    @a.bind_loop(loop_label)
+    if width == 4
+      @a.ldp_q(R_D18, R_D19, R_X9, 32)
+      @a.ldp_q_post(R_D16, R_D17, R_X9, 64)
+    else
+      @a.ldr_q_post(R_D16, R_X9, 16)
+    i = 0
+    while i < width
+      @a.uaddlv_16b(R_D16 + i, R_D16 + i)
+      i += 1
+    if width == 4
+      @a.add_2d(R_D16, R_D16, R_D17)
+      @a.add_2d(R_D18, R_D18, R_D19)
+      @a.add_2d(R_D16, R_D16, R_D18)
+    @a.add_2d(R_D0, R_D0, R_D16)
+    @a.subs_i(R_X11, R_X11, 1)
+    @a.b_cond(CC_NE, loop_label)
+    @a.fmov_x_d(R_X16, R_D0)
+    @a.bind(tail)
+    @a.and_xi(R_X11, R_X10, 16 * width - 1)
+    @a.cbz_x(R_X11, done)
+    @a.bind(scalar)
+    @a.ldrb(R_X17, R_X9)
+    @a.add_i(R_X9, R_X9, 1)
+    @a.add_r(R_X16, R_X16, R_X17)
+    @a.subs_i(R_X11, R_X11, 1)
+    @a.b_cond(CC_NE, scalar)
+    @a.bind(done)
+    @fc.commit_dst64(@acc.dst, R_X16)
+    nil
+
   -> emit_reduction
+    return emit_byte_sum() if @byte_sum
     width = @fc.opt_cfg.pass_enabled?("unroll-loops") ? 8 : 1
-    shift = width == 8 ? 4 : 1
+    # Leave v23 for the second broadcast. v25..v31 can hold live
+    # floating-point values across the reduction in leaf functions.
+    width = 4 if width == 8 && @mask_op != nil
+    # The schedule only orders already legal NEON instructions.
+    # Unmeasured kernels retain the target's existing load order.
+    lead = @fc.opt_cfg.apple_m3_schedule?(@fc.is_macho) ? 1 : 4
+    paired = true
+    if width == 8 && @reduce == :add && (@map == nil || @map == :xor)
+      plan = @fc.opt_cfg.tuning().reduction_schedule(@fc.is_macho, @map != nil)
+      lead = plan[0]
+      paired = plan[1]
+    lead = 2 if width == 4
+    shift = width == 8 ? 4 : (width == 4 ? 3 : 1)
     repeat_label = @a.new_label()
     finish = @a.new_label()
     @fc.load_op64(R_X11, LLOP_VAL, @acc.dst)
     @a.fmov_d_x(R_D0, R_X11)
     @a.dup_2d_g(R_D24, R_X12) if @map != nil
+    if @mask_op != nil
+      @fc.load_op64(R_X11, @mask_op[0], @mask_op[1])
+      @a.neg_x(R_X11, R_X11) if @negate_mask
+      @a.dup_2d_g(R_D23, R_X11)
     i = 1
     while i < width
       @a.movi_zero_16b(i)
       i += 1
     @a.lsr_xi(R_X11, R_X10, shift)
     @a.cbz_x(R_X11, finish) if @cmp.k1 != LLOP_IMM
-    @a.bind(repeat_label)
+    @a.bind_loop(repeat_label)
+    loaded = 0
     if width == 1
       @a.ldr_q_post(R_D16, R_X9, 16)
+      loaded = 1
     else
-      i = 0
-      while i < width
-        if i == width - 2
-          @a.ldp_q_post(R_D16 + i, R_D17 + i, R_X9, width * 16)
-        else
-          @a.ldp_q(R_D16 + i, R_D17 + i, R_X9, (i + 2) * 16)
-        i += 2
+      while loaded < 2 * lead
+        load_reduction_pair(loaded, width, paired)
+        loaded += 2
     i = 0
     while i < width
       vector_op(@map, R_D16 + i, R_D16 + i, R_D24) if @map != nil
+      @a.and_16b(R_D16 + i, R_D16 + i, R_D23) if @mask_op != nil
       vector_op(@reduce, i, i, R_D16 + i)
       i += 1
+      if (i & 1) == 0 && loaded < width
+        load_reduction_pair(loaded, width, paired)
+        loaded += 2
     @a.subs_i(R_X11, R_X11, 1)
     @a.b_cond(CC_NE, repeat_label)
     @a.bind(finish)
@@ -806,6 +939,10 @@ use ./a64
       @a.bind(rest)
       @a.ldr_x_post(R_X17, R_X9, 8)
       scalar_op(@map, R_X17, R_X17, R_X12) if @map != nil
+      if @mask_op != nil
+        @a.fmov_x_d(R_X12, R_D23)
+        @a.and_r(R_X17, R_X17, R_X12)
+        @a.fmov_x_d(R_X12, R_D24) if @map != nil
       scalar_op(@reduce, R_X16, R_X16, R_X17)
       @a.subs_i(R_X11, R_X11, 1)
       @a.b_cond(CC_NE, rest)
@@ -832,7 +969,7 @@ use ./a64
     finish = @a.new_label()
     @a.lsr_xi(R_X11, R_X10, 3)
     @a.cbz_x(R_X11, finish) if @cmp.k1 != LLOP_IMM
-    @a.bind(repeat_label)
+    @a.bind_loop(repeat_label)
     if @scale == 0
       @a.stp_q(R_D0, R_D0, R_X9, 32)
       @a.stp_q_post(R_D0, R_D0, R_X9, 64)
@@ -920,6 +1057,22 @@ use ./a64
     @a.bind(safe)
     nil
 
+  -> load_reduction_pair(i, width, paired)
+    if !paired
+      # The final group owns the post-increment. Load its high half
+      # first so both addresses still refer to this iteration.
+      off = i == width - 2 ? 0 : (i + 2) * 16
+      @a.ldr_q(R_D17 + i, R_X9, off + 16)
+      if i == width - 2
+        @a.ldr_q_post(R_D16 + i, R_X9, width * 16)
+      else
+        @a.ldr_q(R_D16 + i, R_X9, off)
+    elsif i == width - 2
+      @a.ldp_q_post(R_D16 + i, R_D17 + i, R_X9, width * 16)
+    else
+      @a.ldp_q(R_D16 + i, R_D17 + i, R_X9, (i + 2) * 16)
+    nil
+
   -> load_group(first, base, width)
     if width >= 2
       @a.ldp_q(first + 2, first + 3, base, 32) if width == 4
@@ -938,7 +1091,58 @@ use ./a64
       @a.ldr_x(reg, reg)
       @a.ldrsw(R_X11, R_X11)
     if offset != nil
-      @a.add_r(reg, reg, R_X11, (@fp_single || @stream) ? 2 : 3)
+      @a.add_r(reg, reg, R_X11, (@byte_sum || @byte_stride != nil) ? 0 : ((@fp_single || @stream) ? 2 : 3))
+    nil
+
+  # Two independent cursors issue adjacent pairs of strided stores.
+  # Prove that limit - 7 * step and the complete group (including
+  # its next cursors) fit signed i64. Keep the original comparison
+  # for negative or very large operands and the final 0..7 stores.
+  -> emit_byte_fill(done)
+    signed_cmp = @cmp.pred == :slt
+    @fc.load_op64(R_X12, LLOP_VAL, @iv.dst)
+    @a.cmp_r(R_X12, R_X10)
+    @a.b_cond_far(signed_cmp ? CC_GE : CC_HS, done)
+    load_address(R_X9, @base, @offset, @header)
+    @fc.load_op64(R_X11, @byte_stride[0], @byte_stride[1])
+    @fc.load_op64(R_X16, @bias[0], @bias[1])
+    scalar = @a.new_label()
+    groups = @a.new_label()
+    tail = @a.new_label()
+    finish = @a.new_label()
+    @a.orr_r(R_X17, R_X10, R_X11)
+    @a.orr_r(R_X17, R_X17, R_X12)
+    @a.lsr_xi(R_X17, R_X17, 59)
+    @a.cbnz_x(R_X17, scalar)
+    @a.sub_r(R_X10, R_X10, R_X11, 3)
+    @a.add_r(R_X10, R_X10, R_X11)
+    @a.cmp_r(R_X12, R_X10)
+    @a.b_cond(CC_GE, tail)
+    @a.add_r(R_X17, R_X12, R_X11)
+    @a.bind_loop(groups)
+    i = 0
+    while i < 4
+      @a.strb_idx(R_X16, R_X9, R_X12)
+      @a.strb_idx(R_X16, R_X9, R_X17)
+      @a.add_r(R_X12, R_X12, R_X11, 1)
+      @a.add_r(R_X17, R_X17, R_X11, 1)
+      i += 1
+    @a.cmp_r(R_X12, R_X10)
+    @a.b_cond(CC_LT, groups)
+    @a.bind(tail)
+    @a.add_r(R_X10, R_X10, R_X11, 3)
+    @a.sub_r(R_X10, R_X10, R_X11)
+    @a.cmp_r(R_X12, R_X10)
+    @a.b_cond(CC_GE, finish)
+    @a.bind(scalar)
+    @a.strb_idx(R_X16, R_X9, R_X12)
+    @a.add_r(R_X12, R_X12, R_X11)
+    @a.cmp_r(R_X12, R_X10)
+    @a.b_cond(signed_cmp ? CC_LT : CC_LO, scalar)
+    @a.bind(finish)
+    # The final index may overshoot the upper bound.
+    @fc.commit_dst64(@iv.dst, R_X12)
+    @a.b(done)
     nil
 
   -> emit_float_map
@@ -979,10 +1183,10 @@ use ./a64
       check_distance(R_X17, width, scalar) if @peer != nil && (!@peer_is_dst || @peer.v2 != @dst_bytes)
     @a.lsr_xi(R_X11, R_X10, shift)
     @a.cbz_x(R_X11, tail)
-    @a.bind(batch) if !carry
+    @a.bind_loop(batch) if !carry
     load_group(R_D0, R_X9, width)
     load_group(R_D4, R_X17, width) if @peer != nil
-    @a.bind(batch) if carry
+    @a.bind_loop(batch) if carry
     i = @fp_steps.size() - 1
     while i >= 0
       lane = 0
@@ -1028,15 +1232,116 @@ use ./a64
     nil
 
 
+  # Each rounded product must be integral and have magnitude < 2^30.
+  # With at most 2^20 terms and an integral seed in [0, 2^52), every
+  # partial sum, in any grouping, fits exactly in the 53-bit significand.
+  # Check eight products at a time before committing a group. If any
+  # check fails, resume the ordered loop at the *start* of that group.
+  # The unsigned seed test also rejects -0.0, infinities and NaNs.
+  -> emit_exact_groups(ordered)
+    @a.cmp_i(R_X11, 32)
+    @a.b_cond(CC_LO, ordered)
+    @a.cmp_i(R_X11, 256, 1)
+    @a.b_cond(CC_HI, ordered)
+    @a.fmov_x_d(R_X16, R_D0)
+    @a.lsr_xi(R_X16, R_X16, 52)
+    @a.cmp_i(R_X16, 1023 + 52)
+    @a.b_cond(CC_HS, ordered)
+    @a.frintn_d(R_D4, R_D0)
+    @a.fcmp_d(R_D4, R_D0)
+    @a.b_cond(CC_NE, ordered)
+    @a.movz_x(R_X16, (1023 + 30) << 4, 3)
+    # Keep four products independent and reduce the validation masks
+    # as a tree. Only a fully checked group advances the pointers.
+    @a.dup_2d_g(R_D1, R_X16)
+    @a.movi_zero_16b(R_D6)
+    @a.movi_zero_16b(R_D7)
+    group = @a.new_label()
+    finish = @a.new_label()
+    @a.bind_loop(group)
+    lane = 0
+    while lane < 4
+      @a.ldp_q(R_D2 + lane, R_D3 + lane, R_X9, lane * 16)
+      @a.ldp_q(R_D16 + lane, R_D17 + lane, R_X12, lane * 16)
+      @a.fmul_2d(R_D2 + lane, R_D2 + lane, R_D16 + lane)
+      @a.fmul_2d(R_D3 + lane, R_D3 + lane, R_D17 + lane)
+      lane += 2
+    lane = 0
+    while lane < 4
+      @a.frintn_2d(R_D16 + lane, R_D2 + lane)
+      @a.facgt_2d(R_D20 + lane, R_D1, R_D2 + lane)
+      lane += 1
+    lane = 0
+    while lane < 4
+      @a.fcmeq_2d(R_D16 + lane, R_D16 + lane, R_D2 + lane)
+      @a.and_16b(R_D16 + lane, R_D16 + lane, R_D20 + lane)
+      lane += 1
+    @a.and_16b(R_D16, R_D16, R_D17)
+    @a.and_16b(R_D18, R_D18, R_D19)
+    @a.and_16b(R_D16, R_D16, R_D18)
+    @a.uminv_16b(R_D16, R_D16)
+    @a.fmov_x_d(R_X16, R_D16)
+    @a.cbz_x(R_X16, finish)
+    @a.fadd_2d(R_D2, R_D2, R_D4)
+    @a.fadd_2d(R_D3, R_D3, R_D5)
+    @a.fadd_2d(R_D6, R_D6, R_D2)
+    @a.fadd_2d(R_D7, R_D7, R_D3)
+    @a.add_i(R_X9, R_X9, 64)
+    @a.add_i(R_X12, R_X12, 64)
+    @a.sub_i(R_X11, R_X11, 8)
+    @a.cmp_i(R_X11, 8)
+    @a.b_cond(CC_HS, group)
+    @a.bind(finish)
+    @a.fadd_2d(R_D6, R_D6, R_D7)
+    @a.faddp_d(R_D6, R_D6)
+    @a.fadd_d(R_D0, R_D0, R_D6)
+
+  -> emit_ordered_dot
+    @fc.load_op_fp_any(R_D0, LLOP_VAL, @acc.dst, LLTY_F64)
+    load_address(R_X12, @peer_address[0], @peer_address[1], @peer_address[2])
+    # Paired loads keep the products scalar without changing the
+    # order or contracting either add with its multiply.
+    pairs = @a.new_label()
+    tail = @a.new_label()
+    done = @a.new_label()
+    ordered = @a.new_label()
+    @a.mov_r(R_X11, R_X10)
+    emit_exact_groups(ordered) if @cmp.k1 != LLOP_IMM || (@cmp.v1 >= 32 && @cmp.v1 <= 1048576)
+    @a.bind(ordered)
+    @a.lsr_xi(R_X11, R_X11, 1)
+    @a.cbz_x(R_X11, tail)
+    @a.bind_loop(pairs)
+    @a.ldp_d(R_D1, R_D3, R_X9)
+    @a.ldp_d(R_D2, R_D4, R_X12)
+    @a.fmul_d(R_D1, R_D1, R_D2)
+    @a.fmul_d(R_D3, R_D3, R_D4)
+    @a.add_i(R_X9, R_X9, 16)
+    @a.add_i(R_X12, R_X12, 16)
+    @a.fadd_d(R_D0, R_D0, R_D1)
+    @a.fadd_d(R_D0, R_D0, R_D3)
+    @a.subs_i(R_X11, R_X11, 1)
+    @a.b_cond(CC_NE, pairs)
+    @a.bind(tail)
+    @a.tbz(R_X10, 0, done)
+    @a.ldr_d(R_D1, R_X9)
+    @a.ldr_d(R_D2, R_X12)
+    @a.fmul_d(R_D1, R_D1, R_D2)
+    @a.fadd_d(R_D0, R_D0, R_D1)
+    @a.bind(done)
+    @fc.store_val_f64(@acc.dst, R_D0)
+
   -> emit
     done = @fc.branch_target_label(@head.id, @head.insts[1].v2)
     @fc.load_op64(R_X10, @cmp.k1, @cmp.v1)
+    return emit_byte_fill(done) if @byte_stride != nil
     if @cmp.k1 != LLOP_IMM
       @a.cmp_i(R_X10, 0)
       @a.b_cond_far(@cmp.pred == :slt ? CC_LE : CC_EQ, done)
     load_address(R_X9, @base, @offset, @header) if @cycle_ops == nil
     if @cycle_ops != nil
       emit_fp_cycle()
+    elsif @ordered_dot
+      emit_ordered_dot()
     elsif @stream
       emit_stream()
     elsif @fp_steps != nil

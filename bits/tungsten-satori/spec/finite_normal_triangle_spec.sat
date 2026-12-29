@@ -1,0 +1,26 @@
+import finite_normal_triangle
+
+-> nqt.axis (i : ℕ) (a : ℝ) : ℕ → ℝ := fdj.scale a (fp.unit i)
+
++ nqt.axes : fhn.pair 2 (nqt.axis 0) (nqt.axis 1)
+  have g : finite_l2.dot 2 (fp.unit 0) (fp.unit 0) = finite_l2.dot 2 (fp.unit 1) (fp.unit 1) := by decide
+  constructor
+  · intro x y; unfold nqt.axis; rw [fdj.mul,fdj.mul,g]
+  intro x y; unfold nqt.axis; rw [fdj.mul,fdj.mul,finite_l2.dot_comm]
+
++ nqt.perpendicular : fhn.normal 2 (nqt.axis 0) (fp.unit 1)
+  have e : finite_l2.dot 2 (fp.unit 0) (fp.unit 1) = 0 := by decide
+  refine ⟨by decide,?_,?_⟩
+  · intro x; rw [finite_l2.dot_comm,nqt.axis,fdj.left,e]; ring
+  intro t; refine ⟨t 0,?_⟩; intro u
+  have a : finite_l2.dot 2 t u = t 0*u 0+t 1*u 1
+    have b : (2:ℕ) = 0+1+1 := by decide
+    rw [b,finite_l2.dot,sum_below_succ,sum_below_succ,sum_below_zero]; ring
+  rw [nqt.axis,fdj.left,finite_l2.dot_comm 2 (fp.unit 0),fp.read 2 0 _ (by decide),a,
+    finite_l2.dot_comm 2 (fp.unit 1),fp.read 2 1 _ (by decide),finite_l2.dot_comm 2 (fp.unit 1),fp.read 2 1 _ (by decide)]; ring
+
++ nqt.link : fhn.link 2 (nqt.axis 0) (nqt.axis 1) (fp.unit 1) (fp.unit 0)
+  intro x; rw [finite_l2.dot_comm,nqt.axis,fdj.left,fp.read 2 1 _ (by decide),
+    finite_l2.dot_comm 2 (fp.unit 0),fdj.left,fp.read 2 0 _ (by decide)]
+  have t : fp.unit 1 1 = fp.unit 0 0 := by decide
+  rw [t]

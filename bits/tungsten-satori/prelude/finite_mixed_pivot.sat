@@ -1,0 +1,43 @@
+-- Keep using the same input until every remaining parameter kills it.
+-- The mixed product identity then makes a change of input harmless.
+import finite_output_rank
+
+-> fcm.mixed (d : ℕ) (F : α → ℕ → ℝ) (E : α → Prop) (H : α → β → ℕ → ℝ) (R : β → Prop) : Prop :=
+  (∀ u, R u → ∀ w, ∃ p, ∀ x, E x → finite_l2.dot d w (H x u) = finite_l2.dot d p (F x)) ∧
+    ∀ x, E x → ∀ y, E y → ∀ u, R u → ∀ v, R v → finite_l2.dot d (H x u) (H y v) = finite_l2.dot d (H y u) (H x v)
+
+-> fcm.ready (d : ℕ) (F : α → ℕ → ℝ) (E : α → Prop) (H : α → β → ℕ → ℝ) (R : β → Prop)
+    (m : ℕ) (P Y : ℕ → ℕ → ℝ) (t : β) : Prop :=
+  R t ∧ ∀ x, E x → fbi.orth d m P (F x) → ∀ u, R u →
+    (u = t ∨ finite_l2.dot d (H x t) (H x t) = 0) → fbi.orth d m Y (H x u)
+
++ fcm.next (d : ℕ) (F : α → ℕ → ℝ) (E : α → Prop) (H : α → β → ℕ → ℝ) (R : β → Prop) (a : fcm.mixed d F E H R)
+    (m : ℕ) (P Y : ℕ → ℕ → ℝ) (t : β) (h : fcm.ready d F E H R m P Y t)
+    (x : α) (e : E x) (u : β) (r : R u)
+    (s : u = t ∨ ∀ y, E y → fbi.orth d m P (F y) → finite_l2.dot d (H y t) (H y t) = 0) :
+    ∃ p, fcm.ready d F E H R (m+1) (fbi.more m P p) (fbi.more m Y (H x u)) u
+  obtain ⟨p,b⟩ := a.1 u r (H x u)
+  refine ⟨p,r,?_⟩; intro y f q v l g
+  obtain ⟨o,k⟩ := flr.more d m P p (F y) q
+  apply fbi.more_orth
+  · apply h.2 y f o v l
+    obtain j | w := s
+    · rw [←j]; exact g
+    right; exact w y f o
+  obtain j | w := g
+  · rw [j,b y f,k]
+  rw [a.2 x e y f u r v l,finite_l2.dot_comm]
+  exact flr.zero d _ _ (fsq.norm_zero d _ w)
+
++ fcm.pick (d : ℕ) (F : α → ℕ → ℝ) (E : α → Prop) (H : α → β → ℕ → ℝ) (R : β → Prop)
+    (m : ℕ) (P Y : ℕ → ℕ → ℝ) (t : β) (h : fcm.ready d F E H R m P Y t)
+    (v : ∃ x, E x ∧ fbi.orth d m P (F x) ∧ ∃ u, R u ∧ finite_l2.dot d (H x u) (H x u) ≠ 0) :
+    ∃ x u, E x ∧ R u ∧ finite_l2.dot d (H x u) (H x u) ≠ 0 ∧ fbi.orth d m Y (H x u) ∧
+      (u = t ∨ ∀ y, E y → fbi.orth d m P (F y) → finite_l2.dot d (H y t) (H y t) = 0)
+  by_cases g : ∃ x, E x ∧ fbi.orth d m P (F x) ∧ finite_l2.dot d (H x t) (H x t) ≠ 0
+  · obtain ⟨x,a,b,c⟩ := g
+    exact ⟨x,t,a,h.1,c,h.2 x a b t h.1 (by left; rfl),by left; rfl⟩
+  have f : ∀ y, E y → fbi.orth d m P (F y) → finite_l2.dot d (H y t) (H y t) = 0
+    intro y a b; by_contra c; exact g ⟨y,a,b,c⟩
+  obtain ⟨x,a,b,u,c,l⟩ := v
+  exact ⟨x,u,a,c,l,h.2 x a b u c (by right; exact f x a b),by right; exact f⟩

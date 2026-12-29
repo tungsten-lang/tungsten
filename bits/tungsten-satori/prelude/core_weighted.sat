@@ -1,0 +1,87 @@
+-- Scan the bounded pool once. Keep the earlier entry on ties.
+-- The verifier accepts unbounded external supports at the same price.
+import core_weight_pool
+
+-> mwt.scan (f : α → ℕ) : list α → α → α
+  | [], a => a
+  | x :: xs, a => mwt.scan f xs (if f x < f a then x else a)
+
++ mwt.scan_ok (f : α → ℕ) (xs : list α) :
+    ∀ a, mwt.scan f xs a ∈ a :: xs ∧ ∀ y ∈ a :: xs, f (mwt.scan f xs a) ≤ f y
+  induction xs with a x xs ih a
+  · simp only [mwt.scan,mem_cons,mem_nil]; intro y e; rw [e]; omega
+  · by_cases h : f x < f a
+    · have u := ih x
+      simp only [mwt.scan,if_pos h,mem_cons]
+      have k := u.1; rw [mem_cons] at k
+      refine ⟨by tauto,?_⟩
+      intro y m; obtain e | e := m
+      · have l := u.2 x (by rw [mem_cons]; left; rfl); rw [e]; omega
+      · exact u.2 y (by rw [mem_cons]; exact e)
+    · have u := ih a
+      simp only [mwt.scan,if_neg h,mem_cons]
+      have k := u.1; rw [mem_cons] at k
+      refine ⟨by tauto,?_⟩
+      intro y m; obtain e | e := m
+      · exact u.2 y (by rw [mem_cons]; left; exact e)
+      · obtain i | i := e
+        · have l := u.2 a (by rw [mem_cons]; left; rfl); rw [i]; omega
+        · exact u.2 y (by rw [mem_cons]; right; exact i)
+
+-> mwt.pick (w : α → ℕ) : list (list α) → list α
+  | [] => []
+  | ys :: yss => mwt.scan (mwt.cost w) yss ys
+
++ mwt.pick_ok (w : α → ℕ) (yss : list (list α)) (m : ∃ ys, ys ∈ yss) :
+    mwt.pick w yss ∈ yss ∧ ∀ zs ∈ yss, mwt.cost w (mwt.pick w yss) ≤ mwt.cost w zs
+  cases yss with k a xs z k
+  · obtain ⟨ys,h⟩ := k; exact False.elim h
+  · exact mwt.scan_ok (mwt.cost w) xs a
+
+-> mwt.best (w : α → ℕ) (r : α → Prop) (xs : list α) (p : list α → Prop) (ys : list α) : Prop :=
+  mop.candidate r xs p ys ∧ ∀ zs, mop.candidate r xs p zs → mwt.cost w ys ≤ mwt.cost w zs
+
+-> mwt.solve (w : α → ℕ) (r : α → Prop) (xs : list α) (p : list α → Prop) (cap : ℕ) : list α :=
+  mwt.pick w (mwt.pool r xs p cap)
+
++ mwt.lower (w : α → ℕ) (r : α → Prop) (xs : list α) (h : mco.unique xs)
+    (p : list α → Prop) (d : mco.down p) (cap : ℕ) (b : mwt.bounded xs p cap) (n : ℕ) :
+    all (fun zs => n ≤ mwt.cost w zs) (mwt.pool r xs p cap) ↔
+      ∀ ys, mop.candidate r xs p ys → n ≤ mwt.cost w ys
+  rw [list.all_iff]; constructor
+  · intro k ys m
+    obtain ⟨zs,v,a⟩ := mwt.dominate w r xs h p d cap b ys m
+    have t := k zs v; omega
+  · intro k ys m; exact k ys (mwt.member r xs h p cap ys m).1
+
++ mwt.solve_ok (w : α → ℕ) (r : α → Prop) (xs : list α) (h : mco.unique xs)
+    (p : list α → Prop) (d : mco.down p) (cap : ℕ) (b : mwt.bounded xs p cap)
+    (ys : list α) (k : mop.candidate r xs p ys) :
+    mwt.best w r xs p (mwt.solve w r xs p cap) ∧
+      mco.unique (mwt.solve w r xs p cap) ∧ length (mwt.solve w r xs p cap) ≤ length (filter r xs) + cap
+  obtain ⟨zs,m,u⟩ := mwt.shrink r xs h p d cap b ys k
+  have a := mwt.pick_ok w (mwt.pool r xs p cap) ⟨zs,m⟩
+  have g := mwt.member r xs h p cap _ a.1
+  refine ⟨⟨g.1,?_⟩,g.2⟩
+  intro us e
+  obtain ⟨vs,j,l⟩ := mwt.dominate w r xs h p d cap b us e
+  have t := a.2 vs j; rw [mwt.solve]; omega
+
+-> mwt.check (w : α → ℕ) (r : α → Prop) (xs : list α) (p : list α → Prop) (cap : ℕ)
+    (ys : list α) (evidence : Prop) : Prop :=
+  all (fun x => x ∈ xs) ys ∧ all (fun x => x ∈ ys) (filter r xs) ∧ evidence ∧
+    all (fun zs => mwt.cost w ys ≤ mwt.cost w zs) (mwt.pool r xs p cap)
+
++ mwt.check_iff (w : α → ℕ) (r : α → Prop) (xs : list α) (h : mco.unique xs)
+    (p : list α → Prop) (d : mco.down p) (cap : ℕ) (b : mwt.bounded xs p cap)
+    (ys : list α) (e : Prop) (a : e → ¬p ys) :
+    mwt.check w r xs p cap ys e ↔ mwt.best w r xs p ys ∧ e
+  rw [mwt.check,mwt.lower w r xs h p d cap b]
+  simp only [list.all_iff]
+  constructor
+  · intro k; exact ⟨⟨⟨⟨k.1,k.2.1⟩,a k.2.2.1⟩,k.2.2.2⟩,k.2.2.1⟩
+  · intro k; exact ⟨k.1.1.1.1,k.1.1.1.2,k.2,k.1.2⟩
+
++ mwt.unit_iff (r : α → Prop) (xs : list α) (p : list α → Prop) (ys : list α) :
+    mwt.best (fun x => 1) r xs p ys ↔ mop.best r xs p ys
+  simp only [mwt.best,mop.best,mwt.unit]

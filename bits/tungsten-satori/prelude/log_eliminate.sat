@@ -1,0 +1,67 @@
+-- Fourier--Motzkin projection with separate modes for a nonempty
+-- fiber and an infinite fiber. Rows independent of y are kept once.
+import log_combine
+
+-> fme.collect (f : α → list β) : list α → list β
+  | [] => []
+  | a :: xs => f a ++ fme.collect f xs
+
++ fme.collect_all (P : β → Prop) (f : α → list β) (xs : list α) :
+    all P (fme.collect f xs) ↔ ∀ i ∈ xs, all P (f i)
+  rw [←list.all_iff]; induction xs with a xs ih
+  · simp only [all,fme.collect]
+  · simp only [all,fme.collect,list.all_append,ih]
+
+-> fme.keep (k : Prop) (x : α) : list α := if k then [x] else []
+
++ fme.keep_all (P : α → Prop) (k : Prop) (x : α) :
+    all P (fme.keep k x) ↔ (k → P x)
+  unfold fme.keep; by_cases i : k
+  · rw [if_pos i]; simp only [all,i]
+  · rw [if_neg i]; simp only [all,i]
+
+-> fme.rows (bulk : Prop) (rs : list fme.Row) (r : fme.Row) : list fme.Row :=
+  if fme.lower r then fme.collect (fun s => fme.keep (fme.upper s) (fme.cross bulk r s)) rs else []
+
+-> fme.project (bulk : Prop) (rs : list fme.Row) : list fme.Row :=
+  fme.collect (fun (r : fme.Row) => fme.keep (r.p = r.q) (fme.shift r)) rs ++ fme.collect (fme.rows bulk rs) rs
+
+-> fme.fixed (x : ℝ) (rs : list fme.Row) : Prop :=
+  ∀ r ∈ rs, r.p = r.q → mx.cmp r.weak 0 (fme.base r x)
+
++ fme.rows_at (bulk : Prop) (rs : list fme.Row) (x : ℝ) (r : fme.Row) :
+    all (fme.holds 0 x) (fme.rows bulk rs r) ↔
+      (fme.lower r → ∀ s ∈ rs, fme.upper s →
+        mx.cmp (¬bulk ∧ r.weak ∧ s.weak) (fme.edge x r) (fme.edge x s))
+  unfold fme.rows; by_cases i : fme.lower r
+  · rw [if_pos i,fme.collect_all]; constructor
+    · intro a u s m j
+      exact (fme.cross_at bulk x r s i j).mp ((fme.keep_all _ _ _).mp (a s m) j)
+    · intro a s m; apply (fme.keep_all _ _ _).mpr; intro j
+      exact (fme.cross_at bulk x r s i j).mpr (a i s m j)
+  · rw [if_neg i]; simp only [all,i]
+
++ fme.pairs_at (bulk : Prop) (rs : list fme.Row) (x : ℝ) :
+    all (fme.holds 0 x) (fme.project bulk rs) ↔
+      fme.fixed x rs ∧ fme.compatible rs fme.lower fme.upper (fme.edge x) fme.Row.weak bulk
+  simp only [fme.project,list.all_append,fme.collect_all,fme.keep_all,fme.shift_at,fme.rows_at,fme.fixed,fme.compatible]
+
++ fme.split (rs : list fme.Row) (x y : ℝ) :
+    all (fme.holds x y) rs ↔
+      fme.fixed x rs ∧ fme.between rs fme.lower fme.upper (fme.edge x) fme.Row.weak y
+  rw [list.all_iff]; constructor
+  · intro a; constructor
+    · intro r m i; exact (fme.flat r x y i).mp (a r m)
+    · intro r m; exact ⟨by intro i; exact (fme.left r x y i).mp (a r m),by intro i; exact (fme.right r x y i).mp (a r m)⟩
+  · intro a r m; by_cases i : fme.lower r
+    · exact (fme.left r x y i).mpr ((a.2 r m).1 i)
+    · by_cases j : fme.upper r
+      · exact (fme.right r x y j).mpr ((a.2 r m).2 j)
+      · unfold fme.lower at i; unfold fme.upper at j
+        have e : r.p = r.q := by omega
+        exact (fme.flat r x y e).mpr (a.1 r m e)
+
++ fme.eliminate (bulk : Prop) (rs : list fme.Row) (x : ℝ) :
+    all (fme.holds 0 x) (fme.project bulk rs) ↔ fme.ask bulk (fun y => all (fme.holds x y) rs)
+  rw [fme.pairs_at,fme.bounds,←fme.const]
+  apply fme.change; intro y; exact (fme.split rs x y).symm

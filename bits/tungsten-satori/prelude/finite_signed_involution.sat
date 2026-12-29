@@ -1,0 +1,45 @@
+-- An old test squares to the identity on each signed kernel vector.
+import finite_signed_commutation
+
++ fvc.square (d : ℕ) (F G : α → ℕ → ℝ) (B : α → α → ℕ → ℝ)
+    (a : ℝ) (S : α → ℕ → ℝ) (e : S = fvc.avg d F G a) (m : fhn.pair d F G) (aa : a*a = 1)
+    (T : α → α → α)
+    (h : fvc.model d S B T) (t : fvc.action d S T) (i : α) (g : fhn.pair d F (B i))
+    (x : α) (r : fva.side d F G a x) (l : fpl.inside d S (B i x)) (y : α) :
+    fvc.dot d S (T i (T i x)) y = fvc.dot d S x y
+  obtain ⟨z,w⟩ := l
+  rw [t.1,fvc.dot,fvc.exact d S _ T h i x l,finite_l2.dot_comm,w]
+  have eq := h i y z
+  rw [fvc.dot,←w (B i y),←g.1 y x,finite_l2.dot_comm d (F y)] at eq
+  rw [eq,e,finite_l2.dot_comm d (F x),finite_l2.dot_comm d (fvc.avg d F G a x),
+    ←(fvc.pair d F G a m aa y x).1,finite_l2.dot_comm d (F y) (fvc.avg d F G a x),fvc.same d F G a x r,finite_l2.dot_comm]
+
+-> fvc.system (d n : ℕ) (A : ℕ → α) (B : α → α → ℕ → ℝ) (u v : α)
+    (a : ℝ) (S : α → ℕ → ℝ) (T : α → α → α) : Prop :=
+  S = fvc.avg d (B u) (B v) a ∧ fvc.onto d S ∧ fvc.model d S B T ∧ fvc.action d S T ∧
+  ∀ x, fva.side d (B u) (B v) a x →
+    (∀ z, fpl.inside d S (B z x)) ∧ fvc.central d S T x ∧ fvc.quiet d S T x ∧
+    ∀ i < n, ∀ y, fvc.dot d S (T (A i) (T (A i) x)) y = fvc.dot d S x y
+
++ fvc.build (k n d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (p : ∀ i < d, smq.sym (M i))
+    (g : fbt.cross k d M) (A : ℕ → ℕ → ℝ) (u v w : ℕ → ℝ) (a : ℝ) (e : a*a = 1)
+    (pair : fhn.pair d (fbt.B k M u) (fbt.B k M v))
+    (tests : ∀ i < n, fhn.pair d (fbt.B k M u) (fbt.B k M (A i)))
+    (s : fva.split d (fbt.B k M u) (fbt.B k M v) w)
+    (f : fpl.normal d (fbt.B k M u) w) (l : fpl.normal d (fbt.B k M v) w)
+    (q : fva.restricted k d (fbt.B k M) u v w a) :
+    ∃ S T, fvc.system d n A (fbt.B k M) u v a S T
+  let S := fvc.avg d (fbt.B k M u) (fbt.B k M v) a
+  have o : fvc.onto d S
+    rw [S_def]; exact fvc.project k d (fbt.rows k M u) (fbt.B k M u) (fbt.B k M v) (by rw [fbt.B]) w s pair f l a e
+  obtain ⟨T,h⟩ := fvc.choose d S (fbt.B k M) o
+  have t := fvc.act k d M p g u v a S S_def T h
+  refine ⟨S,T,S_def,o,h,t,?_⟩
+  intro x y
+  have r : ∀ z, fpl.inside d S (fbt.B k M z x)
+    intro z; rw [S_def]
+    exact (fvc.inside k d (fbt.B k M u) (fbt.B k M v) (fbt.rows k M u) (fbt.rows k M v)
+      (by rw [fbt.B]) (by rw [fbt.B]) a (fbt.B k M z x) (q.2 x y z).2)
+  have m := fvc.center k d M p g S T h t x r
+  refine ⟨r,(fvc.equiv d S T t x).mpr m,m,?_⟩
+  intro i hi; exact fvc.square d _ _ _ a S S_def pair e T h t (A i) (tests i hi) x y (r (A i))

@@ -1,0 +1,79 @@
+-- Encode nested tests by four possible answers. For an arbitrary
+-- predicate the top test is richness. Its interpretation as interior
+-- will use the sign formula theorem, so it needs no extra axiom here.
+import plane_large
+
+-> pg.flag (d : pg.Dimension) : pg.Test → Prop
+  | pg_some => d ≠ pg_empty
+  | pg_many => d = pg_open ∨ d = pg_curve
+  | pg_area => d = pg_open
+
+-> pg.pack (p : pg.Test → Prop) : pg.Dimension :=
+  pg.result (p pg_area) (p pg_many) (p pg_some)
+
++ pg.pack_at (p : pg.Test → Prop) (a : p pg_area → p pg_many)
+    (b : p pg_many → p pg_some) (t : pg.Test) :
+    pg.flag (pg.pack p) t ↔ p t
+  unfold pg.pack; unfold pg.result
+  by_cases i : p pg_area
+  · rw [if_pos i]; have j := a i; have k := b j
+    cases t <;> simp only [pg.flag,i,j,k] <;> decide
+  · rw [if_neg i]; by_cases j : p pg_many
+    · rw [if_pos j]; have k := b j
+      cases t <;> simp only [pg.flag,i,j,k] <;> decide
+    · rw [if_neg j]; by_cases k : p pg_some
+      · rw [if_pos k]; cases t <;> simp only [pg.flag,i,j,k] <;> decide
+      · rw [if_neg k]; cases t <;> simp only [pg.flag,i,j,k] <;> decide
+
++ pg.unpack (d : pg.Dimension) : pg.pack (pg.flag d) = d
+  cases d <;> decide
+
++ pg.flag_ext (a b : pg.Dimension) (h : ∀ t, pg.flag a t ↔ pg.flag b t) : a = b
+  have k : pg.pack (pg.flag a) = pg.pack (pg.flag b)
+    unfold pg.pack; rw [h pg_area,h pg_many,h pg_some]
+  rw [pg.unpack,pg.unpack] at k; exact k
+
+-> pg.rank (P : ℝ × ℝ → Prop) : pg.Dimension := pg.pack (pg.large P)
+
++ pg.flag_rank (P : ℝ × ℝ → Prop) (t : pg.Test) : pg.flag (pg.rank P) t ↔ pg.large P t
+  exact pg.pack_at (pg.large P) (pg.rich_many P) (pg.many_some P) t
+
++ pg.rank_change (P Q : ℝ × ℝ → Prop) (e : ∀ z, P z ↔ Q z) : pg.rank P = pg.rank Q
+  apply pg.flag_ext; intro t; rw [pg.flag_rank,pg.flag_rank]
+  exact ⟨pg.large_mono P Q (by intro z; exact (e z).mp) t,pg.large_mono Q P (by intro z; exact (e z).mpr) t⟩
+
+-> pg.join (a b : pg.Dimension) : pg.Dimension :=
+  pg.pack (fun t => pg.flag a t ∨ pg.flag b t)
+
++ pg.flag_join (a b : pg.Dimension) (t : pg.Test) :
+    pg.flag (pg.join a b) t ↔ pg.flag a t ∨ pg.flag b t
+  unfold pg.join; apply pg.pack_at
+  · simp only [pg.flag]; tauto
+  · simp only [pg.flag]; intro h; by_contra bad
+    have u : a = pg_empty := by tauto
+    have v : b = pg_empty := by tauto
+    rw [u,v] at h
+    have e : pg_empty ≠ pg_open := by decide
+    have f : pg_empty ≠ pg_curve := by decide
+    tauto
+
++ pg.rank_or (P Q : ℝ × ℝ → Prop) :
+    pg.rank (fun z => P z ∨ Q z) = pg.join (pg.rank P) (pg.rank Q)
+  apply pg.flag_ext; intro t; rw [pg.flag_join,pg.flag_rank,pg.flag_rank,pg.flag_rank,pg.large_or]
+
+-> pg.le (a b : pg.Dimension) : Prop := pg.join a b = b
+
++ pg.le_iff (a b : pg.Dimension) :
+    pg.le a b ↔ ∀ t, pg.flag a t → pg.flag b t
+  constructor
+  · intro h t u; have k : pg.flag (pg.join a b) t := (pg.flag_join a b t).mpr (by left; exact u)
+    unfold pg.le at h; rw [h] at k; exact k
+  · intro h; unfold pg.le; apply pg.flag_ext; intro t; rw [pg.flag_join]; have k := h t; tauto
+
++ pg.rank_mono (P Q : ℝ × ℝ → Prop) (sub : ∀ z, P z → Q z) : pg.le (pg.rank P) (pg.rank Q)
+  refine (pg.le_iff _ _).mpr ?_; intro t
+  rw [pg.flag_rank,pg.flag_rank]; exact pg.large_mono P Q sub t
+
++ pg.rank_empty (P : ℝ × ℝ → Prop) : pg.rank P = pg_empty ↔ ¬∃ z, P z
+  have u := pg.flag_rank P pg_some
+  simp only [pg.flag,pg.large] at u; tauto

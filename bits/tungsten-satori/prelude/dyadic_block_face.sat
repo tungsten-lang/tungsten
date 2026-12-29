@@ -1,0 +1,30 @@
+-- Apply the same square grading for every admissible block.
+import dyadic_three_face
+import dyadic_block_action
+
++ dlx.filter (B : dlx.Block) (H : dlx.Valid B) (n a b c k : ℕ) (f h : ℕ → ℕ) (p : trw.Family n a b c k f h) (e : a+b+c = n) :
+    dwf.map 3 (fun i => i) lzr.good lzr.face (lzr.grade h)
+      (lzr.target k (B.q^a) (B.q^b) (B.q^c)) (dj.diag (B.r^n) lzr.full) (dlx.W B n a b c k f)
+  intro x; rw [lzr.eval,dlx.act]
+  by_cases v : ∀ s < 3, lzr.valid k (B.q^a) (B.q^b) (B.q^c) s (x s)
+  · have t : db.bit (∀ s < 3, lzr.valid k (B.q^a) (B.q^b) (B.q^c) s (x s)) = 1 := by unfold db.bit; rw [if_pos v]
+    rw [t,one_mul.real,one_mul.real]
+    by_cases u : lzr.tie x
+    · rw [dlx.tie_value B H n a b c k f h p x v u]
+      have i : db.bit (lzr.tie x) = 1 := by unfold db.bit; rw [if_pos u]
+      rw [i,one_mul.real]; obtain ⟨r,s⟩ := u
+      unfold dwf.term; unfold lzr.good; unfold lzr.face; unfold dwf.read; unfold lzr.grade
+      rw [r,s]; exact ⟨by intro t; omega,by intro t; omega⟩
+    · have i : db.bit (lzr.tie x) = 0 := by unfold db.bit; rw [if_neg u]
+      rw [i,zero_mul.real]
+      by_cases o : dlx.output B n f x = 0
+      · rw [o]; exact dwf.zero _ _ _
+      · obtain ⟨s,r⟩ := dlx.mixed B H n a b c k f h p e x v o
+        have j := lzr.square _ _ _ s
+        exact ⟨fun _ => j.1,by intro t; exfalso; exact u (r (j.2 t)),by intro t; exfalso; exact t rfl⟩
+  · have t : db.bit (∀ s < 3, lzr.valid k (B.q^a) (B.q^b) (B.q^c) s (x s)) = 0 := by unfold db.bit; rw [if_neg v]
+    rw [t,zero_mul.real,zero_mul.real]; exact dwf.zero _ _ _
+
++ dlx.order (B : dlx.Block) (H : dlx.Valid B) (n a b c k : ℕ) (f h : ℕ → ℕ) (p : trw.Family n a b c k f h) (e : a+b+c = n) :
+    da.Order 3 (lzr.target k (B.q^a) (B.q^b) (B.q^c)) (dj.diag (B.r^n) lzr.full)
+  exact dwf.pointwise 2 3 (fun i => i) (by intro i hi; omega) _ _ lzr.rule (lzr.grade h) _ _ (lzr.finite k (B.q^a) (B.q^b) (B.q^c)) (dj.finite (B.r^n) lzr.full) (dlx.W B n a b c k f) (by intro s hs i j; exact dlx.dyadic B H n a b c k f s hs i j) (dlx.filter B H n a b c k f h p e)

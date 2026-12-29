@@ -1,0 +1,77 @@
+import rectangle_pruning
+
+-> yer.r : tf.Rect := tf.Rect.mk 0 1 0 1
+-> yer.d : fq.Form := fq_eq [[0,-1],[1]]
+-> yer.v : fq.Form := fq_eq [[0,1]]
+-> yer.u : fq.Form := fq_pos [[0,-1],[1]]
+-> yer.top : fq.Form := fq_eq []
+-> yer.verify (r : tf.Rect) (f : fq.Form) (t : pg.Test) (m : ev.Mode) (p : tf.Point) : Prop :=
+  ev.check r f (pg.project r f) t (ev.Proof.mk m p)
+-> yer.accept (r : tf.Rect) (f : fq.Form) (t : pg.Test) (n : ℕ) : Prop :=
+  ev.check r f (pg.project r f) t (ev.find r f (pg.project r f) t n)
+
++ yer.at_corner : yer.verify yer.r yer.d pg_some ev_point (ev.pin 0 0)
+  decide
+
++ yer.guarded : ¬yer.verify yer.r yer.d pg_many ev_x (ev.pin 0 0)
+  decide
+
++ yer.interior_projection : yer.verify yer.r yer.d pg_many ev_x (ev.pin (1/2) (1/2))
+  decide
+
++ yer.wrong_column : ¬yer.verify yer.r yer.d pg_many ev_y (ev.pin (1/2) (1/2))
+  decide
+
++ yer.wrong_size : ¬yer.verify yer.r yer.d pg_area ev_x (ev.pin (1/2) (1/2))
+  decide
+
++ yer.not_open : ¬yer.verify yer.r yer.d pg_area ev_box (ev.pin (1/2) (1/2))
+  decide
+
++ yer.open_edge : yer.verify yer.r yer.u pg_area ev_box (ev.pin 0 1)
+  decide
+
++ yer.zero_width : ¬yer.verify (tf.Rect.mk 0 0 0 1) yer.top pg_area ev_box (ev.pin 0 1)
+  decide
+
++ yer.zero_height : ¬yer.verify (tf.Rect.mk 0 1 0 0) yer.top pg_many ev_y (ev.pin 0 0)
+  decide
+
++ yer.outside : ¬yer.verify yer.r yer.top pg_some ev_point (ev.pin 2 0)
+  decide
+
++ yer.invalid_root : ¬yer.verify yer.r yer.top pg_some ev_point (tf.Point.mk (alg.Root.mk [] 0 1) (tf.Root.mk [[],[1]] 0 0))
+  decide
+
++ yer.vertical : yer.accept yer.r yer.v pg_many 2
+  decide
+
++ yer.horizontal : yer.accept (tf.Rect.mk 0 1 0 0) yer.top pg_many 2
+  decide
+
++ yer.irrational : yer.accept yer.r (fq_eq [[-1,0,2]]) pg_many 2
+  decide
+
++ yer.thin_graph : yer.accept yer.r yer.d pg_many 2
+  decide
+
++ yer.insufficient : ¬yer.accept yer.r yer.top pg_area 0
+  decide
+
++ yer.refined : yer.accept yer.r yer.top pg_area 2
+  decide
+
++ yer.hints : ev.quick yer.r yer.u (pg.project yer.r yer.u) pg_area [(2,3),(1,0),(0,1)] 0 = ev.Proof.mk ev_box (ev.pin 0 1)
+  decide
+
++ yer.restore : ev.prune (fq_and yer.d (fq.neg yer.u)) = yer.d
+  decide
+
++ yer.support : ¬set.finite (tf.pairs yer.r yer.d)
+  have h := yer.interior_projection
+  unfold yer.verify at h
+  exact (ev.sound yer.r yer.d _ (pg.project_at yer.r yer.d) pg_many _ h).1
+
+#axioms yer.support
+#axioms yer.irrational
+#axioms yer.thin_graph

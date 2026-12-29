@@ -147,6 +147,18 @@ while j < 96
     check("saturated next quotient [second] [shift]", (sat_a + 1).tdiv(sat_d), sat_q)
     check("saturated next remainder [second] [shift]", (sat_a + 1).tmod(sat_d), 1)
 
+# Crossing this multiple changes four all-ones digits into a fifth
+# digit followed by four zeroes. Try ordinary and zero reciprocals.
+carry_q = 1 << 256
+[(1 << 255) + 19, carry_q - (1 << 128) + 19].each ->(carry_d)
+  carry_a = carry_q * carry_d
+  check("four-limb carry below", (carry_a - 1).tdiv(carry_d), carry_q - 1)
+  check("four-limb carry borrow", (carry_a - 1).tmod(carry_d), carry_d - 1)
+  check("five-limb carry", carry_a.tdiv(carry_d), carry_q)
+  check("five-limb carry exact", carry_a.tmod(carry_d), 0)
+  check("five-limb carry above", (carry_a + 1).tdiv(carry_d), carry_q)
+  check("five-limb carry remainder", (carry_a + 1).tmod(carry_d), 1)
+
 # At the last quotient digit, exercise both sides of the high-word
 # tie in the 8-by-4 estimate. The low comparison can reject, match
 # or exceed the divisor. A larger high word needs no low comparison.

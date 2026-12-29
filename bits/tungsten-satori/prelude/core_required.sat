@@ -1,0 +1,64 @@
+-- Count distinct required keys once. A competing list may contain
+-- repeats and may put the required keys in any order.
+import core_partition
+
++ mop.card (xs : list α) (h : mco.unique xs) :
+    ∀ ys, mco.sub xs ys → length xs ≤ length ys
+  induction xs with h ys m a xs ih h ys m
+  · simp only [length]; omega
+  · simp only [mco.unique] at h
+    have k := m a (by rw [mem_cons]; left; rfl)
+    obtain ⟨zs,l,u,v⟩ := mco.omit [a] a (by rw [mem_cons]; left; rfl) ys k
+    have g : mco.sub xs zs
+      intro x e
+      have b := v x (m x (by rw [mem_cons]; right; exact e))
+      change x ∈ a :: zs at b
+      rw [mem_cons] at b; obtain j | j := b
+      · rw [j] at e; exact False.elim (h.1 e)
+      · exact j
+    have t := ih h.2 zs g
+    simp only [length]; omega
+
+-> mop.free (r : α → Prop) (xs : list α) : list α := filter (fun x => ¬r x) xs
+-> mop.fit (r : α → Prop) (xs ys : list α) : Prop :=
+  mco.sub ys xs ∧ mco.sub (filter r xs) ys
+
+-> mop.candidate (r : α → Prop) (xs : list α) (p : list α → Prop) (ys : list α) : Prop :=
+  mop.fit r xs ys ∧ ¬p ys
+
+-> mop.best (r : α → Prop) (xs : list α) (p : list α → Prop) (ys : list α) : Prop :=
+  mop.candidate r xs p ys ∧ ∀ zs, mop.candidate r xs p zs → length ys ≤ length zs
+
++ mop.cost (r : α → Prop) (xs ys : list α) (h : mco.unique xs) (m : mop.fit r xs ys) :
+    length (filter r xs) + length (mop.free r ys) ≤ length ys
+  have a : mco.sub (filter r xs) (filter r ys)
+    intro x k; rw [mco.in_filter]; exact ⟨m.2 x k,((mco.in_filter r xs x).mp k).2⟩
+  have b := mop.card _ (mco.unique_filter r xs h) _ a
+  have e := mrf.split r ys; rw [mop.free]; omega
+
++ mop.extend (r : α → Prop) (xs zs : list α) (m : mco.sub zs (mop.free r xs)) :
+    mop.fit r xs (filter r xs ++ zs)
+  constructor
+  · intro x k; rw [mco.append] at k; obtain u | u := k
+    · exact ((mco.in_filter r xs x).mp u).1
+    · exact ((mco.in_filter (fun a => ¬r a) xs x).mp (m x u)).1
+  · intro x k; rw [mco.append]; left; exact k
+
++ mop.reduce (r : α → Prop) (xs ys : list α) (m : mop.fit r xs ys) :
+    mco.sub (mop.free r ys) (mop.free r xs) ∧ mco.same ys (filter r xs ++ mop.free r ys)
+  simp only [mop.free]
+  constructor
+  · intro x k; rw [mco.in_filter] at k ⊢; exact ⟨m.1 x k.1,k.2⟩
+  · constructor
+    · intro x k; rw [mco.append]; by_cases b : r x
+      · left; rw [mco.in_filter]; exact ⟨m.1 x k,b⟩
+      · right; rw [mco.in_filter]; exact ⟨k,b⟩
+    · intro x k; rw [mco.append] at k; obtain u | u := k
+      · exact m.2 x u
+      · rw [mco.in_filter] at u; exact u.1
+
++ mop.unique (r : α → Prop) (xs : list α) (p : list α → Prop) (d : mco.down p)
+    (ys : list α) (h : mop.best r xs p ys) : mco.unique ys
+  by_contra a; obtain ⟨zs,l,u,v⟩ := mco.duplicate ys a
+  have k : mop.fit r xs zs := ⟨mco.chain _ _ _ h.1.1.1 u,mco.chain _ _ _ v h.1.1.2⟩
+  have b := h.2 zs ⟨k,by intro g; exact h.1.2 (d zs ys v g)⟩; omega

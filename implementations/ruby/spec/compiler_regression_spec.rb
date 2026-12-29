@@ -3055,7 +3055,7 @@ RSpec.describe "Compiler regressions" do
     expect(map_body).not_to be_nil
     # One mode query plus the pair- and ordinary-iterator fallbacks. Array's
     # indexed mode bypasses both callback adapters and reads storage directly.
-    expect(map_body.scan("@w_method_call_cached").size).to eq(3)
+    expect(map_body.scan("@w_method_call_pic_").size).to eq(3)
     expect(map_body).to include("@w_array_size", "@__w_array_idx_i64_fast", "@w_closure_call_1")
   end
 

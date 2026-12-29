@@ -1738,7 +1738,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
             return true
           ai += 1
       return false
-  kids = ast_children(node)
+  kids = ast_children_nested(node)
   n_kids = kids.size()
   ki = 0
   while ki < n_kids

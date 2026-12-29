@@ -735,7 +735,10 @@ in Tungsten:AST
 # never sees a node stored in one of those containers — a generic class
 # named only in an elsif arm, a hash value, or an interpolation was never
 # specialized and resolved to nil at runtime. Walkers that must reach every
-# node (class-reference discovery, call-site rewrites) use this. Same schema
+# node use this: class-reference discovery, call-site rewrites, and every
+# analysis that counts uses or looks for something that forbids a rewrite. An
+# object put into a hash literal was elided because the count of its uses came
+# from ast_children (spec/parity/nested_uses_spec.w). Same schema
 # walk as ast_children (left untouched: it is a lowering hot path), but every
 # child list is descended to any depth. Like ast_children, a node with no
 # children returns the shared empty table: callers must not mutate the result.

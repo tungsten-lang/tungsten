@@ -829,7 +829,7 @@
     # A nested definition's `yield` is its own.
     if k in (:method_def :fn_def :class_def :module_def)
       return false
-    kids = ast_children(node)
+    kids = ast_children_nested(node)
     i = 0
     while i < kids.size()
       if node_uses_block?(kids[i])
@@ -1563,7 +1563,7 @@
       return false
     if ast_kind(node) == wanted
       return true
-    children = ast_children(node)
+    children = ast_children_nested(node)
     i = 0
     while i < children.size()
       if ast_contains_kind?(children[i], wanted)

@@ -394,7 +394,7 @@
   # and letting a rescued exception escape.
   if !(kind in (:program :if :while :and :or :not :return :break :next :nil_lit :bool :int :float :string :symbol :char :codepoint :array :var :ivar :cvar :gvar :self_ref :class_ref :key :param :magic_constant :return_nil))
     return false
-  children = ast_children(node)
+  children = ast_children_nested(node)
   i = 0
   while i < children.size()
     if !no_raise_node_safe?(mod, children[i], class_name, var_types, dependencies)

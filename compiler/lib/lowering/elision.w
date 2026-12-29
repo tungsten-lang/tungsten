@@ -56,7 +56,7 @@
             return false
           ai += 1
         return true
-  children = ast_children(node)
+  children = ast_children_nested(node)
   i = 0
   while i < children.size()
     if !closure_binding_safe_use?(children[i], name)
@@ -94,7 +94,7 @@
           return 0
         pi += 1
   total = 0
-  ast_children(node).each -> (c)
+  ast_children_nested(node).each -> (c)
     total += closure_binding_var_use_count(c, name)
   total
 
@@ -181,7 +181,7 @@
     while targets != nil && i < targets.size()
       note_scope_assignment(into, targets[i], nil, one_each ? node.value.elements[i] : nil)
       i += 1
-  collect_scope_assignments(ast_children(node), into)
+  collect_scope_assignments(ast_children_nested(node), into)
 
 -> note_scope_assignment(into, target, hint, value)
   if target != nil && is_ast_node?(target) && ast_kind(target) == :var
@@ -272,7 +272,7 @@
     if floats
       types[name] = :float
     return nil
-  children = ast_children(node)
+  children = ast_children_nested(node)
   i = 0
   while i < children.size()
     resolve_scope_types(ctx, children[i], types, visiting)
@@ -360,7 +360,7 @@
           return 0
         pi += 1
   total = 0
-  ast_children(node).each -> (c)
+  ast_children_nested(node).each -> (c)
     total += range_elision_assign_count(c, name)
   total
 
@@ -442,7 +442,7 @@
     if !range_elision_safe_use?(target, name)
       return false
     return range_elision_safe_use?(node.value, name)
-  children = ast_children(node)
+  children = ast_children_nested(node)
   i = 0
   while i < children.size()
     if !range_elision_safe_use?(children[i], name)
@@ -560,7 +560,7 @@
   total = 0
   if k == :call && node.receiver == nil && node.name == name
     total += 1
-  kids = ast_children(node)
+  kids = ast_children_nested(node)
   n_kids = kids.size()
   i = 0
   while i < n_kids
@@ -635,7 +635,7 @@
         return false
       reader_to_param_idx[mname] = param_idx
       return true
-  kids = ast_children(node)
+  kids = ast_children_nested(node)
   n_kids = kids.size()
   i = 0
   while i < n_kids

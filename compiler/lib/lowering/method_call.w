@@ -379,7 +379,7 @@
     return true
   if kind in (:while :with :parallel_with :block :lambda :method_def :fn_def)
     return false
-  each_body_break?(ast_children(node))
+  each_body_break?(ast_children_nested(node))
 
 # Use the same non-local exit mechanism as return, but scope it to the
 # dynamic each call. Normal completion preserves a custom iterator's

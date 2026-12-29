@@ -622,7 +622,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   # separate fns).
   if nt in (:def :method_def :fn_def :class_def :block)
     return true
-  children = ast_children(node)
+  children = ast_children_nested(node)
   ci = 0
   while ci < children.size()
     if !node_returns_only_int?(children[ci], var_types, fn_return_types, false)
@@ -748,7 +748,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     t = node.target
     if t != nil && is_ast_node?(t) && ast_kind(t) == :var && t.name == name
       return true
-  kids = ast_children(node)
+  kids = ast_children_nested(node)
   if kids != nil
     i = 0
     while i < kids.size()

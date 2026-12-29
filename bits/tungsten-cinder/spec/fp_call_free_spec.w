@@ -189,3 +189,5 @@ describe "Doubles that no call finds alive" ->
   it "keep their values through a loop that is turned into vector code" ->
     expect(fp_free_runs?(FP_FREE_OTHER + FP_FREE_SHORT, "short")).to eq(true)
     system("rm -rf '" + FP_FREE_TMP + "'")
+
+spec_summary

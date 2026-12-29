@@ -152,13 +152,14 @@ describe "The header of a typed array" ->
     [0, 1, 7].each ->(n)
       expect(array_loop_runs?(ir + array_loop_main(true, n, 1, array_loop_sum(n)), "new[n]")).to eq(true)
 
-  it "stays in a loop that may not run if the value may be anything" ->
+  # The loop's first test guards the read, so that nil is never read when n is 0.
+  it "is read once, behind the first test, if the value may be anything" ->
     ir = array_loop_kernel("", "%v")
-    expect(array_loop_reads(ir) > 0).to eq(true)
+    expect(array_loop_reads(ir)).to eq(0)
     expect(array_loop_runs?(ir + array_loop_main(false, 0, 0, 0), "nil")).to eq(true)
     expect(array_loop_runs?(ir + array_loop_main(true, 7, 1, 28), "param")).to eq(true)
     ir = array_loop_kernel("  %q = call i64 @maybe(i64 %z)\n", "%q")
-    expect(array_loop_reads(ir) > 0).to eq(true)
+    expect(array_loop_reads(ir)).to eq(0)
     expect(array_loop_runs?(ir + array_loop_main(false, 0, 0, 0), "maybe-nil")).to eq(true)
     expect(array_loop_runs?(ir + array_loop_main(false, 7, 1, 28), "maybe")).to eq(true)
 
@@ -191,3 +192,5 @@ describe "The header of a typed array" ->
       expect(array_loop_count(array_loop_optimized(ir), -> (ins) (ins.op == :gep))).to eq(5)
     expect(array_loop_runs?(ir + array_loop_main(false, 7, 1, 28), "swap")).to eq(true)
     system("rm -rf '" + ARRAY_LOOP_TMP + "'")
+
+spec_summary

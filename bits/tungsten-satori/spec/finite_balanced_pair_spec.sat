@@ -1,0 +1,10 @@
+import finite_balanced_pair
+
++ jnx.diagonal : fjn.trace 2 2 fp.unit fp.unit fp.unit = 2
+  decide
+
++ jnx.swap : fjn.trace 2 2 fp.unit (fun i => fp.unit (1-i)) fp.unit = 0
+  decide
+
++ jnx.neg : fjn.trace 2 2 fp.unit (fun i j => -(fp.unit i j)) fp.unit = -2
+  decide

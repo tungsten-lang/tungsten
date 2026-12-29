@@ -1,0 +1,8 @@
+import finite_balanced_width
+
++ jnx.large (F G : α → ℕ → ℝ) (b : fvc.large 18 13 F G (-1)) :
+    ¬fvc.width 18 4 F G (-1)
+  exact fjn.not_small 18 13 4 (by decide) F G (-1) b
+
++ jnx.tests : 3+0 ≤ 1+1+1 ∧ 3+2 ≤ 2+2+1 ∧ 4+4+(4+1)+4 < 21
+  decide

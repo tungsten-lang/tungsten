@@ -4034,7 +4034,7 @@ extends a family of k(k+1)/2 − d lines with absolute cosine
 
 #### Completion by skew compression and the Jacobi identity
 
-For k ≥ 47 the [new completion theorem](../tungsten-satori/prelude/finite_skew_completion.sat)
+For k ≥ 47 the [skew completion theorem](../tungsten-satori/prelude/finite_skew_completion.sat)
 allows d < k vacancies with **d(d−1) < 8(k+1)**. It fixes the
 original vectors and identifies every compatible omitted line up
 to sign. In dimensions 47, 79, 119 and 167 the bound allows
@@ -4051,12 +4051,38 @@ then works on an invariant image. This resolves the obstruction
 and extends to the full range above.
 
 In dimension 47 the [list criterion](../tungsten-satori/prelude/simple_pairing_twenty.sat)
-now needs 1,108 lines. The [ordered table](../tungsten-satori/prelude/graph47_twenty_sample.sat)
+uses 1,108 lines. The [ordered table](../tungsten-satori/prelude/graph47_twenty_sample.sat)
 uses 940 rows, at most 46,684 incidence bits and up to 44 pivot
 pairs. From 912 valid rows in class order, take any fitting row
 until reaching 940 or exhausting the choices. Reaching 940 is
 equivalent to completability. Existence of a starting family
 remains open.
+
+#### Completion with two common normals
+
+For k ≥ 47 the [completion and recognition theorem](../tungsten-satori/prelude/finite_double_completion.sat)
+allows d < k missing lines when **d(d−1) < 9(k+1)**. When k+2 is
+the square of an integer a, this covers exactly the gaps through 3a.
+For example, the new sufficient prefix sizes in dimensions 47, 79,
+119 and 167 are 1,107, 3,133, 7,107 and 13,989 respectively.
+
+The [pair selection lemma](../tungsten-satori/prelude/finite_balanced_pair.sat)
+bounds both the overlap of the two normal spaces and the trace
+comparing the two maps. When every pair has at least two common
+normals, the selected pair has exactly two. The trace bound keeps
+both signs active unless a sign functional is already available.
+[Separation](../tungsten-satori/prelude/finite_opposite_separation.sat)
+assigns orthogonal directions to the two signs. The [restricted
+extension](../tungsten-satori/prelude/finite_visible_extension.sat)
+uses just one of them.
+
+In dimension 47 the [line theorem](../tungsten-satori/prelude/finite_twenty_one_completion.sat)
+preserves every given vector. The [table criterion](../tungsten-satori/prelude/graph47_twenty_one_sample.sat)
+uses 939 rows, at most 46,640 incidence bits and up to 44 pivot pairs.
+Starting from 912 valid rows in class order, any run that takes fitting
+rows until exhaustion or 939 rows decides completability. Equivalently,
+require 27 distinct fitting blocks and no conflicts among all candidates.
+Existence of the starting configuration remains open.
 
 #### Rational local maps
 
@@ -4755,6 +4781,15 @@ SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-sator
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_twenty_completion_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/simple_pairing_twenty_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/graph47_twenty_sample_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_balanced_pair_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_signed_trace_width_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_opposite_separation_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_visible_extension_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_balanced_width_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_double_completion_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_twenty_one_completion_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/simple_pairing_twenty_one_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/graph47_twenty_one_sample_spec.sat
 ruby bits/tungsten-arithmetic-geometry/spec/wire_order_spec.rb
 bits/tungsten-satori/bin/satori check bits/tungsten-satori/examples/finite_certificates.sat
 bits/tungsten-satori/bin/satori check bits/tungsten-satori/examples/release_algebra.sat

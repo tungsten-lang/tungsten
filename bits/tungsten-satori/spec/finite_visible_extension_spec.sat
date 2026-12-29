@@ -1,0 +1,10 @@
+import finite_visible_extension
+
++ jnx.seed (d : ℕ) (S : α → ℕ → ℝ) (H : α → (ℕ → ℝ) → ℕ → ℝ)
+    (h : fjb.laws d S H) (E : α → Prop) (t : ∀ x, E x → fjb.center d H x)
+    (a : α) (b : ∀ z, ∃ y, E y ∧ ∀ i v, finite_l2.dot d (H i v) z = finite_l2.dot d (H i v) (S y))
+    (e : E a) (p : finite_l2.dot d (S a) (S a) ≠ 0) :
+    ∃ x, E x ∧ finite_l2.dot d (S x) (S x) ≠ 0 ∧ ∀ v, fjb.quiet d H (H x v)
+  apply fjn.seed d 0 S H h E t a fp.unit (by intro z q; exact b z)
+  intro m l P
+  exact ⟨a,e,by intro i hi; exfalso; omega,p⟩

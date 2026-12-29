@@ -4355,6 +4355,15 @@ Optional:
 * `import finite_twenty_completion` [preserves any prefix of 1,108 through 1,128 lines in dimension 47 at absolute cosine 1/7](prelude/finite_twenty_completion.sat). [Tests](spec/finite_twenty_completion_spec.sat)
 * `import simple_pairing_twenty` [reduces the dimension-47 list criterion to 1,108 lines](prelude/simple_pairing_twenty.sat). [Tests](spec/simple_pairing_twenty_spec.sat)
 * `import graph47_twenty_sample` [uses 940 ordered rows or 28 successful choices from a valid 912-row prefix](prelude/graph47_twenty_sample.sat). [Tests](spec/graph47_twenty_sample_spec.sat)
+* `import finite_balanced_pair` [selects two anchors with both small normal overlap and small mutual trace](prelude/finite_balanced_pair.sat). [Tests](spec/finite_balanced_pair_spec.sat)
+* `import finite_signed_trace_width` [bounds signed kernel width using the trace of a projected average](prelude/finite_signed_trace_width.sat). [Tests](spec/finite_signed_trace_width_spec.sat)
+* `import finite_opposite_separation` [separates opposite signs along orthogonal directions in a common normal plane](prelude/finite_opposite_separation.sat). [Tests](spec/finite_opposite_separation_spec.sat)
+* `import finite_visible_extension` [extracts signs using only the part of the image seen by the operators](prelude/finite_visible_extension.sat). [Tests](spec/finite_visible_extension_spec.sat)
+* `import finite_balanced_width` [combines the two width bounds with a three-pivot extension](prelude/finite_balanced_width.sat). [Tests](spec/finite_balanced_width_spec.sat)
+* `import finite_double_completion` [completes and recognizes missing lines for k ≥ 47, d < k and d(d−1) < 9(k+1)](prelude/finite_double_completion.sat). [Tests](spec/finite_double_completion_spec.sat)
+* `import finite_twenty_one_completion` [preserves any prefix of 1,107 through 1,128 lines in dimension 47 at absolute cosine 1/7](prelude/finite_twenty_one_completion.sat). [Tests](spec/finite_twenty_one_completion_spec.sat)
+* `import simple_pairing_twenty_one` [reduces the dimension-47 list criterion to 1,107 lines](prelude/simple_pairing_twenty_one.sat). [Tests](spec/simple_pairing_twenty_one_spec.sat)
+* `import graph47_twenty_one_sample` [uses 939 ordered rows or 27 successful choices from a valid 912-row prefix](prelude/graph47_twenty_one_sample.sat). [Tests](spec/graph47_twenty_one_sample_spec.sat)
 * `import dyadic_projective_maps` proves asymptotic restriction from
   an integral map realizing a nonzero multiple of a finite target.
   `xw.projective` also allows pointwise dyadic maps and an arbitrary

@@ -75,12 +75,7 @@ check("instance uuid6", r.uuid6.version == :v6)
 check("instance uuid7", r.uuid7.version == :v7)
 check("instance uuid8", r.uuid8.version == :v8)
 
-# BUG: UUID#== is identity, not value equality — two UUIDs built from the same name-based
-# inputs render identically but compare unequal (so does `UUID.v4 == UUID.v4`, trivially).
-# Repro: printf 'use core/random\nd = "6ba7b810-9dad-11d1-80b4-00c04fd430c8"\n' > /tmp/u.w &&
-#        printf '<< (Random.uuid5(d, "x") == Random.uuid5(d, "x"))\n' >> /tmp/u.w &&
-#        bin/tungsten run --interpret /tmp/u.w   # false
-# check("name-based uuids are equal", Random.uuid5(dns, "x") == Random.uuid5(dns, "x"))
+check("name-based uuids are equal", Random.uuid5(dns, "x") == Random.uuid5(dns, "x"))
 # BUG: UUID#size raises "undefined method 'size'" — only `to_s.size` works.
 # check("uuid size", Random.uuid.size == 36)
 

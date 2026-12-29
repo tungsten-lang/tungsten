@@ -62,3 +62,10 @@ rescue e
   -> f
     1
 << Early.new.g
+# `new` in a class method makes an object of the class.
++ Made
+  ro :n
+  -> new(@n)
+  -> .of(x)
+    new(x + 1)
+<< Made.of(1).n

@@ -559,6 +559,7 @@
   class_reg = next_temp(wfn)
   emit_wire_load_class(wfn, ctx[:class_name], class_reg)
   temp = next_temp(wfn)
+  wire_record_dynamic_method_call(wfn, ctx[:method_name], args.size())
   emit_wire_call_direct_i64(wfn, nil, [self_reg, class_reg, name_reg, args_reg], nil, nil, "w_super_call", nil, nil, temp)
   typed_value(:i64, temp)
 

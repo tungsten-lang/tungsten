@@ -1934,6 +1934,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
     m = implicit_self_method(s, name, args.size(), block != nil, args)
     if m != nil
       return call_w_method(s, m, args, block, env)
+    # `new(...)` in a class method.
+    if name == "new" && type(s) == "Hash" && s[:rt] == :class
+      return dispatch_method(s, "new", args, block, env)
 
     # Bare Base64 compatibility calls do not name the Base64 class, so trigger
     # the same core/base64.w autoload that the compiled loader performs before

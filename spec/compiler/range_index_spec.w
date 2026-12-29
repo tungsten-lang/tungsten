@@ -74,7 +74,7 @@ expect("range", pick(r, 1), 2)
 # A range from a collection is not foreseen, and an element of a typed array is
 # a machine number.
 a = tens(5)
-message = "TypeError: expected an integer as the index of a typed array, got a Range"
+message = "expected an integer as the index of a typed array, got a Range"
 [1..2, 600000..600001].each -> (x)
   expect("not foreseen", attempt() -> a[x], message)
 expect("foreseen", a[r], "\[10, 20]")

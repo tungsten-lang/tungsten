@@ -1335,7 +1335,17 @@
 
   # -- Introspection helpers for builtins --
 
+  # Everything is an Object but an instance of a class under BlankSlate alone.
+  -> beside_object?(recv)
+    return false if type(recv) != "Hash" || recv[:rt] != :object
+    w_class = recv[:w_class]
+    while w_class != nil && w_class[:name] != "Object"
+      return true if w_class[:name] == "BlankSlate"
+      w_class = w_class[:superclass]
+    false
+
   -> respond_to_method?(recv, method_name)
+    method_name = method_name.to_s()
     if type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :object
       return lookup_method(recv[:w_class], method_name) != nil
     if type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :class
@@ -1343,6 +1353,8 @@
     is_method_builtin?(method_name)
 
   -> is_a_class?(recv, klass)
+    if klass == "Object" || (type(klass) == "Hash" && klass[:rt] == :class && klass[:name] == "Object")
+      return !beside_object?(recv)
     # Range records are internal :rt => :range hashes; resolve Range identity
     # before primitive_runtime_class (which returns nil for range records).
     if type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :range

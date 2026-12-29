@@ -20,9 +20,13 @@ module Tungsten
         end
       end
 
-      # The last place where the text or a match can start.
+      # The last place where the text or a match can start. There is none before
+      # something that is no position.
       def text_rindex(text, wanted, from = nil)
         text = text.to_s
+        return unless from.nil? || from.is_a?(::Integer) || from.is_a?(::Float) || from.is_a?(::BigDecimal)
+
+        from = from.to_i if from.is_a?(::BigDecimal)
         from = [ byte_position(text, from || text.bytesize), text.bytesize ].min
         return if from.negative?
         return text.b.rindex(text_argument(wanted).b, from) unless wanted.is_a?(Regex)
@@ -59,15 +63,15 @@ module Tungsten
       # The replacement is literal on every engine: Ruby's gsub with two
       # arguments would read \', \1, ... in it as references.
       def text_replace_all(text, wanted, replacement)
-        return wanted.gsub(text.to_s, container_elem_s(replacement)) if wanted.is_a?(Regex)
+        replacement = replacement_text(replacement)
+        return wanted.gsub(text.to_s, replacement) if wanted.is_a?(Regex)
 
         wanted = text_argument(wanted)
-        replacement = container_elem_s(replacement)
         wanted.empty? ? text.to_s : text.to_s.gsub(wanted) { replacement }
       end
 
       def text_replace_first(text, wanted, replacement)
-        replacement = container_elem_s(replacement)
+        replacement = replacement_text(replacement)
         return wanted.sub(text.to_s, replacement) if wanted.is_a?(Regex)
 
         text.to_s.sub(text_argument(wanted)) { replacement }
@@ -190,6 +194,10 @@ module Tungsten
 
       private
 
+      def replacement_text(value)
+        block_value?(value) ? text_argument(value) : container_elem_s(value)
+      end
+
       def text_range(text, range)
         from = range.begin || 0
         from = [ from + text.length, 0 ].max if from.negative?
@@ -206,6 +214,11 @@ module Tungsten
         return value.to_i.clamp(-MAX_POSITION, MAX_POSITION) if value.is_a?(::Integer) || value.is_a?(::Float)
 
         raise ::TypeError, "no implicit conversion of #{type_label(value)} into Int"
+      end
+
+      # Whether a lambda among the arguments is an error, and no block.
+      def text_method?(recv, name)
+        (recv.is_a?(::String) || recv.is_a?(::Symbol)) && Builtins::TEXT_METHODS.key?(name)
       end
 
       # What `type(value)` answers.

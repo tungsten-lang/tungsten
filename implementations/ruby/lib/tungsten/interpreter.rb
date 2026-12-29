@@ -149,6 +149,7 @@ module Tungsten
     INTEGER_ONLY_METHODS = %w[
       prev tetrate factorial primorial prime? nextprime next_prime prevprime prev_prime
     ].to_h { |name| [ name, true ] }.freeze
+    PADDING_METHODS = { "ljust" => true, "rjust" => true, "center" => true }.freeze
     TYPE_INFO_METHODS = {
       "class" => true,
       "class_name" => true,
@@ -1690,7 +1691,7 @@ module Tungsten
       when :"=~"
         return regex_matches?(left, right) if left.is_a?(Regex)
 
-        unless right.is_a?(Regex) || left.is_a?(::String) || left.is_a?(Tungsten::CharValue)
+        unless right.is_a?(Regex) || left.is_a?(::String) || left.is_a?(::Symbol) || left.is_a?(Tungsten::CharValue)
           runtime_error("=~ requires a regex operand", node: node)
         end
         regex_matches?(pattern_argument(right), left)
@@ -2869,6 +2870,7 @@ module Tungsten
             tungsten_type_info(recv, node.name)
           elsif (method_builtin = @method_builtins[node.name]) && Runtime::Builtins.applies?(recv, node.name)
             args = evaluate_args(node.args)
+            args.each { |arg| text_argument(arg) if block_value?(arg) } if text_method?(recv, node.name)
             invoke_method_builtin(method_builtin, recv, args, block)
           elsif recv.nil?
             undefined_method(recv, node)
@@ -3126,9 +3128,11 @@ module Tungsten
       @method_builtins.key?(name) && Runtime::Builtins.applies?(recv, name)
     end
 
-    # BigDecimal#sign answers a code for the kind of number (2, -2, 3, ...).
+    # BigDecimal#sign answers a code for the kind of number (2, -2, 3, ...), and
+    # Ruby pads a text to a number of characters, not of bytes.
     def ruby_method?(recv, name)
       return false if hidden_ruby_object_method?(name) || (name == "sign" && recv.is_a?(::BigDecimal))
+      return false if recv.is_a?(::String) && PADDING_METHODS.key?(name)
 
       recv.respond_to?(name)
     end

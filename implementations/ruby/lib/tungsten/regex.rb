@@ -90,7 +90,7 @@ module Tungsten
 
     # The text to search in, or nil: only a text can match.
     def self.text(subject)
-      subject = subject.to_s if subject.is_a?(CharValue)
+      subject = subject.to_s if subject.is_a?(CharValue) || subject.is_a?(::Symbol)
       return unless subject.is_a?(::String)
 
       subject.encoding == Encoding::UTF_8 ? subject : subject.dup.force_encoding(Encoding::UTF_8)

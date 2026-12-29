@@ -479,7 +479,7 @@ module Tungsten
 
       # The builtins that take a Symbol as the text of its name.
       TEXT_METHODS = %w[
-        count delete gsub include? includes? index rindex scan split sub to_regex
+        count delete gsub include? includes? index replace rindex scan split sub to_regex
       ].to_h { |name| [ name, true ] }.freeze
 
       # The builtins that only a text has, with the numbers of their arguments
@@ -1104,10 +1104,14 @@ module Tungsten
           nil
         end
 
-        interpreter.define_builtin("type") do |_recv, args, _block|
+        interpreter.define_builtin("type") do |_recv, args, block|
+          next "Closure" if args.empty? && block # a lambda in last place came as the block
+
           value = args[0]
           case value
           when Runtime::WObject then value.w_class.name
+          when Runtime::WClass then "Class"
+          when AST::Def, AST::Block then "Closure"
           when Runtime::WireSequence then "Array"
           when Runtime::PackedNode, Runtime::WireRecord then "WValue"
           when Tungsten::ByteArray then "ByteArray"
@@ -1558,20 +1562,14 @@ module Tungsten
           interpreter.text_replace_all(recv, args[0], args[1])
         end
 
-        interpreter.define_method_builtin("gsub") do |recv, args, block|
-          if block
-            recv.to_s.gsub(args[0]) { |m| block.call(m) }
-          else
-            interpreter.text_replace_all(recv, args[0], args[1])
-          end
+        interpreter.define_method_builtin("gsub") do |recv, args, _block|
+          interpreter.check_arity!("gsub", args.size, 2)
+          interpreter.text_replace_all(recv, args[0], args[1])
         end
 
-        interpreter.define_method_builtin("sub") do |recv, args, block|
-          if block
-            recv.to_s.sub(args[0]) { |m| block.call(m) }
-          else
-            interpreter.text_replace_first(recv, args[0], args[1])
-          end
+        interpreter.define_method_builtin("sub") do |recv, args, _block|
+          interpreter.check_arity!("sub", args.size, 2)
+          interpreter.text_replace_first(recv, args[0], args[1])
         end
 
         interpreter.define_method_builtin("scan") do |recv, args, _block|

@@ -886,12 +886,42 @@ the restriction of the bracket, Jacobi and simplicity. No bound on
 the height of a bracket coefficient or the number of copies enters
 these constructions.
 
+#### Choosing a principal construction
+
+For a single split string of highest weight k, [PrincipalPlan](../../lib/natural_bracket.w)
+counts positive coroots of height k/2 and k/2 + 1 in each exceptional
+diagram. For positive even k the difference is the multiplicity of
+that string in the principal adjoint character. Odd weights cannot
+occur. The comparison uses the dimension of each matching diagram
+(rank plus twice the positive count) and the size of the classical
+matrix construction. This ranks the available templates. The resulting
+bracket still has to pass the direct proofs of the embedding, Jacobi
+and simplicity. The input command accepts at most 23 coordinates.
+
+The [degree-16 input](tensor_degree16.sat) is the cubic ((F,F)₈,F)₁₆ / 6.
+E₆ costs 78 compared with 80 for the classical linear construction.
+Its principal strings have highest weights 22, 16, 14, 10, 8 and 2.
+To find the second string, solve the kernel of ad(F) on the normalized
+weight −1 space. A lowest vector there can involve several root lines.
+The proof of [the lower bound](../../prelude/algebra/sl2_factor.sat)
+uses the classical slot exclusions up to dimension 51. Excluding F₄
+for every possible embedding remains open.
+
+The [dimension-78 quotient theorem](../../prelude/algebra/quotient_e6.sat)
+uses the oriented double edge for B₆ and C₆ and the two arms of length
+two for E₆. [The generated models](highest_e6.w) give dimensions 13, 12
+and 27 respectively. The E₆ action needs no self-pairing hypothesis.
+For the concrete bracket, `--classified` finds its dual by negating
+the lowest weight, extends both actions through the commutator paths
+and constructs their perfect invariant pairing.
+
 #### Binary form of degree 22
 
 The [input](tensor_degree22.sat) is the quartic 3(Q,Q)₄ / 2, where
 Q = (F,F)₂₀ in the normalization above. The 23 coefficients of F are
-the only inputs. The expanded polynomial has 278 monomials. The target family is selected by the construction
-code for a single split string of weight 22.
+the only inputs. The expanded polynomial has 278 monomials.
+F₄ and E₆ both contain a principal string of weight 22. F₄ wins the
+dimension comparison, 52 against 78.
 
 1. [Highest-weight synthesis](../../lib/highest_certificate.w) finds
    the smallest nontrivial F₄ module using the Weyl product. Its 26
@@ -902,7 +932,7 @@ code for a single split string of weight 22.
    four coroots they give 52 basis matrices.
 2. Solve Aᵀc = 2·1 for the Cartan matrix A. Take E = ∑ Eᵢ / 22,
    F = ∑ cᵢ Fᵢ and H = [E,F] in the normalization of the input.
-   From the last negative root line, check the lowest weight and
+   From the kernel on the lowest weight space,
    apply E with the scale at each step taken from the source action.
    A left inverse recovers all 26 marked coordinates. The bracket
    certificate checks restriction, Jacobi and simplicity directly.
@@ -1454,6 +1484,20 @@ linear combinations give the entire block. For any joint weight w,
 the eigenspace consists of vectors supported on coordinates labelled w.
 Exactly those coordinates give pivots, so the multiplicity plus the
 codimension of the eigenspace equals the model dimension.
+
+**Weyl dimensions.** [The proof](../../prelude/algebra/weyl_dimension.sat)
+uses the principal character χ(q) = ∑ qʰ, where each basis coordinate
+appears at its lowering depth h. For each positive coroot β write
+a = ⟨λ + ρ, β⟩ and b = ⟨ρ, β⟩. The specialized character identity is
+χ(q) ∏(qᵇ − 1) = ∏(qᵃ − 1). Substitute q = m + 1. Induction writes each
+factor as m(a + mt) or m(b + mt), and χ as d + mt for some natural t.
+After cancelling the common power of m, the two sides have remainders
+d ∏ b and ∏ a. Taking m larger than both forces equality. The generic
+proof assumes the specialized identity and proves it for all A₁ strings.
+The finite `--weyl` proof checks one such integer specialization directly,
+including repeated weights. [Sparse rows](../../prelude/algebra/highest_sparse.sat)
+reduce a matrix product to a lookup only after checking the index bound
+and every other entry in the row.
 
 **From the quotient to the sharp bound.** The generated `rootBound`
 applies the theorem [`torus.recognition`](../../prelude/algebra/sl2_diagram.sat)

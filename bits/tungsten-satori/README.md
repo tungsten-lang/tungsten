@@ -671,6 +671,14 @@ deduces the F₄ diagram and realizes a faithful 26-dimensional action
 with an invariant symmetric form. The degree-22 proof applies this
 theorem to the complex quotient of any competitor attaining the bound.
 
+At dimension 78, [the diagram distinguishes three possibilities](prelude/algebra/quotient_e6.sat).
+B₆ yields a symmetric 13, C₆ an alternating 12, and E₆ a faithful 27.
+For the [binary form of degree 16](benchmarks/discovery/tensor_degree16.sat),
+discovery selects E₆ by comparing principal weights and dimensions.
+The construction proves an upper bound of 78. The lower bound is 52.
+With `--classified`, Satori reconstructs both 27s and their invariant
+pairing on the discovered bracket.
+
 Satori derives the [Chevalley–Serre relations](prelude/algebra/chevalley_serre.sat)
 and [triangular decomposition](prelude/algebra/triangular_decomposition.sat)
 on the abstract quotient. For each certified minuscule table,
@@ -690,9 +698,18 @@ a symmetric form at the same dimension gives (0,1,0).
 certifies that no dominant integral labels give a Weyl dimension from
 2 through 25. Use `--dimension 27` for a single missing dimension.
 The [exclusion proof](prelude/algebra/highest_gap.sat) checks coroot
-reflections and covers the entire unbounded label space. It concerns
-the Weyl dimension equation. It does not derive that equation for
-arbitrary representations or rule out a specified pairing.
+reflections and covers the entire unbounded label space. It also excludes
+every principal character satisfying the specialized Weyl identity in
+that interval. It cannot exclude a pairing at an attained dimension.
+
+`satori discover-highest --weyl E6` emits the smallest representation,
+its coroot inventory, a grading by actual lowering edges and a proof of
+the dimension equation. [The general theorem](prelude/algebra/weyl_dimension.sat)
+derives the Weyl dimension formula from the principal specialization
+of the Weyl character identity. It proves that identity for every A₁
+string. In a finite certificate, a single checked specialization at
+a sufficiently large integer suffices. This leaves the general Weyl
+character theorem open.
 
 `satori discover-highest A2 1,1` builds the eight-dimensional adjoint
 module from the two Dynkin labels. The [generator](lib/highest_certificate.w)

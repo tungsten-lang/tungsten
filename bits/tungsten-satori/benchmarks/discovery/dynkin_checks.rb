@@ -314,7 +314,7 @@ def numbering_proof(lines, type, nodes)
 end
 
 def check_dynkin_families(satori, path)
-  lines = ["import algebra.sl2_diagram"]
+  lines = ["import algebra.sl2_diagram", "import algebra.highest_sparse"]
   highest_proofs(satori, lines)
   adjoints = []
   orbits = {}

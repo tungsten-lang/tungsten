@@ -122,6 +122,8 @@
     @lines.push("    (inj : ∀ x, Z x = o → "+@zeros.join(" ∧ ")+")")
     @lines.push("    (aa : ∀ p q, br (A p) (A q) = A ([b] p q))")
     target = law == "abstractBound" ? abstract_floor() : (@carrier || (@d == 4 ? 14 : @d+3))
+    if law == "rootBound"
+      target = root_floor()
     az = "    (az : ∀ p x, br (A p) (Z x) = Z ([r] p x))"
     if law == "linearBound"
       @lines.push(az+" : "+linear_floor().to_s+" ≤ r")
@@ -296,6 +298,10 @@
     @lines.push("    refine ⟨"+Array.new(@d,"?_").join(",")+"⟩")
     @d.times -> (i)
       @lines.push("    · rw \[← [s].undo"+(i+1).to_s+" x] <;> simp only \[[s].inverse,[vs]] <;> ring")
+  # The current small-quotient classification stops at dimension 52.
+  -> root_floor()
+    @carrier > 52 ? 52 : @carrier
+
   -> abstract_floor()
     @d == 6 ? 18 : (@d == 9 ? 15 : @d+3)
 
@@ -426,14 +432,16 @@
       @lines.push("  have bounds := cx.bound.[@kind] mix o c br L n B P p Q zero theory e f h v t1 t2 t3 live t4 [k] t5 [@carrier] (by [branch]; constructor <;> rfl)")
       @lines.push("  omega")
     if !bounds_only
-      @lines.push("-- [@grade] sharp simple dimension bound [@carrier] from the input embeddings")
+      bound = root_floor()
+      label = bound == @carrier ? "sharp simple" : "simple"
+      @lines.push("-- [@grade] [label] dimension bound [bound] from the input embeddings")
       endpoint = k == 22 ? ["rootBound","minimumModel"] : ["rootBound"]
       endpoint.each -> (law)
         assumptions(law,s+".sourceBracket",s+".sourceAction")
         @lines.push("  obtain ⟨B,P,p,K,T,Q,R,C,central,system,analysis,liveForm⟩ := [@grade].cartanDecomposition mix o c br L n D"+args)
         @lines.push(mark+"L.space"+args)
         @lines.push("  have data := torus.read n B P Q.quotient K T R system central analysis")
-        @lines.push("  have bounds := torus.lower.[@kind] mix o c br L n B P p Q data e f h v t1 t2 t3 live t4 [k] t5 [@carrier] factor.degree[k]")
+        @lines.push("  have bounds := torus.lower.[@kind] mix o c br L n B P p Q data e f h v t1 t2 t3 live t4 [k] t5 [bound] factor.degree[k]")
         if law == "rootBound"
           @lines.push("  omega")
         else

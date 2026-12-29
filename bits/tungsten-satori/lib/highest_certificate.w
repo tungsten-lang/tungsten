@@ -30,6 +30,24 @@
     entries = table.map(-> (row) select("k",row.map(-> (v) v.to_s)))
     lines.push("-> "+name+" (b k : ℕ) : ℝ := "+select("b",entries))
 
+  -> inventory(lines,search,key)
+    pos = search.positive.map(-> (p) p[0])
+    all = pos + pos.map(-> (v) v.map(-> (a) -a))
+    ids = {}
+    all.each_with_index -> (v,i) ids[v.join(",")] = i
+    transitions = all.map -> (v)
+      row = []
+      @rank.times -> (i)
+        w = v.dup()
+        w[i] -= search.pairing(v,i)
+        row.push(ids[w.join(",")])
+      row
+    lines.push("-> [key] (b k : ℕ) : ℕ := "+select("b",pos.map(-> (v) select("k",v.map(-> (a) a.to_s)))))
+    lines.push("-> highest.next (b k : ℕ) : ℕ := "+select("b",transitions.map(-> (v) select("k",v.map(-> (a) a.to_s)))))
+    lines.push("+ highest.inventory : weyl.inventory "+@rank.to_s+" "+pos.size.to_s+" highest.a [key] highest.next")
+    lines.push("  unfold weyl.inventory")
+    lines.push("  decide")
+
 # Synthesize a finite highest-weight certificate from a Cartan
 # matrix and labels. Rows in a repeated weight space need not be monomial.
 + HighestCertificate < HighestNotation
@@ -70,6 +88,16 @@
       @gram = @model.pairing(@model,first)
     @gram[first][0] == Q_ONE ? 1 : 2
 
+  # Keep small tables compact. Large minuscule orbits can check the
+  # mixed commutators by a single entry on either side of each row.
+  -> sparse_rows?()
+    @model.minuscule && @size > 10
+
+  -> support(lines,name,ops)
+    entries = ops.map -> (matrix)
+      select("k",matrix.map(-> (row) row.empty?() ? "0" : row.keys.first.to_s))
+    lines.push("-> "+name+" (b k : ℕ) : ℕ := "+select("b",entries))
+
   -> emit(lines,name,paired)
     h = name+"."
     lines.push("")
@@ -80,9 +108,19 @@
     tensor(lines,h+"f",@lowering)
     tensor(lines,h+"r",@recovery)
     args = @rank.to_s+" "+@size.to_s+" "+h+"a "+h+"v "+h+"e "+h+"f "+h+"r"
-    lines.push("+ "+h+"local : hw.check "+args)
-    lines.push("  unfold hw.check")
-    lines.push("  decide")
+    if sparse_rows?()
+      support(lines,h+"up",@raising)
+      support(lines,h+"down",@lowering)
+      ext = args+" "+h+"up "+h+"down"
+      lines.push("+ "+h+"rows : hw.sparse "+ext)
+      lines.push("  unfold hw.sparse")
+      lines.push("  decide")
+      lines.push("+ "+h+"local : hw.check "+args)
+      lines.push("  exact hw.dense "+ext+" "+h+"rows")
+    else
+      lines.push("+ "+h+"local : hw.check "+args)
+      lines.push("  unfold hw.check")
+      lines.push("  decide")
     sign = 0
     if paired
       sign = form_sign()
@@ -103,6 +141,31 @@
       lines.push("  exact hw.with_form "+args+" "+sign.to_s+" "+h+"q "+h+"inv "+h+"local "+h+"form")
     else
       lines.push("  exact hw.without_form "+args+" "+h+"local")
+
+  # One exact principal specialization suffices. Its modulus exceeds
+  # both sides of the proposed dimension equation, even for a bad guess.
+  -> weyl(lines)
+    search = HighestSearch.new(@cartan)
+    inventory(lines,search,"highest.coroot")
+    args = @rank.to_s+" "+search.positive.size.to_s+" highest.coroot"
+    depths = [0]
+    @model.parents.each -> (edge)
+      if edge != nil
+        depths.push(depths[edge[0]]+1)
+    lines.push("-> highest.head (j : ℕ) : ℕ := "+select("j",@model.weights[0].map(-> (v) v.to_s)))
+    lines.push("-> highest.depth (b : ℕ) : ℕ := "+select("b",depths.map(-> (v) v.to_s)))
+    lines.push("+ highest.grading : weyl.graded [@rank] [@size] highest.a highest.v highest.f highest.head highest.depth")
+    lines.push("  unfold weyl.graded")
+    lines.push("  decide")
+    num = "weyl.value [args] highest.head"
+    den = "[@size] * weyl.value [args] (fun j => 0)"
+    lines.push("-> highest.modulus : ℕ := [den] + [num] + 1")
+    trace = args+" highest.head [@size] highest.depth"
+    lines.push("+ highest.character : weyl.character [trace] (highest.modulus+1)")
+    lines.push("  unfold weyl.character")
+    lines.push("  decide")
+    lines.push("+ highest.dimension : [num] = [den]")
+    lines.push("  exact weyl.sample [trace] highest.modulus (by decide) (by decide) highest.character")
 
   # State the labels explicitly, so the audit checks the multiplicity
   # of each reported weight against the actual Cartan operators.
@@ -241,27 +304,8 @@
     @search = HighestSearch.new(@cartan)
     @args = @rank.to_s+" "+@search.positive.size.to_s+" highest.v"
     @range = @args+" "+@lo.to_s+" "+@hi.to_s
-    @lines = ["import algebra.highest_gap"]
+    @lines = ["import algebra.weyl_dimension"]
     @count = 0
-
-  -> inventory()
-    pos = @search.positive.map(-> (p) p[0])
-    all = pos + pos.map(-> (v) v.map(-> (a) -a))
-    ids = {}
-    all.each_with_index -> (v,i) ids[v.join(",")] = i
-    transitions = all.map -> (v)
-      row = []
-      @rank.times -> (i)
-        w = v.dup()
-        w[i] -= @search.pairing(v,i)
-        row.push(ids[w.join(",")])
-      row
-    labels(@lines,"highest.a",@cartan.map(-> (row) row.map(-> (a) -a)))
-    @lines.push("-> highest.v (b k : ℕ) : ℕ := "+select("b",pos.map(-> (v) select("k",v.map(-> (a) a.to_s)))))
-    @lines.push("-> highest.next (b k : ℕ) : ℕ := "+select("b",transitions.map(-> (v) select("k",v.map(-> (a) a.to_s)))))
-    @lines.push("+ highest.inventory : weyl.inventory "+@rank.to_s+" "+pos.size.to_s+" highest.a highest.v highest.next")
-    @lines.push("  unfold weyl.inventory")
-    @lines.push("  decide")
 
   -> point(v)
     "(fun j => "+select("j",v.map(-> (a) a.to_s))+")"
@@ -289,15 +333,20 @@
     name
 
   -> emit()
-    inventory()
+    labels(@lines,"highest.a",@cartan.map(-> (row) row.map(-> (a) -a)))
+    inventory(@lines,@search,"highest.v")
     root = cover(Array.new(@rank,0),0)
     @lines.push("+ highest.excluded (d : ℕ) (w : ℕ → ℕ) (lo : "+@lo.to_s+" ≤ d) (hi : d ≤ "+@hi.to_s+") :")
     @lines.push("    weyl.value "+@args+" w ≠ d * weyl.value "+@args+" (fun j => 0)")
     @lines.push("  exact weyl.exclude "+@range+" "+root+" d w lo hi")
+    @lines.push("+ highest.noCharacter (d : ℕ) (w h : ℕ → ℕ) (lo : [@lo] ≤ d) (hi : d ≤ [@hi]) :")
+    @lines.push("    ¬ (∀ q, 1 < q → weyl.character [@args] w d h q)")
+    @lines.push("  intro character")
+    @lines.push("  exact highest.excluded d w lo hi (weyl.dimension [@args] w d h character)")
     @lines.join("\n")
 
 -> satori_discover_highest(args)
-  usage = "usage: satori discover-highest \[--prove-impossible] \[--max-dimension N] \[--dimension N] \[--form symmetric|alternating|none] TYPE \[LABELS]"
+  usage = "usage: satori discover-highest \[--prove-impossible|--weyl] \[--max-dimension N] \[--dimension N] \[--form symmetric|alternating|none] TYPE \[LABELS]"
   begin
     options = {}
     i = 1
@@ -306,7 +355,7 @@
       value = args[i+1]
       if options[key] != nil
         raise usage
-      if key == "--prove-impossible"
+      if key == "--prove-impossible" || key == "--weyl"
         options[key] = true
         i += 1
         next
@@ -325,7 +374,7 @@
     limit = options["--max-dimension"] || 64
     if options["--prove-impossible"]
       target = options["--dimension"]
-      if args.size != i+1 || options["--form"] != nil || limit < 2 || (target != nil && (target < 2 || target > limit))
+      if options["--weyl"] || args.size != i+1 || options["--form"] != nil || limit < 2 || (target != nil && (target < 2 || target > limit))
         raise usage
       kind = args[i]
       rank = kind.slice(1,kind.size-1).to_i
@@ -349,9 +398,14 @@
       cert = HighestCertificate.new(matrix,labels,limit)
     else
       raise usage
-    lines = ["import algebra.highest_pairing","-- highest labels "+cert.model.weights[0].join(",")]
+    base = cert.sparse_rows?() ? "algebra.highest_sparse" : "algebra.highest_pairing"
+    lines = ["import "+base,"-- highest labels "+cert.model.weights[0].join(",")]
+    if options["--weyl"]
+      lines.push("import algebra.weyl_dimension")
     cert.emit(lines,"highest",cert.model.lowest(cert.model) != nil)
     cert.spectrum(lines,"highest")
+    if options["--weyl"]
+      cert.weyl(lines)
     << lines.join("\n")
     return 0
   rescue e

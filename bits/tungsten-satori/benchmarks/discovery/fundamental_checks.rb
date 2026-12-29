@@ -73,7 +73,7 @@ def check_fundamental_modules(proof, h, ops, simple, roots, diag, torus, dual, d
   depths = []
   checks = 0
   requested = dims.each_index.select { |i| !defining || dims[i] == defining }
-  abort "missing defining weight" if defining && !requested.one?
+  abort "missing defining weight" if defining && requested.size != (defining == 27 ? 2 : 1)
   weights = requested.to_h do |i|
     d = dims.fetch(i)
     tag = "rep#{i+1}"

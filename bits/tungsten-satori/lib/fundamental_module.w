@@ -413,15 +413,20 @@
     modules = []
     paths = fundamental_paths(@lie)
     @lines.push("-- [@name] operator paths generators "+paths.letters.size.to_s+" rank "+paths.rank.to_s+" depth "+paths.depth.to_s+" checks "+paths.checks.size.to_s)
-    # F4 has much larger fundamental modules as well. Recover the
-    # defining action in the node order of the actual bracket.
+    # Recover the smallest action in the actual node order. For E6
+    # also take its dual, whose head is the negative lowest weight.
     defining = nil
     if system.kind == "F4"
       defining = HighestSearch.new(system.cartan).find(26,nil,1).model
+    if system.kind == "E6"
+      defining = HighestSearch.new(system.cartan).find(27,nil,0).model
     system.simple.each_with_index -> (root,i)
+      model = defining
       if defining != nil && defining.weights[0][i] == 0
-        next
-      model = defining || FundamentalModule.new(system.cartan,i).build()
+        if system.kind != "E6" || defining.weights.last[i] != -1
+          next
+        model = nil
+      model = model || FundamentalModule.new(system.cartan,i).build()
       model.extend(@lie,coords,paths)
       modules.push([i,model])
       if model.minuscule

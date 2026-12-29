@@ -1,0 +1,124 @@
+import algebra.highest_gap
+
+-- Link the depth list to actual lowering edges, including the choice
+-- of a basis in any repeated weight space. The Cartan table is negated.
+-> weyl.graded (l d : ℕ) (a v : ℕ → ℕ → ℝ) (F : ℕ → ℕ → ℕ → ℝ) (w h : ℕ → ℕ) : Prop :=
+  (∀ i < l, v 0 i = sl2.num.real (w i)) ∧ h 0 = 0 ∧
+  ∀ b < d, 0 < b → ∃ t < b, ∃ j < l, F j b t ≠ 0 ∧ h b = h t+1 ∧
+    ∀ i < l, v b i = v t i + a i j
+
+-- Principal specialization. h lists depths below the highest line,
+-- once per basis coordinate, including repetitions of a weight.
+-> weyl.trace (d : ℕ) (h : ℕ → ℕ) (q : ℕ) : ℕ := ∑ b < d, q ^ (h b)
+-> weyl.alternant (l k : ℕ) (v : ℕ → ℕ → ℕ) (w : ℕ → ℕ) (q : ℕ) : ℕ :=
+  ∏ b < k, (q ^ (∑ j < l, v b j * (w j + 1)) - 1)
+
+-> weyl.character (l k : ℕ) (v : ℕ → ℕ → ℕ) (w : ℕ → ℕ) (d : ℕ) (h : ℕ → ℕ) (q : ℕ) : Prop :=
+  weyl.trace d h q * weyl.alternant l k v (fun j => 0) q = weyl.alternant l k v w q
+
+-- Extract the first nonzero term at q=1 without limits or division.
++ weyl.power (m n : ℕ) : ∃ t, (m+1)^n = 1 + m*(n+m*t)
+  induction n with n ih
+  · use 0; ring
+  obtain ⟨t,eq⟩ := ih
+  use n+(m+1)*t
+  rw [succ_eq_add_one.nat,pow_succ.nat,eq]; ring
+
++ weyl.leading (l k : ℕ) (v : ℕ → ℕ → ℕ) (w : ℕ → ℕ) (m : ℕ) :
+    ∃ t, weyl.alternant l k v w (m+1) = (weyl.value l k v w + m*t) * m^k
+  unfold weyl.alternant weyl.value
+  induction k with k ih
+  · use 0; rw [prod_below_zero,prod_below_zero]; ring
+  obtain ⟨t,eq⟩ := ih
+  set b := (∑ j < l, v k j * (w j + 1)) with db
+  obtain ⟨u,step⟩ := weyl.power m b
+  have factor : (m+1)^b - 1 = m*(b+m*u) := by rw [step]; omega
+  use t*b + (weyl.value l k v w + m*t)*u
+  unfold weyl.value
+  rw [succ_eq_add_one.nat,prod_below_succ,prod_below_succ,pow_succ.nat,eq,← db,factor]
+  ring
+
++ weyl.constant (d : ℕ) (h : ℕ → ℕ) (m : ℕ) :
+    ∃ t, weyl.trace d h (m+1) = d + m*t
+  unfold weyl.trace
+  induction d with d ih
+  · use 0; rw [sum_below_zero]; ring
+  obtain ⟨t,eq⟩ := ih
+  obtain ⟨u,step⟩ := weyl.power m (h d)
+  use t+h d+m*u
+  rw [succ_eq_add_one.nat,sum_below_succ,eq,step]; ring
+
++ weyl.unique (m a b x y : ℕ) (ha : a < m) (hb : b < m) (eq : a + m*x = b + m*y) : a = b
+  by_cases lt : m*x < m*y
+  · have low := multiple_gap.nat m x y lt; omega
+  by_cases gt : m*y < m*x
+  · have high := multiple_gap.nat m y x gt; omega
+  omega
+
+-- A single value at sufficiently large q already suffices for the
+-- dimension. No a priori ratio, divisibility or interpolation is used.
++ weyl.sample (l k : ℕ) (v : ℕ → ℕ → ℕ) (w : ℕ → ℕ) (d : ℕ) (h : ℕ → ℕ) (m : ℕ)
+    (left : d * weyl.value l k v (fun j => 0) < m) (right : weyl.value l k v w < m)
+    (identity : weyl.character l k v w d h (m+1)) :
+    weyl.value l k v w = d * weyl.value l k v (fun j => 0)
+  obtain ⟨x,A⟩ := weyl.leading l k v (fun j => 0) m
+  obtain ⟨y,B⟩ := weyl.leading l k v w m
+  obtain ⟨t,C⟩ := weyl.constant d h m
+  unfold weyl.character at identity
+  rw [A,B,C,← mul_assoc.nat] at identity
+  have eq := mul_right_cancel_pos.nat _ _ (m^k) (pow_pos.nat m k (by omega)) identity
+  apply weyl.unique m _ _ y (d*x + t*(weyl.value l k v (fun j => 0) + m*x)) right left
+  rw [← eq]; ring
+
++ weyl.dimension (l k : ℕ) (v : ℕ → ℕ → ℕ) (w : ℕ → ℕ) (d : ℕ) (h : ℕ → ℕ)
+    (character : ∀ q, 1 < q → weyl.character l k v w d h q) :
+    weyl.value l k v w = d * weyl.value l k v (fun j => 0)
+  apply weyl.sample l k v w d h (weyl.value l k v w + d * weyl.value l k v (fun j => 0) + 1)
+  · omega
+  · omega
+  apply character; omega
+
+-- The geometric polynomial [n]_q removes the common factor q-1.
+-> weyl.geom (q n : ℕ) : ℕ := ∑ i < n, q ^ i
+
++ weyl.step (q n : ℕ) : weyl.geom q (n+1) = weyl.geom q n + q^n
+  unfold weyl.geom
+  rw [sum_below_succ]
+
++ weyl.geomZero (q : ℕ) : weyl.geom q 0 = 0
+  unfold weyl.geom
+  rw [sum_below_zero]
+
++ weyl.diff (q n : ℕ) (pos : 1 < q) : q^n - 1 = (q-1) * weyl.geom q n
+  have add : q^n = 1 + (q-1) * weyl.geom q n := by
+    induction n with n ih
+    · rw [weyl.geomZero]; ring
+    have unit : q-1+1 = q := by omega
+    rw [succ_eq_add_one.nat,weyl.step,pow_succ.nat]
+    have move : q^n*q = q^n + (q-1)*q^n := by
+      calc
+        q^n*q = q^n*(q-1+1) := by rw [unit]
+        _ = q^n + (q-1)*q^n := by ring
+    rw [move,ih]; ring
+  omega
+
++ weyl.a1 (n q : ℕ) (pos : 1 < q) :
+    weyl.character 1 1 (fun b j => 1) (fun j => n) (n+1) (fun b => b) q
+  have prod : ∀ f : ℕ → ℕ, (∏ i < 1, f i) = f 0 := by
+    intro f
+    have one : 1 = 0+1 := by omega
+    rw [one,prod_below_succ,prod_below_zero]; ring
+  have sum : ∀ f : ℕ → ℕ, (∑ i < 1, f i) = f 0 := by
+    intro f
+    have one : 1 = 0+1 := by omega
+    rw [one,sum_below_succ,sum_below_zero]; ring
+  unfold weyl.character weyl.alternant weyl.trace
+  rw [prod,prod,sum,sum]
+  have high : 1*(n+1) = n+1 := by ring
+  rw [pow_one.nat,high,weyl.diff q (n+1) pos]
+  unfold weyl.geom
+  ring
+
++ weyl.a1Dimension (n : ℕ) :
+    weyl.value 1 1 (fun b j => 1) (fun j => n) = (n+1)*weyl.value 1 1 (fun b j => 1) (fun j => 0)
+  exact weyl.dimension 1 1 (fun b j => 1) (fun j => n) (n+1) (fun b => b) (weyl.a1 n)

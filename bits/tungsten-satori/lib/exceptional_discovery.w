@@ -570,10 +570,10 @@
       raise err
     true
 
-  -> natural()
+  -> natural(plan)
     @require_simple = true
     @square = TensorSquare.new(@system,@ctx)
-    @fit = @d == 23 ? PrincipalBracket.new(@d,"F4",4) : NaturalBracket.new(@d)
+    @fit = plan.construct()
     @fit.build(@square)
     @n = @fit.matrices.size
     @diagonal = @fit.diagonal
@@ -1051,14 +1051,18 @@
     native = cross == :equivariant || cross == :free_complement
     fit = -> (frame)
       model = GradedLieAlgebra.new(frame.mod,frame.system,@g.ctx)
-      natural = false
-      if input && [6,9,13,15,23].include?(@g.dim) && frame.system.kind == "A1"
+      plan = nil
+      classical = [6,9,13,15].include?(@g.dim)
+      if input && (classical || @g.dim > 15) && frame.system.kind == "A1"
         chain = []
         @g.dim.times -> (i) chain.push([2*i+1-@g.dim,1])
         weights = frame.system.coroots[0]
-        natural = weights == chain || weights == chain.reverse
-      if natural
-        @lie = model.natural()
+        if weights == chain || weights == chain.reverse
+          choice = PrincipalPlan.new(@g.dim)
+          if classical || choice.rank != nil
+            plan = choice
+      if plan != nil
+        @lie = model.natural(plan)
       else
         modes = cross == :unrestricted ? [:plane,:cross] : (cross ? [:cross] : nil)
         if native
@@ -1589,7 +1593,7 @@
       construct(@lie)
       split_cartan()
       @uses_carrier = true
-      @uses_f4 = !@bounds_only && @lie.fit.is_a?(PrincipalBracket)
+      @uses_f4 = !@bounds_only && @lie.fit.family == "F4"
       Sl2Transport.new(@source,@g,@ty,@lines,@frame).emit(@lie.n,@classified,@bounds_only)
       if [6,9].include?(d)
         UnitaryCertificate.new(@source+"Unitary",@ty,@lines,@lie.fit,d).emit(@source+"Stab")

@@ -130,6 +130,15 @@ prop_structure factor.Natural (g : ℝ → ℝ → γ → γ → γ) (zero : γ)
 + factor.degree14 : factor.rule 14 36
   exact ⟨8,by right; omega,by omega,carrier.tetradecic⟩
 
++ factor.degree16 : factor.rule 16 52
+  refine ⟨9,by right; omega,by omega,?_⟩
+  intro n data
+  obtain big | ⟨r,⟨hr,cost⟩ | ⟨hr,cost⟩ | ⟨hr,cost⟩⟩ := carrier.four n 4 data (by omega)
+  · omega
+  · have sq := carrier.square r 9 hr; omega
+  · have sq := carrier.square r 13 hr; omega
+  have sq := carrier.square r 12 hr; omega
+
 + factor.high (k : ℕ) (high : 18 ≤ k) : factor.rule k 52
   exact ⟨10,by right; omega,by omega,by intro d slot; exact carrier.high d k slot high⟩
 

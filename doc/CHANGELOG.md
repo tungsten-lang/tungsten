@@ -36,6 +36,17 @@
   together behind, and so did each `return` in interpreted code. Satori's
   `ranking` proof took 1.7 GB and takes 0.4 now.
   `spec/core/runtime_address_memory_spec.w`.
+- **128-bit arguments arrive whole on x86-64** — Cinder passed the lower half
+  of an `i128` or `u128` argument only, and every argument behind it one place
+  off. On Linux x86-64 that made `gcd` and `lcm` of large integers, `Decimal`
+  remainders, printed `i128` values and certified enclosures wrong. The x86-64
+  code now follows the System V convention, and links with clang's.
+  `spec/parity/i128_arguments_spec.w`.
+- **A parameter may have the name of a method** — compiled code took
+  `half / 2` for the method reference `half/2` when `half` was a parameter and
+  a method of that name existed: a function object instead of a number, or
+  `E_LOWER_ARITY`, also inside `core/`: a program with its own `root(n)` could
+  not call `prime?`. `spec/parity/parameter_named_like_method_spec.w`.
 - **A variable set in a `while` loop keeps its value behind the loop** — in
   compiled code it was nil when the loop body held its only assignment and the
   value was not a number: `while t < 3; r = f(t); t += 1; end; << r`. The same

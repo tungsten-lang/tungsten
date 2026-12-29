@@ -1653,7 +1653,7 @@ module Tungsten
             interpreter.check_arity!(name, args.size, 0)
             next call_string_w_method.call(name, recv.to_s, args, nil) unless block
 
-            catch(Tungsten::BREAK_SIGNAL) { recv.to_s.public_send(iterator, &block) }
+            recv.to_s.public_send(iterator, &block)
             recv
           end
         end
@@ -1986,10 +1986,8 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("each") do |recv, _args, block|
-          catch(Tungsten::BREAK_SIGNAL) do
-            recv.each { |item| block.call(item) }
-          end
-          recv
+          recv.each { |item| block.call(item) }
+          recv unless recv.is_a?(::Range)
         end
 
         interpreter.define_method_builtin("map") do |recv, _args, block|

@@ -1221,6 +1221,7 @@ module Tungsten
             break
           end
         when :".", :"&."
+          safe = @token.type?(:"&.")
           next_token_skip_space
           # Inside brackets the compiled lexer emits no NL tokens, so a
           # trailing dot may continue the chain on the next line:
@@ -1255,6 +1256,7 @@ module Tungsten
                    else
                      args ? Call.new(atomic, name, args) : Call.new(atomic, name)
                    end
+          atomic.safe = safe
           atomic.set_location(name_file, name_row, name_col)
         when :MAP
           # A bound denominator in x/r[i] belongs to parse_mul_or_div.
@@ -2865,7 +2867,7 @@ module Tungsten
                skip_whitespace
                @token.type?(:INDENT) ? with_indent { parse_body } : Nil.new
              else
-               parse_assignment_no_control
+               control_transfer? ? parse_expression : parse_assignment_no_control
              end
 
       @nested_methods -= 1
@@ -3496,7 +3498,7 @@ module Tungsten
         end
       elsif @token.type?(:EOF) || @token.type?(:DEDENT)
         body = List.new
-      elsif @token.type?(:KEYWORD) && (@token.value == :return || @token.value == :break || @token.value == :next)
+      elsif control_transfer?
         # Control flow as the inline body: ->(x) return false if x < 0 —
         # a non-local return from the enclosing method, legal in the
         # compiled parser. parse_assignment_no_control would void-check it.
@@ -3509,6 +3511,10 @@ module Tungsten
       end
 
       Block.new(args, body)
+    end
+
+    def control_transfer?
+      @token.type?(:KEYWORD) && %i[return break next].include?(@token.value)
     end
 
     # Peek ahead to distinguish { key: val } (hash) from { body } (block).

@@ -10,7 +10,6 @@ module Tungsten
   # throw/catch bypasses rescue clause checking during stack unwinding.
   BREAK_SIGNAL  = :w_break
   NEXT_SIGNAL   = :w_next
-  RETURN_SIGNAL = :w_return
   RECASE_SIGNAL = :w_recase
 
   # Ruby-host adapter for the structured Core RegexMatch contract. Keep this
@@ -162,6 +161,8 @@ module Tungsten
     NO_LITERAL_CASE_LOOKUP = Object.new.freeze
     BYTECODE_ENABLED = ENV["TUNGSTEN_BYTECODE"] == "1"
     DISPATCH_PROFILE_ENABLED = ENV["TUNGSTEN_PROFILE_CALLS"] == "1" || ENV["TUNGSTEN_PROFILE_DISPATCH"] == "1"
+    NEXTS  = 1
+    BREAKS = 2
     SIMPLE_WHILE_UNSUPPORTED = Object.new.freeze
     SIMPLE_WHILE_ALWAYS_TRUE = Object.new.freeze
     SIMPLE_METHOD_UNSUPPORTED = Object.new.freeze
@@ -193,12 +194,12 @@ module Tungsten
     }.freeze
 
     # Pre-compute once per method body whether it contains a Return node.
-    # Avoids catch(RETURN_SIGNAL) overhead (~3% of total) on every call
-    # when the method never returns early.
+    # Avoids the overhead of `catch` (~3% of total) on every call when the
+    # method never returns early. A `return` in a lambda leaves the method too.
     def self.body_has_return?(node)
       return false unless node
       return true if node.is_a?(AST::Return)
-      return false if node.is_a?(AST::Def) || node.is_a?(AST::ClassDef) ||
+      return false if (node.is_a?(AST::Def) && node.name) || node.is_a?(AST::ClassDef) ||
                       node.is_a?(AST::ModuleDef) || node.is_a?(AST::TraitDef)
 
       node.children { |c| return true if body_has_return?(c) }
@@ -207,8 +208,8 @@ module Tungsten
 
     def self.body_has_break?(node)
       body_has_control_signal?(node, AST::Break, :@has_break) do |child|
-        child.is_a?(AST::Def) || child.is_a?(AST::Fn) ||
-          child.is_a?(AST::While) || child.is_a?(AST::Until) || child.is_a?(AST::With)
+        child.is_a?(AST::Def) || child.is_a?(AST::Fn) || child.is_a?(AST::Block) ||
+          child.is_a?(AST::While) || child.is_a?(AST::With)
       end
     end
 
@@ -217,6 +218,11 @@ module Tungsten
         child.is_a?(AST::Def) || child.is_a?(AST::Fn) || child.is_a?(AST::Block) ||
           child.is_a?(AST::While) || child.is_a?(AST::With)
       end
+    end
+
+    # What else than its end ends a block or a lambda with this body.
+    def self.exit_flags(body)
+      (body_has_next?(body) ? NEXTS : 0) | (body_has_break?(body) ? BREAKS : 0)
     end
 
     def self.body_has_control_signal?(node, signal_class, cache_ivar, &boundary)
@@ -476,7 +482,7 @@ module Tungsten
       @source = source
       @file_sources[@current_file] = source if @current_file
       ast = parse_with_file(source, @current_file)
-      evaluate(ast)
+      catch(@env) { evaluate(ast) }
     rescue Tungsten::Error => e
       e.call_stack ||= build_call_stack
       raise
@@ -520,9 +526,11 @@ module Tungsten
 
     def evaluate_isolated(source, file_path: nil)
       snapshot = save_state
-      @env = Environment.new(@env, barrier: true)
+      outer_program = @program_env
+      @env = @program_env = Environment.new(@env, barrier: true)
       run(source, file_path: file_path)
     ensure
+      @program_env = outer_program
       restore_state(snapshot)
     end
 
@@ -2331,6 +2339,7 @@ module Tungsten
         cached_param_slot_names(node, node.args || EMPTY_ARGS) unless node.slot_names_template
         cached_simple_method_plan(node) unless node.simple_method_plan
         node.has_return = Interpreter.body_has_return?(node.body) if node.has_return.nil?
+        node.exit_flags = Interpreter.exit_flags(node.body) if node.name.nil? && node.exit_flags == -1
         slot_names = lambda_slot_names(node) if node.name.nil?
         node = node.dup
         node.slot_names_template = slot_names if slot_names
@@ -2376,13 +2385,17 @@ module Tungsten
       visit_def(AST::Def.new(nil, names.map { |name| AST::Arg.new(name) }, call))
     end
 
-    def bind_closure_block(block)
+    def bind_closure_block(block, receiver = @self_stack.last)
       return nil unless block
 
       cached_param_slot_names(block, block.args || EMPTY_ARGS) unless block.slot_names_template
       cached_simple_block_plan(block) unless block.simple_block_plan
-      block.has_next_flag = Interpreter.body_has_next?(block.body) ? 1 : 0 if block.has_next_flag == -1
+      block.exit_flags = Interpreter.exit_flags(block.body) if block.exit_flags == -1
       bound = block.dup
+      if block.exit_flags >= BREAKS && @block_call
+        bound.owner_call = @block_call
+        @block_call.receiver = receiver
+      end
       bound.closure_env = @env
       bound.closure_self = @self_stack.last
       bound.closure_block = @current_block
@@ -2570,6 +2583,24 @@ module Tungsten
       -1
     end
 
+    # The call of a block with `break`: where it goes, and what `each` gives then.
+    BlockCall = Struct.new(:receiver)
+
+    # A `break` in a block ends the call that the block belongs to, however deep
+    # below it the block runs. The call gives nil, and `each` its receiver.
+    def visit_block_call(node)
+      return visit_call(node) unless Interpreter.body_has_break?(node.block.body)
+
+      outer = @block_call
+      @block_call = ended = BlockCall.new
+      begin
+        catch(ended) { return visit_call(node) }
+      ensure
+        @block_call = outer
+      end
+      ended.receiver if node.name == "each" && no_call_args?(node.args) && !ended.receiver.is_a?(::Range)
+    end
+
     def visit_call(node)
       if node.obj
         # Match the Tungsten tree walker. Code generation directives do
@@ -2580,6 +2611,8 @@ module Tungsten
         end
 
         recv = node.obj.eval_in(self)
+        return nil if recv.nil? && node.safe
+
         return interpreted_value_bits(recv) if node.name == "$value"
 
         if recv.is_a?(Tungsten::Measurement)
@@ -2611,7 +2644,7 @@ module Tungsten
             end
           )
         end
-        block = bind_closure_block(block) if block
+        block = bind_closure_block(block, recv) if block
 
         if recv.is_a?(Quantity) && node.name == "of"
           substance = node.args[0].eval_in(self).to_s
@@ -2661,15 +2694,6 @@ module Tungsten
 
           method = resolve_w_method(node, owner, node.name)
           if method
-            # Like a built-in iterator, a user-defined each owns its block's
-            # break. Let an ordinary return preserve the method's own result.
-            if block && node.name == "each" && no_call_args?(node.args)
-              catch(BREAK_SIGNAL) do
-                return call_w_method_from_nodes(recv, method, node.args, block, call_node: node)
-              end
-              return recv
-            end
-
             # Implicit construction from the receiver's class: a one-param
             # method called with N>1 args wraps them in receiver.class.new(...)
             # when that constructor takes N args —
@@ -3690,17 +3714,57 @@ module Tungsten
       @current_block = block.closure_block if block.closure_env
       @self_stack.push(block.closure_self) if block.closure_env
       begin
-        hn = block.has_next_flag
-        if hn == -1
-          hn = Interpreter.body_has_next?(block.body) ? 1 : 0
-          block.has_next_flag = hn
+        flags = block.exit_flags
+        flags = block.exit_flags = Interpreter.exit_flags(block.body) if flags == -1
+        case flags
+        when 0 then block.body.eval_in(self)
+        when NEXTS then catch(NEXT_SIGNAL) { block.body.eval_in(self) }
+        else execute_breaking_block(block)
         end
-        hn == 1 ? catch(NEXT_SIGNAL) { block.body.eval_in(self) } : block.body.eval_in(self)
       ensure
         @self_stack.pop if block.closure_env
         @current_block = old_block
         @env = old_env
       end
+    end
+
+    # `break` ends the call that the block belongs to.
+    def execute_breaking_block(block)
+      catch(BREAK_SIGNAL) do
+        return catch(NEXT_SIGNAL) { block.body.eval_in(self) }
+      end
+      leave_scope(block.owner_call)
+    end
+
+    # `next` and `break` end a lambda, which belongs to no call.
+    def execute_lambda_body(func, env)
+      body = func.body
+      catch(env) do
+        catch(NEXT_SIGNAL) do
+          catch(BREAK_SIGNAL) { return body.eval_in(self) }
+          nil
+        end
+      end
+    end
+
+    def leave_scope(scope, value = nil)
+      throw scope, value
+    rescue ::UncaughtThrowError
+      raise typed_runtime_error("RuntimeError", "cannot return from block after enclosing function has exited")
+    end
+
+    # `return` leaves the function or method around it, also from a block or a
+    # lambda. Outside of functions it leaves the lambda, or the program.
+    def return_scope
+      env = @env
+      lambda_env = nil
+      while env.parent && !env.equal?(@program_env)
+        return env if env.barrier?
+
+        lambda_env ||= env if env.lambda?
+        env = env.parent
+      end
+      lambda_env || env
     end
 
     def collect_free_vars(node, env)
@@ -3984,10 +4048,10 @@ module Tungsten
         end
         if @profile_enabled
           with_profile_callable(method) do
-            hr ? catch(RETURN_SIGNAL) { body.eval_in(self) } : body.eval_in(self)
+            hr ? catch(env) { body.eval_in(self) } : body.eval_in(self)
           end
         else
-          hr ? catch(RETURN_SIGNAL) { body.eval_in(self) } : body.eval_in(self)
+          hr ? catch(env) { body.eval_in(self) } : body.eval_in(self)
         end
       ensure
         @call_locations.pop
@@ -4692,7 +4756,7 @@ module Tungsten
         [:break_if, condition, value]
       when AST::Call
         return nil unless node.obj
-        return nil if node.block
+        return nil if node.block || node.safe
 
         receiver = simple_while_receiver_expression(node.obj, names)
         return nil unless receiver
@@ -5264,7 +5328,7 @@ module Tungsten
     end
 
     def visit_return(node)
-      throw RETURN_SIGNAL, (node.value ? node.value.eval_in(self) : nil)
+      leave_scope(return_scope, node.value ? node.value.eval_in(self) : nil)
     end
 
     def visit_var(node)
@@ -7048,12 +7112,14 @@ module Tungsten
         func.has_return = hr
       end
       begin
-        if @profile_enabled
+        if func.name.nil? && func.exit_flags != 0
+          execute_lambda_body(func, env)
+        elsif @profile_enabled
           with_profile_callable(func) do
-            hr ? catch(RETURN_SIGNAL) { body.eval_in(self) } : body.eval_in(self)
+            hr ? catch(env) { body.eval_in(self) } : body.eval_in(self)
           end
         else
-          hr ? catch(RETURN_SIGNAL) { body.eval_in(self) } : body.eval_in(self)
+          hr ? catch(env) { body.eval_in(self) } : body.eval_in(self)
         end
       ensure
         @current_block = old_block
@@ -7562,7 +7628,7 @@ module Tungsten
     public :value_to_s, :join_values
     public :decode_w_value, :cached_symbol_value, :visit_alias, :visit_and, :visit_array_literal,
            :visit_assign, :visit_assign_op, :visit_begin, :visit_binary_op, :visit_boolean,
-           :visit_break, :visit_byte_array_interpolation, :visit_byte_array_literal, :visit_call,
+           :visit_block_call, :visit_break, :visit_byte_array_interpolation, :visit_byte_array_literal, :visit_call,
            :visit_case_expr, :visit_case_expr_dispatch, :visit_char, :visit_cidr4, :visit_cidr6,
            :visit_class_def, :visit_class_var, :visit_color_literal, :visit_currency_literal,
            :visit_date, :visit_date_time, :visit_def, :visit_duration, :visit_fn, :visit_global_var,

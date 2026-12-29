@@ -518,13 +518,15 @@ RSpec.describe Tungsten::Interpreter do
         yield c
 
       i = 0
-      while true
+      seen = []
+      while i < 2
         each3(1, 2, 3) -> (n)
           break if n == 2
+          seen.push(n)
         i += 1
-      i
+      seen
     W
-    expect(run(code)).to eq(0)
+    expect(run(code)).to eq([ 1, 1 ])
   end
 
   it "evaluates ternary" do

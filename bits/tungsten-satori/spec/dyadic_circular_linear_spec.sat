@@ -1,0 +1,23 @@
+import dyadic_circular_linear
+
+-- Compare overlapping triples in a five-cycle with signed
+-- coefficients, including an explicit minimizing witness.
+-> dcsl.triple (t x : ℕ) : Prop :=
+  x = 4 ∨ (if t < 2 then dj.ends t (t+2) x else dj.ends (2*(t-2)) (2*(t-2)+1) x)
+
+-> dcsl.sign (t : ℕ) : ℝ := if t < 2 then 1 else -1
+
++ dcsl.live : ∀ t < 4, dhx.live 3 (dcsl.triple t) := by decide
++ dcsl.bound : ∀ i < 5, ∀ j < 5, i ≠ j → 0 ≤ darc.test 3 4 dcsl.triple dcsl.sign i j := by decide
++ dcsl.sharp : darc.test 3 4 dcsl.triple dcsl.sign 0 1 = 0 := by decide
+
++ dcsl.nonneg (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 3 s) H)
+    (face : darc.excess 3 s H = 0) : 0 ≤ darc.score 4 dcsl.triple dcsl.sign H
+  have r := (db.circular_linear 3 4 dcsl.triple dcsl.sign dcsl.live s 0 hs).mpr dcsl.bound H h face
+  linarith
+
++ dcsl.attained (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata 3 s) H ∧ darc.excess 3 s H = 0 ∧ darc.score 4 dcsl.triple dcsl.sign H = 0
+  obtain ⟨H,h,a,e,p⟩ := db.circular_minimum 3 4 dcsl.triple dcsl.sign dcsl.live s hs 0 1
+    (by decide) (by decide) (by decide) (by rw [dcsl.sharp]; exact dcsl.bound)
+  refine ⟨H,h,a,?_⟩; rw [e,dcsl.sharp,zero_mul.real]

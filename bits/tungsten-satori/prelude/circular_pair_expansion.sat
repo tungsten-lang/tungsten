@@ -1,0 +1,98 @@
+-- Two sites are separated exactly when one boundary index lies
+-- in [a,b) and the other lies outside. Telescope one row at a time.
+import circular_differences
+
+-> darc.hit (d : ℕ) (P : ℕ → Prop) (i j : ℕ) : ℝ :=
+  if db.crosses d (darc.arc i j) P then 1 else 0
+
+-> darc.mix (n : ℕ) (K F : ℕ → ℕ → ℝ) : ℝ :=
+  ∑ i < n, (∑ j < n, K i j * F i j)
+
+-> darc.value (d : ℕ) (D : ℕ → ℕ → ℝ) (P : ℕ → Prop) : ℝ :=
+  darc.mix (d+2) (darc.kernel (d+2) D) (darc.hit d P)
+
++ darc.xy (a b i j x y : ℕ) (l : a ≤ b) (u : x = a ∨ x = b) (v : y = a ∨ y = b)
+    (s : i < x ∧ x ≤ j) (t : y ≤ i ∨ j < y) :
+    (darc.between a b i ∧ ¬darc.between a b j) ∨ (¬darc.between a b i ∧ darc.between a b j)
+  unfold darc.between
+  obtain m | m := u
+  · right; constructor
+    · intro h; omega
+    omega
+  left; constructor
+  · omega
+  intro h; omega
+
++ darc.out (a b i j : ℕ) (u : darc.between a b i) (v : ¬darc.between a b j) :
+    (darc.arc i j a ∧ ¬darc.arc i j b) ∨ (darc.arc i j b ∧ ¬darc.arc i j a)
+  unfold darc.between at u v; unfold darc.arc
+  by_cases q : j < a
+  · left; constructor
+    · right; omega
+    intro h; omega
+  have g : b ≤ j := by by_contra bad; apply v; omega
+  right; constructor
+  · left; omega
+  intro h; omega
+
++ darc.separates (d a b : ℕ) (l : a ≤ b) (r : b < d+2) (i j : ℕ) :
+    db.crosses d (darc.arc i j) (dj.ends a b) ↔
+      (darc.between a b i ∧ ¬darc.between a b j) ∨ (¬darc.between a b i ∧ darc.between a b j)
+  constructor
+  · intro p; obtain ⟨x,hx,u,s⟩ := p.1; obtain ⟨y,hy,v,t⟩ := p.2
+    unfold dj.ends at u v; unfold darc.arc at s t
+    have q : y ≤ i ∨ j < y
+      by_cases z : y ≤ i
+      · left; exact z
+      right; by_contra bad; apply t; left; omega
+    have w : y ≤ j ∨ i < y
+      by_cases z : y ≤ j
+      · left; exact z
+      right; by_contra bad; apply t; right; omega
+    obtain h | h := s
+    · exact darc.xy a b i j x y l u v h q
+    obtain e | e := darc.xy a b j i x y l u v h w
+    · right; exact ⟨e.2,e.1⟩
+    left; exact ⟨e.2,e.1⟩
+  intro h
+  have t : (darc.arc i j a ∧ ¬darc.arc i j b) ∨ (darc.arc i j b ∧ ¬darc.arc i j a)
+    obtain z | z := h
+    · exact darc.out a b i j z.1 z.2
+    have q := darc.out a b j i z.2 z.1
+    have f : ∀ k, darc.arc i j k ↔ darc.arc j i k := by intro k; unfold darc.arc; tauto
+    simp only [f]; exact q
+  obtain p | p := t
+  · exact ⟨⟨a,by omega,by left; rfl,p.1⟩,b,r,by right; rfl,p.2⟩
+  exact ⟨⟨b,r,by right; rfl,p.1⟩,a,by omega,by left; rfl,p.2⟩
+
++ darc.row (d a b : ℕ) (l : a ≤ b) (r : b < d+2) (i : ℕ) (f : ℕ → ℝ) :
+    (∑ j < d+2, darc.diff (d+2) f j*darc.hit d (dj.ends a b) i j) =
+      if darc.between a b i then -(f b-f a) else f b-f a
+  by_cases p : darc.between a b i
+  · have e : ∀ j, darc.diff (d+2) f j*darc.hit d (dj.ends a b) i j =
+        darc.diff (d+2) f j - (if darc.between a b j then darc.diff (d+2) f j else 0)
+      intro j; rw [darc.hit,darc.separates d a b l r]
+      by_cases q : darc.between a b j
+      · rw [if_neg (by tauto),if_pos q]; ring
+      rw [if_pos (by tauto),if_neg q]; ring
+    simp only [e]; rw [sum_sub.real,darc.cycle,darc.block _ a b l r,if_pos p]; ring
+  rw [if_neg p,←darc.block _ a b l r f]
+  apply sum_below.congr; intro j hj; rw [darc.hit,darc.separates d a b l r]
+  by_cases q : darc.between a b j
+  · rw [if_pos (by tauto),if_pos q,mul_one.real]
+  rw [if_neg (by tauto),if_neg q,mul_zero.real]
+
++ darc.pair (d : ℕ) (D : ℕ → ℕ → ℝ) (a b : ℕ) (l : a ≤ b) (r : b < d+2)
+    (aa : D a a = 0) (bb : D b b = 0) (e : D b a = D a b) :
+    darc.value d D (dj.ends a b) = 4*D a b
+  let f := fun i => D i b-D i a
+  have t : ∀ i, (∑ j < d+2, darc.kernel (d+2) D i j*darc.hit d (dj.ends a b) i j) =
+      if darc.between a b i then -darc.diff (d+2) f i else darc.diff (d+2) f i
+    intro i; unfold darc.kernel
+    rw [darc.row d a b l r i (fun k => D (dpg.next (d+2) i) k-D i k)]
+    unfold darc.diff; rw [f_def]
+    by_cases p : darc.between a b i
+    · rw [if_pos p,if_pos p]; ring
+    rw [if_neg p,if_neg p]; ring
+  unfold darc.value; unfold darc.mix; simp only [t]
+  rw [darc.signed _ a b l r,f_def,aa,bb,e]; ring

@@ -3814,6 +3814,19 @@ Optional:
   subdivides a specified edge, preserving all old support prices.
   [The placement tests](spec/dyadic_hamiltonian_spec.sat) include
   a five-site cycle whose closing pair exceeds the single-edge cap.
+* `import dyadic_circular_linear` reduces a signed linear bound on
+  binary support prices to one test per pair of rim edges. This
+  works on the minimum-perimeter face even for crossing supports.
+  `db.circular_decomposition` gives common nonnegative cut weights.
+  [The signed example](spec/dyadic_circular_linear_spec.sat)
+  compares four overlapping triples.
+* `import dyadic_circular_gain` checks whether some number k of
+  rim products against 2k full diagonals gives
+  [weak comparison](spec/dyadic_circular_order_spec.sat) or
+  [strict gain](spec/dyadic_circular_gain_spec.sat) in the original
+  old tensor order. `db.circular_order` and `db.circular_gain_iff`
+  give sufficient copy counts. For small tables, `decide` checks
+  the finite tests and counts directly.
 * `import expression_finite_mean` carries geometric mean bounds
   through arbitrary positive expressions over a finite family.
   `sc.family_floor` applies the result to sums of realizations.

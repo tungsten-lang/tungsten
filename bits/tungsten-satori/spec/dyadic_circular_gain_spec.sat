@@ -1,0 +1,24 @@
+import dyadic_circular_gain
+
+-- One additional full support makes every toll strictly larger.
+-- Removing it leaves ties, which no number of rim copies can break.
+-> dcsg.a (t : ℕ) : ℕ → Prop := dj.ends (2*t) (2*t+1)
+-> dcsg.b (t : ℕ) : ℕ → Prop := if t = 2 then (fun x => x < 4) else dj.ends t (t+2)
+-> dcsg.c (t : ℕ) : ℕ := 1
+
++ dcsg.strict : db.circular_strict 2 3 2 dcsg.a dcsg.b dcsg.c dcsg.c := by decide
++ dcsg.bound : db.circular_strict_copies 2 3 2 dcsg.a dcsg.b dcsg.c dcsg.c = 2 := by decide
++ dcsg.tie : ¬db.circular_strict 2 2 2 dcsg.a dcsg.b dcsg.c dcsg.c := by decide
+
++ dcsg.gain (v : ℕ → ℕ) (p : dpg.perm 4 v) :
+    db.circular_gain 2 3 2 dcsg.a dcsg.b dcsg.c dcsg.c v 2
+  exact (db.circular_gain_iff 2 3 2 dcsg.a dcsg.b dcsg.c dcsg.c (by decide) (by decide) v p 2
+    (by rw [dcsg.bound]; decide)).mpr dcsg.strict
+
++ dcsg.no_gain (v : ℕ → ℕ) (p : dpg.perm 4 v) :
+    ¬∃ k, db.circular_gain 2 2 2 dcsg.a dcsg.b dcsg.c dcsg.c v k
+  rw [db.circular_gain_exists 2 2 2 dcsg.a dcsg.b dcsg.c dcsg.c (by decide) (by decide) v p]
+  exact dcsg.tie
+
++ dcsg.empty : db.circular_trade 0 0 0 dcsg.a dcsg.b dcsg.c dcsg.c (fun i => i) 0
+  exact (db.circular_order 0 0 0 dcsg.a dcsg.b dcsg.c dcsg.c (by decide) (by decide) _ (dpg.id 2) 0 (by decide)).mpr (by decide)

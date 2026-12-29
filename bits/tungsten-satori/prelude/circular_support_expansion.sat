@@ -1,0 +1,46 @@
+-- Reconstruct half the perimeter of a support from arbitrary
+-- symmetric zero-diagonal data. Values are scaled by four.
+import circular_increment
+
+-> darc.table (n : ℕ) (D : ℕ → ℕ → ℝ) : Prop :=
+  (∀ a < n, D a a = 0) ∧ ∀ a < n, ∀ b < n, D a b = D b a
+
++ darc.edge (d : ℕ) (D : ℕ → ℕ → ℝ) (h : darc.table (d+2) D) (a b : ℕ)
+    (ha : a < d+2) (hb : b < d+2) : darc.value d D (dj.ends a b) = 4*D a b
+  by_cases l : a ≤ b
+  · exact darc.pair d D a b l hb (h.1 a ha) (h.1 b hb) (h.2 b hb a ha)
+  have t : darc.value d D (dj.ends a b) = darc.value d D (dj.ends b a)
+    unfold darc.value; unfold darc.mix; apply sum_below.congr; intro i hi
+    apply sum_below.congr; intro j hj; unfold darc.hit
+    rw [darc.ends d _ a b ha hb,darc.ends d _ b a hb ha]
+    have y : ¬(darc.arc i j a ↔ darc.arc i j b) ↔ ¬(darc.arc i j b ↔ darc.arc i j a) := by tauto
+    rw [y]
+  rw [t,darc.pair d D b a (by omega) ha (h.1 b hb) (h.1 a ha) (h.2 a ha b hb),h.2 b hb a ha]
+
++ darc.step (d : ℕ) (P : ℕ → Prop) (x a b : ℕ)
+    (hx : x < d+2) (ha : a < d+2) (hb : b < d+2) (u : P a) (v : P b)
+    (gap : ∀ y < d+2, P y → darc.order x a y ∧ darc.order x y b)
+    (D : ℕ → ℕ → ℝ) (h : darc.table (d+2) D) :
+    darc.value d D (darc.add P x)-darc.value d D P = 2*(D a x+D x b-D a b)
+  have t : 2*darc.value d D (darc.add P x)-2*darc.value d D P =
+      darc.value d D (dj.ends a x)+darc.value d D (dj.ends x b)-darc.value d D (dj.ends a b)
+    unfold darc.value; unfold darc.mix
+    rw [←sum_const_mul.real,←sum_const_mul.real,←sum_sub.real,←sum_add.real,←sum_sub.real]
+    apply sum_below.congr; intro i hi
+    rw [←sum_const_mul.real,←sum_const_mul.real,←sum_sub.real,←sum_add.real,←sum_sub.real]
+    apply sum_below.congr; intro j hj
+    linear_combination (darc.kernel (d+2) D i j)*(darc.increment d P x a b hx ha hb u v gap i j)
+  rw [darc.edge d D h a x ha hx,darc.edge d D h x b hx hb,darc.edge d D h a b ha hb] at t
+  linarith
+
++ darc.same (d : ℕ) (D : ℕ → ℕ → ℝ) (P Q : ℕ → Prop)
+    (t : ∀ i < d+2, P i ↔ Q i) : darc.value d D P = darc.value d D Q
+  unfold darc.value; unfold darc.mix; apply sum_below.congr; intro i hi
+  apply sum_below.congr; intro j hj; unfold darc.hit
+  have e : db.crosses d (darc.arc i j) P ↔ db.crosses d (darc.arc i j) Q
+    constructor
+    · intro f; obtain ⟨a,ha,u,s⟩ := f.1; obtain ⟨b,hb,v,r⟩ := f.2
+      exact ⟨⟨a,ha,(t a ha).mp u,s⟩,b,hb,(t b hb).mp v,r⟩
+    intro f; obtain ⟨a,ha,u,s⟩ := f.1; obtain ⟨b,hb,v,r⟩ := f.2
+    exact ⟨⟨a,ha,(t a ha).mpr u,s⟩,b,hb,(t b hb).mpr v,r⟩
+  rw [e]

@@ -1,0 +1,72 @@
+-- Start just after x and stop just before x. The first and last
+-- sites of a nonempty support are its two neighbors around the gap.
+import circular_pair_expansion
+
+-> darc.order (x a b : ℕ) : Prop :=
+  (x < a ∧ a ≤ b) ∨ (a ≤ b ∧ b < x) ∨ (b < x ∧ x < a)
+
++ darc.total (x a b : ℕ) (u : a ≠ x) (v : b ≠ x) :
+    darc.order x a b ∨ darc.order x b a
+  unfold darc.order
+  by_cases i : x < a
+  · by_cases j : a ≤ b
+    · left; left; omega
+    by_cases k : b < x
+    · left; right; right; omega
+    right; left; omega
+  by_cases j : a ≤ b
+  · by_cases k : b < x
+    · left; right; left; omega
+    right; right; right; omega
+  right; right; left; omega
+
++ darc.trans (x a b c : ℕ) (h : darc.order x a b) (k : darc.order x b c) : darc.order x a c
+  unfold darc.order at h k ⊢
+  by_cases i : x < a
+  · by_cases j : c < x
+    · right; right; omega
+    left; omega
+  right; left; omega
+
++ darc.refl (x a : ℕ) (p : a ≠ x) : darc.order x a a
+  obtain u | u := darc.total x a a p p <;> exact u
+
++ darc.neighbors (x : ℕ) (P : ℕ → Prop) (u : ¬P x) :
+    ∀ n, (∃ y < n, P y) → ∃ a b, a < n ∧ b < n ∧ P a ∧ P b ∧
+      ∀ y < n, P y → darc.order x a y ∧ darc.order x y b
+  induction n with v n ih v
+  · obtain ⟨y,hy,_⟩ := v; exfalso; omega
+  rw [succ_eq_add_one.nat] at v ⊢
+  by_cases q : ∃ y < n, P y
+  · obtain ⟨a,b,ha,hb,p,r,e⟩ := ih q
+    by_cases t : P n
+    · have g : n ≠ x := by intro h; rw [h] at t; exact u t
+      have f : darc.order x n n := darc.refl x n g
+      have z : darc.order x a b := (e b hb r).1
+      obtain l | l := darc.total x n a g (by intro h; rw [h] at p; exact u p)
+      · refine ⟨n,b,by omega,by omega,t,r,?_⟩; intro y hy m
+        by_cases j : y = n
+        · rw [j]; exact ⟨f,darc.trans x n a b l z⟩
+        have h := e y (by omega) m
+        exact ⟨darc.trans x n a y l h.1,h.2⟩
+      obtain k | k := darc.total x n b g (by intro h; rw [h] at r; exact u r)
+      · refine ⟨a,b,by omega,by omega,p,r,?_⟩; intro y hy m
+        by_cases j : y = n
+        · rw [j]; exact ⟨l,k⟩
+        exact e y (by omega) m
+      refine ⟨a,n,by omega,by omega,p,t,?_⟩; intro y hy m
+      by_cases j : y = n
+      · rw [j]; exact ⟨l,f⟩
+      have h := e y (by omega) m
+      exact ⟨h.1,darc.trans x y b n h.2 k⟩
+    refine ⟨a,b,by omega,by omega,p,r,?_⟩; intro y hy m
+    have i : y ≠ n := by intro j; rw [j] at m; exact t m
+    exact e y (by omega) m
+  have only : ∀ y < n+1, P y → y = n
+    intro y hy p; by_contra h; exact q ⟨y,by omega,p⟩
+  obtain ⟨y,hy,t⟩ := v
+  have j := only y hy t; rw [j] at t
+  have g : n ≠ x := by intro h; rw [h] at t; exact u t
+  have f : darc.order x n n := darc.refl x n g
+  refine ⟨n,n,by omega,by omega,t,t,?_⟩; intro i hi p
+  rw [only i hi p]; exact ⟨f,f⟩

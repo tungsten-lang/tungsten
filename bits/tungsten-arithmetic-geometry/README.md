@@ -4223,6 +4223,31 @@ arc makes every subarc tight. In general the difference test alone
 is only necessary for crossing requests. All these conclusions
 require the minimum total of 2L.
 
+#### Linear comparisons on a cycle
+
+Fix a cyclic ordering of all old sites and a positive scale. On
+the face with perimeter 2L, each pair of distinct rim edges
+determines a cut. A binary support costs L on this cut if it
+meets both sides and zero otherwise. Each cut has a realizing
+spectral point. [The decomposition](../tungsten-satori/prelude/dyadic_circular_weights.sat)
+expresses all prices at a point of the face using the same
+nonnegative weights on cuts, of total mass L for the zero-one
+indicators. Consequently every signed linear objective attains
+its minimum at a cut. Supports can cross. The result leaves open
+which mixtures occur as spectral points.
+
+For a product X of binary support diagonals, count the factors
+separated by each cut, with multiplicity. Write R for the product
+of the rim edges and F for the full binary diagonal.
+[The weak test](../tungsten-satori/prelude/dyadic_circular_order.sat)
+says that X F^(2k) is below Y R^k for some natural k precisely
+when each count for X is at most the count for Y.
+[Strict gain](../tungsten-satori/prelude/dyadic_circular_gain.sat)
+requires strict inequality on every cut. Both tests give
+explicit sufficient k. On four sites, exchanging 01 and 23 for
+02 and 13 [requires one payment](../tungsten-satori/spec/dyadic_circular_order_spec.sat).
+The alternating cut obstructs the unpaid exchange.
+
 #### Weighted explanations for simultaneous budgets
 
 ```text
@@ -4733,6 +4758,11 @@ SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-sator
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/difference_closure_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/dyadic_chord_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/dyadic_chord_solver_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/circular_perimeter_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/dyadic_circular_weights_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/dyadic_circular_linear_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/dyadic_circular_order_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/dyadic_circular_gain_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/dyadic_matching_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/dyadic_chord_gap_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/dyadic_full_walk_spec.sat

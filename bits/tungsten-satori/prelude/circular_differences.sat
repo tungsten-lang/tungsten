@@ -1,0 +1,57 @@
+-- Mixed differences on a finite cycle. Both orientations of a cut
+-- occur in the sum. The diagonal is immaterial for separation.
+import dyadic_hamiltonian
+import dyadic_cut_point
+
+-> darc.arc (i j x : ℕ) : Prop := (i < x ∧ x ≤ j) ∨ (j < x ∧ x ≤ i)
+
+-> darc.between (a b i : ℕ) : Prop := a ≤ i ∧ i < b
+
+-> darc.diff (n : ℕ) (f : ℕ → ℝ) (i : ℕ) : ℝ := f (dpg.next n i)-f i
+
+-> darc.kernel (n : ℕ) (D : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ :=
+  darc.diff n (fun k => D (dpg.next n i) k-D i k) j
+
++ darc.cycle (n : ℕ) (f : ℕ → ℝ) :
+    (∑ i < n, darc.diff n f i) = 0
+  induction n with n ih
+  · rfl
+  rw [succ_eq_add_one.nat,sum_below_succ]
+  have p : (∑ i < n, darc.diff (n+1) f i) = ∑ i < n, (f (i+1)-f i)
+    apply sum_below.congr; intro i hi; rw [darc.diff,dpg.next,if_pos (by omega)]
+  rw [p,sum_telescope.real,darc.diff,dpg.next,if_neg (by omega)]; ring
+
++ darc.before (n b : ℕ) (h : b < n) (f : ℕ → ℝ) :
+    (∑ i < n, if i < b then darc.diff n f i else 0) = f b-f 0
+  have q : ∀ k, b ≤ k → (∑ i < k, if i < b then darc.diff n f i else 0) = f b-f 0
+    induction k with l k ih l
+    · have z : b = 0 := by omega
+      rw [z,sum_below_zero]; ring
+    rw [succ_eq_add_one.nat] at l ⊢
+    by_cases u : b ≤ k
+    · rw [sum_below_succ,if_neg (by omega),ih u,add_zero.real]
+    have e : k+1 = b := by omega
+    rw [e,←sum_telescope.real f b]
+    apply sum_below.congr; intro i hi; rw [if_pos hi,darc.diff,dpg.next,if_pos (by omega)]
+  exact q n (by omega)
+
++ darc.block (n a b : ℕ) (l : a ≤ b) (h : b < n) (f : ℕ → ℝ) :
+    (∑ i < n, if darc.between a b i then darc.diff n f i else 0) = f b-f a
+  have t : ∀ i, (if darc.between a b i then darc.diff n f i else 0) =
+      (if i < b then darc.diff n f i else 0) - (if i < a then darc.diff n f i else 0)
+    intro i; unfold darc.between
+    by_cases u : i < a
+    · rw [if_neg (by omega),if_pos (by omega),if_pos u]; ring
+    by_cases v : i < b
+    · rw [if_pos (by omega),if_pos v,if_neg u]; ring
+    rw [if_neg (by omega),if_neg v,if_neg u]; ring
+  simp only [t]; rw [sum_sub.real,darc.before n b h,darc.before n a (by omega)]; ring
+
++ darc.signed (n a b : ℕ) (l : a ≤ b) (h : b < n) (f : ℕ → ℝ) :
+    (∑ i < n, if darc.between a b i then -darc.diff n f i else darc.diff n f i) = 2*(f a-f b)
+  have t : ∀ i, (if darc.between a b i then -darc.diff n f i else darc.diff n f i) =
+      darc.diff n f i-2*(if darc.between a b i then darc.diff n f i else 0)
+    intro i; by_cases u : darc.between a b i
+    · rw [if_pos u,if_pos u]; ring
+    rw [if_neg u,if_neg u]; ring
+  simp only [t]; rw [sum_sub.real,sum_const_mul.real,darc.cycle,darc.block n a b l h]; ring

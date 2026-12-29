@@ -1,0 +1,21 @@
+import dyadic_circular_weights
+
+-- At two sites there are two orientations of the only nontrivial cut.
++ dcsp.base (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 0 s) H) :
+    darc.excess 0 s H = 0
+  have a := dpg.two 0 s H h
+  have b := dpg.full 0 s H h
+  unfold dpg.slack at a; unfold darc.excess; linarith
+
++ dcsp.split (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata 3 s) H ∧ darc.excess 3 s H = 0 ∧
+      du.cost H (dj.ends 1 4) = s*log 2 ∧ du.cost H (dj.ends 2 4) = 0
+  obtain ⟨H,h,f,q⟩ := db.circular_point 3 1 4 (by decide) (by decide) (by decide) s hs
+  refine ⟨H,h,f,?_,?_⟩
+  · rw [q (dj.ends 1 4) (by decide),if_pos (by decide)]
+  rw [q (dj.ends 2 4) (by decide),if_neg (by decide)]
+
++ dcsp.full_slack (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    darc.slack d H (fun i => i < d+2) = 2*darc.excess d s H
+  have q : du.cost H (fun k => k < d+2) = s*log 2 := dpg.full d s H h
+  rw [darc.slack,darc.total_value d _ (darc.prices d s H h),q,darc.excess,dpg.price]; ring

@@ -120,18 +120,20 @@ module Tungsten
       return @slot_values[idx] = value if idx
 
       env = self
-      home = nil
+      in_lambda = false
       while env
         idx = env.slot_index(name)
-        return env.set_slot(idx, value) if idx && !(home && env.get_slot(idx).equal?(UNDEFINED))
+        return env.set_slot(idx, value) if idx && !(in_lambda && env.get_slot(idx).equal?(UNDEFINED))
 
-        home ||= env if env.lambda?
+        in_lambda ||= env.lambda?
         break if env.barrier?
 
         env = env.parent
       end
 
-      (home || env || self).define(name, value)
+      # A new variable belongs to the innermost block, lambda or method, so that
+      # each run of a block has its own.
+      define(name, value)
       value
     end
 

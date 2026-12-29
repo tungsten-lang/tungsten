@@ -503,6 +503,7 @@ module Tungsten
 
       def self.applies?(recv, name)
         return false if recv.is_a?(Regex)
+        return [ nil, true, false ].include?(recv) if name == "inspect"
         return text?(recv) if TEXT_ONLY_METHODS.key?(name) || TEXT_ITERATORS.key?(name)
         return true if text?(recv) && TEXT_METHODS.key?(name)
 
@@ -1950,6 +1951,10 @@ module Tungsten
           end
         end
 
+        interpreter.define_method_builtin("inspect") do |recv, _args, _block|
+          recv.nil? ? "nil" : recv.to_s
+        end
+
         # ── Array builtins ───────────────────────────────────────────────
 
         # Every Core `first`/`last` takes no argument (core/array.w,
@@ -2127,7 +2132,7 @@ module Tungsten
           # the array holds Quantities, start from the first element so the
           # default `0` initial doesn't trip `Integer + Quantity` errors.
           if !args.empty?
-            recv.inject(args[0]) { |a, b| a + b }
+            recv.inject(args[0]) { |a, b| interpreter.arithmetic(a, :+, b) }
           elsif recv.is_a?(Range)
             recv.sum
           elsif recv.respond_to?(:empty?) && recv.empty?

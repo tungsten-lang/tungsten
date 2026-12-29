@@ -705,7 +705,8 @@ module Tungsten
           skip_space
           value = nil
           value = parse_assignment_no_control unless @token.type?(:":")
-          return Break.new(value) if keyword == :break
+          refuse_break_value if keyword == :break && value
+          return Break.new if keyword == :break
           return Next.new(value) if keyword == :next
           return Return.new(value)
         end
@@ -3762,8 +3763,13 @@ module Tungsten
         Break.new(nil)
       else
         skip_space
-        @token.suffix? ? Break.new(nil) : Break.new(parse_assignment_no_control)
+        refuse_break_value unless @token.suffix?
+        Break.new(nil)
       end
+    end
+
+    def refuse_break_value
+      error "break takes no value"
     end
 
     def parse_next

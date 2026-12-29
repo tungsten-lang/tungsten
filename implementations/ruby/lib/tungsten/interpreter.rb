@@ -344,6 +344,7 @@ module Tungsten
       @root_env = @env
       @classes = {}
       @modules = {}
+      @orphan_classes = {}
       @self_stack = [nil]
       @call_methods = []
       @call_locations = []
@@ -485,7 +486,7 @@ module Tungsten
       @source = source
       @file_sources[@current_file] = source if @current_file
       ast = parse_with_file(source, @current_file)
-      catch(@env) { evaluate(ast) }
+      catch(@env) { refuse_stray_transfers { evaluate(ast) } }
     rescue Tungsten::Error => e
       e.call_stack ||= build_call_stack
       raise
@@ -2116,6 +2117,8 @@ module Tungsten
 
         w_class = Runtime::WClass.new(node.name, superclass)
         @classes[node.name] = w_class
+        await_superclass(w_class, node.superclass) if node.superclass && !superclass
+        @orphan_classes.delete(node.name.to_s)&.each { |orphan| link_superclass(orphan, w_class) }
       end
       w_class.defining_env ||= @env
       core = core_source?(@current_file)
@@ -2730,7 +2733,7 @@ module Tungsten
             elsif recv.name == "Regex"
               Regex.new(*evaluate_args(node.args).first(2))
             else
-              instantiate_from_nodes(recv, node.args)
+              instantiate_from_nodes(recv, node.args, block)
             end
           elsif node.name == "methods"
             (recv.methods.keys + @method_builtins.keys + BUILTIN_METHODS).uniq.sort.map(&:to_sym)
@@ -2895,7 +2898,7 @@ module Tungsten
           # Class constructor call: Dog("Rex") → Dog.new("Rex")
           if (w_class = @classes[name])
             profile_visit_call("#{name}.new") if @profile_enabled
-            return instantiate_from_nodes(w_class, node.args)
+            return instantiate_from_nodes(w_class, node.args, node.block && bind_closure_block(node.block))
           end
 
           # Module method call: Greetable.method
@@ -2903,6 +2906,11 @@ module Tungsten
             profile_visit_call("module #{name}") if @profile_enabled
             return w_module
           end
+        end
+
+        # `new(...)` in a class method.
+        if name == "new" && @self_stack.last.is_a?(Runtime::WClass)
+          return instantiate_from_nodes(@self_stack.last, node.args, node.block && bind_closure_block(node.block))
         end
 
         local_miss_cached = !@profile_enabled &&
@@ -3023,7 +3031,9 @@ module Tungsten
 
         if name.to_s.match?(/\A[[:upper:]]/)
           w_class = resolve_unique_namespaced_constant(name) || try_autoload_core(name.to_s)
-          return instantiate_from_nodes(w_class, node.args) if w_class.is_a?(Runtime::WClass)
+          if w_class.is_a?(Runtime::WClass)
+            return instantiate_from_nodes(w_class, node.args, node.block && bind_closure_block(node.block))
+          end
 
           undefined_name(name, node)
         elsif node.has_parens
@@ -4014,7 +4024,9 @@ module Tungsten
           hr = Interpreter.body_has_return?(body)
           method.has_return = hr
         end
-        if @profile_enabled
+        if Interpreter.exit_flags(body) != 0
+          catch(env) { refuse_stray_transfers { body.eval_in(self) } }
+        elsif @profile_enabled
           with_profile_callable(method) do
             hr ? catch(env) { body.eval_in(self) } : body.eval_in(self)
           end
@@ -4033,6 +4045,7 @@ module Tungsten
     def instantiate(w_class, args)
       return Rational(*args) if w_class.name == "Rational"
 
+      check_superclass(w_class) if w_class.awaited_superclass
       obj = Runtime::WObject.new(w_class)
       constructor = w_class.lookup_method("new", argc: args.size)
       call_w_method(obj, constructor, args) if constructor
@@ -5162,6 +5175,8 @@ module Tungsten
       end
     rescue ::NoMethodError, ::TypeError, ::ZeroDivisionError => e
       raise operator_error(e, op, left, right, node)
+    rescue DimensionError => e
+      raise dimension_error(e, op, left, right, node)
     end
 
     def simple_while_compare(left, op, right)
@@ -5294,8 +5309,19 @@ module Tungsten
       node.elements.any? { |el| tungsten_eq(el.eval_in(self), lhs) }
     end
 
-    def visit_break(node)
-      throw BREAK_SIGNAL, (node.value ? node.value.eval_in(self) : nil)
+    def visit_break(_node)
+      throw BREAK_SIGNAL
+    end
+
+    # `break` and `next` need a loop or a block around them in the same method,
+    # function or program; `yield` runs such a body.
+    def refuse_stray_transfers
+      word = "next"
+      catch(NEXT_SIGNAL) do
+        catch(BREAK_SIGNAL) { return yield }
+        word = "break"
+      end
+      raise typed_runtime_error("RuntimeError", "#{word} outside of a loop or block")
     end
 
     def visit_next(node)
@@ -5527,15 +5553,50 @@ module Tungsten
       method = @call_methods.last
       runtime_error("super called outside method", node: node) unless method
 
-      superclass = method.defining_class&.superclass
-      runtime_error("no superclass", node: node) unless superclass
-
-      super_method = superclass.lookup_method(method.name)
-      runtime_error("undefined super method '#{method.name}'", node: node) unless super_method
-
+      owner = method.defining_class
       args = evaluate_args(node.args)
       recv = @self_stack.last
-      call_w_method(recv, super_method, args, call_node: node)
+      super_method = inherited_method(owner&.superclass, method.name.to_s, args, recv.is_a?(Runtime::WClass))
+      return call_w_method(recv, super_method, args, call_node: node) if super_method
+      # A class without a constructor is built from no arguments.
+      return if owner&.superclass && args.empty? && method.name.to_s == "new" && !recv.is_a?(Runtime::WClass)
+
+      missing = if owner&.superclass
+        "#{owner.superclass.name} has no #{method.name}/#{args.size}"
+      else
+        "#{owner&.name} has no superclass"
+      end
+      raise typed_runtime_error("NoMethodError", "super: #{missing}", node: node)
+    end
+
+    def inherited_method(superclass, name, args, of_class)
+      return unless superclass
+
+      lookup = of_class ? :lookup_class_method : :lookup_method
+      if block_value?(args.last)
+        method = superclass.public_send(lookup, name, argc: args.size - 1)
+        return method if method&.block_param
+      end
+      superclass.public_send(lookup, name, argc: args.size)
+    end
+
+    # A superclass may be defined after its class, but before the first object.
+    def await_superclass(w_class, name)
+      w_class.awaited_superclass = name.to_s
+      (@orphan_classes[name.to_s] ||= []) << w_class
+    end
+
+    def link_superclass(w_class, superclass)
+      w_class.superclass = superclass
+      w_class.awaited_superclass = nil
+      Runtime::WClass.hierarchy_epoch += 1
+    end
+
+    def check_superclass(w_class)
+      name = w_class.awaited_superclass
+      superclass = @classes[name] || resolve_unique_namespaced_constant(name)
+      undefined_name(name, nil) unless superclass
+      link_superclass(w_class, superclass)
     end
 
     def visit_path(node)
@@ -5877,13 +5938,11 @@ module Tungsten
       "respond_to?" => 39
     }.freeze
 
-    # Surrogates are code points without a character.
+    # A surrogate, half of a UTF-16 pair, becomes its three bytes.
     def character(codepoint)
-      unless codepoint.between?(0, 0x10FFFF) && !codepoint.between?(0xD800, 0xDFFF)
-        raise ::RangeError, "#{codepoint} out of char range"
-      end
+      raise ::RangeError, "#{codepoint} out of char range" unless codepoint.between?(0, 0x10FFFF)
 
-      codepoint.chr(Encoding::UTF_8)
+      [codepoint].pack("U")
     end
 
     def call_primitive_method_from_nodes(recv, name, arg_nodes, block)
@@ -6612,18 +6671,19 @@ module Tungsten
       end
     end
 
-    def instantiate_from_nodes(w_class, arg_nodes)
+    def instantiate_from_nodes(w_class, arg_nodes, block = nil)
       return Rational(*evaluate_args(arg_nodes)) if w_class.name == "Rational"
 
+      check_superclass(w_class) if w_class.awaited_superclass
       argc = (arg_nodes || EMPTY_ARGS).size
       class_ctor = w_class.lookup_class_method("new", argc: argc)
       if class_ctor
-        return call_w_method_from_nodes(w_class, class_ctor, arg_nodes)
+        return call_w_method_from_nodes(w_class, class_ctor, arg_nodes, block)
       end
 
       obj = Runtime::WObject.new(w_class)
       constructor = w_class.lookup_method("new", argc: argc)
-      call_w_method_from_nodes(obj, constructor, arg_nodes) if constructor
+      call_w_method_from_nodes(obj, constructor, arg_nodes, block) if constructor
       obj
     end
 
@@ -7090,8 +7150,10 @@ module Tungsten
         func.has_return = hr
       end
       begin
-        if func.name.nil? && func.exit_flags != 0
-          execute_lambda_body(func, env)
+        if func.exit_flags != 0
+          return execute_lambda_body(func, env) if func.name.nil?
+
+          catch(env) { refuse_stray_transfers { body.eval_in(self) } }
         elsif @profile_enabled
           with_profile_callable(func) do
             hr ? catch(env) { body.eval_in(self) } : body.eval_in(self)
@@ -7593,7 +7655,7 @@ module Tungsten
       end
     end
 
-    public :value_to_s, :join_values
+    public :value_to_s, :join_values, :arithmetic
     public :decode_w_value, :cached_symbol_value, :visit_alias, :visit_and, :visit_array_literal,
            :visit_assign, :visit_assign_op, :visit_begin, :visit_binary_op, :visit_boolean,
            :visit_block_call, :visit_break, :visit_byte_array_interpolation, :visit_byte_array_literal, :visit_call,

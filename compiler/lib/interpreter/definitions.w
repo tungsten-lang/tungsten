@@ -197,6 +197,15 @@
         superclass = @classes[ast_get(node, :superclass)]
       w_class = {rt: :class, name: ast_get(node, :name), superclass: superclass, methods: {}, method_overloads: {}, class_methods: {}, class_method_overloads: {}}
       @classes[class_name] = w_class
+      if superclass == nil && ast_get(node, :superclass) != nil
+        w_class[:awaits] = ast_get(node, :superclass)
+        @orphan_classes[w_class[:awaits]] = [] if @orphan_classes[w_class[:awaits]] == nil
+        @orphan_classes[w_class[:awaits]].push(w_class)
+      if @orphan_classes[class_name] != nil
+        @orphan_classes[class_name].each -> (orphan)
+          orphan[:superclass] = w_class
+          orphan[:awaits] = nil
+        @orphan_classes.delete(class_name)
     elsif ast_get(node, :superclass) != nil && w_class[:superclass] == nil
       # The entry may be a parentless autoload stub: when a registry entry
       # maps this class to a file other than the one defining it (e.g. an
@@ -616,7 +625,9 @@
       i += 1
     result
 
-  -> instantiate(w_class, args, env)
+  -> instantiate(w_class, args, env, block = nil)
+    if w_class[:awaits] != nil
+      raise_undefined_name(w_class[:awaits], class_name_candidates(@classes))
     # Packed scalar facades cannot be represented by the ordinary Hash-backed
     # object allocator below. Date's source class method normally returns its
     # validated packed value before this point; reaching instantiate means the
@@ -671,33 +682,34 @@
     # resolve like the compiled engine (exact name+arity first, then the
     # name-only fallback) — the bare name-only lookup returned the LAST
     # registration and nil-padded its missing parameters.
-    constructor = lookup_method(w_class, "new", args.size(), false, args)
+    constructor = lookup_method(w_class, "new", args.size(), block != nil, args)
     if constructor != nil
-      call_w_method(obj, constructor, args, nil, env)
-    elsif args != nil && args.size() > 0
+      call_w_method(obj, constructor, args, block, env)
+    elsif args.size() > 0 || block != nil
       # Mirrors the runtime's constructor check (w_method_dispatch `new`
       # arm): arguments with no constructor to receive them used to be
       # dropped, leaving every field unset so the mistake surfaced later as
       # a nil field read. `-> new(...)` is the constructor (spec 5.3.1).
-      raise w_class[:name].to_s() + ".new: no constructor accepts " + args.size().to_s() + " argument(s). Define `-> new(@field)` on " + w_class[:name].to_s() + " -- `init`/`initialize` are not constructor hooks in Tungsten, and `ro :field` / `- data` declarations do not generate a constructor."
+      raise w_class[:name].to_s() + ".new: no constructor accepts " + (block == nil ? args.size() : args.size() + 1).to_s() + " argument(s). Define `-> new(@field)` on " + w_class[:name].to_s() + " -- `init`/`initialize` are not constructor hooks in Tungsten, and `ro :field` / `- data` declarations do not generate a constructor."
     obj
 
   # -- Super --
 
   -> eval_super(node, env)
     obj = current_self()
-    if obj == nil || type(obj) != "Hash" || !obj.has_key?(:rt) || obj[:rt] != :object
+    if obj == nil || type(obj) != "Hash" || !(obj[:rt] in (:object :class))
       raise "super outside of method"
     # The parent of the class that defines the running method, not of the receiver's
     # class: through an intermediate override the receiver's parent is that override,
     # and super would call it again forever.
     current = @method_stack.last()
-    w_class = obj[:w_class]
+    of_class = obj[:rt] == :class
+    w_class = of_class ? obj : obj[:w_class]
     if current != nil && current[:w_class] != nil
       w_class = current[:w_class]
     super_class = w_class[:superclass]
     if super_class == nil
-      raise "no superclass"
+      raise_typed("NoMethodError", "super: " + w_class[:name] + " has no superclass")
     raw_args = ast_get(node, :args)
     if raw_args == nil
       raw_args = []
@@ -711,9 +723,12 @@
     mname = "new"
     if current != nil && current[:name] != nil
       mname = current[:name]
-    target = lookup_method(super_class, mname, args.size(), false, args)
+    target = of_class ? lookup_class_method(super_class, mname, args.size(), false, args) : lookup_method(super_class, mname, args.size(), false, args)
     if target == nil
-      raise "super: " + super_class[:name] + " has no " + mname + "/" + args.size().to_s()
+      # A class without a constructor is built from no arguments.
+      if mname == "new" && args.empty?() && !of_class
+        return nil
+      raise_typed("NoMethodError", "super: " + super_class[:name] + " has no " + mname + "/" + args.size().to_s())
     call_w_method(obj, target, args, nil, env)
 
   # -- Use --

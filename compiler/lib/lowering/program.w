@@ -594,6 +594,7 @@
   mod[:fn_return_types]["Tungsten:AST:RescueExpr.new"] = :rescue_expr
   mod[:fn_return_types]["Tungsten:AST:Break.new"] = :break
   mod[:fn_return_types]["Tungsten:AST:Next.new"] = :next
+  mod[:fn_return_types]["Tungsten:AST:NextNil.new"] = :next
   mod[:fn_return_types]["Tungsten:AST:Return.new"] = :return
   mod[:fn_return_types]["Tungsten:AST:Recase.new"] = :recase
   mod[:fn_return_types]["Tungsten:AST:ReturnNil.new"] = :return_nil

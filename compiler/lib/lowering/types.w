@@ -568,7 +568,7 @@ known_impure_ccall_targets = init_known_impure_ccall_targets()
       i += 1
     return false
 
-  when :return, :print, :raise, :recase
+  when :return, :next, :print, :raise, :recase
     return fn_body_calls_impure_ccall?(node.value)
 
   when :class_def, :module_def, :trait_def
@@ -709,7 +709,7 @@ known_impure_ccall_targets = init_known_impure_ccall_targets()
   if !is_ast_node?(node)
     return nil
   kind = ast_kind(node)
-  if kind in (:int :string :symbol :bool :nil_val :nil_lit :return_nil :float :char :ivar :cvar :gvar :self_ref :class_ref :break :next :param)
+  if kind in (:int :string :symbol :bool :nil_val :nil_lit :return_nil :float :char :ivar :cvar :gvar :self_ref :class_ref :break :param)
     return nil
   if kind == :call
     targets = memo_impurity_call_targets(node, maps)
@@ -978,7 +978,7 @@ known_impure_ccall_targets = init_known_impure_ccall_targets()
       mark_builtin_runtime_class_uses(vals[i], mod)
       i += 1
 
-  when :return, :print, :raise, :recase
+  when :return, :next, :print, :raise, :recase
     mark_builtin_runtime_class_uses(node.value, mod)
 
   when :class_def, :module_def, :trait_def

@@ -36,7 +36,7 @@ The class object is created when the definition is evaluated. The body is proces
 
 ### 5.2.2 Inheritance
 
-If a superclass is given, the new class is a subclass of that superclass. Method lookup walks from the receiver's class up the superclass chain. The default root for ordinary user classes is `Object`, which itself inherits from `BlankSlate`.
+If a superclass is given, the new class is a subclass of that superclass. Method lookup walks from the receiver's class up the superclass chain. The default root for ordinary user classes is `Object`, which itself inherits from `BlankSlate`. The superclass may be defined after the class; a superclass that nothing defines is an error.
 
 * `BlankSlate` is an explicit nearly empty root, used to build alternate hierarchies.
 * `Object` supplies the common protocol: equality, comparison hooks, reflection, field access, `to_s` / `inspect`, and construction helpers.
@@ -171,7 +171,7 @@ Classes overload operators by defining methods named with the operator spelling:
     -> []/1
     -> []=/2
 
-The `Comparable` trait builds `<`, `<=`, `>`, `>=`, and `==` from `<=>`.
+A class can define `<`, `<=`, `>` and `>=` too. The `Comparable` trait builds them, and `==`, from `<=>`.
 
 ## 5.5 Traits
 
@@ -249,7 +249,7 @@ Given a send `recv.name(args)`:
 3. If not found, repeat for `C.superclass`, and so on.
 4. Invoke the found method with `self = recv`.
 
-Inside a method, `super` / `super(...)` starts the search at the superclass of the class that defined the currently executing method (not again at the receiver's class), enabling constructors and overrides to chain.
+Inside a method, `super` / `super(...)` starts the search at the superclass of the class that defined the currently executing method (not again at the receiver's class), enabling constructors and overrides to chain. `super(..., &block)` passes a block on, and in a class method `super` finds the superclass's class method. If there is no such method, the call raises an error; only a constructor may call `super()` without one.
 
 Singleton methods and `method_missing` hooks, where provided by `BlankSlate` / `Object`, participate in lookup as documented by the core library.
 

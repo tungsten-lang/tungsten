@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- **`next v` ends a block with the value v** — the value, and a condition after
+  it, were dropped: `next 0 if x < 0` ended the block for every x, with nil.
+  `break 5` is an error now, and so is a `break` or `next` with no loop or block
+  around it, which compiled code ignored. `spec/parity/next_with_value_spec.w`.
+- **A block that a method keeps goes on working** — a handler stored for later
+  read its variables from the stack of a call that was over.
+  `spec/parity/kept_block_variables_spec.w`.
+- **A block that ends in `begin` gives its value** — with a `rescue` or `ensure`
+  as the last expression of a block compiled code gave nil.
+  `spec/parity/block_ending_in_begin_spec.w`.
+- **`super` passes blocks and works in class methods** — compiled code did
+  nothing there, or when no such method was inherited, which is an error now. The
+  interpreter dropped a block given to a constructor. A superclass that nothing
+  defines is an error; a compiled program with one did not start.
+  `spec/parity/block_to_constructor_and_super_spec.w`.
+- **A class's own `<`, `<=`, `>` and `>=` answer** — compiled code never called
+  them: `a < b` was false. `spec/parity/own_order_operators_spec.w`.
+- **`5 <=> "x"` is nil** — compiled code gave 0, as if they were equal, for every
+  number and anything that is no number, NaN included.
+  `spec/parity/three_way_comparison_spec.w`.
+- **Runtime errors have their class** — about 190 errors such as `ArgumentError:
+  repeat count must be non-negative` were plain text in compiled code, so that
+  `rescue e: ArgumentError` missed them.
+- **Quantities and money add up** — `[5 kg, 2 kg].sum` raised an error. Stepping a
+  range by 0 raises one instead of filling the memory, and `3.times` gives 3 in
+  compiled code too. `spec/parity/small_values_spec.w`.
 - **`break` in a block ends its call** — `xs.map`, `each_with_index`, `times`,
   `each_byte` or a method of your own went on with the next element in compiled
   code; only `each` stopped. The call is over now however deep below it the

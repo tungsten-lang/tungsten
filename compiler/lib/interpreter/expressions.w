@@ -492,18 +492,38 @@ INTERPRETER_I64_MAX = 9223372036854775807
         return eq_r
     maybe_wrap_int_arith(node_op, apply_binary_op(node_op, left, right), left, right, ast_get(node, :left), ast_get(node, :right), env)
 
+  -> order_method_name(op)
+    case op
+    when :LT then "<"
+    when :LTE then "<="
+    when :GT then ">"
+    else ">="
+
+  # What the object's own `<=>` returns, or nil without one.
+  -> own_order(object, other)
+    m = lookup_method(object[:w_class], "<=>", 1, false, [other])
+    if m == nil || m[:body] == nil || m[:body].size() == 0
+      return nil
+    call_w_method(object, m, [other], nil, nil)
+
   -> apply_binary_op(op, left, right)
-    # Ordered user values compare through their polymorphic `<=>`. Dispatching
-    # here before the primitive `<`/`>` arms keeps Comparable classes out of
-    # the packed-number runtime path; a user object on the right is compared
-    # in reverse so `1 < algebraic_root` works too.
+    # An object answers through its own `<`, or else through its polymorphic
+    # `<=>`. Dispatching here before the primitive `<`/`>` arms keeps Comparable
+    # classes out of the packed-number runtime path; a user object on the right
+    # is compared in reverse so `1 < algebraic_root` works too. Without either
+    # method the values have no order.
     if op in (:LT :LTE :GT :GTE)
       comparison = nil
       reversed = false
       if type(left) == "Hash" && left.has_key?(:rt) && left[:rt] == :object
-        comparison = dispatch_method(left, "<=>", [right], nil, nil)
+        own = lookup_method(left[:w_class], order_method_name(op), 1, false, [right])
+        if own != nil && own[:body] != nil && own[:body].size() > 0
+          return call_w_method(left, own, [right], nil, nil)
+        comparison = own_order(left, right)
+        return false if comparison == nil
       elsif type(right) == "Hash" && right.has_key?(:rt) && right[:rt] == :object
-        comparison = dispatch_method(right, "<=>", [left], nil, nil)
+        comparison = own_order(right, left)
+        return false if comparison == nil
         reversed = true
       if comparison != nil
         comparison = 0 - comparison if reversed
@@ -562,6 +582,10 @@ INTERPRETER_I64_MAX = 9223372036854775807
     if internal_value?(right) || internal_value?(left)
       result = operator_on_internal(op, left, right)
       return result if result != nil
+    # An array and a value: the operator goes to each element, and objects are
+    # nothing the runtime could see in there.
+    if type(left) == "Array" && type(right) != "Array" && op in (:PLUS :MINUS :STAR :SLASH :PERCENT) && left.any?(-> (x) internal_value?(x))
+      return left.map(-> (x) apply_binary_op(op, x, right))
     if op == :PLUS
       # Strict string `+` — only text concatenates with text; a String
       # mixed with anything else is a TypeError, mirroring runtime w_add.
@@ -737,6 +761,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
   # < b (or <= b for an inclusive range). Mirrors the compiled path's
   # lower_range_step, which desugars to the same array+while-loop shape.
   -> eval_range_step(range, step)
+    raise_typed("RuntimeError", "range step must be positive") if step <= 0
     from = range[:from]
     to = range[:to]
     excl = range[:exclusive]
@@ -1943,7 +1968,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
     # Class constructor
     class_name = lexical_class_name(name, env)
     if @classes.has_key?(class_name)
-      return instantiate(@classes[class_name], args, env)
+      return instantiate(@classes[class_name], args, env, block)
 
     # A local that holds no closure, such as the block parameter of a method
     # that was given no block.

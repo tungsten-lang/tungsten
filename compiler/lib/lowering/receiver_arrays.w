@@ -873,7 +873,7 @@
           if caller_has_block
             materialize_bindings(ctx)
             leave = open_block_break(ctx, node.block, method_name == "each" && n_node_args == 0 ? receiver_reg : w_nil.to_s())
-            closure_tv = lower_block_closure(ctx, node.block, iterator_block_param_types(recv_type, method_name), false, block_break_frame(leave))
+            closure_tv = lower_block_closure(ctx, node.block, iterator_block_param_types(recv_type, method_name), call_keeps_block?(ctx, node), block_break_frame(leave))
             spec_args.push(ensure_i64_value(wfn, closure_tv))
           temp = next_temp(wfn)
           emit_wire_call_direct_i64(wfn, nil, spec_args, nil, nil, mangled, nil, nil, temp)

@@ -1471,7 +1471,7 @@
   leave = nil
   if sblk != nil && is_ast_node?(sblk)
     leave = open_block_break(ctx, sblk, node.name == "each" && node.args.size() == 0 ? recv_reg : w_nil.to_s())
-    closure_tv = lower_block_closure(ctx, sblk, nil, false, block_break_frame(leave))
+    closure_tv = lower_block_closure(ctx, sblk, nil, call_keeps_block?(ctx, node), block_break_frame(leave))
     closure_reg = ensure_i64_value(wfn, closure_tv)
     arg_regs.push(closure_reg)
   # Emit method call — compute method name as WValue

@@ -1655,7 +1655,7 @@
   if has_cblk
     materialize_bindings(ctx)
     leave = open_block_break(ctx, cblk)
-    closure_tv = lower_block_closure(ctx, cblk, nil, false, block_break_frame(leave))
+    closure_tv = lower_block_closure(ctx, cblk, nil, call_keeps_block?(ctx, node), block_break_frame(leave))
     closure_reg = ensure_i64_value(wfn, closure_tv)
     arg_regs.push(closure_reg)
 
@@ -1912,8 +1912,9 @@
     ki += 1
   out
 
--> lower_direct_static_method_call(ctx, static_info, recv_node, args, block = nil)
+-> lower_direct_static_method_call(ctx, static_info, recv_node, args, call = nil)
   wfn = ctx[:func]
+  block = call == nil ? nil : call.block
   receiver_val = lower_expression(ctx, recv_node)
   receiver_reg = ensure_i64_value(wfn, receiver_val)
   call_args = args
@@ -1959,7 +1960,7 @@
   if block != nil
     materialize_bindings(ctx)
     leave = open_block_break(ctx, block)
-    closure_tv = lower_block_closure(ctx, block, nil, false, block_break_frame(leave))
+    closure_tv = lower_block_closure(ctx, block, nil, call_keeps_block?(ctx, call), block_break_frame(leave))
     arg_regs.push(ensure_i64_value(wfn, closure_tv))
 
   temp = next_temp(wfn)
@@ -2009,7 +2010,10 @@
   # frame slot. If the body creates an escaping closure (go / bare lambda /
   # Thread.new) capturing it, every closure would alias the LAST iteration's
   # value. Fall back to the real closure path (fresh frame per element).
-  if block_spawns_escaping_closure?(block)
+  if block_spawns_escaping_closure?(ctx, block)
+    return nil
+  # The loop below has no place for the value of a `next`.
+  if method_name != "each" && next_with_value?(block.body)
     return nil
 
   wfn = ctx[:func]

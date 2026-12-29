@@ -138,6 +138,9 @@
 -> lower_pipeline_block_stage(ctx, wfn, sfunc, cur_name, cur_reg, uid, si)
   bparams = ast_get(sfunc, :params)
   bbody = ast_get(sfunc, :body)
+  # `next` and `break` end the lambda, not the loop over the elements.
+  if each_body_break?(bbody, :next) || each_body_break?(bbody)
+    return lower_expression(ctx, Tungsten:AST:Call.new(sfunc, "call", [Tungsten:AST:Var.new(cur_name)], nil))
   bp_name = nil
   if bparams != nil && bparams.size() >= 1
     p0 = bparams[0]

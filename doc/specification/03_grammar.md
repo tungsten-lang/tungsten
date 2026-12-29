@@ -267,6 +267,9 @@ Suffix forms:
 
     parallel "with" Identifier "in" Expression Block
 
+    Next  = ( "next" | "continue" ) [ Expression ] .
+    Break = "break" .
+
 `break`, `next` / `continue`, `redo`, and related loop keywords have their usual control-transfer meanings (see _Semantics_).
 
 ### 3.6.3 Case

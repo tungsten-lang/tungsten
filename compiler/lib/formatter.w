@@ -777,7 +777,8 @@ use parser
   when :break
     prefix + "break"
   when :next
-    prefix + "next"
+    value = ast_get(node, :value)
+    value == nil ? prefix + "next" : prefix + "next " + formatter_expr(value, depth)
   when :yield
     node.args.empty?() ? prefix + "yield" : prefix + "yield " + formatter_join_nodes(node.args, ", ", depth)
   when :go

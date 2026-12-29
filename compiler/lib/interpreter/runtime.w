@@ -26,6 +26,8 @@
     @next_return_frame = 1
     @signal = {type: nil, value: nil, frame_id: nil, has_value: false}
     @open_blocks = []
+    # Classes whose superclass is not defined yet, by its name.
+    @orphan_classes = {}
     # `Math.promote` / `Math.trap` / `Math.wrap` lexical overflow mode.
     # nil is the compiled default: wrapping i64 +/-/*, promoting untyped <<.
     @overflow_mode = nil
@@ -499,8 +501,8 @@
           result = @signal[:value]
           @signal[:type] = nil
           @signal[:frame_id] = nil
-        else
-          raise err
+          break
+        raise stray_transfer?(err) ? stray_transfer_error() : err
       i += 1
     @at_node = call_node if call_node != nil
     result
@@ -807,14 +809,17 @@
     if t == :print
       return eval_print(node, env)
     if t == :return
+      value = evaluate_or_nil(ast_get(node, :value), env)
       target = @return_frames.last()
-      if env.defined?("__return_frame_id__")
+      if env.defined?("__return_frame_id__") && env.get("__return_frame_id__") != target
         target = env.get("__return_frame_id__")
-      return signal_return(evaluate_or_nil(ast_get(node, :value), env), target)
+        if !@return_frames.include?(target)
+          raise_typed("RuntimeError", "cannot return from block after enclosing function has exited")
+      return signal_return(value, target)
     if t == :break
       return signal_break()
     if t == :next
-      return signal_next()
+      return signal_next(evaluate_or_nil(ast_get(node, :value), env))
     if t == :recase
       val_node = ast_get(node, :value)
       if val_node != nil
@@ -1469,10 +1474,25 @@
 
   -> signal_break
     @signal[:type] = :break
+    @signal[:value] = nil
     raise "__SIGNAL__"
 
-  -> signal_next
+  # `break` and `next` are for the loop or block around them. One that leaves a
+  # method, or the program, has none.
+  -> stray_transfer?(err)
+    err == "__SIGNAL__" && @signal[:type] in (:break :next)
+
+  -> stray_transfer_error
+    word = @signal[:type].to_s()
+    @signal[:type] = nil
+    begin
+      raise_typed("RuntimeError", word + " outside of a loop or block")
+    rescue err
+      return err
+
+  -> signal_next(value)
     @signal[:type] = :next
+    @signal[:value] = value
     raise "__SIGNAL__"
 
   # `recase [expr]` — re-dispatch the innermost enclosing case. has_value

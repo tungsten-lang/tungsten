@@ -161,6 +161,9 @@
       return nil
     lower_typed_index_loop(ctx, recv_node, pn[0], blk_body, [recv_node.name])
     return lower_expression(ctx, recv_node)
+  # These loops use the last expression of the block, which `next` skips.
+  if each_body_break?(blk_body, :next)
+    return nil
   if method_name == "map!" || method_name == "map"
     pn = simple_block_param_names(block, 1)
     if pn == nil || node.args.size() != 0 || blk_body.size() == 0 || pn.include?(recv_node.name)
@@ -234,7 +237,7 @@
     #     expressions with side effects like `make_arr().each(...)`)
     #   - block has exactly one explicit parameter (positional-ref
     #     blocks need different rewriting and aren't covered yet)
-    if ast_kind(recv_node) in (:var :self_ref) && is_array_type?(recv_type) && call_has_ast_block?(node) && !block_spawns_escaping_closure?(node.block)
+    if ast_kind(recv_node) in (:var :self_ref) && is_array_type?(recv_type) && call_has_ast_block?(node) && !block_spawns_escaping_closure?(ctx, node.block)
       block = node.block
       bparams = block.params
       # Implicit-free-var shape (`arr.each -> << v`) parses as block with
@@ -277,7 +280,7 @@
           restore_block_params(ctx, own)
           return typed_value(:i64, w_nil.to_s())
 
-  if recv_node != nil && ast_kind(recv_node) == :var && method_name in ("each_with_index" "each_index" "map" "map!" "reduce") && call_has_ast_block?(node) && !block_spawns_escaping_closure?(node.block)
+  if recv_node != nil && ast_kind(recv_node) == :var && method_name in ("each_with_index" "each_index" "map" "map!" "reduce") && call_has_ast_block?(node) && !block_spawns_escaping_closure?(ctx, node.block)
     it_type = receiver_static_type(ctx, recv_node)
     if is_typed_array_type?(it_type)
       lowered = lower_typed_array_iterator(ctx, node, recv_node, it_type, method_name)
@@ -286,7 +289,7 @@
 
   # `a.zip(b).each -> (x, y)` over typed arrays of equal size: an index loop
   # reading both, no pair arrays. Unequal sizes keep the generic zip.
-  if recv_node != nil && method_name == "each" && ctx[:in_generic_zip] != true && call_has_ast_block?(node) && ast_kind(recv_node) == :call && recv_node.name == "zip" && recv_node.receiver != nil && recv_node.args != nil && recv_node.args.size() == 1 && recv_node.block == nil && !block_spawns_escaping_closure?(node.block)
+  if recv_node != nil && method_name == "each" && ctx[:in_generic_zip] != true && call_has_ast_block?(node) && ast_kind(recv_node) == :call && recv_node.name == "zip" && recv_node.receiver != nil && recv_node.args != nil && recv_node.args.size() == 1 && recv_node.block == nil && !block_spawns_escaping_closure?(ctx, node.block)
     za = recv_node.receiver
     zb = recv_node.args[0]
     zpn = simple_block_param_names(node.block, 2)
@@ -344,7 +347,7 @@
   # Skipped when the body creates an escaping closure (go / bare lambda /
   # Thread.new): the with-loop collapses the per-iteration param into one
   # enclosing-frame slot, so every closure would alias the last value.
-  if recv_node != nil && ast_kind(recv_node) == :range && method_name == "each" && node.block != nil && !block_spawns_escaping_closure?(node.block)
+  if recv_node != nil && ast_kind(recv_node) == :range && method_name == "each" && node.block != nil && !block_spawns_escaping_closure?(ctx, node.block)
     block = node.block
     params = block.params
     if params == nil || params.size() == 0
@@ -371,7 +374,7 @@
   # Thread.new): inlining would collapse the per-iteration param into one
   # shared slot and every closure would alias the last value. The generic
   # dispatch below keeps a fresh block frame per iteration instead.
-  if recv_node != nil && ast_kind(recv_node) == :range && method_name == "each" && node.block != nil && !block_spawns_escaping_closure?(node.block)
+  if recv_node != nil && ast_kind(recv_node) == :range && method_name == "each" && node.block != nil && !block_spawns_escaping_closure?(ctx, node.block)
     range_node = recv_node
     block = node.block
 

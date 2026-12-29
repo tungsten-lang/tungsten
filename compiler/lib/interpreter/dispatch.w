@@ -68,7 +68,7 @@
         return -1
       if recv > other
         return 1
-      return recv == other ? 0 : nil
+      return recv == other || recv >= other ? 0 : nil
 
     # Universal: .class returns the class object; .class_name returns
     # the class name string. Mirrors the compiled-path intercept in
@@ -91,6 +91,8 @@
       stub = {rt: :class, name: cname, methods: {}, method_overloads: {}, class_methods: {}, class_method_overloads: {}, parent: nil}
       @classes[cname] = stub
       return stub
+    if name == "inspect" && args.size() == 0 && (recv == nil || recv == true || recv == false)
+      return recv == nil ? "nil" : recv.to_s()
     # `.name` on a class returns its name string (Integer.name -> "Integer").
     if name == "name" && args.size() == 0 && type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :class
       return recv[:name]
@@ -137,7 +139,7 @@
           raise "Thread.new requires a block"
         result = call_block0(block)
         return {rt: :object, w_class: recv, ivars: {"@__thread_result" => result, "@__thread_alive" => false, "@__thread_killed" => false}}
-      return instantiate(recv, args, env)
+      return instantiate(recv, args, env, block)
 
     # Method on object
     if type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :object
@@ -1456,6 +1458,8 @@
           result = @signal[:value]
           @signal[:type] = nil
           @signal[:frame_id] = nil
+        elsif stray_transfer?(err)
+          pending_error = stray_transfer_error()
         else
           # Defer the re-raise until the method's rescue frame has been fully
           # popped. Re-raising from inside this rescue could target the same
@@ -1656,7 +1660,9 @@
       begin
         result = evaluate_body(ast_get(blk_node, :body), block_env)
       rescue err
-        if !block_done?(err, block_data)
+        if block_done?(err, block_data)
+          result = @signal[:value]
+        else
           pending_error = err
       ensure
         @self_stack.pop()
@@ -1717,7 +1723,9 @@
       begin
         result = evaluate_body(ast_get(blk_node, :body), block_env)
       rescue err
-        if !block_done?(err, block_data)
+        if block_done?(err, block_data)
+          result = @signal[:value]
+        else
           pending_error = err
       ensure
         @self_stack.pop()
@@ -1781,7 +1789,9 @@
       begin
         result = evaluate_body(ast_get(blk_node, :body), block_env)
       rescue err
-        if !block_done?(err, block_data)
+        if block_done?(err, block_data)
+          result = @signal[:value]
+        else
           pending_error = err
       ensure
         @self_stack.pop()

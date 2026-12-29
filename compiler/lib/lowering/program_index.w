@@ -72,7 +72,7 @@ program_index_leaf_kids = build_program_index_leaf_kids()
     return nil
 
   kind = ast_kind(value)
-  if kind in (:int :string :symbol :bool :nil_val :nil_lit :return_nil :float :char :ivar :cvar :gvar :self_ref :break :next :param)
+  if kind in (:int :string :symbol :bool :nil_val :nil_lit :return_nil :float :char :ivar :cvar :gvar :self_ref :break :param)
     return nil
   if kind in (:var :class_ref)
     name = value.name

@@ -1369,9 +1369,9 @@
       when :while
         licm_scan_expr(node.condition, st, var_types)
         licm_scan_stmts(node.body, st, var_types)
-      when :break, :next
+      when :break
         nil
-      when :return, :print
+      when :return, :next, :print
         prev_esc = st[:in_escape]
         st[:in_escape] = true
         licm_scan_expr(node.value, st, var_types)
@@ -1571,7 +1571,7 @@
       when :while
         licm_rewrite_slot(st, :condition, candidates, undo)
         licm_rewrite_stmts(st.body, candidates, undo)
-      when :return, :print
+      when :return, :next, :print
         licm_rewrite_slot(st, :value, candidates, undo)
       when :puts
         licm_rewrite_array_slot(st, :value, candidates, undo)
@@ -2195,7 +2195,7 @@
   emit_wire_unreachable(wfn)
   return nil
 
--> lower_break(ctx)
+-> lower_break(ctx, node = nil)
   wfn = ctx[:func]
   loop_info = current_loop(wfn)
   if loop_info == nil && ctx[:break_frame] != nil
@@ -2204,6 +2204,8 @@
   # A lambda, a thread or a goroutine belongs to no call: break leaves it.
   if loop_info == nil && ctx[:is_block] == true
     return lower_next(ctx)
+  if loop_info == nil
+    raise_stray_transfer(ctx, node, "break")
   if loop_info != nil
     if loop_info[:before_body] != nil
       materialize_bindings_since(ctx, loop_info[:before_body])
@@ -2227,8 +2229,20 @@
     emit_wire_br(wfn, loop_info[:break_label], nil, nil)
   nil
 
--> lower_next(ctx)
+-> raise_stray_transfer(ctx, node, word)
+  # Bare `break` and `next` have no place of their own: name the function.
+  row = node == nil ? nil : node.line
+  if row == nil && ctx[:func][:is_toplevel] != true
+    row = ctx[:func][:source_line]
+  raise compile_error(:E_LOWER_STRAY_TRANSFER, word + " outside of a loop or block", ctx[:source_path], row, nil)
+
+-> lower_next(ctx, node = nil)
   wfn = ctx[:func]
+  # The value of the block; a loop has no use for it.
+  value = node == nil ? nil : ast_get(node, :value)
+  result = value == nil ? w_nil.to_s() : ensure_i64_value(wfn, lower_expression(ctx, value))
+  if block_terminated(wfn)
+    return nil
   # A loop inside a block owns next. Only a next outside such a loop
   # returns directly from the block to its iterator.
   loop_info = current_loop(wfn)
@@ -2241,8 +2255,10 @@
     # The finalizer handles the function-body scope before this ret; flush only
     # nested lexical scopes here so no value is recycled twice.
     emit_recycles_above_depth(wfn, 1)
-    emit_return_instruction(wfn, wire_make_ret_i64(nil, w_nil.to_s()))
+    emit_return_instruction(wfn, wire_make_ret_i64(nil, result))
     return nil
+  if loop_info == nil
+    raise_stray_transfer(ctx, node, "next")
   if loop_info != nil
     if loop_info[:before_body] != nil
       materialize_bindings_since(ctx, loop_info[:before_body])
@@ -2790,9 +2806,9 @@
   if ka != kb
     return false
   case ka
-  when :nil_lit, :break, :next
+  when :nil_lit, :break
     return true
-  when :return, :raise
+  when :return, :next, :raise
     return case_switch_stmt_equiv?(a.value, b.value)
   when :assign
     return case_switch_stmt_equiv?(a.target, b.target) && case_switch_stmt_equiv?(a.value, b.value)

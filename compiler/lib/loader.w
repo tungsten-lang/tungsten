@@ -1093,7 +1093,7 @@ loader_toolchain_state = {split_checked: false}
       # node dispatcher handles both (it forwards arrays to the list walker).
       scan_arr_safety_node(node.value, arr_vars, st)
       return nil
-    when :return, :print
+    when :return, :next, :print
       scan_arr_safety_node(node.value, arr_vars, st)
       return nil
     else

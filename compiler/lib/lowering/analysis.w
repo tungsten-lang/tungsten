@@ -262,7 +262,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
       mark_subtree_escape(vals[i], records)
       i += 1
 
-  when :return, :print, :raise, :recase
+  when :return, :next, :print, :raise, :recase
     mark_subtree_escape(node.value, records)
 
   when :class_def, :module_def, :trait_def
@@ -597,7 +597,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
         free_scan_node(vals[i], bound, records)
         i += 1
 
-  when :return, :print, :raise, :recase
+  when :return, :next, :print, :raise, :recase
     free_scan_node(node.value, bound, records)
 
   when :passthrough
@@ -1205,7 +1205,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
         mark_subtree_escape(node.block, records)
     return nil
 
-  when :return, :recase
+  when :return, :next, :recase
     if node.value != nil && !(t == :return && mod != nil && mod[:promote_raw_return] == true)
       mark_subtree_escape(node.value, records)
     return nil
@@ -1701,11 +1701,11 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
 # param into ONE enclosing-frame slot, so every escaping closure would
 # alias the last iteration's value instead of its own.
 #
-# Ordinary trailing blocks of calls are NOT flagged (they run within the
-# call and per-invocation frames keep captures fresh), but their bodies
-# are still walked — a `go` nested inside an inner `.each` still poisons
+# The trailing block of a call that runs it and forgets it is NOT flagged (it
+# runs within the call and per-invocation frames keep captures fresh), but
+# its body is still walked — a `go` nested inside an inner `.each` still poisons
 # the outer inline.
--> spawns_escaping_closure?(node)
+-> spawns_escaping_closure?(ctx, node)
   if node == nil || !is_ast_node?(node)
     return false
   k = ast_kind(node)
@@ -1720,16 +1720,18 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
       # Thread.new's trailing block escapes to an OS thread.
       if ast_get(node, :name) == "new" && recv != nil && ast_kind(recv) in (:var :call :class_ref) && ast_get(recv, :name) == "Thread"
         return true
-      if spawns_escaping_closure_in_body?(ast_get(blk, :body))
+      if call_keeps_block?(ctx, node)
         return true
-      if spawns_escaping_closure?(recv)
+      if spawns_escaping_closure_in_body?(ctx, ast_get(blk, :body))
+        return true
+      if spawns_escaping_closure?(ctx, recv)
         return true
       args = ast_get(node, :args)
       if args != nil && type(args) == "Array"
         n_args = args.size()
         ai = 0
         while ai < n_args
-          if spawns_escaping_closure?(args[ai])
+          if spawns_escaping_closure?(ctx, args[ai])
             return true
           ai += 1
       return false
@@ -1737,27 +1739,27 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   n_kids = kids.size()
   ki = 0
   while ki < n_kids
-    if spawns_escaping_closure?(kids[ki])
+    if spawns_escaping_closure?(ctx, kids[ki])
       return true
     ki += 1
   false
 
--> spawns_escaping_closure_in_body?(body)
+-> spawns_escaping_closure_in_body?(ctx, body)
   if body == nil || type(body) != "Array"
     return false
   n_body = body.size()
   i = 0
   while i < n_body
-    if spawns_escaping_closure?(body[i])
+    if spawns_escaping_closure?(ctx, body[i])
       return true
     i += 1
   false
 
 # Convenience gate for a block literal: walks only its body.
--> block_spawns_escaping_closure?(blk)
+-> block_spawns_escaping_closure?(ctx, blk)
   if blk == nil || !is_ast_node?(blk)
     return false
-  spawns_escaping_closure_in_body?(ast_get(blk, :body))
+  spawns_escaping_closure_in_body?(ctx, ast_get(blk, :body))
 
 # ── Call-site parameter type inference (Tier a, no-clone) ─────────────────
 # Whole-program pre-pass: for every UNANNOTATED top-level function, collect
@@ -1874,7 +1876,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   if !is_ast_node?(node)
     return nil
   kind = ast_kind(node)
-  if kind in (:var :int :float :string :symbol :nil :nil_lit :bool :boolean :ivar :cvar :gvar :constant :class_ref :self :next :break :field_decl :view_decl :namespace_decl :ivars_decl :fn_def :method_def :class_def :module_def :trait_def :gpu_kernel_def)
+  if kind in (:var :int :float :string :symbol :nil :nil_lit :bool :boolean :ivar :cvar :gvar :constant :class_ref :self :break :field_decl :view_decl :namespace_decl :ivars_decl :fn_def :method_def :class_def :module_def :trait_def :gpu_kernel_def)
     return nil
   if kind == :assign || kind == :compound_assign
     target = node.target
@@ -2490,7 +2492,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
         if candidates[sv_s] != nil
           mod[:param_infer_bailed][sv_s] = true
     return nil
-  if k in (:int :string :bool :nil_val :nil_lit :return_nil :float :char :ivar :cvar :gvar :self_ref :class_ref :break :next :param)
+  if k in (:int :string :bool :nil_val :nil_lit :return_nil :float :char :ivar :cvar :gvar :self_ref :class_ref :break :param)
     return nil
   # Nested def: fresh scope, params unknown (they shadow any outer name).
   if k in (:fn_def :method_def)
@@ -3287,6 +3289,8 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     return nil
   if k == :break || k == :next
     st[:may_dispatch] = true
+    if ast_get(node, :value) != nil
+      lv_walk_expr(ast_get(node, :value), st, var_types)
     return nil
   # everything else must qualify as a pure expression
   lv_walk_expr(node, st, var_types)
@@ -3593,7 +3597,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   when :assign, :compound_assign
     mut_mark_all_dead(node.target, dead)
     mut_mark_all_dead(node.value, dead)
-  when :return, :print, :puts, :raise, :recase
+  when :return, :next, :print, :puts, :raise, :recase
     mut_mark_all_dead(node.value, dead)
   when :if
     mut_mark_all_dead(node.condition, dead)

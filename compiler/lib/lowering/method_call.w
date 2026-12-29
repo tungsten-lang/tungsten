@@ -145,7 +145,7 @@
     if n_call_args == 0 && guarded_array_block?(ctx, method_name, blk)
       iter = {receiver: receiver_reg, node: node, selector: method_name}
       return close_block_break(ctx, leave, lower_block_closure(ctx, blk, iterator_block_param_types(recv_type, method_name), false, block_break_frame(leave), iter))
-    closure_tv = lower_block_closure(ctx, blk, iterator_block_param_types(recv_type, method_name), false, block_break_frame(leave))
+    closure_tv = lower_block_closure(ctx, blk, iterator_block_param_types(recv_type, method_name), call_keeps_block?(ctx, node), block_break_frame(leave))
     closure_reg = ensure_i64_value(wfn, closure_tv)
     arg_regs.push(closure_reg)
     if leave != nil
@@ -371,24 +371,27 @@
 # Nested loops and callbacks own their own breaks.
 
 # Nested loops and callbacks own their own breaks.
--> each_body_break?(node, leaving = :break)
+-> each_body_break?(node, leaving = :break, with_value = false)
   if node == nil
     return false
   if type(node) == "Array"
     i = 0
     while i < node.size()
-      if each_body_break?(node[i], leaving)
+      if each_body_break?(node[i], leaving, with_value)
         return true
       i += 1
     return false
   if !is_ast_node?(node)
     return false
   kind = ast_kind(node)
-  if kind == leaving
+  if kind == leaving && (!with_value || ast_get(node, :value) != nil)
     return true
   if kind in (:while :with :parallel_with :block :lambda :method_def :fn_def)
     return false
-  each_body_break?(ast_children_nested(node), leaving)
+  each_body_break?(ast_children_nested(node), leaving, with_value)
+
+-> next_with_value?(body)
+  each_body_break?(body, :next, true)
 
 # A `break` in a block ends the call that the block belongs to, which then
 # gives `value`: nil, or for `each` its receiver. It leaves through the

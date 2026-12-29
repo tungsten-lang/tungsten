@@ -1017,10 +1017,14 @@
       return parse_when()
     if val == "break"
       advance()
+      if transfer_value_ahead?()
+        raise compile_error_at(:E_PARSE_BREAK_VALUE, "break takes no value")
       return Tungsten:AST:Break.new
     if val == "next"
       advance()
-      return Tungsten:AST:Next.new
+      if transfer_value_ahead?()
+        return Tungsten:AST:Next.new(consume_trailing_type_ascription(parse_assignment()))
+      return Tungsten:AST:NextNil.new
     if val == "unless"
       return parse_unless()
     if val == "raise"
@@ -1369,6 +1373,16 @@
           return true
       p += 1
     true
+
+  # True when a value follows `next` or `break`, which also stand as operands:
+  # `x ? next : y`, `a || break`.
+  -> transfer_value_ahead?
+    t = @current_type
+    if t in (TOK_NEWLINE TOK_EOF TOK_DEDENT TOK_SEMICOLON TOK_COLON TOK_COMMA TOK_RPAREN TOK_RBRACKET TOK_RBRACE TOK_AND TOK_OR)
+      return false
+    if t == TOK_KEYWORD && current_value() in ("then" "else" "elsif" "and" "or" "until")
+      return false
+    !return_modifier_ahead?()
 
   -> parse_return
     advance()

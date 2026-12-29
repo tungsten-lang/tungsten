@@ -117,7 +117,7 @@
     return nil
 
   t = ast_kind(node)
-  if t in (:var :int :float :string :symbol :bool :boolean :nil :nil_lit :ivar :cvar :gvar :constant :class_ref :self :next :break)
+  if t in (:var :int :float :string :symbol :bool :boolean :nil :nil_lit :ivar :cvar :gvar :constant :class_ref :self :break)
     return nil
 
   if ast_get(node, :block) != nil
@@ -363,7 +363,7 @@
     if ast_get(node, :else_body) != nil
       find_vars_in_body(ast_get(node, :else_body), captures, block_params, outer_vars, fn_params, outer_bindings)
     return nil
-  when :return
+  when :return, :next
     find_vars_in_node(ast_get(node, :value), captures, block_params, outer_vars, fn_params, outer_bindings)
     return nil
   when :unary_op
@@ -576,7 +576,7 @@
         collect_free_vars_in_node(ast_get(node, :args)[i], vars, seen, ctx)
         i += 1
     return nil
-  when :return
+  when :return, :next, :recase
     collect_free_vars_in_node(ast_get(node, :value), vars, seen, ctx)
     return nil
   when :passthrough
@@ -649,11 +649,12 @@
 
 # `escaping` — true when the closure value can outlive the frame that
 # creates it: a bare lambda in expression position (assignment RHS, plain
-# argument, tail expression), a `go` body, or a Thread.new block. For those,
+# argument, tail expression), a `go` body, a Thread.new block, or the block of a
+# call that can keep it (call_keeps_block? in kept_blocks.w). For those,
 # each captured variable's frame slot is retargeted from an entry-block
 # alloca to a heap cell (w_closure_cell_new), so the by-reference capture
-# pointer stays valid after the creating frame returns. Trailing iterator
-# blocks keep the plain alloca fast path.
+# pointer stays valid after the creating frame returns. The other blocks of
+# calls keep the plain alloca fast path.
 # Ids minted while lowering a Core function body (a method or function
 # defined in core/, or a block nested in one) come from mod[:next_core_block]
 # and blocks there are named __cblock_N; everything else (Core top-level
@@ -664,12 +665,6 @@
 # folded into one function by content hashing and called each other's
 # bodies. Separate counters make the startup's ids independent of whether
 # Core bodies were lowered, and keep them apart from the cached ones.
--> lowering_in_core_body?(wfn)
-  return false if wfn == nil
-  flag = wfn[:core_body]
-  return flag if flag != nil
-  wfn[:is_toplevel] != true && core_source_path?(wfn[:source_path])
-
 -> lowering_next_block_id(ctx, n)
   mod = ctx[:mod]
   if lowering_in_core_body?(ctx[:func])
@@ -1183,7 +1178,7 @@
       child_ctx[:enclosing_stmt_idx] = body.size() - 1
       last = body[body.size() - 1]
       last_t = ast_kind(last)
-      if last_t in (:puts :print :while :method_def :fn_def :begin :raise :return :break :next)
+      if last_t in (:puts :print :while :method_def :fn_def :raise :return :break :next)
         lower_statement(child_ctx, last)
       else
         result = lower_expression(child_ctx, last)

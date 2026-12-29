@@ -566,12 +566,18 @@ use builtin_arity
     # dropped-arg bug was fixed in e857a36. Previously sum(10) == sum()
     # and [].sum(5) == 0 here.
     total = 0
+    # 0 has no unit: quantities and money add up from the first of them.
+    from_first = args.size() == 0 && recv.size() > 0 && type(recv[0]) in ("Quantity" "Currency")
     if args.size() > 0
       total = args[0]
     if block != nil && recv.size() > 0
       interp.raise_typed("TypeError", "cannot add Closure and " + interp.w_type_name(recv[0]))
     recv.each -> (elem)
-      total = total + elem
+      if from_first
+        total = elem
+        from_first = false
+      else
+        total = total + elem
     total
 
   when "times"

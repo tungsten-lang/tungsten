@@ -9,7 +9,8 @@
     u16   class_id
     u8    has_custom_eq
     u8    value_class
-    u8[4] _pad0
+    u8    has_order_op
+    u8[3] _pad0
     u64   methods
     i32   method_count
     i32   method_capacity
@@ -187,6 +188,8 @@ fn __class_insert_method(kp, is_static, name_wv, fn_ptr, min_ar, max_ar, splat_i
     nm_ptr = kv$name ## i64
     if nm_ptr != 0 && !(raw_load_u8(nm_ptr) == 79 && strcmp(nm_ptr, w_cstr_object()) == 0)
       kv$has_custom_eq = 1
+  if !is_static && (sym == __wv_sso_sym1(60) || sym == __wv_sso_sym1(62) || sym == __wv_sso_sym2(60, 61) || sym == __wv_sso_sym2(62, 61))
+    kv$has_order_op = 1
   h = w_rt_hash_value_fast(sym)
   tab = (is_static ? kv$static_methods : kv$methods) ## i64
   cap = (is_static ? kv$static_method_capacity : kv$method_capacity) ## i64
@@ -1208,6 +1211,15 @@ fn __dispatch_ic_array_sum(ap, recv, init_v, has_init) (i64, i64, i64, bool) i64
     if n == 0
       return acc
     sl = (am$slots ## i64) + ((am$start ## i64) << 3)
+    # 0 has no unit: quantities and money add up from the first of them.
+    first = ptr_load_u64(sl, 0) ## i64
+    if !has_init && !__wv_is_int?(first) && ccall_nobox("w_rt_has_unit", first) != 0
+      acc = first
+      i = 1 ## i64
+      while i < n
+        acc = ccall_nobox("w_add", acc, ptr_load_u64(sl, i << 3) ## i64)
+        i += 1
+      return acc
     if __wv_is_int?(acc) && __wv_is_int?(ptr_load_u64(sl, 0) ## i64)
       isum = __wv_as_int(acc)
       i = 0 ## i64
@@ -1908,7 +1920,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       while i < n
         w_closure_call_1(cl, __wv_box_int(i))
         i += 1
-      return 0
+      return recv
     if sym == __wv_sso_sym4(116, 111, 95, 100) && __argc_in?(argc, 0, 0) # :to_d
       return ccall_nobox("w_rt_int_to_d", recv)
 
@@ -2147,6 +2159,8 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
     if __wv_is_instance?(recv)
       return (0xFFFA_0000_0000_0000 | (__splitmix64(recv ## u64) & 0x7FFF_FFFF_FFFF)) ## i64
     return w_public_hash(recv)
+  if (recv == 0 || recv == 1 || recv == 2) && __argc_in?(argc, 0, 0) && sym == wvalue_bits(:inspect)
+    return recv == 0 ? wvalue_bits("nil") : w_to_s(recv)
   if sym == __wv_sso_sym4(110, 105, 108, 63) && __argc_in?(argc, 0, 0) # :nil?
     return recv == 0 ? 2 : 1
   if sym == __wv_sso_sym2(61, 61) && __argc_in?(argc, 1, 1) # :==
@@ -2516,6 +2530,42 @@ fn w_method_call_1(recv, name, a0_in) (i64, i64, i64) i64
   a0 = a0_in
   ptr_store_u64(__addr_a0, a0 ## u64)
   w_method_call_fast(recv, name, __addr_a0, 1)
+
+# `super(...)` in method `name` of class `klass`: the method of that name which
+# the class inherits. A class without a constructor is built from no arguments.
+fn w_super_call(recv, klass, name, args_arr) (i64, i64, i64, i64) i64
+  Tungsten.export!("w_super_call")
+  am = WArrayMetaView.at(__wv_arr_ptr(args_arr))
+  argc = am$size ## i64
+  is_static = __wv_is_class?(recv)
+  kp = WClassView.at(klass & -16)$superclass ## i64
+  mp = __method_lookup_chain(kp, name, is_static, argc + 1) ## i64
+  if mp == 0
+    mp = __method_lookup_chain(kp, name, is_static, -1)
+    if mp != 0
+      __arity_check(recv, __dispatch_key_inline(recv), is_static ? 0 : kp, name, argc)
+  if mp == 0
+    if argc == 0 && !is_static && name == __wv_sso_sym3(110, 101, 119) # :new
+      return 0
+    __super_error(klass, kp, name, argc)
+  __bind_and_invoke_method(mp, recv, (am$slots ## i64) + ((am$start ## i64) << 3), argc)
+
+fn __super_error(klass, kp, name, argc) (i64, i64, i64, i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  sb = w_strbuf_new(__wv_box_int(96))
+  w_strbuf_append(sb, wvalue_bits("super: "))
+  if kp == 0
+    w_strbuf_append(sb, w_string(WClassView.at(klass & -16)$name ## i64))
+    w_strbuf_append(sb, wvalue_bits(" has no superclass"))
+  else
+    w_strbuf_append(sb, w_string(WClassView.at(kp)$name ## i64))
+    w_strbuf_append(sb, wvalue_bits(" has no "))
+    w_strbuf_append(sb, name & -2)
+    w_strbuf_append(sb, wvalue_bits("/"))
+    w_strbuf_append(sb, w_int_to_s_fast(argc))
+  __trace_loc_from_miss()
+  w_raise_error_named(w_rt_as_str(wvalue_bits("NoMethodError")), w_rt_as_str(w_strbuf_to_s(sb)))
 
 fn w_method_call(recv, name, args_arr) (i64, i64, i64) i64
   Tungsten.export!("w_method_call")
@@ -3234,6 +3284,11 @@ fn w_rt_instance_custom_hash(val) (i64) i64
   if mp == 0
     return 4
   __bind_and_invoke_method(mp, val, 0, 0)
+
+# Whether the class at `kp` has or inherits a one-argument method `sym`.
+fn w_rt_class_has_method(kp, sym) (i64, i64) i64
+  Tungsten.export!("w_rt_class_has_method")
+  __method_lookup_chain(kp, sym, false, 2) != 0 ? 1 : 0
 
 fn w_rt_instance_custom_cmp(a, b) (i64, i64) i64
   Tungsten.export!("w_rt_instance_custom_cmp")

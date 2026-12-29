@@ -512,6 +512,7 @@
 
   # Method dispatch
   out << declare_fn("w_method_call", wv, wv3)
+  out << declare_fn("w_super_call", wv, wv4)
   out << declare_fn("w_method_call_fast", wv, wv2_ptr_i32)
   out << declare_fn("w_method_call_cached", wv, join_arg_types5(wv, wv, "ptr", "i32", "ptr"))
   out << declare_fn("w_method_call_pic_0", wv, join_arg_types3(wv, wv, "ptr"))

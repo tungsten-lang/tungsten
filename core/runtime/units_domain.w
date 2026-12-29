@@ -2528,6 +2528,11 @@ fn __dom_is_currency_any(v) (i64) i64
     return 0
   raw_load_u8(__rt_unbox_ptr(v), 0) == 1 ? 1 : 0
 
+# Whether `v` is a quantity or an amount of money.
+fn w_rt_has_unit(v) (i64) i64
+  Tungsten.export!("w_rt_has_unit")
+  __units_is_quantity_any(v) != 0 || __dom_is_currency_any(v) != 0 ? 1 : 0
+
 fn __dom_is_duration_inline(v) (i64) i64
   Tungsten.alwaysinline!
   ((v ## u64) & 0xFFFF_0000_0000_0000) == 0xFFFF_0000_0000_0000 ? 1 : 0

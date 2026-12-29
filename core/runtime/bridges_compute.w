@@ -141,7 +141,7 @@ fn __bc_cached_sym(slot_idx, sym_wv) (i64, i64) i64
 fn __bc_f32_ptr(arr_wv, len_out) (i64, i64) i64
   Tungsten.alwaysinline!
   if __rt_is_array?(arr_wv) == 0
-    w_raise(wvalue_bits("TypeError: expected Array"))
+    w_raise_cstr_msg("TypeError: expected Array")
   am = WArrayMetaView.at(__wv_arr_ptr(arr_wv))
   raw_store_u64(len_out, 0, am$size ## i64)
   (am$slots ## i64) + ((am$start ## i64) << 2)
@@ -149,7 +149,7 @@ fn __bc_f32_ptr(arr_wv, len_out) (i64, i64) i64
 fn __bc_f64_ptr(arr_wv, len_out) (i64, i64) i64
   Tungsten.alwaysinline!
   if __rt_is_array?(arr_wv) == 0
-    w_raise(wvalue_bits("TypeError: expected Array"))
+    w_raise_cstr_msg("TypeError: expected Array")
   am = WArrayMetaView.at(__wv_arr_ptr(arr_wv))
   raw_store_u64(len_out, 0, am$size ## i64)
   (am$slots ## i64) + ((am$start ## i64) << 3)
@@ -157,7 +157,7 @@ fn __bc_f64_ptr(arr_wv, len_out) (i64, i64) i64
 fn __bc_i32_ptr(arr_wv, len_out) (i64, i64) i64
   Tungsten.alwaysinline!
   if __rt_is_array?(arr_wv) == 0
-    w_raise(wvalue_bits("TypeError: expected Array"))
+    w_raise_cstr_msg("TypeError: expected Array")
   am = WArrayMetaView.at(__wv_arr_ptr(arr_wv))
   raw_store_u64(len_out, 0, am$size ## i64)
   (am$slots ## i64) + ((am$start ## i64) << 2)

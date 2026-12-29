@@ -1946,6 +1946,13 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
 
   cond = Tungsten:AST:BinaryOp.new(Tungsten:AST:Var.new(i_name), :LT, Tungsten:AST:Var.new(lim_name))
   push_call = Tungsten:AST:Call.new(Tungsten:AST:Var.new(arr_name), "push", [Tungsten:AST:Var.new(i_name)])
+  if ast_kind(step_node) != :int || step_node.value <= 0
+    # Any other step is evaluated once, and must move the counter on.
+    n_name = "__step_n_" + uid.to_s()
+    lower_statement(ctx, Tungsten:AST:Assign.new(Tungsten:AST:Var.new(n_name), step_node))
+    step_node = Tungsten:AST:Var.new(n_name)
+    stuck = Tungsten:AST:BinaryOp.new(step_node, :LTE, Tungsten:AST:Int.new(0))
+    lower_statement(ctx, Tungsten:AST:If.new(stuck, [Tungsten:AST:Raise.new(Tungsten:AST:String.new("range step must be positive"))], [], nil))
   incr = Tungsten:AST:CompoundAssign.new(Tungsten:AST:Var.new(i_name), :PLUS, step_node)
   lower_statement(ctx, Tungsten:AST:While.new(cond, [push_call, incr]))
 

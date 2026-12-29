@@ -1,5 +1,5 @@
 import algebra.signed_inventory
-import algebra.quotient_action
+import algebra.minuscule_paths
 import algebra.dynkin_family
 import algebra.path_inventory
 
@@ -13,6 +13,7 @@ prop_structure diagram.Nodes (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → 
   order : ∃ c b p, tree.Presentation l (fun i j => 0-complex.re (e j (x i))) (fun i => complex.re (K (d i) r)) c b p ∧
     (family.chain l (fun i j => 0-complex.re (e j (x i))) c b ∨ family.branch l (fun i j => 0-complex.re (e j (x i))) c b)
   frame : cx.Simple n B P ∧ lift.Determined P T l x ∧ ∃ k E z, cx.Frame n P k E z
+  generators : ∃ y w, walk.Generators n B P T l e x y w
   weights : ∀ a, (∀ i < l, ∀ j < l, a i j = 0-complex.re (e j (x i))) → weight.Realization n B P T l e a
   inventory : ∀ a, (∀ i < l, ∀ j < l, a i j = 0-complex.re (e j (x i))) →
     ∀ k v next, stock.check l a k v next →
@@ -55,8 +56,9 @@ prop_structure diagram.Structure (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) 
     obtain ⟨i,hi,pos⟩ := invt.pivot n B P S K T R sys zero r D l e L x X z M.1
     obtain ⟨c,b,p,F⟩ := tree.order l _ _ G (by omega)
     obtain ⟨k,E,z,frame,joint,small⟩ := R.basis
+    have determined := lift.determine n B P S K T R sys zero r D l e L x d N
     refine ⟨x,d,N,G,tree.derive l _ _ G,⟨c,b,p,F,family.recognize l _ _ G c b p F⟩,
-      ⟨S,lift.determine n B P S K T R sys zero r D l e L x d N,k,E,z,frame⟩,
+      ⟨S,determined,k,E,z,frame⟩,walk.generate n B P S K T R sys zero r D l e L x X determined,
       weight.realize n B P S K T R sys zero r D l e L x d N,?_,
       invt.complete n B P S K T R sys zero r D l e L x X,?_,?_,?_,?_⟩
     · intro a labels k v next ok
@@ -158,6 +160,7 @@ prop_structure diagram.Structure (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) 
     mini.Module l (mini.matrix l a) j d (fun b => mini.pad l (v b)) ∧
     ∃ f, strings.Action n B P T l e a f d v p ∧
       strings.Action n B P T l e a f d (polar.other r v) p ∧ polar.Invariant l f d v p q c r ∧
+      (∃ y w, walk.Generators n B P T l e x y w ∧ walk.Transport n B P T l e x y w f (walk.trim d v) p r d q c) ∧
       ∃ k E Z, cx.Frame n P k E Z ∧ ∀ M W, lift.Certificate n B P T l e f v p r x k E Z M W →
         lift.Extension n B P T l e f v p r d q c (lift.act k Z M) (lift.act k Z W)
 
@@ -170,6 +173,14 @@ prop_structure diagram.Structure (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) 
   have V := strings.build n B P T l e a f d (polar.other r v) p C (polar.dual l a d v p q c r cert)
   have I := polar.invariant l a d v p q c r cert f
   obtain ⟨S,sep,k,E,Z,F⟩ := D.frame
-  refine ⟨M,f,A,V,I,k,E,Z,F,?_⟩
-  intro X Y check
-  exact lift.extend n B P T l e f v p r d q c x S sep a A V I k E Z F X Y check
+  obtain ⟨y,w,H⟩ := D.generators
+  have check := walk.trimmed l a d v p q c r cert
+  have left := strings.build n B P T l e a f d _ p C check.1.2
+  have right := strings.build n B P T l e a f d _ p C (polar.dual l a d _ p q c r check)
+  have pair := polar.invariant l a d _ p q c r check f
+  have off : ∀ b, d ≤ b → ∀ i < l, walk.trim d v b i = 0 := by
+    intro b hb i hi; rw [walk.trim,if_neg (by omega)]
+  have build := walk.transport n B P T l e x y w f _ p r d q c S sep H a left right pair off
+  refine ⟨M,f,A,V,I,⟨y,w,H,build⟩,k,E,Z,F,?_⟩
+  intro X Y supplied
+  exact lift.extend n B P T l e f v p r d q c x S sep a A V I k E Z F X Y supplied

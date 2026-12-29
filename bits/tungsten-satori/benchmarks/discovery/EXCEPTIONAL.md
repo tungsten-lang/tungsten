@@ -1258,15 +1258,38 @@ orbit, the second module has negated labels and q is the identity.
 Satori recovers every coordinate from either side of the pairing and
 proves invariance by reindexing the sum along each simple reflection.
 
-`diagram.Paired` also supplies a basis of the quotient and an
-[extension theorem](../../prelude/algebra/quotient_action.sat).
-Given linear operators for the basis, `lift.Certificate` checks their
-commutators on every basis pair, their agreement with the coroots and
-simple triples, and their generation by matching linear combinations
-and commutators on the two modules. The self-dual case uses identical
-operators on both sides. Interpolation gives bracket preservation and
-pairing invariance on the whole quotient. The proof also shows that
-coordinates outside the finite weight table cannot affect the action.
+**Generating the quotient.** The
+[root-string proof](../../prelude/algebra/quotient_generators.sat)
+starts with one normalized raising and lowering pair for each simple
+root. Their bracket equals the corresponding coroot modulo P. For a
+root sum u+v, follow the string through v in the direction −u. Lowering
+from the top reaches v, and the existence of u+v guarantees one more
+live step. A live vector spans its whole root line modulo P. Induction
+on positive roots and their negatives recovers every root space.
+The coroots determine the Cartan, so the generated subalgebra and P
+together span the ambient block.
+
+**Operators on arbitrary bases.** For each minuscule table,
+[`walk.construct`](../../prelude/algebra/minuscule_paths.sat) supplies
+candidate operators for every quotient frame. An expression carries
+its representative and two operators through the same linear
+combinations and brackets. A member of P contributes two zero
+operators. The [coroot proof](../../prelude/algebra/operator_coroots.sat)
+recovers the Cartan matrices from the commutators and gives unused
+weight coordinates the zero extension.
+
+[`walk.criterion`](../../prelude/algebra/commutator_paths.sat) proves
+that path independence modulo P is equivalent to two checks on the
+interpolated operators. They must agree with each generator image
+and preserve its bracket with every frame vector. Linearity extends
+each generator row to the quotient. Jacobi propagates these rows to
+brackets of arbitrary words. Conversely, the frame expansion with
+its residual in P is itself a word. Path independence therefore
+implies the tests on every frame. Once they pass, the
+[extension theorem](../../prelude/algebra/quotient_action.sat) gives
+global bracket preservation and invariant pairings. All successful
+choices of frame and expressions give the same action on the block
+for a fixed choice of normalized generators.
 
 **Classification boundary.** For an arbitrary quotient, `rootBound`
 uses [`torus.recognition`](../../prelude/algebra/sl2_diagram.sat)
@@ -1277,7 +1300,8 @@ family, rank equations and a check for proposed root and weight tables.
 Recognition still supplies a compatible numbering. `dyn.census` derives
 the classical counts from this ordering using intervals in A and signed
 vectors in B, C and D. Only exceptional families need root tables.
-Constructing compatible basis operators for every abstract quotient
+The construction gives candidate operators on every basis. Proving
+the generator tests always succeed for an arbitrary matching quotient
 remains open. Recognition still assumes the required full quotient
 representations and forms, so the sharp lower bounds remain conditional.
 
@@ -1314,9 +1338,16 @@ starts with a unit Dynkin label at each node. At a candidate lowering
 step Fᵢv, all the images EⱼFᵢv are available from the preceding level by
 the commutator relation. Exact elimination on the joint image identifies
 dependent words within each weight space, including spaces of multiplicity
-greater than one. Normalized opposite vectors and bracket closure then
-transport the action to the discovered algebra. The solver checks every
-commutator and emits row identities for arbitrary inputs.
+greater than one. The [operator solver](../../lib/operator_paths.w)
+builds a shared basis of commutator words by exact sparse elimination.
+It starts with the ideal and the normalized raising and lowering
+vectors. Each independent word enters the queue once. Each dependent
+word, including a zero bracket, becomes an operator identity to check
+for every module. The solver compares the recovered diagonal action
+with the independently computed coroot coordinates and emits the full
+bracket identities for arbitrary inputs. The
+[independent replay](operator_checks.rb) changes both the generator
+and pivot order before checking all eight actions.
 
 A short product of raising operators isolates the highest line. The
 [orbit proof](../../lib/simple_ideal.w) shows that the image generates

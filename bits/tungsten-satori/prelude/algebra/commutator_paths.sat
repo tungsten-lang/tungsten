@@ -1,0 +1,235 @@
+import algebra.quotient_generators
+
+-- A path carries a representative and two operators through the
+-- same bracket tree. The ideal may be inserted at any depth.
+-> walk.empty (a : (ℕ → ℂ)) : (ℕ → ℂ) := cx.zero
+
+-> walk.word (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (G : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop) (u : (ℕ → ℂ)) (A D : ((ℕ → ℂ) → (ℕ → ℂ))) : Prop :=
+  ∀ I : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop,
+    (∀ b, P b → I b walk.empty walk.empty) →
+    (∀ b X Y, G b X Y → I b X Y) →
+    (∀ a b X Y Z W, I a X Y → I b Z W → ∀ s,
+      I (cx.add a (cx.mul s b)) (lift.mix X Z s) (lift.mix Y W s)) →
+    (∀ a b X Y Z W, I a X Y → I b Z W →
+      I (B a b) (lift.commute X Z) (lift.commute Y W)) → I u A D
+
++ walk.add (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (G : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop) (a b : (ℕ → ℂ)) (X Y Z W : ((ℕ → ℂ) → (ℕ → ℂ)))
+    (H : walk.word B P G a X Y) (J : walk.word B P G b Z W) (s : ℂ) :
+    walk.word B P G (cx.add a (cx.mul s b)) (lift.mix X Z s) (lift.mix Y W s)
+  intro I dead seed mix bracket
+  exact mix a b X Y Z W (H I dead seed mix bracket) (J I dead seed mix bracket) s
+
++ walk.bracket (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (G : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop) (a b : (ℕ → ℂ)) (X Y Z W : ((ℕ → ℂ) → (ℕ → ℂ)))
+    (H : walk.word B P G a X Y) (J : walk.word B P G b Z W) :
+    walk.word B P G (B a b) (lift.commute X Z) (lift.commute Y W)
+  intro I dead seed mix bracket
+  exact bracket a b X Y Z W (H I dead seed mix bracket) (J I dead seed mix bracket)
+
+-- Propagate one row of the bracket law to a linear combination and
+-- to a commutator. The latter uses Jacobi on the two sides.
+-> walk.row (n : ℕ) (B U : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (a : (ℕ → ℂ)) : Prop :=
+  ∀ b, cx.block n b → lift.law B U a b
+
++ walk.mix (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (U : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (L : lift.Linear P U) (a b : (ℕ → ℂ))
+    (H : walk.row n B U a) (J : walk.row n B U b) (s : ℂ) :
+    walk.row n B U (cx.add a (cx.mul s b))
+  intro u X t k
+  have eq : U (cx.add a (cx.mul s b)) t = cx.add (U a t) (cx.mul s (U b t)) := by
+    funext i; rw [((L.dual t i).lin).plus,((L.dual t i).lin).times]; rfl
+  rw [S.lie.plusL,S.lie.timesL,((L.dual t k).lin).plus,((L.dual t k).lin).times,
+      H u X t k,J u X t k,((L.dual (U u t) k).lin).plus,((L.dual (U u t) k).lin).times,
+      eq,(L.vector u k).plus,(L.vector u k).times]
+  ring
+
++ walk.law (B U : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (a b : (ℕ → ℂ)) (h : lift.law B U a b) :
+    U (B a b) = lift.commute (U a) (U b)
+  funext x; funext i; rw [h x i,lift.commute,cx.add,cx.mul]; ring
+
++ walk.jacobi (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (U : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (L : lift.Linear P U) (a b : (ℕ → ℂ)) (X : cx.block n a) (Y : cx.block n b)
+    (H : walk.row n B U a) (J : walk.row n B U b) :
+    walk.row n B U (B a b)
+  intro u Z t k
+  have step := congrArg (fun v => U v t k) (S.lie.jac a b u X Y Z)
+  rw [((L.dual t k).lin).plus,H _ (S.lie.closed _ _ Y Z) t k,J _ (S.lie.closed _ _ X Z) t k,
+    walk.law B U b u (J u Z),walk.law B U a u (H u Z)] at step
+  have eq : U (B (B a b) u) t k =
+      complex.sub (complex.sub (U a (U (B b u) t) k) (U (B b u) (U a t) k))
+        (complex.sub (U b (U (B a u) t) k) (U (B a u) (U b t) k)) := by
+    rw [walk.law B U b u (J u Z),walk.law B U a u (H u Z),step]; ring
+  rw [eq,walk.law B U b u (J u Z),walk.law B U a u (H u Z),walk.law B U a b (H b Y)]
+  unfold lift.commute
+  rw [(L.vector a k).plus,(L.vector a k).times,(L.vector b k).plus,(L.vector b k).times,
+    (L.vector u k).plus,(L.vector u k).times]
+  simp only [cx.add,cx.mul] <;> ring
+
++ walk.kill (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (U : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (L : lift.Linear P U) (a : (ℕ → ℂ)) (h : P a) :
+    U a = walk.empty ∧ walk.row n B U a
+  have eq : U a = walk.empty := by
+    funext x; funext i; exact (L.dual x i).kill _ h
+  refine ⟨eq,?_⟩
+  intro u X t k
+  have zero : U u cx.zero k = complex.zero := by
+    have z : cx.zero = cx.mul complex.zero t := by funext j; rw [cx.mul,cx.zero,complex.zero_mul]
+    rw [z,(L.vector u k).times,complex.zero_mul]
+  rw [S.lie.skew a u (S.ideal.inside _ h) X,((L.dual t k).lin).times,(L.dual t k).kill _ (S.ideal.stable _ _ X h),eq,walk.empty,zero,cx.zero]
+  ring
+
++ walk.linear (P : (ℕ → ℂ) → Prop) (U : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (L : lift.Linear P U) (a b : (ℕ → ℂ)) (s : ℂ) :
+    U (cx.add a (cx.mul s b)) = lift.mix (U a) (U b) s
+  funext t; funext i; rw [((L.dual t i).lin).plus,((L.dual t i).lin).times]; rfl
+
+-- The only bracket tests needed are the generator rows against a
+-- quotient frame. The frame need not contain any generator.
+-> walk.check (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (G : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop) (m : ℕ) (E : ℕ → (ℕ → ℂ)) (U V : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) : Prop :=
+  ∀ a A D, G a A D → U a = A ∧ V a = D ∧ ∀ i < m, lift.law B U a (E i) ∧ lift.law B V a (E i)
+
+-> walk.total (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (G : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop) : Prop :=
+  ∀ u, cx.block n u → ∃ A D, walk.word B P G u A D
+
+prop_structure walk.Solution (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (G : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop) (U V : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) :=
+  left : lift.Representation n B P U
+  right : lift.Representation n B P V
+  paths : ∀ a A D, walk.word B P G a A D → U a = A ∧ V a = D
+
++ walk.propagate (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (G : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop) (inside : ∀ a A D, G a A D → cx.block n a)
+    (total : walk.total n B P G) (m : ℕ) (E : ℕ → (ℕ → ℂ)) (z : ℕ → ((ℕ → ℂ) → ℂ)) (F : cx.Frame n P m E z)
+    (U V : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (L : lift.Linear P U) (R : lift.Linear P V) (C : walk.check B G m E U V) :
+    walk.Solution n B P G U V
+  have all : ∀ a A D, walk.word B P G a A D →
+      cx.block n a ∧ U a = A ∧ V a = D ∧ walk.row n B U a ∧ walk.row n B V a := by
+    intro a A D H
+    apply H (fun b X Y => cx.block n b ∧ U b = X ∧ V b = Y ∧ walk.row n B U b ∧ walk.row n B V b)
+    · intro b h
+      obtain ⟨u,j⟩ := walk.kill n B P S U L b h
+      obtain ⟨v,k⟩ := walk.kill n B P S V R b h
+      exact ⟨S.ideal.inside _ h,u,v,j,k⟩
+    · intro b X Y h
+      obtain ⟨u,v,test⟩ := C b X Y h
+      have Z := inside b X Y h
+      refine ⟨Z,u,v,?_,?_⟩
+      · exact lift.row n B P S m E z F U L b Z (by intro i hi; exact (test i hi).1)
+      exact lift.row n B P S m E z F V R b Z (by intro i hi; exact (test i hi).2)
+    · intro b c X Y Z W s t q
+      obtain ⟨I,d,e,j,k⟩ := s
+      obtain ⟨J,f,g,o,p⟩ := t
+      refine ⟨cx.plus n _ _ I (cx.scale n q c J),?_,?_,walk.mix n B P S U L b c j o q,walk.mix n B P S V R b c k p q⟩
+      · rw [walk.linear P U L,d,f]
+      rw [walk.linear P V R,e,g]
+    intro b c X Y Z W s t
+    obtain ⟨I,d,e,j,k⟩ := s
+    obtain ⟨J,f,g,o,p⟩ := t
+    refine ⟨S.lie.closed b c I J,?_,?_,walk.jacobi n B P S U L b c I J j o,walk.jacobi n B P S V R b c I J k p⟩
+    · rw [walk.law B U b c (j c J),d,f]
+    rw [walk.law B V b c (k c J),e,g]
+  refine ⟨⟨L,?_⟩,⟨R,?_⟩,?_⟩
+  · intro a b h j
+    obtain ⟨A,D,path⟩ := total a h
+    exact (all a A D path).2.2.2.1 b j
+  · intro a b h j
+    obtain ⟨A,D,path⟩ := total a h
+    exact (all a A D path).2.2.2.2 b j
+  intro a A D path
+  have t := all a A D path
+  exact ⟨t.2.1,t.2.2.1⟩
+
++ walk.equal (P : (ℕ → ℂ) → Prop) (U : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (L : lift.Linear P U) (a b : (ℕ → ℂ)) (same : P (cx.diff a b)) : U a = U b
+  funext t; funext k
+  have eq := (L.dual t k).kill _ same
+  rw [cx.diff,((L.dual t k).lin).plus,((L.dual t k).lin).times] at eq
+  exact roots.cancel _ _ eq
+
+-- Path independence includes different representatives of one class,
+-- not only two derivations ending at a syntactically identical vector.
+-> walk.independent (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (G : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop) : Prop :=
+  ∀ a b A D X Y, walk.word B P G a A D → walk.word B P G b X Y → P (cx.diff a b) → A = X ∧ D = Y
+
++ walk.unique (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (G : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop) (U V : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (H : walk.Solution n B P G U V) :
+    walk.independent B P G
+  intro a b A D X Y h j same
+  obtain ⟨u,v⟩ := H.paths a A D h
+  obtain ⟨s,t⟩ := H.paths b X Y j
+  rw [← u,← v,← s,← t]
+  exact ⟨walk.equal P U H.left.linear a b same,walk.equal P V H.right.linear a b same⟩
+
+-- Reconstruct an operator at an arbitrary representative. First
+-- form the same linear combination on the frame and on its two lists
+-- of operators, then insert the residual in the ideal.
++ walk.start (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (G : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop) (a : (ℕ → ℂ)) (h : P a) :
+    walk.word B P G a walk.empty walk.empty
+  intro I dead seed mix bracket; exact dead a h
+
++ walk.seed (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (G : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop) (a : (ℕ → ℂ)) (A D : ((ℕ → ℂ) → (ℕ → ℂ))) (h : G a A D) :
+    walk.word B P G a A D
+  intro I dead seed mix bracket; exact seed a A D h
+
++ walk.next (z : ℕ → ((ℕ → ℂ) → ℂ)) (M : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (u : (ℕ → ℂ)) (i : ℕ) :
+    lift.act (i+1) z M u = lift.mix (lift.act i z M u) (M i) (z i u)
+  funext x; funext j
+  unfold lift.act lift.mix
+  rw [csum.succ]; rfl
+
++ walk.begin (z : ℕ → ((ℕ → ℂ) → ℂ)) (M : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (u : (ℕ → ℂ)) :
+    lift.act 0 z M u = walk.empty
+  funext x; funext j
+  rw [lift.act,csum.zero]; rfl
+
++ walk.replay (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (G : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop) (m : ℕ) (E : ℕ → (ℕ → ℂ)) (z : ℕ → ((ℕ → ℂ) → ℂ)) (F : cx.Frame n P m E z)
+    (M W : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (paths : ∀ i < m, walk.word B P G (E i) (M i) (W i)) (u : (ℕ → ℂ)) (X : cx.block n u) :
+    walk.word B P G u (lift.act m z M u) (lift.act m z W u)
+  have make : ∀ j ≤ m, ∃ a, walk.word B P G a (lift.act j z M u) (lift.act j z W u) ∧
+      ∀ f, cx.Dual P f → f a = csum j (fun i => complex.mul (f (E i)) (z i u)) := by
+    intro j h
+    induction j with h j ih h
+    · rw [walk.begin,walk.begin]
+      refine ⟨cx.zero,walk.start B P G _ S.ideal.sub.zero,?_⟩
+      intro f D; rw [csum.zero,D.kill _ S.ideal.sub.zero]
+    rw [succ_eq_add_one.nat] at h ⊢
+    obtain ⟨a,H,eq⟩ := ih (by omega)
+    rw [walk.next,walk.next]
+    refine ⟨cx.add a (cx.mul (z j u) (E j)),walk.add B P G _ _ _ _ _ _ H (paths j (by omega)) (z j u),?_⟩
+    intro f D; rw [D.lin.plus,D.lin.times,eq f D,csum.succ]; ring
+  obtain ⟨a,H,eq⟩ := make m (by omega)
+  have dead : P (cx.diff u a) := by
+    apply roots.vanish P S.ideal.sub n S.ideal.inside
+    intro f D; rw [cx.diff,D.lin.plus,D.lin.times,eq f D,F.expand _ D _ X]; ring
+  have full := walk.add B P G _ _ _ _ _ _ H (walk.start B P G _ dead) complex.one
+  have cancel : cx.add a (cx.mul complex.one (cx.diff u a)) = u := by
+    funext j; simp only [cx.diff,cx.add,cx.mul] <;> ring
+  have neutral : ∀ A : ((ℕ → ℂ) → (ℕ → ℂ)), lift.mix A walk.empty complex.one = A := by
+    intro A; funext t; funext j; simp only [lift.mix,walk.empty,cx.zero,cx.add,cx.mul] <;> ring
+  rw [cancel,neutral,neutral] at full
+  exact full
+
+-- Conversely every commutator row, including the untested rows,
+-- follows from independence. No choice of a privileged path occurs.
++ walk.force (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (G : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop) (same : walk.independent B P G)
+    (U V : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (paths : ∀ a, cx.block n a → walk.word B P G a (U a) (V a))
+    (a b : (ℕ → ℂ)) (X : cx.block n a) (Y : cx.block n b) :
+    lift.law B U a b ∧ lift.law B V a b
+  have path := walk.bracket B P G _ _ _ _ _ _ (paths a X) (paths b Y)
+  have dead : P (cx.diff (B a b) (B a b)) := by
+    have eq : cx.diff (B a b) (B a b) = cx.zero := by
+      funext i; simp only [cx.diff,cx.add,cx.mul,cx.zero] <;> ring
+    rw [eq]; exact S.ideal.sub.zero
+  obtain ⟨h,j⟩ := same _ _ _ _ _ _ (paths _ (S.lie.closed a b X Y)) path dead
+  constructor
+  · intro t k; rw [h,lift.commute,cx.add,cx.mul]; ring
+  intro t k; rw [j,lift.commute,cx.add,cx.mul]; ring
+
++ walk.criterion (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (G : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop) (inside : ∀ a A D, G a A D → cx.block n a)
+    (total : walk.total n B P G) (m : ℕ) (E : ℕ → (ℕ → ℂ)) (z : ℕ → ((ℕ → ℂ) → ℂ)) (F : cx.Frame n P m E z) (M W : ℕ → ((ℕ → ℂ) → (ℕ → ℂ)))
+    (paths : ∀ i < m, walk.word B P G (E i) (M i) (W i))
+    (L : lift.Linear P (lift.act m z M)) (R : lift.Linear P (lift.act m z W)) :
+    walk.check B G m E (lift.act m z M) (lift.act m z W) ↔ walk.independent B P G
+  constructor
+  · intro C
+    exact walk.unique n B P G _ _ (walk.propagate n B P S G inside total m E z F _ _ L R C)
+  intro same a A D h
+  have X := inside a A D h
+  have all := walk.replay n B P S G m E z F M W paths
+  have dead : P (cx.diff a a) := by
+    have eq : cx.diff a a = cx.zero := by funext i; simp only [cx.diff,cx.add,cx.mul,cx.zero] <;> ring
+    rw [eq]; exact S.ideal.sub.zero
+  obtain ⟨j,k⟩ := same _ _ _ _ _ _ (all a X) (walk.seed B P G _ _ _ h) dead
+  refine ⟨j,k,?_⟩
+  intro i hi; exact walk.force n B P S G same _ _ all a _ X (F.inside i hi)

@@ -90,6 +90,7 @@ use metric_gap
 use sl2_transport
 use natural_bracket
 use unitary_certificate
+use operator_paths
 use fundamental_module
 use decomposition_certificate
 use exceptional_discovery

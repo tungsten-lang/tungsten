@@ -1,0 +1,290 @@
+import algebra.path_inventory
+
+-- Rank n+1. The last simple root is E_{n-1}+E_n in D (t=0),
+-- E_n in B (t=1), and 2 E_n in C (t=2). Other nodes are differences.
+-> signed.sign (s : ℝ) : Prop := s = 1 ∨ s = (-1)
+-> signed.pair (b c : ℕ) (s z : ℝ) (j : ℕ) : ℝ := s*mini.node b j + z*mini.node c j
+-> signed.scale (t : ℕ) : ℝ := if t = 2 then 2 else 1
+-> signed.single (t b : ℕ) (s : ℝ) (j : ℕ) : ℝ := signed.scale t*s*mini.node b j
+
+-> signed.seed (n t i : ℕ) : (ℕ → ℝ) :=
+  if i < n then signed.pair i (i+1) 1 (-1)
+  else if t = 0 then signed.pair (n-1) n 1 1 else signed.single t n 1
+
+-> signed.label (n t : ℕ) (w : (ℕ → ℝ)) (k : ℕ) : ℝ :=
+  if k < n then w k - w (k+1)
+  else if t = 0 then w (n-1) + w n else if t = 1 then 2*w n else w n
+
+-> signed.matrix (n t i j : ℕ) : ℝ := 0 - signed.label n t (signed.seed n t j) i
+
+-> signed.root (n t : ℕ) (w : (ℕ → ℝ)) : Prop :=
+  (∃ b c s z, b ≤ n ∧ c ≤ n ∧ b ≠ c ∧ signed.sign s ∧ signed.sign z ∧ w = signed.pair b c s z) ∨
+  (t ≠ 0 ∧ ∃ b s, b ≤ n ∧ signed.sign s ∧ w = signed.single t b s)
+
+-- In D the terminal reflection swaps the two coordinates as well
+-- as changing both signs. In B and C it changes just the last sign.
+-> signed.perm (n t i j : ℕ) : ℕ :=
+  if i < n then chain.swap i j else if t = 0 then chain.swap (n-1) j else j
+
+-> signed.factor (n t i j : ℕ) : ℝ :=
+  if i < n then 1 else if j = n then -1 else if t = 0 ∧ j = n-1 then -1 else 1
+
+-> signed.turn (n t i : ℕ) (w : (ℕ → ℝ)) (j : ℕ) : ℝ :=
+  signed.factor n t i j * w (signed.perm n t i j)
+
++ signed.flip (n t : ℕ) (N : 0 < n) (T : t = 0 ∨ t = 1 ∨ t = 2) (i : ℕ) (hi : i ≤ n) (w : (ℕ → ℝ)) (j : ℕ) :
+    signed.turn n t i w j = w j - signed.label n t w i * signed.seed n t i j
+  unfold signed.turn signed.perm signed.factor signed.label signed.seed
+  by_cases path : i < n
+  · simp only [if_pos path,signed.pair,chain.swap,mini.node]
+    by_cases a : j = i
+    · simp only [if_pos a,if_neg (by omega)]; rw [a]; ring
+    rw [if_neg a,if_neg a]
+    by_cases b : j = i+1
+    · simp only [if_pos b]; rw [b]; ring
+    simp only [if_neg b]; ring
+  simp only [if_neg path]
+  by_cases fork : t = 0
+  · simp only [if_pos fork,signed.pair,chain.swap,mini.node]
+    have eq : n-1+1 = n := by omega
+    rw [eq]
+    by_cases a : j = n
+    · simp only [if_pos a,if_neg (by omega)]; rw [a]; ring
+    by_cases b : j = n-1
+    · have yes : t = 0 ∧ j = n-1 := ⟨fork,b⟩
+      simp only [if_neg a,if_pos yes,if_pos b]; rw [b]; ring
+    have no : ¬ (t = 0 ∧ j = n-1) := by intro bad; exact b bad.2
+    simp only [if_neg a,if_neg b,if_neg no]; ring
+  have no : ¬ (t = 0 ∧ j = n-1) := by intro bad; exact fork bad.1
+  simp only [if_neg fork,if_neg no,signed.single,mini.node,signed.scale]
+  by_cases a : j = n
+  · simp only [if_pos a]; rw [a]
+    by_cases b : t = 1
+    · rw [if_pos b,if_neg (by omega)]; ring
+    rw [if_neg b,if_pos (by omega)]; ring
+  simp only [if_neg a]; ring
+
++ signed.shift (n t : ℕ) (N : 0 < n) (T : t = 0 ∨ t = 1 ∨ t = 2) (i : ℕ) (hi : i ≤ n) (w : (ℕ → ℝ)) :
+    signed.label n t (signed.turn n t i w) =
+      mini.shift (signed.matrix n t) i (signed.label n t w i) (signed.label n t w)
+  funext k
+  unfold mini.shift signed.matrix
+  by_cases low : k < n
+  · simp only [signed.label,if_pos low,signed.flip n t N T i hi]; ring
+  by_cases fork : t = 0
+  · simp only [signed.label,if_neg low,if_pos fork,signed.flip n t N T i hi]; ring
+  by_cases b : t = 1
+  · simp only [signed.label,if_neg low,if_neg fork,if_pos b,signed.flip n t N T i hi]; ring
+  simp only [signed.label,if_neg low,if_neg fork,if_neg b,signed.flip n t N T i hi]; ring
+
++ signed.permutation (n t i : ℕ) (N : 0 < n) (b : ℕ) (hb : b ≤ n) :
+    signed.perm n t i b ≤ n ∧ signed.perm n t i (signed.perm n t i b) = b
+  by_cases path : i < n
+  · simp only [signed.perm,if_pos path]; exact chain.perm n i b path hb
+  by_cases fork : t = 0
+  · simp only [signed.perm,if_neg path,if_pos fork]; exact chain.perm n (n-1) b (by omega) hb
+  simp only [signed.perm,if_neg path,if_neg fork]; exact ⟨hb,rfl⟩
+
++ signed.unit (n t i b j : ℕ) (N : 0 < n) (hi : i ≤ n) (hb : b ≤ n) :
+    mini.node b (signed.perm n t i j) = mini.node (signed.perm n t i b) j
+  have twice : signed.perm n t i (signed.perm n t i j) = j := by
+    by_cases path : i < n
+    · simp only [signed.perm,if_pos path]; exact (chain.perm (n+j) i j (by omega) (by omega)).2
+    by_cases fork : t = 0
+    · simp only [signed.perm,if_neg path,if_pos fork]; exact (chain.perm (n+j) (n-1) j (by omega) (by omega)).2
+    simp only [signed.perm,if_neg path,if_neg fork]
+  unfold mini.node
+  by_cases hit : j = signed.perm n t i b
+  · rw [if_pos hit,hit,if_pos (signed.permutation n t i N b hb).2]
+  have miss : signed.perm n t i j ≠ b := by
+    intro e; rw [e] at twice; exact hit twice.symm
+  rw [if_neg miss,if_neg hit]
+
+-> signed.coeff (n t i b : ℕ) (s : ℝ) : ℝ :=
+  signed.factor n t i (signed.perm n t i b)*s
+
++ signed.product (n t i b : ℕ) (s : ℝ) (S : signed.sign s) : signed.sign (signed.coeff n t i b s)
+  have f : ∀ j, signed.sign (signed.factor n t i j) := by
+    intro j
+    unfold signed.factor signed.sign
+    by_cases p : i < n
+    · left; rw [if_pos p]
+    rw [if_neg p]
+    by_cases a : j = n
+    · right; rw [if_pos a]
+    rw [if_neg a]
+    by_cases b : t = 0 ∧ j = n-1
+    · right; rw [if_pos b]
+    left; rw [if_neg b]
+  unfold signed.coeff signed.sign
+  obtain x | x := f (signed.perm n t i b)
+  · rw [x]; simp; exact S
+  obtain y | y := S
+  · right; rw [x,y]; ring
+  left; rw [x,y]; ring
+
++ signed.entry (n t i b j : ℕ) (N : 0 < n) (hi : i ≤ n) (hb : b ≤ n) (s : ℝ) :
+    signed.factor n t i j * (s*mini.node b (signed.perm n t i j)) =
+      signed.coeff n t i b s * mini.node (signed.perm n t i b) j
+  rw [signed.unit n t i b j N hi hb,signed.coeff,mini.node]
+  by_cases hit : j = signed.perm n t i b
+  · rw [if_pos hit,hit]; ring
+  rw [if_neg hit]; ring
+
++ signed.paired (n t i : ℕ) (N : 0 < n) (hi : i ≤ n) (b c : ℕ) (hb : b ≤ n) (hc : c ≤ n) (s z : ℝ) :
+    signed.turn n t i (signed.pair b c s z) =
+      signed.pair (signed.perm n t i b) (signed.perm n t i c) (signed.coeff n t i b s) (signed.coeff n t i c z)
+  funext j
+  unfold signed.turn signed.pair
+  rw [← signed.entry n t i b j N hi hb s,← signed.entry n t i c j N hi hc z]; ring
+
++ signed.solo (n t i : ℕ) (N : 0 < n) (hi : i ≤ n) (b : ℕ) (hb : b ≤ n) (s : ℝ) :
+    signed.turn n t i (signed.single t b s) = signed.single t (signed.perm n t i b) (signed.coeff n t i b s)
+  funext j
+  unfold signed.turn signed.single
+  rw [signed.unit n t i b j N hi hb,signed.coeff,mini.node]
+  by_cases hit : j = signed.perm n t i b
+  · rw [if_pos hit,hit]; ring
+  rw [if_neg hit]; ring
+
++ signed.closed (n t i : ℕ) (N : 0 < n) (hi : i ≤ n) (w : (ℕ → ℝ)) (W : signed.root n t w) :
+    signed.root n t (signed.turn n t i w)
+  obtain ⟨b,c,s,z,hb,hc,ne,S,Z,eq⟩ | ⟨nz,b,s,hb,S,eq⟩ := W
+  · obtain ⟨B,U⟩ := signed.permutation n t i N b hb
+    obtain ⟨C,V⟩ := signed.permutation n t i N c hc
+    left
+    refine ⟨signed.perm n t i b,signed.perm n t i c,signed.coeff n t i b s,signed.coeff n t i c z,B,C,?_,signed.product n t i b s S,signed.product n t i c z Z,?_⟩
+    · intro bad; rw [bad,V] at U; exact ne U.symm
+    rw [eq,signed.paired n t i N hi b c hb hc]
+  right
+  refine ⟨nz,signed.perm n t i b,signed.coeff n t i b s,(signed.permutation n t i N b hb).1,signed.product n t i b s S,?_⟩
+  rw [eq,signed.solo n t i N hi b hb]
+
++ signed.simple (n t : ℕ) (N : 0 < n) (i : ℕ) (hi : i ≤ n) : signed.root n t (signed.seed n t i)
+  unfold signed.seed
+  by_cases path : i < n
+  · left; exact ⟨i,i+1,1,(-1),hi,by omega,by omega,by left; rfl,by right; rfl,by rw [if_pos path]; rfl⟩
+  rw [if_neg path]
+  by_cases fork : t = 0
+  · left; exact ⟨n-1,n,1,1,by omega,by omega,by omega,by left; rfl,by left; rfl,by rw [if_pos fork]⟩
+  right; exact ⟨fork,n,1,by omega,by left; rfl,by rw [if_neg fork]⟩
+
++ signed.reverse (b c : ℕ) (s z : ℝ) : signed.pair b c s z = signed.pair c b z s
+  funext j; unfold signed.pair; ring
+
++ signed.swap (n t i : ℕ) (hi : i < n) (b c : ℕ) (hb : b ≤ n) (hc : c ≤ n) (s z : ℝ) :
+    signed.turn n t i (signed.pair b c s z) = signed.pair (chain.swap i b) (chain.swap i c) s z
+  rw [signed.paired n t i (by omega) (by omega) b c hb hc]
+  simp only [signed.perm,signed.coeff,signed.factor,if_pos hi,one_mul.real]
+
++ signed.end (n t : ℕ) (N : 0 < n) (Q : (ℕ → ℝ) → Prop) (seed : ∀ i ≤ n, Q (signed.seed n t i)) (step : ∀ i ≤ n, ∀ w, Q w → Q (signed.turn n t i w)) (s z : ℝ) (S : signed.sign s) (Z : signed.sign z) :
+    Q (signed.pair (n-1) n s z)
+  have near : n-1 < n := by omega
+  have eq : n-1+1 = n := by omega
+  have A := seed (n-1) (by omega)
+  rw [signed.seed,if_pos near,eq] at A
+  have exchange : ∀ a b, Q (signed.pair (n-1) n a b) → Q (signed.pair (n-1) n b a) := by
+    intro a b hit
+    have h := step (n-1) (by omega) _ hit
+    rw [signed.swap n t _ near _ _ (by omega) (by omega),chain.swap,if_pos (by rfl),eq,
+      if_neg (by omega),if_pos (by rfl),signed.reverse] at h
+    exact h
+  have same : Q (signed.pair (n-1) n 1 1) ∧ Q (signed.pair (n-1) n (-1) (-1)) := by
+    by_cases fork : t = 0
+    · have B := seed n (by omega)
+      rw [signed.seed,if_neg (by omega),if_pos fork] at B
+      have h := step n (by omega) _ B
+      rw [signed.paired n t n N (by omega) _ _ (by omega) (by omega)] at h
+      have p : signed.perm n t n (n-1) = n := by
+        rw [signed.perm,if_neg (by omega),if_pos fork,chain.swap,if_pos (by rfl),eq]
+      have q : signed.perm n t n n = n-1 := by
+        rw [signed.perm,if_neg (by omega),if_pos fork,chain.swap,if_neg (by omega),if_pos eq.symm]
+      have u : signed.coeff n t n (n-1) 1 = -1 := by
+        rw [signed.coeff,p,signed.factor,if_neg (by omega),if_pos (by rfl)]; ring
+      have v : signed.coeff n t n n 1 = -1 := by
+        rw [signed.coeff,q,signed.factor,if_neg (by omega),if_neg (by omega),if_pos (by exact ⟨fork,rfl⟩)]; ring
+      rw [p,q,u,v,signed.reverse] at h
+      exact ⟨B,h⟩
+    have last : ∀ a b, Q (signed.pair (n-1) n a b) → Q (signed.pair (n-1) n a (-1*b)) := by
+      intro a b hit
+      have h := step n (by omega) _ hit
+      rw [signed.paired n t n N (by omega) _ _ (by omega) (by omega)] at h
+      have no : ¬ (t = 0 ∧ n-1 = n-1) := by intro bad; exact fork bad.1
+      simp only [signed.coeff,signed.factor,signed.perm,if_neg fork,if_neg (by omega),if_pos (by rfl),if_neg no,one_mul.real] at h
+      exact h
+    have B := last _ _ A
+    have C := last _ _ (exchange _ _ A)
+    have one : (-1:ℝ)*(-1) = 1 := by ring
+    rw [one] at B
+    have neg : (-1:ℝ)*1 = -1 := by ring
+    rw [neg] at C
+    exact ⟨B,C⟩
+  obtain p | p := S
+  · obtain q | q := Z
+    · rw [p,q]; exact same.1
+    rw [p,q]; exact A
+  obtain q | q := Z
+  · rw [p,q]; exact exchange _ _ A
+  rw [p,q]; exact same.2
+
++ signed.walk (n : ℕ) (U : ℕ → Prop) (start : U n)
+    (b : ℕ) (hb : b ≤ n) (back : ∀ j < n, U (j+1) → U j) : U b
+  have all : ∀ d, d ≤ n → U (n-d) := by
+    intro d
+    induction d with h d ih h
+    · have eq : n-0 = n := by omega
+      rw [eq]; exact start
+    rw [succ_eq_add_one.nat] at h ⊢
+    have eq : n-(d+1)+1 = n-d := by omega
+    apply back _ (by omega)
+    rw [eq]; exact ih (by omega)
+  have eq : n-(n-b) = b := by omega
+  have hit := all (n-b) (by omega)
+  rw [eq] at hit; exact hit
+
++ signed.grow (n t : ℕ) (N : 0 < n) (Q : (ℕ → ℝ) → Prop) (seed : ∀ i ≤ n, Q (signed.seed n t i)) (step : ∀ i ≤ n, ∀ w, Q w → Q (signed.turn n t i w)) (s z : ℝ) (S : signed.sign s) (Z : signed.sign z)
+    (b c : ℕ) (lt : b < c) (hc : c ≤ n) : Q (signed.pair b c s z)
+  have first : Q (signed.pair b n s z) := by
+    refine signed.walk (n-1) (fun j => Q (signed.pair j n s z)) (signed.end n t N Q seed step s z S Z) b (by omega) ?_
+    intro j hj old
+    have h := step j (by omega) _ old
+    have stay : chain.swap j n = n := by rw [chain.swap,if_neg (by omega),if_neg (by omega)]
+    have move : chain.swap j (j+1) = j := by rw [chain.swap,if_neg (by omega),if_pos (by rfl)]
+    rw [signed.swap n t j (by omega) (j+1) n (by omega) (by omega),move,stay] at h
+    exact h
+  have all : ∀ k, k ≤ n → b < k → Q (signed.pair b k s z) := by
+    intro k hk
+    refine signed.walk n (fun j => b < j → Q (signed.pair b j s z)) (by intro h; exact first) k hk ?_
+    intro j hj old lo
+    have h := step j (by omega) _ (old (by omega))
+    have stay : chain.swap j b = b := by rw [chain.swap,if_neg (by omega),if_neg (by omega)]
+    have move : chain.swap j (j+1) = j := by rw [chain.swap,if_neg (by omega),if_pos (by rfl)]
+    rw [signed.swap n t j hj b (j+1) (by omega) (by omega),move,stay] at h
+    exact h
+  exact all c hc lt
+
++ signed.generate (n t : ℕ) (N : 0 < n) (Q : (ℕ → ℝ) → Prop) (seed : ∀ i ≤ n, Q (signed.seed n t i)) (step : ∀ i ≤ n, ∀ w, Q w → Q (signed.turn n t i w)) (w : (ℕ → ℝ)) (W : signed.root n t w) : Q w
+  obtain ⟨b,c,s,z,hb,hc,ne,S,Z,eq⟩ | ⟨nz,b,s,hb,S,eq⟩ := W
+  · rw [eq]
+    by_cases lo : b < c
+    · exact signed.grow n t N Q seed step s z S Z b c lo hc
+    rw [signed.reverse]
+    exact signed.grow n t N Q seed step z s Z S c b (by omega) hb
+  rw [eq]
+  have start : Q (signed.single t n s) := by
+    have hit := seed n (by omega)
+    rw [signed.seed,if_neg (by omega),if_neg nz] at hit
+    obtain pos | neg := S
+    · rw [pos]; exact hit
+    have h := step n (by omega) _ hit
+    have p : signed.perm n t n n = n := by rw [signed.perm,if_neg (by omega),if_neg nz]
+    have q : signed.coeff n t n n 1 = s := by rw [signed.coeff,p,signed.factor,if_neg (by omega),if_pos (by rfl),neg]; ring
+    rw [signed.solo n t n N (by omega) n (by omega),p,q] at h
+    exact h
+  refine signed.walk n (fun j => Q (signed.single t j s)) start b hb ?_
+  intro j hj old
+  have h := step j (by omega) _ old
+  have p : signed.perm n t j (j+1) = j := by rw [signed.perm,if_pos hj,chain.swap,if_neg (by omega),if_pos (by rfl)]
+  have q : signed.coeff n t j (j+1) s = s := by rw [signed.coeff,signed.factor,if_pos hj]; ring
+  rw [signed.solo n t j N (by omega) (j+1) (by omega),p,q] at h
+  exact h

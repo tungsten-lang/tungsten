@@ -1,0 +1,173 @@
+import algebra.quotient_action
+
+-- Any live vector generates its root line modulo the ideal.
+-> walk.line (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (U : (ℕ → ℂ) → Prop) (v : ((ℕ → ℂ) → ℂ)) : Prop :=
+  ∀ b, roots.space n B P T v b → U b
+
++ walk.recover (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (U : (ℕ → ℂ) → Prop) (A : cx.Subspace U) (inc : ∀ z, P z → U z)
+    (sys : ∀ v, rs.root n B P T v → ∃ x, roots.space n B P T v x ∧ ¬ P x ∧
+      ∀ z, roots.space n B P T v z → ∃ a, P (cx.diff z (cx.mul a x)))
+    (v : ((ℕ → ℂ) → ℂ)) (V : rs.root n B P T v) (u : (ℕ → ℂ)) (H : roots.space n B P T v u)
+    (live : ¬ P u) (hit : U u) : walk.line n B P T U v
+  obtain ⟨x,X,nz,line⟩ := sys v V
+  obtain ⟨a,h⟩ := line u H
+  have ne : a ≠ complex.zero := by
+    intro eq
+    have same : cx.diff u (cx.mul a x) = u := by
+      funext i; rw [eq]; simp only [cx.diff,cx.add,cx.mul] <;> ring
+    rw [same] at h
+    exact live h
+  have active : U x := by
+    have eq : cx.mul (complex.inv a) (cx.diff u (cx.diff u (cx.mul a x))) = x := by
+      funext i
+      calc
+        cx.mul (complex.inv a) (cx.diff u (cx.diff u (cx.mul a x))) i = complex.mul (complex.inv a) (complex.mul a (x i)) := by simp only [cx.diff,cx.add,cx.mul] <;> ring
+        complex.mul (complex.inv a) (complex.mul a (x i)) = x i := by rw [← complex.mul_assoc,complex.inv_mul_cancel _ ne,complex.one_mul]
+    rw [← eq]
+    exact A.times (complex.inv a) _ (A.plus _ _ hit (A.times (complex.neg complex.one) _ (inc _ h)))
+  intro b Y
+  obtain ⟨c,d⟩ := line b Y
+  have eq : cx.add (cx.diff b (cx.mul c x)) (cx.mul c x) = b := by
+    funext i; simp only [cx.diff,cx.add,cx.mul] <;> ring
+  rw [← eq]
+  exact A.plus _ _ (inc _ d) (A.times c _ active)
+
+-- Run the string in direction -u. The kth lowering lands at v,
+-- and existence of v+u forces one more live step.
++ walk.step (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (U : (ℕ → ℂ) → Prop) (A : cx.Subspace U) (inc : ∀ z, P z → U z) (closed : ∀ a b, U a → U b → U (B a b))
+    (u v w : ((ℕ → ℂ) → ℂ)) (H : rs.root n B P T u) (J : rs.root n B P T v) (W : rs.root n B P T w)
+    (sum : base.same T w (fun t => complex.add (u t) (v t)))
+    (left : walk.line n B P T U u) (right : walk.line n B P T U v) : walk.line n B P T U w
+  have neg := base.neg n B P S K T R u H
+  obtain ⟨x,y,X,Y,D,live,d,hit,law⟩ := rs.pair n B P S K T R zero _ neg
+  obtain ⟨k,l,z,up,down,Z,chain,len⟩ := rs.full n B P S K T R v _ x y X Y D neg.2 live d J.1
+  rw [rs.reverse] at Y down
+  have more : 1 ≤ l := by
+    apply down 1
+    obtain ⟨b,L,h⟩ := W.1
+    have one : rs.move v u 1 = (fun t => complex.add (u t) (v t)) := by
+      funext t; simp only [rs.move,rs.num,sl2.num.real,complex.of_real_one] <;> ring
+    rw [one]
+    refine ⟨b,⟨L.1,?_⟩,h⟩
+    intro t ht; rw [← sum t ht]; exact L.2 t ht
+  have prev := rs.iterate n B P S K T R _ _ y z Y Z k
+  have back : rs.move (rs.move v (rs.neg u) k) u k = v := by
+    funext t; simp only [rs.move,rs.neg] <;> ring
+  rw [back] at prev
+  have target := R.add u v y _ Y prev
+  have active := chain (k+1) (by omega)
+  rw [function.iterate_succ] at active
+  refine walk.recover n B P T U A inc sys.lines w W _ ?_ active (closed _ _ (left y Y) (right _ prev))
+  refine ⟨target.1,?_⟩
+  intro t ht; rw [sum t ht]; exact target.2 t ht
+
+-- This induction principle refers to the chosen normalized simple
+-- triples and the coroot representatives in the ordered diagram.
+-> walk.spans (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (l : ℕ) (x y w : ℕ → (ℕ → ℂ)) : Prop :=
+  ∀ U, cx.Subspace U → (∀ z, U z → cx.block n z) → (∀ z, P z → U z) →
+    (∀ i < l, U (x i) ∧ U (y i) ∧ U (w i)) →
+    (∀ a b, U a → U b → U (B a b)) → ∀ u, cx.block n u → U u
+
+prop_structure walk.Generators (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) :=
+  inside : ∀ i < l, cx.block n (x i) ∧ cx.block n (y i) ∧ cx.block n (w i)
+  triples : ∀ i < l, ∃ h, fund.Triple n B P T (e i) h (y i) (w i)
+  axes : ∀ i < l, P (cx.diff (x i) (B (y i) (w i)))
+  span : walk.spans n B P l x y w
+
++ walk.spaces (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r)
+    (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (L : size.List T (base.simple n B P T r) l e)
+    (triples : ∀ i < l, ∃ h, fund.Triple n B P T (e i) h (y i) (w i))
+    (U : (ℕ → ℂ) → Prop) (A : cx.Subspace U) (inc : ∀ z, P z → U z) (seed : ∀ i < l, U (x i) ∧ U (y i) ∧ U (w i))
+    (closed : ∀ a b, U a → U b → U (B a b)) :
+    ∀ v, rs.root n B P T v → walk.line n B P T U v
+  set Q := (fun v => walk.line n B P T U v ∧ walk.line n B P T U (rs.neg v)) with dq
+  have start : ∀ v, base.simple n B P T r v → Q v := by
+    intro v H
+    obtain ⟨i,hi,same⟩ := L.all _ H
+    obtain ⟨h,J⟩ := triples i hi
+    have Y := J.plus
+    have W := J.minus
+    have act : ¬ P (y i) := by
+      intro bad; apply J.live
+      rw [← J.comm,S.lie.skew _ _ Y.1 W.1]
+      exact S.ideal.sub.times _ _ (S.ideal.stable _ _ W.1 bad)
+    have neg : ¬ P (w i) := by
+      intro bad; apply J.live
+      rw [← J.comm]; exact S.ideal.stable _ _ Y.1 bad
+    have V := H.1.1
+    rw [dq]
+    constructor
+    · refine walk.recover n B P T U A inc sys.lines v V (y i) ?_ act (seed i hi).2.1
+      refine ⟨Y.1,?_⟩
+      intro t ht; rw [same t ht]; exact Y.2 t ht
+    refine walk.recover n B P T U A inc sys.lines _ (base.neg n B P S K T R v V) (w i) ?_ neg (seed i hi).2.2
+    refine ⟨W.1,?_⟩
+    intro t ht; rw [rs.neg,same t ht]; exact W.2 t ht
+  have positive : ∀ v, base.pos n B P T r v → Q v := by
+    apply base.generate n B P S K T R sys r D.regular Q start
+    intro a b c H J L eq Y W
+    rw [dq] at Y W ⊢
+    constructor
+    · exact walk.step n B P S K T R sys zero U A inc closed b c a J.1 L.1 H.1 eq Y.1 W.1
+    refine walk.step n B P S K T R sys zero U A inc closed (rs.neg b) (rs.neg c) (rs.neg a) (base.neg n B P S K T R b J.1) (base.neg n B P S K T R c L.1) (base.neg n B P S K T R a H.1) ?_ Y.2 W.2
+    intro t ht; simp only [rs.neg,eq t ht] <;> ring
+  intro v H
+  obtain pos | neg := base.sign n B P S K T R r D.regular v H
+  · have pair := positive v pos; rw [dq] at pair; exact pair.1
+  have pair := positive _ neg
+  rw [dq,rs.reverse] at pair; exact pair.2
+
++ walk.generate (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r)
+    (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e)
+    (x : ℕ → (ℕ → ℂ)) (axes : ∀ i < l, base.Axis n B P K T (e i) (x i)) (sep : lift.Determined P T l x) :
+    ∃ y w, walk.Generators n B P T l e x y w
+  have pick : ∀ i, ∃ y w, i < l → ∃ h, fund.Triple n B P T (e i) h y w := by
+    intro i
+    by_cases hi : i < l
+    · obtain ⟨h,y,w,J⟩ := fund.triple n B P S K T R sys zero (e i) (L.good i hi).1.1
+      exact ⟨y,w,by intro h'; exact ⟨h,J⟩⟩
+    exact ⟨cx.zero,cx.zero,by intro h; omega⟩
+  choose y w triples using pick
+  have inside : ∀ i < l, T (x i) := by
+    intro i hi; have real := (axes i hi).real
+    unfold rs.real at real; exact real.1
+  refine ⟨y,w,?_,triples,?_,?_⟩
+  · intro i hi
+    obtain ⟨h,J⟩ := triples i hi
+    exact ⟨R.maximal.split.inside _ (inside i hi),J.plus.1,J.minus.1⟩
+  · intro i hi
+    obtain ⟨h,J⟩ := triples i hi
+    rw [J.comm]
+    have sub := R.maximal.split.sub
+    refine sys.span _ (sub.plus _ _ (inside i hi) (sub.times (complex.neg complex.one) _ J.torus)) ?_
+    intro v V
+    have eq := stock.transfer n B P S K T R sys zero _ _ v _ _ _ _ (axes i hi) J (by intro t ht; rfl) V
+    rw [sys.linear v V _ _ (inside i hi) J.torus,eq]; ring
+  intro U A small inc seed closed u H
+  have line := walk.spaces n B P S K T R sys zero r D l e x y w L triples U A inc seed closed
+  obtain ⟨m,E,z,F,joint,le⟩ := R.basis
+  apply roots.vanish U A n small
+  intro g G
+  have Lg : cx.Dual P g := ⟨G.lin,by intro v h; exact G.kill _ (inc _ h)⟩
+  have Z : cx.Dual P (fun t => complex.zero) := by
+    refine ⟨⟨?_,?_⟩,?_⟩
+    · intro a b; ring
+    · intro a b; ring
+    intro a h; rfl
+  have cartan := sep g _ Lg Z (by intro i hi; exact G.kill _ (seed i hi).1)
+  rw [← F.expand g Lg u H]
+  apply polar.zero; intro j hj
+  have clear : g (E j) = complex.zero := by
+    by_cases bad : P (E j)
+    · exact Lg.kill _ bad
+    obtain ⟨v,V⟩ := joint j hj
+    by_cases active : ∃ t, T t ∧ v t ≠ complex.zero
+    · exact G.kill _ (line v ⟨⟨E j,V,bad⟩,active⟩ (E j) V)
+    apply cartan
+    apply (zero _).mp
+    apply (roots.zero n B P S T _).mpr
+    refine ⟨V.1,?_⟩
+    intro t ht
+    have eq : v t = complex.zero := by by_contra ne; exact active ⟨t,ht,ne⟩
+    rw [← eq]; exact V.2 t ht
+  rw [clear,complex.zero_mul]

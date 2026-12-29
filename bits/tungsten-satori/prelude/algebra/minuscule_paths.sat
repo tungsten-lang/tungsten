@@ -1,0 +1,239 @@
+import algebra.operator_coroots
+
+-- Only two seeds per node. The two actions follow exactly the same
+-- choices of sign, bracketing and linear combination.
+-> walk.source (l : ℕ) (y w : ℕ → (ℕ → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ)
+    (a : (ℕ → ℂ)) (A D : ((ℕ → ℂ) → (ℕ → ℂ))) : Prop :=
+  ∃ i < l,
+    (a = y i ∧ A = strings.op v p i 1 ∧ D = strings.op (polar.other r v) p i 1) ∨
+    (a = w i ∧ A = strings.op v p i (-1) ∧ D = strings.op (polar.other r v) p i (-1))
+
++ walk.inside (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ)
+    (H : walk.Generators n B P T l e x y w) :
+    ∀ a A D, walk.source l y w v p r a A D → cx.block n a
+  intro a A D source
+  obtain ⟨i,hi,two | three⟩ := source
+  · rw [two.1]; exact (H.inside i hi).2.1
+  rw [three.1]; exact (H.inside i hi).2.2
+
++ walk.cover (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ)
+    (S : cx.Simple n B P) (H : walk.Generators n B P T l e x y w) :
+    walk.total n B P (walk.source l y w v p r)
+  set G := walk.source l y w v p r with dg
+  set U := (fun a => cx.block n a ∧ ∃ A D, walk.word B P G a A D) with du
+  have dead : ∀ a, P a → U a := by
+    intro a h; rw [du]; exact ⟨S.ideal.inside _ h,walk.empty,walk.empty,walk.start B P G _ h⟩
+  have combine : ∀ a b, U a → U b → ∀ s, U (cx.add a (cx.mul s b)) := by
+    intro a b h j s
+    rw [du] at h j ⊢
+    obtain ⟨X,A,D,L⟩ := h
+    obtain ⟨Y,M,N,R⟩ := j
+    exact ⟨cx.plus n _ _ X (cx.scale n s b Y),lift.mix A M s,lift.mix D N s,walk.add B P G _ _ _ _ _ _ L R s⟩
+  have sub : cx.Subspace U := by
+    refine ⟨dead _ S.ideal.sub.zero,?_,?_⟩
+    · intro a b h j
+      have eq : cx.mul complex.one b = b := by funext i; rw [cx.mul,complex.one_mul]
+      have t := combine a b h j complex.one
+      rw [eq] at t; exact t
+    intro s b j
+    have eq : cx.add cx.zero (cx.mul s b) = cx.mul s b := by funext i; rw [cx.add,cx.zero,complex.zero_add]
+    have t := combine cx.zero b (dead _ S.ideal.sub.zero) j s
+    rw [eq] at t; exact t
+  have bracket : ∀ a b, U a → U b → U (B a b) := by
+    intro a b h j
+    rw [du] at h j ⊢
+    obtain ⟨X,A,D,L⟩ := h
+    obtain ⟨Y,M,N,R⟩ := j
+    exact ⟨S.lie.closed a b X Y,lift.commute A M,lift.commute D N,walk.bracket B P G _ _ _ _ _ _ L R⟩
+  have seed : ∀ i < l, U (x i) ∧ U (y i) ∧ U (w i) := by
+    intro i hi
+    obtain ⟨X,Y,W⟩ := H.inside i hi
+    have up : U (y i) := by
+      rw [du,dg]
+      refine ⟨Y,strings.op v p i 1,strings.op (polar.other r v) p i 1,?_⟩
+      apply walk.seed; exact ⟨i,hi,by left; exact ⟨rfl,rfl,rfl⟩⟩
+    have down : U (w i) := by
+      rw [du,dg]
+      refine ⟨W,strings.op v p i (-1),strings.op (polar.other r v) p i (-1),?_⟩
+      apply walk.seed; exact ⟨i,hi,by right; exact ⟨rfl,rfl,rfl⟩⟩
+    have eq : cx.add (cx.diff (x i) (B (y i) (w i))) (B (y i) (w i)) = x i := by
+      funext b; simp only [cx.diff,cx.add,cx.mul] <;> ring
+    refine ⟨?_,up,down⟩
+    rw [← eq]
+    exact sub.plus _ _ (dead _ (H.axes i hi)) (bracket _ _ up down)
+  intro a X
+  have all := H.span U sub (by intro b h; rw [du] at h; exact h.1) dead seed bracket a X
+  rw [du] at all; exact all.2
+
++ walk.generated (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (y w : ℕ → (ℕ → ℂ)) (l : ℕ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ)
+    (a : (ℕ → ℂ)) (A D : ((ℕ → ℂ) → (ℕ → ℂ))) (path : walk.word B P (walk.source l y w v p r) a A D) :
+    lift.Generated l f v p r A D
+  intro I t op mix bracket
+  apply path (fun b X Y => I X Y)
+  · intro b h
+    have eq : ∀ X : ((ℕ → ℂ) → (ℕ → ℂ)), lift.mix X X (complex.neg complex.one) = walk.empty := by
+      intro X; funext u; funext i; simp only [lift.mix,walk.empty,cx.add,cx.mul,cx.zero] <;> ring
+    have clean := mix _ _ _ _ (t cx.zero) (t cx.zero) (complex.neg complex.one)
+    rw [eq,eq] at clean; exact clean
+  · intro b X Y source
+    obtain ⟨i,hi,two | three⟩ := source
+    · rw [two.2.1,two.2.2]; exact op i hi 1 (by linarith)
+    rw [three.2.1,three.2.2]; exact op i hi (-1) (by linarith)
+  · intro b c X Y Z W j k s; exact mix X Y Z W j k s
+  intro b c X Y Z W j k; exact bracket X Y Z W j k
+
+-> walk.linearOp (A : ((ℕ → ℂ) → (ℕ → ℂ))) : Prop := ∀ i, cx.Linear (fun u => A u i)
+
++ walk.map (X : ((ℕ → ℂ) → (ℕ → ℂ))) (L : walk.linearOp X) (a b : (ℕ → ℂ)) (s : ℂ) :
+    X (cx.add a b) = cx.add (X a) (X b) ∧ X (cx.mul s b) = cx.mul s (X b)
+  constructor
+  · funext i; exact (L i).plus a b
+  funext i; exact (L i).times s b
+
++ walk.combine (X Y : ((ℕ → ℂ) → (ℕ → ℂ))) (H : walk.linearOp X) (J : walk.linearOp Y) (s : ℂ) :
+    walk.linearOp (lift.mix X Y s) ∧ walk.linearOp (lift.commute X Y)
+  constructor
+  · intro i; constructor
+    · intro a b; simp only [lift.mix,cx.add,cx.mul,(H i).plus,(J i).plus] <;> ring
+    intro z b; simp only [lift.mix,cx.add,cx.mul,(H i).times,(J i).times] <;> ring
+  intro i; constructor
+  · intro a b
+    simp only [lift.commute,cx.add,cx.mul,(walk.map X H a b s).1,(walk.map Y J a b s).1,(H i).plus,(J i).plus] <;> ring
+  intro z b
+  simp only [lift.commute,cx.add,cx.mul,(walk.map X H b b z).2,(walk.map Y J b b z).2,(H i).times,(J i).times] <;> ring
+
++ walk.operators (l : ℕ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ) (A D : ((ℕ → ℂ) → (ℕ → ℂ))) (path : lift.Generated l f v p r A D) :
+    walk.linearOp A ∧ walk.linearOp D ∧ (r ≠ 0 → A = D)
+  have h : ∀ u t, walk.linearOp (strings.cartan l f u t) := by
+    intro u t i; constructor
+    · intro a b; simp only [strings.cartan,cx.add] <;> ring
+    intro z b; simp only [strings.cartan,cx.mul] <;> ring
+  have j : ∀ u i s, walk.linearOp (strings.op u p i s) := by
+    intro u i s b; constructor
+    · intro a c; unfold strings.op; by_cases eq : u b i = s
+      · simp only [if_pos eq,cx.add]
+      simp only [if_neg eq] <;> ring
+    intro z a; unfold strings.op; by_cases eq : u b i = s
+    · simp only [if_pos eq,cx.mul]
+    simp only [if_neg eq] <;> ring
+  have dual : r ≠ 0 → polar.other r v = v := by
+    intro nz; funext a; funext i; rw [polar.other,if_neg nz]
+  apply path (fun X Y => walk.linearOp X ∧ walk.linearOp Y ∧ (r ≠ 0 → X = Y))
+  · intro t; exact ⟨h _ _,h _ _,by intro nz; rw [dual nz]⟩
+  · intro i hi s ne; exact ⟨j _ _ _,j _ _ _,by intro nz; rw [dual nz]⟩
+  · intro X Y Z W a b s
+    exact ⟨(walk.combine X Z a.1 b.1 s).1,(walk.combine Y W a.2.1 b.2.1 s).1,by intro nz; rw [a.2.2 nz,b.2.2 nz]⟩
+  intro X Y Z W a b
+  exact ⟨(walk.combine X Z a.1 b.1 complex.one).2,(walk.combine Y W a.2.1 b.2.1 complex.one).2,by intro nz; rw [a.2.2 nz,b.2.2 nz]⟩
+
+-- Reuse the same reconstruction for every choice of quotient frame.
+-- Only the entries off the frame are fixed, to avoid a condition on
+-- the infinitely many padding slots of the operator lists.
+prop_structure walk.Plan (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (f : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ) (m : ℕ) (E : ℕ → (ℕ → ℂ)) (z : ℕ → ((ℕ → ℂ) → ℂ)) (M W : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) :=
+  paths : ∀ i < m, walk.word B P (walk.source l y w v p r) (E i) (M i) (W i)
+  test : walk.check B (walk.source l y w v p r) m E (lift.act m z M) (lift.act m z W) ↔
+    walk.independent B P (walk.source l y w v p r)
+  finish : walk.check B (walk.source l y w v p r) m E (lift.act m z M) (lift.act m z W) →
+    lift.Certificate n B P T l e f v p r x m E z M W ∧
+    walk.Solution n B P (walk.source l y w v p r) (lift.act m z M) (lift.act m z W)
+
++ walk.plan (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (f : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ)
+    (S : cx.Simple n B P) (H : walk.Generators n B P T l e x y w)
+    (left : walk.axis l x f v p) (right : walk.axis l x f (polar.other r v) p) (m : ℕ) (E : ℕ → (ℕ → ℂ)) (z : ℕ → ((ℕ → ℂ) → ℂ)) (F : cx.Frame n P m E z)
+    (M W : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (paths : ∀ i < m, walk.word B P (walk.source l y w v p r) (E i) (M i) (W i))
+    (pad : ∀ i, m ≤ i → M i = W i) :
+    walk.Plan n B P T l e x y w f v p r m E z M W
+  have inside := walk.inside n B P T l e x y w v p r H
+  have cover := walk.cover n B P T l e x y w v p r S H
+  have ops : ∀ i < m, walk.linearOp (M i) ∧ walk.linearOp (W i) ∧ (r ≠ 0 → M i = W i) := by
+    intro i hi
+    exact walk.operators l f v p r _ _ (walk.generated B P y w l f v p r _ _ _ (paths i hi))
+  have L := lift.interpolate P m z F.dual M (by intro i hi; exact (ops i hi).1)
+  have R := lift.interpolate P m z F.dual W (by intro i hi; exact (ops i hi).2.1)
+  refine ⟨paths,walk.criterion n B P S _ inside cover m E z F M W paths L R,?_⟩
+  intro C
+  have done := walk.propagate n B P S _ inside cover m E z F _ _ L R C
+  refine ⟨?_,done⟩
+  refine ⟨?_,?_,?_,?_,?_,?_⟩
+  · refine ⟨?_,?_⟩
+    · intro i hi; exact (ops i hi).1
+    intro i hi j hj; exact done.left.bracket _ _ (F.inside i hi) (F.inside j hj)
+  · refine ⟨?_,?_⟩
+    · intro i hi; exact (ops i hi).2.1
+    intro i hi j hj; exact done.right.bracket _ _ (F.inside i hi) (F.inside j hj)
+  · intro nz; funext i
+    by_cases hi : i < m
+    · exact (ops i hi).2.2 nz
+    exact pad i (by omega)
+  · intro i hi
+    obtain ⟨h,J⟩ := H.triples i hi
+    have up := C (y i) (strings.op v p i 1) (strings.op (polar.other r v) p i 1) (by exact ⟨i,hi,by left; exact ⟨rfl,rfl,rfl⟩⟩)
+    have down := C (w i) (strings.op v p i (-1)) (strings.op (polar.other r v) p i (-1)) (by exact ⟨i,hi,by right; exact ⟨rfl,rfl,rfl⟩⟩)
+    exact ⟨h,y i,w i,J,up.1,down.1,up.2.1,down.2.1⟩
+  · intro i hi
+    have up := C (y i) (strings.op v p i 1) (strings.op (polar.other r v) p i 1) (by exact ⟨i,hi,by left; exact ⟨rfl,rfl,rfl⟩⟩)
+    have down := C (w i) (strings.op v p i (-1)) (strings.op (polar.other r v) p i (-1)) (by exact ⟨i,hi,by right; exact ⟨rfl,rfl,rfl⟩⟩)
+    obtain ⟨X,Y,Q⟩ := H.inside i hi
+    constructor
+    · rw [walk.equal P _ L _ _ (H.axes i hi),walk.law B _ _ _ (done.left.bracket _ _ Y Q),up.1,down.1,left i hi]
+    rw [walk.equal P _ R _ _ (H.axes i hi),walk.law B _ _ _ (done.right.bracket _ _ Y Q),up.2.1,down.2.1,right i hi]
+  intro i hi
+  obtain ⟨u,t⟩ := done.paths _ _ _ (paths i hi)
+  rw [u,t]
+  exact walk.generated B P y w l f v p r _ _ _ (paths i hi)
+
++ walk.construct (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (f : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ)
+    (S : cx.Simple n B P) (H : walk.Generators n B P T l e x y w)
+    (left : walk.axis l x f v p) (right : walk.axis l x f (polar.other r v) p) (m : ℕ) (E : ℕ → (ℕ → ℂ)) (z : ℕ → ((ℕ → ℂ) → ℂ)) (F : cx.Frame n P m E z) :
+    ∃ M W, walk.Plan n B P T l e x y w f v p r m E z M W
+  have all := walk.cover n B P T l e x y w v p r S H
+  have pick : ∀ i, ∃ A D, (i < m → walk.word B P (walk.source l y w v p r) (E i) A D) ∧ (m ≤ i → A = D) := by
+    intro i
+    by_cases hi : i < m
+    · obtain ⟨A,D,path⟩ := all _ (F.inside i hi)
+      exact ⟨A,D,by intro h; exact path,by intro h; omega⟩
+    exact ⟨walk.empty,walk.empty,by intro h; omega,by intro h; rfl⟩
+  choose M W law using pick
+  exact ⟨M,W,walk.plan n B P T l e x y w f v p r S H left right m E z F M W (by intro i; exact (law i).1) (by intro i; exact (law i).2)⟩
+
+-- A second frame can have a different length and unrelated lifts of
+-- its basis vectors. Compare the resulting maps on the whole block.
++ walk.change (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (G : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop) (total : walk.total n B P G)
+    (U V X Y : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (H : walk.Solution n B P G U V) (J : walk.Solution n B P G X Y) :
+    ∀ a, cx.block n a → U a = X a ∧ V a = Y a
+  intro a h
+  obtain ⟨A,D,path⟩ := total _ h
+  obtain ⟨u,v⟩ := H.paths a A D path
+  obtain ⟨s,t⟩ := J.paths a A D path
+  rw [u,v,s,t]; exact ⟨rfl,rfl⟩
+
+-> walk.Transport (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (f : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ) (d : ℕ) (q : ℕ → ℕ) (c : ℕ → ℝ) : Prop :=
+  ∀ m E z, cx.Frame n P m E z → ∃ M W,
+    walk.Plan n B P T l e x y w f v p r m E z M W ∧
+    (walk.check B (walk.source l y w v p r) m E (lift.act m z M) (lift.act m z W) →
+      lift.Extension n B P T l e f v p r d q c (lift.act m z M) (lift.act m z W) ∧
+      ∀ U V, walk.Solution n B P (walk.source l y w v p r) U V →
+        ∀ a, cx.block n a → lift.act m z M a = U a ∧ lift.act m z W a = V a)
+
++ walk.transport (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (f : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ) (d : ℕ) (q : ℕ → ℕ) (c : ℕ → ℝ)
+    (S : cx.Simple n B P) (sep : lift.Determined P T l x) (H : walk.Generators n B P T l e x y w)
+    (a : ℕ → ℕ → ℝ) (A : strings.Action n B P T l e a f d v p)
+    (D : strings.Action n B P T l e a f d (polar.other r v) p) (I : polar.Invariant l f d v p q c r)
+    (tail : ∀ b, d ≤ b → ∀ j < l, v b j = 0) :
+    walk.Transport n B P T l e x y w f v p r d q c
+  intro m E z F
+  have left := walk.coroot n B P T l e x y w f v p d a H A tail
+  have off : ∀ b, d ≤ b → ∀ j < l, polar.other r v b j = 0 := by
+    intro b h j hj
+    unfold polar.other
+    by_cases test : r = 0
+    · rw [if_pos test,tail b h j hj]; ring
+    rw [if_neg test,tail b h j hj]
+  have right := walk.coroot n B P T l e x y w f _ p d a H D off
+  obtain ⟨M,W,plan⟩ := walk.construct n B P T l e x y w f v p r S H left right m E z F
+  refine ⟨M,W,plan,?_⟩
+  intro test
+  obtain ⟨cert,sol⟩ := plan.finish test
+  refine ⟨lift.extend n B P T l e f v p r d q c x S sep a A D I m E z F M W cert,?_⟩
+  intro U V other
+  exact walk.change n B P _ (walk.cover n B P T l e x y w v p r S H) _ _ U V sol other

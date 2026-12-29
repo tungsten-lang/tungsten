@@ -1,0 +1,257 @@
+import algebra.signed_roots
+
+-- Use the two orders of a pair to distinguish differences from sums.
+-- Diagonal slots hold the short B roots or long C roots and are absent in D.
+-> signed.row (t b c : ℕ) (s : ℝ) : (ℕ → ℝ) :=
+  if b = c then signed.single t b s
+  else signed.pair b c s (if b < c then 0-s else s)
+
+-> signed.slot (n t b c : ℕ) : Prop := b ≤ n ∧ c ≤ n ∧ (b = c → t ≠ 0)
+
++ signed.minus (s : ℝ) (S : signed.sign s) : signed.sign (0-s)
+  obtain h | h := S
+  · right; rw [h]; ring
+  left; rw [h]; ring
+
++ signed.valid (n t b c : ℕ) (s : ℝ) (B : signed.slot n t b c) (S : signed.sign s) :
+    signed.root n t (signed.row t b c s)
+  obtain ⟨x,y,z⟩ := B
+  by_cases eq : b = c
+  · right; exact ⟨z eq,b,s,x,S,by rw [signed.row,if_pos eq]⟩
+  left
+  refine ⟨b,c,s,if b < c then 0-s else s,x,y,eq,S,?_,by rw [signed.row,if_neg eq]⟩
+  by_cases lt : b < c
+  · rw [if_pos lt]; exact signed.minus s S
+  rw [if_neg lt]; exact S
+
++ signed.sort (n t b c : ℕ) (s z : ℝ) (lo : b < c) (hc : c ≤ n) (S : signed.sign s) (Z : signed.sign z) :
+    ∃ i j r, signed.slot n t i j ∧ signed.sign r ∧ signed.pair b c s z = signed.row t i j r
+  by_cases same : s = z
+  · refine ⟨c,b,s,⟨hc,by omega,by intro h; omega⟩,S,?_⟩
+    rw [signed.row,if_neg (by omega),if_neg (by omega),signed.reverse,same]
+  have ne : z = 0-s := by
+    obtain a | a := S
+    · obtain h | h := Z
+      · exfalso; apply same; rw [a,h]
+      rw [a,h]; ring
+    obtain h | h := Z
+    · rw [a,h]; ring
+    exfalso; apply same; rw [a,h]
+  refine ⟨b,c,s,⟨by omega,hc,by intro h; omega⟩,S,?_⟩
+  rw [signed.row,if_neg (by omega),if_pos lo,ne]
+
++ signed.canonical (n t : ℕ) (w : (ℕ → ℝ)) (W : signed.root n t w) :
+    ∃ i j r, signed.slot n t i j ∧ signed.sign r ∧ w = signed.row t i j r
+  obtain ⟨b,c,s,z,hb,hc,ne,S,Z,eq⟩ | ⟨nz,b,s,hb,S,eq⟩ := W
+  · rw [eq]
+    by_cases lt : b < c
+    · exact signed.sort n t b c s z lt hc S Z
+    rw [signed.reverse]
+    exact signed.sort n t c b z s (by omega) hb Z S
+  exact ⟨b,b,s,⟨hb,hb,by intro h; exact nz⟩,S,by rw [eq,signed.row,if_pos (by rfl)]⟩
+
++ signed.nonzero (s : ℝ) (S : signed.sign s) : s ≠ 0
+  obtain h | h := S
+  · intro bad; linarith
+  intro bad; linarith
+
++ signed.left (t b c : ℕ) (s : ℝ) :
+    signed.row t b c s b = if b = c then signed.scale t*s else s
+  by_cases eq : b = c
+  · rw [signed.row,if_pos eq,signed.single,mini.node,if_pos (by rfl),if_pos eq]; ring
+  rw [signed.row,if_neg eq,signed.pair,mini.node,if_pos (by rfl),if_neg eq,if_neg eq]; ring
+
++ signed.right (t b c : ℕ) (s : ℝ) (ne : b ≠ c) :
+    signed.row t b c s c = if b < c then 0-s else s
+  rw [signed.row,if_neg ne,signed.pair,mini.node,if_neg (by omega),if_pos (by rfl)]; ring
+
++ signed.support (t b c k : ℕ) (s : ℝ) (S : signed.sign s) :
+    signed.row t b c s k ≠ 0 ↔ k = b ∨ k = c
+  constructor
+  · intro live
+    by_cases h : k = b
+    · left; exact h
+    right
+    by_contra f
+    apply live
+    by_cases eq : b = c
+    · rw [signed.row,if_pos eq,signed.single,mini.node,if_neg h]; ring
+    rw [signed.row,if_neg eq,signed.pair,mini.node,if_neg h,if_neg f]; ring
+  intro hit
+  have nz : signed.row t b c s b ≠ 0 := by
+    rw [signed.left]
+    by_cases eq : b = c
+    · rw [if_pos eq,signed.scale]
+      by_cases two : t = 2
+      · rw [if_pos two]; intro bad; apply signed.nonzero s S; linarith
+      rw [if_neg two,one_mul.real]; exact signed.nonzero s S
+    rw [if_neg eq]; exact signed.nonzero s S
+  obtain h | h := hit
+  · rw [h]; exact nz
+  by_cases eq : b = c
+  · have u : k = b := by omega
+    rw [u]; exact nz
+  rw [h,signed.right _ _ _ _ eq]
+  by_cases lo : b < c
+  · rw [if_pos lo]; exact signed.nonzero _ (signed.minus s S)
+  rw [if_neg lo]; exact signed.nonzero s S
+
++ signed.unique (n t b c i j : ℕ) (s r : ℝ) (B : signed.slot n t b c) (I : signed.slot n t i j)
+    (S : signed.sign s) (R : signed.sign r) (eq : ∀ k ≤ n, signed.row t b c s k = signed.row t i j r k) :
+    b = i ∧ c = j ∧ s = r
+  have hits : ∀ k ≤ n, (k = b ∨ k = c) ↔ (k = i ∨ k = j) := by
+    intro k hk
+    rw [← signed.support t b c k s S,eq k hk,signed.support t i j k r R]
+  have a := (hits b B.1).mp (by left; rfl)
+  have d := (hits c B.2.1).mp (by right; rfl)
+  have p := (hits i I.1).mpr (by left; rfl)
+  have q := (hits j I.2.1).mpr (by right; rfl)
+  have u := eq b B.1
+  have v := eq c B.2.1
+  by_cases e : b = i
+  · have f : c = j := by omega
+    refine ⟨e,f,?_⟩
+    rw [← e,← f,signed.left,signed.left] at u
+    by_cases diag : b = c
+    · rw [if_pos diag,if_pos diag,signed.scale] at u
+      by_cases two : t = 2
+      · simp only [if_pos two] at u; linarith
+      simp only [if_neg two] at u; linarith
+    rw [if_neg diag,if_neg diag] at u; exact u
+  have g : b = j := by omega
+  have h : c = i := by omega
+  have ne : b ≠ c := by omega
+  have rev : c ≠ b := by omega
+  rw [← h,← g,signed.left,signed.right _ _ _ _ rev,if_neg ne] at u
+  rw [← h,← g,signed.right _ _ _ _ ne,signed.left,if_neg rev] at v
+  exfalso; apply signed.nonzero s S
+  by_cases lo : b < c
+  · rw [if_pos lo] at v; rw [if_neg (by omega)] at u; linarith
+  rw [if_neg lo] at v; rw [if_pos (by omega)] at u; linarith
+
+-> signed.half (n t : ℕ) : ℕ := n*(n+1) + (if t = 0 then 0 else n+1)
+-> signed.index (n b c : ℕ) : ℕ :=
+  if b = c then n*(n+1)+b else n*b+chain.slot b c
+-> signed.code (n t b c : ℕ) (s : ℝ) : ℕ :=
+  if s = 1 then signed.index n b c else signed.half n t + signed.index n b c
+
++ signed.bound (n t b c : ℕ) (B : signed.slot n t b c) :
+    signed.index n b c < signed.half n t ∧ (signed.index n b c < n*(n+1) ↔ b ≠ c)
+  obtain ⟨hb,hc,z⟩ := B
+  unfold signed.index signed.half
+  by_cases eq : b = c
+  · rw [if_pos eq,if_neg (z eq)]
+    refine ⟨by omega,?_⟩
+    constructor <;> intro h <;> omega
+  have a := chain.slot_lt n b c hb hc eq
+  have e := mul_le_mul_left.nat n (b+1) (n+1) (by omega)
+  rw [chain.block n b] at e
+  rw [if_neg eq]
+  refine ⟨by omega,?_⟩
+  constructor <;> intro h <;> omega
+
++ signed.read (n t b c i j : ℕ) (B : signed.slot n t b c) (I : signed.slot n t i j)
+    (eq : signed.index n b c = signed.index n i j) : b = i ∧ c = j
+  have U := (signed.bound n t b c B).2
+  have V := (signed.bound n t i j I).2
+  rw [eq] at U
+  by_cases diff : b ≠ c
+  · have other := V.mp (U.mpr diff)
+    rw [signed.index,if_neg diff,if_neg other] at eq
+    exact chain.code n b c i j B.1 B.2.1 I.1 I.2.1 diff other eq
+  have same : i = j := by
+    by_contra bad
+    exact diff (U.mp (V.mpr bad))
+  have diag : b = c := by by_contra no; exact diff no
+  rw [signed.index,if_pos diag,if_pos same] at eq
+  omega
+
++ signed.place (n t k : ℕ) (hk : k < signed.half n t) :
+    ∃ b c, signed.slot n t b c ∧ k = signed.index n b c
+  by_cases small : k < n*(n+1)
+  · obtain ⟨p,q,list⟩ := chain.enumerate n
+    obtain ⟨b,c,d,e⟩ := list k small
+    exact ⟨p k,q k,⟨b,c,by intro eq; contradiction⟩,by rw [signed.index,if_neg d]; exact e⟩
+  unfold signed.half at hk
+  have nz : t ≠ 0 := by intro eq; rw [if_pos eq] at hk; omega
+  rw [if_neg nz] at hk
+  refine ⟨k-n*(n+1),k-n*(n+1),⟨by omega,by omega,by intro h; exact nz⟩,?_⟩
+  rw [signed.index,if_pos (by rfl)]; omega
+
++ signed.encode (n t : ℕ) (w : (ℕ → ℝ)) (W : signed.root n t w) :
+    ∃ k < 2*signed.half n t, ∃ b c s, signed.slot n t b c ∧ signed.sign s ∧
+      w = signed.row t b c s ∧ k = signed.code n t b c s
+  obtain ⟨b,c,s,B,S,eq⟩ := signed.canonical n t w W
+  have lt := (signed.bound n t b c B).1
+  refine ⟨signed.code n t b c s,?_,b,c,s,B,S,eq,rfl⟩
+  unfold signed.code
+  by_cases pos : s = 1
+  · rw [if_pos pos]; omega
+  rw [if_neg pos]; omega
+
++ signed.decode (n t : ℕ) :
+    ∃ p q h, ∀ k < 2*signed.half n t, signed.slot n t (p k) (q k) ∧ signed.sign (h k) ∧ k = signed.code n t (p k) (q k) (h k)
+  have all : ∀ k, ∃ b c s, k < 2*signed.half n t → signed.slot n t b c ∧ signed.sign s ∧ k = signed.code n t b c s := by
+    intro k
+    by_cases live : k < 2*signed.half n t
+    · by_cases pos : k < signed.half n t
+      · obtain ⟨b,c,B,eq⟩ := signed.place n t k pos
+        refine ⟨b,c,1,?_⟩
+        intro h; exact ⟨B,by left; rfl,by rw [signed.code,if_pos (by rfl)]; exact eq⟩
+      obtain ⟨b,c,B,eq⟩ := signed.place n t (k-signed.half n t) (by omega)
+      refine ⟨b,c,(-1),?_⟩
+      intro h
+      exact ⟨B,by right; rfl,by rw [signed.code,if_neg (by linarith)]; omega⟩
+    exact ⟨0,0,1,by intro h; contradiction⟩
+  choose p q h law using all
+  exact ⟨p,q,h,law⟩
+
++ signed.inject (n t b c i j : ℕ) (s r : ℝ) (B : signed.slot n t b c) (I : signed.slot n t i j)
+    (S : signed.sign s) (R : signed.sign r) (eq : signed.code n t b c s = signed.code n t i j r) :
+    b = i ∧ c = j ∧ s = r
+  have x := (signed.bound n t b c B).1
+  have y := (signed.bound n t i j I).1
+  unfold signed.code at eq
+  obtain u | u := S
+  · rw [if_pos u] at eq
+    obtain v | v := R
+    · rw [if_pos v] at eq
+      obtain ⟨a,d⟩ := signed.read n t b c i j B I eq
+      exact ⟨a,d,by rw [u,v]⟩
+    rw [if_neg (by linarith)] at eq; omega
+  rw [if_neg (by linarith)] at eq
+  obtain v | v := R
+  · rw [if_pos v] at eq; omega
+  rw [if_neg (by linarith)] at eq
+  obtain ⟨a,d⟩ := signed.read n t b c i j B I (by omega)
+  exact ⟨a,d,by rw [u,v]⟩
+
++ signed.list (T : (ℕ → ℂ) → Prop) (n t : ℕ) (F : (ℕ → ℝ) → ((ℕ → ℂ) → ℂ)) (G : ((ℕ → ℂ) → ℂ) → Prop)
+    (unique : ∀ v w, base.same T (F v) (F w) → ∀ j ≤ n, v j = w j)
+    (roots : ∀ u, G u ↔ ∃ w, signed.root n t w ∧ base.same T u (F w)) :
+    ∃ f, size.List T G (2*signed.half n t) f
+  obtain ⟨p,q,h,law⟩ := signed.decode n t
+  refine ⟨fun k => F (signed.row t (p k) (q k) (h k)),?_,?_,?_⟩
+  · intro k hk
+    obtain ⟨B,S,eq⟩ := law k hk
+    apply (roots _).mpr
+    exact ⟨signed.row t (p k) (q k) (h k),signed.valid n t _ _ _ B S,by intro t H; rfl⟩
+  · intro k hk j hj same
+    obtain ⟨B,S,eq⟩ := law k hk
+    obtain ⟨I,R,e⟩ := law j (by omega)
+    obtain ⟨x,y,z⟩ := signed.unique n t _ _ _ _ _ _ B I S R (unique _ _ same)
+    rw [x,y,z] at eq; omega
+  intro u U
+  obtain ⟨w,W,hit⟩ := (roots _).mp U
+  obtain ⟨k,hk,b,c,s,B,S,E,code⟩ := signed.encode n t w W
+  obtain ⟨I,R,read⟩ := law k hk
+  obtain ⟨x,y,z⟩ := signed.inject n t b c _ _ s _ B I S R (by rw [← code]; exact read)
+  refine ⟨k,hk,?_⟩
+  rw [E,x,y,z] at hit; exact hit
+
++ signed.count (n t : ℕ) :
+    2*signed.half n t = if t = 0 then 2*n*(n+1) else 2*(n+1)*(n+1)
+  unfold signed.half
+  by_cases fork : t = 0
+  · simp only [if_pos fork]; ring
+  simp only [if_neg fork]; ring

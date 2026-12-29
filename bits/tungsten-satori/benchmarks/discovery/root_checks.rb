@@ -25,8 +25,14 @@ def fork_matrix(rank, branch)
 end
 ROOT_TYPES = {
   "A9" => [99, 90, nil, path_matrix(9)],
+  "B6" => [78, 72, nil, path_matrix(6, 1, 2)],
   "B7" => [105, 98, nil, path_matrix(7, 1, 2)],
+  "B8" => [136, 128, nil, path_matrix(8, 1, 2)],
+  "C5" => [55, 50, nil, path_matrix(5, 2, 1)],
+  "C6" => [78, 72, nil, path_matrix(6, 2, 1)],
+  "C7" => [105, 98, nil, path_matrix(7, 2, 1)],
   "C8" => [136, 128, nil, path_matrix(8, 2, 1)],
+  "D7" => [91, 84, nil, fork_matrix(7,1)],
   "D8" => [120, 112, nil, fork_matrix(8,1)],
   "A1" => [3, 2, 2, [[2]]],
   "A2" => [8, 6, 6, [[2,-1],[-1,2]]],
@@ -108,6 +114,9 @@ def check_root_data(proof, name, type, n, label)
       actual = ids.split.map { |id| roots.fetch(Integer(id.delete_prefix("p"))) }
       abort "wrong #{name} layer #{i}" unless actual.sort == expected[i].sort
     end
+  end
+  if proof.include?("+ #{name}.rootCensus ") && type.start_with?("B", "C", "D")
+    check_signed_entries(proof, name, type, canonical, count)
   end
   permutations = []
   simple.each_key.with_index do |key, i|

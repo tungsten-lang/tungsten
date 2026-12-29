@@ -159,6 +159,17 @@ carry_q = 1 << 256
   check("five-limb carry above", (carry_a + 1).tdiv(carry_d), carry_q)
   check("five-limb carry remainder", (carry_a + 1).tmod(carry_d), 1)
 
+# Before the final digit the partial remainder is d - gap. Its top
+# word ties in both cases, but only gap = 1 ties the second word.
+# The zero reciprocal must use the complement on a second-word miss.
+prefix_q = carry_q + word_base
+[(1 << 255) + (1 << 128) + 19, carry_q - (1 << 128) + 19].each ->(prefix_d)
+  [1, 1 << 128].each ->(gap)
+    shortfall = (gap << 64) - 7
+    prefix_a = prefix_q * prefix_d - shortfall
+    check("tied prefix quotient [gap]", prefix_a.tdiv(prefix_d), prefix_q - 1)
+    check("tied prefix remainder [gap]", prefix_a.tmod(prefix_d), prefix_d - shortfall)
+
 # At the last quotient digit, exercise both sides of the high-word
 # tie in the 8-by-4 estimate. The low comparison can reject, match
 # or exceed the divisor. A larger high word needs no low comparison.

@@ -179,6 +179,23 @@ LLVM
       raise "expected a direct load through the cached TLS base"
     if cached != (example == obj || example == indirect)
       raise "unexpected loop TLS address caching"
+  # The division guard in decimal formatting can call a public
+  # out-of-line failure path. Keep both the export and its hidden alias.
+  public_src = IMPORT_RUNTIME.gsub("define internal i64 @slow", "define i64 @slow")
+  exported = cinder_compile_ll_a64(public_src, true, cfg, false, true)
+  bytes = exported.build_bytes()
+  payload = cinder_extract_lto_from_slice(bytes, 0, bytes.len)
+  if payload == nil || payload.index("call i64 @" + CINDER_RT_ALIAS + "slow(") == nil
+    raise "public slow path disabled runtime imports"
+  target = exported.sym_map[macho_mangle("slow")]
+  hidden = exported.sym_map[macho_mangle(CINDER_RT_ALIAS + "slow")]
+  if target == nil || hidden == nil || exported.sym_bind[target] != MSYM_GLOBAL || exported.sym_bind[hidden] != MSYM_HIDDEN
+    raise "changed public slow-path visibility"
+  if exported.sym_off[target] != exported.sym_off[hidden] || exported.sym_sec[hidden] != MSEC_TEXT
+    raise "public slow path has duplicate code"
+  linked = cinder_compile_ll_a64(cinder_lto_merge_modules([IMPORT_CALLER, payload], true, cfg), true, cfg)
+  if linked.sym_map[macho_mangle(CINDER_RT_ALIAS + "slow")] == nil || linked.sym_map["_w_rt_bigint_from_u64"] != nil
+    raise "missing inlined constructor with public slow path"
   missing = IMPORT_RUNTIME.gsub("define internal i64 @slow(", "define internal i64 @unrelated(")
   bad = cinder_compile_ll_a64(missing, true, cfg, false, true)
   if bad.lto_payload.len != 0

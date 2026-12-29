@@ -1168,7 +1168,13 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
   while i < names.size()
     name = names[i]
     sym = writer.sym_map[macho_mangle(name)]
-    return nil if sym == nil || writer.sym_bind[sym] != MSYM_LOCAL
+    return nil if sym == nil
+    # A cold call (e.g. division by zero) can target a public runtime
+    # definition. Pin the imported call to the same text via the hidden
+    # alias, leaving the exported binding and the data/TLS rules intact.
+    if writer.sym_bind[sym] != MSYM_LOCAL
+      sid = mod.sym_to_id[name]
+      return nil if writer.sym_bind[sym] != MSYM_GLOBAL || sid == nil || mod.sym_kind[sid] != LLSYM_DEF_FN || mod.fn_span_by_sym_id[sid] == nil
     section = MSEC_TEXT
     section = MSEC_TVARS if name == CINDER_RT_POOL
     section = MSEC_DATA if name == CINDER_RT_MALLOC

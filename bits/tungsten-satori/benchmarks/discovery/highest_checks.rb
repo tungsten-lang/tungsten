@@ -1,7 +1,8 @@
 # frozen_string_literal: true
 
 # Dynkin type, highest weight, dimension, form (0 none, 1 symmetric,
-# 2 alternating) and multiplicity of the zero weight.
+# 2 alternating), multiplicity of zero and optional synthesis constraints.
+# The expected labels never appear on the command line for a search.
 HIGHEST_CASES = {
   "cubic" => ["A1", [3], 4, 2, 0],
   "quartic" => ["A1", [4], 5, 1, 1],
@@ -9,13 +10,27 @@ HIGHEST_CASES = {
   "mixed" => ["A2", [2, 1], 15, 0, 0],
   "tracefree" => ["A3", [1, 0, 1], 15, 1, 3],
   "exceptional" => ["G2", [1, 0], 14, 1, 2],
-  "exterior" => ["C3", [0, 1, 0], 14, 1, 2]
+  "exterior" => ["C3", [0, 1, 0], 14, 1, 2],
+  "symmetric" => ["C3", [0, 1, 0], 14, 1, 2, %w[--dimension 14 --form symmetric]],
+  "alternating" => ["C3", [0, 0, 1], 14, 2, 0, %w[--form alternating --dimension 14]],
+  "joint" => ["A2", [1, 1], 8, 1, 2, %w[--form symmetric]],
+  "dual" => ["A6", [1, 0, 0, 0, 0, 0], 7, 0, 0, %w[--form none]],
+  "odd" => ["B4", [1, 0, 0, 0], 9, 1, 1, %w[--dimension 9]],
+  "symplectic" => ["C4", [1, 0, 0, 0], 8, 2, 0, %w[--form alternating]],
+  "even" => ["D5", [1, 0, 0, 0, 0], 10, 1, 0, %w[--max-dimension 10]],
+  "short" => ["G2", [0, 1], 7, 1, 1, []]
 }.freeze
 
 # Check every multiplicity independently of lowering. Multiplying the
 # character by the Weyl denominator must give the signed orbit of λ+ρ.
 def signed_orbit(type, start)
   _, _, order, matrix = ROOT_TYPES.fetch(type)
+  # The bracket checker numbers D from a short leaf. Highest weights
+  # start at the long end of the backbone, with the other leaf last.
+  if type.start_with?("D")
+    nodes = [*(0...(matrix.size-1)).to_a.reverse, matrix.size-1]
+    matrix = matrix.values_at(*nodes).map { |row| row.values_at(*nodes) }
+  end
   roots = Matrix.rows(matrix).column_vectors
   signs = { start => 1 }
   queue = [start]
@@ -53,8 +68,10 @@ def check_character(type, head, proof, d)
 end
 
 def discover_highest(satori, name)
-  type, head, d, sign, = HIGHEST_CASES.fetch(name)
-  proof, ok, = run(satori, "discover-highest", type, head.join(","))
+  type, head, d, sign, _, constraints = HIGHEST_CASES.fetch(name)
+  args = constraints ? [*constraints, type] : [type, head.join(",")]
+  proof, ok, = run(satori, "discover-highest", *args)
+  abort "wrong highest weight for #{name}: #{proof.lines.first}" unless proof.include?("-- highest labels #{head.join(',')}\n")
   abort proof unless ok && proof.include?("+ highest.table : hw.table #{head.size} highest.a #{sign} #{d}\n")
   count = check_character(type, head, proof, d)
   [proof.delete_prefix("import algebra.highest_pairing\n").gsub("highest.", "sample.#{name}."), count]
@@ -80,12 +97,14 @@ def highest_proofs(satori, lines)
 
   tables = File.read(File.expand_path("../../prelude/algebra/highest_tables.sat", __dir__))
   small = tables.scan(/^\+ (small\.\w+)\.local : hw\.check (\d+) (\d+) /)
-  abort "missing recognition model" unless small.map(&:first).uniq.size == 12
+  abort "missing recognition model" unless small.map(&:first).uniq.size == 16
   small.each do |h, l, d|
     lines << "+ #{h}.spectrum : hw.Spectrum #{l} #{d} #{h}.a #{h}.v"
     lines << "  exact hw.spectrum #{l} #{d} #{h}.a #{h}.v #{h}.e #{h}.f #{h}.r #{h}.local"
   end
-  [%w[A2 1], %w[A2 -1,2], %w[A1 0], %w[D3 1,0,0], %w[--max-dimension 7 A2 1,1]].each do |args|
+  [%w[A2 1], %w[A2 -1,2], %w[A1 0], %w[D3 1,0,0], %w[--max-dimension 7 A2 1,1],
+   %w[--dimension 7 A2], %w[--form alternating --dimension 8 A2], %w[--form none G2],
+   %w[--max-dimension 9 D5], %w[--form bogus C4], %w[--dimension 5 A4 1,0,0,0]].each do |args|
     out, ok, = run(satori, "discover-highest", *args)
     abort "accepted #{args}" if ok || !out.start_with?("-- discover-highest:") || out.include?("+ highest.")
   end

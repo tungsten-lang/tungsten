@@ -44,7 +44,8 @@ def check_classical_minimum(k, bound)
       end
     end
   end
-  expected = k == 5 ? [[:so, 9], [:sp, 8]] : [[:sl, 5]]
+  expected = { 5 => [[:so, 9], [:sp, 8]], 8 => [[:sl, 5]], 12 => [[:sl, 7]],
+               14 => [[:so, 9], [:sp, 8]] }.fetch(k)
   abort "incorrect sharp families" unless witnesses.uniq == expected
   puts "Checked #{tested} classical characters through dimension #{bound} for weight #{k}"
 end
@@ -101,7 +102,8 @@ end
 # endpoint. Only q ≤ n is needed, without absolute simplicity or q | n.
 def check_quotient_range(k, floor, bound)
   factors = { "A1" => 3, "A2" => 8, "B2" => 10, "G2" => 14, "A3" => 15,
-              "B3" => 21, "C3" => 21, "A4" => 24, "D4" => 28, "A5" => 35 }
+              "B3" => 21, "C3" => 21, "A4" => 24, "D4" => 28, "A5" => 35,
+              "B4" => 36, "C4" => 36, "D5" => 45 }
   pairs = 0
   real_pairs = 0
   diagrams = 0
@@ -125,13 +127,16 @@ def check_quotient_range(k, floor, bound)
       abort "surviving #{type} diagram #{labels}" if carrier_strings(natural, form)
     end
   end
-  expected = { 5 => [141, 516, { "A4" => 3, "D4" => 3, "A5" => 4 }], 8 => [51, 111, { "B3" => 1 }] }.fetch(k)
+  expected = { 5 => [141, 516, { "A4" => 3, "D4" => 3, "A5" => 4 }], 8 => [51, 111, { "B3" => 1 }],
+               12 => [298, 921, { "B4" => 1 }], 14 => [141, 516, {}] }.fetch(k)
   abort "unexpected quotient census #{[pairs, diagrams, candidates]}" unless [pairs, diagrams, candidates] == expected
 
   # Positive controls at the sharp endpoint. The defining modules
-  # are V4 + 2V1, V5 + 2V0 and V4 respectively.
+  # for weights 12 and 14 are the single strings V6, V8 and V7.
   sharp = { 5 => [["B4", [2, 1, 0, 1], :symmetric], ["C4", [2, 2, 1, 0], :alternating]],
-            8 => [["A4", [2, 2, 2, 2], nil]] }
+            8 => [["A4", [2, 2, 2, 2], nil]],
+            12 => [["A6", [2]*6, nil]],
+            14 => [["B4", [2]*4, :symmetric], ["C4", [2]*4, :alternating]] }
   sharp.fetch(k).each do |type, labels, form|
     roots, natural = carrier_spectra(type, labels)
     adjoint = Array.new(labels.size, 0) + roots.flat_map { |w| [w, -w] }
@@ -139,7 +144,7 @@ def check_quotient_range(k, floor, bound)
     abort "lost #{type} endpoint" unless adjoint.size == bound && carrier_strings(natural, form) &&
       mult && mult.fetch(2, 0).positive? && mult.fetch(k, 0).positive?
   end
-  abort "unexpected real quotient count #{real_pairs}" unless real_pairs == { 5 => 8, 8 => 5 }.fetch(k)
+  abort "unexpected real quotient count #{real_pairs}" unless real_pairs == { 5 => 8, 8 => 5, 12 => 14, 14 => 8 }.fetch(k)
   puts "Excluded #{pairs} source dimension and quotient pairs (#{real_pairs} over ℝ) for weight #{k} in #{floor}..#{bound-1}, " \
        "#{diagrams} diagrams, #{candidates.values.sum} rejected by defining weights"
 end
@@ -235,7 +240,18 @@ end
 
 def check_simplicity(satori, path, only: nil, combined: false)
   tests = {
+    "carrier" => ["carrier", {
+      "detect" => ["(top : E v = o)", "(top : E v = v)"],
+      "quintic" => ["36 ≤ n", "37 ≤ n"],
+      "octic" => ["24 ≤ n", "25 ≤ n"],
+      "exterior" => ["z u v + z v u", "z u v - z v u"],
+      "symmetric" => ["z u v = z v u", "z u v = -z v u"],
+      "four" => ["t*2+1 ≤ r", "t*2+2 ≤ r"],
+      "dodecic" => ["48 ≤ n", "49 ≤ n"],
+      "tetradecic" => ["36 ≤ n", "37 ≤ n"]
+    }],
     "multiplicity" => ["string", {
+      "two.rat" => ["(diff : a ≠ b)", "(diff : a = b)"],
       "double.rat" => ["(iso : K x (function.iterate F a x) = 0)", "(iso : K x (function.iterate F a x) = 1)"],
       "unique.real" => ["n < a+a+2", "n ≤ a+a+2"]
     }],
@@ -264,6 +280,8 @@ def check_simplicity(satori, path, only: nil, combined: false)
       "derive" => ["K (J x) y = K x (J y)", "K (J x) y = -K x (J y)"]
     }],
     "factor" => ["factor", {
+      "degree12" => ["factor.rule 12 48", "factor.rule 12 49"],
+      "degree14" => ["factor.rule 14 36", "factor.rule 14 37"],
       "rank" => ["(d+d)", "d"],
       "live" => ["S (I u) x = J (S u x)", "S (I u) x = S (I u) x"],
       "pull.rat" => ["proj (br u v) = b (proj u) (proj v)", "proj (br u v) = b (proj v) (proj u)"],
@@ -640,10 +658,17 @@ def check_simplicity(satori, path, only: nil, combined: false)
       "adjoint" => ["hw.skew (hw.pair d Q)", "hw.skew (hw.pair d A)"]
     }],
     "highest_tables" => ["small", {
+      "A6.local" => ["small.A6.v", "small.A6.a"],
+      "B4.form" => ["hw.paired 4 9 1", "hw.paired 4 9 2"],
+      "C4.form" => ["hw.paired 4 8 2", "hw.paired 4 8 1"],
+      "D5.form" => ["hw.paired 5 10 1", "hw.paired 5 10 2"],
       "A1.local" => ["hw.check 1 2 small.A1.a", "hw.check 1 2 small.A1.v"]
     }],
     "highest_small" => ["hw", {
-      "chain" => ["(hi : l ≤ 5)", "(hi : l ≤ 6)"],
+      "even" => ["(hi : l ≤ 5)", "(hi : l ≤ 6)"],
+      "odd" => ["(hi : l ≤ 4)", "(hi : l ≤ 5)"],
+      "symplectic" => ["(hi : l ≤ 4)", "(hi : l ≤ 5)"],
+      "chain" => ["(hi : l ≤ 6)", "(hi : l ≤ 7)"],
       "triple" => ["hw.table 2 a 1 7", "hw.table 2 a 2 7"]
     }],
     "quotient_structure" => ["diagram", {
@@ -677,7 +702,7 @@ def check_simplicity(satori, path, only: nil, combined: false)
       "extend" => ["chart.exists (d+1)", "chart.exists (d+2)"],
       "dimension" => ["sl2.Dimension.real m o d", "sl2.Dimension.real m o (d+1)"],
       "carrier" => ["hw.carrier d o", "hw.carrier (d+1) o"],
-      "choices" => ["(hi : d ≤ 8)", "(hi : d ≤ 9)"]
+      "choices" => ["(hi : d ≤ 10)", "(hi : d ≤ 11)"]
     }],
     "exceptional_inventory" => ["exceptional", {
       "G2.check" => ["number.line 1 3 1", "number.line 1 1 3"],
@@ -693,16 +718,19 @@ def check_simplicity(satori, path, only: nil, combined: false)
       "even" => ["+ 2*l", "+ l"],
       "rank" => ["dyn.ranks l t a b c", "dyn.ranks (l+1) t a b c"],
       "measure" => ["dyn.layers 4 0 l", "dyn.layers 4 2 l"],
-      "census" => ["dyn.Inventory l m W", "dyn.Inventory l (m+1) W"],
+      "census" => ["dyn.Inventory l m t", "dyn.Inventory l (m+1) t"],
       "account" => ["q = m+l", "q = m+l+1"],
       "multiple" => ["t = 3 ∧ a = 1 ∧ b = 1", "t = 3 ∧ a = 1 ∧ b = 2"],
       "trivalent" => ["c ≤ 4", "c < 4"],
       "finite" => ["dyn.family t a b c", "dyn.family t a c b"],
-      "realize" => ["(small : m+l < 36)", "(small : m+l < 37)"],
+      "realize" => ["(small : m+l < 52)", "(small : m+l < 56)"],
+      "choose" => ["r ≤ 10", "r ≤ 9"],
       "classify" => ["q < 36", "q ≤ 36"],
       "dimensions" => ["q = 21", "q = 22"]
     }],
     "gap" => ["gap", {
+      "strings.real" => ["k+4 ≤ n", "k+5 ≤ n"],
+      "strings.rat" => ["(distinct : 2 < k)", "(distinct : 2 ≤ k)"],
       "bound.rat" => ["bound = 18", "bound = 19"],
       "bound.real" => ["bound = 15", "bound = 16"],
       "contradiction.real" => ["(active : br h x ≠ o)", "(active : br h x = o)"]
@@ -719,13 +747,17 @@ def check_simplicity(satori, path, only: nil, combined: false)
     if file == "exceptional_inventory"
       abort "stale exceptional inventories" unless src == exceptional_tables
     elsif file == "diagram"
+      catalog = src[/^\+ torus\.catalog .*?(?=^\+ )/m]
+      abort "diagram census requires a size bound or model" unless catalog&.include?("number.quotient") &&
+        catalog.include?("dyn.layout") && catalog.include?("dyn.census") && !catalog.match?(/small|hw\.|cx\.codim P n </)
       boundary = src[/^\+ torus\.recognition .*?(?=^\+ )/m]
-      abort "recognition requires external data" unless boundary&.include?("number.quotient") &&
-        boundary.include?("dyn.layout") && !src.include?("-> torus.recognition ") &&
+      abort "recognition requires external data" unless boundary&.include?("torus.catalog") &&
+        boundary.include?("dyn.realize") && !src.include?("-> torus.recognition ") &&
         !boundary.match?(/hw\.carrier|cx\.Action|dyn\.Models/)
       groups["torus"] = {
-        "recognition" => ["(small : cx.codim P n < 36)", "(small : cx.codim P n < 37)"],
-        "read" => ["2 ≤ d ∧ d ≤ 8", "2 ≤ d ∧ d ≤ 7"],
+        "catalog" => ["cx.codim P n = m+l", "cx.codim P n = m+l+1"],
+        "recognition" => ["(small : cx.codim P n < 52)", "(small : cx.codim P n < 56)"],
+        "read" => ["2 ≤ d ∧ d ≤ 10", "2 ≤ d ∧ d ≤ 9"],
         "lower.rat" => ["bound ≤ cx.codim P n", "bound < cx.codim P n"],
         "lower.real" => ["bound ≤ cx.codim P n", "bound < cx.codim P n"]
       }
@@ -750,7 +782,7 @@ def check_simplicity(satori, path, only: nil, combined: false)
   end
   return unless combined
 
-  lines = ["import algebra.sl2_diagram"]
+  lines = ["import algebra.sl2_diagram", "import algebra.sl2_gap"]
   broken["broken.number.repeat"] = <<~SAT
     + broken.number.repeat : number.Copy 2 (number.line 1 3 1) (number.line 1 3 1)
       refine ⟨(fun i => 0),?_,?_,?_⟩ <;> decide
@@ -932,30 +964,55 @@ def check_simple_witness(labels, h, width, n)
   end
 end
 
+# Combine fields in each invocation to exercise independent quotient
+# constructions. The expected strings are read only by the verifier.
+MINIMUM_CASES = [
+  ["quintic", 6, 18, 36, "rat", "C4", [10, 6, 5, 5, 2, 0, 0, 0]],
+  ["octic", 9, 15, 24, "real", "A4", [8, 6, 4, 2]],
+  ["dodecic", 13, 16, 48, "rat", "A6", [12, 10, 8, 6, 4, 2]],
+  ["tetradecic", 15, 18, 36, "real", "C4", [14, 10, 6, 2]]
+].freeze
+
+def verify_minima(proof, cases)
+  abort "classification in direct mode" if proof.match?(/carrier\.Matrix|cx\.recognition|\.diagramBound/)
+  labels = proof.scan(/^\+ ([\w.]+)/).flatten
+  broken = {}
+  cases.each do |name, width, floor, n, field, type, strings|
+    h = "#{name}Grade"
+    check_root_bound(proof, h, n, field)
+    check_source_generators(proof, h, labels, width, n, floor: floor)
+    ops = verify_simple_orbit(proof, h, n)
+    check_simple_witness(labels, h, width, n)
+    _, rank, roots = check_root_data(proof, h, type, n, "adjoint")
+    check_cartan(proof, h, ops, rank, roots)
+    check_carrier_weights(proof, h, ops, width, strings)
+    broken.merge!(quotient_mutations(proof, h => { "rootBound" => [" : #{n} ≤ n", " : #{n+1} ≤ n"] }))
+  end
+  [labels, broken]
+end
+
 def run_minima(satori)
   Dir.mktmpdir("satori-minima") do |dir|
     path = File.join(dir, "minima.sat")
-    quintic = File.read(File.join(__dir__, "tensor_quintic.sat"))
-    octic = File.read(File.join(__dir__, "tensor_octic.sat")).tr("ℚ", "ℝ")
-    File.write(path, [quintic, octic].join("\n"))
-    proof, ok, gen = run(satori, "discover-extension", "--prove-input", path)
-    abort proof unless ok
-    abort "classification in direct mode" if proof.match?(/carrier\.Matrix|cx\.recognition|\.diagramBound/)
-    labels = proof.scan(/^\+ ([\w.]+)/).flatten
-    broken = {}
-    [["quinticGrade", 6, 18, 36, "rat"], ["octicGrade", 9, 15, 24, "real"]].each do |h, width, floor, n, field|
-      check_root_bound(proof, h, n, field)
-      check_source_generators(proof, h, labels, width, n, floor: floor)
-      verify_simple_orbit(proof, h, n)
-      check_simple_witness(labels, h, width, n)
-      broken.merge!(quotient_mutations(proof, h => { "rootBound" => [" : #{n} ≤ n", " : #{n+1} ≤ n"] }))
+    MINIMUM_CASES.each_slice(2) do |cases|
+      inputs = cases.map do |name, width, floor, n, field|
+        check_classical_minimum(width - 1, n)
+        check_quotient_range(width - 1, floor, n)
+        src = File.read(File.join(__dir__, "tensor_#{name}.sat"))
+        field == "real" ? src.tr("ℚ", "ℝ") : src
+      end
+      File.write(path, inputs.join("\n"))
+      proof, ok, gen = run(satori, "discover-extension", "--prove-input", path)
+      abort proof unless ok
+      labels, broken = verify_minima(proof, cases)
+      File.write(path, proof)
+      out, ok, audit = run(satori, "--audit", "--no-cache", path)
+      abort out unless ok && labels == labels.uniq && out.scan(/^✓ ([\w.]+) :/).flatten == labels
+      check_quotient_mutations(satori, path, proof, broken)
+      minima = cases.map { |name, _, _, n, field| "#{name} #{field} minimum #{n}" }
+      puts "#{minima.join(', ')}, #{labels.size} proofs, #{(gen+audit).round(3)} s"
+      puts "Rejected both overstated lower bounds"
     end
-    File.write(path, proof)
-    out, ok, audit = run(satori, "--audit", "--no-cache", path)
-    abort out unless ok && labels == labels.uniq && out.scan(/^✓ ([\w.]+) :/).flatten == labels
-    check_quotient_mutations(satori, path, proof, broken)
-    puts "Quintic ℚ minimum 36 and octic ℝ minimum 24, #{labels.size} proofs, #{(gen+audit).round(3)} s"
-    puts "Rejected both overstated lower bounds"
   end
 end
 
@@ -964,7 +1021,8 @@ end
 def run_cartan(satori, scope: :all)
   Dir.mktmpdir("satori-cartan") do |dir|
     path = File.join(dir, "cartan.sat")
-    files = %w[dynkin_numbering dynkin_classical quotient_numbering highest_coordinates exceptional_inventory
+    files = %w[carrier multiplicity linear factor gap
+               dynkin_numbering dynkin_classical quotient_numbering highest_coordinates exceptional_inventory
                quotient_rank quotient_dimension cartan_heights dynkin_topology dynkin_order dynkin_family dynkin_rank root_inventory
                cartan_inventory quotient_weights quotient_labels signed_roots signed_count signed_inventory
                minuscule_action minuscule_form quotient_action
@@ -1012,21 +1070,8 @@ end
 def check_carriers(satori, path)
   check_small_cartan
   check_simplicity(satori, path)
-  prelude = File.expand_path("../../prelude/algebra/sl2_carrier.sat", __dir__)
-  src = File.read(prelude)
-  abort "unexpected carrier axiom" if src.match?(/^\s*axiom\b/)
-  out, ok, = run(satori, "--audit", "--no-cache", prelude)
-  names = out.scan(/^✓ carrier\.(\w+) /).flatten
-  abort out unless ok && %w[detect exterior symmetric quintic octic].all? { |name| names.include?(name) }
-  check_ambient_failures(satori, path, src, "carrier",
-    "detect" => ["(top : E v = o)", "(top : E v = v)"],
-    "quintic" => ["36 ≤ n", "37 ≤ n"], "octic" => ["24 ≤ n", "25 ≤ n"],
-    "exterior" => ["z u v + z v u", "z u v - z v u"],
-    "symmetric" => ["z u v = z v u", "z u v = -z v u"])
-  puts "Audited #{names.size} matrix carrier theorems"
 
-  [["quintic", 6, 18, 36, "C4", [10, 6, 5, 5, 2, 0, 0, 0]],
-   ["octic", 9, 15, 24, "A4", [8, 6, 4, 2]]].each do |name, width, floor, n, type, strings|
+  MINIMUM_CASES.take(2).each do |name, width, floor, n, _, type, strings|
     check_classical_minimum(width - 1, n)
     check_quotient_range(width - 1, floor, n)
     raw = File.read(File.join(__dir__, "tensor_#{name}.sat"))

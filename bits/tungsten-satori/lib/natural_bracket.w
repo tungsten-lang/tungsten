@@ -1,5 +1,6 @@
-# Two matrix constructions on a single sl2 string of highest weight k.
-# For even k, End_0(V_{k/2}) contains V_k. For odd k, the two cross
+# For even k, End_0(V_{k/2}) contains V_k. If k/2 is odd the top
+# line also belongs to the smaller symplectic algebra on that string.
+# For odd k, the two cross
 # terms between V_k and a trivial symplectic plane in Sym^2(V_k + 2V_0)
 # are copies of V_k. No choice of structure constants is needed.
 + NaturalBracket
@@ -7,9 +8,10 @@
 
   -> new(@d)
     @k = @d-1
-    @symplectic = @k%2 == 1
-    @degree = @symplectic ? @k : @k / 2
-    @size = @symplectic ? @d+2 : @degree+1
+    @plane = @k%2 == 1
+    @degree = @plane ? @k : @k / 2
+    @symplectic = @degree%2 == 1
+    @size = @plane ? @d+2 : @degree+1
     @family = @symplectic ? "sp" : "sl"
     @matrices = []
     @pivots = {}
@@ -23,7 +25,7 @@
     @matrices.push(matrix)
 
   -> opposite(i)
-    i < @d ? @k-i : @size-1-(i-@d)
+    i <= @degree ? @degree-i : @size-1-(i-@d)
 
   -> sign(i)
     i%2 == 0 ? Q_ONE : Q_NEG_ONE
@@ -90,7 +92,7 @@
     # Start at the lowest weight and read the actual ladder scales
     # from the input. This also works on independently rescaled axes.
     cols = [coordinates(f),coordinates(e),coordinates(h)]
-    seed = @symplectic ? opposite(@d) : r-1
+    seed = @plane ? opposite(@d) : r-1
     x = @matrices[@pivots[seed][0]]
     cols.push(coordinates(x))
     action = square.action(1)

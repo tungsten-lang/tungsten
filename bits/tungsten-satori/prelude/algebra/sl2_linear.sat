@@ -351,7 +351,7 @@ prop_structure linear.Imag (m : ℝ → ℝ → β → β → β) (o : β) (J : 
     (zero : T o = o) (live : ∃ u, T u ≠ o)
     (raising : ∀ u, E (T u) = T (E u))
     (weight : ∀ l u, c l (H (T u)) = c l (T (H u)) + sl2.num.real k*c l (T u))
-    (bottom : ℕ) (degree : (k = 5 ∧ bottom = 7) ∨ (k = 8 ∧ bottom = 5)) : bottom ≤ r
+    (bottom : ℕ) (degree : (k = 5 ∧ bottom = 7) ∨ 2*bottom ≤ k+2) : bottom ≤ r
   obtain ⟨a,b,i,x,y,X,nx,Y,ny,hi,shift,eq⟩ := linear.image m o c E F H A d D T k lin zero live raising weight
   by_cases odd : k = 5
   · have both := linear.two m o c E F H A d r D size a x X nx b y Y ny i (by omega)
@@ -396,7 +396,7 @@ prop_structure linear.Imag (m : ℝ → ℝ → β → β → β) (o : β) (J : 
     (k : ℕ) (v : α) (live : ∃ u, R v u ≠ o) (ev : br e v = z) (hv : br h v = scale k v)
     (d r : ℕ) (D : sl2.Dimension.real m o d)
     (size : d = r ∨ (d = r+r ∧ ∃ J, linear.Imag m o J ∧ ∀ u x, R u (J x) = J (R u x)))
-    (bottom : ℕ) (degree : (k = 5 ∧ bottom = 7) ∨ (k = 8 ∧ bottom = 5)) : bottom ≤ r
+    (bottom : ℕ) (degree : (k = 5 ∧ bottom = 7) ∨ 2*bottom ≤ k+2) : bottom ≤ r
   have A := linear.action br z scale m o c R P e f h he hf ef
   have V := P.space
   have ok : d = r ∨ (d = r+r ∧ ∃ J, linear.Imag m o J ∧ ∀ x, R h (J x) = J (R h x)) := by
@@ -428,7 +428,7 @@ prop_structure linear.Imag (m : ℝ → ℝ → β → β → β) (o : β) (J : 
     (k : ℕ) (hv : br h v = mix (sl2.num.real k) 0 v z)
     (a r : ℕ) (D : sl2.Dimension.real m o a)
     (size : a = r ∨ (a = r+r ∧ ∃ J, linear.Imag m o J ∧ ∀ u x, R u (J x) = J (R u x)))
-    (bottom : ℕ) (degree : (k = 5 ∧ bottom = 7) ∨ (k = 8 ∧ bottom = 5)) : bottom ≤ r
+    (bottom : ℕ) (degree : (k = 5 ∧ bottom = 7) ∨ 2*bottom ≤ k+2) : bottom ≤ r
   obtain ⟨P,hf2,simple⟩ := carrier.restrict.real mix z c br L m o d R model f h hf
   have live := carrier.faithful br z (fun j u => mix (sl2.num.real j) 0 u z) m o d R P simple v nv
   have two : sl2.num.real 2 = 2 := by rfl
@@ -444,7 +444,7 @@ prop_structure linear.Imag (m : ℝ → ℝ → β → β → β) (o : β) (J : 
     (k : ℕ) (hv : br h v = mix (sl2.num.rat k) 0 v z)
     (a r : ℕ) (D : sl2.Dimension.real m o a)
     (size : a = r ∨ (a = r+r ∧ ∃ J, linear.Imag m o J ∧ ∀ u x, R u (J x) = J (R u x)))
-    (bottom : ℕ) (degree : (k = 5 ∧ bottom = 7) ∨ (k = 8 ∧ bottom = 5)) : bottom ≤ r
+    (bottom : ℕ) (degree : (k = 5 ∧ bottom = 7) ∨ 2*bottom ≤ k+2) : bottom ≤ r
   obtain ⟨P,hf2,simple⟩ := carrier.restrict.rat mix z c br L m o d R model f h hf
   have live := carrier.faithful br z (fun j u => mix (sl2.num.rat j) 0 u z) m o d R P simple v nv
   have two : sl2.num.rat 2 = 2 := by rfl

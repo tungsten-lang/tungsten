@@ -9,7 +9,7 @@ def check_source_generators(proof, h, labels, width, n, floor: nil)
   st = h.delete_suffix("Grade") + "Stab"
   if floor
     abort "missing original marked triple" unless labels.include?("#{h}.marked") &&
-      proof.include?("exact gap.bound.") && !labels.include?("#{h}.sourceBound")
+      proof.include?(width > 9 ? "exact gap.strings." : "exact gap.bound.") && !labels.include?("#{h}.sourceBound")
   elsif width == 4
     general = proof[/^\+ #{h}\.basisBound .*?(?=^  have V :=)/m]
     abort "missing change of basis theorem" unless general&.end_with?(" : 14 ≤ n\n") &&

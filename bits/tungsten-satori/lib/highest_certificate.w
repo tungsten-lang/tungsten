@@ -61,6 +61,14 @@
     entries = table.map(-> (row) select("k",row.map(-> (v) v.to_s)))
     lines.push("-> "+name+" (b k : ℕ) : ℝ := "+select("b",entries))
 
+  -> form_sign()
+    first = @model.lowest(@model)
+    if first == nil
+      return 0
+    if @gram == nil
+      @gram = @model.pairing(@model,first)
+    @gram[first][0] == Q_ONE ? 1 : 2
+
   -> emit(lines,name,paired)
     h = name+"."
     lines.push("")
@@ -76,11 +84,10 @@
     lines.push("  decide")
     sign = 0
     if paired
-      first = @model.lowest(@model)
-      if first == nil
+      sign = form_sign()
+      if sign == 0
         raise "roots: highest weight is not self-dual"
-      gram = @model.pairing(@model,first)
-      sign = gram[first][0] == Q_ONE ? 1 : 2
+      gram = @gram
       matrix(lines,h+"q",gram)
       # The inverse takes columns. The columns here are the rows of Q.
       inv = RationalBasis.new(gram).solve()
@@ -145,24 +152,120 @@
         a[i][j] = -3
   a
 
+# Search dominant weights in increasing dimension. A sorted list of added
+# nodes gives every nonzero label vector once. All Weyl factors are
+# positive and nondecreasing along this tree, so a dimension cutoff
+# removes a whole subtree, including weights with repeated labels.
++ HighestSearch
+  -> new(@cartan)
+    @rank = @cartan.size
+    @positive = []
+    seen = {}
+    @rank.times -> (i)
+      v = Array.new(@rank,0)
+      v[i] = 1
+      seen[v.join(",")] = true
+      @positive.push([v,1])
+    # Reflect coroots, hence use columns of the Cartan matrix.
+    cursor = 0
+    while cursor < @positive.size
+      v,height = @positive[cursor]
+      cursor += 1
+      @rank.times -> (i)
+        delta = 0
+        @rank.times -> (j) delta += @cartan[j][i]*v[j]
+        if delta < 0
+          w = v.dup()
+          w[i] -= delta
+          key = w.join(",")
+          if !seen[key]
+            seen[key] = true
+            @positive.push([w,height-delta])
+
+  -> dimension(labels,limit)
+    product = Q_ONE
+    @positive.each -> (v,height)
+      top = height
+      @rank.times -> (j) top += v[j]*labels[j]
+      if top != height
+        product = q_mul(product,q_make(top,height))
+        if q_cmp(product,[limit,1]) > 0
+          return nil
+    if product[1] != 1
+      raise "roots: nonintegral Weyl dimension"
+    product[0]
+
+  -> find(limit,target = nil,form = nil)
+    cap = target || limit
+    if cap < 2 || cap > limit || @rank >= cap
+      raise "roots: no module within dimension bound"
+    # Buckets keep equal dimensions in order of discovery. In particular
+    # the first natural weight of A precedes its dual.
+    buckets = {1 => [[Array.new(@rank,0),0]]}
+    while !buckets.empty?()
+      size = buckets.keys.min
+      level = buckets[size]
+      buckets.delete(size)
+      level.each -> (entry)
+        labels,start = entry
+        if size > 1 && (target == nil || size == target)
+          cert = HighestCertificate.new(@cartan,labels,size)
+          if cert.model.weights.size != size
+            raise "roots: dimension disagrees with lowering"
+          if form == nil || form == cert.form_sign()
+            return cert
+        if size < cap
+          (start...@rank).each -> (j)
+            next_labels = labels.dup()
+            next_labels[j] += 1
+            d = dimension(next_labels,cap)
+            if d != nil
+              if buckets[d] == nil
+                buckets[d] = []
+              buckets[d].push([next_labels,j])
+    raise "roots: no highest weight meets the dimension and form constraints"
+
 -> satori_discover_highest(args)
-  usage = "usage: satori discover-highest \[--max-dimension N] TYPE LABELS"
+  usage = "usage: satori discover-highest \[--max-dimension N] \[--dimension N] \[--form symmetric|alternating|none] TYPE \[LABELS]"
   begin
-    limit = 64
-    if args.size == 5 && args[1] == "--max-dimension"
-      limit = args[2].to_i
-      if limit < 1 || limit.to_s != args[2]
+    options = {}
+    i = 1
+    while i+1 < args.size && args[i].starts_with?("--")
+      key = args[i]
+      value = args[i+1]
+      if options[key] != nil
         raise usage
-    elsif args.size != 3
+      if key == "--form"
+        value = {"symmetric" => 1,"alternating" => 2,"none" => 0}[value]
+        if value == nil
+          raise usage
+      elsif key == "--dimension" || key == "--max-dimension"
+        if value.to_i < 1 || value.to_i.to_s != value
+          raise usage
+        value = value.to_i
+      else
+        raise usage
+      options[key] = value
+      i += 2
+    limit = options["--max-dimension"] || 64
+    if args.size == i+1 && args[i].size >= 2
+      kind = args[i]
+      rank = kind.slice(1,kind.size-1).to_i
+      if rank >= limit
+        raise "roots: dimension exceeds "+limit.to_s
+      matrix = highest_cartan(kind,rank)
+      cert = HighestSearch.new(matrix).find(limit,options["--dimension"],options["--form"])
+    elsif args.size == i+2 && options["--dimension"] == nil && options["--form"] == nil
+      labels = args.last.split(",").map(-> (v) v.to_i)
+      if labels.empty?() || labels.join(",") != args.last || labels.any?(-> (v) v < 0)
+        raise "roots: expected comma-separated nonnegative Dynkin labels"
+      if labels.size >= limit || labels.any?(-> (v) v >= limit)
+        raise "roots: dimension exceeds "+limit.to_s
+      matrix = highest_cartan(args[i],labels.size)
+      cert = HighestCertificate.new(matrix,labels,limit)
+    else
       raise usage
-    labels = args.last.split(",").map(-> (v) v.to_i)
-    if labels.empty?() || labels.join(",") != args.last || labels.any?(-> (v) v < 0)
-      raise "roots: expected comma-separated nonnegative Dynkin labels"
-    if labels.size >= limit || labels.any?(-> (v) v >= limit)
-      raise "roots: dimension exceeds "+limit.to_s
-    matrix = highest_cartan(args[args.size-2],labels.size)
-    cert = HighestCertificate.new(matrix,labels,limit)
-    lines = ["import algebra.highest_pairing"]
+    lines = ["import algebra.highest_pairing","-- highest labels "+cert.model.weights[0].join(",")]
     cert.emit(lines,"highest",cert.model.lowest(cert.model) != nil)
     cert.spectrum(lines,"highest")
     << lines.join("\n")

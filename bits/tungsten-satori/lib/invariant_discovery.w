@@ -511,9 +511,9 @@
     if body.tag != :lam || !["real", "rat"].include?(body.ty.name)
       return nil
     ty = body.ty
-    # The binary decic needs eleven coordinates. Above nine variables
+    # A binary form of degree k has k+1 coordinates. Above nine variables
     # restrict the search to a single copy with a small stabilizer.
-    width = @extension == :input ? 11 : 8
+    width = @extension == :input ? 15 : 8
     while body.tag == :lam && axes.size < width && ty_eq(body.ty, ty)
       opened = dest_lam_fresh(body, axes)
       body = opened[1]

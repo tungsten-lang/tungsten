@@ -1051,7 +1051,7 @@
     fit = -> (frame)
       model = GradedLieAlgebra.new(frame.mod,frame.system,@g.ctx)
       natural = false
-      if input && [6,9].include?(@g.dim) && frame.system.kind == "A1"
+      if input && [6,9,13,15].include?(@g.dim) && frame.system.kind == "A1"
         chain = []
         @g.dim.times -> (i) chain.push([2*i+1-@g.dim,1])
         weights = frame.system.coroots[0]
@@ -1589,8 +1589,9 @@
       split_cartan()
       @uses_carrier = true
       Sl2Transport.new(@source,@g,@ty,@lines,@frame).emit(@lie.n,@classified,@bounds_only)
-      UnitaryCertificate.new(@source+"Unitary",@ty,@lines,@lie.fit,d).emit(@source+"Stab")
-      if @classified
+      if [6,9].include?(d)
+        UnitaryCertificate.new(@source+"Unitary",@ty,@lines,@lie.fit,d).emit(@source+"Stab")
+      if @classified && [6,9].include?(d)
         @lines.push("-- [@name] minimum assuming carrier.Matrix [@n]")
         @lines.push("-- [@name] minimum assuming carrier.Model and simplicity [@n]")
       return @lines.join("\n")

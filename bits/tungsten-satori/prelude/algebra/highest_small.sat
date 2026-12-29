@@ -9,7 +9,7 @@ import algebra.highest_tables
   refine ⟨L.diagonal,L.raising,L.lowering,L.highest,L.axis,L.cross,?_,L.cyclic,L.separates⟩
   intro i hi j hj x k; rw [eq i hi j hj]; exact L.weight i hi j hj x k
 
-+ hw.chain (l : ℕ) (a : (ℕ → ℕ → ℝ)) (lo : 1 ≤ l) (hi : l ≤ 5)
++ hw.chain (l : ℕ) (a : (ℕ → ℕ → ℝ)) (lo : 1 ≤ l) (hi : l ≤ 6)
     (path : mini.path l a) : hw.table l a 0 (l+1)
   have same : ∀ b, mini.path l b → hw.table l b 0 (l+1) → hw.table l a 0 (l+1) := by
     intro b p h
@@ -23,36 +23,50 @@ import algebra.highest_tables
   · rw [h3] at same ⊢; exact same small.A3.a (by unfold mini.path; decide) small.A3.table
   by_cases h4 : l = 4
   · rw [h4] at same ⊢; exact same small.A4.a (by unfold mini.path; decide) small.A4.table
-  have last : l = 5 := by omega
-  rw [last] at same ⊢; exact same small.A5.a (by unfold mini.path; decide) small.A5.table
+  by_cases h5 : l = 5
+  · rw [h5] at same ⊢; exact same small.A5.a (by unfold mini.path; decide) small.A5.table
+  have last : l = 6 := by omega
+  rw [last] at same ⊢; exact same small.A6.a (by unfold mini.path; decide) small.A6.table
 
 + hw.standard (l t : ℕ) (a b : (ℕ → ℕ → ℝ)) (s d : ℕ)
     (p : signed.standard l t a) (q : signed.standard l t b) (T : hw.table l b s d) : hw.table l a s d
   apply hw.change l b a s d T
   intro i hi j hj; rw [p.2.2 i hi j hj,q.2.2 i hi j hj]
 
-+ hw.odd (l : ℕ) (a : (ℕ → ℕ → ℝ)) (hi : l ≤ 3) (p : signed.standard l 1 a) :
++ hw.odd (l : ℕ) (a : (ℕ → ℕ → ℝ)) (hi : l ≤ 4) (p : signed.standard l 1 a) :
     hw.table l a 1 (2*l+1)
   have lo := p.1
   by_cases two : l = 2
   · rw [two] at p ⊢
     exact hw.standard 2 1 a small.B2.a 1 5 p (by unfold signed.standard; decide) small.B2.table
-  have three : l = 3 := by omega
-  rw [three] at p ⊢
-  exact hw.standard 3 1 a small.B3.a 1 7 p (by unfold signed.standard; decide) small.B3.table
+  by_cases three : l = 3
+  · rw [three] at p ⊢
+    exact hw.standard 3 1 a small.B3.a 1 7 p (by unfold signed.standard; decide) small.B3.table
+  have four : l = 4 := by omega
+  rw [four] at p ⊢
+  exact hw.standard 4 1 a small.B4.a 1 9 p (by unfold signed.standard; decide) small.B4.table
 
-+ hw.symplectic (l : ℕ) (a : (ℕ → ℕ → ℝ)) (hi : l ≤ 3) (p : signed.standard l 2 a) :
++ hw.symplectic (l : ℕ) (a : (ℕ → ℕ → ℝ)) (hi : l ≤ 4) (p : signed.standard l 2 a) :
     hw.table l a 2 (2*l)
   have lo := p.1
   by_cases two : l = 2
   · rw [two] at p ⊢
     exact hw.standard 2 2 a small.C2.a 2 4 p (by unfold signed.standard; decide) small.C2.table
-  have three : l = 3 := by omega
-  rw [three] at p ⊢
-  exact hw.standard 3 2 a small.C3.a 2 6 p (by unfold signed.standard; decide) small.C3.table
+  by_cases three : l = 3
+  · rw [three] at p ⊢
+    exact hw.standard 3 2 a small.C3.a 2 6 p (by unfold signed.standard; decide) small.C3.table
+  have four : l = 4 := by omega
+  rw [four] at p ⊢
+  exact hw.standard 4 2 a small.C4.a 2 8 p (by unfold signed.standard; decide) small.C4.table
 
-+ hw.even (a : (ℕ → ℕ → ℝ)) (p : signed.standard 4 0 a) : hw.table 4 a 1 8
-  exact hw.standard 4 0 a small.D4.a 1 8 p (by unfold signed.standard; decide) small.D4.table
++ hw.even (l : ℕ) (a : (ℕ → ℕ → ℝ)) (lo : 4 ≤ l) (hi : l ≤ 5) (p : signed.standard l 0 a) :
+    hw.table l a 1 (2*l)
+  by_cases four : l = 4
+  · rw [four] at p ⊢
+    exact hw.standard 4 0 a small.D4.a 1 8 p (by unfold signed.standard; decide) small.D4.table
+  have five : l = 5 := by omega
+  rw [five] at p ⊢
+  exact hw.standard 5 0 a small.D5.a 1 10 p (by unfold signed.standard; decide) small.D5.table
 
 + hw.triple (a : (ℕ → ℕ → ℝ)) (h : ℕ → ℝ) (A : tree.Graph 2 a h)
     (diag : ∀ i < 2, a i i = -2) (u v : ℕ) (edge : tree.edge 2 a u v) (hit : a u v = 3) :

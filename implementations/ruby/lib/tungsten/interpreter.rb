@@ -1488,8 +1488,12 @@ module Tungsten
       n.is_a?(Tungsten::AST::Int) || n.is_a?(Tungsten::AST::Decimal)
     end
 
+    LITERAL_ADAPT_LIMIT = 9_200_000_000_000_000_000
+
     def exactly_double?(v)
       return false unless v.is_a?(Integer) || v.is_a?(BigDecimal)
+      return false if v.is_a?(Integer) && v.abs >= LITERAL_ADAPT_LIMIT
+
       f = v.to_f
       f.finite? && f.to_r == v.to_r
     end
@@ -1547,9 +1551,15 @@ module Tungsten
       end
     end
 
+    # A power with a Decimal is a Float, as is a negative power of an integer.
     def tungsten_pow(left, right)
-      if integer_value?(left) && integer_value?(right) && right.to_i.negative?
-        left.to_f**right.to_i
+      return left**right unless left.is_a?(Numeric) && right.is_a?(Numeric)
+
+      if left.is_a?(BigDecimal) || right.is_a?(BigDecimal)
+        power = left.to_f**right.to_f
+        power.is_a?(Complex) ? Float::NAN : power
+      elsif integer_value?(left) && integer_value?(right) && right.negative?
+        left.to_f**right
       else
         left**right
       end
@@ -1911,6 +1921,8 @@ module Tungsten
       return Runtime::Floats.to_machine_integer(value, text) if value.is_a?(Float) && MACHINE_INT_HINTS.include?(text)
       # A boolean converts to 1 / 0, as compiled code zero-extends a comparison.
       return value ? 1 : 0 if (value == true || value == false) && MACHINE_INT_HINTS.include?(text)
+      # A Decimal or a fraction converts exactly, and is then like any integer.
+      value = value.to_i if exact_fraction?(value) && MACHINE_INT_HINTS.include?(text)
       return value unless value.is_a?(Integer)
 
       case text
@@ -1925,6 +1937,10 @@ module Tungsten
       else
         value
       end
+    end
+
+    def exact_fraction?(value)
+      value.is_a?(::Rational) || (value.is_a?(BigDecimal) && value.finite?)
     end
 
     def wrap_unsigned_bits(value, bits)
@@ -5080,7 +5096,7 @@ module Tungsten
       when :*  then left * right
       when :/  then left / right
       when :%  then left % right
-      when :** then left ** right
+      when :** then tungsten_pow(left, right)
       when :&  then left & right
       when :|  then left | right
       when :^  then left ^ right

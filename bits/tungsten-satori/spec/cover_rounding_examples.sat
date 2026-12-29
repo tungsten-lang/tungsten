@@ -1,0 +1,12 @@
+import cover_rounding
+
++ envelope.example (x y z w a b c d : ℝ)
+    (mass : x+y+z+w ≤ 65) (ha : a ≤ 1) (hb : b ≤ 1)
+    (hc : c ≤ 1) (hd : d ≤ 1)
+    (ua : a ≤ 3*x) (ub : b ≤ 3*y) (uc : c ≤ 3*z) (ud : d ≤ 3*w) :
+    3*(a+b+c+d-x-y-z-w) ≤ 8
+  have t1 := envelope.three x a ha ua
+  have t2 := envelope.three y b hb ub
+  have t3 := envelope.three z c hc uc
+  have t4 := envelope.three w d hd ud
+  linarith

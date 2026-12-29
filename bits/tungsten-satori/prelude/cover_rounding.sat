@@ -1,0 +1,24 @@
+-- Expected enlargement when taking a common shape for translated sections.
+import order
+
++ envelope.three (f extra : ℝ)
+    (unit : extra ≤ 1) (union : extra ≤ 3*f) :
+    3*(extra-f) ≤ 2
+  linarith
+
++ envelope.fourAxes (x y z w u v r s bound : ℝ)
+    (first : 3*(u-x) ≤ 2) (second : 3*(v-y) ≤ 2)
+    (third : 3*(r-z) ≤ 2) (fourth : 3*(s-w) ≤ 2)
+    (margin : 8 < 3*(bound-(x+y+z+w))) :
+    u+v+r+s < bound
+  linarith
+
++ envelope.slack (left right a b : ℝ)
+    (fits : left+right ≤ a+b) (first : a ≤ left) :
+    left-a+right ≤ b
+  linarith
+
++ envelope.union (a b c covered holes total : ℝ)
+    (mass : covered+holes = total) (cover : covered ≤ a+b+c) :
+    total-a-b-c ≤ holes
+  linarith

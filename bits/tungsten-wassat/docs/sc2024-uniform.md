@@ -49,8 +49,8 @@ replay with `drat-trim -w`. Replay time is separate from generation time.
 The [attempt ledger](sc2024-candidate-attempts.csv) covers the 22 UNSAT
 inputs originally missing from both releases. It numbers attempts per
 input, retaining interrupted trials and the largest observed trace size
-in bytes. Zero means no proof data was observed. Only the last attempt
-for each input contributes to the table.
+in bytes. Zero means no proof data was observed. The table counts each
+input once, using its latest run unaffected by sleep or resource stops.
 
 | Group | Inputs | Verified | Timeout | UNKNOWN | Exit 1 without verdict |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -60,11 +60,33 @@ for each input contributes to the table.
 | Total | 22 | 2 | 14 | 4 | 2 |
 
 The subgraph-isomorphism input and both hardware miters reached the
-full time limit on retry without sleep. The two 1-ZC-1024 instances
-returned `UNKNOWN` in under 480 seconds each. The four 1-ZC-512 cases
+full time limit on retry without sleep. The first runs of both 1-ZC-1024
+instances returned `UNKNOWN` in under 480 seconds. The four 1-ZC-512 cases
 timed out. The last sampled traces for 33-step Sokoban and string
 comparison were within 8 MiB and 2 MiB of the file cap, respectively.
 Both exited with status 1. The logs did not establish the cause.
+
+### Clause capacity on the four UNKNOWN results
+
+Three of the 20 remaining inputs were retried. Both 1-ZC-1024 cases
+reproduced all 15 final profiling lines from their first runs, including
+the conflict counts below. The memory guard stopped Dodecahedron after
+1,031.165 seconds. Its first 42 inprocessing rounds matched the earlier
+run on all non-timing counters. The other 17 inputs await a retry.
+
+| Input | Latest uninterrupted run (s) | Conflicts | Clause slots used | Capacity |
+| --- | ---: | ---: | ---: | ---: |
+| `1-ZC-1024-K-116` | 506.139 | 1,088,983 | 7,652,747 | 7,652,749 |
+| `1-ZC-1024-K-117` | 489.957 | 1,089,675 | 7,750,853 | 7,750,855 |
+| `Dodecahedron-k7` | 1845.075 | 6,682,773 | 356,842 | 356,844 |
+| `ctl_4291_567_2_unsat-sc2013` | 3866.219 | 18,645,575 | 280,239 | 280,241 |
+
+All four runs stopped with two clause slots left, well before 5,000
+seconds. This matches the [fixed-capacity check](../lib/solver.w#L4904)
+in the [sequential DRAT worker](../lib/wassat.w#L4327). If reduction
+still leaves at most two slots, the solver retires that search. The
+profiles record the final counts without an explicit retirement reason.
+These runs used the unchanged candidate executable and configuration.
 
 ## Four additional proofs on a separate release
 

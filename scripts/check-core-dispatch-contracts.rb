@@ -225,7 +225,7 @@ RUNTIME_CLASS_CONTRACTS = {
     dual_dispatch: %w[length size],
     autoload_guard: "string_source_method_unresolved",
     source_fallback: %w[
-      []= __astral_cp __bytes_array __translit_fold ascii? astralize
+      []= __astral_cp __bytes_array __cut_at_character __replacement_text __translit_fold ascii? astralize
       between? bidi_direction bidi_safe? blank? byte_at bytes camelize
       canonicalize canonically_equivalent? capitalize casecmp casecmp? casefold
       caseless_equal? center characters chars chomp clamp codepoints compat_equivalent?

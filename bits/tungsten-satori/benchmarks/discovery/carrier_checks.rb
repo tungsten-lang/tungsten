@@ -953,9 +953,12 @@ def check_cartan(proof, h, ops, rank, roots)
     law.include?("base.derive n B P Q.quotient K T R system central") &&
     !law.match?(/recognition|jordan\.split|tri\.closed|carrier\.|dyn\.|factor\./)
   f4 = proof.include?("+ #{h}.minimumModel ") && proof.include?("+ #{h}.inventory ")
-  if f4 || proof.include?("+ #{h}.diagramBound ")
+  e6 = proof.include?("-- #{h} natural E6 27 ") && proof.include?("+ #{h}.inventory ")
+  if f4 || e6 || proof.include?("+ #{h}.diagramBound ")
     check_inventory_proof(proof, h, simple, roots.values)
-    check_fundamental_modules(proof, h, ops, simple, roots, diag, torus, dual, defining: f4 ? 26 : nil)
+    defining = 26 if f4
+    defining = 27 if e6
+    check_fundamental_modules(proof, h, ops, simple, roots, diag, torus, dual, defining: defining)
   end
   [point, gram.determinant]
 end

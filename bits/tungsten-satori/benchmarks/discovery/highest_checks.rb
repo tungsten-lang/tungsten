@@ -74,7 +74,7 @@ def discover_highest(satori, name, data = HIGHEST_CASES.fetch(name))
   abort "wrong highest weight for #{name}: #{proof.lines.first}" unless proof.include?("-- highest labels #{head.join(',')}\n")
   abort proof unless ok && proof.include?("+ highest.table : hw.table #{head.size} highest.a #{sign} #{d}\n")
   count = check_character(type, head, proof, d)
-  [proof.delete_prefix("import algebra.highest_pairing\n").gsub("highest.", "sample.#{name}."), count]
+  [proof.sub(/\Aimport algebra\.highest_(?:pairing|sparse)\n/, "").gsub("highest.", "sample.#{name}."), count]
 end
 
 def highest_proofs(satori, lines)
@@ -128,7 +128,7 @@ end
 # Keep the larger F4 model out of the regular small-quotient audit.
 # Exercise both numberings and check the CLI character independently.
 def run_highest(satori)
-  lines = ["import algebra.quotient_f4", "import algebra.highest_gap"]
+  lines = ["import algebra.quotient_f4", "import algebra.highest_sparse", "import algebra.weyl_dimension"]
   data = ["F4", [0, 0, 0, 1], 26, 1, 2, %w[--dimension 26 --form symmetric]]
   proof, count = discover_highest(satori, "large", data)
   abort "missing F4 short weights" unless count == 25 && proof.include?("-- weight 0,0,0,0 multiplicity 2")
@@ -153,7 +153,7 @@ def run_highest(satori)
       text.include?("+ highest.excluded (d : ℕ) (w : ℕ → ℕ) (lo : #{lo} ≤ d) (hi : d ≤ #{hi})") &&
       text.include?("weyl.value #{rank} #{roots/2} highest.v w ≠ d * weyl.value")
     h = "gap#{i}"
-    lines << text.delete_prefix("import algebra.highest_gap\n").gsub("highest.", "#{h}.")
+    lines << text.delete_prefix("import algebra.weyl_dimension\n").gsub("highest.", "#{h}.")
     entries = matrix.each_index.flat_map do |b|
       matrix.each_index.map { |j| "#{h}.a #{b} #{j} = (#{-matrix[b][j]})" }
     end

@@ -611,10 +611,32 @@ off an entire branch when its smallest product exceeds the target.
 A low product closes a branch only after every label is fixed.
 
 The resulting theorem quantifies over all natural label vectors. It
-excludes solutions to the Weyl dimension equation. Applying that formula
-to general highest-weight representations remains a separate theorem.
+excludes solutions to the Weyl dimension equation and hence principal
+characters satisfying the specialized Weyl identity.
 The command rejects pairing constraints and reports a witness if a
 requested dimension is attained.
+
+Use `ruby "$D/run.rb" --weyl /tmp/satori` to audit the following cases.
+
+- Synthesize the E₆ 27, supply its dual labels and compare the two
+  minuscule orbits. Check the full principal character polynomials over
+  the integers for both modules and for A₂, C₃, G₂ and F₄. The
+  [independent check](weyl_checks.rb) recovers lowering depths by
+  inverting the Cartan matrix. It uses all polynomial coefficients.
+- Prove the E₆ dimension gaps 2–26 and 28. Reject an exclusion of 27,
+  a false dimension, a wrong diagram, a damaged depth or trace, and
+  two invalid generator support tables.
+- Starting from a [ternary contraction of a binary form](tensor_degree16.sat),
+  recover the 78-dimensional bracket, its six principal strings, both
+  27-dimensional actions and the invariant dual pairing. The lower and
+  upper bounds for the simple extension remain 52 and 78.
+
+```sh
+/tmp/satori discover-highest --weyl E6 > /tmp/e6.sat &&
+  /tmp/satori --audit --no-cache /tmp/e6.sat
+/tmp/satori discover-extension --prove-input --classified "$D/tensor_degree16.sat" > /tmp/degree16.sat &&
+  /tmp/satori --audit --no-cache /tmp/degree16.sat
+```
 
 To reproduce the prelude tables from the repository root, run
 
@@ -625,6 +647,9 @@ cmp /tmp/highest-tables.sat "$D/../../prelude/algebra/highest_tables.sat"
 bin/tungsten -o /tmp/highest-f4 --release --no-lto "$D/highest_f4.w"
 /tmp/highest-f4 > /tmp/highest-f4.sat
 cmp /tmp/highest-f4.sat "$D/../../prelude/algebra/highest_f4.sat"
+bin/tungsten -o /tmp/highest-e6 --release --no-lto "$D/highest_e6.w"
+/tmp/highest-e6 > /tmp/highest-e6.sat
+cmp /tmp/highest-e6.sat "$D/../../prelude/algebra/highest_e6.sat"
 ```
 
 ### Concrete quotient actions

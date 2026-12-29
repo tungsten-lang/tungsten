@@ -118,6 +118,42 @@
       @dual.push(row)
     self
 
+# Under the principal sl₂, the multiplicity of V_k in the adjoint
+# character is the drop between weights k and k+2. Root and coroot
+# heights have the same histogram (duality only exchanges B and C).
+# Compare construction costs before building any generator matrices.
++ PrincipalPlan
+  ro :family, :rank, :cost, :matches
+
+  -> new(@d)
+    natural = NaturalBracket.new(@d)
+    r = natural.size
+    @cost = natural.family == "sp" ? r*(r+1)/2 : r*r-1
+    @family = natural.family
+    @rank = nil
+    @matches = {}
+    if @d%2 == 1 && @d > 1
+      [["G2",2],["F4",4],["E6",6],["E7",7],["E8",8]].each -> (pair)
+        kind,n = pair
+        roots = HighestSearch.new(highest_cartan(kind,n)).positive
+        mult = 0
+        roots.each -> (entry)
+          weight = 2*entry[1]
+          if weight == @d-1
+            mult += 1
+          if weight == @d+1
+            mult -= 1
+        if mult > 0
+          price = n+2*roots.size
+          @matches[kind] = price
+          if price < @cost
+            @family = kind
+            @rank = n
+            @cost = price
+
+  -> construct()
+    @rank == nil ? NaturalBracket.new(@d) : PrincipalBracket.new(@d,@family,@rank)
+
 # Generate a split simple algebra inside a discovered highest-weight
 # module. Close each nilpotent half by simple commutators, preserving
 # root lines. No ambient bracket or principal decomposition is input.
@@ -155,7 +191,26 @@
         if !y.empty?()
           insert(poly_scale(y,q_div(Q_ONE,y[y.keys.min])))
       cursor += 1
-    @matrices.last
+    true
+
+  # An interior lowest vector can be a combination of root lines.
+  # Solve ad(F)x = 0 inside the normalized weight -1 space.
+  -> lowest(f,h)
+    candidates = @matrices.select(-> (x) commute(h,x) == poly_scale(x,Q_NEG_ONE))
+    rows = {}
+    candidates.each_with_index -> (x,j)
+      commute(f,x).each -> (i,q)
+        if rows[i] == nil
+          rows[i] = {}
+        rows[i][j] = q
+    sys = LinearConstraints.new()
+    rows.each -> (i,row) sys.eliminate(row,i)
+    kernel = sys.kernel(candidates.size)
+    if kernel.empty?()
+      raise "grading: principal character has no requested summand"
+    x = {}
+    kernel.first.each -> (j,q) poly_add_scaled!(x,candidates[j],q)
+    x
 
   -> coordinates(x)
     v = {}
@@ -193,8 +248,9 @@
       poly_add_scaled!(e,up[i],[1,@k])
       poly_add_scaled!(f,down[i],q)
     close(up)
-    x = close(down)
+    close(down)
     h = commute(e,f)
+    x = lowest(f,h)
     if commute(h,x) != poly_scale(x,Q_NEG_ONE) || !commute(f,x).empty?()
       raise "grading: wrong principal lowest weight"
     embed(square,f,e,h,x)

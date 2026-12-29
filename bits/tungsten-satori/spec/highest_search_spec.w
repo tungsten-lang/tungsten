@@ -48,4 +48,15 @@ rescue err
 if !msg.include?("dimension 26 attained at 0,0,0,1")
   raise "excluded a realized highest weight"
 
+e6 = highest_cartan("E6",6)
+small = HighestSearch.new(e6).find(27,nil,0)
+dual = HighestCertificate.new(e6,[0,0,0,0,1,0],27)
+if small.model.weights.first != [1,0,0,0,0,0] || small.model.lowest(dual.model) == nil ||
+    small.model.lowest(small.model) != nil || !small.sparse_rows?() || !dual.sparse_rows?()
+  raise "lost the dual pair of 27s"
+lines = []
+small.weyl(lines)
+if !lines.join("\n").include?("weyl.sample 6 36") || !HighestGap.new(e6,2,26).emit().include?("weyl.dimension 6 36")
+  raise "missing principal character proof"
+
 << "Highest-weight synthesis, paired modules and dimension cutoffs passed"

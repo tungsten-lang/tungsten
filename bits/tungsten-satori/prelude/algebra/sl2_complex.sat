@@ -336,7 +336,7 @@ prop_structure paired.On (m : ℝ → ℝ → β → β → β) (o : β) (E F H 
     (K : β → β → ℝ) (B : string.Form.real m o (carrier.neg m o (R e)) (carrier.neg m o (R h)) K)
     (J : β → β) (I : linear.Imag m o J) (comm : ∀ u x, R u (J x) = J (R u x))
     (adj : ∀ x y, K (J x) y = K x (J y))
-    (cost : carrier.cost n r R K) : carrier.Matrix n z (br e) (br h) scale
+    (cost : carrier.cost n r R K) : carrier.MatrixData n z (br e) (br h) scale
   apply carrier.build br z scale m o c R P e f h he hf ef simple n r (r+r) D K B
   intro E F H de df dh act form a b x y X nx Y ny
   have neg : ∀ u x, carrier.neg m o (R u) (J x) = J (carrier.neg m o (R u) x) := by
@@ -371,7 +371,7 @@ prop_structure paired.On (m : ℝ → ℝ → β → β → β) (o : β) (E F H 
       (∀ x, R v x = o) → ∀ w x, R w x = o)
     (n r : ℕ) (D : sl2.Dimension.real m o (r+r))
     (J : β → β) (I : linear.Imag m o J) (comm : ∀ u x, R u (J x) = J (R u x))
-    (target : paired.isometry n r m o R J) : carrier.Matrix n z (br e) (br h) scale
+    (target : paired.isometry n r m o R J) : carrier.MatrixData n z (br e) (br h) scale
   unfold paired.isometry at target
   obtain ⟨K,left,right,detect,skew,adj,kind⟩ := target
   have A := carrier.action br z scale m o c R P e f h he hf ef

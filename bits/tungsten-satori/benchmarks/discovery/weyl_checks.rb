@@ -20,7 +20,7 @@ def check_specialization(proof, type, head, dimension)
   rows = proof.scan(/^-- weight ([-\d,]+) multiplicity (\d+)$/)
   weights = rows.flat_map { |v, m| [v.split(",").map(&:to_i)] * m.to_i }
   abort "wrong #{type} spectrum" unless weights.size == dimension && weights.first == head
-  if type == "E6"
+  if %w[E6 E7].include?(type)
     abort "missing minuscule weights" unless weights.sort == short_orbit(cartan, head.index(1)).sort
   end
   depths = weights.map do |v|
@@ -34,6 +34,8 @@ def check_specialization(proof, type, head, dimension)
   abort "wrong #{type} principal character" unless weyl_multiply(trace, coroots.map(&:sum)) == weyl_multiply([1], numerator)
   args = "#{cartan.size} #{count/2} highest.coroot"
   abort "missing #{type} specialization" unless proof.include?("+ highest.grading : weyl.graded ") &&
+    proof.include?("+ highest.formula : wc.Formula #{cartan.size} #{dimension} highest.a highest.v") &&
+    proof.include?("exact wc.character ") &&
     proof.include?("+ highest.inventory : weyl.inventory ") &&
     proof.include?("exact weyl.sample #{args} highest.head #{dimension} highest.depth") &&
     proof.include?("+ highest.dimension : weyl.value #{args} highest.head = #{dimension} * weyl.value")
@@ -41,8 +43,11 @@ def check_specialization(proof, type, head, dimension)
 end
 
 def weyl_examples(satori)
-  lines = ["import algebra.quotient_e6", "import algebra.weyl_dimension"]
+  lines = ["import algebra.quotient_e6", "import algebra.quotient_e7", "import algebra.weyl_dimension",
+           "import algebra.f4_moments"]
   examples = [
+    ["symplectic", "E7", [0,0,0,0,0,1,0], 56, %w[--form alternating]],
+    ["string", "A1", [8], 9, nil],
     ["minimal", "E6", [1,0,0,0,0,0], 27, %w[--form none]],
     ["opposite", "E6", [0,0,0,0,1,0], 27, nil],
     ["short", "F4", [0,0,0,1], 26, []],
@@ -56,17 +61,33 @@ def weyl_examples(satori)
     proof, ok, = run(satori, "discover-highest", "--weyl", *args)
     abort proof unless ok
     traces[name] = check_specialization(proof, type, head, dim)
-    lines << proof.lines.reject { |l| l.start_with?("import ") }.join.gsub("highest.", "#{name}.")
+    if type == "E7"
+      # The imported quotient already checks the expensive rows. Require
+      # the command to reproduce them byte for byte, then audit its extra
+      # principal specialization against those same definitions.
+      table = File.read(File.expand_path("../../prelude/algebra/highest_e7.sat", __dir__))
+      rows = table[table.index("-- small.E7 dimension")..]
+      certificate = proof[proof.index("-- highest dimension")..].gsub("highest.", "small.E7.").sub("-- highest ", "-- small.E7 ")
+      abort "stale E7 quotient or wrong form" unless certificate.start_with?(rows) &&
+        rows.include?("hw.table 7 small.E7.a 2 56") && rows.include?("hw.pairDense 7 56 2")
+      lines << certificate.delete_prefix(rows)
+    else
+      lines << proof.lines.reject { |l| l.start_with?("import ") }.join.gsub("highest.", "#{name}.")
+    end
   end
   abort "dual characters disagree" unless traces["minimal"] == traces["opposite"]
-  [26, 28].each do |d|
-    key = d == 26 ? "--max-dimension" : "--dimension"
-    text, ok, = run(satori, "discover-highest", "--prove-impossible", key, d.to_s, "E6")
-    abort "wrong E6 gap" unless ok && text.include?("+ highest.noCharacter ") && text.include?("weyl.dimension 6 36")
+  [["E6", 26], ["E6", 28], ["E7", 55]].each do |type, d|
+    key = d == 28 ? "--dimension" : "--max-dimension"
+    text, ok, = run(satori, "discover-highest", "--prove-impossible", key, d.to_s, type)
+    _, roots, _, matrix = ROOT_TYPES.fetch(type)
+    abort "wrong #{type} gap" unless ok && text.include?("+ highest.noCharacter ") &&
+      text.include?("weyl.dimension #{matrix.size} #{roots/2}") && text.include?("(hi : d ≤ #{d})")
     lines << text.delete_prefix("import algebra.weyl_dimension\n").gsub("highest.", "gap#{d}.")
   end
-  out, ok, = run(satori, "discover-highest", "--prove-impossible", "--dimension", "27", "E6")
-  abort "excluded a realized E6 dimension" if ok || !out.include?("dimension 27 attained")
+  { "E6" => 27, "E7" => 56 }.each do |type, size|
+    out, ok, = run(satori, "discover-highest", "--prove-impossible", "--dimension", size.to_s, type)
+    abort "excluded a realized #{type} dimension" if ok || !out.include?("dimension #{size} attained")
+  end
   puts "Matched #{examples.size} principal character polynomials, including both E6 duals"
   lines.join("\n")
 end
@@ -81,6 +102,11 @@ end
 
 def damage_weyl(satori, path, src)
   bad = {
+    "symmetry" => "hw.signedPair 7 56 1 small.E7.e small.E7.f small.E7.q small.E7.inv small.E7.mate",
+    "mate" => "hw.mate 56 small.E7.q (fun b => b)",
+    "reflection" => "wc.stable 6 27 minimal.a minimal.v (fun i b => b)",
+    "partner" => "wc.paths 1 9 0 string.a string.v (fun b => b) string.edge string.path",
+    "word" => "wc.paths 2 15 1 mixed.a mixed.v mixed.partner (fun b k => 0) mixed.path",
     "depth" => "weyl.graded 6 27 minimal.a minimal.v minimal.f minimal.head (fun b => 0)",
     "character" => "weyl.character 6 36 minimal.coroot minimal.head 27 (fun b => 0) 2",
     "row" => "hw.support 6 27 minimal.e (fun i b => 0)",
@@ -88,12 +114,16 @@ def damage_weyl(satori, path, src)
     "size" => "weyl.value 6 36 minimal.coroot minimal.head = 26 * weyl.value 6 36 minimal.coroot (fun j => 0)",
     "diagram" => "weyl.inventory 6 36 small.B6.a minimal.coroot minimal.next"
   }
-  lines = src.lines.grep(/^(?:import |-> minimal\.)/)
+  lines = ["import algebra.weyl_character\n", "import algebra.weyl_dimension\n", "import algebra.highest_e6\n"]
+  lines << "import algebra.highest_paths\n"
+  rows = File.read(File.expand_path("../../prelude/algebra/highest_e7.sat", __dir__))
+  lines.concat(rows.lines.grep(/^-> small\.E7\.(?:e|f|q|inv|mate) /))
+  lines.concat(src.lines.grep(/^-> (?:minimal|string|mixed)\./))
   bad.each { |key, goal| lines << "+ damaged.#{key} : #{goal}\n  decide\n" }
   File.write(path, lines.join)
   out, ok, = run(satori, "--audit", "--no-cache", path)
   abort out if ok || out.scan(/^✗ .*?\(theorem damaged\.(\w+)\)/).flatten != bad.keys || out.scan(/^✗ /).size != bad.size
-  puts "Rejected #{bad.size} corrupt claims and the exclusion of dimension 27"
+  puts "Rejected #{bad.size} corrupt claims and exclusions of dimensions 27 and 56"
 end
 
 def check_degree16(proof)
@@ -102,6 +132,11 @@ def check_degree16(proof)
   abort "wrong choice of construction" unless proof.include?("-- #{h} natural E6 27 Jacobi 76076\n") &&
     proof.include?("+ #{h}.inventory ") && !proof.include?("sharp simple dimension") &&
     proof.scan(/^-- #{h} module rep\d+ highest p\d+ dimension (\d+)$/).flatten == %w[27 27]
+  reduced = proof[/^\+ #{h}\.reduction .*?(?=^\+ )/m]
+  restriction = proof[/^\+ #{h}\.restrictionBound .*?(?=^\+ |\z)/m]
+  abort "lost the F4 reduction" unless reduced&.include?("torus.between16.rat") &&
+    reduced.include?("78 ≤ n ∨ ∃ B P p") && reduced.include?("hw.result n B P 1 26 ∧ ¬ (f4.Weighted n B P ∨ moment.Restriction") &&
+    restriction&.include?("cx.codim P n = 52 → f4.Weighted n B P ∨ moment.Restriction n B P) : 78 ≤ n")
   check_root_bound(proof, h, 52, "rat")
   check_source_generators(proof, h, labels, 17, 78, floor: 20)
   ops = verify_simple_orbit(proof, h, 78)
@@ -111,7 +146,29 @@ def check_degree16(proof)
   check_carrier_weights(proof, h, ops, 17, [22,16,14,10,8,2])
 end
 
+# A second obstruction avoids Dynkin label bounds. Evaluate the actual
+# weights instead of the scaled moment polynomials in the formal proof.
+def check_f4_moments
+  moments = (0..31).map do |k|
+    weights = (-k).step(k, 2)
+    [weights.sum { |w| w**2 }, weights.sum { |w| w**4 }]
+  end
+  residuals = []
+  carrier_partitions(52 - 17 - 3) do |rest|
+    rows = [16, 2, *rest].map { |k| moments.fetch(k) }
+    residuals << (108*rows.sum(&:last) - 5*rows.sum(&:first)**2).abs
+  end
+  abort "incomplete F4 exclusion" unless residuals.size == 8349 && residuals.min == 17_216
+  roots, = carrier_spectra("F4", [2]*4)
+  moment = ->(k) { 2*roots.sum { |w| w**k } }
+  abort "wrong F4 trace identity" unless 108*moment.call(4) == 5*moment.call(2)**2
+  puts "Excluded all #{residuals.size} residual F4 characters by their second and fourth moments"
+end
+
 def run_weyl(satori)
+  check_f4_moments
+  check_classical_minimum(16, 78)
+  check_quotient_range(16, 20, 78)
   Dir.mktmpdir("satori-weyl") do |dir|
     path = File.join(dir, "weyl.sat")
     src = weyl_examples(satori)

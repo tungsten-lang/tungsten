@@ -93,6 +93,7 @@ use unitary_certificate
 use operator_paths
 use fundamental_module
 use highest_certificate
+use weyl_character
 use decomposition_certificate
 use exceptional_discovery
 use split_obstruction

@@ -219,15 +219,14 @@ prop_structure carrier.Rep (br : α → α → α) (z : α) (scale : ℕ → α 
     (fit : ∀ E F H, E = carrier.neg m o (R f) → F = carrier.neg m o (R e) → H = carrier.neg m o (R h) →
       sl2.Action.real m o c E F H → string.Form.real m o F H K → ∀ a b x y,
       string.Head.real m o c E F H a x → x ≠ o → string.Head.real m o c E F H b y → y ≠ o →
-      ∀ u, carrier.room n r a b (fun i j => K (function.iterate F i x) (R u (function.iterate F j y)))) : carrier.Matrix n z (br e) (br h) scale
+      ∀ u, carrier.room n r a b (fun i j => K (function.iterate F i x) (R u (function.iterate F j y)))) : carrier.MatrixData n z (br e) (br h) scale
   have A := carrier.action br z scale m o c R P e f h he hf ef
   set E := carrier.neg m o (R f) with de
   set F := carrier.neg m o (R e) with df
   set H := carrier.neg m o (R h) with dh
   have act : sl2.Action.real m o c E F H := A
   have form : string.Form.real m o F H K := B
-  unfold carrier.Matrix
-  right
+  unfold carrier.MatrixData
   use r
   intro v nv
   obtain ⟨w,live⟩ := carrier.faithful br z scale m o c R P simple v nv
@@ -272,6 +271,7 @@ prop_structure carrier.Rep (br : α → α → α) (z : α) (scale : ℕ → α 
     (n r : ℕ) (D : sl2.Dimension.real m o r)
     (K : β → β → ℝ) (B : string.Form.real m o (carrier.neg m o (R e)) (carrier.neg m o (R h)) K)
     (cost : carrier.cost n r R K) : carrier.Matrix n z (br e) (br h) scale
+  right
   apply carrier.build br z scale m o c R P e f h he hf ef simple n r r D K B
   intro E F H de df dh act form a b x y X nx Y ny
   exact carrier.fit m o c E F H act K form r D R P.lin P.zo n cost a b x y X nx Y ny

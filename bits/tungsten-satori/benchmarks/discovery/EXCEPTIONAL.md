@@ -903,9 +903,58 @@ E₆ costs 78 compared with 80 for the classical linear construction.
 Its principal strings have highest weights 22, 16, 14, 10, 8 and 2.
 To find the second string, solve the kernel of ad(F) on the normalized
 weight −1 space. A lowest vector there can involve several root lines.
-The proof of [the lower bound](../../prelude/algebra/sl2_factor.sat)
-uses the classical slot exclusions up to dimension 51. Excluding F₄
-for every possible embedding remains open.
+
+**Lower bound for degree 16.** From the original embeddings,
+`degree16Grade.reduction` proves that every competitor below 78 has
+a simple complex quotient of dimension 52. The earlier slot argument
+rules out smaller quotients. In the [open interval from 52 to 78](../../prelude/algebra/quotient_middle.sat)
+the rank equations leave A₇, B₅, C₅ and D₆. Their defining modules have
+dimensions 8, 11, 10 and 12. The marked weight 16 requires at least
+9 in the linear case, 13 in the orthogonal case and 12 in the symplectic
+case. The two orthogonal diagrams can survive a test on the adjoint
+weights alone.
+
+At 52 the quotient has type F₄. The nonzero marked highest vector
+survives projection. There are two ways to exclude this case using
+standard finite-dimensional sl₂ theory. Satori checks the exclusions
+and makes the remaining representation-theoretic step an explicit
+premise of `degree16Grade.restrictionBound`. Either premise suffices.
+The unconditional numeric lower bound in the kernel is still 52.
+
+1. **Moments.** In the adjoint representation the triple spans V₂
+   and the marked vector generates V₁₆, where Vₖ has dimension k + 1.
+   Complete reducibility leaves a direct sum of strings of total
+   dimension 52 − 3 − 17 = 32. Take a Cartan containing H. The root
+   values on H are integers, and together with four zeros they are
+   the eigenvalues on the adjoint representation. Hence their second
+   and fourth power sums M₂ and M₄ agree with those of the strings.
+   The premise `moment.Restriction` asks for these two equalities for
+   a marked weight k > 2 and a sorted list of remaining dimensions.
+
+   [The polarized identity](../../prelude/algebra/f4_quartic.sat)
+   checks all 256 choices of four columns of the F₄ inventory, then
+   proves 108 M₄ = 5 M₂² by multilinearity. `torus.f4Moments` constructs
+   the Cartan containing the marked H and identifies the 48 roots
+   on that very torus. For a string of dimension d the scaled moments
+   are 3 M₂ = d(d² − 1) and 15 M₄ = d(d² − 1)(3d² − 7).
+   [The partition proof](../../prelude/algebra/f4_moments.sat) checks
+   these formulas on the relevant dimensions and proves by induction
+   that no residual list works. The independent Ruby check evaluates
+   the weights directly. The smallest absolute residual |108 M₄ − 5 M₂²|
+   over all 8,349 partitions is 17,216.
+
+2. **Weighted diagrams.** Choose a chamber in which H is dominant.
+   If a simple root had value greater than two, every root of value
+   two would omit that node, since its simple coordinates are
+   nonnegative. Let t be the dual coordinate of the omitted node.
+   Then [t,E] = 0, so invariance gives K(t,H) = K([t,E],F) = 0.
+   Yet the root sum for K(t,H) has nonnegative terms and a strictly
+   positive term at that simple root. Thus the labels lie in {0,1,2}.
+   For positive k the difference mₖ − mₖ₊₂ of weight multiplicities
+   counts highest strings of weight k. This supplies the premise
+   `f4.Weighted`. [The finite census](../../prelude/algebra/f4_weighted.sat)
+   checks all 81 labels. A strict drop at 16 would force an increase
+   at 3, 12 or 14, contradicting the string counts.
 
 The [dimension-78 quotient theorem](../../prelude/algebra/quotient_e6.sat)
 uses the oriented double edge for B₆ and C₆ and the two arms of length
@@ -1485,6 +1534,34 @@ the eigenspace consists of vectors supported on coordinates labelled w.
 Exactly those coordinates give pivots, so the multiplicity plus the
 codimension of the eigenspace equals the model dimension.
 
+**Weyl characters.** Write A(u) for the signed sum of monomials
+over the Weyl group. [The character proof](../../prelude/algebra/weyl_character.sat)
+shows A(ρ)χ = A(λ + ρ) for every evaluation satisfying `wc.Action`.
+This includes points where division by A(ρ) would fail. It uses
+multiplicativity, sign reversal by simple reflections and generation
+from the identity. The [search](../../lib/weyl_character.w) builds
+an involution on the spectrum for each simple reflection, matching
+copies of repeated weights by index. This proves invariance of χ
+and rewrites A(ρ)χ as the sum of A(ρ + μ) over the spectrum.
+
+To cancel every row except the highest, reflect a negative Dynkin
+label until reaching a wall or the dominant chamber. A wall gives
+an odd word fixing that row by conjugation. Pair regular rows with
+the same dominant endpoint and opposite path parity. Satori checks
+the resulting involution, every edge and both endpoints. Neither
+the certificate nor its checker enumerates the group. The theorem
+applies to spectra admitting these certificates. A proof of their
+existence for arbitrary irreducible modules remains open.
+
+**The E₇ module.** With the branch at node 2 and the leaf numbered 6,
+the search finds (0,0,0,0,0,1,0). All 56 weights lie in one orbit.
+[The support proof](../../prelude/algebra/highest_paths.sat) bounds
+the columns of mixed commutators by their two possible paths and
+checks both supports of the signed permutation pairing before
+recovering the dense equations. [The quotient proof](../../prelude/algebra/quotient_e7.sat)
+forces E₇ from dimension 133 and realizes the faithful symplectic
+action on any matching quotient.
+
 **Weyl dimensions.** [The proof](../../prelude/algebra/weyl_dimension.sat)
 uses the principal character χ(q) = ∑ qʰ, where each basis coordinate
 appears at its lowering depth h. For each positive coroot β write
@@ -1505,9 +1582,9 @@ only below complex dimension 52. This cap enters at the construction
 of a defining representation. The separate `torus.catalog` theorem
 constructs the numbered layout and exact root inventory at arbitrary
 rank, with the dimension given by the root count plus the rank.
-At dimension 52 or above the comparison with the source already
-suffices for all five bounds. The degree-22 equality case uses the
-separate F₄ model described above.
+For the five sharp bounds through 52, larger quotients suffice by
+dimension alone. The degree-22 equality case uses the separate F₄
+model. Degree 16 uses the additional interval and exclusions above.
 
 1. From [`diagram.Structure`](../../prelude/algebra/quotient_structure.sat),
    [`number.order`](../../prelude/algebra/dynkin_numbering.sat) constructs

@@ -19,22 +19,28 @@ import order
       (r*r+r ≤ 2*n ∧ carrier.pair r a b 1 ∧ carrier.pair r b a 1 ∧
         (a+b+2 ≤ r ∨ (a = b ∧ a+1 ≤ r ∧ ∀ u v, z u v = z v u)))))
 
--> carrier.slot (n k : ℕ) : Prop :=
-  52 ≤ n ∨ ∃ r a b i j : ℕ, ∃ z : ℕ → ℕ → ℝ,
+-> carrier.slotData (n k : ℕ) : Prop :=
+  ∃ r a b i j : ℕ, ∃ z : ℕ → ℕ → ℝ,
     z i j ≠ 0 ∧ a+b = k+2*i+2*j ∧ (∀ u v, z (u+1) v + z u (v+1) = 0) ∧
     carrier.room n r a b z
+
+-> carrier.slot (n k : ℕ) : Prop :=
+  52 ≤ n ∨ carrier.slotData n k
 
 -- Interface to classification, independent of the weight being tested.
 -- Coordinates of a tensor block must intertwine H and E on the entire
 -- ambient space. The natural rank is fixed before choosing the test
 -- vector. No irreducible decomposition of the ambient is requested.
--> carrier.Matrix (n : ℕ) (o : α) (E H : α → α) (scale : ℕ → α → α) : Prop :=
-  52 ≤ n ∨ ∃ r : ℕ, ∀ v, v ≠ o → ∃ a b i j : ℕ, ∃ p : α → ℕ → ℕ → ℝ,
+-> carrier.MatrixData (n : ℕ) (o : α) (E H : α → α) (scale : ℕ → α → α) : Prop :=
+  ∃ r : ℕ, ∀ v, v ≠ o → ∃ a b i j : ℕ, ∃ p : α → ℕ → ℕ → ℝ,
     p v i j ≠ 0 ∧ (∀ x, carrier.room n r a b (p x)) ∧
     (∀ u w, p o u w = 0) ∧
     (∀ x k, p (scale k x) i j = sl2.num.real k * p x i j) ∧
     (∀ x, p (H x) i j = (sl2.num.real (a+b) - sl2.num.real (2*i+2*j))*p x i j) ∧
     ∀ x u w, p (E x) u w = p x (u+1) w + p x u (w+1)
+
+-> carrier.Matrix (n : ℕ) (o : α) (E H : α → α) (scale : ℕ → α → α) : Prop :=
+  52 ≤ n ∨ carrier.MatrixData n o E H scale
 
 + carrier.add (a b : ℕ) : sl2.num.real (a+b) = sl2.num.real a + sl2.num.real b
   induction b with b ih
@@ -43,17 +49,14 @@ import order
   rw [succ_eq_add_one.nat,← add_assoc.nat,sl2.step.real,ih,sl2.step.real]
   ring
 
-+ carrier.detect (n : ℕ) (o : α) (E H : α → α) (scale : ℕ → α → α)
-    (M : carrier.Matrix n o E H scale) (k : ℕ) (v : α)
++ carrier.detectData (n : ℕ) (o : α) (E H : α → α) (scale : ℕ → α → α)
+    (M : carrier.MatrixData n o E H scale) (k : ℕ) (v : α)
     (live : v ≠ o) (top : E v = o) (weight : H v = scale k v) :
-    carrier.slot n k
-  unfold carrier.Matrix at M
-  unfold carrier.slot
-  obtain big | ⟨r,blocks⟩ := M
-  · left
-    exact big
+    carrier.slotData n k
+  unfold carrier.MatrixData at M
+  unfold carrier.slotData
+  obtain ⟨r,blocks⟩ := M
   obtain ⟨a,b,i,j,p,nz,room,zero,lin,diag,up⟩ := blocks v live
-  right
   refine ⟨r,a,b,i,j,p v,nz,?_,?_,room v⟩
   · have eq := diag v
     rw [weight,lin] at eq
@@ -69,6 +72,18 @@ import order
     omega
   intro u w
   rw [← up,top,zero]
+
++ carrier.detect (n : ℕ) (o : α) (E H : α → α) (scale : ℕ → α → α)
+    (M : carrier.Matrix n o E H scale) (k : ℕ) (v : α)
+    (live : v ≠ o) (top : E v = o) (weight : H v = scale k v) :
+    carrier.slot n k
+  unfold carrier.Matrix at M
+  unfold carrier.slot
+  obtain big | ⟨r,blocks⟩ := M
+  · left
+    exact big
+  right
+  exact carrier.detectData n o E H scale ⟨r,blocks⟩ k v live top weight
 
 + carrier.square (r m : ℕ) (h : m ≤ r) : r*m ≤ r*r
   exact mul_le_mul_left.nat r m r h
@@ -147,13 +162,12 @@ import order
 
 -- In weights divisible by four, an orthogonal block of the wrong
 -- parity needs a mate. Otherwise the first two even offsets vanish.
-+ carrier.four (n t : ℕ) (data : carrier.slot n (4*t)) (pos : 2 ≤ t) :
-    52 ≤ n ∨ ∃ r, (t*2+1 ≤ r ∧ r*r ≤ n+1) ∨
++ carrier.fourData (n t : ℕ) (data : carrier.slotData n (4*t)) (pos : 2 ≤ t) :
+    ∃ r, (t*2+1 ≤ r ∧ r*r ≤ n+1) ∨
       (t*2+5 ≤ r ∧ r*r ≤ 2*n+r) ∨ (t*2+4 ≤ r ∧ r*r+r ≤ 2*n)
-  unfold carrier.slot at data
-  obtain big | ⟨r,a,b,i,j,z,live,wt,top,kind⟩ := data
-  · left; exact big
-  right; use r
+  unfold carrier.slotData at data
+  obtain ⟨r,a,b,i,j,z,live,wt,top,kind⟩ := data
+  use r
   unfold carrier.room at kind
   obtain ⟨cost,room⟩ | ortho | symp := kind
   · left; exact ⟨by omega,cost⟩
@@ -175,6 +189,14 @@ import order
     unfold carrier.pair at pa
     obtain ⟨u,odd⟩ | mate := pa <;> omega
   right; exact ⟨hr,cost⟩
+
++ carrier.four (n t : ℕ) (data : carrier.slot n (4*t)) (pos : 2 ≤ t) :
+    52 ≤ n ∨ ∃ r, (t*2+1 ≤ r ∧ r*r ≤ n+1) ∨
+      (t*2+5 ≤ r ∧ r*r ≤ 2*n+r) ∨ (t*2+4 ≤ r ∧ r*r+r ≤ 2*n)
+  unfold carrier.slot at data
+  obtain big | slot := data
+  · left; exact big
+  right; exact carrier.fourData n t slot pos
 
 + carrier.octic (n : ℕ) (data : carrier.slot n 8) : 24 ≤ n
   obtain big | ⟨r,⟨hr,cost⟩ | ⟨hr,cost⟩ | ⟨hr,cost⟩⟩ := carrier.four n 2 data (by omega)

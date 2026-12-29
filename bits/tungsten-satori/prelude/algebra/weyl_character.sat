@@ -1,0 +1,134 @@
+import arith
+import finite_sum_linear
+
+-- Dynkin labels, with the negated Cartan matrix used by hw.check.
+-- Monomials X w u evaluate exp(w u) at any real torus point. Listing
+-- the identity first and each element after a predecessor is sufficient.
+-> wc.reflect (a : ℕ → ℕ → ℝ) (i : ℕ) (u : ℕ → ℝ) (j : ℕ) : ℝ :=
+  u j + u i * a j i
+
+-> wc.shift (u : ℕ → ℝ) (j : ℕ) : ℝ := 1 + u j
+-> wc.inv (d : ℕ) (p : ℕ → ℕ) : Prop := ∀ b < d, p b < d ∧ p (p b) = b
+
++ wc.reindex (d : ℕ) (p : ℕ → ℕ) (f : ℕ → ℝ) (ok : wc.inv d p) :
+    (∑ b < d, f (p b)) = ∑ b < d, f b
+  have into : ∀ b < d, p b < d := by intro b hb; exact (ok b hb).1
+  have undo : ∀ b < d, p (p b) = b := by intro b hb; exact (ok b hb).2
+  exact sum_below.reindex_of_inverse f p p d d sum_below.single.real sum_below.swap.real into into undo undo
+
+prop_structure wc.Action (l m : ℕ) (a : ℕ → ℕ → ℝ) (X : ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ) :=
+  identity : 0 < m ∧ sign 0 = 1
+  labels : ∀ w < m, ∀ u v, (∀ j < l, u j = v j) → X w u = X w v
+  product : ∀ w < m, ∀ u v, X w (fun j => u j + v j) = X w u * X w v
+  right : ∀ i < l, ∃ p, wc.inv m p ∧ ∀ w < m, sign (p w) = -sign w ∧ ∀ u, X (p w) u = X w (wc.reflect a i u)
+  generated : ∀ w < m, 0 < w → ∃ t < w, ∃ i < l, ∀ u, X w u = X t (wc.reflect a i u)
+
+-> wc.alt (m : ℕ) (X : ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ) (u : ℕ → ℝ) : ℝ :=
+  ∑ w < m, sign w * X w u
+
++ wc.alternate (l m : ℕ) (a : ℕ → ℕ → ℝ) (X : ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ)
+    (G : wc.Action l m a X sign) (i : ℕ) (hi : i < l) (u : ℕ → ℝ) :
+    wc.alt m X sign (wc.reflect a i u) = -wc.alt m X sign u
+  obtain ⟨p,ok,step⟩ := G.right i hi
+  have neg : (∑ w < m, sign (p w)*X (p w) u) = ∑ w < m, (-1)*(sign w*X w (wc.reflect a i u)) := by
+    apply sum_below.congr
+    intro w hw
+    rw [(step w hw).1,(step w hw).2 u]; ring
+  rw [wc.reindex m p (fun w => sign w*X w u) ok,sum_const_mul.real] at neg
+  unfold wc.alt; linarith
+
+-- One permutation for each simple reflection, with repeated rows
+-- retained. No list of the group elements enters a certificate.
+-> wc.stable (l d : ℕ) (a v : ℕ → ℕ → ℝ) (p : ℕ → ℕ → ℕ) : Prop :=
+  ∀ i < l, wc.inv d (p i) ∧ ∀ b < d, ∀ j < l, v (p i b) j = wc.reflect a i (v b) j
+
++ wc.invariant (l m d : ℕ) (a v : ℕ → ℕ → ℝ) (X : ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ)
+    (G : wc.Action l m a X sign) (p : ℕ → ℕ → ℕ) (S : wc.stable l d a v p) :
+    ∀ w < m, (∑ b < d, X w (v b)) = ∑ b < d, X 0 (v b)
+  have all : ∀ n : ℕ, ∀ w < n, w < m → (∑ b < d, X w (v b)) = ∑ b < d, X 0 (v b) := by
+    intro n; induction n with w hw hm n ih w hw hm
+    · omega
+    by_cases z : w = 0
+    · rw [z]
+    obtain ⟨t,ht,i,hi,step⟩ := G.generated w hm (by omega)
+    have rows : ∀ b < d, X w (v b) = X t (v (p i b)) := by
+      intro b hb; rw [step]
+      exact (G.labels t (by omega) _ _ ((S i hi).2 b hb)).symm
+    rw [sum_below.congr _ _ d rows,wc.reindex d (p i) (fun b => X t (v b)) (S i hi).1]
+    exact ih t (by omega) (by omega)
+  intro w hw; exact all m w hw hw
+
++ wc.expand (l m d : ℕ) (a v : ℕ → ℕ → ℝ) (X : ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ)
+    (G : wc.Action l m a X sign) (p : ℕ → ℕ → ℕ) (S : wc.stable l d a v p) :
+    (∑ b < d, wc.alt m X sign (wc.shift (v b))) =
+      wc.alt m X sign (fun j => 1) * (∑ b < d, X 0 (v b))
+  unfold wc.alt
+  rw [sum_below.swap.real,← sum_mul_const.real]
+  apply sum_below.congr
+  intro w hw
+  rw [← wc.invariant l m d a v X sign G p S w hw,← sum_const_mul.real]
+  apply sum_below.congr
+  intro b hb
+  have factor : X w (wc.shift (v b)) = X w (fun j => 1) * X w (v b) := by
+    rw [← G.product w hw]
+    apply G.labels w hw
+    intro j hj; rw [wc.shift]
+  rw [factor]; ring
+
+-- An odd word joins each non-leading shifted row to its mate. A
+-- singular row is its own mate via a conjugate of a wall reflection.
+-> wc.paths (l d n : ℕ) (a v : ℕ → ℕ → ℝ) (mate : ℕ → ℕ) (edge : ℕ → ℕ → ℕ)
+    (u : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  0 < d ∧ wc.inv d mate ∧ mate 0 = 0 ∧ ∀ b < d, 0 < b →
+    (∀ j < l, u b 0 j = wc.shift (v b) j) ∧
+    (∀ k < 2*n+1, edge b k < l ∧ ∀ j < l, u b (k+1) j = wc.reflect a (edge b k) (u b k) j) ∧
+    ∀ j < l, u b (2*n+1) j = wc.shift (v (mate b)) j
+
++ wc.equal (l m : ℕ) (a : ℕ → ℕ → ℝ) (X : ℕ → (ℕ → ℝ) → ℝ) (sign : ℕ → ℝ)
+    (G : wc.Action l m a X sign) (u v : ℕ → ℝ) (same : ∀ j < l, u j = v j) :
+    wc.alt m X sign u = wc.alt m X sign v
+  unfold wc.alt; apply sum_below.congr
+  intro w hw; rw [G.labels w hw u v same]
+
++ wc.odd (n : ℕ) (f : ℕ → ℝ) (flip : ∀ k < 2*n+1, f (k+1) = -f k) :
+    f (2*n+1) = -f 0
+  induction n with flip n ih flip
+  · have eq : 2*0+1 = 0+1 := by omega
+    rw [eq]; exact flip 0 (by omega)
+  rw [succ_eq_add_one.nat] at flip ⊢
+  have eq : 2*(n+1)+1 = 2*n+1+1+1 := by omega
+  rw [eq,flip (2*n+1+1) (by omega),flip (2*n+1) (by omega),ih (by intro k hk; exact flip k (by omega))]
+  ring
+
++ wc.cancel (d : ℕ) (f : ℕ → ℝ) (p : ℕ → ℕ) (pos : 0 < d) (ok : wc.inv d p) (head : p 0 = 0)
+    (flip : ∀ b < d, 0 < b → f (p b) = -f b) : (∑ b < d, f b) = f 0
+  have row : ∀ b < d, f b + f (p b) = (2*f b)*(if b = 0 then 1 else 0) := by
+    intro b hb
+    by_cases z : b = 0
+    · rw [if_pos z,z,head]; ring
+    rw [if_neg z,flip b hb (by omega)]; ring
+  have total := sum_below.congr _ _ d row
+  rw [sum_add.real,wc.reindex d p f ok,sum_below.single.real (fun b => 2*f b) d 0 pos] at total
+  linarith
+
+-- The multivariate character formula in cross-multiplied form.
+-- Valid also at a torus point where the denominator vanishes.
+-> wc.Formula (l d : ℕ) (a v : ℕ → ℕ → ℝ) : Prop :=
+  ∀ m X sign, wc.Action l m a X sign →
+    wc.alt m X sign (fun j => 1) * (∑ b < d, X 0 (v b)) = wc.alt m X sign (wc.shift (v 0))
+
++ wc.character (l d : ℕ) (a v : ℕ → ℕ → ℝ) (p : ℕ → ℕ → ℕ) (S : wc.stable l d a v p)
+    (n : ℕ) (mate : ℕ → ℕ) (edge : ℕ → ℕ → ℕ) (u : ℕ → ℕ → ℕ → ℝ)
+    (P : wc.paths l d n a v mate edge u) : wc.Formula l d a v
+  intro m X sign G
+  rw [← wc.expand l m d a v X sign G p S]
+  obtain ⟨pos,ok,head,paths⟩ := P
+  apply wc.cancel d (fun b => wc.alt m X sign (wc.shift (v b))) mate pos ok head
+  intro b hb live
+  obtain ⟨start,move,last⟩ := paths b hb live
+  rw [← wc.equal l m a X sign G _ _ last,← wc.equal l m a X sign G _ _ start]
+  apply wc.odd n (fun k => wc.alt m X sign (u b k))
+  intro k hk
+  obtain ⟨hi,eq⟩ := move k hk
+  rw [wc.equal l m a X sign G _ _ eq]
+  exact wc.alternate l m a X sign G (edge b k) hi (u b k)

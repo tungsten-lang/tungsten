@@ -45,7 +45,7 @@ def check_classical_minimum(k, bound)
     end
   end
   expected = { 5 => [[:so, 9], [:sp, 8]], 8 => [[:sl, 5]], 12 => [[:sl, 7]],
-               14 => [[:so, 9], [:sp, 8]], 22 => [] }.fetch(k)
+               14 => [[:so, 9], [:sp, 8]], 16 => [], 22 => [] }.fetch(k)
   abort "incorrect sharp families" unless witnesses.uniq == expected
   puts "Checked #{tested} classical characters through dimension #{bound} for weight #{k}"
 end
@@ -56,6 +56,14 @@ def carrier_spectra(type, labels)
   a, b = labels
   if type == "G2"
     return [[a, b, a+b, 2*a+b, 3*a+b, 3*a+2*b], [0, a, -a, a+b, -a-b, 2*a+b, -2*a-b]]
+  end
+
+  if type == "E6"
+    _, count, _, matrix = ROOT_TYPES.fetch(type)
+    roots = tensor_coroots(matrix, count)
+    torus = Matrix.rows(matrix).inverse * Vector.elements(labels)
+    return [roots.map { |v| Vector.elements(v).inner_product(Vector.elements(labels)) },
+            short_orbit(matrix, 0).map { |v| Vector.elements(v).inner_product(torus) }]
   end
 
   if type == "F4"
@@ -116,7 +124,8 @@ end
 def check_quotient_range(k, floor, bound)
   factors = { "A1" => 3, "A2" => 8, "B2" => 10, "G2" => 14, "A3" => 15,
               "B3" => 21, "C3" => 21, "A4" => 24, "D4" => 28, "A5" => 35,
-              "B4" => 36, "C4" => 36, "D5" => 45, "A6" => 48 }
+              "B4" => 36, "C4" => 36, "D5" => 45, "A6" => 48,
+              "F4" => 52, "B5" => 55, "C5" => 55, "A7" => 63, "D6" => 66 }
   pairs = 0
   real_pairs = 0
   diagrams = 0
@@ -142,7 +151,7 @@ def check_quotient_range(k, floor, bound)
   end
   expected = { 5 => [141, 516, { "A4" => 3, "D4" => 3, "A5" => 4 }], 8 => [51, 111, { "B3" => 1 }],
                12 => [298, 921, { "B4" => 1 }], 14 => [141, 516, {}],
-               22 => [292, 1650, {}] }.fetch(k)
+               16 => [797, 5133, { "B5" => 1, "D6" => 1 }], 22 => [292, 1650, {}] }.fetch(k)
   abort "unexpected quotient census #{[pairs, diagrams, candidates]}" unless [pairs, diagrams, candidates] == expected
 
   # Positive controls at the sharp endpoint. The defining modules
@@ -151,7 +160,7 @@ def check_quotient_range(k, floor, bound)
             8 => [["A4", [2, 2, 2, 2], nil]],
             12 => [["A6", [2]*6, nil]],
             14 => [["B4", [2]*4, :symmetric], ["C4", [2]*4, :alternating]],
-            22 => [["F4", [2]*4, :symmetric]] }
+            16 => [["E6", [2]*6, nil]], 22 => [["F4", [2]*4, :symmetric]] }
   sharp.fetch(k).each do |type, labels, form|
     roots, natural = carrier_spectra(type, labels)
     adjoint = Array.new(labels.size, 0) + roots.flat_map { |w| [w, -w] }
@@ -159,7 +168,7 @@ def check_quotient_range(k, floor, bound)
     abort "lost #{type} endpoint" unless adjoint.size == bound && carrier_strings(natural, form) &&
       mult && mult.fetch(2, 0).positive? && mult.fetch(k, 0).positive?
   end
-  abort "unexpected real quotient count #{real_pairs}" unless real_pairs == { 5 => 8, 8 => 5, 12 => 14, 14 => 8, 22 => 11 }.fetch(k)
+  abort "unexpected real quotient count #{real_pairs}" unless real_pairs == { 5 => 8, 8 => 5, 12 => 14, 14 => 8, 16 => 24, 22 => 11 }.fetch(k)
   puts "Excluded #{pairs} source dimension and quotient pairs (#{real_pairs} over ℝ) for weight #{k} in #{floor}..#{bound-1}, " \
        "#{diagrams} diagrams, #{candidates.values.sum} rejected by defining weights"
 end

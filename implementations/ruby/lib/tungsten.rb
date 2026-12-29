@@ -42,6 +42,7 @@ module Tungsten
   end
 
   DimensionError = Class.new(Error)
+  DomainError = Class.new(Error)
 
   # Core
   autoload :AST,                 "tungsten/ast"

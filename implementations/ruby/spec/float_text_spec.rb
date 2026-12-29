@@ -81,6 +81,13 @@ RSpec.describe Tungsten::Runtime::Floats do
     expect(run("(~1.0 / ~0.0).truncate")).to eq(Float::INFINITY)
   end
 
+  it "takes the sign of a number for an operator" do
+    expect(run("[-2.7.floor, -5.abs, ~-2.5.floor, (-5).abs, 2 * -5.abs, -2 ** 2]")).to eq([ -2, -5, -3, 5, -10, 4 ])
+    expect(run("-123456789012345678901234567890.75.floor")).to eq(-123456789012345678901234567890)
+    expect(run("[-5, -2.5]")).to eq([ -5, BigDecimal("-2.5") ])
+    expect { run("-5.to_s") }.to raise_error(Tungsten::Error, /undefined method '-' for String/)
+  end
+
   it "answers infinite? and nonzero? with true or false" do
     expect(run("[~5.5.infinite?, (~-1.0 / ~0.0).infinite?]")).to eq([ false, true ])
     expect(run("[~0.0.nonzero?, 5.nonzero?, 0.nonzero?, 5.5.nonzero?]")).to eq([ false, true, false, true ])

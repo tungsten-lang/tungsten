@@ -2573,6 +2573,8 @@ module Tungsten
           return -recv
         elsif cname == "+"
           return +recv
+          undefined_method(recv, node) if recv.is_a?(::String)
+
         end
 
         # nil? is a universal identity predicate, including nil and class values.
@@ -7379,7 +7381,7 @@ module Tungsten
 
     def w_to_s(value)
       case value
-      when nil then "nil"
+      when nil then ""
       when BigDecimal
         # BigDecimal#to_s defaults to engineering notation ("0.15e1"); print the
         # plain form to match the compiled path (1.5, 0.3), with whole values as

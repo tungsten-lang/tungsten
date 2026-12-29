@@ -472,7 +472,7 @@ module Tungsten
         include? index length reduce reject reverse rindex rotate rotate! round scan select shift shuffle shuffle! size
         slice sort sort! split strip sum take times to_f to_i to_regex truncate uniq unshift values zero? zip
       ].to_h { |name| [ name, name ] }.merge(
-        "starts_with?" => "start_with?", "ends_with?" => "end_with?", "includes?" => "include?", "has_key?" => "key?",
+        "negate" => "abs", "starts_with?" => "start_with?", "ends_with?" => "end_with?", "includes?" => "include?", "has_key?" => "key?",
         "map_with_index" => "each_with_index", "uniq_by" => "uniq", "stable_sort" => "sort", "mergesort!" => "sort!",
         "mean" => "sum", "stdev" => "inject", "variance" => "inject", "median" => "sort"
       ).freeze
@@ -2286,6 +2286,8 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("flat_map") do |recv, _args, block|
+        interpreter.define_method_builtin("negate") { |recv, _args, _block| -recv }
+
           recv.flat_map { |item| block.call(item) }
         end
 

@@ -69,12 +69,37 @@ RSpec.describe "the engine's own methods and core's source" do
   end
 
   it "treats a declaration without a body as absent" do
-    expect { run("5.negate") }.to raise_error(Tungsten::Error, /undefined method 'negate' for Int/)
+    interpreter = Tungsten::Interpreter.new
+    interpreter.run("begin\n  5.no_such\nrescue e\n  0")
+    declared = interpreter.instance_variable_get(:@classes)["Number"].lookup_method("abs")
+    expect(declared).to be_abstract
+    expect(run("5.sign\n(0 - 5).abs")).to eq(5)
   end
 
   it "takes min, max and sign of an integer from core" do
     expect(run("[5.min(3), 5.max(3), 5.sign, -5.sign, 0.sign]")).to eq([ 3, 5, 1, -1, 0 ])
     expect(run("n = 10 ** 20\n[n.min(3), n.max(3), n.sign, (0 - n).sign]")).to eq([ 3, 10**20, 1, -1 ])
+  end
+
+  it "negates a number of every class" do
+    expect(run("[5.negate, 2.5.negate, ~2.5.negate, (1/3).negate, (10 ** 20).negate]"))
+      .to eq([ -5, BigDecimal("-2.5"), -2.5, Rational(-1, 3), -(10**20) ])
+    expect { run("\"a\".negate") }.to raise_error(Tungsten::Error, /undefined method 'negate' for String/)
+  end
+
+  it "counts the digits of an integer in every base" do
+    expect(run("[9.size_in_base(3), 8.size_in_base(3), 13204833156231852081.size_in_base(10), (0 - 9).sizeinbase(3)]"))
+      .to eq([ 3, 2, 20, 3 ])
+    [ 3, 7, 10, 36, 61, 62 ].product([ 1, 2, 15, 40, 1000 ]).each do |base, power|
+      expect([ base**power - 1, base**power, base**power + 1 ].map { |n| n.sizeinbase(base) })
+        .to eq([ power, power + 1, power + 1 ])
+    end
+    expect([ 0, 1, 255, 256 ].map { |n| n.sizeinbase(16) }).to eq([ 1, 1, 2, 3 ])
+    expect { run("5.sizeinbase(63)") }.to raise_error(Tungsten::Error, /sizeinbase requires base in 2..62/)
+  end
+
+  it "prints nil as nothing" do
+    expect { run("<< nil\n<< [nil, 1]\n<< {a: nil}\n<< \"<[nil]>\"") }.to output("\n[, 1]\n{a: }\n<>\n").to_stdout
   end
 
   it "answers contains? on a text" do

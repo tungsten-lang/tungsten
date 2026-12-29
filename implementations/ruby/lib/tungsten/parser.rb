@@ -1108,8 +1108,17 @@ module Tungsten
 
         Call.new(parse_unary, operator.to_s)
       else
-        parse_atomic_with_method
+        return parse_atomic_with_method unless signed_number_before_method?
+
+        @token.value = @token.value.delete_prefix("-")
+        Call.new(parse_atomic_with_method, "-")
       end
+    end
+
+    # The sign of a number is an operator: `-2.7.floor` is `-(2.7.floor)`.
+    def signed_number_before_method?
+      @token.value.is_a?(::String) && @token.value.start_with?("-") && @token.value.match?(/\d/) &&
+        %i[INT DECIMAL FLOAT].include?(@token.type) && check(/\.[[:alpha:]_]/)
     end
 
     def parse_negation

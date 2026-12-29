@@ -1,0 +1,46 @@
+-- Insert a new site at the end of a distinguished pair. A
+-- possible deficit on the pair is carried to the new pair.
+import dyadic_support_budget
+
+-> dstar.put (P : ℕ → Prop) (j i : ℕ) : Prop := P i ∨ i = j
+
++ dstar.put_sum (n : ℕ) (w : ℕ → ℝ) (P : ℕ → Prop) (j : ℕ) (hj : j < n) (x : ¬P j) :
+    dhx.sum n (dstar.put P j) w = dhx.sum n P w+w j
+  have e := sum_below.single.real w n j hj
+  unfold dhx.sum; rw [←e,←sum_add.real]; apply sum_below.congr; intro i hi
+  unfold dstar.put; by_cases h : i = j
+  · simp [h,x]
+  by_cases p : P i <;> simp [h,p]
+
++ dstar.ends (n : ℕ) (w : ℕ → ℝ) (a b : ℕ) (ha : a < n) (hb : b < n) (e : a ≠ b) :
+    dhx.sum n (dj.ends a b) w = w a+w b
+  have t := dstar.put_sum n w (fun i => i = a) b hb (by omega)
+  have p : dhx.sum n (fun i => i = a) w = w a
+    have u := sum_below.single.real w n a ha
+    unfold dhx.sum; rw [←u]; apply sum_below.congr; intro i hi
+    by_cases l : i = a <;> simp [l]
+  rw [p] at t; exact t
+
+-> dstar.upper (n : ℕ) (w : ℕ → ℝ) (H : db.Old → ℝ) : Prop :=
+  ∀ a < n, ∀ b < n, a ≠ b → dhx.edge H a b ≤ w a+w b
+
+-> dstar.slack (n : ℕ) (w : ℕ → ℝ) (H : db.Old → ℝ) (P : ℕ → Prop) (a b : ℕ) : ℝ :=
+  2*(du.cost H P-dhx.sum n P w)+(w a+w b-dhx.edge H a b)
+
++ dstar.step (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (w : ℕ → ℝ) (p : dstar.upper (d+2) w H) (P : ℕ → Prop)
+    (a b j : ℕ) (ha : a < d+2) (hb : b < d+2) (hj : j < d+2) (ne : a ≠ b)
+    (x : P a) (y : P b) (z : ¬P j) :
+    dstar.slack (d+2) w H (dstar.put P j) a j ≤ dstar.slack (d+2) w H P a b
+  have t := db.intersect_price d P (dit.three a b j) ⟨a,ha,x,by left; rfl⟩ s H h
+  have g := du.congr d s H h (du.join P (dit.three a b j)) (dstar.put P j)
+    (by intro i hi; unfold du.join; unfold dit.three; unfold dstar.put; by_cases u : i = a; rw [u]; tauto; by_cases v : i = b; rw [v]; tauto; tauto)
+  have l := du.congr d s H h (du.meet P (dit.three a b j)) (dj.ends a b)
+    (by intro i hi; unfold du.meet; unfold dit.three; unfold dj.ends; by_cases u : i = a; rw [u]; tauto; by_cases v : i = b; rw [v]; tauto; by_cases f : i = j; rw [f]; tauto; tauto)
+  rw [g,l] at t
+  have aj : a ≠ j := by intro q; rw [q] at x; exact z x
+  have bj : b ≠ j := by intro q; rw [q] at y; exact z y
+  have r := db.three_perimeter d a b j ha hb hj ne aj bj s hs H h
+  have e := p b hb j hj bj
+  unfold dstar.slack; rw [dstar.put_sum _ w P j hj z]; unfold dhx.edge at r e ⊢
+  linarith

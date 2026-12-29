@@ -1,0 +1,45 @@
+-- Look for a common pivot in the forward and reverse orders.
+-- Using the reverse order at just site zero isolates one diagonal entry.
+import dyadic_box_cover
+
++ sbox.ones (A : ℕ → ℝ) (n : ℕ) : (∀ i < n, A i = 1) → da.prod A n = 1
+  induction n with p n ih p
+  · rfl
+  rw [succ_eq_add_one.nat]; simp only [da.prod]
+  rw [p n (by omega),ih (by intro i hi; exact p i (by omega)),one_mul.real]
+
++ sbox.read (n m : ℕ) (P : ℕ → Prop) (all : ∀ i < n, P i) (u v : ℕ → ℕ) :
+    sbox.test m u v n (da.value n (dj.diag m P)) =
+      ∑ k < m, da.prod (fun j => bf.diff (u j) (v j) k) n
+  have e : da.value n (dj.diag m P) = da.act n (dj.diag m P) (fun _ i j => db.bit (i = j))
+    funext x; exact (da.identity _ _ x).symm
+  rw [e,sbox.act _ _ _ _ _ (dj.finite m P)]
+  change (∑ k < m, da.prod (fun j => finite_l2.dot m (bf.diff (u j) (v j))
+    (fun i => db.bit (i = dj.label P k j))) n) = ∑ k < m, da.prod (fun j => bf.diff (u j) (v j) k) n
+  apply sum_below.congr; intro k hk
+  apply da.prod_eq; intro i hi; rw [dj.label,if_pos (all i hi)]
+  exact fp.read m k (bf.diff (u i) (v i)) hk
+
++ sbox.detect (n m t : ℕ) (hn : 2 ≤ n) (P : ℕ → Prop) (all : ∀ i < n, P i)
+    (f : ℕ → ℕ) (p : bf.short t f) (small : 2*(t:ℝ) < (m:ℝ)) :
+    ∃ u v, (∀ i < n, f (u i) = f (v i)) ∧ sbox.test m u v n (da.value n (dj.diag m P)) = 1
+  obtain ⟨k,hk,a,b⟩ := sbox.pivot m t f p small
+  obtain ⟨x,y,c,g,l⟩ := bf.forward m k hk f a
+  obtain ⟨r,s,d,h,z⟩ := bf.reverse m k hk f b
+  let u := fun i : ℕ => if i = 0 then r else x
+  let v := fun i : ℕ => if i = 0 then s else y
+  refine ⟨u,v,?_,?_⟩
+  · intro i hi; by_cases w : i = 0 <;> simp [u_def,v_def,w,c,d]
+  rw [sbox.read n m P all]
+  have single : (∑ i < m, (1:ℝ)*(if i = k then 1 else 0)) = 1 :=
+    sum_below.single.real (fun _ => 1) m k hk
+  have r0 : (∑ i < m, da.prod (fun j => bf.diff (u j) (v j) i) n) = ∑ i < m, (1:ℝ)*(if i = k then 1 else 0)
+    apply sum_below.congr; intro i hi
+    by_cases e : i = k
+    · rw [if_pos e,one_mul.real,e]; apply sbox.ones; intro j hj
+      by_cases w : j = 0 <;> simp [u_def,v_def,w,g,h]
+    rw [if_neg e,mul_zero.real]; apply sbox.vanish
+    by_cases w : i < k
+    · exact ⟨1,by omega,by simp [u_def,v_def,l i w]⟩
+    exact ⟨0,by omega,by simp [u_def,v_def,z i hi (by omega)]⟩
+  rw [r0,single]

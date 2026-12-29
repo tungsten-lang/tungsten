@@ -1,0 +1,30 @@
+-- Push weights along a bounded map. No ordering or injectivity
+-- is needed and empty fibers have mass zero.
+import finite_preorder_extrema
+
+-> fmass.push (n : ℕ) (g : ℕ → ℕ) (w : ℕ → ℝ) (i : ℕ) : ℝ :=
+  ∑ j < n, w j * (if i = g j then 1 else 0)
+
++ fmass.nonneg (n : ℕ) (g : ℕ → ℕ) (w : ℕ → ℝ) (p : ∀ j < n, 0 ≤ w j) (i : ℕ) :
+    0 ≤ fmass.push n g w i
+  unfold fmass.push; apply sum_nonneg.real; intro j hj
+  by_cases h : i = g j <;> simp [h,p j hj]
+
++ fmass.sum (n m : ℕ) (g : ℕ → ℕ) (w : ℕ → ℝ) (h : ∀ j < n, g j < m) :
+    (∑ i < m, fmass.push n g w i) = ∑ j < n, w j
+  unfold fmass.push; rw [sum_below.swap.real _ m n]
+  apply sum_below.congr; intro j hj
+  exact sum_below.single.real (fun _ => w j) m (g j) (h j hj)
+
++ fmass.test (n m : ℕ) (g : ℕ → ℕ) (w : ℕ → ℝ) (h : ∀ j < n, g j < m) (P : ℕ → Prop) :
+    (∑ i < m, if P i then fmass.push n g w i else 0) =
+      ∑ j < n, if P (g j) then w j else 0
+  have e : (∑ i < m, if P i then fmass.push n g w i else 0) =
+      ∑ i < m, ∑ j < n, (if P i then w j else 0) * (if i = g j then 1 else 0)
+    apply sum_below.congr; intro i hi
+    by_cases p : P i
+    · simp [p]; rfl
+    simp [p,sum_below.zero.real]
+  rw [e,sum_below.swap.real _ m n]
+  apply sum_below.congr; intro j hj
+  exact sum_below.single.real (fun i => if P i then w j else 0) m (g j) (h j hj)

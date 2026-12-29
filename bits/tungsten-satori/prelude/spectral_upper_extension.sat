@@ -1,0 +1,46 @@
+-- One-sided spectral extension. A fixed-factor bound against
+-- integer thresholds suffices, with no lower prices prescribed.
+import spectral_upper_tests
+
+-> scap.tests (D : spectral.Data α) (s : ℝ) (R : α → ℝ → Prop) (t : (α → ℝ) → ℝ) : Prop :=
+  spectral.test D t ∨ scap.request s R t
+
++ scap.old (D : spectral.Data α) (s : ℝ) (R : α → ℝ → Prop) (ts : list ((α → ℝ) → ℝ))
+    (e : ℝ) (g : α → ℝ) (ok : spectral.passes (scap.tests D s R) ts e g) :
+    spectral.passes (spectral.test D) ts e g
+  unfold spectral.passes at ok ⊢
+  apply list.all_imp _ _ ts _ ok
+  intro t member pass test; apply pass; left; exact test
+
++ spectral.upper_extension (D : spectral.Data α) (rank : spectral.ranked D) (s : ℝ) (hs : 0 < s)
+    (R : α → ℝ → Prop) (p : scap.Budget D s R) (C : ℝ) (hc : 0 < C)
+    (cmp : ∀ n : ℕ, 0 < n → ∀ y a, R y a →
+      (∀ H, spectral.Point D H → (n:ℝ) < spectral.value s (H y)) → (n:ℝ) ≤ C*a) :
+    ∃ H, spectral.Point D H ∧ ∀ x r, R x r → H x ≤ s*log r
+  have ctrl : spectral.control (scap.tests D s R)
+    intro x; obtain ⟨ts,b,B,t⟩ := spectral.rank_control D rank x
+    exact ⟨ts,b,B,fun g v => t g (scap.old D s R ts 1 g v)⟩
+  have fin : spectral.finite (scap.tests D s R)
+    intro ts e he
+    obtain ⟨n,y,a,pn,r,t,bad⟩ := scap.list D s hs R p e he ts (1/C) (one_div_pos.real C hc)
+    by_contra no
+    have le : (n:ℝ) ≤ C*a
+      apply cmp n pn y a r; intro H h; apply bad H h
+      by_contra ok; apply no; refine ⟨H,?_⟩
+      unfold spectral.passes; apply list.all_of_mem; intro u mem valid
+      obtain old | extra := valid
+      · linarith [spectral.realizes D H h u old]
+      by_contra ng; exact ok ⟨u,mem,extra,by linarith⟩
+    have z := mul_lt_mul_of_pos_left.real _ _ C t hc
+    have v : C*(1/C) = 1 := by rw [mul_comm.real,mul_div_cancel.real _ _ (by linarith)]
+    rw [←mul_assoc.real,v] at z; linarith
+  obtain ⟨H,h⟩ := spectral.compact (scap.tests D s R) ctrl fin
+  have old : spectral.cluster (spectral.test D) H
+    intro ts ys e he; obtain ⟨g,t,u⟩ := h ts ys e he
+    exact ⟨g,scap.old D s R ts e g t,u⟩
+  refine ⟨H,spectral.closed D H old,?_⟩
+  intro x r a; by_contra bad
+  set e := (H x-s*log r)/3 with z
+  obtain ⟨g,v,u,w,t⟩ := spectral.sample (scap.tests D s R) H h (fun G => G x-s*log r)
+    (by right; exact ⟨x,r,a,rfl⟩) x x x e (by linarith)
+  rw [abs_lt.real] at u; linarith [u.1]

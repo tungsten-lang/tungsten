@@ -1,0 +1,23 @@
+import dyadic_star_prices
+import dyadic_cut_reweighting
+
++ stardemo.four (s : ℝ) (hs : 0 < s) : db.reweight 2 4 dstar.single s
+  intro w p e; exact db.singleton_mixture 2 s hs w (by intro i hi; linarith [p i hi]) e
+
++ stardemo.unanchored : ¬dmix.anchor 2 4 dstar.single := by decide
+
++ stardemo.square (s : ℝ) (hs : 0 < s) :
+    db.cut_mixture 2 4 dstar.single (fun _ => (s*log 2)/4) s
+  apply db.singleton_mixture 2 s hs
+  · intro i hi; linarith [mul_pos.real _ _ hs (log_pos 2 (by decide))]
+  change (∑ i < 4, (s*log 2)/4) = s*log 2
+  rw [sum_const.real]; have z : ((4:ℕ):ℝ) = 4 := by decide
+  rw [z]; ring
+
++ stardemo.triple (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 2 s) H)
+    (u : dstar.upper 4 (fun _ => (s*log 2)/4) H) :
+    du.cost H (fun i => i < 3) = 3*(s*log 2)/4
+  have z : ((4:ℕ):ℝ) = 4 := by decide
+  have q : (∑ i < 4, (s*log 2)/4) = s*log 2 := by rw [sum_const.real,z]; ring
+  rw [db.star_prices 2 s hs H h _ u q (fun i => i < 3) 0 1 (by decide) (by decide) (by decide) (by decide) (by decide)]
+  simp [dhx.sum,sum_below]; ring

@@ -1,0 +1,38 @@
+-- The cheap axis can vary between terms of a sum, including
+-- the many summands that occur after taking a tensor power.
+import modular_multilinear_cover
+
++ sbox.cover (n m h b : ℕ) (hn : 0 < n) (small : (m:ℝ) ≤ 2^b) (w : ℕ → ℝ) (p : sbox.weights n w)
+    (W : ℕ → ℕ → ℕ → ℝ) (ht : ∀ j x y, seg.dyadic h (W j x y))
+    (M : da.Form) (r : ℝ) (q : sbox.cost n w M r) :
+    sbox.zeroes n m (da.act n M W) ((bf.width h b:ℝ)*r)
+  apply q (fun X a => sbox.zeroes n m (da.act n X W) ((bf.width h b:ℝ)*a))
+  · intro X D e; exact sbox.observe n m h b hn small w p X D e W ht
+  intro X Y Z a c e f g
+  have t : da.act n Z W = (fun x => da.act n X W x+da.act n Y W x)
+    funext x; exact e (fun y => da.prod (fun s => W s (x s) (y s)) n)
+  rw [t,left_distrib.real]; exact sbox.merge _ _ _ _ _ _ f g
+
++ sbox.collect (n m : ℕ) (F : ℕ → (ℕ → ℕ) → ℝ) (a : ℝ)
+    (p : ∀ i, sbox.zeroes n m (F i) a) (k : ℕ) :
+    sbox.zeroes n m (fun x => ∑ i < k, F i x) ((k:ℝ)*a)
+  induction k with k ih
+  · refine ⟨0,fun _ => 0,bf.zero,by simp,?_⟩
+    intro u v e
+    rw [sbox.distribute m u v 0 n F,sum_below_zero]
+  rw [succ_eq_add_one.nat,cast_succ.real,right_distrib.real,one_mul.real]
+  simp only [sum_below_succ]; exact sbox.merge _ _ _ _ _ _ ih (p k)
+
++ sbox.pivot (m t : ℕ) (f : ℕ → ℕ) (p : bf.short t f) (h : 2*(t:ℝ) < (m:ℝ)) :
+    ∃ k < m, bf.free m (fun i => i) f k ∧ bf.free m (fun i => m-i) f k
+  have a := bf.count m t (fun i => i) f p
+  have b := bf.count m t (fun i => m-i) f p
+  by_contra bad
+  have e : (∑ i < m, (1:ℝ)) ≤ ∑ i < m,
+      ((1-db.bit (bf.free m (fun j => j) f i))+(1-db.bit (bf.free m (fun j => m-j) f i)))
+    apply sum_le.real; intro i hi
+    have u : ¬(bf.free m (fun j => j) f i ∧ bf.free m (fun j => m-j) f i) := by intro x; exact bad ⟨i,hi,x⟩
+    unfold db.bit; by_cases l : bf.free m (fun j => j) f i
+    · rw [if_pos l,if_neg (by tauto)]; linarith
+    rw [if_neg l]; by_cases r : bf.free m (fun j => m-j) f i <;> simp [r] <;> linarith
+  rw [sum_const.real,sum_add.real] at e; linarith

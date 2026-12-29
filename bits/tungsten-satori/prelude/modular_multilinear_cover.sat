@@ -1,0 +1,51 @@
+-- One observation code serves all axes. The tests on different
+-- axes may use different pairs of strings in a fiber of the code.
+import modular_multilinear_test
+import dyadic_subset_diagonal
+
+-> sbox.zeroes (n m : ℕ) (K : (ℕ → ℕ) → ℝ) (r : ℝ) : Prop :=
+  ∃ t : ℕ, ∃ f, bf.short t f ∧ (t:ℝ) ≤ r ∧
+    ∀ u v, (∀ i < n, f (u i) = f (v i)) → sbox.test m u v n K = 0
+
++ sbox.act (n m : ℕ) (u v : ℕ → ℕ) (M : da.Form) (p : da.Finite M) (W : ℕ → ℕ → ℕ → ℝ) :
+    sbox.test m u v n (da.act n M W) =
+      M.eval (fun y => da.prod (fun j => finite_l2.dot m (bf.diff (u j) (v j)) (fun i => W j i (y j))) n)
+  obtain ⟨k,h,a,x,z,e⟩ := p
+  have f : da.act n M W = (fun r => ∑ i < k, a i*da.prod (fun j => W j (r j) (x i j)) n)
+    funext r; exact e _
+  rw [f,e,sbox.distribute m u v k n (fun i r => a i*da.prod (fun j => W j (r j) (x i j)) n)]
+  apply sum_below.congr; intro i hi; rw [sbox.linear,sbox.factor m u v (fun j r => W j r (x i j)) n]
+
++ sbox.vanish (A : ℕ → ℝ) (n : ℕ) :
+    (∃ i < n, A i = 0) → da.prod A n = 0
+  induction n with p n ih p
+  · obtain ⟨i,hi,t⟩ := p; omega
+  obtain ⟨i,hi,t⟩ := p; rw [succ_eq_add_one.nat]; simp only [da.prod]
+  by_cases l : i = n
+  · rw [l] at t; rw [t,mul_zero.real]
+  rw [ih ⟨i,by omega,t⟩,zero_mul.real]
+
++ sbox.observe (n m h b : ℕ) (hn : 0 < n) (small : (m:ℝ) ≤ 2^b) (w : ℕ → ℝ) (p : sbox.weights n w)
+    (M : da.Form) (D : ℕ → ℕ) (q : sbox.fits n M D)
+    (W : ℕ → ℕ → ℕ → ℝ) (ht : ∀ j x y, seg.dyadic h (W j x y)) :
+    sbox.zeroes n m (da.act n M W) ((bf.width h b:ℝ) * sbox.mean n w D)
+  obtain ⟨z,d,g,t⟩ := q
+  obtain ⟨i,hi,a⟩ := sbox.cheap n hn w p D d
+  obtain ⟨f,k,e⟩ := bf.observe m (D i) h b (fun j x => W i x (g i j)) small (by intro j x; exact ht _ _ _)
+  refine ⟨bf.width h b*D i,f,k,?_,?_⟩
+  · rw [cast_mul.real]; exact mul_le_mul_of_nonneg_left.real _ _ _ a (cast_nonneg.real (bf.width h b))
+  intro u v y; rw [sbox.act _ _ _ _ _ z]; apply t; intro r hr; apply sbox.vanish
+  obtain ⟨j,hj,l⟩ := hr i hi
+  exact ⟨i,hi,by rw [l]; exact e _ _ (y i hi) j hj⟩
+
++ sbox.merge (n m : ℕ) (K L : (ℕ → ℕ) → ℝ) (r s : ℝ)
+    (p : sbox.zeroes n m K r) (q : sbox.zeroes n m L s) :
+    sbox.zeroes n m (fun x => K x+L x) (r+s)
+  obtain ⟨a,f,h,t,u⟩ := p; obtain ⟨b,g,k,l,v⟩ := q
+  refine ⟨a+b,bf.join b f g,bf.pack _ _ _ _ h k,by rw [cast_add.real]; linarith,?_⟩
+  intro i j e
+  have x := u i j (by intro s hs; exact (bf.unpack _ _ _ k _ _ (e s hs)).1)
+  have y := v i j (by intro s hs; exact (bf.unpack _ _ _ k _ _ (e s hs)).2)
+  have z := sbox.distribute m i j 2 n (fun d => if d = 0 then K else L)
+  simp only [dj.two] at z
+  rw [x,y,add_zero.real] at z; exact z

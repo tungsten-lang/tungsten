@@ -1,0 +1,28 @@
+import dyadic_star_alphabets
+
++ starcheck.alphabets (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata 2 s) H ∧ ∀ k : ℕ, 0 < k →
+      H (db.alphabet k (fun i => i < 3))*log 2 = (3*(s*log 2)/4)*log (k:ℝ) ∧
+      H (db.alphabet k (fun _ => False))*log 2 = 0
+  have p : ∀ i < 4, 0 ≤ (s*log 2)/4 := by intro i hi; linarith [mul_pos.real _ _ hs (log_pos 2 (by decide))]
+  have z : ((4:ℕ):ℝ) = 4 := by decide
+  have e : (∑ i < 4, (s*log 2)/4) = s*log 2 := by rw [sum_const.real,z]; ring
+  obtain ⟨H,h,t,f⟩ := db.star_alphabets 2 s hs (fun _ => (s*log 2)/4) p e
+  refine ⟨H,h,?_⟩; intro k pk; constructor
+  · have q : dstar.multiple 2 (fun i => i < 3) := by decide
+    rw [f _ k pk,if_pos q]; simp [dhx.sum,sum_below]; ring
+  have r : ¬dstar.multiple 2 (fun _ => False) := by decide
+  rw [f _ k pk,if_neg r,zero_mul.real]
+
++ starcheck.no_five (Y : db.Old) (h : sbox.fits 4 (dp.form 2 Y) (fun _ => 2)) :
+    ¬db.oldBelow 2 (sc.num db.old 5) (seg.power db.old Y 2)
+  have q := sbox.leaf 4 (fun _ => 1/4) _ _ h
+  have e : sbox.mean 4 (fun _ => 1/4) (fun _ => 2) = 2
+    have z : ((4:ℕ):ℝ) = 4 := by decide
+    have u : ((2:ℕ):ℝ) = 2 := by decide
+    have t : 4*(1/4*log 2) = log 2 := by ring
+    rw [sbox.mean,sum_const.real,z,u,t,exp_log 2 (by decide)]
+  rw [e] at q; intro cmp
+  have r := db.box_power_bound 2 (fun _ => 1/4) (by decide) Y 2 q 5 2 (by decide) cmp
+  have bad : ¬((5:ℕ):ℝ) ≤ 2^2 := by decide
+  exact bad r

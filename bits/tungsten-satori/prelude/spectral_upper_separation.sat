@@ -1,0 +1,44 @@
+-- The threshold on the left stays an integer even after
+-- amplifying and combining an arbitrary finite family of tests.
+import spectral_upper_budget
+
++ scap.above (D : spectral.Data α) (s : ℝ) (hs : 0 < s) (R : α → ℝ → Prop) (p : scap.Budget D s R)
+    (b e : ℝ) (hb : 0 < b) (he : 0 < e) (x : α) (r : ℝ) (a : R x r) :
+    scap.witness D s R b (fun H => s*log r+e < H x)
+  have z := spectral.value_log s r hs (p.positive x r a)
+  have t : R x (spectral.value s (s*log r)) := by rw [z]; exact a
+  obtain ⟨k,grow⟩ := spectral.growth s e b hs he hb
+  set F := fun v : ℝ => exp ((k:ℝ)*(v/s)) with f
+  have gap : F (s*log r)/b < F (s*log r+e)
+    apply (div_lt_iff.real _ _ _ hb).mpr; rw [mul_comm.real _ b,f]
+    exact grow _ _ (by linarith)
+  have pos : 0 < F (s*log r) := by rw [f]; exact exp_pos _
+  obtain ⟨n,d,hn,hd,lo,hi⟩ := spectral.between _ _ (div_pos.real _ _ pos hb) gap
+  obtain ⟨y,u,g⟩ := scap.power D s R p x _ t k
+  obtain ⟨v,q,j⟩ := scap.repeat D s hs R p y _ u d hd
+  refine ⟨n,v,(d:ℝ)*F (s*log r),hn,by rw [f]; exact q,?_,?_⟩
+  · have l := mul_lt_mul_of_pos_right.real _ _ b lo hb
+    rw [mul_assoc.real,mul_div_cancel.real _ _ (by linarith),mul_comm.real (n:ℝ) b] at l; exact l
+  intro H h bad; rw [j H h,g H h]
+  have m := spectral.power_mono s k (s*log r+e) (H x) hs (by linarith)
+  rw [f] at hi
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ m (cast_nonneg.real d)]
+
++ scap.union (D : spectral.Data α) (s : ℝ) (hs : 0 < s) (R : α → ℝ → Prop) (p : scap.Budget D s R)
+    (b : ℝ) (A B C : (α → ℝ) → Prop) (split : ∀ H, C H → A H ∨ B H)
+    (u : scap.witness D s R (b/2) A) (v : scap.witness D s R (b/2) B) :
+    scap.witness D s R b C
+  obtain ⟨n,x,a,pn,r,h,e⟩ := u
+  obtain ⟨m,y,c,pm,t,k,f⟩ := v
+  obtain ⟨X,i,j⟩ := scap.repeat D s hs R p x a r m pm
+  obtain ⟨Y,l,g⟩ := scap.repeat D s hs R p y c t n pn
+  obtain ⟨Z,block,q⟩ := p.add X Y _ _ i l
+  have d : 0 < (m:ℝ) := by rw [←cast_zero.real,cast_lt.real]; exact pm
+  have w : 0 < (n:ℝ) := by rw [←cast_zero.real,cast_lt.real]; exact pn
+  refine ⟨m*n,Z,(m:ℝ)*a+(n:ℝ)*c,mul_pos.nat _ _ pm pn,q,?_,?_⟩
+  · rw [cast_mul.real]; linarith [mul_lt_mul_of_pos_left.real _ _ _ h d,mul_lt_mul_of_pos_left.real _ _ _ k w]
+  intro H point bad
+  rw [cast_mul.real,point.direct X Y Z s block hs,j H point,g H point]
+  obtain left | right := split H bad
+  · linarith [mul_lt_mul_of_pos_left.real _ _ _ (e H point left) d,mul_pos.real _ _ w (spectral.value_pos s (H y))]
+  linarith [mul_lt_mul_of_pos_left.real _ _ _ (f H point right) w,mul_pos.real _ _ d (spectral.value_pos s (H x))]

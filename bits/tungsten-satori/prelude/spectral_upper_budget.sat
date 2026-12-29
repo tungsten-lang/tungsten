@@ -1,0 +1,42 @@
+-- Simultaneous upper bounds require only closure under addition
+-- and multiplication. A single object can have many budgets.
+import spectral_extension
+
+prop_structure scap.Budget (D : spectral.Data α) (s : ℝ) (R : α → ℝ → Prop) :=
+  positive : ∀ x a, R x a → 0 < a
+  one : ∃ x, D.mark x 0 ∧ R x 1
+  mul : ∀ x y a b, R x a → R y b → ∃ z, D.product x y z ∧ R z (a*b)
+  add : ∀ x y a b, R x a → R y b → ∃ z, D.block x y z s ∧ R z (a+b)
+
++ scap.repeat (D : spectral.Data α) (s : ℝ) (hs : 0 < s) (R : α → ℝ → Prop) (p : scap.Budget D s R)
+    (x : α) (a : ℝ) (r : R x a) (n : ℕ) : 0 < n →
+    ∃ y, R y ((n:ℝ)*a) ∧ ∀ H, spectral.Point D H → spectral.value s (H y) = (n:ℝ)*spectral.value s (H x)
+  induction n with h n ih h
+  · omega
+  by_cases z : n = 0
+  · rw [z,succ_eq_add_one.nat,zero_add.nat,cast_one.real,one_mul.real]
+    exact ⟨x,r,by intro H g; rw [one_mul.real]⟩
+  obtain ⟨y,t,u⟩ := ih (by omega)
+  obtain ⟨w,b,v⟩ := p.add y x _ _ t r
+  rw [succ_eq_add_one.nat,cast_succ.real,right_distrib.real,one_mul.real]
+  refine ⟨w,v,?_⟩; intro H g
+  rw [g.direct y x w s b hs,u H g]; ring
+
++ scap.power (D : spectral.Data α) (s : ℝ) (R : α → ℝ → Prop) (p : scap.Budget D s R)
+    (x : α) (a : ℝ) (r : R x (spectral.value s a)) (n : ℕ) :
+    ∃ y, R y (exp ((n:ℝ)*(a/s))) ∧ ∀ H, spectral.Point D H →
+      spectral.value s (H y) = exp ((n:ℝ)*(H x/s))
+  induction n with n ih
+  · obtain ⟨y,g,t⟩ := p.one
+    rw [cast_zero.real,zero_mul.real,exp_zero]; refine ⟨y,t,?_⟩
+    intro H h; rw [h.calibrated y 0 g]; unfold spectral.value; rw [div_def.real,zero_mul.real,zero_mul.real]
+  obtain ⟨y,b,u⟩ := ih
+  obtain ⟨z,g,t⟩ := p.mul y x _ _ b r
+  rw [succ_eq_add_one.nat,cast_succ.real,right_distrib.real,one_mul.real,exp_add]
+  refine ⟨z,t,?_⟩; intro H h
+  rw [spectral.multiplicative D H h y x z s g,u H h,right_distrib.real,one_mul.real,exp_add]; rfl
+
+-> scap.witness (D : spectral.Data α) (s : ℝ) (R : α → ℝ → Prop) (b : ℝ)
+    (bad : (α → ℝ) → Prop) : Prop :=
+  ∃ n : ℕ, ∃ y a, 0 < n ∧ R y a ∧ a < b*(n:ℝ) ∧
+    ∀ H, spectral.Point D H → bad H → (n:ℝ) < spectral.value s (H y)

@@ -1,0 +1,20 @@
+import dyadic_support_budget
+
+-- Both bounds use the very same point, independently of the
+-- tensors supplied after choosing H.
++ boxpoint.joint (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata 2 s) H ∧ ∀ X Y D E,
+      sbox.fits 4 (dp.form 2 X) D → sbox.fits 4 (dp.form 2 Y) E →
+      H (db.old.add X Y) ≤ s*log (sbox.mean 4 (fun _ => 1/4) D + sbox.mean 4 (fun _ => 1/4) E)
+  obtain ⟨H,h,c⟩ := db.box_point 2 s hs (fun _ => 1/4) (by decide)
+  refine ⟨H,h,?_⟩; intro X Y D E x y; apply c
+  have u := sbox.cat 4 (fun _ => 1/4) _ _ _ _ (sbox.leaf _ (fun _ => 1/4) _ _ x) (sbox.leaf _ (fun _ => 1/4) _ _ y)
+  exact sbox.iso _ _ _ _ _ u (da.symm _ _ (dp.sum 2 X Y))
+
++ boxpoint.zero (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata 0 s) H ∧ ∀ P, du.cost H P ≤ dhx.sum 2 P (fun i => if i = 0 then s*log 2 else 0)
+  apply db.support_budget 0 s hs
+  · intro i hi; by_cases t : i = 0
+    · rw [if_pos t]; linarith [mul_pos.real _ _ hs (log_pos 2 (by decide))]
+    rw [if_neg t]; linarith
+  simp [dj.two]

@@ -217,10 +217,9 @@ prop_structure invt.Table (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((
   · exact same _ _ eq (start i hi)
   exact same _ _ eq (step i hi _ (ih (by omega) b (by omega) Q start step same))
 
-+ invt.count (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e) (x : ℕ → (ℕ → ℂ)) (X : ∀ i < l, base.Axis n B P K T (e i) (x i)) (k : ℕ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (A : invt.Table T l e x k f) :
-    cx.codim T n = k
++ invt.list (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e) (x : ℕ → (ℕ → ℂ)) (X : ∀ i < l, base.Axis n B P K T (e i) (x i)) (k : ℕ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (A : invt.Table T l e x k f) :
+    size.List T (rs.root n B P T) k f
   have exactness := invt.complete n B P S K T R sys zero r D l e L x X
-  apply size.roots n B P S K T R sys zero k f
   refine ⟨?_,A.distinct,?_⟩
   · intro j hj
     exact (exactness _).mpr (invt.sound T l e x k f A k (by omega) j hj)
@@ -238,3 +237,7 @@ prop_structure invt.Table (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((
   intro v u eq hit
   obtain ⟨j,hj,a⟩ := hit
   exact ⟨j,hj,by intro t H; rw [← eq t H,a t H]⟩
+
++ invt.count (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e) (x : ℕ → (ℕ → ℂ)) (X : ∀ i < l, base.Axis n B P K T (e i) (x i)) (k : ℕ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (A : invt.Table T l e x k f) :
+    cx.codim T n = k
+  exact size.roots n B P S K T R sys zero k f (invt.list n B P S K T R sys zero r D l e L x X k f A)

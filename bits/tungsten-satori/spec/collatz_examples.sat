@@ -1,0 +1,33 @@
+import collatz
+
+-- 7 + 1 = 2^3: seven climbs for six steps, 7 -> 22 -> 11 -> 34 -> 17 -> 52 -> 26,
+-- and 26 + 1 = 3^3.
++ collatz_climb_seven : collatz.iter 7 (2 * 3) + 1 = 3 ^ 3 * 1
+  exact collatz.climb 3 7 1 (by norm_num)
+
++ collatz_climb_seven_value : collatz.iter 7 6 = 26
+  rfl
+
+-- Nine is reached only along its doubling ray.
++ collatz_ray_nine (n k : ℕ) (h : collatz.iter n k = 9) : n = 2 ^ k * 9
+  exact collatz.doubling_ray 9 (by omega) k n h
+
+-- 3 * 1 + 1 = 2^2 * 1, so odd M with 3M + 1 = 2^(2j + 2) exist for every j.
++ collatz_seed_one (j : ℕ) : ∃ M, 3 * M + 1 = 1 * 2 ^ (2 * j + 2)
+  exact collatz.seed 1 2 1 j (by norm_num)
+
+-- 21 = 4 * 5 + 1 reaches 16 in three steps.
++ collatz_descent_twentyone : collatz.iter (4 * 5 + 1) 3 = 3 * 5 + 1 ∧ 3 * 5 + 1 < 4 * 5 + 1
+  exact collatz.descent.one_mod_four 5 (by omega)
+
++ collatz_shift_two (m : ℕ) : ∃ a, a ≤ 2 ∧ collatz.iter (1 + 2 ^ 2 * m) 2 = collatz.iter 1 2 + 6 ^ a * m
+  exact collatz.shift 2 1 m
+
++ collatz_affine_five (n : ℕ) :
+    ∃ a e b, a + e = 5 ∧ 2 ^ e * collatz.iter n 5 = 3 ^ a * n + b ∧ 2 * b + 2 ^ e ≤ 3 ^ a * 2 ^ e
+  exact collatz.affine 5 n
+
+#axioms collatz_ray_nine
+#axioms collatz.climb
+#axioms collatz.shift
+#axioms collatz.affine

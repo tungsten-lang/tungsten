@@ -1,0 +1,222 @@
+-- The Collatz map, for every n: definitions and facts valid for all naturals.
+-- The conjecture itself is open. collatz is the ordinary map (n/2 for even n,
+-- 3n + 1 for odd n) and collatz.iter n k is the k-th iterate C^k(n).
+--
+-- Contents: one-step and iterate rules, two residue-class descents, the
+-- doubling-ray obstruction (a multiple of 3 is reached only from 2^k times
+-- itself), Mazur's seed algebra, the exact maximal climb, the residue-class
+-- affine shift, and the affine form 2^e C^t(n) = 3^a n + b with its error bound.
+
+import arith
+import power
+
+-> collatz (n : ℕ) : ℕ := if n % 2 = 0 then n / 2 else 3 * n + 1
+
+-> collatz.iter (n : ℕ) : ℕ → ℕ
+  | 0 => n
+  | k + 1 => collatz (collatz.iter n k)
+
++ collatz.def (n : ℕ) : collatz n = if n % 2 = 0 then n / 2 else 3 * n + 1
+  rfl
+
++ collatz.even (n : ℕ) (h : n % 2 = 0) : collatz n = n / 2
+  rw [collatz.def]
+  simp [h]
+
++ collatz.odd (n : ℕ) (h : n % 2 = 1) : collatz n = 3 * n + 1
+  have hn : ¬ (n % 2 = 0) := by omega
+  rw [collatz.def]
+  simp [hn]
+
++ collatz.iter.zero (n : ℕ) : collatz.iter n 0 = n
+  rfl
+
++ collatz.iter.succ (n k : ℕ) : collatz.iter n (k + 1) = collatz (collatz.iter n k)
+  rfl
+
+-- Halving an even number: C(2m) = m, a strict descent for m >= 1.
++ collatz.double (m : ℕ) : collatz (2 * m) = m
+  rw [collatz.even (2 * m) (by omega)]
+  omega
+
+-- n = 4m + 1 with m >= 1 descends in three steps: 4m+1 -> 12m+4 -> 6m+2 -> 3m+1.
++ collatz.descent.one_mod_four (m : ℕ) (h : 1 ≤ m) : collatz.iter (4 * m + 1) 3 = 3 * m + 1 ∧ 3 * m + 1 < 4 * m + 1
+  constructor
+  · have i3 : collatz.iter (4 * m + 1) 3 = collatz (collatz (collatz (4 * m + 1))) := rfl
+    rw [i3]
+    rw [collatz.odd (4 * m + 1) (by omega)]
+    have e1 : 3 * (4 * m + 1) + 1 = 2 * (6 * m + 2) := by ring
+    rw [e1, collatz.double]
+    have e2 : 6 * m + 2 = 2 * (3 * m + 1) := by ring
+    rw [e2, collatz.double]
+  · omega
+
+-- n = 16m + 3 descends in six steps:
+-- 16m+3 -> 48m+10 -> 24m+5 -> 72m+16 -> 36m+8 -> 18m+4 -> 9m+2.
++ collatz.descent.three_mod_sixteen (m : ℕ) : collatz.iter (16 * m + 3) 6 = 9 * m + 2 ∧ 9 * m + 2 < 16 * m + 3
+  constructor
+  · have i6 : collatz.iter (16 * m + 3) 6 = collatz (collatz (collatz (collatz (collatz (collatz (16 * m + 3)))))) := rfl
+    rw [i6]
+    rw [collatz.odd (16 * m + 3) (by omega)]
+    have e1 : 3 * (16 * m + 3) + 1 = 2 * (24 * m + 5) := by ring
+    rw [e1, collatz.double]
+    rw [collatz.odd (24 * m + 5) (by omega)]
+    have e2 : 3 * (24 * m + 5) + 1 = 2 * (36 * m + 8) := by ring
+    rw [e2, collatz.double]
+    have e3 : 36 * m + 8 = 2 * (18 * m + 4) := by ring
+    rw [e3, collatz.double]
+    have e4 : 18 * m + 4 = 2 * (9 * m + 2) := by ring
+    rw [e4, collatz.double]
+  · omega
+
+-- Odd predecessors: n = 6t + 4 has the odd predecessor (n - 1)/3 = 2t + 1.
++ collatz.odd_predecessor (t : ℕ) : collatz (2 * t + 1) = 6 * t + 4
+  rw [collatz.odd (2 * t + 1) (by omega)]
+  ring
+
+-- An odd step never lands on a multiple of 3.
++ collatz.odd_step_mod_three (x : ℕ) : (3 * x + 1) % 3 = 1
+  omega
+
+-- Doubling-ray obstruction: a multiple of 3 is reached only along its doubling ray,
+-- C^k(n) = a with 3 | a forces n = 2^k a. So a multiple of 3 has a backward basin of
+-- density zero.
++ collatz.iter.succ_left (n k : ℕ) : collatz.iter n (k + 1) = collatz.iter (collatz n) k
+  induction k with k ih
+  · rfl
+  · rw [succ_eq_add_one.nat, collatz.iter.succ (collatz n) k, ← ih]
+    rfl
+
++ collatz.doubling_ray (a : ℕ) (ha : a % 3 = 0) (k : ℕ) : ∀ n, collatz.iter n k = a → n = 2 ^ k * a
+  induction k with n0 h0 k ih n h
+  · rw [collatz.iter.zero] at h0
+    rw [h0, pow_zero.nat]
+    ring
+  · rw [succ_eq_add_one.nat] at h ⊢
+    rw [collatz.iter.succ_left] at h
+    have e := ih (collatz n) h
+    by_cases hn : n % 2 = 0
+    · rw [collatz.even n hn] at e
+      have hn2 : n = 2 * (2 ^ k * a) := by omega
+      rw [hn2, pow_succ.nat]
+      ring
+    · rw [collatz.odd n (by omega)] at e
+      have ht : a = 3 * (a / 3) := by omega
+      rw [ht] at e
+      have e3 : 3 * n + 1 = 3 * (2 ^ k * (a / 3)) := by
+        rw [e]
+        ring
+      omega
+
+-- 4^j = 3q + 1 for some q.
++ collatz.four_pow (j : ℕ) : ∃ q, 3 * q + 1 = 4 ^ j
+  induction j with j ih
+  · refine ⟨0, ?_⟩
+    rw [pow_zero.nat]
+    omega
+  · obtain ⟨q, hq⟩ := ih
+    refine ⟨4 * q + 1, ?_⟩
+    rw [succ_eq_add_one.nat, pow_succ.nat, ← hq]
+    ring
+
+-- Seeds (Mazur's Lemma 4.1 algebra, any target): if 3c + 1 = 2^r a, then for every j
+-- some M has 3M + 1 = a 2^(2j + r), so the odd number M maps to a after one odd
+-- step and 2j + r halvings.
++ collatz.seed (a r c j : ℕ) (h : 3 * c + 1 = 2 ^ r * a) : ∃ M, 3 * M + 1 = a * 2 ^ (2 * j + r)
+  obtain ⟨q, hq⟩ := collatz.four_pow j
+  refine ⟨4 ^ j * c + q, ?_⟩
+  have e : 2 ^ (2 * j + r) = 4 ^ j * 2 ^ r := by
+    rw [pow_add.nat, pow_mul.nat]
+    norm_num
+  rw [e]
+  have f : a * (4 ^ j * 2 ^ r) = 4 ^ j * (2 ^ r * a) := by ring
+  rw [f, ← h, ← hq]
+  ring
+
+
+-- Exact maximal climb: n + 1 = 2^k u gives C^(2k)(n) + 1 = 3^k u. The valuation word
+-- 1, 1, ..., 1 of length k is exactly n = -1 mod 2^(k+1), and every such n climbs.
++ collatz.climb (k : ℕ) : ∀ n u, n + 1 = 2 ^ k * u → collatz.iter n (2 * k) + 1 = 3 ^ k * u
+  induction k with n0 u0 h0 k ih n u h
+  · rw [pow_zero.nat] at h0
+    have z : collatz.iter n0 (2 * 0) = n0 := rfl
+    rw [z, pow_zero.nat]
+    omega
+  · rw [succ_eq_add_one.nat] at h ⊢
+    have e : 2 * (k + 1) = 2 * k + 1 + 1 := by ring
+    rw [e, collatz.iter.succ_left, collatz.iter.succ_left]
+    have h2 : n + 1 = 2 * (2 ^ k * u) := by
+      rw [h, pow_succ.nat]
+      ring
+    rw [collatz.odd n (by omega)]
+    rw [collatz.even (3 * n + 1) (by omega)]
+    have h3 : (3 * n + 1) / 2 + 1 = 2 ^ k * (3 * u) := by
+      have r : 2 ^ k * (3 * u) = 3 * (2 ^ k * u) := by ring
+      rw [r]
+      omega
+    have f := ih ((3 * n + 1) / 2) (3 * u) h3
+    rw [f, pow_succ.nat]
+    ring
+
+-- C^t is affine on residue classes mod 2^t: C^t(n + 2^t m) = C^t(n) + 6^a m with a <= t
+-- (a is the number of odd steps among the first t).
++ collatz.shift (t : ℕ) : ∀ n m, ∃ a, a ≤ t ∧ collatz.iter (n + 2 ^ t * m) t = collatz.iter n t + 6 ^ a * m
+  induction t with n0 m0 t ih n m
+  · refine ⟨0, by omega, ?_⟩
+    rw [collatz.iter.zero, collatz.iter.zero, pow_zero.nat, pow_zero.nat]
+  · rw [succ_eq_add_one.nat]
+    rw [collatz.iter.succ_left, collatz.iter.succ_left]
+    have p : 2 ^ (t + 1) * m = 2 * (2 ^ t * m) := by
+      rw [pow_succ.nat]
+      ring
+    rw [p]
+    by_cases hn : n % 2 = 0
+    · rw [collatz.even (n + 2 * (2 ^ t * m)) (by omega), collatz.even n hn]
+      have q : (n + 2 * (2 ^ t * m)) / 2 = n / 2 + 2 ^ t * m := by omega
+      rw [q]
+      obtain ⟨a, ha, hb⟩ := ih (n / 2) m
+      exact ⟨a, by omega, hb⟩
+    · rw [collatz.odd (n + 2 * (2 ^ t * m)) (by omega), collatz.odd n (by omega)]
+      have q : 3 * (n + 2 * (2 ^ t * m)) + 1 = (3 * n + 1) + 2 ^ t * (6 * m) := by ring
+      rw [q]
+      obtain ⟨a, ha, hb⟩ := ih (3 * n + 1) (6 * m)
+      refine ⟨a + 1, by omega, ?_⟩
+      rw [hb, pow_succ.nat]
+      ring
+
+-- Affine form with error bound: 2^e C^t(n) = 3^a n + b with a + e = t and
+-- 2b + 2^e <= 3^a 2^e (a odd steps, e halvings among the first t).
++ collatz.affine (t n : ℕ) : ∃ a e b, a + e = t ∧ 2 ^ e * collatz.iter n t = 3 ^ a * n + b ∧ 2 * b + 2 ^ e ≤ 3 ^ a * 2 ^ e
+  induction t with t ih
+  · refine ⟨0, 0, 0, by omega, ?_, ?_⟩
+    · rw [collatz.iter.zero, pow_zero.nat, pow_zero.nat]
+      ring
+    · rw [pow_zero.nat, pow_zero.nat]
+      omega
+  · rw [succ_eq_add_one.nat]
+    obtain ⟨a, e, b, hs, heq, hb⟩ := ih
+    rw [collatz.iter.succ]
+    by_cases hx : collatz.iter n t % 2 = 0
+    · refine ⟨a, e + 1, b, by omega, ?_, ?_⟩
+      · rw [collatz.even (collatz.iter n t) hx]
+        have h2 : 2 * (collatz.iter n t / 2) = collatz.iter n t := by omega
+        have r : 2 ^ (e + 1) * (collatz.iter n t / 2) = 2 ^ e * (2 * (collatz.iter n t / 2)) := by
+          rw [pow_succ.nat]
+          ring
+        rw [r, h2, heq]
+      · have r1 : 2 ^ (e + 1) = 2 * 2 ^ e := by
+          rw [pow_succ.nat]
+          ring
+        have r2 : 3 ^ a * (2 * 2 ^ e) = 2 * (3 ^ a * 2 ^ e) := by ring
+        rw [r1, r2]
+        omega
+    · refine ⟨a + 1, e, 3 * b + 2 ^ e, by omega, ?_, ?_⟩
+      · rw [collatz.odd (collatz.iter n t) (by omega)]
+        have r : 2 ^ e * (3 * collatz.iter n t + 1) = 3 * (2 ^ e * collatz.iter n t) + 2 ^ e := by ring
+        rw [r, heq, pow_succ.nat]
+        ring
+      · have r : 3 ^ (a + 1) * 2 ^ e = 3 * (3 ^ a * 2 ^ e) := by
+          rw [pow_succ.nat]
+          ring
+        rw [r]
+        omega

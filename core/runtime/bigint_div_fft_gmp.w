@@ -2019,6 +2019,49 @@ fn __bdiv_mag_div_single_to(q, a, alen_in, d, rem_slot, cache) (i64 i64 i64 i64 
   raw_store_u32(q, 4, sz)
   q
 
+# An exact inverse has an odd key. Shift out the leading one of a
+# normalized divisor to give its reciprocal a disjoint even key. Zero
+# means either an empty entry or a power of two, whose reciprocal
+# floor((2^128 - 1) / 2^63) - 2^64 is always 2^64 - 1.
+fn __bdiv_small_preinv(tls, d) (i64 i64) i64
+  Tungsten.alwaysinline!
+  key = d << 1
+  if key == 0
+    return -1
+  first = raw_load_u64(tls, 32)
+  if first == key
+    return raw_load_u64(tls, 40)
+  if raw_load_u64(tls, 48) == key
+    return raw_load_u64(tls, 56)
+  __bdiv_small_miss(tls, d, key)
+
+# The reciprocal seed table lives in runtime global state. Keep that
+# reference out of the code that Cinder imports into LTO callers.
+fn __bdiv_small_miss(tls, d, key) (i64 i64 i64) i64
+  Tungsten.noinline!
+  v = __bdiv_invert_limb(d)
+  raw_store_u64(tls, 48, raw_load_u64(tls, 32))
+  raw_store_u64(tls, 56, raw_load_u64(tls, 40))
+  raw_store_u64(tls, 32, key)
+  raw_store_u64(tls, 40, v)
+  v
+
+# With high < d the dividend fits two words even after normalization.
+# One quotient step suffices and its remainder fits a stack word.
+fn __bdiv_small_21(a, d, remainder) (i64 i64 i64) i64
+  Tungsten.alwaysinline!
+  shift = clz(d)
+  norm = d << shift
+  inv = __bdiv_small_preinv(__bi_tls_slot(0), norm)
+  hi = raw_load_u64(a, 8)
+  lo = raw_load_u64(a, 0)
+  # Both shifts remain defined when d is already normalized.
+  hi = (hi << shift) | __rt_lshr64(__rt_lshr64(lo, 1), 63 - shift)
+  lo = lo << shift
+  slot = stack_alloc(8)
+  q = __bdiv_qr_preinv(hi, lo, norm, inv, slot)
+  remainder != 0 ? __rt_lshr64(raw_load_u64(slot, 0), shift) : q
+
 -> __bdiv_mag_div_single_small_norm(a, alen, d) (i64 i64 i64) i64
   cache = (ccall_nobox("w_rt_bn_div_preinv_thread_cache") ## i64) + 0
   cap = alen <= 2 ? 2 : 4
@@ -2463,8 +2506,24 @@ fn __bdiv_mod84_fill(pool, d1, d0) (i64 i64 i64) i64
   raw_store_u64(entry, 16, v)
   v
 
-fn __bdiv_mod84_preinv(pool, d1, d0) (i64 i64 i64) i64
+# A short burst on a fresh thread can use the hot result slot
+# without allocating the 2 KB pool. Count the first two calls here
+# so promotion still happens after eight misses.
+fn __bdiv_mod84_cold(cache, d1, d0) (i64 i64 i64) i64
+  Tungsten.noinline!
+  misses = raw_load_u8(cache, 25)
+  if misses < 2
+    raw_store_u8(cache, 25, misses + 1)
+    return __bdiv_invert_pi1(d1, d0)
+  pool = __bi_pool_from_cache(cache)
+  raw_store_u64(pool, 1936, misses)
+  __bdiv_mod84_miss(pool, d1, d0)
+
+fn __bdiv_mod84_preinv(cache, d1, d0) (i64 i64 i64) i64
   Tungsten.alwaysinline!
+  pool = raw_load_u64(cache, 0)
+  if pool == 0
+    return __bdiv_mod84_cold(cache, d1, d0)
   # Keep the two most recent misses cheap for repeated divisors.
   s0 = pool + 1944
   s1 = pool + 1968
@@ -2525,8 +2584,11 @@ on arm64
   # For an estimate e and top pair D, form N - (e + 1)D by
   # subtracting D while e is in flight, then subtracting eD.
   # Form the addback candidate before checking the estimate so
-  # the first correction is branchless. Once the remainder is
-  # below D, fall through to 8. Only an underestimate needs 9.
+  # the first correction is branchless. Usually the high word
+  # proves the remainder is below D. At 9 compare the low words
+  # only on a tie, and subtract D only for an underestimate.
+  # Start the high products of the low pair before the low half
+  # needed by the final subtraction chain.
   # A borrow means the estimate was one too large (3).
   # When the top pairs match (4), R < D makes the digit B-1, B = 2^64.
   # The new remainder is D + (R-D)*B + next, with R-D in (-B^2, 0).
@@ -2552,8 +2614,8 @@ on arm64
       subs x6, x6, x10
       sbc x5, x5, x11
       mul x14, x12, x10
-      umulh x15, x12, x10
       msub x5, x12, x11, x5
+      umulh x15, x12, x10
       subs x6, x6, x14
       sbc x5, x5, x15
       adds x14, x6, x10
@@ -2562,17 +2624,16 @@ on arm64
       cinc x12, x12, lo
       csel x6, x14, x6, hs
       csel x5, x15, x5, hs
-      subs x14, x6, x10
-      sbcs x15, x5, x11
+      cmp x5, x11
       b.hs 9f
     8:
       orr x14, x17, x2
       cbz x14, 6f
       ldr x13, [x1, x2]
-      mul x14, x12, x8
       umulh x15, x12, x8
       mul x16, x12, x9
       umulh x4, x12, x9
+      mul x14, x12, x8
       adds x15, x15, x16
       adc x4, x4, xzr
       subs x13, x13, x14
@@ -2638,9 +2699,13 @@ on arm64
       adc x4, x11, x12
       b 2b
     9:
+      b.hi 12f
+      cmp x6, x10
+      b.lo 8b
+    12:
       add x12, x12, #1
-      mov x6, x14
-      mov x5, x15
+      subs x6, x6, x10
+      sbc x5, x5, x11
       b 8b
     ASM
 
@@ -2824,10 +2889,8 @@ fn __bdiv_mag_div_84(u, v, r_out) (i64 i64 i64) i64
 
 fn __bdiv_core_84(u, v, r_out, full_width, cache) (i64 i64 i64 i64 i64) i64
   Tungsten.alwaysinline!
-  # The two inline reciprocals live in the pool. Normalization needs
-  # just eight dividend and four divisor words, including room for the
-  # remainder. Avoid initializing the 16 KiB workspace on a fresh thread.
-  pool = __bi_pool_from_cache(cache)
+  # Eight dividend and four divisor words suffice for normalization
+  # and the remainder. No need to initialize the 16 KiB workspace.
   scratch = stack_alloc(96)
   un = u
   vn = v
@@ -2837,7 +2900,7 @@ fn __bdiv_core_84(u, v, r_out, full_width, cache) (i64 i64 i64 i64 i64) i64
     un = scratch
     vn = un + 64
     top = __bdiv_normalize84(un, u, v, shift)
-  dinv = __bdiv_mod84_preinv(pool, raw_load_u64(vn, 24), raw_load_u64(vn, 16))
+  dinv = __bdiv_mod84_preinv(cache, raw_load_u64(vn, 24), raw_load_u64(vn, 16))
   q = __bi_alloc_exact_from_tls(cache, 8)
   __bdiv_divmod_84_words(q + 16, un, vn, dinv, top, scratch, r_out)
   # Only boxed callers guarantee eight significant words. A raw
@@ -4114,7 +4177,7 @@ on arm64
   # last divisor pair. Even divisors need that pair for normalization.
   # The comparison on x5 survives the odd/even test and normalization.
   # At 5 the inline cache still holds full (key, inverse) pairs. Its
-  # second entry must be empty or solve8 would have promoted the cache.
+  # second entry holds no odd key or solve8 would have promoted the cache.
   #
   # The promoted table holds only inverses. Bits 4..14 of the normalized
   # divisor select a 16-byte set. A candidate is valid exactly when its
@@ -4992,6 +5055,8 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
         if d == 0
           __alg_die_as("ZeroDivisionError", "division by zero")
         return (ccall_nobox("w_rt_bigint_finish_one_limb", __rt_udiv64(av, d) ## i64, neg ## i64) ## i64) + 0
+      if alen == 2 && __rt_ult64(raw_load_u64(aa, 24), d) != 0
+        return w_rt_bigint_finish_one_limb(__bdiv_small_21(aa + 16, d, 0), neg)
       q = 0
       on arm64
         if alen > 4 && d < 0 && d + d != 0
@@ -5092,6 +5157,8 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
         if d == 0
           __alg_die_as("ZeroDivisionError", "division by zero")
         return (ccall_nobox("w_rt_bigint_finish_one_limb", __rt_urem64(v, d) ## i64, neg_a ## i64) ## i64) + 0
+      if alen == 2 && __rt_ult64(raw_load_u64(aa, 24), d) != 0
+        return w_rt_bigint_finish_one_limb(__bdiv_small_21(aa + 16, d, 1), neg_a)
       if alen <= 4 && d < 0
         cache = (ccall_nobox("w_rt_bn_div_preinv_thread_cache") ## i64) + 0
         dinv = __bdiv_preinv_cached(d, cache)
@@ -5156,7 +5223,9 @@ fn __bdiv_exact_wide(q, np, nn, dp, dn, n, shift) (i64 i64 i64 i64 i64 i64 i64) 
 
 -> __bdiv_release_recip_thread(dummy) (i64) i64
   Tungsten.export!("w_rt_bigint_div_release_recip_thread", "void")
-  pool = raw_load_u64(__bi_tls_slot(0), 0)
+  cache = __bi_tls_slot(0)
+  raw_store_u8(cache, 25, 0)
+  pool = raw_load_u64(cache, 0)
   if pool == 0
     return 0
   # Four-limb division can promote its table without a workspace.
@@ -7675,13 +7744,18 @@ fn __bgmp_div_by_zero() i64
 
 -> __bgmp_tdiv(a, b) (i64 i64) i64
   Tungsten.export!("w_bigint_tdiv")
-  # Expose the fixed-width quotient to LTO callers. Sign overlays
-  # and other sizes still use the general dispatcher.
+  # Expose the fixed-width quotients to LTO callers. The header
+  # checks exclude negative sizes before taking either shortcut.
   if __bgmp_both_pos_bigints?(a, b) != 0
     aa = __bi_ptr(a)
     bb = __bi_ptr(b)
-    if raw_load_i32(aa, 4) == 8 && raw_load_i32(bb, 4) == 4
+    an = raw_load_i32(aa, 4)
+    if an == 8 && raw_load_i32(bb, 4) == 4
       return __bdiv_quotient_84(aa + 16, bb + 16, __bi_tls_slot(0))
+    if an == 2 && raw_load_i32(bb, 4) == 1
+      d = raw_load_u64(bb, 16)
+      if __rt_ult64(raw_load_u64(aa, 24), d) != 0
+        return w_rt_bigint_from_u64(__bdiv_small_21(aa + 16, d, 0))
   if __bgmp_both_ints?(a, b) != 0
     return __bgmp_tdiv_immediate(a, b)
   __bdiv_div_any(a, b)
@@ -9926,9 +10000,10 @@ on arm64
     Tungsten.alwaysinline!
     tls = __bi_tls_slot(0)
     out = __bi_alloc_exact_from_tls(tls, 8)
-    # Skip both pointer loads until the second inline inverse is in use.
+    # Only a second exact inverse warrants the 32 KiB table. An
+    # even key belongs to a short general division or is empty.
     table = 0 ## i64
-    if raw_load_u64(tls, 48) != 0
+    if (raw_load_u64(tls, 48) & 1) != 0
       pool = raw_load_u64(tls, 0)
       if pool != 0
         table = raw_load_u64(pool, 0)

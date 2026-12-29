@@ -253,6 +253,146 @@
       raise "roots: incomplete fundamental orbit"
     self
 
+# Reindex the actual Weyl traversal, retaining its simple-root prefix.
+# The checker can reuse this table for any realization with the same
+# coroot evaluations. Its graph convention is minus the Cartan matrix.
++ CartanInventory
+  ro :rows, :edges, :top, :node
+
+  -> new(system)
+    @rank = system.simple.size
+    @signed_kind = nil
+    if system.kind.starts_with?("D")
+      @signed_kind = 0
+    elsif system.kind.starts_with?("B")
+      @signed_kind = 1
+    elsif system.kind.starts_with?("C")
+      @signed_kind = 2
+    @entries = system.cartan.map -> (row) row.map(-> (v) -v)
+    if @signed_kind != nil
+      order = system.classical_order()
+      @ordered = order.map -> (i) order.map(-> (j) @entries[i][j])
+    index = {}
+    @rows = []
+    @top = 0
+    height = 0
+    system.traversal.each_with_index -> (k,b)
+      index[k] = b
+      row = system.coordinates[k]
+      @rows.push(row)
+      level = 0
+      row.each -> (v) level += v
+      if level > height
+        @top = b
+        height = level
+    @edges = system.traversal.map -> (k)
+      system.reflections.map -> (perm) index[perm[k]]
+    @node = nil
+    highest = system.traversal[@top]
+    support = 0
+    system.coroots.each_with_index -> (h,j)
+      value = system.evaluate(h,highest)[0]
+      if value != 0
+        support += 1
+        if value == 1
+          @node = j
+    if support != 1
+      @node = nil
+
+  -> table(lines,name,rows,field)
+    parts = []
+    rows.each_with_index -> (row,i)
+      cols = []
+      row.each_with_index -> (v,j)
+        if v != 0
+          cols.push("if j = "+j.to_s+" then "+v.to_s+" else ")
+      parts.push("if i = "+i.to_s+" then ("+cols.join("")+"0) else ")
+    lines.push("-> "+name+" (i j : ℕ) : "+field+" := "+parts.join("")+"0")
+
+  -> emit(lines,name)
+    table(lines,name+".rootEntries",@entries,"ℝ")
+    table(lines,name+".rootCoordinates",@rows,"ℝ")
+    table(lines,name+".rootNext",@edges,"ℕ")
+    args = @rank.to_s+" "+name+".rootEntries "+@rows.size.to_s+" "+name+".rootCoordinates"
+    checked = args+" "+name+".rootNext"
+    lines.push("+ "+name+".inventory : stock.check "+checked)
+    lines.push("  unfold stock.check")
+    lines.push("  decide")
+    lines.push("+ "+name+".rootCensus : diagram.Count "+args)
+    lines.push("  exact diagram.count "+checked+" "+name+".inventory")
+    if @signed_kind != nil
+      table(lines,name+".standardEntries",@ordered,"ℝ")
+      order = @rank.to_s+" "+@signed_kind.to_s+" "+name+".standardEntries"
+      lines.push("+ "+name+".ordered : signed.standard "+order)
+      lines.push("  unfold signed.standard")
+      lines.push("  decide")
+      lines.push("+ "+name+".signed : diagram.Signed "+order+" "+@rows.size.to_s)
+      lines.push("  exact diagram.signed "+order+" "+@rows.size.to_s+" "+name+".ordered (by unfold signed.half; decide)")
+    if @node != nil
+      label = @top.to_s+" "+@node.to_s
+      lines.push("+ "+name+".marked : stock.mark "+args+" "+label)
+      lines.push("  unfold stock.mark")
+      lines.push("  decide")
+      lines.push("+ "+name+".fundamentalAdjoint : diagram.Action "+args+" "+label)
+      lines.push("  exact diagram.action "+checked+" "+name+".inventory "+label+" "+name+".marked")
+
+  # The same lowering traversal supplies the abstract weight table
+  # and the basis order used in the concrete action matrices.
+  -> minuscule(lines,name,i,weights)
+    op = name+".rep"+(i+1).to_s
+    table(lines,op+"Weights",weights,"ℝ")
+    args = @rank.to_s+" "+name+".rootEntries "+i.to_s+" "+weights.size.to_s+" "+op+"Weights"
+    lines.push("+ "+op+"Short : mini.check "+args)
+    lines.push("  unfold mini.check")
+    lines.push("  decide")
+    lines.push("+ "+op+"Labels : diagram.Weights "+args)
+    lines.push("  apply diagram.weights")
+    lines.push("  exact mini.certify "+args+" (by unfold mini.bonds; decide) (by decide) "+op+"Short")
+
+  -> vector(lines,name,values,field)
+    parts = []
+    values.each_with_index -> (v,i)
+      parts.push("if i = "+i.to_s+" then "+v.to_s+" else ")
+    lines.push("-> "+name+" (i : ℕ) : "+field+" := "+parts.join("")+"0")
+
+  # Read the arrow indices directly from the two sparse generator
+  # matrices. Parity on the lowering tree determines every sign.
+  -> pairing(lines,name,i,model)
+    op = name+".rep"+(i+1).to_s
+    index = {}
+    paths = []
+    colors = [1]
+    model.weights.each_with_index -> (row,b)
+      index[row.join(",")] = b
+      if b > 0
+        colors.push(-colors[model.parents[b][0]])
+      path = []
+      row.each_with_index -> (s,j)
+        if s == 0
+          path.push(b)
+        else
+          col = s == 1 ? model.down[j][b] : model.up[j][b]
+          path.push(col.keys[0])
+      paths.push(path)
+    opposite = model.weights.map -> (row)
+      neg = row.map -> (x) -x
+      index[neg.join(",")]
+    sign = 0
+    if opposite[0] == nil
+      opposite = []
+      model.weights.size.times -> (b) opposite.push(b)
+    else
+      sign = colors[opposite[0]]
+    table(lines,op+"Step",paths,"ℕ")
+    vector(lines,op+"Opposite",opposite,"ℕ")
+    vector(lines,op+"Color",colors,"ℝ")
+    args = @rank.to_s+" "+name+".rootEntries "+paths.size.to_s+" "+op+"Weights "+op+"Step "+op+"Opposite "+op+"Color ("+sign.to_s+")"
+    lines.push("+ "+op+"Form : polar.check "+args)
+    lines.push("  unfold polar.check")
+    lines.push("  decide")
+    lines.push("+ "+op+"Paired : diagram.Paired "+args+" "+i.to_s)
+    lines.push("  exact diagram.paired "+args+" "+i.to_s+" "+op+"Labels "+op+"Form")
+
 # Print the full action in the same coordinates as the reconstructed
 # Lie algebra. Each row checks the bracket for arbitrary algebra elements
 # and the highest-weight equations for the first coordinate vector.
@@ -263,10 +403,15 @@
 
   -> emit(coords)
     system = @lie.roots
+    census = CartanInventory.new(system)
+    census.emit(@lines,@name)
     modules = []
     system.simple.each_with_index -> (root,i)
       model = FundamentalModule.new(system.cartan,i).build().extend(@lie,coords)
       modules.push(model)
+      if model.minuscule
+        census.minuscule(@lines,@name,i,model.weights)
+        census.pairing(@lines,@name,i,model)
       certificate(model,i,root)
       proof = FundamentalOrbit.new(model).discover()
       SimpleCertificate.new(@name+".rep"+(i+1).to_s,@ty,@lines,proof,@name).emit()

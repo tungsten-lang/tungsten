@@ -466,21 +466,34 @@ separates all the roots. The search receives only the invariant polynomials.
 
 Use `ruby "$D/run.rb" --topology /tmp/satori` for the abstract
 quotient and diagram checks alone. The [Dynkin checks](dynkin_checks.rb)
-start from 23 Cartan matrices through E₈ and A₉, close the simple roots
-under reflections and check 140,260 ordered root pairs. They hide the
+start from 29 Cartan matrices through E₈ and A₉, close the simple roots
+under reflections and check 186,172 ordered root pairs. They hide the
 node order and change coordinates by a signed shear. After recovering
 the simple roots and Cartan entries they reconstruct the paths or forks
 and send the arm heights, shapes and dimensions to Satori for audit.
-Root subtraction identifies 13 fundamental adjoints.
+The [inventory checks](inventory_checks.rb) produce a proof of the
+complete root list on any matching quotient for each diagram. Root
+subtraction and highest-root labels independently identify the same
+16 fundamental adjoints. Satori certifies each on the abstract quotient.
 
-The [independent checks](classical_checks.rb) match all 780 classical
-roots against signed vectors paired with their coroots. They recover
-47 minuscule orbits on 1,878 weight lines, checking each against both
-the coroot criterion and the Weyl dimension product. Satori audits the
-actual weight tables and derives the generator relations, highest line
-and irreducibility for each. Every A diagram also exercises the
-arbitrary-rank natural module construction. The focused run replays
-damaged claims and tables together under fresh names.
+The [independent checks](classical_checks.rb) match all 1,284 classical
+roots against signed vectors paired with their coroots. Coverage includes
+B₂–B₈, C₃–C₈ and D₄–D₈, with the rank-two double bond counted once.
+The [signed inventory checks](signed_checks.rb) apply the arbitrary-rank
+theorem to these 18 diagrams and to each of B, C and D at ranks 9, 12,
+16, 24 and 32. The 15 additional cases compare the resulting counts
+with independent ambient root lists. They skip the full root-pair and
+module searches.
+
+The benchmark recovers 55 minuscule orbits on 2,376 weight lines and
+checks both the coroot criterion and the Weyl dimension product.
+Satori derives the generator relations, highest line, irreducibility
+and matching Cartan weights for each. It certifies 14 symmetric forms,
+15 alternating forms and 26 pairings with dual modules under the Cartan
+and simple generators. Every A diagram exercises the arbitrary-rank
+natural module construction. Negative controls include truncated lists,
+repeated rows, a false reflection loop, a reversed bond, an incorrect
+opposite weight, a changed lowering parity and a false transpose sign.
 
 The Tungsten specs cover [inventory and order](../../spec/dynkin_discovery_spec.w)
 and [fundamental modules](../../spec/fundamental_module_spec.w). Cases

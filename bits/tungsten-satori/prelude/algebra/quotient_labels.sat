@@ -1,0 +1,165 @@
+import algebra.quotient_weights
+import algebra.fundamental_minuscule
+
+-- A functional on the quotient Cartan is determined by the simple
+-- coroots. If a functional vanished on all of them but survived at t,
+-- prefixing it to the dual basis would give one too many pivots.
++ weight.separate (n : ℕ) (P T : (ℕ → ℂ) → Prop) (l : ℕ) (x : ℕ → (ℕ → ℂ)) (f : ℕ → ((ℕ → ℂ) → ℂ))
+    (sub : cx.Subspace T) (inc : ∀ t, P t → T t) (bound : ∀ t, T t → cx.block n t)
+    (cost : cx.codim P n = cx.codim T n + l) (axes : ∀ i < l, T (x i))
+    (F : ∀ j < l, cx.Dual P (f j)) (pair : ∀ i < l, ∀ j < l, f j (x i) = if j = i then complex.one else complex.zero)
+    (g : ((ℕ → ℂ) → ℂ)) (lin : ∀ u v, T u → T v → ∀ z, g (cx.add u (cx.mul z v)) = complex.add (g u) (complex.mul z (g v)))
+    (dead : ∀ t, P t → g t = complex.zero) (off : ∀ i < l, g (x i) = complex.zero) :
+    ∀ t, T t → g t = complex.zero
+  intro t ht
+  by_contra live
+  set a := (fun i : ℕ => if i = 0 then g else f (i-1)) with da
+  have law : ∀ i < l+1, ∀ u v, T u → T v → ∀ z, a i (cx.add u (cx.mul z v)) =
+      complex.add (a i u) (complex.mul z (a i v)) := by
+    intro i hi u v U V z
+    by_cases zero : i = 0
+    · simp only [da,if_pos zero]; exact lin u v U V z
+    have d := (F (i-1) (by omega)).lin
+    simp only [da,if_neg zero,d.plus,d.times]
+  have pivots : ∀ i < l+1, ∃ y, T y ∧ cx.block n y ∧ a i y ≠ complex.zero ∧ ∀ j < i, a j y = complex.zero := by
+    intro i hi
+    by_cases zero : i = 0
+    · refine ⟨t,ht,bound _ ht,?_,by intro j hj; omega⟩
+      rw [da,if_pos zero]; exact live
+    have b : i-1 < l := by omega
+    refine ⟨x (i-1),axes _ b,bound _ (axes _ b),?_,?_⟩
+    · rw [da,if_neg zero,pair _ b _ b,if_pos (by rfl)]; exact complex.one_ne_zero
+    intro j hj
+    by_cases first : j = 0
+    · rw [da,if_pos first,off _ b]
+    rw [da,if_neg first,pair (i-1) b (j-1) (by omega),if_neg (by omega)]
+  have high := (size.rank n T sub a (l+1) law pivots).2
+  have low : cx.codim (size.flag T a (l+1)) n ≤ cx.codim P n := by
+    apply size.prefix
+    intro y Y block
+    refine ⟨inc _ Y,?_⟩
+    intro i hi
+    by_cases zero : i = 0
+    · rw [da,if_pos zero,dead _ Y]
+    rw [da,if_neg zero,(F (i-1) (by omega)).kill _ Y]
+  omega
+
++ weight.linear (P : (ℕ → ℂ) → Prop) (f : ℕ → ((ℕ → ℂ) → ℂ)) (w : (ℕ → ℝ)) (l : ℕ) :
+    (∀ j < l, cx.Dual P (f j)) → cx.Dual P (stock.form l f w)
+  induction l with F l ih F
+  · refine ⟨⟨?_,?_⟩,?_⟩
+    · intro u v; simp only [stock.form,csum.zero,complex.add_zero]
+    · intro z v; simp only [stock.form,csum.zero,complex.mul_zero]
+    intro t H; rw [stock.form,csum.zero]
+  rw [succ_eq_add_one.nat] at F ⊢
+  have D := ih (by intro i hi; exact F i (by omega))
+  have last := F l (by omega)
+  have step : ∀ t, stock.form (l+1) f w t =
+      complex.add (stock.form l f w t) (complex.mul (complex.of_real (w l)) (f l t)) := by
+    intro t; simp only [stock.form,csum.succ]
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro u v; simp only [step,D.lin.plus,last.lin.plus]; ring
+  · intro z v; simp only [step,D.lin.times,last.lin.times]; ring
+  intro t H; rw [step,D.kill _ H,last.kill _ H,complex.mul_zero,complex.add_zero]
+
+-- Normalize the Killing duals of the fundamental coweights on the
+-- selected axes. The same labels hold on all normalized triples.
+-> weight.dual (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (x d : ℕ → (ℕ → ℂ)) (j : ℕ) (t : (ℕ → ℂ)) : ℂ :=
+  complex.mul (K t (d j)) (complex.inv (K (x j) (d j)))
+
++ weight.units (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (r : (ℕ → ℂ)) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e)
+    (x d : ℕ → (ℕ → ℂ)) (N : ∀ i < l, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i)) :
+    (∀ j < l, cx.Dual P (weight.dual K x d j)) ∧
+    ∀ i < l, ∀ j < l, weight.dual K x d j (x i) = if j = i then complex.one else complex.zero
+  constructor
+  · intro j hj
+    have F := R.killing.dual (d j) (R.maximal.split.inside _ (N j hj).2.inside)
+    refine ⟨⟨?_,?_⟩,?_⟩
+    · intro u v; simp only [weight.dual,F.lin.plus]; ring
+    · intro z v; simp only [weight.dual,F.lin.times]; ring
+    intro t H; rw [weight.dual,F.kill _ H,complex.zero_mul]
+  intro i hi j hj
+  have E := (N i hi).1.dual (d j) (N j hj).2.inside
+  rw [stock.duality n B P K T r l e L x d N j hj i hi] at E
+  unfold weight.dual
+  by_cases same : j = i
+  · rw [if_pos (by omega),complex.one_mul] at E
+    have nz : K (x i) (d j) ≠ complex.zero := by
+      intro dead
+      have pos := (N i hi).1.positive
+      rw [dead,rs.twice,complex.add_zero] at E
+      rw [← E,complex.zero_re] at pos; linarith
+    rw [if_pos same,same]
+    rw [same] at nz
+    exact complex.mul_inv_cancel _ nz
+  rw [if_neg (by omega),complex.zero_mul] at E
+  have z : K (x i) (d j) = complex.zero := by
+    apply rs.half; rw [E,rs.twice,complex.add_zero]
+  rw [if_neg same,z,complex.zero_mul]
+
+-- Realize arbitrary labels as complex weights on the actual quotient
+-- Cartan. A lowering step subtracts the simple root as a functional
+-- on the whole torus, including away from the chosen axes.
+-> weight.Chart (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (a : ℕ → ℕ → ℝ) (f : ℕ → ((ℕ → ℂ) → ℂ)) : Prop :=
+  ∀ w : ℕ → ℝ, cx.Dual P (stock.form l f w) ∧
+    (∀ i < l, ∀ v h y z, fund.Triple n B P T v h y z → base.same T (e i) v →
+      stock.form l f w h = complex.of_real (w i)) ∧
+    ∀ i < l, ∀ s t, T t →
+      complex.add (stock.form l f (mini.shift a i s w) t) (complex.mul (complex.of_real s) (e i t)) =
+        stock.form l f w t
+
+-> weight.Realization (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (a : ℕ → ℕ → ℝ) : Prop :=
+  ∃ f, weight.Chart n B P T l e a f
+
++ weight.chart (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e)
+    (x d : ℕ → (ℕ → ℂ)) (N : ∀ i < l, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i))
+    (a : ℕ → ℕ → ℝ) (labels : ∀ i < l, ∀ j < l, a i j = 0-complex.re (e j (x i))) :
+    weight.Chart n B P T l e a (weight.dual K x d)
+  obtain ⟨F,pair⟩ := weight.units n B P K T R r l e L x d N
+  have axes : ∀ i < l, T (x i) := by
+    intro i hi
+    have real := (N i hi).1.real
+    unfold rs.real at real
+    exact real.1
+  have inc : ∀ t, P t → T t := by
+    intro t dead
+    apply (zero t).mp
+    refine ⟨S.ideal.inside _ dead,?_⟩
+    intro u H; exact S.ideal.stable u t (R.maximal.split.inside _ H) dead
+  intro w
+  have W := weight.linear P _ w l F
+  refine ⟨W,?_,?_⟩
+  · intro i hi v h y z H same
+    refine stock.coordinate l (weight.dual K x d) w i hi h ?_
+    intro j hj
+    have eq := stock.compare n B P S K T R _ _ _ _ _ _ (N i hi).1 H same (d j) (N j hj).2.inside
+    have q := pair i hi j hj
+    unfold weight.dual at q ⊢
+    rw [eq,q]
+  intro i hi s t ht
+  have root := (L.good i hi).1.1
+  have V := weight.linear P _ (mini.shift a i s w) l F
+  set g := (fun u => complex.add (complex.add (stock.form l (weight.dual K x d) (mini.shift a i s w) u)
+    (complex.mul (complex.of_real s) (e i u))) (complex.mul (complex.neg complex.one) (stock.form l (weight.dual K x d) w u))) with dg
+  have vanishes : ∀ v, T v → g v = complex.zero := by
+    refine weight.separate n P T l x _ R.maximal.split.sub inc R.maximal.split.inside (size.cartan n B P S K T R sys zero r D l e L) axes F pair g ?_ ?_ ?_
+    · intro u v U Y z
+      simp only [dg,sys.linear _ root _ _ U Y z,W.lin.plus,W.lin.times,V.lin.plus,V.lin.times]
+      ring
+    · intro u dead
+      rw [dg,V.kill _ dead,W.kill _ dead,sys.quotient _ root _ dead]; ring
+    intro b hb
+    rw [dg,stock.coordinate l _ _ b hb _ (pair b hb),stock.coordinate l _ _ b hb _ (pair b hb),
+      mini.shift,labels b hb i hi]
+    have real := (N b hb).1.real
+    unfold rs.real at real
+    apply complex.ext <;> simp [real.2 _ root] <;> ring
+  have eq := vanishes t ht
+  rw [dg] at eq
+  exact roots.cancel _ _ eq
+
++ weight.realize (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e)
+    (x d : ℕ → (ℕ → ℂ)) (N : ∀ i < l, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i))
+    (a : ℕ → ℕ → ℝ) (labels : ∀ i < l, ∀ j < l, a i j = 0-complex.re (e j (x i))) :
+    weight.Realization n B P T l e a
+  exact ⟨weight.dual K x d,weight.chart n B P S K T R sys zero r D l e L x d N a labels⟩

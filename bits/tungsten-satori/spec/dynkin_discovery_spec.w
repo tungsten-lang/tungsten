@@ -83,6 +83,21 @@ use ../lib/satori
   HiddenChamber.new(sys)
   if sys.kind != label || sys.heights.size != rank || sys.chain.size != rank
     raise "wrong finite diagram " + label
+  census = CartanInventory.new(sys)
+  fundamental = !label.starts_with?("A") && !label.starts_with?("C") && label != "B2"
+  if (census.node != nil) != fundamental || census.rows.size != count
+    raise "wrong fundamental adjoint " + label
+  lines = []
+  census.emit(lines,"probe")
+  script = lines.join("\n")
+  if !script.contains?("+ probe.rootCensus : diagram.Count ") || script.contains?("+ probe.fundamentalAdjoint : diagram.Action ") != fundamental
+    raise "missing quotient certificate " + label
+  signed = label.starts_with?("B") || label.starts_with?("C") || label.starts_with?("D")
+  if script.contains?("+ probe.signed : diagram.Signed ") != signed
+    raise "wrong signed presentation " + label
+  census.edges.each_with_index -> (row,k)
+    if k >= rank && !row.any?(-> (b) b < k)
+      raise "unreachable inventory row"
   layers = []
   if label.starts_with?("A") || label.starts_with?("B") || label.starts_with?("C") || label.starts_with?("D")
     rank.times -> (i)
@@ -96,6 +111,18 @@ use ../lib/satori
   if sys.inventory.map(-> (layer) layer.size) != layers
     raise "wrong root inventory " + label
   sys
+
+-> check_pairing(sys,i,sign)
+  model = FundamentalModule.new(sys.cartan,i).build()
+  lines = []
+  CartanInventory.new(sys).pairing(lines,"test",i,model)
+  if !lines.join("\n").contains?("Color ("+sign.to_s+") "+i.to_s)
+    raise "wrong pairing sign"
+
+check_pairing(check_orbit("B3",3,18,nil,2,1,2),2,1)
+check_pairing(check_orbit("C3",3,18,nil,2,2,1),0,-1)
+check_pairing(check_orbit("D4",4,24,1),3,1)
+check_pairing(check_orbit("A3",3,12),0,0)
 
 check_orbit("A1",1,2)
 check_orbit("A5",5,30)

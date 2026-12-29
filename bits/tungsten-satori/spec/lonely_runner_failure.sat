@@ -1,0 +1,11 @@
+import lonely_runner
+
+-- Speeds 2 and 4 are both even: at t = 1/2 every runner is back at the start.
++ forced_needs_non_multiple : lrc.lonely (2 + 1) 2 (fun i => 2 * i + 2) 1 2
+  apply lrc.forced_divisor 2 2 (fun i => 2 * i + 2) (by omega) (by omega)
+  intro i hi
+  omega
+
+-- The window count needs 2R <= Q.
++ window_needs_room : lrc.count (fun s => s % 4 < 3 ∨ 4 - s % 4 < 3) 4 = 2 * 3 - 1
+  exact lrc.count.window 4 3 (by omega) (by omega)

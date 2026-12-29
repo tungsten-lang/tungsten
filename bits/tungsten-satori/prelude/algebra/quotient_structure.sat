@@ -1,4 +1,6 @@
-import algebra.fundamental_adjoint
+import algebra.signed_inventory
+import algebra.quotient_action
+import algebra.dynkin_family
 import algebra.path_inventory
 
 -- The graph and all counts refer to the same positive chamber. A
@@ -8,9 +10,19 @@ prop_structure diagram.Nodes (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → 
   axes : ∀ i < l, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i)
   graph : tree.Graph l (fun i j => 0-complex.re (e j (x i))) (fun i => complex.re (K (d i) r))
   topology : tree.Topology l (fun i j => 0-complex.re (e j (x i)))
-  order : ∃ c b p, tree.Presentation l (fun i j => 0-complex.re (e j (x i))) (fun i => complex.re (K (d i) r)) c b p
+  order : ∃ c b p, tree.Presentation l (fun i j => 0-complex.re (e j (x i))) (fun i => complex.re (K (d i) r)) c b p ∧
+    (family.chain l (fun i j => 0-complex.re (e j (x i))) c b ∨ family.branch l (fun i j => 0-complex.re (e j (x i))) c b)
+  frame : cx.Simple n B P ∧ lift.Determined P T l x ∧ ∃ k E z, cx.Frame n P k E z
+  weights : ∀ a, (∀ i < l, ∀ j < l, a i j = 0-complex.re (e j (x i))) → weight.Realization n B P T l e a
+  inventory : ∀ a, (∀ i < l, ∀ j < l, a i j = 0-complex.re (e j (x i))) →
+    ∀ k v next, stock.check l a k v next →
+      m = k ∧ size.List T (rs.root n B P T) k (fun b => stock.form l e (v b)) ∧
+      ∀ b j, stock.mark l a k v b j → ∃ y, stock.Fundamental n B P T r (e j) (stock.form l e (v b)) y
   orbit : ∀ w, rs.root n B P T w ↔ invt.orbit T l e x w
   valid : ∀ k f, invt.Table T l e x k f → m = k
+  signed : ∀ t, signed.standard l t (fun i j => 0-complex.re (e j (x i))) →
+    (∀ u, rs.root n B P T u ↔ signed.inventory T (l-1) t (weight.dual K x d) u) ∧
+    m = 2*signed.half (l-1) t
   natural : mini.path l (fun i j => 0-complex.re (e j (x i))) →
     (∀ w, rs.root n B P T w ↔ chain.interval T l e w) ∧ m = l*(l+1) ∧
     mini.Module l (fun i j => 0-complex.re (e j (x i))) 0 (l+1)
@@ -41,11 +53,25 @@ prop_structure diagram.Structure (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) 
     obtain ⟨x,d,N,G⟩ := tree.realize n B P S K T R sys zero r D l e L
     have X : ∀ i < l, base.Axis n B P K T (e i) (x i) := by intro i hi; exact (N i hi).1
     obtain ⟨i,hi,pos⟩ := invt.pivot n B P S K T R sys zero r D l e L x X z M.1
-    refine ⟨x,d,N,G,tree.derive l _ _ G,tree.order l _ _ G (by omega),
-      invt.complete n B P S K T R sys zero r D l e L x X,?_,?_,?_⟩
+    obtain ⟨c,b,p,F⟩ := tree.order l _ _ G (by omega)
+    obtain ⟨k,E,z,frame,joint,small⟩ := R.basis
+    refine ⟨x,d,N,G,tree.derive l _ _ G,⟨c,b,p,F,family.recognize l _ _ G c b p F⟩,
+      ⟨S,lift.determine n B P S K T R sys zero r D l e L x d N,k,E,z,frame⟩,
+      weight.realize n B P S K T R sys zero r D l e L x d N,?_,
+      invt.complete n B P S K T R sys zero r D l e L x X,?_,?_,?_,?_⟩
+    · intro a labels k v next ok
+      have table := stock.lift n B P K T r l e L x d N a labels k v next ok
+      refine ⟨?_,invt.list n B P S K T R sys zero r D l e L x X k _ table,?_⟩
+      · rw [← count]
+        exact invt.count n B P S K T R sys zero r D l e L x X k _ table
+      intro row j mark
+      exact stock.fundamental n B P S K T R sys zero r D l e L x d N a labels k v next ok row j mark
     · intro k f A
       rw [← count]
       exact invt.count n B P S K T R sys zero r D l e L x X k f A
+    · intro t order
+      rw [← count]
+      exact signed.analyze n B P S K T R sys zero r D l e L x d N t order
     · intro path
       rw [← count]
       exact chain.analyze n B P S K T R sys zero r D l e L x d N (fun i j => 0-complex.re (e j (x i))) (by intro k j; rfl) _ G (by omega) path
@@ -66,3 +92,84 @@ prop_structure diagram.Structure (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) 
   obtain ⟨r,D⟩ := basis
   obtain ⟨l,m,A⟩ := diagram.analyze n B P S K T R sys zero r D
   exact ⟨r,l,m,A⟩
+
+-- A single numerical certificate works in every matching chamber.
+-> diagram.Count (l : ℕ) (a : ℕ → ℕ → ℝ) (k : ℕ) (v : ℕ → (ℕ → ℝ)) : Prop :=
+  ∀ n B P K T r m e x d, diagram.Nodes n B P K T r l m e x d →
+    (∀ i < l, ∀ j < l, a i j = 0-complex.re (e j (x i))) →
+    m = k ∧ size.List T (rs.root n B P T) k (fun b => stock.form l e (v b))
+
++ diagram.count (l : ℕ) (a : ℕ → ℕ → ℝ) (k : ℕ) (v : ℕ → (ℕ → ℝ)) (next : ℕ → ℕ → ℕ) (ok : stock.check l a k v next) : diagram.Count l a k v
+  intro n B P K T r m e x d D labels
+  have census := D.inventory a labels k v next ok
+  exact ⟨census.1,census.2.1⟩
+
+-> diagram.Action (l : ℕ) (a : ℕ → ℕ → ℝ) (k : ℕ) (v : ℕ → (ℕ → ℝ)) (b j : ℕ) : Prop :=
+  ∀ n B P K T r m e x d, diagram.Nodes n B P K T r l m e x d →
+    (∀ i < l, ∀ j < l, a i j = 0-complex.re (e j (x i))) →
+    ∃ y, stock.Fundamental n B P T r (e j) (stock.form l e (v b)) y
+
++ diagram.action (l : ℕ) (a : ℕ → ℕ → ℝ) (k : ℕ) (v : ℕ → (ℕ → ℝ)) (next : ℕ → ℕ → ℕ) (ok : stock.check l a k v next) (b j : ℕ) (mark : stock.mark l a k v b j) : diagram.Action l a k v b j
+  intro n B P K T r m e x d D labels
+  exact (D.inventory a labels k v next ok).2.2 b j mark
+
+-- Match the padded label coordinates used by the minuscule checker
+-- to the Cartan of an arbitrary quotient with these entries.
+-> diagram.Weights (l : ℕ) (a : ℕ → ℕ → ℝ) (j k : ℕ) (v : ℕ → (ℕ → ℝ)) : Prop :=
+  ∀ n B P K T r m e x d, diagram.Nodes n B P K T r l m e x d →
+    (∀ i < l, ∀ b < l, a i b = 0-complex.re (e b (x i))) →
+    mini.Module l (mini.matrix l a) j k (fun b => mini.pad l (v b)) ∧
+    weight.Realization n B P T l e (mini.matrix l a)
+
++ diagram.weights (l : ℕ) (a : ℕ → ℕ → ℝ) (j k : ℕ) (v : ℕ → (ℕ → ℝ))
+    (action : mini.Module l (mini.matrix l a) j k (fun b => mini.pad l (v b))) :
+    diagram.Weights l a j k v
+  intro n B P K T r m e x d D labels
+  constructor
+  · exact action
+  apply D.weights (mini.matrix l a)
+  intro i hi b hb
+  rw [mini.matrix,if_pos hi,labels i hi b hb]
+
+-- A rank-independent certificate needs only the ordered Cartan
+-- entries. No list of roots or reflection permutations is an input.
+-> diagram.Signed (l t : ℕ) (a : ℕ → ℕ → ℝ) (k : ℕ) : Prop :=
+  ∀ n B P K T r m e x d, diagram.Nodes n B P K T r l m e x d →
+    (∀ i < l, ∀ j < l, a i j = 0-complex.re (e j (x i))) →
+    (∀ u, rs.root n B P T u ↔ signed.inventory T (l-1) t (weight.dual K x d) u) ∧ m = k
+
++ diagram.signed (l t : ℕ) (a : ℕ → ℕ → ℝ) (k : ℕ) (order : signed.standard l t a)
+    (count : 2*signed.half (l-1) t = k) : diagram.Signed l t a k
+  intro n B P K T r m e x d D labels
+  obtain ⟨pos,kind,lab⟩ := order
+  have actual : signed.standard l t (fun i j => 0-complex.re (e j (x i))) := by
+    refine ⟨pos,kind,?_⟩
+    intro i hi j hj; rw [← labels i hi j hj,lab i hi j hj]
+  rw [← count]
+  exact D.signed t actual
+
+-- Turn a checked weight table into complex operators on the quotient
+-- Cartan and all normalized simple triples, with a perfect pairing.
+-> diagram.Paired (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (r : ℝ) (j : ℕ) : Prop :=
+  polar.Form d q c r ∧
+  (r ≠ 0 ↔ ∃ b < d, ∀ i < l, v b i = 0-v 0 i) ∧
+  ∀ n B P K T u m e x z, diagram.Nodes n B P K T u l m e x z →
+    (∀ i < l, ∀ b < l, a i b = 0-complex.re (e b (x i))) →
+    mini.Module l (mini.matrix l a) j d (fun b => mini.pad l (v b)) ∧
+    ∃ f, strings.Action n B P T l e a f d v p ∧
+      strings.Action n B P T l e a f d (polar.other r v) p ∧ polar.Invariant l f d v p q c r ∧
+      ∃ k E Z, cx.Frame n P k E Z ∧ ∀ M W, lift.Certificate n B P T l e f v p r x k E Z M W →
+        lift.Extension n B P T l e f v p r d q c (lift.act k Z M) (lift.act k Z W)
+
++ diagram.paired (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (q : ℕ → ℕ) (c : (ℕ → ℝ)) (r : ℝ) (j : ℕ) (weights : diagram.Weights l a j d v)
+    (cert : polar.check l a d v p q c r) : diagram.Paired l a d v p q c r j
+  refine ⟨polar.form l a d v p q c r cert,polar.classify l a d v p q c r cert,?_⟩
+  intro n B P K T u m e x z D labels
+  obtain ⟨M,f,C⟩ := weights n B P K T u m e x z D labels
+  have A := strings.build n B P T l e a f d v p C cert.1.2
+  have V := strings.build n B P T l e a f d (polar.other r v) p C (polar.dual l a d v p q c r cert)
+  have I := polar.invariant l a d v p q c r cert f
+  obtain ⟨S,sep,k,E,Z,F⟩ := D.frame
+  refine ⟨M,f,A,V,I,k,E,Z,F,?_⟩
+  intro X Y check
+  exact lift.extend n B P T l e f v p r d q c x S sep a A V I k E Z F X Y check

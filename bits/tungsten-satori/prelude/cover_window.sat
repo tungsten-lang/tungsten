@@ -1,0 +1,48 @@
+-- Scalar implications used by sum-support windows and cover deficits.
+-- The measure estimates are explicit hypotheses.
+import order
+
++ window.gap (a s e L W : ℝ)
+    (avg : L*a+s ≤ 2*L*W) (cap : 2*L*W ≤ 2*L*(a+s+e)) :
+    s ≤ (a+2*s+2*e)*L
+  have eq : 2*L*(a+s+e)-L*a = (a+2*s+2*e)*L := by ring
+  linarith
+
++ window.strip (a s e part W : ℝ)
+    (tails : a-part+2*s ≤ W) (small : W ≤ a+s+e) :
+    s-e ≤ part
+  linarith
+
++ window.span (a s e G L W : ℝ)
+    (strip : G-L+2*s ≤ W) (cap : W ≤ a+s+e) :
+    G ≤ a+L-s+e
+  linarith
+
++ window.disjoint (a s e G L missing : ℝ)
+    (cost : G+L-a-s-e ≤ missing) (ends : missing ≤ G-a) :
+    L ≤ s+e
+  linarith
+
++ window.overlap (a s e G L missing : ℝ)
+    (cost : G+L-a-s-e ≤ missing) (ends : missing ≤ G-a+(2*L-G))
+    (short : L ≤ 2*s-e) : G ≤ 3*s
+  linarith
+
++ window.tighten (a s e G L W missing : ℝ)
+    (strip : G-L+2*s ≤ W) (cap : W ≤ a+s+e)
+    (cost : G+L-a-s-e ≤ missing) (ends : missing ≤ G-a) :
+    G ≤ a+2*e
+  linarith [window.span a s e G L W strip cap, window.disjoint a s e G L missing cost ends]
+
++ window.uncovered (gap loss rest excess : ℝ)
+    (cover : gap ≤ rest+excess) (required : loss ≤ gap) :
+    loss-excess ≤ rest
+  linarith
+
++ window.split (n k w c T R : ℝ)
+    (budget : (1-k*w)*(n+k+T) ≤ n+1-R+k*c*T)
+    (pos : 0 ≤ T) (cost : 0 ≤ 1-k*(w+c)) :
+    k-1+R ≤ k*w*(n+k)
+  have slack := mul_nonneg.real (1-k*(w+c)) T cost pos
+  have eq : (1-k*w)*(n+k+T)-(n+1-R+k*c*T) = k-1+R-k*w*(n+k)+(1-k*(w+c))*T := by ring
+  linarith

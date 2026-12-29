@@ -76,6 +76,7 @@ module Tungsten
       @namespace_prefix = nil
 
       @nested_methods = 0
+      @method_name_ahead = false
     end
 
     def file=(path)
@@ -119,9 +120,14 @@ module Tungsten
     end
 
     def next_token
-      return super unless @lexer_adapter
+      if @lexer_adapter
+        @token = @lexer_adapter.next_token
+      else
+        super
+      end
+      return @token unless @token.type == :ID_WITH_ARITY && !@method_name_ahead
 
-      @token = @lexer_adapter.next_token
+      @lexer_adapter ? @lexer_adapter.split_arity : split_arity
     end
 
     def scan(pattern)
@@ -2419,6 +2425,7 @@ module Tungsten
       if node_class == Fn
         next_token  # consume KEYWORD(:fn)
       else
+      @method_name_ahead = true
         consume :"->"
       end
 
@@ -2430,6 +2437,7 @@ module Tungsten
       if @token.type?(:TYPE_HINT) && fold_hint_text?(@token.value)
         return parse_fold_block_lambda
       end
+      @method_name_ahead = @token.type?(:".")
 
       # Space is optional before ( for anonymous lambdas: ->(x) body
       if !consumed_space && !@token.type?(:"(")
@@ -2449,6 +2457,7 @@ module Tungsten
       elsif @token.type?(:ID) && @token.value == "self" && check(/\./)
         error "use '-> .method_name' for class methods (not '-> self.method_name')"
       end
+        @method_name_ahead = false
 
       fused_and_parameters = @token.type?(:"&(") || @token.type?(:"<(")
       # `-> //1`: `/` with an arity. The lexer reads the slashes as one `//`.

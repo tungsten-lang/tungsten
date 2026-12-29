@@ -673,13 +673,13 @@ module Tungsten
 
     # The arity-contract failure every engine raises for a fixed-signature
     # method (compiler/lib/builtin_arity.w, runtime.c w_arity_contract_error).
-    def check_arity!(method_name, args, expected)
-      return if args.size == expected
+    def check_arity!(method_name, count, expected)
+      return if count == expected
 
       noun = expected == 1 ? "argument" : "arguments"
       raise typed_runtime_error(
         "ArgumentError",
-        "'#{method_name}' takes #{expected} #{noun}, got #{args.size} — arguments are never silently dropped or padded"
+        "'#{method_name}' takes #{expected} #{noun}, got #{count} — arguments are never silently dropped or padded"
       )
     end
 
@@ -1565,6 +1565,10 @@ module Tungsten
 
       if op == :|
         if left.is_a?(Quantity)
+      if op == :/ && node.right.is_a?(AST::Int) && node.left.is_a?(AST::Var) && (func = named_function(node.left))
+        return method_reference(node, func)
+      end
+
           return convert_quantity_pipe(left, node.right)
         end
         if left.is_a?(Numeric) && !node.right.is_a?(AST::Int) && !unit_pipe_rhs_shadowed?(node.right)
@@ -2289,6 +2293,26 @@ module Tungsten
         if File.exist?(cache_path)
           payload = Tungsten::Runtime::CacheIntegrity.unwrap(File.binread(cache_path))
           payload ? Marshal.load(payload) : {}
+    # The function that a bare name stands for: not a variable, not even one
+    # that holds a lambda.
+    def named_function(var)
+      value = resolve_cached_local(var, var.name)
+      value if value.is_a?(AST::Def) && value.name.to_s == var.name
+    end
+
+    # `add/2`: the function `add` as a lambda of two arguments.
+    def method_reference(node, func)
+      arity = node.right.value
+      params = func.args || EMPTY_ARGS
+      required = params.each_with_index.count { |param, i| param.default.nil? && i != func.splat_index }
+      check_arity!("#{func.name}/#{arity}", arity, required) if arity < required
+      check_arity!("#{func.name}/#{arity}", arity, params.size) if arity > params.size && func.splat_index.nil?
+
+      names = Array.new(arity) { |i| "__mr#{i + 1}" }
+      call = AST::Call.new(nil, func.name, names.map { |name| AST::Var.new(name) }).copy_location_from(node)
+      visit_def(AST::Def.new(nil, names.map { |name| AST::Arg.new(name) }, call))
+    end
+
         else
           {}
         end

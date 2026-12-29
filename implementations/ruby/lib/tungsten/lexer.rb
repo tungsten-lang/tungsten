@@ -239,6 +239,17 @@ module Tungsten
       @token.value = value
     end
 
+    # `half/2` is one token in a method's name (`-> half/2`). Anywhere else it
+    # is `half`, a slash and a number, and this goes back to after the name.
+    def split_arity
+      name, slash, arity = @token.value.partition("/")
+      self.pos -= slash.length + arity.length
+      @cols -= slash.length + arity.length
+      token :ID, name
+      @last_significant_token_type = :ID
+      @token
+    end
+
     def tokens
       list = []
       list << next_token.clone until @token.type?(:EOF)
@@ -756,6 +767,10 @@ module Tungsten
       # map operator: /method (no space before slash, identifier after)
       elsif skip_scan(%r{/(?=[a-z_Σ∫πτϕφℯℇ∞ℎℏσεμµΔ°])})
         token :MAP
+
+      # A slash before anything else, as in `half/2`
+      elsif skip_scan(%r{/})
+        token :/
 
       # Superscript digits → SUPERSCRIPT
       elsif (text = scan(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/))

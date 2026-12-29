@@ -1869,12 +1869,12 @@ module Tungsten
         # range.w, tuple.w, ...); a surplus one is an ArgumentError on every
         # engine, never Ruby's first(n).
         interpreter.define_method_builtin("first") do |recv, args, _block|
-          interpreter.check_arity!("first", args, 0)
+          interpreter.check_arity!("first", args.size, 0)
           recv.first
         end
 
         interpreter.define_method_builtin("last") do |recv, args, _block|
-          interpreter.check_arity!("last", args, 0)
+          interpreter.check_arity!("last", args.size, 0)
           recv.last
         end
 

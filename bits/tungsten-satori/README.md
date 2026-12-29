@@ -578,16 +578,21 @@ dimension over ℚ or ℝ.
 | 8 | 24 | sl₅ | 15–24 |
 | 12 | 48 | sl₇ | 16–48 |
 | 14 | 36 | sp₈ | 18–36 |
+| [22](benchmarks/discovery/EXCEPTIONAL.md#binary-form-of-degree-22) | 52 | F₄ | 26–52 |
 
 The generated `rootBound` uses the original input maps, their linearity,
 injectivity on the module, the source bracket and action identities,
 finite dimension and `sl2.Lie` (including simplicity). The
 [explicit brackets](lib/natural_bracket.w) attain the bounds. For degree
 14 the eight-dimensional string itself preserves an alternating form,
-so its symmetric square gives the 36-dimensional witness.
+so its symmetric square gives the 36-dimensional witness. For degree
+22 the solver builds F₄ by closing the generators of its 26-dimensional
+module under commutators. The principal sl₂ action gives strings of
+highest weights 22, 14, 10 and 2.
 
 Use `--bounds` to stop at the cheaper [intervals](prelude/algebra/sl2_gap.sat).
-Use `--classified` for the fundamental modules of the witnesses. For the
+Use `--classified` for the fundamental modules of the classical witnesses
+and the 26-dimensional action of the concrete F₄ witness. For the
 quintic and octic this also includes alternative conditional proofs.
 One derives [carrier.Matrix](prelude/algebra/sl2_carrier.sat) from simplicity and
 [a small real representation with a compatible form](prelude/algebra/sl2_realization.sat).
@@ -661,6 +666,11 @@ Satori [builds the representation space](prelude/algebra/highest_coordinates.sat
 as a product of complex lines. The sharp bound requires no additional
 classification, representation or coordinate hypotheses.
 
+At dimension 52, [`torus.f4`](prelude/algebra/quotient_f4.sat)
+deduces the F₄ diagram and realizes a faithful 26-dimensional action
+with an invariant symmetric form. The degree-22 proof applies this
+theorem to the complex quotient of any competitor attaining the bound.
+
 Satori derives the [Chevalley–Serre relations](prelude/algebra/chevalley_serre.sat)
 and [triangular decomposition](prelude/algebra/triangular_decomposition.sat)
 on the abstract quotient. For each certified minuscule table,
@@ -675,6 +685,14 @@ Both actions are faithful and preserve the pairing together.
 formula to prune larger weights before building matrices. For example,
 `--dimension 14 --form alternating C3` finds (0,0,1), while requesting
 a symmetric form at the same dimension gives (0,1,0).
+
+`satori discover-highest --prove-impossible --max-dimension 25 F4`
+certifies that no dominant integral labels give a Weyl dimension from
+2 through 25. Use `--dimension 27` for a single missing dimension.
+The [exclusion proof](prelude/algebra/highest_gap.sat) checks coroot
+reflections and covers the entire unbounded label space. It concerns
+the Weyl dimension equation. It does not derive that equation for
+arbitrary representations or rule out a specified pairing.
 
 `satori discover-highest A2 1,1` builds the eight-dimensional adjoint
 module from the two Dynkin labels. The [generator](lib/highest_certificate.w)

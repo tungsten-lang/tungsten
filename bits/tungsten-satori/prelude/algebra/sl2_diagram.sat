@@ -652,7 +652,7 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
   double : t = 2 → a = 1 → signed.standard l 1 A ∨ signed.standard l 2 A
   fork : t = 0 → a = 1 → b = 1 → signed.standard l 0 A
   exceptional : t = 0 → a = 1 → b = 2 → 2 ≤ c → c ≤ 4 → ∃ k, ((l = 6 ∧ k = 72) ∨ (l = 7 ∧ k = 126) ∨ (l = 8 ∧ k = 240)) ∧ dyn.table l A k
-  middle : t = 2 → a = 2 → b = 2 → dyn.table l A 48
+  middle : t = 2 → a = 2 → b = 2 → dyn.table l A 48 ∧ ∀ i < l, ∀ j < l, A i j = number.line 1 1 2 i j
   triple : t = 3 → a = 1 → b = 1 → dyn.table l A 12 ∧ tree.edge l A 1 0 ∧ A 1 0 = 3
 
 + dyn.measure (l t : ℕ) (pos : 2 ≤ l) :
@@ -694,7 +694,7 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
   · intro hit x y p q
     obtain ⟨k,count,H⟩ := D.exceptional hit x y p q
     rw [table k H]; exact count
-  · intro hit x y; exact table 48 (D.middle hit x y)
+  · intro hit x y; exact table 48 (D.middle hit x y).1
   intro hit x y
   exact table 12 (D.triple hit x y).1
 
@@ -756,6 +756,7 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
     intro tag two last
     rw [mid,size] at labels
     rw [size]
+    refine ⟨?_,labels⟩
     exact ⟨number.line 1 1 2,exceptional.F4.roots,exceptional.F4.next,by intro i hi j hj; exact (labels i hi j hj).symm,exceptional.F4.check⟩
   · refine ⟨3,1,1,0,?_,?_,by intro tag; omega,by intro tag one; omega,by intro tag one endpt; omega,by intro tag one two low high; omega,by intro tag two last; omega,?_⟩
     · unfold dyn.family; omega

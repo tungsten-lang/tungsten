@@ -1,35 +1,4 @@
-# Synthesize a finite highest-weight certificate from a Cartan
-# matrix and labels. Rows in a repeated weight space need not be monomial.
-+ HighestCertificate
-  ro :model, :recovery
-
-  -> new(@cartan,weight,limit = nil)
-    @model = FundamentalModule.new(@cartan,weight,limit).build()
-    if @model.weights[0].all?(-> (x) x == 0)
-      raise "roots: the trivial module is not faithful"
-    @rank = @cartan.size
-    @size = @model.weights.size
-    @raising = @model.up.map(-> (cols) RationalBasis.new(cols).rows)
-    @lowering = @model.down.map(-> (cols) RationalBasis.new(cols).rows)
-    @recovery = []
-    # Before row b, only outputs with indices below b are available.
-    # Reduce the rows incrementally, retaining the sampled (node,row)
-    # for every pivot. The proof checker verifies each left inverse.
-    sys = SparseConstraints.new()
-    @size.times -> (b)
-      rows = []
-      @rank.times -> (_) rows.push({})
-      if b > 0
-        @raising.each_with_index -> (op,i)
-          sys.eliminate(op[b-1].dup(),[i,b-1])
-        pivot = sys.pivots[b]
-        if pivot == nil || pivot[0].size != 1
-          raise "roots: raising does not separate coordinate "+b.to_s
-        pivot[1].each -> (j,q)
-          i,t = sys.samples[j]
-          rows[i][t] = q
-      @recovery.push(rows)
-
++ HighestNotation
   -> number(q)
     if q[1] == 1
       return q[0].to_s
@@ -60,6 +29,38 @@
   -> labels(lines,name,table)
     entries = table.map(-> (row) select("k",row.map(-> (v) v.to_s)))
     lines.push("-> "+name+" (b k : ℕ) : ℝ := "+select("b",entries))
+
+# Synthesize a finite highest-weight certificate from a Cartan
+# matrix and labels. Rows in a repeated weight space need not be monomial.
++ HighestCertificate < HighestNotation
+  ro :model, :recovery
+
+  -> new(@cartan,weight,limit = nil)
+    @model = FundamentalModule.new(@cartan,weight,limit).build()
+    if @model.weights[0].all?(-> (x) x == 0)
+      raise "roots: the trivial module is not faithful"
+    @rank = @cartan.size
+    @size = @model.weights.size
+    @raising = @model.up.map(-> (cols) RationalBasis.new(cols).rows)
+    @lowering = @model.down.map(-> (cols) RationalBasis.new(cols).rows)
+    @recovery = []
+    # Before row b, only outputs with indices below b are available.
+    # Reduce the rows incrementally, retaining the sampled (node,row)
+    # for every pivot. The proof checker verifies each left inverse.
+    sys = SparseConstraints.new()
+    @size.times -> (b)
+      rows = []
+      @rank.times -> (_) rows.push({})
+      if b > 0
+        @raising.each_with_index -> (op,i)
+          sys.eliminate(op[b-1].dup(),[i,b-1])
+        pivot = sys.pivots[b]
+        if pivot == nil || pivot[0].size != 1
+          raise "roots: raising does not separate coordinate "+b.to_s
+        pivot[1].each -> (j,q)
+          i,t = sys.samples[j]
+          rows[i][t] = q
+      @recovery.push(rows)
 
   -> form_sign()
     first = @model.lowest(@model)
@@ -157,6 +158,8 @@
 # positive and nondecreasing along this tree, so a dimension cutoff
 # removes a whole subtree, including weights with repeated labels.
 + HighestSearch
+  ro :positive
+
   -> new(@cartan)
     @rank = @cartan.size
     @positive = []
@@ -172,8 +175,7 @@
       v,height = @positive[cursor]
       cursor += 1
       @rank.times -> (i)
-        delta = 0
-        @rank.times -> (j) delta += @cartan[j][i]*v[j]
+        delta = pairing(v,i)
         if delta < 0
           w = v.dup()
           w[i] -= delta
@@ -181,6 +183,11 @@
           if !seen[key]
             seen[key] = true
             @positive.push([w,height-delta])
+
+  -> pairing(v,i)
+    delta = 0
+    @rank.times -> (j) delta += @cartan[j][i]*v[j]
+    delta
 
   -> dimension(labels,limit)
     product = Q_ONE
@@ -225,8 +232,72 @@
               buckets[d].push([next_labels,j])
     raise "roots: no highest weight meets the dimension and form constraints"
 
+# Certify all the unbounded label vectors excluded by a dimension
+# query. Split on a label until the product is already too large,
+# or all labels are fixed. A surviving vector refutes the query.
++ HighestGap < HighestNotation
+  -> new(@cartan,@lo,@hi)
+    @rank = @cartan.size
+    @search = HighestSearch.new(@cartan)
+    @args = @rank.to_s+" "+@search.positive.size.to_s+" highest.v"
+    @range = @args+" "+@lo.to_s+" "+@hi.to_s
+    @lines = ["import algebra.highest_gap"]
+    @count = 0
+
+  -> inventory()
+    pos = @search.positive.map(-> (p) p[0])
+    all = pos + pos.map(-> (v) v.map(-> (a) -a))
+    ids = {}
+    all.each_with_index -> (v,i) ids[v.join(",")] = i
+    transitions = all.map -> (v)
+      row = []
+      @rank.times -> (i)
+        w = v.dup()
+        w[i] -= @search.pairing(v,i)
+        row.push(ids[w.join(",")])
+      row
+    labels(@lines,"highest.a",@cartan.map(-> (row) row.map(-> (a) -a)))
+    @lines.push("-> highest.v (b k : ℕ) : ℕ := "+select("b",pos.map(-> (v) select("k",v.map(-> (a) a.to_s)))))
+    @lines.push("-> highest.next (b k : ℕ) : ℕ := "+select("b",transitions.map(-> (v) select("k",v.map(-> (a) a.to_s)))))
+    @lines.push("+ highest.inventory : weyl.inventory "+@rank.to_s+" "+pos.size.to_s+" highest.a highest.v highest.next")
+    @lines.push("  unfold weyl.inventory")
+    @lines.push("  decide")
+
+  -> point(v)
+    "(fun j => "+select("j",v.map(-> (a) a.to_s))+")"
+
+  -> cover(v,i)
+    x = point(v)
+    d = @search.dimension(v,@hi)
+    args = @range+" "+i.to_s+" "+x
+    if d == nil
+      proof = "weyl.above "+args+" (by decide)"
+    elsif i == @rank
+      if d >= @lo
+        raise "roots: dimension "+d.to_s+" attained at "+v.join(",")
+      proof = "weyl.below "+@range+" "+x+" (by decide)"
+    else
+      w = v.dup()
+      w[i] += 1
+      low = cover(v,i+1)
+      high = cover(w,i)
+      proof = "weyl.split "+args+" "+point(w)+" (by decide) (by decide) "+low+" "+high
+    @count += 1
+    name = "highest.box"+@count.to_s
+    @lines.push("+ "+name+" : weyl.gap "+args)
+    @lines.push("  exact "+proof)
+    name
+
+  -> emit()
+    inventory()
+    root = cover(Array.new(@rank,0),0)
+    @lines.push("+ highest.excluded (d : ℕ) (w : ℕ → ℕ) (lo : "+@lo.to_s+" ≤ d) (hi : d ≤ "+@hi.to_s+") :")
+    @lines.push("    weyl.value "+@args+" w ≠ d * weyl.value "+@args+" (fun j => 0)")
+    @lines.push("  exact weyl.exclude "+@range+" "+root+" d w lo hi")
+    @lines.join("\n")
+
 -> satori_discover_highest(args)
-  usage = "usage: satori discover-highest \[--max-dimension N] \[--dimension N] \[--form symmetric|alternating|none] TYPE \[LABELS]"
+  usage = "usage: satori discover-highest \[--prove-impossible] \[--max-dimension N] \[--dimension N] \[--form symmetric|alternating|none] TYPE \[LABELS]"
   begin
     options = {}
     i = 1
@@ -235,6 +306,10 @@
       value = args[i+1]
       if options[key] != nil
         raise usage
+      if key == "--prove-impossible"
+        options[key] = true
+        i += 1
+        next
       if key == "--form"
         value = {"symmetric" => 1,"alternating" => 2,"none" => 0}[value]
         if value == nil
@@ -248,6 +323,15 @@
       options[key] = value
       i += 2
     limit = options["--max-dimension"] || 64
+    if options["--prove-impossible"]
+      target = options["--dimension"]
+      if args.size != i+1 || options["--form"] != nil || limit < 2 || (target != nil && (target < 2 || target > limit))
+        raise usage
+      kind = args[i]
+      rank = kind.slice(1,kind.size-1).to_i
+      matrix = highest_cartan(kind,rank)
+      << HighestGap.new(matrix,target || 2,target || limit).emit()
+      return 0
     if args.size == i+1 && args[i].size >= 2
       kind = args[i]
       rank = kind.slice(1,kind.size-1).to_i

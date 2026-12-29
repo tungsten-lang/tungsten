@@ -407,16 +407,23 @@ hypotheses and the dimension lower bound.
 Use `ruby "$D/run.rb" --minima /tmp/satori` to test the sharp bounds
 with plain `--prove-input`. The first session combines the rational
 quintic and real octic. The second combines [degree 12 over ℚ](tensor_dodecic.sat)
-and [degree 14 over ℝ](tensor_tetradecic.sat). The benchmark requires
+and [degree 14 over ℝ](tensor_tetradecic.sat). The third takes a
+[degree-22 form over ℚ](tensor_degree22.sat) to F₄. The benchmark requires
 `rootBound` to have the same hypotheses as `abstractBound`. It verifies
 the source generators, simple witnesses, Cartan data and adjoint
-characters, then audits both scripts. Raising any minimum by one must fail.
+characters, then audits each script. Raising any minimum by one must fail.
+For degree 22 the equality theorem also has to construct a symmetric
+26-dimensional representation. Replacing its form by an alternating
+one must fail.
 
-The two new cases check 126 and 95 classical characters respectively.
+The degree-12 and degree-14 cases check 126 and 95 classical characters respectively.
 The independent weighted diagram enumeration covers 921 and 516 diagrams.
 For degree 12 one B₄ candidate passes the adjoint test but fails the
 defining character test. For degree 14 no smaller candidate passes the
 adjoint test. Both B₄ and C₄ admit the degree-14 string at dimension 36.
+For degree 22 the independent checks cover 126 classical characters
+and 1,650 weighted diagrams below the F₄ endpoint. The reference F₄
+calculation uses the long and short roots in four Euclidean coordinates.
 
 Both suites also run ten [dimension tests](carrier_checks.rb) on the
 [binary quintic and octic](EXCEPTIONAL.md#binary-quintic-and-octic).
@@ -580,12 +587,44 @@ dimensions on matching quotients. The controls corrupt a recovery
 row, a repeated label, a multiplicity, a transpose sign and a Gram
 inverse. The same run tests the 16 models used in `torus.read`.
 
+Use `ruby "$D/run.rb" --highest /tmp/satori` to check the dimension-52
+quotient and both F₄ orientations, including the two zero weights. The
+standalone command starts at the long end, while the quotient numbering
+starts at the short end. The benchmark also audits seven exclusions
+in A₂, B₃, C₃, G₂ and F₄. It then requests the degree-22 proof with
+`--classified`. Starting from eight simple generators in reverse order,
+the independent checker reconstructs all 52 action matrices, with 372
+dependent commutator paths through depth 11.
+
+```sh
+/tmp/satori discover-highest --prove-impossible --max-dimension 25 F4 > /tmp/f4-small.sat &&
+  /tmp/satori --audit --no-cache /tmp/f4-small.sat
+/tmp/satori discover-highest --prove-impossible --dimension 7 A2 > /tmp/a2-seven.sat &&
+  /tmp/satori --audit --no-cache /tmp/a2-seven.sat
+```
+
+The [gap checker](../../prelude/algebra/highest_gap.sat) verifies the
+coroot inventory against the transposed Cartan matrix. It multiplies
+the Weyl factors with denominators cleared. Each split fixes one label
+at its current lower bound or increments that bound. Monotonicity cuts
+off an entire branch when its smallest product exceeds the target.
+A low product closes a branch only after every label is fixed.
+
+The resulting theorem quantifies over all natural label vectors. It
+excludes solutions to the Weyl dimension equation. Applying that formula
+to general highest-weight representations remains a separate theorem.
+The command rejects pairing constraints and reports a witness if a
+requested dimension is attained.
+
 To reproduce the prelude tables from the repository root, run
 
 ```sh
 bin/tungsten -o /tmp/highest-models --release --no-lto "$D/highest_models.w"
 /tmp/highest-models > /tmp/highest-tables.sat
 cmp /tmp/highest-tables.sat "$D/../../prelude/algebra/highest_tables.sat"
+bin/tungsten -o /tmp/highest-f4 --release --no-lto "$D/highest_f4.w"
+/tmp/highest-f4 > /tmp/highest-f4.sat
+cmp /tmp/highest-f4.sat "$D/../../prelude/algebra/highest_f4.sat"
 ```
 
 ### Concrete quotient actions

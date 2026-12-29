@@ -32,4 +32,20 @@ rescue err
 if !msg.include?("no highest weight") || e.dimension([0,0,0,0,0,0,1,0],248) != 248
   raise "incorrect E8 dimension boundary"
 
+# The 26-dimensional module and the exclusion below it must agree.
+f = highest_cartan("F4",4)
+tiny = HighestSearch.new(f).find(26,nil,1)
+if tiny.model.weights[0] != [0,0,0,1] || tiny.model.weights.select(-> (w) w == [0,0,0,0]).size != 2
+  raise "incorrect F4 spectrum"
+gap = HighestGap.new(f,2,25).emit()
+if !gap.include?("weyl.inventory 4 24") || !gap.include?("+ highest.excluded") || !gap.include?("weyl.split")
+  raise "incomplete F4 exclusion"
+msg = ""
+begin
+  HighestGap.new(f,2,26).emit()
+rescue err
+  msg = err.to_s
+if !msg.include?("dimension 26 attained at 0,0,0,1")
+  raise "excluded a realized highest weight"
+
 << "Highest-weight synthesis, paired modules and dimension cutoffs passed"

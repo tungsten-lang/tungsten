@@ -66,13 +66,16 @@ def fundamental_weights(matrices, simple, diag, torus, node, d)
   labels.row_vectors
 end
 
-def check_fundamental_modules(proof, h, ops, simple, roots, diag, torus, dual)
+def check_fundamental_modules(proof, h, ops, simple, roots, diag, torus, dual, defining: nil)
   nodes = proof.scan(/^-- #{h} simple p(\d+) /).flatten.map(&:to_i)
   abort "root and node disagree" unless nodes.map { |i| roots.fetch(i) } == simple.transpose
   dims = fundamental_dimensions(simple, roots.values, dual)
   depths = []
   checks = 0
-  weights = dims.each_with_index.to_h do |d, i|
+  requested = dims.each_index.select { |i| !defining || dims[i] == defining }
+  abort "missing defining weight" if defining && !requested.one?
+  weights = requested.to_h do |i|
+    d = dims.fetch(i)
     tag = "rep#{i+1}"
     abort "wrong Weyl dimension" unless proof.include?("-- #{h} module #{tag} highest p#{nodes[i]} dimension #{d}\n")
     abort "missing irreducibility proof" unless proof.include?("+ #{h}.#{tag}.irreducible ") &&
@@ -107,8 +110,8 @@ def check_fundamental_modules(proof, h, ops, simple, roots, diag, torus, dual)
     abort "missing perfect pairing" unless proof.include?("+ #{h}.#{a}Perfect ") &&
       proof.include?("+ #{h}.#{a}Invariant ") && (a != b || proof.include?("+ #{h}.#{a}Sign "))
   end
-  puts "#{h} reconstructed #{dims.size} actions through depth #{depths.max}, #{checks} dependent paths"
-  puts "#{h} fundamental dimensions #{dims.join(', ')}, #{pairs.size} invariant pairings"
+  puts "#{h} reconstructed #{requested.size} #{requested.one? ? 'action' : 'actions'} through depth #{depths.max}, #{checks} dependent paths"
+  puts "#{h} fundamental dimensions #{dims.join(', ')}, #{pairs.size} invariant #{pairs.one? ? 'pairing' : 'pairings'}"
 end
 
 # Keep just one action and its dependencies, so a changed sign, label

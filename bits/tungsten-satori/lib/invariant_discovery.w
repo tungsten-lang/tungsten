@@ -536,6 +536,8 @@
           result = certificate.input_minimum()
           if certificate.uses_carrier
             @needs_carrier = true
+          if certificate.uses_middle
+            @needs_middle = true
           if certificate.uses_f4
             @needs_f4 = true
           if certificate.uses_strings
@@ -637,6 +639,10 @@
             if @cross != :bounds
               @session.run_import("algebra.sl2_diagram")
               out[0] += "\nimport algebra.sl2_diagram"
+          if @needs_middle && !out[0].include?("import algebra.quotient_middle")
+            @session.run_import("algebra.quotient_middle")
+            @session.run_import("algebra.f4_weighted")
+            out[0] += "\nimport algebra.quotient_middle\nimport algebra.f4_weighted"
           if @needs_f4 && !out[0].include?("import algebra.quotient_f4")
             @session.run_import("algebra.quotient_f4")
             out[0] += "\nimport algebra.quotient_f4"

@@ -59,4 +59,38 @@ small.weyl(lines)
 if !lines.join("\n").include?("weyl.sample 6 36") || !HighestGap.new(e6,2,26).emit().include?("weyl.dimension 6 36")
   raise "missing principal character proof"
 
-<< "Highest-weight synthesis, paired modules and dimension cutoffs passed"
+# Dominant regular endpoints need a true cancellation, while an orbit
+# lying on a shifted wall pairs with itself. A2 needs both mechanisms.
+cartan = highest_cartan("A2",2)
+mixed = HighestCertificate.new(cartan,[2,1],15)
+proof = []
+WeylCharacter.new(cartan,mixed.model.weights).emit(proof,"mixed")
+if !proof.join("\n").include?("wc.paths 2 15 1") || !proof.join("\n").include?("wc.Formula 2 15")
+  raise "missing three-step cancellation"
+bad = ""
+begin
+  WeylCharacter.new([[2]],[[1],[-1],[-1]]).permutations()
+rescue err
+  bad = err.to_s
+if !bad.include?("unequal multiplicities")
+  raise "accepted an asymmetric character"
+bad = ""
+begin
+  WeylCharacter.new([[2]],[[2],[0],[0],[-2]]).cancel()
+rescue err
+  bad = err.to_s
+if !bad.include?("unmatched regular")
+  raise "accepted the sum of a string and a trivial character"
+
+matrix = highest_cartan("E7",7)
+symplectic = HighestSearch.new(matrix).find(56,nil,2)
+if symplectic.model.weights[0] != [0,0,0,0,0,1,0] || symplectic.form_sign() != 2 ||
+    !symplectic.path_rows?() || symplectic.model.weights.size != 56
+  raise "lost the E7 minuscule representation or alternating form"
+lines = []
+symplectic.emit(lines,"fund",true)
+WeylCharacter.new(matrix,symplectic.model.weights).emit(lines,"fund")
+src = lines.join("\n")
+if !src.include?("hw.pairDense 7 56 2") || !src.include?("wc.paths 7 56 0") || !src.include?("hw.expand 7 56")
+  raise "did not reduce the sparse E7 checks"
+<< "Highest-weight synthesis, E7 pairing, Weyl cancellations and dimension cutoffs passed"

@@ -1,0 +1,102 @@
+import algebra.f4_quartic
+
+-- A string of dimension n has weights n-1,n-3,...,1-n. Store three
+-- times its second moment and fifteen times its fourth moment.
+-> moment.two (n : ℕ) : ℕ := n*(n*n-1)
+-> moment.four (n : ℕ) : ℕ := moment.two n * (3*n*n-7)
+
+-- Enumerate nonincreasing dimensions. The first argument budgets one
+-- step per remaining coordinate, even for a sum of trivial strings.
+-> moment.avoid : ℕ → ℕ → ℕ → ℕ → ℕ → Prop
+  | 0, left, cap, a, b => left ≠ 0 ∨ 324*b ≠ 25*a*a
+  | t+1, left, cap, a, b =>
+      (left ≠ 0 ∨ 324*b ≠ 25*a*a) ∧
+      ∀ i < (if left < cap then left else cap),
+        moment.avoid t (left-(i+1)) (i+1) (a+moment.two (i+1)) (b+moment.four (i+1))
+
++ moment.no16 : moment.avoid 32 32 32 (moment.two 17 + moment.two 3) (moment.four 17 + moment.four 3)
+  decide
+
+-> moment.raw (n k : ℕ) : ℕ :=
+  ∑ i < n, ((n-1-2*i) + (2*i-(n-1)))^k
+
++ moment.strings : ∀ n < 53, moment.two n = 3*moment.raw n 2 ∧ moment.four n = 15*moment.raw n 4
+  decide
+
+-- Read the largest remaining summand from the end. Arbitrarily many
+-- copies of the same summand are allowed.
++ moment.verify (t : ℕ) (d : ℕ → ℕ) :
+    ∀ l r cap a b : ℕ, l ≤ t → (∑ i < l, d i) = r →
+    (∀ i < l, 0 < d i ∧ d i ≤ cap ∧ ∀ j < i, d j ≤ d i) →
+    moment.avoid t r cap a b →
+    324*(b + (∑ i < l, moment.four (d i))) ≠ 25*(a + (∑ i < l, moment.two (d i)))*(a + (∑ i < l, moment.two (d i)))
+  induction t with l r cap a b le size parts ok eq t ih l r cap a b le size parts ok eq
+  · have z : l = 0 := by omega
+    rw [z,sum_below_zero] at size
+    rw [z,sum_below_zero,sum_below_zero] at eq
+    have h : r ≠ 0 ∨ 324*b ≠ 25*a*a := ok
+    simp only [add_zero.nat] at eq; omega
+  rw [succ_eq_add_one.nat] at le ok
+  have split : (r ≠ 0 ∨ 324*b ≠ 25*a*a) ∧
+      ∀ i < (if r < cap then r else cap), moment.avoid t (r-(i+1)) (i+1) (a+moment.two (i+1)) (b+moment.four (i+1)) := ok
+  by_cases empty : l = 0
+  · rw [empty,sum_below_zero] at size
+    rw [empty,sum_below_zero,sum_below_zero] at eq
+    have h := split.1
+    simp only [add_zero.nat] at eq; omega
+  set k := l-1 with dk
+  have len : l = k+1 := by omega
+  obtain ⟨pos,top,order⟩ := parts k (by omega)
+  rw [len,sum_below_succ] at size
+  have index : d k - 1 < (if r < cap then r else cap) := by
+    by_cases small : r < cap
+    · rw [if_pos small]; omega
+    rw [if_neg small]; omega
+  have next := split.2 (d k - 1) index
+  have norm : d k - 1 + 1 = d k := by omega
+  rw [norm] at next
+  have rest : ∀ i < k, 0 < d i ∧ d i ≤ d k ∧ ∀ j < i, d j ≤ d i := by
+    intro i hi; have p := parts i (by omega)
+    exact ⟨p.1,order i hi,p.2.2⟩
+  have bad := ih k (r-d k) (d k) (a+moment.two (d k)) (b+moment.four (d k)) (by omega) (by omega) rest next
+  rw [len,sum_below_succ,sum_below_succ] at eq
+  apply bad; linear_combination eq
+
++ moment.exclusion (l : ℕ) (d : ℕ → ℕ) (count : l ≤ 32) (size : (∑ i < l, d i) = 32)
+    (parts : ∀ i < l, 0 < d i ∧ d i ≤ 32 ∧ ∀ j < i, d j ≤ d i) :
+    324*(moment.four 17 + moment.four 3 + (∑ i < l, moment.four (d i))) ≠
+      25*(moment.two 17 + moment.two 3 + (∑ i < l, moment.two (d i)))^2
+  have bad := moment.verify 32 d l 32 32 (moment.two 17 + moment.two 3) (moment.four 17 + moment.four 3) count size parts moment.no16
+  intro eq; apply bad; linear_combination eq
+
+
+-- If the two marked strings and the remaining strings account for a
+-- spectrum, its second and fourth moments are those of that partition.
+-> moment.matches (k l : ℕ) (d : ℕ → ℕ) (m : ℕ) (u : ℕ → ℝ) (p : ℕ) : Prop :=
+  ((moment.raw (k+1) p + moment.raw 3 p + (∑ i < l, moment.raw (d i) p) : ℕ) : ℝ) =
+    ∑ i < m, u i^p
+
++ moment.totals (l : ℕ) (d f : ℕ → ℕ) (p c : ℕ) (ok : ∀ i < 53, f i = c*moment.raw i p)
+    (parts : ∀ i < l, 0 < d i ∧ d i ≤ 32 ∧ ∀ j < i, d j ≤ d i) :
+    f 17 + f 3 + (∑ i < l, f (d i)) = c*(moment.raw 17 p + moment.raw 3 p + (∑ i < l, moment.raw (d i) p))
+  have rows : ∀ i < l, f (d i) = c*moment.raw (d i) p := by
+    intro i hi; apply ok; have bound := (parts i hi).2.1; omega
+  rw [ok 17 (by omega),ok 3 (by omega),sum_below.congr _ _ l rows,sum_const_mul.nat]
+  ring
+
++ moment.scale (a b : ℕ) (v w : ℝ)
+    (second : (a : ℝ) = v) (fourth : (b : ℝ) = w) (trace : 108*w = 5*v^2) :
+    324*(15*b) = 25*(3*a)^2
+  apply (cast_inj.real _ _).mp
+  simp only [cast_mul.real,cast_pow.real,second,fourth]
+  linear_combination 45 * trace
+
++ moment.incompatible (l : ℕ) (d : ℕ → ℕ) (count : l ≤ 32) (size : (∑ i < l, d i) = 32)
+    (parts : ∀ i < l, 0 < d i ∧ d i ≤ 32 ∧ ∀ j < i, d j ≤ d i)
+    (u : ℕ → ℝ) (second : moment.matches 16 l d 48 u 2) (fourth : moment.matches 16 l d 48 u 4)
+    (trace : 108*(∑ i < 48, u i^4) = 5*(∑ i < 48, u i^2)^2) : False
+  apply moment.exclusion l d count size parts
+  rw [moment.totals l d moment.two 2 3 (by intro i hi; exact (moment.strings i hi).1) parts,
+      moment.totals l d moment.four 4 15 (by intro i hi; exact (moment.strings i hi).2) parts]
+  unfold moment.matches at second fourth
+  exact moment.scale _ _ _ _ second fourth trace

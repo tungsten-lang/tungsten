@@ -1,0 +1,89 @@
+import arith
+import algebra.exceptional_inventory
+import finite_sum_linear
+
+-- The polarized fourth moment of the actual root inventory. Work on
+-- columns of evaluations. Each root contributes once, including its sign.
+-> quartic.dot (u v : ℕ → ℝ) : ℝ := ∑ i < 48, u i*v i
+-> quartic.raw (u v w x : ℕ → ℝ) : ℝ := ∑ i < 48, u i*v i*w i*x i
+-> quartic.diff (u v w x : ℕ → ℝ) : ℝ :=
+  324*quartic.raw u v w x - 5*(quartic.dot u v*quartic.dot w x +
+    quartic.dot u w*quartic.dot v x + quartic.dot u x*quartic.dot v w)
+
+-> quartic.col (j i : ℕ) : ℝ := exceptional.F4.roots i j
+
++ quartic.basis : ∀ i < 4, ∀ j < 4, ∀ k < 4, ∀ l < 4,
+    quartic.diff (quartic.col i) (quartic.col j) (quartic.col k) (quartic.col l) = 0
+  decide
+
++ quartic.sym (u v : ℕ → ℝ) : quartic.dot u v = quartic.dot v u
+  unfold quartic.dot
+  apply sum_below.congr; intro i hi; ring
+
++ quartic.rotate (u v w x : ℕ → ℝ) : quartic.diff u v w x = quartic.diff v w x u
+  have raw : quartic.raw u v w x = quartic.raw v w x u := by
+    unfold quartic.raw
+    apply sum_below.congr; intro i hi; ring
+  unfold quartic.diff
+  rw [raw,quartic.sym u v,quartic.sym u w,quartic.sym u x]; ring
+
++ quartic.linear (a : ℝ) (u t v : ℕ → ℝ) :
+    quartic.dot (fun i => u i + t i*a) v = quartic.dot u v + quartic.dot t v*a
+  unfold quartic.dot
+  rw [← sum_mul_const.real,← sum_add.real]
+  apply sum_below.congr; intro i hi; ring
+
++ quartic.step (a : ℝ) (u t v w x : ℕ → ℝ) :
+    quartic.diff (fun i => u i + t i*a) v w x = quartic.diff u v w x + quartic.diff t v w x*a
+  have raw : quartic.raw (fun i => u i + t i*a) v w x = quartic.raw u v w x + quartic.raw t v w x*a := by
+    unfold quartic.raw
+    rw [← sum_mul_const.real,← sum_add.real]
+    apply sum_below.congr; intro i hi; ring
+  unfold quartic.diff
+  simp only [raw,quartic.linear]; ring
+
+-> quartic.evaluate (n : ℕ) (a : ℕ → ℝ) (i : ℕ) : ℝ := ∑ j < n, quartic.col j i * a j
+
++ quartic.lift (n : ℕ) (a v w x : ℕ → ℝ) :
+    (∀ i < n, quartic.diff v w x (quartic.col i) = 0) → quartic.diff (quartic.evaluate n a) v w x = 0
+  induction n with rows n ih rows
+  · have zero : quartic.evaluate 0 a = (fun i => 0) := by
+      funext i; rw [quartic.evaluate,sum_below_zero]
+    rw [zero]
+    simp only [quartic.diff,quartic.raw,quartic.dot,zero_mul.real,sum_below.zero.real]; ring
+  rw [succ_eq_add_one.nat] at rows ⊢
+  have eq : quartic.evaluate (n+1) a = (fun i => quartic.evaluate n a i + quartic.col n i*a n) := by
+    funext i; rw [quartic.evaluate,sum_below_succ]
+  rw [eq,quartic.step,ih (by intro i hi; exact rows i (by omega)),quartic.rotate (quartic.col n),rows n (by omega)]; ring
+
++ quartic.diagonal (a : ℕ → ℝ) :
+    quartic.diff (quartic.evaluate 4 a) (quartic.evaluate 4 a) (quartic.evaluate 4 a) (quartic.evaluate 4 a) = 0
+  apply quartic.lift; intro i hi
+  apply quartic.lift; intro j hj
+  apply quartic.lift; intro k hk
+  apply quartic.lift; intro l hl
+  exact quartic.basis i hi j hj k hk l hl
+
++ quartic.stock (e : ℕ → ((ℕ → ℂ) → ℂ)) (h : ℕ → ℂ) :
+    (fun i => complex.re (stock.form 4 e (exceptional.F4.roots i) h)) =
+      quartic.evaluate 4 (fun j => complex.re (e j h))
+  funext i
+  rw [stock.form,csum.re,quartic.evaluate]
+  apply sum_below.congr
+  intro j hj
+  rw [complex.mul_re,complex.of_real_re,complex.of_real_im,quartic.col]; ring
+
++ quartic.powers (u : ℕ → ℝ) (eq : quartic.diff u u u u = 0) :
+    108*(∑ i < 48, u i^4) = 5*(∑ i < 48, u i^2)^2
+  unfold quartic.diff quartic.dot quartic.raw at eq
+  have a : ∀ i < 48, u i^2 = u i*u i := by intro i hi; ring
+  have b : ∀ i < 48, u i^4 = u i*u i*u i*u i := by intro i hi; ring
+  rw [sum_below.congr _ _ 48 a,sum_below.congr _ _ 48 b]
+  linear_combination (1/3) * eq
+
++ quartic.trace (e : ℕ → ((ℕ → ℂ) → ℂ)) (h : ℕ → ℂ) :
+    108*(∑ i < 48, complex.re (stock.form 4 e (exceptional.F4.roots i) h)^4) =
+      5*(∑ i < 48, complex.re (stock.form 4 e (exceptional.F4.roots i) h)^2)^2
+  have eq := quartic.diagonal (fun j => complex.re (e j h))
+  rw [← quartic.stock e h] at eq
+  exact quartic.powers _ eq

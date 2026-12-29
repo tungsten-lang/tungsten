@@ -675,9 +675,19 @@ At dimension 78, [the diagram distinguishes three possibilities](prelude/algebra
 B₆ yields a symmetric 13, C₆ an alternating 12, and E₆ a faithful 27.
 For the [binary form of degree 16](benchmarks/discovery/tensor_degree16.sat),
 discovery selects E₆ by comparing principal weights and dimensions.
-The construction proves an upper bound of 78. The lower bound is 52.
 With `--classified`, Satori reconstructs both 27s and their invariant
-pairing on the discovered bracket.
+pairing on the discovered bracket. It proves an upper bound of 78
+and reduces every smaller competitor to a quotient of dimension 52.
+The [two F₄ exclusions](benchmarks/discovery/EXCEPTIONAL.md#choosing-a-principal-construction)
+give the sharp lower bound under either a weighted Dynkin hypothesis
+or a hypothesis about the second and fourth moments of sl₂ strings.
+The unconditional numerical lower bound in the kernel remains 52.
+
+At dimension 133, [`torus.e7`](prelude/algebra/quotient_e7.sat)
+identifies the E₇ diagram and constructs a faithful alternating
+56-dimensional action on the quotient. Run
+`satori discover-highest --weyl --form alternating E7` to synthesize
+the highest weight, generators, form and character.
 
 Satori derives the [Chevalley–Serre relations](prelude/algebra/chevalley_serre.sat)
 and [triangular decomposition](prelude/algebra/triangular_decomposition.sat)
@@ -702,14 +712,20 @@ reflections and covers the entire unbounded label space. It also excludes
 every principal character satisfying the specialized Weyl identity in
 that interval. It cannot exclude a pairing at an attained dimension.
 
-`satori discover-highest --weyl E6` emits the smallest representation,
-its coroot inventory, a grading by actual lowering edges and a proof of
-the dimension equation. [The general theorem](prelude/algebra/weyl_dimension.sat)
-derives the Weyl dimension formula from the principal specialization
-of the Weyl character identity. It proves that identity for every A₁
-string. In a finite certificate, a single checked specialization at
-a sufficiently large integer suffices. This leaves the general Weyl
-character theorem open.
+The `--weyl` option generates two complementary proofs.
+[The multivariate character proof](prelude/algebra/weyl_character.sat)
+shows A(ρ)χ = A(λ + ρ) for any signed Weyl action satisfying
+`wc.Action`. It verifies simple reflections on the full weight list
+and cancels the other shifted terms by odd reflection words. This
+works with repeated weights and needs no enumeration of the Weyl group.
+The existence of these certificates for every irreducible module
+remains open in the prelude.
+
+[The dimension proof](prelude/algebra/weyl_dimension.sat) uses the
+principal specialization and a grading by lowering edges. It derives
+the dimension formula from the specialized character identity, which
+it proves for all A₁ strings. For a finite spectrum the generator checks
+one sufficiently large integer specialization independently.
 
 `satori discover-highest A2 1,1` builds the eight-dimensional adjoint
 module from the two Dynkin labels. The [generator](lib/highest_certificate.w)

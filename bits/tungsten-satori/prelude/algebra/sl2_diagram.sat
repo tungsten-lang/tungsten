@@ -449,7 +449,7 @@ prop_structure dyn.Data (q : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
     (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
     (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
     (k : ℕ) (hv : br h v = mix (sl2.num.real k) 0 v z)
-    (bound : ℕ) (degree : factor.rule k bound) :
+    (bound : ℕ) (degree : factor.classical k bound) :
     bound ≤ cx.codim P n
   have model : carrier.Linear.real mix z br m o d (fun u => R (p u)) := by
     refine ⟨A.space,?_,?_,?_,?_⟩
@@ -481,7 +481,7 @@ prop_structure dyn.Data (q : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
   refine ⟨?_,range.2⟩
   by_cases small : cx.codim P n < 36
   · obtain ⟨m,d,R,J,r,A,price⟩ := cx.read n B P o known small
-    exact cx.limit.real mix z coord br L n B P p Q o m d R J r A price e f h v he hf ef nv ev k hv bound (factor.basic k bound degree)
+    exact cx.limit.real mix z coord br L n B P p Q o m d R J r A price e f h v he hf ef nv ev k hv bound (factor.convert k bound (factor.basic k bound degree))
   omega
 
 + cx.bound.real (mix : ℝ → ℝ → α → α → α) (z : α) (coord : ℕ → α → ℝ)
@@ -507,7 +507,7 @@ prop_structure dyn.Data (q : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
     (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
     (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
     (k : ℕ) (hv : br h v = mix (sl2.num.rat k) 0 v z)
-    (bound : ℕ) (degree : factor.rule k bound) :
+    (bound : ℕ) (degree : factor.classical k bound) :
     bound ≤ cx.codim P n
   have model : carrier.Linear.rat mix z br m o d (fun u => R (p u)) := by
     refine ⟨A.space,?_,?_,?_,?_⟩
@@ -539,7 +539,7 @@ prop_structure dyn.Data (q : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
   refine ⟨?_,range.2⟩
   by_cases small : cx.codim P n < 36
   · obtain ⟨m,d,R,J,r,A,price⟩ := cx.read n B P o known small
-    exact cx.limit.rat mix z coord br L n B P p Q o m d R J r A price e f h v he hf ef nv ev k hv bound (factor.basic k bound degree)
+    exact cx.limit.rat mix z coord br L n B P p Q o m d R J r A price e f h v he hf ef nv ev k hv bound (factor.convert k bound (factor.basic k bound degree))
   omega
 
 + cx.bound.rat (mix : ℚ → ℚ → α → α → α) (z : α) (coord : ℕ → α → ℚ)
@@ -859,7 +859,7 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
     (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
     (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
     (k : ℕ) (hv : br h v = mix (sl2.num.rat k) 0 v z)
-    (bound : ℕ) (degree : factor.rule k bound) :
+    (bound : ℕ) (degree : factor.classical k bound) :
     bound ≤ cx.codim P n
   obtain ⟨m,d,R,J,A,form⟩ := hw.convert n B P Q.quotient s r o coords model
   have price := cx.cost (cx.codim P n) s r m o R J cost form
@@ -879,16 +879,17 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
   refine ⟨?_,range.2⟩
   by_cases small : cx.codim P n < 52
   · obtain ⟨s,r,model,cost,lo,hi⟩ := known small
+    have rule := factor.convert k bound degree
     obtain a | a | a | a | a | a | a | a | a := chart.choices r lo hi
-    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z2 a e f h v he hf ef nv ev k hv bound degree
-    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z3 a e f h v he hf ef nv ev k hv bound degree
-    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z4 a e f h v he hf ef nv ev k hv bound degree
-    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z5 a e f h v he hf ef nv ev k hv bound degree
-    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z6 a e f h v he hf ef nv ev k hv bound degree
-    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z7 a e f h v he hf ef nv ev k hv bound degree
-    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z8 a e f h v he hf ef nv ev k hv bound degree
-    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z9 a e f h v he hf ef nv ev k hv bound degree
-    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z10 a e f h v he hf ef nv ev k hv bound degree
+    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z2 a e f h v he hf ef nv ev k hv bound rule
+    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z3 a e f h v he hf ef nv ev k hv bound rule
+    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z4 a e f h v he hf ef nv ev k hv bound rule
+    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z5 a e f h v he hf ef nv ev k hv bound rule
+    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z6 a e f h v he hf ef nv ev k hv bound rule
+    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z7 a e f h v he hf ef nv ev k hv bound rule
+    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z8 a e f h v he hf ef nv ev k hv bound rule
+    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z9 a e f h v he hf ef nv ev k hv bound rule
+    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z10 a e f h v he hf ef nv ev k hv bound rule
   have cap := factor.cap k bound degree
   omega
 
@@ -901,7 +902,7 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
     (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
     (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
     (k : ℕ) (hv : br h v = mix (sl2.num.real k) 0 v z)
-    (bound : ℕ) (degree : factor.rule k bound) :
+    (bound : ℕ) (degree : factor.classical k bound) :
     bound ≤ cx.codim P n
   obtain ⟨m,d,R,J,A,form⟩ := hw.convert n B P Q.quotient s r o coords model
   have price := cx.cost (cx.codim P n) s r m o R J cost form
@@ -921,15 +922,16 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
   refine ⟨?_,range.2⟩
   by_cases small : cx.codim P n < 52
   · obtain ⟨s,r,model,cost,lo,hi⟩ := known small
+    have rule := factor.convert k bound degree
     obtain a | a | a | a | a | a | a | a | a := chart.choices r lo hi
-    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z2 a e f h v he hf ef nv ev k hv bound degree
-    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z3 a e f h v he hf ef nv ev k hv bound degree
-    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z4 a e f h v he hf ef nv ev k hv bound degree
-    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z5 a e f h v he hf ef nv ev k hv bound degree
-    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z6 a e f h v he hf ef nv ev k hv bound degree
-    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z7 a e f h v he hf ef nv ev k hv bound degree
-    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z8 a e f h v he hf ef nv ev k hv bound degree
-    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z9 a e f h v he hf ef nv ev k hv bound degree
-    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z10 a e f h v he hf ef nv ev k hv bound degree
+    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z2 a e f h v he hf ef nv ev k hv bound rule
+    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z3 a e f h v he hf ef nv ev k hv bound rule
+    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z4 a e f h v he hf ef nv ev k hv bound rule
+    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z5 a e f h v he hf ef nv ev k hv bound rule
+    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z6 a e f h v he hf ef nv ev k hv bound rule
+    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z7 a e f h v he hf ef nv ev k hv bound rule
+    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z8 a e f h v he hf ef nv ev k hv bound rule
+    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z9 a e f h v he hf ef nv ev k hv bound rule
+    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z10 a e f h v he hf ef nv ev k hv bound rule
   have cap := factor.cap k bound degree
   omega

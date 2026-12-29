@@ -1,0 +1,73 @@
+import algebra.highest_sparse
+
+-- A mixed row can only be supported on the two length-two paths
+-- and the diagonal. The two weight equations only need the first step.
+-> hw.entry (a v : ℕ → ℕ → ℝ) (E F : ℕ → ℕ → ℕ → ℝ) (p q : ℕ → ℕ → ℕ) (i k b j : ℕ) : Prop :=
+  E i b (p i b)*F k (p i b) j - F k b (q k b)*E i (q k b) j = (if i = k then 1 else 0)*hw.diag v i b j ∧
+  v b i*E k b j - E k b j*v j i = (0-a i k)*E k b j ∧
+  v b i*F k b j - F k b j*v j i = a i k*F k b j
+
+-> hw.paths (l d : ℕ) (a v : ℕ → ℕ → ℝ) (E F : ℕ → ℕ → ℕ → ℝ) (p q : ℕ → ℕ → ℕ) : Prop :=
+  ∀ i < l, (∀ b < d, (∀ j < b+1, E i b j = 0) ∧ F i 0 b = 0) ∧
+    ∀ k < l, ∀ b < d, hw.entry a v E F p q i k b b ∧
+      hw.entry a v E F p q i k b (q k (p i b)) ∧ hw.entry a v E F p q i k b (p i (q k b)) ∧
+      hw.entry a v E F p q i k b (p k b) ∧ hw.entry a v E F p q i k b (q k b)
+
++ hw.expand (l d : ℕ) (a v : ℕ → ℕ → ℝ) (E F R : ℕ → ℕ → ℕ → ℝ) (p q : ℕ → ℕ → ℕ)
+    (head : 0 < d ∧ ∃ j < l, v 0 j ≠ 0) (par : hw.parents l d F) (rec : hw.recovery l d E R)
+    (up : hw.support l d E p) (down : hw.support l d F q) (data : hw.paths l d a v E F p q) :
+    hw.sparse l d a v E F R p q
+  refine ⟨head.1,head.2,par,rec,up,down,?_⟩
+  intro i hi; refine ⟨(data i hi).1,?_⟩
+  intro k hk b hb j hj
+  obtain ⟨A,B,C,D,G⟩ := (data i hi).2 k hk b hb
+  by_cases diag : j = b
+  · rw [diag]; exact A
+  by_cases ef : j = q k (p i b)
+  · rw [ef]; exact B
+  by_cases fe : j = p i (q k b)
+  · rw [fe]; exact C
+  by_cases e : j = p k b
+  · rw [e]; exact D
+  by_cases f : j = q k b
+  · rw [f]; exact G
+  rw [(down k hk (p i b) (up i hi b hb).1).2 j hj ef,(up i hi (q k b) (down k hk b hb).1).2 j hj fe]
+  rw [hw.diag,if_neg diag,(up k hk b hb).2 j hj e,(down k hk b hb).2 j hj f]
+  refine ⟨?_,?_,?_⟩ <;> ring
+
+-- A signed permutation pairing uses one slot per row and per column.
+-- Check both supports. The same partner map works for either symmetry.
+-> hw.mate (d : ℕ) (Q : ℕ → ℕ → ℝ) (t : ℕ → ℕ) : Prop :=
+  ∀ b < d, t b < d ∧ ∀ j < d, j ≠ t b → Q b j = 0 ∧ Q j b = 0
+
++ hw.column (d : ℕ) (Q : ℕ → ℕ → ℝ) (t : ℕ → ℕ) (ok : hw.mate d Q t)
+    (A : ℕ → ℕ → ℝ) (b k : ℕ) (hk : k < d) :
+    hw.product d A Q b k = A b (t k) * Q (t k) k
+  have one := sum_below.single.real (fun j => A b j * Q j k) d (t k) (ok k hk).1
+  rw [hw.product,← one]
+  apply sum_below.congr
+  intro j hj
+  by_cases hit : j = t k
+  · rw [if_pos hit]; ring
+  rw [if_neg hit,((ok k hk).2 j hj hit).2]; ring
+
+-> hw.signedPair (l d s : ℕ) (E F : ℕ → ℕ → ℕ → ℝ) (Q W : ℕ → ℕ → ℝ) (t : ℕ → ℕ) : Prop :=
+  (s = 1 ∨ s = 2) ∧ hw.mate d Q t ∧ ∀ b < d, ∀ k < d,
+    W b (t k)*Q (t k) k = mini.node b k ∧ Q k b = (if s = 1 then 1 else -1)*Q b k ∧
+    ∀ i < l, E i (t k) b*Q (t k) k = (-1)*(Q b (t b)*E i (t b) k) ∧
+      F i (t k) b*Q (t k) k = (-1)*(Q b (t b)*F i (t b) k)
+
++ hw.pairDense (l d s : ℕ) (E F : ℕ → ℕ → ℕ → ℝ) (Q W : ℕ → ℕ → ℝ) (t : ℕ → ℕ)
+    (data : hw.signedPair l d s E F Q W t) : hw.paired l d s E F Q W
+  obtain ⟨kind,ok,law⟩ := data
+  refine ⟨kind,?_⟩
+  intro b hb k hk
+  have row : t b < d ∧ ∀ j < d, j ≠ t b → Q b j = 0 := by
+    refine ⟨(ok b hb).1,?_⟩; intro j hj ne; exact ((ok b hb).2 j hj ne).1
+  rw [hw.column d Q t ok W b k hk]
+  obtain ⟨inv,sym,ops⟩ := law b hb k hk
+  refine ⟨inv,sym,?_⟩
+  intro i hi
+  rw [hw.column d Q t ok (hw.transpose (E i)) b k hk,hw.column d Q t ok (hw.transpose (F i)) b k hk]
+  rw [hw.pick d Q (E i) b k (t b) row,hw.pick d Q (F i) b k (t b) row]
+  exact ops i hi

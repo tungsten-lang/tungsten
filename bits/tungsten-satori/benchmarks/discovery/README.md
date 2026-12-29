@@ -618,20 +618,25 @@ requested dimension is attained.
 
 Use `ruby "$D/run.rb" --weyl /tmp/satori` to audit the following cases.
 
-- Synthesize the E₆ 27, supply its dual labels and compare the two
-  minuscule orbits. Check the full principal character polynomials over
-  the integers for both modules and for A₂, C₃, G₂ and F₄. The
-  [independent check](weyl_checks.rb) recovers lowering depths by
-  inverting the Cartan matrix. It uses all polynomial coefficients.
-- Prove the E₆ dimension gaps 2–26 and 28. Reject an exclusion of 27,
-  a false dimension, a wrong diagram, a damaged depth or trace, and
-  two invalid generator support tables.
+- Synthesize the E₇ 56 with its alternating form and the E₆ 27 with
+  its dual. Verify the multivariate character certificates for all
+  three and for A₁, A₂, C₃, G₂ and F₄. The [independent check](weyl_checks.rb)
+  inverts each Cartan matrix to recover lowering depths and compares
+  every coefficient of the principal character polynomials.
+- Prove the E₆ dimension gaps 2–26 and 28 and the E₇ gap 2–55.
+  Reject attempts to exclude 27 and 56, and eleven damaged certificates
+  covering reflections, cancellation, the pairing, the generator rows,
+  the diagram and the principal specialization.
 - Starting from a [ternary contraction of a binary form](tensor_degree16.sat),
   recover the 78-dimensional bracket, its six principal strings, both
-  27-dimensional actions and the invariant dual pairing. The lower and
-  upper bounds for the simple extension remain 52 and 78.
+  27-dimensional actions and their invariant pairing. Audit the
+  reduction to a 52-dimensional quotient and the conditional bound of
+  78. Independently check 296 classical characters, 5,133 diagrams and
+  all 8,349 residual partitions in the F₄ moment exclusion.
 
 ```sh
+/tmp/satori discover-highest --weyl --form alternating E7 > /tmp/e7.sat &&
+  /tmp/satori --audit --no-cache /tmp/e7.sat
 /tmp/satori discover-highest --weyl E6 > /tmp/e6.sat &&
   /tmp/satori --audit --no-cache /tmp/e6.sat
 /tmp/satori discover-extension --prove-input --classified "$D/tensor_degree16.sat" > /tmp/degree16.sat &&
@@ -650,6 +655,11 @@ cmp /tmp/highest-f4.sat "$D/../../prelude/algebra/highest_f4.sat"
 bin/tungsten -o /tmp/highest-e6 --release --no-lto "$D/highest_e6.w"
 /tmp/highest-e6 > /tmp/highest-e6.sat
 cmp /tmp/highest-e6.sat "$D/../../prelude/algebra/highest_e6.sat"
+for table in highest_e7 highest_middle; do
+  bin/tungsten -o "/tmp/$table" --release --no-lto "$D/$table.w" &&
+    "/tmp/$table" > "/tmp/$table.sat" &&
+    cmp "/tmp/$table.sat" "$D/../../prelude/algebra/$table.sat" || exit 1
+done
 ```
 
 ### Concrete quotient actions

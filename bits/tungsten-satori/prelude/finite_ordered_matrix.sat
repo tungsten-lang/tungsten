@@ -1,0 +1,44 @@
+-- Coordinates on ordered pairs. Use a bilinear evaluation so
+-- the choice of enumeration is invisible in subsequent tests.
+import finite_symmetric_action
+import matching_full_rank
+
+-> flm.grid (k m : ℕ) (L R : ℕ → ℕ) : Prop :=
+  m = k*k ∧ (∀ t < m, L t < k ∧ R t < k) ∧
+    ∀ i < m, ∀ j < m, L i = L j → R i = R j → i = j
+
+-> flm.entry (L R : ℕ → ℕ) (x y : ℕ → ℝ) (i : ℕ) : ℝ := x (L i)*y (R i)
+-> flm.X (m : ℕ) (L R : ℕ → ℕ) (z x y : ℕ → ℝ) : ℝ :=
+  finite_l2.dot m (flm.entry L R x y) z
+
+-> flm.tr (k : ℕ) (L R : ℕ → ℕ) (i : ℕ) : ℝ :=
+  finite_l2.dot k (fp.unit (L i)) (fp.unit (R i))
+
++ flm.ext (k m : ℕ) (L R : ℕ → ℕ) (g : flm.grid k m L R) (z : ℕ → ℝ)
+    (e : ∀ x y, flm.X m L R z x y = 0) : ∀ i < m, z i = 0
+  intro i hi
+  have p : flm.X m L R z (fp.unit (L i)) (fp.unit (R i)) = z i
+    unfold flm.X; unfold finite_l2.dot; rw [←sum_below.single.real z m i hi]
+    apply sum_below.congr; intro j hj; unfold flm.entry; unfold fp.unit
+    by_cases q : j = i
+    · rw [q]; simp
+    · rw [if_neg q]; by_cases r : L j = L i
+      · have b : R j ≠ R i := by intro t; exact q (g.2.2 j hj i hi r t)
+        rw [if_neg b]; ring
+      · rw [if_neg r]; ring
+  rw [←p,e]
+
++ flm.slice (k m : ℕ) (L R : ℕ → ℕ) (g : flm.grid k m L R) (z : ℕ → ℝ) :
+    flr.slice k (flm.X m L R z)
+  intro y; refine ⟨finite_l2.transform m (fun i => fp.unit (L i)) (fun i => y (R i)*z i),?_⟩
+  intro x; rw [fbi.adjoint]; apply sum_below.congr; intro i hi
+  change flm.entry L R x y i*z i = y (R i)*z i*finite_l2.dot k (fp.unit (L i)) x
+  rw [flm.entry,flr.basis k _ (g.2.1 i hi).1]; ring
+
++ flm.trace (k m : ℕ) (L R : ℕ → ℕ) (g : flm.grid k m L R) (z : ℕ → ℝ) :
+    (∑ i < k, flm.X m L R z (fp.unit i) (fp.unit i)) = finite_l2.dot m (flm.tr k L R) z
+  unfold flm.X; unfold finite_l2.dot; rw [sum_below.swap.real]
+  apply sum_below.congr; intro j hj; rw [sum_mul_const.real]; congr 1
+  unfold flm.tr; apply sum_below.congr; intro i hi
+  change fp.unit i (L j)*fp.unit i (R j) = fp.unit (L j) i*fp.unit (R j) i
+  rw [fp.sym k _ (fp.id k) i (L j) hi (g.2.1 j hj).1,fp.sym k _ (fp.id k) i (R j) hi (g.2.1 j hj).2]

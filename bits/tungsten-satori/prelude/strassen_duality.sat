@@ -1,0 +1,59 @@
+-- In a power-closed bounded semiring preorder the spectral test is
+-- exact even with ties. Two copies turn every weak price comparison
+-- of powers into a strict one, uniformly in the exponent.
+import strassen_comparison
+
+-> sc.PowerClosed (B : seg.Ops α) (R : α → α → Prop) : Prop :=
+  ∀ X Y, sc.powers B R X Y → R X Y
+
++ sc.strict_comparison (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (cap : sc.bounded B R) (closed : sc.PowerClosed B R) (s : ℝ) (hs : 0 < s) :
+    seg.comparison (db.system B R s) s
+  intro X Y all
+  obtain ⟨T,r⟩ := sc.certificate B R s hs cap X Y all
+  apply closed X Y
+  apply sc.uniform B R h cap X Y
+  exact ⟨T,sc.closed B R h _ _ r⟩
+
++ sc.double (B : seg.Ops α) (R : α → α → Prop) (s : ℝ) (hs : 0 < s) (X Y : α)
+    (all : ∀ H, spectral.Point (db.system B R s) H → H X ≤ H Y) (n : ℕ) :
+    sc.strict (db.system B R s) s (seg.power B X n) (B.add (seg.power B Y n) (seg.power B Y n))
+  intro H p
+  have ops := db.fixed B R s
+  have q : H (seg.power B X n) ≤ H (seg.power B Y n)
+    rw [seg.power_price _ s B ops H p,seg.power_price _ s B ops H p]
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (all H p) (cast_nonneg.real n)
+  have a := spectral.value_mono s _ _ hs q
+  have b := spectral.value_pos s (H (seg.power B Y n))
+  rw [p.direct _ _ _ _ (ops.sum (seg.power B Y n) (seg.power B Y n)) hs]
+  linarith
+
++ sc.two_copies (B : seg.Ops α) (R : α → α → Prop) (s : ℝ) (hs : 0 < s)
+    (cmp : seg.comparison (db.system B R s) s) (X Y : α)
+    (all : ∀ H, spectral.Point (db.system B R s) H → H X ≤ H Y) :
+    sc.powers B R X Y
+  refine ⟨2,by decide,?_⟩; intro n
+  exact cmp _ _ (sc.double B R s hs X Y all n)
+
++ sc.duality (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (cap : sc.bounded B R) (closed : sc.PowerClosed B R) (s : ℝ) (hs : 0 < s) (X Y : α) :
+    R X Y ↔ ∀ H, spectral.Point (db.system B R s) H → H X ≤ H Y
+  constructor
+  · intro r H p; exact p.monotone X Y r
+  · intro all
+    have cmp := sc.strict_comparison B R h cap closed s hs
+    exact closed X Y (sc.two_copies B R s hs cmp X Y all)
+
++ sc.val_order (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (cap : sc.bounded B R) (closed : sc.PowerClosed B R) (X Y : α) :
+    R X Y ↔ ∀ V, sc.Val B R V → V X ≤ V Y
+  constructor
+  · intro r V v; exact v.mono X Y r
+  · intro all
+    apply (sc.duality B R h cap closed 1 (by decide) X Y).mpr
+    intro H p
+    have t := all _ (sc.evaluate B R 1 (by decide) H p)
+    have e := (log_le_log _ _ (spectral.value_pos 1 (H X)) (spectral.value_pos 1 (H Y))).mpr t
+    rw [←one_mul.real (log (spectral.value 1 (H X))),←one_mul.real (log (spectral.value 1 (H Y))),
+      spectral.log_value _ _ (by decide),spectral.log_value _ _ (by decide)] at e
+    exact e

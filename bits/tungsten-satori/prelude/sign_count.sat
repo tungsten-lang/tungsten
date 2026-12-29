@@ -1,0 +1,53 @@
+-- Count distinct roots that satisfy an arbitrary Boolean filter.
+-- Use the ordered root list only in the specification and proof.
+import sign_indicator
+import sturm_enumeration
+
++ fc.tip (A : Prop) (x : α) : fc.size (fun t => t = x ∧ A) (fc.bit A)
+  by_cases h : A
+  · rw [fc.yes _ h]; refine fc.change (fun t => t = x) (fun t => t = x ∧ A) 1 ?_ (fc.atom x)
+    intro t; tauto
+  · rw [fc.no _ h]; apply fc.empty; intro t k; exact h k.2
+
++ fc.indicator (f : qf.Form) (x : ℝ) :
+    fc.fold f (fun q => cq.sign (ic.eval x q)) = fc.bit (qf.at x f)
+  have e := fc.fold_point f x 1 (fun q => cq.sign (ic.eval x q)) (by intro q; ring)
+  rw [e]; ring
+
+-> fc.interior (p : list ℝ) (f : qf.Form) (l h x : ℝ) : Prop :=
+  l < x ∧ x < h ∧ ic.eval x p = 0 ∧ qf.at x f
+
++ fc.matches (p : list ℝ) (f : qf.Form) (h : ℝ) (ts : list ℝ) :
+    ∀ l, cq.roots p h ts l → ∀ k : list ℝ → ℝ, (∀ q, k q = cq.tally q ts) →
+      fc.size (fc.interior p f l h) (fc.fold f k)
+  induction ts with l z k e t ts ih l z k e
+  · have w : ∀ q, k q = 0*cq.sign (ic.eval l q)
+      intro q; rw [e]; simp only [cq.tally]; ring
+    rw [fc.fold_point f l 0 k w,zero_mul.real]
+    simp only [cq.roots] at z; apply fc.empty; intro x u; exact z x u.1 u.2.1 u.2.2.1
+  · simp only [cq.roots] at z; obtain ⟨i,j,b,no,v⟩ := z
+    have eq : ∀ q, k q = cq.sign (ic.eval t q) + cq.tally q ts
+      intro q; rw [e]; rfl
+    rw [fc.fold_add f k (fun q => cq.sign (ic.eval t q)) (fun q => cq.tally q ts) eq,fc.indicator]
+    have a := ih t v (fun q => cq.tally q ts) (by intro q; rfl)
+    refine fc.union _ _ _ _ _ (fc.tip (qf.at t f) t) a ?_ ?_
+    · intro x; constructor
+      · intro u; obtain ⟨lo,hi,g,w⟩ := u
+        by_cases y : x = t
+        · left; exact ⟨y,by rw [←y]; exact w⟩
+        · right
+          have s : t < x := by by_contra bad; exact no x lo (by linarith) g
+          exact ⟨s,hi,g,w⟩
+      · intro u; obtain y | y := u
+        · rw [y.1]; exact ⟨i,j,b,y.2⟩
+        · exact ⟨by linarith [y.1],y.2⟩
+    · intro x u w; linarith [u.1,w.1]
+
+-> fc.open_count (p : list ℝ) (f : qf.Form) (l h : ℝ) : ℝ :=
+  fc.fold f (fun q => cq.net (cq.query p q) l h / 2)
+
++ fc.open_size (p : list ℝ) (f : qf.Form) (l h : ℝ) (nz : ¬ic.zeros p) (ord : l < h) :
+    fc.size (fc.interior p f l h) (fc.open_count p f l h)
+  obtain ⟨ts,v⟩ := cq.enumerate p nz l h
+  unfold fc.open_count; apply fc.matches p f h ts l v
+  intro q; rw [cq.sturm_tarski p q nz h ts l ord v]; ring

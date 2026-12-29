@@ -1,0 +1,33 @@
+-- Replace the search formula using a proof of equivalence on the
+-- rectangle. Returned certificates still verify against the target.
+import lex_rank_query
+import lex_merge_step
+
++ lp.weaker (V W : tf.Point → Prop) (P : ℝ × ℝ → Prop) (e : ∀ c, V c → W c)
+    (a : lx.Result) (h : lx.ok V P a) : lx.ok W P a
+  cases a with cs
+  · exact lx.weaken V W e cs P h
+  · exact h
+  · trivial
+
++ lp.retag (V W : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (k : ∀ c, V c → W c) (e : lp.Search V P E) : lp.Search W P E
+  have w : ∀ n m, lx.ok W (lp.domain P) (E n m)
+    intro n m; exact lp.weaker _ _ _ k _ (e.enum.sound n m)
+  exact ⟨e.finite,w,e.enum.eventual,e.enum.stable⟩
+
++ lp.recheck (r : tf.Rect) (f g : fq.Form)
+    (k : ∀ x y, tf.inside r x y → (fq.at x y f ↔ fq.at x y g)) (c : tf.Point)
+    (v : tf.verify r f c) : tf.verify r g c
+  obtain ⟨x,y,i,t,p⟩ := tf.sound r f c v
+  obtain ⟨a,b,d,l,h,u,w⟩ := v
+  exact ⟨a,b,d,l,h,u,(tf.test_at c.a c.b x y t g).mpr ((k x y i).mp p)⟩
+
++ lp.rewrite (r : tf.Rect) (f g : fq.Form)
+    (k : ∀ x y, tf.inside r x y → (fq.at x y f ↔ fq.at x y g)) (E : ℕ → ℕ → lx.Result)
+    (e : lp.Search (tf.verify r f) (tf.pairs r f) E) : lp.Search (tf.verify r g) (tf.pairs r g) E
+  have eq : ∀ z, tf.pairs r f z ↔ tf.pairs r g z
+    intro z; constructor
+    · intro h; exact ⟨h.1,(k _ _ h.1).mp h.2⟩
+    · intro h; exact ⟨h.1,(k _ _ h.1).mpr h.2⟩
+  exact lp.transport _ _ _ _ eq (lp.retag _ _ _ _ (lp.recheck r f g k) e)

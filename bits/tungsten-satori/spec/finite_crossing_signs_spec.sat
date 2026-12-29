@@ -1,0 +1,18 @@
+import finite_crossing_signs
+
+-> tvq.base (t : ℕ) : ℕ → ℕ → ℝ := smq.dyad (fp.unit t)
+
++ tvq.contraction : fbt.B 3 tvq.base (fun i => 2) (fp.unit 1) 1 = 2 ∧
+    fbt.B 3 tvq.base (fun i => 2) (fp.unit 1) 2 = 0
+  decide
+
++ tvq.sym (i : ℕ) : smq.sym (tvq.base i)
+  intro j l; rw [tvq.base,smq.dyad]; ring
+
++ tvq.permute (x y z u : ℕ → ℝ) :
+    finite_l2.dot 3 (fbt.B 3 tvq.base x y) (fbt.B 3 tvq.base z u) =
+    finite_l2.dot 3 (fbt.B 3 tvq.base z y) (fbt.B 3 tvq.base x u)
+  exact fbt.exchange 3 3 tvq.base (by intro i hi; exact tvq.sym i) (by decide) x y z u
+
++ tvq.obstruction : ¬fbt.cross 2 1 (fun i => fp.unit)
+  decide

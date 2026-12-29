@@ -1,0 +1,90 @@
+-- Positive integers inside a preorder. The natural index 0 is never
+-- used as an embedded number, since the domain excludes zero.
+import strassen_extension
+
+-> sc.num (B : seg.Ops α) (n : ℕ) : α := seg.more B B.one (n-1)
+-> sc.bounded (B : seg.Ops α) (R : α → α → Prop) : Prop :=
+  ∀ x, ∃ n : ℕ, 0 < n ∧ R x (sc.num B n)
+
++ sc.eqtrans (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (x y z : α)
+    (a : sc.same R x y) (b : sc.same R y z) : sc.same R x z
+  exact ⟨h.trans _ _ _ a.1 b.1,h.trans _ _ _ b.2 a.2⟩
+
++ sc.eqadd (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (x y z : α)
+    (a : sc.same R x y) : sc.same R (B.add x z) (B.add y z)
+  exact ⟨h.add _ _ _ a.1,h.add _ _ _ a.2⟩
+
++ sc.more_num (B : seg.Ops α) (n : ℕ) : sc.num B (n+1) = seg.more B B.one n
+  unfold sc.num; have e : n+1-1 = n := by omega
+  rw [e]
+
++ sc.next (B : seg.Ops α) (n : ℕ) (p : 0 < n) :
+    sc.num B (n+1) = B.add (sc.num B n) B.one
+  rw [sc.more_num]
+  have step : ∀ m, seg.more B B.one (m+1) = B.add (seg.more B B.one m) B.one := by intro m; rfl
+  have e := step (n-1); have k : n-1+1 = n := by omega
+  rw [k] at e; exact e
+
++ sc.num_mono (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (m n : ℕ) (p : 0 < m) (le : m ≤ n) : R (sc.num B m) (sc.num B n)
+  induction n with bad n ih step
+  · omega
+  · by_cases eq : m = n+1
+    · rw [succ_eq_add_one.nat,←eq]; exact h.refl _
+    · rw [succ_eq_add_one.nat,sc.next B n (by omega)]
+      exact h.trans _ _ _ (ih (by omega)) (h.laws.project (sc.num B n) B.one)
+
++ sc.num_reflect (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (safe : sc.safe B R)
+    (m n : ℕ) (p : 0 < n) (le : R (sc.num B m) (sc.num B n)) : m ≤ n
+  by_contra bad
+  have u := sc.num_mono B R h (n+1) m (by omega) (by omega)
+  rw [sc.next B n p] at u
+  exact safe _ (h.trans _ _ _ u le)
+
++ sc.num_add (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (m n : ℕ) (p : 0 < m) (q : 0 < n) :
+    sc.same R (B.add (sc.num B m) (sc.num B n)) (sc.num B (m+n))
+  have e : ∀ k, sc.same R (B.add (sc.num B m) (sc.num B (k+1))) (sc.num B (m+(k+1)))
+    intro k; induction k with k ih
+    · have eq : sc.num B (0+1) = B.one := by rfl
+      have one : 0+1 = 1 := by rfl
+      rw [eq,one,sc.next B m p]; exact ⟨h.refl _,h.refl _⟩
+    · rw [succ_eq_add_one.nat,sc.next B (k+1) (by omega)]
+      have plus : m+(k+1+1) = m+(k+1)+1 := by omega
+      rw [plus,sc.next B (m+(k+1)) (by omega)]
+      have a := h.laws.group (sc.num B m) (sc.num B (k+1)) B.one
+      have b := sc.eqadd B R h _ _ B.one ih
+      exact ⟨h.trans _ _ _ a.2 b.1,h.trans _ _ _ b.2 a.1⟩
+  have t := e (n-1); have eq : n-1+1 = n := by omega
+  rw [eq] at t; exact t
+
++ sc.num_mul (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (m n : ℕ) (p : 0 < m) (q : 0 < n) :
+    sc.same R (B.mul (sc.num B m) (sc.num B n)) (sc.num B (m*n))
+  have e : ∀ k, sc.same R (B.mul (sc.num B (k+1)) (sc.num B n)) (sc.num B ((k+1)*n))
+    intro k; induction k with k ih
+    · have one : 0+1 = 1 := by rfl
+      rw [one,one_mul.nat]; have eq : sc.num B 1 = B.one := by rfl
+      rw [eq]; exact h.laws.unit (sc.num B n)
+    · rw [succ_eq_add_one.nat,sc.next B (k+1) (by omega),right_distrib.nat,one_mul.nat]
+      have f := h.laws.dist (sc.num B (k+1)) B.one (sc.num B n)
+      have g := h.laws.unit (sc.num B n)
+      have j : sc.same R (B.add (B.mul (sc.num B (k+1)) (sc.num B n)) (B.mul B.one (sc.num B n))) (B.add (sc.num B ((k+1)*n)) (sc.num B n))
+        exact ⟨sc.add_both B R h _ _ _ _ ih.1 g.1,sc.add_both B R h _ _ _ _ ih.2 g.2⟩
+      have pos := mul_pos.nat (k+1) n (by omega) q
+      exact sc.eqtrans B R h _ _ _ (sc.eqtrans B R h _ _ _ f j) (sc.num_add B R h _ n pos q)
+  have t := e (m-1); have eq : m-1+1 = m := by omega
+  rw [eq] at t; exact t
+
++ sc.reorder (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (x y u v : α) : R (B.mul (B.mul x y) (B.mul u v)) (B.mul (B.mul x u) (B.mul y v))
+  have left := (h.laws.assoc (B.mul x y) u v).2
+  have right := (h.laws.assoc (B.mul x u) y v).1
+  exact sc.chain B R h _ _ _ _ left (h.mul _ _ v (sc.cross B R h x y u)) right
+
++ sc.split (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (x y z : α) :
+    sc.same R (B.mul z (B.add x y)) (B.add (B.mul z x) (B.mul z y))
+  have d := h.laws.dist x y z
+  have p := sc.add_both B R h _ _ _ _ (h.laws.times x z) (h.laws.times y z)
+  have q := sc.add_both B R h _ _ _ _ (h.laws.times z x) (h.laws.times z y)
+  exact ⟨sc.chain B R h _ _ _ _ (h.laws.times z (B.add x y)) d.1 p,sc.chain B R h _ _ _ _ q d.2 (h.laws.times (B.add x y) z)⟩

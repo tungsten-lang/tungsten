@@ -1,0 +1,68 @@
+-- A signed decomposition on d distinct equiangular lines either
+-- uses one line or meets the relative bound d >= a^2 - 1.
+import finite_signed_span
+
++ fqh.count (n : ℕ) (w : ℕ → ℝ) :
+    sel.count n (fun i => 0 < w i)+sel.count n (fun i => w i < 0) = sel.count n (fun i => w i ≠ 0)
+  unfold sel.count; rw [←sum_add.nat]; apply sum_below.congr; intro i hi
+  unfold sel.hit; by_cases a : 0 < w i
+  · rw [if_pos a,if_neg (by linarith),if_pos (by linarith)]; omega
+  · rw [if_neg a]; by_cases b : w i < 0
+    · rw [if_pos b,if_pos (by linarith)]; omega
+    · have v : w i = 0 := by linarith
+      rw [if_neg b,if_neg (by intro bad; exact bad v)]; omega
+
++ fqh.restrict (k n d : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (b : ftd.roots k n A a 0 (-1))
+    (w : ℕ → ℝ) (u : 0 < d) (e : sel.count n (fun i => w i ≠ 0) = d)
+    (Q : ℕ → ℕ → ℝ) (q : fp.proj k Q) (h : ∀ i < n, w i ≠ 0 → fp.null k Q (A i)) :
+    (d:ℝ)*a^2 ≤ (a^2-1+(d:ℝ))*fp.loss k Q
+  obtain ⟨T,p,g⟩ := sel.choose n (fun i => w i ≠ 0) d (by omega)
+  have t : ftd.roots k d (fun i => A (T i)) a 0 (-1)
+    constructor
+    · intro i hi; exact b.1 _ (p i hi).1
+    · intro i hi j hj z
+      exact b.2 _ (p i hi).1 _ (p j hj).1 (by intro v; exact z (g i hi j hj v))
+  exact fqh.equiangular k d _ Q a q (by intro i hi; exact h _ (p i hi).1 (p i hi).2) t u
+
++ fqh.bounds (k n d : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (b : ftd.roots k n A a 0 (-1))
+    (w x : ℕ → ℝ) (r : ℝ) (p : 0 ≤ r) (g : fqh.signed k n A w x r)
+    (u : 0 < d) (e : sel.count n (fun i => w i ≠ 0) = d) (v : 1 < a^2) :
+    ∃ i j : ℕ, i+j = d+1 ∧ (d:ℝ)*a^2 ≤ (a^2-1+(d:ℝ))*(i:ℝ) ∧
+      (d:ℝ)*a^2 ≤ (a^2-1+(d:ℝ))*(j:ℝ)
+  obtain ⟨Q,R,q,t,l,m,f⟩ := fqh.spans k n A w x r p g
+  have c := fqh.count n w
+  have z : 0 ≤ a^2-1+(d:ℝ) := by linarith [cast_nonneg.real d]
+  refine ⟨sel.count n (fun i => 0 < w i),sel.count n (fun i => w i < 0)+1,by omega,?_,?_⟩
+  · have y := fqh.restrict k n d A a b w u e Q q (by intro i hi o; exact (f i hi o).1)
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ l z]
+  · have y := fqh.restrict k n d A a b w u e R t (by intro i hi o; exact (f i hi o).2)
+    rw [cast_add.real,cast_one.real]
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ m z]
+
++ fqh.threshold (d i j : ℕ) (a : ℝ) (u : 1 < d) (b : i+j = d+1)
+    (l : (d:ℝ)*a^2 ≤ (a^2-1+(d:ℝ))*(i:ℝ)) (m : (d:ℝ)*a^2 ≤ (a^2-1+(d:ℝ))*(j:ℝ)) :
+    a^2-1 ≤ (d:ℝ) ∧ (a^2-1 = (d:ℝ) → i = j)
+  have g : (i:ℝ)+(j:ℝ) = (d:ℝ)+1 := by rw [←cast_add.real,b,cast_add.real,cast_one.real]
+  have t : 1 < (d:ℝ) := by rw [←cast_one.real,cast_lt.real]; exact u
+  have r : ((d:ℝ)-1)*(a^2-1-(d:ℝ)) ≤ 0
+    have e := congrArg (fun y : ℝ => (a^2-1+(d:ℝ))*y) g; linarith
+  constructor
+  · by_contra bad; linarith [mul_pos.real ((d:ℝ)-1) (a^2-1-(d:ℝ)) (by linarith) (by linarith)]
+  intro v; rw [v] at l m
+  have f : a^2 = (d:ℝ)+1 := by linarith
+  rw [f] at l m
+  have y : (d:ℝ)*((i:ℝ)-(j:ℝ)) = 0
+    have e := congrArg (fun x : ℝ => (d:ℝ)*x) g; linarith
+  obtain o | o := (mul_eq_zero.real _ _).mp y
+  · exfalso; linarith
+  · have h : (i:ℝ) ≤ (j:ℝ) := by linarith
+    have u1 : (j:ℝ) ≤ (i:ℝ) := by linarith
+    rw [cast_le.real] at h u1; omega
+
++ fqh.support (k n d : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (b : ftd.roots k n A a 0 (-1))
+    (w x : ℕ → ℝ) (r : ℝ) (p : 0 ≤ r) (g : fqh.signed k n A w x r)
+    (u : 1 < d) (e : sel.count n (fun i => w i ≠ 0) = d) (v : 1 < a^2) :
+    a^2-1 ≤ (d:ℝ) ∧ (a^2-1 = (d:ℝ) → ∃ i : ℕ, d+1 = 2*i)
+  obtain ⟨i,j,t,l,m⟩ := fqh.bounds k n d A a b w x r p g (by omega) e v
+  obtain ⟨h,f⟩ := fqh.threshold d i j a u t l m
+  refine ⟨h,?_⟩; intro z; have y := f z; exact ⟨i,by omega⟩

@@ -1,0 +1,96 @@
+import dyadic_singleton_removal
+import sum_support
+
+-> thub.zero (i : ℕ) : ℕ := 0
+-> thub.one (i : ℕ) : ℕ := 1
+-> thub.two (i : ℕ) : ℕ := 2
+-> thub.three (i : ℕ) : ℕ := 3
+-> thub.tri (j i : ℕ) : Prop := i < 3 ∧ i ≠ j
+-> thub.chain (j i : ℕ) : Prop := j ≤ i ∧ i ≤ j+1
+-> thub.a (i : ℕ) : ℕ := if i < 2 then 3 else 2
+-> thub.c (j : ℕ) : ℕ := if j = 0 then 2 else 1
+-> thub.star (j i : ℕ) : Prop := i < 2 ∨ i = 3
+-> thub.other (j i : ℕ) : Prop := i < 2 ∨ i = 2
+-> thub.mixed (j i : ℕ) : Prop :=
+  (j = 0 ∧ i < 2) ∨ (j = 1 ∧ (i = 2 ∨ i = 4)) ∨ (2 ≤ j ∧ (3 ≤ i ∨ i = 0))
+
++ thub.mixed_ok : dhx.family 3 4 thub.mixed ∧ db.independent_requests 3 4 thub.mixed
+  decide
+
++ thub.boundary : db.hyperfan_room 3 thub.three thub.one 0 thub.zero thub.zero 4 thub.mixed thub.one = 1 ∧
+    db.hyperfan_decide 3 thub.three thub.one 0 thub.zero thub.zero 1 4 thub.mixed thub.one = dnet_yes ∧
+    db.hyperfan_decide 3 thub.three thub.one 0 thub.zero thub.zero 2 4 thub.mixed thub.one = dnet_no
+  decide
+
++ thub.center : db.hyperfan_decide 2 thub.three thub.one 0 thub.zero thub.zero 1 1 thub.star thub.three = dnet_yes ∧
+    db.hyperfan_decide 2 thub.three thub.one 0 thub.zero thub.zero 0 1 thub.other thub.three = dnet_no
+  decide
+
++ thub.naked : db.hyperfan_decide 2 thub.three thub.one 0 thub.zero thub.zero 1 1 thub.chain thub.three = dnet_yes ∧
+    db.hyperfan_decide 2 thub.three thub.one 0 thub.zero thub.zero 2 1 thub.chain thub.three = dnet_no
+  decide
+
++ thub.proportional :
+    ¬dhx.fits 3 3 thub.tri thub.one (dh.side thub.two thub.one thub.zero thub.zero)
+      (dhx.gap thub.two thub.one thub.zero thub.zero) ∧
+    db.hyperfan_decide 3 thub.two thub.one 0 thub.zero thub.zero 1 3 thub.tri thub.one = dnet_yes
+  decide
+
++ thub.inconclusive : db.hyperfan_search 3 3 thub.two thub.one 0 thub.zero thub.zero 2 3 thub.tri thub.one = dnet_unknown
+  decide
+
++ thub.split_found : db.hyperfan_decide 3 thub.two thub.one 0 thub.zero thub.zero 3 3 thub.tri thub.one = dnet_unknown ∧
+    db.hyperfan_search 1 3 thub.two thub.one 0 thub.zero thub.zero 3 3 thub.tri thub.one = dnet_no
+  decide
+
++ thub.ratio_found : db.hyperfan_decide 4 thub.a thub.one 0 thub.zero thub.zero 3 3 thub.chain thub.c = dnet_unknown ∧
+    db.hyperfan_search 2 4 thub.a thub.one 0 thub.zero thub.zero 3 3 thub.chain thub.c = dnet_unknown ∧
+    db.hyperfan_search 3 4 thub.a thub.one 0 thub.zero thub.zero 3 3 thub.chain thub.c = dnet_yes
+  decide
+
++ thub.weights : dhx.weights 4 thub.a thub.one 0 thub.zero thub.zero 3 3 thub.chain thub.c
+    (fun j => if j = 0 then 2 else if j = 1 then 0 else 1)
+  decide
+
++ thub.no_middle : db.hyperfan_decide 0 thub.zero thub.zero 3 thub.zero thub.zero 1 1 thub.chain thub.two = dnet_yes ∧
+    db.hyperfan_decide 0 thub.zero thub.zero 3 thub.zero thub.zero 2 1 thub.chain thub.two = dnet_no
+  decide
+
++ thub.no_requests : db.hyperfan_search 0 3 thub.one thub.one 1 thub.zero thub.zero 4 0 thub.tri thub.two = dnet_yes
+  decide
+
++ thub.ignore : ¬dhx.wide 3 (dj.ends 0 5) ∧ dhx.wide 3 (dj.ends 0 4)
+  decide
+
++ thub.remove : db.oldBelow 2 (db.hyperfan 2 thub.zero thub.zero 0 1 (fun j i => i = 0) thub.three)
+    (db.fan 2 thub.zero thub.zero 0)
+  rw [db.trim_hyperfan 2 thub.zero thub.zero 0 thub.zero thub.zero 0 1 (fun j i => i = 0) thub.three (by decide)]
+  exact db.hyperfan_yes 2 thub.zero thub.zero 0 thub.zero thub.zero 0 1 (db.trim_supports 2 (fun j i => i = 0)) (db.trim_weights 2 (fun j i => i = 0) thub.three) (by decide)
+
++ thub.shared : ¬db.independent_requests 4 3 thub.chain
+  decide
+
++ thub.duplicate : db.hyperfan_decide 2 thub.one thub.one 5 thub.zero thub.zero 0 3
+    (fun j i => i < 2) thub.one = dnet_no
+  decide
+
++ thub.separate (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata 4 s) H ∧ H (db.subset_diagonal (dj.ends 1 2)) = s*log 2 ∧
+      H (db.subset_diagonal (dj.ends 1 3)) = 0 ∧ H db.wire = 0
+  obtain ⟨H,h,f⟩ := db.cut_point 4 (dj.ends 1 3) s hs (by decide) (by decide)
+  refine ⟨H,h,?_,?_,?_⟩
+  · exact (by have v := f (dj.ends 1 2) (by decide); simp [db.crosses,dj.ends] at v; exact v)
+  · have v := f (dj.ends 1 3) (by decide)
+    have e : ¬db.crosses 4 (dj.ends 1 3) (dj.ends 1 3) := by decide
+    rw [if_neg e] at v; exact v
+  · have v := f (dj.ends 4 5) (by decide)
+    have e : ¬db.crosses 4 (dj.ends 1 3) (dj.ends 4 5) := by decide
+    rw [if_neg e] at v; rw [←dhx.wire 4 s H h,dhx.reverse 4 s H h]; exact v
+
++ thub.more (B : ℕ) (e : 3 ≤ B) :
+    db.hyperfan_search B 4 thub.a thub.one 0 thub.zero thub.zero 3 3 thub.chain thub.c = dnet_yes
+  rw [db.hyperfan_monotone 3 B e 4 thub.a thub.one 0 thub.zero thub.zero 3 3 thub.chain thub.c (by decide)]
+  decide
+
++ thub.zero_width : (∃ t < 0^0, ∀ i < 0, dwf.digit 0 0 t i = 7) ∧ ¬(∃ t < 0^2, True)
+  decide

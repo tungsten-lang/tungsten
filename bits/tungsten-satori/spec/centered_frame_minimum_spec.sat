@@ -1,0 +1,69 @@
+import centered_frame_minimum
+import centered_frame_decision
+
++ fct.two : sqf.centered 2 3 frs.a frs.b 6 9
+  decide
+
++ fct.seven : sqf.centered 7 28 frs.left frs.right 36 576
+  apply (sqf.criterion 7 28 (by decide) (by decide) _ _ _ _ (by decide)).mpr
+  exact ⟨by decide,4,by decide,by decide,frs.seven⟩
+
++ fct.scale (c x : ℝ) (p : 0 < x) (h : sqf.centered 7 28 frs.left frs.right c x) :
+    c = 36 ∧ x = 576
+  obtain ⟨u,e,g,v,r⟩ := (sqf.criterion 7 28 (by decide) (by decide) _ _ _ _ p).mp h
+  have t : ((28:ℕ):ℝ)+((7:ℕ):ℝ)+1 = 36 := by decide
+  have a : ((7:ℕ):ℝ)+1 = 8 := by decide
+  have b := r 0 (by decide) 1 (by decide)
+  have y := frs.seven 0 (by decide) 1 (by decide)
+  have z : fp.unit 0 1 = 0 := by decide
+  rw [z] at b y; rw [t] at u; rw [u,a] at v; constructor <;> linarith
+
++ fct.cyclic :
+    mxp.score 23 322 = mxp.score 23 (mfl.charge 23 276)
+  have u : mxp.score ((23:ℕ):ℝ) (mfl.charge 23 276) = mxp.score 23 322
+    exact (sqf.centered_minimum 23 276 (by decide) fr23.a fr23.b 300 129600 (by decide) fr23.centered).2.mpr ⟨by rfl,by rfl⟩
+  have b : ((23:ℕ):ℝ) = 23 := by decide
+  rw [b] at u; exact u.symm
+
++ fct.forced (A B : ℕ → ℕ → ℝ) (c x : ℝ) (p : 0 < x)
+    (h : sqf.centered 26 351 A B c x) : False
+  obtain ⟨_,e,g,v,r⟩ := (sqf.criterion 26 351 (by decide) (by decide) A B c x p).mp h
+  have b : sqf.exists_at 26 := ⟨351,A,B,(((26:ℕ):ℝ)+1)*e,e,by decide,mul_pos.real (((26:ℕ):ℝ)+1) e (by decide) g,g,r⟩
+  have u := (sqf.small 26 (by decide) (by decide)).mp b
+  omega
+
++ fct.signed : sqf.centered 2 3 frs.a frn.b 2 (-1)
+  decide
+
++ fct.all (x : ℝ) (h : x < 0) : sqf.feasible 2 3 2 x
+  apply (sqf.range 2 3 (by decide) (by decide) (by decide) 2 x).mpr
+  right; left; exact ⟨h,by rfl,by rfl⟩
+
++ fct.unit : sqf.feasible 23 276 300 1
+  exact (sqf.range 23 276 (by decide) (by decide) (by decide) 300 1).mpr (by decide)
+
++ fct.gap (c x : ℝ) (p : x ≠ 0) : ¬sqf.feasible 34 595 c x
+  intro h
+  obtain t | t := (sqf.range 34 595 (by decide) (by decide) (by decide) c x).mp h
+  · exact p t
+  · obtain u | u := t
+    · have v := u.2.1; omega
+    · have v := u.2.2; omega
+
++ fct.zero : sqf.feasible 34 595 (-7) 0
+  exact sqf.zero 34 595 (-7)
+
++ fct.negative_cost (k n : ℕ) (a : 1 < k) (c x : ℝ) (l : x < 0)
+    (p : sqf.feasible k n c x) : mkc.opt ≤ mxp.score (k:ℝ) (mfl.charge k n)
+  obtain ⟨A,B,h⟩ := p; by_contra bad
+  have r := sqf.unique k n a A B c x (by linarith) h (by linarith)
+  have v := r.2.2.2.1; linarith
+
++ fct.next : sqf.feasible 47 1128 1176 1 ↔ sqf.exists_at 47
+  exact sqf.reduce 47 1128 3 1176 1 (by decide) (by decide)
+
++ fct.above : ¬sqf.feasible 48 1176 1225 1
+  exact sqf.reject 48 1176 3 1225 1 (by decide) (by decide) (by decide) (by decide) (by decide)
+
++ fct.rational : sqf.feasible 3 6 10 (1/7)
+  exact sqf.accept 3 6 10 (1/7) (by decide) (by decide) (by decide)

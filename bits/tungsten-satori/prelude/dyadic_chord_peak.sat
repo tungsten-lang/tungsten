@@ -1,0 +1,43 @@
+-- Optimal single chord against a family of lower bounds.
+-- Extra crossing constraints can obstruct attainment, but they
+-- never invalidate the upper bound.
+import dyadic_chord_solver
+import polygon_chord_maximum
+
+-> dcb.with_pair (b : ℕ → ℕ → ℝ) (i j a c : ℕ) : Prop :=
+  0 < b a c ∨ (a = i ∧ c = j)
+
+-> db.chord_maximum (d : ℕ) (s : ℝ) (v : ℕ → ℕ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ)
+    (i j : ℕ) (z : ℝ) : Prop :=
+  (∀ H, db.chord_system d s v u b H → dhx.edge H (v i) (v j) ≤ z) ∧
+  ∃ H, db.chord_system d s v u b H ∧ dhx.edge H (v i) (v j) = z
+
++ db.chord_upper (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (i j : ℕ) (g : i < j) (k : j < d+2)
+    (H : db.Old → ℝ) (h : db.chord_system d s v u b H) :
+    dhx.edge H (v i) (v j) ≤ dcb.peak (d+2) (s*log 2) u b i j
+  have p := db.chord_coordinates d s hs v a u b H h
+  have z := (dcb.test_iff (d+2) (by omega) (s*log 2) u b).mpr ⟨dhc.prefix (dpg.read (d+2) v H),p⟩
+  have e := (dcb.sharp (d+2) (by omega) _ _ _ i j g k z).1 _ p
+  have f := db.chord_bound d s v a (dpg.read (d+2) v H) h.2.1 H h.1 (by intro r t; rfl) i j (by omega) k
+  linarith
+
++ db.chord_peak (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (i j : ℕ) (g : i < j) (k : j < d+2)
+    (q : dhc.noncrossing (d+2) (dcb.with_pair b i j))
+    (t : dcb.test (d+2) (s*log 2) u b) :
+    db.chord_maximum d s v u b i j (dcb.peak (d+2) (s*log 2) u b i j)
+  refine ⟨db.chord_upper d s hs v a u b i j g k,?_⟩
+  obtain ⟨x,p,w⟩ := (dcb.sharp (d+2) (by omega) _ _ _ i j g k t).2
+  obtain ⟨H,h,e,l⟩ := db.chord_extend d s hs v a u b _ q (by intro r m f; left; exact f) x p
+  refine ⟨H,h,?_⟩; rw [l i j g k (by right; exact ⟨rfl,rfl⟩),w]
+
+-- This bounded predicate can be evaluated on finite input.
+-> dcb.check (n : ℕ) (C : ℕ → ℕ → Prop) : Prop :=
+  ∀ i < n, ∀ j < n, C i j → ∀ k < j, i < k → ∀ l < n, j < l → ¬C k l
+
++ dcb.check_iff (n : ℕ) (C : ℕ → ℕ → Prop) :
+    dcb.check n C ↔ dhc.noncrossing n C
+  constructor
+  · intro h i k j l a b c e u v; exact h i (by omega) j (by omega) u k b a l e c v
+  · intro h i a j b t k c e l f g r; exact h i k j l e c g f t r

@@ -1,0 +1,82 @@
+-- Exact zero-based lookup. The singleton result distinguishes
+-- a present empty vector from an out-of-range index.
+import core_products
+import list_access
+
+-> mri.lookup : list α → ℕ → list α
+  | [], i => []
+  | a :: xs, 0 => [a]
+  | a :: xs, i + 1 => mri.lookup xs i
+
++ mri.in_range (xs : list α) :
+    ∀ i, i < length xs → ∃ x, x ∈ xs ∧ mri.lookup xs i = [x]
+  induction xs with i h a xs ih i h
+  · simp only [length] at h; exfalso; omega
+  · simp only [length] at h
+    cases i with l j l
+    · exact ⟨a,by rw [mem_cons]; left; rfl,rfl⟩
+    · obtain ⟨x,m,e⟩ := ih j (by omega)
+      exact ⟨x,by rw [mem_cons]; right; exact m,e⟩
+
++ mri.out (xs : list α) :
+    ∀ i, length xs ≤ i → mri.lookup xs i = []
+  induction xs with i h a xs ih i h
+  · rfl
+  · simp only [length] at h
+    cases i with l j l
+    · exfalso; omega
+    · exact ih j (by omega)
+
++ mri.empty_iff (xs : list α) (i : ℕ) : mri.lookup xs i = [] ↔ length xs ≤ i
+  constructor
+  · intro h; by_contra e
+    obtain ⟨a,m,v⟩ := mri.in_range xs i (by omega)
+    have k : length (mri.lookup xs i) = 0 := by rw [h]; rfl
+    rw [v] at k; simp only [length] at k
+  · exact mri.out xs i
+
++ mri.lookup_ok (xs : list α) (a : α) :
+    ∀ i, mri.lookup xs i = [a] → i < length xs ∧ a ∈ xs ∧ ∀ d, list.getD d xs i = a
+  induction xs with i h b xs ih i h
+  · have k : length (mri.lookup ([] : list α) i) = 1 := by rw [h]; rfl
+    simp only [mri.lookup,length] at k
+  · cases i with k j g k
+    · have e := (mco.parts b a [] [] k).1
+      simp only [length,mem_cons,list.getD_zero,e]
+      exact ⟨by omega,by intro d; trivial⟩
+    · have u := ih j k
+      exact ⟨by simp only [length]; omega,by rw [mem_cons]; right; exact u.2.1,u.2.2⟩
+
++ mri.map (f : α → β) (xs : list α) :
+    ∀ i, mri.lookup (map f xs) i = map f (mri.lookup xs i)
+  induction xs with i a xs ih i
+  · rfl
+  · cases i with j
+    · rfl
+    · exact ih j
+
++ mri.append (xs ys : list α) :
+    ∀ i, mri.lookup (xs ++ ys) i =
+      if i < length xs then mri.lookup xs i else mri.lookup ys (i-length xs)
+  induction xs with i a xs ih i
+  · simp only [append,length,if_neg (by omega : ¬i < 0),sub_zero.nat]
+  · cases i with j
+    · simp only [length,if_pos (by omega : 0 < length xs+1)]; rfl
+    · have k : j+1 < length xs+1 ↔ j < length xs := by constructor <;> intro e <;> omega
+      have w : j+1-(length xs+1) = j-length xs := by omega
+      simp only [append,length,mri.lookup,succ_eq_add_one.nat,k,w]; exact ih j
+
++ mri.unique_index (xs : list α) (a : α) (h : mco.unique xs) :
+    ∀ i j, mri.lookup xs i = [a] → mri.lookup xs j = [a] → i = j
+  induction xs with h i j v w b xs ih h i j v w
+  · have k := (mri.lookup_ok [] a i v).1; simp only [length] at k; omega
+  · simp only [mco.unique] at h
+    cases i with u k r u
+    · cases j with w0 l r0 w0
+      · rfl
+      · have e := (mco.parts b a [] [] u).1
+        have z := (mri.lookup_ok xs a l w0).2.1; rw [←e] at z; exact False.elim (h.1 z)
+    · cases j with w0 e0 l r0 w0 e1
+      · have e := (mco.parts b a [] [] w0).1
+        have z := (mri.lookup_ok xs a k u).2.1; rw [←e] at z; exact False.elim (h.1 z)
+      · have e := ih h.2 k l u w0; omega

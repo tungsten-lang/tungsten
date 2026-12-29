@@ -1,0 +1,46 @@
+-- A two-sided answer reports its polarity. A caller can verify
+-- an untrusted answer without invoking the decision procedure.
+import log_monomial_refutation
+
+inductive frc.Answer
+  | frc_yes (w : fw.Cert)
+  | frc_no (ws : list frc.No)
+
+-> frc.yes : frc.Answer → Prop
+  | frc_yes w => True
+  | frc_no ws => False
+
+-> frc.inspect (pos : fw.Cert → Prop) (neg : list frc.No → Prop) : frc.Answer → Prop
+  | frc_yes w => pos w
+  | frc_no ws => neg ws
+
+-> mlp.review (d : ℕ) (f : qp.Rule) (t : pg.Test) (a : frc.Answer) : Prop :=
+  frc.inspect (mlp.check d f t) (mlp.reject d f t) a
+
+-> frc.respond (k : Prop) (w : fw.Cert) (ws : list frc.No) : frc.Answer :=
+  if k then frc_yes w else frc_no ws
+
+-> mlp.answer (d : ℕ) (f : qp.Rule) (t : pg.Test) : frc.Answer :=
+  frc.respond (mlp.rule d f t) (mlp.find d f t) (mlp.refute d f t)
+
++ mlp.review_ok (d : ℕ) (f : qp.Rule) (t : pg.Test) (a : frc.Answer) (k : mlp.review d f t a) :
+    mlp.ready f ∧ (frc.yes a ↔ mlp.rule d f t)
+  cases a with w k ws k <;> simp only [mlp.review,frc.inspect,frc.yes] at k ⊢
+  · have h := mlp.sound d f t w k; exact ⟨k.1,by tauto⟩
+  · have h := mlp.reject_sound d f t ws k; exact ⟨k.1,by tauto⟩
+
++ mlp.answer_ok (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (t : pg.Test) :
+    mlp.review d f t (mlp.answer d f t)
+  unfold mlp.answer; unfold frc.respond; by_cases h : mlp.rule d f t
+  · rw [if_pos h]; simp only [mlp.review,frc.inspect]; exact mlp.complete d f k t h
+  · rw [if_neg h]; simp only [mlp.review,frc.inspect]; exact mlp.reject_complete d f k t h
+
++ mlp.review_iff (d : ℕ) (f : qp.Rule) (t : pg.Test) :
+    (∃ a, mlp.review d f t a) ↔ mlp.ready f
+  constructor
+  · intro h; obtain ⟨a,k⟩ := h; exact (mlp.review_ok d f t a k).1
+  · intro h; exact ⟨mlp.answer d f t,mlp.answer_ok d f h t⟩
+
++ mlp.verdict (d : ℕ) (f : qp.Rule) (t : pg.Test) (a : frc.Answer) (k : mlp.review d f t a)
+    (s : ℝ) (i : 0 < s) : frc.yes a ↔ pg.large (qp.attained d s f) t
+  rw [←mlp.rates d f t s i]; exact (mlp.review_ok d f t a k).2

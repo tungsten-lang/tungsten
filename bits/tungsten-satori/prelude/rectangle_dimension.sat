@@ -1,0 +1,76 @@
+-- Total classification. The curve case exhibits an interval along
+-- at least one axis and a nonzero equation containing the whole set.
+import plane_finiteness
+
+inductive pg.Dimension | pg_empty | pg_finite | pg_curve | pg_open
+
+-> pg.extent (P : ℝ × ℝ → Prop) : Prop :=
+  fc.interval (pg.starts P) ∨ ∃ x, fc.interval (pg.section P x)
+
+-> pg.kind (P : ℝ × ℝ → Prop) : pg.Dimension → Prop
+  | pg_empty => ¬∃ z, P z
+  | pg_finite => set.finite P ∧ ∃ z, P z
+  | pg_curve => ¬set.finite P ∧ pg.extent P ∧ ∃ p, ¬all ic.zeros p ∧ pg.vanish P p
+  | pg_open => pg.box P
+
++ pg.extent_mono (P Q : ℝ × ℝ → Prop) (sub : ∀ z, P z → Q z) (h : pg.extent P) : pg.extent Q
+  obtain i | j := h
+  · left; obtain ⟨a,b,w,t⟩ := i; refine ⟨a,b,w,?_⟩
+    intro x u v; obtain ⟨y,k⟩ := t x u v; exact ⟨y,sub (x,y) k⟩
+  · right; obtain ⟨x,a,b,w,t⟩ := j
+    exact ⟨x,a,b,w,by intro y u v; exact sub (x,y) (t y u v)⟩
+
++ pg.kind_change (P Q : ℝ × ℝ → Prop) (e : ∀ z, P z ↔ Q z) (d : pg.Dimension)
+    (h : pg.kind P d) : pg.kind Q d
+  cases d <;> simp only [pg.kind] at h ⊢
+  · intro w; obtain ⟨z,t⟩ := w; exact h ⟨z,(e z).mpr t⟩
+  · obtain ⟨k,z,t⟩ := h; exact ⟨(pg.finite_change P Q e).mp k,z,(e z).mp t⟩
+  · obtain ⟨k,u,p,n,v⟩ := h
+    refine ⟨by intro i; exact k ((pg.finite_change P Q e).mpr i),pg.extent_mono P Q (by intro z; exact (e z).mp) u,p,n,?_⟩
+    intro x y t; exact v x y ((e (x,y)).mpr t)
+  · exact pg.box_mono P Q (by intro z; exact (e z).mp) h
+
+-> pg.result (area many any : Prop) : pg.Dimension :=
+  if area then pg_open else if many then pg_curve else if any then pg_finite else pg_empty
+
+-> pg.classify (r : tf.Rect) (f : fq.Form) (g : qf.Form) : pg.Dimension :=
+  pg.result (tf.interior r f) (pg.many r f g) (qf.sat r.l r.h g)
+
++ pg.classify_ok (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g) :
+    pg.kind (tf.pairs r f) (pg.classify r f g)
+  unfold pg.classify; unfold pg.result; by_cases i : tf.interior r f
+  · rw [if_pos i]; exact (tf.interior_iff r f).mp i
+  · rw [if_neg i]; by_cases j : pg.many r f g
+    · rw [if_pos j]; simp only [pg.kind]; have k := (pg.many_iff r f g pr).mp j
+      exact ⟨k,pg.many_interval r f k,pg.envelope r f,tf.interior_no r f i⟩
+    · rw [if_neg j]; rw [pg.many_iff r f g pr] at j
+      rw [tf.project_iff r f g pr,←tf.pairs_iff]; by_cases k : ∃ z, tf.pairs r f z
+      · rw [if_pos k]; simp only [pg.kind]; exact ⟨by by_contra u; exact j u,k⟩
+      · rw [if_neg k]; exact k
+
+-> tf.dimension (r : tf.Rect) (f : fq.Form) : pg.Dimension :=
+  pg.classify r f (pg.project r f)
+
++ tf.dimension_ok (r : tf.Rect) (f : fq.Form) : pg.kind (tf.pairs r f) (tf.dimension r f)
+  exact pg.classify_ok r f _ (pg.project_at r f)
+
+-> tf.many_pairs (r : tf.Rect) (f : fq.Form) : Prop := pg.many r f (pg.project r f)
+
++ tf.many_pairs_iff (r : tf.Rect) (f : fq.Form) : tf.many_pairs r f ↔ ¬set.finite (tf.pairs r f)
+  exact pg.many_iff r f _ (pg.project_at r f)
+
++ pg.unique (P : ℝ × ℝ → Prop) (r : tf.Rect) (bound : ∀ x y, P (x,y) → tf.inside r x y)
+    (a b : pg.Dimension) (i : pg.kind P a) (j : pg.kind P b) : a = b
+  have e : (¬∃ z, P z) → set.finite P
+    intro u; exact fc.finite P 0 ((fc.none P).mpr u)
+  have h : pg.box P → ¬set.finite P
+    intro u k; exact ((pg.finite_iff P).mp k).2 (pg.has (pg.wide P) (pg.box_rich P u))
+  have t : pg.box P → ¬∃ p, ¬all ic.zeros p ∧ pg.vanish P p
+    intro u k; obtain ⟨p,n,v⟩ := k; exact n (pg.rich_dense P r bound (pg.box_rich P u) p v)
+  cases a <;> cases b <;> try rfl <;> simp only [pg.kind] at i j <;> exfalso <;> tauto
+
++ tf.dimension_iff (r : tf.Rect) (f : fq.Form) (d : pg.Dimension) :
+    tf.dimension r f = d ↔ pg.kind (tf.pairs r f) d
+  constructor
+  · intro k; rw [←k]; exact tf.dimension_ok r f
+  · intro k; exact pg.unique (tf.pairs r f) r (by intro x y t; exact t.1) _ d (tf.dimension_ok r f) k

@@ -1,0 +1,61 @@
+-- No prescribed class sizes in the input. A family of maximum
+-- size has three equal parts, each attaining the relative bound.
+import graph47_balance
+
+-> g47.part (C : ℕ → ℕ) (c i : ℕ) : ℝ := fp.unit c (C i)
+
+-> g47.count (m : ℕ) (C : ℕ → ℕ) (c : ℕ) : ℕ :=
+  sel.count m (fun i => C i = c)
+
++ g47.select (m : ℕ) (C : ℕ → ℕ) (c : ℕ) :
+    ∃ T, sel.full m (g47.count m C c) (g47.part C c) T
+  apply sel.exact_list
+  · intro i hi; rw [g47.part,fp.unit]; by_cases v : C i = c <;> simp [v]
+  · unfold g47.count; unfold sel.count; rw [cast_sum.real]
+    apply sum_below.congr; intro i hi; rw [g47.part,fp.unit,sel.hit]
+    by_cases v : C i = c <;> simp [v] <;> decide
+
++ g47.read (m n : ℕ) (C : ℕ → ℕ) (c : ℕ) (T : ℕ → ℕ) (p : sel.full m n (g47.part C c) T)
+    (i : ℕ) (hi : i < n) : C (T i) = c
+  have t := (p.1 i hi).2; rw [g47.part,fp.unit] at t
+  by_contra e; rw [if_neg e] at t; linarith
+
++ g47.subclass (m n : ℕ) (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (u : g47.family m F B C)
+    (c : ℕ) (T : ℕ → ℕ) (p : sel.full m n (g47.part C c) T) :
+    g47.class n F (fun i => B (T i))
+  constructor
+  · intro i hi; exact (u.1 _ (p.1 i hi).1).2
+  · intro i hi j hj e
+    have b := u.2 _ (p.1 i hi).1 _ (p.1 j hj).1 (by intro v; exact e (p.2.1 i hi j hj v))
+    rw [g47.read m n C c T p i hi,g47.read m n C c T p j hj,g47.link,if_pos (by rfl)] at b
+    exact b
+
++ g47.part_bound (m : ℕ) (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (u : g47.family m F B C) (c : ℕ) : g47.count m C c ≤ 320
+  obtain ⟨T,p⟩ := g47.select m C c
+  exact g47.bound _ F _ h (g47.subclass m _ F B C u c T p)
+
++ g47.sum (m : ℕ) (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (u : g47.family m F B C) :
+    g47.count m C 0+g47.count m C 1+g47.count m C 2 = m
+  unfold g47.count; unfold sel.count
+  have t : ∀ a < 3, sel.hit (a = 0)+sel.hit (a = 1)+sel.hit (a = 2) = 1 := by decide
+  have b : (∑ i < m, (1:ℕ)) = m := by rw [sum_const.nat,mul_one.nat]
+  rw [←sum_add.nat,←sum_add.nat]
+  have e : (∑ i < m, sel.hit (C i = 0)+sel.hit (C i = 1)+sel.hit (C i = 2)) = ∑ i < m, (1:ℕ)
+    apply sum_below.congr; intro i hi; exact t _ (u.1 i hi).1
+  rw [e,b]
+
++ g47.limit (m : ℕ) (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (u : g47.family m F B C) : m ≤ 960 ∧ (m = 960 ↔ ∀ c < 3, g47.count m C c = 320)
+  have b := g47.part_bound m F B C h u
+  have f := g47.sum m F B C u
+  have x := b 0; have y := b 1; have z := b 2
+  refine ⟨by omega,?_⟩
+  constructor
+  · intro e c hc; by_cases t : c = 0
+    · rw [t]; omega
+    by_cases v : c = 1
+    · rw [v]; omega
+    have p : c = 2 := by omega
+    rw [p]; omega
+  · intro a; rw [a 0 (by decide),a 1 (by decide),a 2 (by decide)] at f; omega

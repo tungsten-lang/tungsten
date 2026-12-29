@@ -1,0 +1,49 @@
+-- The index reciprocity law needs only a positive multiplier.
+-- This permits division-free elimination in a parameter.
+import tarski_query
+
++ cq.scaled_exchange (a b r : list ℝ) (m t : ℝ) (pos : 0 < m)
+    (i : ic.eval t a ≠ 0)
+    (e : ic.eval t r = m*ic.eval t a) :
+    cq.jump (cq.pair a b) t = cq.jump (cq.pair b r) t
+  have j : ic.eval t r ≠ 0
+    rw [e]; intro bad; obtain u | v := (mul_eq_zero.real _ _).mp bad <;> linarith
+  unfold cq.jump; unfold cq.pair
+  simp only [cq.away a t _ i,cq.away r t _ j,e,cq.mul,cq.pos m pos]; ring
+
++ cq.reciprocal_jump (p q r u : list ℝ) (m : ℝ) (pos : 0 < m) (nz : ¬ic.zeros p)
+    (rem : ∀ x, ic.eval x r = m*ic.eval x p - ic.eval x q*ic.eval x u) (t : ℝ) :
+    cq.jump (cq.index p q) t + cq.jump (cq.index q r) t = cq.jump (cq.pair p q) t
+  have h := ic.common_ok p q nz
+  obtain ⟨y,py⟩ := ic.nonzero_value p nz
+  have live := ic.eval_nz _ _ (ic.live_divisor _ _ _ h y py)
+  have a := cq.chain_jump t (length q) p q _ _ _ (by omega) live h.left h.right
+  have val : ∀ x, ic.eval x r = ic.eval x (ic.common p q).g *
+      ic.eval x (cq.residual (ic.scale m (ic.common p q).u) (ic.common p q).v u)
+    intro x; rw [rem x,h.left x,h.right x,cq.residual_eval,ic.eval_scale]; ring
+  have b := cq.chain_jump t (length r) q r _ _ _ (by omega) live h.right val
+  have pair : cq.jump (cq.pair p q) t = cq.jump (cq.pair (ic.common p q).u (ic.common p q).v) t
+    unfold cq.jump; unfold cq.pair
+    linarith [cq.cancel p q _ _ _ t 1 (by decide) live h.left h.right,cq.cancel p q _ _ _ t (-1) (by decide) live h.left h.right]
+  change cq.jump (cq.chain (length q) p q) t + cq.jump (cq.chain (length r) q r) t = cq.jump (cq.pair p q) t
+  rw [pair]
+  by_cases z : ic.eval t (ic.common p q).v = 0
+  · have i : ic.eval t (ic.common p q).u ≠ 0 := by intro e; exact h.apart t e z
+    have v : ic.eval t (cq.residual (ic.scale m (ic.common p q).u) (ic.common p q).v u) =
+        m*ic.eval t (ic.common p q).u := by rw [cq.residual_eval,ic.eval_scale,z]; ring
+    have j : ic.eval t (cq.residual (ic.scale m (ic.common p q).u) (ic.common p q).v u) ≠ 0
+      rw [v]; intro bad; obtain g | k := (mul_eq_zero.real _ _).mp bad <;> linarith
+    rw [a.1 i,b.2 j,cq.scaled_exchange (ic.common p q).u (ic.common p q).v _ m t pos i v]; ring
+  · rw [a.2 z,b.1 z]; ring
+
++ cq.reciprocity (p q r u : list ℝ) (m : ℝ) (pos : 0 < m) (nz : ¬ic.zeros p)
+    (rem : ∀ x, ic.eval x r = m*ic.eval x p - ic.eval x q*ic.eval x u) (l h : ℝ) (ord : l < h) :
+    cq.net (cq.index p q) l h = cq.net (cq.pair p q) l h - cq.net (cq.index q r) l h
+  have g := cq.germ_sub _ _ (cq.germ_sub (cq.pair p q) (cq.index p q)
+    (cq.germ_mul _ _ (cq.faces p) (cq.faces q)) (cq.chain_germs _ _ _)) (cq.chain_germs (length r) q r)
+  have z : ∀ t, l < t → t < h →
+      cq.jump (fun x d => cq.pair p q x d-cq.index p q x d-cq.chain (length r) q r x d) t = 0
+    intro t i j; have e := cq.reciprocal_jump p q r u m pos nz rem t
+    unfold cq.jump at e ⊢; unfold cq.index at e ⊢; linarith
+  have v := (cq.flat _ g l h ord (by intro t i j; have e := z t i j; unfold cq.jump at e; linarith)).mpr z
+  unfold cq.net at v ⊢; unfold cq.index at v ⊢; linarith

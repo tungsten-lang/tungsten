@@ -1,0 +1,50 @@
+-- A negative coefficient in the mixed identity forces a
+-- positive lower bound on the second quadratic form.
+import mixed_frame_basis
+
+-> fmx.H (k n : ℕ) (A B : ℕ → ℕ → ℝ) (v w : ℕ → ℝ) : ℝ :=
+  fop.form k n B (fop.act k n A v) (fop.act k n A w)
+
++ fmx.bound (k n : ℕ) (A B : ℕ → ℕ → ℝ) (c x : ℝ)
+    (h : mxf.law k n A B c x) (p : 0 < c) (v : ℕ → ℝ) :
+    0 ≤ fmx.H k n A B v v+2*x*fop.form k n A v v
+  let z := mxf.mix k A B v (fop.act k n A v)
+  have e := h v v (fop.act k n A v) (fop.act k n A v)
+  rw [fop.right] at e
+  have l : 0 ≤ fop.form k n A v v*(fmx.H k n A B v v+2*x*fop.form k n A v v)
+    have g := mul_nonneg.real c (finite_l2.dot n z z) (by linarith) (fp.norm n z)
+    rw [z_def,e] at g; unfold fmx.H; linarith
+  by_cases u : fop.form k n A v v = 0
+  · rw [u]; unfold fmx.H; linarith [fop.nonneg k n B (fop.act k n A v)]
+  · by_contra bad
+    have w := mul_pos.real (fop.form k n A v v) (-(fmx.H k n A B v v+2*x*fop.form k n A v v)) (by linarith [fop.nonneg k n A v]) (by linarith)
+    linarith
+
++ fmx.cross (n : ℕ) (a b : ℕ → ℝ) :
+    2*finite_l2.dot n a b ≤ finite_l2.dot n a a+finite_l2.dot n b b
+  unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_add.real]
+  apply sum_le.real; intro i hi; nlinarith
+
++ fmx.dominate (k n : ℕ) (A B : ℕ → ℕ → ℝ) (c x : ℝ)
+    (h : mxf.law k n A B c x) (p : 0 < c) (r : x < 0)
+    (v w : ℕ → ℝ) (t : fmx.H k n A B v v+x*fop.form k n A w v = 0) :
+    3*fop.form k n A v v ≤ fop.form k n A w w
+  have g := fmx.bound k n A B c x h p v
+  have u : 2*fop.form k n A w v ≤ fop.form k n A w w+fop.form k n A v v
+    exact fmx.cross n (fbi.map k A w) (fbi.map k A v)
+  by_contra bad
+  have y := mul_pos.real (-x) (2*fop.form k n A v v-fop.form k n A w v) (by linarith) (by linarith)
+  linarith
+
++ fmx.linear (k n m : ℕ) (A V : ℕ → ℕ → ℝ) (w v : ℕ → ℝ) :
+    fop.form k n A (finite_l2.transform m V w) v =
+      ∑ i < m, w i*fop.form k n A (V i) v
+  rw [←fop.right,finite_l2.dot_comm,fbi.adjoint]; unfold finite_l2.dot
+  apply sum_below.congr; intro i hi; unfold fbi.map; rw [fop.right]
+
++ fmx.expand (k n m : ℕ) (A B V : ℕ → ℕ → ℝ) (w v : ℕ → ℝ) :
+    fmx.H k n A B (finite_l2.transform m V w) v =
+      ∑ i < m, w i*fmx.H k n A B (V i) v
+  unfold fmx.H; rw [←fop.right, fop.left, fmx.linear]
+  apply sum_below.congr; intro i hi
+  rw [←fop.left k n A (V i),fop.right]

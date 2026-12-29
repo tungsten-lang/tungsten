@@ -1,0 +1,77 @@
+-- Old tensor powers correspond to powers of the dense form.
+-- Copy labels outside the active sites are erased before comparison.
+import dyadic_form_closure
+import dyadic_old_laws
+
++ da.live_iso (n : ℕ) (M N : da.Form) (p : da.Iso M N) (q : da.Finite N)
+    (u : da.Live n M) : da.Live n N
+  obtain ⟨f,g,e⟩ := p; obtain ⟨x,h⟩ := u
+  use da.run f x; intro z; apply h; rw [da.relabel n _ _ f g e q x,z,mul_zero.real]
+
++ dp.live (d : ℕ) (X : db.Old) : da.Live (d+2) (dp.form d X)
+  have p := db.rep_old X
+  have q : da.Good 0 (map db.bare (db.oldBlocks X)) := by right; exact p.2
+  have t : da.Live (d+2) (da.tensor d 0 (map db.bare (db.oldBlocks X)))
+    exact da.live d 0 _ (dt.nonempty X _ p) q
+  apply da.live_iso (d+2) (dm.blocks d (db.oldBlocks X)) _ (dm.group d X) (dp.finite d X)
+  obtain ⟨x,u⟩ := t
+  use x; unfold dm.blocks; rw [←da.identity,dm.act,da.identity]; exact u
+
++ dp.power (d : ℕ) (X : db.Old) (j : ℕ) :
+    da.Iso (dp.form d (seg.power db.old X j)) (da.pow (dp.form d X) j)
+  induction j with j ih
+  · change da.Iso (da.table d (dr.lift d ((db.identity 1).get d))) da.unit
+    rw [da.lift_one]; exact da.table_one d d
+  · have x := dp.finite d X; have z := dp.finite d (seg.power db.old X j)
+    have a := da.trans _ _ _ (dp.mul d (seg.power db.old X j) X) (da.comm _ _ z x)
+    exact da.trans _ _ _ a (da.congr _ _ _ _ (da.refl (dp.form d X)) ih)
+
++ dq.cut_next (n k : ℕ) (X Y : da.Form) (p : da.Iso X (dm.cut n (dq.copies k Y)))
+    (q : da.Iso (dm.cut n Y) Y) :
+    da.Iso (dm.cut n (da.cat X Y)) (dm.cut n (dq.copies (k+1) Y))
+  have b := dm.iso n _ _ (da.cats _ _ _ _ p (da.symm _ _ q))
+  have c := dm.cat n (dq.copies k Y) Y
+  have t := dm.iso n _ _ (dq.next k Y)
+  exact da.trans _ _ _ b (da.symm _ _ (da.trans _ _ _ t c))
+
++ dq.cut_copies (n : ℕ) (X : da.Form) (G : ℕ → da.Form)
+    (u : da.Iso (dm.cut n X) X) (one : da.Iso (G 0) X)
+    (next : ∀ k, da.Iso (G (k+1)) (dm.cut n (da.cat (G k) X))) (k : ℕ) :
+    da.Iso (G k) (dm.cut n (dq.copies (k+1) X))
+  induction k with k ih
+  · rw [zero_add.nat]
+    have a : da.Iso (dq.copies 1 X) X := by exact da.bundle_one (fun _ => X)
+    exact da.trans _ _ _ one (da.symm _ _ (da.trans _ _ _ (dm.iso n _ _ a) u))
+  · rw [succ_eq_add_one.nat]
+    exact da.trans _ _ _ (next k) (dq.cut_next n (k+1) _ _ ih u)
+
++ dp.copies (d : ℕ) (X : db.Old) (k : ℕ) :
+    da.Iso (dp.form d (seg.more db.old X k)) (dm.cut (d+2) (dq.copies (k+1) (dp.form d X)))
+  have one : da.Iso (dp.form d (seg.more db.old X 0)) (dp.form d X)
+    simp only [seg.more]; exact da.refl _
+  have next : ∀ i, da.Iso (dp.form d (seg.more db.old X (i+1))) (dm.cut (d+2) (da.cat (dp.form d (seg.more db.old X i)) (dp.form d X)))
+    intro i; simp only [seg.more]; exact dp.sum d (seg.more db.old X i) X
+  exact dq.cut_copies (d+2) (dp.form d X) (fun i => dp.form d (seg.more db.old X i)) (dp.visible d X) one next k
+
++ dp.blocks (d : ℕ) (X Y : db.Old) (k j : ℕ) (pk : 0 < k)
+    (rel : db.oldBelow d (seg.power db.old X j) (seg.more db.old (seg.power db.old Y j) (k-1))) :
+    da.Order (d+2) (da.pow (dp.form d X) j) (dq.copies k (da.pow (dp.form d Y) j))
+  have a := dp.copies d (seg.power db.old Y j) (k-1)
+  have e : k-1+1 = k := by omega
+  rw [e] at a
+  have b := dm.iso (d+2) _ _ (dq.copy_iso k _ _ (dp.power d Y j))
+  have c := da.trans _ _ _ a b
+  have t := da.trans _ _ _ (dm.iso (d+2) _ _ (da.symm _ _ (dp.power d X j))) (dp.visible d (seg.power db.old X j))
+  have x := da.finite_pow _ (dp.finite d X) j
+  have y := dq.finite_copies k _ (da.finite_pow _ (dp.finite d Y) j)
+  have r : da.Order (d+2) (dp.form d (seg.power db.old X j)) (dp.form d (seg.more db.old (seg.power db.old Y j) (k-1)))
+    exact (dm.old_iff d _ _).mp rel
+  apply (dm.order (d+2) _ _ x y).mp
+  exact da.change _ _ _ _ _ t (da.symm _ _ c) (dp.finite d (seg.power db.old X j)) (dm.finite (d+2) _ y) r
+
++ db.power_closure_old (d : ℕ) (X Y : db.Old) (p : sc.powers db.old (db.oldBelow d) X Y) :
+    db.oldBelow d X Y
+  obtain ⟨k,pk,r⟩ := p
+  apply dp.below
+  apply da.power_closed (d+2) (by omega) _ _ (dp.finite d X) (dp.finite d Y) (dp.live d Y) k pk
+  intro j; exact dp.blocks d X Y k j pk (r j)

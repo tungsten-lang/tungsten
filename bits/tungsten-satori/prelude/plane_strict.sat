@@ -1,0 +1,54 @@
+-- Freeze the truth value of each equation while retaining the
+-- strict inequalities. A choice of true equations may depend on x
+-- when we use the neighborhood only on the vertical line through x.
+import plane_rich
+
+-> pg.at (e : list (list ℝ) → Prop) (x y : ℝ) : fq.Form → Prop
+  | fq_pos p => 0 < br.value x y p
+  | fq_eq p => e p
+  | fq_or a b => pg.at e x y a ∨ pg.at e x y b
+  | fq_and a b => pg.at e x y a ∧ pg.at e x y b
+
++ pg.sound (e : list (list ℝ) → Prop) (x y : ℝ)
+    (k : ∀ p, e p → br.value x y p = 0) (f : fq.Form) :
+    pg.at e x y f → fq.at x y f
+  induction f with p h p h a b i j h a b i j h
+  · exact h
+  · exact k p h
+  · simp only [pg.at,fq.at] at h ⊢; tauto
+  · simp only [pg.at,fq.at] at h ⊢; tauto
+
++ pg.local (e : list (list ℝ) → Prop) (x y : ℝ) (f : fq.Form) (h : pg.at e x y f) :
+    pg.near (fun u v => pg.at e u v f) x y
+  induction f with p h p h a b i j h a b i j h
+  · exact pg.positive p x y h
+  · exact ⟨1,by decide,by intro u v k l; exact h⟩
+  · simp only [pg.at] at h ⊢
+    obtain u | v := h
+    · refine pg.widen (fun u v => pg.at e u v a) _ x y (i u) ?_
+      intro s t w; left; exact w
+    · refine pg.widen (fun u v => pg.at e u v b) _ x y (j v) ?_
+      intro s t w; right; exact w
+  · simp only [pg.at] at h ⊢
+    refine pg.combine (fun u v => pg.at e u v a) (fun u v => pg.at e u v b) _ x y (i h.1) (j h.2) ?_
+    intro s t k l; exact ⟨k,l⟩
+
+-> pg.mask (e : list (list ℝ) → Prop) : fq.Form → list (list ℝ)
+  | fq_pos p => [[1]]
+  | fq_eq p => if e p then [[1]] else p
+  | fq_or a b => br.mul (pg.mask e a) (pg.mask e b)
+  | fq_and a b => br.mul (pg.mask e a) (pg.mask e b)
+
++ pg.away (e : list (list ℝ) → Prop) (x y : ℝ) (f : fq.Form)
+    (nz : br.value x y (pg.mask e f) ≠ 0) (h : fq.at x y f) : pg.at e x y f
+  induction f with p nz h p nz h a b i j nz h a b i j nz h
+  · exact h
+  · change e p; by_contra k; simp only [pg.mask,if_neg k] at nz; exact nz h
+  · simp only [pg.mask,br.mul_eval] at nz
+    simp only [pg.at,fq.at] at h ⊢; obtain t | t := h
+    · left; apply i _ t; intro bad; apply nz; rw [bad]; ring
+    · right; apply j _ t; intro bad; apply nz; rw [bad]; ring
+  · simp only [pg.mask,br.mul_eval] at nz
+    simp only [pg.at,fq.at] at h ⊢; constructor
+    · apply i _ h.1; intro bad; apply nz; rw [bad]; ring
+    · apply j _ h.2; intro bad; apply nz; rw [bad]; ring

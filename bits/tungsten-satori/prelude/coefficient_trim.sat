@@ -1,0 +1,62 @@
+-- Remove trailing zeros without assuming a unique list encoding.
+import coefficient_length
+
+-> ic.trim : list ℝ → list ℝ
+  | [] => []
+  | x :: xs => if ic.zeros (x :: xs) then [] else x :: ic.trim xs
+
++ ic.cut (x : ℝ) (xs : list ℝ) (p : ¬ic.zeros (x :: xs)) :
+    ic.trim (x :: xs) = x :: ic.trim xs
+  simp only [ic.trim,if_neg p]
+
++ ic.trim_zero (xs : list ℝ) (p : ic.zeros xs) : ic.trim xs = []
+  cases xs with x xs
+  · rfl
+  · simp only [ic.trim,if_pos p]
+
++ ic.trim_eval (xs : list ℝ) (t : ℝ) : ic.eval t (ic.trim xs) = ic.eval t xs
+  induction xs with x xs ih
+  · rfl
+  · by_cases z : ic.zeros (x :: xs)
+    · rw [ic.trim_zero _ z,ic.zeros_eval _ z]; rfl
+    · rw [ic.cut _ _ z]; simp only [ic.eval,ih]
+
++ ic.trim_length (xs : list ℝ) : length (ic.trim xs) ≤ length xs
+  induction xs with x xs ih
+  · change 0 ≤ 0; decide
+  · by_cases z : ic.zeros (x :: xs)
+    · rw [ic.trim_zero _ z]; change 0 ≤ length xs+1; omega
+    · rw [ic.cut _ _ z]; change length (ic.trim xs)+1 ≤ length xs+1; omega
+
++ ic.trim_drop (xs : list ℝ) : ∀ i : ℕ, length xs ≤ i+1 →
+    list.getD 0 xs i = 0 → length (ic.trim xs) ≤ i
+  induction xs with i w e x xs ih i w e
+  · change 0 ≤ i; omega
+  · change length xs+1 ≤ i+1 at w
+    cases i with j
+    · cases xs with y ys
+      · change x = 0 at e; rw [e]; decide
+      · change length ys+1+1 ≤ 0+1 at w; omega
+    · by_cases z : ic.zeros (x :: xs)
+      · rw [ic.trim_zero _ z]; change 0 ≤ j+1; omega
+      · have u := ih j (by omega) e
+        rw [ic.cut _ _ z]; change length (ic.trim xs)+1 ≤ j+1; omega
+
+-> ic.lead (xs : list ℝ) : ℝ := list.getD 0 xs (length xs-1)
+
++ ic.leading (xs : list ℝ) (p : ¬ic.zeros xs) :
+    0 < length (ic.trim xs) ∧ ic.lead (ic.trim xs) ≠ 0
+  induction xs with p x xs ih p
+  · exfalso; apply p; decide
+  · rw [ic.cut _ _ p]
+    constructor
+    · change 0 < length (ic.trim xs)+1; omega
+    · by_cases z : ic.zeros xs
+      · rw [ic.trim_zero _ z]
+        change x ≠ 0; intro e; apply p
+        unfold ic.zeros; simp only [all]; exact ⟨e,z⟩
+      · obtain ⟨a,b⟩ := ih z
+        have e : length (ic.trim xs)+1-1 = length (ic.trim xs)-1+1 := by omega
+        unfold ic.lead
+        change list.getD 0 (x :: ic.trim xs) (length (ic.trim xs)+1-1) ≠ 0
+        rw [e,list.getD_succ]; exact b

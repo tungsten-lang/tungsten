@@ -1,0 +1,57 @@
+-- On positive integers, any monotone weight that takes products
+-- to sums is proportional to log. The value at zero is immaterial.
+import segment_rounding
+
+-> logw.adds (f : ℕ → ℝ) : Prop :=
+  ∀ m n : ℕ, 0 < m → 0 < n → f (m*n) = f m+f n
+-> logw.increases (f : ℕ → ℝ) : Prop :=
+  ∀ m n : ℕ, 0 < m → m ≤ n → f m ≤ f n
+
++ logw.one (f : ℕ → ℝ) (p : logw.adds f) : f 1 = 0
+  have a := p 1 1 (by decide) (by decide); rw [mul_one.nat] at a; linarith
+
++ logw.power (f : ℕ → ℝ) (p : logw.adds f) (m : ℕ) (a : 0 < m) (r : ℕ) :
+    f (m^r) = (r:ℝ)*f m
+  induction r with r ih
+  · rw [pow_zero.nat,logw.one f p]; simp
+  · rw [succ_eq_add_one.nat,pow_succ.nat,p _ _ (pow_pos.nat m r a) a,ih,cast_succ.real]; ring
+
++ logw.compare (m n r t : ℕ) (a : 0 < m) (b : 0 < n) :
+    m^r ≤ n^t ↔ (r:ℝ)*log (m:ℝ) ≤ (t:ℝ)*log (n:ℝ)
+  have x := (cast_pos.real _).mpr a; have y := (cast_pos.real _).mpr b
+  rw [←cast_le.real,cast_pow.real,cast_pow.real]
+  rw [←log_le_log _ _ (pow_pos.real _ r x) (pow_pos.real _ t y),log_pow _ _ x,log_pow _ _ y]
+
++ logw.squeeze (A B X Y : ℝ) (p : 0 ≤ A) (q : 0 < B) (v : 0 ≤ Y)
+    (h : ∀ r t : ℕ, (r:ℝ)*A ≤ (t:ℝ)*B → (r:ℝ)*X ≤ (t:ℝ)*Y) :
+    X*B ≤ Y*A
+  by_contra bad
+  obtain ⟨r,g⟩ := exists_nat_gt.real (B*Y/(X*B-Y*A))
+  have u := (div_lt_iff.real (B*Y) (r:ℝ) (X*B-Y*A) (by linarith)).mp g
+  have z : 0 ≤ (r:ℝ)*A/B
+    rw [le_div_iff.real _ _ _ q,zero_mul.real]; exact mul_nonneg.real _ _ (cast_nonneg.real r) p
+  obtain ⟨t,l,k⟩ := seg.ceiling _ z
+  have w := h r t ((div_le_iff.real _ _ _ q).mp l)
+  have e := mul_lt_mul_of_pos_right.real _ _ B k q
+  rw [right_distrib.real,mul_div_cancel.real _ B (by linarith)] at e
+  have c : (t:ℝ)*B ≤ (r:ℝ)*A+1*B := by linarith
+  have d := mul_le_mul_of_nonneg_right.real _ _ Y c v
+  linarith [mul_le_mul_of_nonneg_right.real _ _ B w (by linarith)]
+
++ logw.bound (f : ℕ → ℝ) (p : logw.adds f) (q : logw.increases f)
+    (m n : ℕ) (a : 0 < m) (b : 0 < n) : f m*log (n:ℝ) ≤ f n*log (m:ℝ)
+  by_cases t : n = 1
+  · rw [t,logw.one f p,cast_one.real,log_one]; linarith
+  have x : 1 ≤ (m:ℝ) := by rw [←cast_one.real,cast_le.real]; omega
+  have y : 1 < (n:ℝ) := by rw [←cast_one.real,cast_lt.real]; omega
+  have l := (log_le_log 1 (m:ℝ) (by decide) (by linarith)).mpr x
+  rw [log_one] at l
+  have v := q 1 n (by decide) (by omega); rw [logw.one f p] at v
+  apply logw.squeeze _ _ _ _ l (log_pos _ y) v
+  intro r u h
+  have e := q (m^r) (n^u) (pow_pos.nat m r a) ((logw.compare m n r u a b).mpr h)
+  rw [logw.power f p m a r,logw.power f p n b u] at e; exact e
+
++ logw.proportional (f : ℕ → ℝ) (p : logw.adds f) (q : logw.increases f)
+    (m n : ℕ) (a : 0 < m) (b : 0 < n) : f m*log (n:ℝ) = f n*log (m:ℝ)
+  linarith [logw.bound f p q m n a b,logw.bound f p q n m b a]

@@ -1,0 +1,24 @@
+-- The exact number of schedules of the prescribed composition.
+import six_schedule
+
+-> cw6.by_code (a b c d e f i : ℕ) : ℕ :=
+  if i = 0 then e else if i = 1 then a else if i = 2 then f else
+  if i = 3 then c else if i = 4 then b else if i = 6 then d else 0
+
++ cw6.cell (n a b c d e f w : ℕ) :
+    cw6.layer n a b c d e f w ↔ hist.cell 7 n (cw6.by_code a b c d e f) w
+  constructor
+  · intro h i hi; obtain ⟨a1,b1,c1,d1,e1,f1,k⟩ := h
+    have seven : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 := by omega
+    obtain u | u | u | u | u | u | u := seven <;> rw [u] <;> simp [cw6.by_code,a1,b1,c1,d1,e1,f1,k]
+  · intro h
+    exact ⟨h 1 (by decide),h 4 (by decide),h 3 (by decide),h 6 (by decide),h 0 (by decide),h 2 (by decide),h 5 (by decide)⟩
+
++ cw6.multinomial (n a b c d e f : ℕ) (h : a+b+c+d+e+f = n) :
+    sel.count (7^n) (cw6.layer n a b c d e f)*fact a*fact b*fact c*fact d*fact e*fact f = fact n
+  have t : (∑ i < 7, cw6.by_code a b c d e f i) = n
+    simp [sum_below,cw6.by_code]; omega
+  have u : sel.count (7^n) (cw6.layer n a b c d e f) = sel.count (7^n) (hist.cell 7 n (cw6.by_code a b c d e f))
+    unfold sel.count; apply sum_congr.nat; intro w hw; exact sel.same _ _ (cw6.cell n a b c d e f w)
+  rw [u,←hist.multinomial 7 n _ t]
+  simp [hist.weight,cw6.by_code]; ring

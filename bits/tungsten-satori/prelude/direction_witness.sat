@@ -1,0 +1,86 @@
+-- A point at the origin, an axis, or a point or interval strictly
+-- between the axes. The ends of an open interval need not work.
+import interval_witness
+import direction_classifier
+
+inductive ray.Proof | ray_zero | ray_left | ray_right | ray_inner (z : ℝ × ℝ)
+
+-> ray.axis (d : ℕ) (t : pg.Test) : Prop :=
+  t = pg_some ∨ (t = pg_many ∧ d ≠ 0)
+
+-> ray.accept (d : ℕ) (O : Prop) (D : ℝ → Prop) (xs : list ℝ) (t : pg.Test) : ray.Proof → Prop
+  | ray_zero => t = pg_some ∧ d ≠ 0 ∧ O
+  | ray_left => ray.axis d t ∧ D 0
+  | ray_right => ray.axis d t ∧ D 1
+  | ray_inner z => sweep.proof D (t ≠ pg_area) xs 0 1 z
+
+-> ray.goal (d : ℕ) (O : Prop) (D : ℝ → Prop) (xs : list ℝ) (t : pg.Test) : Prop :=
+  (t = pg_some ∧ d ≠ 0 ∧ O) ∨ (ray.axis d t ∧ D 0) ∨ (ray.axis d t ∧ D 1) ∨
+    sweep.scan D (t ≠ pg_area) xs 0 1
+
++ ray.goal_iff (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) (xs : list ℝ) (k : sweep.stable D xs 0 1) (t : pg.Test) :
+    ray.goal d O D xs t ↔ pg.large P t
+  unfold ray.goal; cases t
+  · have a : (pg_some ≠ pg_area) ↔ True := by decide
+    simp only [pg.large,ray.some d P O D h,←ray.ends D xs k,ray.any,ray.mid,ray.axis,a]; tauto
+  · have a : (pg_many ≠ pg_area) ↔ True := by decide
+    have b : pg_many ≠ pg_some := by decide
+    simp only [b,pg.large,←ray.infinite_iff d P O D h xs k,ray.infinite,ray.any,ray.mid,ray.axis,a]
+    by_cases z : d = 0
+    · rw [if_pos z]; tauto
+    · rw [if_neg z]; tauto
+  · have a : (pg_area ≠ pg_area) ↔ False := by decide
+    have b : pg_area ≠ pg_some := by decide
+    have c : pg_area ≠ pg_many := by decide
+    simp only [b,c,pg.large,←ray.full_iff d P O D h xs k,ray.full,ray.axis,a]
+
+-> ray.find (d : ℕ) (O : Prop) (D : ℝ → Prop) (xs : list ℝ) (t : pg.Test) : ray.Proof :=
+  if t = pg_some ∧ d ≠ 0 ∧ O then ray_zero else
+  if ray.axis d t ∧ D 0 then ray_left else
+  if ray.axis d t ∧ D 1 then ray_right else ray_inner (sweep.pick D (t ≠ pg_area) xs 0 1)
+
++ ray.complete (d : ℕ) (O : Prop) (D : ℝ → Prop) (xs : list ℝ) (t : pg.Test)
+    (k : ray.goal d O D xs t) : ray.accept d O D xs t (ray.find d O D xs t)
+  unfold ray.find; unfold ray.goal at k
+  by_cases a : t = pg_some ∧ d ≠ 0 ∧ O
+  · rw [if_pos a]; exact a
+  · rw [if_neg a]; by_cases b : ray.axis d t ∧ D 0
+    · rw [if_pos b]; exact b
+    · rw [if_neg b]; by_cases c : ray.axis d t ∧ D 1
+      · rw [if_pos c]; exact c
+      · rw [if_neg c]; exact sweep.complete D (t ≠ pg_area) xs 0 1 (by linarith) (by tauto)
+
++ ray.sound (d : ℕ) (O : Prop) (D : ℝ → Prop) (xs : list ℝ) (s : sweep.stable D xs 0 1)
+    (t : pg.Test) (c : ray.Proof) (k : ray.accept d O D xs t c) : ray.goal d O D xs t
+  cases c with k k k z k
+  · left; exact k
+  · right; left; exact k
+  · right; right; left; exact k
+  · right; right; right; exact sweep.replay D (t ≠ pg_area) xs 0 1 (by linarith) s z k
+
+-- Give each certificate a specific representative. A nonzero ray
+-- meets the hyperbola xy = 2 in the feasible area for every arity.
+-> ray.base (t : ℝ) : ℝ × ℝ := (exp (t*ray.w),exp ((1-t)*ray.w))
+
+-> ray.point : ray.Proof → ℝ × ℝ
+  | ray_zero => (1,1)
+  | ray_left => ray.base 0
+  | ray_right => ray.base 1
+  | ray_inner z => ray.base ((fst z+snd z)/2)
+
++ ray.has_base (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) (t : ℝ) (v : ray.good D t) : P (ray.base t)
+  have i := mul_nonneg.real t ray.w v.1.1 (by linarith [ray.pos])
+  have j := mul_nonneg.real (1-t) ray.w (by linarith [v.1.2]) (by linarith [ray.pos])
+  exact ray.ray d P O D h t ray.w v ray.pos (by intro z; linarith) (by nlinarith) (by nlinarith)
+
++ ray.realize (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) (xs : list ℝ) (t : pg.Test)
+    (c : ray.Proof) (k : ray.accept d O D xs t c) : P (ray.point c)
+  cases c with k k k z k <;> simp only [ray.accept,ray.point] at k ⊢
+  · exact (ray.at_zero d P O D h).mpr k.2
+  · exact ray.has_base d P O D h 0 ⟨by decide,k.2⟩
+  · exact ray.has_base d P O D h 1 ⟨by decide,k.2⟩
+  · have v := sweep.point D (t ≠ pg_area) xs 0 1 z k
+    exact ray.has_base d P O D h ((fst z+snd z)/2) ⟨⟨by linarith [v.1.1],by linarith [v.1.2]⟩,v.2⟩

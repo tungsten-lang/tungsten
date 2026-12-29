@@ -1,0 +1,68 @@
+-- Pure two-wire words have no base tensor. Their value is the
+-- product of their letter values, including copy multiplicities.
+import slice_rectangles
+import dyadic_two_wire_batches
+
+-> sw.cell (u v : ℕ) : db.Cell := db.Cell.mk [] [] u v
+-> sw.plain (T : db.Cell) : Prop := T.extra = [] ∧ T.base = []
+-> sw.rate (x y : ℝ) (T : db.Cell) : ℝ := exp ((T.u:ℝ)*x+(T.v:ℝ)*y)
+-> sw.mass (x y : ℝ) (xs : list db.Cell) : ℝ := sum_list xs (sw.rate x y)
+
++ sw.times (x y : ℝ) (S T : db.Cell) :
+    sw.rate x y (db.cell_mul S T) = sw.rate x y S * sw.rate x y T
+  unfold sw.rate; rw [←exp_add]; congr 1; simp only [db.cell_mul,cast_add.real]; ring
+
++ sw.power_cell (u v m : ℕ) (pm : 0 < m) (n z : ℕ) :
+    db.at (db.repeat (sw.cell u v) m) n z = sw.cell (u*n) (v*n)
+  unfold db.at; rw [db.word_repeat db.unit (sw.cell u v) m pm n z]
+  induction n with n ih
+  · rw [mul_zero.nat,mul_zero.nat]; rfl
+  · rw [succ_eq_add_one.nat]; simp only [db.repeat,db.fuse,ih]
+    rw [left_distrib.nat,left_distrib.nat,mul_one.nat,mul_one.nat,add_comm.nat (u*n),add_comm.nat (v*n)]
+    rfl
+
++ sw.power_rate (x y : ℝ) (u v n : ℕ) :
+    sw.rate x y (sw.cell (u*n) (v*n)) = (sw.rate x y (sw.cell u v))^n
+  have e : ((u*n:ℕ):ℝ)*x+((v*n:ℕ):ℝ)*y = (n:ℝ)*((u:ℝ)*x+(v:ℝ)*y)
+    rw [cast_mul.real,cast_mul.real]; ring
+  change exp (((u*n:ℕ):ℝ)*x+((v*n:ℕ):ℝ)*y) = exp ((u:ℝ)*x+(v:ℝ)*y)^n
+  rw [e,exp_nat_mul]
+
++ sw.lookup (xs : list db.Cell) (p : all sw.plain xs) :
+    ∀ i, sw.plain (list.getD db.unit xs i)
+  induction xs with p i t ts ih p i
+  · simp [list.getD,db.unit,sw.plain]
+  · simp only [all] at p
+    cases i with j
+    · exact p.1
+    · exact ih p.2 j
+
++ sw.word (xs : list db.Cell) (p : all sw.plain xs) (n : ℕ) : ∀ z, sw.plain (db.at xs n z)
+  induction n with z n ih z
+  · exact ⟨rfl,rfl⟩
+  · rw [succ_eq_add_one.nat]
+    change sw.plain (db.cell_mul (list.getD db.unit xs (z%length xs)) (db.at xs n (z/length xs)))
+    have a := sw.lookup xs p (z%length xs); have b := ih (z/length xs)
+    simp [sw.plain,db.cell_mul,a.1,a.2,b.1,b.2,append]
+
++ sw.letters (x y : ℝ) (xs : list db.Cell) :
+    (∑ i < length xs, sw.rate x y (list.getD db.unit xs i)) = sw.mass x y xs
+  unfold sw.mass; induction xs with t ts ih
+  · rfl
+  · simp only [length,sum_below.succ_front.real,list.getD,sum_list,ih]
+
++ sw.words (x y : ℝ) (xs : list db.Cell) (n : ℕ) :
+    (∑ z < (length xs)^n, sw.rate x y (db.at xs n z)) = (sw.mass x y xs)^n
+  induction n with n ih
+  · simp [pow_zero.nat,pow_zero.real,db.at,db.word,db.fuse,db.unit,sw.rate,sum_below,exp_zero]
+  · rw [succ_eq_add_one.nat,pow_succ.nat,pow_succ.real,dt.chunks,←ih,←sum_mul_const.real]
+    apply sum_below.congr; intro j hj
+    rw [←sw.letters,←sum_const_mul.real]; apply sum_below.congr; intro i hi
+    have a := sl.decode _ j i hi
+    unfold db.at; simp only [db.word,db.fuse,a.1,a.2,sw.times]; ring
+
++ sw.copies (x y : ℝ) (xs : list db.Cell) (p : 0 < length xs) (n m : ℕ) :
+    (∑ z < m*(length xs)^n, sw.rate x y (db.at xs n z)) = (m:ℝ)*(sw.mass x y xs)^n
+  rw [dt.chunks]; apply sum_below.eq_const.real; intro j hj
+  rw [←sw.words]; apply sum_below.congr; intro i hi
+  have a := dt.at xs p n 1 j i; rw [one_mul.nat] at a; rw [a]

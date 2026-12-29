@@ -1,0 +1,65 @@
+-- On the minimum face, rim caps and noncrossing chord floors
+-- are exactly a finite difference system. The implication from
+-- points to feasible coordinates works even for crossing chords.
+import polygon_feasibility
+import dyadic_chord_bounds
+
+-> db.chord_system (d : ℕ) (s : ℝ) (v : ℕ → ℕ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (H : db.Old → ℝ) : Prop :=
+  spectral.Point (db.Odata d s) H ∧ (∑ i < d+2, dpg.read (d+2) v H i) = 2*(s*log 2) ∧
+  (∀ i < d+2, dpg.read (d+2) v H i ≤ u i) ∧
+  ∀ i j, i < j → j < d+2 → b i j ≤ dhx.edge H (v i) (v j)
+
+-> dcb.nested (n : ℕ) (b : ℕ → ℕ → ℝ) : Prop :=
+  dhc.noncrossing n (fun i j => 0 < b i j)
+
++ db.chord_coordinates (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (H : db.Old → ℝ) (h : db.chord_system d s v u b H) :
+    dcb.plan (d+2) (s*log 2) u b (dhc.prefix (dpg.read (d+2) v H))
+  obtain ⟨t,f,g,k⟩ := h
+  have p : dpg.face (d+2) (s*log 2) (dpg.read (d+2) v H) :=
+    ⟨(db.hamiltonian_bounds d v a s hs H t).1,f⟩
+  obtain ⟨l,r⟩ := dhc.coordinates (d+2) (by omega) _ _ p
+  refine ⟨l,?_,?_⟩
+  · intro i q; rw [r i q]; exact g i q
+  · intro i j m n
+    have z := db.chord_bound d s v a (dpg.read (d+2) v H) f H t (by intro i hi; rfl) i j (by omega) n
+    linarith [k i j m n]
+
++ db.chord_extend (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (C : ℕ → ℕ → Prop) (q : dhc.noncrossing (d+2) C)
+    (cover : ∀ i j, 0 < b i j → C i j) (x : ℕ → ℝ)
+    (p : dcb.plan (d+2) (s*log 2) u b x) :
+    ∃ H, db.chord_system d s v u b H ∧ (∀ i < d+2, dpg.read (d+2) v H i = dhc.gap (d+2) (s*log 2) x i) ∧
+      ∀ i j, i < j → j < d+2 → C i j → dhx.edge H (v i) (v j) = dhc.dist (s*log 2) x i j
+  obtain ⟨F,f,t⟩ := dhc.draw s hs d x _ p.1 q
+  obtain ⟨H,h,k⟩ := db.transport_prices d (d+2) v (fun i => i) a.1 (dpg.id (d+2)).1 a.2 (dpg.id (d+2)).2 s F f
+  have e : ∀ i < d+2, dpg.read (d+2) v H i = dhc.gap (d+2) (s*log 2) x i
+    apply (dhc.outline d s _ p.1 v H h).mpr; intro i j l r g
+    rw [k i (by omega) j r]; exact t i j l r (by left; exact g)
+  refine ⟨H,⟨h,?_,?_,?_⟩,e,?_⟩
+  · rw [sum_below.congr _ _ _ e,dhc.total _ (by omega)]
+  · intro i m; rw [e i m]; exact p.2.1 i m
+  · intro i j l r; by_cases m : 0 < b i j
+    · rw [k i (by omega) j r,t i j l r (by right; exact cover i j m)]; exact p.2.2 i j l r
+    · have z : 0 ≤ dhx.edge H (v i) (v j)
+        exact dhx.nonneg d s H h (dj.ends (v i) (v j)) ⟨v i,a.1 i (by omega),by left; rfl⟩
+      linarith
+  · intro i j l r g; rw [k i (by omega) j r]; exact t i j l r (by right; exact g)
+
++ db.chord_realize (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (q : dcb.nested (d+2) b) (x : ℕ → ℝ)
+    (p : dcb.plan (d+2) (s*log 2) u b x) :
+    ∃ H, db.chord_system d s v u b H ∧ ∀ i < d+2, dpg.read (d+2) v H i = dhc.gap (d+2) (s*log 2) x i
+  obtain ⟨H,h,e,t⟩ := db.chord_extend d s hs v a u b (fun i j => 0 < b i j) q (by intro i j k; exact k) x p
+  exact ⟨H,h,e⟩
+
++ db.chord_test (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (q : dcb.nested (d+2) b) :
+    (∃ H, db.chord_system d s v u b H) ↔ dcb.test (d+2) (s*log 2) u b
+  rw [dcb.test_iff (d+2) (by omega)]
+  constructor
+  · intro z; obtain ⟨H,h⟩ := z
+    exact ⟨dhc.prefix (dpg.read (d+2) v H),db.chord_coordinates d s hs v a u b H h⟩
+  · intro z; obtain ⟨x,p⟩ := z
+    obtain ⟨H,h,e⟩ := db.chord_realize d s hs v a u b q x p
+    exact ⟨H,h⟩

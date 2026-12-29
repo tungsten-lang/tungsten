@@ -1,0 +1,71 @@
+import sign_restriction
+
+-> qa.poly : list ℝ := [-2,0,1]
+-> qa.root : qf.Form := qf_eq qa.poly
+-> qa.positive : qf.Form := qf_pos [0,1]
+-> qa.big : qf.Form := qf_pos [-7,5]
+-> qa.small : qf.Form := qf_pos [7,-5]
+-> qa.gap : qf.Form := qf_and (qf_pos [-2,3]) (qf_pos [3,-4])
+-> qa.split : qf.Form := qf_or (qf_pos qa.poly) (qf_pos [2,0,-1])
+
++ qa.isolated : qf.sat 1 2 qa.root
+  decide
+
++ qa.same : qf.sat (-2) 2 (qf_and qa.root qa.positive) ∧ ¬qf.sat (-2) 0 (qf_and qa.root qa.positive)
+  decide
+
++ qa.near : qf.restrict 1 2 qa.poly qa.big ∧ ¬qf.restrict 1 2 qa.poly qa.small
+  decide
+
++ qa.repeat : qf.restrict 1 2 (ic.mul qa.poly qa.poly) qa.big
+  decide
+
++ qa.exhibit : ∃ x, 1 ≤ x ∧ x ≤ 2 ∧ ic.eval x qa.poly = 0 ∧ 0 < ic.eval x [-7,5]
+  exact (qf.restrict_iff 1 2 qa.poly qa.big).mp qa.near.1
+
++ qa.interval : qf.open_test 0 1 qa.gap ∧ ¬qf.at 0 qa.gap ∧ ¬qf.at (1/2) qa.gap ∧ ¬qf.at 1 qa.gap
+  decide
+
++ qa.strict_gap : ¬qf.valid (-2) 2 qa.split
+  decide
+
++ qa.excluded : qf.valid (-2) 2 (qf_or qa.positive (qf.neg qa.positive))
+  decide
+
++ qa.all : ∀ x, -2 ≤ x → x ≤ 2 → qf.at x (qf_or qa.positive (qf.neg qa.positive))
+  exact (qf.valid_iff (-2) 2 _).mp qa.excluded
+
++ qa.dead : qf.restrict 1 2 [0,0] qa.root ∧ ¬qf.restrict 1 2 [1] qa.root
+  decide
+
++ qa.constants : qf.open_test 0 1 (qf_eq []) ∧ ¬qf.sat 0 1 (qf_pos [0,0]) ∧
+    qf.valid 0 1 (qf_eq [0])
+  decide
+
++ qa.end : qf.sat 0 1 (qf_eq [0,1]) ∧ ¬qf.open_test 0 1 (qf_eq [0,1])
+  decide
+
++ qa.closed : qf.restrict 0 1 [0,-1,1] qa.positive ∧ ¬qf.at_root 0 1 [0,-1,1] qa.positive
+  decide
+
++ qa.empty : ¬qf.sat 2 1 qa.positive ∧ ¬qf.open_test 2 1 qa.positive ∧ qf.valid 2 1 qa.root
+  decide
+
++ qa.singleton : qf.sat 1 1 qa.positive ∧ ¬qf.open_test 1 1 qa.positive ∧ ¬qf.valid 1 1 qa.root
+  decide
+
+#axioms cq.trace_zero
+#axioms qf.compile
+#axioms qf.neg_at
+#axioms qf.guard_live
+#axioms qf.mask_cont
+#axioms qf.take_sample
+#axioms qf.sample
+#axioms qf.at_root_iff
+#axioms qf.open_iff
+#axioms qf.sat_iff
+#axioms qf.valid_iff
+#axioms qf.restrict_iff
+#axioms qf.restrict_eq
+#axioms qa.exhibit
+#axioms qa.all

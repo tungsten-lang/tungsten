@@ -1,0 +1,115 @@
+-- Each site can read its own output word tag. Repack the selected
+-- coordinates into a single row for the existing identity restriction.
+import dyadic_block_swap
+
+-> ds.endpoint (f : ℕ → ℕ) (A : ℕ → ℕ → ℕ) (x : ℕ) : ℕ :=
+  db.pair (f (db.fst x)) (db.pair (A (db.fst x) (db.fst (db.snd x))) (db.snd (db.snd x)))
+
+-> ds.site (f : ℕ → ℕ) (F : ℕ → ds.Route) (s x : ℕ) : ℕ :=
+  db.pair (f (db.fst x)) ((F (db.fst x)).q s (db.snd x))
+
+-> ds.row (d : ℕ) (f : ℕ → ℕ) (F : ℕ → ds.Route) (r : ℕ) : ℕ :=
+  db.row d (ds.endpoint f (fun i => (F i).a) (db.outA r)) (ds.endpoint f (fun i => (F i).b) (db.outB r))
+    (fun s => ds.site f F s (db.out r s))
+
+prop_structure ds.Row (d : ℕ) (f : ℕ → ℕ) (F : ℕ → ds.Route) (r u : ℕ) :=
+  za : db.za u = f (db.za r)
+  zb : db.zb u = f (db.zb r)
+  ia : db.ia u = (F (db.za r)).a (db.ia r)
+  ib : db.ib u = (F (db.zb r)).b (db.ib r)
+  ka : db.ka u = db.ka r
+  kb : db.kb u = db.kb r
+  tag : ∀ s < d, db.fst (db.out u s) = f (db.fst (db.out r s))
+  digit : ∀ s < d, db.snd (db.out u s) = (F (db.fst (db.out r s))).q s (db.snd (db.out r s))
+
++ ds.end_spec (f : ℕ → ℕ) (A : ℕ → ℕ → ℕ) (x : ℕ) :
+    db.fst (ds.endpoint f A x) = f (db.fst x) ∧
+    db.fst (db.snd (ds.endpoint f A x)) = A (db.fst x) (db.fst (db.snd x)) ∧
+    db.snd (db.snd (ds.endpoint f A x)) = db.snd (db.snd x)
+  unfold ds.endpoint
+  rw [(db.pair_spec _ _).1,(db.pair_spec _ _).2,(db.pair_spec _ _).1,(db.pair_spec _ _).2]
+  exact ⟨rfl,rfl,rfl⟩
+
++ ds.row_spec (d : ℕ) (f : ℕ → ℕ) (F : ℕ → ds.Route) (r : ℕ) :
+    ds.Row d f F r (ds.row d f F r)
+  have a := ds.end_spec f (fun i => (F i).a) (db.outA r)
+  have b := ds.end_spec f (fun i => (F i).b) (db.outB r)
+  have p := db.row_spec d (ds.endpoint f (fun i => (F i).a) (db.outA r))
+    (ds.endpoint f (fun i => (F i).b) (db.outB r)) (fun s => ds.site f F s (db.out r s))
+  unfold ds.row; refine ⟨?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · unfold db.za; rw [p.1]; exact a.1
+  · unfold db.zb; rw [p.2.1]; exact b.1
+  · unfold db.ia; rw [p.1]; exact a.2.1
+  · unfold db.ib; rw [p.2.1]; exact b.2.1
+  · unfold db.ka; rw [p.1]; exact a.2.2
+  · unfold db.kb; rw [p.2.1]; exact b.2.2
+  · intro s hs; rw [p.2.2 s hs]; unfold ds.site; exact (db.pair_spec _ _).1
+  · intro s hs; rw [p.2.2 s hs]; unfold ds.site; exact (db.pair_spec _ _).2
+
+-> ds.tags (d w r : ℕ) : Prop :=
+  db.za r = w ∧ db.zb r = w ∧ ∀ s < d, db.fst (db.out r s) = w
+
++ ds.tags_iff (d w r u : ℕ) (f : ℕ → ℕ) (F : ℕ → ds.Route)
+    (inj : ds.injects f) (e : ds.Row d f F r u) : ds.tags d (f w) u ↔ ds.tags d w r
+  unfold ds.tags; rw [e.za,e.zb]; constructor
+  · intro h
+    refine ⟨inj _ _ h.1,inj _ _ h.2.1,?_⟩
+    intro s hs; apply inj; rw [←e.tag s hs]; exact h.2.2 s hs
+  · intro h
+    rw [h.1,h.2.1]; refine ⟨rfl,rfl,?_⟩
+    intro s hs; rw [e.tag s hs,h.2.2 s hs]
+
+-> ds.valid (d : ℕ) (T : db.Cell) (M : db.Array) (r x y : ℕ) : Prop :=
+  db.ka r < 2^T.u ∧ db.kb r < 2^T.v ∧ db.ia r < M.rows ∧ db.ib r < M.cols ∧
+    (∀ s < d, db.snd (db.out r s) < M.dim s) ∧ x = db.ka r ∧ y = db.kb r
+
++ ds.test (d : ℕ) (xs : list db.Cell) (M : db.Array) (n r w x y : ℕ) :
+    (db.test d M xs n r ∧ w = db.za r ∧ x = db.ka r ∧ y = db.kb r) ↔
+    (w < (length xs)^n ∧ ds.tags d w r ∧ ds.valid d (db.at xs n w) M r x y)
+  constructor
+  · intro h; obtain ⟨t,e,k,l⟩ := h
+    obtain ⟨a,p,i,j,u,v,q⟩ := t
+    rw [e]; exact ⟨p,⟨rfl,a.symm,by intro s hs; exact (q s hs).1⟩,i,j,u,v,by intro s hs; exact (q s hs).2,k,l⟩
+  · intro h; obtain ⟨p,t,g⟩ := h; obtain ⟨a,b,c⟩ := t
+    obtain ⟨i,j,u,v,q,k,l⟩ := g
+    unfold db.test; rw [a,b]; exact ⟨⟨rfl,p,i,j,u,v,by intro s hs; exact ⟨c s hs,q s hs⟩⟩,rfl,k,l⟩
+
++ ds.valid_iff (d r u w x y : ℕ) (f : ℕ → ℕ) (F : ℕ → ds.Route) (X Y : db.Cell) (M N : db.Array)
+    (e : ds.Row d f F r u) (p : ds.tags d w r) (c : ds.Faces d X Y (F w)) (m : ds.Match d M N (F w)) :
+    ds.valid d Y N u x y ↔ ds.valid d X M r x y
+  have sites : (∀ s < d, db.snd (db.out u s) < N.dim s) ↔ (∀ s < d, db.snd (db.out r s) < M.dim s)
+    constructor
+    · intro t s hs; have a := t s hs; rw [e.digit s hs,p.2.2 s hs,m.dims s hs (db.snd (db.out r s))] at a; exact a
+    · intro t s hs; rw [e.digit s hs,p.2.2 s hs,m.dims s hs (db.snd (db.out r s))]; exact t s hs
+  unfold ds.valid
+  rw [e.ka,e.kb,e.ia,e.ib,p.1,p.2.1,m.rows (db.ia r),m.cols (db.ib r),sites,c.left,c.right]
+
++ ds.entry (d r u w x y : ℕ) (f : ℕ → ℕ) (F : ℕ → ds.Route) (X : db.Cell) (M N : db.Array)
+    (e : ds.Row d f F r u) (p : ds.tags d w r) (m : ds.Match d M N (F w)) (h : ds.valid d X M r x y) :
+    db.entry d N (db.ia u) (db.ib u) (fun s => db.snd (db.out u s)) =
+    db.entry d M (db.ia r) (db.ib r) (fun s => db.snd (db.out r s))
+  obtain ⟨i,j,a,b,q,k,l⟩ := h
+  have t := m.entry (db.ia r) (db.ib r) (db.limit d (fun s => db.snd (db.out r s))) (db.limit d (fun s => db.snd (db.out u s))) a b
+    (by intro s hs; unfold db.limit; rw [if_pos hs]; exact q s hs)
+    (by intro s hs; unfold db.limit; rw [if_pos hs,if_pos hs,e.digit s hs,p.2.2 s hs])
+  unfold db.entry; rw [e.ia,e.ib,p.1,p.2.1,m.shift,t]
+
++ ds.output (d : ℕ) (xs ys : list db.Cell) (n : ℕ) (f : ℕ → ℕ) (F : ℕ → ds.Route)
+    (p : ds.Plan d xs ys n f F) (r u w x y l : ℕ) (e : ds.Row d f F r u) :
+    db.output d ys n u (f w) x y ((F w).q d l) = db.output d xs n r w x y l
+  rw [dc.output,dc.output,ds.test,ds.test,p.labels w,ds.tags_iff d w r u f F p.unique e]
+  by_cases hw : w < (length xs)^n
+  · have c := p.data w hw
+    rw [c.slices l]
+    by_cases hl : l < db.degree d (db.at xs n w)
+    · rw [if_pos hl,if_pos hl]
+      have m := c.face l hl
+      by_cases tags : ds.tags d w r
+      · rw [ds.valid_iff d r u w x y f F _ _ _ _ e tags c m]
+        by_cases hit : ds.valid d (db.at xs n w) (db.face d (db.at xs n w) l) r x y
+        · have eq := ds.entry d r u w x y f F _ _ _ e tags m hit
+          rw [eq]
+        · simp [hit]
+      · simp [tags]
+    · rw [if_neg hl,if_neg hl]
+  · simp [hw]

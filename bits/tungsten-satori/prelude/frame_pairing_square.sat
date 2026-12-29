@@ -1,0 +1,58 @@
+-- For the corrected pairings S the quadratic recovery identity
+-- gives a matrix equation for the dot products of the rows.
+import asymmetric_frame_ratio
+
+-> mxf.S (k : ℕ) (A B : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ :=
+  finite_l2.dot k (A i) (B j)
+
++ mxf.eval (k n : ℕ) (A B M : ℕ → ℕ → ℝ) (D R : ℝ)
+    (g : sqf.sends k n A B M)
+    (w : ∀ i < k, ∀ j < k, D*M i j = R*sqf.form n B i j)
+    (i j : ℕ) (a : i < n) :
+    D*mxf.S k A B j i = R*fop.form k n B (A j) (A i)
+  unfold mxf.S; rw [←fop.right]; unfold finite_l2.dot
+  rw [←sum_const_mul.real,←sum_const_mul.real]
+  apply sum_below.congr; intro t ht
+  rw [←g i a t ht,←fop.entry]; unfold finite_l2.dot
+  simp only [←sum_const_mul.real]
+  apply sum_below.congr; intro r hr
+  linear_combination (A j t*A i r)*(w t ht r hr)
+
++ mxf.rows (k n : ℕ) (A B : ℕ → ℕ → ℝ) (i j : ℕ) :
+    fop.form k n B (A i) (A j) = fse.gram n (mxf.S k A B) i j
+  unfold fop.form; unfold fse.gram; unfold finite_l2.dot
+  apply sum_below.congr; intro t ht; unfold fbi.map; unfold mxf.S
+  rw [finite_l2.dot_comm k (B t) (A i),finite_l2.dot_comm k (B t) (A j)]
+
++ sqf.row_equation (k n : ℕ) (A B : ℕ → ℕ → ℝ) (d e R : ℝ)
+    (t : sqf.tight k n A B d e R) (i j : ℕ) (b : j < n) :
+    (d+(n:ℝ)*e)*mxf.S k A B i j = R*fse.gram n (mxf.S k A B) i j
+  obtain ⟨y,a,l,p,s,r⟩ := t
+  obtain ⟨c,pc,u⟩ := mxf.scalar n d e a l
+  have v : c*d ≠ 0 := by linarith [mul_pos.real c d pc a]
+  obtain ⟨W,h⟩ := sqf.axes k n y A B d e c p u v
+  have f := sqf.maps k n A B W h s
+  have w : ∀ i < k, ∀ j < k, (d+(n:ℝ)*e)*sqf.change n B W i j = R*sqf.form n B i j
+    intro i hi j hj
+    exact sqf.recover k n y A B _ d e c R p u v f (by intro i hi j hj; exact sqf.symmetric k n A B W h s i j hi hj) r i j hi hj
+  rw [←mxf.rows]; exact mxf.eval k n A B _ _ _ f w j i b
+
++ mxf.constant (K N d e R : ℝ) (y : 2*N = K*(K+1)) (a : d = (K+1)*e)
+    (q : R^2 = d+e) : 2*(d+N*e) = (K+1)*R^2
+  linear_combination e*y + (1-K)*a - (K+1)*q
+
++ sqf.pairing_square (k n : ℕ) (l : 1 < k) (A B : ℕ → ℕ → ℝ) (d e R : ℝ)
+    (t : sqf.tight k n A B d e R) (i j : ℕ) (b : j < n) :
+    2*fse.gram n (mxf.S k A B) i j = ((k:ℝ)+1)*R*mxf.S k A B i j
+  have w := sqf.row_equation k n A B d e R t i j b
+  obtain ⟨y,a,f,p,s,r⟩ := t
+  have z := congrArg (fun t : ℕ => (t:ℝ)) y
+  have h : ((2:ℕ):ℝ) = 2 := by decide
+  rw [cast_mul.real,cast_mul.real,cast_add.real,cast_one.real,h] at z
+  have q := p j b j b; rw [r j b] at q; unfold fp.unit at q; simp at q
+  have g := mxf.constant _ _ d e R z (sqf.any_ratio k n l y A B d e a f p) q
+  have m : R*(2*fse.gram n (mxf.S k A B) i j-((k:ℝ)+1)*R*mxf.S k A B i j) = 0
+    linear_combination (mxf.S k A B i j)*g - 2*w
+  obtain u | u := (mul_eq_zero.real _ _).mp m
+  · rw [u] at q; linarith
+  · linarith

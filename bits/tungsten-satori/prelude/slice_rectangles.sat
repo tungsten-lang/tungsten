@@ -1,0 +1,51 @@
+-- m disjoint complete bipartite supports, with the port
+-- indexing the edges. The two end multiplicities may differ.
+import slice_regular
+import dyadic_copy_blocks
+import dyadic_array_split
+import dyadic_digits
+import dyadic_size
+
+-> sl.rect (m h l : ℕ) : sl.Box := sl.Box.mk (m*h) (m*l) (m*h*l) (l:ℝ) (h:ℝ)
+-> sl.first (l k : ℕ) : ℕ := k/l
+-> sl.last (h l k : ℕ) : ℕ := k/l/h*l+k%l
+
++ sl.decode (b i j : ℕ) (hj : j < b) :
+    (i*b+j)/b = i ∧ (i*b+j)%b = j
+  have t := da.qr b i j hj
+  rw [mul_comm.nat b i] at t; exact ⟨t.1.symm,t.2.symm⟩
+
++ sl.pairs (m h l : ℕ) (F : ℕ → ℕ → ℝ) :
+    (∑ k < m*h*l, F (sl.first l k) (sl.last h l k)) =
+      ∑ r < m, ∑ i < h, ∑ j < l, F (r*h+i) (r*l+j)
+  rw [dt.chunks (m*h) l,dt.chunks m h]
+  apply sum_below.congr; intro r hr
+  apply sum_below.congr; intro i hi
+  apply sum_below.congr; intro j hj
+  have u := sl.decode l (r*h+i) j hj
+  have v := sl.decode h r i hi
+  unfold sl.first; unfold sl.last; rw [u.1,u.2,v.1]
+
++ sl.energy (m h l : ℕ) (x y : ℕ → ℝ) :
+    finite_l2.dot (m*h*l) (fun k => x (sl.first l k)*y (sl.last h l k)) (fun k => x (sl.first l k)*y (sl.last h l k)) ≤
+      finite_l2.dot (m*h) x x * finite_l2.dot (m*l) y y
+  unfold finite_l2.dot
+  rw [sl.pairs m h l (fun i j => x i*y j*(x i*y j)),dt.chunks m h,dt.chunks m l,←sum_mul_const.real]
+  apply sum_le.real; intro r hr; rw [←sum_mul_const.real]; apply sum_le.real; intro i hi
+  have t := single_le_sum.real (fun s => ∑ j < l, y (s*l+j)*y (s*l+j)) m r
+    (by intro s hs; apply sum_nonneg.real; intro j hj; nlinarith) hr
+  apply le_trans.real _ _ _ _ (mul_le_mul_of_nonneg_left.real _ _ (x (r*h+i)*x (r*h+i)) t (by nlinarith))
+  rw [←sum_const_mul.real]; apply sum_le.real; intro j hj; nlinarith
+
++ sl.rectangular (m h l : ℕ) : sl.Regular (sl.rect m h l) (sl.first l) (sl.last h l)
+  refine ⟨?_,?_,?_,?_,sl.energy m h l⟩
+  · intro k hk; exact (ds.split (m*h) l k hk).1
+  · intro k hk; obtain ⟨p,q⟩ := ds.split (m*h) l k hk
+    change k/l/h*l+k%l < m*l
+    rw [mul_comm.nat (k/l/h) l]; exact dr.join_lt _ _ _ _ (ds.split m h _ p).1 q
+  · intro f; change (∑ k < m*h*l, f (k/l)) = (l:ℝ)*(∑ i < m*h, f i)
+    rw [dt.chunks,←sum_const_mul.real]; apply sum_below.congr; intro i hi
+    apply sum_below.eq_const.real; intro j hj; rw [(sl.decode l i j hj).1]
+  · intro f; change (∑ k < m*h*l, f (sl.last h l k)) = (h:ℝ)*(∑ j < m*l, f j)
+    rw [sl.pairs m h l (fun i j => f j),dt.chunks m l,←sum_const_mul.real]
+    apply sum_below.congr; intro r hr; rw [sum_const.real]

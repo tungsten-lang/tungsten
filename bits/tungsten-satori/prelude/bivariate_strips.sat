@@ -1,0 +1,36 @@
+-- Positive expressions are monotone in each variable. A strict
+-- inequality persists when we raise both inputs on the left and
+-- lower them on the right. Compactness makes this uniform in y.
+import bivariate_expressions
+import interval_tube
+
++ bi.around (a b : sc.Expr) (x y : ℝ) (lo : 1 ≤ x) (hi : 1 ≤ y)
+    (g : bi.at a x y < bi.at b x y) :
+    ∃ r : ℝ, 0 < r ∧ ∀ l h z, |l-x| < r → |h-x| < r → |z-y| < r →
+      bi.at a h z < bi.at b l z
+  have ca := bi.cont a (fun t => x+t) (fun t => y+t) 0 (continuous_at.add _ _ _ (continuous_at.const x 0) (continuous_at.id 0)) (continuous_at.add _ _ _ (continuous_at.const y 0) (continuous_at.id 0))
+  have cb := bi.cont b (fun t => x-t) (fun t => y-t) 0 (continuous_at.sub _ _ _ (continuous_at.const x 0) (continuous_at.id 0)) (continuous_at.sub _ _ _ (continuous_at.const y 0) (continuous_at.id 0))
+  have gap : 0 < bi.at b (x-0) (y-0) - bi.at a (x+0) (y+0)
+    have e : ∀ z : ℝ, z-0 = z := by intro z; ring
+    rw [e,e,add_zero.real,add_zero.real]; linarith
+  have cont := continuous_at.sub _ _ 0 cb ca
+  obtain ⟨r,pos,small⟩ := mesh.above _ 0 0 cont gap
+  set d := min (r/2) (1/2) with e
+  have pd : 0 < d := by rw [e]; exact lt_min.real _ _ _ (by linarith) (by decide)
+  have dr : d ≤ r/2 := by rw [e]; exact min_le_left.real _ _
+  have cap : d ≤ 1/2 := by rw [e]; exact min_le_right.real _ _
+  have step := small d (by apply abs_lt_of.real <;> linarith)
+  refine ⟨d,pd,?_⟩; intro l h z u v w
+  rw [abs_lt.real] at u v w
+  have left := (bi.mono a h z (x+d) (y+d) (by linarith) (by linarith) (by linarith) (by linarith)).2
+  have right := (bi.mono b (x-d) (y-d) l z (by linarith) (by linarith) (by linarith) (by linarith)).2
+  linarith
+
++ bi.strip (a b : sc.Expr) (p : bi.strict_box a b 1 2) (x : ℝ) (lo : 1 ≤ x) (hi : x ≤ 2) :
+    ∃ r : ℝ, 0 < r ∧ ∀ l h, |l-x| < r → |h-x| < r → ic.on_interval 1 2 (bi.gap a b l h)
+  have t : mesh.strip (fun l h z => bi.at a h z < bi.at b l z) x 1 2
+    apply mesh.tube _ _ _ _ (by decide)
+    intro y u v; exact bi.around a b x y lo u (p x y lo hi u v)
+  obtain ⟨r,pos,w⟩ := t
+  refine ⟨r,pos,?_⟩; intro l h u v y low high; rw [bi.gap_eval]
+  linarith [w l h y u v low high]

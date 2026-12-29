@@ -1,0 +1,53 @@
+-- Finite operators are identified only on the coordinates in use.
+import finite_sixteen_completion
+import normal_edge_completion
+
+-> fsv.sym (k : ℕ) (D : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < k, ∀ j < k, D i j = D j i
+
++ fsv.adj (k : ℕ) (D : ℕ → ℕ → ℝ) (s : fsv.sym k D) (x y : ℕ → ℝ) :
+    finite_l2.dot k (fp.apply k D x) y = finite_l2.dot k x (fp.apply k D y)
+  have a : finite_l2.dot k (fp.apply k D x) y = ∑ i < k, ∑ j < k, D i j*x j*y i
+    rw [finite_l2.dot]; apply sum_below.congr; intro i hi; rw [fp.apply,finite_l2.dot,sum_mul_const.real]
+  rw [a,sum_below.swap.real,finite_l2.dot]; apply sum_below.congr; intro i hi
+  rw [fp.apply,finite_l2.dot,←sum_const_mul.real]; apply sum_below.congr; intro j hj
+  rw [s i hi j hj]; ring
+
++ fsv.same (k : ℕ) (x y : ℕ → ℝ) (h : ∀ i < k, x i = y i) (z : ℕ → ℝ) :
+    finite_l2.dot k z x = finite_l2.dot k z y
+  rw [finite_l2.dot_comm,fci.replace k x y h,finite_l2.dot_comm]
+
++ fsv.mx (k : ℕ) (s t : ℝ) (D E : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (i : ℕ) :
+    fp.apply k (stq.mix s t D E) x i = s*fp.apply k D x i+t*fp.apply k E x i
+  unfold fp.apply; unfold finite_l2.dot
+  rw [←sum_const_mul.real,←sum_const_mul.real,←sum_add.real]
+  apply sum_below.congr; intro j hj; rw [stq.mix]; ring
+
++ fsv.mv (k : ℕ) (D : ℕ → ℕ → ℝ) (x y : ℕ → ℝ) (s t : ℝ) (i : ℕ) :
+    fp.apply k D (fun j => s*x j+t*y j) i = s*fp.apply k D x i+t*fp.apply k D y i
+  unfold fp.apply; unfold finite_l2.dot
+  rw [←sum_const_mul.real,←sum_const_mul.real,←sum_add.real]
+  apply sum_below.congr; intro j hj; ring
+
++ fsv.inc (k : ℕ) (P D : ℕ → ℕ → ℝ) (p : fp.proj k P)
+    (u : ∀ i < k, fov.fix k P (D i)) (x : ℕ → ℝ) (i : ℕ) (hi : i < k) :
+    fp.apply k D (fp.apply k P x) i = fp.apply k D x i
+  change finite_l2.dot k (D i) (fp.apply k P x) = fp.apply k D x i
+  rw [fp.adjoint k P p,fsv.same k (fp.apply k P (D i)) (D i) (u i hi),finite_l2.dot_comm,fp.apply]
+
++ fsv.hold (k : ℕ) (P D : ℕ → ℕ → ℝ) (s : fsv.sym k D)
+    (u : ∀ i < k, fov.fix k P (D i)) (x : ℕ → ℝ) : fov.fix k P (fp.apply k D x)
+  intro i hi
+  have e : ∀ j < k, fp.apply k D (P i) j = D i j
+    intro j hj; rw [fp.apply,finite_l2.dot_comm,s i hi j hj]; exact u j hj i hi
+  change finite_l2.dot k (P i) (fp.apply k D x) = fp.apply k D x i
+  rw [←fsv.adj k D s,fci.replace k _ _ e,fp.apply]
+
++ fsv.fixed (k : ℕ) (P : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (u : fov.fix k P x) (y : ℕ → ℝ) :
+    finite_l2.dot k (fp.apply k P x) y = finite_l2.dot k x y
+  exact fci.replace k _ _ u y
+
++ fsv.self (k : ℕ) (D : ℕ → ℕ → ℝ) (s : fsv.sym k D)
+    (i : ℕ) (hi : i < k) :
+    ∀ j < k, fp.apply k D (fp.unit i) j = D i j
+  intro j hj; rw [fp.apply,fp.read k i _ hi,s j hj i hi]

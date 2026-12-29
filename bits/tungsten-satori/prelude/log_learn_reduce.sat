@@ -1,0 +1,74 @@
+-- A reduced cache is an antichain under row matching. Drop bad
+-- certificates and keep only incomparable requirements.
+import log_learn_cache
+
+-> lcf.apart (w u : lcf.Cut) : Prop :=
+  ¬lcf.entails w.rows u.rows ∧ ¬lcf.entails u.rows w.rows
+
+-> lcf.reduced : list lcf.Cut → Prop
+  | [] => True
+  | w :: cs => all (lcf.apart w) cs ∧ lcf.reduced cs
+
++ lcf.filter_reduced (p : lcf.Cut → Prop) (cs : list lcf.Cut) (k : lcf.reduced cs) :
+    lcf.reduced (filter p cs)
+  induction cs with k w cs ih k
+  · trivial
+  · simp only [lcf.reduced] at k
+    by_cases h : p w
+    · simp only [filter,if_pos h,lcf.reduced]
+      refine ⟨?_,ih k.2⟩; rw [lcf.filter_all]
+      intro u m j; exact list.all_mem _ _ _ m k.1
+    · simp only [filter,if_neg h]; exact ih k.2
+
++ lcf.add_reduced (w : lcf.Cut) (cs : list lcf.Cut) (k : lcf.reduced cs) :
+    lcf.reduced (lcf.add w cs)
+  unfold lcf.add; by_cases h : lcf.hit w.rows cs
+  · rw [if_pos h]; exact k
+  · rw [if_neg h]; simp only [lcf.reduced]
+    refine ⟨?_,lcf.filter_reduced _ _ k⟩
+    rw [lcf.trim,lcf.filter_all]; intro u m i
+    rw [lcf.hit,lcf.any] at h
+    exact ⟨by intro t; exact h ⟨u,m,t⟩,i⟩
+
+-> lcf.reduce : list lcf.Cut → list lcf.Cut
+  | [] => []
+  | w :: cs => if lcf.check w then lcf.add w (lcf.reduce cs) else lcf.reduce cs
+
++ lcf.reduce_ok (cs : list lcf.Cut) :
+    all lcf.check (lcf.reduce cs) ∧ lcf.reduced (lcf.reduce cs)
+  induction cs with w cs ih
+  · decide
+  · by_cases h : lcf.check w
+    · simp only [lcf.reduce,if_pos h]
+      exact ⟨lcf.add_ok _ _ h ih.1,lcf.add_reduced _ _ ih.2⟩
+    · simp only [lcf.reduce,if_neg h]
+
++ lcf.reduce_at (rs : list fme.Row) (cs : list lcf.Cut) :
+    lcf.hit rs (lcf.reduce cs) ↔ lcf.hit rs (lcf.load cs)
+  induction cs with w cs ih
+  · rfl
+  · by_cases h : lcf.check w
+    · simp only [lcf.reduce,if_pos h,lcf.add_at,ih]
+      simp only [lcf.hit,lcf.load,filter,if_pos h,pg.any]
+    · simp only [lcf.reduce,if_neg h,ih]
+      simp only [lcf.hit,lcf.load,filter,if_neg h]
+
++ lcf.shorter (p : α → Prop) (xs : list α) : length (filter p xs) ≤ length xs
+  induction xs with a xs ih
+  · simp only [filter,length]
+  · by_cases h : p a
+    · simp only [filter,if_pos h,length]; omega
+    · simp only [filter,if_neg h,length]; omega
+
++ lcf.reduce_length (cs : list lcf.Cut) : length (lcf.reduce cs) ≤ length cs
+  induction cs with w cs ih
+  · decide
+  · by_cases h : lcf.check w
+    · simp only [lcf.reduce,if_pos h,lcf.add,length]
+      by_cases m : lcf.hit w.rows (lcf.reduce cs)
+      · rw [if_pos m]; omega
+      · rw [if_neg m]
+        have p : length (lcf.trim w (lcf.reduce cs)) ≤ length (lcf.reduce cs)
+          unfold lcf.trim; exact lcf.shorter _ _
+        simp only [length]; omega
+    · simp only [lcf.reduce,if_neg h,length]; omega

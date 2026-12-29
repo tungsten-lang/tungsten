@@ -1,0 +1,49 @@
+import dyadic_rule_count
+
+-> dn.x : sc.Expr := sc_arg 0
+-> dn.y : sc.Expr := sc_arg 1
+-> dn.two : sc.Expr := sc_sum sc_one sc_one
+-> dn.a : qp.Rule := qp_eq dn.x sc_one
+-> dn.b : qp.Rule := qp_eq dn.y sc_one
+-> dn.ends : qp.Rule := qp_or dn.a (qp_eq dn.x dn.two)
+-> dn.edges : qp.Rule := qp_or dn.b (qp_eq dn.y dn.two)
+-> dn.row : qp.Rule := qp_and dn.ends dn.b
+-> dn.col : qp.Rule := qp_and dn.a dn.edges
+
++ dn.row_count : qp.number 1 dn.row 2
+  exact ⟨1,by decide⟩
+
++ dn.col_count : qp.number 1 dn.col 2
+  exact ⟨0,by decide⟩
+
++ dn.meet : qp.number 1 (qp_and dn.row dn.col) 1
+  exact ⟨1,by decide⟩
+
++ dn.union : qp.number 1 (qp_or dn.row dn.col) 3
+  have w := qp.inclusion_exclusion 1 dn.row dn.col 2 2 1 dn.row_count dn.col_count dn.meet
+  have e : (2 : ℝ)+2-1 = 3 := by decide
+  rw [e] at w; exact w
+
++ dn.except : qp.number 1 (qp_and dn.row (qp_not dn.col)) 1
+  have w := qp.difference 1 dn.row dn.col 2 1 dn.row_count dn.meet
+  have e : (2 : ℝ)-1 = 1 := by decide
+  rw [e] at w; exact w
+
++ dn.missing (s : ℝ) (hs : 0 < s) : ∃ H, qp.points 1 s dn.row H ∧ ¬qp.holds H dn.col
+  exact (qp.strict_drop 1 dn.row dn.col 2 1 dn.row_count dn.meet s hs).mp (by decide)
+
+-> dn.low : qp.Rule := qp_lt dn.y dn.two
+
++ dn.all : qp.number 1 (qp_and dn.row dn.low) 2
+  exact ⟨1,by decide⟩
+
++ dn.implication (s : ℝ) (hs : 0 < s) : ∀ H, qp.points 1 s dn.row H → qp.holds H dn.low
+  exact (qp.same_count 1 dn.row dn.low 2 2 dn.row_count dn.all s hs).mp rfl
+
+#axioms fc.finite_iff
+#axioms fc.mono
+#axioms fc.equal_iff
+#axioms qp.inclusion_exclusion
+#axioms qp.difference
+#axioms dn.implication
+#axioms dn.missing

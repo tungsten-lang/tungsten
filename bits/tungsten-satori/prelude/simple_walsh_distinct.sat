@@ -1,0 +1,39 @@
+-- Matching row labels would give a nonzero linear functional
+-- supported on two coordinates. Apply the same test to columns.
+import simple_walsh_support
+
++ sws.distinct (k m : ℕ) (X Y : ℕ → ℕ → ℝ) (h : spn.frame k m X Y)
+    (g : fsb.robust k m Y) (i j : ℕ) (hi : i < m) (hj : j < m)
+    (a : ∀ t < m, t ≠ i → t ≠ j → finite_l2.dot k (X i) (Y t) = finite_l2.dot k (X j) (Y t)) : i = j
+  by_contra bad
+  let w := fun s => X i s-1*X j s
+  have e : ∀ t, finite_l2.dot k (Y t) w = finite_l2.dot k (X i) (Y t)-1*finite_l2.dot k (X j) (Y t)
+    intro t; rw [finite_l2.dot_comm,w_def,fp.subtract]
+  have t : ∃ s < k, w s ≠ 0
+    by_contra f
+    have z : finite_l2.dot k (Y j) w = 0
+      unfold finite_l2.dot; apply sum_below.eq_zero.real; intro o ho
+      have r : w o = 0 := by by_contra q; exact f ⟨o,ho,q⟩
+      rw [r]; ring
+    rw [e] at z
+    have u : finite_l2.dot k (X j) (Y j) = finite_l2.dot k (X i) (Y j) := by linarith
+    exact (h j hj j hj).mp (by rw [u,(h i hi j hj).mpr bad]) (by rfl)
+  obtain ⟨s,hs,b⟩ := t
+  obtain ⟨o,r,v⟩ := g i j w s hs b
+  apply v; rw [e,a o r.1 r.2.1 r.2.2]; ring
+
+-> sws.minor_fit (k m d : ℕ) : Prop :=
+  ∃ X Y U V, sws.match k m d X Y U V ∧ sws.listing m (2^d) U ∧ sws.listing m (2^d) V
+
++ sws.fit (k r m d t : ℕ) (l : 3 < k) (y : 2*r = k*(k+1)) (A B : ℕ → ℕ → ℝ)
+    (h : spn.frame k r A B) (e : m+t = r) (b : t+3 < k) (z : sws.embeds k r m d A B) :
+    sws.minor_fit k m d
+  obtain ⟨S,x,w,U,V,g,u,v,a⟩ := z
+  have r1 := sws.robust k r m t l y A B h S g w v e b
+  have r2 := sws.robust k r m t l y B A (spn.reverse k r A B h) S g x u e b
+  refine ⟨sws.part A S x,sws.part B S w,U,V,a,⟨a.2.1,?_⟩,⟨a.2.2.1,?_⟩⟩
+  · intro i hi j hj f; apply sws.distinct k m _ _ a.1 r1 i j hi hj
+    intro o ho p q; rw [a.2.2.2 i hi o ho (by omega),a.2.2.2 j hj o ho (by omega),f]
+  · intro i hi j hj f; apply sws.distinct k m _ _ (spn.reverse k m _ _ a.1) r2 i j hi hj
+    intro o ho p q
+    rw [finite_l2.dot_comm,finite_l2.dot_comm k (sws.part B S w j),a.2.2.2 o ho i hi p,a.2.2.2 o ho j hj q,f]

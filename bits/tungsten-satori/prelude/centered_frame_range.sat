@@ -1,0 +1,81 @@
+-- Exact parameter range for the triangular centered identity.
+-- Rescaling only the first list realizes every allowed magnitude.
+import centered_frame_minimum
+import centered_frame_sign
+import frame_dimension_range
+
+-> sqf.feasible (k n : ℕ) (c x : ℝ) : Prop :=
+  ∃ A B, sqf.centered k n A B c x
+
++ sqf.zero (k n : ℕ) (c : ℝ) : sqf.feasible k n c 0
+  let Z := fun (i j : ℕ) => (0:ℝ)
+  have g : ∀ i j, sqf.form n Z i j = 0
+    intro i j; unfold sqf.form; apply sum_below.eq_zero.real; intro t ht; rw [Z_def]; ring
+  refine ⟨Z,Z,?_⟩; intro i hi j hj l hl m hm
+  have f : sqf.sum n Z Z i j l m = 0
+    unfold sqf.sum; apply sum_below.eq_zero.real; intro t ht; rw [Z_def]; ring
+  unfold sqf.value; rw [f,g,g]; unfold sfm.kernel; simp
+
++ sqf.realize (k n : ℕ) (a : 1 < k) (y : 2*n = k*(k+1))
+    (c x : ℝ) (l : 0 < x) (s : c = (n:ℝ)+(k:ℝ)+1) (p : sqf.exists_at k) :
+    sqf.feasible k n c x
+  obtain ⟨m,A,B,d,e,t,f,g,h⟩ := p
+  have u : m = n := by omega
+  rw [u] at h
+  have w := sqf.any_ratio k n a y A B d e f g h
+  have b : 0 < c := by linarith [cast_nonneg.real k,cast_nonneg.real n]
+  have v := mul_pos.real c d b f
+  let r := (2*x)/(c*d)
+  have z : 0 < r := by rw [r_def]; exact div_pos.real _ _ (by linarith) v
+  have j : r*(c*d) = 2*x := by rw [r_def,mul_div_cancel.real _ _ (by linarith)]
+  have q := sqf.rescale k n A B d e r h (by linarith)
+  have o : r*d = ((k:ℝ)+1)*(r*e) := by rw [w]; ring
+  rw [o] at q
+  refine ⟨fun i t => sqrt r*A i t,B,?_⟩
+  apply (sqf.criterion k n a y _ _ c x l).mpr
+  exact ⟨s,r*e,mul_pos.real _ _ z g,by rw [←o]; linarith,q⟩
+
++ sqf.parameters (k n : ℕ) (a : 1 < k) (y : 2*n = k*(k+1)) (c x : ℝ) :
+    sqf.feasible k n c x ↔ x = 0 ∨ (x < 0 ∧ k = 2 ∧ c = 2) ∨
+      (0 < x ∧ c = (n:ℝ)+(k:ℝ)+1 ∧ sqf.exists_at k)
+  constructor
+  · intro h; obtain ⟨A,B,p⟩ := h
+    by_cases z : x = 0
+    · left; exact z
+    · right; by_cases l : x < 0
+      · left
+        obtain ⟨t,u,v,_⟩ := (sqf.negative k n a y A B c x l).mp p
+        exact ⟨l,t,v⟩
+      · right; have l1 : 0 < x := by linarith
+        obtain ⟨s,e,g,t,r⟩ := (sqf.criterion k n a y A B c x l1).mp p
+        have f := mul_pos.real ((k:ℝ)+1) e (by linarith [cast_nonneg.real k]) g
+        exact ⟨l1,s,n,A,B,((k:ℝ)+1)*e,e,y,f,g,r⟩
+  · intro p; obtain h | h := p
+    · rw [h]; exact sqf.zero k n c
+    · obtain t | t := h
+      · obtain ⟨l,u,v⟩ := t; rw [u] at y
+        have w : n = 3 := by omega
+        rw [u,w,v]
+        have z := sqf.rescale 2 3 frs.a frn.b (-1) 1 (-x) frn.two (by linarith)
+        have r : (-x)*(-1) = x := by ring
+        have f : (-x)*1 = -x := by ring
+        rw [r,f] at z
+        refine ⟨fun i t => sqrt (-x)*frs.a i t,frn.b,?_⟩
+        apply (sqf.negative 2 3 (by decide) (by decide) _ _ 2 x l).mpr
+        exact ⟨by rfl,by rfl,by rfl,z⟩
+      · exact sqf.realize k n a y c x t.1 t.2.1 t.2.2
+
++ sqf.range (k n : ℕ) (a : 1 < k) (b : k < 47) (y : 2*n = k*(k+1)) (c x : ℝ) :
+    sqf.feasible k n c x ↔ x = 0 ∨ (x < 0 ∧ k = 2 ∧ c = 2) ∨
+      (0 < x ∧ c = (n:ℝ)+(k:ℝ)+1 ∧ (k = 2 ∨ k = 3 ∨ k = 7 ∨ k = 23))
+  rw [sqf.parameters k n a y c x,sqf.small k a b]
+
++ sqf.better (k n : ℕ) (a : 1 < k) (c x : ℝ) (l : x ≠ 0)
+    (p : sqf.feasible k n c x) :
+    mxp.score (k:ℝ) (mfl.charge k n) < mkc.opt ↔ k = 23 ∧ n = 276
+  obtain ⟨A,B,h⟩ := p
+  constructor
+  · intro b; have r := sqf.unique k n a A B c x l h b; exact ⟨r.1,r.2.1⟩
+  · intro t
+    have y := (sqf.centered_minimum k n a A B c x l h).2.mpr t
+    rw [y]; exact fr23.improves

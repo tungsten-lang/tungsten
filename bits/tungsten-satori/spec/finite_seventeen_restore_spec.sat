@@ -1,0 +1,10 @@
+import finite_seventeen_restore
+
++ svt.restore (T : ℕ → ℕ → ℕ → ℝ) (h : smq.data 47 (1111+17) T 48 168)
+    (t : ∀ i < 1111+17, smq.tr 47 (T i) = 7)
+    (A : ℕ → ℕ → ℝ) (b : ∀ i < 1111, T i = smq.dyad (A i)) (r : flr.detect 47 1111 A) :
+    ∃ v, finite_l2.dot 47 v v = 7 ∧ ∀ i < 1111, (finite_l2.dot 47 (A i) v)^2 = 1
+  exact fsv.restore 47 1111 17 (by decide) (by decide) (by decide) (by decide) (by decide) T h t A b r (by decide)
+
++ svt.room : 2*(4+4) < 17 ∧ 12*16 < 5*49 ∧ 4*49 ≤ 13*16
+  decide

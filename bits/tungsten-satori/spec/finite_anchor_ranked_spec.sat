@@ -1,0 +1,13 @@
+import finite_anchor_ranked
+
++ cmt.peel50 (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1078 A A 48 1)
+    (r : fqr.regular 47 1078 7 A) (q : fcm.pins 47 1078 A) :
+    ∃ B, fqm.data 47 1128 7 B ∧ ∀ i < 1078, B i = A i
+  have t := fcm.regular 47 1078 3 (by decide) 7 (by decide) (by decide) (by decide) (fcm.linear 47 _ (by decide) (by decide)) A h r q
+  have e : 1078+(47+3) = 1128 := by decide
+  rw [e] at t; exact t
+
++ cmt.auxiliary (A P : ℕ → ℕ → ℝ) (h : sqf.frame 47 1080 A A 48 1)
+    (r : fqr.test 47 1080 3 7 A P) (q : fcm.pins 47 1080 A) :
+    ∃ B, fqm.data 47 1128 7 B ∧ ∀ i < 1080, B i = A i
+  exact fcm.ranked 47 (by decide) 7 (by decide) (by decide) 4 (fcm.linear 47 _ (by decide) (by decide)) 48 1080 3 (by decide) (by decide) A P h r q

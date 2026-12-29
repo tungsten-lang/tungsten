@@ -1,0 +1,24 @@
+import finite_crossing_factor
+
+-> tvq.axes (t : ℕ) : ℕ → ℕ → ℝ := smq.dyad (fp.unit t)
+-> tvq.hadamard (i j : ℕ) : ℝ := if i = 0 ∨ j = 0 then 1 else -1
+
++ tvq.basis : flr.detect 2 2 tvq.hadamard
+  exact ftr.detect 2 2 tvq.hadamard (by decide)
+
++ tvq.surj : fci.onto 2 (fbt.B 2 tvq.axes (tvq.hadamard 0))
+  intro w; refine ⟨w,?_⟩; intro i hi
+  have e : fbt.rows 2 tvq.axes (tvq.hadamard 0) i = fp.unit i
+    funext j; rw [fbt.rows,tvq.axes,fp.apply,smq.dyad]
+    have t : tvq.hadamard 0 = (fun l => 1) := by funext l; rw [tvq.hadamard,if_pos (by left; rfl)]
+    rw [t]; unfold finite_l2.dot
+    have a := fp.read 2 i (fun l => 1) hi
+    unfold finite_l2.dot at a; simp only [one_mul.real] at a
+    simp only [mul_one.real]; rw [sum_const_mul.real,a]; ring
+  rw [fbt.B,fbi.map,e,finite_l2.dot_comm,fp.read 2 i w hi]
+
++ tvq.select_axis : ∃ v, (finite_l2.dot 2 (tvq.hadamard 0) v)^2 = 1 ∧
+    (finite_l2.dot 2 (tvq.hadamard 1) v)^2 = 1 ∧ finite_l2.dot 2 v v = 1
+  have s : ∀ i < 2, smq.sym (tvq.axes i) := by intro i hi j l; rw [tvq.axes,smq.dyad]; ring
+  obtain ⟨w,v,q,f,t⟩ := fbt.factor 2 2 2 tvq.axes s (by decide) tvq.hadamard tvq.basis (tvq.hadamard 0) (by decide) tvq.surj (by decide)
+  exact ⟨v,t 0 (by decide),t 1 (by decide),fbt.length 2 2 tvq.axes (tvq.hadamard 0) w v 1 (by decide) q f⟩

@@ -1,0 +1,52 @@
+-- Each restriction may split the old middle blocks independently.
+-- Precompose the second maps with the local change of output labels.
+import dyadic_closed_trans
+import dyadic_row_change
+
++ db.resplit (d n : ℕ) (Y : db.Old) (xs ys : list db.Cell)
+    (hx : db.represents Y xs) (hy : db.represents Y ys) :
+    ∃ R, ∀ r, db.ab_entry d xs n r = db.ab_entry d ys n (dt.row d R r)
+  obtain ⟨F,p⟩ := dt.routes d n Y xs ys hx hy
+  have len : length xs = length ys := by rw [dt.len Y xs hx,dt.len Y ys hy]
+  use dt.relabel (dt.mapA d n xs ys F) (dt.mapB d n xs ys F) F
+  intro r
+  exact dt.row_eq d n xs ys (fun z => (dt.clean_at xs hx.2 n z).1) (fun z => (dt.clean_at ys hy.2 n z).1) len F p r _ (dt.labels d r (dt.mapA d n xs ys F) (dt.mapB d n xs ys F) F)
+
+-> dt.pre (R : ds.Route) (D : ℕ → ℕ → ℕ → ℕ → ℝ) (s x : ℕ) : ℕ → ℕ → ℝ := D s (R.q s x)
+
++ dt.pre_prod (R : ds.Route) (D : ℕ → ℕ → ℕ → ℕ → ℝ) (r u z : ℕ) (q : ℕ → ℕ) (d : ℕ)
+    (p : ∀ s < d, db.out u s = R.q s (db.out r s)) :
+    db.local_prod (dt.pre R D) r z q d = db.local_prod D u z q d
+  induction d with p d ih p
+  · rfl
+  · rw [succ_eq_add_one.nat]; simp only [db.local_prod]
+    rw [ih (by intro s hs; exact p s (by omega)),p d (by omega)]; rfl
+
++ dt.pre_eval (d : ℕ) (Z : ℕ → db.Cell) (m : ℕ) (D A B : ℕ → ℕ → ℕ → ℕ → ℝ) (R : ds.Route) (r : ℕ) :
+    db.closed_eval d Z m (dt.pre R D) (fun x => A (R.a x)) (fun x => B (R.b x)) r =
+      db.closed_eval d Z m D A B (dt.row d R r)
+  have e := db.row_spec d (R.a (db.outA r)) (R.b (db.outB r)) (fun s => R.q s (db.out r s))
+  have c : ∀ M z a b, db.coeff d M (dt.pre R D) r z a b = db.coeff d M D (dt.row d R r) z a b
+    intro M z a b; unfold db.coeff; congr 1; funext q
+    rw [dt.pre_prod R D r (dt.row d R r) z q d e.2.2]
+  unfold db.closed_eval; simp only [c,dt.row,e.1,e.2.1]
+
++ db.change_target (d : ℕ) (Y : db.Old) (xs ys zs : list db.Cell)
+    (hx : db.represents Y xs) (hy : db.represents Y ys) (f : db.closed_order d ys zs) :
+    db.closed_order d xs zs
+  intro eps pe c pc
+  obtain ⟨g,N,ok⟩ := f eps pe c pc
+  refine ⟨g,N,?_⟩; intro n hn
+  obtain ⟨m,p,b,D,A,B,u,v,t⟩ := ok n hn
+  obtain ⟨R,e⟩ := db.resplit d n Y xs ys hx hy
+  refine ⟨m,p,b,dt.pre R D,fun x => A (R.a x),fun x => B (R.b x),?_,?_,?_⟩
+  · intro s x z a; exact u s (R.q s x) z a
+  · intro x z a i; exact ⟨(v (R.a x) z a i).1,(v (R.b x) z a i).2⟩
+  · intro r; rw [e r,dt.pre_eval]; exact t (dt.row d R r)
+
++ db.trans_old (d : ℕ) (X Y Z : db.Old) (xy : db.oldBelow d X Y) (yz : db.oldBelow d Y Z) :
+    db.oldBelow d X Z
+  obtain ⟨xs,ys,hx,hy,f⟩ := xy
+  obtain ⟨us,zs,hu,hz,g⟩ := yz
+  have aligned := db.change_target d Y ys us zs hy hu g
+  exact ⟨xs,zs,hx,hz,db.closed_trans d xs ys zs (dt.nonempty Y ys hy) (dt.nonempty Z zs hz) hy.2 hz.2 f aligned⟩

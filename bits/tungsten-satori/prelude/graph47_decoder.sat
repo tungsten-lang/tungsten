@@ -1,0 +1,48 @@
+-- For each fixed graph the centered incidence entries of any block
+-- have a common linear decoder from at most 44 columns.
+import finite_row_interpolation
+import graph47_unlabelled
+
+-> g47.decoder (F : ℕ → ℕ → ℝ) (d : ℕ) (T : ℕ → ℕ) (L : ℕ → ℕ → ℝ) : Prop :=
+  d ≤ 44 ∧ (∀ i < d, T i < 165) ∧
+    ∀ b, g47.block F b → ∀ j < 165,
+      4/5-2*b j = finite_l2.dot d (fun i => 4/5-2*b (T i)) (L j)
+
++ g47.decode (F : ℕ → ℕ → ℝ) (h : srg.regular 165 36 3 9 F) :
+    ∃ d T L, g47.decoder F d T L
+  obtain ⟨X,p⟩ := g47.model_exists F h
+  obtain ⟨d,T,L,u,v,w⟩ := fri.interpolate 44 165 X
+  refine ⟨d,T,L,u,v,?_⟩
+  intro b g j hj
+  rw [←g47.incidence F X p b g j hj,w _ j hj]
+  unfold finite_l2.dot; apply sum_below.congr; intro i hi
+  have e := g47.incidence F X p b g (T i) (v i hi)
+  unfold finite_l2.dot at e; rw [e]
+
++ g47.unique (F : ℕ → ℕ → ℝ) (d : ℕ) (T : ℕ → ℕ) (L : ℕ → ℕ → ℝ)
+    (h : g47.decoder F d T L) (b t : ℕ → ℝ) (p : g47.block F b) (q : g47.block F t)
+    (r : ∀ i < d, b (T i) = t (T i)) : ∀ j < 165, b j = t j
+  intro j hj
+  have v : 4/5-2*b j = 4/5-2*t j
+    rw [h.2.2 b p j hj,h.2.2 t q j hj]
+    unfold finite_l2.dot; apply sum_below.congr; intro i hi; rw [r i hi]
+  linarith
+
++ g47.distinguish (B : ℕ → ℕ → ℝ) (h : g47.valid B) :
+    ∃ d T, d ≤ 44 ∧ (∀ i < d, T i < 165) ∧
+      ∀ i < 960, ∀ j < 960, (∀ a < d, B i (T a) = B j (T a)) → i = j
+  obtain ⟨r,hr,s,hs,e,u⟩ := h
+  obtain ⟨d,T,L,g⟩ := g47.decode _ u.2.2
+  have v := g47.validate 960 B _ u
+  refine ⟨d,T,g.1,g.2.1,?_⟩
+  intro i hi j hj a; by_contra z
+  have p := (v.1 i hi).2
+  have t := g47.unique _ d T L g _ _ p (v.1 j hj).2 a
+  have y : finite_l2.dot 165 (B i) (B j) = 66
+    rw [←p.2.1]; unfold finite_l2.dot; apply sum_below.congr; intro k hk
+    rw [←t k hk]; obtain b | b := p.1 k hk <;> rw [b] <;> ring
+  have b := v.2 i hi j hj z
+  unfold g47.link at b
+  by_cases c : g47.color B r s i = g47.color B r s j
+  · rw [if_pos c] at b; obtain l | l := b <;> linarith
+  · rw [if_neg c] at b; obtain l | l := b <;> linarith

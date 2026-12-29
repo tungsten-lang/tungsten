@@ -1,0 +1,79 @@
+-- A Boolean flag allows equality at the bound. When two bounds
+-- meet, both must allow equality.
+import power
+import interval_helly
+
+-> mx.cmp (w : Prop) (a b : ℝ) : Prop := a < b ∨ w ∧ a = b
+
++ mx.le (w : Prop) (a b : ℝ) (p : mx.cmp w a b) : a ≤ b
+  obtain u | u := p
+  · linarith
+  · linarith [u.2]
+
++ mx.down (w : Prop) (a b c : ℝ) (i : a ≤ b) (p : mx.cmp w b c) : mx.cmp w a c
+  by_cases j : a < b
+  · left; linarith [mx.le w b c p]
+  · have e : a = b := by linarith
+    rw [e]; exact p
+
++ mx.chain (w v : Prop) (a b c : ℝ) (i : mx.cmp w a b) (j : mx.cmp v b c) :
+    mx.cmp (w ∧ v) a c
+  obtain u | u := i
+  · left; linarith [mx.le v b c j]
+  · obtain k | k := j
+    · left; linarith [u.2]
+    · right; exact ⟨⟨u.1,k.1⟩,by linarith [u.2,k.2]⟩
+
++ mx.scale (w : Prop) (a b c : ℝ) (p : 0 < c) :
+    mx.cmp w (a*c) (b*c) ↔ mx.cmp w a b
+  constructor
+  · intro h; by_cases i : a < b
+    · left; exact i
+    · have e : a = b
+        by_contra k
+        have j := mul_pos.real (a-b) c (by linarith) p
+        nlinarith [mx.le _ _ _ h]
+      rw [e] at h; obtain u | u := h
+      · exfalso; linarith
+      · right; exact ⟨u.1,e⟩
+  · intro h; obtain i | i := h
+    · left; nlinarith [mul_pos.real (b-a) c (by linarith) p]
+    · right; exact ⟨i.1,by rw [i.2]⟩
+
++ mx.power (w : Prop) (a b : ℝ) (n : ℕ) (k : n ≠ 0) (i : 0 ≤ a) (j : 0 ≤ b) :
+    mx.cmp w (a^n) (b^n) ↔ mx.cmp w a b
+  constructor
+  · intro h; by_cases u : a < b
+    · left; exact u
+    · have e : a = b
+        by_contra z; have p := pow_lt_pow_left.real b a n j (by linarith) k
+        linarith [mx.le _ _ _ h]
+      rw [e] at h; obtain r | r := h
+      · exfalso; linarith
+      · right; exact ⟨r.1,e⟩
+  · intro h; obtain u | u := h
+    · left; exact pow_lt_pow_left.real a b n i u k
+    · right; exact ⟨u.1,by rw [u.2]⟩
+
++ mx.minus (w : Prop) (a b : ℝ) : mx.cmp w a b ↔ mx.cmp w (-b) (-a)
+  unfold mx.cmp; constructor <;> intro k <;> obtain h | h := k
+  · left; linarith
+  · right; exact ⟨h.1,by linarith [h.2]⟩
+  · left; linarith
+  · right; exact ⟨h.1,by linarith [h.2]⟩
+
+structure mx.Bound := (a : ℝ) (b : ℝ) (k : ℕ) (weak : Prop)
+
+-> mx.ok (p : mx.Bound) (y : ℝ) : Prop := mx.cmp p.weak (p.a*y^(p.k+1)) p.b
+
++ mx.left (p : mx.Bound) (u v : ℝ) (a : 0 ≤ p.a) (b : 0 ≤ u) (i : u ≤ v)
+    (h : mx.ok p v) : mx.ok p u
+  have w := pow_le_pow_left.real u v (p.k+1) b i
+  have z := mul_nonneg.real p.a (v^(p.k+1)-u^(p.k+1)) a (by linarith)
+  exact mx.down p.weak _ _ _ (by nlinarith) h
+
++ mx.right (p : mx.Bound) (u v : ℝ) (a : p.a ≤ 0) (b : 0 ≤ u) (i : u ≤ v)
+    (h : mx.ok p u) : mx.ok p v
+  have w := pow_le_pow_left.real u v (p.k+1) b i
+  have z := mul_nonneg.real (0-p.a) (v^(p.k+1)-u^(p.k+1)) (by linarith) (by linarith)
+  exact mx.down p.weak _ _ _ (by nlinarith) h

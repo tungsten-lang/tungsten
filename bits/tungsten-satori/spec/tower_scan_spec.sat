@@ -1,0 +1,46 @@
+import tower_scan
+
+-> sb.r : tf.Rect := tf.Rect.mk (-2) 2 1 2
+-> sb.eq : fq.Form := fq_eq [[-2,0,1]]
+-> sb.f : fq.Form := fq_and sb.eq (fq_eq [[0,-1],[],[1]])
+-> sb.bad : fq.Form := fq_and sb.eq (fq_eq [[3,-1],[],[1]])
+-> sb.a : alg.Root := alg.Root.mk [-2,0,1] 0 2
+-> sb.c : tf.Point := tf.lift sb.r sb.f sb.a 3
+
+-- Both conjugates are possible first roots. Only the positive
+-- one has a real square root in [1,2].
++ sb.unknown : tf.sweep sb.r sb.f 0 = alg_more
+  decide
+
++ sb.right : tf.sweep sb.r sb.f 1 = alg_hit sb.a
+  decide
+
++ sb.column : tf.feasible sb.r sb.f sb.a ∧ ¬tf.feasible sb.r sb.f (alg.Root.mk [-2,0,1] (-2) 0)
+  decide
+
++ sb.lift : tf.verify sb.r sb.f sb.c
+  decide
+
++ sb.none : tf.sweep sb.r sb.bad 1 = alg_none
+  decide
+
++ sb.refuted : ¬tf.holds sb.r sb.bad
+  exact tf.sweep_none sb.r sb.bad 1 sb.none
+
++ sb.decide : tf.solve sb.r sb.f 1 ∧ ¬tf.solve sb.r sb.bad 1
+  decide
+
++ sb.midpoint : tf.sweep sb.r (fq_eq [[0,0,1]]) 0 = alg_hit (alg.Root.mk [0,0,1] (-2) 2)
+  decide
+
++ sb.fallback : tf.sweep sb.r (fq_eq [[0,-1],[1]]) 5 = alg_more ∧ tf.solve sb.r (fq_eq [[0,-1],[1]]) 5
+  decide
+
++ sb.outside : ¬tf.solve (tf.Rect.mk 2 1 1 2) sb.f 1 ∧ ¬tf.solve (tf.Rect.mk 1 2 2 1) sb.f 1
+  decide
+
+#axioms tf.feasible_at
+#axioms tf.sweep_hit
+#axioms tf.sweep_lift
+#axioms tf.sweep_eventual
+#axioms tf.solve_iff

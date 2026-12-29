@@ -1,0 +1,98 @@
+-- Actual local hits with spurious coefficients. The first
+-- has a negative second gap. The second passes the first test.
+import dyadic_bridge_frontier
+
+-> tbridge.x (s : ℕ) : ℕ :=
+  if s = 3 then db.pair 2 3 else if s = 4 then db.pair 0 1 else if s = 1 then db.pair 5 0 else db.pair 2 0
+-> tbridge.y (s : ℕ) : ℕ :=
+  if s = 3 then db.pair 1 4 else if s = 2 then db.pair 2 0 else db.pair 1 0
+
++ tbridge.hit_x : dbr.hit 2 tbridge.x (dbr.A 2 0 1) (dbr.B 2 2 3)
+  intro s hs
+  by_cases a0 : s = 0
+  · rw [a0]; exact ⟨2,by decide,1,by decide,by decide,by decide⟩
+  by_cases a1 : s = 1
+  · rw [a1]; exact ⟨5,by decide,0,by decide,by decide,by decide⟩
+  by_cases a2 : s = 2
+  · rw [a2]; exact ⟨2,by decide,0,by decide,by decide,by decide⟩
+  by_cases a3 : s = 3
+  · rw [a3]; exact ⟨2,by decide,3,by decide,by decide,by decide⟩
+  have a4 : s = 4 := by omega
+  rw [a4]; exact ⟨0,by decide,1,by decide,by decide,by decide⟩
+
++ tbridge.hit_y : dbr.hit 2 tbridge.y (dbr.A 2 1 0) (dbr.B 2 1 4)
+  intro s hs
+  by_cases a0 : s = 0
+  · rw [a0]; exact ⟨1,by decide,0,by decide,by decide,by decide⟩
+  by_cases a1 : s = 1
+  · rw [a1]; exact ⟨1,by decide,0,by decide,by decide,by decide⟩
+  by_cases a2 : s = 2
+  · rw [a2]; exact ⟨2,by decide,0,by decide,by decide,by decide⟩
+  by_cases a3 : s = 3
+  · rw [a3]; exact ⟨1,by decide,4,by decide,by decide,by decide⟩
+  have a4 : s = 4 := by omega
+  rw [a4]; exact ⟨1,by decide,0,by decide,by decide,by decide⟩
+
++ tbridge.primary :
+    dbr.r (dbr.grade 2 tbridge.x) = dbr.l (dbr.grade 2 tbridge.x)+2 ∧
+    dbr.grade 2 tbridge.x 8 = dbr.s (dbr.grade 2 tbridge.x)+1
+  rw [(dbr.first 2 tbridge.x).1,(dbr.first 2 tbridge.x).2,(dbr.second 2 tbridge.x).1,(dbr.second 2 tbridge.x).2]
+  have a0 : tbridge.x 0 = db.pair 2 0 := by rfl
+  have a1 : tbridge.x 1 = db.pair 5 0 := by rfl
+  have a2 : tbridge.x 2 = db.pair 2 0 := by rfl
+  have a3 : tbridge.x 3 = db.pair 2 3 := by rfl
+  have a4 : tbridge.x 4 = db.pair 0 1 := by rfl
+  simp only [dbr.u,dbr.v,a0,a1,a2,a3,a4,(db.pair_spec _ _).1,(db.pair_spec _ _).2]
+  decide
+
++ tbridge.secondary :
+    dbr.r (dbr.grade 2 tbridge.y) = dbr.l (dbr.grade 2 tbridge.y) ∧
+    dbr.s (dbr.grade 2 tbridge.y) = dbr.grade 2 tbridge.y 8+1
+  rw [(dbr.first 2 tbridge.y).1,(dbr.first 2 tbridge.y).2,(dbr.second 2 tbridge.y).1,(dbr.second 2 tbridge.y).2]
+  have a0 : tbridge.y 0 = db.pair 1 0 := by rfl
+  have a1 : tbridge.y 1 = db.pair 1 0 := by rfl
+  have a2 : tbridge.y 2 = db.pair 2 0 := by rfl
+  have a3 : tbridge.y 3 = db.pair 1 4 := by rfl
+  have a4 : tbridge.y 4 = db.pair 1 0 := by rfl
+  simp only [dbr.u,dbr.v,a0,a1,a2,a3,a4,(db.pair_spec _ _).1,(db.pair_spec _ _).2]
+  decide
+
++ tbridge.reject (x A B : ℕ → ℕ) (t : dbr.hit 2 x A B) (e : ¬dbr.face (dbr.grade 2 x)) :
+    ¬dpath.out 3 8 dbr.full x ∧ dbr.good (dbr.grade 2 x)
+  have a := dbr.primary 2 x A B t
+  refine ⟨?_,a.1,?_⟩
+  · intro h; obtain ⟨u,hu,v,hv,p⟩ := h; exact e (dbr.intended 2 u v x p)
+  · intro y; exact (dbr.secondary 2 x A B t (a.2 y)).1
+
++ tbridge.drop_first : ¬dpath.out 3 8 dbr.full tbridge.x ∧ dbr.good (dbr.grade 2 tbridge.x)
+  apply tbridge.reject _ _ _ tbridge.hit_x
+  intro f; have a := f.1; have b := tbridge.primary.1; omega
+
++ tbridge.drop_second : ¬dpath.out 3 8 dbr.full tbridge.y ∧ dbr.good (dbr.grade 2 tbridge.y)
+  apply tbridge.reject _ _ _ tbridge.hit_y
+  intro f; have a := f.2; have b := tbridge.secondary.2; omega
+
++ tbridge.improves : db.book_decide 3 2 0 3 3 = dnet_unknown ∧ db.book_refine 3 2 0 3 3 = dnet_yes
+  decide
+
++ tbridge.sharp : db.book_refine 3 2 0 3 4 = dnet_no ∧ db.book_refine 3 2 0 5 0 = dnet_no
+  decide
+
++ tbridge.odd : db.book_refine 3 5 2 7 10 = dnet_yes ∧ db.book_refine 3 5 2 7 11 = dnet_no
+  decide
+
++ tbridge.mix : db.book_refine 3 3 1 5 4 = dnet_yes ∧ db.book_refine 3 3 1 5 5 = dnet_unknown
+  decide
+
++ tbridge.zero : db.book_refine 3 0 4 0 4 = dnet_yes ∧ db.book_refine 3 0 4 1 0 = dnet_no
+  decide
+
++ tbridge.open : db.book_refine 3 1 0 2 1 = dnet_unknown
+  decide
+
++ tbridge.other : db.book_refine 2 1 1 2 1 = dnet_yes ∧ db.book_refine 4 1 0 2 2 = dnet_unknown
+  decide
+
++ tbridge.family (n : ℕ) (p : 0 < n) :
+    db.book_refine 3 (3*n) 0 (5*n+1) (3*n) = dnet_unknown
+  rw [db.bridge_unknown]; exact ⟨by omega,by omega,by omega⟩

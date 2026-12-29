@@ -1,0 +1,65 @@
+-- Direct access within a restricted family, with evidence replay.
+import log_pin_family
+
+-> mcf.seek (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) : list (list (list ℕ)) :=
+  if mcf.valid f cs then mri.seek (mcf.factors d f t cs) i else []
+
+-> mcf.fetch (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) : list (list mnc.Cert) :=
+  map (mlp.rebuild d f t) (mcf.seek d f t cs i)
+
++ mcf.seek_all (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) :
+    mcf.seek d f t cs i = mri.lookup (mcf.family d f t cs) i
+  by_cases k : mcf.valid f cs
+  · rw [mcf.seek,mcf.family,if_pos k,if_pos k,mri.seek_ok]
+  · rw [mcf.seek,mcf.family,if_neg k,if_neg k]; rfl
+
++ mcf.fetch_all (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) :
+    mcf.fetch d f t cs i = mri.lookup (map (mlp.rebuild d f t) (mcf.family d f t cs)) i
+  rw [mcf.fetch,mcf.seek_all,mri.map]
+
++ mcf.seek_miss (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) :
+    mcf.seek d f t cs i = [] ↔ mcf.count d f t cs ≤ i
+  rw [mcf.seek_all,mri.empty_iff,mcf.size]
+
++ mcf.fetch_miss (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) :
+    mcf.fetch d f t cs i = [] ↔ mcf.count d f t cs ≤ i
+  rw [mcf.fetch_all,mri.empty_iff,mco.length,mcf.size]
+
++ mcf.seek_hit (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) (h : i < mcf.count d f t cs) :
+    ∃ v, v ∈ mcf.family d f t cs ∧ mcf.seek d f t cs i = [v]
+  rw [mcf.seek_all]; rw [←mcf.size] at h; exact mri.in_range _ i h
+
++ mcf.seek_read (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) (v : list (list ℕ))
+    (h : mcf.seek d f t cs i = [v]) : i < mcf.count d f t cs ∧ v ∈ mcf.family d f t cs
+  rw [mcf.seek_all] at h
+  have k := mri.lookup_ok _ v i h; rw [←mcf.size]; exact ⟨k.1,k.2.1⟩
+
++ mcf.fetch_read (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) (ws : list mnc.Cert)
+    (h : mcf.fetch d f t cs i = [ws]) :
+    i < mcf.count d f t cs ∧ mcf.accept d f t cs ws ∧ mcf.seek d f t cs i = [map mnc.Cert.ids ws]
+  have u := h; rw [mcf.fetch_all] at u
+  have k := (mri.lookup_ok _ ws i u).1
+  rw [mco.length,mcf.size] at k
+  obtain ⟨v,m,e⟩ := mcf.seek_hit d f t cs i k
+  have z := mcf.sound d f t cs v m
+  rw [mcf.fetch,e] at h
+  have a := (mco.parts (mlp.rebuild d f t v) ws [] [] h).1
+  rw [←a,z.2]; exact ⟨k,z.1,e⟩
+
++ mcf.fetch_hit (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) (h : i < mcf.count d f t cs) :
+    ∃ ws, mcf.fetch d f t cs i = [ws] ∧ mcf.accept d f t cs ws
+  obtain ⟨v,m,e⟩ := mcf.seek_hit d f t cs i h
+  refine ⟨mlp.rebuild d f t v,?_,(mcf.sound d f t cs v m).1⟩
+  rw [mcf.fetch,e]; rfl
+
++ mcf.seek_stable (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) :
+    mcf.seek d f t cs i = mri.lookup (filter (mcf.select f cs) (mlp.all_min d f t)) i
+  rw [mcf.seek_all,mcf.stable]
+
++ mcf.seek_full (d : ℕ) (f : qp.Rule) (t : pg.Test) (i : ℕ) :
+    mcf.seek d f t [] i = mlp.seek d f t i
+  rw [mcf.seek_all,mcf.unrestricted,mlp.seek_all]
+
++ mcf.fetch_full (d : ℕ) (f : qp.Rule) (t : pg.Test) (i : ℕ) :
+    mcf.fetch d f t [] i = mlp.fetch d f t i
+  rw [mcf.fetch,mcf.seek_full,mlp.fetch]

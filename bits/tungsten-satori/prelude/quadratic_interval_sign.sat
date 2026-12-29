@@ -1,0 +1,56 @@
+-- In the basis (2-y)^2, (y-1)(2-y), (y-1)^2 the outer
+-- coefficients are the endpoint values and the middle one is B.
+-- If B is negative and both endpoints are nonnegative, the minimum
+-- is at the interior vertex. Its sign is that of 4ac-b^2.
+import quadratic_minimum
+
+-> qm.middle (a b c : ℝ) : ℝ := 4*a+3*b+2*c
+-> qm.det (a b c : ℝ) : ℝ := 4*a*c-b*b
+
++ qm.coordinates (a b c y : ℝ) :
+    qm.value a b c y = qm.value a b c 1*(2-y)*(2-y) +
+      qm.middle a b c*(y-1)*(2-y) + qm.value a b c 2*(y-1)*(y-1)
+  unfold qm.value; unfold qm.middle; ring
+
++ qm.square (a b c y : ℝ) :
+    4*a*qm.value a b c y = (2*a*y+b)*(2*a*y+b) + qm.det a b c
+  unfold qm.value; unfold qm.det; ring
+
++ qm.interior (a b c : ℝ) (l : 0 ≤ qm.value a b c 1) (h : 0 ≤ qm.value a b c 2)
+    (neg : qm.middle a b c < 0) : 0 < a ∧ a*(1+1)+b < 0 ∧ 0 < a*(2+2)+b
+  unfold qm.value at l h; unfold qm.middle at neg
+  exact ⟨by linarith,by linarith,by linarith⟩
+
++ qm.nonnegative (a b c : ℝ) :
+    (∀ y, 1 ≤ y → y ≤ 2 → 0 ≤ qm.value a b c y) ↔
+      0 ≤ qm.value a b c 1 ∧ 0 ≤ qm.value a b c 2 ∧ (0 ≤ qm.middle a b c ∨ 0 ≤ qm.det a b c)
+  constructor
+  · intro p
+    have l := p 1 (by decide) (by decide)
+    have h := p 2 (by decide) (by decide)
+    refine ⟨l,h,?_⟩
+    by_cases m : 0 ≤ qm.middle a b c
+    · left; exact m
+    · right
+      obtain ⟨pos,i,j⟩ := qm.interior a b c l h (by linarith)
+      obtain ⟨lo,hi,k⟩ := qm.vertex a b c 1 2 pos i j
+      have e : 2*a*((0-b)/(2*a))+b = 0
+        have z := mul_div_cancel.real (0-b) (2*a) (by linarith); nlinarith
+      have u := mul_nonneg.real (4*a) _ (by linarith) (p _ lo hi)
+      rw [qm.square,e] at u; linarith
+  · intro p y lo hi
+    obtain ⟨l,h,q⟩ := p
+    by_cases m : 0 ≤ qm.middle a b c
+    · have u : 0 ≤ y-1 := by linarith
+      have v : 0 ≤ 2-y := by linarith
+      have i := mul_nonneg.real _ _ (mul_nonneg.real _ _ l v) v
+      have j := mul_nonneg.real _ _ (mul_nonneg.real _ _ m u) v
+      have k := mul_nonneg.real _ _ (mul_nonneg.real _ _ h u) u
+      rw [qm.coordinates]; linarith
+    · obtain e | f := q
+      · exfalso; exact m e
+      · have pos := (qm.interior a b c l h (by linarith)).1
+        have w : 0 ≤ (2*a*y+b)*(2*a*y+b) := by nlinarith
+        by_contra bad
+        have t := mul_pos.real (4*a) (0-qm.value a b c y) (by linarith) (by linarith)
+        have s := qm.square a b c y; nlinarith

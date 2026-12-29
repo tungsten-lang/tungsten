@@ -1,0 +1,36 @@
+-- A family of fewer than n real rows has a nonzero null vector.
+-- Applying the same construction after a coordinate constraint
+-- gives a second vector with a nonzero two by two minor.
+import finite_annihilator
+import finite_biorthogonal
+
++ fbi.kernel (n m : ℕ) (h : m < n) (P : ℕ → ℕ → ℝ) :
+    ∃ w i, fbi.orth n m P w ∧ i < n ∧ w i ≠ 0
+  obtain ⟨Q,q,_,b,f⟩ := fp.family n fp.unit (fp.id n) P m
+  rw [fp.no_loss] at b
+  by_contra bad
+  have z : ∀ i < n, 1-Q i i = 1
+    intro i hi; have p : fbi.orth n m P (Q i)
+      intro j hj; rw [finite_l2.dot_comm]; exact f j hj i hi
+    have e : Q i i = 0 := by by_contra g; exact bad ⟨Q i,i,p,hi,g⟩
+    rw [e]; ring
+  have e : fp.loss n Q = (n:ℝ) := sum_below.eq_one.real _ n z
+  have t := (cast_lt.real _ _).mpr h
+  linarith
+
++ fbi.avoid (n m : ℕ) (h : m+1 < n) (P : ℕ → ℕ → ℝ) (i : ℕ) (hi : i < n) :
+    ∃ z j, fbi.orth n m P z ∧ z i = 0 ∧ j < n ∧ z j ≠ 0
+  obtain ⟨z,j,t,g,d⟩ := fbi.kernel n (m+1) h (fbi.more m P (fp.unit i))
+  have y := t m (by omega)
+  have eq : fbi.more m P (fp.unit i) m = fp.unit i := by unfold fbi.more; rfl
+  rw [eq,finite_l2.dot_comm,fp.read n i z hi] at y
+  refine ⟨z,j,?_,y,g,d⟩
+  intro l hl; have e := t l (by omega); unfold fbi.more at e; rw [if_neg (by omega)] at e; exact e
+
++ fbi.minor (n m : ℕ) (h : m+1 < n) (P : ℕ → ℕ → ℝ) :
+    ∃ w z i j, fbi.orth n m P w ∧ fbi.orth n m P z ∧ i < n ∧ j < n ∧
+      w i*z j-w j*z i ≠ 0
+  obtain ⟨w,i,a,u,p⟩ := fbi.kernel n m (by omega) P
+  obtain ⟨z,j,b,y,v,q⟩ := fbi.avoid n m h P i u
+  refine ⟨w,z,i,j,a,b,u,v,?_⟩
+  rw [y]; intro g; exact mul_ne_zero.real _ _ p q (by linarith)

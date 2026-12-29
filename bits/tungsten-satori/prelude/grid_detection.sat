@@ -1,0 +1,54 @@
+-- Any search that tests the endpoints and propagates success from
+-- either half eventually detects a property true near some point.
+-- The search may have additional ways to succeed.
+import continuous_real
+import arith
+import realx
+
+prop_structure grid.Cover (P : ℝ → Prop) (hit : ℕ → ℝ → ℝ → Prop) :=
+  edge : ∀ l h, (P l ∨ P h) → hit 0 l h
+  split : ∀ n l h, (hit n l ((l+h)/2) ∨ hit n ((l+h)/2) h) → hit (n+1) l h
+
++ grid.resolution (P : ℝ → Prop) (hit : ℕ → ℝ → ℝ → Prop) (cover : grid.Cover P hit)
+    (x r : ℝ) (near : ∀ y, |y-x| < r → P y) (n : ℕ) :
+    ∀ l h, l ≤ x → x ≤ h → h-l < 2^n*r → hit n l h
+  induction n with l h lo hi width n ih l h lo hi width
+  · rw [pow_zero.real,one_mul.real] at width
+    apply cover.edge l h
+    left; apply near l; apply abs_lt_of.real <;> linarith
+  · have e : 2^(n+1)*r = 2*(2^n*r) := by rw [pow_succ.real]; ring
+    have fine : h-l < 2^(n+1)*r := by exact width
+    rw [e] at fine
+    apply cover.split n l h
+    by_cases p : x ≤ (l+h)/2
+    · left; exact ih l ((l+h)/2) lo p (by linarith)
+    · right; exact ih ((l+h)/2) h (by linarith) hi (by linarith)
+
++ grid.depth (l h r : ℝ) (p : 0 < r) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → h-l < 2^m*r
+  obtain ⟨n,v⟩ := exists_nat_gt.real ((h-l)/r)
+  have e := (cast_lt.real _ _).mpr (lt_two_pow.nat n)
+  have t : ((2 : ℕ) : ℝ) = 2 := by decide
+  rw [cast_pow.real,t] at e
+  use n; intro m le
+  have b := pow_le_pow_right.real 2 n m (by decide) le
+  exact (div_lt_iff.real (h-l) (2^m) r p).mp (by linarith)
+
++ grid.eventual (P : ℝ → Prop) (hit : ℕ → ℝ → ℝ → Prop) (cover : grid.Cover P hit)
+    (l h x r : ℝ) (lo : l ≤ x) (hi : x ≤ h) (pos : 0 < r) (near : ∀ y, |y-x| < r → P y) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → hit m l h
+  obtain ⟨n,k⟩ := grid.depth l h r pos
+  use n; intro m le
+  exact grid.resolution P hit cover x r near m l h lo hi (k m le)
+
++ grid.strict (f g : ℝ → ℝ) (hit : ℕ → ℝ → ℝ → Prop)
+    (cover : grid.Cover (fun y => f y < g y) hit) (l h x : ℝ) (lo : l ≤ x) (hi : x ≤ h)
+    (cf : continuous_at f x) (cg : continuous_at g x) (gap : f x < g x) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → hit m l h
+  have c := continuous_at.sub g f x cg cf
+  unfold continuous_at at c
+  obtain ⟨r,pos,small⟩ := c (g x-f x) (by linarith)
+  apply grid.eventual _ hit cover l h x r lo hi pos
+  intro y near
+  have u := (abs_lt.real _ _).mp (small y near)
+  have w := u.1; linarith

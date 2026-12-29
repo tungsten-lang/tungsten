@@ -1,0 +1,65 @@
+-- Floyd-Warshall on a complete table of real difference bounds.
+-- No condition on the signs or the diagonal of the input table.
+import arith
+
+-> fwc.potential (n : ℕ) (W : ℕ → ℕ → ℝ) (x : ℕ → ℝ) : Prop :=
+  ∀ i < n, ∀ j < n, x j-x i ≤ W i j
+-> fwc.safe (n : ℕ) (W : ℕ → ℕ → ℝ) : Prop := ∀ i < n, 0 ≤ W i i
+-> fwc.pivot (W : ℕ → ℕ → ℝ) (k i j : ℕ) : ℝ := min (W i j) (W i k+W k j)
+-> fwc.close (W : ℕ → ℕ → ℝ) : ℕ → ℕ → ℕ → ℝ
+  | 0 => W
+  | k+1 => fwc.pivot (fwc.close W k) k
+-> fwc.closed (n m : ℕ) (D : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < n, ∀ j < n, ∀ k < m, D i j ≤ D i k+D k j
+
++ fwc.tighten (W : ℕ → ℕ → ℝ) (i j : ℕ) : ∀ m, fwc.close W m i j ≤ W i j
+  induction m with m ih
+  · change W i j ≤ W i j; linarith
+  · change min (fwc.close W m i j) (fwc.close W m i m+fwc.close W m m j) ≤ W i j
+    linarith [min_le_left.real (fwc.close W m i j) (fwc.close W m i m+fwc.close W m m j)]
+
++ fwc.forward (n : ℕ) (W : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (p : fwc.potential n W x) :
+    ∀ m, m ≤ n → fwc.potential n (fwc.close W m) x
+  induction m with h m ih h
+  · exact p
+  · intro i a j b
+    have u := ih (by omega)
+    change x j-x i ≤ min (fwc.close W m i j) (fwc.close W m i m+fwc.close W m m j)
+    exact le_min.real _ _ _ (u i a j b) (by linarith [u i a m (by omega),u m (by omega) j b])
+
++ fwc.back (n m : ℕ) (W : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (p : fwc.potential n (fwc.close W m) x) :
+    fwc.potential n W x
+  intro i a j b; linarith [p i a j b,fwc.tighten W i j m]
+
++ fwc.old (n m : ℕ) (D : ℕ → ℕ → ℝ) (t : m < n) (p : fwc.closed n m D)
+    (u : 0 ≤ D m m) (i j k : ℕ) (a : i < n) (b : j < n) (c : k < m) :
+    fwc.pivot D m i j ≤ fwc.pivot D m i k+fwc.pivot D m k j
+  have x := min_le_left.real (D i j) (D i m+D m j)
+  have y := min_le_right.real (D i j) (D i m+D m j)
+  unfold fwc.pivot
+  obtain l | l := min_cases.real (D i k) (D i m+D m k)
+  · obtain r | r := min_cases.real (D k j) (D k m+D m j)
+    · linarith [p i a j b k c,l.1,r.1]
+    · linarith [p i a m t k c,l.1,r.1]
+  · obtain r | r := min_cases.real (D k j) (D k m+D m j)
+    · linarith [p m t j b k c,l.1,r.1]
+    · linarith [p m t m t k c,l.1,r.1]
+
++ fwc.step (n m : ℕ) (D : ℕ → ℕ → ℝ) (t : m < n) (p : fwc.closed n m D)
+    (u : 0 ≤ D m m) : fwc.closed n (m+1) (fwc.pivot D m)
+  intro i a j b k c
+  by_cases e : k = m
+  · rw [e]; unfold fwc.pivot
+    rw [min_eq_left.real (D i m) (D i m+D m m) (by linarith),min_eq_left.real (D m j) (D m m+D m j) (by linarith)]
+    exact min_le_right.real _ _
+  · exact fwc.old n m D t p u i j k a b (by omega)
+
++ fwc.complete (n : ℕ) (W : ℕ → ℕ → ℝ) :
+    ∀ m, m ≤ n → fwc.safe n (fwc.close W m) → fwc.closed n m (fwc.close W m)
+  induction m with t u m ih t u
+  · intro i a j b k c; omega
+  · have v : fwc.safe n (fwc.close W m)
+      intro i a
+      have z : 0 ≤ min (fwc.close W m i i) (fwc.close W m i m+fwc.close W m m i) := u i a
+      exact ((le_min_iff.real _ _ _).mp z).1
+    exact fwc.step n m _ (by omega) (ih (by omega) v) (v m (by omega))

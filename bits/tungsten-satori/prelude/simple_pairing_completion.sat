@@ -1,0 +1,51 @@
+-- For k at least four, the off-diagonal signs determine
+-- every diagonal entry among all factorizations of width k.
+import simple_pairing_rational
+import finite_pairing_transfer
+
++ spn.unique (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
+    (A B C D : ℕ → ℕ → ℝ) (p : spn.frame k r A B)
+    (q : ∀ i < r, ∀ j < r, i ≠ j → finite_l2.dot k (A i) (B j) = finite_l2.dot k (C i) (D j)) :
+    ∀ i < r, finite_l2.dot k (A i) (B i) = finite_l2.dot k (C i) (D i)
+  intro i hi
+  obtain ⟨b,c⟩ := spn.support k r l y A B p
+  have a := (spn.support k r l y B A (spn.reverse k r A B p)).1
+  obtain ⟨T,P,g,h,s⟩ := fsb.find k r i A B a b c
+  apply fsl.transfer k A B C D P T _ h s (A i) (B i) (C i) (D i)
+  · intro j hj t ht; exact q _ (g t ht).1 j hj.1 (hj.2.2 t ht)
+  · intro j hj; have d := hj.2.1; exact q i hi j hj.1 (by omega)
+  · intro t ht; exact q _ (g t ht).1 i hi (g t ht).2
+
++ spn.entries (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) :
+    ∀ i < r, ∀ j < r, fsl.rational (finite_l2.dot k (A i) (B j))
+  intro i hi j hj; by_cases a : i = j
+  · rw [a]; exact spn.rational k r l y A B p j hj
+  · exact fsl.sign _ ((p i hi j hj).mpr a)
+
+-> spn.rat (k r : ℕ) (A : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < r, ∀ j < k, fsl.rational (A i j)
+
++ spn.rationalize (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) :
+    ∃ C D, spn.rat k r C ∧ spn.rat k r D ∧ spn.frame k r C D ∧
+      ∀ i < r, ∀ j < r, finite_l2.dot k (C i) (D j) = finite_l2.dot k (A i) (B j)
+  obtain ⟨b,c⟩ := spn.support k r l y A B p
+  have a := (spn.support k r l y B A (spn.reverse k r A B p)).1
+  obtain ⟨T,P,g,h,s⟩ := fsb.find k r 0 A B a b c
+  let C := fun i => fbi.map k P (A i)
+  let D := fsl.cross k A B T
+  have t : ∀ i < r, ∀ j < r, finite_l2.dot k (C i) (D j) = finite_l2.dot k (A i) (B j)
+    intro i hi j hj; rw [fsb.recover k A P T h (A i) (B j)]
+    unfold finite_l2.dot; apply sum_below.congr; intro m hm
+    rw [C_def,D_def]; unfold fbi.map; unfold fsl.cross; trivial
+  have e := spn.entries k r l y A B p
+  have d : spn.rat k r D
+    intro i hi j hj; rw [D_def]; unfold fsl.cross; exact e _ (g j hj).1 i hi
+  refine ⟨C,D,?_,d,?_,t⟩
+  · intro i hi
+    apply fsl.solution fsl.rational fsl.rationals k (fsb.free k r 0 T) (C i) D
+    · rw [D_def]; exact fsl.detect k A B P T _ h s
+    · intro j hj; exact d j hj.1
+    · intro j hj; rw [finite_l2.dot_comm,t i hi j hj.1]; exact e i hi j hj.1
+  · intro i hi j hj; rw [t i hi j hj,p i hi j hj]

@@ -1,0 +1,50 @@
+-- Convert a single trial, before any asymptotic quantifiers.
+import dyadic_block_forms
+
++ dq.read (d : ℕ) (X Y : db.New) (n m g h c : ℕ) (t : dc.trial d X Y n m g h c) :
+    da.Cert (da.arity d 1) m ((g+h)*n) (c*n) (da.pow (dq.form d X) n) (da.pow (dq.form d Y) n)
+  obtain ⟨D,A,B,P,u,v,w,r⟩ := t
+  have a : da.Trial d 1 (db.newBlocks X) (db.newBlocks Y) n m ((g+h)*n) (c*n)
+    refine ⟨dt.Layer.mk D A B P,dt.common g h n (dt.Layer.mk D A B P) u v w,?_⟩
+    intro z i j k l; exact r z i j k l
+  have f : ∀ xs, da.Good 1 xs := by intro xs; left; rfl
+  have p := da.symm _ _ (da.power d 1 (db.newBlocks X) (f _) n)
+  have q := da.symm _ _ (da.power d 1 (db.newBlocks Y) (f _) n)
+  have b := da.of_trial d 1 (db.newBlocks X) (db.newBlocks Y) (f _) (dr.nonempty db.unit Y.blocks) n m _ _ a
+  exact da.transfer _ _ _ _ _ _ _ _ p q (da.finite_series d 1 (db.newBlocks X) n) (da.finite_pow _ (da.finite_tensor d 1 (db.newBlocks Y)) n) b
+
++ dq.write (d : ℕ) (X Y : db.New) (n m h c : ℕ)
+    (t : da.Cert (da.arity d 1) m (h*n) (c*n) (da.pow (dq.form d X) n) (da.pow (dq.form d Y) n)) :
+    dc.trial d X Y n m h h c
+  have f : ∀ xs, da.Good 1 xs := by intro xs; left; rfl
+  have p := da.power d 1 (db.newBlocks X) (f _) n
+  have q := da.power d 1 (db.newBlocks Y) (f _) n
+  unfold dq.form at t
+  have b := da.transfer _ _ _ _ _ _ _ _ p q (da.finite_pow _ (da.finite_tensor d 1 (db.newBlocks X)) n) (da.finite_series d 1 (db.newBlocks Y) n) t
+  obtain ⟨M,u,v⟩ := da.to_trial d 1 (db.newBlocks X) (db.newBlocks Y) (f _) (dr.nonempty db.unit Y.blocks) n m _ _ b
+  simp only [da.raw_one,da.plug_one] at v
+  exact ⟨M.D,M.A,M.B,M.P,u.site,u.ends,u.port,v⟩
+
++ dq.flatten (n m k h c : ℕ) (X Y : da.Form) (t : da.Cert n m h c X (dq.copies k Y)) :
+    da.Cert n (m*k) h c X Y
+  obtain ⟨W,u,v⟩ := t
+  refine ⟨fun z s i j => W (z/k) s i (db.pair (z%k) j),?_,?_⟩
+  · intro z s i j; exact u _ _ _ _
+  · intro x
+    have e : (∑ z < m*k, da.act n Y (fun s i j => W (z/k) s i (db.pair (z%k) j)) x) =
+        ∑ j < m, da.act n (dq.copies k Y) (W j) x
+      rw [dt.chunks]; apply sum_below.congr; intro j hj
+      simp [da.act,dq.copies,da.bundle]; apply sum_below.congr; intro i hi
+      have a := da.qr k j i hi; rw [mul_comm.nat k j] at a
+      rw [←a.1,←a.2]; simp only [da.tag]
+    rw [e]; exact v x
+
++ dq.blocks (d : ℕ) (X Y : db.New) (k j t m g h b : ℕ) (pk : 0 < k)
+    (p : dc.trial d (seg.power db.new X j) (seg.more db.new (seg.power db.new Y j) (k-1)) t m g h b) :
+    da.Cert (da.arity d 1) (m*k^t) ((g+h)*t) (b*t)
+      (da.pow (dq.form d X) (j*t)) (da.pow (dq.form d Y) (j*t))
+  have a := dq.read d _ _ _ _ _ _ _ p
+  have x := da.finite_pow _ (dq.finite d (seg.power db.new X j)) t
+  have y := dq.finite_copies (k^t) _ (da.finite_pow _ (dq.finite d Y) (j*t))
+  have q := da.transfer _ _ _ _ _ _ _ _ (da.symm _ _ (dq.target d X j t)) (da.symm _ _ (dq.supply d Y k j t pk)) x y a
+  exact dq.flatten _ _ _ _ _ _ _ q

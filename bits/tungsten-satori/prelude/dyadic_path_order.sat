@@ -1,0 +1,77 @@
+-- One source triple at most contributes to an output. The target
+-- uses two labels, the enlarged diagonal and the retained ab wire.
+import dyadic_path_filter
+
++ dpath.three (n : ℕ) (p : ℕ → ℕ → ℕ → Prop)
+    (u : ∀ a b c i j k, p a b c → p i j k → a = i ∧ b = j ∧ c = k) :
+    (∑ a < n, ∑ b < n, ∑ c < n, db.bit (p a b c)) = db.bit (∃ a < n, ∃ b < n, ∃ c < n, p a b c)
+  have f : ∀ a, (∑ b < n, ∑ c < n, db.bit (p a b c)) = db.bit (∃ b < n, ∃ c < n, p a b c)
+    intro a; apply dc4.two; intro b c j k t r; exact (u a b c a j k t r).2
+  simp only [f]; apply dc4.single; intro a i t r
+  obtain ⟨b,hb,c,hc,v⟩ := t; obtain ⟨j,hj,k,hk,w⟩ := r
+  exact (u a b c i j k v w).1
+
+-> dpath.target (d K : ℕ) (Q : ℕ → Prop) : da.Form :=
+  da.product (dj.diag K Q) (dj.diag K (dj.ends d (d+1)))
+
+-> dpath.source (d i m : ℕ) (P : ℕ → Prop) : da.Form :=
+  da.product (dj.diag m P) (da.product (dj.diag m (dj.ends i (d+1))) (dj.diag m (dj.ends d i)))
+
+-> dpath.W (d i K : ℕ) (P Q : ℕ → Prop) (s z y : ℕ) : ℝ := db.bit (dpath.allow d i K P Q s z y)
+
+-> dpath.out (d K : ℕ) (Q : ℕ → Prop) (x : ℕ → ℕ) : Prop :=
+  ∃ u < K, ∃ v < K, dpath.matching d Q x u v
+
+-> dpath.survives (d i K m : ℕ) (P Q : ℕ → Prop) (x : ℕ → ℕ) : Prop :=
+  ∃ u < m, ∃ v < m, ∃ w < m, dpath.hit d i K P Q x u v w
+
++ dpath.value (d i K : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q) (x : ℕ → ℕ) :
+    da.value (d+2) (dpath.target d K Q) x = db.bit (dpath.out d K Q x)
+  have t := dc4.two K (dpath.matching d Q x)
+    (by intro a b u v p q; apply db.injective; rw [←(dpath.start d i P Q h x a b p).1,(dpath.start d i P Q h x u v q).1])
+  unfold dpath.out; rw [←t]
+  simp [da.value,dpath.target,da.product,dj.diag,dpath.matching,dpath.dst,da.pair]
+
++ dpath.action (d i K m : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q) (x : ℕ → ℕ) :
+    da.act (d+2) (dpath.source d i m P) (dpath.W d i K P Q) x = db.bit (dpath.survives d i K m P Q x)
+  have t := dpath.three m (dpath.hit d i K P Q x) (dpath.only d i K P Q h x)
+  unfold dpath.survives; rw [←t]
+  simp [da.act,dpath.source,da.product,dj.diag,dpath.W,da.prod_bit,dpath.hit,dpath.src]
+
++ dpath.equal (d i K m : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q) (big : 2*K ≤ m)
+    (x : ℕ → ℕ) (b : dpath.balance d i x) :
+    dpath.out d K Q x ↔ dpath.survives d i K m P Q x
+  constructor
+  · intro f; obtain ⟨u,hu,v,hv,t⟩ := f
+    refine ⟨u,by omega,v,by omega,v+u,by omega,?_⟩
+    intro s hs; exact ⟨u,hu,v,hv,t s hs,rfl⟩
+  · intro f; obtain ⟨u,hu,v,hv,w,hw,p⟩ := f
+    have e := (dpath.test d i K P Q h x u v w p).2 b
+    have a := (dpath.left d i K P Q h x u v w p).2
+    rw [e] at p
+    exact ⟨u,a.1,v,a.2,dpath.recover d i K P Q h x u v p⟩
+
++ dpath.face (d i K m : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q) (big : 2*K ≤ m) :
+    dsum.map (d+2) i (d+1) d (2*(K*K)) dpath.weight (dpath.target d K Q) (dpath.source d i m P) (dpath.W d i K P Q)
+  intro x; rw [dpath.value d i K P Q h x,dpath.action d i K m P Q h x]
+  refine ⟨?_,?_,?_⟩
+  · intro lt; unfold db.bit; apply if_neg
+    intro r; obtain ⟨u,hu,v,hv,w,hw,p⟩ := r
+    have a := (dpath.test d i K P Q h x u v w p).1; omega
+  · intro eq; rw [dpath.equal d i K m P Q h big x eq]
+  · intro live
+    have y : dpath.out d K Q x
+      by_contra no; apply live; unfold db.bit; rw [if_neg no]
+    obtain ⟨u,hu,v,hv,t⟩ := y
+    exact dpath.bounds d i K P Q h x u v hu hv t
+
++ dpath.target_finite (d K : ℕ) (Q : ℕ → Prop) : da.Finite (dpath.target d K Q)
+  exact da.finite_product _ _ (dj.finite K Q) (dj.finite K (dj.ends d (d+1)))
+
++ dpath.source_finite (d i m : ℕ) (P : ℕ → Prop) : da.Finite (dpath.source d i m P)
+  exact da.finite_product _ _ (dj.finite m P) (da.finite_product _ _ (dj.finite m (dj.ends i (d+1))) (dj.finite m (dj.ends d i)))
+
++ dpath.order (d i K m : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q) (big : 2*K ≤ m) :
+    da.Order (d+2) (dpath.target d K Q) (dpath.source d i m P)
+  have z := h.1
+  exact dsum.order (d+2) i (d+1) d (by omega) (by omega) (by omega) (2*(K*K)) 0 dpath.weight _ _ (dpath.target_finite d K Q) (dpath.source_finite d i m P) (dpath.W d i K P Q) (by intro s u v; exact db.bit_height _ _) (dpath.face d i K m P Q h big)

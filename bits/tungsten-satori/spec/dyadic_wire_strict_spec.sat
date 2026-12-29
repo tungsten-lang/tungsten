@@ -1,0 +1,76 @@
+import dyadic_wire_limit
+
+-- The gap is 2(3q-4)² + 1. A single interval fails, one split suffices.
+-> strict_test.x : sc.Expr := sc_arg 0
+-> strict_test.a : sc.Expr := ic.copies strict_test.x 48
+-> strict_test.b : sc.Expr :=
+  sc_sum (ic.copies (sc_product strict_test.x strict_test.x) 18) (ic.integer 32)
+
++ strict_test.gap (q : ℝ) :
+    db.poly strict_test.b q - db.poly strict_test.a q = 2*(3*q-4)*(3*q-4)+1
+  change db.poly (ic.copies (sc_product strict_test.x strict_test.x) 18) q + ic.at (ic.integer 32) q - db.poly (ic.copies strict_test.x 48) q = 2*(3*q-4)*(3*q-4)+1
+  rw [db.copies_eval _ 18 (by decide),db.copies_eval _ 48 (by decide),ic.integer_eval]
+  simp only [db.poly,strict_test.x,sc.eval]; ring
+
++ strict_test.initial : ¬ic.check strict_test.a strict_test.b 0 1 2
+  decide
+
++ strict_test.split : ic.strict_check strict_test.a strict_test.b 1 1 2
+  decide
+
++ strict_test.all (d : ℕ) (s : ℝ) (hs : 0 < s) :
+    sc.strict (db.Odata d s) s (db.wire_expr strict_test.a) (db.wire_expr strict_test.b)
+  apply (db.strict_certificate d s hs _ _).mpr
+  cases d with d
+  · exact ⟨0,by decide⟩
+  · exact ⟨1,strict_test.split⟩
+
++ strict_test.eventual :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ic.check strict_test.a strict_test.b m 1 2
+  apply ic.eventual_check _ _ _ _ (by decide)
+  exact ic.strict_sound _ _ 1 1 2 strict_test.split
+
++ strict_test.negative : ic.strict_check strict_test.x sc_one 0 (-4) (-1)
+  decide
+
++ strict_test.singleton : ic.strict_check strict_test.x sc_one 0 0 0
+  decide
+
++ strict_test.left_tie (n : ℕ) : ¬ic.strict_check sc_one strict_test.x n 1 2
+  intro p
+  have t := ic.strict_sound _ _ _ _ _ p 1 (by decide) (by decide)
+  have bad : ¬ic.at sc_one 1 < ic.at strict_test.x 1 := by decide
+  exact bad t
+
++ strict_test.right_tie : ¬ic.strict_check strict_test.x (sc_sum sc_one sc_one) 3 1 2
+  decide
+
++ strict_test.arity_zero : db.wire_strict sc_one strict_test.x 0 0
+  decide
+
++ strict_test.slack (d k : ℕ) (pk : 0 < k) :
+    ∃ n : ℕ, db.with_slack strict_test.a strict_test.a k n d
+  exact (db.wire_limit strict_test.a strict_test.a d).mp (db.refl_old d (db.wire_expr strict_test.a)) k pk
+
++ strict_test.fails : ¬(∃ n, db.with_slack strict_test.x sc_one 1 n 1)
+  intro p
+  have w := (db.slack_iff _ _ 1 (by decide) 1).mp p 2 (by decide) (by decide) (by intro h; omega)
+  have z : ¬((1:ℕ):ℝ)*db.poly strict_test.x 2 < ((1:ℕ):ℝ)*db.poly sc_one 2+1 := by decide
+  exact z w
+
+#axioms mesh.uniform
+#axioms mesh.eventual
+#axioms ic.coeff_eq
+#axioms ic.reflect
+#axioms ic.read
+#axioms ic.dom_mul
+#axioms ic.near_mul
+#axioms ic.local_bound
+#axioms ic.local_gap
+#axioms ic.eventual_check
+#axioms ic.strict_iff
+#axioms sc.strict_values_iff
+#axioms db.strict_wire_iff
+#axioms db.strict_certificate
+#axioms db.wire_limit
+#axioms strict_test.all

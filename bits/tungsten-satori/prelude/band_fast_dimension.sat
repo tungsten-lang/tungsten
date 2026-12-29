@@ -1,0 +1,48 @@
+-- Normalize degrees before checking the pulled strict core. Only
+-- the interior test changes. For thin sets keep the original band
+-- projections so that a pinched column can never inflate the rank.
+import band_pull_interior
+import band_branches
+
+-> pg.normalize : fq.Form → fq.Form
+  | fq_pos p => fq_pos (bp.trim p)
+  | fq_eq p => fq_eq (bp.trim p)
+  | fq_or a b => fq_or (pg.normalize a) (pg.normalize b)
+  | fq_and a b => fq_and (pg.normalize a) (pg.normalize b)
+
++ pg.normalize_at (x y : ℝ) (f : fq.Form) : fq.at x y (pg.normalize f) ↔ fq.at x y f
+  have e : ∀ p, br.value x y (bp.trim p) = br.value x y p
+    intro p; rw [←bp.eval,←bp.eval,bp.trim_eval]
+  induction f with p p a b i j a b i j
+  · simp only [pg.normalize,fq.at,e p]
+  · simp only [pg.normalize,fq.at,e p]
+  · simp only [pg.normalize,fq.at,i,j]
+  · simp only [pg.normalize,fq.at,i,j]
+
++ tf.normalize_eq (r : tf.Rect) (f : fq.Form) :
+    tf.split_dim r (pg.normalize f) = tf.dimension r f
+  rw [tf.split_eq]; apply tf.congr_dim; intro x y k; exact pg.normalize_at x y f
+
++ rb.normalize_eq (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) :
+    rb.dimension w (pg.normalize f) = rb.dimension w f
+  rw [rb.rank_eq w ok,rb.rank_eq w ok]; apply pg.rank_change
+  intro z; unfold rb.pairs; rw [pg.normalize_at]
+
+-> rb.direct (w : rb.Band) (f : fq.Form) : pg.Dimension :=
+  pg.result (rb.has_room w f)
+    (fc.bulk w.l w.h (rb.reduced w f) ∨ qf.sat w.l w.h (rb.wide_formula w f))
+    (qf.sat w.l w.h (rb.reduced w f))
+
++ rb.direct_eq (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) :
+    rb.direct w f = rb.dimension w f
+  unfold rb.direct; rw [rb.room_iff w ok,←rb.interior_iff w ok]; rfl
+
+-> rb.quick (w : rb.Band) (f : fq.Form) : pg.Dimension :=
+  pg.branches (rb.direct w) (pg.normalize f)
+
++ rb.quick_eq (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) :
+    rb.quick w f = rb.dimension w f
+  have h : ∀ a, rb.direct w a = pg.rank (pg.region (fun z => rb.inside w (fst z) (snd z)) a)
+    intro a; rw [rb.direct_eq w ok,rb.rank_eq w ok]; apply pg.rank_change; intro z; rfl
+  unfold rb.quick
+  rw [pg.branches_ok _ (rb.direct w) h,rb.direct_eq w ok,rb.normalize_eq w ok]

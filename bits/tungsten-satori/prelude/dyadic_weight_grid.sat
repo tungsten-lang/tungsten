@@ -1,0 +1,52 @@
+-- Enumerate all tuples of local totals in a single copy index.
+-- The mask at site zero checks the global condition on that
+-- index. Every other check is local to its assigned site.
+import dyadic_weight_power
+
+-> dwf.digit (B : ℕ) : ℕ → ℕ → ℕ → ℕ
+  | 0 => fun t i => 0
+  | k+1 => fun t i => if i = k then t/(B^k) else dwf.digit B k (t%(B^k)) i
+
++ dwf.grid (B k : ℕ) : ∀ F : (ℕ → ℕ) → ℝ,
+    (∑ t < B^k, F (dwf.digit B k t)) = db.grid (fun _ => B) k F
+  induction k with F k ih F
+  · rw [pow_zero.nat,dr.one_sum]; rfl
+  · rw [succ_eq_add_one.nat,pow_succ.nat,mul_comm.nat (B^k) B,dt.chunks]
+    simp only [db.grid]; apply sum_below.congr; intro j hj; rw [←ih]
+    apply sum_below.congr; intro i hi
+    have u := div_mod_unique.nat (j*B^k+i) (B^k) j i (by ring) hi
+    congr 1; funext s; simp only [dwf.digit,←u.1,←u.2]
+
+-> dwf.keep (k : ℕ) (site : ℕ → ℕ) (face : (ℕ → ℕ) → Prop) (a : ℕ → ℕ → ℕ)
+    (q : ℕ → ℕ) (s z : ℕ) : Prop :=
+  (s = 0 → face q) ∧ ∀ i < k, site i = s → a i z = q i
+
++ dwf.mask (n k : ℕ) (hn : 0 < n) (site : ℕ → ℕ) (hi : ∀ i < k, site i < n)
+    (face : (ℕ → ℕ) → Prop) (a : ℕ → ℕ → ℕ) (q x : ℕ → ℕ) :
+    (∀ s < n, dwf.keep k site face a q s (x s)) ↔ face q ∧ ∀ i < k, dwf.read site a x i = q i
+  constructor
+  · intro f; exact ⟨(f 0 hn).1 rfl,by intro i h; exact (f _ (hi i h)).2 i h rfl⟩
+  · intro f s hs; refine ⟨by intro e; exact f.1,?_⟩
+    intro i h e; rw [←e]; exact f.2 i h
+
++ dwf.select (k B : ℕ) (good face : (ℕ → ℕ) → Prop) (r : dwf.Rule k good face)
+    (a : ℕ → ℕ) (x y : ℝ) (f : dwf.term good face a x y) (bound : x ≠ 0 → ∀ i < k, a i ≤ B) :
+    db.grid (fun _ => B+1) k (fun q => db.bit (face q ∧ ∀ i < k, a i = q i)*y) = x
+  by_cases z : x = 0
+  · rw [z]; apply dr.grid_zero; intro q
+    by_cases h : face q ∧ ∀ i < k, a i = q i
+    · have e := f.2.1 (r.local q a (by intro i hi; exact (h.2 i hi).symm) h.1)
+      rw [←e,z,mul_zero.real]
+    · unfold db.bit; rw [if_neg h,zero_mul.real]
+  · apply dr.grid_eval (fun _ => B+1) a k (by intro i hi; have t := bound z i hi; omega)
+    · intro q u; have e := f.2.2 z; unfold db.bit
+      rw [if_pos (by exact ⟨r.local a q (by intro i hi; exact (u i hi).symm) e,by intro i hi; exact (u i hi).symm⟩),one_mul.real,←f.2.1 e]
+    · intro q u; unfold db.bit; rw [if_neg (by intro h; apply u; intro i hi; exact (h.2 i hi).symm),zero_mul.real]
+
++ dwf.budget (k B : ℕ) : ∀ eps : ℝ, 0 < eps → ∃ L, ∀ p : ℕ, L ≤ p → dt.budget eps p ((B*p+1)^k)
+  induction k with eps he k ih eps he
+  · refine ⟨0,?_⟩; intro p hp; rw [pow_zero.nat]; exact ⟨by decide,dr.budget eps he p⟩
+  · obtain ⟨t,h,u,v⟩ := dt.split eps he
+    obtain ⟨L,l⟩ := ih t h; obtain ⟨M,m⟩ := dface.linear t h B
+    refine ⟨L+M,?_⟩; intro p hp; rw [succ_eq_add_one.nat,pow_succ.nat]
+    exact dt.combine eps t v p _ _ (l p (by omega)) (m p (by omega))

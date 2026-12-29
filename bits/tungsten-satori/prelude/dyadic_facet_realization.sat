@@ -1,0 +1,40 @@
+-- Close the gap supplied by spectral separation. Every point of
+-- the cut triangle is realized by one concrete spectral point.
+import dyadic_facet_balance
+
++ tfc.compare (x y z : ℝ) (ok : tfc.region x y z)
+    (t : seg.Term db.Old) (ts : list (seg.Term db.Old)) (p : 0 < t.n) (q : seg.valid ts)
+    (strict : ∀ G, spectral.Point (db.Ndata 0 1) G →
+      tfc.price (G db.ap) (G db.bp) (G db.ab) t < tfc.total (G db.ap) (G db.bp) (G db.ab) ts) :
+    tfc.price x y z t ≤ 4*tfc.total x y z ts
+  have a := tfc.positive t p
+  have b := tfc.valid_times (tfc.pad t) (by decide) ts q
+  have o : db.newBelow 0 (sc.num db.new (tfc.diag t)) (tfc.build (map (seg.times (tfc.pad t)) ts))
+    apply db.strict_comparison 0 1 (by decide) (sc.num db.new (tfc.diag t)) (tfc.build (map (seg.times (tfc.pad t)) ts))
+    intro G g
+    have h := db.triangle_floor 1 (G db.ap) (G db.bp) (G db.ab) ⟨G,g,rfl,rfl,rfl⟩
+    rw [one_mul.real] at h
+    have e := tfc.minimum _ _ _ h t
+    have i := mul_lt_mul_of_pos_right.real _ _ _ (strict G g) (tfc.pad_pos (G db.ap) (G db.bp) (G db.ab) t)
+    have n : spectral.value 1 (G (sc.num db.new (tfc.diag t))) = (tfc.diag t:ℝ)
+      rw [dnet.num 0 G g _ a]; unfold spectral.value; rw [sw.div,exp_log _ (dnet.positive _ a)]
+    rw [n,tfc.evaluate 0 G g _ b,tfc.distribute]
+    linarith
+  have e := tfc.diagonal_bound x y z ok _ a _ b o
+  have r : (tfc.diag t:ℝ) = tfc.price x y z t*tfc.price x y z (tfc.pad t)
+    rw [tfc.number,tfc.balance,ok.2.2.2]
+  rw [r,tfc.distribute] at e
+  by_contra bad
+  have i : 4*tfc.total x y z ts < tfc.price x y z t := by linarith
+  linarith [mul_lt_mul_of_pos_right.real _ _ _ i (tfc.pad_pos x y z t)]
+
++ tfc.realize (x y z : ℝ) (ok : tfc.region x y z) : db.triangle 0 1 x y z
+  have h : ∃ G, spectral.Point (db.Ndata 0 1) G ∧
+      ∀ j, G (seg.read (fun _ : db.Old => db.ab) db.ap db.bp j) = seg.read (fun _ => z) x y j
+    by_contra no
+    obtain ⟨t,ts,p,bal,q,gap,strict⟩ := seg.separate (db.Ndata 0 1) (db.ranked 0 1) 1 (by decide)
+      (fun _ : db.Old => db.ab) db.ap db.bp db.old.one (fun _ => z) x y 4 (by decide) no
+    have a := tfc.compare x y z ok t ts p q strict
+    unfold tfc.price at a; unfold tfc.total at a; linarith
+  obtain ⟨G,g,f⟩ := h
+  exact ⟨G,g,f (seg.Label.mk 1 db.old.one),f (seg.Label.mk 2 db.old.one),f (seg.Label.mk 0 db.old.one)⟩

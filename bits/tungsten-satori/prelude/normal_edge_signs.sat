@@ -1,0 +1,195 @@
+-- A test with a nonzero coordinate shares the corresponding image.
+import normal_edge_factor
+
+-- Preserve the preimage witness when transferring membership.
++ nef.swap (d : ℕ) (F G : α → ℕ → ℝ) (p : fhn.pair d F G) (x : α)
+    (y : α) (t : ∀ z, finite_l2.dot d z (G x) = finite_l2.dot d z (F y)) :
+    ∀ z, finite_l2.dot d z (F x) = finite_l2.dot d z (G y)
+  have e : finite_l2.dot d (F x) (F x) = finite_l2.dot d (G y) (G y)
+    rw [p.1 x x,t (G x),finite_l2.dot_comm d (G x),t (F y),p.1 y y]
+  have l : finite_l2.dot d (F x) (G y) = finite_l2.dot d (G y) (G y)
+    rw [p.2 x y,finite_l2.dot_comm,t (F y),p.1 y y]
+  let v := fun i => F x i-G y i
+  have z : finite_l2.dot d v v = 0
+    rw [v_def,fpl.sub,finite_l2.dot_comm d (F x),finite_l2.dot_comm d (G y),fpl.sub,fpl.sub,finite_l2.dot_comm d (G y) (F x),e,l]; ring
+  intro w
+  have b := flr.zero d w v (fsq.norm_zero d v z)
+  rw [finite_l2.dot_comm,v_def,fpl.sub,finite_l2.dot_comm d (F x),finite_l2.dot_comm d (G y)] at b
+  linarith
+
+-- If the three incident measurements vanish at A s, the vector
+-- L i (A s) belongs to every image. Transfer at A s then puts
+-- every test of L s inside the image of L i.
++ nef.image (k d n : ℕ) (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (A : ℕ → ℕ → ℝ) (t : fxt.net k d n L A)
+    (i j m l : ℕ) (hi : i < n) (hj : j < n) (hm : m < n) (hl : l < n) (p q r u v w : ℕ → ℝ)
+    (P : fxt.edge d L A i j m l p) (Q : fxt.edge d L A i m j l q) (R : fxt.edge d L A j m i l r)
+    (U : fxt.edge d L A i l j m u) (V : fxt.edge d L A j l i m v) (W : fxt.edge d L A m l i j w)
+    (s : ℕ) (hs : s < n)
+    (a : finite_l2.dot d w (L i (A s)) = 0) (b : finite_l2.dot d v (L i (A s)) = 0)
+    (c : finite_l2.dot d r (L i (A s)) = 0) :
+    ∀ y, fpl.inside d (L i) (L s y)
+  have Z : ∀ j0 < n, fpl.inside d (L j0) (L i (A s))
+    intro j0 hj0
+    apply fxt.capture k d n L A t i j m l hi hj hm hl p q r u v w P Q R U V W j0 hj0
+    · exact ⟨A s,by intro z; rfl⟩
+    · exact fxt.close k d n L A t j i m l hj hi hm hl p r v (fxt.flip d L A _ _ _ _ _ P) R V _ (P.1 (A s)) c b
+    · exact fxt.close k d n L A t m i j l hm hi hj hl q r w (fxt.flip d L A _ _ _ _ _ Q) (fxt.flip d L A _ _ _ _ _ R) W _ (Q.1 (A s)) c a
+    exact (fxt.close k d n L A t l i j m hl hi hj hm u v w (fxt.flip d L A _ _ _ _ _ U) (fxt.flip d L A _ _ _ _ _ V)
+      (fxt.flip d L A _ _ _ _ _ W) _ (U.1 (A s)) b a)
+  have N : ∀ z, fpl.normal d (L i) z → fpl.normal d (L s) z
+    intro z n0 x; by_contra bad
+    obtain ⟨o,ho,r0⟩ := t.1.2.2 s hs z ⟨x,bad⟩
+    apply r0; rw [t.1.2.1 s hs o ho z]
+    exact fpl.inside_zero d _ _ (fpl.transfer d _ _ (t.1.1 o ho i hi) (A s) (Z o ho)) z n0
+  intro y; exact fxt.close k d n L A t i j m l hi hj hm hl p q u P Q U _ (N _ P.1 y) (N _ Q.1 y) (N _ U.1 y)
+
+-- The edge formula makes the ratio independent of the parameter.
+-- Applying the swap twice shows that its square is one.
++ nef.unsigned (k d n : ℕ) (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (A : ℕ → ℕ → ℝ) (t : fxt.net k d n L A)
+    (i j m l : ℕ) (hi : i < n) (hj : j < n) (hm : m < n) (hl : l < n) (p q r u v w : ℕ → ℝ)
+    (P : fxt.edge d L A i j m l p) (Q : fxt.edge d L A i m j l q) (R : fxt.edge d L A j m i l r)
+    (U : fxt.edge d L A i l j m u) (V : fxt.edge d L A j l i m v) (W : fxt.edge d L A m l i j w)
+    (s : ℕ) (hs : s < n)
+    (eq : ∀ a < n, ∀ b < n, ∀ z, finite_l2.dot d z (L a (A a)) = finite_l2.dot d z (L b (A b)))
+    (h : ∀ y, fpl.inside d (L i) (L s y))
+    (a : finite_l2.dot d w (L i (A s)) = 0) :
+    (finite_l2.dot d w (L j (A s))/finite_l2.dot d w (L i (A j)))^2 = 1
+  obtain ⟨y,e⟩ := h (A j)
+  have T := nef.swap d (L i) (L s) (t.1.1 i hi s hs) (A j) y e
+  have f := (nef.factor k d n L A t m l i j hm hl hi hj w q u r v p
+      W (fxt.rev d n L A t.1 _ _ j l hj hl _ (fxt.flip d L A _ _ _ _ _ Q))
+      (fxt.rev d n L A t.1 _ _ j m hj hm _ (fxt.flip d L A _ _ _ _ _ U))
+      (fxt.rev d n L A t.1 _ _ i l hi hl _ (fxt.flip d L A _ _ _ _ _ R))
+      (fxt.rev d n L A t.1 _ _ i m hi hm _ (fxt.flip d L A _ _ _ _ _ V)) P s hs (by intro o ho; rw [eq o ho m hm w,W.1 (A m)]) y)
+  rw [a,←T w,←e w,t.1.2.1 s hs j hj w] at f
+  rw [div_pow.real,pow_two.real,pow_two.real]
+  have j0 : finite_l2.dot d w (L j (A s))*finite_l2.dot d w (L j (A s)) =
+      finite_l2.dot d w (L i (A j))*finite_l2.dot d w (L i (A j)) := by linarith
+  rw [j0,div_self.real _ (mul_ne_zero.real _ _ W.2.2 W.2.2)]
+
+-- Transfer nonvanishing to two other edges and use disjointness
+-- on all three. This supplies the hypotheses of nef.image.
++ nef.active (k d n : ℕ) (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (A : ℕ → ℕ → ℝ) (t : fxt.net k d n L A)
+    (i j m l : ℕ) (hi : i < n) (hj : j < n) (hm : m < n) (hl : l < n) (p q r u v w : ℕ → ℝ)
+    (P : fxt.edge d L A i j m l p) (Q : fxt.edge d L A i m j l q) (R : fxt.edge d L A j m i l r)
+    (U : fxt.edge d L A i l j m u) (V : fxt.edge d L A j l i m v) (W : fxt.edge d L A m l i j w)
+    (s : ℕ) (hs : s < n)
+    (eq : ∀ a < n, ∀ b < n, ∀ z, finite_l2.dot d z (L a (A a)) = finite_l2.dot d z (L b (A b)))
+    (z : finite_l2.dot d w (L j (A s)) ≠ 0) :
+    (finite_l2.dot d w (L j (A s))/finite_l2.dot d w (L i (A j)))^2 = 1 ∧
+    ∀ y, fpl.inside d (L i) (L s y)
+  obtain ⟨J,e⟩ := t.2.2.2 j hj
+  obtain ⟨M,f⟩ := t.2.2.2 m hm
+  obtain ⟨D,g⟩ := t.2.2.2 l hl
+  have z0 : finite_l2.dot d v (L m (A s)) ≠ 0
+    intro x; apply z
+    exact (fxt.switch k d J M _ _ e f (t.2.1 j hj) (t.1.1 j hj m hm) r v p w R.1 R.2.1 V.1 P.2.1 W.1
+      (L i (A l)) (A i) (A l) (A s) R.2.2 (by rw [t.1.2.1 m hm i hi v]; exact V.2.2)
+      (by rw [t.1.2.1 m hm l hl v,V.2.1 (A m)]) P.2.2 (by rw [t.1.2.1 j hj l hl w,W.2.1 (A j)]) x)
+  have z1 : finite_l2.dot d r (L l (A s)) ≠ 0
+    intro x; apply z
+    exact (fxt.switch k d J D _ _ e g (t.2.1 j hj) (t.1.1 j hj l hl) v r p w V.1 V.2.1 R.1 P.2.1 W.2.1
+      (L i (A m)) (A i) (A m) (A s) V.2.2 (by rw [t.1.2.1 l hl i hi r]; exact R.2.2)
+      (by rw [t.1.2.1 l hl m hm r,R.2.1 (A l)]) (by rw [t.1.2.1 l hl m hm p]; exact P.2.2)
+      (by rw [t.1.2.1 j hj m hm w,W.1 (A j)]) x)
+  obtain a | a0 := (nef.disjoint k d n L A t m l i j hm hl hi hj w q u r v p
+      W (fxt.rev d n L A t.1 _ _ j l hj hl _ (fxt.flip d L A _ _ _ _ _ Q))
+      (fxt.rev d n L A t.1 _ _ j m hj hm _ (fxt.flip d L A _ _ _ _ _ U))
+      (fxt.rev d n L A t.1 _ _ i l hi hl _ (fxt.flip d L A _ _ _ _ _ R))
+      (fxt.rev d n L A t.1 _ _ i m hi hm _ (fxt.flip d L A _ _ _ _ _ V)) P s hs (by intro o ho; rw [eq o ho m hm w,W.1 (A m)]))
+  · obtain b | b0 := (nef.disjoint k d n L A t j l i m hj hl hi hm v p u r w q
+        V (fxt.rev d n L A t.1 _ _ m l hm hl _ (fxt.flip d L A _ _ _ _ _ P))
+        (fxt.flip d L A _ _ _ _ _ U)
+        (fxt.rev d n L A t.1 _ _ i l hi hl _ R)
+        (fxt.rev d n L A t.1 _ _ i j hi hj _ (fxt.flip d L A _ _ _ _ _ W)) Q s hs (by intro o ho; rw [eq o ho j hj v,V.1 (A j)]))
+    · obtain c | c0 := (nef.disjoint k d n L A t j m i l hj hm hi hl r p q v w u
+          R (fxt.flip d L A _ _ _ _ _ P)
+          (fxt.flip d L A _ _ _ _ _ Q)
+          (fxt.rev d n L A t.1 _ _ i m hi hm _ V)
+          (fxt.rev d n L A t.1 _ _ i j hi hj _ W) U s hs (by intro o ho; rw [eq o ho j hj r,R.1 (A j)]))
+      · have h := nef.image k d n L A t i j m l hi hj hm hl p q r u v w P Q R U V W s hs a b c
+        exact ⟨nef.unsigned k d n L A t i j m l hi hj hm hl p q r u v w P Q R U V W s hs eq h a,h⟩
+      exfalso; exact z1 c0
+    exfalso; exact z0 b0
+  exfalso; exact z a0
+
+-- Read the four coordinates from the three edges incident to i.
++ nef.row (k d n : ℕ) (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (A : ℕ → ℕ → ℝ) (t : fxt.net k d n L A)
+    (i j m l : ℕ) (hi : i < n) (hj : j < n) (hm : m < n) (hl : l < n) (p q r u v w : ℕ → ℝ)
+    (P : fxt.edge d L A i j m l p) (Q : fxt.edge d L A i m j l q) (R : fxt.edge d L A j m i l r)
+    (U : fxt.edge d L A i l j m u) (V : fxt.edge d L A j l i m v) (W : fxt.edge d L A m l i j w)
+    (s : ℕ) (hs : s < n)
+    (eq : ∀ a < n, ∀ b < n, ∀ z, finite_l2.dot d z (L a (A a)) = finite_l2.dot d z (L b (A b))) :
+    (finite_l2.dot d w (L j (A s))/finite_l2.dot d w (L i (A j)) +
+     finite_l2.dot d w (L i (A s))/finite_l2.dot d w (L j (A i)) +
+     finite_l2.dot d v (L i (A s))/finite_l2.dot d v (L m (A i)) +
+     finite_l2.dot d r (L i (A s))/finite_l2.dot d r (L l (A i)))^2 = 1
+  by_cases a : finite_l2.dot d w (L i (A s)) = 0
+  · by_cases b : finite_l2.dot d v (L i (A s)) = 0
+    · by_cases c : finite_l2.dot d r (L i (A s)) = 0
+      · have h := nef.image k d n L A t i j m l hi hj hm hl p q r u v w P Q R U V W s hs a b c
+        rw [a,b,c,zero_div.real,zero_div.real,zero_div.real,add_zero.real,add_zero.real,add_zero.real]
+        exact nef.unsigned k d n L A t i j m l hi hj hm hl p q r u v w P Q R U V W s hs eq h a
+      obtain ⟨u0,h⟩ := (nef.active k d n L A t l i j m hl hi hj hm u v p w q r
+          (fxt.flip d L A _ _ _ _ _ U)
+          (fxt.flip d L A _ _ _ _ _ V)
+          (fxt.rev d n L A t.1 _ _ m l hm hl _ P)
+          (fxt.flip d L A _ _ _ _ _ W)
+          (fxt.rev d n L A t.1 _ _ j l hj hl _ Q)
+          (fxt.rev d n L A t.1 _ _ i l hi hl _ R) s hs eq c)
+      have z : finite_l2.dot d w (L j (A s)) = 0
+        rw [t.1.2.1 j hj s hs w]; exact fpl.inside_zero d _ _ (h (A j)) w W.2.1
+      rw [z,a,b,zero_div.real,zero_div.real,zero_div.real,zero_add.real,zero_add.real,zero_add.real]; exact u0
+    obtain ⟨u0,h⟩ := (nef.active k d n L A t m i j l hm hi hj hl q r p w u v
+        (fxt.flip d L A _ _ _ _ _ Q)
+        (fxt.flip d L A _ _ _ _ _ R) P W (fxt.rev d n L A t.1 _ _ j m hj hm _ U)
+        (fxt.rev d n L A t.1 _ _ i m hi hm _ V) s hs eq b)
+    have z : finite_l2.dot d w (L j (A s)) = 0
+      rw [t.1.2.1 j hj s hs w]; exact fpl.inside_zero d _ _ (h (A j)) w W.1
+    have c : finite_l2.dot d r (L i (A s)) = 0
+      rw [t.1.2.1 i hi s hs r]; exact fpl.inside_zero d _ _ (h (A i)) r R.2.1
+    rw [z,a,c,zero_div.real,zero_div.real,zero_div.real,zero_add.real,zero_add.real,add_zero.real]; exact u0
+  obtain ⟨u0,h⟩ := (nef.active k d n L A t j i m l hj hi hm hl p r q v u w
+      (fxt.flip d L A _ _ _ _ _ P) R Q V U (fxt.rev d n L A t.1 _ _ i j hi hj _ W) s hs eq a)
+  have b : finite_l2.dot d v (L i (A s)) = 0
+    rw [t.1.2.1 i hi s hs v]; exact fpl.inside_zero d _ _ (h (A i)) v V.1
+  have c : finite_l2.dot d r (L i (A s)) = 0
+    rw [t.1.2.1 i hi s hs r]; exact fpl.inside_zero d _ _ (h (A i)) r R.1
+  have z : finite_l2.dot d w (L j (A s)) = 0
+    obtain a0 | z := (nef.disjoint k d n L A t m l i j hm hl hi hj w q u r v p
+        W (fxt.rev d n L A t.1 _ _ j l hj hl _ (fxt.flip d L A _ _ _ _ _ Q))
+        (fxt.rev d n L A t.1 _ _ j m hj hm _ (fxt.flip d L A _ _ _ _ _ U))
+        (fxt.rev d n L A t.1 _ _ i l hi hl _ (fxt.flip d L A _ _ _ _ _ R))
+        (fxt.rev d n L A t.1 _ _ i m hi hm _ (fxt.flip d L A _ _ _ _ _ V)) P s hs (by intro o ho; rw [eq o ho m hm w,W.1 (A m)]))
+    · exfalso; exact a a0
+    exact z
+  rw [z,b,c,zero_div.real,zero_div.real,zero_div.real,zero_add.real,add_zero.real,add_zero.real]; exact u0
+
++ nef.read (k d : ℕ) (M : ℕ → ℕ → ℝ) (p : ℕ → ℝ) (a : ℝ) (x : ℕ → ℝ) :
+    finite_l2.dot k (fdj.scale (1/a) (finite_l2.transform d M p)) x =
+      finite_l2.dot d p (fbi.map k M x)/a
+  rw [fdj.left,finite_l2.dot_comm,fbi.adjoint,div_def.real (finite_l2.dot d p (fbi.map k M x)) a]; ring
+
++ nef.signs (k d n : ℕ) (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (A : ℕ → ℕ → ℝ)
+    (t : fxt.net k d n L A) (z : fxt.tetra d n L A)
+    (eq : ∀ a < n, ∀ b < n, ∀ z, finite_l2.dot d z (L a (A a)) = finite_l2.dot d z (L b (A b))) :
+    ∃ y, (∀ s < n, (finite_l2.dot k (A s) y)^2 = 1) ∧
+      ∀ x, (∀ a < n, ∀ w, finite_l2.dot d w (L a x) = 0) → finite_l2.dot k x y = 0
+  obtain ⟨i,hi,j,hj,m,hm,l,hl,p,q,r,u,v,w,P,Q,R,U,V,W⟩ := z
+  obtain ⟨I,e⟩ := t.2.2.2 i hi
+  obtain ⟨J,f⟩ := t.2.2.2 j hj
+  let y := fpl.add k (fpl.add k (fpl.add k
+    (fdj.scale (1/finite_l2.dot d w (L i (A j))) (finite_l2.transform d J w))
+    (fdj.scale (1/finite_l2.dot d w (L j (A i))) (finite_l2.transform d I w)))
+    (fdj.scale (1/finite_l2.dot d v (L m (A i))) (finite_l2.transform d I v)))
+    (fdj.scale (1/finite_l2.dot d r (L l (A i))) (finite_l2.transform d I r))
+  have H : ∀ x, finite_l2.dot k x y =
+      finite_l2.dot d w (L j x)/finite_l2.dot d w (L i (A j)) +
+      finite_l2.dot d w (L i x)/finite_l2.dot d w (L j (A i)) +
+      finite_l2.dot d v (L i x)/finite_l2.dot d v (L m (A i)) +
+      finite_l2.dot d r (L i x)/finite_l2.dot d r (L l (A i))
+    intro x
+    rw [finite_l2.dot_comm,y_def,fpl.sum,fpl.sum,fpl.sum,nef.read,nef.read,nef.read,nef.read,←e,←f]
+  refine ⟨y,?_,?_⟩
+  · intro s hs; rw [H]; exact nef.row k d n L A t i j m l hi hj hm hl p q r u v w P Q R U V W s hs eq
+  intro x a; rw [H,a j hj w,a i hi w,a i hi v,a i hi r,zero_div.real,zero_div.real,zero_div.real,zero_div.real]; ring

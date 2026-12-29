@@ -1,0 +1,50 @@
+-- A family either has codimension at most two everywhere or
+-- admits at least 25,001 ordered pairs spanning the entire target.
+import finite_overlap_count
+import finite_gram_transport
+
++ fov.alternative (k d n : ℕ) (m : 2 ≤ k) (o : 0 < n) (h : (d:ℝ) = 15) (l : (n:ℝ) = 1113)
+    (U : ℕ → ℕ → ℕ → ℝ) (A : ℕ → ℕ → ℝ)
+    (t : fhn.tests d n (fun i => fbi.map k (U i)) A)
+    (e : ∀ i < n, ∀ j < d, fbi.map k (U i) (A i) j = 1)
+    (s : ∀ i < n, fov.stats d (fhn.gram k (U i)))
+    (v : (∑ j < d, finite_l2.dot k (fov.err k d (U 0) (U 0 j)) (fov.err k d (U 0) (U 0 j))) ≤ 405 →
+      ∀ D, fov.centered d D → 0 ≤ 8*(∑ i < n, smq.inner d D (fhn.gram k (U i)))+2304*smq.inner d D D+945) :
+    (∀ i < n, fpl.fill d (fbi.map k (U i))) ∨ 25000 < fov.count k d n U
+  by_cases a : ∀ i < n, fpl.fill d (fbi.map k (U i))
+  · left; exact a
+  right
+  obtain ⟨r,P,p⟩ := fov.project k d n U o (by intro i hi; exact (t.1 i hi 0 o).1)
+  have R : ∀ i < n, smq.tr d (P i) = 3
+    have z : ∃ j < n, ¬fpl.fill d (fbi.map k (U j))
+      by_contra y; apply a; intro i hi; by_contra no; exact y ⟨i,hi,no⟩
+    obtain ⟨j,hj,f⟩ := z
+    have u := fov.rank k d m h (U j) (P j) (s j hj) (p j hj).1 r (p j hj).2 f
+    intro i hi; rw [(p i hi).2,←(p j hj).2,u]
+  have q : ∀ i < n, smq.inner d (P i) (fhn.gram k (U i)) = 0
+    intro i hi; exact fov.perp k d _ _ (p i hi).1
+  have b : ∀ i < n, fp.null d (P i) fov.one
+    intro i hi j hj
+    have y := (p i hi).1.2.1 j hj (A i)
+    rw [finite_l2.dot_comm,fci.replace d (fbi.map k (U i) (A i)) fov.one
+      (by intro t0 ht; rw [e i hi t0 ht,fov.one]),finite_l2.dot_comm] at y
+    exact y
+  have z : smq.inner d (fov.shift 9 (fhn.gram k (U 0)) (P 0)) (fov.shift 9 (fhn.gram k (U 0)) (P 0)) = 27
+    rw [fov.variance d _ _ 9 (p 0 o).1.1 (q 0 o),(s 0 o).1,(s 0 o).2,R 0 o,h]; ring
+  have y := v (fov.cubic k d _ _ (p 0 o).1 z)
+  have v0 := fov.limit d n h l P (fun i => fhn.gram k (U i)) (by intro i hi; exact (p i hi).1.1) R b s q y
+  exact fov.density k d n h l U P (by intro i hi; exact (p i hi).1) R b v0
+
++ fov.select (k d n : ℕ) (m : 2 ≤ k) (o : 0 < n) (h : (d:ℝ) = 15) (l : (n:ℝ) = 1113)
+    (U : ℕ → ℕ → ℕ → ℝ) (A : ℕ → ℕ → ℝ)
+    (t : fhn.tests d n (fun i => fbi.map k (U i)) A)
+    (g : ∀ w, finite_l2.dot d w w = 1 → ∃ i < n, fhn.active d w (fbi.map k (U i)))
+    (e : ∀ i < n, ∀ j < d, fbi.map k (U i) (A i) j = 1)
+    (s : ∀ i < n, fov.stats d (fhn.gram k (U i)))
+    (v : (∑ j < d, finite_l2.dot k (fov.err k d (U 0) (U 0 j)) (fov.err k d (U 0) (U 0 j))) ≤ 405 →
+      ∀ D, fov.centered d D → 0 ≤ 8*(∑ i < n, smq.inner d D (fhn.gram k (U i)))+2304*smq.inner d D D+945) :
+    ∃ i < n, ∃ j < n, fpl.span d (fbi.map k (U i)) (fbi.map k (U j))
+  obtain a | c := fov.alternative k d n m o h l U A t e s v
+  · exact fpl.select d n (fun i => fbi.map k (U i)) A t a
+      (by intro i hi j hj; exact fpl.dichotomy k d (U i) (U j)) o g
+  exact fov.some k d n U c

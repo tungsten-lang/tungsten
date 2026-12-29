@@ -1,0 +1,89 @@
+-- Two spanning images suffice with four missing directions.
+-- Otherwise the weighted obstruction leaves at most three.
+import finite_seventeen_rank
+
++ fsv.restore (k n d : ℕ) (kk : (k:ℝ) = 47) (u : 16 < d) (lt : d < k) (y : (d:ℝ) = 17) (l : (n:ℝ) = 1111)
+    (T : ℕ → ℕ → ℕ → ℝ) (h : smq.data k (n+d) T 48 168)
+    (t : ∀ i < n+d, smq.tr k (T i) = 7)
+    (A : ℕ → ℕ → ℝ) (b : ∀ i < n, T i = smq.dyad (A i))
+    (r : flr.detect k n A) (o : 0 < n) :
+    ∃ v, finite_l2.dot k v v = 7 ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+  have g := h.2.2.2.2.2
+  let M := fbt.tail n T
+  have v : ∀ i < d, smq.sym (M i)
+    intro i hi; rw [M_def,fbt.tail]; exact h.2.2.2.1 (n+i) (by omega)
+  have e : fbt.cross k d M := by rw [M_def]; exact fbt.remainder k n d T _ _ h A b
+  have t0 : ∀ i < d, smq.tr k (M i) = 7
+    intro i hi; rw [M_def,fbt.tail,t (n+i) (by omega)]
+  have j : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = 48*fp.unit i j+1
+    intro i hi j hj; rw [M_def]; unfold fbt.tail; rw [g (n+i) (by omega) (n+j) (by omega)]
+    unfold fp.unit; by_cases q : j = i
+    · rw [if_pos q,if_pos (by omega)]
+    · rw [if_neg q,if_neg (by omega)]
+  have z : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1
+    intro i hi j hj; rw [fbt.test,←b i hi,M_def,fbt.tail,g (n+j) (by omega) i (by omega),fp.unit,if_neg (by omega)]; ring
+  have j7 : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = (7^2-1)*fp.unit i j+1
+    intro i hi m hm; rw [j i hi m hm]; ring
+  let L := fun i => fbt.B k M (A i)
+  have tests := fhn.probes k d n M v e A r z
+  have F4 : ∀ i < n, fcm.range d 4 (L i)
+    intro i hi; rw [L_def]
+    apply fcm.cover k d 4 M 7 v e t0 j7 _ (z i hi) (by omega) (by decide)
+    have e0 : ((4:ℕ):ℝ) = 4 := by decide
+    rw [e0,y]; linarith
+  by_cases sp : ∃ i < n, ∃ j < n, fpl.span d (L i) (L j)
+  · obtain ⟨i,hi,m,hm,S⟩ := sp
+    obtain ⟨V,H⟩ := fcm.intersect d 4 4 _ _ (F4 i hi) (F4 m hm)
+    rw [L_def] at S H
+    obtain ⟨w,x,q,f,Y⟩ := fcm.factor k d n M v e A r z o i m hi hm S (4+4) V H (by omega)
+    refine ⟨x,?_,Y⟩; apply fbt.length k d M (A 0) w x 7 _ q f
+    intro j0 h0; rw [t0 j0 h0,z 0 o j0 h0]; ring
+  have joint : ∀ i < n, ∀ j < n, fpl.joint d (L i) (L j)
+    intro i hi m hm
+    obtain S | J := fpl.dichotomy k d (fbt.rows k M (A i)) (fbt.rows k M (A m))
+    · exfalso; apply sp; refine ⟨i,hi,m,hm,?_⟩; rw [L_def]; exact S
+    rw [L_def]; exact J
+  let H := fbt.total d M
+  have hs : fsv.sym k H
+    intro i hi b0 hj; rw [H_def,fbt.total]; apply sum_below.congr; intro a ha; rw [v a ha i b0]
+  obtain ⟨rank,P,X,inv,pr⟩ := fsv.inverse k H hs
+  obtain ⟨tr,norm⟩ := fbt.moments k d M 7 48 t0 j H (by rw [H_def]; intro i hi a ha; rfl)
+  rw [y] at tr norm
+  have cb := ftr.cauchy k P H
+  rw [fxt.inclusion k P H inv.2.2.1,fov.tr k P inv.2.1,tr,norm] at cb
+  have pos : 0 < smq.tr k P := by linarith
+  have bound : 13 < smq.tr k P
+    have q0 : ((12:ℕ):ℝ) = 12 := by decide
+    have q1 : ((13:ℕ):ℝ) = 13 := by decide
+    have q2 : 12 < rank := (cast_lt.real _ _).mp (by linarith)
+    by_cases er : rank = 13
+    · have eq : smq.tr k P = 13 := by rw [pr,er,q1]
+      exfalso; rw [L_def] at joint
+      exact fsv.rank13 k n d kk y l T h (by intro i hi; exact t i (by omega)) A b r M M_def v e j t0 z H P X H_def inv eq joint
+    have q3 := (cast_lt.real 13 rank).mpr (by omega)
+    linarith
+  have F : ∀ i < n, fcm.range d 3 (L i)
+    intro i hi
+    have f : fsv.gram k d (fbt.rows k M (A i)) H
+      intro a ha c hc; rw [H_def]; exact fbt.sum k d M v e _ (z i hi) a c ha hc
+    have q3 : ((3:ℕ):ℝ) = 3 := by decide
+    rw [L_def]; exact fsv.cover k d 3 _ H P X f inv pos (by linarith)
+  have net : fxt.net k d n L A
+    refine ⟨?_,?_,joint,?_⟩
+    · rw [L_def]; exact tests
+    · intro i hi; exact fxt.test d _ (F i hi)
+    intro i hi; exact ⟨fbt.rows k M (A i),by rw [L_def,fbt.B]⟩
+  have eq : ∀ i < n, ∀ j < n, ∀ w, finite_l2.dot d w (L i (A i)) = finite_l2.dot d w (L j (A j))
+    intro i hi m hm w; rw [L_def,finite_l2.dot]; apply sum_below.congr; intro b0 hb
+    rw [z i hi b0 hb,z m hm b0 hb]
+  have active : ∀ w, finite_l2.dot d w w = 1 → ∃ i < n, fhn.active d w (L i)
+    rw [L_def]; exact fpl.total k d n M v 7 (by decide) j7 A r o z
+  have lift := fxt.probes k n d lt A r T 48 168 h b M M_def v tests
+  obtain ⟨i,hi,m,hm,B,V,H,x,E⟩ := fxt.thinning d n L A net.1 net.2.1 joint o active
+  obtain ⟨w,W,y0⟩ := fxt.unit d _ _ (joint i hi m hm)
+  obtain ⟨j0,hj0,X,g0⟩ := active w y0
+  obtain ⟨l0,hl0,a0,c0⟩ := fxt.incident k n d A M L L_def net.1 lift eq i m j0 hi hm hj0 B w V W.2.1 W.2.2 X x g0 H E
+  have D := fxt.build k d n L A net i m l0 hi hm hl0 B w W c0 V H a0
+  obtain ⟨Y,q,q0⟩ := nef.signs k d n L A net D eq
+  rw [L_def] at q0
+  exact ⟨Y,nef.length k n d o (by omega) lt T 48 168 7 h A b r M M_def v t0 tests z Y q q0,q⟩

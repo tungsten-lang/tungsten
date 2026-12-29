@@ -1,0 +1,103 @@
+import finite_common_factor
+import finite_stack_codimension
+import finite_plane_dimension
+
+-- Thirteen Walsh characters on a four-dimensional cube. Shifting
+-- by four interchanges the omitted triple and a retained triple.
+-> cmt.bit (n : ℕ) : ℝ := if n%2 = 0 then 1 else -1
+-> cmt.row (i j : ℕ) : ℝ :=
+  cmt.bit (i*j)*cmt.bit ((i/2)*(j/2))*cmt.bit ((i/4)*(j/4))*cmt.bit ((i/8)*(j/8))
+-> cmt.M (i : ℕ) : ℕ → ℕ → ℝ := smq.dyad (cmt.row i)
+-> cmt.U (i : ℕ) : ℕ → ℕ → ℝ := fbt.rows 13 cmt.M (fp.unit i)
+
++ cmt.sym : ∀ i < 16, smq.sym (cmt.M i)
+  intro i hi j l; rw [cmt.M,smq.dyad]; ring
+
++ cmt.flat : fbt.cross 13 16 cmt.M
+  intro i hi j hj l hl m hm
+  unfold smq.product; apply sum_below.congr; intro a ha; rw [cmt.M,smq.dyad]; ring
+
++ cmt.diagonal : ∀ i < 13, ∀ j < 16, fbt.B 13 cmt.M (fp.unit i) (fp.unit i) j = 1
+  decide
+
++ cmt.value (i j t : ℕ) (hi : i < 13) (hj : j < 13) :
+    cmt.U i t j = cmt.row t i*cmt.row t j
+  rw [cmt.U,fbt.rows,fp.apply,fp.read 13 i _ hi,cmt.M,smq.dyad]; ring
+
+-> cmt.product (i t j : ℕ) : ℝ := cmt.row t i*cmt.row t j
+
++ cmt.table : ∀ i < 2, ∀ j < 13, ∀ l < 13,
+    finite_l2.transform 16 (cmt.product (4*i)) (fun t => cmt.product (4*i) t j/16) l = fp.unit j l
+  decide
+
++ cmt.read : ∀ i < 2, ∀ j < 13, ∀ l < 13,
+    finite_l2.transform 16 (cmt.U (4*i)) (fun t => cmt.U (4*i) t j/16) l = fp.unit j l
+  intro i hi j hj l hl; rw [←cmt.table i hi j hj l hl]
+  unfold finite_l2.transform; apply sum_below.congr; intro t ht
+  rw [cmt.value _ j t (by omega) hj,cmt.value _ l t (by omega) hl,cmt.product]; ring
+
++ cmt.range (i : ℕ) (hi : i < 2) : fcm.range 16 3 (fbt.B 13 cmt.M (fp.unit (4*i)))
+  have a := fpl.injective 13 16 (cmt.U (4*i)) (by intro j hj; exact ⟨fun t => cmt.U (4*i) t j/16,cmt.read i hi j hj⟩)
+  apply fcm.stack 3 13 16 0 (by decide) (cmt.U (4*i)) fp.unit
+  intro x _; exact a x
+
+-> cmt.probe (i : ℕ) : ℕ → ℝ :=
+  fbt.B 13 cmt.M (fp.unit (if i < 13 then 0 else 4)) (fp.unit (if i < 13 then i else i-4))
+
++ cmt.dual : fbi.pair 16 16 (fun i => fdj.scale (1/16) (cmt.probe i)) cmt.probe
+  have p : ∀ i < 16, ∀ t < 16, cmt.probe i t = cmt.row t i
+    intro i hi t ht; have x : (if i < 13 then 0 else 4) < 13
+      by_cases b : i < 13
+      · rw [if_pos b]; omega
+      rw [if_neg b]; omega
+    have y : (if i < 13 then i else i-4) < 13
+      by_cases b : i < 13
+      · rw [if_pos b]; omega
+      rw [if_neg b]; omega
+    rw [cmt.probe,fbt.entry 13 cmt.M _ _ _ x y,cmt.M,smq.dyad]
+    have e : ∀ j < 16, ∀ s < 16, cmt.row s (if j < 13 then j else j-4)*cmt.row s (if j < 13 then 0 else 4) = cmt.row s j := by decide
+    exact e i hi t ht
+  have a : fbi.pair 16 16 (fun i t => (1/16)*cmt.row t i) (fun j t => cmt.row t j) := by decide
+  intro i hi j hj; rw [←a i hi j hj]; unfold finite_l2.dot
+  apply sum_below.congr; intro t ht; rw [fdj.scale,p i hi t ht,p j hj t ht]
+
++ cmt.span : fpl.span 16 (fbt.B 13 cmt.M (fp.unit 0)) (fbt.B 13 cmt.M (fp.unit 4))
+  obtain a | b := fpl.dichotomy 13 16 (cmt.U 0) (cmt.U 4)
+  · exact a
+  obtain ⟨w,g,e,t⟩ := b
+  have o : fbi.orth 16 16 cmt.probe w
+    intro i hi; rw [finite_l2.dot_comm,cmt.probe]; by_cases s : i < 13
+    · rw [if_pos s,if_pos s]; exact e (fp.unit i)
+    rw [if_neg s,if_neg s]; exact t (fp.unit (i-4))
+  exfalso; linarith [flr.zero 16 w w (fbi.full 16 16 _ _ cmt.dual (by decide) w o)]
+
++ cmt.factor : ∃ w v, finite_l2.dot 16 w (fbt.B 13 cmt.M (fp.unit 0) (fp.unit 0)) = 1 ∧
+    (∀ y z, finite_l2.dot 16 w (fbt.B 13 cmt.M y z) = finite_l2.dot 13 y v*finite_l2.dot 13 z v) ∧
+    ∀ i < 13, (finite_l2.dot 13 (fp.unit i) v)^2 = 1
+  have d : flr.detect 13 13 fp.unit
+    intro x h i hi; have t := h i hi; rw [finite_l2.dot_comm,fp.read 13 i _ hi] at t; exact t
+  have p := cmt.range 0 (by decide)
+  have q := cmt.range 1 (by decide)
+  have u : 4*0 = 0 := by decide
+  have r : 4*1 = 4 := by decide
+  rw [u] at p; rw [r] at q
+  obtain ⟨U,f⟩ := fcm.intersect 16 3 3 _ _ p q
+  exact fcm.factor 13 16 13 cmt.M cmt.sym cmt.flat fp.unit d cmt.diagonal (by decide) 0 4 (by decide) (by decide) cmt.span (3+3) U f (by decide)
+
++ cmt.no_plane (k d : ℕ) (U : ℕ → ℕ → ℝ) (h : k+2 < d) :
+    ¬fpl.fill d (fbi.map k U)
+  intro g; obtain ⟨u,v,p⟩ := g
+  let V := fun i j => U j i
+  obtain ⟨z,i,e,t,f⟩ := fbi.kernel d (k+1+1) (by omega) (fbi.more (k+1) (fbi.more k V u) v)
+  obtain ⟨a,a0⟩ := flr.more d (k+1) _ v z e
+  obtain ⟨b,b0⟩ := flr.more d k V u z a
+  obtain ⟨x,r,s,m⟩ := p z
+  have q : ∀ j < k, finite_l2.transform d U z j = 0
+    intro j hj; have c := b j hj; rw [finite_l2.dot_comm,V_def,finite_l2.dot] at c; exact c
+  have w := m z
+  rw [←fbi.adjoint,flr.zero k x _ q,finite_l2.dot_comm d z u,finite_l2.dot_comm d z v,a0,b0] at w
+  exact f (fsq.norm_zero d _ (by linarith) i t)
+
++ cmt.three_only (i : ℕ) (hi : i < 2) :
+    fcm.range 16 3 (fbt.B 13 cmt.M (fp.unit (4*i))) ∧ ¬fpl.fill 16 (fbt.B 13 cmt.M (fp.unit (4*i)))
+  exact ⟨cmt.range i hi,cmt.no_plane 13 16 (cmt.U (4*i)) (by decide)⟩

@@ -1,0 +1,63 @@
+-- Directional formulas retain the Boolean structure of the rule.
+-- No logarithms occur in the executable tests.
+import monomial_weights
+
+-> mr.ready : qp.Rule → Prop
+  | qp_lt a b => mr.pair a b
+  | qp_eq a b => mr.pair a b
+  | qp_and f g => mr.ready f ∧ mr.ready g
+  | qp_or f g => mr.ready f ∧ mr.ready g
+  | qp_not f => mr.ready f
+
+-> mr.test (u v : ℝ) : qp.Rule → Prop
+  | qp_lt a b => 0 < mr.diff u v a b
+  | qp_eq a b => mr.diff u v a b = 0
+  | qp_and f g => mr.test u v f ∧ mr.test u v g
+  | qp_or f g => mr.test u v f ∨ mr.test u v g
+  | qp_not f => ¬mr.test u v f
+
++ mr.at (x y : ℝ) (i : 0 < x) (j : 0 < y) (f : qp.Rule) (k : mr.ready f) :
+    fq.at x y (qp.form f) ↔ mr.test (log x) (log y) f
+  induction f with a b k a b k f g u v k f g u v k f u k <;> simp only [mr.ready] at k
+  · exact (mr.gap x y i j a b k).1
+  · exact (mr.gap x y i j a b k).2
+  · simp only [qp.form,fq.at,mr.test,u k.1,v k.2]
+  · simp only [qp.form,fq.at,mr.test,u k.1,v k.2]
+  · simp only [qp.form,fq.neg_at,mr.test,u k]
+
++ mr.same (u v x y : ℝ) (k : ∀ a b, sweep.same (mr.diff u v a b) (mr.diff x y a b))
+    (f : qp.Rule) : mr.test u v f ↔ mr.test x y f
+  induction f with a b a b f g i j f g i j f i
+  · exact (k a b).1
+  · exact (k a b).2
+  · simp only [mr.test,i,j]
+  · simp only [mr.test,i,j]
+  · simp only [mr.test,i]
+
++ mr.scale (u v : ℝ) (r : ℝ) (p : 0 < r) (f : qp.Rule) :
+    mr.test (r*u) (r*v) f ↔ mr.test u v f
+  apply mr.same; intro a b
+  have e : mr.diff (r*u) (r*v) a b = r*mr.diff u v a b
+    unfold mr.diff; simp only [mr.linear]; ring
+  rw [e]; exact sweep.scale _ p _
+
+-> mr.dir (f : qp.Rule) (t : ℝ) : Prop := mr.test t (1-t) f
+
++ mr.normalize (u v : ℝ) (i : 0 ≤ u) (j : 0 ≤ v) (f : qp.Rule) :
+    mr.test u v f ↔ (if 0 < u+v then mr.dir f (ray.angle u v) else mr.test 0 0 f)
+  by_cases k : 0 < u+v
+  · rw [if_pos k]; unfold mr.dir; have e := ray.split u v k
+    have a := mr.scale (ray.angle u v) (1-ray.angle u v) (u+v) k f
+    rw [mul_comm.real (u+v) (ray.angle u v),mul_comm.real (u+v) (1-ray.angle u v),e.1,e.2] at a
+    exact a
+  · rw [if_neg k]; have a : u = 0 := by linarith
+    have b : v = 0 := by linarith
+    rw [a,b]
+
++ mr.model (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (k : mr.ready f) :
+    ray.model d (qp.attained d s f) (mr.test 0 0 f) (mr.dir f)
+  intro x y; rw [←qp.attained_xy d s hs f x y]
+  by_cases z : db.rate_region d x y
+  · have m := ray.logs d x y z
+    rw [mr.at x y (by linarith [z.1.1]) (by linarith [z.2.1.1]) f k,mr.normalize _ _ m.1 m.2.2.1]
+  · tauto

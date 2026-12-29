@@ -1,0 +1,66 @@
+-- Work with nonnegative coefficients through polynomial identities.
+-- Pointwise nonnegativity alone would not justify a certificate.
+import coefficient_reflection
+
++ ic.add_nn (xs : list ℝ) (p : ic.nonneg xs) :
+    ∀ ys, ic.nonneg ys → ic.nonneg (ic.add xs ys)
+  unfold ic.nonneg at p ⊢
+  induction xs with p ys q x xs ih p ys q
+  · exact q
+  · simp only [all] at p
+    cases ys with y ys
+    · simp only [ic.add,all]
+      exact ⟨by simp [list.getD]; exact p.1,ih p.2 [] q⟩
+    · simp only [all] at q
+      simp only [ic.add,all,list.getD,list.tail]
+      exact ⟨by linarith [p.1,q.1],ih p.2 ys q.2⟩
+
++ ic.scale_nn (x : ℝ) (xs : list ℝ) (p : 0 ≤ x) (q : ic.nonneg xs) :
+    ic.nonneg (ic.scale x xs)
+  unfold ic.nonneg at q ⊢
+  induction xs with q y ys ih q
+  · exact q
+  · simp only [all] at q
+    simp only [ic.scale,all]
+    exact ⟨mul_nonneg.real x y p q.1,ih q.2⟩
+
++ ic.mul_nn (xs ys : list ℝ) (p : ic.nonneg xs) (q : ic.nonneg ys) :
+    ic.nonneg (ic.mul xs ys)
+  unfold ic.nonneg at p
+  induction xs with p x xs ih p
+  · exact p
+  · simp only [all] at p
+    have r : ic.nonneg (0 :: ic.mul xs ys)
+      unfold ic.nonneg; simp only [all]; exact ih p.2
+    exact ic.add_nn _ (ic.scale_nn x ys p.1 q) _ r
+
+-> ic.Cone (f : ℝ → ℝ) : Prop :=
+  ∃ xs : list ℝ, ic.nonneg xs ∧ ∀ t, f t = ic.eval t xs
+
++ ic.read (xs : list ℝ) (p : ic.Cone (fun t => ic.eval t xs)) : ic.nonneg xs
+  obtain ⟨ys,q,e⟩ := p
+  exact ic.reflect xs ys (by intro t ht; exact e t) q
+
++ ic.rename (f g : ℝ → ℝ) (p : ic.Cone f) (e : ∀ t, f t = g t) : ic.Cone g
+  have eq : f = g := by funext t; exact e t
+  rw [←eq]; exact p
+
++ ic.linear (x y : ℝ) (px : 0 ≤ x) (py : 0 ≤ y) : ic.Cone (fun t => x+t*y)
+  refine ⟨[x,y],?_,?_⟩
+  · simp [ic.nonneg,all]; exact ⟨px,py⟩
+  · intro t; simp [ic.eval]
+
++ ic.plus (f g : ℝ → ℝ) (p : ic.Cone f) (q : ic.Cone g) : ic.Cone (fun t => f t+g t)
+  obtain ⟨xs,u,e⟩ := p; obtain ⟨ys,v,h⟩ := q
+  refine ⟨ic.add xs ys,ic.add_nn _ u _ v,?_⟩
+  intro t; rw [ic.eval_add,e,h]
+
++ ic.times (f g : ℝ → ℝ) (p : ic.Cone f) (q : ic.Cone g) : ic.Cone (fun t => f t*g t)
+  obtain ⟨xs,u,e⟩ := p; obtain ⟨ys,v,h⟩ := q
+  refine ⟨ic.mul xs ys,ic.mul_nn _ _ u v,?_⟩
+  intro t; rw [ic.eval_mul,e,h]
+
++ ic.factor (x : ℝ) (f : ℝ → ℝ) (p : 0 ≤ x) (q : ic.Cone f) : ic.Cone (fun t => x*f t)
+  obtain ⟨xs,u,e⟩ := q
+  refine ⟨ic.scale x xs,ic.scale_nn x xs p u,?_⟩
+  intro t; rw [ic.eval_scale,e]

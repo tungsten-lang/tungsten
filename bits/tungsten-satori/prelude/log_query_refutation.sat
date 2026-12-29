@@ -1,0 +1,35 @@
+-- A failed pair of nested quantifiers has a depth-two trace.
+-- At most four zero-based row references are needed. Only search
+-- enumerates traces. Replay reconstructs one scalar inequality.
+import log_trace_search
+
+-> frc.check (rs : list fme.Row) (b c : Prop) (t : frc.Step (frc.Step ℕ)) : Prop :=
+  frc.legal rs c t ∧ ¬fme.ground (frc.bottom rs b c t)
+
+-> frc.find (rs : list fme.Row) (b c : Prop) : frc.Step (frc.Step ℕ) :=
+  frc.seek (frc_keep (frc_keep 0)) (fun t => fme.ground (frc.bottom rs b c t)) (frc.paths rs c)
+
++ frc.all_at (rs : list fme.Row) (b c : Prop) :
+    fme.query rs b c ↔ ∀ t, frc.legal rs c t → fme.ground (frc.bottom rs b c t)
+  have k := frc.project rs (frc.inside rs) (frc.read rs) (frc.original rs) c
+  have g := frc.project (fme.project c rs) _ _ k b
+  unfold fme.query; unfold frc.legal; unfold frc.bottom; exact g fme.ground
+
++ frc.sound (rs : list fme.Row) (b c : Prop) (t : frc.Step (frc.Step ℕ)) (h : frc.check rs b c t) :
+    ¬fme.query rs b c
+  intro m; exact h.2 ((frc.all_at rs b c).mp m t h.1)
+
++ frc.complete (rs : list fme.Row) (b c : Prop) (h : ¬fme.query rs b c) :
+    frc.check rs b c (frc.find rs b c)
+  rw [frc.all_at] at h; unfold frc.find; unfold frc.check
+  exact frc.hit _ _ (frc.paths_ok rs c) (frc_keep (frc_keep 0)) (fun t => fme.ground (frc.bottom rs b c t)) h
+
++ frc.find_iff (rs : list fme.Row) (b c : Prop) :
+    frc.check rs b c (frc.find rs b c) ↔ ¬fme.quant (fme.region rs) b c
+  rw [←fme.query_at]; exact ⟨frc.sound rs b c _,frc.complete rs b c⟩
+
++ frc.refutable (rs : list fme.Row) (b c : Prop) :
+    (∃ t, frc.check rs b c t) ↔ ¬fme.quant (fme.region rs) b c
+  rw [←fme.query_at]; constructor
+  · intro h; obtain ⟨t,m⟩ := h; exact frc.sound rs b c t m
+  · intro h; exact ⟨frc.find rs b c,frc.complete rs b c h⟩

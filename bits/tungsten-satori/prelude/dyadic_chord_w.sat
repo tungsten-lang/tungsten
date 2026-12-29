@@ -1,0 +1,41 @@
+-- Use just the two opposite-side sums with the four-site W bound.
+import dyadic_chord_exchange
+import dyadic_balanced_square
+
+-> xt.certificate (d : ℕ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (i j k l : ℕ)
+    (w : xz.Plan) (W : ℝ) : Prop :=
+  xt.test w.k w.A w.B w.T w.z w.N ∧
+  xz.fits w.A (xw.peak d u b i l+xw.peak d u b j k) 1 ∧
+  xz.fits w.B (xw.peak d u b k l+xw.peak d u b i j) 1 ∧
+  (w.N:ℝ) ≤ (w.z:ℝ)*(W+xw.need b j l)
+
++ db.chord_w (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (i j k l : ℕ) (e : xw.valid d i j k l)
+    (w : xz.Plan) (W : ℝ) (cert : xt.certificate d u b i j k l w W)
+    (H : db.Old → ℝ) (t : db.chord_system d s v (dcb.caps (s*log 2) u) (dcb.floors (s*log 2) b) H) :
+    dhx.edge H (v i) (v k) < s*log 2*W
+  obtain ⟨q,n⟩ := xw.layout d i j k l e v a
+  obtain ⟨p,ai,aj,ak,al,f⟩ := e
+  obtain ⟨ij,ik,il,jk,jl,kl⟩ := xw.six i j k l f
+  obtain ⟨c,g,o,r⟩ := cert
+  have pl := mul_pos.real _ _ hs (log_pos 2 (by decide))
+  have il0 := (xw.range d s hs v a u b H t i l ai al il).2
+  have jk0 := (xw.range d s hs v a u b H t j k aj ak jk).2
+  have kl0 := (xw.range d s hs v a u b H t k l ak al kl).2
+  have ij0 := (xw.range d s hs v a u b H t i j ai aj ij).2
+  have jl0 := (xw.range d s hs v a u b H t j l aj al jl).1
+  have A := xz.lift_sum w.A _ _ _ _ _ pl il0 jk0 g
+  have B := xz.lift_sum w.B _ _ _ _ _ pl kl0 ij0 o
+  have F := db.w_gap d p s hs H t.1 (fun r => v (xw.pick i j k l r)) q n w.k w.A w.B w.T w.z w.N c A B
+  exact xw.reduce (s*log 2) (dhx.edge H (v i) (v k)) (dhx.edge H (v j) (v l)) W _ w.z w.N pl F jl0 r
+
++ db.chord_w_no (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (i j k l : ℕ) (e : xw.valid d i j k l)
+    (w : xz.Plan) (cert : xt.certificate d u b i j k l w (xw.need b i k)) :
+    ¬db.chord_possible d s v u b
+  intro f; obtain ⟨H,t⟩ := f
+  have j0 := db.chord_w d s hs v a u b i j k l e w _ cert H t
+  obtain ⟨p,ai,aj,ak,al,q⟩ := e
+  have ik := (xw.six i j k l q).2.1
+  have r0 := (xw.range d s hs v a u b H t i k ai ak ik).1
+  linarith

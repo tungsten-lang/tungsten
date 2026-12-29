@@ -1,0 +1,24 @@
+import simple_pairing_dyadic
+
++ twd.half : fpar.dyadic (1/2)
+  exact ⟨1,1,by decide⟩
+
++ twd.third : ¬fpar.dyadic (1/3)
+  intro h
+  have l := fpar.outside (1/3) ⟨1,0,by decide⟩ h
+  linarith
+
++ twd.seven : spn.fills 7 28 (fun i => -3)
+  have a : ∀ i < 28, fpar.dyadic (-3) := by intro i hi; exact ⟨0,-3,by decide⟩
+  apply (spn.dyadic_iff 7 28 (by decide) (by decide) (by decide) (fun i => -3) a).mpr
+  decide
+
++ twd.impossible (D : ℕ → ℝ) (h : ∀ i < 351, fpar.dyadic (D i)) : ¬spn.fills 26 351 D
+  intro t
+  have e := (spn.dyadic_iff 26 351 (by decide) (by decide) (by decide) D h).mp t
+  obtain u | u := e.1 <;> omega
+
++ twd.lower (A B : ℕ → ℕ → ℝ) (f : spn.frame 27 378 A B) :
+    13 ≤ spn.nondyadic 27 378 A B
+  have u : sws.minimum 27 = 13 := by decide
+  rw [←u]; exact spn.denominator_window 27 378 (by decide) (by decide) (by decide) A B f

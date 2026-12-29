@@ -1,0 +1,40 @@
+import simple_pairing_window
+import simple_pairing_six
+
++ spt.pattern : spn.gap 3 sp6.A sp6.B 2 ≠ spn.gap 3 sp6.A sp6.B 0
+  decide
+
++ spt.variable : ¬∃ d e, sqf.frame 3 6 sp6.A sp6.B d e
+  intro t; obtain ⟨d,e,h⟩ := t
+  have a := h 0 (by decide) 0 (by decide); have b := h 2 (by decide) 2 (by decide)
+  unfold fp.unit at a b
+  apply spt.pattern; unfold spn.gap; linarith
+
++ spt.cyclic : spn.exists_at 23 276
+  apply (sfm.equal_iff 23 276 (by decide) (by decide) 129600 (by decide)).mp
+  exact ⟨fr23.U,fr23.V,fr23.A,fr23.B,fr23.C,fr23.C,fr23.simple⟩
+
++ spt.optimum : spn.beats 26 351 1 1 ↔ spn.exists_at 26 351
+  rw [spn.criterion 26 351 (by decide) 1 1 (by decide)]
+  constructor
+  · intro h; exact h.2.2.2.2
+  · intro h; exact ⟨by decide,by decide,by decide,by decide,h⟩
+
++ spt.sign : ¬spn.beats 26 351 1 (-1)
+  intro p; have t := ((spn.criterion 26 351 (by decide) 1 (-1) (by decide)).mp p).2.2.2.1
+  linarith
+
++ spt.extra : ¬spn.beats 26 352 1 1
+  intro p; have t := ((spn.criterion 26 352 (by decide) 1 1 (by decide)).mp p).2.2.1
+  omega
+
+-- The two P rows sum to zero and the Gram matrix is singular.
+-> spt.P (i j : ℕ) : ℝ := if i = 0 then fp.unit 0 j else -fp.unit 0 j
+-> spt.Q (i j : ℕ) : ℝ := -spt.P i j
+
++ spt.singular : fvd.gram 2 spt.P spt.Q (fun i => -2)
+  decide
+
++ spt.line (v : ℕ → ℝ) (h : ∀ i < 2, finite_l2.dot 2 (spt.P i) v = 0) :
+    ∀ j < 2, v j = (v 1/fp.unit 1 1)*fp.unit 1 j
+  exact fvd.line 2 spt.P spt.Q (fun i => -2) spt.singular (fp.unit 1) v 0 0 (by decide) h 1 (by decide) (by decide)

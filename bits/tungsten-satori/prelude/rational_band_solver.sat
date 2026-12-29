@@ -1,0 +1,52 @@
+-- Both definitive answers include a proof of admissibility.
+-- A failed domain test is inconclusive, never a vacuous success.
+import rational_band_grid
+import rational_band_validation
+
+-> rb.probe (w : rb.Band) (rs : list (list ℝ)) (n : ℕ) (x : ℝ) : bi.Answer :=
+  if rb.miss w rs n x then bi_no x (rb.row w rs n x) else bi_more
+
+-> rb.solve (w : rb.Band) (rs : list (list ℝ)) (n : ℕ) : bi.Answer :=
+  if rb.check w n then
+    if bc.verify rs w.p w.q w.r w.l w.h n then bi_yes else rb.probe w rs n (rb.column w rs n)
+  else bi_more
+
+-> rb.correct (w : rb.Band) (rs : list (list ℝ)) : bi.Answer → Prop
+  | bi_yes => rb.admissible w ∧ rb.valid w rs
+  | bi_no x y => rb.admissible w ∧ rb.inside w x y ∧ br.value x y rs < 0
+  | bi_more => True
+
++ rb.sound (w : rb.Band) (rs : list (list ℝ)) (n : ℕ) :
+    rb.correct w rs (rb.solve w rs n)
+  unfold rb.solve; by_cases p : rb.check w n
+  · rw [if_pos p]
+    have ok := rb.check_ok w n p
+    by_cases cert : bc.verify rs w.p w.q w.r w.l w.h n
+    · rw [if_pos cert]; simp only [rb.correct]
+      exact ⟨ok,bc.sound rs w.p w.q w.r w.l w.h ok.1 ok.2 n cert⟩
+    · rw [if_neg cert]; unfold rb.probe
+      by_cases m : rb.miss w rs n (rb.column w rs n)
+      · rw [if_pos m]; simp only [rb.correct]
+        have x := grid.pick_mem (rb.miss w rs n) n w.l w.h ok.1
+        have t := grid.pick_mem (rb.neg w rs (rb.column w rs n)) n 0 1 (by decide)
+        exact ⟨ok,rb.decode w ok (rb.column w rs n) _ x.1 x.2 t.1 t.2,m⟩
+      · rw [if_neg m]; trivial
+  · rw [if_neg p]; trivial
+
++ rb.yes (w : rb.Band) (rs : list (list ℝ)) (n : ℕ) (p : rb.solve w rs n = bi_yes) :
+    rb.admissible w ∧ rb.valid w rs
+  have f := rb.sound w rs n; rw [p] at f; exact f
+
++ rb.gap (w : rb.Band) (rs : list (list ℝ)) (n : ℕ) (x y : ℝ) (p : rb.solve w rs n = bi_no x y) :
+    rb.admissible w ∧ rb.inside w x y ∧ br.value x y rs < 0
+  have f := rb.sound w rs n; rw [p] at f; exact f
+
++ rb.no (w : rb.Band) (rs : list (list ℝ)) (n : ℕ) (x y : ℝ) (p : rb.solve w rs n = bi_no x y) :
+    ¬rb.valid w rs
+  obtain ⟨ok,h,g⟩ := rb.gap w rs n x y p
+  intro f; linarith [f x y h.1 h.2.1 h.2.2.1 h.2.2.2]
+
++ rb.invalid (w : rb.Band) (rs : list (list ℝ)) (n : ℕ) (p : ¬rb.admissible w) :
+    rb.solve w rs n = bi_more
+  have miss : ¬rb.check w n := by intro q; exact p (rb.check_ok w n q)
+  unfold rb.solve; rw [if_neg miss]

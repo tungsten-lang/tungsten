@@ -1,0 +1,60 @@
+-- R is the excess of the 2+3 cut balance over twice the total
+-- edge balance. Each of nine cut margins must cover the same
+-- charge. Use exact powers, even at the logarithmic boundary.
+import five_metric_order
+import realx
+
+-> fr.pay (R b : ℕ) : Prop := 7^(R+2*b) ≤ 2^(2*R+6*b)
+-> fr.allowed (R b : ℝ) : Prop :=
+  (R+2*b)*log 7 ≤ (2*R+6*b)*log 2
+
++ fr.logarithm (n k : ℕ) :
+    7^n ≤ 2^k ↔ (n:ℝ)*log 7 ≤ (k:ℝ)*log 2
+  have z : ((7:ℕ):ℝ) = 7 := by decide
+  have u : ((2:ℕ):ℝ) = 2 := by decide
+  rw [←cast_le.real,cast_pow.real,cast_pow.real,z,u]
+  rw [←log_le_log _ _ (pow_pos.real 7 n (by decide)) (pow_pos.real 2 k (by decide)),
+    log_pow 7 n (by decide),log_pow 2 k (by decide)]
+
++ fr.pay_iff (R b : ℕ) : fr.pay R b ↔ fr.allowed (R:ℝ) (b:ℝ)
+  unfold fr.pay; unfold fr.allowed
+  have u : ((2:ℕ):ℝ) = 2 := by decide
+  have v : ((6:ℕ):ℝ) = 6 := by decide
+  rw [fr.logarithm]; simp only [cast_add.real,cast_mul.real,u,v]
+
++ fr.positive : 0 < 3*log 2 - log 7
+  have z := (log_lt_log 7 (2^3) (by decide) (by decide)).mpr (by decide)
+  rw [log_pow 2 3 (by decide)] at z; linarith
+
++ fr.more (R b c : ℝ) (u : b ≤ c) (p : fr.allowed R b) : fr.allowed R c
+  unfold fr.allowed at p ⊢
+  linarith [mul_nonneg.real (c-b) (3*log 2-log 7) (by linarith) (by linarith [fr.positive])]
+
+-- The actual supply R may be signed. Only a positive R needs
+-- any supporting slack. The coefficient is kept symbolic here.
+-> fr.floor (R : ℝ) : ℝ := R*(log 7 - 2*log 2)/(2*(3*log 2 - log 7))
+
++ fr.charge (R b : ℝ) : fr.allowed R b ↔ fr.floor R ≤ b
+  unfold fr.allowed; unfold fr.floor
+  rw [div_le_iff.real _ _ _ (by linarith [fr.positive])]
+  constructor <;> intro h <;> linarith
+
++ fr.nonneg (R : ℝ) (h : 0 ≤ R) : 0 ≤ fr.floor R
+  have t := (log_le_log (2^2) 7 (by decide) (by decide)).mpr (by decide)
+  rw [log_pow 2 2 (by decide)] at t
+  unfold fr.floor
+  apply div_nonneg.real
+  · exact mul_nonneg.real R (log 7 - 2*log 2) h (by linarith)
+  · linarith [fr.positive]
+
+-- A is the sum of six cross prices, W is the single within-pair
+-- price, Z is the triangle perimeter. The nine triangle slacks
+-- sum to 3A - 3W - 2Z.
++ fr.reserve (R A W Z : ℝ) (h : 0 ≤ R)
+    (book : 2*log 2 + W ≤ A) (seven : Z ≤ log 7) :
+    0 ≤ R*(A-W-Z)+fr.floor R*(3*A-3*W-2*Z)
+  have z := (fr.charge R (fr.floor R)).mpr (le_refl.real _)
+  unfold fr.allowed at z; have b := fr.nonneg R h
+  have l := mul_nonneg.real (R+2*fr.floor R) (A-W-Z-(2*log 2-log 7)) (by linarith) (by linarith)
+  have u := mul_nonneg.real (fr.floor R) (A-W-2*log 2) b (by linarith)
+  linarith

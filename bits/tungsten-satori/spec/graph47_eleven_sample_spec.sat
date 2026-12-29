@@ -1,0 +1,12 @@
+import graph47_eleven_sample
+
++ nqt.table_count : 949 = 320+320+309 ∧ 44*(949+165-44) = 47080
+  decide
+
++ nqt.no_shift : (∃ B, g47.table 949 B g47.band) ↔ ∃ d R S Y, g47.sample949 d R S Y
+  rw [←g47.eleven_short,←g47.sample949_iff]
+
++ nqt.lastbit (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (h : g47.sample949 d R S Y)
+    (p : fcx.selected d R S 948 164) : ∃ D E, g47.table 960 D E ∧ D 948 164 = Y 948 164
+  obtain ⟨D,E,g,_,v⟩ := g47.restore949 _ _ _ _ h
+  exact ⟨D,E,g,v 948 (by decide) 164 (by decide) p⟩

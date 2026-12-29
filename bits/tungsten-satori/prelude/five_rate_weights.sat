@@ -1,0 +1,49 @@
+-- A triangle bound with L copies and U binary diagonals yields
+-- integer coefficients U-2L and 6L-2U in the five-site price test.
+import five_price_rates
+
+-> dar.range (L U : ℕ) : Prop := 2*L ≤ U ∧ U < 3*L
+-> dar.a (L U : ℕ) : ℕ := U-2*L
+-> dar.b (L U : ℕ) : ℕ := 6*L-2*U
+-> dar.step (L : ℕ) : ℝ := log 2/(2*(L:ℝ))
+-> dar.u (L U : ℕ) : ℝ := (dar.a L U:ℝ)*dar.step L
+-> dar.v (L U : ℕ) : ℝ := (dar.b L U:ℝ)*dar.step L
+
++ dar.positive (L U : ℕ) (r : dar.range L U) : 0 < (L:ℝ) ∧ 0 < dar.step L
+  unfold dar.range at r
+  have p : 0 < (L:ℝ) := (cast_pos.real L).mpr (by omega)
+  exact ⟨p,div_pos.real _ _ (log_pos 2 (by decide)) (by linarith)⟩
+
++ dar.weights (L U : ℕ) (r : dar.range L U) :
+    0 ≤ dar.u L U ∧ 0 < dar.v L U ∧
+    2*dar.u L U + dar.v L U = log 2 ∧
+    (L:ℝ)*(6*dar.u L U + 2*dar.v L U) = (U:ℝ)*log 2
+  obtain ⟨l,t⟩ := dar.positive L U r
+  unfold dar.range at r
+  have q : 0 < (dar.b L U:ℝ) := (cast_pos.real _).mpr (by unfold dar.b; omega)
+  unfold dar.u; unfold dar.v
+  refine ⟨mul_nonneg.real _ (dar.step L) (cast_nonneg.real (dar.a L U)) (by linarith),mul_pos.real _ _ q t,?_⟩
+  have x : 2*dar.a L U + dar.b L U = 2*L := by unfold dar.a; unfold dar.b; omega
+  have y : 6*dar.a L U + 2*dar.b L U = 2*U := by unfold dar.a; unfold dar.b; omega
+  have e : ((2:ℕ):ℝ) = 2 := by decide
+  have f : ((6:ℕ):ℝ) = 6 := by decide
+  have h := congrArg (fun n : ℕ => (n:ℝ)) x
+  have k := congrArg (fun n : ℕ => (n:ℝ)) y
+  simp only [cast_add.real,cast_mul.real,e,f] at h k
+  have w : dar.step L*(2*(L:ℝ)) = log 2 := mul_div_cancel.real (log 2) (2*(L:ℝ)) (by linarith)
+  constructor
+  · linarith [congrArg (fun a => a*dar.step L) h]
+  · linarith [congrArg (fun a => (L:ℝ)*a*dar.step L) k,congrArg (fun a => (U:ℝ)*a) w]
+
+-> dar.test (L U R b : ℕ) : Prop := dar.a L U*R ≤ dar.b L U*b
+
++ dar.test_iff (L U : ℕ) (r : dar.range L U) (R b : ℕ) :
+    dar.u L U*(R:ℝ) ≤ dar.v L U*(b:ℝ) ↔ dar.test L U R b
+  have l := (dar.positive L U r).2
+  unfold dar.u; unfold dar.v; unfold dar.test
+  rw [←cast_le.real,cast_mul.real,cast_mul.real]
+  constructor
+  · intro h; by_contra bad
+    have t : (dar.b L U:ℝ)*(b:ℝ) < (dar.a L U:ℝ)*(R:ℝ) := by linarith
+    linarith [mul_lt_mul_of_pos_right.real _ _ _ t l]
+  · intro h; linarith [mul_le_mul_of_nonneg_right.real _ _ (dar.step L) h (by linarith)]

@@ -1,0 +1,69 @@
+-- Decide a generic zero identity between sums of signs. When
+-- the sum is generically nonnegative, one linear trace suffices.
+import sign_sum_samples
+
+-> ss.test (l h : ℝ) (ps : list (list ℝ)) : Prop :=
+  cq.net (cq.trace (ss.nodes l h ps) ps) l h = 0
+
+-> ss.vanish (l h : ℝ) (ps : list (list ℝ)) : Prop :=
+  bp.generic (fun x => l ≤ x → x ≤ h → cq.sum x ps = 0)
+
++ ss.trace_iff (l h : ℝ) (ord : l < h) (ps : list (list ℝ))
+    (nn : bp.generic (fun x => 0 ≤ cq.sum x ps)) :
+    ss.test l h ps ↔ ∀ t, l < t → t < h → ic.eval t (ss.nodes l h ps) = 0 → cq.sum t ps = 0
+  have ok : bp.generic (fun x => l ≤ x → x ≤ h → 0 ≤ cq.sum x ps)
+    apply bp.lift _ _ nn; intro x v i j; exact v
+  have r : cq.rises (cq.trace (ss.nodes l h ps) ps) l h
+    intro x i j
+    have e := cq.trace_jump _ ps (ss.nodes_live l h ps) x; unfold cq.jump at e
+    by_cases z : ic.eval x (ss.nodes l h ps) = 0
+    · rw [if_pos z] at e
+      have n : ic.eval x (ss.cuts l h ps) ≠ 0 := by intro b; exact ss.avoid l h ps x b z
+      have a := ss.transfer ps l h (fun v => 0 ≤ v) ok x i j ((ss.regular l h ps x i j).mp n)
+      linarith
+    · rw [if_neg z] at e; linarith
+  unfold ss.test; rw [cq.flat _ (cq.trace_germs (ss.nodes l h ps) ps) l h ord r]
+  constructor
+  · intro f t i j z
+    have e := cq.trace_jump _ ps (ss.nodes_live l h ps) t
+    rw [if_pos z] at e; linarith [f t i j]
+  · intro f t i j; rw [cq.trace_jump _ ps (ss.nodes_live l h ps) t]
+    by_cases z : ic.eval t (ss.nodes l h ps) = 0
+    · rw [if_pos z,f t i j z]; ring
+    · rw [if_neg z]
+
++ ss.exact (l h : ℝ) (ord : l < h) (ps : list (list ℝ))
+    (nn : bp.generic (fun x => 0 ≤ cq.sum x ps)) : ss.test l h ps ↔ ss.vanish l h ps
+  rw [ss.trace_iff l h ord ps nn]
+  constructor
+  · intro f
+    have live : ¬ic.zeros (ss.cuts l h ps)
+      obtain ⟨x,v⟩ := ic.nonzero_value _ (ss.base_live l h ps)
+      exact ic.eval_nz _ x (by intro z; exact v ((alg.radical_iff _ (ss.base_live l h ps) x).mp z))
+    refine ⟨ss.cuts l h ps,live,?_⟩
+    intro x u a b
+    have i : l < x := by by_contra bad; have e : x = l := by linarith; rw [e] at u; exact u (ss.ends l h ps).1
+    have j : x < h := by by_contra bad; have e : x = h := by linarith; rw [e] at u; exact u (ss.ends l h ps).2
+    by_contra no
+    obtain ⟨t,g,k,z,w⟩ := ss.sample l h ps x i j ((ss.regular l h ps x i j).mp u) no
+    exact w (f t g k z)
+  · intro ok x i j z
+    have n : ic.eval x (ss.cuts l h ps) ≠ 0 := by intro b; exact ss.avoid l h ps x b z
+    exact ss.transfer ps l h (fun v => v = 0) ok x i j ((ss.regular l h ps x i j).mp n)
+
+-> ss.identity (l h : ℝ) (p q : list (list ℝ)) : Prop :=
+  ss.test l h (cq.times (bp.sub p q) (bp.sub p q))
+
++ ss.identity_iff (l h : ℝ) (ord : l < h) (p q : list (list ℝ)) :
+    ss.identity l h p q ↔ bp.generic (fun x => l ≤ x → x ≤ h → cq.sum x p = cq.sum x q)
+  have f : ∀ x, cq.sum x (cq.times (bp.sub p q) (bp.sub p q)) =
+      (cq.sum x p - cq.sum x q)*(cq.sum x p - cq.sum x q)
+    intro x; rw [cq.sum_times,bp.sub_at]
+  have g : bp.generic (fun x => 0 ≤ cq.sum x (cq.times (bp.sub p q) (bp.sub p q)))
+    apply bp.always; intro x; rw [f x]; nlinarith
+  unfold ss.identity
+  rw [ss.exact _ _ ord _ g]; unfold ss.vanish
+  constructor
+  · intro v; apply bp.lift _ _ v; intro x k i j
+    have e := k i j; rw [f x] at e; nlinarith
+  · intro v; apply bp.lift _ _ v; intro x k i j; rw [f x,k i j]; ring

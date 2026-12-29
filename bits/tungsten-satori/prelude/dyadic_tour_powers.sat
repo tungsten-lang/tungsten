@@ -1,0 +1,55 @@
+-- Homogeneous sums need only one integer power comparison.
+-- The formula also works for repeated rows of a balanced table.
+import expression_homogeneous
+import dyadic_tour_solver
+
+-> dpg.weight (d m : ℕ) (e : sc.Expr) : ℕ :=
+  (m*sc.mass e)^(d+2)*4^(sc.degree e)
+
++ dpg.power_min (d m : ℕ) (e : sc.Expr) (h : sc.homogeneous e) :
+    db.polygon_min d m e ^ (d+2) = (dpg.weight d m e:ℝ)
+  have f : ((4:ℕ):ℝ) = 4 := by decide
+  unfold db.polygon_min; unfold dpg.weight
+  rw [sc.homogeneous_eval _ e h,←mul_assoc.real,mul_pow.real,←pow_mul.real,mul_comm.nat (sc.degree e) (d+2),pow_mul.real,dpg.power _ (by omega)]
+  rw [cast_mul.real,cast_pow.real,cast_pow.real,cast_mul.real,f]
+
++ dpg.lift_test (n k w : ℕ) (p : 0 < n) (t : ℝ) (a : 0 ≤ t) (f : t^n = (w:ℝ)) :
+    ((k:ℝ) ≤ t ↔ k^n ≤ w) ∧ ((k:ℝ) < t ↔ k^n < w)
+  rw [←cast_le.real (k^n) w,←cast_lt.real (k^n) w,cast_pow.real,←f]
+  constructor
+  · constructor
+    · intro h; exact pow_le_pow_left.real _ _ n (cast_nonneg.real k) h
+    · intro h; by_contra bad; linarith [pow_lt_pow_left.real t (k:ℝ) n a (by linarith) (by omega)]
+  · constructor
+    · intro h; exact pow_lt_pow_left.real _ _ _ (cast_nonneg.real k) h (by omega)
+    · intro h; by_contra bad; linarith [pow_le_pow_left.real t (k:ℝ) n a (by linarith)]
+
++ db.polygon_powers (d m k : ℕ) (e : sc.Expr) (h : sc.homogeneous e) :
+    (db.polygon_test d m k e ↔ k^(d+2) ≤ dpg.weight d m e) ∧
+    (db.polygon_strict d m k e ↔ k^(d+2) < dpg.weight d m e)
+  rw [(dpg.tests d m k e).1,(dpg.tests d m k e).2]
+  exact dpg.lift_test (d+2) k _ (by omega) _ (dpg.size_bound d m e).1 (dpg.power_min d m e h)
+
++ db.polygon_size_test (d m k : ℕ) (e : sc.Expr) :
+    k ≤ db.polygon_size d m e ↔ db.polygon_test d m k e
+  rw [(dpg.tests d m k e).1]
+  obtain ⟨a,b⟩ := db.polygon_size_bounds d m e
+  constructor
+  · intro h; linarith [(cast_le.real _ _).mpr h]
+  · intro h; by_contra bad
+    have t := (cast_le.real (db.polygon_size d m e+1) k).mpr (by omega)
+    rw [cast_succ.real] at t; linarith
+
++ db.polygon_bracket (d m k : ℕ) (e : sc.Expr) (h : sc.homogeneous e) :
+    db.polygon_size d m e = k ↔ k^(d+2) ≤ dpg.weight d m e ∧ dpg.weight d m e < (k+1)^(d+2)
+  have a := db.polygon_size_test d m k e
+  have b := db.polygon_size_test d m (k+1) e
+  rw [(db.polygon_powers d m k e h).1] at a
+  rw [(db.polygon_powers d m (k+1) e h).1] at b
+  constructor
+  · intro t; constructor
+    · exact a.mp (by omega)
+    · by_contra bad
+      have y := b.mpr (by omega); omega
+  · intro t; have u := a.mpr t.1
+    by_contra bad; have y := b.mp (by omega); have z := t.2; omega

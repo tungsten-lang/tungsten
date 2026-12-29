@@ -1,0 +1,46 @@
+-- A frame of dyads already has the upper frame bound of a full
+-- frame. Only the missing matrices are needed for this direction.
+import finite_residual_selection
+
++ fqr.bound (k n d : ℕ) (o : 0 < n) (y : 2*(n+d+1) = k*(k+1)) (a : ℝ) (A : ℕ → ℕ → ℝ)
+    (p : 0 < a) (z : a^2 = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) (x : ℕ → ℝ) :
+    fop.form k n A x x ≤ fqm.scale k a*finite_l2.dot k x x
+  obtain ⟨T,g,_,b⟩ := fqm.extend_matrices k n d y a A p z h
+  have u : n+d+1 = n+(d+1) := by omega
+  rw [u] at g
+  let M := fbt.tail n T
+  have s : ∀ i < d+1, smq.sym (M i)
+    intro i hi; rw [M_def,fbt.tail]; exact g.2.2.2.1 (n+i) (by omega)
+  have c : fbt.cross k (d+1) M := by rw [M_def]; exact fbt.remainder k n (d+1) T _ _ g A b
+  have t : ∀ i < d+1, fbt.B k M (A 0) (A 0) i = 1
+    intro i hi; rw [fbt.test,←b 0 o,M_def,fbt.tail,g.2.2.2.2.2 (n+i) (by omega) 0 (by omega),fp.unit,if_neg (by omega)]; ring
+  have v := fp.norm (d+1) (fbt.B k M (A 0) x)
+  rw [fbt.fold k (d+1) M s c] at v
+  have f : finite_l2.dot (d+1) (fbt.B k M (A 0) (A 0)) (fbt.B k M x x) = ∑ i < d+1, fbt.B k M x x i
+    rw [finite_l2.dot]; apply sum_below.congr; intro i hi; rw [t i hi]; ring
+  rw [f,M_def] at v
+  linarith [fqr.account k n (d+1) T _ _ g A b x]
+
++ fqr.error (n : ℕ) (x y : ℕ → ℝ) (c : ℝ) :
+    finite_l2.dot n (fun i => y i-c*x i) (fun i => y i-c*x i) =
+      finite_l2.dot n y y-2*c*finite_l2.dot n x y+c^2*finite_l2.dot n x x
+  rw [fp.subtract,finite_l2.dot_comm n y,finite_l2.dot_comm n x,fp.subtract,fp.subtract,finite_l2.dot_comm n y x]; ring
+
++ fqr.saturated (k n : ℕ) (A : ℕ → ℕ → ℝ) (c : ℝ) (p : 0 < c)
+    (h : ∀ x, fop.form k n A x x ≤ c*finite_l2.dot k x x)
+    (x : ℕ → ℝ) (e : fop.form k n A x x = c*finite_l2.dot k x x) :
+    ∀ i < k, fop.act k n A x i = c*x i
+  let y := fop.act k n A x
+  have v : finite_l2.dot k x y = c*finite_l2.dot k x x := by rw [y_def,fop.right,e]
+  have u : fop.form k n A x y = finite_l2.dot k y y := by rw [←fop.left,y_def]
+  let w := fun i => y i-c*x i
+  have z : finite_l2.dot k w w = 0
+    have r := fp.norm n (fun i => fbi.map k A y i-c*fbi.map k A x i)
+    rw [fqr.error] at r
+    change 0 ≤ fop.form k n A y y-2*c*fop.form k n A x y+c^2*fop.form k n A x x at r
+    rw [u,e] at r
+    have q : c*finite_l2.dot k w w ≤ 0
+      rw [w_def,fqr.error,v]; linarith [h y]
+    nlinarith [fp.norm k w]
+  intro i hi; have f := fsq.norm_zero k w z i hi
+  rw [w_def,y_def] at f; linarith

@@ -1,0 +1,33 @@
+-- Prefer a required equation. Full projection is needed only
+-- when no first-coordinate polynomial is available.
+import pair_listing
+
+-> lx.plan (r : tf.Rect) (f : fq.Form) (g : ℕ → qf.Form) (n m : ℕ) : lx.Result :=
+  if ic.zeros (tf.xeq f) then
+    if fc.bulk r.l r.h (g 0) then lx_infinite else lx.sweep r f (fc.hull r.l r.h (g 0)) n m
+  else lx.sweep r f (tf.xeq f) n m
+
++ lx.plan_ok (r : tf.Rect) (f : fq.Form) (g : ℕ → qf.Form) (pr : tf.Projects r f (g 0)) (n m : ℕ) :
+    lx.ok (tf.verify r f) (tf.pairs r f) (lx.plan r f g n m)
+  unfold lx.plan; by_cases z : ic.zeros (tf.xeq f)
+  · rw [if_pos z]; by_cases b : fc.bulk r.l r.h (g 0)
+    · rw [if_pos b]; exact fc.project_many r f (g 0) pr b
+    · rw [if_neg b]; exact lx.sweep_ok _ _ _ (fc.project_cover r f (g 0) pr b) n m
+  · rw [if_neg z]; apply lx.sweep_ok; intro x y u v; exact tf.required f x y v
+
++ lx.plan_eventual (r : tf.Rect) (f : fq.Form) (g : ℕ → qf.Form) :
+    ∃ j : ℕ, ∀ n m : ℕ, j ≤ n → j ≤ m → lx.done (lx.plan r f g n m)
+  unfold lx.plan; by_cases z : ic.zeros (tf.xeq f)
+  · rw [if_pos z]; by_cases b : fc.bulk r.l r.h (g 0)
+    · rw [if_pos b]; exact ⟨0,by intro n m i k; trivial⟩
+    · rw [if_neg b]; exact lx.sweep_eventual r f _ (fc.hull_live r.l r.h (g 0))
+  · rw [if_neg z]; exact lx.sweep_eventual r f _ z
+
++ lx.plan_stable (r : tf.Rect) (f : fq.Form) (g : ℕ → qf.Form)
+    (n m k j : ℕ) (i : n ≤ k) (u : m ≤ j) :
+    lx.follows (lx.plan r f g n m) (lx.plan r f g k j)
+  unfold lx.plan; by_cases z : ic.zeros (tf.xeq f)
+  · rw [if_pos z,if_pos z]; by_cases b : fc.bulk r.l r.h (g 0)
+    · rw [if_pos b,if_pos b]; unfold lx.follows; trivial
+    · rw [if_neg b,if_neg b]; exact lx.sweep_stable r f _ n m k j i u
+  · rw [if_neg z,if_neg z]; exact lx.sweep_stable r f _ n m k j i u

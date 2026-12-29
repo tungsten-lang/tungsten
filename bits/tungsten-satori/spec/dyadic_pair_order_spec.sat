@@ -1,0 +1,121 @@
+import dyadic_two_wire_batches
+import dyadic_pair_limit
+
+-> pair_test.x : sc.Expr := sc_arg 0
+-> pair_test.y : sc.Expr := sc_arg 1
+-> pair_test.sum : sc.Expr := sc_sum pair_test.x pair_test.y
+-> pair_test.xy : sc.Expr := sc_product pair_test.x pair_test.y
+-> pair_test.x2 : sc.Expr := sc_product pair_test.x pair_test.x
+-> pair_test.y2 : sc.Expr := sc_product pair_test.y pair_test.y
+-> pair_test.sq : sc.Expr := sc_sum pair_test.x2 pair_test.y2
+-> pair_test.twice : sc.Expr := ic.copies pair_test.xy 2
+-> pair_test.lhs : sc.Expr := ic.copies pair_test.sum 12
+-> pair_test.rhs : sc.Expr := sc_sum (ic.copies pair_test.sq 4) (ic.integer 16)
+
+-- The origin in log coordinates matters precisely when d is positive.
++ pair_test.zero : db.newBelow 0 (db.bundles 2 0 0) (db.bundles 1 1 1)
+  exact (db.bundles_order 0 2 0 0 1 1 1 (by decide) (by decide)).mpr (by decide)
+
++ pair_test.positive : ¬db.newBelow 1 (db.bundles 2 0 0) (db.bundles 1 1 1)
+  have no : ¬bi.sizes 1 2 0 0 1 1 1 := by decide
+  intro h; exact no ((db.bundles_order 1 2 0 0 1 1 1 (by decide) (by decide)).mp h)
+
++ pair_test.catalyst (T : db.New) :
+    db.newBelow 3 (db.new.mul (db.bundles 3 2 3) T) (db.new.mul (db.bundles 6 1 3) T)
+  exact (db.bundles_catalyst 3 3 2 3 6 1 3 (by decide) (by decide) T).mpr (by decide)
+
++ pair_test.corners : ¬bi.sizes 0 1 2 0 1 1 1 ∧ ¬bi.sizes 0 1 0 2 1 1 1 ∧ ¬bi.sizes 0 1 1 1 2 0 0
+  decide
+
++ pair_test.interior : db.pair_values 1 (5/4) (3/2)
+  exact (db.pair_values_iff 1 (by decide) _ _).mpr (by decide)
+
++ pair_test.boundary : db.pair_values 0 (4/3) (3/2)
+  exact db.pair_hyperbola 0 _ _ (by decide) (by decide) (by decide)
+
++ pair_test.impossible : ¬db.pair_values 0 1 1
+  intro h; have u := (db.pair_limits 0 1 1 h).2.2 rfl; nlinarith
+
+-- On the full square 2 ≤ xy fails. The returned point is unavailable
+-- in arity zero, where joining the two diagonals proves the comparison.
++ pair_test.guard : bi.decide_pair (ic.integer 1) pair_test.xy 0 = bi_no 1 1 ∧ ¬db.admissible 0 1 1
+  decide
+
++ pair_test.accept_zero :
+    db.newBelow 0 (db.pair_expr (ic.integer 1)) (db.pair_expr pair_test.xy)
+  apply (db.pair_order 0 (ic.integer 1) pair_test.xy).mpr
+  intro x y p
+  have lo := (db.pair_limits 0 x y p).2.2 rfl
+  rw [bi.integer]; change ((1+1:ℕ):ℝ) ≤ x*y; exact lo
+
++ pair_test.reject_zero :
+    ¬db.newBelow 0 (db.pair_expr pair_test.x) (db.pair_expr pair_test.y)
+  exact db.pair_decide_no 0 pair_test.x pair_test.y 0 2 1 (by decide) (by decide)
+
+-- The strips alone are inconclusive. The diagonal has a continuum of ties.
++ pair_test.strips : bi.solve pair_test.twice pair_test.sq 1 = bi_more
+  decide
+
++ pair_test.triangles : br.split pair_test.twice pair_test.sq 0
+  decide
+
++ pair_test.amgm (d : ℕ) :
+    db.newBelow d (db.pair_expr pair_test.twice) (db.pair_expr pair_test.sq)
+  exact db.pair_decide_yes d pair_test.twice pair_test.sq 0 (by decide)
+
++ pair_test.slack (k : ℕ) (pk : 0 < k) : ∃ n, bi.slack pair_test.twice pair_test.sq k n
+  exact (db.pair_limit 1 (by decide) pair_test.twice pair_test.sq).mp (pair_test.amgm 1) k pk
+
++ pair_test.strict : bi.solve pair_test.sq (sc_sum pair_test.sq (ic.integer 1)) 1 = bi_yes
+  decide
+
+-- Affine in x with a fourth-degree gap in y, and the transpose.
+-> pair_test.left : sc.Expr := ic.copies (sc_product pair_test.x pair_test.y2) 4
+-> pair_test.right : sc.Expr :=
+  sc_product pair_test.x (sc_sum (ic.integer 3) (sc_product pair_test.y2 pair_test.y2))
+
++ pair_test.affine : bi.solve pair_test.left pair_test.right 0 = bi_yes
+  decide
+
++ pair_test.transpose :
+    bi.decide_pair (bi.turn pair_test.left) (bi.turn pair_test.right) 0 = bi_yes
+  decide
+
+-- The gap is (2x-3)^2 + (2y-3)^2 - 1. No boundary sample refutes it.
++ pair_test.shallow : bi.decide_pair pair_test.lhs pair_test.rhs 0 = bi_more
+  decide
+
++ pair_test.deep : bi.decide_pair pair_test.lhs pair_test.rhs 1 = bi_no (3/2) (3/2)
+  decide
+
++ pair_test.wrong_coordinate :
+    ¬(bi.decide_pair pair_test.lhs pair_test.rhs 1 = bi_no (3/2) 1)
+  decide
+
++ pair_test.refute :
+    ¬db.newBelow 2 (db.pair_expr pair_test.lhs) (db.pair_expr pair_test.rhs)
+  exact db.pair_decide_no 2 pair_test.lhs pair_test.rhs 1 (3/2) (3/2) (by decide) pair_test.deep
+
++ pair_test.separator (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Ndata 2 s) H ∧ H db.ap = s*log (3/2) ∧ H db.bp = s*log (3/2) ∧
+      H (db.pair_expr pair_test.rhs) < H (db.pair_expr pair_test.lhs)
+  exact db.pair_decide_separator 2 pair_test.lhs pair_test.rhs 1 (3/2) (3/2) (by decide) pair_test.deep s hs
+
+#axioms db.pair_values_iff
+#axioms db.bundles_order
+#axioms db.bundles_catalyst
+#axioms bi.strict_eventual
+#axioms grid.diagonal_search
+#axioms bi.refute_iff
+#axioms br.split_ok
+#axioms br.split_iff
+#axioms bi.decide_ok
+#axioms bi.accept_eventual
+#axioms bi.reject_eventual
+#axioms db.square_order
+#axioms db.pair_witness
+#axioms db.pair_decide_iff
+#axioms db.pair_negative_iff
+#axioms db.pair_decide_separator
+#axioms bi.approximate
+#axioms db.pair_limit

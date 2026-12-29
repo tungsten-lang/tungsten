@@ -1,0 +1,52 @@
+-- Split a family of test vectors into a detecting subfamily and a
+-- complement. Indices can themselves be real vectors.
+import finite_detecting_rows
+import finite_dot_join
+
+-> flr.covers (k d : ℕ) (R : (ℕ → ℝ) → ℕ → ℝ) (T : ℕ → ℕ → ℝ) : Prop :=
+  ∀ z, (∀ i < d, finite_l2.dot k (R (T i)) z = 0) → ∀ x, finite_l2.dot k (R x) z = 0
+
++ flr.pick (k : ℕ) (R : (ℕ → ℝ) → ℕ → ℝ) :
+    ∃ d T P, d ≤ k ∧ fbi.pair k d P (fun i => R (T i)) ∧ flr.covers k d R T
+  by_contra bad
+  have b : ∀ d : ℕ, d ≤ k+1 → ∃ T P, fbi.pair k d P (fun i => R (T i))
+    induction d with a d ih a
+    · exact ⟨fp.unit,fp.unit,by intro i hi; omega⟩
+    · rw [succ_eq_add_one.nat] at a ⊢
+      obtain ⟨T,P,h⟩ := ih (by omega)
+      have t : ∃ z x, (∀ i < d, finite_l2.dot k (R (T i)) z = 0) ∧ finite_l2.dot k (R x) z ≠ 0
+        by_contra g; apply bad; refine ⟨d,T,P,by omega,h,?_⟩
+        intro z p x; by_contra v; exact g ⟨z,x,p,v⟩
+      obtain ⟨z,x,f,r⟩ := t
+      let u := fdj.scale (1/finite_l2.dot k (R x) z) z
+      have e : finite_l2.dot k u (R x) = 1
+        rw [u_def,fdj.left,finite_l2.dot_comm k z,mul_div_cancel.real _ _ r]
+      have v : fbi.orth k d (fun i => R (T i)) u
+        intro i hi; rw [finite_l2.dot_comm,u_def,fdj.left,finite_l2.dot_comm k z,f i hi]; ring
+      have l := fbi.extend k d P _ h u (R x) v e
+      refine ⟨fbi.more d T x,fbi.clear k d P u (R x),?_⟩
+      intro i hi j hj; have o := l i hi j hj
+      unfold fbi.more at o ⊢; by_cases q : j = d
+      · rw [if_pos q] at o ⊢; exact o
+      · rw [if_neg q] at o ⊢; exact o
+  obtain ⟨T,P,h⟩ := b (k+1) (by omega)
+  have l := fbi.bound k (k+1) _ _ h; omega
+
++ flr.finish (k d : ℕ) (P Q : ℕ → ℕ → ℝ) (h : fbi.pair k d P Q) :
+    ∀ m : ℕ, d+m ≤ k → ∃ C X Y, fbi.pair k (d+m) X Y ∧
+      ∀ z, fbi.orth k d Q z → fbi.orth k m C z → fbi.orth k (d+m) Y z
+  induction m with b m ih b
+  · refine ⟨fp.unit,P,Q,?_,?_⟩
+    · rw [add_zero.nat]; exact h
+    · intro z p t; rw [add_zero.nat]; exact p
+  · rw [succ_eq_add_one.nat] at b ⊢
+    obtain ⟨C,X,Y,u,v⟩ := ih (by omega)
+    obtain ⟨w,i,r,hi,l⟩ := fbi.kernel k (d+m) (by omega) Y
+    let a := fbi.eval i (w i)
+    have e := fbi.extend k (d+m) X Y u w a r (by rw [a_def]; exact fbi.pivot k i hi w l)
+    rw [←add_assoc.nat]
+    refine ⟨fbi.more m C a,fbi.clear k (d+m) X w a,fbi.more (d+m) Y a,e,?_⟩
+    intro z p t; obtain ⟨g,f⟩ := flr.more k m C a z t
+    intro j hj; unfold fbi.more; by_cases q : j = d+m
+    · rw [if_pos q]; exact f
+    · rw [if_neg q]; exact v z p g j (by omega)

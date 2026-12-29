@@ -1,0 +1,32 @@
+-- Three normal tests at F. On the kernel of q, remove one
+-- multiple of G y before transferring membership from F to G.
+import finite_normal_incidence
+
++ fxt.subtract (k d : ℕ) (M : ℕ → ℕ → ℝ) (v x y : ℕ → ℝ) (c : ℝ) :
+    finite_l2.dot d v (fbi.map k M (fun i => x i-c*y i)) =
+      finite_l2.dot d v (fbi.map k M x)-c*finite_l2.dot d v (fbi.map k M y)
+  rw [←fbi.adjoint,←fbi.adjoint,←fbi.adjoint,fp.subtract]
+
++ fxt.switch (k d : ℕ) (U V : ℕ → ℕ → ℝ)
+    (F G : (ℕ → ℝ) → ℕ → ℝ) (e : F = fbi.map k U) (f : G = fbi.map k V)
+    (l : fxt.small d F) (m : fhn.pair d F G)
+    (p q v r : ℕ → ℝ) (a : fpl.normal d F p) (b : fpl.normal d G p)
+    (c : fpl.normal d F q) (h : fpl.normal d F v) (g : fpl.normal d G r)
+    (t w y x : ℕ → ℝ) (u : finite_l2.dot d p t ≠ 0) (j : finite_l2.dot d q (G w) ≠ 0)
+    (o : finite_l2.dot d q (G y) = 0) (i : finite_l2.dot d v (G y) ≠ 0)
+    (n : finite_l2.dot d r (F y) = 0) (s : finite_l2.dot d q (G x) = 0) :
+    finite_l2.dot d r (F x) = 0
+  -- Choose the coefficient that kills the remaining normal v.
+  let C := finite_l2.dot d v (G x)/finite_l2.dot d v (G y)
+  let z := fun i => x i-C*y i
+  have S : ∀ D, finite_l2.dot d D (G z) = finite_l2.dot d D (G x)-C*finite_l2.dot d D (G y)
+    intro D; rw [f,z_def]; exact fxt.subtract k d V D x y C
+  have Z : fpl.inside d F (G z)
+    apply l v q p h c a (G y) (G w) t i o (b y) j (b w) u
+    · rw [S,C_def,mul_div_cancel.real _ _ i]; ring
+    · rw [S,s,o]; ring
+    exact b z
+  have T := fpl.inside_zero d G (F z) (fpl.transfer d F G m z Z) r g
+  have R : finite_l2.dot d r (F z) = finite_l2.dot d r (F x)-C*finite_l2.dot d r (F y)
+    rw [e,z_def]; exact fxt.subtract k d U r x y C
+  rw [R,n] at T; linarith

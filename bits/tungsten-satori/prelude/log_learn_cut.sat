@@ -1,0 +1,50 @@
+-- Export the three actual source rows and the local trace.
+-- Replaying this object needs no original branch or global indices.
+import log_domination
+import log_insertion_trace
+import log_helly_shrink
+
+structure lcf.Cut := (rows : list fme.Row) (trace : frc.Step (frc.Step ℕ))
+
+-> lcf.check (w : lcf.Cut) : Prop :=
+  length w.rows = 3 ∧ frc.check w.rows False False w.trace
+
+-> lcf.freeze (rs : list fme.Row) (w : phx.Cert) : lcf.Cut :=
+  lcf.Cut.mk (phx.rows rs w.idx) w.trace
+
++ lcf.freeze_ok (rs : list fme.Row) (w : phx.Cert) (h : phx.check rs w) :
+    lcf.check (lcf.freeze rs w) ∧ lcf.entails rs (lcf.freeze rs w).rows
+  have m := phx.subset rs w h
+  constructor
+  · unfold lcf.check; refine ⟨?_,h.2⟩; rfl
+  · rw [lcf.matching]; intro r j; exact ⟨r,m r j,lcf.refl r⟩
+
++ lcf.excludes (rs : list fme.Row) (w : lcf.Cut) (h : lcf.check w)
+    (m : lcf.entails rs w.rows) : ¬phx.feasible rs
+  intro k; exact frc.sound _ _ _ w.trace h.2 (lcf.transport rs w.rows m k)
+
+-> lcf.learn (r : fme.Row) (rs : list fme.Row) : lcf.Cut :=
+  lcf.freeze (r :: rs) (hp.explain r rs)
+
++ lcf.learn_ok (r : fme.Row) (rs : list fme.Row) (h : ¬hp.safe r rs) :
+    lcf.check (lcf.learn r rs) ∧ lcf.entails (r :: rs) (lcf.learn r rs).rows
+  exact lcf.freeze_ok _ _ (hp.conflict r rs h).1
+
++ lcf.complete (rs : list fme.Row) :
+    (∃ w, lcf.check w ∧ lcf.entails rs w.rows) ↔ ¬phx.feasible rs
+  constructor
+  · intro k; obtain ⟨w,h,m⟩ := k; exact lcf.excludes rs w h m
+  · intro k; exact ⟨lcf.freeze rs (phx.search rs),lcf.freeze_ok _ _ (phx.complete rs k)⟩
+
+-> lcf.hit (rs : list fme.Row) (cs : list lcf.Cut) : Prop :=
+  pg.any (fun w => lcf.entails rs (lcf.Cut.rows w)) cs
+
++ lcf.block (rs : list fme.Row) (cs : list lcf.Cut) (v : all lcf.check cs)
+    (a : lcf.hit rs cs) : ¬phx.feasible rs
+  rw [lcf.hit,lcf.any] at a; obtain ⟨w,m,h⟩ := a
+  exact lcf.excludes rs w (list.all_mem _ _ _ m v) h
+
++ lcf.strengthen (xs ys : list fme.Row) (cs : list lcf.Cut) (e : lcf.entails xs ys)
+    (a : lcf.hit ys cs) : lcf.hit xs cs
+  rw [lcf.hit,lcf.any] at a ⊢
+  obtain ⟨w,m,h⟩ := a; exact ⟨w,m,lcf.chain _ _ _ e h⟩

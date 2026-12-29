@@ -1,0 +1,42 @@
+-- Exactly ten integer sizes have a triangular charge below the
+-- checked shifted score. Equality in the rank bound is separate.
+import matching_floor_minimum
+
++ mfl.first : mxp.Above mfl.cost mkc.sep 22
+  exact (mxp.lower 22 (mfl.cost 22) 2960 1607 (by decide) (by decide) (by decide)).mpr (by decide)
+
++ mfl.last : mxp.Above mfl.cost mkc.sep 33
+  exact (mxp.lower 33 (mfl.cost 33) 2960 1607 (by decide) (by decide) (by decide)).mpr (by decide)
+
++ mfl.outer (k : ℕ) (a : 1 < k) (t : k ≤ 22 ∨ 33 ≤ k) : mkc.opt < mfl.rate (k:ℝ)
+  have d : mfl.split < mkc.sep := by decide
+  have e : mxp.score 26 (mfl.cost 26) < mkc.sep
+    change mfl.rate 26 < mkc.sep
+    rw [mfl.center]; linarith [mfl.below]
+  have q : (k:ℝ) ≤ 22 ∨ 33 ≤ (k:ℝ)
+    have g : ((22:ℕ):ℝ) = 22 := by decide
+    have h : ((33:ℕ):ℝ) = 33 := by decide
+    rw [←g,←h,cast_le.real,cast_le.real]; exact t
+  have w : mkc.sep < mfl.rate (k:ℝ)
+    exact mxp.bracket _ mfl.curve mfl.pos mkc.sep 22 26 33 (by decide) (by decide) (by decide) mfl.first e mfl.last _ (mkc.at k a) q
+  linarith [mkc.below]
+
++ mfl.inner : ∀ k < 33, 23 ≤ k → (mfl.cost (k:ℝ))^310 < (k:ℝ)^571
+  decide
+
++ mfl.low : ((571:ℕ):ℝ)/((310:ℕ):ℝ) < mkc.opt
+  exact (mxp.lower 27 433 571 310 (by decide) (by decide) (by decide)).mpr (by decide)
+
++ sfm.floor_window (k : ℕ) (a : 1 < k) :
+    mfl.rate (k:ℝ) < mkc.opt ↔ 23 ≤ k ∧ k ≤ 32
+  constructor
+  · intro e
+    by_cases z : k ≤ 22 ∨ 33 ≤ k
+    · exfalso; linarith [mfl.outer k a z]
+    · constructor
+      · by_contra bad; apply z; left; omega
+      · by_contra bad; apply z; right; omega
+  · intro b
+    have e : mfl.rate (k:ℝ) < ((571:ℕ):ℝ)/((310:ℕ):ℝ)
+      exact (mxp.upper _ _ 571 310 (mkc.at k a) (mfl.pos _ (mkc.at k a)) (by decide)).mpr (mfl.inner k (by omega) b.1)
+    linarith [mfl.low]

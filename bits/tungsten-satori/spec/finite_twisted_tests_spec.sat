@@ -1,0 +1,16 @@
+import finite_twisted_tests
+
++ trk.small : flr.cost 7 0 28 ∧ flr.cost 7 1 21 ∧ flr.cost 7 7 21
+  decide
+
++ trk.gap : ∀ d < 25, ∀ m < 301, flr.cost 24 d m → 24*24 ≤ 300+1+m → d ≤ 1 ∨ d = 24
+  intro d hd m hm c b; exact flr.gap 24 300 d m (by decide) (by decide) c b
+
++ trk.middle : flr.cost 24 12 144 ∧ 300+1+144 < 24*24
+  decide
+
++ trk.zero (P : (ℕ → ℝ) → ℕ → ℝ) (H : (ℕ → ℝ) → (ℕ → ℝ) → ℝ)
+    (f : flr.slice 4 H) (t : flr.twist P H) (e : ∀ x i, i < 4 → P x i = 0) :
+    ∀ x y, H x y = 0
+  intro x y; obtain ⟨z,b⟩ := f x
+  rw [t y x,b,finite_l2.dot_comm]; exact flr.zero 4 z (P y) (e y)

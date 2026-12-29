@@ -1,0 +1,40 @@
+-- For positive multiplicities all arities reduce to the order
+-- on the three visible sites and the cut isolating an idle site.
+import dyadic_triangle_localize
+
++ db.localized_order (d : ℕ) (hd : 1 ≤ d) (X Y : dnet.Word) (p : 0 < X.m) (q : 0 < Y.m) :
+    db.oldBelow d (dpl.word X) (dpl.word Y) ↔ db.newBelow 0 (dnet.tensor X) (dnet.tensor Y)
+  rw [dpl.base X Y p q,db.idle_order 1 d _ _ (dpl.stable X p) (dpl.stable Y q) hd]
+
++ dpl.discount (d : ℕ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d 1) H)
+    (m n : ℕ) (p : 0 < m) (q : 0 < n) (r : m ≤ n) :
+    log (m:ℝ)-log (n:ℝ) ≤ H (dit.local m)-H (dit.local n)
+  have f : H dsa.full ≤ 1*log 2 := dhx.full d 1 H h (fun i => i < 3)
+  have a := (log_le_log _ _ (dnet.positive m p) (dnet.positive n q)).mpr ((cast_le.real _ _).mpr r)
+  have u : 0 ≤ log (n:ℝ)-log (m:ℝ) := by linarith
+  have v := mul_le_mul_of_nonneg_right.real _ _ _ f u
+  by_contra bad
+  have b : H (dit.local m)-H (dit.local n) < log (m:ℝ)-log (n:ℝ) := by linarith
+  linarith [mul_lt_mul_of_pos_right.real _ _ _ b (log_pos 2 (by decide)),dit.price m p d 1 H h,dit.price n q d 1 H h]
+
++ db.triangle_arity (d : ℕ) (X Y : dnet.Word) (p : 0 < X.m) (q : 0 < Y.m) :
+    db.newBelow d (dnet.tensor X) (dnet.tensor Y) ↔
+      db.newBelow 0 (dnet.tensor X) (dnet.tensor Y) ∧ (d = 0 ∨ X.m ≤ Y.m)
+  constructor
+  · intro u; refine ⟨?_,(dnet.necessary d X Y p q u).2.2.2⟩
+    apply (dnet.order 0 X Y p q).mpr; intro x y z t
+    exact (dnet.order d X Y p q).mp u x y z (db.triangle_lift 0 d (by omega) 1 x y z (by decide) t)
+  · intro t; obtain ⟨a,b⟩ := t; obtain e | r := b
+    · rw [e]; exact a
+    · have o := (db.localized_order (d+1) (by omega) X Y p q).mpr a
+      apply (dnet.order d X Y p q).mpr; intro x y z u
+      obtain ⟨H,h,i,j,k⟩ := db.triangle_sites d 1 x y z u
+      have v := h.monotone (dpl.word X) (dpl.word Y) o
+      rw [dpl.price _ _ H h X,dpl.price _ _ H h Y,i,j,k] at v
+      linarith [dpl.discount (d+1) H h _ _ p q r]
+
++ db.triangle_positive_arity (d e : ℕ) (u : 0 < d) (v : 0 < e)
+    (X Y : dnet.Word) (p : 0 < X.m) (q : 0 < Y.m) :
+    db.newBelow d (dnet.tensor X) (dnet.tensor Y) ↔ db.newBelow e (dnet.tensor X) (dnet.tensor Y)
+  rw [db.triangle_arity d X Y p q,db.triangle_arity e X Y p q]
+  constructor <;> intro t <;> exact ⟨t.1,by have l := t.2; omega⟩

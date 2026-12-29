@@ -1,0 +1,46 @@
+-- Two translated feasible rows pin any allowable difference.
+-- Neither convex combinations nor a second closure run are needed.
+import difference_table
+
++ fwc.shift (n : ℕ) (W : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (p : fwc.potential n W x) (t : ℝ) :
+    fwc.potential n W (fun i => t+x i)
+  intro i a j b; linarith [p i a j b]
+
++ fwc.meet (n : ℕ) (W : ℕ → ℕ → ℝ) (x y : ℕ → ℝ)
+    (p : fwc.potential n W x) (q : fwc.potential n W y) :
+    fwc.potential n W (fun i => min (x i) (y i))
+  intro i a j b
+  obtain e | e := min_cases.real (x i) (y i)
+  · linarith [e.1,p i a j b,min_le_left.real (x j) (y j)]
+  · linarith [e.1,q i a j b,min_le_right.real (x j) (y j)]
+
++ fwc.two (n : ℕ) (W : ℕ → ℕ → ℝ) (p : fwc.safe n (fwc.close W n))
+    (i j : ℕ) (a : i < n) (b : j < n) :
+    0 ≤ fwc.close W n i j+fwc.close W n j i
+  linarith [p i a,fwc.complete n W n (by omega) p i a i a j b]
+
+-> fwc.pin (n : ℕ) (W : ℕ → ℕ → ℝ) (i j : ℕ) (t : ℝ) (k : ℕ) : ℝ :=
+  min (fwc.close W n i k) (t+fwc.close W n j k)
+
++ fwc.pin_ok (n : ℕ) (W : ℕ → ℕ → ℝ) (p : fwc.safe n (fwc.close W n))
+    (i j : ℕ) (a : i < n) (b : j < n) (u : W i i = 0) (v : W j j = 0)
+    (t : ℝ) (l : -(fwc.close W n j i) ≤ t) (r : t ≤ fwc.close W n i j) :
+    fwc.potential n W (fwc.pin n W i j t) ∧ fwc.pin n W i j t i = 0 ∧ fwc.pin n W i j t j = t
+  have e : fwc.close W n i i = 0 := by linarith [p i a,fwc.tighten W i i n]
+  have f : fwc.close W n j j = 0 := by linarith [p j b,fwc.tighten W j j n]
+  refine ⟨fwc.meet n W _ _ (fwc.witness n W p i a) (fwc.shift n W _ (fwc.witness n W p j b) t),?_,?_⟩
+  · rw [fwc.pin,e,min_eq_left.real _ _ (by linarith)]
+  · rw [fwc.pin,f,min_eq_right.real _ _ (by linarith)]; ring
+
++ fwc.interval (n : ℕ) (W : ℕ → ℕ → ℝ) (i j : ℕ) (a : i < n) (b : j < n)
+    (u : W i i = 0) (v : W j j = 0) (t : ℝ) :
+    (∃ x, fwc.potential n W x ∧ x j-x i = t) ↔
+      fwc.check n W ∧ -(fwc.close W n j i) ≤ t ∧ t ≤ fwc.close W n i j
+  constructor
+  · intro z; obtain ⟨x,p,e⟩ := z
+    have k := fwc.forward n W x p n (by omega)
+    exact ⟨(fwc.check_iff n W).mpr ⟨x,p⟩,by linarith [k j b i a],by linarith [k i a j b]⟩
+  · intro z; obtain ⟨q,l,r⟩ := z
+    have p := (fwc.test n W).mpr ((fwc.check_iff n W).mp q)
+    obtain ⟨h,e,f⟩ := fwc.pin_ok n W p i j a b u v t l r
+    exact ⟨fwc.pin n W i j t,h,by rw [f,e]; ring⟩

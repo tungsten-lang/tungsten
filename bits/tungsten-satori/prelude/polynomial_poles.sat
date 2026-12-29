@@ -1,0 +1,66 @@
+-- At every real root of a nonzero polynomial P, even a multiple
+-- root, the logarithmic derivative P'/P has a simple pole with
+-- positive residue. Track the two cofactors without taking limits.
+import polynomial_germ
+
+-> cq.lin (t : ℝ) : list ℝ := [0-t,1]
+
++ cq.lin_eval (t x : ℝ) : ic.eval x (cq.lin t) = x-t
+  simp only [cq.lin,ic.eval]; ring
+
++ cq.lin_live (t : ℝ) : ¬ic.zeros (cq.lin t)
+  intro z; have e := ic.zeros_eval _ z (t+1); rw [cq.lin_eval] at e; linarith
+
++ cq.cont_cancel (f : ℝ → ℝ) (t : ℝ) (c : continuous_at f t)
+    (p : ∀ x, (x-t)*f x = 0) : f t = 0
+  have v : ∀ x, x ≠ t → f x = 0
+    intro x nz; obtain a | b := (mul_eq_zero.real _ _).mp (p x) <;> linarith
+  have i := mesh.left_sign f (t-1) t (by linarith) c (by intro x a b; linarith [v x (by linarith)])
+  have j := mesh.right_sign f t (t+1) (by linarith) c (by intro x a b; linarith [v x (by linarith)])
+  linarith
+
++ cq.slope_step (p q : list ℝ) (t x : ℝ) (f : ∀ y, ic.eval y p = (y-t)*ic.eval y q) :
+    ic.eval x (ic.slope p) = ic.eval x q + (x-t)*ic.eval x (ic.slope q)
+  have c := continuous_at.sub (fun y => ic.eval y (ic.deflate x p))
+    (fun y => ic.eval x q + (y-t)*ic.eval y (ic.deflate x q)) x (ic.eval_cont (ic.deflate x p) x)
+    (continuous_at.add _ _ x (continuous_at.const (ic.eval x q) x)
+      (continuous_at.mul _ _ x (continuous_at.sub _ _ x (continuous_at.id x) (continuous_at.const t x)) (ic.eval_cont (ic.deflate x q) x)))
+  have h : ∀ y, (y-x)*(ic.eval y (ic.deflate x p)-(ic.eval x q + (y-t)*ic.eval y (ic.deflate x q))) = 0
+    intro y
+    have z := ic.horner_div x y p; rw [f y,f x] at z
+    have u := congrArg (fun w : ℝ => (y-t)*w) (ic.horner_div x y q)
+    nlinarith
+  have e := cq.cont_cancel _ x c h
+  rw [ic.slope_eval,ic.slope_eval]; linarith
+
+prop_structure cq.Pole (p : list ℝ) (t : ℝ) (c a b : list ℝ) :=
+  live : ¬ic.zeros c
+  value : ∀ x, ic.eval x p = ic.eval x c*((x-t)*ic.eval x a)
+  slope : ∀ x, ic.eval x (ic.slope p) = ic.eval x c*ic.eval x b
+  pos : 0 < ic.eval t a*ic.eval t b
+
++ cq.pole_step (p q : list ℝ) (t : ℝ) (f : ∀ y, ic.eval y p = (y-t)*ic.eval y q)
+    (c a b : list ℝ) (u : cq.Pole q t c a b) :
+    cq.Pole p t (ic.mul (cq.lin t) c) a (ic.add a b)
+  refine ⟨ic.nonzero_mul _ _ (cq.lin_live t) u.live,?_,?_,?_⟩
+  · intro x; rw [f x,u.value x,ic.eval_mul,cq.lin_eval]; ring
+  · intro x; rw [cq.slope_step p q t x f,u.value x,u.slope x,ic.eval_mul,cq.lin_eval,ic.eval_add]; ring
+  · rw [ic.eval_add]; nlinarith [u.pos]
+
++ cq.pole_length (t : ℝ) (n : ℕ) :
+    ∀ p, length p ≤ n → ¬ic.zeros p → ic.eval t p = 0 → ∃ c a b, cq.Pole p t c a b
+  induction n with p len nz z n ih p len nz z
+  · have h := ic.nz_length p nz; omega
+  · have f : ∀ y, ic.eval y p = (y-t)*ic.eval y (ic.deflate t p)
+      intro y; linarith [ic.horner_div t y p]
+    by_cases flat : ic.eval t (ic.deflate t p) = 0
+    · obtain ⟨c,a,b,u⟩ := ih _ (ic.shorter t p n len) (cq.live p t nz z) flat
+      exact ⟨ic.mul (cq.lin t) c,a,ic.add a b,cq.pole_step p (ic.deflate t p) t f c a b u⟩
+    · refine ⟨[1],ic.deflate t p,ic.slope p,by decide,?_,?_,?_⟩
+      · intro x; rw [f x]; simp only [ic.eval]; ring
+      · intro x; simp only [ic.eval]; ring
+      · rw [ic.slope_eval]
+        by_cases s : 0 < ic.eval t (ic.deflate t p)
+        · exact mul_pos.real _ _ s s
+        · have u : 0 < 0-ic.eval t (ic.deflate t p) := by linarith
+          nlinarith [mul_pos.real _ _ u u]

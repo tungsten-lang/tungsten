@@ -1,0 +1,52 @@
+-- Dense ascending natural coefficients for old wire expressions.
+-- The positive semiring has no zero tensor. The compiler's value is
+-- specified only for a list with at least one nonzero coefficient.
+import dyadic_wire_limit
+import dyadic_wire_solver
+
+-> db.present (xs : list ℕ) : Prop := ¬all (fun a => a = 0) xs
+-> db.coefficients (xs : list ℕ) : list ℝ := map (fun a : ℕ => (a:ℝ)) xs
+
+-> db.compile : list ℕ → sc.Expr
+  | [] => sc_one
+  | a :: xs => if db.present xs then
+      if a = 0 then sc_product (sc_arg 0) (db.compile xs)
+      else sc_sum (ic.integer (a-1)) (sc_product (sc_arg 0) (db.compile xs))
+    else ic.integer (a-1)
+
++ db.absent (xs : list ℕ) (p : ¬db.present xs) (q : ℝ) : ic.eval q (db.coefficients xs) = 0
+  have w : all (fun a => a = 0) xs
+    by_contra bad; exact p bad
+  unfold db.coefficients
+  induction xs with p w a xs ih p w
+  · rfl
+  · simp only [all] at w
+    have h : ¬db.present xs := by intro z; exact z w.2
+    simp only [map,ic.eval,w.1,ih h w.2]; simp
+
++ db.scalar (a : ℕ) (nz : a ≠ 0) (q : ℝ) :
+    db.poly (ic.integer (a-1)) q = (a:ℝ)
+  change ic.at (ic.integer (a-1)) q = (a:ℝ)
+  have e : a-1+1 = a := by omega
+  rw [ic.integer_eval,e]
+
++ db.compile_eval (xs : list ℕ) (p : db.present xs) (q : ℝ) :
+    db.poly (db.compile xs) q = ic.eval q (db.coefficients xs)
+  induction xs with p a xs ih p
+  · exfalso; apply p
+  · have e : db.poly (sc_product (sc_arg 0) (db.compile xs)) q = q*db.poly (db.compile xs) q := by rfl
+    have t : ic.eval q (db.coefficients (a :: xs)) = (a:ℝ)+q*ic.eval q (db.coefficients xs) := by rfl
+    rw [t]
+    by_cases u : db.present xs
+    · by_cases z : a = 0
+      · simp only [db.compile,if_pos u,if_pos z]
+        rw [e,ih u,z]; simp
+      · simp only [db.compile,if_pos u,if_neg z]
+        change db.poly (ic.integer (a-1)) q + db.poly (sc_product (sc_arg 0) (db.compile xs)) q = (a:ℝ)+q*ic.eval q (db.coefficients xs)
+        rw [db.scalar a z,e,ih u]
+    · have z : a ≠ 0
+        intro v; apply p; simp only [all]; constructor
+        · exact v
+        · by_contra bad; exact u bad
+      simp only [db.compile,if_neg u]
+      rw [db.scalar a z,db.absent xs u q]; ring

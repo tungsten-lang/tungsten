@@ -1,0 +1,58 @@
+import dyadic_pair_scan
+
+-> sq.x : sc.Expr := sc_arg 0
+-> sq.y : sc.Expr := sc_arg 1
+-> sq.two : sc.Expr := sc_sum sc_one sc_one
+-> sq.first : qp.Rule := qp_or (qp_eq sq.x sc_one) (qp_eq (sc_product sq.x sq.x) sq.two)
+-> sq.second : qp.Rule := qp_and (qp_eq (sc_product sq.y sq.y) sq.x) (qp_lt sc_one sq.y)
+-> sq.f : qp.Rule := qp_and sq.first sq.second
+-> sq.a : alg.Root := alg.Root.mk [2,-2,-1,1] (5/4) (3/2)
+-> sq.one : alg.Root := alg.Root.mk [-1,1] 1 1
+-> sq.diag : qp.Rule := qp_eq sq.x sq.y
+
+-- x = 1 or x² = 2, with y² = x and y > 1. The first split
+-- leaves both x-roots in the left half. The next separates them.
++ sq.more : qp.scan 1 sq.f 1 = alg_more
+  decide
+
++ sq.hit : qp.scan 1 sq.f 2 = alg_hit sq.a
+  decide
+
++ sq.none : qp.scan 0 sq.f 2 = alg_none
+  decide
+
++ sq.reject : ¬qp.sat 0 sq.f
+  exact qp.scan_none 0 sq.f 2 sq.none
+
++ sq.direct : qp.check_first 1 sq.f sq.a ∧ ¬qp.check_first 1 sq.f sq.one
+  decide
+
++ sq.accept : qp.accept 1 sq.f sq.a
+  exact (qp.scan_hit 1 sq.f 2 sq.a sq.hit).1
+
++ sq.finish : qp.verify 1 sq.f (qp.finish 1 sq.f sq.a 3)
+  decide
+
++ sq.exists : qp.sat 1 sq.f
+  exact (qp.witness_iff 1 sq.f).mpr ⟨qp.finish 1 sq.f sq.a 3,sq.finish⟩
+
++ sq.solve : qp.solve 1 sq.f 2 ∧ ¬qp.solve 0 sq.f 2
+  decide
+
++ sq.fallback : qp.scan 0 sq.diag 2 = alg_more ∧ qp.solve 0 sq.diag 2
+  decide
+
++ sq.column : qp.can 1 sq.one sq.diag ∧ ¬qp.can 0 sq.one sq.diag
+  decide
+
++ sq.all : ¬qp.must 1 sq.one (qp_eq sq.y sq.two) ∧ qp.must 1 sq.one (qp_lt sq.y (sc_sum sq.two sc_one))
+  decide
+
+#axioms qp.can_iff
+#axioms qp.must_iff
+#axioms qp.check_first_iff
+#axioms qp.scan_complete
+#axioms qp.solve_iff
+#axioms sq.accept
+#axioms sq.reject
+#axioms sq.exists

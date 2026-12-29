@@ -1,0 +1,50 @@
+-- One strict comparison in the middle and two on the outside
+-- exclude the entire complement of the open bracket.
+import exponential_cost_score
+
+-> mxp.Above (C : ℝ → ℝ) (r x : ℝ) : Prop := r < mxp.score x (C x)
+
++ mxp.tail (C : ℝ → ℝ) (c : mxp.Curve C) (p : ∀ x, 1 < x → 0 < C x)
+    (r x y z : ℝ) (a : 1 < x) (b : 1 < y) (d : 1 < z)
+    (order : x ≤ y ∧ y < z ∨ z < y ∧ y ≤ x)
+    (low : mxp.score z (C z) < r) (high : mxp.Above C r y) : mxp.Above C r x
+  obtain ⟨f,h,g⟩ := c r
+  have m : f (log z) < 1
+    rw [g z (by linarith)]; exact (mxp.low _ _ _ d (p z d)).mp low
+  have n : 1 < f (log y)
+    rw [g y (by linarith)]; exact (mxp.high _ _ _ b (p y b)).mp high
+  have l : log x ≤ log y ∧ log y < log z ∨ log z < log y ∧ log y ≤ log x
+    have u : 0 < x := by linarith
+    have v : 0 < y := by linarith
+    have w : 0 < z := by linarith
+    rw [log_le_log x y u v,log_lt_log y z v w,log_lt_log z y w v,log_le_log y x v u]
+    exact order
+  have t := mxp.outside f h _ _ _ l (by linarith) n
+  rw [g x (by linarith)] at t; exact (mxp.high _ _ _ a (p x a)).mpr t
+
++ mxp.bracket (C : ℝ → ℝ) (c : mxp.Curve C) (p : ∀ x, 1 < x → 0 < C x)
+    (r left mid right : ℝ) (a : 1 < left) (b : left < mid) (d : mid < right)
+    (l : mxp.Above C r left) (u : mxp.score mid (C mid) < r) (v : mxp.Above C r right)
+    (x : ℝ) (h : 1 < x) (outside : x ≤ left ∨ right ≤ x) : mxp.Above C r x
+  obtain t | t := outside
+  · exact mxp.tail C c p r x left mid h a (by linarith) (by left; exact ⟨t,b⟩) u l
+  · exact mxp.tail C c p r x right mid h (by linarith) (by linarith) (by right; exact ⟨d,t⟩) u v
+
++ mxp.neighbors (C : ℝ → ℝ) (c : mxp.Curve C) (p : ∀ x, 1 < x → 0 < C x)
+    (r : ℝ) (m : ℕ) (a : 2 < m)
+    (l : mxp.Above C r ((m:ℝ)-1)) (u : mxp.score (m:ℝ) (C (m:ℝ)) < r)
+    (v : mxp.Above C r ((m:ℝ)+1))
+    (k : ℕ) (h : 1 < k) (e : k ≠ m) : mxp.Above C r (k:ℝ)
+  have i : 2 < (m:ℝ)
+    have z := (cast_lt.real 2 m).mpr a
+    have n : ((2:ℕ):ℝ) = 2 := by decide
+    rw [n] at z; exact z
+  have j : 1 < (k:ℝ) := by rw [←cast_one.real,cast_lt.real]; exact h
+  apply mxp.bracket C c p r _ _ _ (by linarith) (by linarith) (by linarith) l u v _ j
+  by_cases f : k < m
+  · left
+    have y := (cast_le.real (k+1) m).mpr (by omega)
+    rw [cast_succ.real] at y; linarith
+  · right
+    have y := (cast_le.real (m+1) k).mpr (by omega)
+    rw [cast_succ.real] at y; exact y

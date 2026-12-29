@@ -1,0 +1,55 @@
+-- Pull each atom back along the same band coordinate. Multiplying
+-- by positive powers of the denominator preserves equalities too.
+import fiber_decision
+import band_strict
+
++ rb.pull_zero (w : rb.Band) (p : list (list ℝ)) (x t : ℝ) (pos : 0 < ic.eval x w.r) :
+    br.value x t (rb.pull w p) = 0 ↔ br.value x (rb.y w x t) p = 0
+  rw [rb.pull_eval w p x t pos,mul_eq_zero.real]
+  have k := pow_pos.real _ (length p) pos
+  constructor
+  · intro h; obtain a | b := h
+    · exfalso; linarith
+    · exact b
+  · intro h; right; exact h
+
+-> fq.pull (w : rb.Band) : fq.Form → fq.Form
+  | fq_pos p => fq_pos (rb.pull w p)
+  | fq_eq p => fq_eq (rb.pull w p)
+  | fq_or a b => fq_or (fq.pull w a) (fq.pull w b)
+  | fq_and a b => fq_and (fq.pull w a) (fq.pull w b)
+
++ fq.pull_at (w : rb.Band) (f : fq.Form) (x t : ℝ) (pos : 0 < ic.eval x w.r) :
+    fq.at x t (fq.pull w f) ↔ fq.at x (rb.y w x t) f
+  induction f with p p a b i j a b i j
+  · exact rb.pull_positive w p x t pos
+  · exact rb.pull_zero w p x t pos
+  · simp only [fq.pull,fq.at,i,j]
+  · simp only [fq.pull,fq.at,i,j]
+
++ fq.band_iff (w : rb.Band) (f : fq.Form) (ok : rb.admissible w) :
+    fq.sat w.l w.h (fq.pull w f) ↔ ∃ x y, rb.inside w x y ∧ fq.at x y f
+  rw [fq.sat_iff]; constructor
+  · intro v; obtain ⟨x,t,i,j,r,s,h⟩ := v
+    exact ⟨x,rb.y w x t,rb.decode w ok x t i j r s,(fq.pull_at w f x t (ok.2 x i j).1).mp h⟩
+  · intro v; obtain ⟨x,y,i,h⟩ := v
+    obtain ⟨t,r,s,e⟩ := rb.encode w ok x y i
+    refine ⟨x,t,i.1,i.2.1,r,s,?_⟩
+    apply (fq.pull_at w f x t (ok.2 x i.1 i.2.1).1).mpr; rw [e]; exact h
+
+-> rb.sat (w : rb.Band) (f : fq.Form) : Prop := rb.domain w ∧ fq.sat w.l w.h (fq.pull w f)
+-> rb.all (w : rb.Band) (f : fq.Form) : Prop := rb.domain w ∧ ¬rb.sat w (fq.neg f)
+
++ rb.sat_iff (w : rb.Band) (f : fq.Form) :
+    rb.sat w f ↔ rb.admissible w ∧ ∃ x y, rb.inside w x y ∧ fq.at x y f
+  unfold rb.sat; rw [rb.domain_iff]; constructor
+  · intro u; exact ⟨u.1,(fq.band_iff w f u.1).mp u.2⟩
+  · intro u; exact ⟨u.1,(fq.band_iff w f u.1).mpr u.2⟩
+
++ rb.all_iff (w : rb.Band) (f : fq.Form) :
+    rb.all w f ↔ rb.admissible w ∧ ∀ x y, rb.inside w x y → fq.at x y f
+  unfold rb.all; rw [rb.domain_iff,rb.sat_iff]; constructor
+  · intro u; refine ⟨u.1,?_⟩; intro x y i; by_contra no
+    exact u.2 ⟨u.1,x,y,i,(fq.neg_at f x y).mpr no⟩
+  · intro u; refine ⟨u.1,?_⟩; intro v
+    obtain ⟨x,y,i,h⟩ := v.2; exact (fq.neg_at f x y).mp h (u.2 x y i)

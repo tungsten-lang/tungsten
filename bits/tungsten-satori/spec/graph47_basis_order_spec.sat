@@ -1,0 +1,11 @@
+import graph47_basis_order
+
++ rqt.moves : g47.place 319 = 913 ∧ g47.place 639 = 914 ∧ g47.place 913 = 319 ∧ g47.place 914 = 639
+  decide
+
++ rqt.labels : g47.labels 318 = 0 ∧ g47.labels 319 = 2 ∧ g47.labels 320 = 1 ∧
+    g47.labels 638 = 1 ∧ g47.labels 639 = 2 ∧ g47.labels 912 = 2
+  decide
+
++ rqt.tail (i : ℕ) (hi : i < 45) : g47.labels (915+i) = 2
+  rw [g47.labels,g47.unchanged (915+i) (by right; omega),g47.band,if_neg (by omega)]

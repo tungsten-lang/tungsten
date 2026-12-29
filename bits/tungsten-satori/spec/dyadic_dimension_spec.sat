@@ -1,0 +1,66 @@
+import dyadic_dimension
+-> pdq.x : sc.Expr := sc_arg 0
+-> pdq.y : sc.Expr := sc_arg 1
+-> pdq.two : sc.Expr := sc_sum sc_one sc_one
+-> pdq.low : qp.Rule := qp_eq pdq.x sc_one
+-> pdq.high : qp.Rule := qp_eq pdq.x pdq.two
+-> pdq.diag : qp.Rule := qp_eq pdq.x pdq.y
+-> pdq.boundary : qp.Rule := qp_eq (sc_product pdq.x pdq.y) pdq.two
+-> pdq.below : qp.Rule := qp_lt (sc_product pdq.x pdq.y) pdq.two
+-> pdq.above : qp.Rule := qp_lt pdq.two (sc_product pdq.x pdq.y)
+
+-- Only (1,2) survives at arity zero. For positive arities the
+-- entire left edge survives, with every second rate from 1 to 2.
++ pdq.corner : qp.dimension 0 pdq.low = pg_finite
+  decide
+
++ pdq.edge : qp.dimension 2 pdq.low = pg_curve
+  decide
+
++ pdq.pinched : qp.wide_count 0 pdq.low = fc_exact 0
+  decide
+
++ pdq.whole : qp.wide_count 2 pdq.low = fc_exact 1
+  decide
+
++ pdq.both : qp.wide_count 0 (qp_or pdq.low pdq.high) = fc_exact 1
+  decide
+
++ pdq.diagonal : qp.dimension 1 pdq.diag = pg_curve
+  decide
+
++ pdq.hyperbola : qp.dimension 0 pdq.boundary = pg_curve
+  decide
+
++ pdq.complement : qp.dimension 1 (qp_not pdq.diag) = pg_open
+  decide
+
++ pdq.empty : qp.dimension 0 pdq.below = pg_empty
+  decide
+
++ pdq.allowed : qp.dimension 3 pdq.below = pg_open
+  decide
+
++ pdq.room : qp.interior 0 pdq.above
+  decide
+
++ pdq.uniform : pg.box (qp.simultaneous 0 pdq.above)
+  exact (qp.interior_uniform 0 pdq.above).mp pdq.room
+
++ pdq.algebraic (s : ℝ) (hs : 0 < s) :
+    ¬set.finite (qp.attained 0 s pdq.boundary) ∧
+      ∃ p, ¬all ic.zeros p ∧ pg.vanish (qp.attained 0 s pdq.boundary) p
+  have k := (qp.dimension_iff 0 s hs pdq.boundary pg_curve).mp pdq.hyperbola
+  simp only [pg.kind] at k; exact ⟨k.1,k.2.2⟩
+
++ pdq.multiplicity (s : ℝ) (hs : 0 < s) :
+    fc.size (pg.wide (qp.attained 2 s pdq.low)) 1
+  exact (qp.wide_exact 2 s hs pdq.low 1).mp pdq.whole
+
+#axioms qp.dimension_iff
+#axioms qp.interior_no
+#axioms qp.interior_cert
+#axioms qp.wide_infinite
+#axioms pdq.uniform
+#axioms pdq.algebraic
+#axioms pdq.multiplicity

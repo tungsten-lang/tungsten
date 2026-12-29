@@ -1,0 +1,108 @@
+-- Quantitative estimates for contracting the p leg. For one output
+-- coordinate enumerate the entries selected by the identity pairings
+-- across all copy blocks. All their coefficients are one.
+import segment_rounding
+
+-> seg.dyadic (h : ℕ) (x : ℝ) : Prop :=
+  |x| ≤ 2^h ∧ ∃ z : ℤ, 2^h * x = (z : ℝ)
+
+-> seg.error (c : ℕ) (x y : ℝ) : Prop :=
+  ∃ z : ℤ, |x - y - 2^c * (z : ℝ)| ≤ 1 / 2^c
+
++ seg.cast_sum (f : ℕ → ℤ) (m : ℕ) :
+    (∑ i < m, (f i : ℝ)) = ((∑ i < m, f i) : ℝ)
+  induction m with m ih
+  · exact int_cast_zero.real.symm
+  · rw [succ_eq_add_one.nat,sum_below_succ,sum_below_succ,int_cast_add.real,ih]
+
++ seg.cast_two (n : ℕ) : (((2 : ℤ)^n) : ℝ) = 2^n
+  rw [int_cast_pow.real]; have eq : ((2 : ℤ) : ℝ) = 2 := by decide
+  rw [eq]
+
++ seg.dyadic_bit (h : ℕ) (i j : ℕ) : seg.dyadic h (if i = j then 1 else 0)
+  have p := one_le_pow.real 2 h (by linarith)
+  by_cases eq : i = j
+  · rw [if_pos eq]; refine ⟨?_,⟨(2 : ℤ)^h,?_⟩⟩
+    · rw [abs_le.real]; constructor <;> linarith
+    · rw [seg.cast_two]; ring
+  · rw [if_neg eq]; refine ⟨?_,⟨0,?_⟩⟩
+    · rw [abs_le.real]; constructor <;> linarith
+    · rw [int_cast_zero.real]; ring
+
++ seg.sum_bound (m : ℕ) (x : ℕ → ℝ) (B : ℝ) (h : ∀ i < m, |x i| ≤ B) :
+    |∑ i < m, x i| ≤ (m : ℝ)*B
+  have p := abs_sum_le.real x m
+  have q := sum_le.real (fun i => |x i|) (fun _ => B) m h
+  rw [sum_const.real] at q; linarith
+
+-- A sum over at most 2^b entries increases the height by at most b.
++ seg.dyadic_sum (h b m : ℕ) (x : ℕ → ℝ) (size : (m : ℝ) ≤ 2^b)
+    (dx : ∀ i, seg.dyadic h (x i)) : seg.dyadic (h+b) (∑ i < m, x i)
+  constructor
+  · have h1 := seg.sum_bound m x (2^h) (by intro i hi; exact (dx i).1)
+    have h2 := mul_le_mul_of_nonneg_right.real _ _ _ size (pow_nonneg.real 2 h (by linarith))
+    rw [pow_add.real,mul_comm.real]; linarith
+  · obtain ⟨z,hz⟩ := choice.function (fun i (a : ℤ) => 2^h * x i = (a : ℝ)) (by intro i; exact (dx i).2)
+    have eq : 2^h * (∑ i < m, x i) = ((∑ i < m, z i) : ℝ)
+      rw [←sum_const_mul.real,←seg.cast_sum]
+      apply sum_below.congr; intro i hi; exact hz i
+    use (2 : ℤ)^b * (∑ i < m, z i)
+    rw [int_cast_mul.real,seg.cast_two,pow_add.real,mul_comm.real ((2 : ℝ)^h),mul_assoc.real,eq]
+
++ seg.shrink (c b m : ℕ) (size : (m : ℝ) ≤ 2^b) :
+    (m : ℝ)*(1 / 2^(c+b)) ≤ 1 / 2^c
+  have pc := pow_pos.real 2 c (by linarith)
+  have pb := pow_pos.real 2 b (by linarith)
+  rw [← mul_div_assoc.real,mul_one.real,pow_add.real,div_le_div_iff.real _ _ _ _ (mul_pos.real _ _ pc pb) pc]
+  have q := mul_le_mul_of_nonneg_right.real _ _ ((2 : ℝ)^c) size (by linarith)
+  nlinarith
+
+-- Divisibility persists even for signed high errors. Strengthening
+-- accuracy by b absorbs the accumulated absolute error.
++ seg.contract_error (c b m : ℕ) (x y : ℕ → ℝ) (size : (m : ℝ) ≤ 2^b)
+    (ok : ∀ i < m, seg.error (c+b) (x i) (y i)) :
+    seg.error c (∑ i < m, x i) (∑ i < m, y i)
+  have ex : ∀ i, ∃ z : ℤ, i < m → |x i - y i - 2^(c+b)*(z : ℝ)| ≤ 1 / 2^(c+b)
+    intro i; by_cases inside : i < m
+    · obtain ⟨z,h⟩ := ok i inside; exact ⟨z,fun _ => h⟩
+    · exact ⟨0,by intro bad; exfalso; exact inside bad⟩
+  obtain ⟨z,hz⟩ := choice.function
+    (fun i (z : ℤ) => i < m → |x i - y i - 2^(c+b)*(z : ℝ)| ≤ 1 / 2^(c+b)) ex
+  have h := seg.sum_bound m (fun i => x i - y i - 2^(c+b)*(z i : ℝ)) _ hz
+  rw [sum_sub.real,sum_sub.real,sum_const_mul.real,seg.cast_sum,pow_add.real,mul_assoc.real] at h
+  use (2 : ℤ)^b * (∑ i < m, z i)
+  rw [int_cast_mul.real,seg.cast_two]
+  have bound := seg.shrink c b m size; rw [pow_add.real] at bound
+  exact le_trans.real _ _ _ h bound
+
+-- One binary wire per bit of the smaller index suffices for *any*
+-- pulled-back matrix, even when the smaller side changes between words.
+-- The sender is a selector and the receiver uses the matrix entries.
+-> seg.atA (u v : ℕ) (M : ℕ → ℕ → ℝ) (i k : ℕ) : ℝ :=
+  if u ≤ v then (if k = i then 1 else 0) else M i k
+
+-> seg.atB (u v : ℕ) (M : ℕ → ℕ → ℝ) (j k : ℕ) : ℝ :=
+  if u ≤ v then M k j else (if k = j then 1 else 0)
+
++ seg.endpoint_height (h u v : ℕ) (M : ℕ → ℕ → ℝ) (d : ∀ i j, seg.dyadic h (M i j)) (i k : ℕ) :
+    seg.dyadic h (seg.atA u v M i k) ∧ seg.dyadic h (seg.atB u v M i k)
+  unfold seg.atA; unfold seg.atB
+  by_cases p : u ≤ v
+  · rw [if_pos p,if_pos p]; exact ⟨seg.dyadic_bit h k i,d k i⟩
+  · rw [if_neg p,if_neg p]; exact ⟨d i k,seg.dyadic_bit h k i⟩
+
++ seg.route (u v w : ℕ) (enough : u ≤ w ∨ v ≤ w) (M : ℕ → ℕ → ℝ) (i j : ℕ)
+    (hi : i < 2^u) (hj : j < 2^v) :
+    (∑ k < 2^w, seg.atA u v M i k * seg.atB u v M j k) = M i j
+  unfold seg.atA; unfold seg.atB
+  by_cases p : u ≤ v
+  · have cap := pow_le_pow_right.nat 2 u w (by decide) (by omega)
+    have eq := sum_below.single.real (fun k => M k j) (2^w) i (by omega)
+    rw [←eq]
+    apply sum_below.congr; intro k hk
+    rw [if_pos p,if_pos p]; ring
+  · have cap := pow_le_pow_right.nat 2 v w (by decide) (by omega)
+    have eq := sum_below.single.real (fun k => M i k) (2^w) j (by omega)
+    rw [←eq]
+    apply sum_below.congr; intro k hk
+    rw [if_neg p,if_neg p]

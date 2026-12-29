@@ -1,0 +1,66 @@
+-- Count fibers over a root set. The right child excludes the
+-- shared midpoint, even if the root has even multiplicity.
+import finite_count_pair
+import finite_count_join
+import algebraic_scan_mesh
+
+-> fc.cell (p : list ℝ) (P : ℝ → ℝ → Prop) (l h : ℝ) (left : Prop) (z : ℝ × ℝ) : Prop :=
+  l ≤ fst z ∧ fst z ≤ h ∧ (left ∨ fst z ≠ l) ∧ ic.eval (fst z) p = 0 ∧ P (fst z) (snd z)
+
+-> fc.counter (P : ℝ → ℝ → Prop) (g : alg.Root → fc.Answer) : Prop :=
+  ∀ a x, alg.Value a x → fc.correct (P x) (g a)
+
+-> fc.leaf (p : list ℝ) (g : alg.Root → fc.Answer) (l h : ℝ) (left : Prop) : fc.Answer :=
+  if alg.has p l h then
+    if alg.valid (alg.Root.mk p l h) then
+      if left ∨ ic.eval l p ≠ 0 then g (alg.Root.mk p l h) else fc_exact 0
+    else fc_more
+  else fc_exact 0
+
++ fc.leaf_ok (p : list ℝ) (P : ℝ → ℝ → Prop) (g : alg.Root → fc.Answer) (ev : fc.counter P g)
+    (l h : ℝ) (left : Prop) : fc.correct (fc.cell p P l h left) (fc.leaf p g l h left)
+  unfold fc.leaf; by_cases k : alg.has p l h
+  · rw [if_pos k]; by_cases i : alg.valid (alg.Root.mk p l h)
+    · rw [if_pos i]; obtain ⟨x,v⟩ := (alg.valid_iff _).mp i
+      have same : ∀ z, fc.cell p P l h left z → fst z = x
+        intro z t; exact v.only (fst z) t.1 t.2.1 t.2.2.2.1
+      by_cases c : left ∨ ic.eval l p ≠ 0
+      · rw [if_pos c]
+        have incl : left ∨ x ≠ l
+          obtain t | t := c
+          · left; exact t
+          · right; intro z; apply t; rw [←z]; exact v.zero
+        have e : ∀ y, P x y ↔ fc.cell p P l h left (x,y)
+          intro y; simp only [fc.cell,fc.first,fc.second]; constructor
+          · intro u; exact ⟨v.low,v.high,incl,v.zero,u⟩
+          · intro u; exact u.2.2.2.2
+        exact fc.column x _ _ _ (ev (alg.Root.mk p l h) x v) e same
+      · rw [if_neg c]; change fc.size (fc.cell p P l h left) 0
+        apply fc.empty; intro z t; apply c
+        obtain w | w := t.2.2.1
+        · left; exact w
+        · right; intro b
+          have e : l = x := v.only l (by change l ≤ l; linarith) i.1 b
+          exact w (by rw [same z t,e])
+    · rw [if_neg i]; trivial
+  · rw [if_neg k]; change fc.size (fc.cell p P l h left) 0
+    apply fc.empty; intro z t; exact k ((alg.has_iff p l h).mpr ⟨fst z,t.1,t.2.1,t.2.2.2.1⟩)
+
++ fc.split (p : list ℝ) (P : ℝ → ℝ → Prop) (l h : ℝ) (left : Prop) (z : ℝ × ℝ) :
+    fc.cell p P l h left z ↔ fc.cell p P l ((l+h)/2) left z ∨ fc.cell p P ((l+h)/2) h False z
+  constructor
+  · intro s; obtain ⟨a,b,c,k,w⟩ := s
+    by_cases i : fst z ≤ (l+h)/2
+    · left; exact ⟨a,i,c,k,w⟩
+    · right; exact ⟨by linarith,b,by right; linarith,k,w⟩
+  · intro s; obtain u | u := s
+    · exact ⟨u.1,by linarith [u.1,u.2.1],u.2.2⟩
+    · obtain ⟨a,b,c,k,w⟩ := u
+      have d : fst z ≠ (l+h)/2 := by tauto
+      exact ⟨by linarith,b,by right; linarith,k,w⟩
+
++ fc.disjoint (p : list ℝ) (P : ℝ → ℝ → Prop) (l h : ℝ) (left : Prop) (z : ℝ × ℝ)
+    (a : fc.cell p P l ((l+h)/2) left z) : ¬fc.cell p P ((l+h)/2) h False z
+  intro b; obtain q | q := b.2.2.1
+  · exact q
+  · linarith [a.2.1,b.1]

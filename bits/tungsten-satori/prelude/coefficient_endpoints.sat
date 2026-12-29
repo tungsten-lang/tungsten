@@ -1,0 +1,32 @@
+-- Remove an endpoint root with the sign that keeps the quotient
+-- nonnegative on the same interval. This works for any multiplicity.
+import interval_decomposition
+
+-> ic.from_right (h : ℝ) (xs : list ℝ) : list ℝ := ic.scale (-1) (ic.deflate h xs)
+
++ ic.right_short (h : ℝ) (xs : list ℝ) (n : ℕ) (len : length xs ≤ n+1) :
+    length (ic.from_right h xs) ≤ n
+  unfold ic.from_right; rw [ic.scale_length]; exact ic.shorter h xs n len
+
++ ic.remove_left (l h : ℝ) (ord : l < h) (xs : list ℝ) (z : ic.eval l xs = 0) :
+    ic.on_interval l h xs ↔ ic.on_interval l h (ic.deflate l xs)
+  constructor
+  · intro p
+    have m : ic.minimum_at xs l h l
+      intro x u v; rw [z]; exact p x u v
+    exact (ic.left_factor xs l h ord p m).1
+  · intro p x lo hi
+    have u := mul_nonneg.real (x-l) _ (by linarith) (p x lo hi)
+    have e := ic.horner_div l x xs; linarith
+
++ ic.remove_right (l h : ℝ) (ord : l < h) (xs : list ℝ) (z : ic.eval h xs = 0) :
+    ic.on_interval l h xs ↔ ic.on_interval l h (ic.from_right h xs)
+  constructor
+  · intro p
+    have m : ic.minimum_at xs l h h
+      intro x u v; rw [z]; exact p x u v
+    exact (ic.right_factor xs l h ord p m).1
+  · intro p x lo hi
+    have u := mul_nonneg.real (h-x) _ (by linarith) (p x lo hi)
+    unfold ic.from_right at u; rw [ic.eval_scale] at u
+    have e := ic.horner_div h x xs; nlinarith

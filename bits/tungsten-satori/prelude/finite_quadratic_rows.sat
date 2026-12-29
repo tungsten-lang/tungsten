@@ -1,0 +1,46 @@
+-- Project a dyad onto the support and put its remaining
+-- trace uniformly on the orthogonal complement. We keep the
+-- common denominator 34*48 outside the coefficients.
+import finite_prefix_weights
+
+-> fsv.lift (Q : ℕ → ℕ → ℝ) (w : ℝ) (x : ℕ → ℝ) : ℕ → ℕ → ℝ :=
+  stq.mix 34 w (smq.dyad x) Q
+
+-> fsv.row (k : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (D : ℕ → ℕ → ℝ) (j : ℕ) : ℝ :=
+  smq.inner k D (T j)-34
+
++ fsv.move (k : ℕ) (P D : ℕ → ℕ → ℝ) (p : fp.proj k P) (s : fsv.sym k D)
+    (h : ∀ i < k, fov.fix k P (D i)) (x : ℕ → ℝ) :
+    smq.inner k D (smq.dyad (fp.apply k P x)) = smq.inner k D (smq.dyad x)
+  rw [stq.quadratic,stq.quadratic]
+  have a : ∀ i < k, fp.apply k D (fp.apply k P x) i = fp.apply k D x i
+    intro i hi; exact fsv.inc k P D p h x i hi
+  rw [fci.replace k _ _ a,fp.adjoint k P p,finite_l2.dot_comm k x]
+  apply fci.replace; intro i hi
+  change finite_l2.dot k (P i) (fp.apply k D x) = fp.apply k D x i
+  exact fsv.hold k P D s h x i hi
+
++ fsv.split (k : ℕ) (P Q : ℕ → ℕ → ℝ) (p : fp.proj k P)
+    (h : Q = stq.mix 1 (-1) fp.unit P) (x : ℕ → ℝ) :
+    finite_l2.dot k (fp.apply k P x) (fp.apply k P x)+smq.inner k Q (smq.dyad x) = finite_l2.dot k x x
+  rw [h,smq.swap,stq.linear,stq.identity,stq.dyad,smq.swap,stq.quadratic,fp.pair k P p x x]; ring
+
++ fsv.quadratic (k n d : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (h : smq.data k (n+d) T 48 168)
+    (t : ∀ i < n, smq.tr k (T i) = 7)
+    (Q : ℕ → ℕ → ℝ) (q : fp.proj k Q) (r : smq.tr k Q = 34)
+    (u : ∀ j < d, smq.inner k Q (T (n+j)) = 0)
+    (x : ℕ → ℝ) (w : ℝ) (l : finite_l2.dot k x x+w = 7)
+    (a : ∀ j < d, smq.inner k (T (n+j)) (smq.dyad x) = 1)
+    (D : ℕ → ℕ → ℝ) (v : D = fsv.lift Q w x) :
+    fsv.synth k n T (fsv.row k T D) (stq.mix 1632 (48*w) (smq.dyad x) Q) ∧
+      (∑ j < n, fsv.row k T D j) = 1632
+  have s : fsv.sym k D
+    intro i hi j hj; rw [v,fsv.lift,stq.mix,smq.dyad,fp.sym k Q q i j hi hj]; ring
+  have e : ∀ j < d, smq.inner k D (T (n+j)) = 34
+    intro j hj; rw [v,fsv.lift,smq.swap,stq.linear,a j hj,smq.swap k _ Q,u j hj]; ring
+  have b : smq.tr k D = 238 := by rw [v,fsv.lift,stq.trace,stq.dyad,r]; linarith
+  have y : fsv.synth k n T (fsv.row k T D) (stq.mix 1632 (48*w) (smq.dyad x) Q)
+    intro i hi j hj
+    rw [fsv.row,fsv.prefix k n d T h D s 34 e i j hi hj,b,v,fsv.lift,stq.mix]; ring
+  have z := fsv.mass k n T t _ _ y
+  rw [stq.trace,stq.dyad,r] at z; exact ⟨y,by linarith⟩

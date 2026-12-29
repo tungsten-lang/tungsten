@@ -1,0 +1,58 @@
+-- Use the least expensive of the two endpoint observations and
+-- the joint observation. Different suppliers may use different legs.
+import modular_slice_codes
+import slice_blocks
+
++ bf.left (D : sl.Box) (b h m n : ℕ) (sz : bf.size D b) (A B : ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℝ)
+    (ht : ∀ i j, seg.dyadic h (A i j)) :
+    bf.cover D (sl.block m n A B P) ((bf.width h b:ℝ)*(D.u*(m:ℝ)))
+  obtain ⟨f,p,q⟩ := bf.observe D.a m h b A sz.1 ht
+  refine ⟨bf.width h b*m,0,0,f,fun _ => 0,fun _ => 0,p,bf.zero,bf.zero,?_,?_⟩
+  · rw [cast_mul.real,cast_zero.real]; nlinarith
+  · intro i j k l r s a t u; rw [sl.block_test]
+    apply sum_below.eq_zero.real; intro x hx
+    apply sum_below.eq_zero.real; intro y hy; rw [q i j a x hx]; ring
+
++ bf.right (D : sl.Box) (b h m n : ℕ) (sz : bf.size D b) (A B : ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℝ)
+    (ht : ∀ i j, seg.dyadic h (B i j)) :
+    bf.cover D (sl.block m n A B P) ((bf.width h b:ℝ)*(D.v*(n:ℝ)))
+  obtain ⟨f,p,q⟩ := bf.observe D.b n h b B sz.2.1 ht
+  refine ⟨0,bf.width h b*n,0,fun _ => 0,f,fun _ => 0,bf.zero,p,bf.zero,?_,?_⟩
+  · rw [cast_mul.real,cast_zero.real]; nlinarith
+  · intro i j k l r s a t u; rw [sl.block_test]
+    apply sum_below.eq_zero.real; intro x hx
+    apply sum_below.eq_zero.real; intro y hy; rw [q k l t y hy]; ring
+
++ bf.atom (D : sl.Box) (b h : ℕ) (sz : bf.size D b) (A B P : ℕ → ℝ)
+    (ht : ∀ k, seg.dyadic h (P k)) :
+    bf.cover D (sl.atom A B P) (bf.width h b:ℝ)
+  obtain ⟨f,p,q⟩ := bf.observe D.p 1 h b (fun _ => P) sz.2.2 (by intro i j; exact ht j)
+  refine ⟨0,0,bf.width h b*1,fun _ => 0,fun _ => 0,f,bf.zero,bf.zero,p,?_,?_⟩
+  · simp
+  · intro i j k l r s a t u; rw [sl.atom_test,q r s u 0 (by decide)]; ring
+
++ bf.port (D : sl.Box) (b h m n : ℕ) (sz : bf.size D b) (A B : ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℝ)
+    (ht : ∀ i j k, seg.dyadic h (P i j k)) :
+    bf.cover D (sl.block m n A B P) ((bf.width h b:ℝ)*((m:ℝ)*(n:ℝ)))
+  have r : (∑ i < m, ∑ j < n, (bf.width h b:ℝ)) = (bf.width h b:ℝ)*((m:ℝ)*(n:ℝ))
+    simp only [sum_const.real]; ring
+  rw [←r]
+  apply bf.collect D (fun i a b1 c => ∑ j < n, sl.atom (A i) (B j) (P i j) a b1 c) (fun i => ∑ j < n, (bf.width h b:ℝ)) m
+  intro i hi
+  apply bf.collect D (fun j => sl.atom (A i) (B j) (P i j)) (fun j => (bf.width h b:ℝ)) n
+  intro j hj; exact bf.atom D b h sz (A i) (B j) (P i j) (ht i j)
+
++ bf.increase (D : sl.Box) (K : ℕ → ℕ → ℕ → ℝ) (r s : ℝ) (h : bf.cover D K r) (le : r ≤ s) :
+    bf.cover D K s
+  obtain ⟨a,b,c,f,g,l,x,y,z,t,u⟩ := h
+  exact ⟨a,b,c,f,g,l,x,y,z,by linarith,u⟩
+
++ bf.choose (D : sl.Box) (b h m n : ℕ) (sz : bf.size D b) (A B : ℕ → ℕ → ℝ) (P : ℕ → ℕ → ℕ → ℝ)
+    (a : ∀ i j, seg.dyadic h (A i j)) (t : ∀ i j, seg.dyadic h (B i j)) (p : ∀ i j k, seg.dyadic h (P i j k))
+    (r : ℝ) (le : D.u*(m:ℝ) ≤ r ∨ D.v*(n:ℝ) ≤ r ∨ (m:ℝ)*(n:ℝ) ≤ r) :
+    bf.cover D (sl.block m n A B P) ((bf.width h b:ℝ)*r)
+  obtain u | w := le
+  · exact bf.increase D _ _ _ (bf.left D b h m n sz A B P a) (mul_le_mul_of_nonneg_left.real _ _ _ u (cast_nonneg.real (bf.width h b)))
+  · obtain v | s := w
+    · exact bf.increase D _ _ _ (bf.right D b h m n sz A B P t) (mul_le_mul_of_nonneg_left.real _ _ _ v (cast_nonneg.real (bf.width h b)))
+    · exact bf.increase D _ _ _ (bf.port D b h m n sz A B P p) (mul_le_mul_of_nonneg_left.real _ _ _ s (cast_nonneg.real (bf.width h b)))

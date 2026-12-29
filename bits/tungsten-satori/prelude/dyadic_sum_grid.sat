@@ -1,0 +1,54 @@
+-- Number the main terms in row-major order. The final term
+-- subtracts the tensor product of the two one-variable sums.
+import dyadic_sum_balance
+
+-> dsa.mix (m n : ℕ) (X : ℕ → ℕ → ℝ) (A B : ℕ → ℕ → ℝ) : ℝ :=
+  ∑ i < m+1, ∑ j < n+1, X i j*A i j*B i j
+
+-> dsa.pack (m n : ℕ) (X : ℕ → ℕ → ℝ) (last : ℝ) (t : ℕ) : ℝ :=
+  if t < (m+1)*(n+1) then X (t/(n+1)) (t%(n+1)) else last
+
++ dsa.grid (m n : ℕ) (X A B : ℕ → ℕ → ℝ) (x a b : ℝ) :
+    (∑ t < (m+1)*(n+1)+1, dsa.pack m n X x t*dsa.pack m n A a t*dsa.pack m n B b t) =
+    dsa.mix m n X A B+x*a*b
+  have e : (∑ t < (m+1)*(n+1), dsa.pack m n X x t*dsa.pack m n A a t*dsa.pack m n B b t) =
+      dsa.mix m n X A B
+    have r : (∑ t < (m+1)*(n+1), dsa.pack m n X x t*dsa.pack m n A a t*dsa.pack m n B b t) =
+        ∑ t < (m+1)*(n+1), X (t/(n+1)) (t%(n+1))*A (t/(n+1)) (t%(n+1))*B (t/(n+1)) (t%(n+1))
+      apply sum_below.congr; intro t ht; simp [dsa.pack,ht]
+    rw [r,dt.chunks]; unfold dsa.mix
+    apply sum_below.congr; intro i hi; apply sum_below.congr; intro j hj
+    have u := div_mod_unique.nat (i*(n+1)+j) (n+1) i j (by rw [mul_comm.nat i (n+1)]) hj
+    rw [←u.1,←u.2]
+  rw [sum_below_succ,e]; simp [dsa.pack,if_neg (by omega)]
+
+-> dsa.left (m n : ℕ) (Y : ℕ → ℝ) (U : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ := Y i + dsa.row m n U i j
+-> dsa.right (m n : ℕ) (Z : ℕ → ℝ) (V : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ := Z j + dsa.col m n V i j
+
++ dsa.contract (m n : ℕ) (X : ℕ → ℕ → ℝ) (T : ℝ) (Y Z : ℕ → ℝ) (U V : ℕ → ℕ → ℝ) :
+    (∑ t < (m+1)*(n+1)+1, dsa.pack m n (fun i j => X i j+T) (-T) t *
+      dsa.pack m n (dsa.left m n Y U) (∑ i < m+1, Y i) t *
+      dsa.pack m n (dsa.right m n Z V) (∑ j < n+1, Z j) t) =
+    dsa.mix m n X (dsa.left m n Y U) (dsa.right m n Z V) + T*(∑ i < m, ∑ j < n, U i j*V i j)
+  have f : ∀ A B, dsa.mix m n (fun i j => X i j+T) A B =
+      dsa.mix m n X A B + T*(∑ i < m+1, ∑ j < n+1, A i j*B i j)
+    intro A B; unfold dsa.mix; rw [←sum_const_mul.real,←sum_add.real]
+    apply sum_below.congr; intro i hi; rw [←sum_const_mul.real,←sum_add.real]
+    apply sum_below.congr; intro j hj; ring
+  rw [dsa.grid,f]; unfold dsa.left; unfold dsa.right
+  rw [dsa.balance]; ring
+
+-> dsa.tile (n k y i j : ℕ) : ℝ :=
+  if i*n+j < k then db.bit (y = db.pair 1 (i*n+j)) else 0
+
++ dsa.pad (m n k y z : ℕ) (h : k ≤ m*n) :
+    (∑ i < m, ∑ j < n, dsa.tile n k y i j*dsa.tile n k z i j) =
+    ∑ t < k, db.bit (y = db.pair 1 t)*db.bit (z = db.pair 1 t)
+  have e : (∑ t < m*n, (if t < k then db.bit (y = db.pair 1 t) else 0)*(if t < k then db.bit (z = db.pair 1 t) else 0)) =
+      ∑ i < m, ∑ j < n, dsa.tile n k y i j*dsa.tile n k z i j
+    rw [dt.chunks]; simp only [dsa.tile]
+  rw [←e]; have a : m*n = k+(m*n-k) := by omega
+  rw [a,sum_below.split.real]
+  have b : (∑ t < m*n-k, (if k+t < k then db.bit (y = db.pair 1 (k+t)) else 0)*(if k+t < k then db.bit (z = db.pair 1 (k+t)) else 0)) = 0
+    apply sum_below.eq_zero.real; intro t ht; rw [if_neg (by omega),zero_mul.real]
+  rw [b,add_zero.real]; apply sum_below.congr; intro t ht; rw [if_pos ht,if_pos ht]

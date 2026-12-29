@@ -1,0 +1,47 @@
+-- The part of an ordered set accessible by natural-number indices.
+-- This definition does not assume finiteness of the whole set.
+import lex_compare
+
+-> lp.domain (P : ℝ × ℝ → Prop) (z : ℝ × ℝ) : Prop :=
+  P z ∧ set.finite (lx.before P z)
+
++ lp.earlier (P : ℝ × ℝ → Prop) (z t : ℝ × ℝ) (v : lp.domain P z) (u : lx.before P z t) :
+    lp.domain P t
+  refine ⟨u.1,?_⟩
+  exact set.finite_mono _ _ (by intro w a; exact ⟨a.1,lx.trans w t z a.2 u.2⟩) v.2
+
++ lp.domain_iff (P : ℝ × ℝ → Prop) (z : ℝ × ℝ) :
+    lp.domain P z ↔ ∃ i, lx.rank P i z
+  constructor
+  · intro v
+    obtain ⟨n,h⟩ := (fc.finite_iff _).mp v.2
+    obtain ⟨xs,u,e⟩ := h
+    exact ⟨length xs,v.1,xs,u,rfl⟩
+  · intro w; obtain ⟨i,a,b⟩ := w
+    exact ⟨a,fc.finite _ _ b⟩
+
++ lp.rank_iff (P : ℝ × ℝ → Prop) (i : ℕ) (z : ℝ × ℝ) :
+    lx.rank (lp.domain P) i z ↔ lx.rank P i z
+  have e : lp.domain P z → ∀ t, lx.before (lp.domain P) z t ↔ lx.before P z t
+    intro v t; constructor
+    · intro w; exact ⟨w.1.1,w.2⟩
+    · intro w; exact ⟨lp.earlier P z t v w,w.2⟩
+  constructor
+  · intro w; exact ⟨w.1.1,fc.change _ _ _ (e w.1) w.2⟩
+  · intro w
+    have u := (lp.domain_iff P z).mpr ⟨i,w⟩
+    exact ⟨u,fc.change _ _ _ (by intro t; exact (e u t).symm) w.2⟩
+
++ lp.finite_all (P : ℝ × ℝ → Prop) (h : set.finite P) (z : ℝ × ℝ) :
+    lp.domain P z ↔ P z
+  constructor
+  · intro w; exact w.1
+  · intro p; exact ⟨p,set.finite_mono (lx.before P z) P (by intro t a; exact a.1) h⟩
+
++ lp.change (P Q : ℝ × ℝ → Prop) (e : ∀ z, P z ↔ Q z) (z : ℝ × ℝ) :
+    lp.domain P z ↔ lp.domain Q z
+  have k : ∀ t, lx.before P z t ↔ lx.before Q z t
+    intro t; unfold lx.before; rw [e t]
+  constructor
+  · intro h; exact ⟨(e z).mp h.1,set.finite_mono _ _ (by intro t; exact (k t).mpr) h.2⟩
+  · intro h; exact ⟨(e z).mpr h.1,set.finite_mono _ _ (by intro t; exact (k t).mp) h.2⟩

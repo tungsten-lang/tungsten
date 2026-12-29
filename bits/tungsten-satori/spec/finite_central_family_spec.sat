@@ -1,0 +1,10 @@
+import finite_central_family
+
++ cmt.exchange (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T) (x y : α) (u : ∀ v, finite_l2.dot d v (F x) = finite_l2.dot d v (G y)) (i : α) (z : ℕ → ℝ) :
+    T x (T i z) = T i (T x z)
+  exact fcm.center d F G T h x ⟨y,u⟩ i z
+
++ cmt.normal (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T) (z : ℕ → ℝ) (a : fpl.inside d F z) (b : fpl.inside d G z)
+    (x : α) (e : fpl.center T x) (i j : α) (v : ℕ → ℝ) :
+    finite_l2.dot d (T x (fpl.com T i j v)) z = 0
+  rw [fcm.move d F G T h x e,fcm.perp d F G T h z a b]

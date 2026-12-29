@@ -1,0 +1,70 @@
+-- Allocate as much as the least spare arm permits on each uncut
+-- request. Test the aggregate charge before trusting the result.
+import dyadic_support_minimum
+
+-> dhx.credit (d : ℕ) (Q : ℕ → Prop) (g : ℕ → ℕ) (P : ℕ → Prop) (c : ℕ) : ℕ :=
+  if db.crosses d (dhx.side d Q) P then 0 else min c (g (dhx.pick P g d))
+-> dhx.plan (d : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (Q : ℕ → Prop) (g : ℕ → ℕ) (j : ℕ) : ℕ :=
+  dhx.credit d Q g (P j) (c j)
+-> dhx.fits (d n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (Q : ℕ → Prop) (g : ℕ → ℕ) : Prop :=
+  ∀ i < d, dh.hits n P (dhx.plan d P c Q g) i ≤ g i
+-> dhx.budget (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) : Prop :=
+  dh.need d u v t n c ≤ k+dh.limit d a b u v+
+    (∑ j < n, dhx.plan d P c (dh.side a b u v) (dhx.gap a b u v) j)
+
++ dhx.credit_le (d : ℕ) (Q : ℕ → Prop) (g : ℕ → ℕ) (P : ℕ → Prop) (c : ℕ) :
+    dhx.credit d Q g P c ≤ c ∧ dhx.credit d Q g P c ≤ g (dhx.pick P g d)
+  unfold dhx.credit; by_cases t : db.crosses d (dhx.side d Q) P
+  · rw [if_pos t]; constructor <;> omega
+  · rw [if_neg t]; by_cases e : c ≤ g (dhx.pick P g d)
+    · rw [min_eq_left.nat _ _ e]; constructor <;> omega
+    · rw [min_eq_right.nat c (g (dhx.pick P g d)) (by omega)]; constructor <;> omega
+
++ dhx.allowed (d n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (Q : ℕ → Prop) (g : ℕ → ℕ) :
+    dhx.legal d n Q P c (dh.cast (dhx.plan d P c Q g))
+  intro j hj; unfold dh.cast; unfold dhx.plan; refine ⟨cast_nonneg.real _,?_,?_⟩
+  · exact (cast_le.real _ _).mpr (dhx.credit_le d Q g (P j) (c j)).1
+  · intro u; unfold dhx.credit; rw [if_pos u,cast_zero.real]
+
++ db.hyperfan_sufficient (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (sites : dhx.local d a b u v n P c) (fits : dhx.fits d n P c (dh.side a b u v) (dhx.gap a b u v))
+    (budget : dhx.budget d a b k u v t n P c) :
+    db.oldBelow d (db.hyperfan d u v t n P c) (db.fan d a b k)
+  apply db.fractional_cover d a b k u v t n P c (dh.cast (dhx.plan d P c (dh.side a b u v) (dhx.gap a b u v))) sites (dhx.allowed d n P c (dh.side a b u v) (dhx.gap a b u v))
+  · intro i hi; rw [←dh.cast_hits]; exact (cast_le.real _ _).mpr (fits i hi)
+  · unfold dhx.budget at budget; have w := (cast_le.real _ _).mpr budget
+    rw [cast_add.real,cast_sum.real] at w; unfold dh.cast; exact w
+
+-> dhx.pinned (d : ℕ) (P : ℕ → Prop) : Prop := P d ∧ P (d+1)
+
+-> db.independent_requests (d n : ℕ) (P : ℕ → ℕ → Prop) : Prop :=
+  ∀ i < d, ∀ j < n, ∀ l < n, P j i → P l i → ¬dhx.pinned d (P j) → ¬dhx.pinned d (P l) → j = l
+
++ dhx.both (d : ℕ) (Q P : ℕ → Prop) (pin : dhx.pinned d P) :
+    db.crosses d (dhx.side d Q) P
+  exact ⟨⟨d,by omega,pin.1,by left; rfl⟩,d+1,by omega,pin.2,by unfold dhx.side; omega⟩
+
++ dhx.independent_fits (d n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (Q : ℕ → Prop) (g : ℕ → ℕ) (sep : db.independent_requests d n P) :
+    dhx.fits d n P c Q g
+  intro i hi
+  by_cases some : ∃ j < n, P j i ∧ ¬dhx.pinned d (P j)
+  · obtain ⟨j,hj,p,h⟩ := some
+    have z : dh.hits n P (dhx.plan d P c Q g) i = dhx.plan d P c Q g j
+      unfold dh.hits; rw [←dh.singleton n j hj (dhx.plan d P c Q g)]
+      apply sum_below.congr; intro k hk; by_cases a : k = j
+      · rw [a,if_pos p,if_pos (by rfl)]
+      · rw [if_neg a]; by_cases b : P k i
+        · have v : dhx.pinned d (P k) := by by_contra l; exact a (sep i hi k hk j hj b p l h)
+          rw [if_pos b]; unfold dhx.plan; unfold dhx.credit; rw [if_pos (dhx.both d Q (P k) v)]
+        · rw [if_neg b]
+    rw [z]; unfold dhx.plan
+    have u := (dhx.pick_best (P j) g d).2 i hi p
+    have y := (dhx.credit_le d Q g (P j) (c j)).2; have t := u.2; omega
+  · have z : dh.hits n P (dhx.plan d P c Q g) i = 0
+      unfold dh.hits; apply sum_below.eq_zero.nat; intro k hk; by_cases b : P k i
+      · have v : dhx.pinned d (P k) := by by_contra l; exact some ⟨k,hk,b,l⟩
+        rw [if_pos b]; unfold dhx.plan; unfold dhx.credit; rw [if_pos (dhx.both d Q (P k) v)]
+      · rw [if_neg b]
+    omega

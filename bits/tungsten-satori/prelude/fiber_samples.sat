@@ -1,0 +1,65 @@
+-- Build the specialized guard without dividing by any coefficient.
+-- Feed the product into a continuation that returns a sum of signs.
+-- This omits exactly those atoms that vanish on the entire fiber.
+import fiber_formula
+import sign_sum_samples
+
+-> fq.keep (p : list (list ℝ)) (k : list (list ℝ) → list (list ℝ)) : list (list ℝ) :=
+  fx.section p (fun _ => k [[1]]) (fun _ => k p)
+
++ fq.keep_at (p : list (list ℝ)) (x : ℝ) (k : list (list ℝ) → list (list ℝ)) :
+    ∃ r, bp.at x r = qf.keep (bp.at x p) ∧ cq.sum x (fq.keep p k) = cq.sum x (k r)
+  unfold fq.keep; rw [fx.section_at]; unfold qf.keep
+  by_cases z : ic.zeros (bp.at x p)
+  · rw [if_pos z,if_pos z]; exact ⟨[[1]],by simp only [bp.at,fx.one],rfl⟩
+  · rw [if_neg z,if_neg z]; exact ⟨p,rfl,rfl⟩
+
+-> fq.walk : fq.Form → (list (list ℝ) → list (list ℝ)) → list (list ℝ)
+  | fq_pos p, k => fq.keep p k
+  | fq_eq p, k => fq.keep p k
+  | fq_or a b, k => fq.walk a (fun u => fq.walk b (fun v => k (br.mul u v)))
+  | fq_and a b, k => fq.walk a (fun u => fq.walk b (fun v => k (br.mul u v)))
+
++ fq.walk_at (f : fq.Form) (x : ℝ) : ∀ k : list (list ℝ) → list (list ℝ),
+    ∃ p, bp.at x p = qf.guard (fq.fiber x f) ∧ cq.sum x (fq.walk f k) = cq.sum x (k p)
+  induction f with p k p k a b i j k a b i j k
+  · exact fq.keep_at p x k
+  · exact fq.keep_at p x k
+  · obtain ⟨u,e,c⟩ := i (fun u => fq.walk b (fun v => k (br.mul u v)))
+    obtain ⟨v,h,d⟩ := j (fun v => k (br.mul u v))
+    refine ⟨br.mul u v,?_,?_⟩
+    · rw [bp.mul,e,h]; rfl
+    · rw [←d]; exact c
+  · obtain ⟨u,e,c⟩ := i (fun u => fq.walk b (fun v => k (br.mul u v)))
+    obtain ⟨v,h,d⟩ := j (fun v => k (br.mul u v))
+    refine ⟨br.mul u v,?_,?_⟩
+    · rw [bp.mul,e,h]; rfl
+    · rw [←d]; exact c
+
+-> fq.lin (t : ℝ) : list (list ℝ) := [[0-t],[1]]
+
++ fq.lin_at (x t : ℝ) : bp.at x (fq.lin t) = cq.lin t
+  have k : ic.eval x [0-t] = 0-t := by simp only [ic.eval]; ring
+  simp only [fq.lin,bp.at,fx.one,k,cq.lin]
+
+-> fq.base (p : list (list ℝ)) : list (list ℝ) := br.mul (br.mul (fq.lin 0) (fq.lin 1)) p
+
++ fq.base_at (x : ℝ) (f : fq.Form) (p : list (list ℝ)) (h : bp.at x p = qf.guard (fq.fiber x f)) :
+    bp.at x (fq.base p) = qf.base 0 1 (fq.fiber x f)
+  unfold fq.base; rw [bp.mul,bp.mul,fq.lin_at,fq.lin_at,h]; rfl
+
+-- Split the roots of (-B²)' into guard roots and critical
+-- points of B. The two extra factors of B vanish only at 0,1.
++ fq.slope_live (f : qf.Form) : ¬ic.zeros (ic.slope (qf.base 0 1 f))
+  have n := ic.nonzero_mul _ _ (ic.nonzero_mul _ _ (cq.lin_live 0) (cq.lin_live 1)) (qf.guard_live f)
+  obtain ⟨t,k⟩ := ic.nonzero_value (qf.base 0 1 f) n
+  intro z; apply k; rw [ic.constant_of_flat _ z t 0]; exact (qf.ends 0 1 f).1
+
++ fq.split (f : qf.Form) (t : ℝ) (i : 0 < t) (j : t < 1) (z : ic.eval t (qf.points 0 1 f) = 0) :
+    ic.eval t (qf.guard f) = 0 ∨ ic.eval t (ic.slope (qf.base 0 1 f)) = 0
+  by_cases e : ic.eval t (qf.base 0 1 f) = 0
+  · left; simp only [qf.base,ic.eval_mul,cq.lin_eval] at e
+    obtain a | b := (mul_eq_zero.real _ _).mp e
+    · obtain u | v := (mul_eq_zero.real _ _).mp a <;> linarith
+    · exact b
+  · right; exact ss.stationary _ t e z

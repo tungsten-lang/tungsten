@@ -1,0 +1,46 @@
+-- The same old valuation minimizes every balanced expression sum
+-- on the chosen Hamiltonian cycle. It works for all column orders.
+import balanced_rotations
+import strassen_family_sum
+import interval_degree
+
+-> dpg.link (n : ℕ) (v : ℕ → ℕ) (i : ℕ) : db.Old :=
+  db.subset_diagonal (dj.ends (v i) (v (dpg.next n i)))
+-> dpg.table (d : ℕ) (v : ℕ → ℕ) (R : ℕ → ℕ → ℕ) (i k : ℕ) : db.Old :=
+  dpg.link (d+2) v (R i k)
+-> db.polygon_sum (d : ℕ) (v : ℕ → ℕ) (m : ℕ) (R : ℕ → ℕ → ℕ) (e : sc.Expr) : db.Old :=
+  sc.family_sum db.old m (dpg.table d v R) e
+-> db.polygon_min (d m : ℕ) (e : sc.Expr) : ℝ := (m:ℝ)*ic.at e (dpg.center (d+2))
+
++ dpg.price_floor (d : ℕ) (v : ℕ → ℕ) (p : dpg.perm (d+2) v) (V : db.Old → ℝ)
+    (h : sc.Val db.old (db.oldBelow d) V) :
+    2*log 2 ≤ ∑ i < d+2, log (V (dpg.link (d+2) v i))
+  have w : spectral.Point (db.Odata d 1) (fun X => 1*log (V X)) := sc.point db.old (db.oldBelow d) 1 (by decide) V h
+  have f := (db.hamiltonian_bounds d v p 1 (by decide) _ w).2
+  have e : ∀ i < d+2, dpg.read (d+2) v (fun X => 1*log (V X)) i = log (V (dpg.link (d+2) v i))
+    intro i hi
+    change 1*log (V (dpg.link (d+2) v i)) = log (V (dpg.link (d+2) v i)); ring
+  rw [one_mul.real,sum_below.congr _ _ _ e] at f; exact f
+
++ db.polygon_floor (d : ℕ) (v : ℕ → ℕ) (p : dpg.perm (d+2) v)
+    (m : ℕ) (a : 0 < m) (R : ℕ → ℕ → ℕ) (b : dpg.balanced (d+2) m R)
+    (e : sc.Expr) (V : db.Old → ℝ) (h : sc.Val db.old (db.oldBelow d) V) :
+    db.polygon_min d m e ≤ V (db.polygon_sum d v m R e)
+  apply sc.family_floor db.old _ V h m a (dpg.table d v R) e (fun _ => dpg.center (d+2))
+  · intro i; exact exp_pos _
+  · intro k; exact dpg.average (d+2) m (by omega) R b _ (dpg.price_floor d v p V h) k
+
++ db.polygon_point (d : ℕ) (v : ℕ → ℕ) (p : dpg.perm (d+2) v) :
+    ∃ V, sc.Val db.old (db.oldBelow d) V ∧
+      ∀ m, 0 < m → ∀ R, dpg.balanced (d+2) m R → ∀ e,
+        V (db.polygon_sum d v m R e) = db.polygon_min d m e
+  obtain ⟨H,h,q⟩ := db.hamiltonian_center d v p
+  have f := sc.evaluate db.old (db.oldBelow d) 1 (by decide) H h
+  refine ⟨fun X => spectral.value 1 (H X),f,?_⟩
+  intro m a R b e
+  apply sc.family_attains db.old _ _ f m a (dpg.table d v R) e (fun _ => dpg.center (d+2))
+  intro i hi k
+  change spectral.value 1 (dpg.read (d+2) v H (R i k)) = dpg.center (d+2)
+  rw [q _ (b.1 i hi k)]
+  have pos : 0 < dpg.center (d+2) := exp_pos _
+  unfold spectral.value; rw [sw.div,exp_log _ pos]

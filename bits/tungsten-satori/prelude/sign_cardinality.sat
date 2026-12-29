@@ -1,0 +1,87 @@
+-- Exact cardinality of a univariate semialgebraic set on a closed
+-- interval. Reversed bounds are empty. A singleton is counted once.
+import sign_bulk_search
+import finite_count_answer
+
+-> fc.edges (l h : ℝ) (f : qf.Form) (x : ℝ) : Prop :=
+  (x = l ∧ qf.at l f) ∨ (x = h ∧ qf.at h f)
+
++ fc.edges_size (l h : ℝ) (f : qf.Form) (i : l < h) :
+    fc.size (fc.edges l h f) (fc.bit (qf.at l f) + fc.bit (qf.at h f))
+  refine fc.union _ _ _ _ _ (fc.tip (qf.at l f) l) (fc.tip (qf.at h f) h) ?_ ?_
+  · intro x; rfl
+  · intro x u v; linarith [u.1,v.1]
+
+-> fc.total (l h : ℝ) (f : qf.Form) : ℝ :=
+  if l < h then fc.bit (qf.at l f) + fc.bit (qf.at h f) + fc.open_count (fc.cuts f) f l h
+  else if l = h then fc.bit (qf.at l f) else 0
+
++ fc.total_size (l h : ℝ) (f : qf.Form) (w : ¬fc.wide l h f) :
+    fc.size (fc.sol l h f) (fc.total l h f)
+  unfold fc.total; by_cases i : l < h
+  · rw [if_pos i]
+    have t := fc.open_size (fc.cuts f) f l h (fc.live f) i
+    refine fc.union _ _ _ _ _ (fc.edges_size l h f i) t ?_ ?_
+    · intro x; constructor
+      · intro u; obtain ⟨a,b,v⟩ := u
+        by_cases s : x = l
+        · left; left; exact ⟨s,by rw [←s]; exact v⟩
+        · by_cases k : x = h
+          · left; right; exact ⟨k,by rw [←k]; exact v⟩
+          · right; exact ⟨by linarith,by linarith,fc.bound l h f w x (by linarith) (by linarith) v,v⟩
+      · intro u; obtain a | b := u
+        · obtain g | g := a
+          · rw [g.1]; exact ⟨by linarith,by linarith,g.2⟩
+          · rw [g.1]; exact ⟨by linarith,by linarith,g.2⟩
+        · exact ⟨by linarith [b.1],by linarith [b.2.1],b.2.2.2⟩
+    · intro x u v; obtain a | a := u
+      · linarith [a.1,v.1]
+      · linarith [a.1,v.2.1]
+  · rw [if_neg i]; by_cases z : l = h
+    · rw [if_pos z]
+      have e : qf.at l f ↔ fc.sol l h f l
+        constructor
+        · intro k; exact ⟨by linarith,by linarith,k⟩
+        · intro k; exact k.2.2
+      rw [fc.iff _ _ e]; exact fc.single (fc.sol l h f) l (by intro x k; linarith [k.1,k.2.1])
+    · rw [if_neg z]; apply fc.empty; intro x k; linarith [k.1,k.2.1]
+
+-> qf.count (l h : ℝ) (f : qf.Form) : fc.Answer :=
+  if fc.bulk l h f then fc_infinite else fc_exact (fc.total l h f)
+
++ fc.count_ok (l h : ℝ) (f : qf.Form) : fc.correct (fc.sol l h f) (qf.count l h f)
+  unfold qf.count; rw [fc.bulk_iff]; by_cases w : fc.wide l h f
+  · rw [if_pos w]; exact fc.interval_infinite _ (fc.wide_interval l h f w)
+  · rw [if_neg w]; exact fc.total_size l h f w
+
++ fc.count_done (l h : ℝ) (f : qf.Form) : fc.done (qf.count l h f)
+  unfold qf.count; rw [fc.bulk_iff]; by_cases w : fc.wide l h f
+  · rw [if_pos w]; trivial
+  · rw [if_neg w]; trivial
+
++ qf.count_iff (l h : ℝ) (f : qf.Form) (n : ℝ) :
+    qf.count l h f = fc_exact n ↔ fc.size (fc.sol l h f) n
+  exact fc.exact_iff _ _ (fc.count_ok l h f) (fc.count_done l h f) n
+
++ qf.infinite_iff (l h : ℝ) (f : qf.Form) :
+    qf.count l h f = fc_infinite ↔ ¬set.finite (fc.sol l h f)
+  exact fc.infinite_iff _ _ (fc.count_ok l h f) (fc.count_done l h f)
+
++ fc.wide_iff (l h : ℝ) (f : qf.Form) : fc.wide l h f ↔ ¬set.finite (fc.sol l h f)
+  constructor
+  · intro w; exact fc.interval_infinite _ (fc.wide_interval l h f w)
+  · intro k; by_contra w; exact k (fc.finite _ _ (fc.total_size l h f w))
+
++ qf.interval_iff (l h : ℝ) (f : qf.Form) :
+    qf.count l h f = fc_infinite ↔ fc.interval (fc.sol l h f)
+  rw [qf.infinite_iff]; constructor
+  · intro k; exact fc.wide_interval l h f ((fc.wide_iff l h f).mpr k)
+  · exact fc.interval_infinite _
+
++ qf.unique_iff (l h : ℝ) (f : qf.Form) :
+    qf.count l h f = fc_exact 1 ↔ ∃ x, fc.sol l h f x ∧ ∀ y, fc.sol l h f y → y = x
+  rw [qf.count_iff,fc.one]
+
++ qf.empty_iff (l h : ℝ) (f : qf.Form) :
+    qf.count l h f = fc_exact 0 ↔ ¬qf.sat l h f
+  rw [qf.count_iff,fc.none,qf.sat_iff]; simp only [fc.sol]

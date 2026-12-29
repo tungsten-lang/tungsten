@@ -1,0 +1,62 @@
+-- Away from the two signs the complete ordered square survives.
+import matching_matrix
+
++ sfm.grid (k m : ℕ) : ∃ a b : ℕ → ℕ,
+    (∀ i < k*m, a i < k ∧ b i < m) ∧
+    ∀ i < k*m, ∀ j < k*m, a i = a j → b i = b j → i = j
+  induction m with m ih
+  · refine ⟨fun i => i,fun i => i,?_,?_⟩
+    · intro i hi; have l : k*0 = 0 := by ring
+      omega
+    · intro i hi j hj p q; exact p
+  · obtain ⟨a,b,h,t⟩ := ih
+    have y : k*(m+1) = k*m+k := by ring
+    rw [succ_eq_add_one.nat,y]
+    refine ⟨fun i => if i < k*m then a i else i-k*m,fun i => if i < k*m then b i else m,?_,?_⟩
+    · intro i hi; by_cases e : i < k*m
+      · rw [if_pos e,if_pos e]; have q := h i e; omega
+      · rw [if_neg e,if_neg e]; omega
+    · intro i hi j hj p q; by_cases x : i < k*m
+      · rw [if_pos x] at p q; by_cases z : j < k*m
+        · rw [if_pos z] at p q; exact t i x j z p q
+        · rw [if_neg z] at q; have e := h i x; omega
+      · rw [if_neg x] at p q; by_cases z : j < k*m
+        · rw [if_pos z] at q; have e := h j z; omega
+        · rw [if_neg z] at p; omega
+
++ sfm.isolate (x y : ℝ) (i j c d : ℕ) :
+    x*sfm.kernel x y i j c d-y*sfm.kernel x y j i c d =
+    if i = c ∧ j = d then (x+y)*(x-y) else 0
+  unfold sfm.kernel
+  have a : (i = c ∧ j = d) ↔ (j = d ∧ i = c) := by constructor <;> intro t <;> omega
+  have b : (i = d ∧ j = c) ↔ (j = c ∧ i = d) := by constructor <;> intro t <;> omega
+  by_cases u : i = c ∧ j = d
+  · rw [if_pos u,if_pos u,if_pos (a.mp u)]
+    by_cases v : i = d ∧ j = c
+    · rw [if_pos v,if_pos (b.mp v)]; ring
+    · have p : ¬(j = c ∧ i = d) := by intro g; exact v (b.mpr g)
+      rw [if_neg v,if_neg p]; ring
+  · have z : ¬(j = d ∧ i = c) := by intro g; exact u (a.mpr g)
+    rw [if_neg u,if_neg u,if_neg z]
+    by_cases v : i = d ∧ j = c
+    · rw [if_pos v,if_pos (b.mp v)]; ring
+    · have p : ¬(j = c ∧ i = d) := by intro g; exact v (b.mpr g)
+      rw [if_neg v,if_neg p]; ring
+
++ sfm.invertible (k n : ℕ) (x y : ℝ) (p : x+y ≠ 0) (q : x-y ≠ 0)
+    (X Y : ℕ → ℕ → ℕ → ℝ) (h : sfm.matrix k n x y X Y) : k*k ≤ n
+  obtain ⟨a,b,v,t⟩ := sfm.grid k k
+  let L := fun i u => (1/((x+y)*(x-y)))*(x*X (a i) (b i) u-y*X (b i) (a i) u)
+  apply rank.bound.real n (k*k) L (fun j => Y (a j) (b j))
+  intro i hi j hj
+  have r := v i hi; have s := v j hj
+  have e : (∑ u < n, L i u*Y (a j) (b j) u) =
+      (1/((x+y)*(x-y)))*(x*finite_l2.dot n (X (a i) (b i)) (Y (a j) (b j))-y*finite_l2.dot n (X (b i) (a i)) (Y (a j) (b j)))
+    unfold finite_l2.dot
+    rw [←sum_const_mul.real,←sum_const_mul.real,←sum_sub.real,←sum_const_mul.real]
+    apply sum_below.congr; intro u hu; rw [L_def]; ring
+  rw [e,h _ r.1 _ r.2 _ s.1 _ s.2,h _ r.2 _ r.1 _ s.1 _ s.2,sfm.isolate]
+  by_cases d : i = j
+  · rw [if_pos d,d,if_pos (by omega),mul_div_cancel.real _ _ (mul_ne_zero.real _ _ p q)]
+  · have f : ¬(a i = a j ∧ b i = b j) := by intro g; exact d (t i hi j hj g.1 g.2)
+    rw [if_neg f,if_neg d]; ring

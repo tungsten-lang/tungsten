@@ -1,0 +1,86 @@
+-- A Boolean combination holds exactly where the sum of its
+-- compiled signs is positive. All weights are nonnegative.
+import sign_sum
+
+inductive qf.Form | qf_pos (p : list ℝ) | qf_eq (p : list ℝ) | qf_or (a : qf.Form) (b : qf.Form) | qf_and (a : qf.Form) (b : qf.Form)
+
+-> qf.at (x : ℝ) : qf.Form → Prop
+  | qf_pos p => 0 < ic.eval x p
+  | qf_eq p => ic.eval x p = 0
+  | qf_or a b => qf.at x a ∨ qf.at x b
+  | qf_and a b => qf.at x a ∧ qf.at x b
+
+-> qf.opposite (p : list ℝ) : list ℝ := ic.scale (-1) p
+
+-> qf.neg : qf.Form → qf.Form
+  | qf_pos p => qf_or (qf_eq p) (qf_pos (qf.opposite p))
+  | qf_eq p => qf_or (qf_pos p) (qf_pos (qf.opposite p))
+  | qf_or a b => qf_and (qf.neg a) (qf.neg b)
+  | qf_and a b => qf_or (qf.neg a) (qf.neg b)
+
++ qf.neg_at (f : qf.Form) (x : ℝ) : qf.at x (qf.neg f) ↔ ¬qf.at x f
+  induction f with p p a b i j a b i j
+  · simp only [qf.neg,qf.at,qf.opposite,ic.eval_scale]
+    constructor
+    · intro v; obtain u | u := v <;> linarith
+    · intro v; by_cases z : ic.eval x p = 0
+      · left; exact z
+      · right; linarith
+  · simp only [qf.neg,qf.at,qf.opposite,ic.eval_scale]
+    constructor
+    · intro v; obtain u | u := v <;> linarith
+    · intro v; by_cases z : 0 < ic.eval x p
+      · left; exact z
+      · right; linarith
+  · simp only [qf.neg,qf.at,i,j]; tauto
+  · simp only [qf.neg,qf.at,i,j]; tauto
+
+-> qf.terms : qf.Form → list (list ℝ)
+  | qf_pos p => [p,ic.mul p p]
+  | qf_eq p => [[1],qf.opposite (ic.mul p p)]
+  | qf_or a b => qf.terms a ++ qf.terms b
+  | qf_and a b => cq.times (qf.terms a) (qf.terms b)
+
+-> qf.weight (P : Prop) (u : ℝ) : Prop := 0 ≤ u ∧ (P ↔ 0 < u)
+
++ qf.or_weight (P Q : Prop) (u v : ℝ) (p : qf.weight P u) (q : qf.weight Q v) :
+    qf.weight (P ∨ Q) (u+v)
+  obtain ⟨i,f⟩ := p; obtain ⟨j,g⟩ := q
+  refine ⟨by linarith,?_⟩; constructor
+  · intro h; obtain a | b := h
+    · linarith [f.mp a]
+    · linarith [g.mp b]
+  · intro h; by_cases z : 0 < u
+    · left; exact f.mpr z
+    · right; exact g.mpr (by linarith)
+
++ qf.and_weight (P Q : Prop) (u v : ℝ) (p : qf.weight P u) (q : qf.weight Q v) :
+    qf.weight (P ∧ Q) (u*v)
+  obtain ⟨i,f⟩ := p; obtain ⟨j,g⟩ := q
+  refine ⟨mul_nonneg.real _ _ i j,?_⟩; constructor
+  · intro h; exact mul_pos.real _ _ (f.mp h.1) (g.mp h.2)
+  · intro h; constructor
+    · apply f.mpr; by_contra bad; have e : u = 0 := by linarith
+      rw [e] at h; linarith
+    · apply g.mpr; by_contra bad; have e : v = 0 := by linarith
+      rw [e] at h; linarith
+
++ qf.compile (f : qf.Form) (x : ℝ) : qf.weight (qf.at x f) (cq.sum x (qf.terms f))
+  induction f with p p a b i j a b i j
+  · simp only [qf.at,qf.terms,cq.sum,ic.eval_mul,cq.mul]
+    unfold qf.weight; by_cases z : 0 < ic.eval x p
+    · rw [cq.pos _ z]; exact ⟨by decide,by constructor; intro h; decide; intro h; exact z⟩
+    · by_cases k : ic.eval x p < 0
+      · rw [cq.neg _ k]; refine ⟨by decide,?_⟩; constructor <;> intro h <;> linarith
+      · have e : ic.eval x p = 0 := by linarith
+        rw [e,cq.zero]; decide
+  · have one : ic.eval x [1] = 1 := by simp only [ic.eval]; ring
+    simp only [qf.at,qf.terms,cq.sum,qf.opposite,ic.eval_mul,ic.eval_scale,cq.mul,one]
+    unfold qf.weight
+    by_cases z : ic.eval x p = 0
+    · rw [z,cq.zero]; decide
+    · rw [cq.square _ z]; refine ⟨by decide,?_⟩; constructor
+      · intro h; exfalso; exact z h
+      · intro h; exfalso; revert h; decide
+  · simp only [qf.at,qf.terms,cq.sum_add]; exact qf.or_weight _ _ _ _ i j
+  · simp only [qf.at,qf.terms,cq.sum_times]; exact qf.and_weight _ _ _ _ i j

@@ -1,0 +1,47 @@
+import rational_band_exact
+
+-- x² ≤ y ≤ x, with collapsed fibers at both endpoints.
+-> ae.w : rb.Band := rb.Band.mk 0 1 [0,0,1] [0,1] [1]
+-> ae.flat : rb.Band := rb.Band.mk 0 1 [0,1] [0,1] [1]
+-> ae.point : rb.Band := rb.Band.mk 2 2 [1] [3] [2]
+-> ae.pole : rb.Band := rb.Band.mk 0 1 [] [1] [1,-4,4]
+-> ae.cross : rb.Band := rb.Band.mk 0 1 [] [3,-16,16] [1]
+-> ae.gap : list (list ℝ) := [[0,0,0,0,1],[],[],[],[-1]]
+-> ae.wrong : list (list ℝ) := [[],[-1],[1]]
+
++ ae.admissible : rb.domain ae.w ∧ rb.domain ae.flat ∧ rb.domain ae.point
+  decide
+
++ ae.collapse : rb.exact ae.flat ae.gap ∧ rb.exact ae.flat (br.scale [-1] ae.gap)
+  decide
+
++ ae.curved : rb.exact ae.w ae.gap
+  decide
+
++ ae.checked : rb.valid ae.w ae.gap
+  exact ((rb.exact_iff ae.w ae.gap).mp ae.curved).2
+
++ ae.bad : ¬rb.exact ae.w ae.wrong
+  decide
+
++ ae.refute : ∃ x y, rb.inside ae.w x y ∧ br.value x y ae.wrong < 0
+  exact (rb.exact_counterexample ae.w ae.wrong ((rb.domain_iff ae.w).mp ae.admissible.1)).mp ae.bad
+
++ ae.row : rb.exact ae.point [[-1],[2]] ∧ ¬rb.exact ae.point [[-2],[2]]
+  decide
+
++ ae.invalid : ¬rb.domain ae.pole ∧ ¬rb.domain ae.cross ∧ ¬rb.domain (rb.Band.mk 1 0 [] [1] [1])
+  decide
+
++ ae.no_vacuity : ¬rb.exact ae.pole [[1]] ∧ ¬rb.exact ae.cross []
+  decide
+
+#axioms rb.pull_eval
+#axioms rb.pull_sign
+#axioms rb.pull_iff
+#axioms rb.domain_iff
+#axioms rb.exact_iff
+#axioms rb.exact_no
+#axioms rb.exact_counterexample
+#axioms ae.checked
+#axioms ae.refute

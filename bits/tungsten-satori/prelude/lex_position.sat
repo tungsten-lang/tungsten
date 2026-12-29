@@ -1,0 +1,67 @@
+-- Each attainable pair has at most one index, and the index
+-- determines the pair. Coordinates are compared lexicographically.
+import lex_index
+import finite_count_algebra
+
++ lx.trichotomy (z t : ℝ × ℝ) : lx.lt z t ∨ z = t ∨ lx.lt t z
+  by_cases a : fst z < fst t
+  · left; left; exact a
+  · by_cases b : fst t < fst z
+    · right; right; left; exact b
+    · have e : fst z = fst t := by linarith
+      by_cases c : snd z < snd t
+      · left; right; exact ⟨e,c⟩
+      · by_cases d : snd t < snd z
+        · right; right; right; exact ⟨e.symm,d⟩
+        · have h : snd z = snd t := by linarith
+          right; left; rw [fc.eta z,fc.eta t,e,h]
+
++ lx.trans (z t w : ℝ × ℝ) (a : lx.lt z t) (b : lx.lt t w) : lx.lt z w
+  obtain i | i := a
+  · obtain j | j := b
+    · left; linarith
+    · left; linarith [j.1]
+  · obtain j | j := b
+    · left; linarith [i.1]
+    · right; exact ⟨by linarith [i.1,j.1],by linarith [i.2,j.2]⟩
+
++ lx.rank_lt (P : ℝ × ℝ → Prop) (i j : ℕ) (z t : ℝ × ℝ)
+    (u : lx.rank P i z) (v : lx.rank P j t) (lt : lx.lt z t) : i < j
+  have sub : ∀ w, lx.before P z w → lx.before P t w
+    intro w h; exact ⟨h.1,lx.trans w z t h.2 lt⟩
+  have k := fc.mono _ _ _ _ v.2 u.2 sub
+  have neq : (j : ℝ) ≠ (i : ℝ)
+    intro e; have b := (fc.equal_iff _ _ _ _ v.2 u.2 sub).mp e z ⟨u.1,lt⟩
+    exact lx.irrefl z b.2
+  apply (cast_lt.real i j).mp; linarith
+
++ lx.rank_unique (P : ℝ × ℝ → Prop) (i : ℕ) (z t : ℝ × ℝ)
+    (u : lx.rank P i z) (v : lx.rank P i t) : z = t
+  obtain a | b := lx.trichotomy z t
+  · have k := lx.rank_lt P i i z t u v a; omega
+  · obtain e | c := b
+    · exact e
+    · have k := lx.rank_lt P i i t z v u c; omega
+
++ lx.index_unique (P : ℝ × ℝ → Prop) (i j : ℕ) (z : ℝ × ℝ) (u : lx.rank P i z) (v : lx.rank P j z) :
+    i = j
+  exact (cast_inj.real i j).mp (fc.unique _ _ _ u.2 v.2)
+
++ lx.rank_order (P : ℝ × ℝ → Prop) (i j : ℕ) (z t : ℝ × ℝ)
+    (u : lx.rank P i z) (v : lx.rank P j t) : i < j ↔ lx.lt z t
+  constructor
+  · intro p; obtain a | b := lx.trichotomy z t
+    · exact a
+    · obtain e | c := b
+      · rw [e] at u; have k := lx.index_unique P i j t u v; omega
+      · have k := lx.rank_lt P j i t z v u c; omega
+  · exact lx.rank_lt P i j z t u v
+
++ lx.rank_bound (P : ℝ × ℝ → Prop) (n : ℝ) (size : fc.size P n)
+    (i : ℕ) (z : ℝ × ℝ) (u : lx.rank P i z) : (i : ℝ) < n
+  have sub : ∀ t, lx.before P z t → P t := by intro t w; exact w.1
+  have k := fc.mono _ _ _ _ size u.2 sub
+  have neq : n ≠ (i : ℝ)
+    intro e; have b := (fc.equal_iff _ _ _ _ size u.2 sub).mp e z u.1
+    exact lx.irrefl z b.2
+  linarith

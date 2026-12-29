@@ -1,0 +1,54 @@
+-- Exact reformulation of the triangular problem. The two lists
+-- need only realize a matrix of signs off the diagonal.
+import simple_pairing_converse
+import matching_frame_window
+import frame_level_separation
+import frame_dimension_range
+
+-> spn.exists_at (k r : ℕ) : Prop := ∃ A B, spn.frame k r A B
+
+-> sfm.realizes (k r : ℕ) (x y : ℝ) : Prop :=
+  ∃ U V A B C D, sfm.simple x y k r U V A B C D
+
++ sfm.equal_iff (k r : ℕ) (l : 2 < k) (y : 2*r = k*(k+1))
+    (x : ℝ) (p : x ≠ 0) :
+    sfm.realizes k r x x ↔ spn.exists_at k r
+  constructor
+  · intro z; obtain ⟨U,V,A,B,C,D,h⟩ := z
+    obtain ⟨a,b,f⟩ := sfm.normalized k r l y x p U V A B C D h
+    exact ⟨spn.scale (sdl.cols A) a,spn.scale (sdl.cols C) b,f⟩
+  · intro z; obtain ⟨A,B,h⟩ := z
+    obtain ⟨U,V,f⟩ := spn.simple k r y x A B h
+    exact ⟨U,V,spn.left k x A B,sdl.cols A,sdl.cols B,sdl.cols B,f⟩
+
++ sfm.triangular_iff (k r : ℕ) (l : 4 ≤ k) (y : 2*r = k*(k+1))
+    (x z : ℝ) (p : x ≠ 0) :
+    sfm.realizes k r x z ↔ x = z ∧ spn.exists_at k r
+  constructor
+  · intro t; obtain ⟨U,V,A,B,C,D,h⟩ := t
+    have f := sfm.minimal_sign x z p k r l U V A B C D h (by omega)
+    rw [←f] at h
+    refine ⟨f,?_⟩; apply (sfm.equal_iff k r (by omega) y x p).mp
+    exact ⟨U,V,A,B,C,D,h⟩
+  · intro t; rw [←t.1]; exact (sfm.equal_iff k r (by omega) y x p).mpr t.2
+
++ spn.uniform (k r : ℕ) (l : 2 < k) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B)
+    (g : ∀ i < r, spn.gap k A B i = spn.gap k A B 0) :
+    sqf.frame k r A B ((k:ℝ)+1) 1
+  have a := fsg.large k r (by omega) y
+  have h : sqf.frame k r A B (spn.gap k A B 0) 1
+    intro i hi j hj; rw [spn.value k r A B p i j hi hj,g i hi]
+  have q := (sqf.separated k r l y A B _ _ (spn.nonzero k r A B p 0 (by omega)) h).1
+  have t := sqf.any_ratio k r (by omega) y A B (spn.gap k A B 0) 1 q (by decide) h
+  rw [t] at h; simp at h; exact h
+
++ spn.vary (k r : ℕ) (a : 24 ≤ k) (b : k < 47) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) :
+    ∃ i < r, spn.gap k A B i ≠ spn.gap k A B 0
+  by_contra bad
+  have g : ∀ i < r, spn.gap k A B i = spn.gap k A B 0
+    intro i hi; by_contra v; exact bad ⟨i,hi,v⟩
+  have f := spn.uniform k r (by omega) y A B p g
+  have t : sqf.exists_at k := ⟨r,A,B,(k:ℝ)+1,1,y,by linarith [cast_nonneg.real k],by decide,f⟩
+  have e := (sqf.small k (by omega) b).mp t; omega

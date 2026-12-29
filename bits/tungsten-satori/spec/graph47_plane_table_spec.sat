@@ -1,0 +1,10 @@
+import graph47_plane_table
+
++ pxt.equal_answers : (∃ B, g47.rank911 B) ↔ ∃ B, g47.rank912 B
+  rw [←g47.rank911_iff,←g47.rank912_iff]
+
++ pxt.labels : g47.labels 319 = 2 ∧ g47.labels 639 = 2 ∧ g47.labels 910 = 2 ∧ 319+319+273 = 911
+  decide
+
++ pxt.graph (B : ℕ → ℕ → ℝ) (h : g47.rank911 B) : srg.regular 165 36 3 9 (g47.local913 B)
+  exact h.1

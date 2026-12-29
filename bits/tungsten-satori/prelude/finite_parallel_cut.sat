@@ -1,0 +1,45 @@
+-- One orthogonal elimination step, including its action on
+-- pairings of all remaining columns and on the original normals.
+import finite_annihilator
+import finite_trace_codimension
+
+-> fov.fix (d : ℕ) (P : ℕ → ℕ → ℝ) (u : ℕ → ℝ) : Prop :=
+  ∀ i < d, fp.apply d P u i = u i
+
+-> fov.res (d : ℕ) (P : ℕ → ℕ → ℝ) (v w : ℕ → ℝ) : ℝ :=
+  finite_l2.dot d (fp.apply d P v) w
+
++ fov.unit (d : ℕ) (v : ℕ → ℝ) : fov.fix d fp.unit v
+  intro i hi; rw [fp.apply,finite_l2.dot_comm,fp.read d i _ hi]
+
++ fov.pair (d : ℕ) (P : ℕ → ℕ → ℝ) (p : fp.proj d P) (v w : ℕ → ℝ) :
+    fov.res d P v w = fov.res d P w v
+  rw [fov.res,finite_l2.dot_comm,fp.adjoint d P p,finite_l2.dot_comm]
+
++ fov.step (d : ℕ) (P : ℕ → ℕ → ℝ) (p : fp.proj d P)
+    (v : ℕ → ℝ) (c : ℝ) (e : c = fov.res d P v v) (a : c ≠ 0) :
+    ∃ R, fp.proj d R ∧ fp.loss d R = fp.loss d P+1 ∧ fp.null d R v ∧
+      fp.refines d P R ∧ (∀ u, fov.fix d P u → finite_l2.dot d u v = 0 → fov.fix d R u) ∧
+      ∀ x y, fov.res d R x y = fov.res d P x y-(fov.res d P v y/c)*fov.res d P v x
+  let w := fp.apply d P v
+  have b : c = finite_l2.dot d w w := by rw [e,fov.res,fp.pair d P p,w_def]
+  refine ⟨fp.cut P w c,fp.cut_proj d P p v w w_def c b a,fp.cut_loss d P w c b a,?_,?_,?_,?_⟩
+  · intro i hi; have l : finite_l2.dot d w v = c := by rw [w_def,e,fov.res]
+    rw [fp.cut_apply,l,mul_div_cancel.real _ _ a,w_def]; ring
+  · intro u h i hi
+    have r : finite_l2.dot d w u = 0
+      rw [w_def,fp.pair d P p]; exact flr.zero d (fp.apply d P v) (fp.apply d P u) h
+    rw [fp.cut_apply,r,h i hi]; ring
+  · intro u h z i hi
+    have r : finite_l2.dot d w u = 0
+      rw [w_def,finite_l2.dot_comm,fp.adjoint d P p,finite_l2.dot_comm,fci.replace d (fp.apply d P u) u h,z]
+    rw [fp.cut_apply,r,h i hi]; ring
+  intro x y
+  have u : ∀ a b : ℝ, a/c*b = b/c*a
+    intro j k; rw [mul_comm.real (j/c),←mul_div_assoc.real,mul_comm.real (k/c),←mul_div_assoc.real,mul_comm.real k]
+  have g : ∀ i, fp.apply d (fp.cut P w c) x i = fp.apply d P x i-(finite_l2.dot d w x/c)*w i
+    intro i; rw [fp.cut_apply,u (w i)]
+  unfold fov.res; rw [←w_def]
+  have h : fp.apply d (fp.cut P w c) x = fun i => fp.apply d P x i-(finite_l2.dot d w x/c)*w i
+    funext i; exact g i
+  rw [h,fp.subtract,u (finite_l2.dot d w x)]

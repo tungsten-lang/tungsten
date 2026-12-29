@@ -1,0 +1,91 @@
+-- Exact parametric Sturm–Tarski queries on the open unit interval.
+-- A zero polynomial has no finite root count. For the existence
+-- test it contributes a positive sentinel instead.
+import fiber_chain
+
++ fx.one (x : ℝ) : ic.eval x [1] = 1
+  simp only [ic.eval]; ring
+
+-- Adding a multiple of the denominator cannot create a pole,
+-- even when the original numerator vanishes identically.
++ fx.multiple (p q u : list ℝ) (nz : ¬ic.zeros p)
+    (e : ∀ t, ic.eval t q = ic.eval t p * ic.eval t u) :
+    cq.net (cq.index p q) 0 1 = 0
+  have z : ∀ t, 0 < t → t < 1 → cq.jump (cq.index p q) t = 0
+    intro t a b
+    have h := cq.chain_jump t (length q) p q p [1] u (by omega) nz
+      (by intro x; rw [fx.one]; ring) e
+    exact h.1 (by rw [fx.one]; decide)
+  have h := (cq.flat _ (cq.chain_germs (length q) p q) 0 1 (by decide)
+    (by intro t a b; have e := z t a b; unfold cq.jump at e; unfold cq.index at e; linarith)).mpr z
+  exact h
+
++ fx.reduce (p q r u : list ℝ) (m : ℝ) (pos : 0 < m) (nz : ¬ic.zeros p)
+    (rem : ∀ y, ic.eval y r = m*ic.eval y q-ic.eval y p*ic.eval y u) :
+    cq.net (cq.index p q) 0 1 = cq.net (cq.index p r) 0 1
+  by_cases w : ic.zeros q
+  · have a := fx.multiple p q [] nz (by intro t; rw [ic.zeros_eval _ w]; simp only [ic.eval]; ring)
+    have b : ∀ t, ic.eval t r = ic.eval t p * ic.eval t (ic.scale (-1) u)
+      intro t; rw [rem,ic.zeros_eval _ w,ic.eval_scale]; ring
+    rw [a,fx.multiple p r _ nz b]
+  · exact cq.reduce_index p q r u m pos nz w rem
+
+-- Reduce long numerators before branching when the denominator
+-- has a fixed nonzero leading coefficient.
+-> fx.early (p q : list (list ℝ)) : Prop :=
+  length p ≤ length q ∧ ¬ic.zeros (bp.lead p) ∧ ic.zeros (ic.slope (bp.lead p))
+
+-> fx.compact (p q : list (list ℝ)) : list (list ℝ) :=
+  if fx.early p q then (bp.divide p q).rows else q
+
++ fx.compact_at (p q : list (list ℝ)) (x : ℝ) (nz : ¬ic.zeros (bp.at x p)) :
+    bp.index p (fx.compact p q) x = bp.index p q x
+  unfold fx.compact; by_cases h : fx.early p q
+  · rw [if_pos h]; obtain ⟨t,v⟩ := ic.nonzero_value _ h.2.1
+    have k : ic.eval x (bp.lead p) ≠ 0 := by rw [ic.constant_of_flat _ h.2.2 x t]; exact v
+    have d := bp.division x p k q; obtain ⟨u,f⟩ := d.rem
+    exact (fx.reduce _ _ _ u _ d.pos nz f).symm
+  · rw [if_neg h]
+
+-> fx.index (p q : list (list ℝ)) : list (list ℝ) :=
+  fx.chain (length (fx.compact p q)) p (fx.compact p q)
+
++ fx.index_at (p q : list (list ℝ)) (x : ℝ) (nz : ¬ic.zeros (bp.at x p)) :
+    cq.sum x (fx.index p q) = bp.index p q x
+  unfold fx.index; rw [fx.chain_at x (length (fx.compact p q)) p _ nz (by omega),fx.compact_at p q x nz]
+
+-> fx.query (p q : list (list ℝ)) : list (list ℝ) := fx.index p (br.mul (bp.slope p) q)
+
++ fx.query_at (p q : list (list ℝ)) (x : ℝ) (nz : ¬ic.zeros (bp.at x p)) :
+    cq.sum x (fx.query p q) = cq.net (cq.query (bp.at x p) (bp.at x q)) 0 1
+  unfold fx.query; rw [fx.index_at _ _ _ nz]; unfold bp.index; rw [bp.mul,bp.slope_at]; rfl
+
++ fx.twice (p : list (list ℝ)) (x : ℝ) (nz : ¬ic.zeros (bp.at x p)) :
+    cq.sum x (fx.query p [[1]]) = cq.twice 0 1 (bp.at x p)
+  rw [fx.query_at _ _ _ nz]; simp only [bp.at,fx.one,cq.twice]
+
++ fx.twice_nn (p : list ℝ) (nz : ¬ic.zeros p) : 0 ≤ cq.twice 0 1 p
+  have u : cq.rises (cq.query p [1]) 0 1
+    intro x i j; have e := cq.root_jump p nz x; unfold cq.jump at e
+    by_cases z : ic.eval x p = 0
+    · rw [if_pos z] at e; linarith
+    · rw [if_neg z] at e; linarith
+  have v := cq.monotone _ (cq.query_germs p [1]) 0 1 (by decide) u
+  unfold cq.twice; unfold cq.net; linarith
+
+-> fx.roots (p : list (list ℝ)) : list (list ℝ) :=
+  fx.section p (fun _ => [[1]]) (fun _ => fx.query p [[1]])
+
++ fx.roots_at (p : list (list ℝ)) (x : ℝ) :
+    0 ≤ cq.sum x (fx.roots p) ∧
+      (cq.sum x (fx.roots p) = 0 ↔ ∀ y, 0 < y → y < 1 → br.value x y p ≠ 0)
+  unfold fx.roots; rw [fx.section_at]
+  by_cases z : ic.zeros (bp.at x p)
+  · rw [if_pos z]
+    have u : cq.sum x [[1]] = 1 := by simp only [cq.sum,fx.one]; decide
+    rw [u]; refine ⟨by decide,?_⟩; constructor
+    · intro h; exfalso; linarith
+    · intro h; exfalso; apply h (1/2) (by decide) (by decide)
+      rw [←bp.eval]; exact ic.zeros_eval _ z _
+  · rw [if_neg z,fx.twice _ _ z,cq.free 0 1 _ (by decide) z]
+    refine ⟨fx.twice_nn _ z,?_⟩; simp only [bp.eval]

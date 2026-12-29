@@ -1,0 +1,62 @@
+-- A site reads digits from its two incident counters only at
+-- degree one. The degree-two symbol consumes no counter.
+import dyadic_six_block
+import six_margins
+
+-> cw6.next (q j w x : ℕ) : ℕ := if w%7 = j then x/q else x
+
+-> cw6.head (q : ℕ) (D : ℕ → ℕ) (j w x y : ℕ) : ℕ :=
+  if D (w%7) = 0 then 0 else if D (w%7) = 2 then q+1 else if w%7 = j then x%q+1 else y%q+1
+
+-> cw6.stream (q : ℕ) (D : ℕ → ℕ) (j k : ℕ) : ℕ → ℕ → ℕ → ℕ → ℕ
+  | 0, w, x, y => 0
+  | n+1, w, x, y =>
+    (q+2)*cw6.stream q D j k n (w/7) (cw6.next q j w x) (cw6.next q k w y) + cw6.head q D j w x y
+
++ cw6.front (q : ℕ) (p : 0 < q) (D : ℕ → ℕ) (j k n w x y : ℕ) :
+    cw6.stream q D j k (n+1) w x y%(q+2) = cw6.head q D j w x y ∧
+    cw6.stream q D j k (n+1) w x y/(q+2) =
+      cw6.stream q D j k n (w/7) (cw6.next q j w x) (cw6.next q k w y)
+  have u : cw6.head q D j w x y < q+2
+    unfold cw6.head; have a := mod_lt.nat x q p; have b := mod_lt.nat y q p
+    by_cases e : D (w%7) = 0
+    · rw [if_pos e]; omega
+    rw [if_neg e]; by_cases f : D (w%7) = 2
+    · rw [if_pos f]; omega
+    rw [if_neg f]; by_cases t : w%7 = j <;> simp [t] <;> omega
+  have z := div_mod_unique.nat (cw6.stream q D j k (n+1) w x y) (q+2) (cw6.stream q D j k n (w/7) (cw6.next q j w x) (cw6.next q k w y)) (cw6.head q D j w x y) rfl u
+  exact ⟨z.2.symm,z.1.symm⟩
+
++ cw6.mark (q : ℕ) (p : 0 < q) (D : ℕ → ℕ) (j w x y : ℕ) (h : D (w%7) ≤ 2) :
+    cw6.level q (cw6.head q D j w x y) = D (w%7)
+  have r : cw6.level q (q+1) = 2 := by unfold cw6.level; rw [if_neg (by omega)]
+  have e : ∀ z, cw6.level q (z%q+1) = 1
+    intro z; have b := mod_lt.nat z q p; unfold cw6.level; rw [if_neg (by omega),if_neg (by omega)]
+  unfold cw6.head
+  by_cases a : D (w%7) = 0
+  · rw [if_pos a,a]; rfl
+  rw [if_neg a]; by_cases b : D (w%7) = 2
+  · rw [if_pos b,r,b]
+  rw [if_neg b]; by_cases c : w%7 = j
+  · rw [if_pos c,e]; omega
+  · rw [if_neg c,e]; omega
+
+-> cw6.sees (q : ℕ) (D : ℕ → ℕ) : ℕ → ℕ → ℕ → Prop
+  | 0, w, x => True
+  | n+1, w, x => cw6.level q (x%(q+2)) = D (w%7) ∧ cw6.sees q D n (w/7) (x/(q+2))
+
++ cw6.positions (q : ℕ) (p : 0 < q) (D : ℕ → ℕ) (h : ∀ i, D i ≤ 2) (j k n : ℕ) :
+    ∀ w x y, cw6.sees q D n w (cw6.stream q D j k n w x y)
+  induction n with w x y n ih w x y
+  · trivial
+  · rw [succ_eq_add_one.nat]; simp only [cw6.sees]
+    obtain ⟨u,v⟩ := cw6.front q p D j k n w x y; rw [u,v]
+    exact ⟨cw6.mark q p D j w x y (h _),ih _ _ _⟩
+
++ cw6.remaining (q : ℕ) (p : 0 < q) (s n w x : ℕ) (h : x < q^hist.size 7 s (n+1) w) :
+    cw6.next q s w x < q^hist.size 7 s n (w/7)
+  simp only [hist.size] at h; unfold sel.hit at h; unfold cw6.next
+  by_cases u : w%7 = s
+  · rw [if_pos u,add_comm.nat,pow_succ.nat] at h; rw [if_pos u]
+    exact (div_lt_iff_lt_mul.nat _ _ _ p).mpr h
+  · rw [if_neg u,zero_add.nat] at h; rw [if_neg u]; exact h

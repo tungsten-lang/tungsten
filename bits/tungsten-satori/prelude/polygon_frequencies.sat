@@ -1,0 +1,59 @@
+-- Check a placement table by natural counts. Periodic extension
+-- makes the convention for out-of-range expression indices explicit.
+import balanced_rotations
+import finite_sum_linear
+
+-> dpg.count (m : ℕ) (a : ℕ → ℕ) (j : ℕ) : ℕ :=
+  ∑ i < m, if j = a i then 1 else 0
+-> dpg.equal_counts (n m : ℕ) (R : ℕ → ℕ → ℕ) : Prop :=
+  (∀ i < m, ∀ k < n, R i k < n) ∧
+  ∀ k < n, ∀ j < n, n*dpg.count m (fun i => R i k) j = m
+-> dpg.periodic (n : ℕ) (R : ℕ → ℕ → ℕ) (i k : ℕ) : ℕ := R i (k % n)
+
++ dpg.count_real (m : ℕ) (a : ℕ → ℕ) (j : ℕ) :
+    (dpg.count m a j:ℝ) = ∑ i < m, if j = a i then (1:ℝ) else 0
+  unfold dpg.count; rw [cast_sum.real]; apply sum_below.congr
+  intro i hi; by_cases e : j = a i <;> simp [e]
+
++ dpg.distribute (n m : ℕ) (a : ℕ → ℕ) (u : ∀ i < m, a i < n) (w : ℕ → ℝ) :
+    (∑ i < m, w (a i)) = ∑ j < n, w j*(dpg.count m a j:ℝ)
+  have e : (∑ i < m, w (a i)) = ∑ i < m, (∑ j < n, w j*(if j = a i then 1 else 0))
+    apply sum_below.congr
+    intro i hi; exact (sum_below.single.real w n _ (u i hi)).symm
+  rw [e,sum_below.swap.real]; apply sum_below.congr
+  intro j hj; rw [sum_const_mul.real,dpg.count_real]
+
++ dpg.column (n m : ℕ) (a : ℕ → ℕ) (u : ∀ i < m, a i < n) :
+    (∀ j < n, n*dpg.count m a j = m) ↔
+      ∀ w : ℕ → ℝ, (n:ℝ)*(∑ i < m, w (a i)) = (m:ℝ)*(∑ j < n, w j)
+  constructor
+  · intro p w; rw [dpg.distribute n m a u,←sum_const_mul.real,←sum_const_mul.real]
+    apply sum_below.congr; intro j hj
+    have e := (cast_inj.real _ _).mpr (p j hj); rw [cast_mul.real] at e
+    rw [←e]; ring
+  · intro p j hj
+    have t := p (fun x => if j = x then 1 else 0)
+    have e : (∑ i < n, if j = i then (1:ℝ) else 0) = 1
+      have f := sum_below.single.real (fun _ => (1:ℝ)) n j hj
+      have g : (∑ i < n, if j = i then (1:ℝ) else 0) = ∑ i < n, (1:ℝ)*(if i = j then 1 else 0)
+        apply sum_below.congr; intro i hi; by_cases v : j = i
+        · rw [if_pos v,if_pos v.symm]; ring
+        · rw [if_neg v,if_neg (by omega)]; ring
+      rw [g]; exact f
+    rw [e,mul_one.real] at t
+    rw [←cast_inj.real,cast_mul.real,dpg.count_real]; exact t
+
++ dpg.check_iff (n m : ℕ) (p : 0 < n) (R : ℕ → ℕ → ℕ) :
+    dpg.equal_counts n m R ↔ dpg.balanced n m (dpg.periodic n R)
+  constructor
+  · intro h
+    have f : ∀ i < m, ∀ k, dpg.periodic n R i k < n
+      intro i hi k; exact h.1 i hi _ (mod_lt.nat k n p)
+    refine ⟨f,?_⟩; intro k
+    exact (dpg.column n m (fun i => R i (k % n)) (by intro i hi; exact f i hi k)).mp (h.2 _ (mod_lt.nat k n p))
+  · intro h; unfold dpg.balanced at h; unfold dpg.periodic at h
+    have f : ∀ i < m, ∀ k < n, R i k < n
+      intro i hi k hk; have e := h.1 i hi k; rw [(div_mod_of_lt.nat k n hk).2] at e; exact e
+    refine ⟨f,?_⟩; intro k hk
+    have t := h.2 k; rw [(div_mod_of_lt.nat k n hk).2] at t
+    exact (dpg.column n m (fun i => R i k) (by intro i hi; exact f i hi k hk)).mpr t

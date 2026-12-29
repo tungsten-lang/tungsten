@@ -1,0 +1,65 @@
+-- A polynomial in t whose coefficients are themselves polynomials
+-- in x. A row at index j records the coefficient of t^j.
+import bivariate_check
+
+-> br.value (x t : ℝ) : list (list ℝ) → ℝ
+  | [] => 0
+  | r :: rs => ic.eval x r + t*br.value x t rs
+
+-> br.add : list (list ℝ) → list (list ℝ) → list (list ℝ)
+  | [], ys => ys
+  | r :: rs, ys => ic.add r (list.getD [] ys 0) :: br.add rs (list.tail ys)
+
+-> br.scale (r : list ℝ) : list (list ℝ) → list (list ℝ)
+  | [] => []
+  | s :: ss => ic.mul r s :: br.scale r ss
+
+-> br.mul : list (list ℝ) → list (list ℝ) → list (list ℝ)
+  | [], ys => []
+  | r :: rs, ys => br.add (br.scale r ys) ([] :: br.mul rs ys)
+
++ br.head (x t : ℝ) (ys : list (list ℝ)) :
+    ic.eval x (list.getD [] ys 0) + t*br.value x t (list.tail ys) = br.value x t ys
+  cases ys with y ys
+  · simp [list.getD,list.tail,ic.eval,br.value]
+  · rfl
+
++ br.add_eval (x t : ℝ) (xs : list (list ℝ)) :
+    ∀ ys, br.value x t (br.add xs ys) = br.value x t xs + br.value x t ys
+  induction xs with ys r rs ih ys
+  · simp [br.add,br.value]
+  · simp only [br.add,br.value,ic.eval_add,ih]; rw [←br.head x t ys]; ring
+
++ br.scale_eval (x t : ℝ) (r : list ℝ) (ys : list (list ℝ)) :
+    br.value x t (br.scale r ys) = ic.eval x r * br.value x t ys
+  induction ys with y ys ih
+  · simp [br.scale,br.value]
+  · simp only [br.scale,br.value,ic.eval_mul,ih]; ring
+
++ br.mul_eval (x t : ℝ) (xs ys : list (list ℝ)) :
+    br.value x t (br.mul xs ys) = br.value x t xs * br.value x t ys
+  induction xs with r rs ih
+  · simp [br.mul,br.value]
+  · simp only [br.mul,br.value,ic.eval,br.add_eval,br.scale_eval,ih]; ring
+
+-> br.check (n : ℕ) (rs : list (list ℝ)) : Prop :=
+  all (fun r => ic.solve 1 2 n r = ic_yes) rs
+
++ br.sound (n : ℕ) (rs : list (list ℝ)) (test : br.check n rs)
+    (x t : ℝ) (lo : 1 ≤ x) (hi : x ≤ 2) (p : 0 ≤ t) : 0 ≤ br.value x t rs
+  unfold br.check at test
+  induction rs with test r rs ih test
+  · simp [br.value]
+  · simp only [all] at test; simp only [br.value]
+    have a := ic.yes_sound 1 2 (by decide) n r test.1 x lo hi
+    have b := mul_nonneg.real t _ p (ih test.2); linarith
+
++ br.eventual (rs : list (list ℝ)) (ok : all (ic.on_interval 1 2) rs) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → br.check m rs
+  induction rs with ok r rs ih ok
+  · use 0; intro m le; trivial
+  · simp only [all] at ok
+    obtain ⟨i,f⟩ := bi.stable_test r ok.1
+    obtain ⟨j,g⟩ := ih ok.2
+    use i+j; intro m le; unfold br.check; simp only [all]
+    exact ⟨f m (by omega),g m (by omega)⟩

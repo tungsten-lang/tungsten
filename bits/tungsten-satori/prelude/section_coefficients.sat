@@ -1,0 +1,69 @@
+-- Specialize a polynomial in y with coefficients in R[x].
+-- Keep zero slots so specialization commutes with list operations.
+import bivariate_coefficients
+import coefficient_slope
+
+-> bp.at (x : ℝ) : list (list ℝ) → list ℝ
+  | [] => []
+  | a :: p => ic.eval x a :: bp.at x p
+
++ bp.eval (p : list (list ℝ)) (x y : ℝ) : ic.eval y (bp.at x p) = br.value x y p
+  induction p with a p ih
+  · rfl
+  · simp only [bp.at,ic.eval,br.value,ih]
+
++ bp.length_at (x : ℝ) (p : list (list ℝ)) : length (bp.at x p) = length p
+  induction p with a p ih
+  · rfl
+  · simp only [bp.at,length,ih]
+
++ bp.get (x : ℝ) (p : list (list ℝ)) : ∀ n : ℕ, list.getD 0 (bp.at x p) n = ic.eval x (list.getD [] p n)
+  induction p with n a p ih n
+  · rfl
+  · cases n with k
+    · rfl
+    · exact ih k
+
++ bp.add (x : ℝ) (p : list (list ℝ)) :
+    ∀ q, bp.at x (br.add p q) = ic.add (bp.at x p) (bp.at x q)
+  induction p with q a p ih q
+  · rfl
+  · have t : bp.at x (list.tail q) = list.tail (bp.at x q) := by cases q with b q <;> rfl
+    simp only [br.add,bp.at,ic.add,ih,ic.eval_add,bp.get,t]
+
++ bp.scale (x : ℝ) (c : list ℝ) (p : list (list ℝ)) :
+    bp.at x (br.scale c p) = ic.scale (ic.eval x c) (bp.at x p)
+  induction p with a p ih
+  · rfl
+  · simp only [br.scale,bp.at,ic.scale,ih,ic.eval_mul]
+
++ bp.mul (x : ℝ) (p q : list (list ℝ)) :
+    bp.at x (br.mul p q) = ic.mul (bp.at x p) (bp.at x q)
+  induction p with a p ih
+  · rfl
+  · simp only [br.mul,bp.add,bp.scale,bp.at,ic.mul,ih,ic.eval]
+
+-> bp.weigh : list (list ℝ) → ℕ → list (list ℝ)
+  | [], n => []
+  | a :: p, n => ic.scale (n:ℝ) a :: bp.weigh p (n+1)
+
+-> bp.slope (p : list (list ℝ)) : list (list ℝ) := bp.weigh (list.tail p) 1
+
++ bp.weigh_at (x : ℝ) (p : list (list ℝ)) :
+    ∀ n, bp.at x (bp.weigh p n) = ic.weigh (bp.at x p) n
+  induction p with n a p ih n
+  · rfl
+  · simp only [bp.weigh,bp.at,ic.eval_scale,ih,ic.weigh]
+
++ bp.slope_at (x : ℝ) (p : list (list ℝ)) : bp.at x (bp.slope p) = ic.slope (bp.at x p)
+  unfold bp.slope; unfold ic.slope; rw [bp.weigh_at]; cases p with a p <;> rfl
+
+-> bp.plug (y : ℝ) : list (list ℝ) → list ℝ
+  | [] => []
+  | a :: p => ic.add a (ic.scale y (bp.plug y p))
+
++ bp.plug_at (x y : ℝ) (p : list (list ℝ)) :
+    ic.eval x (bp.plug y p) = ic.eval y (bp.at x p)
+  induction p with a p ih
+  · rfl
+  · simp only [bp.plug,bp.at,ic.eval,ic.eval_add,ic.eval_scale,ih]

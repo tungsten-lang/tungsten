@@ -1,0 +1,60 @@
+-- Match the coordinate expansion with the concrete restriction
+-- maps, one local row at a time. No map sees another site's label.
+import dyadic_slice_grid
+
+-> da.site (z a : ℕ) : ℕ := db.pair z (db.pair a 0)
+-> da.end (z a i : ℕ) : ℕ := db.pair z (db.pair a i)
+-> da.port (z k i j : ℕ) : ℕ := db.pair z (db.pair k (db.pair i j))
+-> da.arity (d o : ℕ) : ℕ := if o = 1 then d+2+1 else d+2
+
+prop_structure da.Agree (d o m : ℕ) (W : ℕ → ℕ → ℕ → ℝ) (x : ℕ → ℕ) (M : dt.Layer) (r w a b l : ℕ) :=
+  site : ∀ s < d, ∀ z i, W s (x s) (da.site z i) = M.D s (db.out r s) z i
+  left : ∀ z t i, W (d+1) (x (d+1)) (da.end z t i) = M.A (db.outA r) z t i
+  right : ∀ z t i, W d (x d) (da.end z t i) = M.B (db.outB r) z t i
+  port : ∀ z < m, ∀ k i j, da.gate o i j * (if o = 1 then W (d+2) (x (d+2)) (da.port z k i j) else 1) = M.P w a b l z k i j
+
++ da.prod_old (D : ℕ → ℕ → ℕ → ℕ → ℝ) (r z : ℕ) (q : ℕ → ℕ) (d : ℕ) :
+    da.prod (fun s => D s (db.out r s) z (q s)) d = db.local_prod D r z q d
+  induction d with d ih
+  · rfl
+  · rw [succ_eq_add_one.nat]; simp only [da.prod,db.local_prod,ih]
+
++ da.extra_prod (d o : ℕ) (f : ℕ → ℝ) :
+    da.prod f (da.arity d o) = da.prod f d*f d*f (d+1)*(if o = 1 then f (d+2) else 1)
+  have e : d+2 = d+1+1 := by omega
+  unfold da.arity; by_cases t : o = 1
+  · rw [if_pos t,if_pos t,e]; simp only [da.prod]
+  · rw [if_neg t,if_neg t,e,mul_one.real]; simp only [da.prod]
+
++ da.entry_act (d o m : ℕ) (W : ℕ → ℕ → ℕ → ℝ) (x : ℕ → ℕ) (M : dt.Layer) (r w u v l : ℕ)
+    (e : da.Agree d o m W x M r w u v l) (z : ℕ) (hz : z < m) (k a b i j : ℕ) (q : ℕ → ℕ) (t : ℝ) :
+    t*(da.gate o i j*da.prod (fun s => W s (x s) (da.tag z (da.col d k a b i j q) s)) (da.arity d o)) =
+      t*db.local_prod M.D r z q d*M.A (db.outA r) z a i*M.B (db.outB r) z b j*M.P w u v l z k i j
+  have h := da.col_spec d k a b i j q
+  have eq : da.prod (fun s => W s (x s) (da.tag z (da.col d k a b i j q) s)) d = db.local_prod M.D r z q d
+    rw [←da.prod_old]; apply da.prod_eq; intro s hs
+    unfold da.tag; rw [h.2.2.2 s hs]; exact e.site s hs z (q s)
+  rw [da.extra_prod,eq,←e.port z hz k i j]
+  unfold da.tag; rw [h.1,h.2.1,h.2.2.1]
+  have left := e.left z a i; have right := e.right z b j
+  unfold da.end at left right; unfold da.port; rw [left,right]; ring
+
++ da.pull_grid (m : ℕ → ℕ) (d a b : ℕ) (f : (ℕ → ℕ) → ℝ) (L R : ℕ → ℝ) (P : ℕ → ℕ → ℝ) :
+    (∑ i < a, ∑ j < b, db.grid m d f * L i * R j * P i j) =
+      db.grid m d (fun q => ∑ i < a, ∑ j < b, f q * L i * R j * P i j)
+  simp only [dt.grid_weight]
+  have h : ∀ i, (∑ j < b, db.grid m d (fun q => f q*L i*R j*P i j)) =
+      db.grid m d (fun q => ∑ j < b, f q*L i*R j*P i j)
+    intro i; exact da.grid_sum m d b (fun j q => f q*L i*R j*P i j)
+  simp only [h]; exact da.grid_sum m d a (fun i q => ∑ j < b, f q*L i*R j*P i j)
+
++ da.action (d o n : ℕ) (xs : list db.Cell) (W : ℕ → ℕ → ℕ → ℝ) (x : ℕ → ℕ) (M : dt.Layer) (r w u v l : ℕ)
+    (e : da.Agree d o ((length xs)^n) W x M r w u v l) :
+    da.act (da.arity d o) (da.series d o xs n) W x = dt.run d xs n ((length xs)^n) M r w u v l
+  simp [da.act,da.series,da.bundle,dt.run,db.action]
+  apply sum_below.congr; intro z hz; rw [da.cell_eval]
+  apply sum_below.congr; intro k hk; unfold db.part; unfold db.coeff
+  apply sum_below.congr; intro a ha; apply sum_below.congr; intro b hb
+  rw [da.pull_grid]; congr 1; funext q
+  apply sum_below.congr; intro i hi; apply sum_below.congr; intro j hj
+  exact da.entry_act d o _ W x M r w u v l e z hz k a b i j q _

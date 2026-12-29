@@ -1,0 +1,34 @@
+-- A nonnegative final diagonal certifies feasibility. Each row
+-- is then itself a witness. For zero initial diagonals it
+-- simultaneously maximizes all differences from its origin.
+import difference_closure
+
++ fwc.witness (n : ℕ) (W : ℕ → ℕ → ℝ) (h : fwc.safe n (fwc.close W n)) (r : ℕ) (a : r < n) :
+    fwc.potential n W (fwc.close W n r)
+  apply fwc.back n n W
+  intro i b j c
+  linarith [fwc.complete n W n (by omega) h r a j c i b]
+
++ fwc.test (n : ℕ) (W : ℕ → ℕ → ℝ) :
+    fwc.safe n (fwc.close W n) ↔ ∃ x, fwc.potential n W x
+  constructor
+  · intro h
+    by_cases e : 0 < n
+    · exact ⟨fwc.close W n 0,fwc.witness n W h 0 e⟩
+    · exact ⟨fun _ => 0,by intro i a; omega⟩
+  · intro u; obtain ⟨x,p⟩ := u
+    intro i a; linarith [fwc.forward n W x p n (by omega) i a i a]
+
++ fwc.maximum (n : ℕ) (W : ℕ → ℕ → ℝ) (h : fwc.safe n (fwc.close W n))
+    (r : ℕ) (a : r < n) (z : W r r = 0) :
+    ∃ x, fwc.potential n W x ∧ x r = 0 ∧ ∀ j < n,
+      x j = fwc.close W n r j ∧ ∀ y, fwc.potential n W y → y j-y r ≤ x j
+  refine ⟨fwc.close W n r,fwc.witness n W h r a,?_,?_⟩
+  · linarith [h r a,fwc.tighten W r r n]
+  · intro j b; refine ⟨rfl,?_⟩; intro y u
+    exact fwc.forward n W y u n (by omega) r a j b
+
++ fwc.refute (n : ℕ) (W : ℕ → ℕ → ℝ) (m : ℕ) (t : m ≤ n)
+    (i : ℕ) (a : i < n) (e : fwc.close W m i i < 0) : ¬∃ x, fwc.potential n W x
+  intro u; obtain ⟨x,p⟩ := u
+  linarith [fwc.forward n W x p m t i a i a]

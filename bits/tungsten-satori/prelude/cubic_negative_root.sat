@@ -1,0 +1,56 @@
+-- Opposite signs at the ends of a compact segment give a negative
+-- real root. Only the proof uses the root. The checker never computes it.
+import binary_cubic_form
+
++ hc.path (a b c d t : ℝ) :
+    continuous_at (fun z => hc.form a b c d (0-z) (1-z)) t
+  have u := continuous_at.sub _ _ t (continuous_at.const 0 t) (continuous_at.id t)
+  have v := continuous_at.sub _ _ t (continuous_at.const 1 t) (continuous_at.id t)
+  have i := continuous_at.mul _ _ t (continuous_at.mul _ _ t (continuous_at.mul _ _ t (continuous_at.const a t) u) u) u
+  have j := continuous_at.mul _ _ t (continuous_at.mul _ _ t (continuous_at.mul _ _ t (continuous_at.const b t) u) u) v
+  have k := continuous_at.mul _ _ t (continuous_at.mul _ _ t (continuous_at.mul _ _ t (continuous_at.const c t) u) v) v
+  have w := continuous_at.mul _ _ t (continuous_at.mul _ _ t (continuous_at.mul _ _ t (continuous_at.const d t) v) v) v
+  exact continuous_at.add _ _ t (continuous_at.add _ _ t (continuous_at.add _ _ t i j) k) w
+
++ hc.cross (a b c d : ℝ) (pa : 0 < a) (pd : 0 < d) :
+    ∃ t, 0 < t ∧ t < 1 ∧ hc.form a b c d (0-t) (1-t) = 0
+  have lo : 0 < hc.form a b c d (0-0) (1-0) := by unfold hc.form; linarith
+  have hi : hc.form a b c d (0-1) (1-1) < 0 := by unfold hc.form; linarith
+  by_contra bad
+  have nz : ∀ t : ℝ, 0 ≤ t → t ≤ 1 → hc.form a b c d (0-t) (1-t) ≠ 0
+    intro t i j e
+    have l : 0 < t
+      by_contra no; have z : t = 0 := by linarith
+      rw [z] at e; linarith
+    have h : t < 1
+      by_contra no; have z : t = 1 := by linarith
+      rw [z] at e; linarith
+    exact bad ⟨t,l,h,e⟩
+  have p := mesh.positive (fun z => hc.form a b c d (0-z) (1-z)) 0 1 lo (by intro t i j; exact hc.path a b c d t) nz 1 (by decide) (by decide)
+  linarith
+
++ hc.root (a b c d : ℝ) (pa : 0 < a) (pd : 0 < d) :
+    ∃ r, 0 < r ∧ hc.form a b c d (0-r) 1 = 0
+  obtain ⟨t,l,h,e⟩ := hc.cross a b c d pa pd
+  set r := t/(1-t) with defr
+  have er : r*(1-t) = t := by rw [defr]; exact mul_div_cancel.real _ _ (by linarith)
+  refine ⟨r,by rw [defr]; exact div_pos.real _ _ l (by linarith),?_⟩
+  have scale : hc.form a b c d (0-r) 1 * ((1-t)*(1-t)*(1-t)) =
+      hc.form a b c d (0-r*(1-t)) (1-t)
+    unfold hc.form; ring
+  rw [er,e] at scale
+  obtain q | q := (mul_eq_zero.real _ _).mp scale
+  · exact q
+  · have p : 0 < 1-t := by linarith
+    have v := mul_pos.real _ _ (mul_pos.real _ _ p p) p; linarith
+
++ hc.factor (a b c d : ℝ) (pa : 0 < a) (pd : 0 < d) :
+    ∃ r e f, 0 < r ∧ 0 < f ∧ b = e+a*r ∧ c = f+e*r ∧ d = f*r
+  obtain ⟨r,pos,root⟩ := hc.root a b c d pa pd
+  have last : d = (c-(b-a*r)*r)*r
+    unfold hc.form at root; nlinarith
+  have posf : 0 < c-(b-a*r)*r
+    by_contra bad
+    have t := mul_nonneg.real (0-(c-(b-a*r)*r)) r (by linarith) (by linarith)
+    nlinarith
+  exact ⟨r,b-a*r,c-(b-a*r)*r,pos,posf,by ring,by ring,last⟩

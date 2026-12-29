@@ -1,0 +1,265 @@
+-- Prescribing additional prices at once. The family can include an
+-- entire old placement, with both new wires of a segment insertion.
+import spectral_prices
+
+-> spectral.more (D : spectral.Data α) (x : β → α) (a : β → ℝ) (t : (α → ℝ) → ℝ) : Prop :=
+  spectral.test D t ∨ ∃ i, t = (fun g => |g (x i) - a i|)
+
++ spectral.project (D : spectral.Data α) (x : β → α) (a : β → ℝ)
+    (ts : list ((α → ℝ) → ℝ)) :
+    ∃ ids : list β, ∀ H, spectral.Point D H → ∀ e : ℝ, 0 < e →
+      (∀ i ∈ ids, |H (x i) - a i| ≤ e) → spectral.passes (spectral.more D x a) ts e H
+  induction ts with t ts ih
+  · use []; intro H h e p near; exact list.all_nil _
+  · obtain ⟨ids,tail⟩ := ih
+    by_cases obs : ∃ i, t = (fun g => |g (x i) - a i|)
+    · obtain ⟨i,eq⟩ := obs
+      use i :: ids; intro H h e p near
+      unfold spectral.passes; apply list.all_cons
+      · intro valid; rw [eq]; exact near i (by simp)
+      · apply tail H h e p; intro j hj
+        exact near j (by simp only [mem_cons]; right; exact hj)
+    · use ids; intro H h e p near
+      unfold spectral.passes; apply list.all_cons
+      · intro valid; obtain old | extra := valid
+        · linarith [spectral.realizes D H h t old]
+        · exfalso; exact obs extra
+      · exact tail H h e p near
+
++ spectral.restrict_tests (D : spectral.Data α) (x : β → α) (a : β → ℝ)
+    (ts : list ((α → ℝ) → ℝ)) (e : ℝ) (g : α → ℝ)
+    (ok : spectral.passes (spectral.more D x a) ts e g) :
+    spectral.passes (spectral.test D) ts e g
+  unfold spectral.passes at ok ⊢
+  apply list.all_imp _ _ ts _ ok
+  intro t member pass test; apply pass; left; exact test
+
++ spectral.prescribe (D : spectral.Data α) (r : spectral.ranked D) (x : β → α) (a : β → ℝ)
+    (fin : ∀ ids : list β, ∀ e : ℝ, 0 < e →
+      ∃ H, spectral.Point D H ∧ ∀ i ∈ ids, |H (x i) - a i| ≤ e) :
+    ∃ H, spectral.Point D H ∧ ∀ i, H (x i) = a i
+  have bound : spectral.control (spectral.more D x a)
+    intro y
+    obtain ⟨ts,b,B,ok⟩ := spectral.rank_control D r y
+    exact ⟨ts,b,B,fun g pass => ok g (spectral.restrict_tests D x a ts 1 g pass)⟩
+  have valid : spectral.finite (spectral.more D x a)
+    intro ts e p
+    obtain ⟨ids,pr⟩ := spectral.project D x a ts
+    obtain ⟨H,h,near⟩ := fin ids e p
+    exact ⟨H,pr H h e p near⟩
+  obtain ⟨H,h⟩ := spectral.compact (spectral.more D x a) bound valid
+  have old : spectral.cluster (spectral.test D) H
+    intro ts ys e p
+    obtain ⟨g,pass,near⟩ := h ts ys e p
+    exact ⟨g,spectral.restrict_tests D x a ts e g pass,near⟩
+  refine ⟨H,spectral.closed D H old,?_⟩
+  intro i; apply spectral.close_eq; intro e p
+  obtain ⟨g,v,u,w,z⟩ := spectral.sample (spectral.more D x a) H h
+    (fun g => |g (x i) - a i|) (by right; exact ⟨i,rfl⟩) (x i) (x i) (x i) e p
+  rw [abs_le.real] at v; rw [abs_lt.real] at u
+  constructor <;> linarith [u.1,u.2,v.1,v.2]
+
+-- Separate a proposed tuple using only integer copy numbers. The left
+-- side is one product with multiplicity. The right side is a finite sum
+-- of such products. These are the least classes closed under the rules
+-- below, encoded by their induction principles.
+-> spectral.monomial (s : ℝ) (m : (β → ℝ) → ℝ) : Prop :=
+  ∀ P : ((β → ℝ) → ℝ) → Prop,
+    (∀ n : ℕ, 0 < n → P (fun v => (n : ℝ))) →
+    (∀ i : β, ∀ k : ℕ, P (fun v => exp ((k : ℝ) * (v i / s)))) →
+    (∀ f g, P f → P g → P (fun v => f v * g v)) → P m
+
+-> spectral.polynomial (s : ℝ) (p : (β → ℝ) → ℝ) : Prop :=
+  ∀ P : ((β → ℝ) → ℝ) → Prop,
+    (∀ f, spectral.monomial s f → P f) →
+    (∀ f g, P f → P g → P (fun v => f v + g v)) → P p
+
++ spectral.times (s : ℝ) (m n : (β → ℝ) → ℝ)
+    (hm : spectral.monomial s m) (hn : spectral.monomial s n) :
+    spectral.monomial s (fun v => m v * n v)
+  intro P c pow mul; exact mul m n (hm P c pow mul) (hn P c pow mul)
+
++ spectral.distribute (s : ℝ) (p m : (β → ℝ) → ℝ)
+    (hp : spectral.polynomial s p) (hm : spectral.monomial s m) :
+    spectral.polynomial s (fun v => p v * m v)
+  apply hp (fun f => spectral.polynomial s (fun v => f v * m v))
+  · intro f hf P c add; exact c _ (spectral.times s f m hf hm)
+  · intro f g hf hg
+    have eq : (fun v => (f v + g v) * m v) = (fun v => f v * m v + g v * m v) := by funext v; ring
+    rw [eq]; intro P c add; exact add _ _ (hf P c add) (hg P c add)
+
++ spectral.between (a b : ℝ) (pos : 0 < a) (lt : a < b) :
+    ∃ n d : ℕ, 0 < n ∧ 0 < d ∧ (d : ℝ)*a < (n : ℝ) ∧ (n : ℝ) < (d : ℝ)*b
+  obtain ⟨d,hd⟩ := exists_nat_gt.real (1/(b-a))
+  have dp : 0 < (d : ℝ) := by linarith [one_div_pos.real (b-a) (by linarith)]
+  have gap := (div_lt_iff.real 1 (d : ℝ) (b-a) (by linarith)).mp hd
+  have da := mul_pos.real _ _ dp pos
+  obtain ⟨n,lo,least⟩ := nat.exists_least (fun n : ℕ => (d : ℝ)*a < (n : ℝ)) (exists_nat_gt.real _)
+  have np := (cast_pos.real n).mp (by linarith)
+  have small := least (n-1) (by omega)
+  have eq : (n : ℝ) = ((n-1 : ℕ) : ℝ) + 1
+    have e : n-1+1 = n := by omega
+    rw [←cast_succ.real,e]
+  exact ⟨n,d,np,(cast_pos.real d).mp dp,lo,by nlinarith⟩
+
++ spectral.growth (s e b : ℝ) (hs : 0 < s) (he : 0 < e) (hb : 0 < b) :
+    ∃ k : ℕ, ∀ x y : ℝ, x+e ≤ y →
+      exp ((k : ℝ)*(x/s)) < b * exp ((k : ℝ)*(y/s))
+  have p := div_pos.real e s he hs
+  obtain ⟨k,above⟩ := exists_nat_gt.real ((0-log b)/(e/s))
+  have gap := (div_lt_iff.real (0-log b) (k : ℝ) (e/s) p).mp above
+  use k; intro x y xy
+  have h := div_le_div_of_nonneg_right.real (x+e) y s xy (by linarith)
+  rw [add_div.real] at h
+  have diff := mul_le_mul_of_nonneg_left.real _ _ _ h (cast_nonneg.real k)
+  have grow := exp_lt_exp_of_lt ((k : ℝ)*(x/s)) (log b+(k : ℝ)*(y/s)) (by nlinarith)
+  rw [exp_add,exp_log b hb] at grow; exact grow
+
++ spectral.power_mono (s : ℝ) (k : ℕ) (x y : ℝ) (hs : 0 < s) (xy : x ≤ y) :
+    exp ((k : ℝ)*(x/s)) ≤ exp ((k : ℝ)*(y/s))
+  apply (exp_le_exp _ _).mpr
+  exact mul_le_mul_of_nonneg_left.real _ _ _ (div_le_div_of_nonneg_right.real x y s xy (by linarith)) (cast_nonneg.real k)
+
++ spectral.mon_pos (s : ℝ) (m : (β → ℝ) → ℝ) (h : spectral.monomial s m) (v : β → ℝ) :
+    0 < m v
+  apply h (fun f => 0 < f v)
+  · intro n p; exact (cast_pos.real n).mpr p
+  · intro i k; exact exp_pos _
+  · intro f g hf hg; exact mul_pos.real _ _ hf hg
+
++ spectral.poly_nonneg (s : ℝ) (p : (β → ℝ) → ℝ) (h : spectral.polynomial s p) (v : β → ℝ) :
+    0 ≤ p v
+  apply h (fun f => 0 ≤ f v)
+  · intro m hm; linarith [spectral.mon_pos s m hm v]
+  · intro f g hf hg; linarith
+
+-- A single comparison m ≤ p covers every bad tuple but is false at a
+-- by a factor of at least 1/b when b ≤ 1. Smaller budgets allow unions.
+-> spectral.separates (s : ℝ) (a : β → ℝ) (b : ℝ) (bad : (β → ℝ) → Prop) : Prop :=
+  ∃ m p, spectral.monomial s m ∧ spectral.polynomial s p ∧ p a < b*m a ∧
+    ∀ v, bad v → m v ≤ p v
+
++ spectral.above (s : ℝ) (a : β → ℝ) (i : β) (b e : ℝ)
+    (hs : 0 < s) (hb : 0 < b) (he : 0 < e) :
+    spectral.separates s a b (fun v => a i + e < v i)
+  obtain ⟨k,grow⟩ := spectral.growth s e b hs he hb
+  set z := fun t : ℝ => exp ((k : ℝ)*(t/s)) with hz
+  have gap : z (a i)/b < z (a i+e)
+    apply (div_lt_iff.real _ _ _ hb).mpr; rw [mul_comm.real,hz]
+    exact grow _ _ (by linarith)
+  have pos : 0 < z (a i) := by rw [hz]; exact exp_pos _
+  obtain ⟨n,d,hn,hd,lo,hi⟩ := spectral.between _ _ (div_pos.real _ _ pos hb) gap
+  have small : (d : ℝ)*z (a i) < b*(n : ℝ)
+    have h := mul_lt_mul_of_pos_right.real _ _ b lo hb
+    have eq : (d : ℝ) * (z (a i)/b) * b = (d : ℝ) * z (a i) :=
+      by rw [mul_assoc.real,mul_div_cancel.real _ _ (by linarith)]
+    rw [eq,mul_comm.real (n : ℝ) b] at h; exact h
+  refine ⟨fun v => (n : ℝ),fun v => (d : ℝ)*z (v i),?_,?_,small,?_⟩
+  · intro P c pow mul; exact c n hn
+  · intro P mon add; apply mon; intro Q c pow mul
+    rw [hz]; exact mul _ _ (c d hd) (pow i k)
+  · intro v bad
+    have mono : z (a i+e) ≤ z (v i) := by rw [hz]; exact spectral.power_mono s k _ _ hs (by linarith)
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ mono (cast_nonneg.real d)]
+
++ spectral.below (s : ℝ) (a : β → ℝ) (i : β) (b e : ℝ)
+    (hs : 0 < s) (hb : 0 < b) (he : 0 < e) :
+    spectral.separates s a b (fun v => v i < a i - e)
+  obtain ⟨k,grow⟩ := spectral.growth s e b hs he hb
+  set z := fun t : ℝ => exp ((k : ℝ)*(t/s)) with hz
+  have gap : z (a i-e) < b*z (a i) := by rw [hz]; exact grow _ _ (by linarith)
+  have pos : 0 < z (a i-e) := by rw [hz]; exact exp_pos _
+  obtain ⟨n,d,hn,hd,lo,hi⟩ := spectral.between _ _ pos gap
+  refine ⟨fun v => (d : ℝ)*z (v i),fun v => (n : ℝ),?_,?_,?_,?_⟩
+  · intro P c pow mul; rw [hz]; exact mul _ _ (c d hd) (pow i k)
+  · intro P mon add; apply mon; intro Q c pow mul; exact c n hn
+  · have eq : b*((d : ℝ)*z (a i)) = (d : ℝ)*(b*z (a i)) := by ring
+    rw [eq]; exact hi
+  · intro v bad
+    have mono : z (v i) ≤ z (a i-e) := by rw [hz]; exact spectral.power_mono s k _ _ hs (by linarith)
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ mono (cast_nonneg.real d)]
+
+-- Clear both denominators. With m,r products and p,q sums, use
+-- m*r ≤ p*r + q*m. Positivity prevents cancellation of a violation.
++ spectral.union (s : ℝ) (a : β → ℝ) (b : ℝ) (A B C : (β → ℝ) → Prop)
+    (sub : ∀ v, C v → A v ∨ B v)
+    (left : spectral.separates s a (b/2) A) (right : spectral.separates s a (b/2) B) :
+    spectral.separates s a b C
+  obtain ⟨m,p,hm,hp,sm,ma⟩ := left
+  obtain ⟨r,q,hr,hq,sr,rb⟩ := right
+  refine ⟨fun v => m v * r v,fun v => p v * r v + q v * m v,
+    spectral.times s m r hm hr,?_,?_,?_⟩
+  · intro P c add
+    have l := spectral.distribute s p r hp hr
+    have t := spectral.distribute s q m hq hm
+    exact add _ _ (l P c add) (t P c add)
+  · have l := mul_lt_mul_of_pos_right.real _ _ _ sm (spectral.mon_pos s r hr a)
+    have t := mul_lt_mul_of_pos_right.real _ _ _ sr (spectral.mon_pos s m hm a)
+    nlinarith
+  · intro v bad
+    have rm : 0 ≤ r v := by linarith [spectral.mon_pos s r hr v]
+    have mm : 0 ≤ m v := by linarith [spectral.mon_pos s m hm v]
+    obtain av | bv := sub v bad
+    · linarith [mul_le_mul_of_nonneg_right.real _ _ _ (ma v av) rm,
+        mul_nonneg.real _ _ (spectral.poly_nonneg s q hq v) mm]
+    · have t := mul_le_mul_of_nonneg_right.real _ _ _ (rb v bv) mm
+      rw [mul_comm.real (r v) (m v)] at t
+      linarith [mul_nonneg.real _ _ (spectral.poly_nonneg s p hp v) rm]
+
++ spectral.amplify (s : ℝ) (a : β → ℝ) (e : ℝ) (hs : 0 < s) (he : 0 < e)
+    (ids : list β) : ∀ b : ℝ, 0 < b →
+    spectral.separates s a b (fun v => ∃ i ∈ ids, e < |v i - a i|)
+  induction ids with b hb i ids ih b hb
+  · obtain ⟨n,large⟩ := exists_nat_gt.real (1/b)
+    have np := (cast_pos.real n).mp (by linarith [one_div_pos.real b hb])
+    have gap := (div_lt_iff.real 1 (n : ℝ) b hb).mp large
+    refine ⟨fun _ => (n : ℝ),fun _ => 1,?_,?_,?_,?_⟩
+    · intro P c pow mul; exact c n np
+    · intro P mon add; apply mon; intro Q c pow mul; simpa using c 1 (by decide)
+    · rw [mul_comm.real]; exact gap
+    · intro v bad; obtain ⟨j,hj,gt⟩ := bad; simp at hj
+  · have small : 0 < b/2/2 := by linarith
+    have one : spectral.separates s a (b/2) (fun v => e < |v i - a i|)
+      refine spectral.union _ _ _ _ _ _ ?_ (spectral.above s a i _ e hs small he) (spectral.below s a i _ e hs small he)
+      intro v h
+      by_cases hi : a i+e < v i
+      · left; exact hi
+      · right; by_contra lo
+        have le : |v i - a i| ≤ e := by rw [abs_le.real]; constructor <;> linarith
+        linarith
+    refine spectral.union _ _ _ _ _ _ ?_ one (ih (b/2) (by linarith))
+    intro v bad; obtain ⟨j,hj,gt⟩ := bad
+    simp only [mem_cons] at hj; obtain eq | mem := hj
+    · left; rw [←eq]; exact gt
+    · right; exact ⟨j,mem,gt⟩
+
+-- Transfer just comparisons with a single product on the left. No
+-- comparisons between arbitrary differences of polynomials are needed.
+-> spectral.respects (D : spectral.Data α) (x : β → α) (a : β → ℝ) (s : ℝ) : Prop :=
+  ∀ m p, spectral.monomial s m → spectral.polynomial s p →
+    (∀ H, spectral.Point D H → m (fun i => H (x i)) < p (fun i => H (x i))) → m a ≤ p a
+
++ spectral.extension (D : spectral.Data α) (r : spectral.ranked D) (x : β → α)
+    (a : β → ℝ) (s : ℝ) (hs : 0 < s) :
+    (∃ H, spectral.Point D H ∧ ∀ i, H (x i) = a i) ↔ spectral.respects D x a s
+  constructor
+  · intro ext m p hm hp cmp
+    obtain ⟨H,h,marks⟩ := ext
+    have eq : (fun i => H (x i)) = a := by funext i; exact marks i
+    have ok := cmp H h; rw [eq] at ok; linarith
+  · intro transfer
+    apply spectral.prescribe D r x a
+    intro ids e he
+    by_contra no
+    obtain ⟨m,p,hm,hp,small,cover⟩ := spectral.amplify s a e hs he ids (1/2) (by linarith)
+    have cmp : ∀ H, spectral.Point D H → m (fun i => H (x i)) ≤ p (fun i => H (x i))
+      intro H h
+      apply cover (fun i => H (x i))
+      by_contra near
+      apply no; refine ⟨H,h,?_⟩
+      intro i hi; by_contra bad; exact near ⟨i,hi,by linarith⟩
+    have twice : spectral.polynomial s (fun v => p v + p v)
+      intro P c add; exact add _ _ (hp P c add) (hp P c add)
+    have strict : ∀ H, spectral.Point D H → m (fun i => H (x i)) < p (fun i => H (x i)) + p (fun i => H (x i))
+      intro H h; linarith [cmp H h,spectral.mon_pos s m hm (fun i => H (x i))]
+    linarith [transfer m _ hm twice strict]

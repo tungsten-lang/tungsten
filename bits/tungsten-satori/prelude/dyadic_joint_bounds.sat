@@ -1,0 +1,24 @@
+-- Upgrade two parallel inequalities while retaining the other
+-- seven directions of the six-pattern solver.
+import dyadic_six_bounds
+import dyadic_joint_plan
+
++ djp.symmetric : dwg.sound (dwg.Cap.mk 80 0 191)
+  apply dwg.shrink 80 0 191 2909 (by decide)
+  exact db.six_cap (cw6.Plan.mk 6 283713 90029 90029 90029 4542 4542 4542 (2^295523) (2^232949) 555619) 232720 0 (by decide)
+
++ db.batch_191 : dal.batch 80 191
+  exact db.laser_batch 80 191 djp.symmetric
+
+-> db.joint_bounds : list dwg.Cap :=
+  [dwg.Cap.mk 80 0 191, dwg.Cap.mk 22 11 62, dwg.Cap.mk 511 511 1671, dwg.Cap.mk 13 26 55, dwg.Cap.mk 5 15 26, dwg.Cap.mk 16 64 99, dwg.Cap.mk 13 91 119, dwg.Cap.mk 8 120 137, dwg.Cap.mk 9 279 298]
+
++ djp.legal : all dwg.legal db.joint_bounds
+  decide
+
++ djp.sound : all dwg.sound db.joint_bounds
+  simp only [db.joint_bounds,all]
+  exact ⟨djp.symmetric,cw6.half,djp.double,cw6.times3,cw6.times4,cw6.times5,cw6.times8,cw6.times16,cw6.times32⟩
+
++ djp.covers : dwg.covers db.joint_bounds db.six_bounds
+  decide

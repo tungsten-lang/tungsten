@@ -1,0 +1,51 @@
+-- Homogenize a polynomial after the substitution
+-- y r (u+v) = p u + q v, with p,q,r themselves polynomials in x.
+-- Row i is the coefficient of y^i.
+import quadratic_rows
+import cubic_polynomials
+
+-> bc.low (rs : list (list ℝ)) : Prop := bq.low (list.tail rs)
+-> bc.top (rs : list (list ℝ)) : list ℝ := bq.a (list.tail rs)
+
++ bc.truncate (rs : list (list ℝ)) (x y : ℝ) (deg : bc.low rs) :
+    br.value x y rs =
+      hc.form (ic.eval x (bc.top rs)) (ic.eval x (bq.a rs)) (ic.eval x (bq.b rs)) (ic.eval x (bq.c rs)) y 1
+  rw [←br.head x y rs,bq.truncate (list.tail rs) x y deg]
+  unfold bc.top; unfold bq.a; unfold bq.b; unfold bq.c; unfold hc.form; unfold qm.value; ring
+
+-> bc.end_row (rs : list (list ℝ)) (p r : list ℝ) : list ℝ :=
+  ic.add (ic.mul (ic.mul p p) (ic.add (ic.mul (bc.top rs) p) (ic.mul (bq.a rs) r)))
+    (ic.mul (ic.mul r r) (ic.add (ic.mul (bq.b rs) p) (ic.mul (bq.c rs) r)))
+
+-> bc.inner_row (rs : list (list ℝ)) (p q r : list ℝ) : list ℝ :=
+  ic.add (ic.mul (ic.mul p p) (ic.scale 3 (ic.mul (bc.top rs) q)))
+    (ic.add (ic.mul (ic.mul (bq.a rs) r) (ic.mul p (ic.add p (ic.scale 2 q))))
+      (ic.mul (ic.mul r r) (ic.add (ic.mul (bq.b rs) (ic.add (ic.scale 2 p) q))
+        (ic.scale 3 (ic.mul (bq.c rs) r)))))
+
+-> bc.change (rs : list (list ℝ)) (p q r : list ℝ) : hc.Family :=
+  hc.Family.mk (bc.end_row rs p r) (bc.inner_row rs p q r) (bc.inner_row rs q p r) (bc.end_row rs q r)
+
+-> hc.inner (a b c d p q r : ℝ) : ℝ :=
+  3*a*p*p*q + b*r*p*(p+2*q) + c*r*r*(2*p+q) + 3*d*r*r*r
+
++ bc.end_eval (rs : list (list ℝ)) (p r : list ℝ) (x : ℝ) :
+    ic.eval x (bc.end_row rs p r) =
+      hc.form (ic.eval x (bc.top rs)) (ic.eval x (bq.a rs)) (ic.eval x (bq.b rs)) (ic.eval x (bq.c rs)) (ic.eval x p) (ic.eval x r)
+  simp only [bc.end_row,ic.eval_add,ic.eval_mul,hc.form]; ring
+
++ bc.inner_eval (rs : list (list ℝ)) (p q r : list ℝ) (x : ℝ) :
+    ic.eval x (bc.inner_row rs p q r) =
+      hc.inner (ic.eval x (bc.top rs)) (ic.eval x (bq.a rs)) (ic.eval x (bq.b rs)) (ic.eval x (bq.c rs)) (ic.eval x p) (ic.eval x q) (ic.eval x r)
+  simp only [bc.inner_row,ic.eval_add,ic.eval_mul,ic.eval_scale,hc.inner]; ring
+
++ hc.compose (a b c d p q r u v : ℝ) :
+    hc.form (hc.form a b c d p r) (hc.inner a b c d p q r) (hc.inner a b c d q p r) (hc.form a b c d q r) u v =
+      hc.form a b c d (p*u+q*v) (r*(u+v))
+  unfold hc.form; unfold hc.inner; ring
+
++ bc.change_eval (rs : list (list ℝ)) (p q r : list ℝ) (x u v : ℝ) :
+    hc.at (bc.change rs p q r) x u v =
+      hc.form (ic.eval x (bc.top rs)) (ic.eval x (bq.a rs)) (ic.eval x (bq.b rs)) (ic.eval x (bq.c rs))
+        (ic.eval x p*u+ic.eval x q*v) (ic.eval x r*(u+v))
+  rw [←hc.compose,←bc.end_eval,←bc.end_eval,←bc.inner_eval,←bc.inner_eval]; rfl

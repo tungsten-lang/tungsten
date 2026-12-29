@@ -1,0 +1,41 @@
+-- A placement table chooses a cycle edge for every row and
+-- expression variable. Balance is columnwise, so different
+-- columns can use different permutations and repeated rows.
+import polygon_center
+
+-> dpg.balanced (n m : ℕ) (R : ℕ → ℕ → ℕ) : Prop :=
+  (∀ i < m, ∀ k, R i k < n) ∧
+  ∀ k, ∀ w : ℕ → ℝ, (n:ℝ)*(∑ i < m, w (R i k)) = (m:ℝ)*(∑ j < n, w j)
+
+-> dpg.roll (n : ℕ) : ℕ → ℕ → ℕ
+  | 0 => fun i => i
+  | k+1 => fun i => dpg.roll n k (dpg.next n i)
+
+-> dpg.rotations (n i k : ℕ) : ℕ := dpg.roll n k i
+
++ dpg.roll_inside (n k : ℕ) : ∀ i < n, dpg.roll n k i < n
+  induction k with i hi k ih i hi
+  · exact hi
+  · exact ih _ (dpg.inside n i hi)
+
++ dpg.roll_sum (n k : ℕ) (w : ℕ → ℝ) :
+    (∑ i < n, w (dpg.roll n k i)) = ∑ i < n, w i
+  induction k with k ih
+  · apply sum_below.congr; intro i hi; rfl
+  · have e := dpg.sum_shift n (fun i => w (dpg.roll n k i))
+    rw [ih] at e; rw [←e]; apply sum_below.congr; intro i hi; rfl
+
++ dpg.rotations_balanced (n : ℕ) : dpg.balanced n n (dpg.rotations n)
+  constructor
+  · intro i hi k; exact dpg.roll_inside n k i hi
+  · intro k w; unfold dpg.rotations; rw [dpg.roll_sum]
+
++ dpg.average (n m : ℕ) (a : 0 < n) (R : ℕ → ℕ → ℕ) (b : dpg.balanced n m R)
+    (w : ℕ → ℝ) (h : 2*log 2 ≤ ∑ i < n, w i) (k : ℕ) :
+    (m:ℝ)*log (dpg.center n) ≤ ∑ i < m, w (R i k)
+  have t := b.2 k w
+  have z := mul_le_mul_of_nonneg_left.real _ _ _ h (cast_nonneg.real m)
+  rw [←dpg.total n a] at z
+  by_contra bad
+  have f := mul_lt_mul_of_pos_left.real (∑ i < m, w (R i k)) ((m:ℝ)*log (dpg.center n)) _ (by linarith) (dpg.pos n a)
+  linarith

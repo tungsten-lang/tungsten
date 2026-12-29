@@ -1,0 +1,45 @@
+-- Collapse the pure bucket when applying the same dual witness
+-- to the old two-bucket masks. Enlarging the total mass is safe.
+import six_joint_prices
+
++ sdp.mask (q n k a b c : ℕ) (p : 0 < k) (e : a+b+c = n) (r : sdp.Row) (v : sdp.valid q r)
+    (d : k*(r.X^a*r.Y^(n-a)) ≤ (r.X+r.Y)^n) :
+    sdp.charge q n k a b c 0 0 0 r
+  obtain ⟨i,j,l,s,h⟩ := v
+  have t := trw.log_capacity k r.X r.Y n a p i j d
+  have m := (log_le_log _ _ ((cast_pos.real (r.X+r.Y)).mpr (by omega)) ((cast_pos.real (r.X+r.Y+r.Z)).mpr (by omega))).mpr ((cast_le.real _ _).mpr (by omega))
+  rw [h,cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr s) ((cast_pos.real (q+2)).mpr (by omega))] at m
+  have g := le_trans.real _ _ _ t (mul_le_mul_of_nonneg_left.real _ _ _ m (cast_nonneg.real n))
+  have u := mul_le_mul_of_nonneg_left.real _ _ _ g (cast_nonneg.real r.p)
+  have w : n-a = b+c := by omega
+  unfold sdp.charge
+  rw [w] at u; rw [←e] at u ⊢
+  simp only [sdp.rate,cast_zero.real,cast_add.real] at u ⊢; linarith
+
++ sdp.ternary (q n a b c k : ℕ) (p : 0 < k) (e : a+b+c = n)
+    (g : ∃ f h, trw.Family n a b c k f h)
+    (x y z L : ℝ) (v : sdp.dual q x y z L) :
+    trw.accepts q n a b c k x y z L
+  obtain ⟨f,h,r⟩ := g
+  have a1 : ∀ m < k, trw.size 0 n (f m) = a := by intro m u; exact (r.member m u).2.1
+  have b1 : ∀ m < k, trw.size 1 n (f m) = b := by intro m u; exact (r.member m u).2.2.1
+  have c1 : ∀ m < k, trw.size 2 n (f m) = c := by intro m u; exact (r.member m u).2.2.2
+  have t : ∀ A B C, sdp.valid q A → sdp.valid q B → sdp.valid q C →
+      sdp.charge q n k a b c 0 0 0 A ∧ sdp.charge q n k b a c 0 0 0 B ∧ sdp.charge q n k c a b 0 0 0 C
+    intro A B C i j l
+    exact ⟨sdp.mask q n k a b c p e A i (trw.capacity n a b c k f h r 0 a A.X A.Y (by decide) a1),sdp.mask q n k b a c p (by omega) B j (trw.capacity n a b c k f h r 1 b B.X B.Y (by decide) b1),sdp.mask q n k c a b p (by omega) C l (trw.capacity n a b c k f h r 2 c C.X C.Y (by decide) c1)⟩
+  exact sdp.combine q n a b c 0 0 0 k t x y z L v
+
++ sdp.ternary_orbit (q n a b c k : ℕ) (i : 0 < k) (l : a+b+c = n)
+    (t : ∃ g h, trw.Family n a b c k g h)
+    (x y z L : ℝ) (v : sdp.dual q x y z L) :
+    trw.accepts q n a b c k x y z L ∧ trw.accepts q n a b c k x z y L ∧
+    trw.accepts q n a b c k z x y L ∧ trw.accepts q n a b c k y x z L ∧
+    trw.accepts q n a b c k y z x L ∧ trw.accepts q n a b c k z y x L
+  have h := sdp.ternary q n a b c k i l t
+  have a1 := sdp.swap q x y z L v
+  have b1 := sdp.flip q x y z L v
+  have c1 := sdp.flip q y x z L a1
+  have d1 := sdp.swap q z y x L b1
+  have e1 := sdp.swap q z x y L c1
+  exact ⟨h x y z L v,h x z y L e1,h z x y L c1,h y x z L a1,h y z x L d1,h z y x L b1⟩

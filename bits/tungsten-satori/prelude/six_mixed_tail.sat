@@ -1,0 +1,48 @@
+-- Certify all large alphabets at once. Each active bucket
+-- grows linearly in q, while the pure buckets stay fixed.
+import six_integer_prices
+
++ mx.triple (a b c i j k p r s : ℕ) (u : a ≤ i) (v : b ≤ j) (w : c ≤ k) :
+    a^p*b^r*c^s ≤ i^p*j^r*k^s
+  have m := pow_le_pow_left.nat a i p (by omega) u
+  have n := pow_le_pow_left.nat b j r (by omega) v
+  have t := pow_le_pow_left.nat c k s (by omega) w
+  exact mul_le_mul.nat _ _ _ _ (mul_le_mul.nat _ _ _ _ m n (by omega) (by omega)) t (by omega) (by omega)
+
++ mx.grow (q h p r s d e T a b c : ℕ) (g : h ≤ q) (l : d+e = p+r+s)
+    (t : T ≤ h^e*(a^p*b^r*c^s)) :
+    q^d*T ≤ (a*q)^p*(b*q)^r*(c*q)^s
+  have u := pow_le_pow_left.nat h q e (by omega) g
+  have v := le_trans.nat _ _ _ t (mul_le_mul_right.nat (a^p*b^r*c^s) _ _ u)
+  have w := mul_le_mul_left.nat (q^d) _ _ v
+  rw [←mul_assoc.nat,←pow_add.nat,l,pow_add.nat,pow_add.nat] at w
+  rw [mul_pow.nat,mul_pow.nat,mul_pow.nat]
+  linarith
+
+-> mx.linear (p x y q : ℕ) : sdp.Row := sdp.Row.mk p (x*q) (y*q) (2*(x+y)) (x+y)
+
++ mx.linear_good (p x y q : ℕ) (a : 0 < x) (b : 0 < y) (c : 0 < q) :
+    sdp.valid q (mx.linear p x y q)
+  have i := mul_pos.nat _ _ a c
+  have j := mul_pos.nat _ _ b c
+  unfold sdp.valid; simp [mx.linear]; constructor <;> try omega
+
++ mx.tail (h p r x y i j u v e f : ℕ)
+    (a : 0 < x) (b : 0 < y) (c : 0 < i) (d : 0 < j)
+    (m : x+y ≤ x*h) (n : i+j ≤ i*h)
+    (s : v+e = p+r+r) (t : u+f = p+r+r)
+    (g : (x+y)^p*(i+j)^r*(i+j)^r ≤ h^e*(x^p*j^r*j^r))
+    (w : (x+y)^p*(i+j)^r*(i+j)^r ≤ h^f*(y^p*i^r*j^r))
+    (q : ℕ) (l : h ≤ q) (k : 0 < q) :
+    sdp.test q u u v (p+r+r) (mx.linear p x y q) (mx.linear r i j q) (mx.linear r i j q)
+  have z := le_trans.nat _ _ _ m (mul_le_mul_left.nat x _ _ l)
+  have o := le_trans.nat _ _ _ n (mul_le_mul_left.nat i _ _ l)
+  have b0 := mx.linear_good p x y q a b k
+  have b1 := mx.linear_good r i j q c d k
+  have b2 := mx.grow q h p r r u f _ y i j l t w
+  refine ⟨b0,b1,b1,rfl,mx.grow q h p r r v e _ x j j l s g,b2,?_,?_,?_,?_⟩
+  · change q^u*((x+y)^p*(i+j)^r*(i+j)^r) ≤ (y*q)^p*(j*q)^r*(i*q)^r
+    linarith
+  · exact mx.triple (x+y) _ _ (2*(x+y)) _ _ p r r (by omega) o o
+  · exact mx.triple _ (i+j) _ _ (2*(i+j)) _ p r r z (by omega) o
+  · exact mx.triple _ _ (i+j) _ _ (2*(i+j)) p r r z o (by omega)

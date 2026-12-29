@@ -1,0 +1,52 @@
+-- Logical meaning of each resolved status. Transport works for
+-- extensionally equal solution sets, including spectral realizations.
+import lex_minimum_search
+
++ lm.rank_at (P Q : ℝ × ℝ → Prop) (e : ∀ z, P z ↔ Q z) (z : ℝ × ℝ) :
+    lx.rank P 0 z ↔ lx.rank Q 0 z
+  rw [lm.zero,lm.zero]; simp only [e]
+
++ lm.transfer (V : tf.Point → Prop) (P Q : ℝ × ℝ → Prop) (e : ∀ z, P z ↔ Q z)
+    (a : lm.Answer) (w : lm.ok V P a) : lm.ok V Q a
+  cases a with c
+  · simp only [lm.ok] at w ⊢; obtain ⟨v,z,u,t⟩ := w
+    exact ⟨v,z,u,(lm.rank_at P Q e z).mp t⟩
+  · simp only [lm.ok] at w ⊢; intro k; obtain ⟨z,u⟩ := k; exact w ⟨z,(e z).mpr u⟩
+  · simp only [lm.ok] at w ⊢; obtain ⟨⟨z,u⟩,p⟩ := w
+    refine ⟨⟨z,(e z).mp u⟩,?_⟩; intro k; obtain ⟨t,v⟩ := k
+    exact p ⟨t,(lm.rank_at P Q e t).mpr v⟩
+  · trivial
+
++ lm.hit_iff (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (a : lm.Answer)
+    (w : lm.ok V P a) (d : lm.done a) (z : ℝ × ℝ) :
+    (∃ c, a = lm_hit c ∧ lx.names c z) ↔ lx.rank P 0 z
+  constructor
+  · intro k; obtain ⟨c,i,v⟩ := k; rw [i] at w; simp only [lm.ok] at w
+    obtain ⟨t,u,p⟩ := w.2; rw [lx.unique c z t v u]; exact p
+  · intro p; cases a with c
+    · simp only [lm.ok] at w; obtain ⟨t,u,v⟩ := w.2
+      rw [lx.rank_unique P 0 z t p v]; exact ⟨c,rfl,u⟩
+    · simp only [lm.ok] at w; exfalso; exact w ⟨z,p.1⟩
+    · simp only [lm.ok] at w; exfalso; exact w.2 ⟨z,p⟩
+    · exfalso; exact d
+
++ lm.empty_iff (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (a : lm.Answer)
+    (w : lm.ok V P a) (d : lm.done a) : a = lm_empty ↔ ¬∃ z, P z
+  constructor
+  · intro k; rw [k] at w; exact w
+  · intro no; cases a with c
+    · simp only [lm.ok] at w; obtain ⟨z,u,p⟩ := w.2; exfalso; exact no ⟨z,p.1⟩
+    · rfl
+    · simp only [lm.ok] at w; exfalso; exact no w.1
+    · exfalso; exact d
+
++ lm.no_min_iff (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (a : lm.Answer)
+    (w : lm.ok V P a) (d : lm.done a) :
+    a = lm_no_min ↔ (∃ z, P z) ∧ ¬∃ z, lx.rank P 0 z
+  constructor
+  · intro k; rw [k] at w; exact w
+  · intro t; cases a with c
+    · simp only [lm.ok] at w; obtain ⟨z,u,p⟩ := w.2; exfalso; exact t.2 ⟨z,p⟩
+    · simp only [lm.ok] at w; exfalso; exact w t.1
+    · rfl
+    · exfalso; exact d

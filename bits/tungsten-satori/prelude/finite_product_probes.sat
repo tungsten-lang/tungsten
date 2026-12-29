@@ -1,0 +1,51 @@
+-- A product of two linear tests supported on the residual
+-- factors through the tail if it vanishes on every old row.
+import finite_quadratic_suffix
+
+-> fxt.product (p q : ℕ → ℝ) (i j : ℕ) : ℝ := p i*q j+q i*p j
+
++ fxt.read (k : ℕ) (p q x y : ℕ → ℝ) :
+    fcm.eval k (fxt.product p q) x y =
+      finite_l2.dot k x p*finite_l2.dot k y q + finite_l2.dot k x q*finite_l2.dot k y p
+  unfold fcm.eval; unfold fbi.map; unfold finite_l2.dot
+  rw [←sum_mul_const.real,←sum_mul_const.real,←sum_add.real]
+  apply sum_below.congr; intro i hi
+  rw [fbi.map,finite_l2.dot,←sum_const_mul.real,←sum_const_mul.real,←sum_const_mul.real,←sum_add.real]
+  apply sum_below.congr; intro j hj; rw [fxt.product]; ring
+
+-> fxt.lift (k n d : ℕ) (A : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < n, ∀ j < n, ∀ u v, ∀ p q, p = fbt.vec k d M u (A i) → q = fbt.vec k d M v (A j) →
+    (∀ l < n, finite_l2.dot k (A l) p*finite_l2.dot k (A l) q = 0) →
+    ∃ w, ∀ x y, finite_l2.dot d w (fbt.B k M x y) =
+      finite_l2.dot k x p*finite_l2.dot k y q + finite_l2.dot k x q*finite_l2.dot k y p
+
++ fxt.probes (k n d : ℕ) (lt : d < k) (A : ℕ → ℕ → ℝ) (f : flr.detect k n A)
+    (T : ℕ → ℕ → ℕ → ℝ) (r c : ℝ) (h : smq.data k (n+d) T r c)
+    (e : ∀ i < n, T i = smq.dyad (A i))
+    (M : ℕ → ℕ → ℕ → ℝ) (m : M = fbt.tail n T) (s : ∀ i < d, smq.sym (M i))
+    (t : fhn.tests d n (fun i => fbt.B k M (A i)) A) : fxt.lift k n d A M
+  intro i hi j hj u v p q a b g
+  obtain ⟨x,o,y,z,nz⟩ := fbi.kernel k d lt (fbt.rows k M (A i))
+  have X : ∀ l < n, ∀ w, finite_l2.dot d w (fbt.B k M (A l) x) = 0
+    intro l hl w
+    have H := (t.1 l hl i hi).1 x x
+    have E : finite_l2.dot d (fbt.B k M (A i) x) (fbt.B k M (A i) x) = 0
+      apply flr.zero; intro j0 h0; exact y j0 h0
+    rw [E] at H
+    exact flr.zero _ _ _ (fsq.norm_zero _ _ H)
+  have Y : ∀ w, finite_l2.dot d w (fbt.B k M x x) = 0
+    intro w; rw [fbt.pair]; apply flr.span k n A f
+    intro l hl; rw [←fbt.pair,fbt.flip k d M s]; exact X l hl w
+  have J : fop.form k n A x x ≠ 0
+    intro q0; apply nz
+    have p0 := fsq.norm_zero n (fbi.map k A x) q0
+    exact f x (by intro i0 h0; exact p0 i0 h0) o z
+  obtain ⟨B,w,W⟩ := fxt.prefix k n d T r c h A e (fxt.product p q) (by intro l0 m0; unfold fxt.product; ring) (by intro l0 h0; rw [fxt.read]; linear_combination 2*(g l0 h0))
+  rw [←m] at W
+  have R := W x x
+  rw [fxt.read,a,b,←fbt.pair,X i hi u,Y] at R
+  have D : B*fop.form k n A x x = 0 := by linarith
+  obtain Z | F := (mul_eq_zero.real _ _).mp D
+  · refine ⟨w,?_⟩; intro l0 m0
+    have j0 := W l0 m0; rw [fxt.read,Z] at j0; linarith
+  exfalso; exact J F

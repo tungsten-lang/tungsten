@@ -1,0 +1,123 @@
+-- Reuse contradictions across alternatives, negations, queries
+-- and arities. Include changed boundaries and poisoned caches.
+import log_monomial_learn
+
+-> lcm.low : qp.Rule := qp_lt mlp.xy mlp.two
+-> lcm.tiny : qp.Rule := qp_lt mlp.xy sc_one
+-> lcm.edge : qp.Rule := qp_eq mlp.xy mlp.two
+-> lcm.high : qp.Rule := qp_lt mlp.two mlp.xy
+-> lcm.x : qp.Rule := qp_eq (sc_arg 0) sc_one
+-> lcm.y : qp.Rule := qp_eq (sc_arg 1) sc_one
+-> lcm.pin : qp.Rule := qp_and lcm.x lcm.y
+-> lcm.disj : qp.Rule := qp_or lcm.low (qp_or lcm.low lcm.tiny)
+-> lcm.no : list lcf.Cut := mlp.cache 0 lcm.low []
+-> lcm.out : list lcf.Cut := mlp.cache 1 lcm.tiny []
+-> lcm.meet : qp.Rule := qp_and (qp_or lcm.x lcm.y) lcm.tiny
+-> lcm.hits (d : ℕ) (f : qp.Rule) (cs : list lcf.Cut) : ℕ := ((mlp.learn d f cs).book).hits
+-> lcm.tests (d : ℕ) (f : qp.Rule) (cs : list lcf.Cut) : ℕ := ((mlp.learn d f cs).book).tests
+-> lcm.other : qp.Rule := qp_eq (sc_sum (sc_arg 0) (sc_arg 1)) mlp.two
+
+-> lcm.a : fme.Row := fme.Row.mk 0 1 0 1 2 False
+-> lcm.b : fme.Row := fme.Row.mk 1 0 1 0 (1/2) True
+-> lcm.literal : lcf.Cut :=
+  lcf.Cut.mk [lcm.a,lcm.a,lcm.b] (frc_keep (frc_cross 2 0))
+-> lcm.fake : lcf.Cut :=
+  lcf.Cut.mk [lcm.b,lcm.b,lcm.b] (frc_keep (frc_cross 2 0))
+
++ lcm.export : lcm.no = [lcm.literal]
+  decide
+
++ lcm.replay : lcf.check lcm.literal ∧ ¬lcf.check lcm.fake
+  decide
+
++ lcm.one_test : lcm.tests 0 lcm.disj [] = 1
+  decide
+
++ lcm.two_hits : lcm.hits 0 lcm.disj [] = 2
+  decide
+
++ lcm.all_hits : lcm.hits 0 lcm.disj [lcm.literal] = 3
+  decide
+
++ lcm.stronger : lcm.tests 0 lcm.tiny lcm.no = 0
+  decide
+
++ lcm.compatible : lcm.hits 0 lcm.tiny lcm.out = 1
+  decide
+
++ lcm.missing_bound : lcm.hits 1 lcm.low lcm.no = 0
+  decide
+
++ lcm.more_room : mlp.cached 1 lcm.low lcm.no pg_area
+  decide
+
++ lcm.fresh : ¬mlp.cached 0 lcm.low [] pg_some
+  decide
+
++ lcm.changed : mlp.cached 0 lcm.edge lcm.no pg_many
+  decide
+
++ lcm.thin : ¬mlp.cached 0 lcm.edge lcm.no pg_area
+  decide
+
++ lcm.cross_branch : lcm.hits 1 lcm.meet [] = 1 ∧ lcm.tests 1 lcm.meet [] = 5
+  decide
+
++ lcm.not_and : lcm.hits 0 (qp_not (qp_and (qp_not lcm.low) (qp_not lcm.tiny))) [] = 1
+  decide
+
++ lcm.not_or : ¬mlp.cached 1 (qp_not (qp_or lcm.x (qp_not lcm.x))) lcm.no pg_some
+  decide
+
++ lcm.hole : mlp.cached 0 (qp_not lcm.edge) lcm.no pg_area
+  decide
+
++ lcm.poison : mlp.cached 0 lcm.high [lcm.fake] pg_area
+  decide
+
++ lcm.mixed : lcm.hits 0 lcm.low [lcm.fake,lcm.literal] = 1
+  decide
+
++ lcm.dedup : mlp.cached_count 1 (qp_or lcm.pin lcm.pin) lcm.no 0 = fc_exact 1
+  decide
+
++ lcm.none : mlp.cached_count 0 lcm.pin lcm.out 0 = fc_exact 0
+  decide
+
++ lcm.infinite : mlp.cached_count 0 lcm.edge lcm.no 0 = fc_infinite
+  decide
+
++ lcm.unsupported : ¬mlp.ready lcm.other
+  decide
+
++ lcm.fallback (cs : list lcf.Cut) (t : pg.Test) :
+    mlp.cached 0 lcm.other cs t ↔ mlp.rule 0 lcm.other t
+  rw [mlp.cached,if_neg lcm.unsupported]
+
++ lcm.spectrum (s : ℝ) (hs : 0 < s) : pg.large (qp.attained 1 s lcm.low) pg_area
+  exact (mlp.cached_rates 1 lcm.low lcm.no pg_area s hs).mp lcm.more_room
+
+-> lcm.repeat : ℕ → qp.Rule
+  | 0 => lcm.low
+  | n + 1 => qp_or lcm.low (lcm.repeat n)
+
+-> lcm.grow : ℕ → qp.Rule
+  | 0 => lcm.x
+  | n + 1 => qp_and (qp_or lcm.x lcm.y) (lcm.grow n)
+
++ lcm.repeat_hits : lcm.hits 0 (lcm.repeat 12) [] = 12
+  decide
+
++ lcm.repeat_tests : lcm.tests 0 (lcm.repeat 12) [] = 1
+  decide
+
++ lcm.stop : lcm.tests 0 (qp_and lcm.low (lcm.grow 32)) lcm.no = 0
+  decide
+
+#axioms lcf.plan_ok
+#axioms mlp.learn_eq
+#axioms mlp.cache_ok
+#axioms mlp.stable
+#axioms mlp.cached_rates
+#axioms mlp.cached_count_ok
+#axioms lcm.spectrum

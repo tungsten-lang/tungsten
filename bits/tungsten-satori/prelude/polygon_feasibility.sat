@@ -1,0 +1,53 @@
+-- Exact characterization of the feasible circular coordinates,
+-- including the closing gap and the two-site case.
+import polygon_differences
+
+-> dcb.plan (n : ℕ) (L : ℝ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (x : ℕ → ℝ) : Prop :=
+  dhc.shape n L x ∧ (∀ i < n, dhc.gap n L x i ≤ u i) ∧
+  ∀ i j, i < j → j < n → b i j ≤ dhc.dist L x i j
+
++ dcb.decode (n : ℕ) (a : 2 ≤ n) (L : ℝ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (x : ℕ → ℝ) :
+    fwc.potential n (dcb.matrix n L u b) x ↔ dcb.plan n L u b x
+  rw [dcb.pairs]
+  have z : n-1+1 = n := by omega
+  constructor
+  · intro p; have t := p 0 (n-1) (by omega) (by omega)
+    have f := t.2.2.2.2 (by rfl) z
+    refine ⟨⟨?_,t.2.1,f.1,?_⟩,?_,?_⟩
+    · intro i j h k; by_cases e : i = j
+      · rw [e]; linarith
+      · exact (p i j (by omega) k).1
+    · intro i j e k; exact ((p i j (by omega) k).2.2.2.1 e).1
+    · intro i h; unfold dhc.gap; by_cases e : i+1 < n
+      · rw [if_pos e]; exact ((p i (i+1) (by omega) e).2.2.2.1 (by rfl)).2
+      · have w : i = n-1 := by omega
+        rw [if_neg e,w]; exact f.2
+    · intro i j h k; exact (p i j h k).2.2.1
+  · intro p i j h k
+    obtain ⟨⟨g,s,t,e⟩,m,l⟩ := p
+    refine ⟨g i j (by omega) k,?_,l i j h k,?_,?_⟩
+    · linarith [g 0 i (by omega) (by omega),g j (n-1) (by omega) (by omega)]
+    · intro v; have w := m i (by omega)
+      rw [dhc.gap,if_pos (by omega),v] at w; exact ⟨e i j v k,w⟩
+    · intro y r; have w := m j k; have d : j = n-1 := by omega
+      rw [dhc.gap,if_neg (by omega)] at w; rw [y]; exact ⟨by rw [d]; exact t,w⟩
+
+-> dcb.test (n : ℕ) (L : ℝ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) : Prop :=
+  fwc.check n (dcb.matrix n L u b)
+
++ dcb.test_iff (n : ℕ) (a : 2 ≤ n) (L : ℝ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) :
+    dcb.test n L u b ↔ ∃ x, dcb.plan n L u b x
+  rw [dcb.test,fwc.check_iff]
+  constructor
+  · intro h; obtain ⟨x,p⟩ := h; exact ⟨x,(dcb.decode n a L u b x).mp p⟩
+  · intro h; obtain ⟨x,p⟩ := h; exact ⟨x,(dcb.decode n a L u b x).mpr p⟩
+
+-- A canonical plan fixing the first site at zero and attaining
+-- every largest feasible coordinate at once.
++ dcb.latest (n : ℕ) (a : 2 ≤ n) (L : ℝ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ)
+    (p : dcb.test n L u b) :
+    ∃ x, dcb.plan n L u b x ∧ x 0 = 0 ∧ ∀ j < n, ∀ y, dcb.plan n L u b y → y j-y 0 ≤ x j
+  have t := (fwc.test n (dcb.matrix n L u b)).mpr ((fwc.check_iff _ _).mp p)
+  obtain ⟨x,h,z,f⟩ := fwc.maximum n _ t 0 (by omega) (by unfold dcb.matrix; simp)
+  refine ⟨x,(dcb.decode n a L u b x).mp h,z,?_⟩
+  intro j v y r; exact (f j v).2 y ((dcb.decode n a L u b y).mpr r)

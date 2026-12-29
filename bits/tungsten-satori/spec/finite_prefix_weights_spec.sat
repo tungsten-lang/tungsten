@@ -1,0 +1,11 @@
+import finite_prefix_weights
+
++ svt.traceless (k n : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (h : smq.data k n T 48 168)
+    (D : ℕ → ℕ → ℝ) (s : fsv.sym k D) (a : smq.tr k D = 0) :
+    fsv.synth k n T (fun t => smq.inner k D (T t)) (stq.mix 48 0 D D)
+  intro i hi j hj
+  have e := fsv.resolve k n T 48 168 h D s i j hi hj
+  rw [a] at e; rw [stq.mix]; linarith
+
++ svt.weights : 5712 = 7*816 ∧ 29376 = 34*(816+48)
+  decide

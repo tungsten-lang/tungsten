@@ -1,0 +1,16 @@
+import finite_rank_one_recovery
+
+-> tfm.H (i j : ℕ) : ℝ := if i = j then (if i = 0 then 1 else 4) else -2
+
++ tfm.trace : smq.tr 2 tfm.H = 5
+  decide
+
++ tfm.factor : ∃ v, finite_l2.dot 2 v v = 5 ∧ ∀ i < 2, ∀ j < 2, tfm.H i j = v i*v j
+  exact smq.factor 2 tfm.H 5 (by decide) tfm.trace (by decide)
+
++ tfm.orientation : smq.inner 2 tfm.H (smq.dyad (fun i => if i = 0 then 1 else 2)) = 9
+  decide
+
++ tfm.permute (M : ℕ → ℕ → ℕ → ℝ) (r c : ℝ) (h : smq.data 4 10 M r c) :
+    smq.product 10 M 2 1 2 0 = smq.product 10 M 2 2 1 0
+  exact smq.crossing 4 10 M r c h 2 1 2 0 (by decide) (by decide) (by decide) (by decide)

@@ -1,0 +1,43 @@
+-- The common multiplicative rate on a minimum-perimeter
+-- Hamiltonian cycle of n sites is the positive nth root of four.
+import dyadic_hamiltonian
+
+-> dpg.center (n : ℕ) : ℝ := exp ((2*log 2)/(n:ℝ))
+
++ dpg.pos (n : ℕ) (a : 0 < n) : 0 < (n:ℝ)
+  have t := (cast_lt.real 0 n).mpr a; rw [cast_zero.real] at t; exact t
+
++ dpg.total (n : ℕ) (a : 0 < n) : (n:ℝ)*log (dpg.center n) = 2*log 2
+  unfold dpg.center; rw [log_exp,mul_comm.real,mul_div_cancel.real _ _ (by linarith [dpg.pos n a])]
+
++ dpg.power (n : ℕ) (a : 0 < n) : dpg.center n^n = 4
+  have f : 0 < dpg.center n := exp_pos _
+  have s := dpg.total n a
+  have t : (n:ℝ)*log (dpg.center n) = log 2+log 2 := by linarith
+  have g : exp ((n:ℝ)*log (dpg.center n)) = 4
+    rw [t,exp_add,exp_log 2 (by decide)]; decide
+  rw [exp_nat_mul,exp_log _ f] at g; exact g
+
++ dpg.bound (n : ℕ) (a : 2 ≤ n) : 1 ≤ dpg.center n ∧ dpg.center n ≤ 2
+  have f : 0 < dpg.center n := exp_pos _
+  have g := dpg.power n (by omega)
+  constructor
+  · by_contra bad
+    have t := pow_le_one.real (dpg.center n) n (by linarith) (by linarith)
+    linarith
+  · by_contra bad
+    have q := pow_lt_pow_left.real 2 (dpg.center n) n (by decide) (by linarith) (by omega)
+    linarith [pow_le_pow_right.real 2 2 n (by decide) a]
+
++ db.hamiltonian_center (d : ℕ) (v : ℕ → ℕ) (p : dpg.perm (d+2) v) :
+    ∃ H, spectral.Point (db.Odata d 1) H ∧ ∀ i < d+2, dpg.read (d+2) v H i = log (dpg.center (d+2))
+  have u := dpg.bound (d+2) (by omega)
+  have l : 0 < dpg.center (d+2) := by linarith [u.1]
+  have e : (∑ i < d+2, log (dpg.center (d+2))) = 2*(1*log 2)
+    rw [sum_const.real,dpg.total _ (by omega),one_mul.real]
+  apply (db.hamiltonian_face d v p 1 (by decide) (fun _ => log (dpg.center (d+2))) e).mpr
+  intro i hi
+  have a := (log_le_log 1 _ (by decide) l).mpr u.1
+  have b := (log_le_log _ 2 l (by decide)).mpr u.2
+  rw [log_one] at a
+  exact ⟨a,by linarith⟩

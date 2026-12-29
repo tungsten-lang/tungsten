@@ -1,0 +1,56 @@
+-- Symmetric forms vanishing on the old diagonals have a constant
+-- coefficient on that prefix of a square matrix simplex.
+import finite_anchor_annihilator
+
++ fxt.prefix (k n d : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (r c : ℝ) (p : smq.data k (n+d) T r c)
+    (A : ℕ → ℕ → ℝ) (e : ∀ i < n, T i = smq.dyad (A i))
+    (Q : ℕ → ℕ → ℝ) (s : smq.sym Q) (u : ∀ i < n, fcm.eval k Q (A i) (A i) = 0) :
+    ∃ b w, ∀ x y, fcm.eval k Q x y =
+      b*fop.form k n A x y + finite_l2.dot d w (fbt.B k (fbt.tail n T) x y)
+  obtain ⟨m,a,j,l,h⟩ := symc.exists k
+  have z : m = n+d := by have b0 := p.1; omega
+  rw [z] at h
+  let V := smq.P a j T
+  let X := smq.Q a j T
+  let Y := fbi.adjust (n+d) V (r+((n+d:ℕ):ℝ)) r
+  let v := fcm.coords a j Q
+  let b := -(1/((r+((n+d:ℕ):ℝ))*r))*finite_l2.dot (n+d) (fbi.total (n+d) V) v
+  let g := fbi.map (n+d) Y v
+  have o : ∀ i < n, g i = b
+    intro i hi
+    have q := fcm.read k (n+d) a j h Q s (A i) (A i)
+    rw [u i hi,←v_def] at q
+    have y : finite_l2.dot (n+d) (fcm.row a j (A i) (A i)) v = 2*finite_l2.dot (n+d) (V i) v
+      unfold finite_l2.dot; rw [←sum_const_mul.real]; apply sum_below.congr; intro t ht
+      rw [V_def,fcm.row,smq.P,e i hi,smq.dyad]; ring
+    have d0 : finite_l2.dot (n+d) (V i) v = 0 := by linarith
+    have y0 : g i = (1/((r+((n+d:ℕ):ℝ))*r))*((r+((n+d:ℕ):ℝ))*finite_l2.dot (n+d) (V i) v-finite_l2.dot (n+d) (fbi.total (n+d) V) v)
+      rw [g_def,Y_def]; unfold fbi.map; unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_sub.real,←sum_const_mul.real]
+      apply sum_below.congr; intro t ht; rw [fbi.adjust]; ring
+    rw [y0,d0,b_def]; ring
+  refine ⟨b,fun i => g (n+i),?_⟩; intro x y
+  have f : fbi.pair (n+d) (n+d) X Y := by rw [X_def,Y_def,V_def]; exact fcm.dual k (n+d) a j h T r c p
+  have E := fbi.reconstruct (n+d) (n+d) X Y f (by omega) v
+  have R := fcm.read k (n+d) a j h Q s x y
+  rw [←v_def,finite_l2.dot_comm,fci.replace (n+d) _ _ E,finite_l2.dot_comm,fbi.adjoint,←g_def,finite_l2.dot,sum_below.split.real] at R
+  have H : (∑ i < n, g i*fbi.map (n+d) X (fcm.row a j x y) i) = 2*(b*fop.form k n A x y)
+    rw [fop.fold,←sum_const_mul.real,←sum_const_mul.real]
+    apply sum_below.congr; intro i hi
+    have b0 := fcm.component k (n+d) T p.2.2.2.1 a j (n+d) h x y i (by omega)
+    have y0 : fbt.B k T x y i = finite_l2.dot k (A i) x*finite_l2.dot k (A i) y
+      have h0 : ∀ t, fbt.rows k T x i t = A i t*finite_l2.dot k (A i) x
+        intro t; rw [fbt.rows,fp.apply,e i hi]; unfold finite_l2.dot; rw [←sum_const_mul.real]
+        apply sum_below.congr; intro l0 hl0; rw [smq.dyad]; ring
+      rw [fbt.B,fbi.map,finite_l2.dot,←sum_const_mul.real]
+      apply sum_below.congr; intro t ht; rw [h0]; ring
+    rw [X_def,finite_l2.dot_comm k x,finite_l2.dot_comm k y]
+    change g i*finite_l2.dot (n+d) (fcm.coords a j (T i)) (fcm.row a j x y) = 2*(b*(finite_l2.dot k (A i) x*finite_l2.dot k (A i) y))
+    rw [o i hi,b0,y0]; ring
+  have J : (∑ i < d, g (n+i)*fbi.map (n+d) X (fcm.row a j x y) (n+i)) =
+      2*finite_l2.dot d (fun i => g (n+i)) (fbt.B k (fbt.tail n T) x y)
+    unfold finite_l2.dot; rw [←sum_const_mul.real]; apply sum_below.congr; intro i hi
+    have b0 := fcm.component k (n+d) T p.2.2.2.1 a j (n+d) h x y (n+i) (by omega)
+    rw [X_def]
+    change g (n+i)*finite_l2.dot (n+d) (fcm.coords a j (T (n+i))) (fcm.row a j x y) = 2*(g (n+i)*fbt.B k T x y (n+i))
+    rw [b0]; ring
+  rw [H,J] at R; linarith

@@ -1,0 +1,50 @@
+-- The image of the unit-rate square in (t,x) coordinates is
+-- the union of two triangles. The cut xy ≥ 2 keeps only the top one.
+import product_coordinates
+
+-> prd.cell (d : ℕ) (t x : ℝ) : Prop :=
+  1 ≤ x ∧ x ≤ 2 ∧ x ≤ t ∧ t ≤ 2*x ∧ (d = 0 → 2 ≤ t)
+
+-> prd.top (rs : list (list ℝ)) : Prop := bc.band rs [4] [0,1] [2] 2 4
+-> prd.bottom (rs : list (list ℝ)) : Prop := bc.band rs [0,1] [1] [1] 1 2
+-> prd.bands (d : ℕ) (rs : list (list ℝ)) : Prop :=
+  prd.top rs ∧ (d ≠ 0 → prd.bottom rs)
+
++ prd.cover (d : ℕ) (rs : list (list ℝ)) : prd.bands d rs ↔
+    ∀ t x, prd.cell d t x → 0 ≤ br.value t x rs
+  constructor
+  · intro p t x h; obtain ⟨i,j,k,l,u⟩ := h
+    by_cases z : 2 ≤ t
+    · apply p.1 t x z (by linarith) <;> simp only [ic.eval] <;> nlinarith
+    · have nz : d ≠ 0 := by intro e; exact z (u e)
+      apply p.2 nz t x (by linarith) (by linarith) <;> simp only [ic.eval] <;> nlinarith
+  · intro f; constructor
+    · intro t x i j k l; simp only [ic.eval] at k l
+      exact f t x ⟨by nlinarith,by nlinarith,by nlinarith,by nlinarith,by intro e; exact i⟩
+    · intro nz t x i j k l; simp only [ic.eval] at k l
+      exact f t x ⟨by nlinarith,by nlinarith,by nlinarith,by nlinarith,by intro e; exfalso; exact nz e⟩
+
++ prd.top_order : bc.ordered [4] [0,1] [2] 2 4
+  intro t i j; simp only [ic.eval]; constructor <;> nlinarith
+
++ prd.bottom_order : bc.ordered [0,1] [1] [1] 1 2
+  intro t i j; simp only [ic.eval]; constructor <;> nlinarith
+
+-> prd.check (d : ℕ) (rs : list (list ℝ)) (n : ℕ) : Prop :=
+  bc.verify rs [4] [0,1] [2] 2 4 n ∧ (d = 0 ∨ bc.verify rs [0,1] [1] [1] 1 2 n)
+
++ prd.sound (d : ℕ) (rs : list (list ℝ)) (n : ℕ) (p : prd.check d rs n) : prd.bands d rs
+  refine ⟨bc.sound rs _ _ _ 2 4 (by decide) prd.top_order n p.1,?_⟩
+  intro nz
+  obtain z | q := p.2
+  · exfalso; exact nz z
+  · exact bc.sound rs _ _ _ 1 2 (by decide) prd.bottom_order n q
+
++ prd.eventual (d : ℕ) (rs : list (list ℝ)) (deg : bc.low rs) (p : prd.bands d rs) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → prd.check d rs m
+  obtain ⟨i,f⟩ := bc.eventual rs _ _ _ 2 4 (by decide) prd.top_order deg p.1
+  by_cases z : d = 0
+  · use i; intro m le; exact ⟨f m le,by left; exact z⟩
+  · obtain ⟨j,g⟩ := bc.eventual rs _ _ _ 1 2 (by decide) prd.bottom_order deg (p.2 z)
+    use i+j; intro m le
+    exact ⟨f m (by omega),by right; exact g m (by omega)⟩

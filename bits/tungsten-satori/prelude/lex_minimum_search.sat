@@ -1,0 +1,65 @@
+-- A nonempty set with no minimum has its own resolved answer.
+-- Defer the existence test until verification fails.
+import tower_minimum
+
+inductive lm.Answer | lm_hit (c : tf.Point) | lm_empty | lm_no_min | lm_more
+
+-> lm.done : lm.Answer → Prop
+  | lm_hit c => True
+  | lm_empty => True
+  | lm_no_min => True
+  | lm_more => False
+
+-> lm.ok (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) : lm.Answer → Prop
+  | lm_hit c => V c ∧ ∃ z, lx.names c z ∧ lx.rank P 0 z
+  | lm_empty => ¬∃ z, P z
+  | lm_no_min => (∃ z, P z) ∧ ¬∃ z, lx.rank P 0 z
+  | lm_more => True
+
+-> lm.check (r : tf.Rect) (f : fq.Form) (g : qf.Form) (sat_test : ℕ → Prop) (c : tf.Point) : lm.Answer :=
+  if tf.verify r f c then (if lm.test r f g c then lm_hit c else lm_no_min)
+  else if sat_test 0 then lm_more else lm_empty
+
+-> lm.run (r : tf.Rect) (f : fq.Form) (g : ℕ → qf.Form) (sat_test : ℕ → Prop) (n m : ℕ) : lm.Answer :=
+  lm.check r f (tf.plan r f g) sat_test (tf.search r f (tf.plan r f g) n m)
+
++ lm.run_ok (r : tf.Rect) (f : fq.Form) (g : ℕ → qf.Form) (pr : tf.Projects r f (g 0))
+    (sat_test : ℕ → Prop) (sat : sat_test 0 ↔ tf.holds r f) (n m : ℕ) :
+    lm.ok (tf.verify r f) (tf.pairs r f) (lm.run r f g sat_test n m)
+  unfold lm.run; unfold lm.check
+  by_cases w : tf.verify r f (tf.search r f (tf.plan r f g) n m)
+  · rw [if_pos w]
+    obtain ⟨x,y,i,v,u⟩ := tf.sound r f _ w
+    have t : tf.holds r f := ⟨x,y,i,u⟩
+    have p := tf.plan_at r f g pr t
+    by_cases h : lm.test r f (tf.plan r f g) (tf.search r f (tf.plan r f g) n m)
+    · rw [if_pos h]; simp only [lm.ok]
+      exact ⟨w,lm.search_hit r f (tf.plan r f g) p n m (tf.search r f (tf.plan r f g) n m) (by rfl) w h⟩
+    · rw [if_neg h]; simp only [lm.ok]
+      refine ⟨(tf.pairs_iff r f).mpr t,?_⟩
+      intro k; exact h ((lm.search_test r f (tf.plan r f g) p n m (tf.search r f (tf.plan r f g) n m) (by rfl) w).mpr k)
+  · rw [if_neg w]
+    by_cases b : sat_test 0
+    · rw [if_pos b]; trivial
+    · rw [if_neg b]; simp only [lm.ok]; intro k; exact b (sat.mpr ((tf.pairs_iff r f).mp k))
+
++ lm.checked (r : tf.Rect) (f : fq.Form) (g : qf.Form) (sat_test : ℕ → Prop) (c : tf.Point)
+    (v : sat_test 0 → tf.verify r f c) : lm.done (lm.check r f g sat_test c)
+  unfold lm.check; by_cases w : tf.verify r f c
+  · rw [if_pos w]; by_cases h : lm.test r f g c
+    · rw [if_pos h]; trivial
+    · rw [if_neg h]; trivial
+  · have bad : ¬sat_test 0 := by intro h; exact w (v h)
+    rw [if_neg w,if_neg bad]; trivial
+
++ lm.run_eventual (r : tf.Rect) (f : fq.Form) (g : ℕ → qf.Form) (pr : tf.Projects r f (g 0))
+    (sat_test : ℕ → Prop) (sat : sat_test 0 ↔ tf.holds r f) :
+    ∃ k : ℕ, ∀ n m : ℕ, k ≤ n → k ≤ m → lm.done (lm.run r f g sat_test n m)
+  unfold lm.run
+  by_cases h : sat_test 0
+  · have t := sat.mp h
+    obtain ⟨x,y,i,u,k,j,w⟩ := tf.track r f _ (tf.plan_at r f g pr t) t
+    refine ⟨k+j,?_⟩; intro n m a b
+    apply lm.checked; intro v
+    exact tf.verify_of r f _ x y n m (w n m (by omega) (by omega)) u
+  · refine ⟨0,?_⟩; intro n m a b; apply lm.checked; intro v; exfalso; exact h v

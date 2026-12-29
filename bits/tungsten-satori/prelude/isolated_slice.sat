@@ -1,0 +1,54 @@
+-- Keep a common score and require that each chosen word has
+-- no neighbour at that score, even among all the discarded words.
+import digit_projection
+import finite_slicing
+
+-> linw.clear (n : ℕ) (R : ℕ → ℕ → Prop) (f : ℕ → ℕ) (i : ℕ) : Prop :=
+  ∀ j < n, R i j → f i = f j → i = j
+
++ sel.complement (n : ℕ) (P : ℕ → Prop) :
+    sel.count n P + sel.count n (fun i => ¬P i) = n
+  unfold sel.count; rw [←sum_add.nat]; apply sum_below.eq_one.nat
+  intro i hi; unfold sel.hit; by_cases t : P i <;> simp [t]
+
++ linw.safe (b m n i : ℕ) (R : ℕ → ℕ → Prop) (p : 0 < b) (q : 0 < m)
+    (u : i < b^n) (d : 2*sel.count (b^n) (R i) ≤ m) :
+    m^n ≤ 2*sel.count (m^n) (fun w => linw.clear (b^n) R (fun j => linw.dot b m n j w) i)
+  let ok := fun w => linw.clear (b^n) R (fun j => linw.dot b m n j w) i
+  let conflict := fun j w => R i j ∧ i ≠ j ∧ linw.dot b m n i w = linw.dot b m n j w
+  have t : ∀ w < m^n, ¬ok w → ∃ j < b^n, conflict j w
+    intro w hw e; by_contra bad; apply e; rw [ok_def]; intro j h r z
+    by_contra ne; apply bad; refine ⟨j,h,?_⟩; rw [conflict_def]; exact ⟨r,ne,z⟩
+  have v := sel.cover (m^n) (b^n) (fun w => ¬ok w) conflict t
+  have z : m*(∑ j < b^n, sel.count (m^n) (conflict j)) ≤ m^n*sel.count (b^n) (R i)
+    unfold sel.count; rw [←sum_const_mul.nat,←sum_const_mul.nat]; apply sum_le.nat
+    intro j hj; rw [conflict_def]
+    by_cases r : R i j
+    · by_cases h : i = j
+      · simp [sel.hit,r,h,sum_below.zero.nat]
+      · have e := linw.collisions b m n p i u j hj h
+        unfold sel.count at e; unfold sel.hit at e ⊢; simp [r,h]; exact e
+    · simp [sel.hit,r,sum_below.zero.nat]
+  have a := sel.complement (m^n) ok
+  have y : m^n ≤ 2*sel.count (m^n) ok
+    by_contra bad
+    have l : 2*sel.count (m^n) ok < m^n := by omega
+    linarith [mul_lt_mul_of_pos_left.nat _ _ _ l q,mul_le_mul_left.nat m _ _ v,
+      mul_le_mul_left.nat (m^n) _ _ d,congrArg (fun s => m*s) a]
+  rw [ok_def] at y; exact y
+
++ linw.isolate (b m n k : ℕ) (P : ℕ → Prop) (R : ℕ → ℕ → Prop)
+    (p : 0 < b) (q : 0 < m) (d : ∀ i < b^n, P i → 2*sel.count (b^n) (R i) ≤ m)
+    (e : 2*((n*((b-1)*m)+1)*k) ≤ sel.count (b^n) P) :
+    ∃ w v f, w < m^n ∧
+      (∀ i < k, f i < b^n ∧ P (f i) ∧ linw.dot b m n (f i) w = v ∧
+        linw.clear (b^n) R (fun j => linw.dot b m n j w) (f i)) ∧
+      (∀ i < k, ∀ j < k, f i = f j → i = j)
+  obtain ⟨w,hw,r⟩ := sel.dense (b^n) (m^n) _ P
+    (fun i w => linw.clear (b^n) R (fun j => linw.dot b m n j w) i)
+    (pow_pos.nat _ _ q) (by intro i u a; exact linw.safe _ _ _ _ R p q u (d i u a)) e
+  obtain ⟨v,hv,s⟩ := sel.slice (b^n) (n*((b-1)*m)+1) k _ (fun i => linw.dot b m n i w)
+    (by omega) (by intro i hi; have a := linw.bound b m n p q i w; omega) r
+  obtain ⟨f,g,h⟩ := sel.choose _ _ k s
+  refine ⟨w,v,f,hw,?_,h⟩
+  intro i hi; obtain ⟨u,⟨a,c⟩,t⟩ := g i hi; exact ⟨u,a,t,c⟩

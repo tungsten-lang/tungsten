@@ -1,0 +1,72 @@
+-- Find a minimum-weight obstruction using at most two optional keys.
+-- Exclude rows by removing their keys from the input. Repeated use
+-- of a row costs its weight each time, including during replay.
+import dyadic_budget_system
+
++ dfb.hereditary (W : ℝ) (r : α → dfb.Row) : mco.down (dfb.test W r)
+  exact mpt.down (fun i j => dfb.compatible W (dfb.project W (r i)) (dfb.project W (r j)))
+
++ dfb.bounded (W : ℝ) (r : α → dfb.Row) (xs : list α) : mwt.bounded xs (dfb.test W r) 2
+  exact mpt.bound (fun i j => dfb.compatible W (dfb.project W (r i)) (dfb.project W (r j))) xs
+
+-> dfb.accept (W : ℝ) (r : α → dfb.Row) (w : α → ℕ) (need : α → Prop)
+    (xs ys : list α) : Prop :=
+  mwt.check w need xs (dfb.test W r) 2 ys (¬dfb.test W r ys)
+
+-> dfb.solve (W : ℝ) (r : α → dfb.Row) (w : α → ℕ) (need : α → Prop)
+    (xs : list α) : list (list α) :=
+  if dfb.test W r xs then [] else [mwt.solve w need xs (dfb.test W r) 2]
+
++ dfb.check_iff (W : ℝ) (r : α → dfb.Row) (w : α → ℕ) (need : α → Prop)
+    (xs ys : list α) (h : mco.unique xs) :
+    dfb.accept W r w need xs ys ↔ mwt.best w need xs (dfb.test W r) ys
+  rw [dfb.accept,mwt.check_iff w need xs h _ (dfb.hereditary W r) 2 (dfb.bounded W r xs) ys _ (by intro a; exact a)]
+  exact ⟨by intro k; exact k.1,by intro k; exact ⟨k,k.1.2⟩⟩
+
++ dfb.solve_ok (W : ℝ) (r : α → dfb.Row) (w : α → ℕ) (need : α → Prop)
+    (xs : list α) (h : mco.unique xs) (k : ¬dfb.test W r xs) :
+    ∃ ys, dfb.solve W r w need xs = [ys] ∧ dfb.accept W r w need xs ys ∧
+      mco.unique ys ∧ length ys ≤ length (filter need xs) + 2
+  have m : mop.candidate need xs (dfb.test W r) xs
+    refine ⟨⟨mco.self xs,?_⟩,k⟩
+    intro i b; rw [mco.in_filter] at b; exact b.1
+  have a := mwt.solve_ok w need xs h _ (dfb.hereditary W r) _ (dfb.bounded W r xs) xs m
+  rw [dfb.solve,if_neg k]
+  exact ⟨mwt.solve w need xs (dfb.test W r) 2,rfl,(dfb.check_iff W r w need xs _ h).mpr a.1,a.2⟩
+
++ dfb.miss (W : ℝ) (r : α → dfb.Row) (w : α → ℕ) (need : α → Prop) (xs : list α) :
+    dfb.solve W r w need xs = [] ↔ dfb.test W r xs
+  by_cases k : dfb.test W r xs
+  · rw [dfb.solve,if_pos k]; tauto
+  · rw [dfb.solve,if_neg k]; constructor
+    · intro e; have a : length ([] : list (list α)) = 1 := by rw [←e]; rfl
+      simp only [length] at a
+    · intro h; exact False.elim (k h)
+
+-- Relate the checker to a semantic test on all supports, even
+-- noncanonical competitors that were never enumerated.
++ dfb.transport (W : ℝ) (r : α → dfb.Row) (w : α → ℕ) (need : α → Prop)
+    (xs ys : list α) (h : mco.unique xs) (p : list α → Prop)
+    (e : ∀ zs, mco.sub zs xs → (dfb.test W r zs ↔ p zs)) :
+    dfb.accept W r w need xs ys ↔ mwt.best w need xs p ys
+  have u : ∀ zs, mop.candidate need xs (dfb.test W r) zs ↔ mop.candidate need xs p zs
+    intro zs; by_cases g : mop.fit need xs zs
+    · rw [mop.candidate,e zs g.1]
+    · simp only [mop.candidate,g]
+  rw [dfb.check_iff _ _ _ _ _ _ h]; simp only [mwt.best,u]
+
++ dfb.optimum (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H)
+    (r : α → dfb.Row) (w : α → ℕ) (need : α → Prop) (xs ys : list α)
+    (h : mco.unique xs) (a : all (fun i => dfb.upper (r i)) xs) :
+    dfb.accept (H db.wire) r w need xs ys ↔ mwt.best w need xs (dfb.live d s H r) ys
+  apply dfb.transport _ _ _ _ _ _ h
+  intro zs m; apply dfb.live_iff d s H p
+  rw [list.all_iff] at a ⊢; intro i j; exact a i (m i j)
+
++ dfb.normalized (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H)
+    (l : 0 < H db.wire) (r : α → dfb.Row) (w : α → ℕ) (need : α → Prop) (xs ys : list α)
+    (h : mco.unique xs) (a : all (fun i => dfb.upper (r i)) xs) :
+    dfb.accept 1 r w need xs ys ↔ mwt.best w need xs (dfb.live d s H (dfb.scale (H db.wire) r)) ys
+  apply dfb.transport _ _ _ _ _ _ h
+  intro zs m; rw [←dfb.normalize (H db.wire) l]; apply dfb.live_iff d s H p
+  rw [list.all_iff] at a ⊢; intro i j; exact a i (m i j)

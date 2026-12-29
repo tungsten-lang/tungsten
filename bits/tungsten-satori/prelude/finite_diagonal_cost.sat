@@ -1,0 +1,32 @@
+-- Column cost of modifying the diagonal of a sign matrix.
+-- Parameter c can be optimized after bounding the total energy.
+import finite_projection_coordinate
+
++ fpr.scalar (m x s u E c : ℝ) (a : s^2 = 1) (b : (s-u)^2 = x*(m-E))
+    (t : u^2 ≤ (1-x)*E) (g : -2*(c*s)*u ≤ E+(c*s)^2*(1-x)) (p : 0 ≤ c) :
+    c*m*x ≤ (c+1)*E+c+c^2*(1-x)
+  have f : m*x ≤ E+1-2*s*u := by linarith
+  rw [mul_pow.real,a] at g
+  linarith [mul_le_mul_of_nonneg_left.real _ _ c f p]
+
++ fpr.cost (m : ℕ) (Q : ℕ → ℕ → ℝ) (q : fp.proj m Q) (v f : ℕ → ℝ)
+    (i : ℕ) (hi : i < m) (c : ℝ) (p : 0 ≤ c) (a : ∀ j < m, (v j)^2 = 1)
+    (b : fp.null m Q f) (e : ∀ j < m, j ≠ i → v j = f j) :
+    c*(m:ℝ)*Q i i ≤ (c+1)*fpr.energy m Q v+c+c^2*(1-Q i i)
+  have z := fpr.charge m Q q v i hi _ (fpr.spike m Q v f i hi b e)
+  have g : finite_l2.dot m v v = (m:ℝ)
+    apply sum_below.eq_one.real; intro j hj; linarith [a j hj]
+  have s : fp.apply m Q v i = v i-fpr.left m Q v i
+    change fp.apply m Q v i = v i-(v i-1*fp.apply m Q v i); ring
+  rw [s,g] at z
+  exact fpr.scalar _ _ _ _ _ _ (a i hi) z (fpr.leverage m Q q v i hi) (fpr.young m Q q v i hi (c*v i)) p
+
++ fpr.columns (m k : ℕ) (Q X Y : ℕ → ℕ → ℝ) (q : ∀ t < k, fp.null m Q (fun i => X i t)) (j : ℕ) :
+    fp.null m Q (fun i => finite_l2.dot k (X i) (Y j))
+  intro i hi
+  change (∑ a < m, Q i a*(∑ t < k, X a t*Y j t)) = 0
+  have g : (∑ a < m, Q i a*(∑ t < k, X a t*Y j t)) =
+      ∑ t < k, Y j t*fp.apply m Q (fun a => X a t) i
+    unfold fp.apply; unfold finite_l2.dot
+    apply sum_below.exchange.real; intro a ha t ht; ring
+  rw [g]; apply sum_below.eq_zero.real; intro t ht; rw [q t ht i hi]; ring

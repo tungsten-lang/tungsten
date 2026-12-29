@@ -1,0 +1,57 @@
+-- Indicator sums on a bounded range and a chosen list of distinct hits.
+import sum_range
+import divmod
+
+-> sel.hit (P : Prop) : ℕ := if P then 1 else 0
+-> sel.count (n : ℕ) (P : ℕ → Prop) : ℕ := ∑ i < n, sel.hit (P i)
+
++ sel.same (P Q : Prop) (e : P ↔ Q) : sel.hit P = sel.hit Q
+  unfold sel.hit; by_cases a : P
+  · rw [if_pos a,if_pos (e.mp a)]
+  · rw [if_neg a,if_neg (by intro t; exact a (e.mpr t))]
+
++ sel.at_most (n : ℕ) (P : ℕ → Prop)
+    (p : ∀ i < n, ∀ j < n, P i → P j → i = j) : sel.count n P ≤ 1
+  induction n with p n ih p
+  · unfold sel.count; decide
+  · rw [succ_eq_add_one.nat] at p ⊢
+    unfold sel.count; rw [sum_below_succ]
+    by_cases t : P n
+    · have z : (∑ i < n, sel.hit (P i)) = 0
+        apply sum_below.eq_zero.nat; intro i hi; unfold sel.hit
+        rw [if_neg (by intro s; have h := p i (by omega) n (by omega) s t; omega)]
+      rw [z]; unfold sel.hit; rw [if_pos t]; omega
+    · have z := ih (by intro i u j v; exact p i (by omega) j (by omega))
+      unfold sel.count at z; unfold sel.hit at z ⊢; rw [if_neg t]; omega
+
++ sel.choose (n : ℕ) (P : ℕ → Prop) : ∀ k, k ≤ sel.count n P →
+    ∃ f : ℕ → ℕ, (∀ i < k, f i < n ∧ P (f i)) ∧
+      (∀ i < k, ∀ j < k, f i = f j → i = j)
+  induction n with k p n ih k p
+  · have u : sel.count 0 P = 0 := by rfl
+    exact ⟨fun _ => 0,by intro i h; exfalso; omega,by intro i h; exfalso; omega⟩
+  · rw [succ_eq_add_one.nat] at p ⊢
+    have z : sel.count (n+1) P = sel.count n P + sel.hit (P n) := by unfold sel.count; rw [sum_below_succ]
+    by_cases h : k ≤ sel.count n P
+    · obtain ⟨f,u,v⟩ := ih k h
+      exact ⟨f,by intro i r; exact ⟨by have w := (u i r).1; omega,(u i r).2⟩,v⟩
+    · have t : P n := by by_contra a; unfold sel.hit at z; rw [if_neg a] at z; omega
+      unfold sel.hit at z; rw [if_pos t] at z
+      obtain ⟨f,u,v⟩ := ih (k-1) (by omega)
+      refine ⟨fun i => if i < k-1 then f i else n,?_,?_⟩
+      · intro i r; by_cases l : i < k-1
+        · rw [if_pos l]; exact ⟨by have w := (u i l).1; omega,(u i l).2⟩
+        · rw [if_neg l]; exact ⟨by omega,t⟩
+      · intro i r j s e; by_cases l : i < k-1
+        · rw [if_pos l] at e; by_cases m : j < k-1
+          · rw [if_pos m] at e; exact v i l j m e
+          · rw [if_neg m] at e; have a := (u i l).1; omega
+        · rw [if_neg l] at e; by_cases m : j < k-1
+          · rw [if_pos m] at e; have a := (u j m).1; omega
+          · omega
+
++ sel.chunks (n k : ℕ) (f : ℕ → ℕ) :
+    (∑ z < n*k, f z) = ∑ j < n, ∑ i < k, f (j*k+i)
+  induction n with n ih
+  · rw [zero_mul.nat]; rfl
+  · rw [succ_eq_add_one.nat,right_distrib.nat,one_mul.nat,sum_below.split.nat,ih,sum_below_succ]

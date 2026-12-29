@@ -1,0 +1,82 @@
+-- Search and certify only the additional keys. The bound applies
+-- to that residual problem even for a large set of required keys.
+import core_required
+
+-> mop.rest (r : α → Prop) (xs : list α) (p : list α → Prop) : list α → Prop :=
+  mco.relative (filter r xs) p
+
++ mop.down (r : α → Prop) (xs : list α) (p : list α → Prop) (d : mco.down p) :
+    mco.down (mop.rest r xs p)
+  exact mco.relative_down _ _ d
+
++ mop.failure (r : α → Prop) (xs : list α) (p : list α → Prop) (d : mco.down p)
+    (ys : list α) (h : mop.candidate r xs p ys) : ¬p xs
+  intro k; exact h.2 (d xs ys h.1.1 k)
+
++ mop.project (r : α → Prop) (xs : list α) (p : list α → Prop) (d : mco.down p)
+    (ys : list α) (h : mop.candidate r xs p ys) :
+    mco.sub (mop.free r ys) (mop.free r xs) ∧ ¬mop.rest r xs p (mop.free r ys)
+  have u := mop.reduce r xs ys h.1
+  exact ⟨u.1,by intro k; exact h.2 (d _ _ u.2.1 k)⟩
+
++ mop.bound (r : α → Prop) (xs : list α) (p : list α → Prop) (d : mco.down p)
+    (cap : ℕ) (b : mco.bound xs p cap) : mco.bound (mop.free r xs) (mop.rest r xs p) cap
+  intro h
+  have k : ¬p xs
+    intro v; exact h (d xs _ (mop.extend r xs (mop.free r xs) (mco.self _)).1 v)
+  obtain ⟨ys,l,m,a⟩ := b k
+  have u := mrf.bound (fun x => ¬r x) ys
+  refine ⟨mop.free r ys,?_,?_,?_⟩
+  · rw [mop.free]; omega
+  · intro x e; rw [mop.free,mco.in_filter] at e ⊢; exact ⟨m x e.1,e.2⟩
+  · intro g; apply a; refine d (filter r xs ++ mop.free r ys) ys ?_ g
+    intro x e; rw [mco.append]; by_cases t : r x
+    · left; rw [mco.in_filter]; exact ⟨m x e,t⟩
+    · right; rw [mop.free,mco.in_filter]; exact ⟨e,t⟩
+
++ mop.full (r : α → Prop) (xs : list α) (p : list α → Prop) (d : mco.down p) :
+    mop.rest r xs p (mop.free r xs) ↔ p xs
+  have m := mop.extend r xs (mop.free r xs) (mco.self _)
+  have k : mop.fit r xs xs
+    refine ⟨mco.self xs,?_⟩; intro x h; rw [mco.in_filter] at h; exact h.1
+  exact ⟨d _ _ (mop.reduce r xs xs k).2.1,d _ _ m.1⟩
+
++ mop.lift (r : α → Prop) (xs : list α) (h : mco.unique xs) (p : list α → Prop)
+    (d : mco.down p) (zs : list α) (u : mco.optimal (mop.free r xs) (mop.rest r xs p) zs) :
+    mop.best r xs p (filter r xs ++ zs)
+  refine ⟨⟨mop.extend r xs zs u.1,u.2.1⟩,?_⟩
+  intro ys m; have a := mop.project r xs p d ys m
+  have b := u.2.2 (mop.free r ys) a.1 a.2
+  have c := mop.cost r xs ys h m.1
+  rw [length_append]; omega
+
++ mop.lower (r : α → Prop) (xs : list α) (h : mco.unique xs) (p : list α → Prop)
+    (d : mco.down p) (ys : list α) (m : mop.candidate r xs p ys) :
+    mco.lower (mop.free r xs) (mop.rest r xs p) (length ys - length (filter r xs)) ↔
+      mop.best r xs p ys
+  rw [mco.lower_iff _ _ (mop.down r xs p d)]
+  constructor
+  · intro k; refine ⟨m,?_⟩; intro zs e
+    have a := mop.project r xs p d zs e
+    have b := mop.cost r xs zs h e.1
+    by_contra v; exact a.2 (k _ (by omega) a.1)
+  · intro k zs u v; by_contra g
+    have a := k.2 (filter r xs ++ zs) ⟨mop.extend r xs zs v,g⟩
+    rw [length_append] at a; omega
+
+-> mop.solve (r : α → Prop) (xs : list α) (p : list α → Prop) (cap : ℕ) : list α :=
+  filter r xs ++ mco.solve (mop.free r xs) (mop.rest r xs p) cap
+
++ mop.solve_ok (r : α → Prop) (xs : list α) (h : mco.unique xs) (p : list α → Prop)
+    (d : mco.down p) (cap : ℕ) (b : mco.bound xs p cap) (k : ¬p xs) :
+    mop.best r xs p (mop.solve r xs p cap)
+  have a := mop.bound r xs p d cap b (by rw [mop.full r xs p d]; exact k)
+  exact mop.lift r xs h p d _ (mco.solve_ok _ _ (mop.down r xs p d) cap a)
+
++ mop.cap (r : α → Prop) (xs : list α) (p : list α → Prop) (d : mco.down p)
+    (cap : ℕ) (b : mco.bound xs p cap) (ys : list α) (h : mop.best r xs p ys) :
+    length ys ≤ length (filter r xs) + cap
+  have a := mop.failure r xs p d ys h.1
+  obtain ⟨zs,l,m,k⟩ := mop.bound r xs p d cap b (by rw [mop.full r xs p d]; exact a)
+  have c := h.2 (filter r xs ++ zs) ⟨mop.extend r xs zs m,k⟩
+  rw [length_append] at c; omega

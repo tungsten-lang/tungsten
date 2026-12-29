@@ -1,0 +1,43 @@
+-- One validated bracket supplies both an exact log bound and
+-- its strict rational upper estimate, on the whole old spectrum.
+import dyadic_matching_optimizer
+import dyadic_uniform_score
+
++ db.matching_best (d : ℕ) (p : 2 ≤ d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (v : ℕ → ℕ) (q : ∀ i < 4, v i < d+2) (f : five.Distinct 4 v)
+    (w : mkc.Bracket) (c : mkc.valid w)
+    (a : dhx.edge H (v 0) (v 3)+dhx.edge H (v 1) (v 2) ≤ s*log 2*mxp.num w.A)
+    (b : dhx.edge H (v 2) (v 3)+dhx.edge H (v 0) (v 1) ≤ s*log 2*mxp.num w.B) :
+    dhx.edge H (v 0) (v 2)+dhx.edge H (v 1) (v 3) ≤ s*log 2*mkc.rate w w.m.k ∧
+    dhx.edge H (v 0) (v 2)+dhx.edge H (v 1) (v 3) < s*log 2*mxp.num w.r
+  have u := c.2.2.2.2.1
+  have t : dhx.edge H (v 0) (v 2)+dhx.edge H (v 1) (v 3) ≤ s*log 2*mkc.rate w w.m.k
+    exact db.matching_log d w.m.k p u.1 c.1 s hs H h v q f _ _ a b
+  have m : mkc.rate w w.m.k < mxp.num w.r := mkc.inner_ok _ _ _ _ u
+  have y := mul_lt_mul_of_pos_left.real _ _ _ m (mul_pos.real _ _ hs (log_pos 2 (by decide)))
+  exact ⟨t,by linarith⟩
+
++ mkc.rounded (K A : ℝ) (a : 1 < K) (r : xz.Root) (t : xz.valid K r) (h : xz.fits r A 1) :
+    exp (A*log K) ≤ r.value
+  have p := mul_le_mul_of_nonneg_right.real _ _ (log K) h (by linarith [log_pos K a])
+  apply pow_le_pow_cancel.real _ _ r.q t.1 t.2.1
+  rw [←exp_nat_mul]
+  have m := (exp_le_exp ((r.q:ℝ)*(A*log K)) ((r.p:ℝ)*log K)).mpr (by linarith)
+  rw [exp_nat_mul (log K),exp_log K (by linarith)] at m
+  exact le_trans.real _ _ _ m t.2.2
+
++ db.matching_plan_floor (w : mkc.Bracket) (c : mkc.valid w) (r : xy.Plan)
+    (t : xy.test r) (a : xz.fits r.A (mxp.num w.A) 1) (b : xz.fits r.B (mxp.num w.B) 1) :
+    (r.z:ℝ)*mkc.rate w w.m.k < (r.N:ℝ)
+  obtain ⟨p,u,v,g,h⟩ := t.2
+  have k := mkc.at _ p
+  have x := mkc.rounded _ _ k _ u a
+  have y := mkc.rounded _ _ k _ v b
+  have l : mkc.cost (mxp.num w.A) (mxp.num w.B) (r.k:ℝ) ≤ r.T
+    unfold mkc.cost; unfold mkc.overhead; unfold xy.overhead at g; linarith
+  have d : mkc.rate w r.k ≤ mxp.score (r.k:ℝ) r.T := mkc.compare _ _ _ _ k l
+  have o := (db.matching_optimal w c r.k p t.1).1
+  have m := mul_le_mul_of_nonneg_left.real _ _ _ (le_trans.real _ _ _ o d) (cast_nonneg.real r.z)
+  have z := mkc.exponent r.k r.z r.N r.T p (by linarith [mkc.pos (mxp.num w.A) (mxp.num w.B) _ k]) h
+  linarith

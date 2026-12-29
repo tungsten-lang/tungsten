@@ -1,0 +1,58 @@
+-- Compare a uniform charge with the shifted formula. The target
+-- is an exponent for this proof method, not spectral attainment.
+import matching_floor_window
+import matching_simple_rank
+
+-> mfl.charge (k r : ℕ) : ℝ := 2*(k:ℝ)+(r:ℝ)
+
++ mfl.mono (k : ℕ) (a : 1 < k) (T R : ℝ) (p : 0 < T) (q : T ≤ R) :
+    mxp.score (k:ℝ) T ≤ mxp.score (k:ℝ) R
+  have e := log_pos _ (mkc.at k a)
+  have u := (log_le_log T R p (by linarith)).mpr q
+  unfold mxp.score; rw [div_le_iff.real _ _ _ e,mul_div_cancel.real _ _ (by linarith)]; exact u
+
++ mfl.two (k r : ℕ) (a : k = 2) : mkc.opt < mxp.score (k:ℝ) (mfl.charge k r)
+  have h : 4 ≤ mfl.charge k r
+    have d : ((2:ℕ):ℝ) = 2 := by decide
+    unfold mfl.charge; rw [a,d]; linarith [cast_nonneg.real r]
+  have e := mfl.mono k (by omega) 4 (mfl.charge k r) (by decide) h
+  have u : mkc.sep < mxp.score (k:ℝ) 4
+    rw [a]
+    exact (mxp.lower ((2:ℕ):ℝ) 4 2960 1607 (by decide) (by decide) (by decide)).mpr (by decide)
+  linarith [mkc.below]
+
++ mfl.exact (k r : ℕ) (h : k*(k+1) = 2*r) : mfl.charge k r = mfl.cost (k:ℝ)
+  have g := congrArg (fun n : ℕ => (n:ℝ)) h
+  have d : ((2:ℕ):ℝ) = 2 := by decide
+  rw [cast_mul.real,cast_mul.real,cast_add.real,cast_one.real,d] at g
+  unfold mfl.charge; unfold mfl.cost; linarith
+
++ mfl.extra (k r : ℕ) (a : 1 < k) (h : k*(k+1) < 2*r) :
+    mkc.opt ≤ mxp.score (k:ℝ) (mfl.charge k r)
+  obtain ⟨m,i,j,f,t⟩ := sfm.list k
+  have l : m+1 ≤ r := by omega
+  have u := (cast_le.real _ _).mpr l
+  rw [cast_add.real,cast_one.real] at u
+  have g := mfl.exact k m f.symm
+  have e : mkc.cost 1 1 (k:ℝ) ≤ mfl.charge k r
+    rw [mkc.uniform _ (mkc.at k a)]; unfold mfl.charge at g ⊢; unfold mfl.cost at g
+    linarith
+  have y := mkc.compare _ _ _ _ (mkc.at k a) e
+  exact le_trans.real _ _ _ (db.matching_minimum k a).1 y
+
++ sfm.improvement (x y : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 1 < k)
+    (U V A B C D : ℕ → ℕ → ℝ) (t : sfm.simple x y k r U V A B C D) :
+    mxp.score (k:ℝ) (mfl.charge k r) < mkc.opt ↔
+      23 ≤ k ∧ k ≤ 32 ∧ k*(k+1) = 2*r ∧ x = y
+  constructor
+  · intro z
+    have u : 3 ≤ k := by by_contra bad; linarith [mfl.two k r (by omega)]
+    have g := sfm.simple_rank x y p k r u U V A B C D t
+    have h : k*(k+1) = 2*r := by by_contra bad; linarith [mfl.extra k r a (by omega)]
+    rw [mfl.exact k r h] at z
+    have w := (sfm.floor_window k a).mp z
+    have b := w.1
+    exact ⟨w.1,w.2,h,sfm.minimal_sign x y p k r (by omega) U V A B C D t (by omega)⟩
+  · intro e; obtain ⟨u,v,h,_⟩ := e
+    rw [mfl.exact k r h]
+    exact (sfm.floor_window k a).mpr ⟨u,v⟩

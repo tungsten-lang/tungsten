@@ -1,0 +1,54 @@
+-- Dense real coefficient lists in ascending degree, evaluated by
+-- Horner's rule. The empty list and trailing zeros are both allowed.
+import real_bounds
+import list_access
+import list
+
+-> ic.eval (t : ℝ) : list ℝ → ℝ
+  | [] => 0
+  | x :: xs => x+t*ic.eval t xs
+
+-> ic.add : list ℝ → list ℝ → list ℝ
+  | [], ys => ys
+  | x :: xs, ys => (x+list.getD 0 ys 0) :: ic.add xs (list.tail ys)
+
+-> ic.scale (x : ℝ) : list ℝ → list ℝ
+  | [] => []
+  | y :: ys => (x*y) :: ic.scale x ys
+
+-> ic.mul : list ℝ → list ℝ → list ℝ
+  | [], ys => []
+  | x :: xs, ys => ic.add (ic.scale x ys) (0 :: ic.mul xs ys)
+
+-> ic.nonneg (xs : list ℝ) : Prop := all (fun x => 0 ≤ x) xs
+
++ ic.head (t : ℝ) (ys : list ℝ) :
+    list.getD 0 ys 0 + t*ic.eval t (list.tail ys) = ic.eval t ys
+  cases ys with y ys
+  · simp [list.getD,list.tail,ic.eval]
+  · rfl
+
++ ic.eval_add (t : ℝ) (xs : list ℝ) :
+    ∀ ys : list ℝ, ic.eval t (ic.add xs ys) = ic.eval t xs + ic.eval t ys
+  induction xs with ys x xs ih ys
+  · simp [ic.add,ic.eval]
+  · simp only [ic.add,ic.eval,ih]
+    rw [←ic.head t ys]; ring
+
++ ic.eval_scale (t x : ℝ) (ys : list ℝ) : ic.eval t (ic.scale x ys) = x*ic.eval t ys
+  induction ys with y ys ih
+  · simp [ic.scale,ic.eval]
+  · simp only [ic.scale,ic.eval,ih]; ring
+
++ ic.eval_mul (t : ℝ) (xs ys : list ℝ) :
+    ic.eval t (ic.mul xs ys) = ic.eval t xs * ic.eval t ys
+  induction xs with x xs ih
+  · simp [ic.mul,ic.eval]
+  · simp only [ic.mul,ic.eval_add,ic.eval_scale,ic.eval,ih]; ring
+
++ ic.sound (t : ℝ) (ht : 0 ≤ t) (xs : list ℝ) (p : ic.nonneg xs) : 0 ≤ ic.eval t xs
+  unfold ic.nonneg at p
+  induction xs with p x xs ih p
+  · simp [ic.eval]
+  · simp only [all] at p; simp only [ic.eval]
+    have u := mul_nonneg.real _ _ ht (ih p.2); have v := p.1; linarith

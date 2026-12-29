@@ -1,0 +1,73 @@
+-- Boundary cases, exact signs and a plan that rules out every
+-- competitor with the same word data and a smaller term budget.
+import dyadic_block_check
+
++ brs.tiny : ¬(∃ B : dlx.Block, dlx.Valid B ∧ B.q = 1 ∧ B.r = 2)
+  rw [dlx.exact_size]; decide
+
++ brs.empty : ¬(∃ B : dlx.Block, dlx.Valid B ∧ B.q = 0 ∧ B.r = 100)
+  rw [dlx.exact_size]; decide
+
++ brs.width : (∃ B : dlx.Block, dlx.Valid B ∧ B.q = 10 ∧ B.r = 12) ∧
+    ¬(∃ B : dlx.Block, dlx.Valid B ∧ B.q = 10 ∧ B.r = 11)
+  rw [dlx.exact_size,dlx.exact_size]; decide
+
++ brs.signed : dlx.weight (dlx.radix 2) 0 = 1/16 ∧ dlx.weight (dlx.radix 2) 1 = 1/16 ∧
+    dlx.weight (dlx.radix 2) 2 = -(1/6) ∧ dlx.weight (dlx.radix 2) 3 = 1/24
+  decide
+
++ brs.distance : 1/dlx.weight (dlx.radix 2) 0 + 1/dlx.weight (dlx.radix 2) 2 = 10 ∧
+    (dlx.row 2 1 0 - dlx.row 2 1 2)^2 + (dlx.row 2 2 0 - dlx.row 2 2 2)^2 = 10
+  decide
+
++ brs.exception : dlx.Valid (dlx.spokes 1) ∧ (dlx.spokes 1).r = 3 ∧
+    dlx.weight (dlx.spokes 1) 0 = 0 ∧ dlx.weight (dlx.spokes 1) 1 = 0 ∧ dlx.weight (dlx.spokes 1) 2 = 0
+  exact ⟨dlx.spokes_valid 1 (by decide),by decide⟩
+
++ brs.unsigned : (∃ B : dlx.Block, dlx.Valid B ∧ dlx.unsigned B ∧ B.q = 10 ∧ B.r ≤ 30) ∧
+    ¬(∃ B : dlx.Block, dlx.Valid B ∧ dlx.unsigned B ∧ B.q = 10 ∧ B.r ≤ 29)
+  rw [dlx.unsigned_minimum 10 30 (by decide),dlx.unsigned_minimum 10 29 (by decide)]; decide
+
++ brs.faces : dlx.coeff (dlx.spokes 10) 10 0 10 = 1 ∧ dlx.coeff (dlx.spokes 10) 0 7 7 = 1 ∧
+    dlx.coeff (dlx.spokes 10) 1 1 0 = 1 ∧ dlx.coeff (dlx.spokes 10) 1 2 0 = 0 ∧
+    dlx.coeff (dlx.spokes 10) 1 1 1 = 0
+  decide
+
++ brs.pad : dlx.Valid (dlx.build 2 8) ∧ dlx.coeff (dlx.build 2 8) 1 0 1 = 1 ∧
+    dlx.weight (dlx.build 2 8) 7 = 0 ∧ dlx.coeff (dlx.build 2 8) 1 1 1 = dlx.coeff (dlx.radix 2) 1 1 1
+  exact ⟨dlx.build_ok 2 8 (by decide) (by decide),by decide⟩
+
+-> brs.plan (d : ℕ) : dlx.Plan := dlx.Plan.mk 10 18440 9220 4610 4610 (2^14926) (2^12703) 2 1 1 d
+
++ brs.plan_ok : ∃ B, dlx.realizes B ∧ dlx.using (brs.plan 51181) B 15314 15314 30628
+  rw [dlx.plan_complete]; decide
+
++ brs.plan_short : ¬(∃ B, dlx.realizes B ∧ dlx.using (brs.plan 51180) B 15314 15314 30628)
+  rw [dlx.plan_complete]; decide
+
++ brs.plan_unsigned : ¬(∃ B, dlx.realizes B ∧ dlx.unsigned B ∧ dlx.using (brs.plan 51181) B 15314 15314 30628)
+  rw [dlx.unsigned_complete]; decide
+
+-- Distinct translations at the second and third sites.
+-> brs.a (i t : ℕ) : ℤ :=
+  if i = 0 then 1 else if t < 2 then (if i = t+1 then 6 else 2) else if t = 2 then 3 else 0
+
+-> brs.b (i t : ℕ) : ℤ := if i = 0 then 1 else brs.a i t + (if i = 1 then -2 else 3)
+
+-> brs.c (i t : ℕ) : ℝ :=
+  dlx.weight (dlx.radix 2) t * (if i = 0 then 1 else (brs.a i t:ℝ) + 1)
+
+-> brs.bad (i t : ℕ) : ℝ := brs.c i t + (if i = 2 ∧ t = 0 then 1/16 else 0)
+
++ brs.translated : dlx.Valid (dlx.integer_table 2 4 brs.a brs.b brs.c)
+  rw [dlx.integer_check]; decide
+
++ brs.changed : dlx.coeff (dlx.integer_table 2 4 brs.a brs.b brs.c) 1 1 1 ≠ dlx.coeff (dlx.radix 2) 1 1 1
+  decide
+
++ brs.rejected : ¬dlx.Valid (dlx.integer_table 2 4 brs.a brs.b brs.bad)
+  rw [dlx.integer_check]; decide
+
++ brs.errors : dlx.errors (dlx.integer_table 2 4 brs.a brs.b brs.bad) = 3 ∧
+    dlx.errors (dlx.spokes 1) = 0 ∧ dlx.errors (dlx.build 2 7) = 0
+  decide

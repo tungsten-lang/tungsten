@@ -1,0 +1,51 @@
+-- Once a count resolves, every deeper run returns the very
+-- same answer. This applies even to a provisional fiber counter.
+import count_selection
+
++ fc.add_refine (a b c d : fc.Answer)
+    (i : fc.done a → a = c) (j : fc.done b → b = d)
+    (k : fc.done (fc.add a b)) : fc.add a b = fc.add c d
+  cases a with m
+  · cases b with n
+    · rw [←i (by trivial),←j (by trivial)]
+    · rw [←i (by trivial),←j (by trivial)]
+    · exfalso; exact k
+  · rw [←i (by trivial)]; rfl
+  · cases b with n
+    · exfalso; exact k
+    · rw [←j (by trivial)]
+      cases c with t
+      · rfl
+      · rfl
+      · rfl
+    · exfalso; exact k
+
++ fc.refine (p : list ℝ) (g : alg.Root → fc.Answer) (n : ℕ) :
+    ∀ m : ℕ, n ≤ m → ∀ l h left, fc.done (fc.run p g n l h left) →
+      fc.run p g n l h left = fc.run p g m l h left
+  induction n with m u l h left k n ih m u l h left k
+  · cases m with t
+    · rfl
+    · rw [succ_eq_add_one.nat]
+      change fc.done (fc.leaf p g l h left) at k
+      simp only [fc.run,if_pos k]
+  · cases m with t
+    · omega
+    · simp only [succ_eq_add_one.nat,fc.run] at k ⊢
+      by_cases z : fc.done (fc.leaf p g l h left)
+      · rw [if_pos z,if_pos z]
+      · rw [if_neg z] at k; rw [if_neg z,if_neg z]
+        exact fc.add_refine _ _ _ _ (ih t (by omega) l ((l+h)/2) left) (ih t (by omega) ((l+h)/2) h False) k
+
++ fc.plan_refine (r : tf.Rect) (f : fq.Form) (g : ℕ → qf.Form) (n m : ℕ) (le : n ≤ m)
+    (k : fc.done (fc.plan r f g n)) : fc.plan r f g n = fc.plan r f g m
+  unfold fc.plan at k ⊢
+  by_cases z : ic.zeros (tf.xeq f)
+  · rw [if_pos z] at k; rw [if_pos z,if_pos z]; by_cases u : fc.bulk r.l r.h (g 0)
+    · rw [if_pos u,if_pos u]
+    · rw [if_neg u] at k; rw [if_neg u,if_neg u]
+      unfold fc.sum at k ⊢
+      exact fc.refine _ _ n m le _ _ _ k
+  · rw [if_neg z] at k; rw [if_neg z,if_neg z]
+    unfold fc.sum at k ⊢
+    exact fc.refine _ _ n m le _ _ _ k

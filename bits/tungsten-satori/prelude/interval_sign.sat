@@ -1,0 +1,50 @@
+-- Sign propagation on a closed interval. For two continuous
+-- factors with nonnegative product and no common zero, the sign
+-- of their sum fixes the common orientation on the whole interval.
+import interval_extrema
+
++ mesh.positive (f : ℝ → ℝ) (l h : ℝ) (start : 0 < f l)
+    (cont : ∀ x, l ≤ x → x ≤ h → continuous_at f x)
+    (nz : ∀ x, l ≤ x → x ≤ h → f x ≠ 0) :
+    ∀ x, l ≤ x → x ≤ h → 0 < f x
+  intro x lo hi
+  apply interval.propagate (fun y => 0 < f y) l x lo start
+  intro t a b
+  have c := cont t a (by linarith)
+  by_cases p : 0 < f t
+  · obtain ⟨d,k,g⟩ := mesh.above f t 0 c p
+    refine ⟨d,k,?_⟩; intro u v lu ut tv vx left right old
+    exact g v (by apply abs_lt_of.real <;> linarith)
+  · have w := nz t a (by linarith)
+    have cf := continuous_at.sub (fun _ => 0) f t (continuous_at.const 0 t) c
+    obtain ⟨d,k,g⟩ := mesh.above (fun y => 0-f y) t 0 cf (by linarith)
+    refine ⟨d,k,?_⟩; intro u v lu ut tv vx left right old
+    have z := g u (by apply abs_lt_of.real <;> linarith)
+    linarith
+
++ mesh.sum_nz (x y : ℝ) (p : 0 ≤ x*y) (q : x = 0 → y ≠ 0) : x+y ≠ 0
+  intro z
+  have e : x = 0
+    by_contra u
+    by_cases v : 0 < x
+    · have t := mul_pos.real x (0-y) v (by linarith); nlinarith
+    · have t := mul_pos.real (0-x) y (by linarith) (by linarith); nlinarith
+  exact q e (by linarith)
+
++ mesh.common_sign (x y : ℝ) (p : 0 ≤ x*y) (q : 0 < x+y) : 0 ≤ x ∧ 0 ≤ y
+  constructor
+  · by_contra bad; have t := mul_pos.real (0-x) y (by linarith) (by linarith); nlinarith
+  · by_contra bad; have t := mul_pos.real x (0-y) (by linarith) (by linarith); nlinarith
+
++ mesh.pair_sign (f g : ℝ → ℝ) (l h : ℝ) (start : 0 ≤ f l+g l)
+    (cf : ∀ x, continuous_at f x) (cg : ∀ x, continuous_at g x)
+    (apart : ∀ x, f x = 0 → g x ≠ 0) (ord : l ≤ h)
+    (p : ∀ x, l ≤ x → x ≤ h → 0 ≤ f x*g x) :
+    ∀ x, l ≤ x → x ≤ h → 0 ≤ f x ∧ 0 ≤ g x
+  have c : ∀ x, l ≤ x → x ≤ h → continuous_at (fun t => f t+g t) x
+    intro x lo hi; exact continuous_at.add f g x (cf x) (cg x)
+  have nz : ∀ x, l ≤ x → x ≤ h → f x+g x ≠ 0
+    intro x lo hi; exact mesh.sum_nz _ _ (p x lo hi) (apart x)
+  have u := nz l (by linarith) ord
+  have w := mesh.positive (fun t => f t+g t) l h (by linarith) c nz
+  intro x lo hi; exact mesh.common_sign _ _ (p x lo hi) (w x lo hi)

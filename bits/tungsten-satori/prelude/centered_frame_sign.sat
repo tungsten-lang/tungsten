@@ -1,0 +1,41 @@
+-- The only negative multiplier at the triangular count
+-- comes from three binary terms with zero diagonal.
+import frame_binary_levels
+import centered_frame_criterion
+
++ sqf.negative (k n : ℕ) (a : 1 < k) (y : 2*n = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (c x : ℝ) (l : x < 0) :
+    sqf.centered k n A B c x ↔
+      k = 2 ∧ n = 3 ∧ c = 2 ∧ sqf.frame 2 3 A B x (-x)
+  constructor
+  · intro h
+    have t : k = 2
+      by_contra bad
+      have f := ((sqf.characterize k n (by omega) y A B c x (by linarith)).mp h).1
+      linarith
+    rw [t] at y; have u : n = 3 := by omega
+    rw [t,u] at h
+    obtain ⟨d,e,p,v,q,b,r,g⟩ := sqf.inverse_levels 2 3 (by decide) (by decide) A B c x (by linarith) h
+    have f : d < 0 := by by_contra bad; linarith [mul_nonneg.real c d (by linarith) (by linarith)]
+    have w := sqf.binary A B d e f g
+    have m : ((3:ℕ):ℝ) = 3 := by decide
+    rw [m] at r
+    have z : (c-2)*e = 0 := by linarith
+    have o : c = 2 := by obtain s | s := (mul_eq_zero.real _ _).mp z <;> linarith
+    rw [o] at b
+    have j : d = x := by linarith
+    have i : e = -x := by linarith
+    rw [j,i] at g; exact ⟨t,u,o,g⟩
+  · intro h; obtain ⟨s,t,u,g⟩ := h
+    rw [s,t,u]; intro i hi j hj r hr m hm
+    have f : ((3:ℕ):ℝ) = 3 := by decide
+    exact sqf.identity 2 3 (by decide) A B x (-x) 2 x g (by rw [f]; ring) (by linarith) (by ring) i j r m hi hj hr hm
+
++ sqf.rescale (k n : ℕ) (A B : ℕ → ℕ → ℝ) (d e r : ℝ)
+    (h : sqf.frame k n A B d e) (u : 0 ≤ r) :
+    sqf.frame k n (fun i j => sqrt r*A i j) B (r*d) (r*e)
+  intro i hi j hj
+  have t : finite_l2.dot k (fun l => sqrt r*A i l) (B j) = sqrt r*finite_l2.dot k (A i) (B j)
+    unfold finite_l2.dot; rw [←sum_const_mul.real]
+    apply sum_below.congr; intro l hl; ring
+  rw [t,mul_pow.real,h i hi j hj,pow_two.real,(sqrt_spec r u).2]; ring

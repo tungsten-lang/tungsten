@@ -1,0 +1,60 @@
+-- Traverse the first roots once, appending complete vertical
+-- lists. The covering polynomial may have extraneous roots.
+import tower_column
+import lex_index
+
+-> lx.emit_x (r : tf.Rect) (f : fq.Form) (p : list ℝ) (m : ℕ) (l h : ℝ) (left : Prop) : lx.Result :=
+  if lx.owned p l h left then lx.column r f (alg.Root.mk p l h) m else lx_list []
+
++ lx.emit_x_ok (r : tf.Rect) (f : fq.Form) (p : list ℝ) (c : fc.covers r f p) (m : ℕ) :
+    lx.leaf (tf.verify r f) (tf.pairs r f) fst r.l r.h (alg.isolating_cell p) (lx.emit_x r f p m)
+  intro l h left lo hi stop
+  unfold lx.emit_x; by_cases k : lx.owned p l h left
+  · rw [if_pos k]
+    obtain ⟨x,v,u⟩ := lx.owned_root p l h left stop k
+    refine lx.transfer _ _ _ _ ?_ (lx.column_ok r f (alg.Root.mk p l h) x v lo hi m)
+    intro z; constructor
+    · intro w; exact ⟨w.1,by rw [w.2]; exact u⟩
+    · intro w; exact ⟨w.1,v.only (fst z) w.2.1 w.2.2.1 (c _ _ w.1.1 w.1.2)⟩
+  · rw [if_neg k]; apply lx.empty; intro z u
+    exact k (lx.owns p l h left stop (fst z) u.2 (c _ _ u.1.1 u.1.2))
+
++ lx.emit_x_eventual (r : tf.Rect) (f : fq.Form) (p : list ℝ) :
+    lx.settles (alg.isolating_cell p) (lx.emit_x r f p)
+  intro l h stop
+  obtain empty | ok := stop
+  · refine ⟨0,?_⟩; intro m i left
+    have no : ¬lx.owned p l h left := by intro w; exact empty w.1
+    unfold lx.emit_x; rw [if_neg no]; trivial
+  · obtain ⟨x,v⟩ := (alg.valid_iff _).mp ok
+    obtain ⟨j,w⟩ := lx.column_eventual r f (alg.Root.mk p l h) x v
+    refine ⟨j,?_⟩; intro m i left
+    unfold lx.emit_x; by_cases k : lx.owned p l h left
+    · rw [if_pos k]; exact w m i
+    · rw [if_neg k]; trivial
+
+-> lx.sweep (r : tf.Rect) (f : fq.Form) (p : list ℝ) (n m : ℕ) : lx.Result :=
+  lx.run (alg.isolating_cell p) (lx.emit_x r f p m) n r.l r.h True
+
++ lx.sweep_ok (r : tf.Rect) (f : fq.Form) (p : list ℝ) (c : fc.covers r f p) (n m : ℕ) :
+    lx.ok (tf.verify r f) (tf.pairs r f) (lx.sweep r f p n m)
+  unfold lx.sweep
+  have axis : lx.axis (tf.pairs r f) fst := by intro z t i j k; left; exact k
+  have bounds : ∀ z, tf.pairs r f z → r.l ≤ fst z ∧ fst z ≤ r.h
+    intro z t; exact ⟨t.1.1,t.1.2.1⟩
+  exact lx.full _ _ _ _ _ _ _ axis (lx.order p) (lx.emit_x_ok r f p c m) bounds n
+
++ lx.sweep_eventual (r : tf.Rect) (f : fq.Form) (p : list ℝ) (nz : ¬ic.zeros p) :
+    ∃ j : ℕ, ∀ n m : ℕ, j ≤ n → j ≤ m → lx.done (lx.sweep r f p n m)
+  obtain ⟨j,w⟩ := lx.diagonal _ _ (lx.emit_x_eventual r f p) (lx.order p) r.l r.h (alg.local p nz r.l r.h)
+  exact ⟨j,by intro n m i k; exact w n m i k True⟩
+
++ lx.sweep_stable (r : tf.Rect) (f : fq.Form) (p : list ℝ) (n m k j : ℕ) (i : n ≤ k) (u : m ≤ j) :
+    lx.follows (lx.sweep r f p n m) (lx.sweep r f p k j)
+  unfold lx.sweep
+  have step : ∀ l h left, alg.isolating_cell p l h →
+      lx.follows (lx.emit_x r f p m l h left) (lx.emit_x r f p j l h left)
+    intro l h left stop; unfold lx.emit_x; by_cases z : lx.owned p l h left
+    · rw [if_pos z,if_pos z]; exact lx.column_stable r f (alg.Root.mk p l h) m j u
+    · rw [if_neg z,if_neg z]; unfold lx.follows; trivial
+  exact lx.refine (alg.isolating_cell p) (lx.emit_x r f p m) (lx.emit_x r f p j) step n k i r.l r.h True

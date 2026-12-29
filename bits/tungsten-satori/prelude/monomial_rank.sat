@@ -1,0 +1,59 @@
+-- Classification and single-test queries. Other inputs use the
+-- verified common-witness projection without changing the API.
+import monomial_projection
+import shared_diagnosis
+
+-> mr.dimension (d : ℕ) (f : qp.Rule) : pg.Dimension :=
+  if mr.ready f then mr.fast d f else mp.dimension mx.plan qp.square (qp.target d f)
+
++ mr.dimension_eq (d : ℕ) (f : qp.Rule) : mr.dimension d f = qp.dimension d f
+  unfold mr.dimension; by_cases k : mr.ready f
+  · rw [if_pos k]; exact mr.fast_eq d f k
+  · rw [if_neg k]; exact mp.rank mx.plan mx.valid d f
+
+-> mr.hits (d : ℕ) (f : qp.Rule) : Prop :=
+  (d ≠ 0 ∧ mr.test 0 0 f) ∨ ray.any (mr.dir f) (mr.cuts f)
+
+-> mr.quick (d : ℕ) (f : qp.Rule) : pg.Test → Prop
+  | pg_some => mr.hits d f
+  | pg_many => ray.infinite d (mr.dir f) (mr.cuts f)
+  | pg_area => ray.full (mr.dir f) (mr.cuts f)
+
++ mr.quick_iff (d : ℕ) (f : qp.Rule) (k : mr.ready f) (t : pg.Test) :
+    mr.quick d f t ↔ pg.flag (qp.dimension d f) t
+  have a := mr.model d 1 (by linarith) f k
+  have b := mr.stable f
+  rw [qp.flag d 1 (by linarith)]; cases t
+  · simp only [mr.quick,mr.hits,pg.large,ray.ends _ _ b,ray.some d _ _ _ a]
+  · exact ray.infinite_iff d _ _ _ a _ b
+  · exact ray.full_iff d _ _ _ a _ b
+
+-> mr.rule (d : ℕ) (f : qp.Rule) (t : pg.Test) : Prop :=
+  if mr.ready f then mr.quick d f t else mp.rule mx.plan d f t
+
++ mr.rule_iff (d : ℕ) (f : qp.Rule) (t : pg.Test) :
+    mr.rule d f t ↔ pg.flag (qp.dimension d f) t
+  unfold mr.rule; by_cases k : mr.ready f
+  · rw [if_pos k]; exact mr.quick_iff d f k t
+  · rw [if_neg k]; exact mp.rule_iff mx.plan mx.valid d f t
+
++ mr.rates (d : ℕ) (f : qp.Rule) (t : pg.Test) (s : ℝ) (hs : 0 < s) :
+    mr.rule d f t ↔ pg.large (qp.attained d s f) t
+  rw [mr.rule_iff,qp.flag d s hs]
+
++ mr.sat (d : ℕ) (f : qp.Rule) : mr.rule d f pg_some ↔ qp.sat d f
+  rw [mr.rates d f pg_some 1 (by linarith),qp.sat_iff d 1 (by linarith)]; simp only [pg.large]
+  constructor
+  · intro v; obtain ⟨z,H,p,e⟩ := v; exact ⟨H,p⟩
+  · intro v; obtain ⟨H,p⟩ := v; exact ⟨qp.values 1 H,H,p,rfl⟩
+
++ mr.uniform (d : ℕ) (f : qp.Rule) (k : mr.rule d f pg_some) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ ∀ s : ℝ, 0 < s →
+      spectral.Point (db.Ndata d s) (fun X => s*log (V X)) ∧ qp.holds (fun X => s*log (V X)) f
+  exact qp.uniform d f ((mr.sat d f).mp k)
+
+-> mr.valid (d : ℕ) (f : qp.Rule) : Prop := ¬mr.rule d (qp_not f) pg_some
+
++ mr.valid_iff (d : ℕ) (f : qp.Rule) (s : ℝ) (hs : 0 < s) :
+    mr.valid d f ↔ ∀ H, spectral.Point (db.Ndata d s) H → qp.holds H f
+  unfold mr.valid; rw [mr.sat]; exact qp.valid_iff d s hs f

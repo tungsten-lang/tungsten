@@ -1,0 +1,65 @@
+-- A nonzero alternating pairing gives a basis of each missing
+-- plane. Inputs invisible to these two tests commute with all maps.
+import finite_plane_commutator
+
+-> fpl.normal (d : ℕ) (F : α → ℕ → ℝ) (u : ℕ → ℝ) : Prop :=
+  ∀ x, finite_l2.dot d u (F x) = 0
+
+-> fpl.small (d : ℕ) (F : α → ℕ → ℝ) : Prop :=
+  ∀ p q u v, fpl.normal d F p → fpl.normal d F q →
+    finite_l2.dot d p u = 0 → finite_l2.dot d q v = 0 → finite_l2.dot d p v ≠ 0 → finite_l2.dot d q u ≠ 0 →
+    ∀ w, finite_l2.dot d p w = 0 → finite_l2.dot d q w = 0 → ∀ z, fpl.normal d F z → finite_l2.dot d z w = 0
+
+-> fpl.center (T : α → (ℕ → ℝ) → ℕ → ℝ) (x : α) : Prop := ∀ i w, T x (T i w) = T i (T x w)
+
++ fpl.quiet (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (i j : α) (p : ∀ x y, finite_l2.dot d (fpl.com T i j (F x)) (G y) = 0)
+    (w : ℕ → ℝ) : T i (T j w) = T j (T i w)
+  apply fpl.ext d _ _ (h.2.1 i (T j w)) (h.2.1 j (T i w))
+  intro z
+  have l : ∀ y, finite_l2.dot d (fpl.com T i j w) (F y) = 0 ∧ finite_l2.dot d (fpl.com T i j w) (G y) = 0
+    intro y; obtain ⟨a,b,e⟩ := h.1 w
+    constructor
+    · rw [fpl.skew d F G T h,fpl.right d F G w a b e,fpl.ff d F G T h,p]; ring
+    rw [fpl.skew d F G T h,fpl.right d F G w a b e,fpl.switch d F G T h,p,fpl.gg d F G T h]; ring
+  obtain ⟨u,v,t⟩ := h.1 z
+  have r : finite_l2.dot d (fpl.com T i j w) z = 0 := by rw [fpl.right d F G z u v t,(l u).1,(l v).2]; ring
+  rw [fpl.com,fpl.sub] at r; linarith
+
++ fpl.diag (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (i j x : α) : finite_l2.dot d (fpl.com T i j (F x)) (G x) = 0
+  linarith [fpl.alternate d F G T h i j x x]
+
++ fpl.reverse (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (i j a b : α) (p : finite_l2.dot d (fpl.com T i j (F a)) (G b) ≠ 0) :
+    finite_l2.dot d (fpl.com T i j (F b)) (G a) ≠ 0
+  intro v; apply p; linarith [fpl.alternate d F G T h i j a b]
+
++ fpl.left_plane (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (s : fpl.small d F) (i j a b : α) (p : finite_l2.dot d (fpl.com T i j (F a)) (G b) ≠ 0)
+    (w : ℕ → ℝ) (u : finite_l2.dot d (fpl.com T i j (F a)) w = 0) (v : finite_l2.dot d (fpl.com T i j (F b)) w = 0)
+    (z : ℕ → ℝ) (l : fpl.normal d F z) : finite_l2.dot d z w = 0
+  have E := s (fpl.com T i j (F a)) (fpl.com T i j (F b)) (G a) (G b) (fpl.ff d F G T h i j a) (fpl.ff d F G T h i j b)
+  exact E (fpl.diag d F G T h i j a) (fpl.diag d F G T h i j b) p (fpl.reverse d F G T h i j a b p) w u v z l
+
++ fpl.right_plane (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (s : fpl.small d G) (i j a b : α) (p : finite_l2.dot d (fpl.com T i j (F a)) (G b) ≠ 0)
+    (w : ℕ → ℝ) (u : finite_l2.dot d (fpl.com T i j (G a)) w = 0) (v : finite_l2.dot d (fpl.com T i j (G b)) w = 0)
+    (z : ℕ → ℝ) (l : fpl.normal d G z) : finite_l2.dot d z w = 0
+  have A : ∀ y, finite_l2.dot d (fpl.com T i j (G y)) (F y) = 0
+    intro y; rw [fpl.switch d F G T h,fpl.diag d F G T h]
+  have B : finite_l2.dot d (fpl.com T i j (G a)) (F b) ≠ 0 := by rw [fpl.switch d F G T h]; exact p
+  have C : finite_l2.dot d (fpl.com T i j (G b)) (F a) ≠ 0
+    rw [fpl.switch d F G T h]; exact fpl.reverse d F G T h i j a b p
+  have E := s (fpl.com T i j (G a)) (fpl.com T i j (G b)) (F a) (F b) (fpl.gg d F G T h i j a) (fpl.gg d F G T h i j b)
+  exact E (A a) (A b) B C w u v z l
+
++ fpl.central (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (s : fpl.small d G) (i j a b : α) (p : finite_l2.dot d (fpl.com T i j (F a)) (G b) ≠ 0)
+    (x : α) (u : finite_l2.dot d (fpl.com T i j (G a)) (F x) = 0) (v : finite_l2.dot d (fpl.com T i j (G b)) (F x) = 0) :
+    fpl.center T x
+  intro y w; apply fpl.quiet d F G T h x y
+  intro l m
+  rw [fpl.cross d F G T h,fpl.skew d F G T h]
+  have e := fpl.right_plane d F G T h s i j a b p (F x) u v (fpl.com T l m (G y)) (fpl.gg d F G T h l m y)
+  linarith

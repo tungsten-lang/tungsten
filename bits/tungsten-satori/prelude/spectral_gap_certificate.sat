@@ -1,0 +1,52 @@
+-- One comparison in the original order certifies a strict bound
+-- over the whole family of points agreeing with the prescribed prices.
+import spectral_gap_polynomial
+import spectral_gap_words
+import segment_insertion
+
+-> spgap.cert (D : spectral.Data α) (B : seg.Ops α) (x : β → α) (a : β → ℝ)
+    (X Y : α) (s z : ℝ) : Prop :=
+  ∃ t : spgap.Word β, ∃ ts, 0 < t.copies ∧ spgap.valid ts ∧
+    D.below (B.mul X (spgap.build B x t)) (B.mul Y (spgap.sum B x ts)) ∧
+    sum_list ts (spgap.price s a) < spectral.value s z * spgap.price s a t
+
++ spgap.shift (s u v m : ℝ) :
+    spectral.value s v * (spectral.value s (u-v) * m) = spectral.value s u * m
+  rw [←mul_assoc.real,←spectral.value_add]
+  have e : v + (u-v) = u := by ring
+  rw [e]
+
++ spgap.sound (D : spectral.Data α) (B : seg.Ops α) (x : β → α) (a : β → ℝ)
+    (X Y : α) (s z : ℝ) (hs : 0 < s) (ops : seg.Fixed D s B)
+    (c : spgap.cert D B x a X Y s z) (H : α → ℝ) (h : spgap.agrees D x a H) :
+    H X - H Y < z
+  obtain ⟨t,ts,pos,ok,order,gap⟩ := c
+  have e : (fun i => H (x i)) = a := by funext i; exact h.2 i
+  have f := h.1.monotone _ _ order
+  rw [h.1.additive _ _ _ (ops.tensor X (spgap.build B x t)),
+    h.1.additive _ _ _ (ops.tensor Y (spgap.sum B x ts))] at f
+  rw [←e,←spgap.sum_price D B s hs ops x H h.1 ts ok,←spgap.build_price D B s hs ops x H h.1 t pos,
+    ←spectral.value_add,spgap.strict s _ _ hs] at gap
+  linarith
+
++ spgap.complete (D : spectral.Data α) (B : seg.Ops α) (x : β → α) (a : β → ℝ)
+    (X Y : α) (s z : ℝ) (hs : 0 < s) (ops : seg.Fixed D s B) (r : spectral.ranked D)
+    (cmp : seg.comparison D s) (gap : ∀ H, spgap.agrees D x a H → H X - H Y < z) :
+    spgap.cert D B x a X Y s z
+  obtain ⟨m,p,hm,hp,small,u⟩ := spgap.envelope D r x a X Y s z hs gap
+  obtain ⟨t,pos,f⟩ := spgap.monomial s m hm
+  obtain ⟨ts,ok,g⟩ := spgap.polynomial s p hp
+  refine ⟨t,ts,pos,ok,?_,by rw [f,g]; exact small⟩
+  apply cmp; intro H h
+  have w := mul_lt_mul_of_pos_left.real _ _ _ (u H h) (spectral.value_pos s (H Y))
+  rw [spgap.shift] at w
+  rw [spectral.multiplicative D H h _ _ _ s (ops.tensor X (spgap.build B x t)),
+    spectral.multiplicative D H h _ _ _ s (ops.tensor Y (spgap.sum B x ts)),
+    spgap.build_price D B s hs ops x H h t pos,spgap.sum_price D B s hs ops x H h ts ok,f,g]
+  exact w
+
++ spectral.relative_comparison (D : spectral.Data α) (B : seg.Ops α) (x : β → α) (a : β → ℝ)
+    (X Y : α) (s z : ℝ) (hs : 0 < s) (ops : seg.Fixed D s B) (r : spectral.ranked D)
+    (cmp : seg.comparison D s) :
+    (∀ H, spgap.agrees D x a H → H X - H Y < z) ↔ spgap.cert D B x a X Y s z
+  exact ⟨spgap.complete D B x a X Y s z hs ops r cmp,by intro c H h; exact spgap.sound D B x a X Y s z hs ops c H h⟩

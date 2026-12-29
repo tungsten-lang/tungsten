@@ -1,0 +1,161 @@
+-- An actual old comparison at all arities and powers. Extract the
+-- unit by selecting the first index of the binary wire. This gives
+-- nonnegativity of its price without a spectral comparison theorem.
+import dyadic_order
+
+-- Every old tensor admits the splitting with no distinguished wires.
+-> db.bare (xs : list db.Tensor) : db.Cell := db.Cell.mk [] xs 0 0
+
++ db.rep_old (X : db.Old) : db.represents X (map db.bare (db.oldBlocks X))
+  have h : ∀ xs : list (list db.Tensor), xs = map db.unpack (map db.bare xs) ∧
+      all (fun x : db.Cell => x.u = x.v ∧ x.extra = []) (map db.bare xs)
+    intro xs; induction xs with x xs ih
+    · simp [map,all]
+    · obtain ⟨eq,ok⟩ := ih
+      have one : db.unpack (db.bare x) = x := by simp [db.unpack,db.bare,db.repeat,db.end_nil]
+      simp only [map,all,one,ok,←eq]; simp [db.bare]
+  exact h _
+
+-> db.bit (p : Prop) : ℝ := if p then 1 else 0
+
++ db.bit_height (p : Prop) (h : ℕ) : seg.dyadic h (db.bit p)
+  by_cases yes : p
+  · simpa [db.bit,yes] using seg.dyadic_bit h 0 0
+  · simpa [db.bit,yes] using seg.dyadic_bit h 0 1
+
++ db.bit_mul (p q : Prop) : db.bit p * db.bit q = db.bit (p ∧ q)
+  by_cases yes : p
+  · simp [db.bit,yes]
+  · simp [db.bit,yes]
+
+-> db.zero_end (x : ℕ) : Prop :=
+  db.fst x = 0 ∧ db.fst (db.snd x) = 0 ∧ db.snd (db.snd x) = 0
+
+-> db.zero_site (x : ℕ) : Prop := db.fst x = 0 ∧ db.snd x = 0
+-> db.zeros (d r : ℕ) : Prop := ∀ s < d, db.zero_site (db.out r s)
+
+-> db.keep (s r z a : ℕ) : ℝ := db.bit (db.zero_site r)
+-> db.keepA (r z a i : ℕ) : ℝ := db.bit (db.zero_end r)
+-> db.keepB (r z b i : ℕ) : ℝ := db.bit (db.zero_end r ∧ i = 0)
+
++ db.keep_prod (r z : ℕ) (q : ℕ → ℕ) (d : ℕ) :
+    db.local_prod db.keep r z q d = db.bit (db.zeros d r)
+  induction d with d ih
+  · have yes : db.zeros 0 r := by intro s hs; omega
+    simp [db.local_prod,db.bit,yes]
+  · have step : db.zeros (d+1) r ↔ db.zeros d r ∧ db.zero_site (db.out r d)
+      constructor
+      · intro h; exact ⟨by intro s hs; exact h s (by omega),h d (by omega)⟩
+      · intro h s hs; by_cases eq : s = d
+        · rw [eq]; exact h.2
+        · exact h.1 s (by omega)
+    rw [succ_eq_add_one.nat]; simp only [db.local_prod,ih]; unfold db.keep; rw [db.bit_mul]
+    unfold db.bit; rw [step]
+
++ db.grid_one (d : ℕ) (x : ℝ) :
+    db.grid (fun _ => 1) d (fun _ => x) = x
+  induction d with d ih
+  · rfl
+  · rw [succ_eq_add_one.nat]; simp [db.grid,sum_below,ih]
+
++ db.keep_coeff (d r z : ℕ) :
+    db.coeff d ((db.identity 1).get d) db.keep r z 0 0 = db.bit (db.zeros d r)
+  have val : ∀ q, db.entry d ((db.identity 1).get d) 0 0 q = 1
+    intro q; simp [db.identity,db.matrix,db.entry]
+  unfold db.coeff; simp only [db.keep_prod,val,one_mul.real]
+  exact db.grid_one d _
+
++ db.at_unit (n : ℕ) : ∀ z, db.at [db.unit] n z = db.unit
+  induction n with z n ih z
+  · rfl
+  · have e : db.at [db.unit] (n+1) z = db.cell_mul db.unit (db.at [db.unit] n (z / 1))
+      have lt := mod_lt.nat z 1 (by decide)
+      have ze : z % 1 = 0 := by omega
+      unfold db.at; simp [db.word,length,list.getD,ze]
+    rw [succ_eq_add_one.nat,e,ih]; rfl
+
+-> db.binary : db.Cell := db.Cell.mk [] [] 1 1
+
++ db.at_binary (n : ℕ) : ∀ z, db.at [db.binary] n z = db.Cell.mk [] [] n n
+  induction n with z n ih z
+  · rfl
+  · have e : db.at [db.binary] (n+1) z = db.cell_mul db.binary (db.at [db.binary] n (z / 1))
+      have lt := mod_lt.nat z 1 (by decide)
+      have ze : z % 1 = 0 := by omega
+      unfold db.at; simp [db.word,length,list.getD,ze]
+    rw [succ_eq_add_one.nat,e,ih]; simp [db.cell_mul,db.binary,append]; ring
+
++ db.unit_entry (d n r : ℕ) :
+    db.ab_entry d [db.unit] n r =
+      db.bit ((db.zeros d r ∧ db.zero_end (db.outA r)) ∧ db.zero_end (db.outB r))
+  have count : (length [db.unit])^n = 1
+    change (1 : ℕ)^n = 1; induction n with n ih
+    · rfl
+    · rw [succ_eq_add_one.nat,pow_succ.nat,ih]; rfl
+  have test : db.active d [db.unit] n r ↔
+      db.za r = db.zb r ∧ db.za r < 1 ∧ db.ka r < 1 ∧ db.kb r < 1 ∧ db.ia r < 1 ∧ db.ib r < 1 ∧
+        (∀ s < d, db.fst (db.out r s) = db.za r ∧ db.snd (db.out r s) < 1)
+    unfold db.active; unfold db.test; rw [db.at_unit,count]; simp [db.unit,db.core,db.dense,db.identity,db.matrix]
+  have good : db.active d [db.unit] n r ∧ db.ka r = db.kb r ↔
+      (db.zeros d r ∧ db.zero_end (db.outA r)) ∧ db.zero_end (db.outB r)
+    rw [test]
+    have a0 : db.zero_end (db.outA r) ↔ db.za r = 0 ∧ db.ia r = 0 ∧ db.ka r = 0 := by rfl
+    have b0 : db.zero_end (db.outB r) ↔ db.zb r = 0 ∧ db.ib r = 0 ∧ db.kb r = 0 := by rfl
+    rw [a0,b0]
+    constructor
+    · intro h; obtain ⟨z,l,i,j,a,b,q⟩ := h.1
+      refine ⟨⟨?_,⟨by omega,by omega,by omega⟩⟩, ⟨by omega,by omega,by omega⟩⟩
+      intro s hs; have u := q s hs; unfold db.zero_site; constructor <;> omega
+    · intro h; obtain ⟨q,za,a,i⟩ := h.1; obtain ⟨zb,b,j⟩ := h.2
+      refine ⟨⟨by omega,by omega,by omega,by omega,by omega,by omega,?_⟩,by omega⟩
+      intro s hs; obtain ⟨l,m⟩ := q s hs; constructor <;> omega
+  unfold db.ab_entry
+  by_cases hit : db.active d [db.unit] n r ∧ db.ka r = db.kb r
+  · rw [if_pos hit]; unfold db.bit; rw [if_pos (good.mp hit)]
+    obtain ⟨za,zb,ka,kb,a,b,more⟩ := test.mp hit.1
+    have ea : db.ia r = 0 := by omega
+    have eb : db.ib r = 0 := by omega
+    unfold db.raw; rw [db.at_unit,ea,eb]; simp [db.core,db.unit,db.dense,db.entry,db.identity,db.matrix]
+  · have no : ¬((db.zeros d r ∧ db.zero_end (db.outA r)) ∧ db.zero_end (db.outB r)) := by intro h; exact hit (good.mpr h)
+    rw [if_neg hit]; unfold db.bit; rw [if_neg no]
+
++ db.select (d n r : ℕ) :
+    db.closed_eval d (db.at [db.binary] n) 1 db.keep db.keepA db.keepB r =
+      db.ab_entry d [db.unit] n r
+  rw [db.unit_entry]; unfold db.closed_eval
+  have core : db.core d (db.Cell.mk [] [] n n) = (db.identity 1).get d := by rfl
+  have row : ((db.identity 1).get d).rows = 1 := by rfl
+  have col : ((db.identity 1).get d).cols = 1 := by rfl
+  have u : (db.Cell.mk [] [] n n).u = n := by rfl
+  simp only [db.at_binary,core,row,col,u]
+  have one : ∀ f : ℕ → ℝ, (∑ i < 1, f i) = f 0 := by intro f; simp [sum_below]
+  rw [one,one,one,db.keep_coeff]
+  have split : ∀ k, db.keepB (db.outB r) 0 0 k =
+      db.bit (db.zero_end (db.outB r)) * (if k = 0 then 1 else 0)
+    intro k; exact (db.bit_mul (db.zero_end (db.outB r)) (k = 0)).symm
+  simp only [split,←mul_assoc.real]
+  rw [sum_below.single.real _ _ _ (pow_pos.nat 2 n (by decide))]
+  unfold db.keepA; rw [db.bit_mul,db.bit_mul]
+
++ db.unit_wire (d : ℕ) : db.oldBelow d db.old.one db.wire
+  have unit : db.represents db.old.one [db.unit] := by exact ⟨rfl,by simp [all,db.unit]⟩
+  have wire : db.represents db.wire [db.binary] := by exact ⟨rfl,by simp [all,db.binary]⟩
+  refine ⟨[db.unit],[db.binary],unit,wire,?_⟩
+  intro eps pe c pc; refine ⟨0,0,?_⟩; intro n hn
+  have count : 1*(length [db.binary])^n = 1
+    change 1*(1 : ℕ)^n = 1; rw [one_mul.nat]; induction n with n ih
+    · rfl
+    · rw [succ_eq_add_one.nat,pow_succ.nat,mul_one.nat]; exact ih (by omega)
+  refine ⟨1,by decide,?_,db.keep,db.keepA,db.keepB,?_,?_,?_⟩
+  · rw [cast_one.real]; apply (one_le_exp_iff _).mpr
+    exact mul_nonneg.real _ _ (mul_nonneg.real eps (n : ℝ) (by linarith) (cast_nonneg.real n)) (log_nonneg 2 (by linarith))
+  · intro s r z a; exact db.bit_height _ _
+  · intro r z a i; exact ⟨db.bit_height _ _,db.bit_height _ _⟩
+  · intro r; rw [count,db.select]; use (0 : ℤ)
+    have p := one_div_pos.real _ (pow_pos.real 2 (c*n) (by linarith))
+    rw [int_cast_zero.real,mul_zero.real,abs_le.real]; constructor <;> linarith
+
++ db.wire_nonneg (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (old : spectral.Point (db.Odata d s) H) :
+    0 ≤ H db.wire
+  have z := old.calibrated db.old.one 0 (db.fixed db.old (db.oldBelow d) s).unit
+  rw [←z]; exact old.monotone db.old.one db.wire (db.unit_wire d)

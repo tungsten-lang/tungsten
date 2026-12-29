@@ -1,0 +1,39 @@
+-- The product of the nonidentity equations contains every solution
+-- missed by the strict core. On a collapsed axis use its linear equation.
+import plane_core
+import count_mesh_pair
+import quadratic_rows
+
++ pg.live_mask (f : fq.Form) : ¬all ic.zeros (pg.mask (all ic.zeros) f)
+  induction f with p h p h a b i j h a b i j h
+  · exact pg.live_one h
+  · simp only [pg.mask] at h; by_cases k : all ic.zeros p
+    · rw [if_pos k] at h; exact pg.live_one h
+    · rw [if_neg k] at h; exact k h
+  · exact pg.live_mul _ _ i j h
+  · exact pg.live_mul _ _ i j h
+
+-> pg.envelope (r : tf.Rect) (f : fq.Form) : list (list ℝ) :=
+  if r.l < r.h then (if r.u < r.w then pg.mask (all ic.zeros) f else [[-r.u],[1]])
+  else [[-r.l,1]]
+
++ pg.live_envelope (r : tf.Rect) (f : fq.Form) : ¬all ic.zeros (pg.envelope r f)
+  unfold pg.envelope; by_cases i : r.l < r.h
+  · rw [if_pos i]; by_cases j : r.u < r.w
+    · rw [if_pos j]; exact pg.live_mask f
+    · rw [if_neg j]; simp only [all,ic.zeros]
+  · rw [if_neg i]; simp only [all,ic.zeros]
+
+-> pg.possible (r : tf.Rect) (f : fq.Form) : Prop :=
+  r.l < r.h ∧ r.u < r.w ∧ tf.holds r (pg.core f)
+
++ pg.obstruction (r : tf.Rect) (f : fq.Form) (k : ¬pg.possible r f) :
+    pg.vanish (tf.pairs r f) (pg.envelope r f)
+  intro x y t
+  have w : tf.inside r x y ∧ fq.at x y f := t
+  unfold pg.envelope; by_cases i : r.l < r.h
+  · rw [if_pos i]; by_cases j : r.u < r.w
+    · rw [if_pos j]; by_contra off
+      apply k; exact ⟨i,j,x,y,w.1,(pg.core_at x y f).mpr (pg.away _ x y f off w.2)⟩
+    · rw [if_neg j]; simp only [br.value,ic.eval]; linarith [w.1.2.2.1,w.1.2.2.2]
+  · rw [if_neg i]; simp only [br.value,ic.eval]; linarith [w.1.1,w.1.2.1]

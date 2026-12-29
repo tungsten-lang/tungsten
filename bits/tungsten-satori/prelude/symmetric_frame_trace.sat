@@ -1,0 +1,61 @@
+-- Take the trace after composing with the inverse change of
+-- coordinates. The dimension fixes the ratio of squared pairings.
+import symmetric_quadratic_recovery
+
++ sqf.recover (k n : ℕ) (y : 2*n = k*(k+1)) (A B M : ℕ → ℕ → ℝ) (d e c R : ℝ)
+    (p : sqf.frame k n A B d e) (u : c*e = d+(n:ℝ)*e) (v : c*d ≠ 0)
+    (g : sqf.sends k n A B M) (s : ∀ i < k, ∀ j < k, M i j = M j i)
+    (r : ∀ t < n, finite_l2.dot k (A t) (B t) = R)
+    (i : ℕ) (hi : i < k) (j : ℕ) (hj : j < k) :
+    (d+(n:ℝ)*e)*M i j = R*sqf.form n B i j
+  obtain ⟨m,a,b,z,h⟩ := symc.exists k
+  have l : m = n := by omega
+  rw [l] at h
+  have t : ∀ i < k, ∀ j < k, i ≤ j → (d+(n:ℝ)*e)*M i j = R*sqf.form n B i j
+    intro f hf w hw o
+    obtain ⟨q,x,aa,bb⟩ := h.2.1 f hf w hw o
+    have b1 : ∀ i < n, finite_l2.dot n (sqf.P a b A i) (sqf.upper a b M) = R
+      intro i hi; rw [sqf.evaluate k n a b h A B M g s i hi,r i hi]
+    have b2 := fbi.constant n _ _ d e c R (sqf.gram k n a b h A B d e p) u v _ b1 q x
+    unfold sqf.upper at b2; unfold fbi.total at b2; unfold sqf.Q at b2
+    rw [aa,bb] at b2; unfold sqf.form; exact b2
+  by_cases q : i ≤ j
+  · exact t i hi j hj q
+  · have e : sqf.form n B i j = sqf.form n B j i
+      apply sum_below.congr; intro t ht; ring
+    rw [s i hi j hj,e]; exact t j hj i hi (by omega)
+
++ sqf.product (k n : ℕ) (A B M N : ℕ → ℕ → ℝ) (D R : ℝ)
+    (w : ∀ i < k, ∀ j < k, D*M i j = R*sqf.form n B i j)
+    (g : sqf.sends k n B A N)
+    (p : ∀ i < k, finite_l2.dot k (M i) (N i) = 1) (i : ℕ) (a : i < k) :
+    D = R*(∑ t < n, B t i*A t i)
+  have h : D*finite_l2.dot k (M i) (N i) =
+      R*(∑ t < n, B t i*A t i)
+    unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_const_mul.real]
+    have e : (∑ j < k, D*(M i j*N i j)) = ∑ j < k, ∑ t < n, R*(B t i*B t j)*N i j
+      apply sum_below.congr; intro j hj
+      rw [←mul_assoc.real,w i a j hj]; unfold sqf.form; rw [sum_mul_const.real,sum_const_mul.real]
+    rw [e,sum_below.swap.real]; apply sum_below.congr; intro t ht
+    rw [←g t ht i a]; unfold finite_l2.dot
+    rw [←sum_const_mul.real,←sum_const_mul.real]; apply sum_below.congr; intro j hj; ring
+  rw [p i a,mul_one.real] at h; exact h
+
++ sqf.trace (k n : ℕ) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ) (d e c R : ℝ)
+    (p : sqf.frame k n A B d e) (u : c*e = d+(n:ℝ)*e) (v : c*d ≠ 0)
+    (s : sqf.sym k n A B) (r : ∀ t < n, finite_l2.dot k (A t) (B t) = R) :
+    (k:ℝ)*(d+(n:ℝ)*e) = (n:ℝ)*R^2
+  obtain ⟨W,h⟩ := sqf.axes k n y A B d e c p u v
+  obtain ⟨Y,b⟩ := sqf.axes k n y B A d e c (sqf.reverse k n A B d e p) u v
+  have l : sqf.sym k n B A
+    intro i hi j hj; rw [finite_l2.dot_comm,finite_l2.dot_comm k (B j),s j hj i hi]
+  have w : ∀ i < k, ∀ j < k, (d+(n:ℝ)*e)*sqf.change n B W i j = R*sqf.form n B i j
+    intro i hi j hj; exact sqf.recover k n y A B _ d e c R p u v (sqf.maps k n A B W h s) (by intro i hi j hj; exact sqf.symmetric k n A B W h s i j hi hj) r i j hi hj
+  have m := sqf.product k n A B (sqf.change n B W) (sqf.change n A Y) (d+(n:ℝ)*e) R w (sqf.maps k n B A Y b l) (by intro i hi; exact sqf.inverse k n A B W Y h b s i hi)
+  have e1 : (∑ i < k, d+(n:ℝ)*e) = ∑ i < k, R*(∑ t < n, B t i*A t i)
+    apply sum_below.congr; exact m
+  have e2 : (∑ t < n, ∑ i < k, B t i*A t i) = ∑ t < n, R
+    apply sum_below.congr; intro t ht
+    rw [←r t ht,finite_l2.dot_comm]; rfl
+  rw [sum_const.real,sum_const_mul.real,sum_below.swap.real,e2,sum_const.real] at e1
+  linarith

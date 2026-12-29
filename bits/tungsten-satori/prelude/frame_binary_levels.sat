@@ -1,0 +1,51 @@
+-- A nonzero dependence between three rows of length two induces
+-- the three equations of finite_three_squares.
+import finite_three_squares
+import frame_level_separation
+import frame_small_examples
+
++ fts.linear (A B : ℕ → ℕ → ℝ) :
+    ∃ w : ℕ → ℝ, 0 < (w 0)^2+(w 1)^2+(w 2)^2 ∧
+      ∀ j, w 0*mxf.S 2 A B 0 j+w 1*mxf.S 2 A B 1 j+w 2*mxf.S 2 A B 2 j = 0
+  obtain ⟨w,i,h,g,u⟩ := fbi.kernel 3 2 (by decide) (fun t j => A j t)
+  refine ⟨w,?_,?_⟩
+  · have p : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+    obtain t | t := p
+    · rw [t] at u; nlinarith
+    · obtain r | r := t <;> rw [r] at u <;> nlinarith
+  · intro j
+    have l : finite_l2.dot 2 (B j) (finite_l2.transform 3 A w) = 0
+      unfold finite_l2.dot; apply sum_below.eq_zero.real; intro t ht
+      have v : finite_l2.transform 3 A w t = 0
+        rw [←h t ht]; unfold finite_l2.transform; unfold finite_l2.dot
+        apply sum_below.congr; intro s hs; ring
+      rw [v]; ring
+    rw [fbi.adjoint] at l
+    unfold finite_l2.dot at l
+    have e : (3:ℕ) = 0+1+1+1 := by decide
+    have f : (0:ℕ)+1+1 = 2 := by decide
+    have g1 : (0:ℕ)+1 = 1 := by decide
+    rw [e,sum_below_succ,sum_below_succ,sum_below_succ,sum_below_zero,f,g1] at l
+    unfold mxf.S; unfold fbi.map at l; linarith
+
++ sqf.binary (A B : ℕ → ℕ → ℝ) (d e : ℝ) (l : d < 0)
+    (h : sqf.frame 2 3 A B d e) : d+e = 0
+  have diag : ∀ i < 3, (mxf.S 2 A B i i)^2 = d+e
+    intro i hi; unfold mxf.S; rw [h i hi i hi]; unfold fp.unit; simp
+  have side : ∀ i < 3, ∀ j < 3, i ≠ j → (mxf.S 2 A B i j)^2 = e
+    intro i hi j hj u; unfold mxf.S; rw [h i hi j hj]; unfold fp.unit; rw [if_neg (by omega)]; ring
+  obtain ⟨w,u,t⟩ := fts.linear A B
+  by_contra bad
+  have a : 0 < d+e := by nlinarith [diag 0 (by decide)]
+  refine fts.excludes (d+e) e ((w 0)^2) ((w 1)^2) ((w 2)^2) a (by linarith) (by nlinarith) (by nlinarith) (by nlinarith) u ?_ ?_ ?_
+  · exact fts.square _ _ _ _ _ _ _ _ (diag 0 (by decide)) (side 1 (by decide) 0 (by decide) (by decide)) (side 2 (by decide) 0 (by decide) (by decide)) (t 0)
+  · exact fts.square _ _ _ _ _ _ _ _ (diag 1 (by decide)) (side 0 (by decide) 1 (by decide) (by decide)) (side 2 (by decide) 1 (by decide) (by decide)) (by linarith [t 1])
+  · exact fts.square _ _ _ _ _ _ _ _ (diag 2 (by decide)) (side 0 (by decide) 2 (by decide) (by decide)) (side 1 (by decide) 2 (by decide) (by decide)) (by linarith [t 2])
+
+-- In dimension two a zero diagonal with unit off-diagonal
+-- squares attains the lower bound k*k-1.
+-> frn.b (t i : ℕ) : ℝ :=
+  if t = 2 then (if i = 0 then 1 else -1) else if t = i then 0 else 1
+
++ frn.two : sqf.frame 2 3 frs.a frn.b (-1) 1
+  decide

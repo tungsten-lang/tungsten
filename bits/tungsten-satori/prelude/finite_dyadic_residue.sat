@@ -1,0 +1,56 @@
+-- Divisibility by 2^(l+1) with an arbitrary odd denominator.
+-- An integer multiplier detecting a failure need not itself be odd.
+import finite_odd_fraction
+
+-> fwt.divides (l : ℕ) (x : ℝ) : Prop :=
+  ∃ a b : ℤ, (1+2*(a:ℝ))*x = 2*2^l*(b:ℝ)
+
+-> fwt.detect (l : ℕ) (x : ℝ) : Prop :=
+  ∃ t : ℤ, fpar.rem (((t:ℝ)*(1/2^l))*x) 1
+
+-> fwt.near (l : ℕ) (x : ℝ) : Prop :=
+  ∃ s : ℝ, s^2 = 1 ∧ fwt.divides l (x-s)
+
++ fwt.inv (l : ℕ) : 1/(2:ℝ)^l * 2^l = 1
+  rw [mul_comm.real]; exact mul_inv_cancel.real _ (by linarith [pow_pos.real 2 l (by decide)])
+
++ fwt.residue (l : ℕ) (x : ℝ) :
+    fwt.divides l x ↔ fpar.unit (1+(1/2^l)*x)
+  constructor
+  · intro t; obtain ⟨a,b,e⟩ := t
+    refine ⟨a,a+b,?_⟩
+    rw [int_cast_add.real]
+    linear_combination (1/2^l)*e + (2*(b:ℝ))*(fwt.inv l)
+  · intro t; obtain ⟨a,b,e⟩ := t
+    refine ⟨a,b-a,?_⟩
+    rw [int_cast_sub.real]
+    linear_combination (2^l)*e - ((1+2*(a:ℝ))*x)*(fwt.inv l)
+
++ fwt.parity (l : ℕ) (x : ℝ) :
+    fwt.detect l x ↔ fpar.exception (1+(1/2^l)*x)
+  have e : ∀ t : ℤ, ((t:ℝ)*(1/2^l))*x = (t:ℝ)*(1+(1/2^l)*x-1)
+    intro t; ring
+  constructor
+  · intro h; obtain ⟨t,p⟩ := h; rw [e t] at p; exact ⟨t,p⟩
+  · intro h; obtain ⟨t,p⟩ := h; exact ⟨t,by rw [e t]; exact p⟩
+
++ fwt.disjoint (l : ℕ) (x : ℝ) (a : fwt.divides l x) (b : fwt.detect l x) : False
+  exact fpar.incompatible _ ((fwt.residue l x).mp a) ((fwt.parity l x).mp b)
+
++ fwt.power (n : ℕ) : (((2:ℤ)^n):ℝ) = 2^n
+  induction n with n ih
+  · decide
+  · rw [succ_eq_add_one.nat,pow_succ.int,int_cast_mul.real,ih,pow_succ.real]
+    have h : ((2:ℤ):ℝ) = 2 := by decide
+    rw [h]
+
++ fwt.rescale (l : ℕ) (x : ℝ) (p : fpar.fraction x) : fpar.fraction (1+(1/2^l)*x)
+  obtain ⟨a,b,e,f⟩ := p
+  refine ⟨2^l*b+a,2^l*b,?_,?_⟩
+  · rw [int_cast_mul.real,fwt.power]; exact mul_ne_zero.real _ _ (by linarith [pow_pos.real 2 l (by decide)]) e
+  · rw [int_cast_mul.real,int_cast_add.real,int_cast_mul.real,fwt.power]
+    linear_combination f + ((b:ℝ)*x)*(fwt.inv l)
+
++ fwt.choose (l : ℕ) (x : ℝ) (p : fpar.fraction x) (a : ¬fwt.divides l x) : fwt.detect l x
+  rw [fwt.residue,fpar.ordinary _ (fwt.rescale l x p)] at a
+  rw [fwt.parity]; by_contra z; exact a z

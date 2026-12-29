@@ -1,0 +1,63 @@
+-- Reorder only the last class and make two fixed exchanges.
+-- Thus the first 913 labels are determined without storing labels.
+import graph47_basis
+import graph47_short_sample
+
+-> g47.place (i : ℕ) : ℕ := g47.swap_at 319 913 (g47.swap_at 639 914 i)
+-> g47.labels (i : ℕ) : ℕ := g47.band (g47.place i)
+
++ g47.unchanged (i : ℕ) (h : (i < 639 ∧ i ≠ 319) ∨ 915 ≤ i) : g47.place i = i
+  rw [g47.place,g47.swap_at,if_neg (by omega),if_neg (by omega),if_neg (by omega),if_neg (by omega)]
+
++ g47.reorder (F B : ℕ → ℕ → ℝ) (h : g47.family 960 F B g47.band) (T : ℕ → ℕ)
+    (p : range_embedding 320 320 T) :
+    ∃ D, g47.family 960 F D g47.labels ∧ (∀ i < 639, i ≠ 319 → D i = B i) ∧
+      ∀ i < 45, D (915+i) = B (640+T (275+i))
+  let S := fun i => if i < 640 then i else 640+T (i-640)
+  have a : ∀ i < 960, S i < 960 ∧ g47.band (S i) = g47.band i
+    intro i hi; rw [S_def]; by_cases v : i < 640
+    · rw [if_pos v]; exact ⟨hi,by rfl⟩
+    have w := p.bound (i-640) (by omega)
+    rw [if_neg v,g47.band,if_neg (by omega),if_neg v]; exact ⟨by omega,by rfl⟩
+  have b : range_embedding 960 960 S
+    refine ⟨by intro i hi; exact (a i hi).1,?_⟩
+    intro i hi j hj e; rw [S_def] at e; by_cases u : i < 640
+    · rw [if_pos u] at e; by_cases v : j < 640
+      · rw [if_pos v] at e; exact e
+      rw [if_neg v] at e; omega
+    rw [if_neg u] at e; by_cases v : j < 640
+    · rw [if_pos v] at e; omega
+    rw [if_neg v] at e
+    have w := p.inj (i-640) (by omega) (j-640) (by omega) (by omega); omega
+  have g : g47.family 960 F (fun i => B (S i)) g47.band
+    constructor
+    · intro i hi; rw [←(a i hi).2]; exact h.1 _ (b.bound i hi)
+    intro i hi j hj v; rw [←(a i hi).2,←(a j hj).2]
+    exact h.2 _ (b.bound i hi) _ (b.bound j hj) (by intro e; exact v (b.inj i hi j hj e))
+  have f := g47.exchange_rows F _ _ g 319 913 (by decide) (by decide)
+    (fun i => B (S (g47.swap_at 319 913 i))) (by intro i hi j hj; rfl)
+  refine ⟨fun i => B (S (g47.place i)),?_,?_,?_⟩
+  · unfold g47.labels; unfold g47.place
+    exact g47.exchange_rows F _ _ f 639 914 (by decide) (by decide) _ (by intro i hi j hj; rfl)
+  · intro i hi v; rw [g47.unchanged i (by left; exact ⟨hi,v⟩),S_def,if_pos (by omega)]
+  intro i hi; have t : 915+i-640 = 275+i := by omega
+  rw [g47.unchanged (915+i) (by right; omega),S_def,if_neg (by omega),t]
+
++ g47.full_basis (F X B : ℕ → ℕ → ℝ) (p : g47.model F X) (h : g47.family 960 F B g47.band) :
+    ∃ D, g47.family 960 F D g47.labels ∧ (∀ i < 639, i ≠ 319 → D i = B i) ∧
+      flr.detect 47 47 (fun i => g47.end X D g47.labels (913+i))
+  have c : g47.class 320 F (fun i => B (640+i))
+    constructor
+    · intro i hi; exact (h.1 (640+i) (by omega)).2
+    intro i hi j hj u
+    have v := h.2 (640+i) (by omega) (640+j) (by omega) (by omega)
+    rw [g47.band,if_neg (by omega),if_neg (by omega),g47.link,if_pos (by rfl)] at v; exact v
+  obtain ⟨T,q,g⟩ := g47.affine_basis F X _ p c
+  obtain ⟨D,u,e,v⟩ := g47.reorder F B h T q
+  refine ⟨D,u,e,?_⟩
+  apply g47.detect_end X D g47.labels (by decide) (by decide)
+  · intro i hi; rw [g47.labels,g47.unchanged (915+i) (by right; omega),g47.band,if_neg (by omega)]
+  intro w t; apply g w
+  intro i hi; have l := t i hi
+  rw [fqr.affine,g47.vectors,v i hi] at l
+  rw [fqr.affine,g47.vectors]; exact l

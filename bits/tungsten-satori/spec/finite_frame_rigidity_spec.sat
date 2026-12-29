@@ -1,0 +1,19 @@
+import finite_frame_rigidity
+
++ tjq.pair_unique (u v x : ℕ → ℝ) (h : fqm.data 2 3 2 (fqm.append_pair 1 (fun i j => 1) u v))
+    (p : finite_l2.dot 2 x x = 2) :
+    (finite_l2.dot 2 (fun j => 1) x)^2 = 1 ↔ fqh.line 2 x u ∨ fqh.line 2 x v
+  rw [←fqm.pair_iff 2 1 2 (fun i j => 1) u v h x p]
+  constructor
+  · intro e i hi; exact e
+  · intro e; exact e 0 (by decide)
+
++ tjq.recover48 (A : ℕ → ℕ → ℝ) (h : fqm.data 47 1128 7 A)
+    (x : ℕ → ℝ) (q : finite_l2.dot 47 x x = 7) :
+    (∀ i < 1080, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, 1080 ≤ i ∧ fqh.line 47 x (A i)
+  exact fqh.recover 47 1128 1080 A 7 h (by decide) (by right; exact ⟨by decide,23,by decide⟩) x q
+
++ tjq.boundary : ¬fqh.small 2 3
+  intro h; obtain e | e := h
+  · omega
+  obtain ⟨_,j,g⟩ := e; omega

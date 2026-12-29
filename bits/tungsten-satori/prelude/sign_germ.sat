@@ -1,0 +1,74 @@
+-- A function with constant one-sided values. The function itself
+-- can have a different value at a breakpoint, including an endpoint.
+import interval_extrema
+
+-> cq.sign (x : ℝ) : ℝ := if 0 < x then 1 else if x < 0 then -1 else 0
+
++ cq.pos (x : ℝ) (h : 0 < x) : cq.sign x = 1
+  unfold cq.sign; rw [if_pos h]
+
++ cq.neg (x : ℝ) (h : x < 0) : cq.sign x = -1
+  unfold cq.sign; rw [if_neg (by linarith),if_pos h]
+
++ cq.zero : cq.sign 0 = 0 := by decide
+
++ cq.square (x : ℝ) (h : x ≠ 0) : cq.sign x*cq.sign x = 1
+  by_cases p : 0 < x
+  · rw [cq.pos x p]; decide
+  · rw [cq.neg x (by linarith)]; decide
+
++ cq.mul (x y : ℝ) : cq.sign (x*y) = cq.sign x*cq.sign y
+  by_cases a : x = 0
+  · rw [a,zero_mul.real,cq.zero,zero_mul.real]
+  · by_cases b : y = 0
+    · rw [b,mul_zero.real,cq.zero,mul_zero.real]
+    · by_cases i : 0 < x
+      · by_cases j : 0 < y
+        · rw [cq.pos _ (mul_pos.real _ _ i j),cq.pos x i,cq.pos y j]; decide
+        · have h := mul_pos.real x (0-y) i (by linarith)
+          rw [cq.neg (x*y) (by nlinarith),cq.pos x i,cq.neg y (by linarith)]; decide
+      · by_cases j : 0 < y
+        · have h := mul_pos.real (0-x) y (by linarith) j
+          rw [cq.neg (x*y) (by nlinarith),cq.neg x (by linarith),cq.pos y j]; decide
+        · have h := mul_pos.real (0-x) (0-y) (by linarith) (by linarith)
+          rw [cq.pos (x*y) (by nlinarith),cq.neg x (by linarith),cq.neg y (by linarith)]; decide
+
+-> cq.dir (d : ℝ) : Prop := d = 1 ∨ d = -1
+-> cq.side (f : ℝ → ℝ) (t d v : ℝ) : Prop :=
+  ∃ r : ℝ, 0 < r ∧ ∀ x, |x-t| < r → 0 < d*(x-t) → f x = v
+
++ cq.unique (f : ℝ → ℝ) (t d u v : ℝ) (dir : cq.dir d) (a : cq.side f t d u) (b : cq.side f t d v) : u = v
+  obtain ⟨r,i,g⟩ := a; obtain ⟨s,j,h⟩ := b
+  have p := lt_min.real r s 0 i j
+  have q := min_le_left.real r s; have z := min_le_right.real r s
+  obtain k | k := dir
+  · rw [k] at g h
+    have x := g (t+min r s/2) (by apply abs_lt_of.real <;> linarith) (by linarith)
+    have y := h (t+min r s/2) (by apply abs_lt_of.real <;> linarith) (by linarith)
+    linarith
+  · rw [k] at g h
+    have x := g (t-min r s/2) (by apply abs_lt_of.real <;> linarith) (by linarith)
+    have y := h (t-min r s/2) (by apply abs_lt_of.real <;> linarith) (by linarith)
+    linarith
+
++ cq.side_mul (f g : ℝ → ℝ) (t d a b : ℝ) (u : cq.side f t d a) (v : cq.side g t d b) :
+    cq.side (fun x => f x*g x) t d (a*b)
+  obtain ⟨r,i,w⟩ := u; obtain ⟨s,j,h⟩ := v
+  refine ⟨min r s,lt_min.real r s 0 i j,?_⟩
+  intro x near k; rw [w x (by linarith [min_le_left.real r s]) k,h x (by linarith [min_le_right.real r s]) k]
+
++ cq.side_sub (f g : ℝ → ℝ) (t d a b : ℝ) (u : cq.side f t d a) (v : cq.side g t d b) :
+    cq.side (fun x => f x-g x) t d (a-b)
+  obtain ⟨r,i,w⟩ := u; obtain ⟨s,j,h⟩ := v
+  refine ⟨min r s,lt_min.real r s 0 i j,?_⟩
+  intro x near k; rw [w x (by linarith [min_le_left.real r s]) k,h x (by linarith [min_le_right.real r s]) k]
+
+-> cq.germs (F : ℝ → ℝ → ℝ) : Prop := ∀ t d, cq.dir d → cq.side (fun x => F x 0) t d (F t d)
+
++ cq.germ_sub (F G : ℝ → ℝ → ℝ) (u : cq.germs F) (v : cq.germs G) :
+    cq.germs (fun t d => F t d-G t d)
+  intro t d k; exact cq.side_sub (fun x => F x 0) (fun x => G x 0) t d _ _ (u t d k) (v t d k)
+
++ cq.germ_mul (F G : ℝ → ℝ → ℝ) (u : cq.germs F) (v : cq.germs G) :
+    cq.germs (fun t d => F t d*G t d)
+  intro t d k; exact cq.side_mul (fun x => F x 0) (fun x => G x 0) t d _ _ (u t d k) (v t d k)

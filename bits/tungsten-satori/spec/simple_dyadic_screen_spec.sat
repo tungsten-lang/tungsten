@@ -1,0 +1,23 @@
+import simple_dyadic_certificate
+
++ dsc.negative : fwt.depth 3 (-11/3) (-1) 1 (0-1)
+  decide
+
++ dsc.read (l : ℕ) : fwt.near l (-7/3) ↔ l < 2
+  exact fwt.read 2 l (-7/3) (-1) 1 (0-1) (by decide)
+
++ dsc.later : fwt.near 3 (17/3) ↔ 3 < 2
+  exact fwt.read 2 3 (17/3) (-1) 1 2 (by decide)
+
++ dsc.stop : swt.screen 26 351 13 103 (fun i => 2)
+  apply swt.stop 26 351 13 103 2
+  · decide
+  · decide
+
++ dsc.many : ¬swt.screen 26 351 13 104 (fun i => 2)
+  intro h; have a := h 2
+  have z : ¬swt.allowed 26 351 13 (swt.tally 104 (fun i => 2) 2) 2 := by decide
+  exact z a
+
++ dsc.deeper : ¬swt.screen 26 351 13 324 (fun i => 3)
+  exact swt.fail 26 351 13 324 3 324 (fun i => 3) (by decide) (by decide)

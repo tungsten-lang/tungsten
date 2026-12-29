@@ -1,0 +1,37 @@
+-- Compare two lists of certified bounds without computing either
+-- optimum. Each old row must have a stronger parallel replacement.
+import dyadic_hull_budget
+
+-> dwg.improves (c d : dwg.Cap) : Prop :=
+  0 < c.a ∧ c.a*d.b = d.a*c.b ∧ d.a*c.d ≤ c.a*d.d
+
+-> dwg.covers (cs ds : list dwg.Cap) : Prop :=
+  all (fun d => ¬all (fun c => ¬dwg.improves c d) cs) ds
+
++ dwg.weaken (c d : dwg.Cap) (p : dwg.improves c d)
+    (S z L : ℝ) (l : 0 ≤ L) (h : dwg.bound c S z L) : dwg.bound d S z L
+  obtain ⟨u,a,b⟩ := p
+  have i := (cast_le.real _ _).mpr b
+  have j := congrArg (fun n : ℕ => (n:ℝ)) a
+  rw [cast_mul.real,cast_mul.real] at i j
+  unfold dwg.bound at h ⊢
+  by_contra bad
+  have t : (d.d:ℝ)*L < (d.a:ℝ)*S+(d.b:ℝ)*z := by linarith
+  linarith [mul_le_mul_of_nonneg_right.real _ _ _ i l,mul_le_mul_of_nonneg_left.real _ _ _ h (cast_nonneg.real d.a),mul_lt_mul_of_pos_left.real _ _ _ t ((cast_pos.real _).mpr u),congrArg (fun r => r*z) j]
+
++ dwg.subset (cs ds : list dwg.Cap) (h : dwg.covers cs ds)
+    (L x y z : ℝ) (t : dwg.hull cs L x y z) : dwg.hull ds L x y z
+  obtain ⟨u,p,a,b,c,d,e,f,v⟩ := t
+  refine ⟨u,p,a,b,c,d,e,f,?_⟩
+  intro r m; by_contra bad
+  have k := list.all_mem (fun d => ¬all (fun c => ¬dwg.improves c d) cs) ds r m h
+  apply k; apply list.all_of_mem
+  intro w j i; exact bad (dwg.weaken w r i _ _ _ (by linarith) (v w j))
+
++ dwg.refines (cs ds : list dwg.Cap) (p : all dwg.legal cs) (q : all dwg.legal ds)
+    (h : dwg.covers cs ds) (X Y : dnet.Word) (t : db.hull_check ds X Y) :
+    db.hull_check cs X Y
+  obtain ⟨a,b,c⟩ := t
+  refine ⟨a,b,?_⟩; rw [db.hull_budget_iff cs p _ _ _ _ _ a b]
+  have w := (db.hull_budget_iff ds q _ _ _ _ _ a b).mp c
+  intro x y z e; exact w x y z (dwg.subset cs ds h _ x y z e)

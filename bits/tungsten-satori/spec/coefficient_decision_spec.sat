@@ -1,0 +1,82 @@
+import coefficient_decision
+
+-- Division cancels the leading term, retaining the quotient order.
++ auto_test.division :
+    (ic.divide [-1,1] [-1,0,1]).quo = [1,1] ∧ (ic.divide [-1,1] [-1,0,1]).rem = []
+  decide
+
++ auto_test.small : (ic.divide [0,0,1] [4,3]).quo = [] ∧ (ic.divide [0,0,1] [4,3]).rem = [4,3]
+  decide
+
++ auto_test.constant : (ic.divide [2] [3,-1,0]).quo = [3/2,-1/2,0]
+  decide
+
++ auto_test.padding : ic.trim [0,2,0,0] = [0,2] ∧ ic.trim [0,0] = []
+  decide
+
++ auto_test.derivative : ic.slope [0,16,-24,9] = [16,-48,27]
+  decide
+
++ auto_test.common : ic.eval (4/3) (ic.factors [0,16,-24,9]).g = 0 ∧ length (ic.factors [4,0,-4,0,1]).g = 3
+  decide
+
+-- No minimum hints or supplied square certificates are used.
++ auto_test.cubic : ic.solve 1 2 0 [0,16,-24,9] = ic_yes
+  decide
+
++ auto_test.quartic : ic.solve 1 2 0 [4,0,-4,0,1] = ic_yes
+  decide
+
++ auto_test.signed : ic.solve (-2) 2 0 [1,0,-2,0,1] = ic_yes
+  decide
+
++ auto_test.endpoints : ic.solve 1 2 0 [-32,96,-106,51,-9] = ic_yes
+  decide
+
++ auto_test.repeated : ic.solve (-1) 1 0 [0,0,0,0,0,0,1] = ic_yes
+  decide
+
++ auto_test.odd : ic.solve (-1) 1 0 [0,0,0,1] = ic_no (-1)
+  decide
+
++ auto_test.zero : ic.solve 1 2 0 [] = ic_yes ∧ ic.solve 1 2 0 [0,0,0,0,0] = ic_yes
+  decide
+
++ auto_test.one_point :
+    ic.solve (4/3) (4/3) 0 [0,16,-24,9] = ic_yes ∧ ic.solve (5/4) (5/4) 0 [0,3,-5,2] = ic_no (5/4)
+  decide
+
++ auto_test.vertex : ic.solve 1 2 0 [3,-5,2,0,0] = ic_no (5/4)
+  decide
+
++ auto_test.search :
+    ic.solve 1 2 1 [0,3,-5,2] = ic_more ∧ ic.solve 1 2 2 [0,3,-5,2] = ic_no (5/4)
+  decide
+
++ auto_test.rational : ic.solve 0 1 0 [1/9,-2/3,1+1/9,-2/3,1] = ic_yes
+  decide
+
++ auto_test.extract : ∀ x : ℝ, 1 ≤ x → x ≤ 2 → 0 ≤ ic.eval x [0,16,-24,9]
+  exact ic.yes_sound 1 2 (by decide) 0 _ auto_test.cubic
+
++ auto_test.witness : 1 ≤ (5/4:ℝ) ∧ (5/4:ℝ) ≤ 2 ∧ ic.eval (5/4) [0,3,-5,2] < 0
+  exact ic.no_sound 1 2 (by decide) 2 [0,3,-5,2] (5/4) auto_test.search.2
+
+#axioms ic.division
+#axioms ic.common_ok
+#axioms ic.slope_eval
+#axioms ic.factor_ok
+#axioms ic.parts_progress
+#axioms ic.cancel_square
+#axioms mesh.pair_sign
+#axioms ic.parts_iff
+#axioms ic.positive_eventual
+#axioms ic.run_sound
+#axioms ic.run_eventual
+#axioms ic.prove_iff
+#axioms ic.sample_eventual
+#axioms ic.solve_eventual
+#axioms ic.solve_iff
+#axioms ic.refute_iff
+#axioms auto_test.extract
+#axioms auto_test.witness

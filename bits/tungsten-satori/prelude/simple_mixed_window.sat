@@ -1,0 +1,17 @@
+-- At every candidate dimension a subunit entry and a superunit
+-- entry must coexist. Keep the rational and dyadic restrictions.
+import simple_pairing_sides
+import simple_dyadic_window
+
++ spn.mixed_window :
+    (∃ k r x z, 1 < k ∧ x ≠ 0 ∧ spn.beats k r x z) ↔
+      ∃ k r A B n, 24 ≤ k ∧ k ≤ 30 ∧ 2*r = k*(k+1) ∧
+        spn.rat k r A ∧ spn.rat k r B ∧ spn.frame k r A B ∧
+        spn.both k r A B ∧
+        sel.count r (sws.bad k A B) = n ∧ n+1+sws.minimum k ≤ k ∧
+        ∀ l, swt.floor k r n l ≤ swt.hits k r l A B
+  constructor
+  · intro t; obtain ⟨k,r,A,B,n,a,b,y,f,g,h,_,u⟩ := spn.dyadic_window.mp t
+    exact ⟨k,r,A,B,n,a,b,y,f,g,h,spn.mixed k r a (by omega) y A B h,u⟩
+  · intro t; obtain ⟨k,r,A,B,n,a,b,y,_,_,h,_⟩ := t
+    exact spn.window.mpr ⟨k,r,A,B,a,b,y,h,spn.vary k r a (by omega) y A B h⟩

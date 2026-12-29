@@ -1,0 +1,39 @@
+-- A 14 by 14 sign restriction with a fixed all-ones column
+-- cannot have a rank-five diagonal completion at row energy 16.
+import finite_projection_margin
+
++ fpc.impossible (Q H : ℕ → ℕ → ℝ) (p : fp.loss 14 Q ≤ 5)
+    (u : (∑ j < 14, fpr.energy 14 Q (H j)) ≤ 16*fp.loss 14 Q)
+    (v : (∑ j < 14, (fpc.total 14 (H j))^2) ≤ 16*14)
+    (g : ∀ j < 14, 0 ≤ fpc.margin Q H j ∧ (fpc.margin Q H j = 0 → 14*(1-Q j j) = 1)) : False
+  have a : ∀ j < 14, 0 ≤ fpc.margin Q H j := by intro j hj; exact (g j hj).1
+  have b := sum_nonneg.real (fpc.margin Q H) 14 a
+  have w := fpc.aggregate Q H
+  have z : (∑ j < 14, fpc.margin Q H j) = 0 := by linarith
+  have f := (sum_below.eq_zero_iff.real _ _ a).mp z
+  have e : 14*fp.loss 14 Q = ((14:ℕ):ℝ)
+    unfold fp.loss; rw [←sum_const_mul.real]; apply sum_below.eq_one.real
+    intro j hj; exact (g j hj).2 (f j hj)
+  have c : ((14:ℕ):ℝ) = 14 := by decide
+  rw [c] at e; linarith
+
++ fpc.no_five (H X Y : ℕ → ℕ → ℝ) (s : ∀ j < 14, ∀ i < 14, (H j i)^2 = 1)
+    (a : ∀ i < 14, H 13 i = 1)
+    (e : ∀ i < 14, ∀ j < 14, i ≠ j → finite_l2.dot 5 (X i) (Y j) = H j i)
+    (d : ∀ i < 14, finite_l2.dot 5 (X i) (Y 13) = 1)
+    (u : ∀ Q, fp.proj 14 Q → (∑ j < 14, fpr.energy 14 Q (H j)) ≤ 16*fp.loss 14 Q)
+    (v : (∑ j < 14, (fpc.total 14 (H j))^2) ≤ 16*14) : False
+  obtain ⟨Q,q,_,l,p⟩ := fp.family 14 fp.unit (fp.id 14) (fun t i => X i t) 5
+  rw [fp.no_loss,zero_add.real] at l
+  have c : ((5:ℕ):ℝ) = 5 := by decide
+  rw [c] at l
+  have y : fp.null 14 Q fpc.ones
+    intro i hi
+    have h := fpr.columns 14 5 Q X Y p 13 i hi
+    rw [←h]; unfold fp.apply; unfold finite_l2.dot
+    apply sum_below.congr; intro j hj
+    change Q i j*fpc.ones j = Q i j*finite_l2.dot 5 (X j) (Y 13)
+    rw [d j hj]; unfold fpc.ones; trivial
+  apply fpc.impossible Q H l (u Q q) v
+  intro j hj
+  exact fpc.point Q H q y (fun i => finite_l2.dot 5 (X i) (Y j)) j hj (s j hj) (fpr.columns 14 5 Q X Y p j) (by intro i hi b; exact (e i hi j hj b).symm) a

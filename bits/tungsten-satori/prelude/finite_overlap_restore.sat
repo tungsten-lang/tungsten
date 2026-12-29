@@ -1,0 +1,43 @@
+-- The old frame operator and any contraction of the tail
+-- add up to the original scalar operator, including mixed inputs.
+import finite_overlap_extraction
+import finite_plane_completion
+
++ fov.account (k n d : ℕ) (A U : ℕ → ℕ → ℝ) (c : ℝ)
+    (g : ∀ i < k, ∀ j < k, sqf.form n A i j+sqf.form d U i j = c*fp.unit i j)
+    (x y : ℕ → ℝ) : fop.form k n A x y+fop.form k d U x y = c*finite_l2.dot k x y
+  have e : ∀ i < k, fop.act k n A y i+fop.act k d U y i = c*y i
+    intro i hi
+    rw [←fop.entry,←fop.entry,←fp.read k i y hi,finite_l2.dot_comm k y]
+    unfold finite_l2.dot; rw [←sum_add.real,←sum_const_mul.real]; apply sum_below.congr; intro j hj
+    linear_combination (y j)*(g i hi j hj)
+  rw [←fop.right,←fop.right]; unfold finite_l2.dot; rw [←sum_add.real,←sum_const_mul.real]
+  apply sum_below.congr; intro i hi; linear_combination (x i)*(e i hi)
+
++ fov.restore (k n d : ℕ) (m : 2 ≤ k) (y : (d:ℝ) = 15) (l : (n:ℝ) = 1113)
+    (T : ℕ → ℕ → ℕ → ℝ) (h : smq.data k (n+d) T 48 168)
+    (t : ∀ i < n+d, smq.tr k (T i) = 7)
+    (A : ℕ → ℕ → ℝ) (b : ∀ i < n, T i = smq.dyad (A i))
+    (r : flr.detect k n A) (o : 0 < n) :
+    ∃ v, finite_l2.dot k v v = 7 ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+  have g := h.2.2.2.2.2
+  let M := fbt.tail n T
+  have v : ∀ i < d, smq.sym (M i)
+    intro i hi; rw [M_def,fbt.tail]; exact h.2.2.2.1 (n+i) (by omega)
+  have e : fbt.cross k d M := by rw [M_def]; exact fbt.remainder k n d T _ _ h A b
+  have t0 : ∀ i < d, smq.tr k (M i) = 7
+    intro i hi; rw [M_def,fbt.tail,t (n+i) (by omega)]
+  have j : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = 48*fp.unit i j+1
+    intro i hi j hj; rw [M_def]; unfold fbt.tail; rw [g (n+i) (by omega) (n+j) (by omega)]
+    unfold fp.unit; by_cases q : j = i
+    · rw [if_pos q,if_pos (by omega)]
+    · rw [if_neg q,if_neg (by omega)]
+  have z : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1
+    intro i hi j hj; rw [fbt.test,←b i hi,M_def,fbt.tail,g (n+j) (by omega) i (by omega),fp.unit,if_neg (by omega)]; ring
+  apply fov.extract k d n m y l M v e t0 j A r o z
+  intro X Y; apply fov.account k n d A (fbt.rows k M (A 0)) 168
+  intro i hi w hw; rw [fbt.sum k d M v e (A 0) (z 0 o) i w hi hw]
+  have q := h.2.2.2.2.1 i hi w hw
+  rw [sum_below.split.real] at q
+  rw [←q,M_def,fbt.total,fbt.tail]; congr 1
+  unfold sqf.form; apply sum_below.congr; intro x hx; rw [b x hx,smq.dyad]

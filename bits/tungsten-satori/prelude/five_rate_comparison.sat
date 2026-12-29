@@ -1,0 +1,32 @@
+-- A smaller ratio U/L can only improve the price comparison.
+-- The test at 13/5 is the earlier direct-sum test.
+import five_rate_weights
+
++ dar.linear (L U R b : ℕ) (r : dar.range L U) :
+    dar.test L U R b ↔ U*(R+2*b) ≤ L*(2*R+6*b)
+  unfold dar.range at r; unfold dar.test
+  have a : dar.a L U + 2*L = U := by unfold dar.a; omega
+  have c : dar.b L U + 2*U = 6*L := by unfold dar.b; omega
+  have x := congrArg (fun n => n*R) a; have y := congrArg (fun n => n*b) c
+  constructor <;> intro h <;> linarith
+
++ dar.monotone (L U M V R b : ℕ) (r : dar.range L U) (s : dar.range M V)
+    (le : V*L ≤ U*M) (h : dar.test L U R b) : dar.test M V R b
+  apply (dar.linear M V R b s).mpr
+  have a := mul_le_mul_right.nat (R+2*b) _ _ le
+  have c := mul_le_mul_right.nat M _ _ ((dar.linear L U R b r).mp h)
+  have l : 0 < L := by unfold dar.range at r; omega
+  by_contra bad
+  have e : M*(2*R+6*b) < V*(R+2*b) := by omega
+  have t := mul_le_mul_right.nat L (M*(2*R+6*b)+1) (V*(R+2*b)) (by omega)
+  linarith
+
++ dar.previous (R b : ℕ) : dar.test 5 13 R b ↔ 3*R ≤ 4*b
+  have a : dar.a 5 13 = 3 := by decide
+  have c : dar.b 5 13 = 4 := by decide
+  unfold dar.test; rw [a,c]
+
++ dar.current (R b : ℕ) : dar.test 31 79 R b ↔ 17*R ≤ 28*b
+  have a : dar.a 31 79 = 17 := by decide
+  have c : dar.b 31 79 = 28 := by decide
+  unfold dar.test; rw [a,c]

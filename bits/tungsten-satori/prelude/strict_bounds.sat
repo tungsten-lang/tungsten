@@ -1,0 +1,85 @@
+-- A family of lower and upper bounds has a common point exactly
+-- when every opposing pair is compatible. For infinitely many
+-- solutions each lower bound must be strictly below each upper.
+import finite_separation
+import power_bounds
+import plane_finiteness
+
+-> fme.between (xs : list α) (L U : α → Prop) (f : α → ℝ) (w : α → Prop) (x : ℝ) : Prop :=
+  ∀ i ∈ xs, (L i → mx.cmp (w i) (f i) x) ∧ (U i → mx.cmp (w i) x (f i))
+
+-> fme.compatible (xs : list α) (L U : α → Prop) (f : α → ℝ) (w : α → Prop) (bulk : Prop) : Prop :=
+  ∀ i ∈ xs, L i → ∀ j ∈ xs, U j → mx.cmp (¬bulk ∧ w i ∧ w j) (f i) (f j)
+
++ fme.long (xs : list α) (L U : α → Prop) (f : α → ℝ) (w : α → Prop)
+    (h : ∀ i ∈ xs, L i → ∀ j ∈ xs, U j → f i < f j) :
+    ¬set.finite (fme.between xs L U f w)
+  obtain ⟨a,b,i,m,n⟩ := fme.gap xs L U f h
+  apply fc.interval_infinite; refine ⟨a,b,i,?_⟩
+  intro y s t j k; constructor
+  · intro v; left; linarith [m j k v]
+  · intro v; left; linarith [n j k v]
+
++ fme.many (xs : list α) (L U : α → Prop) (f : α → ℝ) (w : α → Prop) :
+    fme.compatible xs L U f w True ↔ ¬set.finite (fme.between xs L U f w)
+  constructor
+  · intro a; apply fme.long; intro i m l j n u
+    obtain p | p := a i m l j n u
+    · exact p
+    · exfalso; exact p.1.1 (by trivial)
+  · intro a i m l j n u; left; by_contra k; apply a
+    refine set.finite_mono _ _ ?_ (set.finite_eq (f i))
+    intro y v; linarith [mx.le _ _ _ ((v i m).1 l),mx.le _ _ _ ((v j n).2 u)]
+
++ fme.some (xs : list α) (L U : α → Prop) (f : α → ℝ) (w : α → Prop) :
+    fme.compatible xs L U f w False ↔ ∃ y, fme.between xs L U f w y
+  constructor
+  · intro a
+    by_cases z : ∃ i ∈ xs, L i ∧ ∃ j ∈ xs, U j ∧ f i = f j
+    · obtain ⟨i,m,l,j,n,u,e⟩ := z; refine ⟨f i,?_⟩; intro k r; constructor
+      · intro p; rw [e]; obtain v | v := a k r p j n u
+        · left; exact v
+        · right; exact ⟨v.1.2.1,v.2⟩
+      · intro p; obtain v | v := a i m l k r p
+        · left; exact v
+        · right; exact ⟨v.1.2.2,v.2⟩
+    · by_contra b; apply fme.long xs L U f w
+      · intro i m l j n u; obtain v | v := a i m l j n u
+        · exact v
+        · exfalso; exact z ⟨i,m,l,j,n,u,v.2⟩
+      · exact set.finite_mono _ _ (by intro y v; exfalso; exact b ⟨y,v⟩) (set.finite_eq (0:ℝ))
+  · intro a; obtain ⟨y,h⟩ := a; intro i m l j n u
+    have p := mx.chain _ _ _ _ _ ((h i m).1 l) ((h j n).2 u)
+    simp only []; exact p
+
+-> fme.ask (bulk : Prop) (P : ℝ → Prop) : Prop := if bulk then ¬set.finite P else ∃ y, P y
+
++ fme.bounds (xs : list α) (L U : α → Prop) (f : α → ℝ) (w : α → Prop) (bulk : Prop) :
+    fme.compatible xs L U f w bulk ↔ fme.ask bulk (fme.between xs L U f w)
+  unfold fme.ask; by_cases i : bulk
+  · have e : bulk ↔ True := by tauto
+    rw [if_pos i,e]; exact fme.many xs L U f w
+  · have e : bulk ↔ False := by tauto
+    rw [if_neg i,e]; exact fme.some xs L U f w
+
++ fme.const (bulk c : Prop) (P : ℝ → Prop) :
+    fme.ask bulk (fun y => c ∧ P y) ↔ c ∧ fme.ask bulk P
+  by_cases i : c
+  · have e : (fun y => c ∧ P y) = P
+      funext y; simp only [i]
+    rw [e]; tauto
+  · have f : set.finite (fun y => c ∧ P y)
+      exact set.finite_mono _ _ (by intro y w; exfalso; exact i w.1) (set.finite_eq (0:ℝ))
+    unfold fme.ask; by_cases k : bulk
+    · rw [if_pos k]; tauto
+    · rw [if_neg k]; constructor
+      · intro h; obtain ⟨y,u,v⟩ := h; exfalso; exact i u
+      · intro h; exfalso; exact i h.1
+
++ fme.change (bulk : Prop) (P Q : ℝ → Prop) (h : ∀ y, P y ↔ Q y) :
+    fme.ask bulk P ↔ fme.ask bulk Q
+  unfold fme.ask; by_cases i : bulk
+  · rw [if_pos i,if_pos i,pg.finite_change P Q h]
+  · rw [if_neg i,if_neg i]; constructor
+    · intro k; obtain ⟨y,a⟩ := k; exact ⟨y,(h y).mp a⟩
+    · intro k; obtain ⟨y,a⟩ := k; exact ⟨y,(h y).mpr a⟩

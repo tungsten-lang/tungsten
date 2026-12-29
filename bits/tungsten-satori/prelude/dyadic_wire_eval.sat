@@ -1,0 +1,81 @@
+-- The old order glues the two bundle indices and has no general p
+-- factor. The diagonal pairing implements that gluing exactly.
+import dyadic_open_trans
+
+-> dt.clean (xs : list db.Cell) : Prop := all (fun x : db.Cell => x.u = x.v ∧ x.extra = []) xs
+
++ dt.lookup (xs : list db.Cell) (h : dt.clean xs) :
+    ∀ i, (list.getD db.unit xs i).u = (list.getD db.unit xs i).v ∧ (list.getD db.unit xs i).extra = []
+  induction xs with h i x xs ih h i
+  · rw [list.getD_nil]; exact ⟨rfl,rfl⟩
+  · unfold dt.clean at h; unfold all at h
+    by_cases e : i = 0
+    · rw [e,list.getD_zero]; exact h.1
+    · have p : i-1+1 = i := by omega
+      rw [←p,list.getD_succ]; exact ih h.2 _
+
++ dt.clean_at (xs : list db.Cell) (h : dt.clean xs) (n : ℕ) :
+    ∀ z, (db.at xs n z).u = (db.at xs n z).v ∧ (db.at xs n z).extra = []
+  induction n with z n ih z
+  · exact ⟨rfl,rfl⟩
+  · have e : db.at xs (n+1) z = db.cell_mul (list.getD db.unit xs (z%length xs)) (db.at xs n (z/length xs)) := by rfl
+    have a := dt.lookup xs h (z%length xs); have b := ih (z/length xs)
+    rw [succ_eq_add_one.nat,e]; simp [db.cell_mul,a.1,a.2,b.1,b.2,append]
+
+-> dt.wire (M : dt.Layer) : dt.Layer := dt.Layer.mk M.D M.A M.B (fun _ _ _ _ _ _ i j => db.bit (j = i))
+
++ dt.glue (d : ℕ) (xs : list db.Cell) (h : dt.clean xs) (n m : ℕ) (M : dt.Layer) (r : ℕ) :
+    dt.run d xs n m (dt.wire M) r 0 0 0 0 = db.closed_eval d (db.at xs n) m M.D M.A M.B r
+  unfold dt.run
+  rw [db.action_singleton d (db.at xs n) m _ _ _ _ r (by intro z; exact (dt.clean_at xs h n z).2)]
+  unfold db.open_eval; unfold db.closed_eval
+  apply sum_below.congr; intro z hz; apply sum_below.congr; intro a ha
+  apply sum_below.congr; intro b hb; apply sum_below.congr; intro i hi
+  rw [←(dt.clean_at xs h n z).1]
+  apply dr.single _ i _ _ hi
+  · simp [dt.wire,db.bit]
+  · intro j hj ne; simp [dt.wire,db.bit,ne]
+
+-> dt.id_layer : dt.Layer :=
+  dt.Layer.mk (dc.D (fun i => i)) (dc.A (fun i => i)) (dc.A (fun i => i)) (fun _ _ _ _ _ _ _ _ => 0)
+
++ dt.closed_id (d : ℕ) (xs : list db.Cell) (h : dt.clean xs) (n r : ℕ) :
+    db.closed_eval d (db.at xs n) ((length xs)^n) dt.id_layer.D dt.id_layer.A dt.id_layer.B r =
+      db.ab_entry d xs n r
+  change db.closed_eval d (db.at xs n) ((length xs)^n) (dc.D (fun j => j)) (dc.A (fun j => j)) (dc.A (fun j => j)) r = db.ab_entry d xs n r
+  unfold db.closed_eval; unfold db.ab_entry
+  by_cases ok : db.active d xs n r ∧ db.ka r = db.kb r
+  · rw [if_pos ok]
+    obtain ⟨ab,tag,i,j,a,b,q⟩ := ok.1
+    have sites : dc.sites (db.core d (db.at xs n (db.za r))) d r (db.za r) := q
+    apply dr.single _ (db.za r) _ _ tag
+    · apply dr.single _ (db.ia r) _ _ a
+      · apply dr.single _ (db.ib r) _ _ b
+        · apply dr.single _ (db.ka r) _ _ i
+          · rw [dc.coeff,if_pos sites]
+            have left : dc.A (fun j => j) (db.outA r) (db.za r) (db.ia r) (db.ka r) = 1
+              simp [dc.A,db.za,db.ia,db.ka,db.bit]
+            have right : dc.A (fun j => j) (db.outB r) (db.za r) (db.ib r) (db.ka r) = 1
+              rw [ab,ok.2]; simp [dc.A,db.zb,db.ib,db.kb,db.bit]
+            rw [left,right,mul_one.real,mul_one.real]; rfl
+          · intro k hk ne; unfold db.ka at ne; simp [dc.A,db.bit,ne]
+        · intro y hy ne; unfold db.ib at ne; simp [dc.A,db.bit,ne,sum_below.zero.real]
+      · intro x hx ne; unfold db.ia at ne; simp [dc.A,db.bit,ne,sum_below.zero.real]
+    · intro z hz ne; have t : db.fst (db.outA r) ≠ z := by intro e; exact ne e.symm
+      simp [dc.A,db.bit,t,sum_below.zero.real]
+  · rw [if_neg ok]
+    apply sum_below.eq_zero.real; intro z hz; apply sum_below.eq_zero.real; intro a ha
+    apply sum_below.eq_zero.real; intro b hb; apply sum_below.eq_zero.real; intro i hi
+    rw [dc.coeff]; unfold dc.A; unfold db.bit
+    by_cases t : dc.sites (db.core d (db.at xs n z)) d r z
+    · by_cases l : db.za r = z ∧ a = db.ia r ∧ i = db.ka r
+      · have no : ¬(db.zb r = z ∧ b = db.ib r ∧ i = db.kb r)
+          intro g; apply ok
+          unfold db.active; unfold db.test
+          rw [l.1,g.1,←l.2.1,←g.2.1,←l.2.2,←g.2.2,←(dt.clean_at xs h n z).1]
+          exact ⟨⟨rfl,hz,hi,hi,ha,hb,t⟩,rfl⟩
+        unfold db.zb at no; unfold db.ib at no; unfold db.kb at no
+        rw [if_neg no]; ring
+      · unfold db.za at l; unfold db.ia at l; unfold db.ka at l
+        rw [if_neg l]; ring
+    · rw [if_neg t]; ring

@@ -1,0 +1,9 @@
+import finite_plane_pair
+
++ pxt.shared : fpl.joint 4 (fbi.map 1 fp.unit) (fbi.map 1 fp.unit)
+  refine ⟨fp.unit 2,by decide,?_,?_⟩ <;> intro x <;>
+    rw [finite_l2.dot_comm,fp.read 4 2 _ (by decide),fbi.map,finite_l2.dot_comm] <;>
+    apply flr.zero <;> intro i hi <;> rw [fp.unit,if_neg (by omega)]
+
++ pxt.same (d : ℕ) (F : α → ℕ → ℝ) (x : α) : fpl.inside d F (F x)
+  exact ⟨x,by intro z; rfl⟩

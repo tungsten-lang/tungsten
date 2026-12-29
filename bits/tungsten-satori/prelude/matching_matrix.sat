@@ -1,0 +1,22 @@
+-- The triangular rank bound is an equality only if the rows
+-- and columns each span the full intermediate coordinate space.
+import matching_alternating_rank
+
++ sfm.full (k n : ℕ) (x y : ℝ) (p : x ≠ 0) (q : x+y ≠ 0)
+    (X Y : ℕ → ℕ → ℕ → ℝ) (h : sfm.matrix k n x y X Y)
+    (b : 2*n ≤ k*(k+1)) (v : ℕ → ℝ) (z : alt.null k n Y v) :
+    ∀ t < n, v t = 0
+  obtain ⟨m,a,d,s,l⟩ := sfm.list k
+  let P := fun i u => sfm.weight x y (a i) (d i)*X (a i) (d i) u
+  let Q := fun i => Y (a i) (d i)
+  have e : fbi.pair n m P Q
+    intro i hi j hj
+    have g := l.1 i hi; have w := l.1 j hj
+    rw [←sfm.restrict x y p q k m a d l i j hi hj]
+    rw [←h (a i) (by omega) (d i) (by omega) (a j) (by omega) (d j) (by omega)]
+    unfold finite_l2.dot; rw [←sum_const_mul.real]
+    apply sum_below.congr; intro u hu; rw [P_def,Q_def]; ring
+  have o : fbi.orth n m Q v
+    intro i hi; have g := l.1 i hi
+    rw [finite_l2.dot_comm,Q_def]; exact z _ (by omega) _ (by omega)
+  exact fbi.full n m P Q e (by omega) v o

@@ -1,0 +1,49 @@
+-- Finite input format. Reconstruct the entire graph from the
+-- class-zero incidence table, without a list of vertices in that class.
+import graph47_seed_transfer
+import graph47_partition
+
+-> g47.infer (m : ℕ) (B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (i j : ℕ) : ℝ :=
+  (56+72*fp.unit i j-(∑ t < m, g47.part C 0 t*(B t i*B t j)))/24
+
+-> g47.table (m : ℕ) (B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) : Prop :=
+  (∀ i < m, C i < 3 ∧ g47.set (B i)) ∧
+  (∀ i < m, ∀ j < m, i ≠ j → g47.link (C i) (C j) (finite_l2.dot 165 (B i) (B j))) ∧
+  srg.regular 165 36 3 9 (g47.infer m B C)
+
++ g47.restrict_infer (m n : ℕ) (B : ℕ → ℕ → ℝ) (C T : ℕ → ℕ)
+    (s : sel.full m n (g47.part C 0) T) (i j : ℕ) :
+    g47.infer m B C i j = (56+72*fp.unit i j-(∑ t < n, B (T t) i*B (T t) j))/24
+  rw [g47.infer,←s.2.2 (fun t => B t i*B t j)]
+
++ g47.seed_size (m : ℕ) (B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (u : g47.table m B C) :
+    g47.count m C 0 = 320
+  obtain ⟨T,s⟩ := g47.select m C 0
+  have b : ∀ i < 165, (∑ j < g47.count m C 0, B (T j) i) = 128
+    intro i hi
+    have e := u.2.2.1.1 i hi
+    rw [g47.restrict_infer m _ B C T s i i,fp.unit,if_pos (by rfl)] at e
+    have t : (∑ j < g47.count m C 0, B (T j) i*B (T j) i) = ∑ j < g47.count m C 0, B (T j) i
+      apply sum_below.congr; intro j hj
+      obtain x | x := (u.1 _ (s.1 j hj).1).2.1 i hi <;> rw [x] <;> ring
+    rw [t] at e; linarith
+  have t : (∑ i < 165, ∑ j < g47.count m C 0, B (T j) i) = ∑ i < 165, (128:ℝ)
+    apply sum_below.congr; exact b
+  have e : (∑ j < g47.count m C 0, ∑ i < 165, B (T j) i) = ∑ j < g47.count m C 0, (66:ℝ)
+    apply sum_below.congr; intro j hj; exact (u.1 _ (s.1 j hj).1).2.2
+  rw [sum_below.swap.real,e,sum_const.real,sum_const.real] at t
+  have a : ((165:ℕ):ℝ) = 165 := by decide
+  have v : ((320:ℕ):ℝ) = 320 := by decide
+  rw [←cast_inj.real]; linarith
+
++ g47.hit (m : ℕ) (C T : ℕ → ℕ) (s : sel.full m 320 (g47.part C 0) T)
+    (i : ℕ) (hi : i < m) (e : C i = 0) : ∃ j < 320, T j = i
+  have b := s.2.2 (fp.unit i)
+  have a : (∑ t < m, g47.part C 0 t*fp.unit i t) = 1
+    have y := sum_below.single.real (g47.part C 0) m i hi
+    have r : g47.part C 0 i = 1 := by rw [g47.part,e,fp.unit,if_pos (by rfl)]
+    rw [r] at y; exact y
+  by_contra h
+  have t : (∑ j < 320, fp.unit i (T j)) = 0
+    apply sum_below.eq_zero.real; intro j hj; rw [fp.unit,if_neg (by intro f; exact h ⟨j,hj,f⟩)]
+  linarith

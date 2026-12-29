@@ -1,0 +1,64 @@
+-- An exact decision procedure on [l,h] × [0,1]. Interior
+-- stationary tests are generic in x. Continuity supplies every
+-- missing section, including an exceptional endpoint.
+import section_critical
+import sign_sum_decision
+
+-> bp.box (l h : ℝ) (p : list (list ℝ)) : Prop :=
+  ∀ x, l ≤ x → x ≤ h → ∀ y, 0 ≤ y → y ≤ 1 → 0 ≤ br.value x y p
+
+-> bp.check (l h : ℝ) (p : list (list ℝ)) : Prop :=
+  cq.test 0 1 (bp.at l p) ∧ cq.test 0 1 (bp.at h p) ∧
+  cq.test l h (bp.plug 0 p) ∧ cq.test l h (bp.plug 1 p) ∧ ss.test l h (bp.critical p)
+
++ bp.nonnegative (p : list (list ℝ)) : bp.generic (fun x => 0 ≤ cq.sum x (bp.critical p))
+  apply bp.lift _ _ (bp.critical_at p); intro x u; exact u.1
+
++ bp.exact (l h : ℝ) (ord : l < h) (p : list (list ℝ)) : bp.check l h p ↔ bp.box l h p
+  unfold bp.check
+  rw [cq.exact 0 1 _ (by decide),cq.exact 0 1 _ (by decide),cq.exact l h _ (by linarith),cq.exact l h _ (by linarith),ss.exact l h ord _ (bp.nonnegative p)]
+  constructor
+  · intro ok; obtain ⟨left,right,a,b,c⟩ := ok
+    have f := bp.both _ _ (bp.critical_at p) c
+    intro x i j y u v
+    have k : bp.generic (fun z => l ≤ z → z ≤ h → 0 ≤ ic.eval z (bp.plug y p))
+      apply bp.lift _ _ f; intro z g m n
+      rw [bp.plug_at]; exact (g.1.2.mpr ⟨a z m n,b z m n,g.2 m n⟩) y u v
+    rw [←bp.eval,←bp.plug_at]; exact bp.extend _ l h ord (ic.eval_cont (bp.plug y p)) k x i j
+  · intro ok
+    have v : ∀ x, l ≤ x → x ≤ h → ic.on_interval 0 1 (bp.at x p)
+      intro x i j y a b; rw [bp.eval]; exact ok x i j y a b
+    refine ⟨v l (by linarith) (by linarith),v h (by linarith) (by linarith),?_,?_,?_⟩
+    · intro x i j; rw [bp.plug_at]; exact v x i j 0 (by decide) (by decide)
+    · intro x i j; rw [bp.plug_at]; exact v x i j 1 (by decide) (by decide)
+    · unfold ss.vanish; apply bp.lift _ _ (bp.critical_at p); intro x g i j
+      have r := g.2.mp (v x i j); exact r.2.2
+
+-> bp.test (l h : ℝ) (p : list (list ℝ)) : Prop :=
+  if h < l then True else if l = h then cq.test 0 1 (bp.at l p) else bp.check l h (bp.trim p)
+
++ bp.test_iff (l h : ℝ) (p : list (list ℝ)) : bp.test l h p ↔ bp.box l h p
+  unfold bp.test; by_cases m : h < l
+  · rw [if_pos m]; constructor
+    · intro v x i j; exfalso; linarith
+    · intro ok; trivial
+  · rw [if_neg m]; by_cases s : l = h
+    · rw [if_pos s,cq.exact 0 1 _ (by decide)]
+      constructor
+      · intro f x i j y a b; have e : x = l := by linarith
+        rw [e,←bp.eval]; exact f y a b
+      · intro f y i j; rw [bp.eval]; exact f l (by linarith) (by linarith) y i j
+    · rw [if_neg s,bp.exact l h (by linarith)]
+      have e : ∀ x y, br.value x y (bp.trim p) = br.value x y p
+        intro x y; rw [←bp.eval,bp.trim_eval,bp.eval]
+      constructor
+      · intro f x i j y a b; rw [←e x y]; exact f x i j y a b
+      · intro f x i j y a b; rw [e x y]; exact f x i j y a b
+
++ bp.negative_iff (l h : ℝ) (p : list (list ℝ)) :
+    ¬bp.test l h p ↔ ∃ x, ∃ y, l ≤ x ∧ x ≤ h ∧ 0 ≤ y ∧ y ≤ 1 ∧ br.value x y p < 0
+  constructor
+  · intro no; by_contra bad; apply no; apply (bp.test_iff l h p).mpr
+    intro x i j y a b; by_contra z; exact bad ⟨x,y,i,j,a,b,by linarith⟩
+  · intro v ok; obtain ⟨x,y,i,j,a,b,z⟩ := v
+    linarith [(bp.test_iff l h p).mp ok x i j y a b]

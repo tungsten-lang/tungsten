@@ -1,0 +1,10 @@
+import finite_centered_bessel
+
++ svt.error (k : ℕ) (H P X : ℕ → ℕ → ℝ) (h : fsv.inv k H P X)
+    (t : smq.tr k H = 119) (g : smq.inner k H H = 1105) (r : smq.tr k P = 13) :
+    smq.inner k (fsv.res H P X) (fsv.res H P X) < 1050000
+  have e := fsv.spread k H P X h t g r
+  linarith [fsv.residual k H P X h (by linarith)]
+
++ svt.spread : 25*1105+46^2*13 = 393+460*119
+  decide

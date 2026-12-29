@@ -1,0 +1,35 @@
+-- Retain the last grid inequality near the full-price endpoint.
+import dyadic_laser_caps
+import dyadic_price_bounds
+
++ lzr.ratio3 : dwg.sound (dwg.Cap.mk 19 38 82)
+  apply dwg.shrink 19 38 82 292 (by decide)
+  exact db.laser_cap 6935 1387 2774 (2^4977) (2^4503) 3 1 23944 (by decide)
+
++ lzr.ratio4 : dwg.sound (dwg.Cap.mk 7 21 37)
+  apply dwg.shrink 7 21 37 776 (by decide)
+  exact db.laser_cap 8148 1358 4074 (2^5266) (2^4904) 4 1 28712 (by decide)
+
++ lzr.ratio5 : dwg.sound (dwg.Cap.mk 11 44 69)
+  apply dwg.shrink 11 44 69 256 (by decide)
+  exact db.laser_cap 4928 704 2816 (2^2887) (2^2748) 5 1 17664 (by decide)
+
++ lzr.ratio8 : dwg.sound (dwg.Cap.mk 19 133 176)
+  apply dwg.shrink 19 133 176 152 (by decide)
+  exact db.laser_cap 7220 722 5054 (2^3356) (2^3273) 8 1 26752 (by decide)
+
+-> db.laser_bounds : list dwg.Cap :=
+  [dwg.Cap.mk 25 0 61, dwg.Cap.mk 10 5 29, dwg.Cap.mk 11 11 37, dwg.Cap.mk 19 38 82, dwg.Cap.mk 7 21 37, dwg.Cap.mk 11 44 69, dwg.Cap.mk 19 133 176, dwg.Cap.mk 4 60 69]
+
++ lzr.legal : all dwg.legal db.laser_bounds
+  decide
+
++ lzr.sound : all dwg.sound db.laser_bounds
+  simp only [db.laser_bounds,all]
+  exact ⟨lzr.symmetric,lzr.half,lzr.twice,lzr.ratio3,lzr.ratio4,lzr.ratio5,lzr.ratio8,dwg.band60⟩
+
+-> db.laser_budget (m n a b c : ℕ) : Prop := db.hull_budget db.laser_bounds m n a b c
+
++ db.laser_budget_iff (m n a b c : ℕ) (p : 0 < m) (q : 0 < n) :
+    db.laser_budget m n a b c ↔ dwg.limits db.laser_bounds a b c (log 2) (log (n:ℝ)-log (m:ℝ))
+  exact db.hull_budget_iff _ lzr.legal m n a b c p q

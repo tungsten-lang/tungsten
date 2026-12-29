@@ -1,0 +1,58 @@
+-- Three tests on arbitrary subsets of the plane. Each test is
+-- monotone and distributes over finite unions, even with overlap.
+import rectangle_dimension
+
+inductive pg.Test | pg_some | pg_many | pg_area
+
+-> pg.large (P : ℝ × ℝ → Prop) : pg.Test → Prop
+  | pg_some => ∃ z, P z
+  | pg_many => ¬set.finite P
+  | pg_area => pg.rich P
+
++ pg.large_mono (P Q : ℝ × ℝ → Prop) (sub : ∀ z, P z → Q z) (t : pg.Test) :
+    pg.large P t → pg.large Q t
+  intro h; cases t <;> simp only [pg.large] at h ⊢
+  · obtain ⟨z,u⟩ := h; exact ⟨z,sub z u⟩
+  · intro k; exact h (set.finite_mono P Q sub k)
+  · intro k; apply h; refine set.finite_mono (pg.wide P) (pg.wide Q) ?_ k
+    intro x u v; apply u
+    exact set.finite_mono (pg.section P x) (pg.section Q x) (by intro y; exact sub (x,y)) v
+
++ pg.finite_or (P Q : α → Prop) :
+    set.finite (fun x => P x ∨ Q x) ↔ set.finite P ∧ set.finite Q
+  constructor
+  · intro h; constructor
+    · exact set.finite_mono P _ (by intro x k; left; exact k) h
+    · exact set.finite_mono Q _ (by intro x k; right; exact k) h
+  · intro h; exact set.finite_or P Q h.1 h.2
+
++ pg.wide_or (P Q : ℝ × ℝ → Prop) (x : ℝ) :
+    pg.wide (fun z => P z ∨ Q z) x ↔ pg.wide P x ∨ pg.wide Q x
+  have h := pg.finite_or (pg.section P x) (pg.section Q x)
+  change (¬set.finite (fun y => pg.section P x y ∨ pg.section Q x y)) ↔ ¬set.finite (pg.section P x) ∨ ¬set.finite (pg.section Q x)
+  rw [h]; tauto
+
++ pg.rich_or (P Q : ℝ × ℝ → Prop) :
+    pg.rich (fun z => P z ∨ Q z) ↔ pg.rich P ∨ pg.rich Q
+  unfold pg.rich
+  rw [pg.finite_change _ (fun x => pg.wide P x ∨ pg.wide Q x) (pg.wide_or P Q),pg.finite_or]
+  tauto
+
++ pg.large_or (P Q : ℝ × ℝ → Prop) (t : pg.Test) :
+    pg.large (fun z => P z ∨ Q z) t ↔ pg.large P t ∨ pg.large Q t
+  cases t <;> simp only [pg.large]
+  · constructor
+    · intro h; obtain ⟨z,u⟩ := h; obtain a | b := u
+      · left; exact ⟨z,a⟩
+      · right; exact ⟨z,b⟩
+    · intro h; obtain a | b := h
+      · obtain ⟨z,u⟩ := a; exact ⟨z,by left; exact u⟩
+      · obtain ⟨z,u⟩ := b; exact ⟨z,by right; exact u⟩
+  · rw [pg.finite_or]; tauto
+  · exact pg.rich_or P Q
+
++ pg.rich_many (P : ℝ × ℝ → Prop) (h : pg.rich P) : ¬set.finite P
+  intro k; exact ((pg.finite_iff P).mp k).2 (pg.has (pg.wide P) h)
+
++ pg.many_some (P : ℝ × ℝ → Prop) (h : ¬set.finite P) : ∃ z, P z
+  by_contra k; exact h (fc.finite P 0 ((fc.none P).mpr k))

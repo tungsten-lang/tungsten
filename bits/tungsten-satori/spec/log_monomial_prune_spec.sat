@@ -1,0 +1,160 @@
+-- Check extension explanations and both polarities of each
+-- Boolean operation, including short-circuiting a dead branch.
+import log_monomial_prune
+
+-> hpt.x : sc.Expr := sc_arg 0
+-> hpt.y : sc.Expr := sc_arg 1
+-> hpt.three : sc.Expr := sc_sum mlp.two sc_one
+-> hpt.x2 : sc.Expr := sc_product hpt.x hpt.x
+-> hpt.y2 : sc.Expr := sc_product hpt.y hpt.y
+-> hpt.a : qp.Rule := qp_eq hpt.x2 mlp.two
+-> hpt.b : qp.Rule := qp_eq hpt.y2 mlp.two
+-> hpt.c : qp.Rule := qp_eq hpt.x2 hpt.three
+-> hpt.d : qp.Rule := qp_eq hpt.y2 hpt.three
+-> hpt.e : qp.Rule := qp_eq mlp.xy mlp.two
+-> hpt.grid : qp.Rule := qp_and (qp_or hpt.a hpt.c) (qp_or hpt.b hpt.d)
+-> hpt.cut : qp.Rule := qp_lt (sc_product mlp.two mlp.xy) hpt.three
+-> hpt.strip : qp.Rule := qp_and (qp_lt mlp.two mlp.xy) (qp_lt mlp.xy hpt.three)
+-> hpt.skew : qp.Rule := qp_eq (sc_product mlp.two (sc_product hpt.x2 hpt.x)) (sc_product hpt.three hpt.y2)
+-> hpt.point : qp.Rule := qp_and hpt.a hpt.b
+-> hpt.thin : qp.Rule := qp_and hpt.a (qp_not hpt.b)
+-> hpt.other : qp.Rule := qp_eq (sc_sum hpt.x hpt.y) mlp.two
+
+-> hpt.xrow : fme.Row := fme.Row.mk 1 0 0 0 1 True
+-> hpt.yrow : fme.Row := fme.Row.mk 0 0 1 0 1 True
+-> hpt.bad : fme.Row := fme.Row.mk 0 1 0 1 1 False
+-> hpt.base : list fme.Row := [hpt.xrow,hpt.yrow]
+-> hpt.dead : fme.Row := fme.Row.mk 0 0 0 0 1 False
+
++ hpt.empty : hp.safe hpt.xrow []
+  decide
+
++ hpt.first : ¬hp.safe hpt.dead []
+  decide
+
++ hpt.first_replay : phx.check [hpt.dead] (hp.explain hpt.dead [])
+  decide
+
++ hpt.prefix : phx.feasible hpt.base
+  decide
+
++ hpt.third : ¬hp.safe hpt.bad hpt.base
+  decide
+
++ hpt.replay : phx.check (hpt.bad :: hpt.base) (hp.explain hpt.bad hpt.base)
+  decide
+
++ hpt.changed : ¬phx.check (hpt.xrow :: hpt.base) (hp.explain hpt.bad hpt.base)
+  decide
+
++ hpt.only_one : length (hp.push hpt.bad [hpt.base,[hpt.xrow]]) = 1
+  decide
+
++ hpt.drop : length (mlp.prune 0 hpt.cut) = 0
+  decide
+
++ hpt.keep : length (mlp.prune 1 hpt.cut) = 1
+  decide
+
++ hpt.point_ok : mlp.quick 0 hpt.point pg_some
+  decide
+
++ hpt.point_small : ¬mlp.quick 0 hpt.point pg_many
+  decide
+
++ hpt.grid_size : mlp.quick_count 0 hpt.grid 0 = fc_exact 4
+  decide
+
++ hpt.strip_area : mlp.quick 0 hpt.strip pg_area
+  decide
+
++ hpt.skew_curve : mlp.quick 1 hpt.skew pg_many
+  decide
+
++ hpt.skew_thin : ¬mlp.quick 1 hpt.skew pg_area
+  decide
+
++ hpt.negative : length (mlp.prune 0 hpt.thin) = 1
+  decide
+
++ hpt.alternatives : length (mlp.prune 1 hpt.thin) = 2
+  decide
+
++ hpt.distinct : mlp.quick_count 1 (qp_or hpt.point hpt.point) 0 = fc_exact 1
+  decide
+
++ hpt.infinite : mlp.quick_count 0 hpt.e 0 = fc_infinite
+  decide
+
++ hpt.more : mlp.quick_count 0 hpt.cut 0 = fc_exact 0
+  decide
+
++ hpt.unsupported : ¬mlp.ready hpt.other
+  decide
+
++ hpt.fallback : mlp.quick 0 hpt.other pg_some ↔ mlp.rule 0 hpt.other pg_some
+  rw [mlp.quick,if_neg hpt.unsupported]
+
++ hpt.fallback_count : mlp.quick_count 0 hpt.other 0 = mlp.count 0 hpt.other 0
+  rw [mlp.quick_count,if_neg hpt.unsupported]
+
++ hpt.negated_or : ¬mlp.quick 1 (qp_not (qp_or hpt.a (qp_not hpt.a))) pg_some
+  decide
+
++ hpt.negated_and : mlp.quick 1 (qp_not (qp_and hpt.a (qp_not hpt.a))) pg_area
+  decide
+
++ hpt.spectrum (s : ℝ) (hs : 0 < s) : pg.large (qp.attained 0 s hpt.strip) pg_area
+  exact (mlp.quick_rates 0 hpt.strip pg_area s hs).mp hpt.strip_area
+
+-> hpt.grow : ℕ → qp.Rule
+  | 0 => hpt.b
+  | n + 1 => qp_and (qp_or hpt.a hpt.c) (hpt.grow n)
+
+-> hpt.prefix_cut (n : ℕ) : qp.Rule := qp_and hpt.cut (hpt.grow n)
+
++ hpt.raw : length (mlp.compile 0 (hpt.prefix_cut 5)) = 32
+  decide
+
++ hpt.early : length (mlp.prune 0 (hpt.prefix_cut 32)) = 0
+  decide
+
++ hpt.live_early : length (mlp.prune 1 (hpt.grow 3)) = 2
+  decide
+
++ hpt.meet_size (xs ys : list (list fme.Row)) :
+    length (fme.meet xs ys) = length xs * length ys
+  unfold fme.meet
+  induction xs with x xs ih
+  · simp only [pg.cross,length]; ring
+  · simp only [pg.cross,length_append,fc.map_length,ih,length]; ring
+
++ hpt.growth (n : ℕ) : length (mlp.clauses (hpt.grow n) False) = 2^n
+  induction n with n ih
+  · decide
+  · have two : length (mlp.clauses (qp_or hpt.a hpt.c) False) = 2 := by decide
+    rw [succ_eq_add_one.nat,pow_succ.nat]
+    change length (fme.meet (mlp.clauses (qp_or hpt.a hpt.c) False) (mlp.clauses (hpt.grow n) False)) = 2^n * 2
+    rw [hpt.meet_size,two,ih]; ring
+
++ hpt.before (n : ℕ) : length (mlp.compile 0 (hpt.prefix_cut n)) = 2^n
+  have one : length (mlp.clauses hpt.cut False) = 1 := by decide
+  change length (fme.meet [mlp.box 0] (fme.meet (mlp.clauses hpt.cut False) (mlp.clauses (hpt.grow n) False))) = 2^n
+  rw [hpt.meet_size,hpt.meet_size,one,hpt.growth]; simp only [length]; ring
+
++ hpt.after (n : ℕ) : mlp.prune 0 (hpt.prefix_cut n) = []
+  have h : ¬False := by tauto
+  have e : hp.walk hpt.cut False [mlp.box 0] = [] := by decide
+  simp only [mlp.prune,hpt.prefix_cut,hp.walk,if_neg h,e,hp.bind]
+
+#axioms hpt.before
+#axioms hpt.after
+#axioms hp.extend
+#axioms hp.conflict
+#axioms hp.walk_at
+#axioms mlp.live
+#axioms mlp.prune_model
+#axioms mlp.prune_sat
+#axioms mlp.quick_rates
+#axioms mlp.quick_count_ok
+#axioms hpt.spectrum

@@ -1,0 +1,72 @@
+-- All minimum supports, indexed by distinct original positions.
+-- A row may occur at more than one position.
+import core_blockers
+import log_min_relative
+
++ mnc.keys_once (xs : list α) : mco.unique (frc.keys xs)
+  induction xs with a xs ih
+  · trivial
+  · simp only [frc.keys,mco.unique,mco.in_map]
+    constructor
+    · intro h; obtain ⟨i,m,k⟩ := h; omega
+    · exact mco.unique_map (fun i => i+1) (by intro i j e; omega) _ ih
+
+-> mnc.good (bs rs : list fme.Row) (t : pg.Test) : list ℕ → Prop :=
+  mco.pull (frc.read rs) (mco.relative bs (mnc.pass t))
+
++ mnc.good_down (bs rs : list fme.Row) (t : pg.Test) : mco.down (mnc.good bs rs t)
+  exact mco.pull_down (frc.read rs) _ (mco.relative_down bs _ (mnc.down t))
+
++ mnc.good_at (bs rs : list fme.Row) (t : pg.Test) :
+    mnc.good bs rs t (frc.keys rs) ↔ fme.test (bs ++ rs) t
+  exact mco.full rs _ _ (mnc.source rs) _ (mco.relative_down bs _ (mnc.down t))
+
++ mnc.good_bound (bs rs : list fme.Row) (t : pg.Test) :
+    mco.bound (frc.keys rs) (mnc.good bs rs t) (mnc.bound t)
+  intro h; rw [mnc.good_at] at h
+  have g : mco.found (bs ++ rs) (mnc.pass t) (mnc.bound t) := mnc.test_bound (bs ++ rs) t h
+  have k := mco.relative_found bs rs _ (mnc.down t) _ g
+  exact mco.pull_found rs _ _ (mnc.source rs) _ _ k
+
+-> mnc.ties (bs rs : list fme.Row) (t : pg.Test) : list (list ℕ) :=
+  mco.family (frc.keys rs) (mnc.good bs rs t) (mnc.bound t)
+
++ mnc.ties_once (bs rs : list fme.Row) (t : pg.Test) : mco.unique (mnc.ties bs rs t)
+  exact mco.no_repeats _ _ _ (mnc.keys_once rs)
+
++ mnc.ties_order (bs rs : list fme.Row) (t : pg.Test) (is js : list ℕ)
+    (m : is ∈ mnc.ties bs rs t) (k : js ∈ mnc.ties bs rs t) (e : mco.same is js) : is = js
+  exact mco.canonical (frc.keys rs) (mnc.good bs rs t) (mnc.bound t) (mnc.keys_once rs) is js m k e
+
++ mnc.ties_iff (bs rs : list fme.Row) (t : pg.Test) :
+    (∃ is, is ∈ mnc.ties bs rs t) ↔ ¬pg.large (fme.region (bs ++ rs)) t
+  rw [mnc.ties,mco.any_optimal _ _ (mnc.good_down bs rs t) _ (mnc.good_bound bs rs t),mnc.good_at,fme.test_iff]
+
++ mnc.within_optimal (bs rs : list fme.Row) (t : pg.Test) (w : mnc.Cert)
+    (h : mnc.within bs rs t w) : mco.optimal (frc.keys rs) (mnc.good bs rs t) w.ids
+  have v : frc.verify (bs ++ mnc.rows rs w.ids) t w.trace →
+      ¬mco.relative bs (mnc.pass t) (map (frc.read rs) w.ids)
+    exact frc.test_sound (bs ++ mnc.rows rs w.ids) t w.trace
+  have d := mco.relative_down bs _ (mnc.down t)
+  have a := (mco.accept_at (frc.keys rs) (frc.read rs) _ d (mnc.bound t) w.ids _ v).mp h
+  exact a.2.2
+
++ mnc.bind_iff (bs rs : list fme.Row) (t : pg.Test) (is : list ℕ) :
+    mnc.within bs rs t (mnc.bind bs rs t is) ↔ mco.optimal (frc.keys rs) (mnc.good bs rs t) is
+  constructor
+  · intro k; exact mnc.within_optimal bs rs t (mnc.bind bs rs t is) k
+  · intro k
+    have a := mnc.good_bound bs rs t (mco.failure _ _ (mnc.good_down bs rs t) is k)
+    have l := mco.size _ _ is k _ a
+    have v := mnc.local_focus bs rs t is k.2.1
+    have e := (mco.lower_iff _ _ (mnc.good_down bs rs t) (length is)).mpr ((mco.no_shorter _ _ _).mp k).2.2
+    exact ⟨l,(list.all_iff _ _).mpr k.1,v,e⟩
+
++ mnc.tie_ok (bs rs : list fme.Row) (t : pg.Test) (is : list ℕ) (h : is ∈ mnc.ties bs rs t) :
+    mnc.within bs rs t (mnc.bind bs rs t is)
+  apply (mnc.bind_iff bs rs t is).mpr
+  exact mco.family_sound _ _ (mnc.good_down bs rs t) _ (mnc.good_bound bs rs t) is h
+
++ mnc.tie_complete (bs rs : list fme.Row) (t : pg.Test) (w : mnc.Cert) (h : mnc.within bs rs t w) :
+    ∃ is, is ∈ mnc.ties bs rs t ∧ mco.same w.ids is ∧ length w.ids = length is
+  exact (mco.optimal_iff _ _ (mnc.good_down bs rs t) _ (mnc.good_bound bs rs t) w.ids).mp (mnc.within_optimal bs rs t w h)

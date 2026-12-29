@@ -1,0 +1,33 @@
+-- The excess over the frame potential lower bound is a sum of
+-- squares. Zero excess recovers every entry of the frame operator.
+import finite_frame_energy
+
+-> ftd.error (m : ℕ) (X : ℕ → ℕ → ℝ) (r : ℝ) (i j : ℕ) : ℝ :=
+  sqf.form m X i j-r*fp.unit i j
+
+-> ftd.variance (k m : ℕ) (X : ℕ → ℕ → ℝ) (r : ℝ) : ℝ :=
+  ∑ i < k, finite_l2.dot k (ftd.error m X r i) (ftd.error m X r i)
+
++ ftd.expand (k : ℕ) (x : ℕ → ℝ) (r : ℝ) (i : ℕ) (hi : i < k) :
+    finite_l2.dot k (fun j => x j-r*fp.unit i j) (fun j => x j-r*fp.unit i j) =
+      finite_l2.dot k x x-2*r*x i+r^2
+  have t : finite_l2.dot k (fp.unit i) (fp.unit i) = 1 := by rw [fp.id k i hi i hi,fp.unit,if_pos (by rfl)]
+  have b : finite_l2.dot k (fp.unit i) (fun j => x j-r*fp.unit i j) = x i-r
+    rw [finite_l2.dot_comm,fp.subtract,t,fp.read k i x hi]; ring
+  rw [fp.subtract,b,finite_l2.dot_comm,fp.subtract,finite_l2.dot_comm k (fp.unit i),fp.read k i x hi]; ring
+
++ ftd.variance_value (k m : ℕ) (X : ℕ → ℕ → ℝ) (a r : ℝ)
+    (p : ∀ i < m, finite_l2.dot k (X i) (X i) = a) :
+    ftd.variance k m X r = ftd.square k m X-2*r*((m:ℝ)*a)+(k:ℝ)*r^2
+  rw [ftd.axis,←ftd.trace k m X a p,←sum_const_mul.real,←sum_sub.real,←sum_const.real,←sum_add.real]
+  unfold ftd.variance; apply sum_below.congr
+  intro i hi; exact ftd.expand k (sqf.form m X i) r i hi
+
++ ftd.nonneg (k m : ℕ) (X : ℕ → ℕ → ℝ) (r : ℝ) : 0 ≤ ftd.variance k m X r
+  unfold ftd.variance; apply sum_nonneg.real; intro i hi; exact fp.norm k _
+
++ ftd.tight (k m : ℕ) (X : ℕ → ℕ → ℝ) (r : ℝ) (h : ftd.variance k m X r = 0) :
+    ∀ i < k, ∀ j < k, sqf.form m X i j = r*fp.unit i j
+  have e := (sum_below.eq_zero_iff.real (fun i => finite_l2.dot k (ftd.error m X r i) (ftd.error m X r i)) k (by intro i hi; exact fp.norm k _)).mp h
+  intro i hi j hj; have t := fsq.norm_zero k _ (e i hi) j hj
+  rw [ftd.error] at t; linarith

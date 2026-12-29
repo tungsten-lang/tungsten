@@ -1,0 +1,59 @@
+-- Compress whole packets of binary symbols into a larger alphabet.
+-- The lower price bound uses a finite integer packing certificate.
+import dyadic_alphabet_sum
+import dyadic_triangle_thirteen
+import weighted_log_product
+
++ dal.log_power (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow 1) V)
+    (i j a : ℕ) :
+    log (V (dal.edge i j (2^a))) = (a:ℝ)*log (V (dsa.edge i j))
+  have h : spectral.Point (db.Odata 1 1) (fun X => 1*log (V X)) := sc.point db.old (db.oldBelow 1) 1 (by decide) V v
+  have z := logw.power _ (dal.adds 1 1 _ h (dj.ends i j)) 2 (by decide) a
+  have t := dal.same 1 1 _ h _ _ (dal.binary 1 (dj.ends i j))
+  simp only [one_mul.real] at z t
+  rw [←t] at z; exact z
+
++ dal.packet (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow 1) V)
+    (k p r : ℕ) (a : 0 < k) (h : 2^p ≤ k^r) :
+    (p:ℝ)*log (V (dsa.edge 1 2)) ≤ (r:ℝ)*log (V (dal.edge 1 2 k))
+  have u := db.alphabet_mono 1 (2^p) (k^r) (dj.ends 1 2) ⟨1,by decide,by left; rfl⟩ (by exact pow_pos.nat 2 p (by decide)) h
+  have t := v.mono _ _ u
+  have e := (log_le_log _ _ (v.positive (dal.edge 1 2 (2^p))) (v.positive (dal.edge 1 2 (k^r)))).mpr t
+  have w : spectral.Point (db.Odata 1 1) (fun X => 1*log (V X)) := sc.point db.old (db.oldBelow 1) 1 (by decide) V v
+  have z := logw.power _ (dal.adds 1 1 _ w (dj.ends 1 2)) k a r
+  simp only [one_mul.real] at z
+  rw [←dal.log_power V v 1 2 p]; unfold dal.edge; rw [←z]; exact e
+
+-> dal.test (m k a p r L U : ℕ) : Prop :=
+  0 < k ∧ k ≤ m*m ∧ 2^a = m+1 ∧ 0 < a ∧ 0 < p ∧ 0 < r ∧ 2^p ≤ k^r ∧
+  wlp.test ((m+1)*(m+1)+1) p (a*r) L (a*p*U)
+
++ dal.combine (a p r L U x y z w : ℝ) (b : 0 < a) (c : 0 < p) (l : 0 ≤ L)
+    (pack : p*z ≤ r*w) (price : L*(p*(a*x+a*y)+(a*r)*w) ≤ a*p*U*log 2) :
+    L*(x+y+z) ≤ U*log 2
+  have t := mul_le_mul_of_nonneg_left.real _ _ (a*L) pack (mul_nonneg.real _ _ (by linarith) l)
+  by_contra bad
+  have s : U*log 2 < L*(x+y+z) := by linarith
+  linarith [mul_lt_mul_of_pos_left.real _ _ (a*p) s (mul_pos.real a p b c)]
+
++ dal.log_bound (m k a p r L U : ℕ) (fit : dal.test m k a p r L U)
+    (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow 1) V) :
+    (L:ℝ)*log (V dsa.triangle) ≤ (U:ℝ)*log 2
+  obtain ⟨c,h,w,b,f,g,t,e⟩ := fit
+  have s := dal.rates V v m m k c h
+  have x := v.positive (dal.edge 0 1 (m+1)); have y := v.positive (dal.edge 0 2 (m+1))
+  have price := wlp.bound ((m+1)*(m+1)+1) p (a*r) L (a*p*U) (by omega) f (mul_pos.nat a r b g) e
+    _ _ (mul_pos.real _ _ x y) (v.positive (dal.edge 1 2 k)) s
+  rw [log_mul _ _ x y,←w,dal.log_power V v 0 1 a,dal.log_power V v 0 2 a] at price
+  simp only [cast_mul.real] at price
+  unfold dsa.triangle
+  rw [v.mul,v.mul,log_mul _ _ (mul_pos.real _ _ (v.positive (dsa.edge 0 1)) (v.positive (dsa.edge 0 2))) (v.positive (dsa.edge 1 2)),log_mul _ _ (v.positive (dsa.edge 0 1)) (v.positive (dsa.edge 0 2))]
+  exact dal.combine _ _ _ _ _ _ _ _ _ ((cast_pos.real _).mpr b) ((cast_pos.real _).mpr f) (cast_nonneg.real L) (dal.packet V v k p r c t) price
+
++ dal.base (m k a p r L U : ℕ) (fit : dal.test m k a p r L U) :
+    db.oldBelow 1 (seg.power db.old dsa.triangle L) (seg.power db.old dsa.full U)
+  apply (db.values_old 1 _ _).mpr; intro V v
+  rw [dsa.val_power V v,dsa.val_power V v,dsa.full_val V v]
+  have e := v.positive dsa.triangle
+  rw [←log_le_log _ _ (pow_pos.real _ L e) (pow_pos.real 2 U (by decide)),log_pow _ _ e,log_pow 2 U (by decide)]
+  exact dal.log_bound m k a p r L U fit V v

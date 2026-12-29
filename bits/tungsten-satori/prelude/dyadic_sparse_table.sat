@@ -1,0 +1,93 @@
+-- A sparse nonnegative tensor supplied by a list of coordinate labels.
+-- Repetitions give integer multiplicities. Restricting to fewer sites
+-- keeps all contributions even if two labels then coincide.
+import dyadic_alphabet
+
+-> xt.at (d : ℕ) (P : ℕ → ℕ → ℕ) (i : ℕ) (x : ℕ → ℕ) : Prop :=
+  ∀ s < d+2, x s = P i s
+
+-> xt.table (k : ℕ) (P : ℕ → ℕ → ℕ) : da.Form :=
+  da.Form.mk (fun F => ∑ i < k, F (P i))
+
++ xt.finite (k : ℕ) (P : ℕ → ℕ → ℕ) : da.Finite (xt.table k P)
+  exact ⟨k,0,fun _ => 1,P,by intro i; exact da.one 0,by intro F; simp [xt.table]⟩
+
+-> xt.inside (d k : ℕ) (P : ℕ → ℕ → ℕ) : Prop := ∀ i < k, ∀ s < d+2, P i s < k
+
+-> xt.weight (d k : ℕ) (P : ℕ → ℕ → ℕ) (x : ℕ → ℕ) : ℤ :=
+  ∑ i < k, (if xt.at d P i x then (1:ℤ) else 0)
+
+-> xt.array (d k : ℕ) (P : ℕ → ℕ → ℕ) : db.Array :=
+  db.Array.mk k k (fun _ => k) 0 (fun i j x => xt.weight d k P (dsym.address d i j x))
+
+-> db.sparse (k : ℕ) (P : ℕ → ℕ → ℕ) : db.Old :=
+  db.single [db.Tensor.mk (fun d => xt.array d k P)]
+
++ xt.address (d k : ℕ) (P : ℕ → ℕ → ℕ) (x : ℕ → ℕ) :
+    dsym.raw d (xt.array d k P) x = xt.weight d k P x
+  have e : ∀ i, xt.at d P i (dsym.address d (x (d+1)) (x d) (db.limit d x)) ↔ xt.at d P i x
+    intro i; constructor
+    · intro t s hs; have a := t s hs; rw [dsym.recover d x s hs] at a; exact a
+    · intro t s hs; rw [dsym.recover d x s hs]; exact t s hs
+  change xt.weight d k P (dsym.address d (x (d+1)) (x d) (db.limit d x)) = xt.weight d k P x
+  simp only [xt.weight,e]
+
++ xt.cast (d k : ℕ) (P : ℕ → ℕ → ℕ) (x : ℕ → ℕ) :
+    (xt.weight d k P x:ℝ) = ∑ i < k, db.bit (xt.at d P i x)
+  unfold xt.weight; induction k with k ih
+  · simp [int_cast_zero.real]
+  · rw [succ_eq_add_one.nat,sum_below_succ,sum_below_succ,int_cast_add.real,ih]
+    unfold db.bit; by_cases e : xt.at d P k x <;> simp [e,int_cast_zero.real,int_cast_one.real]
+
++ xt.valid (d k : ℕ) (P : ℕ → ℕ → ℕ) (p : 0 < k) (r : xt.inside d k P) : dm.valid d (xt.array d k P)
+  refine ⟨P 0 (d+1),r 0 p (d+1) (by omega),P 0 d,r 0 p d (by omega),P 0,?_,?_⟩
+  · intro s hs; exact r 0 p s (by omega)
+  · change dsym.raw d (xt.array d k P) (P 0) ≠ 0
+    rw [xt.address]; intro u
+    have a : xt.at d P 0 (P 0) := by intro s hs; rfl
+    have t := xt.cast d k P (P 0)
+    rw [u,int_cast_zero.real] at t
+    have b := sum_below.mono.real (fun i => db.bit (xt.at d P i (P 0))) 1 k (by omega)
+      (by intro i lo hi; unfold db.bit; by_cases h : xt.at d P i (P 0) <;> simp [h])
+    rw [dr.one_sum,←t] at b; unfold db.bit at b; rw [if_pos a] at b; linarith
+
++ xt.entry (d k : ℕ) (P : ℕ → ℕ → ℕ) (x : ℕ → ℕ) :
+    dm.entry d (xt.array d k P) x = ∑ i < k, db.bit (xt.at d P i x)
+  change (dsym.raw d (xt.array d k P) x : ℝ)/2^0 = ∑ i < k, db.bit (xt.at d P i x)
+  rw [xt.address,xt.cast,pow_zero.real]; ring
+
++ xt.eval (d k : ℕ) (P : ℕ → ℕ → ℕ) (F : (ℕ → ℕ) → ℝ) (i : ℕ) (hi : i < k) (r : xt.inside d k P) :
+    db.grid (dm.axes d (xt.array d k P)) (d+2) (fun x => db.bit (xt.at d P i x) * F (db.limit (d+2) x)) =
+    F (db.limit (d+2) (P i))
+  apply dr.grid_eval _ (P i) (d+2)
+  · intro s hs
+    have t : dm.axes d (xt.array d k P) s = k := by simp [dm.axes,xt.array]
+    rw [t]; exact r i hi s hs
+  · intro x e; have a : xt.at d P i x := by exact e
+    unfold db.bit; rw [if_pos a,one_mul.real,dr.limits _ _ _ e]
+  · intro x e; have a : ¬xt.at d P i x := by exact e
+    unfold db.bit; rw [if_neg a,zero_mul.real]
+
++ xt.form (d k : ℕ) (P : ℕ → ℕ → ℕ) (p : 0 < k) (r : xt.inside d k P) :
+    da.Iso (dp.form d (db.sparse k P)) (dm.cut (d+2) (xt.table k P))
+  have f : da.Iso (dp.form d (db.sparse k P)) (dm.table d (xt.array d k P))
+    unfold dp.form; unfold db.sparse; rw [db.group_single]
+    exact dm.wrap d (db.Tensor.mk (fun n => xt.array n k P)) (xt.valid d k P p r)
+  refine da.trans _ _ _ f ?_
+  apply dm.ident; intro F; rw [dm.eval]
+  have u := da.grid_sum (dm.axes d (xt.array d k P)) (d+2) k
+    (fun i x => db.bit (xt.at d P i x) * F (db.limit (d+2) x))
+  simp only [sum_mul_const.real] at u
+  simp [dm.cut,da.map,xt.table,xt.entry]; rw [←u]
+  apply sum_below.congr; intro i hi; exact xt.eval d k P F i hi r
+
++ xt.active (d k : ℕ) (P : ℕ → ℕ → ℕ) (p : 0 < k) (r : xt.inside d k P)
+    (a : ∀ i < k, ∀ s, d+2 ≤ s → P i s = 0) :
+    da.Iso (dp.form d (db.sparse k P)) (xt.table k P)
+  refine da.trans _ _ _ (xt.form d k P p r) ?_
+  apply dm.ident; intro F
+  change (∑ i < k, F (db.limit (d+2) (P i))) = ∑ i < k, F (P i)
+  apply sum_below.congr; intro i hi; congr 1; funext s; unfold db.limit
+  by_cases t : s < d+2
+  · rw [if_pos t]
+  · rw [if_neg t,a i hi s (by omega)]

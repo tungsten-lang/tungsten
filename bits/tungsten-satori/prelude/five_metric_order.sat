@@ -1,0 +1,102 @@
+-- A finite dual test for the cone of five-point pseudometrics.
+-- Signed x is a supply minus a request, in lexicographic edge order.
+import five_slacks
+import five_pair_test
+
+-> five.Cuts (x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) : Prop :=
+  0 ≤ x01+x02+x03+x04 ∧
+  0 ≤ x01+x12+x13+x14 ∧
+  0 ≤ x02+x12+x23+x24 ∧
+  0 ≤ x03+x13+x23+x34 ∧
+  0 ≤ x04+x14+x24+x34 ∧
+  0 ≤ x02+x03+x04+x12+x13+x14 ∧
+  0 ≤ x01+x03+x04+x12+x23+x24 ∧
+  0 ≤ x01+x02+x04+x13+x23+x34 ∧
+  0 ≤ x01+x02+x03+x14+x24+x34 ∧
+  0 ≤ x01+x02+x13+x14+x23+x24 ∧
+  0 ≤ x01+x03+x12+x14+x23+x34 ∧
+  0 ≤ x01+x04+x12+x13+x24+x34 ∧
+  0 ≤ x02+x03+x12+x13+x24+x34 ∧
+  0 ≤ x02+x04+x12+x14+x23+x34 ∧
+  0 ≤ x03+x04+x13+x14+x23+x24
+
+-- The distance across a 2+3 partition is one, within each part
+-- it is two. Equivalently, twice the total less the pair cut.
+-> five.Extra (x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) : Prop :=
+  (x02+x03+x04+x12+x13+x14) ≤ 2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34) ∧
+  (x01+x03+x04+x12+x23+x24) ≤ 2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34) ∧
+  (x01+x02+x04+x13+x23+x34) ≤ 2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34) ∧
+  (x01+x02+x03+x14+x24+x34) ≤ 2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34) ∧
+  (x01+x02+x13+x14+x23+x24) ≤ 2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34) ∧
+  (x01+x03+x12+x14+x23+x34) ≤ 2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34) ∧
+  (x01+x04+x12+x13+x24+x34) ≤ 2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34) ∧
+  (x02+x03+x12+x13+x24+x34) ≤ 2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34) ∧
+  (x02+x04+x12+x14+x23+x34) ≤ 2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34) ∧
+  (x03+x04+x13+x14+x23+x24) ≤ 2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+
++ five.balance (d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 h0 h1 h2 h3 h4 u : ℝ)
+    (hu : u = h0+h1+h2+h3+h4-2*(d01+d02+d03+d04+d12+d13+d14+d23+d24+d34))
+    (x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) :
+    6*(d01*x01+d02*x02+d03*x03+d04*x04+d12*x12+d13*x13+d14*x14+d23*x23+d24*x24+d34*x34) =
+      3*h0*(x01+x02+x03+x04) +
+      3*h1*(x01+x12+x13+x14) +
+      3*h2*(x02+x12+x23+x24) +
+      3*h3*(x03+x13+x23+x34) +
+      3*h4*(x04+x14+x24+x34) +
+      (3*(d01+d02+d03+d04+d01+d12+d13+d14-d01)+u-3*h0-3*h1)*(x02+x03+x04+x12+x13+x14) +
+      (3*(d01+d02+d03+d04+d02+d12+d23+d24-d02)+u-3*h0-3*h2)*(x01+x03+x04+x12+x23+x24) +
+      (3*(d01+d02+d03+d04+d03+d13+d23+d34-d03)+u-3*h0-3*h3)*(x01+x02+x04+x13+x23+x34) +
+      (3*(d01+d02+d03+d04+d04+d14+d24+d34-d04)+u-3*h0-3*h4)*(x01+x02+x03+x14+x24+x34) +
+      (3*(d01+d12+d13+d14+d02+d12+d23+d24-d12)+u-3*h1-3*h2)*(x01+x02+x13+x14+x23+x24) +
+      (3*(d01+d12+d13+d14+d03+d13+d23+d34-d13)+u-3*h1-3*h3)*(x01+x03+x12+x14+x23+x34) +
+      (3*(d01+d12+d13+d14+d04+d14+d24+d34-d14)+u-3*h1-3*h4)*(x01+x04+x12+x13+x24+x34) +
+      (3*(d02+d12+d23+d24+d03+d13+d23+d34-d23)+u-3*h2-3*h3)*(x02+x03+x12+x13+x24+x34) +
+      (3*(d02+d12+d23+d24+d04+d14+d24+d34-d24)+u-3*h2-3*h4)*(x02+x04+x12+x14+x23+x34) +
+      (3*(d03+d13+d23+d34+d04+d14+d24+d34-d34)+u-3*h3-3*h4)*(x03+x04+x13+x14+x23+x24)
+  rw [hu]; ring
+
++ five.compare (x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ)
+    (C : five.Cuts x01 x02 x03 x04 x12 x13 x14 x23 x24 x34)
+    (K : five.Extra x01 x02 x03 x04 x12 x13 x14 x23 x24 x34)
+    (d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 : ℝ)
+    (M : five.Metric d01 d02 d03 d04 d12 d13 d14 d23 d24 d34) :
+    0 ≤ d01*x01+d02*x02+d03*x03+d04*x04+d12*x12+d13*x13+d14*x14+d23*x23+d24*x24+d34*x34
+  obtain ⟨m0,m1,m2,m3,m4⟩ := M
+  obtain ⟨h0,l0,f0⟩ := five.least _ _ _ _ _ _ m0
+  obtain ⟨h1,l1,f1⟩ := five.least _ _ _ _ _ _ m1
+  obtain ⟨h2,l2,f2⟩ := five.least _ _ _ _ _ _ m2
+  obtain ⟨h3,l3,f3⟩ := five.least _ _ _ _ _ _ m3
+  obtain ⟨h4,l4,f4⟩ := five.least _ _ _ _ _ _ m4
+  let u := h0+h1+h2+h3+h4-2*(d01+d02+d03+d04+d12+d13+d14+d23+d24+d34)
+  have a := five.trim d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 h0 h1 h2 h3 h4 u u_def f0 f1 f2 f3 f4
+  obtain ⟨s0,s1,s2,s3,s4,p01,p02,p03,p04,p12,p13,p14,p23,p24,p34⟩ := C
+  obtain ⟨k01,k02,k03,k04,k12,k13,k14,k23,k24,k34⟩ := K
+  have b := five.pairs _ _ _ _ _ _ _ _ _ _ a
+      (x02+x03+x04+x12+x13+x14)
+      (x01+x03+x04+x12+x23+x24)
+      (x01+x02+x04+x13+x23+x34)
+      (x01+x02+x03+x14+x24+x34)
+      (x01+x02+x13+x14+x23+x24)
+      (x01+x03+x12+x14+x23+x34)
+      (x01+x04+x12+x13+x24+x34)
+      (x02+x03+x12+x13+x24+x34)
+      (x02+x04+x12+x14+x23+x34)
+      (x03+x04+x13+x14+x23+x24)
+      p01 p02 p03 p04 p12 p13 p14 p23 p24 p34
+      (by intro t; linarith)
+      (by intro t; linarith)
+      (by intro t; linarith)
+      (by intro t; linarith)
+      (by intro t; linarith)
+      (by intro t; linarith)
+      (by intro t; linarith)
+      (by intro t; linarith)
+      (by intro t; linarith)
+      (by intro t; linarith)
+  have g := five.balance d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 h0 h1 h2 h3 h4 u u_def x01 x02 x03 x04 x12 x13 x14 x23 x24 x34
+  have y0 := mul_nonneg.real _ _ l0 s0
+  have y1 := mul_nonneg.real _ _ l1 s1
+  have y2 := mul_nonneg.real _ _ l2 s2
+  have y3 := mul_nonneg.real _ _ l3 s3
+  have y4 := mul_nonneg.real _ _ l4 s4
+  linarith

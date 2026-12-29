@@ -1,0 +1,31 @@
+-- Compact the seeds once at the boundary. Every subsequent
+-- query preserves irredundancy and all previously known hits.
+import log_learn_invariant
+import log_monomial_learn
+
++ mlp.cache_reduced (d : ℕ) (f : qp.Rule) (cs : list lcf.Cut) (k : lcf.reduced cs) :
+    lcf.reduced (mlp.cache d f cs)
+  have h : lcf.closed lcf.reduced
+    intro w us v i; exact lcf.add_reduced w us i
+  exact lcf.plan_preserves _ h f False [mlp.box d] (lcf.start cs) (lcf.filter_reduced lcf.check cs k)
+
++ mlp.fresh_reduced (d : ℕ) (f : qp.Rule) : lcf.reduced (mlp.cache d f [])
+  exact mlp.cache_reduced d f [] (by trivial)
+
++ mlp.merged_reduced (d : ℕ) (f : qp.Rule) (cs ds : list lcf.Cut) :
+    lcf.reduced (mlp.cache d f (lcf.merge cs ds))
+  exact lcf.after_merge cs ds f False [mlp.box d]
+
++ mlp.persists (d : ℕ) (f : qp.Rule) (cs ds : list lcf.Cut) (rs : list fme.Row)
+    (h : lcf.reject cs rs ∨ lcf.reject ds rs) :
+    lcf.reject (mlp.cache d f (lcf.merge cs ds)) rs
+  rw [lcf.reject,lcf.load_fixed _ (mlp.cache_ok d f (lcf.merge cs ds))]
+  exact mlp.remembers d f (lcf.merge cs ds) rs ((lcf.merge_at cs ds rs).mpr h)
+
++ mlp.merge_safe (d : ℕ) (f : qp.Rule) (cs ds : list lcf.Cut) (t : pg.Test) :
+    mlp.cached d f (lcf.merge cs ds) t ↔ mlp.cached d f [] t
+  rw [mlp.cached_iff,mlp.cached_iff]
+
++ mlp.merge_count (d : ℕ) (f : qp.Rule) (cs ds : list lcf.Cut) (n : ℕ) :
+    mlp.cached_count d f (lcf.merge cs ds) n = mlp.cached_count d f [] n
+  rw [mlp.cached_count_eq,mlp.cached_count_eq]

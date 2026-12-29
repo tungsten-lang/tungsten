@@ -1,0 +1,10 @@
+import finite_anchor_basis
+import finite_fano_frame
+
++ cmt.anchors7 : ∃ j < 21, 0 < j ∧ fcm.test 7 21 fqr.by_sign 0 j
+  apply fcm.basis 7 21 (by decide) (by decide) 3 (by decide) (by decide) fqr.by_sign _ fqr.basis7
+  intro i hi j hj; exact fqr.signs.2.2.2.2 i (by omega) j (by omega)
+
++ cmt.one_scalar : ∀ Q R : ℕ → ℕ → ℝ, ∀ u v, fcm.eval 2 (stq.mix u v Q R) (fp.unit 0) (fp.unit 1) =
+    u*fcm.eval 2 Q (fp.unit 0) (fp.unit 1)+v*fcm.eval 2 R (fp.unit 0) (fp.unit 1)
+  intro Q R u v; rw [fcm.mix]

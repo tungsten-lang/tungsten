@@ -1,0 +1,102 @@
+-- A lifted array has a singleton extra leg, so its evaluation
+-- reduces to the old grid of sites, columns and rows.
+import dyadic_grid_box
+
+-> dm.table (d : ℕ) (M : db.Array) : da.Form := da.table d (dr.lift d M)
+-> dm.axes (d : ℕ) (M : db.Array) (s : ℕ) : ℕ :=
+  if s = d+1 then M.rows else if s = d then M.cols else M.dim s
+
+-> dm.entry (d : ℕ) (M : db.Array) (x : ℕ → ℕ) : ℝ := db.entry d M (x (d+1)) (x d) x
+
++ dm.eval (d : ℕ) (M : db.Array) (F : (ℕ → ℕ) → ℝ) :
+    (dm.table d M).eval F =
+      db.grid (dm.axes d M) (d+2) (fun x => dm.entry d M x * F (db.limit (d+2) x))
+  have ax : ∀ s < d+2, da.axes d (dr.lift d M) s = dm.axes d M s
+    intro s hs; unfold da.axes; rw [if_neg (by omega)]
+    by_cases e : s = d+1
+    · simp [dm.axes,e,dr.lift]
+    · by_cases f : s = d
+      · simp [dm.axes,f,dr.lift]
+      · have t : s < d := by omega
+        simp [dm.axes,e,f,dr.lift,t]
+  have one : da.axes d (dr.lift d M) (d+2) = 1
+    rw [(da.xy d (dr.lift d M)).2.2]; simp [dr.lift]
+  simp [dm.table,da.table]
+  have eq : d+3 = d+2+1 := by omega
+  rw [eq]; simp only [db.grid]; rw [one,dr.one_sum,da.crop _ _ _ ax]
+  apply dt.grid_eq; intro x hx
+  have u : db.limit (d+3) (fun s => if s = d+2 then 0 else x s) = db.limit (d+2) x
+    funext s; unfold db.limit
+    by_cases e : s < d+2
+    · rw [if_pos (by omega),if_neg (by omega),if_pos e]
+    · by_cases f : s = d+2
+      · rw [if_pos (by omega),if_pos f,if_neg e]
+      · rw [if_neg (by omega),if_neg e]
+  rw [←eq,u]; congr 1
+  have a : d+1 ≠ d+2 := by omega
+  have b : d ≠ d+2 := by omega
+  simp [da.coeff,dr.lift,dm.entry,db.entry,a,b]
+  congr 1; congr 1; congr 1; congr 1; apply dr.limits; intro s hs
+  unfold db.limit; unfold da.args; rw [if_pos (by omega),if_neg (by omega),if_neg (by omega)]
+
++ dm.self (d : ℕ) (M : db.Array) : da.Iso (dm.cut (d+2) (dm.table d M)) (dm.table d M)
+  apply dm.ident; intro F; simp [dm.cut,da.map,dm.eval]
+  apply dt.grid_eq; intro x hx; congr 1; congr 1; apply dr.limits; intro s hs
+  unfold db.limit; rw [if_pos hs]
+
++ dm.axes_add (d : ℕ) (M N : db.Array) :
+    dm.axes d (db.plus d M N) = (fun s => dm.axes d M s + dm.axes d N s)
+  funext s; unfold dm.axes
+  by_cases a : s = d+1
+  · simp only [if_pos a]; rfl
+  · simp only [if_neg a]; by_cases b : s = d
+    · simp only [if_pos b]; rfl
+    · simp only [if_neg b]; rfl
+
++ dm.all (d : ℕ) (M : db.Array) (x : ℕ → ℕ) (P : ℕ → ℕ → Prop) :
+    (∀ s < d+2, P (x s) (dm.axes d M s)) ↔
+      P (x (d+1)) M.rows ∧ P (x d) M.cols ∧ ∀ s < d, P (db.limit d x s) (M.dim s)
+  have a : dm.axes d M (d+1) = M.rows := by rfl
+  have b : dm.axes d M d = M.cols := by unfold dm.axes; rw [if_neg (by omega)]; rfl
+  have c : ∀ s < d, dm.axes d M s = M.dim s
+    intro s hs; unfold dm.axes; rw [if_neg (by omega),if_neg (by omega)]
+  constructor
+  · intro h; rw [←a,←b]
+    refine ⟨h _ (by omega),h _ (by omega),?_⟩; intro s hs
+    unfold db.limit; rw [if_pos hs,←c s hs]; exact h s (by omega)
+  · intro h s hs; by_cases e : s = d+1
+    · rw [e,a]; exact h.1
+    · by_cases f : s = d
+      · rw [f,b]; exact h.2.1
+      · have t : s < d := by omega
+        have v := h.2.2 s t; unfold db.limit at v; rw [if_pos t] at v
+        rw [c s t]; exact v
+
++ dm.shift (i : ℤ) (b c : ℕ) :
+    (i : ℝ) * (((2:ℤ)^c) : ℝ) / 2^(b+c) = (i : ℝ) / 2^b
+  rw [seg.cast_two,pow_add.real,mul_comm.real (i:ℝ),mul_comm.real (2^b)]
+  apply mul_div_mul_left.real; have p := pow_pos.real 2 c (by linarith); linarith
+
++ dm.minus (d : ℕ) (M : db.Array) (x : ℕ → ℕ) :
+    (fun s => db.limit d x s - M.dim s) = db.limit d (fun s => x s - dm.axes d M s)
+  funext s; unfold db.limit; by_cases t : s < d
+  · rw [if_pos t,if_pos t]; unfold dm.axes; rw [if_neg (by omega),if_neg (by omega)]
+  · rw [if_neg t,if_neg t]; omega
+
++ dm.entry_sum (d : ℕ) (M N : db.Array) (x : ℕ → ℕ) :
+    dm.entry d (db.plus d M N) x =
+      (if ∀ s < d+2, x s < dm.axes d M s then dm.entry d M x else 0) +
+      (if ∀ s < d+2, dm.axes d M s ≤ x s
+        then dm.entry d N (fun s => x s - dm.axes d M s) else 0)
+  rw [dm.all d M x (fun i j => i < j),dm.all d M x (fun i j => j ≤ i)]
+  have a : dm.axes d M (d+1) = M.rows := by rfl
+  have b : dm.axes d M d = M.cols := by unfold dm.axes; rw [if_neg (by omega)]; rfl
+  by_cases lo : x (d+1) < M.rows ∧ x d < M.cols ∧ ∀ s < d, db.limit d x s < M.dim s
+  · have hi : ¬(M.rows ≤ x (d+1) ∧ M.cols ≤ x d ∧ ∀ s < d, M.dim s ≤ db.limit d x s)
+      intro t; omega
+    simp [dm.entry,db.entry,db.plus,lo,hi]; exact dm.shift (M.num (x (d+1)) (x d) (db.limit d x)) M.shift N.shift
+  · by_cases hi : M.rows ≤ x (d+1) ∧ M.cols ≤ x d ∧ ∀ s < d, M.dim s ≤ db.limit d x s
+    · simp [dm.entry,db.entry,db.plus,lo,hi,a,b,dm.minus]
+      rw [add_comm.nat M.shift N.shift]
+      exact dm.shift (N.num (x (d+1)-M.rows) (x d-M.cols) (db.limit d (fun s => x s-dm.axes d M s))) N.shift M.shift
+    · simp [dm.entry,db.entry,db.plus,lo,hi]

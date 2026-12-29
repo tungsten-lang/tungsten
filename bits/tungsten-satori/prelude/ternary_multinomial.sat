@@ -1,0 +1,67 @@
+-- Exact layer sizes in multiplicative form. This lets the checker
+-- use a short chain of factorials even when the layers are enormous.
+import ternary_support
+import factorial
+
+-> trw.formula (n : ℕ) : Prop :=
+  ∀ a b c, a+b+c = n → sel.count (3^n) (trw.layer n a b c)*fact a*fact b*fact c = fact n
+
++ trw.part0 (n a b c : ℕ) (e : a+b+c = n+1) (h : trw.formula n) :
+    sel.count (3^n) (fun i => trw.layer (n+1) a b c (i*3+0))*fact a*fact b*fact c = a*fact n
+  cases a with r
+  · have z : sel.count (3^n) (fun i => trw.layer (n+1) 0 b c (i*3+0)) = 0
+      unfold sel.count; apply sum_below.eq_zero.nat; intro i hi
+      unfold trw.layer; rw [trw.cons 0 n i 0 (by decide),trw.cons 1 n i 0 (by decide),trw.cons 2 n i 0 (by decide)]; simp [sel.hit]
+      rw [if_neg (by intro u; obtain ⟨l,m,k⟩ := u; omega)]
+    rw [z]; ring
+  · rw [succ_eq_add_one.nat] at e ⊢
+    have z : sel.count (3^n) (fun i => trw.layer (n+1) (r+1) b c (i*3+0)) = sel.count (3^n) (trw.layer n r b c)
+      unfold sel.count; apply sum_congr.nat; intro i hi
+      apply sel.same; unfold trw.layer; rw [trw.cons 0 n i 0 (by decide),trw.cons 1 n i 0 (by decide),trw.cons 2 n i 0 (by decide)]; simp [sel.hit]
+      constructor <;> intro t <;> obtain ⟨u,v,w⟩ := t <;> refine ⟨?_,?_,?_⟩ <;> omega
+    have i := h r b c (by omega)
+    rw [z,fact_succ r,←i]; ring
+
++ trw.part1 (n a b c : ℕ) (e : a+b+c = n+1) (h : trw.formula n) :
+    sel.count (3^n) (fun i => trw.layer (n+1) a b c (i*3+1))*fact a*fact b*fact c = b*fact n
+  cases b with r
+  · have z : sel.count (3^n) (fun i => trw.layer (n+1) a 0 c (i*3+1)) = 0
+      unfold sel.count; apply sum_below.eq_zero.nat; intro i hi
+      unfold trw.layer; rw [trw.cons 0 n i 1 (by decide),trw.cons 1 n i 1 (by decide),trw.cons 2 n i 1 (by decide)]; simp [sel.hit]
+      rw [if_neg (by intro u; obtain ⟨l,m,k⟩ := u; omega)]
+    rw [z]; ring
+  · rw [succ_eq_add_one.nat] at e ⊢
+    have z : sel.count (3^n) (fun i => trw.layer (n+1) a (r+1) c (i*3+1)) = sel.count (3^n) (trw.layer n a r c)
+      unfold sel.count; apply sum_congr.nat; intro i hi
+      apply sel.same; unfold trw.layer; rw [trw.cons 0 n i 1 (by decide),trw.cons 1 n i 1 (by decide),trw.cons 2 n i 1 (by decide)]; simp [sel.hit]
+      constructor <;> intro t <;> obtain ⟨u,v,w⟩ := t <;> refine ⟨?_,?_,?_⟩ <;> omega
+    have i := h a r c (by omega)
+    rw [z,fact_succ r,←i]; ring
+
++ trw.part2 (n a b c : ℕ) (e : a+b+c = n+1) (h : trw.formula n) :
+    sel.count (3^n) (fun i => trw.layer (n+1) a b c (i*3+2))*fact a*fact b*fact c = c*fact n
+  cases c with r
+  · have z : sel.count (3^n) (fun i => trw.layer (n+1) a b 0 (i*3+2)) = 0
+      unfold sel.count; apply sum_below.eq_zero.nat; intro i hi
+      unfold trw.layer; rw [trw.cons 0 n i 2 (by decide),trw.cons 1 n i 2 (by decide),trw.cons 2 n i 2 (by decide)]; simp [sel.hit]
+      rw [if_neg (by intro u; obtain ⟨l,m,k⟩ := u; omega)]
+    rw [z]; ring
+  · rw [succ_eq_add_one.nat] at e ⊢
+    have z : sel.count (3^n) (fun i => trw.layer (n+1) a b (r+1) (i*3+2)) = sel.count (3^n) (trw.layer n a b r)
+      unfold sel.count; apply sum_congr.nat; intro i hi
+      apply sel.same; unfold trw.layer; rw [trw.cons 0 n i 2 (by decide),trw.cons 1 n i 2 (by decide),trw.cons 2 n i 2 (by decide)]; simp [sel.hit]
+      constructor <;> intro t <;> obtain ⟨u,v,w⟩ := t <;> refine ⟨?_,?_,?_⟩ <;> omega
+    have i := h a b r (by omega)
+    rw [z,fact_succ r,←i]; ring
+
++ trw.multinomial (n : ℕ) : trw.formula n
+  induction n with n ih
+  · intro a b c h; have x : a = 0 := by omega
+    have y : b = 0 := by omega
+    have z : c = 0 := by omega
+    rw [x,y,z]; decide
+  · rw [succ_eq_add_one.nat]; intro a b c e
+    have x := trw.part0 n a b c e ih
+    have y := trw.part1 n a b c e ih
+    have z := trw.part2 n a b c e ih
+    rw [trw.split,fact_succ]; linarith [congrArg (fun k => k*fact n) e]

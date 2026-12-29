@@ -1,0 +1,54 @@
+-- Search only the chosen mode. Use the supplied projection for a
+-- point and its guarded version for an interval of first coordinates.
+import rectangle_location
+
+-> ev.plan (r : tf.Rect) (f : fq.Form) (g : qf.Form) (m : ev.Mode) : qf.Form :=
+  if m = ev_point then g else if m = ev_x then fc.free g else pg.project r (ev.goal f g m)
+
++ ev.plan_at (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g) (m : ev.Mode) :
+    tf.Projects r (ev.goal f g m) (ev.plan r f g m)
+  cases m
+  · exact pr
+  · exact ev.project r f g pr
+  · exact pg.project_at r (pg.column_core f)
+  · exact pg.project_at r (pg.core f)
+
+-> ev.search (r : tf.Rect) (f : fq.Form) (g : qf.Form) (m : ev.Mode) (n : ℕ) : ev.Proof :=
+  ev.Proof.mk m (tf.search r (ev.goal f g m) (ev.plan r f g m) n n)
+
+-> ev.find (r : tf.Rect) (f : fq.Form) (g : qf.Form) (t : pg.Test) (n : ℕ) : ev.Proof :=
+  ev.search r f g (ev.choose r f t) n
+
++ ev.follow (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g)
+    (m : ev.Mode) (h : ev.supports r f g m) :
+    ∃ x y, tf.inside r x y ∧ fq.at x y f ∧ ev.local r f x y m ∧
+      ∃ k : ℕ, ∀ n : ℕ, k ≤ n → ev.check r f g (ev.test m) (ev.search r f g m n) ∧
+        tf.Encloses r (ev.search r f g m n).point x y n n
+  have v := ev.plan_at r f g pr m
+  obtain ⟨x,y,i,w,a,b,p⟩ := tf.track r _ _ v h.2
+  have z := ev.location r f g pr x y i _ h.1 w
+  refine ⟨x,y,i,z.1,z.2,a+b,?_⟩; intro n j
+  have q := p n n (by omega) (by omega)
+  exact ⟨⟨rfl,h.1,tf.verify_of r _ _ x y n n q w⟩,q⟩
+
++ ev.track (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g)
+    (t : pg.Test) (u : pg.large (tf.pairs r f) t) :
+    ∃ x y, tf.inside r x y ∧ fq.at x y f ∧ ev.local r f x y (ev.choose r f t) ∧
+      ∃ k : ℕ, ∀ n : ℕ, k ≤ n → ev.check r f g t (ev.find r f g t n) ∧
+        tf.Encloses r (ev.find r f g t n).point x y n n
+  have h := (ev.choose_iff r f g pr t).mpr u
+  have w := ev.follow r f g pr _ h
+  rw [ev.chosen] at w; unfold ev.find; exact w
+
++ ev.complete (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g)
+    (t : pg.Test) (u : pg.large (tf.pairs r f) t) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → ev.check r f g t (ev.find r f g t n)
+  obtain ⟨x,y,i,w,v,k,p⟩ := ev.track r f g pr t u
+  exact ⟨k,by intro n j; exact (p n j).1⟩
+
++ ev.exists_iff (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g) (t : pg.Test) :
+    pg.flag (tf.dimension r f) t ↔ ∃ c, ev.check r f g t c
+  rw [tf.flag]; constructor
+  · intro u; obtain ⟨k,p⟩ := ev.complete r f g pr t u
+    exact ⟨ev.find r f g t k,p k (by omega)⟩
+  · intro h; obtain ⟨c,k⟩ := h; exact (ev.sound r f g pr t c k).1

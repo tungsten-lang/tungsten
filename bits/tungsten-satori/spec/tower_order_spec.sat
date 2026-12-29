@@ -1,0 +1,41 @@
+import tower_order
+-> jx.a : alg.Root := alg.Root.mk [-2,0,1] 1 2
+-> jx.alt : alg.Root := alg.Root.mk [4,0,-4,0,1] (7/5) (3/2)
+-> jx.b : tf.Root := tf.Root.mk [[0,-1],[],[1]] 1 2
+-> jx.c : tf.Root := tf.Root.mk [[25],[-40],[16]] 1 2
+-> jx.d : tf.Root := tf.Root.mk [[-2],[],[],[],[1]] 1 2
+-> jx.u : tf.Point := tf.Point.mk jx.a jx.b
+-> jx.v : tf.Point := tf.Point.mk jx.alt jx.c
+-> jx.w : tf.Point := tf.Point.mk jx.alt jx.d
+
++ jx.valid : tf.pair jx.a jx.b ∧ tf.pair jx.alt jx.c ∧ tf.pair jx.alt jx.d
+  decide
+
+-- The entire defining polynomial vanishes at the upper endpoint
+-- as a value. Its square has positive face from either side.
++ jx.right : te.face jx.a jx.b jx.b.rows 1 = 1
+  decide
+
++ jx.left : te.face jx.a jx.b jx.b.rows (-1) = -1
+  decide
+
++ jx.double : te.face jx.a jx.b (br.mul jx.b.rows jx.b.rows) (-1) = 1
+  decide
+
++ jx.inside : te.query jx.alt jx.c 1 jx.b.rows [[1]] = 2
+  decide
+
++ jx.outside : te.query jx.a jx.b 1 jx.c.rows [[1]] = 0
+  decide
+
++ jx.strict : tf.lex jx.u jx.v ∧ ¬tf.lex jx.v jx.u
+  decide
+
++ jx.equal : ¬tf.lex jx.u jx.w ∧ ¬tf.lex jx.w jx.u
+  decide
+
+#axioms te.face_at
+#axioms te.index_at
+#axioms te.query_at
+#axioms te.ylt_iff
+#axioms tf.lex_iff

@@ -1,0 +1,32 @@
+-- More than half the target in the intersection suffices.
+-- No choice of basis in either normal space is needed.
+import finite_central_family
+
++ fcm.choose (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T) (c : ℕ) (U : ℕ → ℕ → ℝ) (q : fcm.meet d c F G U)
+    (m : ℕ) (P : ℕ → ℕ → ℝ) (l : c+m < d) :
+    ∃ x, finite_l2.dot d (F x) (F x) ≠ 0 ∧ fpl.center T x ∧ fbi.orth d m P (F x)
+  obtain ⟨z,i,a,b,f⟩ := fbi.kernel d (c+m) l (fbi.stack c U P)
+  obtain ⟨u,w⟩ := flr.stack d c m U P z a
+  obtain ⟨v,r⟩ := q z u
+  obtain ⟨x,g⟩ := v
+  refine ⟨x,?_,?_,?_⟩
+  · intro e
+    have z0 : finite_l2.dot d z z = 0 := by rw [g,finite_l2.dot_comm,g (F x),e]
+    exact f (fsq.norm_zero d z z0 i b)
+  · apply fcm.center d F G T h x
+    obtain ⟨y,s⟩ := r
+    exact ⟨y,by intro t; rw [←g,s]⟩
+  intro j hj; rw [←g]; exact w j hj
+
++ fcm.seed (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T) (p : fhn.pair d F G) (o : α)
+    (c : ℕ) (U : ℕ → ℕ → ℝ) (q : fcm.meet d c F G U) (l : c+c < d) :
+    ∃ x, fpl.seed d F T x
+  have r : fcm.bracket T (fpl.com T o o (F o)) := by exact ⟨o,o,F o,rfl⟩
+  obtain ⟨m,y,P,k⟩ := fcm.compress d F (fpl.center T) T (fcm.bracket T)
+    (fcm.family d F G T h p) _ r c U (by intro i a v b; exact fcm.confined d F G T h c U q i a v b)
+  obtain ⟨x,b,e,g⟩ := fcm.choose d F G T h c U q m P (by omega)
+  refine ⟨x,b,e,?_⟩
+  intro i j w; apply fpl.ext d _ _ (h.2.1 i (T j (T x w))) (h.2.1 j (T i (T x w)))
+  intro z
+  have a := k x e g (fpl.com T i j w) (by exact ⟨i,j,w,rfl⟩) z
+  rw [fcm.move d F G T h x e,fpl.com,fpl.sub] at a; linarith

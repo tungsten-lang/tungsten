@@ -1,0 +1,63 @@
+-- A layer has the same arities as the four witnesses in db.open_order.
+-- Grouping witnesses keeps the copy offsets identical at every site.
+import dyadic_middle
+
+structure dt.Layer :=
+  (D : ℕ → ℕ → ℕ → ℕ → ℝ)
+  (A : ℕ → ℕ → ℕ → ℕ → ℝ)
+  (B : ℕ → ℕ → ℕ → ℕ → ℝ)
+  (P : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℝ)
+
+prop_structure dt.Height (h : ℕ) (M : dt.Layer) :=
+  site : db.bounded h M.D
+  ends : db.maps h M.A M.B
+  port : ∀ w x y l z k i j, seg.dyadic h (M.P w x y l z k i j)
+
+-> dt.flat (M : dt.Layer) : dt.Net :=
+  dt.Net.mk M.D M.A M.B (fun p => M.P (dt.w p) (dt.x p) (dt.y p) (dt.l p))
+
+-> dt.run (d : ℕ) (xs : list db.Cell) (n m : ℕ) (M : dt.Layer) (r w x y l : ℕ) : ℝ :=
+  db.action d (db.at xs n) m M.D M.A M.B (M.P w x y l) r
+
+-> dt.merge (L : ℕ) (M N : dt.Layer) : dt.Layer :=
+  dt.Layer.mk
+    (fun s r z a => dt.dot L (dt.site (M.D s r)) (fun i => N.D s i z a))
+    (fun r z a k => dt.dot L (dt.end (M.A r)) (fun i => N.A i z a k))
+    (fun r z a k => dt.dot L (dt.end (M.B r)) (fun i => N.B i z a k))
+    (fun w x y l z k i j => dt.dot L (dt.last (M.P w x y l)) (fun p => (dt.flat N).P p z k i j))
+
++ dt.merge_height (b h g : ℕ) (M N : dt.Layer) (u : dt.Height h M) (v : dt.Height g N) :
+    dt.Height (h+g+b) (dt.merge (2^b) M N)
+  refine ⟨?_,?_,?_⟩
+  · intro s r z a; simp [dt.merge]; apply dt.dot_height b h g
+    · intro i; unfold dt.site; apply dr.mask; exact u.site _ _ _ _
+    · intro i; exact v.site _ _ _ _
+  · intro r z a k; simp [dt.merge]; refine ⟨?_,?_⟩
+    · apply dt.dot_height b h g
+      · intro i; unfold dt.end; apply dr.mask
+        exact (u.ends r (db.fst i) (db.fst (db.snd i)) (db.snd (db.snd i))).1
+      · intro i; exact (v.ends i z a k).1
+    · apply dt.dot_height b h g
+      · intro i; unfold dt.end; apply dr.mask
+        exact (u.ends r (db.fst i) (db.fst (db.snd i)) (db.snd (db.snd i))).2
+      · intro i; exact (v.ends i z a k).2
+  · intro w x y l z k i j; simp [dt.merge,dt.flat]; apply dt.dot_height b h g
+    · intro a; unfold dt.last; apply dr.mask; exact u.port _ _ _ _ _ _ _ _
+    · intro a; exact v.port _ _ _ _ _ _ _ _
+
++ dt.compose (d : ℕ) (ys zs : list db.Cell) (n m h c : ℕ) (hn : 0 < n) (M N : dt.Layer)
+    (u : dt.Height h M)
+    (ok : ∀ r w x y l, seg.error (c+(d+3)*(dt.width (dr.rate d ys)*n+h))
+      (db.output d ys n r w x y l) (dt.run d zs n m N r w x y l))
+    (r w x y l : ℕ) :
+    seg.error c (dt.run d ys n ((length ys)^n) M r w x y l)
+      (dt.run d zs n m (dt.merge (2^(dt.width (dr.rate d ys)*n)) M N) r w x y l)
+  have small := dt.small M.D M.A M.B (M.P w x y l) r h u.site u.ends (u.port w x y l)
+  have lin := dt.rule d (dt.width (dr.rate d ys)*n) h _ small
+  have step := lin.error c (dt.target d ys n) (dt.response d (db.at zs n) m (dt.flat N))
+    (by intro t; exact ok t.r (dt.w t.p) (dt.x t.p) (dt.y t.p) (dt.l t.p))
+  set C := dt.merge (2^(dt.width (dr.rate d ys)*n)) M N with eq
+  have change := dt.substitute d _ _ (dt.flat N) C.D C.A C.B (C.P w x y l) r m (db.at zs n) _ lin
+    (by intro z hz k hk; rw [eq]; refine ⟨?_,?_,?_,?_⟩ <;> intro i hi j hj <;> simp [dt.merge,dt.weights,dt.flat])
+  rw [dt.recover d ys n hn _ _ _ _ r h small,change] at step
+  exact step

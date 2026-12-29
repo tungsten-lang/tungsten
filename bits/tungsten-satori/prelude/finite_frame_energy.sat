@@ -1,0 +1,49 @@
+-- Moments of a rectangular matrix can be computed along either
+-- axis. These formulas need no rank or nondegeneracy hypothesis.
+import finite_frame_operator
+import sum_support
+
+-> ftd.linear (k m : ℕ) (X : ℕ → ℕ → ℝ) : ℝ :=
+  ∑ i < m, ∑ j < m, finite_l2.dot k (X i) (X j)
+
+-> ftd.square (k m : ℕ) (X : ℕ → ℕ → ℝ) : ℝ :=
+  ∑ i < m, ∑ j < m, (finite_l2.dot k (X i) (X j))^2
+
++ ftd.totals (k m : ℕ) (X : ℕ → ℕ → ℝ) :
+    ftd.linear k m X = finite_l2.dot k (fbi.total m X) (fbi.total m X)
+  have e : ∀ i < m, (∑ j < m, finite_l2.dot k (X i) (X j)) =
+      finite_l2.dot k (X i) (fbi.total m X)
+    intro i hi; unfold finite_l2.dot; rw [sum_below.swap.real]; unfold fbi.total
+    apply sum_below.congr; intro t ht; rw [sum_const_mul.real]
+  have t : ftd.linear k m X = ∑ i < m, finite_l2.dot k (X i) (fbi.total m X)
+    apply sum_below.congr; exact e
+  rw [t]; unfold finite_l2.dot; rw [sum_below.swap.real]
+  apply sum_below.congr; intro l hl; unfold fbi.total; rw [sum_mul_const.real]
+
++ ftd.column (k m : ℕ) (X : ℕ → ℕ → ℝ) (x : ℕ → ℝ) :
+    (∑ j < m, (finite_l2.dot k x (X j))^2) =
+    ∑ l < k, x l*finite_l2.dot k (sqf.form m X l) x
+  have e : (∑ j < m, (finite_l2.dot k x (X j))^2) = fop.form k m X x x
+    unfold fop.form; unfold finite_l2.dot; apply sum_below.congr; intro j hj
+    unfold fbi.map; rw [finite_l2.dot_comm k (X j),pow_two.real]; rfl
+  rw [e,←fop.right]; unfold finite_l2.dot; apply sum_below.congr; intro i hi
+  have r := fop.entry k m X x i; unfold finite_l2.dot at r; rw [r]
+
++ ftd.axis (k m : ℕ) (X : ℕ → ℕ → ℝ) :
+    ftd.square k m X = ∑ i < k, finite_l2.dot k (sqf.form m X i) (sqf.form m X i)
+  have b : ftd.square k m X = ∑ t < m, ∑ i < k, X t i*finite_l2.dot k (sqf.form m X i) (X t)
+    unfold ftd.square; apply sum_below.congr; intro t ht; exact ftd.column k m X (X t)
+  rw [b,sum_below.swap.real]; apply sum_below.congr; intro i hi
+  unfold finite_l2.dot
+  have t : (∑ j < k, sqf.form m X i j*sqf.form m X i j) =
+      ∑ j < k, ∑ t < m, sqf.form m X i j*(X t i*X t j)
+    apply sum_below.congr; intro j hj; unfold sqf.form; rw [sum_const_mul.real]
+  rw [t,sum_below.swap.real (fun j t => sqf.form m X i j*(X t i*X t j))]
+  apply sum_below.congr; intro r hr; rw [←sum_const_mul.real]
+  apply sum_below.congr; intro j hj; ring
+
++ ftd.trace (k m : ℕ) (X : ℕ → ℕ → ℝ) (a : ℝ)
+    (p : ∀ i < m, finite_l2.dot k (X i) (X i) = a) :
+    (∑ i < k, sqf.form m X i i) = (m:ℝ)*a
+  unfold sqf.form; rw [sum_below.swap.real,←sum_const.real]
+  apply sum_below.congr; exact p

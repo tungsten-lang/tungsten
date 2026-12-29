@@ -1,0 +1,111 @@
+-- Replay explicit and extracted witnesses, including ties at
+-- strict facets, a missing side, and a degenerate projection.
+import log_branch_certificate
+
+-> wxt.lo : fme.Row := fme.Row.mk 0 0 1 0 (1/3) True
+-> wxt.hi : fme.Row := fme.Row.mk 0 0 0 1 3 True
+-> wxt.open : fme.Row := fme.Row.mk 0 0 0 2 9 False
+-> wxt.ge : fme.Row := fme.Row.mk 3 1 7 7 (1/2) True
+-> wxt.le : fme.Row := fme.Row.mk 1 3 0 0 2 True
+-> wxt.slant : fme.Row := fme.Row.mk 1 0 0 1 1 False
+-> wxt.dot : list fme.Row := [wxt.lo,wxt.hi,wxt.ge,wxt.le]
+-> wxt.at (x : fw.Root) : fw.Pair := fw.Pair.mk x x
+-> wxt.x : fw.Root := fw.Root.mk 2 2
+-> wxt.y : fw.Root := fw.Root.mk 3 1
+-> wxt.pt : fw.Cert := fw.Cert.mk (wxt.at wxt.x) (wxt.at wxt.y) (wxt.at wxt.y)
+
++ wxt.shared : fw.common (fw.Root.mk 2 24) (fw.Root.mk 3 120) = 120
+  decide
+
++ wxt.reduce : fw.common (fw.Root.mk 3 15) (fw.Root.mk 2 6) = 30
+  decide
+
++ wxt.coprime : fw.common (fw.Root.mk 2 5) (fw.Root.mk 7 3) = 15
+  decide
+
++ wxt.fallback : fw.reduce 2 3 (fw.Weights.mk 0 0) = fw.Weights.mk 3 2
+  decide
+
++ wxt.explicit : fw.verify wxt.dot pg_some wxt.pt
+  decide
+
++ wxt.extracted : fw.verify wxt.dot pg_some (fw.find wxt.dot pg_some)
+  decide
+
++ wxt.equal_rates : ¬fw.cmp False (fw.Root.mk 9 2) wxt.y ∧ ¬fw.cmp False wxt.y (fw.Root.mk 9 2)
+  decide
+
++ wxt.tie : ¬fw.verify wxt.dot pg_many wxt.pt
+  decide
+
++ wxt.strict : ¬fw.verify [wxt.open] pg_some wxt.pt
+  decide
+
++ wxt.clash : ¬fw.check [wxt.lo,wxt.open] False False (fw.build [wxt.lo,wxt.open] False)
+  decide
+
++ wxt.low : fw.accept fw.zero [wxt.lo] True (fw.choose fw.zero [wxt.lo])
+  decide
+
++ wxt.high : fw.accept fw.zero [wxt.open] True (fw.choose fw.zero [wxt.open])
+  decide
+
++ wxt.tighter : fw.accept fw.zero [wxt.open,wxt.hi] True (fw.choose fw.zero [wxt.open,wxt.hi])
+  decide
+
++ wxt.whole : fw.verify [] pg_area (fw.find [] pg_area)
+  decide
+
++ wxt.half : fw.verify [wxt.hi,wxt.slant,wxt.ge] pg_area (fw.find [wxt.hi,wxt.slant,wxt.ge] pg_area)
+  decide
+
++ wxt.vertical : fw.check [wxt.le,wxt.ge] False True (fw.build [wxt.le,wxt.ge] True)
+  decide
+
++ wxt.horizontal : fw.check [wxt.lo,wxt.hi] True False (fw.build [wxt.lo,wxt.hi] False)
+  decide
+
++ wxt.vertical_many : fw.verify [wxt.le,wxt.ge] pg_many (fw.find [wxt.le,wxt.ge] pg_many)
+  decide
+
++ wxt.horizontal_many : fw.verify [wxt.lo,wxt.hi] pg_many (fw.find [wxt.lo,wxt.hi] pg_many)
+  decide
+
++ wxt.thin : ¬fw.verify [wxt.le,wxt.ge] pg_area (fw.find [wxt.le,wxt.ge] pg_area)
+  decide
+
++ wxt.bad_rad : ¬fw.verify [] pg_some
+    (fw.Cert.mk (fw.Pair.mk fw.zero (fw.Root.mk 0 2)) (wxt.at fw.step) (wxt.at fw.step))
+  decide
+
++ wxt.bad_degree : ¬fw.verify [] pg_some
+    (fw.Cert.mk (wxt.at fw.zero) (wxt.at fw.step) (fw.Pair.mk fw.step (fw.Root.mk 1 0)))
+  decide
+
++ wxt.no_branch : ¬fw.valid [] pg_some wxt.pt
+  decide
+
+-> wxt.mix : fw.Cert := fw.Cert.mk (fw.Pair.mk fw.zero fw.step) (wxt.at fw.zero) (wxt.at fw.step)
+-> wxt.split : list (list fme.Row) := [[wxt.le],[wxt.ge]]
+
++ wxt.no_mix : ¬fw.valid wxt.split pg_many wxt.mix
+  decide
+
++ wxt.cover : fw.valid wxt.split pg_area (fw.search wxt.split pg_area)
+  decide
+
+-> wxt.union : list (list fme.Row) := [[wxt.lo,wxt.open],wxt.dot,[wxt.le,wxt.ge]]
+
++ wxt.later : fw.valid wxt.union pg_many (fw.search wxt.union pg_many)
+  decide
+
++ wxt.member : fme.contains wxt.union (fw.first (fw.search wxt.union pg_many))
+  exact (fw.valid_sound wxt.union pg_many _ wxt.later).2
+
++ wxt.infinite : ¬set.finite (fme.contains wxt.union)
+  exact (fw.search_iff wxt.union pg_many).mp wxt.later
+
+#axioms wxt.extracted
+#axioms wxt.no_mix
+#axioms wxt.member
+#axioms wxt.infinite

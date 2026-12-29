@@ -1,0 +1,16 @@
+import simple_pairing_plane
+
++ pxt.twenty_three : fqm.near 23 266
+  exact (fpl.classify 23 266 10 (by decide) (by decide) (by decide) (by decide)).mpr (by rfl)
+
++ pxt.twenty_four : ¬fqm.near 24 290
+  intro h; have t := (fpl.classify 24 290 10 (by decide) (by decide) (by decide) (by decide)).mp h; omega
+
++ pxt.line47 : sqf.exists_at 47 ↔ fqm.near 47 1114
+  exact fpl.short 47 1114 14 (by decide) (by decide) (by decide)
+
++ pxt.rank47 : sqf.exists_at 47 ↔ ∃ A, fqr.prefix 47 1079 7 A
+  exact fpl.basis 47 1079 (by decide) (by decide) 7 (by decide) (by decide)
+
++ pxt.other_gaps : fpl.room 79 17 ∧ ¬fpl.room 79 18 ∧ fpl.room 119 21 ∧ ¬fpl.room 119 22
+  decide

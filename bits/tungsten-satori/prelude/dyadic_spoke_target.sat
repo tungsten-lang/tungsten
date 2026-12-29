@@ -1,0 +1,59 @@
+-- Read every coordinate of the target rectangles directly from
+-- the modular order. Each port column has a single nonzero pair.
+import dyadic_spoke_words
+
+-> sw.end (h i : ℕ) : ℕ := da.end (i/h) 0 (i%h)
+-> sw.row (h l i j : ℕ) : ℕ := db.row 0 (sw.end h i) (sw.end l j) (fun _ => 0)
+
++ sw.read (h l i j : ℕ) :
+    db.outA (sw.row h l i j) = sw.end h i ∧ db.outB (sw.row h l i j) = sw.end l j
+  have t := db.row_spec 0 (sw.end h i) (sw.end l j) (fun _ => 0)
+  exact ⟨t.1,t.2.1⟩
+
++ sw.labels (h l i j : ℕ) :
+    db.za (sw.row h l i j) = i/h ∧ db.zb (sw.row h l i j) = j/l ∧
+    db.ia (sw.row h l i j) = 0 ∧ db.ib (sw.row h l i j) = 0 ∧
+    db.ka (sw.row h l i j) = i%h ∧ db.kb (sw.row h l i j) = j%l
+  have t := sw.read h l i j
+  simp only [db.za,db.zb,db.ia,db.ib,db.ka,db.kb,t.1,t.2]
+  simp [sw.end,da.end,(db.pair_spec _ _).1,(db.pair_spec _ _).2]
+
++ sw.code (h l i j k : ℕ) (p : 0 < l) :
+    (i/h = j/l ∧ k/l/h = i/h ∧ k/l%h = i%h ∧ k%l = j%l) ↔
+      (i = sl.first l k ∧ j = sl.last h l k)
+  unfold sl.first; unfold sl.last
+  constructor
+  · intro t; obtain ⟨a,b,c,d⟩ := t
+    constructor
+    · rw [←div_add_mod.nat (k/l) h,b,c,div_add_mod.nat]
+    · rw [b,a,d,mul_comm.nat (j/l) l,div_add_mod.nat]
+  · intro t; obtain ⟨e,f⟩ := t; rw [e,f]
+    have u := sl.decode l (k/l/h) (k%l) (mod_lt.nat k l p)
+    rw [u.1,u.2]; exact ⟨rfl,rfl,rfl,rfl⟩
+
++ sw.entry (m u v n h l i j k : ℕ) (pm : 0 < m) (a : h = 2^(u*n)) (b : l = 2^(v*n))
+    (hi : i < m^n*h) (hj : j < m^n*l) :
+    db.output 0 (db.repeat (sw.cell u v) m) n (sw.row h l i j) (k/l/h) (k/l%h) (k%l) 0 =
+      sl.target (sl.first l) (sl.last h l) i j k
+  obtain ⟨za,zb,ia,ib,ka,kb⟩ := sw.labels h l i j
+  obtain ⟨li,ri⟩ := ds.split _ _ i hi; obtain ⟨lj,rj⟩ := ds.split _ _ j hj
+  have t := sw.power_cell u v m pm n (i/h)
+  have e : (db.at (db.repeat (sw.cell u v) m) n (db.za (sw.row h l i j))).extra = [] := by rw [za,t]; rfl
+  rw [db.output_zero _ _ _ _ _ _ _ e]
+  unfold db.p_entry; unfold db.active; unfold db.test; unfold db.raw
+  rw [za,zb,ia,ib,ka,kb,t,db.len_repeat]
+  have f : db.core 0 (sw.cell (u*n) (v*n)) = (db.identity 1).get 0 := by rfl
+  have g : (sw.cell (u*n) (v*n)).u = u*n := by rfl
+  have d : (sw.cell (u*n) (v*n)).v = v*n := by rfl
+  rw [f,g,d,←a,←b]
+  have pl : 0 < l := by rw [b]; exact two_pow_pos.nat _
+  by_cases r : i = sl.first l k ∧ j = sl.last h l k
+  · obtain ⟨a1,b1,c1,d1⟩ := (sw.code h l i j k pl).mpr r
+    rw [if_pos (by exact ⟨⟨a1,li,ri,rj,by decide,by decide,by intro s hs; omega⟩,b1,c1,d1⟩)]
+    simp [sl.target,fp.unit,r.1,r.2,db.entry,db.identity,db.matrix]
+  · rw [if_neg (by intro bad; exact r ((sw.code h l i j k pl).mp ⟨bad.1.1,bad.2⟩))]
+    unfold sl.target; unfold fp.unit
+    by_cases u1 : i = sl.first l k
+    · have v1 : j ≠ sl.last h l k := by intro eq; exact r ⟨u1,eq⟩
+      rw [if_neg v1]; ring
+    · rw [if_neg u1]; ring

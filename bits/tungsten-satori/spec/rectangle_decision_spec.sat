@@ -1,0 +1,66 @@
+import rectangle_powers
+
+-- (y²−x²)² on the unit square and a negative pocket that
+-- avoids every edge, with an irrational stationary point.
+-> rc.tie : list (list ℝ) := [[0,0,0,0,1],[],[0,0,-2],[],[1]]
+-> rc.bowl : list (list ℝ) := [[2,0,-4,0,4],[],[-4],[],[4]]
+-> rc.dip : list (list ℝ) := [[7,0,-16,0,16],[],[-16],[],[16]]
+-> rc.dense : list (list ℝ) := [[1,0,0,0,1],[0,0,-2],[-1,0,-2],[2],[1]]
+
++ rc.tied : bp.test 0 1 rc.tie
+  decide
+
++ rc.minimum : bp.test 0 1 rc.bowl
+  exact (bp.via_power 2 0 1 rc.bowl).mp (by decide)
+
++ rc.pass_edges : cq.test 0 1 (bp.at 0 rc.dip) ∧ cq.test 0 1 (bp.at 1 rc.dip) ∧
+    cq.test 0 1 (bp.plug 0 rc.dip) ∧ cq.test 0 1 (bp.plug 1 rc.dip)
+  decide
+
++ rc.interior : ¬bp.test 0 1 rc.dip
+  have no : ¬bp.test 0 1 (bp.compress 2 rc.dip) := by decide
+  intro v; exact no ((bp.via_power 2 0 1 rc.dip).mpr v)
+
++ rc.exhibit : ∃ x, ∃ y, 0 ≤ x ∧ x ≤ 1 ∧ 0 ≤ y ∧ y ≤ 1 ∧ br.value x y rc.dip < 0
+  exact (bp.negative_iff 0 1 rc.dip).mp rc.interior
+
++ rc.nonlinear : bp.sparse 0 1 [[0,0,0,0,0,0,1],[],[],[0,0,0,-2],[],[],[1]]
+  decide
+
++ rc.fallback : bp.compress 2 rc.dense = rc.dense ∧ bp.compress 0 rc.tie = rc.tie
+  decide
+
++ rc.padded_power : bp.compress 3 [[1],[0,0],[],[1],[],[],[-1]] = [[1],[1],[-1]]
+  decide
+
++ rc.negative_edge : ¬bp.test 0 1 rc.dense
+  decide
+
++ rc.leading : bp.sparse (-1) 1 [[0,0,1],[],[0,0,-2],[],[0,0,1]]
+  decide
+
++ rc.padding : bp.test 0 1 [[0,0],[],[0],[0,0,0]] ∧ bp.test 0 1 []
+  decide
+
++ rc.single : bp.test 0 0 [[0,-1],[],[1]] ∧ ¬bp.test 1 1 [[0,-1],[],[1]]
+  decide
+
++ rc.empty : bp.test 2 1 [[-2]] ∧ ¬bp.test (-1) 1 [[0,1]]
+  decide
+
++ rc.checked : ∀ x, 0 ≤ x → x ≤ 1 → ∀ y, 0 ≤ y → y ≤ 1 → 0 ≤ br.value x y rc.tie
+  exact (bp.test_iff 0 1 rc.tie).mp rc.tied
+
+#axioms bp.select_eval
+#axioms bp.unit_root
+#axioms bp.compress_iff
+#axioms bp.via_power
+#axioms bp.sparse_iff
+#axioms bp.extend
+#axioms bp.critical_at
+#axioms ss.trace_iff
+#axioms bp.exact
+#axioms bp.test_iff
+#axioms bp.negative_iff
+#axioms rc.exhibit
+#axioms rc.checked

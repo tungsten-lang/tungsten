@@ -1,0 +1,82 @@
+-- Substitute signed rational functions into positive expressions.
+-- A fraction represents (plus - minus) / den. Keep the denominator
+-- positive on the domain of interest and clear it only at comparison.
+import bivariate_decision
+
+structure br.Fraction := (plus : sc.Expr) (minus : sc.Expr) (den : sc.Expr)
+
+-> br.rep (a : br.Fraction) (u v x : ℝ) : Prop :=
+  0 < bi.at a.den u v ∧ bi.at a.plus u v - bi.at a.minus u v = x * bi.at a.den u v
+
+-> br.constant (a : sc.Expr) : br.Fraction := br.Fraction.mk (sc_sum a sc_one) sc_one sc_one
+
+-> br.plus (a b : br.Fraction) : br.Fraction :=
+  br.Fraction.mk (sc_sum (sc_product a.plus b.den) (sc_product b.plus a.den))
+    (sc_sum (sc_product a.minus b.den) (sc_product b.minus a.den)) (sc_product a.den b.den)
+
+-> br.times (a b : br.Fraction) : br.Fraction :=
+  br.Fraction.mk (sc_sum (sc_product a.plus b.plus) (sc_product a.minus b.minus))
+    (sc_sum (sc_product a.plus b.minus) (sc_product a.minus b.plus)) (sc_product a.den b.den)
+
+-> br.subst (X Y : br.Fraction) : sc.Expr → br.Fraction
+  | sc_one => br.constant sc_one
+  | sc_arg i => if i = 0 then X else Y
+  | sc_sum a b => br.plus (br.subst X Y a) (br.subst X Y b)
+  | sc_product a b => br.times (br.subst X Y a) (br.subst X Y b)
+
++ br.const_ok (a : sc.Expr) (u v : ℝ) : br.rep (br.constant a) u v (bi.at a u v)
+  change 0 < (1:ℝ) ∧ bi.at a u v + 1 - 1 = bi.at a u v * 1
+  exact ⟨by decide,by ring⟩
+
++ br.plus_ok (a b : br.Fraction) (u v x y : ℝ) (r : br.rep a u v x) (s : br.rep b u v y) :
+    br.rep (br.plus a b) u v (x+y)
+  refine ⟨mul_pos.real _ _ r.1 s.1,?_⟩
+  change bi.at a.plus u v * bi.at b.den u v + bi.at b.plus u v * bi.at a.den u v -
+    (bi.at a.minus u v * bi.at b.den u v + bi.at b.minus u v * bi.at a.den u v) =
+    (x+y)*(bi.at a.den u v * bi.at b.den u v)
+  have l := congrArg (fun z => z*bi.at b.den u v) r.2
+  have h := congrArg (fun z => z*bi.at a.den u v) s.2
+  nlinarith
+
++ br.times_ok (a b : br.Fraction) (u v x y : ℝ) (r : br.rep a u v x) (s : br.rep b u v y) :
+    br.rep (br.times a b) u v (x*y)
+  refine ⟨mul_pos.real _ _ r.1 s.1,?_⟩
+  change bi.at a.plus u v * bi.at b.plus u v + bi.at a.minus u v * bi.at b.minus u v -
+    (bi.at a.plus u v * bi.at b.minus u v + bi.at a.minus u v * bi.at b.plus u v) =
+    (x*y)*(bi.at a.den u v * bi.at b.den u v)
+  have e : (bi.at a.plus u v-bi.at a.minus u v)*(bi.at b.plus u v-bi.at b.minus u v) =
+      (x*y)*(bi.at a.den u v * bi.at b.den u v) := by rw [r.2,s.2]; ring
+  nlinarith
+
++ br.subst_ok (X Y : br.Fraction) (u v x y : ℝ) (r : br.rep X u v x) (s : br.rep Y u v y) (a : sc.Expr) :
+    br.rep (br.subst X Y a) u v (bi.at a x y)
+  induction a with i a b p q a b p q
+  · exact br.const_ok sc_one u v
+  · by_cases h : i = 0
+    · simp [br.subst,bi.at,sc.eval,h]
+    · simp [br.subst,bi.at,sc.eval,h]
+  · exact br.plus_ok _ _ _ _ _ _ p q
+  · exact br.times_ok _ _ _ _ _ _ p q
+
+-> br.side (a b : br.Fraction) : sc.Expr :=
+  sc_sum (sc_product a.plus b.den) (sc_product b.minus a.den)
+
++ br.gap_identity (a b : br.Fraction) (u v x y : ℝ) (r : br.rep a u v x) (s : br.rep b u v y) :
+    bi.at (br.side a b) u v - bi.at (br.side b a) u v = (x-y)*(bi.at a.den u v*bi.at b.den u v)
+  change bi.at a.plus u v * bi.at b.den u v + bi.at b.minus u v * bi.at a.den u v -
+    (bi.at b.plus u v * bi.at a.den u v + bi.at a.minus u v * bi.at b.den u v) =
+    (x-y)*(bi.at a.den u v*bi.at b.den u v)
+  have l := congrArg (fun z => z*bi.at b.den u v) r.2
+  have h := congrArg (fun z => z*bi.at a.den u v) s.2
+  nlinarith
+
++ br.order (a b : br.Fraction) (u v x y : ℝ) (r : br.rep a u v x) (s : br.rep b u v y) :
+    bi.at (br.side a b) u v ≤ bi.at (br.side b a) u v ↔ x ≤ y
+  have e := br.gap_identity a b u v x y r s
+  have p := mul_pos.real _ _ r.1 s.1
+  constructor
+  · intro h; by_contra bad
+    have g := mul_pos.real (x-y) _ (by linarith) p; nlinarith
+  · intro h
+    have g := mul_le_mul_of_nonneg_right.real x y (bi.at a.den u v*bi.at b.den u v) h (by linarith)
+    nlinarith

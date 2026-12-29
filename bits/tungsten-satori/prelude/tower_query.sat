@@ -1,0 +1,62 @@
+-- Signed queries, weighted traces and distinct root counts for
+-- polynomials with coefficients in a specified real root extension.
+import tower_index
+import fiber_terms
+
+-> tf.query (a : alg.Root) (l h : ℝ) (p q : list (list ℝ)) : ℝ :=
+  tf.index a l h p (br.mul (bp.slope p) q)
+
++ tf.query_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (lt : l < h)
+    (p q : list (list ℝ)) (nz : ¬ic.zeros (bp.at x p)) :
+    tf.query a l h p q = cq.net (cq.query (bp.at x p) (bp.at x q)) l h
+  unfold tf.query; rw [tf.index_at a x v l h lt p _ nz,bp.mul,bp.slope_at]; rfl
+
+-> tf.trace (a : alg.Root) (l h : ℝ) (p : list (list ℝ)) : list (list (list ℝ)) → ℝ
+  | [] => 0
+  | q :: qs => tf.query a l h p q + tf.trace a l h p qs
+
++ tf.trace_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (lt : l < h)
+    (p : list (list ℝ)) (nz : ¬ic.zeros (bp.at x p)) (qs : list (list (list ℝ))) :
+    tf.trace a l h p qs = cq.net (cq.trace (bp.at x p) (map (bp.at x) qs)) l h
+  induction qs with q qs ih
+  · unfold cq.net; simp only [tf.trace,map,cq.trace]
+  · simp only [tf.trace,tf.query_at a x v l h lt p q nz,ih]
+    unfold cq.net; simp only [map,cq.trace]; ring
+
+-> tf.root (a : alg.Root) (t : ℝ) (p : list (list ℝ)) : Prop :=
+  tf.sign a (bp.plug t p) = 0
+
++ tf.root_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (t : ℝ) (p : list (list ℝ)) :
+    tf.root a t p ↔ ic.eval t (bp.at x p) = 0
+  unfold tf.root; rw [tf.sign_at a x v,tf.zero,bp.plug_at]
+
+-- Count a singleton once and include the jumps at both endpoints.
+-> tf.closed (a : alg.Root) (l h : ℝ) (p : list (list ℝ)) : ℝ :=
+  (if tf.root a l p then 2 else 0) +
+    (if l < h then tf.query a l h p [[1]] + (if tf.root a h p then 2 else 0) else 0)
+
++ tf.closed_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (le : l ≤ h)
+    (p : list (list ℝ)) (nz : ¬ic.zeros (bp.at x p)) :
+    tf.closed a l h p = cq.closed l h (bp.at x p)
+  unfold tf.closed; rw [tf.root_at a x v,tf.root_at a x v,←cq.root_jump _ nz l,←cq.root_jump _ nz h]
+  by_cases k : l < h
+  · rw [if_pos k,tf.query_at a x v l h k p _ nz]
+    have e : bp.at x [[1]] = [1] := by simp only [bp.at,fx.one]
+    rw [e]; unfold cq.jump; unfold cq.net; unfold cq.closed; ring
+  · have e : l = h := by linarith
+    rw [if_neg k,add_zero.real,e]; rfl
+
+structure tf.Root := (rows : list (list ℝ)) (lo : ℝ) (hi : ℝ)
+
+-> tf.at (x : ℝ) (b : tf.Root) : alg.Root := alg.Root.mk (bp.at x b.rows) b.lo b.hi
+-> tf.valid (a : alg.Root) (b : tf.Root) : Prop :=
+  b.lo ≤ b.hi ∧ ¬tf.zeros a b.rows ∧ tf.closed a b.lo b.hi b.rows = 2
+
++ tf.valid_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (b : tf.Root) :
+    tf.valid a b ↔ alg.valid (tf.at x b)
+  unfold tf.valid; rw [tf.zeros_at a x v]
+  change (b.lo ≤ b.hi ∧ ¬ic.zeros (bp.at x b.rows) ∧ tf.closed a b.lo b.hi b.rows = 2) ↔
+    b.lo ≤ b.hi ∧ ¬ic.zeros (bp.at x b.rows) ∧ cq.closed b.lo b.hi (bp.at x b.rows) = 2
+  constructor
+  · intro h; exact ⟨h.1,h.2.1,by rw [←tf.closed_at a x v _ _ h.1 _ h.2.1]; exact h.2.2⟩
+  · intro h; exact ⟨h.1,h.2.1,by rw [tf.closed_at a x v _ _ h.1 _ h.2.1]; exact h.2.2⟩

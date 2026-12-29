@@ -1,0 +1,73 @@
+-- A closed interval can be covered by f ≥ 0 and g ≥ 0 without
+-- either holding globally. The extra leaf -fg ≥ 0 lets a single
+-- cell contain the point where the two polynomials trade signs.
+import polynomial_sides
+import interval_mesh
+
+-> ic.either (f g : list ℝ) (l h : ℝ) : Prop :=
+  ∀ x, l ≤ x → x ≤ h → 0 ≤ ic.eval x f ∨ 0 ≤ ic.eval x g
+
+-> ic.opposed (f g : list ℝ) : list ℝ := ic.scale (-1) (ic.mul f g)
+
++ ic.opposed_eval (f g : list ℝ) (x : ℝ) :
+    ic.eval x (ic.opposed f g) = 0-ic.eval x f*ic.eval x g
+  unfold ic.opposed; rw [ic.eval_scale,ic.eval_mul]; ring
+
+-> ic.union_cell (f g : list ℝ) (l h : ℝ) : Prop :=
+  l ≤ h ∧ (ic.on_interval l h f ∨ ic.on_interval l h g ∨ ic.on_interval l h (ic.opposed f g))
+
++ ic.union_cell_ok (f g : list ℝ) (l h : ℝ) (q : ic.union_cell f g l h) : ic.either f g l h
+  intro x lo hi; obtain p | p := q.2
+  · left; exact p x lo hi
+  · obtain u | u := p
+    · right; exact u x lo hi
+    · have z := u x lo hi; rw [ic.opposed_eval] at z
+      by_cases a : 0 ≤ ic.eval x f
+      · left; exact a
+      · right; by_contra b
+        have t := mul_pos.real (0-ic.eval x f) (0-ic.eval x g) (by linarith) (by linarith)
+        nlinarith
+
++ ic.bad_value (l h : ℝ) (f : list ℝ) (p : ¬ic.on_interval l h f) :
+    ∃ x, l ≤ x ∧ x ≤ h ∧ ic.eval x f < 0
+  by_contra fail; apply p; intro x a b; by_contra bad
+  exact fail ⟨x,a,b,by linarith⟩
+
++ ic.both_pos (a b : ℝ) (ok : 0 ≤ a ∨ 0 ≤ b) (p : 0-a*b < 0) : 0 < a ∧ 0 < b
+  obtain u | u := ok
+  · have v : 0 < b
+      by_contra bad; have t := mul_nonneg.real a (0-b) u (by linarith); nlinarith
+    have w : 0 < a
+      by_contra bad; have t := mul_nonneg.real (0-a) b (by linarith) (by linarith); nlinarith
+    exact ⟨w,v⟩
+  · have v : 0 < a
+      by_contra bad; have t := mul_nonneg.real (0-a) b (by linarith) u; nlinarith
+    have w : 0 < b
+      by_contra bad; have t := mul_nonneg.real a (0-b) (by linarith) (by linarith); nlinarith
+    exact ⟨v,w⟩
+
++ ic.union_cell_local (f g : list ℝ) (a b : ℝ) (p : ic.either f g a b) : mesh.local (ic.union_cell f g) a b
+  intro t lo hi
+  obtain ⟨r,pr,u⟩ := ic.steady_length t (length f) f (by omega)
+  obtain ⟨s,ps,v⟩ := ic.steady_length t (length g) g (by omega)
+  refine ⟨min r s,lt_min.real _ _ _ pr ps,?_⟩
+  intro l h al ord hb left right
+  have near : ∀ x, l ≤ x → x ≤ h → |x-t| < r ∧ |x-t| < s
+    have i := min_le_left.real r s; have j := min_le_right.real r s
+    rw [abs_lt.real] at left right
+    intro x lx xh; constructor <;> apply abs_lt_of.real <;> linarith
+  refine ⟨ord,?_⟩
+  by_cases first : ic.on_interval l h f
+  · left; exact first
+  · right; by_cases second : ic.on_interval l h g
+    · left; exact second
+    · right; intro w lw wh; by_contra bad
+      obtain ⟨y,ly,yh,fy⟩ := ic.bad_value l h f first
+      obtain ⟨z,lz,zh,gz⟩ := ic.bad_value l h g second
+      have fz : 0 ≤ ic.eval z f
+        obtain good | no := p z (by linarith) (by linarith)
+        · exact good
+        · linarith
+      rw [ic.opposed_eval] at bad
+      obtain ⟨fw,gw⟩ := ic.both_pos _ _ (p w (by linarith) (by linarith)) (by linarith)
+      exact ic.forbidden f g t r s y z w u v (near y ly yh).1 (near z lz zh).1 (near z lz zh).2 (near w lw wh).1 (near w lw wh).2 fy gz fz fw gw

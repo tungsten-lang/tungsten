@@ -1,0 +1,76 @@
+-- A factorization of x times the alternating kernel. Contract
+-- both input indices while leaving all intermediate entries visible.
+import symmetric_flattening
+import finite_pair_reconstruction
+
+-> sfm.matrix (k n : ℕ) (x y : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < k, ∀ j < k, ∀ c < k, ∀ d < k,
+    finite_l2.dot n (X i j) (Y c d) = sfm.kernel x y i j c d
+
+-> alt.rep (k n : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  sfm.matrix k n x (-x) X Y
+
++ alt.reverse (x : ℝ) (i j c d : ℕ) :
+    (if c = i ∧ d = j then x else 0) = (if i = c ∧ j = d then x else 0)
+  by_cases e : i = c ∧ j = d
+  · rw [if_pos (by omega),if_pos e]
+  · have p : ¬(c = i ∧ d = j) := by intro l; apply e; omega
+    rw [if_neg p,if_neg e]
+
++ sfm.transpose (k n : ℕ) (x y : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sfm.matrix k n x y X Y) : sfm.matrix k n x y Y X
+  intro i a j b c u d v
+  rw [finite_l2.dot_comm,h c u d v i a j b]; unfold sfm.kernel
+  rw [alt.reverse x i j c d]
+  by_cases e : i = d ∧ j = c
+  · rw [if_pos (by omega),if_pos e]
+  · have p : ¬(c = j ∧ d = i) := by intro l; apply e; omega
+    rw [if_neg p,if_neg e]
+
++ alt.transpose (k n : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : alt.rep k n x X Y) : alt.rep k n x Y X
+  exact sfm.transpose k n x (-x) X Y h
+
+-> alt.eval (k : ℕ) (X : ℕ → ℕ → ℕ → ℝ) (w z : ℕ → ℝ) : ℕ → ℝ :=
+  finite_l2.transform k (fun i => finite_l2.transform k (X i) z) w
+
++ alt.dot (k n : ℕ) (X : ℕ → ℕ → ℕ → ℝ) (w z v : ℕ → ℝ) :
+    finite_l2.dot n (alt.eval k X w z) v =
+    ∑ i < k, w i*(∑ j < k, z j*finite_l2.dot n (X i j) v)
+  unfold alt.eval
+  rw [finite_l2.dot_comm,fbi.adjoint]
+  change (∑ i < k, w i*finite_l2.dot n (finite_l2.transform k (X i) z) v) = ∑ i < k, w i*(∑ j < k, z j*finite_l2.dot n (X i j) v)
+  apply sum_below.congr; intro i hi; rw [finite_l2.dot_comm,fbi.adjoint]; unfold finite_l2.dot; unfold fbi.map; unfold finite_l2.dot; trivial
+
++ alt.single (k c d : ℕ) (u : c < k) (v : d < k) (w z : ℕ → ℝ) (a : ℝ) :
+    (∑ i < k, w i*(∑ j < k, z j*(if i = c ∧ j = d then a else 0))) = w c*(z d*a)
+  have f : ∀ i < k, (∑ j < k, z j*(if i = c ∧ j = d then a else 0)) =
+      (z d*a)*(if i = c then 1 else 0)
+    intro i hi
+    rw [←sum_below.single.real z k d v,←sum_mul_const.real,←sum_mul_const.real]
+    apply sum_below.congr; intro j hj
+    by_cases g : i = c ∧ j = d
+    · rw [if_pos g,if_pos g.2,if_pos g.1]; ring
+    · rw [if_neg g]; by_cases e : i = c
+      · have l : j ≠ d := by intro p; exact g ⟨e,p⟩
+        rw [if_neg l]; ring
+      · rw [if_neg e]; ring
+  rw [←sum_below.single.real w k c u,←sum_mul_const.real]
+  apply sum_below.congr; intro i hi; rw [f i hi]; ring
+
++ sfm.contract (k n : ℕ) (x y : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sfm.matrix k n x y X Y) (w z : ℕ → ℝ) (c d : ℕ) (u : c < k) (v : d < k) :
+    finite_l2.dot n (alt.eval k X w z) (Y c d) = x*w c*z d+y*w d*z c
+  rw [alt.dot]
+  have e : x*w c*z d+y*w d*z c = w c*(z d*x)+w d*(z c*y) := by ring
+  rw [e,←alt.single k c d u v w z x,←alt.single k d c v u w z y,←sum_add.real]
+  apply sum_below.congr; intro i hi
+  have dist : ∀ a b : ℝ, w i*a+w i*b = w i*(a+b) := by intro a b; ring
+  rw [dist,←sum_add.real]; congr 1
+  apply sum_below.congr; intro j hj
+  rw [h i hi j hj c u d v]; unfold sfm.kernel; ring
+
++ alt.value (k n : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : alt.rep k n x X Y) (w z : ℕ → ℝ) (c d : ℕ) (u : c < k) (v : d < k) :
+    finite_l2.dot n (alt.eval k X w z) (Y c d) = x*(w c*z d-w d*z c)
+  rw [sfm.contract k n x (-x) X Y h w z c d u v]; ring

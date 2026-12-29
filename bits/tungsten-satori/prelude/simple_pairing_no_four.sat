@@ -1,0 +1,24 @@
+-- In dimension four the augmented restriction needs nine different
+-- row labels. The full three-bit Walsh matrix has only eight.
+import simple_walsh_augmented
+import simple_dyadic_gate
+
++ spn.no_four (A B : ℕ → ℕ → ℝ) : ¬spn.frame 4 10 A B
+  intro h
+  have b := spn.small 4 10 (by decide) (by decide) (by decide) A B h
+  have t : swt.low 4 = 0 := by decide
+  rw [t] at b
+  have f := spn.border 4 10 0 8 3 (by decide) (by decide) A B h (by omega) (by decide) (by decide) (by decide)
+  have a := wbr.size _ _ _ f
+  have g : (2:ℕ)^3 = 8 := by decide
+  rw [g] at a; omega
+
++ sfm.four_rank (x y : ℝ) (p : x ≠ 0) (r : ℕ) (U V A B C D : ℕ → ℕ → ℝ)
+    (h : sfm.simple x y 4 r U V A B C D) : 11 ≤ r
+  have t := sfm.simple_rank x y p 4 r (by decide) U V A B C D h
+  by_contra bad
+  have e : r = 10 := by omega
+  rw [e] at h
+  have f : sfm.realizes 4 10 x y := ⟨U,V,A,B,C,D,h⟩
+  obtain ⟨_,L,R,z⟩ := (sfm.triangular_iff 4 10 (by decide) (by decide) x y p).mp f
+  exact spn.no_four L R z

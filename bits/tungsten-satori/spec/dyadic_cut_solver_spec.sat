@@ -1,0 +1,70 @@
+-- Conditions at the support boundary, sharp cut examples,
+-- and compatibility with the earlier three-way test.
+import dyadic_cut_solver
+import sum_support
+
++ tcut.four : db.linear_decide 4 1 0 2 2 = dnet_unknown ∧ db.cut_decide 4 1 0 2 2 = dnet_yes
+  decide
+
++ tcut.fifth : db.cut_decide 5 3 1 6 10 = dnet_yes ∧ db.cut_decide 5 3 1 6 11 = dnet_no
+  decide
+
++ tcut.middle : db.cut_decide 5 3 8 7 0 = dnet_no
+  decide
+
++ tcut.empty : db.cut_decide 0 0 3 2 1 = dnet_yes ∧ db.cut_decide 0 2 3 2 2 = dnet_no
+  decide
+
++ tcut.only : db.cut_decide 1 2 1 3 0 = dnet_yes ∧ db.cut_decide 1 2 0 3 0 = dnet_no
+  decide
+
++ tcut.zero : db.cut_decide 8 0 9 0 9 = dnet_yes ∧ db.cut_decide 8 0 9 1 0 = dnet_no
+  decide
+
++ tcut.many : db.cut_decide 23 3 2 6 65 = dnet_yes ∧ db.cut_decide 23 3 2 6 66 = dnet_no
+  decide
+
++ tcut.known (d k b q t : ℕ) (h : db.book_refine d k b q t ≠ dnet_unknown) :
+    db.cut_decide d k b q t = db.book_refine d k b q t
+  have e := db.linear_refines d k b q t h
+  rw [db.cut_refines d k b q t (by rw [e]; exact h),e]
+
++ tcut.total (d k b q t : ℕ) : db.cut_decide d k b q t ≠ dnet_unknown
+  intro h; obtain y | n := db.cut_complete d k b q t
+  · rw [y] at h; have z : dnet_yes ≠ dnet_unknown := by decide; exact z h
+  · rw [n] at h; have z : dnet_no ≠ dnet_unknown := by decide; exact z h
+
++ tcut.offsite : ¬(∃ i < 4, dj.ends 1 4 i ∧ dj.ends 0 4 i)
+  intro h; obtain ⟨i,a,b,c⟩ := h; unfold dj.ends at b c; omega
+
++ tcut.common :
+    db.oldBelow 3
+      (db.old.mul (db.subset_diagonal (du.join (dj.ends 0 1) (dj.ends 0 2)))
+        (db.subset_diagonal (du.meet (dj.ends 0 1) (dj.ends 0 2))))
+      (db.old.mul (db.subset_diagonal (dj.ends 0 1)) (db.subset_diagonal (dj.ends 0 2)))
+  exact db.intersect_diagonal 3 (dj.ends 0 1) (dj.ends 0 2) ⟨0,by decide,by left; rfl,by left; rfl⟩
+
++ tcut.equal (d : ℕ) (P : ℕ → Prop) (h : P d) :
+    db.oldBelow d
+      (db.old.mul (db.subset_diagonal (du.join P P)) (db.subset_diagonal (du.meet P P)))
+      (db.old.mul (db.subset_diagonal P) (db.subset_diagonal P))
+  exact db.intersect_diagonal d P P ⟨d,by omega,h,h⟩
+
++ tcut.single : da.Order 1 (du.target (dj.ends 0 0) (dj.ends 0 0) 2) (du.form (dj.ends 0 0) (dj.ends 0 0) 3)
+  exact du.order 0 2 3 (dj.ends 0 0) (dj.ends 0 0) (by left; rfl) (by left; rfl) (by decide)
+
++ tcut.nonzero (i v : ℕ) : du.row (dj.ends 0 2) (dj.ends 0 1) 0 (db.pair 0 v) (db.pair i (i+v)) = 1
+  have t : du.pair (dj.ends 0 2) (dj.ends 0 1) i (i+v) 0 = db.pair i (i+v) := by simp [du.pair,dj.label,dj.ends]
+  rw [←t,du.shift]; simp [du.test,du.drift,dj.label,du.join,du.meet,dj.ends,db.bit,(db.pair_spec 0 v).1,(db.pair_spec 0 v).2]
+
++ tcut.wrong (i v : ℕ) : du.row (dj.ends 0 2) (dj.ends 0 1) 0 (db.pair 0 (v+1)) (db.pair i (i+v)) = 0
+  have t : du.pair (dj.ends 0 2) (dj.ends 0 1) i (i+v) 0 = db.pair i (i+v) := by simp [du.pair,dj.label,dj.ends]
+  have h : ¬du.test (dj.ends 0 2) (dj.ends 0 1) 0 (db.pair 0 (v+1)) v
+    intro p; have e := p.2; simp [dj.label,du.meet,dj.ends,(db.pair_spec 0 (v+1)).2] at e; omega
+  rw [←t,du.shift]; unfold db.bit; rw [if_neg h,zero_mul.real]
+
++ tcut.profile (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata 1 s) H ∧ H db.wire = 0 ∧ dpath.total 1 H = 2*(s*log 2)
+  have p := mul_pos.real s _ hs (log_pos 2 (by decide))
+  obtain ⟨H,h,w,y,t⟩ := db.book_minimum 1 (by decide) s 0 hs (by decide) (by linarith)
+  exact ⟨H,h,w,by linarith⟩

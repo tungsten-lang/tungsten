@@ -1,0 +1,61 @@
+-- Coordinates of a rank-one outer product in the dyadic basis
+-- of a maximal equiangular frame. Signs are allowed in this expansion.
+import finite_signed_support
+import finite_frame_fourth
+
+-> fqh.weight (k : ℕ) (A : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (i : ℕ) : ℝ :=
+  (finite_l2.dot k (A i) x)^2-1
+
+-> fqh.distance (k n : ℕ) (A : ℕ → ℕ → ℝ) (x : ℕ → ℝ) : ℕ :=
+  sel.count n (fun i => fqh.weight k A x i ≠ 0)
+
++ fqh.total (k n : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (h : fqm.data k n a A)
+    (x : ℕ → ℝ) (e : finite_l2.dot k x x = a) :
+    (∑ i < n, fqh.weight k A x i) = (k:ℝ)+1
+  have t := fqm.second k n a A h x x
+  rw [e] at t
+  have q : fop.form k n A x x = fpr.value k n
+    have z : a*(fop.form k n A x x-fpr.value k n) = 0 := by linarith
+    obtain o | o := (mul_eq_zero.real _ _).mp z <;> linarith [h.2.1]
+  have b : (∑ i < n, (finite_l2.dot k (A i) x)^2) = fop.form k n A x x
+    unfold fop.form; unfold finite_l2.dot; apply sum_below.congr; intro i hi; rw [fbi.map,pow_two.real,finite_l2.dot]
+  rw [fqh.weight,sum_sub.real,b,q,fpr.value,sum_const.real]; ring
+
++ fqh.expand (k n : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (h : fqm.data k n a A)
+    (x : ℕ → ℝ) (e : finite_l2.dot k x x = a) :
+    fqh.signed k n A (fqh.weight k A x) x ((k:ℝ)+1)
+  intro y
+  have t := fqm.fourth k n a A h x x y y
+  rw [e] at t
+  have f := fqm.second k n a A h y y
+  have q : 2*fop.form k n A y y = ((k:ℝ)+1)*a*finite_l2.dot k y y
+    have v := fqm.value k n h.1
+    have z : a*(2*fop.form k n A y y-((k:ℝ)+1)*a*finite_l2.dot k y y) = 0
+      linear_combination 2*f+finite_l2.dot k y y*v-((k:ℝ)+1)*finite_l2.dot k y y*h.2.2.1
+    obtain o | o := (mul_eq_zero.real _ _).mp z <;> linarith [h.2.1]
+  have u : (∑ i < n, fqh.weight k A x i*(finite_l2.dot k (A i) y)^2) =
+      fqm.product n (fqm.eval k A x) (fqm.eval k A x) (fqm.eval k A y) (fqm.eval k A y)-fop.form k n A y y
+    unfold fqm.product; unfold fop.form; unfold finite_l2.dot; rw [←sum_sub.real]
+    apply sum_below.congr; intro i hi; rw [fqh.weight,fbi.map,fqm.eval]; unfold finite_l2.dot; ring
+  rw [u]; linarith
+
++ fqh.coordinates (k n : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (h : fqm.data k n a A)
+    (x y : ℕ → ℝ) (e : finite_l2.dot k x x = a) :
+    finite_l2.dot n (fqh.weight k A x) (fqh.weight k A y) =
+      ((k:ℝ)+1)*((finite_l2.dot k x y)^2-1)
+  have b : finite_l2.dot n (fqh.weight k A x) (fqh.weight k A y) =
+      (∑ i < n, fqh.weight k A x i*(finite_l2.dot k (A i) y)^2)-(∑ i < n, fqh.weight k A x i)
+    rw [←sum_sub.real]; apply sum_below.congr; intro i hi; ring
+  rw [b,fqh.expand k n A a h x e y,fqh.total k n A a h x e]; ring
+
++ fqh.count_bound (k n : ℕ) (A : ℕ → ℕ → ℝ) (a : ℝ) (h : fqm.data k n a A)
+    (x : ℕ → ℝ) (e : finite_l2.dot k x x = a) (d : ℕ) (p : 1 < d) (b : fqh.distance k n A x = d) :
+    k+1 ≤ d ∧ (k+1 = d → ∃ i : ℕ, d+1 = 2*i)
+  have r : ftd.roots k n A a 0 (-1)
+    refine ⟨h.2.2.2.1,?_⟩
+    intro i hi j hj v; rw [h.2.2.2.2 i hi j hj,fp.unit,if_neg (by omega)]; ring
+  have v : 1 < a^2 := by linarith [h.2.2.1,cast_nonneg.real k]
+  obtain ⟨l,t⟩ := fqh.support k n d A a r (fqh.weight k A x) x ((k:ℝ)+1) (by linarith [cast_nonneg.real k]) (fqh.expand k n A a h x e) p b v
+  constructor
+  · rw [←cast_le.real,cast_add.real,cast_one.real]; linarith [h.2.2.1]
+  intro u; apply t; rw [←u,cast_add.real,cast_one.real]; linarith [h.2.2.1]

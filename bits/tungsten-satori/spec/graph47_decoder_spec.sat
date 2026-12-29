@@ -1,0 +1,18 @@
+import graph47_decoder
+
++ tgr.empty_rows (X : ℕ → ℕ → ℝ) :
+    ∃ T L, ∀ z, ∀ j < 3, finite_l2.dot 0 (X j) z = finite_l2.dot 0 (fun i => finite_l2.dot 0 (X (T i)) z) (L j)
+  obtain ⟨d,T,L,b,_,v⟩ := fri.interpolate 0 3 X
+  have p : d = 0 := by omega
+  rw [p] at v; exact ⟨T,L,v⟩
+
++ tgr.single (X : ℕ → ℕ → ℝ) :
+    ∃ d T L, d ≤ 1 ∧ (∀ i < d, T i < 7) ∧
+      ∀ z, ∀ j < 7, finite_l2.dot 1 (X j) z = finite_l2.dot d (fun i => finite_l2.dot 1 (X (T i)) z) (L j)
+  exact fri.interpolate 1 7 X
+
++ tgr.separate (B : ℕ → ℕ → ℝ) (h : g47.valid B) :
+    ∃ d T, d ≤ 44 ∧ (∀ i < d, T i < 165) ∧ ¬(∀ a < d, B 0 (T a) = B 959 (T a))
+  obtain ⟨d,T,b,p,v⟩ := g47.distinguish B h
+  refine ⟨d,T,b,p,?_⟩
+  intro g; have f := v 0 (by decide) 959 (by decide) g; omega

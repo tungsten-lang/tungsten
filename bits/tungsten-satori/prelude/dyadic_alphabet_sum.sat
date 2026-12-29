@@ -1,0 +1,38 @@
+-- Realize every positive side size of the rectangular construction.
+-- The tags live at all three sites, including the isolated path center.
+import dyadic_alphabet_prices
+import dyadic_sum_algorithm
+
+-> dal.edge (i j k : ℕ) : db.Old := db.alphabet k (dj.ends i j)
+-> dal.request (m n k : ℕ) : db.Old :=
+  db.old.add (db.old.mul (dal.edge 0 1 (m+1)) (dal.edge 0 2 (n+1))) (dal.edge 1 2 k)
+
++ dal.pair (i j k : ℕ) (a : i < 3) (b : j < 3) (p : 0 < k) :
+    da.Iso (dp.form 1 (dal.edge i j k)) (dj.diag k (dj.ends i j))
+  apply dal.active 1 k (dj.ends i j) p; intro s h; unfold dj.ends at h; obtain e | e := h <;> omega
+
++ dal.target (m n k : ℕ) (p : 0 < k) :
+    da.Iso (dp.form 1 (dal.request m n k)) (dm.cut 3 (dsa.target m n k))
+  have x := dal.pair 0 1 (m+1) (by decide) (by decide) (by omega)
+  have y := dal.pair 0 2 (n+1) (by decide) (by decide) (by omega)
+  have z := dal.pair 1 2 k (by decide) (by decide) p
+  have v := da.trans _ _ _ (dp.mul 1 (dal.edge 0 1 (m+1)) (dal.edge 0 2 (n+1))) (da.congr _ _ _ _ x y)
+  unfold dal.request; refine da.trans _ _ _ (dp.sum 1 (db.old.mul (dal.edge 0 1 (m+1)) (dal.edge 0 2 (n+1))) (dal.edge 1 2 k)) ?_
+  exact dm.iso 3 _ _ (da.cats _ _ _ _ v z)
+
++ db.alphabet_sum (m n k : ℕ) (p : 0 < k) (h : k ≤ m*n) :
+    db.oldBelow 1 (dal.request m n k) (sc.num db.old ((m+1)*(n+1)+1))
+  have f := dsa.finite m n k
+  have g : da.Finite (dsa.source m n) := by exact dj.finite ((m+1)*(n+1)+1) (fun _ => True)
+  have t := (dm.order 3 _ _ f g).mpr (dsa.order m n k h)
+  rw [sc.more_num]; apply dp.below
+  exact da.change 3 _ _ _ _ (dal.target m n k p) (dsa.num 1 ((m+1)*(n+1))) (dm.finite 3 _ f) (dp.finite 1 (seg.more db.old db.old.one ((m+1)*(n+1)))) t
+
++ dal.rates (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow 1) V)
+    (m n k : ℕ) (p : 0 < k) (h : k ≤ m*n) :
+    V (dal.edge 0 1 (m+1))*V (dal.edge 0 2 (n+1))+V (dal.edge 1 2 k) ≤ (((m+1)*(n+1)+1:ℕ):ℝ)
+  have t := v.mono _ _ (db.alphabet_sum m n k p h)
+  unfold dal.request at t; rw [v.add,v.mul,sc.more_num,sc.diagonal db.old _ V v] at t; exact t
+
++ db.sum_nine : db.oldBelow 1 (dal.request 3 3 9) (sc.num db.old 17)
+  exact db.alphabet_sum 3 3 9 (by decide) (by decide)

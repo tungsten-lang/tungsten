@@ -1,0 +1,28 @@
+-- A finite table of triples plus one affine tail gives a single
+-- witness for all positive alphabet sizes and every family.
+import six_integer_prices
+import six_affine_tail
+import six_ternary_transfer
+
+-> sdp.uniform (x y z L : ℝ) : Prop := ∀ q, 0 < q → sdp.dual q x y z L
+
+-> sdp.certificate (H U V R : ℕ) (t : sdp.Tail) (A B : ℕ → sdp.Row) : Prop :=
+  sdp.sufficient H U V R t ∧ ∀ q < H, 0 < q → sdp.test q U U V (2*R) (A q) (B q) (B q)
+
++ sdp.all (H U V R : ℕ) (t : sdp.Tail) (A B : ℕ → sdp.Row)
+    (u : sdp.certificate H U V R t A B) :
+    sdp.uniform (U:ℝ) (U:ℝ) (V:ℝ) ((2*R:ℕ):ℝ)
+  intro q h; by_cases w : q < H
+  · exact sdp.checked _ _ _ _ _ _ _ _ h (u.2 q w h)
+  · exact sdp.tail H U V R t u.1 q h (by omega)
+
++ sdp.scale (q : ℕ) (x y z L : ℝ) (v : sdp.dual q x y z L) : 0 ≤ L
+  obtain ⟨A,B,C,a,b,c,h,r⟩ := v
+  rw [←h]; linarith [cast_nonneg.real A.p,cast_nonneg.real B.p,cast_nonneg.real C.p]
+
++ sdp.down (q : ℕ) (h : 0 < q) (x y z L u v w : ℝ) (t : sdp.dual q x y z L)
+    (i : u ≤ x) (j : v ≤ y) (k : w ≤ z) : sdp.dual q u v w L
+  obtain ⟨A,B,C,a,b,c,r,s,d,e,f⟩ := t
+  have l : 1 ≤ (q:ℝ) := by rw [←cast_one.real]; exact (cast_le.real _ _).mpr (by omega)
+  have p := log_nonneg _ l
+  exact ⟨A,B,C,a,b,c,r,le_trans.real _ _ _ (mul_le_mul_of_nonneg_right.real _ _ _ k p) s,le_trans.real _ _ _ (mul_le_mul_of_nonneg_right.real _ _ _ j p) d,le_trans.real _ _ _ (mul_le_mul_of_nonneg_right.real _ _ _ i p) e,f⟩

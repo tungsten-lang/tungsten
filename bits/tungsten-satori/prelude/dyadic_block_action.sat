@@ -1,0 +1,59 @@
+-- Each output letter supplies its own schedule through its tag.
+import dyadic_three_mask
+import dyadic_block_diagonal
+import dyadic_block_support
+import ternary_matching
+
+-> dlx.read (B : dlx.Block) (n : ℕ) (f : ℕ → ℕ) (s i : ℕ) : ℕ :=
+  if s = 0 then dlx.stream B.q 0 1 2 n (f (db.fst i)) (lzr.b i) (lzr.c i)
+  else if s = 1 then dlx.stream B.q 1 0 2 n (f (db.fst i)) (lzr.a i) (lzr.c i)
+  else dlx.stream B.q 2 0 1 n (f (db.fst i)) (lzr.a i) (lzr.b i)
+
+-> dlx.output (B : dlx.Block) (n : ℕ) (f x : ℕ → ℕ) : ℝ :=
+  dlx.prod B n (dlx.read B n f 0 (x 0)) (dlx.read B n f 1 (x 1)) (dlx.read B n f 2 (x 2))
+
+-> dlx.W (B : dlx.Block) (n a b c k : ℕ) (f : ℕ → ℕ) (s i j : ℕ) : ℝ :=
+  db.bit (lzr.valid k (B.q^a) (B.q^b) (B.q^c) s i)*dlx.power B s n (dlx.read B n f s i) j
+
++ dlx.dyadic (B : dlx.Block) (H : dlx.Valid B) (n a b c k : ℕ) (f : ℕ → ℕ) (s : ℕ) (p : s < 2) (i j : ℕ) :
+    ∃ h, seg.dyadic h (dlx.W B n a b c k f s i j)
+  obtain ⟨h,t⟩ := dlx.height B H s n p (dlx.read B n f s i) j
+  exact ⟨h,dr.mask _ _ _ t⟩
+
++ dlx.act (B : dlx.Block) (n a b c k : ℕ) (f x : ℕ → ℕ) :
+    da.act 3 (dj.diag (B.r^n) lzr.full) (dlx.W B n a b c k f) x =
+      db.bit (∀ s < 3, lzr.valid k (B.q^a) (B.q^b) (B.q^c) s (x s))*dlx.output B n f x
+  have e : dlx.W B n a b c k f = (fun s i j => db.bit (lzr.valid k (B.q^a) (B.q^b) (B.q^c) s i)*dlx.power B s n (dlx.read B n f s i) j) := by rfl
+  rw [e,da.mask 3 _ (dj.finite (B.r^n) lzr.full) (fun s i j => dlx.power B s n (dlx.read B n f s i) j)
+    (lzr.valid k (B.q^a) (B.q^b) (B.q^c)) x]
+  unfold dlx.output; rw [←dlx.expand]; simp [da.act,dj.diag,da.prod,dj.label,lzr.full]
+
++ dlx.tie_value (B : dlx.Block) (H : dlx.Valid B) (n a b c k : ℕ) (f h : ℕ → ℕ) (p : trw.Family n a b c k f h) (x : ℕ → ℕ)
+    (v : ∀ s < 3, lzr.valid k (B.q^a) (B.q^b) (B.q^c) s (x s)) (t : lzr.tie x) :
+    dlx.output B n f x = db.bit (lzr.join x)
+  obtain ⟨i,j⟩ := t
+  obtain ⟨_,_,_,u,_,b0,c0,_⟩ := v 0 (by decide)
+  obtain ⟨_,_,_,_,a1,_,c1,_⟩ := v 1 (by decide)
+  obtain ⟨_,_,_,_,a2,b2,_,_⟩ := v 2 (by decide)
+  obtain ⟨r,s,w⟩ := (p.member _ u).2
+  change dlx.prod B n (dlx.stream B.q 0 1 2 n (f (db.fst (x 0))) (lzr.b (x 0)) (lzr.c (x 0))) (dlx.stream B.q 1 0 2 n (f (db.fst (x 1))) (lzr.a (x 1)) (lzr.c (x 1))) (dlx.stream B.q 2 0 1 n (f (db.fst (x 2))) (lzr.a (x 2)) (lzr.b (x 2))) = db.bit (lzr.join x)
+  rw [←j,←i]
+  unfold lzr.join
+  exact dlx.diagonal B H n (f (db.fst (x 0))) (lzr.a (x 1)) (lzr.a (x 2)) (lzr.b (x 0)) (lzr.b (x 2)) (lzr.c (x 0)) (lzr.c (x 1)) (by rw [r]; exact a1) (by rw [r]; exact a2) (by rw [s]; exact b0) (by rw [s]; exact b2) (by rw [w]; exact c0) (by rw [w]; exact c1)
+
++ dlx.mixed (B : dlx.Block) (H : dlx.Valid B) (n a b c k : ℕ) (f h : ℕ → ℕ) (p : trw.Family n a b c k f h) (e : a+b+c = n)
+    (x : ℕ → ℕ) (v : ∀ s < 3, lzr.valid k (B.q^a) (B.q^b) (B.q^c) s (x s))
+    (u : dlx.output B n f x ≠ 0) :
+    h (db.fst (x 0))+h (db.fst (x 2)) = 2*h (db.fst (x 1)) ∧
+      (h (db.fst (x 0)) = h (db.fst (x 1)) → lzr.tie x)
+  have i := (v 0 (by decide)).2.2.2.1
+  have j := (v 1 (by decide)).2.2.2.1
+  have l := (v 2 (by decide)).2.2.2.1
+  unfold dlx.output at u; simp [dlx.read] at u
+  have r := dlx.support B H n _ _ _ _ _ _
+    (dlx.positions B.q H.width 0 1 2 n (f (db.fst (x 0))) (lzr.b (x 0)) (lzr.c (x 0)))
+    (dlx.positions B.q H.width 1 0 2 n (f (db.fst (x 1))) (lzr.a (x 1)) (lzr.c (x 1)))
+    (dlx.positions B.q H.width 2 0 1 n (f (db.fst (x 2))) (lzr.a (x 2)) (lzr.b (x 2))) u
+  obtain ⟨t,ht,w⟩ := r.2 (by rw [(p.member _ i).2.1,(p.member _ j).2.2.1,(p.member _ l).2.2.2,e])
+  have z := p.face _ i _ j _ l t ht w
+  exact ⟨z.1,fun q => ⟨(z.2 q).1,(z.2 q).2.1⟩⟩

@@ -1,0 +1,48 @@
+import rectangle_listing_check
+
+-> jv.r : tf.Rect := tf.Rect.mk 0 1 0 1
+-> jv.f : fq.Form := fq_and (fq_eq [[0,-1,1]]) (fq_eq [[],[-1],[1]])
+-> jv.zero : alg.Root := alg.Root.mk [0,1] 0 1
+-> jv.one : alg.Root := alg.Root.mk [-1,1] 0 1
+-> jv.a : tf.Root := tf.Root.mk [[],[1]] 0 1
+-> jv.b : tf.Root := tf.Root.mk [[-1],[1]] 0 1
+-> jv.p : tf.Point := tf.Point.mk jv.zero jv.a
+-> jv.q : tf.Point := tf.Point.mk jv.zero jv.b
+-> jv.u : tf.Point := tf.Point.mk jv.one jv.a
+-> jv.v : tf.Point := tf.Point.mk jv.one jv.b
+-> jv.same : tf.Point := tf.Point.mk (alg.Root.mk [0,0,1] 0 0) (tf.Root.mk [[],[],[1]] 0 0)
+-> jv.bad : tf.Point := tf.Point.mk jv.one (tf.Root.mk [[],[-1],[1]] 0 1)
+
++ jv.full : tf.accept_list jv.r jv.f 1 [jv.p,jv.q,jv.u,jv.v]
+  decide
+
++ jv.other : tf.accept_list jv.r jv.f 1 [jv.same,jv.q,jv.u,jv.v]
+  decide
+
++ jv.alias : ¬tf.accept_list jv.r jv.f 1 [jv.p,jv.same,jv.u,jv.v]
+  decide
+
++ jv.invalid : ¬tf.accept_list jv.r jv.f 1 [jv.p,jv.q,jv.u,jv.bad]
+  decide
+
++ jv.swapped : ¬tf.accept_list jv.r jv.f 1 [jv.p,jv.u,jv.q,jv.v]
+  decide
+
++ jv.missing : ¬tf.accept_list jv.r jv.f 1 [jv.p,jv.q,jv.v]
+  decide
+
++ jv.wait : ¬tf.accept_list jv.r jv.f 0 [jv.p,jv.q,jv.u,jv.v]
+  decide
+
++ jv.zero_list : tf.accept_list jv.r (fq_eq [[1]]) 1 []
+  decide
+
++ jv.infinite : ¬tf.accept_list jv.r (fq_eq [[]]) 1 []
+  decide
+
+#axioms lx.lower
+#axioms lx.sorted_iff
+#axioms lx.accept_iff
+#axioms tf.accept_list_iff
+#axioms tf.accept_list_finite
+#axioms tf.replay_list

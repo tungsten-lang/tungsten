@@ -1,0 +1,19 @@
+import simple_pairing_basis
+
++ rqt.actual7 : ∃ A, fqr.prefix 7 21 3 A
+  apply (fqr.basis 7 21 (by decide) (by decide) 3 (by decide) (by decide)).mp
+  rw [fqm.short 7 25 3 (by decide) (by decide) (by decide)]
+  exact (fqm.classify_many 7 25 3 (by decide) (by decide) (by decide) (by decide)).mpr (by left; rfl)
+
++ rqt.actual23 : ∃ A, fqr.prefix 23 253 5 A
+  apply (fqr.basis 23 253 (by decide) (by decide) 5 (by decide) (by decide)).mp
+  rw [fqm.short 23 271 5 (by decide) (by decide) (by decide)]
+  exact (fqm.classify_many 23 271 5 (by decide) (by decide) (by decide) (by decide)).mpr (by right; rfl)
+
++ rqt.exists47 : sqf.exists_at 47 ↔ ∃ A, fqr.prefix 47 1081 7 A
+  exact fqr.basis 47 1081 (by decide) (by decide) 7 (by decide) (by decide)
+
++ rqt.boundary47 : sqf.exists_at 47 ↔ ∃ A P, sqf.frame 47 1120 A A 48 1 ∧ fqr.test 47 1120 39 7 A P
+  have g : ((47:ℕ):ℝ)+1 = 48 := by decide
+  have t := fqr.short 47 1120 8 39 (by decide) (by decide) (by decide) 7 (by decide) (by decide)
+  rw [g] at t; exact t

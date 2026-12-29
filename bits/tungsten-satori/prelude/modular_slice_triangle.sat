@@ -1,0 +1,43 @@
+-- A triangle is a stack of rectangles sharing the same port
+-- vectors. Observing the port once kills the whole stack.
+import modular_slice_blocks
+import slice_rectangles
+
+-> sl.stack (m n w : ℕ) (A B P : ℕ → ℕ → ℕ → ℝ) (i j k : ℕ) : ℝ :=
+  ∑ c < w, sl.block m n (A c) (B c) P i j k
+
++ bf.stack_port (D : sl.Box) (b h m n w : ℕ) (sz : bf.size D b) (A B P : ℕ → ℕ → ℕ → ℝ)
+    (ht : ∀ i j k, seg.dyadic h (P i j k)) :
+    bf.cover D (sl.stack m n w A B P) ((bf.width h b:ℝ)*((m:ℝ)*(n:ℝ)))
+  obtain ⟨f,p,q⟩ := bf.observe D.p (m*n) h b (fun t => P (t/n) (t%n)) sz.2.2 (by intro i j; exact ht _ _ _)
+  refine ⟨0,0,bf.width h b*(m*n),fun _ => 0,fun _ => 0,f,bf.zero,bf.zero,p,?_,?_⟩
+  · simp [cast_mul.real]
+  · intro i j k l r s a t u
+    have e : sl.stack m n w A B P = (fun a b d => ∑ c < w, sl.block m n (A c) (B c) P a b d) := by rfl
+    rw [e,sl.test_sum D w (fun c a b d => sl.block m n (A c) (B c) P a b d)]
+    apply sum_below.eq_zero.real; intro c hc; rw [sl.block_test]
+    apply sum_below.eq_zero.real; intro x hx
+    apply sum_below.eq_zero.real; intro y hy
+    have lt : x*n+y < m*n
+      rw [mul_comm.nat x n]
+      exact dr.join_lt _ _ _ _ hx hy
+    have z := q r s u (x*n+y) lt
+    rw [(sl.decode n x y hy).1,(sl.decode n x y hy).2] at z
+    rw [z,mul_zero.real]
+
++ bf.stack (D : sl.Box) (b h m n w : ℕ) (sz : bf.size D b) (A B P : ℕ → ℕ → ℕ → ℝ)
+    (a : ∀ i j k, seg.dyadic h (A i j k)) (t : ∀ i j k, seg.dyadic h (B i j k)) (p : ∀ i j k, seg.dyadic h (P i j k))
+    (r : ℝ) (le : D.u*(m:ℝ)*(w:ℝ) ≤ r ∨ D.v*(n:ℝ)*(w:ℝ) ≤ r ∨ (m:ℝ)*(n:ℝ) ≤ r) :
+    bf.cover D (sl.stack m n w A B P) ((bf.width h b:ℝ)*r)
+  have e : ∀ v : ℝ, (∑ i < w, (bf.width h b:ℝ)*v) = (bf.width h b:ℝ)*(v*(w:ℝ))
+    intro v; rw [sum_const.real]; ring
+  obtain i | j | k := le
+  · have z := bf.collect D (fun c => sl.block m n (A c) (B c) P) (fun _ => (bf.width h b:ℝ)*(D.u*(m:ℝ))) w
+        (by intro c hc; exact bf.left D b h m n sz _ _ _ (a c))
+    rw [e] at z
+    exact bf.increase D _ _ _ z (mul_le_mul_of_nonneg_left.real _ _ _ i (cast_nonneg.real (bf.width h b)))
+  · have z := bf.collect D (fun c => sl.block m n (A c) (B c) P) (fun _ => (bf.width h b:ℝ)*(D.v*(n:ℝ))) w
+        (by intro c hc; exact bf.right D b h m n sz _ _ _ (t c))
+    rw [e] at z
+    exact bf.increase D _ _ _ z (mul_le_mul_of_nonneg_left.real _ _ _ j (cast_nonneg.real (bf.width h b)))
+  · exact bf.increase D _ _ _ (bf.stack_port D b h m n w sz A B P p) (mul_le_mul_of_nonneg_left.real _ _ _ k (cast_nonneg.real (bf.width h b)))

@@ -1,0 +1,20 @@
+import finite_plane_action
+
+-- Swap two perpendicular axes using a single real parameter.
+-> pxt.axis (i : ℕ) (x : ℝ) : ℕ → ℝ := fdj.scale x (fp.unit i)
+
++ pxt.read_axis (i : ℕ) (h : i < 2) (x : ℝ) (v : ℕ → ℝ) :
+    finite_l2.dot 2 (pxt.axis i x) v = x*v i
+  rw [pxt.axis,fdj.left,finite_l2.dot_comm,fp.read 2 i _ h]
+
++ pxt.span : fpl.span 2 (pxt.axis 0) (pxt.axis 1)
+  intro w; refine ⟨w 0,w 1,?_⟩; intro z
+  rw [pxt.read_axis 0 (by decide),pxt.read_axis 1 (by decide),finite_l2.dot]
+  have h : 2 = 0+1+1 := by decide
+  rw [h,sum_below_succ,sum_below_succ,sum_below_zero]; ring
+
++ pxt.swap : ∃ S, fpl.swap 2 (pxt.axis 0) (pxt.axis 1) S
+  apply fpl.flipper 2 _ _ pxt.span
+  constructor <;> intro x y
+  · rw [pxt.read_axis 0 (by decide),pxt.read_axis 1 (by decide),pxt.axis,fdj.scale,fp.unit,if_pos (by decide),if_pos (by decide)]
+  rw [pxt.read_axis 0 (by decide),pxt.read_axis 1 (by decide),pxt.axis,fdj.scale,fp.unit,if_neg (by decide),if_neg (by decide)]

@@ -1,0 +1,47 @@
+-- A block congruent to the identity uses one real coordinate
+-- per row without changing the signs of the remaining block.
+import finite_walsh_factor
+
++ wph.of_even (x : ℝ) (h : fpar.rem x 0) : wph.whole x
+  exact wph.integral x (by left; exact h)
+
++ wcp.old (k n : ℕ) (Z W : ℕ → ℕ → ℝ) (h : fpar.id (n+1) (wcp.dot k Z W)) :
+    fpar.id n (wcp.dot k (wcp.rest k Z (Z n) (W n)) W)
+  intro i hi j hj
+  have t := fpar.reduce n _ h i hi j hj
+  unfold fpar.cut at t; unfold wcp.dot at t ⊢; rw [wcp.rest,wcp.eval]; exact t
+
++ wcp.side (k n l : ℕ) (Z W Y : ℕ → ℕ → ℝ) (h : fpar.id (n+1) (wcp.dot k Z W))
+    (s : ∀ i < n+1, ∀ j < l, fpar.rem (wcp.dot k Z Y i j) 0) :
+    ∀ i < n, ∀ j < l, fpar.rem (wcp.dot k (wcp.rest k Z (Z n) (W n)) Y i j) 0
+  intro i hi j hj
+  have p := h n (by omega) n (by omega)
+  have q := h i (by omega) n (by omega)
+  unfold fp.unit at p q; rw [if_neg (by omega)] at q
+  have e := s i (by omega) j hj
+  have t := wph.reduce _ _ _ _ p (wph.of_even _ e) (wph.of_even _ q) (s n (by omega) j hj)
+  unfold wcp.dot; rw [wcp.rest,wcp.eval]
+  obtain ⟨a,g⟩ := t; obtain ⟨b,r⟩ := e
+  refine ⟨a+b,?_⟩; rw [int_cast_add.real]; unfold wcp.dot at g r; linarith
+
++ wcp.test (k n m : ℕ) (Z W X : ℕ → ℕ → ℝ) (h : fpar.id (n+1) (wcp.dot k Z W))
+    (g : wcp.integral k m (n+1) X W) :
+    wcp.integral k m n (wcp.rest k X (Z n) (W n)) W
+  intro i hi j hj
+  have p := h n (by omega) n (by omega)
+  have q := h n (by omega) j (by omega)
+  unfold fp.unit at p q; rw [if_neg (by omega)] at q
+  unfold wcp.dot; rw [wcp.rest,wcp.eval]
+  exact wph.cross _ _ _ _ p (g i hi j (by omega)) (g i hi n (by omega)) (wph.of_even _ q)
+
++ wcp.same (k n m l : ℕ) (Z W X Y : ℕ → ℕ → ℝ) (h : fpar.id (n+1) (wcp.dot k Z W))
+    (s : ∀ i < n+1, ∀ j < l, fpar.rem (wcp.dot k Z Y i j) 0)
+    (g : wcp.integral k m (n+1) X W) (f : wcp.integral k m l X Y) :
+    ∀ i < m, ∀ j < l, wph.whole (wcp.dot k (wcp.rest k X (Z n) (W n)) Y i j) ∧
+      wph.sign (wcp.dot k (wcp.rest k X (Z n) (W n)) Y i j) = wph.sign (wcp.dot k X Y i j)
+  intro i hi j hj
+  have p := h n (by omega) n (by omega); unfold fp.unit at p
+  have t := s n (by omega) j hj
+  have a := f i hi j hj; have b := g i hi n (by omega)
+  unfold wcp.dot; rw [wcp.rest,wcp.eval]
+  exact ⟨wph.cross _ _ _ _ p a b (wph.of_even _ t),wph.retain _ _ (wph.reduce _ _ _ _ p a b t) a⟩

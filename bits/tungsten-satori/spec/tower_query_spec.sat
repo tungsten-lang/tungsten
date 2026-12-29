@@ -1,0 +1,40 @@
+import tower_query
+
+-> ts.a : alg.Root := alg.Root.mk [-2,0,1] (7/5) (3/2)
+-> ts.p : list (list ℝ) := [[0,-1],[],[1]]
+-> ts.drop : list (list ℝ) := [[-1],[2],[-2,0,1]]
+
++ ts.closed : tf.closed ts.a (-2) 2 ts.p = 4 ∧ tf.closed ts.a 1 2 ts.p = 2
+  decide
+
++ ts.cancel : tf.query ts.a (-2) 2 ts.p [[],[1]] = 0
+  decide
+
++ ts.signed : tf.query ts.a 1 2 ts.p [[-6],[5]] = -2 ∧ tf.query ts.a 1 2 ts.p [[-7],[6]] = 2
+  decide
+
++ ts.on_root : tf.query ts.a 1 2 ts.p [[-2],[],[],[],[1]] = 0
+  decide
+
++ ts.degree_drop : tf.closed ts.a 0 1 ts.drop = 2 ∧ tf.closed ts.a (1/2) (1/2) ts.drop = 2
+  decide
+
++ ts.vanish : tf.zeros ts.a [[-2,0,1],[2,0,-1]] ∧ ¬tf.valid ts.a (tf.Root.mk [[-2,0,1]] 1 1)
+  decide
+
++ ts.ends : tf.closed ts.a 0 1 [[],[-1],[1]] = 4 ∧ tf.query ts.a 0 1 [[],[-1],[1]] [[1]] = 0
+  decide
+
++ ts.repeated : tf.closed ts.a 0 2 [[1],[-2],[1]] = 2 ∧ tf.face ts.a [[1],[-2],[1]] 1 (-1) = 1
+  decide
+
++ ts.sides : tf.face ts.a ts.drop (1/2) (-1) = -1 ∧ tf.face ts.a ts.drop (1/2) 1 = 1
+  decide
+
++ ts.refuse : ¬tf.valid ts.a (tf.Root.mk ts.p (-2) 2) ∧ ¬tf.valid ts.a (tf.Root.mk ts.p 2 1)
+  decide
+
+#axioms tf.chain_at
+#axioms tf.query_at
+#axioms tf.closed_at
+#axioms tf.valid_at

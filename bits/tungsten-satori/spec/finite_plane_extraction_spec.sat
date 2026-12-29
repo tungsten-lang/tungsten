@@ -1,0 +1,9 @@
+import finite_plane_extraction
+
++ pxt.zero_probes (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T) (x o : α) (l : fpl.seed d F T x) (e : ∀ u v, finite_l2.dot d (T o u) v = finite_l2.dot d u v) :
+    ∃ w, finite_l2.dot d (T x w) (F o) ≠ 0 ∧ ∀ i < 0, ∃ s, s*s = 1 ∧ fpl.eigen d T o (T x w) s
+  exact fpl.common d F G T h x l 0 (fun i => o) (F o) (F x) (fpl.start d F G T h o e x l) (by intro i hi; omega) 0 (by decide)
+
++ pxt.scalar (w : ℕ → ℝ) (v : ℕ → ℝ) (g : finite_l2.dot 1 w v ≠ 0) :
+    finite_l2.dot 1 (fdj.scale (1/finite_l2.dot 1 w v) w) v = 1
+  rw [fdj.left,mul_div_cancel.real _ _ g]

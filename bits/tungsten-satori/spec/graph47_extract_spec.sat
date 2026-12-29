@@ -1,0 +1,12 @@
+import graph47_extract
+
++ tgr.complement : g47.weight 2 = 99 ∧ sel.adjust (2 = 2) 165 (g47.weight 2) = 66
+  decide
+
++ tgr.links : g47.link 2 2 30 ∧ g47.link 2 1 33 ∧ g47.link 0 0 18 ∧ g47.link 1 0 21
+  decide
+
++ tgr.extract (E : ℕ → ℕ → ℝ) (h : srg.regular 1127 486 165 243 E) :
+    ∃ F B C, g47.family 960 F B C
+  obtain ⟨F,B,C,_,g⟩ := g47.necessary E h
+  exact ⟨F,B,C,g⟩

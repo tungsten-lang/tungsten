@@ -1,0 +1,60 @@
+-- An optimal vector without duplicate positions always exists,
+-- even if repeated zero-cost rows occur in other optimal proofs.
+import log_reprice_cost
+
++ mpw.clean (w : ℕ → ℕ → ℕ) (bs : list fme.Row) (t : pg.Test)
+    (cs : list mcf.Pin) (xs : list (list fme.Row)) :
+    ∀ i v, mpr.feasible bs t cs xs i v → all mco.unique (map mnc.Cert.ids (mpw.batch w bs t cs xs i))
+  induction xs with i v h rs xs ih i v h
+  · trivial
+  · cases v with k is v z k <;> simp only [mpr.feasible] at k
+    simp only [mpw.batch,map,all]
+    exact ⟨(mpw.search_ok (w i) bs rs t cs i is k.1).2.1,ih (i+1) v k.2⟩
+
++ mpw.witness (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (w : ℕ → ℕ → ℕ)
+    (h : ∃ v, mpr.admissible d f t cs v) :
+    ∃ v, mpw.optimal d f t cs w v ∧ all mco.unique v ∧ mpw.price d f t cs w = [mpw.cost w v]
+  have a := mpw.optimum d f t cs w _ ((mpw.build_iff d f t cs w).mpr h)
+  refine ⟨map mnc.Cert.ids (mpw.build d f t cs w),a,mpw.clean w _ _ _ _ 0 _ a.1.2,?_⟩
+  rw [mpw.price_iff]; exact ⟨map mnc.Cert.ids (mpw.build d f t cs w),a,rfl⟩
+
+-- A uniform increase on duplicate-free supports suffices if arbitrary
+-- competitors pay at least that much extra.
++ mpw.shift (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (w u : ℕ → ℕ → ℕ)
+    (k : ℕ) (a : ∀ v, mpr.admissible d f t cs v → mpw.cost w v + k ≤ mpw.cost u v ∧
+      (all mco.unique v → mpw.cost u v = mpw.cost w v + k)) :
+    mpw.price d f t cs u = map (fun n => n+k) (mpw.price d f t cs w)
+  by_cases h : ∃ v, mpr.admissible d f t cs v
+  · obtain ⟨v,m,b,e⟩ := mpw.witness d f t cs w h
+    have g := (a v m.1).2 b
+    rw [e]; simp only [map]; rw [mpw.price_iff]
+    refine ⟨v,⟨m.1,?_⟩,g⟩
+    intro z j; have l := m.2 z j; have r := (a z j).1; omega
+  · rw [(mpw.miss d f t cs u).mpr h,(mpw.miss d f t cs w).mpr h]; rfl
+
++ mpw.at_zero (w : ℕ → ℕ → ℕ) (i j k : ℕ) (v : list (list ℕ)) :
+    (¬mcf.uses i j v → mpw.cost (mpw.set w i j k) v = mpw.cost w v) ∧
+    (mcf.uses i j v → mpw.cost (mpw.set w i j 0) v + k ≤ mpw.cost (mpw.set w i j k) v ∧
+      (all mco.unique v → mpw.cost (mpw.set w i j k) v = mpw.cost (mpw.set w i j 0) v + k))
+  have h := mpw.change w i j k v 0 (by omega)
+  have z : i-0 = i := by omega
+  rw [z] at h; exact h
+
++ mpw.taken (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (w : ℕ → ℕ → ℕ)
+    (i j k : ℕ) (a : mcf.position (mlp.clauses f False) i j) :
+    mpw.price d f t (mcf.yes i j :: cs) (mpw.set w i j k) =
+      map (fun n => n+k) (mpw.price d f t (mcf.yes i j :: cs) (mpw.set w i j 0))
+  apply mpw.shift
+  intro v m; exact (mpw.at_zero w i j k v).2 ((mpw.include d f t cs i j a v).mp m).2
+
++ mpw.skipped (d : ℕ) (f : qp.Rule) (t : pg.Test) (cs : list mcf.Pin) (w : ℕ → ℕ → ℕ)
+    (i j k : ℕ) (a : mcf.position (mlp.clauses f False) i j) :
+    mpw.price d f t (mcf.no i j :: cs) (mpw.set w i j k) = mpw.price d f t (mcf.no i j :: cs) w
+  by_cases h : ∃ v, mpr.admissible d f t (mcf.no i j :: cs) v
+  · obtain ⟨v,m,b,e⟩ := mpw.witness d f t (mcf.no i j :: cs) w h
+    have u : ∀ z, mpr.admissible d f t (mcf.no i j :: cs) z → mpw.cost (mpw.set w i j k) z = mpw.cost w z
+      intro z l; exact (mpw.at_zero w i j k z).1 ((mpw.exclude d f t cs i j a z).mp l).2
+    rw [e,mpw.price_iff]
+    refine ⟨v,⟨m.1,?_⟩,u v m.1⟩
+    intro z j1; rw [u v m.1,u z j1]; exact m.2 z j1
+  · rw [(mpw.miss d f t _ _).mpr h,(mpw.miss d f t _ w).mpr h]

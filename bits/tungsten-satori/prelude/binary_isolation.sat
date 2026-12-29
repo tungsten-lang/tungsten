@@ -1,0 +1,49 @@
+-- For two increasing end pivots and a decreasing port pivot,
+-- only the chosen edge contributes to the trilinear test.
+import binary_pivots
+
+-> bf.ordered (n : ℕ) (A B : ℕ → ℕ) : Prop :=
+  ∀ j k, j < k → k < n → A j < A k ∨ B j < B k
+
++ bf.rect_order (m h l : ℕ) : bf.ordered (m*h*l) (sl.first l) (sl.last h l)
+  intro j k lt hk
+  by_cases e : j/l < k/l
+  · left; exact e
+  · right
+    have u := div_add_mod.nat j l; have v := div_add_mod.nat k l
+    have b := (ds.split (m*h) l k hk).2
+    have w : j/l = k/l
+      by_contra bad
+      have t := mul_le_mul_left.nat l (k/l+1) (j/l) (by omega)
+      rw [left_distrib.nat,mul_one.nat] at t; omega
+    unfold sl.last; rw [w]; rw [w] at u; omega
+
++ bf.isolate (D : sl.Box) (A B : ℕ → ℕ) (t : sl.Regular D A B) (o : bf.ordered D.p A B)
+    (k : ℕ) (hk : k < D.p) (x y z : ℕ → ℝ)
+    (a : x (A k) = 1) (b : y (B k) = 1) (p : z k = 1)
+    (u : ∀ i < A k, x i = 0) (v : ∀ j < B k, y j = 0) (w : ∀ i < D.p, k < i → z i = 0) :
+    sl.test D (sl.target A B) x y z = 1
+  rw [sl.target_test D A B t.left t.right]
+  have s : (∑ j < D.p, (1:ℝ) * (if j = k then 1 else 0)) = 1 :=
+    sum_below.single.real (fun _ => 1) D.p k hk
+  have f : finite_l2.dot D.p z (fun j => x (A j)*y (B j)) = ∑ j < D.p, (1:ℝ) * (if j = k then 1 else 0)
+    apply sum_below.congr; intro j hj
+    by_cases h : j = k
+    · rw [if_pos h,h,a,b,p]; ring
+    · rw [if_neg h]
+      by_cases g : j < k
+      · obtain l | r := o j k g hk
+        · rw [u _ l]; ring
+        · rw [v _ r]; ring
+      · rw [w j hj (by omega)]; ring
+  rw [f,s]
+
++ bf.forward (n i : ℕ) (hi : i < n) (f : ℕ → ℕ) (p : bf.free n (fun j => j) f i) :
+    ∃ x y, f x = f y ∧ bf.diff x y i = 1 ∧ ∀ j < i, bf.diff x y j = 0
+  obtain ⟨x,y,e,t,a,b⟩ := p
+  exact ⟨x,y,e,bf.hit x y i a b,by intro j hj; exact bf.delta x y j (t j (by omega) hj)⟩
+
++ bf.reverse (n i : ℕ) (hi : i < n) (f : ℕ → ℕ) (p : bf.free n (fun j => n-j) f i) :
+    ∃ x y, f x = f y ∧ bf.diff x y i = 1 ∧ ∀ j < n, i < j → bf.diff x y j = 0
+  obtain ⟨x,y,e,t,a,b⟩ := p
+  exact ⟨x,y,e,bf.hit x y i a b,by intro j hj l; exact bf.delta x y j (t j hj (by omega))⟩

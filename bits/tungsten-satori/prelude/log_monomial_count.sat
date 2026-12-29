@@ -1,0 +1,66 @@
+-- Count pairs in logarithmic coordinates, then transport them
+-- through the componentwise exponential. The depth parameter
+-- affects only the general polynomial fallback.
+import log_union_count
+import log_monomial_agreement
+
+-> mlp.pair (z : ℝ × ℝ) : ℝ × ℝ := (exp (fst z),exp (snd z))
+
++ mlp.injective : function.injective mlp.pair
+  intro z w k
+  have e : (log (fst (mlp.pair z)),log (snd (mlp.pair z))) =
+    (log (fst (mlp.pair w)),log (snd (mlp.pair w))) := by rw [k]
+  simp only [mlp.pair,fc.first,fc.second,log_exp,←fc.eta] at e
+  exact e
+
++ mlp.count_log (d : ℕ) (f : qp.Rule) (k : mlp.ready f) :
+    fc.correct (qp.simultaneous d f) (fme.count (mlp.compile d f))
+  refine fc.image mlp.pair mlp.injective _ _ ?_ ?_ _ (fme.count_ok (mlp.compile d f))
+  · intro z; cases z with u v; exact mlp.model d f k u v
+  · intro z; cases z with x y h
+    have p := mlp.positive d f x y h
+    refine ⟨(log x,log y),?_⟩
+    simp only [mlp.pair,fc.first,fc.second,exp_log _ p.1,exp_log _ p.2]
+
+-> mlp.count (d : ℕ) (f : qp.Rule) (n : ℕ) : fc.Answer :=
+  if mlp.use f then fme.count (mlp.compile d f) else mr.count d f n
+
++ mlp.count_ok (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (n : ℕ) :
+    fc.correct (qp.attained d s f) (mlp.count d f n)
+  unfold mlp.count; by_cases i : mlp.use f
+  · rw [if_pos i]; refine fc.transfer (qp.simultaneous d f) _ _ ?_ (mlp.count_log d f i.2)
+    intro z; exact qp.rates_at d f z s hs
+  · rw [if_neg i]; exact mr.count_ok d s hs f n
+
++ mlp.done (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (n : ℕ) : fc.done (mlp.count d f n)
+  unfold mlp.count; by_cases i : mlp.use f
+  · rw [if_pos i]; exact fme.count_done _
+  · rw [if_neg i]; unfold mlp.use at i; exact mr.done d f (by tauto) n
+
++ mlp.exact (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (n : ℕ) (s : ℝ) (hs : 0 < s) (m : ℝ) :
+    mlp.count d f n = fc_exact m ↔ fc.size (qp.attained d s f) m
+  exact fc.exact_iff _ _ (mlp.count_ok d s hs f n) (mlp.done d f k n) m
+
++ mlp.infinite (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (n : ℕ) :
+    mlp.count d f n = fc_infinite ↔ mlp.rule d f pg_many
+  rw [mlp.rates d f pg_many 1 (by linarith)]
+  exact fc.infinite_iff _ _ (mlp.count_ok d 1 (by linarith) f n) (mlp.done d f k n)
+
++ mlp.agree (d : ℕ) (f : qp.Rule) (m n : ℕ) (i : fc.done (mlp.count d f m)) (j : fc.done (qp.count d f n)) :
+    mlp.count d f m = qp.count d f n
+  exact fc.same _ _ _ (mlp.count_ok d 1 (by linarith) f m) (qp.count_ok d 1 (by linarith) f n) i j
+
++ mlp.eventual (d : ℕ) (f : qp.Rule) : ∃ k : ℕ, ∀ n : ℕ, k ≤ n → fc.done (mlp.count d f n)
+  by_cases i : mlp.use f
+  · exact ⟨0,by intro n h; exact mlp.done d f i.2 n⟩
+  · simp only [mlp.count,if_neg i]; exact mr.eventual d f
+
++ mlp.count_common (f : qp.Rule) (n : ℕ) :
+    fc.correct (fun z => ∀ d, qp.simultaneous d f z) (mlp.count 0 f n)
+  refine fc.transfer (qp.attained 0 1 f) _ _ ?_ (mlp.count_ok 0 1 (by linarith) f n)
+  intro z; rw [←qp.rates_at 0 f z 1 (by linarith),qp.common]
+
++ mlp.count_combined (f : qp.Rule) (n : ℕ) :
+    fc.correct (fun z => ∃ d, qp.simultaneous d f z) (mlp.count 1 f n)
+  refine fc.transfer (qp.attained 1 1 f) _ _ ?_ (mlp.count_ok 1 1 (by linarith) f n)
+  intro z; rw [←qp.rates_at 1 f z 1 (by linarith),qp.combined]

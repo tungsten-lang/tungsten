@@ -1,0 +1,78 @@
+import dyadic_ranked
+
+-- A dyadic coefficient with a non-dyadic reciprocal. Signed powers
+-- are handled without supposing that the exact inverse is allowed.
++ rank_test.odd (n : ℕ) : dr.hit n ((-3/2 : ℝ)^n)
+  induction n with n ih
+  · change dr.hit 0 1; decide
+  · rw [succ_eq_add_one.nat,pow_succ.real]
+    exact dr.hit_mul n 1 _ (-3/2) ih (by decide)
+
++ rank_test.inverse (n c : ℕ) (pn : 0 < n) (pc : 0 < c) :
+    ∃ y, seg.dyadic ((c+1)*n) y ∧ |1-(-3/2 : ℝ)^n*y| ≤ 1/2^(c*n)
+  rw [right_distrib.nat,one_mul.nat]
+  exact dr.reciprocal n (c*n) _ (mul_pos.nat _ _ pc pn) (rank_test.odd n)
+
++ rank_test.explicit :
+    seg.dyadic 4 (-(11/16)) ∧ |1-(-3/2 : ℝ)*(-(11/16))| ≤ 1/2^3
+  exact ⟨⟨by decide,-11,by decide⟩,by decide⟩
+
+-- Simultaneous signed high error and nonzero absolute residual.
++ rank_test.both : seg.dyadic 3 (13/8) ∧ seg.error 3 (-(67/3)) (13/8)
+  exact ⟨⟨by decide,13,by decide⟩,-3,by decide⟩
+
+-- A genuine two-slice p factor. The first slice vanishes, so taking
+-- index zero without finding a pivot would fail the unit comparison.
+-> rank_test.T : db.Array :=
+  db.Array.mk 1 1 (fun _ => 2) 1 (fun _ _ v => if v 0 = 0 then 0 else -3)
+-> rank_test.X : db.Tensor := db.Tensor.mk (fun _ => rank_test.T)
+
++ rank_test.first : db.entry 0 (db.section 0 rank_test.T 0) 0 0 (fun _ => 0) = 0 := by decide
++ rank_test.second : db.entry 0 (db.section 0 rank_test.T 1) 0 0 (fun _ => 0) = -(3/2) := by decide
+
++ rank_test.pivot : dr.pivot 0 1 (db.section 0 rank_test.T 1)
+  refine ⟨0,by decide,0,by decide,fun _ => 0,?_,?_⟩
+  · intro s hs; omega
+  · decide
+
++ rank_test.late : db.newBelow 0 db.new.one (db.general rank_test.X)
+  exact db.unit_new 0 _
+
++ rank_test.old : db.oldBelow 1 db.old.one (db.single [rank_test.X])
+  exact db.unit_old 1 _
+
+-- Include nontrivial bundles, mixed summands and a general p leg.
+-> rank_test.mixed : db.New :=
+  db.new.add (db.new.mul db.ap (db.general rank_test.X)) (db.new.mul db.bp db.bp)
+
++ rank_test.sandwich :
+    db.newBelow 0 db.new.one rank_test.mixed ∧
+    db.newBelow 0 rank_test.mixed (seg.more db.new db.new.one (db.newRank 0 rank_test.mixed-1))
+  exact ⟨db.unit_new 0 rank_test.mixed,db.upper_new 0 rank_test.mixed⟩
+
++ rank_test.unique (d r z : ℕ) (h : dr.matches d r z) (canonical : dr.canonical d z) :
+    z = dr.key d r
+  exact (dr.unique d r z).mp ⟨h,canonical⟩
+
+-- A zero row is safe even if its code is outside the available slots.
++ rank_test.zero (d r h : ℕ) :
+    seg.error h 0 (∑ z < 0, dr.slot d h (fun _ => 0) r z)
+  exact dr.read d h 0 (fun _ => 0) r rfl (by intro ne; exfalso; exact ne rfl)
+
+#axioms dr.modular
+#axioms dr.reciprocal
+#axioms dr.pick_face
+#axioms dr.key_bound
+#axioms dr.select_open
+#axioms dr.diagonal_open
+#axioms db.unit_old
+#axioms db.upper_old
+#axioms db.unit_new
+#axioms db.upper_new
+#axioms db.ranked_old
+#axioms db.ranked
+#axioms db.existence_old
+#axioms db.existence
+#axioms db.segment_insertion
+#axioms rank_test.inverse
+#axioms rank_test.sandwich

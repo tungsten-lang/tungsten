@@ -1,0 +1,73 @@
+-- Resolve every specialization of the remainder chain. Either
+-- drop a zero leading row or divide with a genuine pivot. Both
+-- recursive calls strictly decrease the row count.
+import fiber_degree
+import fiber_faces
+
+-> fx.next (p q : list (list ℝ)) : list (list ℝ) :=
+  if length q ≤ 1 then [] else (bp.divide q p).rows
+
++ fx.next_short (p q : list (list ℝ)) (pos : 0 < length q) : length (fx.next p q) < length q
+  unfold fx.next; by_cases h : length q ≤ 1
+  · rw [if_pos h]; exact pos
+  · rw [if_neg h]; exact bp.short _ pos _
+
++ fx.step (p q : list (list ℝ)) (x : ℝ) (pos : 0 < length q)
+    (nz : ¬ic.zeros (bp.at x p)) (pivot : ic.eval x (bp.lead q) ≠ 0) :
+    bp.index p q x = cq.sum x (fx.edge p q) - bp.index q (fx.next p q) x
+  have d := bp.division x q pivot p
+  obtain ⟨u,w⟩ := d.rem
+  have e := cq.reciprocity _ _ _ u _ d.pos nz w 0 1 (by decide)
+  rw [fx.edge_at]; unfold fx.next
+  by_cases h : length q ≤ 1
+  · have a := bp.short q pos p
+    have z := fx.empty (bp.divide q p).rows (by omega)
+    rw [if_pos h,bp.zero_index q [] (by decide) x]
+    change bp.index p q x = cq.net (cq.pair (bp.at x p) (bp.at x q)) 0 1 - bp.index q (bp.divide q p).rows x at e
+    rw [bp.zero_index _ _ z x] at e; exact e
+  · rw [if_neg h]; exact e
+
+-- For a constant divisor the edge formula is correct even
+-- when that constant vanishes. No branching is needed.
++ fx.last (p q : list (list ℝ)) (x : ℝ) (nz : ¬ic.zeros (bp.at x p))
+    (pos : 0 < length q) (small : length q ≤ 1) : cq.sum x (fx.edge p q) = bp.index p q x
+  by_cases z : ic.eval x (bp.lead q) = 0
+  · have a : ic.zeros (bp.at x q)
+      cases q with b q
+      · decide
+      · cases q with c q
+        · change ic.eval x b = 0 at z
+          change ic.eval x b = 0 ∧ ic.zeros []; exact ⟨z,by decide⟩
+        · change length q+1+1 ≤ 1 at small; omega
+    rw [fx.index_zero _ _ _ a,fx.edge_at]
+    unfold cq.net; unfold cq.pair
+    rw [cq.zero_face _ a 1 _ (by decide : cq.dir (-1)),cq.zero_face _ a 0 1 (by decide)]; ring
+  · have h := fx.step p q x pos nz z
+    unfold fx.next at h; rw [if_pos small,bp.zero_index q [] (by decide) x] at h; linarith
+
+-> fx.chain : ℕ → list (list ℝ) → list (list ℝ) → list (list ℝ)
+  | 0, p, q => []
+  | n+1, p, q => if bp.zeros q then [] else if length q ≤ 1 then fx.edge p q else fx.branch (bp.lead q)
+      (fun _ => fx.chain n p (fx.pop q))
+      (fun _ => bp.sub (fx.edge p q) (fx.chain n q (fx.next p q)))
+
++ fx.chain_at (x : ℝ) (n : ℕ) : ∀ p q, ¬ic.zeros (bp.at x p) → length q ≤ n →
+    cq.sum x (fx.chain n p q) = bp.index p q x
+  induction n with p q nz len n ih p q nz len
+  · rw [bp.zero_index p q (fx.empty _ (by omega)) x]; rfl
+  · rw [succ_eq_add_one.nat] at len ⊢
+    by_cases zero : bp.zeros q
+    · simp only [fx.chain,if_pos zero,bp.zero_index p q zero,cq.sum]
+    · have pos : 0 < length q := by by_contra h; exact zero (fx.empty q (by omega))
+      by_cases small : length q ≤ 1
+      · simp only [fx.chain,if_neg zero,if_pos small]; exact fx.last p q x nz pos small
+      · have e : fx.chain (n+1) p q = fx.branch (bp.lead q)
+            (fun _ => fx.chain n p (fx.pop q))
+            (fun _ => bp.sub (fx.edge p q) (fx.chain n q (fx.next p q))) := by simp only [fx.chain,if_neg zero,if_neg small]
+        rw [e,fx.branch_at]
+        by_cases z : ic.eval x (bp.lead q) = 0
+        · rw [if_pos z,ih p (fx.pop q) nz (by rw [fx.pop_length]; omega)]
+          exact (fx.index_pop x p q nz z).symm
+        · have h := fx.next_short p q pos
+          rw [if_neg z,bp.sub_at,ih q (fx.next p q) (fx.pivot x q z) (by omega)]
+          exact (fx.step p q x pos nz z).symm

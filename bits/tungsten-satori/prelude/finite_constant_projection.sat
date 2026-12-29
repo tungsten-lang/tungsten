@@ -1,0 +1,53 @@
+-- A constant direction in the projection space makes the scalar
+-- inequality stricter. Track a single coordinate of its residual.
+import finite_diagonal_rigidity
+
+-> fpc.ones (i : ℕ) : ℝ := 1
+-> fpc.total (n : ℕ) (v : ℕ → ℝ) : ℝ := finite_l2.dot n fpc.ones v
+
++ fpc.length (n : ℕ) : fpc.total n fpc.ones = (n:ℝ)
+  unfold fpc.total; unfold finite_l2.dot; apply sum_below.eq_one.real
+  intro i hi; unfold fpc.ones; trivial
+
++ fpc.sum (n : ℕ) (Q : ℕ → ℕ → ℝ) (q : fp.proj n Q)
+    (a : fp.null n Q fpc.ones) (v : ℕ → ℝ) :
+    fpc.total n (fpr.left n Q v) = fpc.total n v
+  have z : finite_l2.dot n v (fp.apply n Q fpc.ones) = 0
+    unfold finite_l2.dot; apply sum_below.eq_zero.real; intro i hi; rw [a i hi]; ring
+  unfold fpc.total; rw [finite_l2.dot_comm]
+  change finite_l2.dot n (fun j => v j-1*fp.apply n Q v j) fpc.ones = finite_l2.dot n fpc.ones v
+  rw [fp.subtract,finite_l2.dot_comm n (fp.apply n Q v),fp.adjoint n Q q v fpc.ones,z,finite_l2.dot_comm]; ring
+
++ fpc.coord (n : ℕ) (v : ℕ → ℝ) (i : ℕ) (hi : i < n) (t : ℝ) :
+    (v i-t)^2 ≤ finite_l2.dot n v v - 2*t*fpc.total n v + t^2*(n:ℝ)
+  have h := fp.term n (fun j => v j-t*fpc.ones j) i hi
+  have a : finite_l2.dot n fpc.ones fpc.ones = (n:ℝ) := fpc.length n
+  rw [fp.subtract,finite_l2.dot_comm n v,fp.subtract] at h
+  rw [finite_l2.dot_comm n fpc.ones (fun j => v j-t*fpc.ones j),fp.subtract,a,finite_l2.dot_comm n v fpc.ones] at h
+  unfold fpc.ones at h; unfold fpc.total; unfold fpc.ones; linarith
+
++ fpc.remainder (n : ℕ) (Q : ℕ → ℕ → ℝ) (q : fp.proj n Q) (a : fp.null n Q fpc.ones)
+    (v : ℕ → ℝ) (i : ℕ) (hi : i < n) (c t : ℝ) :
+    (fpr.left n Q v i+c*(1-Q i i)-t)^2 ≤
+      fpr.energy n Q v+2*c*fpr.left n Q v i+c^2*(1-Q i i)-2*t*(fpc.total n v+c)+t^2*(n:ℝ)
+  let w := fun j => fpr.left n Q v j-(-c)*fpr.row Q i j
+  have b : finite_l2.dot n (fpr.row Q i) (fpr.left n Q v) = fpr.left n Q v i
+    rw [fpr.read n _ _ i hi]
+    change fpr.left n Q v i-1*fp.apply n Q (fpr.left n Q v) i = fpr.left n Q v i
+    rw [fpr.null n Q q v i hi]; ring
+  have z : fpc.total n (fpr.row Q i) = 1
+    unfold fpc.total; rw [finite_l2.dot_comm,fpr.read n _ _ _ hi]
+    change fpc.ones i-1*fp.apply n Q fpc.ones i = 1
+    rw [a i hi]; unfold fpc.ones; trivial
+  have s : fpc.total n w = fpc.total n v+c
+    have e := fpc.sum n Q q a v
+    unfold fpc.total at z e ⊢
+    rw [finite_l2.dot_comm,w_def,fp.subtract,finite_l2.dot_comm n (fpr.left n Q v),e,finite_l2.dot_comm n (fpr.row Q i),z]; ring
+  have u : finite_l2.dot n w w = fpr.energy n Q v + 2*c*fpr.left n Q v i + c^2*(1-Q i i)
+    rw [w_def,fp.subtract,finite_l2.dot_comm n (fpr.left n Q v),fp.subtract]
+    rw [finite_l2.dot_comm n (fpr.row Q i) (fun j => fpr.left n Q v j-(-c)*fpr.row Q i j),fp.subtract]
+    rw [finite_l2.dot_comm n (fpr.left n Q v) (fpr.row Q i),b,fpr.length n Q q i hi]; unfold fpr.energy; ring
+  have v1 : w i = fpr.left n Q v i+c*(1-Q i i)
+    rw [w_def]; unfold fpr.row; unfold fp.unit; ring
+  have r := fpc.coord n w i hi t
+  rw [v1,u,s] at r; exact r

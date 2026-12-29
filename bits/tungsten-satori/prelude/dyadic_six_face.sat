@@ -1,0 +1,66 @@
+-- Quadratic filtering for x + 2y = 3z. Its equality face
+-- consists of the surviving diagonal tags.
+import dyadic_three_face
+import dyadic_six_action
+
+-> cw6.good (u : ℕ → ℕ) : Prop := 3*u 2 ≤ u 0+2*u 1
+-> cw6.face (u : ℕ → ℕ) : Prop := 3*u 2 = u 0+2*u 1
+
++ cw6.rule : dwf.Rule 3 cw6.good cw6.face
+  refine ⟨?_,?_,?_⟩
+  · exact ⟨by decide,by decide⟩
+  · intro x y p q; unfold cw6.good at p q ⊢; unfold cw6.face; unfold dwf.plus
+    constructor
+    · omega
+    · constructor
+      · intro h; exact ⟨by omega,by omega⟩
+      · intro h; obtain ⟨a,b⟩ := h; omega
+  · intro x y p q; unfold cw6.face at q ⊢; rw [←p 1 (by decide),←p 0 (by decide),←p 2 (by decide),q]
+
++ cw6.square (x y z : ℕ) (e : x+2*y = 3*z) :
+    3*(z*z) ≤ x*x+2*(y*y) ∧ (3*(z*z) = x*x+2*(y*y) → x = y)
+  by_cases a : x = y
+  · have b : z = y := by omega
+    rw [a,b]; exact ⟨by omega,by intro t; rfl⟩
+  have f := congrArg (fun i => i*i) e
+  have d : 3*(z*z) < x*x+2*(y*y)
+    by_cases t : y < x
+    · have g : x = y+(x-y) := by omega
+      have v := mul_pos.nat (x-y) (x-y) (by omega) (by omega)
+      have j := congrArg (fun i => i*i) g
+      have k := congrArg (fun i => y*i) g
+      linarith
+    · have g : y = x+(y-x) := by omega
+      have v := mul_pos.nat (y-x) (y-x) (by omega) (by omega)
+      have j := congrArg (fun i => i*i) g
+      have k := congrArg (fun i => x*i) g
+      linarith
+  exact ⟨by omega,by intro l; omega⟩
+
+
++ cw6.filter (q : ℕ) (P : 0 < q) (n a b c d e g k : ℕ) (f h : ℕ → ℕ) (p : cw6.Family n a b c d e g k f h) (sum : a+b+c+d+e+g = n) :
+    dwf.map 3 (fun i => i) cw6.good cw6.face (lzr.grade h)
+      (lzr.target k (q^a) (q^b) (q^c)) (dj.diag ((q+2)^n) lzr.full) (cw6.W q n a b c k f)
+  intro x; rw [lzr.eval,cw6.act]
+  by_cases v : ∀ s < 3, lzr.valid k (q^a) (q^b) (q^c) s (x s)
+  · have t : db.bit (∀ s < 3, lzr.valid k (q^a) (q^b) (q^c) s (x s)) = 1 := by unfold db.bit; rw [if_pos v]
+    rw [t,one_mul.real,one_mul.real]
+    by_cases u : lzr.tie x
+    · rw [cw6.tie_value q P n a b c d e g k f h p x v u]
+      have i : db.bit (lzr.tie x) = 1 := by unfold db.bit; rw [if_pos u]
+      rw [i,one_mul.real]; obtain ⟨r,s⟩ := u
+      unfold dwf.term; unfold cw6.good; unfold cw6.face; unfold dwf.read; unfold lzr.grade
+      rw [r,s]; exact ⟨by intro t; omega,by intro t; omega⟩
+    · have i : db.bit (lzr.tie x) = 0 := by unfold db.bit; rw [if_neg u]
+      rw [i,zero_mul.real]
+      by_cases o : cw6.output q n f x = 0
+      · rw [o]; exact dwf.zero _ _ _
+      · obtain ⟨s,r⟩ := cw6.mixed q P n a b c d e g k f h p sum x v o
+        have j := cw6.square _ _ _ s
+        exact ⟨fun _ => j.1,by intro t; exfalso; exact u (r (j.2 t)),by intro t; exfalso; exact t rfl⟩
+  · have t : db.bit (∀ s < 3, lzr.valid k (q^a) (q^b) (q^c) s (x s)) = 0 := by unfold db.bit; rw [if_neg v]
+    rw [t,zero_mul.real,zero_mul.real]; exact dwf.zero _ _ _
+
++ cw6.order (q : ℕ) (P : 0 < q) (n a b c d e g k : ℕ) (f h : ℕ → ℕ) (p : cw6.Family n a b c d e g k f h) (sum : a+b+c+d+e+g = n) :
+    da.Order 3 (lzr.target k (q^a) (q^b) (q^c)) (dj.diag ((q+2)^n) lzr.full)
+  exact dwf.pointwise 2 3 (fun i => i) (by intro i hi; omega) _ _ cw6.rule (lzr.grade h) _ _ (lzr.finite k (q^a) (q^b) (q^c)) (dj.finite ((q+2)^n) lzr.full) (cw6.W q n a b c k f) (by intro s hs i j; exact cw6.dyadic q P n a b c k f s hs i j) (cw6.filter q P n a b c d e g k f h p sum)

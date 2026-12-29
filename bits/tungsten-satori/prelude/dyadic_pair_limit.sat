@@ -1,0 +1,67 @@
+-- At fixed precision k>0, either prove the order with one unit
+-- of slack per k copies or refute the original inequality. The
+-- two outcomes are allowed to overlap. Requiring the first for
+-- every precision recovers weak order, including arbitrary ties.
+import dyadic_pair_solver
+import dyadic_wire_limit
+
++ bi.integer (x y : ℝ) (n : ℕ) : bi.at (ic.integer n) x y = ((n+1 : ℕ) : ℝ)
+  unfold bi.at
+  induction n with n ih
+  · simp [ic.integer,sc.eval]
+  · change sc.eval (fun i => if i = 0 then x else y) (ic.integer n) + 1 = ((n+1+1 : ℕ) : ℝ)
+    rw [ih,cast_succ.real (n+1)]
+
++ bi.copies (a : sc.Expr) (k : ℕ) (pk : 0 < k) (x y : ℝ) :
+    bi.at (ic.copies a k) x y = (k:ℝ)*bi.at a x y
+  change bi.at (ic.integer (k-1)) x y * bi.at a x y = (k:ℝ)*bi.at a x y
+  have e : k-1+1 = k := by omega
+  rw [bi.integer,e]
+
+-> bi.slack (a b : sc.Expr) (k n : ℕ) : Prop :=
+  bi.prove (ic.copies a k) (sc_sum (ic.copies b k) sc_one) n
+
++ bi.slack_sound (a b : sc.Expr) (k n : ℕ) (pk : 0 < k) (p : bi.slack a b k n)
+    (x y : ℝ) (l : 1 ≤ x) (h : x ≤ 2) (u : 1 ≤ y) (v : y ≤ 2) :
+    (k:ℝ)*bi.at a x y ≤ (k:ℝ)*bi.at b x y + 1
+  have g := bi.prove_ok (ic.copies a k) (sc_sum (ic.copies b k) sc_one) n p x y l h u v
+  change bi.at (ic.copies a k) x y ≤ bi.at (ic.copies b k) x y + 1 at g
+  rw [bi.copies a k pk,bi.copies b k pk] at g; exact g
+
++ bi.slack_eventual (a b : sc.Expr) (p : bi.on_box a b 1 2) (k : ℕ) (pk : 0 < k) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → bi.slack a b k m
+  have f : bi.strict_box (ic.copies a k) (sc_sum (ic.copies b k) sc_one) 1 2
+    intro x y l h u v
+    change bi.at (ic.copies a k) x y < bi.at (ic.copies b k) x y + 1
+    rw [bi.copies a k pk,bi.copies b k pk]
+    have e := mul_le_mul_of_nonneg_left.real _ _ _ (p x y l h u v) (cast_nonneg.real k)
+    linarith
+  have g : bi.on_box (ic.copies a k) (sc_sum (ic.copies b k) sc_one) 1 2
+    intro x y l h u v; linarith [f x y l h u v]
+  exact bi.prove_eventual _ _ g (by right; exact f)
+
++ bi.approximate (a b : sc.Expr) (k : ℕ) (pk : 0 < k) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → bi.slack a b k m ∨ ∃ x y, bi.decide_pair a b m = bi_no x y
+  by_cases p : bi.on_box a b 1 2
+  · obtain ⟨n,f⟩ := bi.slack_eventual a b p k pk
+    use n; intro m le; left; exact f m le
+  · obtain ⟨n,f⟩ := bi.reject_eventual a b p
+    use n; intro m le; right; exact f m le
+
++ bi.limit (a b : sc.Expr) :
+    bi.on_box a b 1 2 ↔ ∀ k : ℕ, 0 < k → ∃ n, bi.slack a b k n
+  constructor
+  · intro p k pk
+    obtain ⟨n,f⟩ := bi.slack_eventual a b p k pk; exact ⟨n,f n (by omega)⟩
+  · intro f x y l h u v
+    apply sc.limit _ _ 1
+    intro k pk; obtain ⟨n,p⟩ := f k pk
+    exact bi.slack_sound a b k n pk p x y l h u v
+
++ db.pair_slack (d : ℕ) (a b : sc.Expr) (k n : ℕ) (p : bi.slack a b k n) :
+    db.newBelow d (db.pair_expr (ic.copies a k)) (db.pair_expr (sc_sum (ic.copies b k) sc_one))
+  exact db.from_square d _ _ (bi.prove_ok _ _ n p)
+
++ db.pair_limit (d : ℕ) (pd : 0 < d) (a b : sc.Expr) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔ ∀ k : ℕ, 0 < k → ∃ n, bi.slack a b k n
+  rw [db.square_order d pd]; exact bi.limit a b

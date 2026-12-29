@@ -1,0 +1,45 @@
+-- Every family with at most eleven vacancies reaches the
+-- previous stopping threshold. An earlier dead end is impossible.
+import graph47_normal_rows
+import graph47_sample_run
+
++ g47.eleven_fit (m : ℕ) (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ)
+    (h : srg.regular 165 36 3 9 F) (u : g47.family m F B C) (l : 949 ≤ m) (r : m < 960) :
+    ∃ c b, g47.fits m F B C c b
+  obtain ⟨X,p⟩ := g47.model_exists F h
+  have q := fhn.less 47 11 (960-m) (by decide) (by omega)
+  obtain ⟨A,g,v⟩ := fhn.complete 47 (by decide) 7 (by decide) (by decide) (960-m) (168+m) (by omega)
+    q _ (g47.arrange F X h.1 p m B C u)
+  exact g47.from_extension m (960-m) (by omega) (by omega) F X B C h p u A g v
+
++ g47.finish_eleven (m : ℕ) (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ)
+    (h : srg.regular 165 36 3 9 F) (u : g47.family m F B C) (l : 949 ≤ m) (r : m ≤ 960) :
+    g47.completable m F B C
+  by_cases q : 953 ≤ m
+  · exact g47.finish_many F h (960-m) m (by omega) (by omega) B C u
+  obtain ⟨n,D,E,a,p,t⟩ := g47.terminate F (953-m) m (by omega) B C u
+  apply (g47.outcome m n F B D C E h (by omega) a t p).mpr
+  obtain z | z := t.2.2
+  · exact z
+  have b := t.2.1
+  exfalso; exact z (g47.eleven_fit n F D E h t.1 (by omega) (by omega))
+
++ g47.eleven (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ)
+    (h : srg.regular 165 36 3 9 F) (u : g47.family 949 F B C) :
+    ∃ D E, g47.family 960 F D E ∧ g47.prefix 949 B C D E ∧
+      ∀ c b, g47.fits 949 F B C c b ↔ ∃ i < 960, 949 ≤ i ∧ c = E i ∧ ∀ j < 165, b j = D i j
+  obtain ⟨D,E,g,p⟩ := g47.finish_eleven 949 F B C h u (by decide) (by decide)
+  refine ⟨D,E,g,p,?_⟩; intro c b; constructor
+  · intro t; exact g47.forced 949 F D E h g (by decide) (by decide) c b (g47.fits_prefix 949 F B D C E p c b t)
+  intro t; obtain ⟨i,hi,l,v,f⟩ := t
+  have a := g47.available 949 F B D C E p g i hi l
+  rw [v]
+  refine ⟨a.1,⟨?_,?_,?_⟩,?_⟩
+  · intro j hj; rw [f j hj]; exact a.2.1.1 j hj
+  · rw [←a.2.1.2.1]; apply sum_below.congr; exact f
+  · intro j hj; rw [f j hj,←a.2.1.2.2 j hj]
+    unfold finite_l2.dot; apply sum_below.congr; intro s hs; rw [f s hs]
+  intro j hj
+  have z : finite_l2.dot 165 (B j) b = finite_l2.dot 165 (B j) (D i)
+    unfold finite_l2.dot; apply sum_below.congr; intro s hs; rw [f s hs]
+  rw [z]; exact a.2.2 j hj

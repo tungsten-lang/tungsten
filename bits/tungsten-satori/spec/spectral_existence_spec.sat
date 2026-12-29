@@ -1,0 +1,144 @@
+import spectral_comparison
+
+-- Two independent ranks, each stored minus one to exclude the zero
+-- tensor. The order and both operations are coordinatewise.
+structure RankPair := (l : ℕ) (r : ℕ)
+
+-> sp_test.rank (j : ℕ) (x : RankPair) : ℕ :=
+  if j = 0 then x.l + 1 else x.r + 1
+
+-> sp_test.data (s : ℝ) : spectral.Data RankPair :=
+  spectral.Data.mk
+    (fun x a => ∀ j, a = s * log (sp_test.rank j x : ℝ))
+    (fun x y => ∀ j, sp_test.rank j x ≤ sp_test.rank j y)
+    (fun x y z => ∀ j, sp_test.rank j z = sp_test.rank j x * sp_test.rank j y)
+    (fun x y z t => ∀ j, t = s ∧ sp_test.rank j z = sp_test.rank j x + sp_test.rank j y)
+
++ sp_test.pos (j : ℕ) (x : RankPair) : 0 < sp_test.rank j x
+  unfold sp_test.rank
+  by_cases h : j = 0
+  · rw [if_pos h]; omega
+  · rw [if_neg h]; omega
+
++ sp_test.diag (n j : ℕ) : sp_test.rank j (RankPair.mk n n) = n+1
+  unfold sp_test.rank
+  by_cases h : j = 0
+  · rw [if_pos h]; rfl
+  · rw [if_neg h]; rfl
+
++ sp_test.ranked (s : ℝ) : spectral.ranked (sp_test.data s)
+  intro x
+  refine ⟨RankPair.mk 0 0,RankPair.mk (x.l+x.r) (x.l+x.r),s * log ((x.l+x.r+1 : ℕ) : ℝ),?_,?_,?_,?_⟩
+  · simp [sp_test.data]; intro j; rw [sp_test.diag]; simp [log_one]
+  · simp [sp_test.data]; intro j; rw [sp_test.diag]; have h := sp_test.pos j x; omega
+  · simp [sp_test.data]; intro j; rw [sp_test.diag]; unfold sp_test.rank
+    by_cases h : j = 0
+    · rw [if_pos h]; omega
+    · rw [if_neg h]; omega
+  · simp [sp_test.data]; intro j; rw [sp_test.diag]; simp
+
++ sp_test.projection (s : ℝ) (hs : 0 < s) (j : ℕ) :
+    spectral.Point (sp_test.data s) (fun x => s * log (sp_test.rank j x : ℝ))
+  apply spectral.rank_point (sp_test.data s) s hs (sp_test.rank j) (sp_test.pos j)
+  · intro x a h; simp [sp_test.data] at h; exact h j
+  · intro x y h; simp [sp_test.data] at h; exact h j
+  · intro x y z h; simp [sp_test.data] at h; exact h j
+  · intro x y z t h; simp [sp_test.data] at h; exact h j
+
++ sp_test.finite (s : ℝ) (hs : 0 < s) : spectral.finite (spectral.test (sp_test.data s))
+  apply (spectral.existence _ (sp_test.ranked s)).mp
+  exact ⟨fun x => s * log (sp_test.rank 0 x : ℝ),sp_test.projection s hs 0⟩
+
+-- Each of the two off-diagonal elements can attain value two. They
+-- cannot both do so at one point, since their product is diagonal two.
+-> sp_test.wire (i : ℕ) : RankPair :=
+  if i = 0 then RankPair.mk 1 0 else RankPair.mk 0 1
+
++ sp_test.single (s : ℝ) (p : 0 < s) (i : ℕ) :
+    ∃ H, spectral.Point (sp_test.data s) H ∧ H (sp_test.wire i) = s * log 2
+  refine ⟨fun x => s * log (sp_test.rank i x : ℝ),sp_test.projection s p i,?_⟩
+  have e : sp_test.rank i (sp_test.wire i) = 2
+    unfold sp_test.rank; unfold sp_test.wire
+    by_cases h : i = 0
+    · rw [if_pos h,if_pos h]; rfl
+    · rw [if_neg h,if_neg h]; rfl
+  rw [e]; simp
+
++ sp_test.product (s : ℝ) :
+    (sp_test.data s).product (sp_test.wire 0) (sp_test.wire 1) (RankPair.mk 1 1)
+  simp [sp_test.data]; intro j
+  rw [sp_test.diag]
+  unfold sp_test.rank
+  by_cases h : j = 0
+  · rw [if_pos h,if_pos h]; decide
+  · rw [if_neg h,if_neg h]; decide
+
++ sp_test.conflict (s : ℝ) (hs : 0 < s) :
+    ¬ spectral.respects (sp_test.data s) sp_test.wire (fun _ => s * log 2) s
+  intro transfer
+  obtain ⟨H,h,price⟩ := (spectral.extension _ (sp_test.ranked s) sp_test.wire _ s hs).mpr transfer
+  have mark : (sp_test.data s).mark (RankPair.mk 1 1) (s * log 2)
+    simp [sp_test.data]; intro j; rw [sp_test.diag]; simp
+  have eq := h.additive _ _ _ (sp_test.product s)
+  rw [h.calibrated _ _ mark,price 0,price 1] at eq
+  linarith [mul_pos.real _ _ hs (log_pos 2 (by linarith))]
+
+-- A partial evaluation defined only on equal ranks. Check closure,
+-- detection and the extension theorem with no postulated hypotheses.
+-> sp_test.scalar (x : RankPair) (a : ℝ) : Prop :=
+  ∃ n : ℕ, x = RankPair.mk n n ∧ a = ((n+1 : ℕ) : ℝ)
+
++ sp_test.partial (s : ℝ) : spectral.Partial (sp_test.data s) s sp_test.scalar
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · intro x a h; obtain ⟨n,eq,val⟩ := h
+    rw [val]; exact (cast_pos.real _).mpr (by omega)
+  · refine ⟨RankPair.mk 0 0,?_,⟨0,rfl,by decide⟩⟩
+    simp [sp_test.data]; intro j; rw [sp_test.diag]; simp [log_one]
+  · intro u v a b ru rv
+    obtain ⟨i,eu,ea⟩ := ru; obtain ⟨j,ev,eb⟩ := rv
+    have p := mul_pos.nat (i+1) (j+1) (by omega) (by omega)
+    set k := (i+1)*(j+1)-1 with hk
+    have eq : k+1 = (i+1)*(j+1) := by rw [hk]; omega
+    refine ⟨RankPair.mk k k,?_,⟨k,rfl,?_⟩⟩
+    · rw [eu,ev]; simp [sp_test.data]; intro t
+      rw [sp_test.diag,sp_test.diag,sp_test.diag,eq]
+    · rw [ea,eb,eq,cast_mul.real]
+  · intro u v a b ru rv
+    obtain ⟨i,eu,ea⟩ := ru; obtain ⟨j,ev,eb⟩ := rv
+    refine ⟨RankPair.mk (i+j+1) (i+j+1),?_,⟨i+j+1,rfl,?_⟩⟩
+    · rw [eu,ev]; simp [sp_test.data]; intro t
+      rw [sp_test.diag,sp_test.diag,sp_test.diag]; omega
+    · rw [ea,eb]; simp; ring
+  · intro u v a b ru rv le
+    obtain ⟨i,eu,ea⟩ := ru; obtain ⟨j,ev,eb⟩ := rv
+    rw [eu,ev] at le; simp [sp_test.data] at le
+    have h := le 0; rw [sp_test.diag,sp_test.diag] at h
+    rw [ea,eb]; exact (cast_le.real _ _).mpr h
+
++ sp_test.detect (s : ℝ) (hs : 0 < s) : spectral.detects (sp_test.data s) s sp_test.scalar
+  intro u v a b ru rv cmp
+  simp [sp_test.data]; intro j
+  have lt := cmp _ (sp_test.projection s hs j)
+  rw [spectral.value_log _ _ hs ((cast_pos.real _).mpr (sp_test.pos j u)),
+      spectral.value_log _ _ hs ((cast_pos.real _).mpr (sp_test.pos j v))] at lt
+  exact (cast_le.real _ _).mp (by linarith)
+
++ sp_test.extend (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (sp_test.data s) H ∧ ∀ i : ℕ, H (RankPair.mk i i) = s * log ((i+1 : ℕ) : ℝ)
+  apply spectral.extend_partial (sp_test.data s) (sp_test.ranked s) s hs sp_test.scalar (sp_test.partial s) (sp_test.detect s hs)
+  intro i; refine ⟨i,rfl,?_⟩
+  apply spectral.value_log _ _ hs; apply (cast_pos.real (i+1)).mpr; omega
+
+#axioms nfilter.extend
+#axioms spectral.compact
+#axioms spectral.existence
+#axioms spectral.obstruction
+#axioms spectral.glue
+#axioms spectral.amplify
+#axioms spectral.extension
+#axioms spectral.extend_partial
+#axioms spectral.extend_ordinary
+#axioms sp_test.finite
+#axioms sp_test.single
+#axioms sp_test.conflict
+#axioms sp_test.extend

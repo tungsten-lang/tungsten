@@ -1,0 +1,58 @@
+-- A total two-outcome solver in the existing result type.
+-- Earlier three-way comparisons remain available for replay.
+import dyadic_book_exact
+import dyadic_linear_solver
+
+-> db.cut_decide (d k b q t : ℕ) : dnet.Result :=
+  if dbook.cuts d k b q t then dnet_yes else dnet_no
+
++ db.cut_yes_iff (d k b q t : ℕ) :
+    db.cut_decide d k b q t = dnet_yes ↔ db.oldBelow d (db.diagonal_wire q t) (db.book d k b)
+  rw [db.book_exact]; unfold db.cut_decide
+  by_cases c : dbook.cuts d k b q t
+  · rw [if_pos c]; exact ⟨by intro e; exact c,by intro h; rfl⟩
+  · rw [if_neg c]; constructor
+    · intro e; exfalso; have z : dnet_no ≠ dnet_yes := by decide; exact z e
+    · intro h; exfalso; exact c h
+
++ db.cut_no_iff (d k b q t : ℕ) :
+    db.cut_decide d k b q t = dnet_no ↔ ¬db.oldBelow d (db.diagonal_wire q t) (db.book d k b)
+  rw [db.book_exact]; unfold db.cut_decide
+  by_cases c : dbook.cuts d k b q t
+  · rw [if_pos c]; constructor
+    · intro e; exfalso; have z : dnet_yes ≠ dnet_no := by decide; exact z e
+    · intro h; exfalso; exact h c
+  · rw [if_neg c]; exact ⟨by intro e; exact c,by intro h; rfl⟩
+
++ db.cut_yes (d k b q t : ℕ) (e : db.cut_decide d k b q t = dnet_yes) :
+    db.oldBelow d (db.diagonal_wire q t) (db.book d k b)
+  exact (db.cut_yes_iff d k b q t).mp e
+
++ db.cut_no (d k b q t : ℕ) (e : db.cut_decide d k b q t = dnet_no) :
+    ¬db.oldBelow d (db.diagonal_wire q t) (db.book d k b)
+  exact (db.cut_no_iff d k b q t).mp e
+
++ db.cut_complete (d k b q t : ℕ) :
+    db.cut_decide d k b q t = dnet_yes ∨ db.cut_decide d k b q t = dnet_no
+  unfold db.cut_decide; by_cases c : dbook.cuts d k b q t
+  · left; rw [if_pos c]
+  · right; rw [if_neg c]
+
++ db.cut_gain (d k b q t : ℕ) (e : db.linear_decide d k b q t = dnet_unknown) :
+    db.cut_decide d k b q t = dnet_yes
+  have c := ((db.linear_unknown d k b q t).mp e).1
+  unfold db.cut_decide; rw [if_pos c]
+
++ db.cut_refines (d k b q t : ℕ) (e : db.linear_decide d k b q t ≠ dnet_unknown) :
+    db.cut_decide d k b q t = db.linear_decide d k b q t
+  have y := db.linear_no_iff d k b q t
+  by_cases c : dbook.cuts d k b q t
+  · have z : db.linear_decide d k b q t ≠ dnet_no := by intro a; exact y.mp a c
+    unfold db.cut_decide; rw [if_pos c]
+    have u : ∀ r : dnet.Result, r ≠ dnet_unknown → r ≠ dnet_no → dnet_yes = r
+      intro r a b; cases r
+      · rfl
+      · exfalso; exact b rfl
+      · exfalso; exact a rfl
+    exact u _ e z
+  · unfold db.cut_decide; rw [if_neg c,y.mpr c]

@@ -1,0 +1,55 @@
+-- Local labels of a chosen triple may be mixed only on or above
+-- the diagonal after applying the strictly convex square function.
+import ternary_fibers
+import ternary_multinomial
+import ternary_grading
+import isolated_slice
+
+prop_structure trw.Family (n a b c k : ℕ) (f h : ℕ → ℕ) :=
+  member : ∀ i < k, f i < 3^n ∧ trw.layer n a b c (f i)
+  face : ∀ i < k, ∀ j < k, ∀ l < k, ∀ t < 3^n, trw.mix n (f i) (f j) (f l) t →
+    h i+h l = 2*h j ∧ (h i = h j → i = j ∧ j = l ∧ f i = t)
+
++ trw.matching (n a b c k m : ℕ) (q : 0 < m)
+    (d : ∀ i < 3^n, trw.layer n a b c i → 2*sel.count (3^n) (trw.adj n i) ≤ m)
+    (e : 2*((n*(2*m)+1)*k) ≤ sel.count (3^n) (trw.layer n a b c)) :
+    ∃ f h, trw.Family n a b c k f h
+  obtain ⟨w,v,f,hw,r,u⟩ := linw.isolate 3 m n k (trw.layer n a b c) (trw.adj n) (by decide) q d e
+  refine ⟨f,fun i => trw.load 2 m n (f i) w,?_,?_⟩
+  · intro i hi; exact ⟨(r i hi).1,(r i hi).2.1⟩
+  · intro i hi j hj l hl t ht p
+    obtain ⟨a0,b0,c0,d0⟩ := r i hi
+    obtain ⟨a1,b1,c1,d1⟩ := r j hj
+    obtain ⟨a2,b2,c2,d2⟩ := r l hl
+    obtain ⟨z,y⟩ := trw.progression m n _ _ _ _ w v c0 c1 p
+    refine ⟨z,?_⟩; intro eq; have x := y eq
+    have s := d0 t ht (by left; exact p.1) (by rw [x,c0])
+    have g := d1 t ht (by right; left; exact p.2.1) (by rw [x,c1])
+    have b := d2 t ht (by right; right; exact p.2.2) (by rw [x,c2])
+    exact ⟨u i hi j hj (by rw [s,g]),u j hj l hl (by rw [g,b]),s⟩
+
+-> trw.test_size (n a b c k m : ℕ) : Prop :=
+  2*((n*(2*m)+1)*k)*fact a*fact b*fact c ≤ fact n
+
++ trw.enough (n a b c k m : ℕ) (e : a+b+c = n) (h : trw.test_size n a b c k m) :
+    2*((n*(2*m)+1)*k) ≤ sel.count (3^n) (trw.layer n a b c)
+  have t := trw.multinomial n a b c e
+  unfold trw.test_size at h
+  by_contra bad
+  have p : sel.count (3^n) (trw.layer n a b c) < 2*((n*(2*m)+1)*k) := by omega
+  have x := mul_lt_mul_of_pos_right.nat _ _ _ p (fact_pos a)
+  have y := mul_lt_mul_of_pos_right.nat _ _ _ x (fact_pos b)
+  have z := mul_lt_mul_of_pos_right.nat _ _ _ y (fact_pos c)
+  omega
+
++ trw.uniform (n a b c k u : ℕ) (e : a+b+c = n)
+    (p : u ≤ a) (q : u ≤ b) (r : u ≤ c)
+    (t : trw.test_size n a b c k (6*2^(n-u))) :
+    ∃ f h, trw.Family n a b c k f h
+  have z := pow_pos.nat 2 (n-u) (by decide)
+  apply trw.matching n a b c k (6*2^(n-u)) (by omega) _ (trw.enough n a b c k _ e t)
+  intro i hi h; obtain ⟨x,y,w⟩ := h
+  have v : ∀ s < 3, u ≤ trw.size s n i
+    intro s hs; have l : s = 0 ∨ s = 1 ∨ s = 2 := by omega
+    obtain a0 | a0 | a0 := l <;> rw [a0] <;> omega
+  have b0 := trw.degree n i u v; omega

@@ -1,0 +1,81 @@
+-- An arbitrary two-wire demand and arbitrary three-wire supply.
+-- Increasing the third rate leaves the demand unchanged and can
+-- only increase the supply. Both strict and weak tests are exact.
+import dyadic_triangle_witness
+
+-> db.facet_test (d : ℕ) (a b : sc.Expr) : Prop :=
+  ¬trf.sat d (qp_lt b (trf.pair a))
+-> db.facet_strict (d : ℕ) (a b : sc.Expr) : Prop :=
+  trf.valid d (qp_lt (trf.pair a) b)
+
++ trf.test (d : ℕ) (a b : sc.Expr) :
+    db.facet_test d a b ↔ ∀ x y, db.rate_region d x y → bi.at a x y ≤ trf.at b x y (db.third_rate d x y)
+  unfold db.facet_test; rw [trf.rates]; simp only [trf.truth,trf.two]
+  constructor
+  · intro p x y k; by_contra bad; exact p ⟨x,y,k,by linarith⟩
+  · intro p u; obtain ⟨x,y,k,h⟩ := u; linarith [p x y k]
+
++ trf.strict (d : ℕ) (a b : sc.Expr) :
+    db.facet_strict d a b ↔ ∀ x y, db.rate_region d x y → bi.at a x y < trf.at b x y (db.third_rate d x y)
+  unfold db.facet_strict; rw [trf.all]; simp only [trf.truth,trf.two]
+
++ trf.supply (d : ℕ) (V : db.New → ℝ) (v : sc.Val db.new (db.newBelow d) V) (b : sc.Expr) :
+    trf.at b (V db.ap) (V db.bp) (db.third_rate d (V db.ap) (V db.bp)) ≤ V (db.tri_expr b)
+  rw [db.tri_eval d V v b]
+  exact trf.mono _ _ _ _ (v.positive db.ap) (v.positive db.bp) (trf.positive _ _ _ (trf.region d V v)).2.2 (db.third_lower d V v) b
+
++ db.facet_test_iff (d : ℕ) (a b : sc.Expr) :
+    db.facet_test d a b ↔ db.newBelow d (db.pair_expr a) (db.tri_expr b)
+  rw [trf.test,db.values_new]
+  constructor
+  · intro p V v; rw [db.pair_eval d V v a]
+    exact le_trans.real _ _ _ (p _ _ (trf.region d V v)) (trf.supply d V v b)
+  · intro p x y k; obtain ⟨V,v,i,j,l⟩ := db.third_attained d x y k
+    have u := p V v; rw [db.pair_eval d V v a,db.tri_eval d V v b,i,j,l] at u; exact u
+
++ db.facet_strict_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (a b : sc.Expr) :
+    db.facet_strict d a b ↔ sc.strict (db.Ndata d s) s (db.pair_expr a) (db.tri_expr b)
+  unfold db.Ndata; rw [trf.strict,sc.strict_values_iff db.new _ s hs]
+  constructor
+  · intro p V v; rw [db.pair_eval d V v a]
+    linarith [p _ _ (trf.region d V v),trf.supply d V v b]
+  · intro p x y k; obtain ⟨V,v,i,j,l⟩ := db.third_attained d x y k
+    have u := p V v; rw [db.pair_eval d V v a,db.tri_eval d V v b,i,j,l] at u; exact u
+
++ db.facet_gain_iff (d : ℕ) (a b : sc.Expr) :
+    db.facet_strict d a b ↔ sc.gain db.new (db.newBelow d) (db.pair_expr a) (db.tri_expr b)
+  rw [db.facet_strict_iff d 1 (by decide),db.strict_raw_iff d 1 (by decide)]
+
++ db.facet_separator (d : ℕ) (a b : sc.Expr) (p : ¬db.facet_test d a b) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ trf.minimizes d V ∧
+      V (db.tri_expr b) < V (db.pair_expr a) ∧ ∀ s : ℝ, 0 < s →
+      spectral.Point (db.Ndata d s) (fun X => s*log (V X)) ∧
+      s*log (V (db.tri_expr b)) < s*log (V (db.pair_expr a))
+  have t : trf.sat d (qp_lt b (trf.pair a)) := by by_contra h; exact p h
+  obtain ⟨V,v,m,h,f⟩ := trf.uniform _ _ t
+  have u : V (db.tri_expr b) < V (db.pair_expr a)
+    rw [db.tri_eval d V v b,db.pair_eval d V v a]
+    simp only [trf.truth,trf.two] at h; exact h
+  refine ⟨V,v,m,u,?_⟩; intro s hs
+  refine ⟨f s hs,?_⟩
+  apply mul_lt_mul_of_pos_left.real _ _ _ _ hs
+  by_contra bad
+  have k := (log_le_log _ _ (v.positive (db.pair_expr a)) (v.positive (db.tri_expr b))).mp (by linarith)
+  linarith
+
++ db.facet_tie (d : ℕ) (a b : sc.Expr) (p : db.facet_test d a b) :
+    ¬db.facet_strict d a b ↔ ∃ V, sc.Val db.new (db.newBelow d) V ∧
+      trf.minimizes d V ∧ V (db.pair_expr a) = V (db.tri_expr b)
+  rw [trf.test] at p; rw [trf.strict]
+  constructor
+  · intro bad; by_contra e; apply bad
+    intro x y k; have h := p x y k
+    by_contra no; apply e
+    obtain ⟨V,v,i,j,l⟩ := db.third_attained d x y k
+    refine ⟨V,v,?_,?_⟩
+    · unfold trf.minimizes; rw [i,j,l]
+    · rw [db.pair_eval d V v a,db.tri_eval d V v b,i,j,l]; linarith
+  · intro e g; obtain ⟨V,v,m,r⟩ := e
+    have h := g _ _ (trf.region d V v)
+    unfold trf.minimizes at m
+    rw [db.pair_eval d V v a,db.tri_eval d V v b,m] at r; linarith

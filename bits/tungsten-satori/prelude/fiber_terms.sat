@@ -1,0 +1,50 @@
+-- Compile polynomial weights before specializing x. At each
+-- x this is exactly the existing univariate Boolean compiler.
+import fiber_formula
+
+-> fq.times : list (list (list ℝ)) → list (list (list ℝ)) → list (list (list ℝ))
+  | [], qs => []
+  | p :: ps, qs => map (br.mul p) qs ++ fq.times ps qs
+
+-> fq.terms : fq.Form → list (list (list ℝ))
+  | fq_pos p => [p,br.mul p p]
+  | fq_eq p => [[[1]],br.scale bp.minus (br.mul p p)]
+  | fq_or a b => fq.terms a ++ fq.terms b
+  | fq_and a b => fq.times (fq.terms a) (fq.terms b)
+
++ fq.append (x : ℝ) (ps qs : list (list (list ℝ))) :
+    map (bp.at x) (ps ++ qs) = map (bp.at x) ps ++ map (bp.at x) qs
+  induction ps with p ps ih
+  · rfl
+  · simp only [append,map,ih]
+
++ fq.mult (x : ℝ) (p : list (list ℝ)) (qs : list (list (list ℝ))) :
+    map (bp.at x) (map (br.mul p) qs) = map (ic.mul (bp.at x p)) (map (bp.at x) qs)
+  induction qs with q qs ih
+  · rfl
+  · simp only [map,bp.mul,ih]
+
++ fq.times_at (x : ℝ) (ps qs : list (list (list ℝ))) :
+    map (bp.at x) (fq.times ps qs) = cq.times (map (bp.at x) ps) (map (bp.at x) qs)
+  induction ps with p ps ih
+  · rfl
+  · simp only [fq.times,fq.append,fq.mult,map,cq.times,ih]
+
++ fq.terms_at (x : ℝ) (f : fq.Form) : map (bp.at x) (fq.terms f) = qf.terms (fq.fiber x f)
+  induction f with p p a b i j a b i j
+  · simp only [fq.terms,fq.fiber,qf.terms,map,bp.mul]
+  · simp only [fq.terms,fq.fiber,qf.terms,map,bp.mul,bp.scale,fq.minus,bp.at,fx.one,qf.opposite]
+  · simp only [fq.terms,fq.fiber,qf.terms,fq.append,i,j]
+  · simp only [fq.terms,fq.fiber,qf.terms,fq.times_at,i,j]
+
+-> fq.trace (p : list (list ℝ)) : list (list (list ℝ)) → list (list ℝ)
+  | [] => []
+  | q :: qs => fx.query p q ++ fq.trace p qs
+
++ fq.trace_at (x : ℝ) (p : list (list ℝ)) (nz : ¬ic.zeros (bp.at x p)) (qs : list (list (list ℝ))) :
+    cq.sum x (fq.trace p qs) = cq.net (cq.trace (bp.at x p) (map (bp.at x) qs)) 0 1
+  induction qs with q qs ih
+  · unfold cq.net; simp only [fq.trace,map,cq.trace,cq.sum]
+  · have e : fq.trace p (q :: qs) = fx.query p q ++ fq.trace p qs := by simp only [fq.trace]
+    rw [e,cq.sum_add,fx.query_at p q x nz,ih]
+    unfold cq.net; simp only [map,cq.trace]; ring

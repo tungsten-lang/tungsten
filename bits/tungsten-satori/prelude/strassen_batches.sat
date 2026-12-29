@@ -1,0 +1,79 @@
+-- Compare m copies of a tensor power against k copies of a
+-- different power. If a ≤ D_q, surplus powers can be replaced by
+-- q slots each. A valuation attaining q certifies the converse
+-- size bound, including in the presence of a common multiplier.
+import strassen_tightening
+import strassen_coordinates
+
+-> sc.batch (B : seg.Ops α) (a : α) (m u : ℕ) : α :=
+  B.mul (sc.num B m) (seg.power B a u)
+
++ sc.power_le (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (a b : α) (e : R a b) (u : ℕ) : R (seg.power B a u) (seg.power B b u)
+  induction u with u ih
+  · exact h.refl B.one
+  · exact sc.mul_both B R h _ _ _ _ ih e
+
++ sc.batch_upper (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (a : α) (q m u : ℕ) (pq : 0 < q) (pm : 0 < m) (cap : R a (sc.num B q)) :
+    R (sc.batch B a m u) (sc.num B (m*q^u))
+  have p := sc.power_le B R h a (sc.num B q) cap u
+  have r := h.trans _ _ _ p (sc.num_power B R h q u pq).1
+  have t := sc.num_mul B R h m (q^u) pm (pow_pos.nat q u pq)
+  exact h.trans _ _ _ (sc.mul_left B R h (sc.num B m) _ _ r) t.1
+
++ sc.batch_lower (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (a : α) (q m u : ℕ) (pq : 0 < q) (pm : 0 < m) (low : R (sc.num B q) a) :
+    R (sc.num B (m*q^u)) (sc.batch B a m u)
+  have p := sc.power_le B R h (sc.num B q) a low u
+  have r := h.trans _ _ _ (sc.num_power B R h q u pq).2 p
+  have t := sc.num_mul B R h m (q^u) pm (pow_pos.nat q u pq)
+  exact h.trans _ _ _ t.2 (sc.mul_left B R h (sc.num B m) _ _ r)
+
++ sc.batch_mono (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (a : α) (q : ℕ) (pq : 0 < q) (cap : R a (sc.num B q)) (m k : ℕ) (pm : 0 < m) (slots : m ≤ k)
+    (u : ℕ) : ∀ v : ℕ, m*q^u ≤ k*q^v → R (sc.batch B a m u) (sc.batch B a k v)
+  have same : ∀ i j : ℕ, i ≤ j → R (sc.batch B a m i) (sc.batch B a k j)
+    intro i j p
+    exact sc.mul_both B R h _ _ _ _ (sc.num_mono B R h m k pm slots) (sc.power_mono B R h a i j p)
+  induction u with v p u ih v p
+  · exact same 0 v (by omega)
+  · cases v with v
+    · rw [pow_zero.nat,mul_one.nat] at p
+      have size := mul_pos.nat _ _ pm (pow_pos.nat q (succ u) pq)
+      have z := sc.num_mono B R h _ _ size p
+      have r := h.trans _ _ _ (h.laws.unit (sc.num B k)).2 (h.laws.times B.one (sc.num B k))
+      exact sc.chain B R h _ _ _ _ (sc.batch_upper B R h a q m (succ u) pq pm cap) z r
+    · rw [succ_eq_add_one.nat,succ_eq_add_one.nat,pow_succ.nat,pow_succ.nat,←mul_assoc.nat,←mul_assoc.nat] at p
+      have step : m*q^u ≤ k*q^v
+        by_contra bad
+        have t := mul_lt_mul_of_pos_right.nat (k*q^v) (m*q^u) q (by omega) pq
+        omega
+      have t := h.mul _ _ a (ih v step)
+      unfold sc.batch at t
+      have l := h.laws.assoc (sc.num B m) (seg.power B a u) a
+      have r := h.laws.assoc (sc.num B k) (seg.power B a v) a
+      exact sc.chain B R h _ _ _ _ l.2 t r.1
+
++ sc.batch_value (B : seg.Ops α) (R : α → α → Prop) (V : α → ℝ) (v : sc.Val B R V)
+    (a : α) (q m u : ℕ) (pm : 0 < m) (rate : V a = (q:ℝ)) :
+    V (sc.batch B a m u) = ((m*q^u:ℕ):ℝ)
+  have val : V (sc.num B m) = (m:ℝ)
+    have e : m-1+1 = m := by omega
+    have t := sc.diagonal B R V v (m-1)
+    rw [e] at t; exact t
+  have powers : V (seg.power B a u) = (q:ℝ)^u
+    induction u with u ih
+    · rw [pow_zero.real]; exact v.one
+    · rw [succ_eq_add_one.nat,pow_succ.real]; simp only [seg.power,v.mul,ih,rate]
+  unfold sc.batch; rw [v.mul,val,powers,cast_mul.real,cast_pow.real]
+
++ sc.batch_read (B : seg.Ops α) (R : α → α → Prop) (V : α → ℝ) (v : sc.Val B R V)
+    (a T : α) (q m k i j : ℕ) (pm : 0 < m) (pk : 0 < k) (rate : V a = (q:ℝ))
+    (p : R (B.mul (sc.batch B a m i) T) (B.mul (sc.batch B a k j) T)) :
+    m*q^i ≤ k*q^j
+  have r := v.mono _ _ p
+  rw [v.mul,v.mul,sc.batch_value B R V v a q m i pm rate,sc.batch_value B R V v a q k j pk rate] at r
+  by_contra bad
+  have t := mul_lt_mul_of_pos_right.real _ _ _ ((cast_lt.real (k*q^j) (m*q^i)).mpr (by omega)) (v.positive T)
+  linarith

@@ -1,0 +1,57 @@
+-- A projection for nonempty fibers and one for infinite fibers
+-- determine the rank. Both are available on every admissible band.
+import band_enclosure
+
+-> pg.project_dim (l h : ℝ) (some wide : qf.Form) : pg.Dimension :=
+  pg.result (fc.bulk l h wide) (fc.bulk l h some ∨ qf.sat l h wide) (qf.sat l h some)
+
++ pg.sat_change (l h : ℝ) (f : qf.Form) (P : ℝ → Prop) (e : ∀ x, fc.sol l h f x ↔ P x) :
+    qf.sat l h f ↔ ∃ x, P x
+  rw [qf.sat_iff]; constructor
+  · intro t; obtain ⟨x,k⟩ := t; exact ⟨x,(e x).mp k⟩
+  · intro t; obtain ⟨x,k⟩ := t; exact ⟨x,(e x).mpr k⟩
+
++ pg.project_dim_ok (l h : ℝ) (f g : qf.Form) (P : ℝ × ℝ → Prop)
+    (a : ∀ x, fc.sol l h f x ↔ pg.starts P x)
+    (b : ∀ x, fc.sol l h g x ↔ pg.wide P x) :
+    pg.project_dim l h f g = pg.rank P
+  have k : (∃ x, pg.starts P x) ↔ ∃ z, P z
+    constructor
+    · intro w; obtain ⟨x,y,u⟩ := w; exact ⟨(x,y),u⟩
+    · intro w; obtain ⟨z,u⟩ := w; cases z with x y; exact ⟨x,y,u⟩
+  have m : (¬set.finite (pg.starts P) ∨ ∃ x, pg.wide P x) ↔ ¬set.finite P
+    rw [pg.finite_iff]; tauto
+  unfold pg.project_dim
+  rw [fc.bulk_iff,fc.bulk_iff,fc.wide_iff,fc.wide_iff,pg.finite_change _ _ a,pg.finite_change _ _ b]
+  rw [pg.sat_change _ _ _ _ a,pg.sat_change _ _ _ _ b,k,m]
+  simp only [pg.rank,pg.pack,pg.large,pg.rich]
+
++ rb.starts_at (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) (x : ℝ) :
+    fc.sol w.l w.h (rb.reduced w f) x ↔ pg.starts (rb.pairs w f) x
+  constructor
+  · intro t; obtain ⟨i,j,k⟩ := t; exact (rb.reduced_at w ok f x i j).mp k
+  · intro t; obtain ⟨y,k⟩ := t; have u : rb.inside w x y := k.1
+    exact ⟨u.1,u.2.1,(rb.reduced_at w ok f x u.1 u.2.1).mpr ⟨y,k⟩⟩
+
+-> rb.dimension (w : rb.Band) (f : fq.Form) : pg.Dimension :=
+  pg.project_dim w.l w.h (rb.reduced w f) (rb.wide_formula w f)
+
++ rb.rank_eq (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) :
+    rb.dimension w f = pg.rank (rb.pairs w f)
+  exact pg.project_dim_ok _ _ _ _ _ (rb.starts_at w ok f) (rb.wide_at w ok f)
+
++ rb.dimension_iff (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) (d : pg.Dimension) :
+    rb.dimension w f = d ↔ pg.kind (rb.pairs w f) d
+  obtain ⟨r,e⟩ := rb.enclosure w ok
+  rw [rb.rank_eq w ok,←pg.rank_change _ _ (e f),←tf.rank_eq,tf.dimension_iff]
+  constructor
+  · exact pg.kind_change _ _ (e f) d
+  · exact pg.kind_change _ _ (by intro z; exact (e f z).symm) d
+
++ rb.interior_iff (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) :
+    fc.bulk w.l w.h (rb.wide_formula w f) ↔ pg.box (rb.pairs w f)
+  have e := rb.dimension_iff w ok f pg_open
+  rw [fc.bulk_iff,fc.wide_iff,pg.finite_change _ _ (rb.wide_at w ok f)]
+  rw [rb.rank_eq w ok] at e
+  have v := pg.flag_rank (rb.pairs w f) pg_area
+  simp only [pg.flag,pg.large,pg.rich] at v; rw [←v]; exact e

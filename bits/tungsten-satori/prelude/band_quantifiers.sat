@@ -1,0 +1,41 @@
+-- The first coordinate is preserved by the pullback. Retain it
+-- as a parameter, including the cases where a band collapses.
+import band_formula
+import fiber_quantifiers
+
+-> rb.some (w : rb.Band) (f : fq.Form) : qf.Form := qe.some (fq.pull w f)
+-> rb.each (w : rb.Band) (f : fq.Form) : qf.Form := qe.each (fq.pull w f)
+
++ rb.some_at (w : rb.Band) (f : fq.Form) (ok : rb.admissible w) (x : ℝ) (i : w.l ≤ x) (j : x ≤ w.h) :
+    qf.at x (rb.some w f) ↔ ∃ y, rb.inside w x y ∧ fq.at x y f
+  unfold rb.some; rw [qe.some_at]; constructor
+  · intro h; obtain ⟨t,a,b,v⟩ := h
+    exact ⟨rb.y w x t,rb.decode w ok x t i j a b,(fq.pull_at w f x t (ok.2 x i j).1).mp v⟩
+  · intro h; obtain ⟨y,k,v⟩ := h
+    obtain ⟨t,a,b,e⟩ := rb.encode w ok x y k
+    refine ⟨t,a,b,?_⟩; apply (fq.pull_at w f x t (ok.2 x i j).1).mpr; rw [e]; exact v
+
++ rb.each_at (w : rb.Band) (f : fq.Form) (ok : rb.admissible w) (x : ℝ) (i : w.l ≤ x) (j : x ≤ w.h) :
+    qf.at x (rb.each w f) ↔ ∀ y, rb.inside w x y → fq.at x y f
+  unfold rb.each; rw [qe.each_at]; constructor
+  · intro h y k; obtain ⟨t,a,b,e⟩ := rb.encode w ok x y k
+    rw [←e]; exact (fq.pull_at w f x t (ok.2 x i j).1).mp (h t a b)
+  · intro h t a b
+    exact (fq.pull_at w f x t (ok.2 x i j).1).mpr (h _ (rb.decode w ok x t i j a b))
+
+-> rb.covers (w : rb.Band) (f : fq.Form) : Prop := rb.domain w ∧ qf.valid w.l w.h (rb.some w f)
+-> rb.full_column (w : rb.Band) (f : fq.Form) : Prop := rb.domain w ∧ qf.sat w.l w.h (rb.each w f)
+
++ rb.covers_iff (w : rb.Band) (f : fq.Form) :
+    rb.covers w f ↔ rb.admissible w ∧ ∀ x, w.l ≤ x → x ≤ w.h → ∃ y, rb.inside w x y ∧ fq.at x y f
+  unfold rb.covers; rw [rb.domain_iff,qf.valid_iff]; constructor
+  · intro h; exact ⟨h.1,by intro x i j; exact (rb.some_at w f h.1 x i j).mp (h.2 x i j)⟩
+  · intro h; exact ⟨h.1,by intro x i j; exact (rb.some_at w f h.1 x i j).mpr (h.2 x i j)⟩
+
++ rb.full_column_iff (w : rb.Band) (f : fq.Form) :
+    rb.full_column w f ↔ rb.admissible w ∧ ∃ x, w.l ≤ x ∧ x ≤ w.h ∧ ∀ y, rb.inside w x y → fq.at x y f
+  unfold rb.full_column; rw [rb.domain_iff,qf.sat_iff]; constructor
+  · intro h; obtain ⟨x,i,j,k⟩ := h.2
+    exact ⟨h.1,x,i,j,(rb.each_at w f h.1 x i j).mp k⟩
+  · intro h; obtain ⟨x,i,j,k⟩ := h.2
+    exact ⟨h.1,x,i,j,(rb.each_at w f h.1 x i j).mpr k⟩

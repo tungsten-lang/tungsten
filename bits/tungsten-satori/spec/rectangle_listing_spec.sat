@@ -1,0 +1,40 @@
+import rectangle_listing
+import lex_filter
+
+-> jr.r : tf.Rect := tf.Rect.mk (-1) 1 (-1) 1
+-> jr.unit : tf.Rect := tf.Rect.mk 0 1 0 1
+-> jr.f : fq.Form := fq_and (fq_eq [[0,0,-1,0,1]]) (fq_eq [[-1],[],[1]])
+-> jr.g : fq.Form := fq_eq [[0,1],[1]]
+-> jr.c : tf.Point := tf.Point.mk (alg.Root.mk [0,0,-1,0,1] (-1/2) 0) (tf.Root.mk [[-1],[],[1]] 0 1)
+
++ jr.need_x : tf.enumerate jr.r jr.f 1 1 = lx_more
+  decide
+
++ jr.need_y : tf.select jr.r jr.f 0 2 0 = lx_wait
+  decide
+
++ jr.six : lx.count (tf.enumerate jr.r jr.f 2 1) = fc_exact 6
+  decide
+
+-- x = 0 is a double root at a shared cut and is processed only once.
++ jr.fourth : tf.select jr.r jr.f 3 2 1 = lx_hit jr.c
+  decide
+
++ jr.out : tf.select jr.r jr.f 6 2 1 = lx_end
+  decide
+
++ jr.ranked : tf.verify jr.r jr.f jr.c ∧ ∃ z, lx.names jr.c z ∧ lx.rank (tf.pairs jr.r jr.f) 3 z
+  exact tf.select_hit jr.r jr.f 3 2 1 jr.c jr.fourth
+
++ jr.line : tf.enumerate jr.r jr.g 0 0 = lx_infinite
+  decide
+
++ jr.corner : lx.count (tf.enumerate jr.unit jr.g 3 1) = fc_exact 1
+  decide
+
+#axioms tf.enumerate_iff
+#axioms tf.enumerate_infinite
+#axioms tf.enumerate_count
+#axioms tf.select_iff
+#axioms tf.filter_ok
+#axioms jr.ranked

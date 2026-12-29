@@ -1,0 +1,64 @@
+-- Test an exponent r by dividing the cost C(k) by k^r and
+-- plotting the quotient against log k. Positive sums of powers
+-- give convex functions for every real r, including negative r.
+import realx
+
+-> mxp.Convex (f : ℝ → ℝ) : Prop :=
+  ∀ x y z a b, 0 ≤ a → 0 ≤ b → (a+b)*z = a*x+b*y →
+    (a+b)*f z ≤ a*f x+b*f y
+
+-> mxp.Curve (C : ℝ → ℝ) : Prop :=
+  ∀ r, ∃ f, mxp.Convex f ∧ ∀ x, 0 < x → f (log x) = C x*exp (-(r*log x))
+
++ mxp.linear (a : ℝ) : mxp.Convex (fun x => exp (a*x))
+  intro x y z b c u v m
+  have t : (b+c)*(a*z) = b*(a*x)+c*(a*y)
+    have h := congrArg (fun p => a*p) m; linarith
+  exact exp_weighted_jensen _ _ _ _ _ u v t
+
++ mxp.power (p : ℝ) : mxp.Curve (fun x => exp (p*log x))
+  intro r; refine ⟨fun x => exp ((p-r)*x),mxp.linear (p-r),?_⟩
+  intro x h; rw [←exp_add]; congr 1; ring
+
++ mxp.nat (p : ℕ) : mxp.Curve (fun x => x^p)
+  intro r; obtain ⟨f,u,g⟩ := mxp.power (p:ℝ) r
+  refine ⟨f,u,?_⟩; intro x h; rw [g x h,exp_nat_mul,exp_log x h]
+
++ mxp.scale (C : ℝ → ℝ) (a : ℝ) (t : mxp.Curve C) (u : 0 ≤ a) :
+    mxp.Curve (fun x => a*C x)
+  intro r; obtain ⟨f,v,g⟩ := t r
+  refine ⟨fun x => a*f x,?_,?_⟩
+  · intro x y z b c i j m
+    have h := mul_le_mul_of_nonneg_left.real _ _ a (v x y z b c i j m) u; linarith
+  · intro x h; rw [g x h]; ring
+
++ mxp.add (C D : ℝ → ℝ) (c : mxp.Curve C) (d : mxp.Curve D) :
+    mxp.Curve (fun x => C x+D x)
+  intro r; obtain ⟨f,u,g⟩ := c r; obtain ⟨v,w,t⟩ := d r
+  refine ⟨fun x => f x+v x,?_,?_⟩
+  · intro x y z a b i j m; linarith [u x y z a b i j m,w x y z a b i j m]
+  · intro x h; rw [g x h,t x h]; ring
+
++ mxp.sum (n : ℕ) (C : ℕ → ℝ → ℝ) (a : ∀ i < n, mxp.Curve (C i)) :
+    mxp.Curve (fun x => ∑ i < n, C i x)
+  induction n with a n ih a
+  · intro r; refine ⟨fun _ => 0,?_,?_⟩
+    · intro x y z b c i j t; simp
+    · intro x h; simp
+  · rw [succ_eq_add_one.nat]; simp only [sum_below_succ]
+    exact mxp.add _ _ (ih (by intro i hi; exact a i (by omega))) (a n (by omega))
+
++ mxp.outside (f : ℝ → ℝ) (c : mxp.Convex f) (x y z : ℝ)
+    (order : x ≤ y ∧ y < z ∨ z < y ∧ y ≤ x) (low : f z ≤ 1) (high : 1 < f y) : 1 < f x
+  by_contra e
+  obtain h | h := order
+  · have t := c x z y (z-y) (y-x) (by linarith) (by linarith) (by ring)
+    have u := mul_pos.real (z-x) (f y-1) (by linarith) (by linarith)
+    have v := mul_nonneg.real (y-x) (1-f z) (by linarith) (by linarith)
+    have w := mul_nonneg.real (z-y) (1-f x) (by linarith) (by linarith)
+    linarith
+  · have t := c z x y (x-y) (y-z) (by linarith) (by linarith) (by ring)
+    have u := mul_pos.real (x-z) (f y-1) (by linarith) (by linarith)
+    have v := mul_nonneg.real (x-y) (1-f z) (by linarith) (by linarith)
+    have w := mul_nonneg.real (y-z) (1-f x) (by linarith) (by linarith)
+    linarith

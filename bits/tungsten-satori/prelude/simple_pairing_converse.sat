@@ -1,0 +1,45 @@
+-- Reconstruct a formula for any requested multiplier from
+-- the two lists. A single row of the remainder supplies V.
+import simple_pairing_residual
+
++ spn.symmetric (k r : ℕ) (x : ℝ) (A B : ℕ → ℕ → ℝ) (i j l m : ℕ) :
+    spn.rest k r x A B i j l m = spn.rest k r x A B i j m l
+  unfold spn.rest; rw [spn.swap x i j l m]; congr 1
+  apply sum_below.congr; intro t ht; ring
+
++ spn.factor (k r : ℕ) (y : 2*r = k*(k+1)) (x : ℝ)
+    (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) :
+    ∃ U V, ∀ i < k, ∀ j < k, ∀ l < k, ∀ m < k,
+      spn.rest k r x A B i j l m = U i j*V l m
+  obtain ⟨n,a,b,z,h⟩ := symc.exists k
+  have e : n = r := by omega
+  rw [e] at h
+  let R := spn.rest k r x A B
+  have g : ∀ i < k, ∀ j < k, ∀ t < r,
+      finite_l2.dot r (sqf.P a b A t) (fun s => R i j (a s) (b s)) =
+      -(∑ t < r, spn.weight k x A B i j t)
+    intro i hi j hj; rw [R_def]; exact spn.constant k r a b h x A B p i j hi hj
+  obtain ⟨U,s,t,f⟩ := fvd.factor r k _ _ _ (spn.gram k r a b h A B p) (fun i j u => R i j (a u) (b u)) (fun i j => -(∑ v < r, spn.weight k x A B i j v)) g
+  refine ⟨U,spn.rest k r x A B s t,?_⟩
+  intro i hi j hj l hl m hm
+  have w : ∀ v < k, ∀ u < k, v ≤ u → spn.rest k r x A B i j v u = U i j*spn.rest k r x A B s t v u
+    intro v hv u hu q; obtain ⟨o,d,r1,r2⟩ := h.2.1 v hv u hu q
+    have c := f i hi j hj o d; rw [R_def,r1,r2] at c; exact c
+  by_cases a1 : l ≤ m
+  · exact w l hl m hm a1
+  · rw [spn.symmetric k r x A B i j l m,spn.symmetric k r x A B s t l m]; exact w m hm l hl (by omega)
+
+-> spn.left (k : ℕ) (x : ℝ) (A B : ℕ → ℕ → ℝ) (i t : ℕ) : ℝ :=
+  (2*x/spn.gap k A B t)*A t i
+
++ spn.simple (k r : ℕ) (y : 2*r = k*(k+1)) (x : ℝ)
+    (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) :
+    ∃ U V, sfm.simple x x k r U V (spn.left k x A B) (sdl.cols A) (sdl.cols B) (sdl.cols B)
+  obtain ⟨U,V,h⟩ := spn.factor k r y x A B p
+  refine ⟨U,V,?_⟩; intro i hi j hj l hl m hm
+  have q := h i hi j hj l hl m hm; unfold spn.rest at q
+  have v : (∑ t < r, spn.left k x A B i t*sdl.cols A j t*sdl.cols B l t*sdl.cols B m t) =
+      ∑ t < r, spn.weight k x A B i j t*(B t l*B t m)
+    apply sum_below.congr; intro t ht
+    unfold spn.left; unfold sdl.cols; unfold spn.weight; ring
+  rw [v]; linarith

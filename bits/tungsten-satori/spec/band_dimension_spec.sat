@@ -1,0 +1,68 @@
+import band_branches
+
+-- The base is [1,2]. The lower boundary 2/x touches the upper
+-- boundary 2 at x=1. A second band lies entirely below zero.
+-> xrb.w : rb.Band := rb.Band.mk 1 2 [2] [0,2] [0,1]
+-> xrb.neg : rb.Band := rb.Band.mk 1 2 [0,-3] [-1] [0,1]
+-> xrb.line : rb.Band := rb.Band.mk 1 2 [2] [2] [0,1]
+-> xrb.full : fq.Form := fq_eq []
+-> xrb.low : fq.Form := fq_eq [[-1,1]]
+-> xrb.high : fq.Form := fq_eq [[-2,1]]
+-> xrb.curve : fq.Form := fq_eq [[-2],[0,1]]
+-> xrb.above : fq.Form := fq_pos [[-2],[0,1]]
+
++ xrb.ok : rb.admissible xrb.w
+  refine ⟨by decide,?_⟩; intro x i j
+  change 1 ≤ x at i; change x ≤ 2 at j
+  change 0 < ic.eval x [0,1] ∧ ic.eval x [2] ≤ ic.eval x [0,2]
+  simp only [ic.eval]; constructor <;> linarith
+
++ xrb.neg_ok : rb.admissible xrb.neg
+  refine ⟨by decide,?_⟩; intro x i j
+  change 1 ≤ x at i; change x ≤ 2 at j
+  change 0 < ic.eval x [0,1] ∧ ic.eval x [0,-3] ≤ ic.eval x [-1]
+  simp only [ic.eval]; constructor <;> linarith
+
++ xrb.open : rb.dimension xrb.w xrb.full = pg_open
+  decide
+
++ xrb.no_width : rb.dimension xrb.line xrb.full = pg_curve
+  decide
+
++ xrb.touch : rb.dimension xrb.w xrb.low = pg_finite
+  decide
+
++ xrb.room : rb.dimension xrb.w xrb.high = pg_curve
+  decide
+
++ xrb.boundary : rb.dimension xrb.w xrb.curve = pg_curve
+  decide
+
++ xrb.empty : rb.dimension xrb.w (fq_pos [[2],[0,-1]]) = pg_empty
+  decide
+
++ xrb.missing : rb.distance xrb.w xrb.full xrb.above = pg_curve
+  decide
+
++ xrb.union : rb.split_dim xrb.w (fq_or xrb.low xrb.high) = pg_curve
+  decide
+
++ xrb.count : qf.count 1 2 (pg.columns (rb.wide_formula xrb.w) (fq_or xrb.low xrb.high)) = fc_exact 1
+  decide
+
++ xrb.negative : rb.dimension xrb.neg xrb.full = pg_open
+  decide
+
++ xrb.negative_box : pg.box (rb.pairs xrb.neg xrb.full)
+  exact (rb.dimension_iff xrb.neg xrb.neg_ok xrb.full pg_open).mp xrb.negative
+
++ xrb.pinch : pg.kind (rb.pairs xrb.w xrb.low) pg_finite
+  exact (rb.dimension_iff xrb.w xrb.ok xrb.low pg_finite).mp xrb.touch
+
+#axioms rb.bounds
+#axioms rb.enclosure
+#axioms rb.dimension_iff
+#axioms rb.interior_iff
+#axioms rb.split_count
+#axioms rb.distance_iff
+#axioms xrb.negative_box

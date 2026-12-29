@@ -1,0 +1,63 @@
+-- Cross powers compare the endpoints of two bounds without
+-- constructing any algebraic numbers. The exponents may differ.
+import power_bounds
+import power_projection
+
+-> mx.gap (w : Prop) (a b c d : ℝ) (n m : ℕ) : Prop :=
+  mx.cmp w (b^m*c^n) (d^n*a^m)
+
++ mx.middle (a c y : ℝ) (n m : ℕ) :
+    (a*y^n)^m*c^n = (c*y^m)^n*a^m
+  rw [mul_pow.real,mul_pow.real,←pow_mul.real,←pow_mul.real,mul_comm.nat n m]; ring
+
++ mx.gap_of (w v : Prop) (a b c d y : ℝ) (n m : ℕ) (N : n ≠ 0) (M : m ≠ 0)
+    (A : 0 < a) (B : 0 ≤ b) (C : 0 < c) (Y : 0 ≤ y)
+    (i : mx.cmp w b (a*y^n)) (j : mx.cmp v (c*y^m) d) :
+    mx.gap (w ∧ v) a b c d n m
+  have e := mul_nonneg.real a _ (by linarith) (pow_nonneg.real y n Y)
+  have f := mul_nonneg.real c _ (by linarith) (pow_nonneg.real y m Y)
+  have u := (mx.power w _ _ m M B e).mpr i
+  have z := (mx.power v (c*y^m) d n N f (by linarith [mx.le _ _ _ j])).mpr j
+  have r := (mx.scale w _ _ _ (pow_pos.real c n C)).mpr u
+  have s := (mx.scale v _ _ _ (pow_pos.real a m A)).mpr z
+  rw [mx.middle] at r; exact mx.chain _ _ _ _ _ r s
+
++ mx.bound_root (a b l h : ℝ) (n : ℕ) (A : 0 < a) (i : l ≤ h)
+    (u : a*l^n ≤ b) (v : b ≤ a*h^n) : ∃ y, l ≤ y ∧ y ≤ h ∧ a*y^n = b
+  have j : l^n ≤ b/a := (le_div_iff.real _ _ _ A).mpr (by nlinarith)
+  have k : b/a ≤ h^n := (div_le_iff.real _ _ _ A).mpr (by nlinarith)
+  obtain ⟨y,s,t,e⟩ := nx.image l h (b/a) n i j k
+  refine ⟨y,s,t,?_⟩; rw [e]; nlinarith [mul_div_cancel.real b a (by linarith)]
+
++ mx.order (w : Prop) (a c s t : ℝ) (n m : ℕ) (N : n ≠ 0) (M : m ≠ 0)
+    (A : 0 < a) (C : 0 < c) (u : 0 ≤ s) (v : 0 ≤ t)
+    (k : mx.gap w a (a*s^n) c (c*t^m) n m) : mx.cmp w s t
+  unfold mx.gap at k; rw [mx.middle a c s n m] at k
+  have h := (mx.scale w _ _ _ (pow_pos.real a m A)).mp k
+  have i := pow_nonneg.real s m u; have j := pow_nonneg.real t m v
+  have p := mul_nonneg.real c _ (by linarith) i
+  have q := mul_nonneg.real c _ (by linarith) j
+  have r := (mx.power w _ _ n N p q).mp h
+  have e : c*s^m = s^m*c := by ring
+  have f : c*t^m = t^m*c := by ring
+  rw [e,f] at r
+  exact (mx.power w s t m M u v).mp ((mx.scale w _ _ _ C).mp r)
+
++ mx.overlap (w v : Prop) (a b c d l h : ℝ) (n m : ℕ) (N : n ≠ 0) (M : m ≠ 0)
+    (A : 0 < a) (C : 0 < c) (L : 0 ≤ l) (i : l ≤ h)
+    (u : a*l^n ≤ b) (j : b ≤ a*h^n) (k : c*l^m ≤ d) (z : d ≤ c*h^m)
+    (g : mx.gap (w ∧ v) a b c d n m) :
+    ∃ y, l ≤ y ∧ y ≤ h ∧ mx.cmp w b (a*y^n) ∧ mx.cmp v (c*y^m) d
+  obtain ⟨s,sl,sh,e⟩ := mx.bound_root a b l h n A i u j
+  obtain ⟨t,tl,th,f⟩ := mx.bound_root c d l h m C i k z
+  rw [←e,←f] at g ⊢
+  have o := mx.order _ a c s t n m N M A C (by linarith) (by linarith) g
+  obtain r | r := o
+  · have h1 := pow_lt_pow_left.real s ((s+t)/2) n (by linarith) (by linarith) N
+    have h2 := pow_lt_pow_left.real ((s+t)/2) t m (by linarith) (by linarith) M
+    have p := mul_pos.real a (((s+t)/2)^n-s^n) A (by linarith)
+    have q := mul_pos.real c (t^m-((s+t)/2)^m) C (by linarith)
+    refine ⟨(s+t)/2,by linarith,by linarith,?_,?_⟩ <;> left <;> nlinarith
+  · rw [r.2]; refine ⟨t,tl,th,?_,?_⟩
+    · right; exact ⟨r.1.1,rfl⟩
+    · right; exact ⟨r.1.2,rfl⟩

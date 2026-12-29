@@ -1,0 +1,55 @@
+-- For a recognized rule the directions never change. Increasing
+-- arity can add the origin and lengthen the two axial rays.
+import dyadic_rule_arity
+
++ mr.at_origin (d : ℕ) (f : qp.Rule) (k : mr.ready f) :
+    mr.rule d f pg_some ↔ mr.rule 0 f pg_some ∨ (d ≠ 0 ∧ mr.test 0 0 f)
+  simp only [mr.rule,if_pos k,mr.quick,mr.hits]; tauto
+
++ ray.more (d : ℕ) (D : ℝ → Prop) (xs : list ℝ) :
+    ray.infinite d D xs ↔ ray.infinite 0 D xs ∨ (d ≠ 0 ∧ (D 0 ∨ D 1))
+  by_cases i : d = 0
+  · simp only [i]
+  · simp only [ray.infinite,ray.any,if_neg i,i]; tauto
+
++ mr.at_axes (d : ℕ) (f : qp.Rule) (k : mr.ready f) :
+    mr.rule d f pg_many ↔
+      mr.rule 0 f pg_many ∨ (d ≠ 0 ∧ (mr.dir f 0 ∨ mr.dir f 1))
+  simp only [mr.rule,if_pos k,mr.quick]
+  exact ray.more d _ _
+
++ mr.area_fixed (d : ℕ) (f : qp.Rule) (k : mr.ready f) :
+    mr.rule d f pg_area ↔ mr.rule 0 f pg_area
+  simp only [mr.rule,if_pos k,mr.quick]
+
++ mr.area_substitute (d : ℕ) (f g : qp.Rule) (a : mr.ready f) (b : mr.ready g) :
+    mr.agrees d f g pg_area ↔ ∀ e h, mr.rule e (qp_and h f) pg_area ↔ mr.rule e (qp_and h g) pg_area
+  rw [←mr.substitute_all]; unfold mr.agrees
+  rw [mr.area_fixed d _ (mr.ready_change f g a b),mr.area_fixed 1 _ (mr.ready_change f g a b)]
+
++ mr.reuse (d e : ℕ) (k : e = 0 → d = 0) (f : qp.Rule) (t : pg.Test) (c : ray.Proof) :
+    mr.check d f t c → mr.check e f t c
+  cases c with a a a z a <;> simp only [mr.check,ray.accept,ray.axis] at a ⊢ <;> tauto
+
++ mr.reuse_area (d e : ℕ) (f : qp.Rule) (c : ray.Proof) :
+    mr.check d f pg_area c → mr.check e f pg_area c
+  have i : pg_area ≠ pg_some := by decide
+  have j : pg_area ≠ pg_many := by decide
+  cases c with a a a z a <;> simp only [mr.check,ray.accept,ray.axis,i,j] at a ⊢ <;> tauto
+
++ mr.one_certificate (f : qp.Rule) (k : mr.ready f) (t : pg.Test) :
+    (∀ d, mr.rule d f t) ↔ ∃ c, ∀ d, mr.check d f t c
+  constructor
+  · intro a; refine ⟨mr.find 0 f t,?_⟩; intro d
+    exact mr.reuse 0 d (by intro h; rfl) f t _ (mr.complete 0 f k t (a 0))
+  · intro a; obtain ⟨c,h⟩ := a; intro d; exact mr.sound d f t c (h d)
+
++ mr.one_pair (f : qp.Rule) (t : pg.Test) (c : ray.Proof) (h : mr.check 0 f t c) :
+    ∀ d, qp.simultaneous d f (ray.point c)
+  exact (qp.common f (ray.point c)).mp (mr.verified 0 f t c h)
+
++ mr.one_conflict (f g : qp.Rule) (t : pg.Test) (c : ray.Proof) (h : mr.confirm 0 f g t c) :
+    ∀ d, ∃ V, sc.Val db.new (db.newBelow d) V ∧ (V db.ap,V db.bp) = ray.point c ∧
+      ∀ s : ℝ, 0 < s → spectral.Point (db.Ndata d s) (fun X => s*log (V X)) ∧
+      ¬(qp.holds (fun X => s*log (V X)) f ↔ qp.holds (fun X => s*log (V X)) g)
+  intro d; exact mr.conflict d f g t c (mr.reuse 0 d (by intro i; rfl) _ t c h)

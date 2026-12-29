@@ -1,0 +1,32 @@
+import dyadic_six_excess
+import dyadic_joint_bounds
+
++ db.joint_tighter (L W : ℝ) (l : 0 ≤ W) (t : W ≤ L) :
+    db.excess_limit L W db.joint_bounds ≤ db.excess_limit L W db.six_bounds
+  exact db.excess_limit_refines _ _ djp.legal cw6.legal djp.covers L W l t
+
++ db.joint_ceiling (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H) :
+    ∃ G, db.extension d s H G ∧ 0 ≤ db.excess H G ∧
+      db.excess H G ≤ db.excess_limit (s*log 2) (H db.wire) db.joint_bounds ∧
+      (∀ F, db.extension d s H F → db.excess H F ≤ db.excess H G) ∧
+      (∀ z : ℝ, db.relative d s H db.spokes db.ab z ↔ db.excess H G < z)
+  obtain ⟨G,g,l,u,m,r⟩ := db.excess_ceiling d s H p
+  exact ⟨G,g,l,db.extension_limit _ djp.legal djp.sound d s hs H G g,m,r hs⟩
+
++ db.joint_relative (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (t : ℝ)
+    (e : db.excess_limit (s*log 2) (H db.wire) db.joint_bounds < t) :
+    db.relative d s H db.spokes db.ab t
+  apply (db.relative_iff d s hs H db.spokes db.ab t).mpr
+  intro G g; rw [←db.excess_eq d s H G g]
+  linarith [db.extension_limit _ djp.legal djp.sound d s hs H G g]
+
++ db.joint_near (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (t : ℝ)
+    (w : 19*(s*log 2) ≤ 20*H db.wire) (p : 4293*(s*log 2) < 10220*t) :
+    db.relative d s H db.spokes db.ab t
+  apply (db.relative_iff d s hs H db.spokes db.ab t).mpr
+  intro G g; rw [←db.excess_eq d s H G g]
+  have a := db.extension_plane _ djp.double d s hs H G g
+  change ((511:ℕ):ℝ)*db.excess H G+(2*((511:ℕ):ℝ)+((511:ℕ):ℝ))*H db.wire ≤ ((1671:ℕ):ℝ)*(s*log 2) at a
+  have i : ((511:ℕ):ℝ) = 511 := by decide
+  have j : ((1671:ℕ):ℝ) = 1671 := by decide
+  rw [i,j] at a; linarith

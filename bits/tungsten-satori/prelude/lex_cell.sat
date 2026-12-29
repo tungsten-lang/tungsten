@@ -1,0 +1,72 @@
+-- Slice a set along one order-preserving coordinate. Internal
+-- boundaries belong to the left child. The root cell is closed.
+import lex_result
+
+-> lx.inside (l h : ℝ) (left : Prop) (x : ℝ) : Prop :=
+  l ≤ x ∧ x ≤ h ∧ (left ∨ x ≠ l)
+
+-> lx.slice (P : ℝ × ℝ → Prop) (A : ℝ × ℝ → ℝ) (l h : ℝ) (left : Prop) (z : ℝ × ℝ) : Prop :=
+  P z ∧ lx.inside l h left (A z)
+
+-> lx.axis (P : ℝ × ℝ → Prop) (A : ℝ × ℝ → ℝ) : Prop :=
+  ∀ z t, P z → P t → A z < A t → lx.lt z t
+
++ lx.spans (l h : ℝ) (left : Prop) (x : ℝ) :
+    lx.inside l h left x ↔ lx.inside l ((l+h)/2) left x ∨ lx.inside ((l+h)/2) h False x
+  constructor
+  · intro v; obtain ⟨a,b,c⟩ := v
+    by_cases i : x ≤ (l+h)/2
+    · left; exact ⟨a,i,c⟩
+    · right; exact ⟨by linarith,b,by right; linarith⟩
+  · intro v; obtain a | a := v
+    · exact ⟨a.1,by linarith [a.1,a.2.1],a.2.2⟩
+    · obtain ⟨i,j,k⟩ := a
+      have e : x ≠ (l+h)/2 := by tauto
+      exact ⟨by linarith,j,by right; linarith⟩
+
++ lx.sides (P : ℝ × ℝ → Prop) (A : ℝ × ℝ → ℝ) (axis : lx.axis P A) (l h : ℝ) (left : Prop)
+    (z t : ℝ × ℝ) (u : lx.slice P A l ((l+h)/2) left z) (v : lx.slice P A ((l+h)/2) h False t) :
+    lx.lt z t
+  apply axis z t u.1 v.1
+  obtain p | p := v.2.2.2
+  · exfalso; exact p
+  · linarith [u.2.2.1,v.2.1]
+
+-- Split only when the coordinate still needs isolation.
+-- A stopped cell can run its own independent inner search.
+-> lx.run (stop : ℝ → ℝ → Prop) (emit : ℝ → ℝ → Prop → lx.Result) :
+    ℕ → ℝ → ℝ → Prop → lx.Result
+  | 0, l, h, left => if stop l h then emit l h left else lx_more
+  | n+1, l, h, left => if stop l h then emit l h left else
+      lx.join (lx.run stop emit n l ((l+h)/2) left) (lx.run stop emit n ((l+h)/2) h False)
+
+-> lx.leaf (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (A : ℝ × ℝ → ℝ) (L H : ℝ)
+    (stop : ℝ → ℝ → Prop) (emit : ℝ → ℝ → Prop → lx.Result) : Prop :=
+  ∀ l h left, L ≤ l → h ≤ H → stop l h → lx.ok V (lx.slice P A l h left) (emit l h left)
+
++ lx.run_ok (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (A : ℝ × ℝ → ℝ) (L H : ℝ)
+    (stop : ℝ → ℝ → Prop) (emit : ℝ → ℝ → Prop → lx.Result)
+    (axis : lx.axis P A) (ord : ∀ l h, ¬stop l h → l ≤ h) (leaf : lx.leaf V P A L H stop emit)
+    (n : ℕ) : ∀ l h left, L ≤ l → h ≤ H → lx.ok V (lx.slice P A l h left) (lx.run stop emit n l h left)
+  induction n with l h left i j n ih l h left i j
+  · simp only [lx.run]; by_cases k : stop l h
+    · rw [if_pos k]; exact leaf l h left i j k
+    · rw [if_neg k]; trivial
+  · rw [succ_eq_add_one.nat]; simp only [lx.run]; by_cases k : stop l h
+    · rw [if_pos k]; exact leaf l h left i j k
+    · rw [if_neg k]
+      have t := ord l h k
+      have a := ih l ((l+h)/2) left i (by linarith)
+      have b := ih ((l+h)/2) h False (by linarith) j
+      refine lx.join_ok _ _ _ _ _ _ a b ?_ (lx.sides P A axis l h left)
+      intro z; unfold lx.slice; rw [lx.spans l h left (A z)]; tauto
+
++ lx.full (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (A : ℝ × ℝ → ℝ) (L H : ℝ)
+    (stop : ℝ → ℝ → Prop) (emit : ℝ → ℝ → Prop → lx.Result)
+    (axis : lx.axis P A) (ord : ∀ l h, ¬stop l h → l ≤ h) (leaf : lx.leaf V P A L H stop emit)
+    (bounds : ∀ z, P z → L ≤ A z ∧ A z ≤ H) (n : ℕ) :
+    lx.ok V P (lx.run stop emit n L H True)
+  refine lx.transfer _ _ _ _ ?_ (lx.run_ok V P A L H stop emit axis ord leaf n L H True (by linarith) (by linarith))
+  intro z; constructor
+  · intro v; exact v.1
+  · intro v; exact ⟨v,(bounds z v).1,(bounds z v).2,by left; trivial⟩

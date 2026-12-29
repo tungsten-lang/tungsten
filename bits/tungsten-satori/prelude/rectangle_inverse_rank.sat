@@ -1,0 +1,18 @@
+-- Inverse lookup with independent verification of the input point.
+import lex_position_check
+import rectangle_ordinal
+
+-> tf.position (r : tf.Rect) (f : fq.Form) (c : tf.Point) (n m : ℕ) : lp.Position :=
+  lp.position (tf.verify r f) c (tf.prefix r f n m)
+
++ tf.position_iff (r : tf.Rect) (f : fq.Form) (c : tf.Point) (n m : ℕ)
+    (b : fc.Answer) (t : fc.done b) :
+    tf.position r f c n m = lp_valid b ↔ lx.done (tf.prefix r f n m) ∧ tf.verify r f c ∧
+      ∃ z, lx.names c z ∧ tf.pairs r f z ∧ fc.correct (lx.before (tf.pairs r f) z) b
+  unfold tf.position
+  exact lp.position_iff _ _ _ (tf.prefix_ok r f) (lx.verify_sound r f) n m c b t
+
++ tf.roundtrip (r : tf.Rect) (f : fq.Form) (i n m : ℕ) (c : tf.Point)
+    (h : tf.ordinal r f i n m = lx_hit c) : tf.position r f c n m = lp_valid (fc_exact (i : ℝ))
+  unfold tf.ordinal at h; unfold tf.position
+  exact lp.roundtrip _ _ _ (tf.prefix_ok r f) (lx.verify_sound r f) n m i c h

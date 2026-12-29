@@ -1,0 +1,69 @@
+-- Base factors have a singleton leg at p. Extra factors have a real
+-- p coordinate, which must move independently of the two wire bundles.
+import dyadic_factor_swap
+
+-> ds.pad (d : ℕ) (M : db.Array) : db.Array :=
+  db.Array.mk M.rows M.cols (fun s => if s < d then M.dim s else 1)
+    M.shift (fun i j q => M.num i j (db.limit d q))
+
+-> ds.incl (d : ℕ) (F : ds.Route) : ds.Route :=
+  ds.Route.mk F.a F.b (fun s k => if s < d then F.q s k else k)
+
++ ds.restrict (d : ℕ) (M N : db.Array) (F : ds.Route) (e : ds.Match d M N F) :
+    ds.Match d M N (ds.incl d F)
+  refine ⟨e.rows,e.cols,?_,e.shift,?_⟩
+  · intro s hs; simp [ds.incl,hs]; exact e.dims s hs
+  · intro i j q v hi hj hq hv; apply e.entry i j q v hi hj hq
+    intro s hs; have k := hv s hs; simp [ds.incl,hs] at k; exact k
+
++ ds.padding (d : ℕ) (M N : db.Array) (p : ds.arr d M N) :
+    ds.arr (d+1) (ds.pad d M) (ds.pad d N)
+  obtain ⟨F,e⟩ := p
+  refine ⟨ds.incl d F,e.rows,e.cols,?_,e.shift,?_⟩
+  · intro s hs; by_cases h : s < d
+    · simp [ds.pad,ds.incl,h]; exact e.dims s h
+    · simp [ds.pad,ds.incl,h]; exact ds.same 1
+  · intro i j q v hi hj hq hv
+    apply e.entry i j (db.limit d q) (db.limit d v) hi hj
+    · intro s hs; have k := hq s (by omega); simp [ds.pad,hs] at k; simp [db.limit,hs]; exact k
+    · intro s hs; have k := hv s (by omega); simp [ds.incl,hs] at k; simp [db.limit,hs]; exact k
+
++ ds.slice (d : ℕ) (M N : db.Array) (F : ds.Route) (e : ds.Match (d+1) M N F)
+    (l : ℕ) (hl : l < M.dim d) :
+    ds.Match d (db.section d M l) (db.section d N (F.q d l)) F
+  refine ⟨e.rows,e.cols,?_,e.shift,?_⟩
+  · intro s hs; exact e.dims s (by omega)
+  · intro i j q v hi hj hq hv
+    apply e.entry i j (fun s => if s = d then l else q s) (fun s => if s = d then F.q d l else v s) hi hj
+    · intro s hs; by_cases z : s = d
+      · rw [if_pos z,z]; exact hl
+      · rw [if_neg z]; exact hq s (by omega)
+    · intro s hs; by_cases z : s = d
+      · rw [if_pos z,if_pos z,z]
+      · rw [if_neg z,if_neg z]; exact hv s (by omega)
+
+prop_structure ds.Faces (d : ℕ) (X Y : db.Cell) (F : ds.Route) :=
+  left : X.u = Y.u
+  right : X.v = Y.v
+  slices : ds.range (db.degree d X) (db.degree d Y) (F.q d)
+  face : ∀ l < db.degree d X, ds.Match d (db.face d X l) (db.face d Y (F.q d l)) F
+
++ ds.faces (d : ℕ) (X Y : db.Cell) (r : ds.cells X Y) : ∃ F, ds.Faces d X Y F
+  obtain ⟨a,b,e,extra,base⟩ := r
+  have u : ds.arr d (db.core d X) (db.core d Y) := ds.end _ _ base d
+  by_cases p : X.extra = []
+  · obtain ⟨F,h⟩ := u
+    have t := e.mp p
+    refine ⟨ds.incl d F,a,b,?_,?_⟩
+    · unfold db.degree; rw [if_pos p,if_pos t]
+      have id : (ds.incl d F).q d = (fun i => i) := by funext i; simp [ds.incl]
+      rw [id]; exact ds.same 1
+    · intro l hl; unfold db.face; rw [if_pos p,if_pos t]; exact ds.restrict d _ _ F h
+  · have t : Y.extra ≠ [] := by intro q; exact p (e.mpr q)
+    have v : ds.arr (d+1) (db.extended d X) (db.extended d Y)
+      exact ds.product (d+1) _ _ _ _ (ds.padding d _ _ u) (ds.end _ _ extra (d+1))
+    obtain ⟨F,h⟩ := v
+    refine ⟨F,a,b,?_,?_⟩
+    · unfold db.degree; rw [if_neg p,if_neg t]; exact h.dims d (by omega)
+    · intro l hl; unfold db.face; rw [if_neg p,if_neg t]
+      unfold db.degree at hl; rw [if_neg p] at hl; exact ds.slice d _ _ F h l hl

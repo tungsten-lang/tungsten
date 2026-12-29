@@ -1,0 +1,49 @@
+-- On the common score 3*A+C, the three loads satisfy a
+-- weighted progression. Equality forces a common score on the mix.
+import six_margins
+import digit_projection
+
+-> cw6.load (D : ℕ → ℕ) (m : ℕ) : ℕ → ℕ → ℕ → ℕ
+  | 0, x, w => 0
+  | n+1, x, w => D (x%7)*(w%m) + cw6.load D m n (x/7) (w/m)
+
+-> cw6.total (m : ℕ) : ℕ → ℕ → ℕ
+  | 0, w => 0
+  | n+1, w => 2*(w%m) + cw6.total m n (w/m)
+
++ cw6.loads (m n : ℕ) : ∀ x w, hist.size 7 5 n x = 0 →
+    cw6.load cw6.A m n x w + cw6.load cw6.B m n x w + cw6.load cw6.C m n x w = cw6.total m n w ∧
+    3*cw6.load cw6.A m n x w + cw6.load cw6.C m n x w = linw.dot 7 m n x w
+  induction n with x w h n ih x w h
+  · constructor <;> rfl
+  · rw [succ_eq_add_one.nat] at h ⊢; obtain ⟨u,v⟩ := cw6.fresh n x h
+    obtain ⟨g,s⟩ := ih (x/7) (w/m) v
+    simp only [cw6.load,cw6.total,linw.dot]
+    have z : cw6.A (x%7)+cw6.B (x%7)+cw6.C (x%7) = 2 ∧ 3*cw6.A (x%7)+cw6.C (x%7) = x%7
+      obtain l | l | l | l | l | l := cw6.cases (x%7) (mod_lt.nat x 7 (by decide)) u <;> rw [l] <;> decide
+    constructor
+    · linarith [congrArg (fun i => i*(w%m)) z.1]
+    · linarith [congrArg (fun i => i*(w%m)) z.2]
+
++ cw6.read_load (D : ℕ → ℕ) (m n : ℕ) :
+    ∀ x y w, cw6.agree D n x y → cw6.load D m n x w = cw6.load D m n y w
+  induction n with x y w h n ih x y w h
+  · rfl
+  · rw [succ_eq_add_one.nat] at h ⊢; simp only [cw6.agree] at h
+    simp only [cw6.load]; rw [h.1,ih _ _ _ h.2]
+
++ cw6.progression (m n x y z t w v : ℕ)
+    (a : linw.dot 7 m n y w = v) (b : linw.dot 7 m n z w = v)
+    (i : hist.size 7 5 n y = 0) (j : hist.size 7 5 n z = 0) (k : hist.size 7 5 n t = 0)
+    (r : cw6.mix n x y z t) :
+    cw6.load cw6.A m n x w + 2*cw6.load cw6.A m n y w = 3*cw6.load cw6.A m n z w ∧
+    (cw6.load cw6.A m n x w = cw6.load cw6.A m n y w → linw.dot 7 m n t w = v)
+  obtain ⟨p,q,u⟩ := r
+  obtain ⟨l,o⟩ := cw6.loads m n t w k
+  rw [←cw6.read_load _ m _ _ _ w p,←cw6.read_load _ m _ _ _ w q,←cw6.read_load _ m _ _ _ w u] at l
+  rw [←cw6.read_load _ m _ _ _ w p,←cw6.read_load _ m _ _ _ w u] at o
+  obtain ⟨d,e⟩ := cw6.loads m n y w i
+  obtain ⟨f,g⟩ := cw6.loads m n z w j
+  constructor
+  · omega
+  · intro s; omega

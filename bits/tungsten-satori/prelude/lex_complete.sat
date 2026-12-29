@@ -1,0 +1,76 @@
+-- Laws shared by all complete enumeration procedures.
+import lex_position
+import lex_plan
+
+prop_structure lx.Enumeration (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result) :=
+  sound : ∀ n m, lx.ok V P (E n m)
+  eventual : ∃ j : ℕ, ∀ n m : ℕ, j ≤ n → j ≤ m → lx.done (E n m)
+  stable : ∀ n m k j : ℕ, n ≤ k → m ≤ j → lx.follows (E n m) (E k j)
+
++ lx.agree (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (e : lx.Enumeration V P E) (n m k j : ℕ) (a : lx.done (E n m)) (b : lx.done (E k j)) :
+    E n m = E k j
+  have u := e.stable n m (n+k) (m+j) (by omega) (by omega)
+  have v := e.stable k j (n+k) (m+j) (by omega) (by omega)
+  unfold lx.follows at u v; rw [u a,v b]
+
+-> lx.count : lx.Result → fc.Answer
+  | lx_list cs => fc_exact (length cs : ℝ)
+  | lx_infinite => fc_infinite
+  | lx_more => fc_more
+
++ lx.count_ok (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (a : lx.Result) (u : lx.ok V P a) :
+    fc.correct P (lx.count a)
+  cases a with cs
+  · exact lx.size V cs P u
+  · exact u
+  · trivial
+
++ lx.count_done (a : lx.Result) (u : lx.done a) : fc.done (lx.count a)
+  cases a with cs
+  · trivial
+  · trivial
+  · exfalso; exact u
+
++ lx.finite_list (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (a : lx.Result) (u : lx.ok V P a)
+    (d : lx.done a) (s : set.finite P) : ∃ cs, a = lx_list cs
+  cases a with cs
+  · exact ⟨cs,rfl⟩
+  · change ¬set.finite P at u; exfalso; exact u s
+  · exfalso; exact d
+
++ lx.is_infinite (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (a : lx.Result) (u : lx.ok V P a)
+    (d : lx.done a) (s : ¬set.finite P) : a = lx_infinite
+  cases a with cs
+  · exfalso; exact s (fc.finite _ _ (lx.size V cs P u))
+  · rfl
+  · exfalso; exact d
+
++ lx.finite_iff (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (e : lx.Enumeration V P E) : (∃ n m cs, E n m = lx_list cs) ↔ set.finite P
+  constructor
+  · intro h; obtain ⟨n,m,cs,i⟩ := h
+    have u := e.sound n m; rw [i] at u; exact fc.finite _ _ (lx.size V cs P u)
+  · intro s; obtain ⟨j,w⟩ := e.eventual
+    exact ⟨j,j,lx.finite_list _ _ _ (e.sound j j) (w j j (by omega) (by omega)) s⟩
+
++ lx.infinite_iff (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (e : lx.Enumeration V P E) : (∃ n m, E n m = lx_infinite) ↔ ¬set.finite P
+  constructor
+  · intro h; obtain ⟨n,m,i⟩ := h; have u := e.sound n m; rw [i] at u; exact u
+  · intro s; obtain ⟨j,w⟩ := e.eventual
+    exact ⟨j,j,lx.is_infinite _ _ _ (e.sound j j) (w j j (by omega) (by omega)) s⟩
+
++ lx.nth_hit (cs : list tf.Point) : ∀ i : ℕ, i < length cs → ∃ c, lx.nth cs i = lx_hit c
+  induction cs with i k c cs ih i k
+  · simp only [length] at k; omega
+  · simp only [length] at k; cases i with j
+    · exact ⟨c,rfl⟩
+    · rw [succ_eq_add_one.nat]; simp only [lx.nth]; exact ih j (by omega)
+
++ lx.nth_end (cs : list tf.Point) : ∀ i : ℕ, length cs ≤ i → lx.nth cs i = lx_end
+  induction cs with i k c cs ih i k
+  · rfl
+  · simp only [length] at k; cases i with j
+    · omega
+    · rw [succ_eq_add_one.nat]; simp only [lx.nth]; exact ih j (by omega)

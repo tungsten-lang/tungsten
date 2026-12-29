@@ -14,6 +14,15 @@
         raise "expected a pair of integer coordinates"
       @sites.push([s[0], s[1]])
 
+  # One leg per distinct site, including interior sites. Return a copy.
+  -> support()
+    points = []
+    Polygon.sort_points(@sites).each -> (s)
+      n = points.size
+      if n == 0 || points[n-1][0] != s[0] || points[n-1][1] != s[1]
+        points.push([s[0],s[1]])
+    points
+
   -> cost_bits
     hull = Polygon.convex_hull(@sites)
     length = ~0.0

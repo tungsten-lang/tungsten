@@ -1,0 +1,13 @@
+import graph47_plane_stop
+
++ pxt.steps : 946-912 = 34 ∧ 949-946 = 3
+  decide
+
++ pxt.stuck (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ)
+    (h : srg.regular 165 36 3 9 F) (t : g47.halt 945 F B C) : ¬g47.completable 945 F B C
+  intro g
+  have z := (g47.decide34 945 945 F B B C C h (by decide) (by decide) t (by intro i hi; exact ⟨by rfl,by rfl⟩)).mp g
+  omega
+
++ pxt.reduced (B : ℕ → ℕ → ℝ) : g47.screen34 B ↔ g47.screen41 B
+  rw [←g47.fewer34,←g47.reduced]

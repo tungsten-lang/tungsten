@@ -1,0 +1,44 @@
+-- A single exception already forces k-1 hits modulo eight.
+-- The lower bound increases with the number of exceptions.
+import simple_dyadic_counts
+
++ swt.identity (k r n d : ℕ) (y : 2*r = k*(k+1)) (e : n+1+d = k) :
+    2*r + 2*n = 2*(n+k+fwt.width d 2) + n*(k+d)
+  rw [←e] at y ⊢; linarith [fwt.triangle d]
+
++ swt.room (k r n d : ℕ) (p : 3 < k) (y : 2*r = k*(k+1))
+    (e : n+1+d = k) (a : 0 < n) (b : 0 < d) :
+    n+1+k+fwt.width d 2 < r
+  have g := swt.identity k r n d y e
+  have s := mul_le_mul_left.nat n 5 (k+d) (by omega)
+  linarith
+
++ swt.increase (k n m : ℕ) (a : n ≤ m) (b : m+2 ≤ k) :
+    n*(k+(k-(n+1))) + 2*m ≤ m*(k+(k-(m+1))) + 2*n
+  have f : k-(n+1) = (m-n)+(k-(m+1)) := by omega
+  have t := mul_le_mul_left.nat (m-n) (n+2) (k+(k-(m+1))) (by omega)
+  have v : n+(m-n) = m := by omega
+  have s : (n+(m-n))*(k+(k-(m+1))) = m*(k+(k-(m+1))) := by rw [v]
+  rw [f]; linarith
+
++ spn.eight_exact (k r n : ℕ) (p : 3 < k) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
+    (a : sel.count r (sws.bad k A B) = n) (g : 0 < n) :
+    2 + n*(k+(k-(n+1))) ≤ 2*swt.hits k r 2 A B + 2*n
+  have u := spn.parity k r p y A B h
+  change sel.count r (sws.bad k A B)+2 ≤ k at u
+  have e : n+1+(k-(n+1)) = k := by omega
+  have t := swt.room k r n _ p y e g (by omega)
+  have f := spn.hits k r n 2 p y A B h a t
+  have w := swt.identity k r n _ y e
+  omega
+
++ spn.eight (k r n : ℕ) (p : 3 < k) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
+    (a : n ≤ sel.count r (sws.bad k A B)) (g : 0 < n) :
+    2 + n*(k+(k-(n+1))) ≤ 2*swt.hits k r 2 A B + 2*n
+  have u := spn.parity k r p y A B h
+  change sel.count r (sws.bad k A B)+2 ≤ k at u
+  have v := spn.eight_exact k r (sel.count r (sws.bad k A B)) p y A B h (by rfl) (by omega)
+  have w := swt.increase k _ _ a u
+  omega

@@ -1,0 +1,89 @@
+import dyadic_cubic_solver
+
+-> cube.t : sc.Expr := sc_product (sc_arg 0) (sc_arg 1)
+-> cube.t2 : sc.Expr := sc_product cube.t cube.t
+-> cube.t3 : sc.Expr := sc_product cube.t2 cube.t
+-> cube.a : sc.Expr := sc_sum (ic.copies cube.t2 8) (ic.integer 17)
+-> cube.b : sc.Expr := sc_sum cube.t3 (ic.copies cube.t 21)
+-> cube.c : sc.Expr := ic.copies cube.t2 5
+-> cube.d : sc.Expr := sc_sum cube.t3 (sc_sum (ic.copies cube.t 3) (ic.integer 8))
+
++ cube.gap (x y : ℝ) : bi.at cube.b x y - bi.at cube.a x y = (x*y-2)*(x*y-3)^2
+  change x*y*(x*y)*(x*y)+bi.at (ic.copies cube.t 21) x y -
+    (bi.at (ic.copies cube.t2 8) x y+bi.at (ic.integer 17) x y) = (x*y-2)*(x*y-3)^2
+  rw [bi.copies cube.t 21 (by decide),bi.copies cube.t2 8 (by decide),bi.integer]
+  change x*y*(x*y)*(x*y)+21*(x*y)-(8*(x*y*(x*y))+18) = (x*y-2)*(x*y-3)^2
+  ring
+
++ cube.regular_gap (x y : ℝ) : bi.at cube.d x y - bi.at cube.c x y = (x*y+1)*(x*y-3)^2
+  change x*y*(x*y)*(x*y)+(bi.at (ic.copies cube.t 3) x y+bi.at (ic.integer 8) x y) -
+    bi.at (ic.copies cube.t2 5) x y = (x*y+1)*(x*y-3)^2
+  rw [bi.copies cube.t 3 (by decide),bi.copies cube.t2 5 (by decide),bi.integer]
+  change x*y*(x*y)*(x*y)+(3*(x*y)+9)-5*(x*y*(x*y)) = (x*y+1)*(x*y-3)^2
+  ring
+
++ cube.degree : bc.applies cube.a cube.b ∧ ¬bq.applies cube.a cube.b
+  decide
+
++ cube.before : db.quadratic_solve 0 cube.a cube.b 0 = bi_more
+  decide
+
++ cube.zero : db.cubic_solve 0 cube.a cube.b 0 = bi_yes
+  decide
+
++ cube.order : db.newBelow 0 (db.pair_expr cube.a) (db.pair_expr cube.b)
+  exact db.cubic_yes 0 cube.a cube.b 0 cube.zero
+
++ cube.one : db.cubic_solve 1 cube.a cube.b 0 = bi_no 1 1
+  decide
+
++ cube.false : ¬db.newBelow 1 (db.pair_expr cube.a) (db.pair_expr cube.b)
+  exact db.cubic_no 1 cube.a cube.b 0 1 1 cube.one
+
++ cube.separate (s : ℝ) (hs : 0 < s) :
+    ∃ G, spectral.Point (db.Ndata 1 s) G ∧ G db.ap = s*log 1 ∧ G db.bp = s*log 1 ∧
+      G (db.pair_expr cube.b) < G (db.pair_expr cube.a)
+  exact db.cubic_separator 1 cube.a cube.b 0 1 1 cube.one s hs
+
++ cube.touch : db.quadratic_solve 1 cube.c cube.d 0 = bi_more ∧
+    db.cubic_solve 1 cube.c cube.d 0 = bi_yes ∧ db.cubic_solve 0 cube.c cube.d 0 = bi_yes
+  decide
+
++ cube.tied : db.rate_region 0 (8/5) (15/8) ∧
+    bi.at cube.a (8/5) (15/8) = bi.at cube.b (8/5) (15/8)
+  decide
+
++ cube.complete (d : ℕ) : db.newBelow d (db.pair_expr cube.a) (db.pair_expr cube.b) ↔
+    ∃ n, db.cubic_solve d cube.a cube.b n = bi_yes
+  exact db.cubic_iff d cube.a cube.b cube.degree.1
+
+-> cube.y : sc.Expr := sc_arg 1
+-> cube.left : sc.Expr := sc_product cube.y cube.c
+-> cube.right : sc.Expr := sc_product cube.y cube.d
+-> cube.high : sc.Expr := sc_product cube.t2 cube.t2
+
++ cube.swap : ¬bc.eligible cube.left cube.right ∧ bc.applies cube.left cube.right ∧
+    db.cubic_solve 1 cube.left cube.right 0 = bi_yes
+  decide
+
++ cube.cancel : bc.applies (sc_sum cube.high cube.a) (sc_sum cube.high cube.b)
+  decide
+
++ cube.fallback : ¬bc.applies sc_one cube.high ∧ db.cubic_solve 1 sc_one cube.high 0 = bi_yes
+  decide
+
+#axioms bc.rates
+#axioms db.cubic_band
+#axioms bc.test_eventual
+#axioms sw.extend_ok
+#axioms sw.extend_positive
+#axioms db.cubic_sound
+#axioms db.cubic_no_iff
+#axioms db.cubic_preserves
+#axioms db.cubic_iff
+#axioms db.cubic_refute_iff
+#axioms db.cubic_complete
+#axioms db.cubic_separator
+#axioms cube.order
+#axioms cube.false
+#axioms cube.separate

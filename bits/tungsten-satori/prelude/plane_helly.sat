@@ -1,0 +1,58 @@
+-- Finite Helly theorem in the plane. Repeated indices include
+-- the one- and two-set cases. No closedness is required.
+import plane_four
+
+-> phx.meet (P : α → ℝ → ℝ → Prop) (xs : list α) (x y : ℝ) : Prop :=
+  all (fun a => P a x y) xs
+
++ phx.meet_convex (P : α → ℝ → ℝ → Prop) (h : ∀ a, phx.convex (P a)) (xs : list α) :
+    phx.convex (phx.meet P xs)
+  intro x y u v r s i j m n e
+  simp only [phx.meet,list.all_iff] at i j ⊢
+  intro a z; exact h a x y u v r s (i a z) (j a z) m n e
+
++ phx.push (P : α → ℝ → ℝ → Prop) (h : ∀ a, phx.convex (P a))
+    (Q R : ℝ → ℝ → Prop) (q : phx.convex Q) (r : phx.convex R)
+    (k : ∃ x y, Q x y ∧ R x y) (xs : list α)
+    (u : ∃ x y, Q x y ∧ phx.meet P xs x y)
+    (v : ∃ x y, R x y ∧ phx.meet P xs x y)
+    (w : ∀ a ∈ xs, ∃ x y, Q x y ∧ R x y ∧ P a x y) :
+    ∃ x y, Q x y ∧ R x y ∧ phx.meet P xs x y
+  induction xs with u v w a xs ih u v w
+  · obtain ⟨x,y,m,n⟩ := k; exact ⟨x,y,m,n,by simp only [phx.meet,all]⟩
+  · obtain ⟨x,y,b,f⟩ := u; obtain ⟨z,t,c,g⟩ := v
+    have i : P a x y ∧ phx.meet P xs x y := f
+    have j : P a z t ∧ phx.meet P xs z t := g
+    have d := ih ⟨x,y,b,i.2⟩ ⟨z,t,c,j.2⟩ (by intro l m; exact w l (by rw [mem_cons]; right; exact m))
+    have l := w a (by rw [mem_cons]; left; rfl)
+    exact phx.four Q R (P a) (phx.meet P xs) q r (h a) (phx.meet_convex P h xs) ⟨z,t,c,j⟩ ⟨x,y,b,i⟩ d l
+
++ phx.extend (P : α → ℝ → ℝ → Prop) (h : ∀ a, phx.convex (P a))
+    (Q : ℝ → ℝ → Prop) (q : phx.convex Q) (k : ∃ x y, Q x y)
+    (xs : list α) (u : ∃ x y, phx.meet P xs x y)
+    (v : ∀ a ∈ xs, ∀ b ∈ xs, ∃ x y, Q x y ∧ P a x y ∧ P b x y) :
+    ∃ x y, Q x y ∧ phx.meet P xs x y
+  induction xs with u v a xs ih u v
+  · obtain ⟨x,y,m⟩ := k; exact ⟨x,y,m,by simp only [phx.meet,all]⟩
+  · obtain ⟨x,y,w⟩ := u; have i : P a x y ∧ phx.meet P xs x y := w
+    have e : a ∈ (a :: xs) := by rw [mem_cons]; left; rfl
+    have f : ∀ b ∈ xs, b ∈ (a :: xs) := by intro b m; rw [mem_cons]; right; exact m
+    have l := ih ⟨x,y,i.2⟩ (by intro b m c n; exact v b (f b m) c (f c n))
+    obtain ⟨z,t,j,g,_⟩ := v a e a e
+    exact phx.push P h Q (P a) q (h a) ⟨z,t,j,g⟩ xs l ⟨x,y,i⟩ (by intro b m; exact v a e b (f b m))
+
+-> phx.triples (P : α → ℝ → ℝ → Prop) (xs : list α) : Prop :=
+  ∀ a ∈ xs, ∀ b ∈ xs, ∀ c ∈ xs, ∃ x y, P a x y ∧ P b x y ∧ P c x y
+
++ phx.helly (P : α → ℝ → ℝ → Prop) (h : ∀ a, phx.convex (P a)) (xs : list α) :
+    phx.triples P xs ↔ ∃ x y, phx.meet P xs x y
+  constructor
+  · intro k; induction xs with k a xs ih k
+    · exact ⟨0,0,by simp only [phx.meet,all]⟩
+    · have e : a ∈ (a :: xs) := by rw [mem_cons]; left; rfl
+      have f : ∀ b ∈ xs, b ∈ (a :: xs) := by intro b m; rw [mem_cons]; right; exact m
+      have u := ih (by intro b m c n d o; exact k b (f b m) c (f c n) d (f d o))
+      obtain ⟨x,y,v,_⟩ := k a e a e a e
+      exact phx.extend P h (P a) (h a) ⟨x,y,v⟩ xs u (by intro b m c n; exact k a e b (f b m) c (f c n))
+  · intro k; obtain ⟨x,y,u⟩ := k; rw [phx.meet,list.all_iff] at u
+    intro a i b j c l; exact ⟨x,y,u a i,u b j,u c l⟩

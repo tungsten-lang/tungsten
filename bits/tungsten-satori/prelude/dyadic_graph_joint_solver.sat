@@ -1,0 +1,39 @@
+-- Discharge the large product comparison once. The decision
+-- procedure only uses the cuts and two small integer coefficients.
+import dyadic_joint_bounds
+import dyadic_graph_six_solver
+
+-> db.graph_joint_decide (f g : ℕ → ℕ → ℕ) : dnet.Result :=
+  dar.run f g (31*db.graph_peak f g ≤ 98*db.graph_margin f g)
+
++ djp.graph_test (R B : ℕ) : dar.test 80 191 R B ↔ 31*R ≤ 98*B
+  have a : dar.a 80 191 = 31 := by decide
+  have b : dar.b 80 191 = 98 := by decide
+  unfold dar.test; rw [a,b]; constructor <;> intro h <;> omega
+
++ db.graph_joint_yes_iff (f g : ℕ → ℕ → ℕ) :
+    db.graph_joint_decide f g = dnet_yes ↔ db.graph_rate_order 80 191 f g
+  unfold db.graph_joint_decide; rw [dar.yes,db.graph_rate_iff 80 191 (by decide),djp.graph_test]
+
++ db.graph_joint_yes (d : ℕ) (hd : 3 ≤ d) (v : ℕ → ℕ) (w : five.Inside d v) (p : five.Distinct 5 v)
+    (f g : ℕ → ℕ → ℕ) (e : db.graph_joint_decide f g = dnet_yes) :
+    db.oldBelow d (db.graph5 v f) (db.graph5 v g)
+  unfold db.graph_joint_decide at e; rw [dar.yes] at e
+  exact db.graph_rate_yes 80 191 (by decide) db.batch_191 d hd v w p f g e.1 ((djp.graph_test _ _).mpr e.2)
+
++ db.graph_joint_no (d : ℕ) (v : ℕ → ℕ) (w : five.Inside d v) (p : five.Distinct 5 v)
+    (f g : ℕ → ℕ → ℕ) (e : db.graph_joint_decide f g = dnet_no) :
+    ¬db.oldBelow d (db.graph5 v f) (db.graph5 v g)
+  unfold db.graph_joint_decide at e
+  intro h; exact (dar.no _ _ _).mp e (db.graph5_necessary d v w p f g h)
+
++ db.graph_joint_refines (f g : ℕ → ℕ → ℕ)
+    (h : db.graph_six_decide f g ≠ dnet_unknown) :
+    db.graph_joint_decide f g = db.graph_six_decide f g
+  unfold db.graph_joint_decide; unfold db.graph_six_decide at h ⊢
+  by_cases c : db.graph_cuts f g
+  · have e : 7*db.graph_peak f g ≤ 22*db.graph_margin f g
+      by_contra n; exact h ((dar.unknown _ _ _).mpr ⟨c,n⟩)
+    have l : 31*db.graph_peak f g ≤ 98*db.graph_margin f g := by omega
+    rw [(dar.yes _ _ _).mpr ⟨c,l⟩,(dar.yes _ _ _).mpr ⟨c,e⟩]
+  · rw [(dar.no _ _ _).mpr c,(dar.no _ _ _).mpr c]

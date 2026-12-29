@@ -1,0 +1,35 @@
+import rectangle_minimum
+-> mrc.r : tf.Rect := tf.Rect.mk 0 1 0 1
+-> mrc.x : fq.Form := fq_eq [[0,1]]
+-> mrc.open : fq.Form := fq_pos [[],[1]]
+-> mrc.line : fq.Form := fq_eq [[0,-1],[1]]
+-> mrc.zero : fq.Form := fq_eq [[]]
+-> mrc.c : tf.Point := tf.Point.mk (alg.Root.mk [0,-2,6,-4] 0 (1/4)) (tf.Root.mk [[0],[-2],[6],[-4]] 0 (1/4))
+
++ mrc.full : tf.minimum mrc.r mrc.zero 2 2 = lm_hit mrc.c
+  decide
+
++ mrc.refine : tf.minimum mrc.r mrc.zero 2 0 = lm_more
+  decide
+
++ mrc.open_y : tf.minimum mrc.r (fq_and mrc.x mrc.open) 0 2 = lm_no_min
+  decide
+
++ mrc.empty : tf.minimum mrc.r (fq_eq [[1]]) 1 1 = lm_empty
+  decide
+
++ mrc.reversed : tf.minimum (tf.Rect.mk 2 1 0 1) mrc.zero 1 1 = lm_empty
+  decide
+
++ mrc.diagonal : tf.minimum mrc.r mrc.line 2 2 =
+    lm_hit (tf.Point.mk (alg.Root.mk [0,0,0,0,0,-6,42,-120,180,-150,66,-12] 0 (1/4))
+      (tf.Root.mk [[0,-1],[1]] 0 (1/4)))
+  decide
+
+#axioms lm.first_iff
+#axioms lm.split
+#axioms lm.search_test
+#axioms lm.empty_iff
+#axioms lm.no_min_iff
+#axioms tf.minimum_eventual
+#axioms tf.minimum_iff

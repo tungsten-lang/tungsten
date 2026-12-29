@@ -1,0 +1,113 @@
+-- Segment insertion for a presentation of modular comparison.
+-- See Arithmetic tensor geometry, section 5, "Insertion on a segment".
+-- Distances are prices and exp(H/s) is the spectral point. The paper's
+-- normalized convention is s = 1 / log 2. Zero-length ends are allowed.
+import segment_restriction
+import segment_assembly
+
+structure seg.Layout α β :=
+  (emb : α → β)
+  (ap : β)
+  (bp : β)
+  (ab : α)
+  (oldOps : seg.Ops α)
+  (newOps : seg.Ops β)
+  (chart : seg.Term α → list (seg.Term α) → seg.Chart α)
+
+-> seg.Layout.up (L : seg.Layout α β) (ts : list (seg.Term α)) : β :=
+  seg.blocks L.newOps (seg.build L.newOps L.emb L.ap L.bp (fun t : seg.Term α => t.u) (fun t : seg.Term α => t.v)) ts
+
+-> seg.Layout.down (L : seg.Layout α β) (K : seg.Term α → ℕ) (ts : list (seg.Term α)) : α :=
+  seg.blocks L.oldOps (seg.build L.oldOps (fun x => x) L.ab L.ab K (fun _ => 0)) ts
+
+-- Tensor-side obligations. Up uses the two new wires. Down keeps the
+-- same old factors and multiplicities but uses K(t) copies of ab.
+-- A chart exposes the restriction at p, then interprets separate
+-- endpoint maps on the original support. Neither interface mentions
+-- rho or assumes the proposed prices are jointly realizable.
+prop_structure seg.Presentation (O : spectral.Data α) (N : spectral.Data β) (L : seg.Layout α β) (s : ℝ) :=
+  old_ops : seg.Fixed O s L.oldOps
+  new_ops : seg.Fixed N s L.newOps
+  index : ∀ t : seg.Term α, ∀ ts, 0 < t.n → t.u = t.v → seg.valid ts →
+    ∀ n row, (L.chart t ts).pick n row < seg.slices t n
+  expose : ∀ t : seg.Term α, ∀ ts, 0 < t.n → t.u = t.v → seg.valid ts →
+    N.below (L.up [t]) (L.up ts) → seg.full (L.chart t ts) t
+  interpret : ∀ t : seg.Term α, ∀ ts K, 0 < t.n → t.u = t.v → seg.valid ts →
+    K t = t.u → seg.reduced (L.chart t ts) K → O.below (L.down K [t]) (L.down K ts)
+
++ seg.up_value (N : spectral.Data β) (L : seg.Layout α β) (s : ℝ) (hs : 0 < s)
+    (ops : seg.Fixed N s L.newOps) (ts : list (seg.Term α)) (valid : seg.valid ts)
+    (G : β → ℝ) (point : spectral.Point N G) :
+    spectral.value s (G (L.up ts)) = seg.total s (fun x => G (L.emb x)) (G L.ap) (G L.bp) ts
+  unfold seg.Layout.up; unfold seg.total
+  apply seg.blocks_price N s L.newOps G _ _ ts hs ops point _ valid
+  intro t pos
+  exact seg.build_price N s hs L.newOps ops G point L.emb L.ap L.bp (fun t : seg.Term α => t.u) (fun t : seg.Term α => t.v) t pos
+
++ seg.down_value (O : spectral.Data α) (L : seg.Layout α β) (s : ℝ) (hs : 0 < s)
+    (ops : seg.Fixed O s L.oldOps) (K : seg.Term α → ℕ) (ts : list (seg.Term α))
+    (valid : seg.valid ts) (H : α → ℝ) (point : spectral.Point O H) :
+    spectral.value s (H (L.down K ts)) = sum_list ts (seg.primed s H (H L.ab) K)
+  unfold seg.Layout.down
+  apply seg.blocks_price O s L.oldOps H _ _ ts hs ops point _ valid
+  intro t pos
+  rw [seg.build_price O s hs L.oldOps ops H point _ _ _ _ _ t pos,cast_zero.real,zero_mul.real,add_zero.real]
+  have same : (fun x => H x) = H := by funext x; rfl
+  unfold seg.primed; rw [same]
+
+-- Only the strict direction of modular spectral comparison is used.
+-> seg.comparison (N : spectral.Data β) (s : ℝ) : Prop :=
+  ∀ x y, (∀ G, spectral.Point N G → spectral.value s (G x) < spectral.value s (G y)) → N.below x y
+
++ seg.singleton (t : seg.Term α) (p : 0 < t.n) : seg.valid [t]
+  exact ⟨⟨t,by simp⟩,by simp [all,p]⟩
+
++ seg.transfer (O : spectral.Data α) (N : spectral.Data β) (L : seg.Layout α β)
+    (s : ℝ) (rules : seg.Presentation O N L s) (rho : ℝ) (lo : 0 ≤ rho) (hi : rho ≤ 1)
+    (t : seg.Term α) (ts : list (seg.Term α)) (pos : 0 < t.n) (bal : t.u = t.v)
+    (valid : seg.valid ts) (cmp : N.below (L.up [t]) (L.up ts)) :
+    O.below (L.down (seg.wires rho) [t]) (L.down (seg.wires rho) ts)
+  have full := rules.expose t ts pos bal valid cmp
+  have reduced := seg.eliminate _ t (rules.index t ts pos bal valid) rho lo hi full
+  exact rules.interpret t ts _ pos bal valid (seg.exact rho lo hi t bal) reduced
+
++ seg.price_bound (O : spectral.Data α) (N : spectral.Data β) (L : seg.Layout α β)
+    (s : ℝ) (hs : 0 < s) (rules : seg.Presentation O N L s)
+    (H : α → ℝ) (old : spectral.Point O H) (hd : 0 ≤ H L.ab)
+    (rho : ℝ) (lo : 0 ≤ rho) (hi : rho ≤ 1)
+    (t : seg.Term α) (ts : list (seg.Term α)) (pos : 0 < t.n) (bal : t.u = t.v)
+    (valid : seg.valid ts) (cmp : N.below (L.up [t]) (L.up ts)) :
+    seg.price s H (rho*H L.ab) ((1-rho)*H L.ab) t ≤
+      spectral.value s (H L.ab) * seg.total s H (rho*H L.ab) ((1-rho)*H L.ab) ts
+  have order := seg.transfer O N L s rules rho lo hi t ts pos bal valid cmp
+  have v := spectral.value_mono s _ _ hs (old.monotone _ _ order)
+  rw [seg.down_value O L s hs rules.old_ops _ [t] (seg.singleton t pos) H old,seg.down_value O L s hs rules.old_ops _ ts valid H old] at v
+  simp only [sum_list,add_zero.real] at v
+  rw [seg.target s H _ rho lo hi t bal] at v
+  exact le_trans.real _ _ _ v (seg.supply s hs H _ rho hd lo hi ts)
+
++ spectral.segment_insertion (O : spectral.Data α) (N : spectral.Data β)
+    (L : seg.Layout α β) (s : ℝ) (hs : 0 < s) (rank : spectral.ranked N)
+    (compare : seg.comparison N s) (rules : seg.Presentation O N L s)
+    (H : α → ℝ) (old : spectral.Point O H) (hd : 0 ≤ H L.ab)
+    (rho : ℝ) (lo : 0 ≤ rho) (hi : rho ≤ 1) :
+    ∃ G, spectral.Point N G ∧ (∀ x, G (L.emb x) = H x) ∧
+      G L.ap = rho*H L.ab ∧ G L.bp = (1-rho)*H L.ab
+  have ext : ∃ G, spectral.Point N G ∧ ∀ j, G (seg.read L.emb L.ap L.bp j) =
+      seg.read H (rho*H L.ab) ((1-rho)*H L.ab) j
+    by_contra no
+    obtain ⟨t,ts,pos,bal,valid,gap,strict⟩ := seg.separate N rank s hs L.emb L.ap L.bp L.ab H
+      (rho*H L.ab) ((1-rho)*H L.ab) _ (spectral.value_pos s (H L.ab)) no
+    have order : N.below (L.up [t]) (L.up ts)
+      apply compare; intro G h
+      rw [seg.up_value N L s hs rules.new_ops [t] (seg.singleton t pos) G h,seg.up_value N L s hs rules.new_ops ts valid G h]
+      have exact_price : ∀ X l r, seg.total s X l r [t] = seg.price s X l r t
+        intro X l r; unfold seg.total; simp [sum_list]
+      rw [exact_price]; exact strict G h
+    have le := seg.price_bound O N L s hs rules H old hd rho lo hi t ts pos bal valid order
+    linarith
+  obtain ⟨G,h,prices⟩ := ext
+  refine ⟨G,h,?_,?_,?_⟩
+  · intro x; simpa [seg.read] using prices (seg.Label.mk 0 x)
+  · simpa [seg.read] using prices (seg.Label.mk 1 L.ab)
+  · simpa [seg.read] using prices (seg.Label.mk 2 L.ab)

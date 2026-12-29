@@ -1,0 +1,40 @@
+-- Finite unions of intersections of half-planes. Alternatives
+-- may overlap, even when both consist of a single point.
+import log_polygon
+import sign_branches
+
+-> fme.contains (xs : list (list fme.Row)) (z : ℝ × ℝ) : Prop :=
+  pg.any (fun rs => fme.region rs z) xs
+
+-> fme.meet (xs ys : list (list fme.Row)) : list (list fme.Row) :=
+  pg.cross (fun a b => a ++ b) ys xs
+
++ fme.meet_at (xs ys : list (list fme.Row)) (z : ℝ × ℝ) :
+    fme.contains (fme.meet xs ys) z ↔ fme.contains xs z ∧ fme.contains ys z
+  unfold fme.contains; unfold fme.meet; apply pg.any_cross
+  intro a b; exact list.all_append _ a b
+
++ fme.or_at (xs ys : list (list fme.Row)) (z : ℝ × ℝ) :
+    fme.contains (xs ++ ys) z ↔ fme.contains xs z ∨ fme.contains ys z
+  exact pg.any_append _ xs ys
+
+-> fme.dimension (xs : list (list fme.Row)) : pg.Dimension := pg.combine_dims fme.rank xs
+
++ fme.dimension_eq (xs : list (list fme.Row)) :
+    fme.dimension xs = pg.rank (fme.contains xs)
+  exact pg.combine_correct fme.rank fme.region fme.rank_eq xs
+
+-> fme.run (xs : list (list fme.Row)) (t : pg.Test) : Prop :=
+  pg.any (fun rs => fme.test rs t) xs
+
++ fme.run_at (xs : list (list fme.Row)) (t : pg.Test) :
+    fme.run xs t ↔ pg.flag (fme.dimension xs) t
+  induction xs with a xs ih
+  · cases t <;> decide
+  · have e : fme.dimension (a :: xs) = pg.join (fme.rank a) (fme.dimension xs)
+      simp only [fme.dimension,pg.combine_dims,pg.merge_eq]
+    rw [e,pg.flag_join,fme.rank_eq,pg.flag_rank,←fme.test_iff,←ih]; rfl
+
++ fme.run_iff (xs : list (list fme.Row)) (t : pg.Test) :
+    fme.run xs t ↔ pg.large (fme.contains xs) t
+  rw [fme.run_at,fme.dimension_eq,pg.flag_rank]

@@ -1,0 +1,57 @@
+-- A weight is charged per occurrence. A duplicate-free sublist
+-- never costs more, even when some keys are free.
+import core_constrained
+
+-> mwt.cost (w : α → ℕ) : list α → ℕ
+  | [] => 0
+  | a :: xs => w a + mwt.cost w xs
+
++ mwt.unit (xs : list α) : mwt.cost (fun x => 1) xs = length xs
+  induction xs with a xs ih
+  · rfl
+  · simp only [mwt.cost,length,ih]; omega
+
++ mwt.erase (w : α → ℕ) (a : α) (xs : list α) :
+    mwt.cost w (filter (fun x => ¬x = a) xs) ≤ mwt.cost w xs ∧
+    (a ∈ xs → w a + mwt.cost w (filter (fun x => ¬x = a) xs) ≤ mwt.cost w xs)
+  induction xs with b xs ih
+  · simp only [filter,mwt.cost,mem_nil]
+  · have u := ih.1
+    by_cases h : b = a
+    · rw [h,mrf.cons,if_neg (by tauto)]
+      simp only [mwt.cost]; exact ⟨by omega,by intro m; omega⟩
+    · rw [mrf.cons,if_pos h]
+      simp only [mwt.cost,mem_cons]
+      constructor
+      · omega
+      · intro m; have t := ih.2 (by obtain e | e := m; exact False.elim (h e.symm); exact e)
+        omega
+
++ mwt.mono (w : α → ℕ) (xs : list α) (h : mco.unique xs) :
+    ∀ ys, mco.sub xs ys → mwt.cost w xs ≤ mwt.cost w ys
+  induction xs with h ys m a xs ih h ys m
+  · simp only [mwt.cost]; omega
+  · simp only [mco.unique] at h
+    have b := (mwt.erase w a ys).2 (m a (by rw [mem_cons]; left; rfl))
+    have k : mco.sub xs (filter (fun x => ¬x = a) ys)
+      intro x e; rw [mco.in_filter]
+      refine ⟨m x (by rw [mem_cons]; right; exact e),?_⟩
+      intro g; rw [g] at e; exact h.1 e
+    have c := ih h.2 _ k
+    simp only [mwt.cost]; omega
+
+-- Retain exactly the keys satisfying a predicate, in source order.
++ mwt.choose (q : α → Prop) (xs : list α) :
+    ∀ n, length (filter q xs) ≤ n → filter q xs ∈ mco.choices xs n
+  induction xs with n k a xs ih n k
+  · simp only [filter,mco.choices,mem_cons]
+  · by_cases e : q a
+    · rw [mrf.cons,if_pos e] at k ⊢
+      simp only [length] at k
+      have g : ¬n = 0 := by omega
+      simp only [mco.choices,if_neg g,mco.append]; left; rw [mco.in_map]
+      exact ⟨filter q xs,ih (n-1) (by omega),rfl⟩
+    · rw [mrf.cons,if_neg e] at k ⊢
+      by_cases z : n = 0
+      · rw [z,mco.zero]; have v := ih n k; rw [z,mco.zero] at v; exact v
+      · simp only [mco.choices,if_neg z,mco.append]; right; exact ih n k

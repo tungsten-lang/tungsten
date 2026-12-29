@@ -1,0 +1,80 @@
+-- When all y exponents are multiples of n, one can test the
+-- compressed polynomial in t = y^n. The zero and unrecognized
+-- cases use the original polynomial.
+import rectangle_decision
+
+-> bp.spaced (k : ℕ) : list (list ℝ) → ℕ → Prop
+  | [], i => True
+  | a :: p, i => if i = 0 then bp.spaced k p k else ic.zeros a ∧ bp.spaced k p (i-1)
+
+-> bp.select (k : ℕ) : list (list ℝ) → ℕ → list (list ℝ)
+  | [], i => []
+  | a :: p, i => if i = 0 then a :: bp.select k p k else bp.select k p (i-1)
+
++ bp.select_eval (k : ℕ) (x y : ℝ) (p : list (list ℝ)) :
+    ∀ i, bp.spaced k p i →
+      br.value x y p = y^i * br.value x (y^(k+1)) (bp.select k p i)
+  induction p with i ok a p ih i ok
+  · simp only [br.value,bp.select]; ring
+  · by_cases z : i = 0
+    · rw [z] at ok ⊢
+      change bp.spaced k p k at ok
+      change ic.eval x a + y*br.value x y p = y^0 * (ic.eval x a + y^(k+1)*br.value x (y^(k+1)) (bp.select k p k))
+      rw [pow_zero.real]
+      rw [ih k ok,pow_succ.real]; ring
+    · simp only [bp.spaced,if_neg z] at ok
+      have v : bp.select k (a :: p) i = bp.select k p (i-1) := by simp only [bp.select,if_neg z]
+      rw [v]; simp only [br.value]
+      rw [ic.zeros_eval _ ok.1 x,ih (i-1) ok.2]
+      have e : y^i = y^(i-1)*y
+        have a : i-1+1 = i := by omega
+        have b := pow_succ.real y (i-1); rw [a] at b; exact b
+      rw [e]; ring
+
++ bp.unit_root (n : ℕ) (nz : n ≠ 0) (t : ℝ) (a : 0 ≤ t) (b : t ≤ 1) :
+    ∃ y : ℝ, 0 ≤ y ∧ y ≤ 1 ∧ y^n = t
+  by_contra bad
+  have f : ∀ x : ℝ, 0 ≤ x → x ≤ 1 → t-x^n ≠ 0
+    intro x i j z; exact bad ⟨x,i,j,by linarith⟩
+  have u := f 0 (by decide) (by decide); rw [zero_pow.real n nz] at u
+  have pos : 0 < t-(0:ℝ)^n := by rw [zero_pow.real n nz]; linarith
+  have c : ∀ x : ℝ, 0 ≤ x → x ≤ 1 → continuous_at (fun y => t-y^n) x
+    intro x i j
+    exact continuous_at.sub _ _ x (continuous_at.const t x) (continuous_at.pow _ n x (continuous_at.id x))
+  have v := mesh.positive (fun y => t-y^n) 0 1 pos c f 1 (by decide) (by decide)
+  linarith [one_le_pow.real 1 n (by decide)]
+
+-> bp.compress (n : ℕ) (p : list (list ℝ)) : list (list ℝ) :=
+  if n ≠ 0 ∧ bp.spaced (n-1) p 0 then bp.select (n-1) p 0 else p
+
++ bp.compress_iff (n : ℕ) (l h : ℝ) (p : list (list ℝ)) :
+    bp.box l h (bp.compress n p) ↔ bp.box l h p
+  unfold bp.compress; by_cases z : n ≠ 0 ∧ bp.spaced (n-1) p 0
+  · rw [if_pos z]
+    have e : ∀ x y, br.value x y p = br.value x (y^n) (bp.select (n-1) p 0)
+      intro x y
+      have k : n-1+1 = n := by have r := z.1; omega
+      rw [bp.select_eval (n-1) x y p 0 z.2,k,pow_zero.real,one_mul.real]
+    constructor
+    · intro v x i j y a b; rw [e]
+      exact v x i j _ (pow_nonneg.real y n a) (pow_le_one.real y n a b)
+    · intro v x i j t a b
+      obtain ⟨y,r,s,u⟩ := bp.unit_root n z.1 t a b
+      have w := v x i j y r s; rw [e,u] at w; exact w
+  · rw [if_neg z]
+
++ bp.via_power (n : ℕ) (l h : ℝ) (p : list (list ℝ)) :
+    bp.test l h (bp.compress n p) ↔ bp.test l h p
+  rw [bp.test_iff,bp.test_iff,bp.compress_iff]
+
+-- Try the lowest positive exponent with nonzero coefficient.
+-- A missed divisor can change cost but cannot change the answer.
+-> bp.skip : list (list ℝ) → ℕ
+  | [] => 0
+  | a :: p => if ic.zeros a then bp.skip p + 1 else 0
+
+-> bp.sparse (l h : ℝ) (p : list (list ℝ)) : Prop :=
+  bp.test l h (bp.compress (bp.skip (list.tail p)+1) p)
+
++ bp.sparse_iff (l h : ℝ) (p : list (list ℝ)) : bp.sparse l h p ↔ bp.box l h p
+  unfold bp.sparse; rw [bp.via_power,bp.test_iff]

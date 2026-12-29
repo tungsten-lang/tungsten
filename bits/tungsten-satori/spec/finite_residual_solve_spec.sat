@@ -1,0 +1,20 @@
+import finite_residual_solve
+
++ rqt.lossless (u : ℕ → ℝ) :
+    ∃ x, ∀ i < 2, fbi.map 3 fp.unit x i = u i
+  have p : ∀ x, fbi.orth 3 1 (fun i => fp.unit 2) x → fbi.orth 3 2 fp.unit x → ∀ i < 3, x i = 0
+    intro x t v i hi; rw [←fp.read 3 i x hi,finite_l2.dot_comm]
+    by_cases b : i < 2
+    · exact v i b
+    have g : i = 2 := by omega
+    rw [g]; exact t 0 (by decide)
+  exact fqr.lift 3 2 1 (by decide) fp.unit _ p u
+
++ rqt.zero : fqr.test 3 0 0 1 fp.unit fp.unit
+  intro x t e
+  have a : fop.form 3 0 fp.unit x x = 0 := by rw [fop.fold]; rfl
+  have b : fqm.scale 3 1 = 2 := by decide
+  rw [a,b] at e; exact fsq.norm_zero 3 x (by linarith)
+
++ rqt.update : fqr.test 3 1 1 1 (fbi.more 0 fp.unit (fp.unit 2)) (fbi.more 0 fp.unit (fp.unit 2))
+  exact fqr.more 3 0 0 1 _ _ rqt.zero (fp.unit 2)

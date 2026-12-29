@@ -1,0 +1,34 @@
+import simple_parity_window
+import simple_pairing_six
+
++ sptwo.even : fpar.exception (2/3)
+  exact ⟨3,0-1,by decide⟩
+
++ sptwo.half : ¬ fpar.unit (1/2)
+  intro h; exact fpar.incompatible _ h ⟨2,0-1,by decide⟩
+
++ sptwo.reduced : ¬ fpar.exception (6/10)
+  intro h; exact fpar.incompatible (6/10) ⟨2,1,by decide⟩ h
+
++ sptwo.negative : fpar.unit (0-5/3)
+  exact ⟨1,0-3,by decide⟩
+
++ sptwo.small (A B : ℕ → ℕ → ℝ) (h : spn.frame 4 10 A B) :
+    sel.count 10 (fun i => fpar.exception (finite_l2.dot 4 (A i) (B i))) ≤ 2
+  have e := spn.parity 4 10 (by decide) (by decide) A B h; omega
+
++ sptwo.optimum (A B : ℕ → ℕ → ℝ) (h : spn.frame 26 351 A B) :
+    327 ≤ sel.count 351 (fun i => fpar.unit (finite_l2.dot 26 (A i) (B i)))
+  have e := spn.units 26 351 (by decide) (by decide) A B h; omega
+
++ sptwo.sharp :
+    ∃ A B, spn.frame 3 6 A B ∧
+      ¬(sel.count 6 (fun i => fpar.exception (finite_l2.dot 3 (A i) (B i)))+2 ≤ 3)
+  refine ⟨sp6.A,sp6.B,sp6.frame,?_⟩
+  have e : fpar.exception 0 := ⟨1,0-1,by decide⟩
+  have a : finite_l2.dot 3 (sp6.A 0) (sp6.B 0) = 0 := by decide
+  have b : finite_l2.dot 3 (sp6.A 1) (sp6.B 1) = 0 := by decide
+  have t : (6:ℕ) = 0+1+1+1+1+1+1 := by decide
+  unfold sel.count; rw [t,sum_below_succ,sum_below_succ,sum_below_succ,sum_below_succ,sum_below_succ,sum_below_succ]
+  have u : (0:ℕ)+1 = 1 := by decide
+  rw [u,a,b]; unfold sel.hit; rw [if_pos e]; omega

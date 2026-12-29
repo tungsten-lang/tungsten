@@ -1,0 +1,49 @@
+-- Rearrange the first two full classes independently. Their
+-- cross intersections are unaffected by the two permutations.
+import graph47_rank_sample
+import finite_binary_recovery
+
++ g47.class_order (F A : ℕ → ℕ → ℝ) (a : g47.class 320 F A) :
+    ∃ T P, range_embedding 320 320 T ∧ g47.class 320 F (fun i => A (T i)) ∧
+      fbr.triangle 165 9 (fun i => A (T (310+i))) P
+  have g : fbr.rows 320 165 A
+    constructor
+    · intro i hi; exact (a.1 i hi).1
+    intro i hi j hj v e
+    have t : finite_l2.dot 165 (A i) (A j) = 66
+      have q := a.1 i hi
+      rw [←g47.self (A i) ⟨q.1,q.2.1⟩]
+      unfold finite_l2.dot; apply sum_below.congr; intro l hl; rw [e l hl]
+    obtain b | b := a.2 i hi j hj v <;> linarith
+  obtain ⟨R,P,h,t⟩ := fbr.choose 165 9 320 (by decide) A g
+  obtain ⟨T,b,q⟩ := fqr.place_last 10 310 R h
+  refine ⟨T,P,b,⟨?_,?_⟩,?_⟩
+  · intro i hi; exact a.1 _ (b.bound i hi)
+  · intro i hi j hj e; exact a.2 _ (b.bound i hi) _ (b.bound j hj) (by intro v; exact e (b.inj i hi j hj v))
+  intro i hi; have s := t i hi
+  refine ⟨s.1,?_,?_⟩
+  · rw [q i (by omega)]; exact s.2.1
+  intro j hj v; rw [q j (by omega)]; exact s.2.2 j hj v
+
++ g47.pivot_data (e : sqf.exists_at 47) :
+    ∃ F A B D P Q, srg.regular 165 36 3 9 F ∧ g47.class 320 F A ∧ g47.class 320 F B ∧
+      fbr.triangle 165 9 (fun i => A (310+i)) P ∧ fbr.triangle 165 9 (fun i => B (310+i)) Q ∧
+      g47.rank913 D ∧ (∀ i < 319, D i = A i) ∧ ∀ i < 319, D (320+i) = B i
+  obtain ⟨F,U,V,W,h,a,b,d,q,t,v⟩ := g47.split e
+  obtain ⟨R,P,r,f,p⟩ := g47.class_order F U a
+  obtain ⟨S,Q,s,g,z⟩ := g47.class_order F V b
+  let A := fun i => U (R i)
+  let B := fun i => V (S i)
+  have u : g47.table 960 (fbi.stack 640 (fbi.stack 320 A B) W) g47.band
+    rw [A_def,B_def]; apply g47.ordered F _ _ W h f g d
+    · intro i hi j hj; exact q _ (s.bound i hi) _ (r.bound j hj)
+    · intro i hi j hj; exact t i hi _ (r.bound j hj)
+    intro i hi j hj; exact v _ (s.bound i hi) j hj
+  obtain ⟨D,k,l⟩ := g47.select913 _ u
+  refine ⟨F,A,B,D,P,Q,h,?_,?_,?_,?_,k,?_,?_⟩
+  · rw [A_def]; exact f
+  · rw [B_def]; exact g
+  · rw [A_def]; exact p
+  · rw [B_def]; exact z
+  · intro i hi; rw [l i (by omega) (by omega),fop.left_row 640 _ _ i (by omega),fop.left_row 320 _ _ i (by omega)]
+  intro i hi; rw [l (320+i) (by omega) (by omega),fop.left_row 640 _ _ (320+i) (by omega),fop.right_row]

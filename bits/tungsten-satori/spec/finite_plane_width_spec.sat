@@ -1,0 +1,19 @@
+import finite_plane_width
+
+-- Four directions can exhaust a four-dimensional image.
++ pxt.narrow : ¬fpl.wide 4 (fun w => w)
+  intro h
+  obtain ⟨x,g,a,b,c,e⟩ := h (fp.unit 0) (fp.unit 1) (fp.unit 2) (fp.unit 3)
+  apply g; apply flr.zero
+  intro i hi; rw [←fp.read 4 i x hi,finite_l2.dot_comm]
+  by_cases z : i = 0
+  · rw [z]; exact a
+  by_cases y : i = 1
+  · rw [y]; exact b
+  by_cases u : i = 2
+  · rw [u]; exact c
+  have v : i = 3 := by omega
+  rw [v]; exact e
+
++ pxt.det : (2:ℝ)*5-3*4 ≠ 0
+  exact fpl.two 2 3 4 5 5 (-4) 1 0 (by decide) (by decide) (by decide)

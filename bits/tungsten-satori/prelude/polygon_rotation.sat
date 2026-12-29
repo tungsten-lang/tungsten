@@ -1,0 +1,53 @@
+-- A single cyclic shift. The last edge is included in every
+-- sum, and both the shift and its inverse work for length two.
+import dyadic_polygon_perimeter
+
++ dpg.inside (n i : ℕ) (a : i < n) : dpg.next n i < n
+  unfold dpg.next; by_cases h : i+1 < n
+  · rw [if_pos h]; exact h
+  · rw [if_neg h]; omega
+
++ dpg.distinct (n : ℕ) : five.Distinct n (dpg.next n)
+  intro i hi j hj e
+  unfold dpg.next at e
+  by_cases a : i+1 < n <;> by_cases b : j+1 < n <;> simp [a,b] at e <;> omega
+
++ dpg.onto (n i : ℕ) (a : i < n) : ∃ j < n, dpg.next n j = i
+  by_cases h : i = 0
+  · refine ⟨n-1,by omega,?_⟩; rw [dpg.next,if_neg (by omega),h]
+  · refine ⟨i-1,by omega,?_⟩; rw [dpg.next,if_pos (by omega)]; omega
+
+-> dpg.shift (n : ℕ) (w : ℕ → ℝ) (i : ℕ) : ℝ := w (dpg.next n i)
+
++ dpg.sum_shift (n : ℕ) (w : ℕ → ℝ) :
+    (∑ i < n, dpg.shift n w i) = ∑ i < n, w i
+  by_cases h : n = 0
+  · rw [h]; rfl
+  · have e : n = n-1+1 := by omega
+    have u : (∑ i < n-1, dpg.shift n w i) = ∑ i < n-1, w (i+1)
+      apply sum_below.congr; intro i hi; rw [dpg.shift,dpg.next,if_pos (by omega)]
+    have t := sum_below_succ (n-1) (dpg.shift n w)
+    have k := sum_below.succ_front.real w (n-1)
+    have z : dpg.shift n w (n-1) = w 0 := by rw [dpg.shift,dpg.next,if_neg (by omega)]
+    rw [←e,u,z] at t
+    rw [←e] at k; rw [t,k]; ring
+
+-> dpg.box (n : ℕ) (L : ℝ) (w : ℕ → ℝ) : Prop := ∀ i < n, 0 ≤ w i ∧ w i ≤ L
+-> dpg.face (n : ℕ) (L : ℝ) (w : ℕ → ℝ) : Prop :=
+  dpg.box n L w ∧ (∑ i < n, w i) = 2*L
+
++ dpg.shift_face (n : ℕ) (L : ℝ) (w : ℕ → ℝ) (h : dpg.face n L w) :
+    dpg.face n L (dpg.shift n w)
+  exact ⟨by intro i hi; exact h.1 _ (dpg.inside n i hi),by rw [dpg.sum_shift,h.2]⟩
+
++ dpg.ends (n : ℕ) (L : ℝ) (w : ℕ → ℝ) (h : dpg.face (n+2) L w) (a : 2 ≤ n) :
+    w n+w (n+1) ≤ L ∨ w 0+w 1 ≤ L
+  have p := sum_below.mono.real w 2 n a (by intro i hi b; exact (h.1 i (by omega)).1)
+  have e : (∑ i < 2, w i) = w 0+w 1
+    change 0+w 0+w 1 = w 0+w 1; ring
+  rw [e] at p
+  have t : (∑ i < n+1+1, w i) = 2*L := h.2
+  rw [sum_below_succ,sum_below_succ] at t
+  by_cases k : w n+w (n+1) ≤ L
+  · left; exact k
+  · right; linarith

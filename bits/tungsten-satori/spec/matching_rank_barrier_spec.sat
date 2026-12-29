@@ -1,0 +1,43 @@
+import matching_rank_barrier
+
+-- The 25-label target would permit 323 scalar terms, one fewer
+-- than the lower bound after the cross matching is removed.
++ sfr.gap : (373:ℝ)^25 < 25^46 ∧ (25:ℝ)^46 < 374^25
+  decide
+
++ sfr.no (U V : ℕ → ℕ → ℝ) (X Y : ℕ → ℕ → ℕ → ℝ) :
+    ¬sfm.factor 1 1 25 323 U V X Y
+  intro h
+  have e := sfm.overhead 1 1 (by decide) (by decide) 25 323 U V X Y h
+  omega
+
++ sfr.sign (y : ℝ) (U V : ℕ → ℕ → ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (t : sfm.factor 1 y 25 323 U V X Y) : y = -1
+  exact sfm.forced 1 y (by decide) 25 323 (by decide) U V X Y t (by decide)
+
++ sfr.join : 46/25 < mxp.score 20 (sfm.cost 20)
+  exact sfm.large 20 (by decide)
+
++ sfr.unbounded : 46/25 < mxp.score ((100000:ℕ):ℝ) (sfm.cost ((100000:ℕ):ℝ))
+  exact sfm.floor 100000 (by decide)
+
+-- The sign condition is essential. On two labels T-F factors as a
+-- product of two alternating forms and needs no extra terms.
+-> sfr.alt (i j : ℕ) : ℝ := if i < j then 1 else if j < i then -1 else 0
+-> sfr.zero (i j u : ℕ) : ℝ := 0
+
++ sfr.skew : sfm.factor 1 (-1) 2 0 sfr.alt sfr.alt sfr.zero sfr.zero
+  decide
+
+-- Sharpness for the more general factorization by arbitrary pairings.
+-> sfr.eq (i j : ℕ) : ℝ := if i ≠ j then 1 else 0
+-> sfr.L (i j u : ℕ) : ℝ := if i = j ∧ i = u then 2 else 0
+-> sfr.R (i j u : ℕ) : ℝ := if i = j ∧ i = u then 1 else 0
+
++ sfr.sharp : sfm.factor 1 1 2 2 sfr.eq sfr.eq sfr.L sfr.R
+  decide
+
++ sfr.minimum (r : ℕ) (U V : ℕ → ℕ → ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sfm.factor 1 1 2 r U V X Y) : 2 ≤ r
+  have e := sfm.overhead 1 1 (by decide) (by decide) 2 r U V X Y h
+  omega

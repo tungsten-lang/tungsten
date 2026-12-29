@@ -1,0 +1,52 @@
+-- No choice of scalar weights in the exact two-matching formula
+-- can reach 46/25 at the uniform charge. For two labels the two
+-- matching blocks alone already cost four.
+import matching_alternating_rank
+
++ sfm.pay (x y : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 1 < k)
+    (U V : ℕ → ℕ → ℝ) (A B C D : ℕ → ℕ → ℝ)
+    (t : sfm.simple x y k r U V A B C D) :
+    (k:ℝ)^46 < (2*(k:ℝ)+(r:ℝ))^25
+  by_cases b : 3 ≤ k
+  · exact sfm.power k r a (sfm.all_signs x y p k r b U V A B C D t)
+  · have e : k = 2 := by omega
+    rw [e]
+    have l : ((2:ℕ):ℝ) = 2 := by decide
+    rw [l]
+    have h := pow_le_pow_left.real 4 (2*2+(r:ℝ)) 25 (by decide) (by linarith [cast_nonneg.real r])
+    have m : (2:ℝ)^46 < 4^25 := by decide
+    linarith
+
++ sfm.uniform_limit (x y : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 1 < k)
+    (U V : ℕ → ℕ → ℝ) (A B C D : ℕ → ℕ → ℝ)
+    (t : sfm.simple x y k r U V A B C D) (T : ℝ) (u : 2*(k:ℝ)+(r:ℝ) ≤ T) :
+    1+21/25 < mxp.score (k:ℝ) T
+  have e : 1 < (k:ℝ) := by rw [←cast_one.real,cast_lt.real]; exact a
+  have z : 0 < 2*(k:ℝ)+(r:ℝ) := by linarith [cast_nonneg.real r]
+  have y0 := pow_le_pow_left.real (2*(k:ℝ)+(r:ℝ)) T 25 (by linarith) u
+  have w := sfm.pay x y p k r a U V A B C D t
+  have b := (mxp.lower _ T 46 25 e (by linarith) (by decide)).mpr (by linarith)
+  have h : ((46:ℕ):ℝ)/((25:ℕ):ℝ) = 1+21/25 := by decide
+  rw [h] at b; exact b
+
++ sfm.rounding (x y : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 1 < k)
+    (U V : ℕ → ℕ → ℝ) (A B C D : ℕ → ℕ → ℝ)
+    (t : sfm.simple x y k r U V A B C D) (T : ℝ) (u : 2*(k:ℝ)+(r:ℝ) ≤ T)
+    (z N : ℕ) (b : T^z < (k:ℝ)^N) : 46*z < 25*N
+  have e : 1 < (k:ℝ) := by rw [←cast_one.real,cast_lt.real]; exact a
+  have c : 0 < T := by linarith [cast_nonneg.real r]
+  have d : 0 < (k:ℝ) := by linarith
+  have l := (log_lt_log _ _ (pow_pos.real _ z c) (pow_pos.real _ N d)).mpr b
+  rw [log_pow _ _ c,log_pow _ _ d] at l
+  have f := sfm.uniform_limit x y p k r a U V A B C D t T u
+  unfold mxp.score at f
+  rw [lt_div_iff.real _ _ _ (log_pos _ e)] at f
+  have g := mul_le_mul_of_nonneg_left.real ((1+21/25)*log (k:ℝ)) (log T) _ (by linarith) (cast_nonneg.real z)
+  by_contra bad
+  have v : 25*N ≤ 46*z := by omega
+  rw [←cast_le.real,cast_mul.real,cast_mul.real] at v
+  have i : ((25:ℕ):ℝ) = 25 := by decide
+  have j : ((46:ℕ):ℝ) = 46 := by decide
+  rw [i,j] at v
+  have o := mul_le_mul_of_nonneg_right.real _ _ (log (k:ℝ)) v (by linarith [log_pos _ e])
+  linarith

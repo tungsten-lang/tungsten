@@ -1,0 +1,78 @@
+-- Stable filtering, including order and multiplicity.
+import core_rank
+
++ mrf.append (p : α → Prop) (xs ys : list α) :
+    filter p (xs ++ ys) = filter p xs ++ filter p ys
+  induction xs with a xs ih
+  · rfl
+  · by_cases h : p a
+    · simp only [append,filter,if_pos h,ih]
+    · simp only [append,filter,if_neg h,ih]
+
++ mrf.ext (p q : α → Prop) (h : ∀ x, p x ↔ q x) (xs : list α) :
+    filter p xs = filter q xs
+  induction xs with a xs ih
+  · rfl
+  · simp only [filter,h a,ih]
+
++ mrf.cons (p : α → Prop) (a : α) (xs : list α) :
+    filter p (a :: xs) = if p a then a :: filter p xs else filter p xs
+  rfl
+
++ mrf.bound (p : α → Prop) (xs : list α) : length (filter p xs) ≤ length xs
+  induction xs with a xs ih
+  · decide
+  · by_cases h : p a
+    · simp only [mrf.cons,if_pos h,length]; omega
+    · simp only [mrf.cons,if_neg h,length]; omega
+
++ mrf.split (p : α → Prop) (xs : list α) :
+    length (filter p xs) + length (filter (fun a => ¬p a) xs) = length xs
+  induction xs with a xs ih
+  · rfl
+  · by_cases h : p a
+    · have u : ¬¬p a := by tauto
+      rw [mrf.cons p,mrf.cons (fun a => ¬p a),if_pos h,if_neg u]
+      simp only [length]; omega
+    · rw [mrf.cons p,mrf.cons (fun a => ¬p a),if_neg h,if_pos h]
+      simp only [length]; omega
+
++ mrf.row (p : α → Prop) (q s : list α → Prop) (e : ∀ a v, s (a :: v) ↔ p a ∧ q v)
+    (a : α) (ys : list (list α)) :
+    filter s (map (fun v => a :: v) ys) =
+      if p a then map (fun v => a :: v) (filter q ys) else []
+  induction ys with v ys ih
+  · by_cases h : p a <;> simp only [map,filter,h]
+  · by_cases h : p a
+    · by_cases k : q v
+      · simp only [map,filter,e a v,ih,h,k]
+      · simp only [map,filter,e a v,ih,h,k]
+    · simp only [map,filter,e a v,ih,h]
+
++ mrf.mix (p : α → Prop) (q s : list α → Prop) (e : ∀ a v, s (a :: v) ↔ p a ∧ q v)
+    (xs : list α) (ys : list (list α)) :
+    filter s (mco.mix ys xs) = mco.mix (filter q ys) (filter p xs)
+  induction xs with a xs ih
+  · rfl
+  · have z := mrf.row p q s e a ys
+    by_cases h : p a
+    · simp only [mco.mix,mrf.append,z,ih,filter,if_pos h]
+    · simp only [mco.mix,mrf.append,z,ih,filter,if_neg h,append]
+
++ mrf.ext_on (p q : α → Prop) (xs : list α) :
+    (∀ x ∈ xs, p x ↔ q x) → filter p xs = filter q xs
+  induction xs with h a xs ih h
+  · rfl
+  · have e := h a (by rw [mem_cons]; left; rfl)
+    have t := ih (by intro x m; exact h x (by rw [mem_cons]; right; exact m))
+    rw [mrf.cons p,mrf.cons q,t]; simp only [e]
+
++ mrf.both (p q : α → Prop) (xs : list α) :
+    filter q (filter p xs) = filter (fun a => p a ∧ q a) xs
+  induction xs with a xs ih
+  · rfl
+  · rw [mrf.cons p,mrf.cons (fun a => p a ∧ q a)]
+    by_cases h : p a
+    · rw [if_pos h,mrf.cons q,ih]; simp only [h]
+    · have n : ¬(p a ∧ q a) := by tauto
+      rw [if_neg h,if_neg n]; exact ih

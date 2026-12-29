@@ -1,0 +1,58 @@
+-- Swapping positions within a prefix keeps the suffix and every
+-- residual test. The same swap puts a removable row last.
+import finite_anchor_removal
+
+-> fcm.swap (i j t : ℕ) : ℕ := if t = i then j else if t = j then i else t
+
++ fcm.fixed (i j t : ℕ) (a : t ≠ i) (b : t ≠ j) : fcm.swap i j t = t
+  rw [fcm.swap,if_neg a,if_neg b]
+
++ fcm.twice (i j t : ℕ) : fcm.swap i j (fcm.swap i j t) = t
+  have p : fcm.swap i j i = j := by rw [fcm.swap,if_pos (by rfl)]
+  have q : fcm.swap i j j = i
+    by_cases e : j = i
+    · rw [e,fcm.swap,if_pos (by rfl)]
+    rw [fcm.swap,if_neg e,if_pos (by rfl)]
+  by_cases a : t = i
+  · rw [a,p,q]
+  by_cases b : t = j
+  · rw [b,q,p]
+  rw [fcm.fixed i j t a b,fcm.fixed i j t a b]
+
++ fcm.perm (n i j : ℕ) (a : i < n) (b : j < n) : range_embedding n n (fcm.swap i j)
+  constructor
+  · intro t ht; rw [fcm.swap]; by_cases e : t = i
+    · rw [if_pos e]; exact b
+    rw [if_neg e]; by_cases f : t = j
+    · rw [if_pos f]; exact a
+    rw [if_neg f]; exact ht
+  intro t ht u hu p; rw [←fcm.twice i j t,p,fcm.twice]
+
++ fcm.reorder (k n d : ℕ) (a : ℝ) (A : ℕ → ℕ → ℝ) (h : fqm.data k (n+d) a A)
+    (r : fqr.regular k n a A) (i j : ℕ) (p : i < n) (q : j < n) :
+    fqm.data k (n+d) a (fun t => A (fcm.swap i j t)) ∧
+    fqr.regular k n a (fun t => A (fcm.swap i j t))
+  have g := fqr.reindex k (n+d) a A h _ (fcm.perm (n+d) i j (by omega) (by omega))
+  refine ⟨g,?_⟩
+  apply (fqr.no_extra k n a _ fp.unit).mp
+  apply (fqr.suffix k n d 0 a _ fp.unit g).mpr
+  intro x v e; apply (fqr.suffix k n d 0 a A fp.unit h).mp ((fqr.no_extra k n a A fp.unit).mpr r) x v
+  intro t ht; have u := e t ht; rw [fcm.fixed i j (n+t) (by omega) (by omega)] at u; exact u
+
++ fcm.base (k n : ℕ) (v : 3 ≤ k) (a : ℝ) (A : ℕ → ℕ → ℝ) (h : fqm.data k (n+k) a A) :
+    ∃ B, fqm.data k (n+k) a B ∧ fqr.regular k n a B ∧ fcm.test k n B 0 1
+  obtain ⟨T,P,t,x⟩ := fqr.pick k n k 0 v (by omega) a A h
+  let C := fun i => A (T i)
+  have g : fqm.data k (n+k) a C := by rw [C_def]; exact fqr.reindex k (n+k) a A h T t
+  have r : fqr.regular k n a C := by rw [C_def]; exact (fqr.no_extra k n a _ P).mp x
+  have f : sqf.frame k n C C ((k:ℝ)+1) 1 := by intro i hi j hj; exact g.2.2.2.2 i (by omega) j (by omega)
+  obtain ⟨j,b,c,s⟩ := fcm.basis k n v h.1 a h.2.1 h.2.2.1 C f r
+  obtain ⟨e,u⟩ := fcm.reorder k n k a C g r 1 j (by omega) b
+  refine ⟨fun t => C (fcm.swap 1 j t),e,u,?_⟩; unfold fcm.test; intro Q l y o w
+  simp only [] at y o w
+  rw [fcm.fixed 1 j 0 (by omega) (by omega)] at o
+  rw [fcm.swap,if_pos (by rfl)] at w
+  have m : ∀ i < n, fcm.eval k Q (C i) (C i) = 0
+    intro i hi; have z := y _ ((fcm.perm n 1 j (by omega) b).bound i hi)
+    rw [fcm.twice] at z; exact z
+  exact s Q l m o w

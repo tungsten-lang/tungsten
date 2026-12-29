@@ -1,0 +1,17 @@
+-- The extracted product survives the addition of idle sites.
+import dyadic_block_order
+import dyadic_six_face
+
++ db.six_order (Q : ℕ) (P : 0 < Q)
+    (n a b c r1 r2 r3 k : ℕ) (e : a+b+c+r1+r2+r3 = n) (p : 0 < k) (t : ∃ f h, cw6.Family n a b c r1 r2 r3 k f h)
+    (d : ℕ) (hd : 1 ≤ d) :
+    db.oldBelow d (dlx.request k (Q^a) (Q^b) (Q^c)) (dit.local ((Q+2)^n))
+  obtain ⟨f,h,F⟩ := t
+  have u := pow_pos.nat Q a P
+  have v := pow_pos.nat Q b P
+  have w := pow_pos.nat Q c P
+  have q := pow_pos.nat (Q+2) n (by omega)
+  have r : idle.stable 1 (dit.local ((Q+2)^n)) := idle.alphabet 1 _ lzr.full q (by intro i g; exact g)
+  apply (db.idle_order 1 d _ _ (dlx.stable _ _ _ _ p u v w) r hd).mpr
+  apply dp.below
+  exact da.change 3 _ _ _ _ (dlx.represent _ _ _ _ p u v w) (lzr.local ((Q+2)^n) q) (lzr.finite k (Q^a) (Q^b) (Q^c)) (dp.finite 1 (dit.local ((Q+2)^n))) (cw6.order Q P n a b c r1 r2 r3 k f h F e)

@@ -1,0 +1,59 @@
+-- Move the same symmetric operator between both sides of
+-- a pairing. Only entries on the finite square matter.
+import finite_centered_bessel
+
+-> fsv.sand (k : ℕ) (X D : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ :=
+  finite_l2.dot k (X i) (fp.apply k D (X j))
+
++ fsv.push (k : ℕ) (X D : ℕ → ℕ → ℝ) (s : fsv.sym k X) (e : fsv.sym k D)
+    (x y : ℕ → ℝ) :
+    finite_l2.dot k x (fp.apply k (fsv.sand k X D) y) =
+      finite_l2.dot k (fp.apply k X x) (fp.apply k D (fp.apply k X y))
+  rw [fsv.adj k X s]; apply fsv.same; intro i hi
+  have a : ∀ j < k, fsv.sand k X D i j = fp.apply k X (fp.apply k D (X i)) j
+    intro j hj; rw [fsv.sand,←fsv.adj k D e,finite_l2.dot_comm,fp.apply]
+  change finite_l2.dot k (fsv.sand k X D i) y = finite_l2.dot k (X i) (fp.apply k D (fp.apply k X y))
+  rw [fci.replace k _ _ a,fsv.adj k X s,fsv.adj k D e]
+
++ fsv.distribute (k d : ℕ) (X : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ) (z : ℕ → ℝ) (i j : ℕ) :
+    fsv.sand k X (fov.combo d M z) i j =
+      fov.combo d (fun t => fsv.sand k X (M t)) z i j
+  change (∑ a < k, X i a*fp.apply k (fov.combo d M z) (X j) a) = ∑ t < d, z t*(∑ a < k, X i a*fp.apply k (M t) (X j) a)
+  have g : ∀ a, fp.apply k (fov.combo d M z) (X j) a = ∑ t < d, z t*fp.apply k (M t) (X j) a
+    intro a; rw [fp.apply,fov.combo,finite_l2.dot_comm,fbi.adjoint,finite_l2.dot,fbi.map,finite_l2.dot]
+  simp only [g]
+  apply sum_below.exchange.real; intro a ha t ht; ring
+
++ fsv.contraction (k d : ℕ) (U V W : ℕ → ℕ → ℝ)
+    (h : ∀ i < k, ∀ j < k, W i j = ∑ t < d, U t i*V t j) (D : ℕ → ℕ → ℝ) :
+    smq.inner k W D = ∑ t < d, finite_l2.dot k (U t) (fp.apply k D (V t))
+  unfold smq.inner; unfold finite_l2.dot; rw [sum_below.swap.real _ d k]
+  apply sum_below.congr; intro i hi
+  have a : ∀ j < k, W i j*D i j = ∑ t < d, U t i*V t j*D i j
+    intro j hj; rw [h i hi j hj,sum_mul_const.real]
+  rw [sum_below.congr _ _ k a,sum_below.swap.real]
+  apply sum_below.congr; intro t ht; rw [fp.apply,finite_l2.dot,←sum_const_mul.real]
+  apply sum_below.congr; intro j hj; ring
+
+
++ fsv.mixed (k d : ℕ) (U V W : ℕ → ℕ → ℝ)
+    (h : ∀ i < k, ∀ j < k, W i j = ∑ t < d, U t i*V t j) (x y : ℕ → ℝ) :
+    finite_l2.dot k x (fp.apply k W y) = finite_l2.dot d (fbi.map k U x) (fbi.map k V y)
+  have b : ∀ i < k, fp.apply k W y i = ∑ t < d, U t i*fbi.map k V y t
+    intro i hi; rw [fp.apply,finite_l2.dot]
+    have a : ∀ j < k, W i j*y j = ∑ t < d, U t i*V t j*y j
+      intro j hj; rw [h i hi j hj,sum_mul_const.real]
+    rw [sum_below.congr _ _ k a,sum_below.swap.real]
+    apply sum_below.congr; intro t ht; rw [fbi.map,finite_l2.dot,←sum_const_mul.real]
+    apply sum_below.congr; intro j hj; ring
+  rw [finite_l2.dot]
+  have a : ∀ i < k, x i*fp.apply k W y i = ∑ t < d, x i*(U t i*fbi.map k V y t)
+    intro i hi; rw [b i hi,←sum_const_mul.real]
+  rw [sum_below.congr _ _ k a,sum_below.swap.real]; apply sum_below.congr; intro t ht
+  rw [fbi.map,finite_l2.dot,←sum_mul_const.real]; apply sum_below.congr; intro i hi; ring
+
++ fsv.transfer (k d : ℕ) (U V W X : ℕ → ℕ → ℝ) (s : fsv.sym k X) (e : fsv.sym k W)
+    (h : ∀ i < k, ∀ j < k, W i j = ∑ t < d, U t i*V t j) :
+    smq.inner d (fsv.image k U X) (fsv.image k V X) = smq.inner k W (fsv.sand k X W)
+  rw [fsv.contraction k d U V W h]; unfold smq.inner; apply sum_below.congr; intro i hi
+  rw [fsv.push k X W s e,fsv.mixed k d U V W h,fsv.image]

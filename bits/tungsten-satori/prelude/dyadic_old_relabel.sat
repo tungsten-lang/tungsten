@@ -1,0 +1,87 @@
+-- Realize a site permutation on the concrete old syntax. The inverse
+-- restores the original tensor up to mutual comparison.
+import dyadic_relabel_array
+import strassen_morphism
+
+-> db.relabel (p q : ℕ → ℕ) (X : db.Old) : db.Old :=
+  db.single [db.Tensor.mk (fun d => dsym.array d p q ((db.dense (db.group X)).get d))]
+
++ dsym.old (d : ℕ) (p q : ℕ → ℕ) (a : dsym.inside (d+2) p) (b : dsym.inside (d+2) q)
+    (u : ∀ s, q (p s) = s) (v : ∀ s, p (q s) = s) (X : db.Old) :
+    da.Iso (dp.form d (db.relabel p q X)) (dsym.move p (dp.form d X))
+  set T := db.Tensor.mk (fun n => dsym.array n p q ((db.dense (db.group X)).get n)) with e
+  have h : dm.valid d (T.get d)
+    rw [e]; exact dsym.valid d p q a b v _ (dm.valid_dense d (db.group X))
+  have k : T.get d = dsym.array d p q ((db.dense (db.group X)).get d) := by rw [e]; rfl
+  have t := dm.wrap d T h; rw [k,e] at t
+  unfold db.relabel; unfold dp.form; rw [db.group_single]
+  exact da.trans _ _ _ t (dsym.table d p q a b u v ((db.dense (db.group X)).get d))
+
++ dsym.undo (p q : ℕ → ℕ) (u : ∀ s, q (p s) = s) (M : da.Form) :
+    da.Iso (dsym.move p (dsym.move q M)) M
+  have e : ∀ x, dsym.row p (dsym.row q x) = x := by intro x; funext s; unfold dsym.row; rw [u]
+  apply dm.ident; intro F; simp [dsym.move,da.map,e]; congr 1; funext x; rfl
+
++ db.relabel_back (d : ℕ) (p q : ℕ → ℕ) (a : dsym.inside (d+2) p) (b : dsym.inside (d+2) q)
+    (u : ∀ s, q (p s) = s) (v : ∀ s, p (q s) = s) (X : db.Old) :
+    sc.same (db.oldBelow d) (db.relabel p q (db.relabel q p X)) X
+  have f := dsym.old d p q a b u v (db.relabel q p X)
+  have g := dsym.iso p _ _ (dsym.old d q p b a v u X)
+  exact dp.same d _ _ (da.trans _ _ _ f (da.trans _ _ _ g (dsym.undo p q u (dp.form d X))))
+
++ dsym.cut (n : ℕ) (p q : ℕ → ℕ) (a : dsym.inside n p) (b : dsym.inside n q)
+    (u : ∀ s, q (p s) = s) (M : da.Form) :
+    dsym.move p (dm.cut n M) = dm.cut n (dsym.move p M)
+  have e : ∀ x, db.limit n (dsym.row p x) = dsym.row p (db.limit n x)
+    intro x; exact dsym.limit n p q a b u _ _ (by intro s hs; rfl)
+  simp [dsym.move,dm.cut,da.map,e]
+
++ db.relabel_hom (d : ℕ) (p q : ℕ → ℕ) (a : dsym.inside (d+2) p) (b : dsym.inside (d+2) q)
+    (r : dsym.Action (d+2) p q) (v : ∀ s, p (q s) = s) :
+    sc.Hom db.old (db.oldBelow d) db.old (db.oldBelow d) (db.relabel p q)
+  have f := dsym.old d p q a b r.undo v
+  refine ⟨?_,?_,?_,?_⟩
+  · intro X Y h
+    have z : da.Order (d+2) (dp.form d X) (dp.form d Y) := by exact (dm.old_iff d X Y).mp h
+    have t := dsym.order _ p q r _ _ z
+    have x : da.Finite (dsym.move p (dp.form d X)) := by exact da.remap (dsym.row p) _ (dp.finite d X)
+    apply dp.below
+    exact da.change _ _ _ _ _ (f X) (f Y) x (dp.finite d (db.relabel p q Y)) t
+  · have x : da.Iso (dp.form d db.old.one) da.unit
+      change da.Iso (da.table d (dr.lift d ((db.identity 1).get d))) da.unit
+      rw [da.lift_one]; exact da.table_one d d
+    have t := dsym.iso p _ _ x; rw [dsym.unit] at t
+    exact dp.same d _ _ (da.trans _ _ _ (f db.old.one) (da.trans _ _ _ t (da.symm _ _ x)))
+  · intro X Y
+    have t := dsym.iso p _ _ (dp.sum d X Y)
+    rw [dsym.cut _ _ _ a b r.undo,dsym.plus] at t
+    have w := dm.iso (d+2) _ _ (da.cats _ _ _ _ (f X) (f Y))
+    have j := da.trans _ _ _ (dp.sum d (db.relabel p q X) (db.relabel p q Y)) w
+    exact dp.same d _ _ (da.trans _ _ _ (da.trans _ _ _ (f (db.old.add X Y)) t) (da.symm _ _ j))
+  · intro X Y
+    have t := dsym.iso p _ _ (dp.mul d X Y); rw [dsym.times] at t
+    have w := da.congr _ _ _ _ (f X) (f Y)
+    have j := da.trans _ _ _ (dp.mul d (db.relabel p q X) (db.relabel p q Y)) w
+    exact dp.same d _ _ (da.trans _ _ _ (da.trans _ _ _ (f (db.old.mul X Y)) t) (da.symm _ _ j))
+
+-> db.swap_old (i j : ℕ) : db.Old → db.Old := db.relabel (dsym.swap i j) (dsym.swap i j)
+
++ db.swap_old_hom (d i j : ℕ) (a : i < d+2) (b : j < d+2) :
+    sc.Hom db.old (db.oldBelow d) db.old (db.oldBelow d) (db.swap_old i j)
+  have h := dsym.inside_swap (d+2) i j a b
+  exact db.relabel_hom d _ _ h h (dsym.exchange _ _ _ a b) (dsym.reverse i j)
+
++ db.swap_old_back (d i j : ℕ) (a : i < d+2) (b : j < d+2) (X : db.Old) :
+    sc.same (db.oldBelow d) (db.swap_old i j (db.swap_old i j X)) X
+  have h := dsym.inside_swap (d+2) i j a b
+  exact db.relabel_back d _ _ h h (dsym.reverse i j) (dsym.reverse i j) X
+
++ db.swap_old_point (d i j : ℕ) (a : i < d+2) (b : j < d+2) (s : ℝ)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    spectral.Point (db.Odata d s) (fun X => H (db.swap_old i j X))
+  exact sc.pull_point db.old _ db.old _ _ (db.swap_old_hom d i j a b) (db.order_old d) s H h
+
++ db.swap_old_val (d i j : ℕ) (a : i < d+2) (b : j < d+2)
+    (V : db.Old → ℝ) (h : sc.Val db.old (db.oldBelow d) V) :
+    sc.Val db.old (db.oldBelow d) (fun X => V (db.swap_old i j X))
+  exact sc.pull_val db.old _ db.old _ _ (db.swap_old_hom d i j a b) V h

@@ -1,0 +1,60 @@
+-- A candidate rate is a numerator and a positive denominator.
+-- For a pair the denominator is a 2 by 2 determinant. Cancelling
+-- the objective's leading coefficient here keeps later powers small.
+import linear_envelope
+
+structure envp.Rate := (num : ℕ) (den : ℕ)
+
+-> envp.above (L h : ℝ) (r : envp.Rate) : Prop :=
+  (r.den:ℝ)*h < (r.num:ℝ)*L
+
+-> envp.rise (P Q : ℕ) (i : envp.Row) : Prop := Q*i.c < P*i.a
+-> envp.fall (P Q : ℕ) (i : envp.Row) : Prop := P*i.a < Q*i.c
+
+-> envp.side (P : ℕ) (i : envp.Row) : envp.Rate := envp.Rate.mk (P*i.d) i.c
+
+-> envp.meet (P Q : ℕ) (i j : envp.Row) : envp.Rate :=
+  envp.Rate.mk ((P*i.a-Q*i.c)*j.d+(Q*j.c-P*j.a)*i.d) (i.a*j.c-j.a*i.c)
+
++ envp.rises (P Q : ℕ) (i : envp.Row) : envp.rise P Q i ↔ 0 < envp.up P Q i
+  unfold envp.rise; unfold envp.up; rw [←cast_lt.real,cast_mul.real,cast_mul.real]
+  constructor <;> intro h <;> linarith
+
++ envp.falls (P Q : ℕ) (i : envp.Row) : envp.fall P Q i ↔ envp.up P Q i < 0
+  unfold envp.fall; unfold envp.up; rw [←cast_lt.real,cast_mul.real,cast_mul.real]
+  constructor <;> intro h <;> linarith
+
++ envp.det (P Q : ℕ) (i j : envp.Row) (u : envp.rise P Q i) (v : envp.fall P Q j)
+    (c : 0 < i.c) (d : 0 < j.c) : j.a*i.c < i.a*j.c
+  unfold envp.rise at u; unfold envp.fall at v
+  have l := mul_lt_mul_of_pos_right.nat _ _ _ u d
+  have r := mul_lt_mul_of_pos_right.nat _ _ _ v c
+  by_contra bad
+  have m : i.a*j.c ≤ j.a*i.c := by omega
+  linarith [mul_le_mul_left.nat P _ _ m]
+
++ envp.side_iff (P : ℕ) (L h : ℝ) (i : envp.Row) :
+    envp.above L h (envp.side P i) ↔ envp.need P L h i < 0
+  unfold envp.need
+  change (i.c:ℝ)*h < ((P*i.d:ℕ):ℝ)*L ↔ (i.c:ℝ)*h-(P:ℝ)*(i.d:ℝ)*L < 0
+  rw [cast_mul.real]; constructor <;> intro x <;> linarith
+
++ envp.scaled (p x y : ℝ) (t : 0 < p) : x < y ↔ p*x < p*y
+  constructor
+  · intro b; exact mul_lt_mul_of_pos_left.real _ _ _ b t
+  · intro b; by_contra bad
+    have k : y ≤ x := by linarith
+    linarith [mul_le_mul_of_nonneg_left.real _ _ p k (by linarith)]
+
++ envp.meet_iff (P Q : ℕ) (p : 0 < P) (L h : ℝ) (i j : envp.Row)
+    (u : envp.rise P Q i) (v : envp.fall P Q j) (c : 0 < i.c) (d : 0 < j.c) :
+    envp.above L h (envp.meet P Q i j) ↔
+      envp.up P Q i * envp.need P L h j < envp.up P Q j * envp.need P L h i
+  have k := envp.det P Q i j u v c d
+  unfold envp.rise at u; unfold envp.fall at v
+  unfold envp.up; unfold envp.need
+  have m : envp.above L h (envp.meet P Q i j) ↔ ((i.a*j.c-j.a*i.c:ℕ):ℝ)*h < (((P*i.a-Q*i.c)*j.d+(Q*j.c-P*j.a)*i.d:ℕ):ℝ)*L := by rfl
+  rw [m]; simp only [cast_add.real,cast_mul.real,cast_sub.real (i.a*j.c) (j.a*i.c) (by omega),cast_sub.real (P*i.a) (Q*i.c) (by omega),cast_sub.real (Q*j.c) (P*j.a) (by omega)]
+  have t := (cast_pos.real P).mpr p
+  rw [envp.scaled (P:ℝ) _ _ t]
+  constructor <;> intro b <;> linarith

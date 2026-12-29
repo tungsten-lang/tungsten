@@ -1,0 +1,70 @@
+-- Branch on a coefficient at the parameter, using sign(c²) as
+-- the indicator of c ≠ 0. Delay both branches so a fixed pivot
+-- does not generate a useless subtree.
+import generic_polynomial
+
+-> fx.choose (c : list ℝ) (a b : list (list ℝ)) : list (list ℝ) :=
+  a ++ map (ic.mul (ic.mul c c)) (bp.sub b a)
+
++ fx.choose_at (x : ℝ) (c : list ℝ) (a b : list (list ℝ)) :
+    cq.sum x (fx.choose c a b) = (if ic.eval x c = 0 then cq.sum x a else cq.sum x b)
+  unfold fx.choose; rw [cq.sum_add,cq.sum_scale,ic.eval_mul,cq.mul,bp.sub_at]
+  by_cases z : ic.eval x c = 0
+  · rw [if_pos z,z,cq.zero]; ring
+  · rw [if_neg z,cq.square _ z]; ring
+
+-> fx.branch (c : list ℝ) (a b : ℕ → list (list ℝ)) : list (list ℝ) :=
+  if ic.zeros c then a 0 else if ic.zeros (ic.slope c) then b 0 else fx.choose c (a 0) (b 0)
+
++ fx.branch_at (x : ℝ) (c : list ℝ) (a b : ℕ → list (list ℝ)) :
+    cq.sum x (fx.branch c a b) = (if ic.eval x c = 0 then cq.sum x (a 0) else cq.sum x (b 0))
+  unfold fx.branch; by_cases z : ic.zeros c
+  · rw [if_pos z,if_pos (ic.zeros_eval c z x)]
+  · rw [if_neg z]; by_cases flat : ic.zeros (ic.slope c)
+    · obtain ⟨t,v⟩ := ic.nonzero_value _ z
+      have u : ic.eval x c ≠ 0 := by rw [ic.constant_of_flat c flat x t]; exact v
+      rw [if_pos flat,if_neg u]
+    · rw [if_neg flat,fx.choose_at]
+
+-- A single test for a zero section, including all padded rows.
+-> fx.norm : list (list ℝ) → list ℝ
+  | [] => []
+  | a :: p => ic.add (ic.mul a a) (fx.norm p)
+
++ fx.nonneg (p : list (list ℝ)) (x : ℝ) : 0 ≤ ic.eval x (fx.norm p)
+  induction p with a p ih
+  · change (0:ℝ) ≤ 0; decide
+  · simp only [fx.norm,ic.eval_add,ic.eval_mul]; nlinarith
+
++ fx.norm_zero (p : list (list ℝ)) (x : ℝ) : ic.eval x (fx.norm p) = 0 ↔ ic.zeros (bp.at x p)
+  induction p with a p ih
+  · decide
+  · change ic.eval x (ic.add (ic.mul a a) (fx.norm p)) = 0 ↔ ic.eval x a = 0 ∧ ic.zeros (bp.at x p)
+    rw [ic.eval_add,ic.eval_mul,←ih]
+    constructor
+    · intro e; have u := fx.nonneg p x; constructor <;> nlinarith
+    · intro e; rw [e.1,e.2]; ring
+
+-- A nonzero constant coefficient rules out a zero section.
+-> fx.fixed : list (list ℝ) → Prop
+  | [] => False
+  | a :: p => (¬ic.zeros a ∧ ic.zeros (ic.slope a)) ∨ fx.fixed p
+
++ fx.fixed_live (p : list (list ℝ)) (x : ℝ) (f : fx.fixed p) : ¬ic.zeros (bp.at x p)
+  induction p with f z a p ih f z
+  · exact f
+  · change ic.eval x a = 0 ∧ ic.zeros (bp.at x p) at z
+    change (¬ic.zeros a ∧ ic.zeros (ic.slope a)) ∨ fx.fixed p at f
+    obtain u | v := f
+    · obtain ⟨t,k⟩ := ic.nonzero_value _ u.1
+      apply k; rw [ic.constant_of_flat a u.2 t x]; exact z.1
+    · exact ih v z.2
+
+-> fx.section (p : list (list ℝ)) (a b : ℕ → list (list ℝ)) : list (list ℝ) :=
+  if fx.fixed p then b 0 else fx.branch (fx.norm p) a b
+
++ fx.section_at (x : ℝ) (p : list (list ℝ)) (a b : ℕ → list (list ℝ)) :
+    cq.sum x (fx.section p a b) = (if ic.zeros (bp.at x p) then cq.sum x (a 0) else cq.sum x (b 0))
+  unfold fx.section; by_cases u : fx.fixed p
+  · rw [if_pos u,if_neg (fx.fixed_live p x u)]
+  · rw [if_neg u,fx.branch_at,fx.norm_zero]

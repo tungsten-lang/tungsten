@@ -1,0 +1,60 @@
+-- Invert selection on a supplied solution, including a different
+-- isolating bracket for the same point. If every prefix point is
+-- smaller, this solution has infinitely many predecessors.
+import lex_initial
+import lex_rank_query
+import tower_order
+
+-> lp.below (c : tf.Point) (cs : list tf.Point) : list tf.Point :=
+  lp.take (fun d => tf.lex d c) cs
+
++ lp.below_ok (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (cs : list tf.Point)
+    (h : lx.items V cs P) (c : tf.Point) (z : ℝ × ℝ) (v : lx.names c z) :
+    lx.items V (lp.below c cs) (lx.before P z)
+  have k : ∀ d t, lx.names d t → (tf.lex d c ↔ lx.lt t z)
+    intro d t w; exact tf.lex_iff d c t z w v
+  have u := lp.take_ok V (fun d => tf.lex d c) (fun t => lx.lt t z) k cs P h
+  unfold lp.below; refine lx.change _ _ _ _ ?_ u
+  intro t; constructor
+  · intro a; exact ⟨a.1,a.2.1⟩
+  · intro a; exact ⟨a.1,a.2,by intro y b; exact lx.trans y t z b.2 a.2⟩
+
++ lp.last_cut (P : ℝ × ℝ → Prop) (z : ℝ × ℝ) (p : P z) (n m : ℝ)
+    (u : fc.size (lp.domain P) n) (w : fc.size (lx.before (lp.domain P) z) m) :
+    n = m ↔ ¬set.finite (lx.before P z)
+  rw [fc.equal_iff _ _ _ _ u w (by intro x t; exact t.1)]
+  constructor
+  · intro k a; exact lx.irrefl z (k z ⟨p,a⟩).2
+  · intro k x t; refine ⟨t,?_⟩
+    obtain a | b := lx.trichotomy x z
+    · exact a
+    · exfalso; apply k; obtain i | j := b
+      · rw [←i]; exact t.2
+      · exact (lp.earlier P x z t ⟨p,j⟩).2
+
+-> lp.compare (n m : ℝ) : fc.Answer :=
+  if n = m then fc_infinite else fc_exact m
+
++ lp.compare_ok (P : ℝ × ℝ → Prop) (z : ℝ × ℝ) (p : P z) (n m : ℝ)
+    (u : fc.size (lp.domain P) n) (w : fc.size (lx.before (lp.domain P) z) m) :
+    fc.correct (lx.before P z) (lp.compare n m)
+  have e := lp.last_cut P z p n m u w
+  unfold lp.compare; by_cases i : n = m
+  · rw [if_pos i]; exact e.mp i
+  · rw [if_neg i]
+    have t : lp.domain P z
+      refine ⟨p,?_⟩; by_contra b; exact i (e.mpr b)
+    have k : ∀ y, lx.before (lp.domain P) z y ↔ lx.before P z y
+      intro y; constructor
+      · intro a; exact ⟨a.1.1,a.2⟩
+      · intro a; exact ⟨lp.earlier P z y t a,a.2⟩
+    exact fc.change _ _ _ k w
+
+-> lp.index (c : tf.Point) (cs : list tf.Point) : fc.Answer :=
+  lp.compare (length cs : ℝ) (length (lp.below c cs) : ℝ)
+
++ lp.index_ok (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (cs : list tf.Point)
+    (h : lx.items V cs (lp.domain P)) (c : tf.Point) (z : ℝ × ℝ) (v : lx.names c z) (p : P z) :
+    fc.correct (lx.before P z) (lp.index c cs)
+  have w := lx.size V _ _ (lp.below_ok V _ cs h c z v)
+  unfold lp.index; exact lp.compare_ok P z p _ _ (lx.size V cs _ h) w

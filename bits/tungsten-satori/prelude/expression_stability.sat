@@ -1,0 +1,44 @@
+-- One-sided perturbations in log prices. A variable can be held
+-- fixed by assigning it weight zero. A sum costs the larger degree.
+import strassen_expressions
+import segment_assembly
+
+-> sc.weighted_degree (w : ℕ → ℕ) : sc.Expr → ℕ
+  | sc_one => 0
+  | sc_arg i => w i
+  | sc_sum a b => max (sc.weighted_degree w a) (sc.weighted_degree w b)
+  | sc_product a b => sc.weighted_degree w a + sc.weighted_degree w b
+
+-> sc.expr_price (s : ℝ) (q : ℕ → ℝ) : sc.Expr → ℝ
+  | sc_one => 0
+  | sc_arg i => q i
+  | sc_sum a b => spectral.join s (sc.expr_price s q a) (sc.expr_price s q b)
+  | sc_product a b => sc.expr_price s q a + sc.expr_price s q b
+
++ sc.read_price (D : spectral.Data α) (s : ℝ) (hs : 0 < s) (B : seg.Ops α) (ops : seg.Fixed D s B)
+    (G : α → ℝ) (g : spectral.Point D G) (X : ℕ → α) (a : sc.Expr) :
+    G (sc.realize B X a) = sc.expr_price s (fun i => G (X i)) a
+  induction a with i a b u v a b u v
+  · exact g.calibrated B.one 0 ops.unit
+  · rfl
+  · simp only [sc.realize,sc.expr_price,←u,←v]
+    have e := g.direct _ _ _ s (ops.sum (sc.realize B X a) (sc.realize B X b)) hs
+    unfold spectral.join; rw [←e,spectral.log_value _ _ hs]
+  · simp only [sc.realize,sc.expr_price,←u,←v]
+    exact g.additive _ _ _ (ops.tensor (sc.realize B X a) (sc.realize B X b))
+
++ sc.price_shift (s : ℝ) (hs : 0 < s) (q r : ℕ → ℝ) (w : ℕ → ℕ) (e : ℝ) (p : 0 ≤ e)
+    (h : ∀ i, q i ≤ r i + ((w i):ℝ)*e) (a : sc.Expr) :
+    sc.expr_price s q a ≤ sc.expr_price s r a + ((sc.weighted_degree w a):ℝ)*e
+  induction a with i a b u v a b u v
+  · simp only [sc.expr_price,sc.weighted_degree,cast_zero.real]; linarith
+  · exact h i
+  · let k := max (sc.weighted_degree w a) (sc.weighted_degree w b)
+    have l : sc.weighted_degree w a ≤ k := by rw [k_def]; exact le_max_left.nat _ _
+    have m : sc.weighted_degree w b ≤ k := by rw [k_def]; exact le_max_right.nat _ _
+    have x := mul_le_mul_of_nonneg_right.real _ _ _ ((cast_le.real _ _).mpr l) p
+    have y := mul_le_mul_of_nonneg_right.real _ _ _ ((cast_le.real _ _).mpr m) p
+    have z := spectral.join_mono s (sc.expr_price s q a) (sc.expr_price s q b)
+      (sc.expr_price s r a + (k:ℝ)*e) (sc.expr_price s r b + (k:ℝ)*e) hs (by linarith) (by linarith)
+    rw [spectral.join_shift _ _ _ _ hs,k_def] at z; exact z
+  · simp only [sc.expr_price,sc.weighted_degree,cast_add.real]; linarith

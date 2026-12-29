@@ -1,0 +1,38 @@
+-- For sign formulas the abstract rank agrees with dimension.
+-- Union is a maximum even when the branches have common points.
+import plane_distance
+
++ tf.rank_eq (r : tf.Rect) (f : fq.Form) : tf.dimension r f = pg.rank (tf.pairs r f)
+  unfold tf.dimension; unfold pg.classify; unfold pg.rank; unfold pg.pack
+  rw [tf.interior_rich,pg.many_iff _ _ _ (pg.project_at r f),tf.project_iff _ _ _ (pg.project_at r f),←tf.pairs_iff]
+  simp only [pg.large]
+
++ tf.flag (r : tf.Rect) (f : fq.Form) (t : pg.Test) :
+    pg.flag (tf.dimension r f) t ↔ pg.large (tf.pairs r f) t
+  rw [tf.rank_eq,pg.flag_rank]
+
++ tf.congr_dim (r : tf.Rect) (f g : fq.Form)
+    (e : ∀ x y, tf.inside r x y → (fq.at x y f ↔ fq.at x y g)) :
+    tf.dimension r f = tf.dimension r g
+  rw [tf.rank_eq,tf.rank_eq]; apply pg.rank_change
+  intro z; unfold tf.pairs; constructor
+  · intro k; exact ⟨k.1,(e _ _ k.1).mp k.2⟩
+  · intro k; exact ⟨k.1,(e _ _ k.1).mpr k.2⟩
+
++ tf.or_dim (r : tf.Rect) (f g : fq.Form) :
+    tf.dimension r (fq_or f g) = pg.join (tf.dimension r f) (tf.dimension r g)
+  rw [tf.rank_eq,tf.rank_eq,tf.rank_eq,←pg.rank_or]
+  apply pg.rank_change; intro z; simp only [tf.pairs,fq.at]; tauto
+
++ tf.or_interior (r : tf.Rect) (f g : fq.Form) :
+    tf.interior r (fq_or f g) ↔ tf.interior r f ∨ tf.interior r g
+  rw [tf.interior_rich,tf.interior_rich,tf.interior_rich]
+  change pg.large (tf.pairs r (fq_or f g)) pg_area ↔ pg.large (tf.pairs r f) pg_area ∨ pg.large (tf.pairs r g) pg_area
+  rw [←tf.flag,←tf.flag,←tf.flag,tf.or_dim,pg.flag_join]
+
++ tf.or_wide (r : tf.Rect) (f g : fq.Form) (x : ℝ) :
+    pg.wide (tf.pairs r (fq_or f g)) x ↔ pg.wide (tf.pairs r f) x ∨ pg.wide (tf.pairs r g) x
+  rw [←pg.wide_or]; unfold pg.wide
+  have e : ∀ y, pg.section (tf.pairs r (fq_or f g)) x y ↔ pg.section (fun z => tf.pairs r f z ∨ tf.pairs r g z) x y
+    intro y; simp only [pg.section,tf.pairs,fq.at]; tauto
+  rw [pg.finite_change _ _ e]

@@ -1,0 +1,33 @@
+-- Positive changes of units commute with a difference solver.
+import difference_table
+
++ fwc.scale (n : ℕ) (W D : ℕ → ℕ → ℝ) (k : ℝ) (h : 0 < k)
+    (p : ∀ i j, D i j = k*W i j) :
+    fwc.check n D ↔ fwc.check n W
+  rw [fwc.check_iff,fwc.check_iff]
+  constructor
+  · intro t; obtain ⟨x,u⟩ := t
+    refine ⟨fun i => x i/k,?_⟩; intro i a j b
+    rw [←sub_div.real,div_le_iff.real _ _ _ h]
+    have e := u i a j b; rw [p i j] at e; linarith
+  · intro t; obtain ⟨x,u⟩ := t
+    refine ⟨fun i => k*x i,?_⟩; intro i a j b
+    rw [p i j,←mul_sub.real]
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (u i a j b) (by linarith)
+
++ fwc.min_scale (x y k : ℝ) (h : 0 < k) : min (k*x) (k*y) = k*min x y
+  obtain a | a := min_cases.real x y
+  · have e := mul_le_mul_of_nonneg_left.real _ _ k a.2 (by linarith)
+    rw [min_eq_left.real _ _ e,a.1]
+  · have e := mul_le_mul_of_nonneg_left.real y x k (by linarith [a.2]) (by linarith)
+    rw [min_eq_right.real _ _ e,a.1]
+
++ fwc.close_scale (W D : ℕ → ℕ → ℝ) (k : ℝ) (h : 0 < k)
+    (p : ∀ i j, D i j = k*W i j) :
+    ∀ n i j, fwc.close D n i j = k*fwc.close W n i j
+  induction n with i j n ih i j
+  · exact p i j
+  · change fwc.pivot (fwc.close D n) n i j = k*fwc.pivot (fwc.close W n) n i j
+    unfold fwc.pivot
+    have e : ∀ a b : ℝ, k*a+k*b = k*(a+b) := by intro a b; ring
+    rw [ih i j,ih i n,ih n j,e,fwc.min_scale _ _ _ h]

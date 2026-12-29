@@ -1,0 +1,88 @@
+-- Grouping the old blocks is lossless at arity d+2. In particular
+-- the live check on the resulting single dense factor succeeds.
+import dyadic_dense_sum
+
+-> dm.blocks (d : ℕ) (xs : list (list db.Tensor)) : da.Form :=
+  dm.cut (d+2) (da.tensor d 0 (map db.bare xs))
+
+-> dm.dense (d : ℕ) (x : list db.Tensor) : da.Form :=
+  dm.table d ((db.dense x).get d)
+
++ dm.single (d : ℕ) (x : list db.Tensor) :
+    da.Iso (dm.blocks d [x]) (dm.dense d x)
+  have p : da.Iso (da.tensor d 0 [db.bare x]) (da.cell d 0 (db.bare x))
+    exact da.bundle_one (da.letter d 0 [db.bare x])
+  have q := da.congr _ _ _ _ (da.refl (dm.dense d x)) (da.wire_unit d 0)
+  have u : da.Finite (dm.dense d x) := by exact da.finite_table d (dr.lift d ((db.dense x).get d))
+  have t : da.Iso (da.cell d 0 (db.bare x)) (dm.dense d x)
+    exact da.trans _ _ _ q (da.right _ u)
+  have a : da.Iso (dm.cut (d+2) (dm.dense d x)) (dm.dense d x) := by exact dm.self d ((db.dense x).get d)
+  exact da.trans _ _ _ (dm.iso (d+2) _ _ (da.trans _ _ _ p t)) a
+
++ dm.pack (d : ℕ) (xs : list (list db.Tensor)) :
+    da.Iso (dm.blocks d xs) (dm.table d ((db.direct xs).get d))
+  induction xs with x xs ih
+  · apply dm.ident; intro F; rw [dm.eval]
+    have a : d+2 = d+1+1 := by omega
+    rw [a]; simp only [db.grid]
+    simp [dm.blocks,dm.cut,da.map,da.tensor,da.bundle,map,length,dm.axes,db.direct,db.empty]
+  · have p := dm.iso (d+2) _ _ (da.append_tensor d 0 [db.bare x] (map db.bare xs))
+    have q := dm.cat (d+2) (da.tensor d 0 [db.bare x]) (da.tensor d 0 (map db.bare xs))
+    have r := dm.iso (d+2) _ _ (da.cats _ _ _ _ (dm.single d x) ih)
+    have t := dm.sum d ((db.dense x).get d) ((db.direct xs).get d)
+    have a : da.Iso (dm.blocks d (x :: xs)) (dm.cut (d+2) (da.cat (dm.blocks d [x]) (dm.blocks d xs)))
+      exact da.trans _ _ _ p q
+    have b : da.Iso (dm.cut (d+2) (da.cat (dm.dense d x) (dm.table d ((db.direct xs).get d))))
+        (dm.table d ((db.direct (x :: xs)).get d))
+      exact da.symm _ _ t
+    exact da.trans _ _ _ a (da.trans _ _ _ r b)
+
+-> dm.valid (d : ℕ) (M : db.Array) : Prop :=
+  ∃ i < M.rows, ∃ j < M.cols, ∃ q : ℕ → ℕ, (∀ s < d, q s < M.dim s) ∧ M.num i j (db.limit d q) ≠ 0
+
++ dm.valid_sum (d : ℕ) (M N : db.Array) (p : dm.valid d M) : dm.valid d (db.plus d M N)
+  obtain ⟨i,hi,j,hj,q,hq,ne⟩ := p
+  have t : ∀ s < d, db.limit d q s < M.dim s
+    intro s hs; unfold db.limit; rw [if_pos hs]; exact hq s hs
+  have e : i < M.rows ∧ j < M.cols ∧ ∀ s < d, db.limit d q s < M.dim s := by exact ⟨hi,hj,t⟩
+  refine ⟨i,?_,j,?_,q,?_,?_⟩
+  · change i < M.rows+N.rows; omega
+  · change j < M.cols+N.cols; omega
+  · intro s hs; change q s < M.dim s+N.dim s; have b := hq s hs; omega
+  · simp [db.plus,e]
+    have b := pow_pos.int 2 N.shift (by decide)
+    exact mul_ne_zero.int (M.num i j (db.limit d q)) (2^N.shift) ne (by omega)
+
++ dm.valid_dense (d : ℕ) (x : list db.Tensor) : dm.valid d ((db.dense x).get d)
+  obtain ⟨i,hi,j,hj,q,hq,t⟩ := dr.pick _ _ _ (dr.dense d x)
+  refine ⟨i,hi,j,hj,q,hq,?_⟩; intro z
+  apply da.nonzero _ _ t; unfold db.entry; rw [z]; simp
+
++ dm.checked (d : ℕ) (M : db.Array) (p : dm.valid d M) :
+    dr.lift d (db.checked d M) = dr.lift d M
+  unfold dm.valid at p; unfold db.checked; rw [if_pos p]; simp [dr.lift]
+  congr 1; funext i; funext j; funext q; congr 1; apply dr.limits
+  intro s hs; unfold db.limit; rw [if_pos hs]
+
++ dm.wrap (d : ℕ) (T : db.Tensor) (p : dm.valid d (T.get d)) :
+    da.Iso (dm.dense d [T]) (dm.table d (T.get d))
+  change da.Iso (da.table d (dr.lift d (db.times (db.checked d (T.get d)) ((db.identity 1).get d)))) (da.table d (dr.lift d (T.get d)))
+  rw [da.lift_mul,dm.checked d _ p,da.lift_one]
+  have q := da.congr _ _ _ _ (da.refl (da.table d (dr.lift d (T.get d)))) (da.table_one d d)
+  have t := da.trans _ _ _ (da.kron d (dr.lift d (T.get d)) ((db.identity 1).get d)) q
+  exact da.trans _ _ _ t (da.right _ (da.finite_table d (dr.lift d (T.get d))))
+
++ dm.group_list (d : ℕ) (xs : list (list db.Tensor)) :
+    da.Iso (dm.blocks d (db.nonempty [] xs)) (dm.dense d (db.group_list xs))
+  induction xs with x xs ih
+  · exact dm.single d []
+  · by_cases e : xs = []
+    · rw [e]; exact dm.single d x
+    · simp only [db.nonempty,db.group_list,if_neg e]
+      have p : dm.valid d ((db.direct (x :: xs)).get d)
+        exact dm.valid_sum d _ ((db.direct xs).get d) (dm.valid_dense d x)
+      exact da.trans _ _ _ (dm.pack d (x :: xs)) (da.symm _ _ (dm.wrap d (db.direct (x :: xs)) p))
+
++ dm.group (d : ℕ) (X : db.Old) :
+    da.Iso (dm.blocks d (db.oldBlocks X)) (dm.dense d (db.group X))
+  exact dm.group_list d X.blocks

@@ -1,0 +1,59 @@
+-- A gap affine in x is nonnegative throughout the square iff both
+-- vertical boundary polynomials are nonnegative. Products may have
+-- arbitrary degree in y.
+import bivariate_expressions
+
+-> bi.fixed : sc.Expr → Prop
+  | sc_one => True
+  | sc_arg i => i ≠ 0
+  | sc_sum a b => bi.fixed a ∧ bi.fixed b
+  | sc_product a b => bi.fixed a ∧ bi.fixed b
+
+-> bi.linear : sc.Expr → Prop
+  | sc_one => True
+  | sc_arg i => True
+  | sc_sum a b => bi.linear a ∧ bi.linear b
+  | sc_product a b => (bi.fixed a ∧ bi.linear b) ∨ (bi.linear a ∧ bi.fixed b)
+
++ bi.constant (a : sc.Expr) (p : bi.fixed a) (x z y : ℝ) :
+    bi.at a x y = bi.at a z y
+  unfold bi.at
+  induction a with p i p a b u v p a b u v p
+  · rfl
+  · change i ≠ 0 at p; simp [sc.eval,p]
+  · change bi.fixed a ∧ bi.fixed b at p; simp only [sc.eval,u p.1,v p.2]
+  · change bi.fixed a ∧ bi.fixed b at p; simp only [sc.eval,u p.1,v p.2]
+
++ bi.interpolate (a : sc.Expr) (p : bi.linear a) (x y : ℝ) :
+    bi.at a x y = (2-x)*bi.at a 1 y + (x-1)*bi.at a 2 y
+  induction a with p i p a b u v p a b u v p
+  · simp only [bi.at,sc.eval]; ring
+  · by_cases h : i = 0
+    · simp only [bi.at,sc.eval,if_pos h]; ring
+    · simp only [bi.at,sc.eval,if_neg h]; ring
+  · change bi.linear a ∧ bi.linear b at p
+    have w := u p.1; have t := v p.2
+    unfold bi.at at w t ⊢; simp only [sc.eval]; rw [w,t]; ring
+  · change (bi.fixed a ∧ bi.linear b) ∨ (bi.linear a ∧ bi.fixed b) at p
+    obtain h | h := p
+    · have r := bi.constant a h.1 1 x y
+      have s := bi.constant a h.1 2 x y
+      have t := v h.2
+      unfold bi.at at r s t ⊢; simp only [sc.eval]; rw [r,s,t]; ring
+    · have r := bi.constant b h.2 1 x y
+      have s := bi.constant b h.2 2 x y
+      have t := u h.1
+      unfold bi.at at r s t ⊢; simp only [sc.eval]; rw [r,s,t]; ring
+
++ bi.affine_order (a b : sc.Expr) (p : bi.linear a) (q : bi.linear b) :
+    bi.on_box a b 1 2 ↔ ic.on_interval 1 2 (bi.gap a b 1 1) ∧ ic.on_interval 1 2 (bi.gap a b 2 2)
+  constructor
+  · intro f; constructor
+    · intro y l h; rw [bi.gap_eval]; linarith [f 1 y (by decide) (by decide) l h]
+    · intro y l h; rw [bi.gap_eval]; linarith [f 2 y (by decide) (by decide) l h]
+  · intro f x y u v l h
+    have r := f.1 y l h; have t := f.2 y l h
+    rw [bi.gap_eval] at r t
+    have a1 := mul_nonneg.real (2-x) _ (by linarith) r
+    have a2 := mul_nonneg.real (x-1) _ (by linarith) t
+    rw [bi.interpolate a p x y,bi.interpolate b q x y]; linarith

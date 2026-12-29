@@ -1,0 +1,79 @@
+-- Pair test for power bounds with arbitrary signs at the current x.
+-- Separate feasibility handles constant bounds. Only opposing upper
+-- and lower bounds can conflict in the interior of the interval.
+import power_overlap
+
+-> mx.pass (p q : mx.Bound) : Prop :=
+  0 ≤ p.a ∨ q.a ≤ 0 ∨ 0 < p.b ∨
+    mx.gap (p.weak ∧ q.weak) (-p.a) (-p.b) q.a q.b (p.k+1) (q.k+1)
+
++ mx.as_lower (p : mx.Bound) (y : ℝ) :
+    mx.ok p y ↔ mx.cmp p.weak (-p.b) ((-p.a)*y^(p.k+1))
+  unfold mx.ok; rw [mx.minus p.weak (p.a*y^(p.k+1)) p.b]
+  have e : -(p.a*y^(p.k+1)) = (-p.a)*y^(p.k+1) := by ring
+  rw [e]
+
++ mx.passes (p q : mx.Bound) (y : ℝ) (Y : 0 ≤ y) (u : mx.ok p y) (v : mx.ok q y) :
+    mx.pass p q
+  by_cases a : 0 ≤ p.a
+  · left; exact a
+  · right; by_cases b : q.a ≤ 0
+    · left; exact b
+    · right; by_cases c : 0 < p.b
+      · left; exact c
+      · right; exact mx.gap_of p.weak q.weak (-p.a) (-p.b) q.a q.b y (p.k+1) (q.k+1) (by omega) (by omega) (by linarith) (by linarith) (by linarith) Y ((mx.as_lower p y).mp u) v
+
++ mx.miss (w : Prop) (a b : ℝ) (h : ¬mx.cmp w a b) : b ≤ a
+  by_contra z; apply h; left; linarith
+
++ mx.between (p q : mx.Bound) (l h : ℝ) (L : 0 ≤ l) (i : l ≤ h)
+    (u : mx.ok p h) (v : mx.ok q l) (s : mx.pass p q) :
+    ∃ y, l ≤ y ∧ y ≤ h ∧ mx.ok p y ∧ mx.ok q y
+  by_cases j : mx.ok p l
+  · exact ⟨l,by linarith,i,j,v⟩
+  · by_cases k : mx.ok q h
+    · exact ⟨h,i,by linarith,u,k⟩
+    · have A : 0 < -p.a := by by_contra b; exact j (mx.left p l h (by linarith) L i u)
+      have C : 0 < q.a := by by_contra b; exact k (mx.right q l h (by linarith) L i v)
+      rw [mx.as_lower] at j u
+      have a := mx.miss _ _ _ j
+      have b := mx.le _ _ _ u
+      unfold mx.ok at v k
+      have c := mx.le _ _ _ v
+      have d := mx.miss _ _ _ k
+      have t := mul_nonneg.real (-p.a) _ (by linarith) (pow_nonneg.real l (p.k+1) L)
+      obtain z | z | z | z := s
+      · exfalso; linarith
+      · exfalso; linarith
+      · exfalso; linarith
+      · obtain ⟨y,m,n,r,e⟩ := mx.overlap p.weak q.weak (-p.a) (-p.b) q.a q.b l h (p.k+1) (q.k+1) (by omega) (by omega) A C L i a b c d z
+        exact ⟨y,m,n,(mx.as_lower p y).mpr r,e⟩
+
+-> mx.in_box (l h : ℝ) (p : mx.Bound) (y : ℝ) : Prop := l ≤ y ∧ y ≤ h ∧ mx.ok p y
+
++ mx.interval (l h : ℝ) (L : 0 ≤ l) (p : mx.Bound) : mx.convex (mx.in_box l h p)
+  intro a b c u v i j
+  refine ⟨by linarith [u.1],by linarith [v.2.1],?_⟩
+  by_cases z : 0 ≤ p.a
+  · exact mx.left p b c z (by linarith [u.1]) j v.2.2
+  · exact mx.right p a b (by linarith) (by linarith [u.1]) i u.2.2
+
++ mx.single (l h : ℝ) (L : 0 ≤ l) (i : l ≤ h) (p : mx.Bound) :
+    mx.ok p l ∨ mx.ok p h ↔ ∃ y, mx.in_box l h p y
+  constructor
+  · intro z; obtain u | u := z
+    · exact ⟨l,by linarith,i,u⟩
+    · exact ⟨h,i,by linarith,u⟩
+  · intro z; obtain ⟨y,a,b,u⟩ := z; by_cases e : 0 ≤ p.a
+    · left; exact mx.left p l y e L a u
+    · right; exact mx.right p y h (by linarith) (by linarith) b u
+
++ mx.pair (l h : ℝ) (L : 0 ≤ l) (p q : mx.Bound)
+    (u : ∃ y, mx.in_box l h p y) (v : ∃ y, mx.in_box l h q y)
+    (a : mx.pass p q) (b : mx.pass q p) : ∃ y, mx.in_box l h p y ∧ mx.in_box l h q y
+  obtain ⟨s,i,j,r⟩ := u; obtain ⟨t,k,m,z⟩ := v
+  by_cases e : t ≤ s
+  · obtain ⟨y,g,f,U,V⟩ := mx.between p q t s (by linarith) e r z a
+    exact ⟨y,⟨by linarith,by linarith,U⟩,by linarith,by linarith,V⟩
+  · obtain ⟨y,g,f,V,U⟩ := mx.between q p s t (by linarith) (by linarith) z r b
+    exact ⟨y,⟨by linarith,by linarith,U⟩,by linarith,by linarith,V⟩

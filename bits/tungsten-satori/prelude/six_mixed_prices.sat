@@ -1,0 +1,60 @@
+-- Coordinates may have unrelated alphabets. A single set of
+-- three multiplicities suffices for the entire sequence.
+import six_mixed_edges
+
+-> mx.rule (Q : ℕ → ℕ) (x y z P R S : ℕ) (A B C : ℕ → sdp.Row) : Prop :=
+  ∀ j, 0 < Q j ∧ (A j).p = P ∧ (B j).p = R ∧ (C j).p = S ∧
+    sdp.test (Q j) x y z (P+R+S) (A j) (B j) (C j)
+
+-> mx.value (Q : ℕ → ℕ) (x y z n w : ℕ) : ℝ :=
+  (x:ℝ)*log ((mx.edge Q 3 n w):ℝ)+(y:ℝ)*log ((mx.edge Q 4 n w):ℝ)+(z:ℝ)*log ((mx.edge Q 1 n w):ℝ)
+
++ mx.word (Q : ℕ → ℕ) (x y z P R S : ℕ) (A B C : ℕ → sdp.Row)
+    (t : mx.rule Q x y z P R S A B C) (n : ℕ) : ∀ w, hist.size 7 5 n w = 0 →
+    mx.value Q x y z n w ≤ (P:ℝ)*mx.score cw6.A A n w+(R:ℝ)*mx.score cw6.B B n w+(S:ℝ)*mx.score cw6.C C n w
+  induction n with w f n ih w f
+  · simp [mx.value,mx.edge,mx.score,mx.mass,mx.scale,mx.prod,log_one]
+  · rw [succ_eq_add_one.nat] at f ⊢
+    obtain ⟨d,e⟩ := cw6.fresh n w f
+    have h : ∀ j, 0 < Q j := by intro j; exact (t j).1
+    obtain ⟨p,r,s,b,g⟩ := t n
+    have m := mx.digit _ _ _ _ _ _ _ _ p g (w%7) (mod_lt.nat w 7 (by decide)) d
+    have a0 : mx.good Q A := by intro j; exact (t j).2.2.2.2.1
+    have a1 : mx.good Q B := by intro j; exact (t j).2.2.2.2.2.1
+    have a2 : mx.good Q C := by intro j; exact (t j).2.2.2.2.2.2.1
+    rw [mx.score_step Q cw6.A A a0 P n w r,mx.score_step Q cw6.B B a1 R n w s,mx.score_step Q cw6.C C a2 S n w b]
+    have o := ih (w/7) e
+    unfold mx.value at o ⊢
+    rw [mx.edge_step Q h 3,mx.edge_step Q h 4,mx.edge_step Q h 1]
+    unfold mx.col; linarith
+
+-> mx.separated (n k : ℕ) (f : ℕ → ℕ) : Prop :=
+  (∀ i < k, hist.size 7 5 n (f i) = 0) ∧
+  ∀ i < k, ∀ j < k, cw6.adj n (f i) (f j) → i = j
+
++ mx.family (n a b c d e g k : ℕ) (f h : ℕ → ℕ) (p : cw6.Family n a b c d e g k f h) :
+    mx.separated n k f
+  refine ⟨?_,by intro i v j w t; exact cw6.separate _ _ _ _ _ _ _ _ _ _ p i j v w t⟩
+  intro i u; exact cw6.clear _ _ _ _ _ _ _ _ (p.member i u).2
+
++ mx.bound (Q : ℕ → ℕ) (x y z P R S : ℕ) (A B C : ℕ → sdp.Row)
+    (t : mx.rule Q x y z P R S A B C) (n k : ℕ) (p : 0 < k) (f : ℕ → ℕ)
+    (u : mx.separated n k f) (M : ℝ) (l : ∀ i < k, M ≤ mx.value Q x y z n (f i)) :
+    M ≤ ((P:ℝ)+(R:ℝ)+(S:ℝ))*(log ((mx.pool Q n):ℝ)-log (k:ℝ))
+  have a := mx.mean Q cw6.A cw6.range.1 A (by intro j; exact (t j).2.2.2.2.1) k n p f
+      (by intro i b j c d; exact u.2 i b j c (by left; exact d))
+  have b := mx.mean Q cw6.B cw6.range.2.1 B (by intro j; exact (t j).2.2.2.2.2.1) k n p f
+      (by intro i b j c d; exact u.2 i b j c (by right; left; exact d))
+  have c := mx.mean Q cw6.C cw6.range.2.2 C (by intro j; exact (t j).2.2.2.2.2.2.1) k n p f
+      (by intro i b j c d; exact u.2 i b j c (by right; right; exact d))
+  have v : ∀ i < k, M ≤ (P:ℝ)*mx.score cw6.A A n (f i)+(R:ℝ)*mx.score cw6.B B n (f i)+(S:ℝ)*mx.score cw6.C C n (f i)
+    intro i w; exact le_trans.real _ _ _ (l i w) (mx.word Q x y z P R S A B C t n (f i) (u.1 i w))
+  have g := sum_le.real (fun _ => M) _ k v
+  rw [sum_const.real,sum_add.real,sum_add.real,sum_const_mul.real,sum_const_mul.real,sum_const_mul.real] at g
+  have j := mul_le_mul_of_nonneg_left.real _ _ _ a (cast_nonneg.real P)
+  have m := mul_le_mul_of_nonneg_left.real _ _ _ b (cast_nonneg.real R)
+  have r := mul_le_mul_of_nonneg_left.real _ _ _ c (cast_nonneg.real S)
+  by_contra bad
+  have z0 : ((P:ℝ)+(R:ℝ)+(S:ℝ))*(log ((mx.pool Q n):ℝ)-log (k:ℝ)) < M := by linarith
+  have o := mul_lt_mul_of_pos_left.real _ _ _ z0 ((cast_pos.real _).mpr p)
+  linarith

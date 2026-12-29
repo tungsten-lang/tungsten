@@ -1,0 +1,84 @@
+-- The auxiliary order is equivalent to the original tests with
+-- the same copy budgets. A common height rate suffices at every site.
+import dyadic_live_form
+
+-> da.Raw (d o : ℕ) (xs ys : list db.Cell) : Prop :=
+  ∀ eps : ℝ, 0 < eps → ∀ c : ℕ, 0 < c → ∃ h N : ℕ, ∀ n : ℕ, N ≤ n →
+    ∃ m, dt.budget eps n m ∧ da.Trial d o xs ys n m (h*n) (c*n)
+
++ da.equivalent (d o : ℕ) (xs ys : list db.Cell)
+    (x : da.Good o xs) (y : da.Good o ys) (py : 0 < length ys) :
+    da.Raw d o xs ys ↔ da.Order (da.arity d o) (da.tensor d o xs) (da.tensor d o ys)
+  constructor
+  · intro r eps pe c pc; obtain ⟨h,N,t⟩ := r eps pe c pc
+    refine ⟨h,N,?_⟩; intro n hn; obtain ⟨m,pay,trial⟩ := t n hn
+    have a := da.symm _ _ (da.power d o xs x n); have b := da.symm _ _ (da.power d o ys y n)
+    have f := da.of_trial d o xs ys x py n m _ _ trial
+    exact ⟨m,pay,da.transfer _ _ _ _ _ _ _ _ a b (da.finite_series d o xs n) (da.finite_pow _ (da.finite_tensor d o ys) n) f⟩
+  · intro r eps pe c pc; obtain ⟨h,N,t⟩ := r eps pe c pc
+    refine ⟨h,N,?_⟩; intro n hn; obtain ⟨m,pay,f⟩ := t n hn
+    have a := da.power d o xs x n; have b := da.power d o ys y n
+    have trial := da.transfer _ _ _ _ _ _ _ _ a b (da.finite_pow _ (da.finite_tensor d o xs) n) (da.finite_series d o ys n) f
+    exact ⟨m,pay,da.to_trial d o xs ys x py n m _ _ trial⟩
+
++ da.raw_one (d : ℕ) (xs : list db.Cell) (n r w x y l : ℕ) :
+    da.raw d 1 xs n r w x y l = db.output d xs n r w x y l := by rfl
+
++ da.raw_zero (d : ℕ) (xs : list db.Cell) (n r w x y l : ℕ) :
+    da.raw d 0 xs n r w x y l = db.ab_entry d xs n r := by rfl
+
++ da.plug_one (M : dt.Layer) : da.plug 1 M = M := by rfl
++ da.plug_zero (M : dt.Layer) : da.plug 0 M = dt.wire M := by rfl
+
++ da.open_iff (d : ℕ) (xs ys : list db.Cell) : db.open_order d xs ys ↔ da.Raw d 1 xs ys
+  constructor
+  · intro f eps pe c pc
+    obtain ⟨h,N,t⟩ := dt.layer d xs ys f eps pe c pc
+    refine ⟨h,N,?_⟩; intro n hn; obtain ⟨m,pay,M,u,v⟩ := t n hn
+    refine ⟨m,pay,M,u,?_⟩; intro r w x y l; rw [da.raw_one,da.plug_one]; exact v r w x y l
+  · intro f eps pe c pc; obtain ⟨h,N,t⟩ := f eps pe c pc
+    refine ⟨h,h,N,?_⟩; intro n hn; obtain ⟨m,pay,M,u,v⟩ := t n hn
+    simp only [da.raw_one,da.plug_one] at v
+    exact ⟨m,pay.1,pay.2,M.D,M.A,M.B,M.P,u.site,u.ends,u.port,v⟩
+
++ da.closed_iff (d : ℕ) (xs ys : list db.Cell) (y : dt.clean ys) : db.closed_order d xs ys ↔ da.Raw d 0 xs ys
+  constructor
+  · intro f eps pe c pc
+    obtain ⟨h,N,t⟩ := dt.closed_layer d xs ys y f eps pe c pc
+    refine ⟨h,N,?_⟩; intro n hn; obtain ⟨m,pay,M,u,v⟩ := t n hn
+    refine ⟨m,pay,M,u,?_⟩; intro r w a b l
+    rw [da.raw_zero,da.plug_zero]
+    have eq : dt.run d ys n (m*(length ys)^n) (dt.wire M) r w a b l = dt.run d ys n (m*(length ys)^n) (dt.wire M) r 0 0 0 0 := by simp [dt.run,dt.wire]
+    rw [eq]; exact v r
+  · intro f eps pe c pc; obtain ⟨h,N,t⟩ := f eps pe c pc
+    refine ⟨h,N,?_⟩; intro n hn; obtain ⟨m,pay,M,u,v⟩ := t n hn
+    refine ⟨m,pay.1,pay.2,M.D,M.A,M.B,u.site,u.ends,?_⟩
+    intro r; rw [←dt.glue d ys y n _ M r]
+    have e := v r 0 0 0 0; rw [da.raw_zero,da.plug_zero] at e; exact e
+
++ da.clean (xs ys : list db.Cell) (x : dt.clean xs) (y : dt.clean ys) : dt.clean (xs ++ ys)
+  unfold dt.clean at x y ⊢; induction xs with x t xs ih x
+  · exact y
+  · unfold all at x; simp only [append,all]; exact ⟨x.1,ih x.2⟩
+
++ da.good (o : ℕ) (xs ys : list db.Cell) (x : da.Good o xs) (y : da.Good o ys) : da.Good o (xs ++ ys)
+  unfold da.Good at x y ⊢
+  cases x with a b
+  · left; exact a
+  · cases y with u v
+    · left; exact u
+    · right; exact da.clean xs ys b v
+
++ da.append_order (d o : ℕ) (xs ys zs : list db.Cell) (py : 0 < length ys)
+    (x : da.Good o xs) (y : da.Good o ys) (z : da.Good o zs) (t : da.Raw d o xs ys) :
+    da.Raw d o (xs ++ zs) (ys ++ zs)
+  have a := da.finite_tensor d o xs; have b := da.finite_tensor d o ys; have u := da.finite_tensor d o zs
+  have hn : 0 < da.arity d o
+    unfold da.arity; by_cases e : o = 1
+    · rw [if_pos e]; omega
+    · rw [if_neg e]; omega
+  have rel := (da.equivalent d o xs ys x y py).mp t
+  have h := da.add _ hn _ _ _ a b u (da.live d o ys py y) rel
+  have pos : 0 < length (ys ++ zs) := by rw [length_append]; omega
+  apply (da.equivalent d o _ _ (da.good o xs zs x z) (da.good o ys zs y z) pos).mpr
+  exact da.change _ _ _ _ _ (da.append_tensor d o xs zs) (da.append_tensor d o ys zs) (da.finite_cat _ _ a u) (da.finite_tensor d o (ys ++ zs)) h

@@ -1,0 +1,37 @@
+-- Uniqueness of a real solution forces its entries to belong
+-- to any subfield containing the coefficients and observations.
+import finite_subfield_elimination
+
++ fsl.product (F : ℝ → Prop) (f : fsl.field F) (k : ℕ) (a b : ℕ → ℝ)
+    (p : ∀ i < k, F (a i)) (q : ∀ i < k, F (b i)) : F (finite_l2.dot k a b)
+  unfold finite_l2.dot
+  induction k with p q k ih p q
+  · rw [sum_below_zero]; exact f.1
+  · rw [succ_eq_add_one.nat,sum_below_succ]
+    exact f.2.1 _ _ (ih (by intro i hi; exact p i (by omega)) (by intro i hi; exact q i (by omega))) (f.2.2.2.1 _ _ (p k (by omega)) (q k (by omega)))
+
++ fsl.solution (F : ℝ → Prop) (f : fsl.field F) (k : ℕ) (G : ℕ → Prop) (z : ℕ → ℝ) :
+    ∀ (A : ℕ → ℕ → ℝ), fsb.sees k A G →
+    (∀ i, G i → ∀ j < k, F (A i j)) → (∀ i, G i → F (finite_l2.dot k (A i) z)) →
+    ∀ j < k, F (z j)
+  induction k with A h p q j hj k ih A h p q j hj
+  · omega
+  · rw [succ_eq_add_one.nat] at h p q hj
+    obtain ⟨s,b,t⟩ := fsl.pivot k A G h
+    have a : ∀ i, G i → F (A i k/A s k)
+      intro i hi; exact f.2.2.2.2 _ _ (p i hi k (by omega)) (p s b k (by omega)) t
+    have v : ∀ j < k, F (z j)
+      apply ih (fsl.reduce k A s) (fsl.sees k A G h s t)
+      · intro i hi j hj; unfold fsl.reduce
+        exact f.2.2.1 _ _ (p i hi j (by omega)) (f.2.2.2.1 _ _ (a i hi) (p s b j (by omega)))
+      · intro i hi; rw [fsl.dot k A s i z t]
+        exact f.2.2.1 _ _ (q i hi) (f.2.2.2.1 _ _ (a i hi) (q s b))
+    by_cases u : j < k
+    · exact v j u
+    · have w : j = k := by omega
+      have m : finite_l2.dot (k+1) (A s) z-finite_l2.dot k (A s) z = A s k*z k
+        unfold finite_l2.dot; rw [sum_below_succ]; ring
+      have e : F (A s k*z k)
+        rw [←m]; exact f.2.2.1 _ _ (q s b) (fsl.product F f k (A s) z (by intro i hi; exact p s b i (by omega)) v)
+      have r := f.2.2.2.2 _ _ e (p s b k (by omega)) t
+      rw [mul_div_cancel_left.real _ _ t] at r; rw [w]; exact r

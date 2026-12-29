@@ -1,0 +1,46 @@
+-- At fixed x only the coefficients in y have to vanish. The
+-- exceptional equations may therefore change from column to column.
+import rectangle_interior
+import polynomial_poles
+
+-> pg.flat (x : ℝ) (p : list (list ℝ)) : Prop := ic.zeros (bp.at x p)
+
++ pg.fiber_live (x : ℝ) (f : fq.Form) : ¬pg.flat x (pg.mask (pg.flat x) f)
+  have u : ¬pg.flat x [[1]] := by simp only [pg.flat,bp.at,ic.eval,ic.zeros,all]; intro bad; linarith
+  induction f with p h p h a b i j h a b i j h
+  · exact u h
+  · simp only [pg.mask] at h; by_cases k : pg.flat x p
+    · rw [if_pos k] at h; exact u h
+    · rw [if_neg k] at h; exact k h
+  · unfold pg.flat at h; simp only [pg.mask,bp.mul] at h; exact ic.nonzero_mul _ _ i j h
+  · unfold pg.flat at h; simp only [pg.mask,bp.mul] at h; exact ic.nonzero_mul _ _ i j h
+
+-> pg.fiber_possible (r : tf.Rect) (f : fq.Form) (x : ℝ) : Prop :=
+  r.u < r.w ∧ ∃ y, tf.inside r x y ∧ pg.at (pg.flat x) x y f
+
++ pg.fiber_interval (r : tf.Rect) (f : fq.Form) (x : ℝ) (k : pg.fiber_possible r f x) :
+    fc.interval (pg.section (tf.pairs r f) x)
+  obtain ⟨j,y,w,h⟩ := k
+  obtain ⟨d,l,t⟩ := pg.local (pg.flat x) x y f h
+  obtain ⟨a,b,m,n⟩ := pg.clip r.u r.w y d j w.2.2.1 w.2.2.2 l
+  refine ⟨a,b,m,?_⟩; intro v i z; obtain ⟨A,B,C⟩ := n v i z
+  have inside : tf.inside r x v := ⟨w.1,w.2.1,by linarith,by linarith⟩
+  have g := t x v (by apply abs_lt_of.real <;> linarith) C
+  have proof : fq.at x v f := by exact pg.sound (pg.flat x) x v (by intro p e; rw [←bp.eval]; exact ic.zeros_eval _ e v) f g
+  exact ⟨inside,proof⟩
+
++ pg.fiber_iff (r : tf.Rect) (f : fq.Form) (x : ℝ) :
+    pg.fiber_possible r f x ↔ pg.wide (tf.pairs r f) x
+  constructor
+  · intro k; exact fc.interval_infinite _ (pg.fiber_interval r f x k)
+  · intro h; constructor
+    · by_contra k; apply cq.lin_live r.u
+      apply pg.identical r.u r.w (pg.section (tf.pairs r f) x) h (cq.lin r.u)
+      intro y u; have w : tf.inside r x y := u.1
+      exact ⟨w.2.2.1,w.2.2.2,by rw [cq.lin_eval]; linarith [w.2.2.1,w.2.2.2]⟩
+    · by_contra bad; apply pg.fiber_live x f
+      apply pg.identical r.u r.w (pg.section (tf.pairs r f) x) h (bp.at x (pg.mask (pg.flat x) f))
+      intro y u; have w : tf.inside r x y ∧ fq.at x y f := u
+      refine ⟨w.1.2.2.1,w.1.2.2.2,?_⟩
+      rw [bp.eval]; by_contra k
+      exact bad ⟨y,w.1,pg.away (pg.flat x) x y f k w.2⟩

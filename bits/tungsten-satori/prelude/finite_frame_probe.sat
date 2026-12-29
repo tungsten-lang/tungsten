@@ -1,0 +1,33 @@
+-- At least one remaining line has probe energy at most the
+-- residual average. The probe may be chosen independently of the frame.
+import finite_frame_completion
+import finite_stack_moments
+import sum_range
+
++ fqm.average (n d : ℕ) (f : ℕ → ℝ) (b : ℝ) (p : 0 < d)
+    (e : (∑ i < n+d, f i) ≤ (∑ i < n, f i)+(d:ℝ)*b) :
+    ∃ j < n+d, n ≤ j ∧ f j ≤ b
+  by_contra bad
+  have u : ∀ i < d, b < f (n+i)
+    intro i hi; by_contra t; exact bad ⟨n+i,by omega,by omega,by linarith⟩
+  have v := sum_below.lt.real (fun i => b) (fun i => f (n+i)) d p u
+  rw [sum_const.real] at v; rw [sum_below.split.real] at e; linarith
+
++ fqm.probe (k n d : ℕ) (a : ℝ) (A B : ℕ → ℕ → ℝ) (h : fqm.data k (n+d) a B)
+    (g : ∀ i < n, B i = A i) (p : 0 < d) (x : ℕ → ℝ) (b : ℝ)
+    (e : fqm.scale k a*finite_l2.dot k x x ≤ fop.form k n A x x+(d:ℝ)*b) :
+    ∃ w, finite_l2.dot k w w = a ∧ (∀ i < n, (finite_l2.dot k (A i) w)^2 = 1) ∧
+      (finite_l2.dot k x w)^2 ≤ b
+  have v : fop.form k (n+d) B x x = fqm.scale k a*finite_l2.dot k x x
+    have t := fqm.second k (n+d) a B h x x
+    rw [←(fqm.parameters k (n+d) h.1 a h.2.2.1).1] at t
+    have u : a*(fop.form k (n+d) B x x-fqm.scale k a*finite_l2.dot k x x) = 0 := by linarith
+    obtain r | r := (mul_eq_zero.real _ _).mp u <;> linarith [h.2.1]
+  let f := fun i => finite_l2.dot k x (B i)*finite_l2.dot k x (B i)
+  have t : fop.form k n A x x = ∑ i < n, f i
+    rw [fop.fold]; apply sum_below.congr; intro i hi; rw [f_def,g i hi]
+  have y : (∑ i < n+d, f i) ≤ (∑ i < n, f i)+(d:ℝ)*b
+    rw [←v,t,fop.fold,f_def] at e; rw [f_def]; exact e
+  obtain ⟨j,hj,l,u⟩ := fqm.average n d f b p y
+  refine ⟨B j,h.2.2.2.1 j hj,?_,by rw [pow_two.real]; rw [f_def] at u; exact u⟩
+  intro i hi; rw [←g i hi,h.2.2.2.2 i (by omega) j hj,fp.unit,if_neg (by omega)]; ring

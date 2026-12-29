@@ -1,0 +1,32 @@
+import lex_complete
+
+-> jy.a : alg.Root := alg.Root.mk [-2,0,1] 1 2
+-> jy.box (u w : ℝ) : tf.Rect := tf.Rect.mk 1 2 u w
+-> jy.roots : fq.Form := fq_eq [[0,-1],[],[1]]
+-> jy.drop : fq.Form := fq_eq [[-1],[1],[-2,0,1]]
+-> jy.flat : fq.Form := fq_eq [[],[-2,0,1]]
+
++ jy.pending : lx.column (jy.box (-2) 2) jy.roots jy.a 0 = lx_more
+  decide
+
++ jy.both : lx.count (lx.column (jy.box (-2) 2) jy.roots jy.a 1) = fc_exact 2
+  decide
+
++ jy.only : lx.count (lx.column (jy.box (-2) 2) (fq_and jy.roots (fq_pos [[],[1]])) jy.a 1) = fc_exact 1
+  decide
+
++ jy.degree : lx.count (lx.column (jy.box 0 1) jy.drop jy.a 0) = fc_exact 1
+  decide
+
++ jy.point : lx.count (lx.column (jy.box 1 1) jy.flat jy.a 0) = fc_exact 1
+  decide
+
++ jy.every : lx.column (jy.box 1 2) jy.flat jy.a 0 = lx_infinite
+  decide
+
++ jy.empty : lx.column (jy.box 2 1) jy.flat jy.a 0 = lx_list []
+  decide
+
+#axioms lx.column_ok
+#axioms lx.column_stable
+#axioms lx.column_eventual

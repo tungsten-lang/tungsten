@@ -1,0 +1,50 @@
+-- Stable subproducts, including empty and repeated choices.
+import core_partition
+
+-> rf1.xs : list (list ℕ) := [[8,3],[5,0,6],[4],[2,1]]
+-> rf1.mask (i x : ℕ) : Prop := if i = 1 then ¬x = 0 else i ≠ 3 ∨ x = 1
+-> rf1.f : list (list ℕ) := mrf.prune rf1.mask rf1.xs 0
+-> rf1.bits : ℕ → list (list ℕ)
+  | 0 => []
+  | n + 1 => [1,0] :: rf1.bits n
+
++ rf1.factors : rf1.f = [[8,3],[5,6],[4],[1]]
+  decide
+
++ rf1.exact : mco.grid rf1.f = [[8,5,4,1],[8,6,4,1],[3,5,4,1],[3,6,4,1]]
+  decide
+
++ rf1.offset : mrf.prune rf1.mask [[1,0],[1,0],[2,1]] 1 = [[1],[1,0],[1]]
+  decide
+
++ rf1.right : mri.seek rf1.f 2 = [[3,5,4,1]]
+  decide
+
++ rf1.end : mri.seek rf1.f 4 = []
+  decide
+
++ rf1.inverse : mri.locate rf1.f [8,6,4,1] = [1]
+  decide
+
++ rf1.forbidden : mri.locate rf1.f [8,0,4,1] = []
+  decide
+
++ rf1.unit : mri.seek (mrf.prune rf1.mask [] 0) 0 = [[]]
+  decide
+
++ rf1.empty : mco.ways (mrf.prune rf1.mask [[1],[0]] 0) = 0
+  decide
+
++ rf1.dup : mco.grid (mrf.prune rf1.mask [[7,7],[3,0]] 0) = [[7,3],[7,3]]
+  decide
+
++ rf1.repeat : mrf.prune rf1.mask rf1.f 0 = rf1.f
+  decide
+
++ rf1.large : mco.ways (mrf.prune (fun i x => i < 20 ∨ x = 1) (rf1.bits 40) 0) = 1048576
+  decide
+
+#axioms mrf.stable
+#axioms mrf.allowed
+#axioms mrf.partition
+#axioms mrf.seek

@@ -1,0 +1,50 @@
+-- No subdivision budget is required for either the weak order
+-- or strict comparison of old wire expressions at any arity.
+import dyadic_wire_witness
+import dyadic_wire_strict
+import sturm_roots
+
++ sc.exact_order (B : seg.Ops α) (R : α → α → Prop) (ord : sc.Order B R)
+    (cap : sc.bounded B R) (closed : sc.PowerClosed B R) (X : α) (l h : ℝ) (le : l ≤ h)
+    (range : ∀ x, (∃ V, sc.Val B R V ∧ V X = x) ↔ l ≤ x ∧ x ≤ h) (a b : sc.Expr) :
+    R (sc.realize B (fun _ => X) a) (sc.realize B (fun _ => X) b) ↔ cq.test l h (ic.diff a b)
+  rw [sc.solve_order B R ord cap closed X l h le range,cq.exact _ _ _ le,←ic.solve_iff _ _ le]
+  constructor <;> intro v <;> exact v
+
+-> db.wire_exact (d : ℕ) (a b : sc.Expr) : Prop :=
+  cq.test (db.start_rate d) 2 (ic.diff a b)
+
+-> db.wire_exact_strict (d : ℕ) (a b : sc.Expr) : Prop :=
+  cq.strict (db.start_rate d) 2 (ic.diff a b)
+
++ db.wire_exact_iff (d : ℕ) (a b : sc.Expr) :
+    db.wire_exact d a b ↔ db.oldBelow d (db.wire_expr a) (db.wire_expr b)
+  unfold db.wire_exact; unfold db.wire_expr
+  rw [sc.exact_order db.old _ (db.order_old d) (db.bounded_old d) (db.closed_old d) db.wire _ 2 (db.rate_le d) (db.rate_range d) a b]
+
++ db.wire_exact_strict_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (a b : sc.Expr) :
+    db.wire_exact_strict d a b ↔ sc.strict (db.Odata d s) s (db.wire_expr a) (db.wire_expr b)
+  unfold db.wire_exact_strict; unfold db.Odata
+  rw [cq.strict_iff _ _ _ (db.rate_le d),sc.strict_values_iff db.old _ s hs]
+  constructor
+  · intro p V v
+    obtain ⟨i,j⟩ := (db.rate_range d (V db.wire)).mp ⟨V,v,rfl⟩
+    have e := p _ i j; rw [ic.diff_eval] at e; unfold ic.at at e
+    rw [db.wire_eval d V v a,db.wire_eval d V v b]; unfold db.poly; linarith
+  · intro p x i j
+    obtain ⟨V,v,e⟩ := (db.rate_range d x).mpr ⟨i,j⟩
+    have w := p V v
+    rw [db.wire_eval d V v a,db.wire_eval d V v b,e] at w
+    rw [ic.diff_eval]; unfold ic.at; unfold db.poly at w; linarith
+
++ db.wire_exact_no (d : ℕ) (a b : sc.Expr) :
+    ¬db.wire_exact d a b ↔ ∃ n : ℕ, ∃ x : ℝ, db.wire_solve a b n d = ic_no x
+  rw [db.wire_exact_iff,db.wire_refute_iff]
+
++ db.wire_exact_separator (d : ℕ) (a b : sc.Expr) (p : ¬db.wire_exact d a b) :
+    ∃ V, sc.Val db.old (db.oldBelow d) V ∧
+      ∀ s : ℝ, 0 < s → spectral.Point (db.Odata d s) (fun X => s*log (V X)) ∧
+        s*log (V (db.wire_expr b)) < s*log (V (db.wire_expr a))
+  obtain ⟨n,x,h⟩ := (db.wire_exact_no d a b).mp p
+  obtain ⟨V,v,u,w,g⟩ := db.wire_witness a b n d x h
+  refine ⟨V,v,?_⟩; intro s hs; exact ⟨(g s hs).1,(g s hs).2.2⟩

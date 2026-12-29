@@ -1,0 +1,17 @@
+import finite_signed_support
+
++ tjq.signed_count : sel.count 5 (fun i => (if i = 2 then (0:ℝ) else (i:ℝ)-1) ≠ 0) = 3
+  decide
+
++ tjq.limit (d : ℕ) (u : 1 < d) (i j : ℕ) (b : i+j = d+1)
+    (l : (d:ℝ)*7^2 ≤ (7^2-1+(d:ℝ))*(i:ℝ)) (m : (d:ℝ)*7^2 ≤ (7^2-1+(d:ℝ))*(j:ℝ)) :
+    49 ≤ d
+  obtain ⟨r,p⟩ := fqh.threshold d i j 7 u b l m
+  have e : 7^2-1 = ((48:ℕ):ℝ) := by decide
+  rw [e,cast_le.real] at r
+  by_contra s; have f : d = 48 := by omega
+  have t := p (by rw [f,e]); omega
+
++ tjq.tight_count :
+    (3:ℝ)*2^2 = (2^2-1+3)*2 ∧ (3:ℕ)+1 = 2*2
+  decide

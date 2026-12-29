@@ -1,0 +1,74 @@
+-- Lift ordered union to partial answers. Either infinite branch
+-- settles the union. A finite union needs both complete lists.
+import lex_complete
+import lex_merge
+
+-> lx.combine (merge : list tf.Point → list tf.Point → list tf.Point) : lx.Result → lx.Result → lx.Result
+  | lx_list cs, lx_list ds => lx_list (merge cs ds)
+  | lx_list cs, lx_infinite => lx_infinite
+  | lx_list cs, lx_more => lx_more
+  | lx_infinite, b => lx_infinite
+  | lx_more, lx_list ds => lx_more
+  | lx_more, lx_infinite => lx_infinite
+  | lx_more, lx_more => lx_more
+
+-> lx.union (a b : lx.Result) : lx.Result := lx.combine lx.merge a b
+
++ lx.union_ok (A B V : tf.Point → Prop) (left : ∀ c, A c → V c) (right : ∀ c, B c → V c)
+    (P Q R : ℝ × ℝ → Prop) (a b : lx.Result)
+    (u : lx.ok A P a) (v : lx.ok B Q b) (e : ∀ z, R z ↔ P z ∨ Q z) : lx.ok V R (lx.union a b)
+  have l : set.finite R → set.finite P
+    intro k; exact set.finite_mono P R (by intro x t; apply (e x).mpr; left; exact t) k
+  have r : set.finite R → set.finite Q
+    intro k; exact set.finite_mono Q R (by intro x t; apply (e x).mpr; right; exact t) k
+  cases a with cs
+  · cases b with ds
+    · exact lx.merge_ok A B V left right cs ds P Q R u v e
+    · change ¬set.finite Q at v; change ¬set.finite R; intro k; exact v (r k)
+    · trivial
+  · change ¬set.finite P at u; change ¬set.finite R; intro k; exact u (l k)
+  · cases b with ds
+    · trivial
+    · change ¬set.finite Q at v; change ¬set.finite R; intro k; exact v (r k)
+    · trivial
+
++ lx.union_done (a b : lx.Result) (u : lx.done a) (v : lx.done b) : lx.done (lx.union a b)
+  cases a with cs
+  · cases b with ds
+    · trivial
+    · trivial
+    · exfalso; exact v
+  · trivial
+  · exfalso; exact u
+
++ lx.union_stable (a b c d : lx.Result) (i : lx.done a → a = c)
+    (j : lx.done b → b = d) (k : lx.done (lx.union a b)) : lx.union a b = lx.union c d
+  cases a with cs
+  · cases b with ds
+    · rw [←i (by trivial),←j (by trivial)]
+    · rw [←i (by trivial),←j (by trivial)]
+    · exfalso; exact k
+  · rw [←i (by trivial)]; rfl
+  · cases b with ds
+    · exfalso; exact k
+    · rw [←j (by trivial)]
+      cases c with ts
+      · rfl
+      · rfl
+      · rfl
+    · exfalso; exact k
+
++ lx.union_enumeration (A B V : tf.Point → Prop) (left : ∀ c, A c → V c) (right : ∀ c, B c → V c)
+    (P Q R : ℝ × ℝ → Prop) (e : ∀ z, R z ↔ P z ∨ Q z) (F G : ℕ → ℕ → lx.Result)
+    (u : lx.Enumeration A P F) (v : lx.Enumeration B Q G) :
+    lx.Enumeration V R (fun n m => lx.union (F n m) (G n m))
+  have h : ∀ n m : ℕ, lx.ok V R (lx.union (F n m) (G n m))
+    intro n m; exact lx.union_ok A B V left right P Q R _ _ (u.sound n m) (v.sound n m) e
+  have d : ∃ k : ℕ, ∀ n m : ℕ, k ≤ n → k ≤ m → lx.done (lx.union (F n m) (G n m))
+    obtain ⟨i,a⟩ := u.eventual; obtain ⟨j,b⟩ := v.eventual
+    refine ⟨i+j,?_⟩; intro n m s t
+    exact lx.union_done _ _ (a n m (by omega) (by omega)) (b n m (by omega) (by omega))
+  have f : ∀ n m k j : ℕ, n ≤ k → m ≤ j → lx.follows (lx.union (F n m) (G n m)) (lx.union (F k j) (G k j))
+    intro n m k j s t; unfold lx.follows
+    exact lx.union_stable _ _ _ _ (u.stable n m k j s t) (v.stable n m k j s t)
+  exact ⟨h,d,f⟩

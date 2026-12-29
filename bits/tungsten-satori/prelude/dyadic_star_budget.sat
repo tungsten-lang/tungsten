@@ -1,0 +1,44 @@
+-- A real allocation splits each request between the star bound
+-- and the two-endpoint bound. Sum each site's charges only once.
+import dyadic_star_savings
+
+-> dhx.legal (d n : ℕ) (Q : ℕ → Prop) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (r : ℕ → ℝ) : Prop :=
+  ∀ j < n, 0 ≤ r j ∧ r j ≤ (c j:ℝ) ∧ (db.crosses d (dhx.side d Q) (P j) → r j = 0)
+
++ dhx.transpose (d n : ℕ) (P : ℕ → ℕ → Prop) (r f : ℕ → ℝ) :
+    (∑ j < n, r j*dhx.sum d (P j) f) = ∑ i < d, dh.load n P r i*f i
+  have e : ∀ j, r j*dhx.sum d (P j) f = ∑ i < d, (if P j i then r j else 0)*f i
+    intro j; unfold dhx.sum; rw [←sum_const_mul.real]; apply sum_below.congr; intro i hi
+    by_cases t : P j i
+    · rw [if_pos t,if_pos t]
+    · rw [if_neg t,if_neg t,zero_mul.real,mul_zero.real]
+  simp only [e]; rw [sum_below.swap.real]; apply sum_below.congr; intro i hi
+  unfold dh.load; rw [sum_mul_const.real]
+
++ dhx.estimate (d n : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (hs : 0 < s)
+    (Q : ℕ → Prop) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (r : ℕ → ℝ) (ok : dhx.legal d n Q P c r) :
+    dhx.bill n P c H ≤
+      (∑ i < d, (dh.hits n P c i:ℝ)*dh.half d H i) +
+      (∑ i < d, dh.load n P r i*dhx.off d H Q i) +
+      (((∑ j < n, c j:ℕ):ℝ)-(∑ j < n, r j))*H db.wire
+  simp only [dh.cast_hits]; rw [←dhx.transpose,←dhx.transpose,cast_sum.real,←sum_sub.real,←sum_mul_const.real,
+    ←sum_add.real,←sum_add.real]
+  unfold dhx.bill; apply sum_le.real; intro j hj
+  obtain ⟨l,u,t⟩ := ok j hj; exact dhx.price d s H h hs Q (P j) (c j:ℝ) (r j) l u t
+
+-> dhx.gap (a b u v : ℕ → ℕ) (i : ℕ) : ℕ :=
+  if dh.side a b u v i then b i+u i-(a i+v i) else a i+v i-(b i+u i)
+
++ dhx.balance (a b u v : ℕ → ℕ) (i : ℕ) (x y w h : ℝ) (t : x+y = 2*h+w) :
+    (a i:ℝ)*x+(b i:ℝ)*y-((u i:ℝ)*x+(v i:ℝ)*y) =
+      ((min (a i+v i) (b i+u i):ℝ)-((u i+v i:ℕ):ℝ))*w +
+        (((a i+b i:ℕ):ℝ)-((u i+v i:ℕ):ℝ))*h +
+        (dhx.gap a b u v i:ℝ)*((if dh.side a b u v i then y else x)-h)
+  have ew : w = x+y-2*h := by linarith
+  rw [ew]; unfold dhx.gap; unfold dh.side
+  by_cases e : a i+v i ≤ b i+u i
+  · rw [if_pos e,if_pos e,min_eq_left.nat _ _ e,cast_sub.real _ _ e]
+    simp only [cast_add.real]; ring
+  · have l : b i+u i ≤ a i+v i := by omega
+    rw [if_neg e,if_neg e,min_eq_right.nat _ _ l,cast_sub.real _ _ l]
+    simp only [cast_add.real]; ring

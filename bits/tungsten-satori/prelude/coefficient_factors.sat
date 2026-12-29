@@ -1,0 +1,52 @@
+-- Split P = G H using the common divisor of P and its derivative.
+-- Split G = C U and H = C V once more. Then P = C² U V and U,V
+-- have no shared real zero. No irreducible factorization is needed.
+import coefficient_slope
+
+-> ic.split_pair (s : ic.Common) : ic.Common := ic.common s.g s.u
+-> ic.factors (xs : list ℝ) : ic.Common := ic.split_pair (ic.common xs (ic.slope xs))
+
+prop_structure ic.FactorSpec (xs : list ℝ) (s : ic.Common) :=
+  val : ∀ x, ic.eval x xs = ic.eval x s.g*ic.eval x s.g*(ic.eval x s.u*ic.eval x s.v)
+  apart : ∀ x, ic.eval x s.u = 0 → ic.eval x s.v ≠ 0
+
++ ic.eval_nz (xs : list ℝ) (t : ℝ) (p : ic.eval t xs ≠ 0) : ¬ic.zeros xs
+  intro z; exact p (ic.zeros_eval xs z t)
+
++ ic.live_divisor (a b : list ℝ) (s : ic.Common) (p : ic.CommonSpec a b s)
+    (t : ℝ) (nz : ic.eval t a ≠ 0) : ic.eval t s.g ≠ 0
+  intro z; apply nz; rw [p.left t,z]; ring
+
++ ic.factor_ok (xs : list ℝ) (t : ℝ) (nz : ic.eval t xs ≠ 0) :
+    ic.FactorSpec xs (ic.factors xs)
+  have h := ic.common_ok xs (ic.slope xs) (ic.eval_nz _ _ nz)
+  have p := ic.common_ok _ (ic.common xs (ic.slope xs)).u (ic.eval_nz _ t (ic.live_divisor _ _ _ h t nz))
+  unfold ic.factors; unfold ic.split_pair
+  refine ⟨?_,p.apart⟩
+  intro x; rw [h.left x,p.left x,p.right x]; ring
+
++ ic.short_split (xs : list ℝ) (s : ic.Common) (p : ic.CommonSpec xs (ic.slope xs) s)
+    (t x : ℝ) (nz : ic.eval t xs ≠ 0) (root : ic.eval x xs = 0) (flat : ic.eval x (ic.slope xs) = 0) :
+    length s.g < length xs ∧ length s.u < length xs
+  have z := ic.shared_zero _ _ _ p x root flat
+  have s1 := ic.live_divisor _ _ _ p t nz
+  have long : 1 < length s.g
+    by_contra small; apply s1; rw [ic.constant_of_short s.g (by omega) t x,z]
+  have d : ¬ic.zeros (ic.slope xs)
+    intro zero; apply nz; rw [ic.constant_of_flat xs zero t x,root]
+  have live : ¬ic.zeros s.v
+    intro v; apply d; apply ic.zeros_of_agree
+    intro y pos; rw [p.right y,ic.zeros_eval _ v]; simp [ic.eval]
+  have a := ic.nz_length s.v live
+  have b := p.second; have c := p.first; have e := ic.slope_length xs
+  constructor <;> omega
+
++ ic.factors_short (xs : list ℝ) (t x : ℝ) (nz : ic.eval t xs ≠ 0)
+    (root : ic.eval x xs = 0) (flat : ic.eval x (ic.slope xs) = 0) :
+    length (ic.factors xs).u < length xs ∧ length (ic.factors xs).v < length xs
+  have h := ic.common_ok xs (ic.slope xs) (ic.eval_nz _ _ nz)
+  obtain ⟨a,b⟩ := ic.short_split _ _ h t x nz root flat
+  have p := ic.common_ok _ (ic.common xs (ic.slope xs)).u (ic.eval_nz _ t (ic.live_divisor _ _ _ h t nz))
+  have u := p.first; have v := p.second; have k := p.size
+  unfold ic.factors; unfold ic.split_pair
+  constructor <;> omega

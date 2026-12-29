@@ -1,0 +1,68 @@
+-- Identify the two adjacent vertices 1 and d at d=1. The resulting
+-- loop is a single-site vector, freely prepared from the unit.
+import dyadic_cycle_order
+
++ dj.loop (n i : ℕ) (hi : i < n) :
+    da.Exact n 0 (dj.diag 2 (dj.ends i i)) da.unit
+  refine ⟨fun s j _ => db.bit (if s = i then j < 2 else j = 0),by intro s j k; exact db.bit_height _ _,?_⟩
+  intro x
+  have eq : ∀ j, (∀ s < n, x s = dj.label (dj.ends i i) j s) →
+      x i = j ∧ (∀ s < n, s ≠ i → x s = 0)
+    intro j h; constructor
+    · have u := h i hi; simp [dj.label,dj.ends] at u; exact u
+    · intro s hs ne; rw [h s hs]; simp [dj.label,dj.ends,ne]
+  simp [da.act,da.unit,da.atom,da.prod_bit,da.value,dj.diag]
+  symm
+  rw [dc4.single 2 (fun j => ∀ s < n, x s = dj.label (dj.ends i i) j s) (by intro a b l r; rw [←(eq _ l).1,(eq _ r).1])]
+  have t : (∃ j < 2, ∀ s < n, x s = dj.label (dj.ends i i) j s) ↔
+      ∀ s < n, (if s = i then x s < 2 else x s = 0)
+    constructor
+    · intro z; obtain ⟨j,hj,h⟩ := z
+      intro s hs; by_cases e : s = i
+      · rw [if_pos e,e,(eq _ h).1]; exact hj
+      · rw [if_neg e]; exact (eq _ h).2 _ hs e
+    · intro f
+      have u := f i hi; rw [if_pos (by rfl)] at u
+      refine ⟨x i,u,?_⟩; intro s hs; by_cases e : s = i
+      · simp [dj.label,dj.ends,e]
+      · have g := f s hs; rw [if_neg e] at g; simp [dj.label,dj.ends,e,g]
+  rw [t]
+
++ dj.loop_price (d i : ℕ) (hi : i < d+2) (s : ℝ) (H : db.Old → ℝ)
+    (h : spectral.Point (db.Odata d s) H) : H (db.subset_diagonal (dj.ends i i)) = 0
+  have a := dj.uncut d (dj.ends i i) (by intro j hj; unfold dj.ends at hj; obtain u | u := hj <;> omega) _ (dj.form d (dj.ends i i))
+  have b : da.Iso (dp.form d db.old.one) da.unit
+    change da.Iso (da.table d (dr.lift d ((db.identity 1).get d))) da.unit
+    rw [da.lift_one]; exact da.table_one d d
+  have f := dj.finite 2 (dj.ends i i)
+  have t := da.exact_order _ _ _ _ f da.finite_unit (dj.loop _ _ hi)
+  have y := da.change _ _ _ _ _ a b f (dp.finite d db.old.one) t
+  have z := dp.below d _ _ y
+  have k := sc.same_price db.old (db.oldBelow d) s H h (db.subset_diagonal (dj.ends i i)) db.old.one ⟨z,db.unit_old d _⟩
+  rw [k,h.calibrated db.old.one 0 (db.fixed db.old (db.oldBelow d) s).unit]
+
++ db.old_perimeter (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 1 s) H) :
+    2*(s*log 2) ≤ H db.wire + H (db.ac 1 0) + H (db.bc 1 0)
+  have f := db.cycle_price 1 s H h _ _ _ _ (dj.rep_ac 1 0 (by decide)) (dj.rep_wire 1)
+    (dj.form 1 (dj.ends 1 1)) (dj.rep_bc 1 0 (by decide))
+  have e : dj.cost 1 H 2 = s*log 2
+    have k := dj.same 1 _ _ _ _ (dj.form 1 (dj.prefix 1 2)) (dj.form 1 (dj.prefix 1 1))
+      (by intro i hi; unfold dj.prefix; unfold dj.ends; constructor <;> intro t <;> omega)
+    have t := sc.same_price db.old (db.oldBelow 1) s H h _ _ k
+    have c := dj.cost_full 1 s H h
+    unfold dj.cost at c ⊢; rw [t,c]
+  rw [e,dj.loop_price 1 1 (by decide) s H h] at f
+  linarith
+
++ db.triangle_floor (s x y z : ℝ) (t : db.triangle 0 s x y z) : 2*(s*log 2) ≤ x+y+z
+  obtain ⟨G,g,a,b,c⟩ := t
+  have f := db.old_perimeter s _ (db.rotate_point 0 s G g)
+  have u : G (db.rotate (db.ac 1 0)) = G db.bp := by exact db.rotated_ac 0 s G g
+  have v : G (db.rotate (db.bc 1 0)) = G db.ab := by exact db.rotated_bc 0 s G g
+  rw [db.rotated_price 0 s G g,u,v,a,b,c] at f
+  exact f
+
++ db.one_floor (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 1 s) H) :
+    ∃ G, db.extension 1 s H G ∧ 2*(s*log 2-H db.wire) ≤ db.excess H G
+  obtain ⟨G,g,z,u,v⟩ := db.anchor_pair 1 0 (by decide) s hs H h
+  refine ⟨G,g,?_⟩; unfold db.excess; linarith [db.old_perimeter s H h]

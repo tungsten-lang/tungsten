@@ -1,0 +1,67 @@
+import dyadic_wire_order
+
+-- High and low digits are both essential. In this two-letter word
+-- the indices 15 and 14 share a block, while 15 and 11 share a wire.
++ wire_test.digits (d : ℕ) :
+    db.ab_entry d (db.repeat (dw.cell 1) 2) 2 (dw.row d 4 15 15) = 1 ∧
+    db.ab_entry d (db.repeat (dw.cell 1) 2) 2 (dw.row d 4 15 14) = 0 ∧
+    db.ab_entry d (db.repeat (dw.cell 1) 2) 2 (dw.row d 4 15 11) = 0
+  have e : 2^(1*2) = (4:ℕ) := by decide
+  have p := dw.active d 2 1 2 15 15 (by decide) (by decide) (by decide)
+  have q := dw.active d 2 1 2 15 14 (by decide) (by decide) (by decide)
+  have r := dw.active d 2 1 2 15 11 (by decide) (by decide) (by decide)
+  rw [e] at p q r; rw [p,q,r]; decide
+
++ wire_test.zero (d : ℕ) :
+    ¬db.closed_order d (db.repeat (dw.cell 0) (4*3)) (db.repeat db.unit (3*2^0))
+  exact dw.four d 3 0 (by decide)
+
++ wire_test.extreme (d : ℕ) :
+    ∃ H, spectral.Point (db.Odata d 1) H ∧ H db.wire = log 2 ∧
+      ∀ F, spectral.Point (db.Odata d 1) F → F db.wire ≤ H db.wire
+  obtain ⟨H,G,p,w,f,t⟩ := db.full_segment d 1 (by decide)
+  refine ⟨H,p,by rw [w,one_mul.real],?_⟩
+  intro F q; rw [w]; exact (db.wire_range d 1 F q).2
+
+-- Both endpoints live over the same old point at arity zero.
++ wire_test.endpoints :
+    ∃ P Q, spectral.Point (db.Ndata 0 2) P ∧ spectral.Point (db.Ndata 0 2) Q ∧
+      (∀ X, P (db.lift X) = Q (db.lift X)) ∧
+      P db.ap = 0 ∧ P db.bp = 2*log 2 ∧ Q db.ap = 2*log 2 ∧ Q db.bp = 0
+  obtain ⟨H,G,p,w,f,t⟩ := db.full_segment 0 2 (by decide)
+  obtain ⟨a,x,u,v⟩ := f 0 (by decide) (by decide)
+  obtain ⟨b,y,r,s⟩ := f 1 (by decide) (by decide)
+  refine ⟨G 0,G 1,a,b,?_,by rw [u]; ring,by rw [v]; ring,by rw [r]; ring,by rw [s]; ring⟩
+  intro X; rw [x,y]
+
++ wire_test.interior (d : ℕ) :
+    ∃ P Q, spectral.Point (db.Ndata d 1) P ∧ spectral.Point (db.Ndata d 1) Q ∧ P db.ap < Q db.ap
+  obtain ⟨H,G,p,w,f,t⟩ := db.full_segment d 1 (by decide)
+  exact ⟨G (1/3),G (2/3),(f (1/3) (by decide) (by decide)).1,(f (2/3) (by decide) (by decide)).1,t (1/3) (2/3) (by decide) (by decide) (by decide)⟩
+
++ wire_test.increase (d : ℕ) : db.newBelow d (db.wires 0 4) (db.wires 7 4)
+  rw [db.wires_order]; decide
+
++ wire_test.trade (d : ℕ) (T : db.New) :
+    ¬db.newBelow d (db.new.mul (db.wires 5 1) T) (db.new.mul (db.wires 4 99) T) ∧
+    ¬db.newBelow d (db.new.mul (db.wires 4 99) T) (db.new.mul (db.wires 5 1) T)
+  rw [db.wires_catalyst,db.wires_catalyst]; decide
+
+#axioms sc.tie_order
+#axioms sc.tie_val
+#axioms sc.tight_iff
+#axioms sc.num_power
+#axioms sc.grid_order
+#axioms dw.select
+#axioms db.wire_upper
+#axioms dw.active
+#axioms dw.price
+#axioms dw.four
+#axioms db.wire_unbounded
+#axioms db.wire_valuation
+#axioms db.wire_range
+#axioms db.max_wire
+#axioms db.full_segment
+#axioms db.wires_catalyst
+#axioms db.wires_order
+#axioms db.wires_incomparable

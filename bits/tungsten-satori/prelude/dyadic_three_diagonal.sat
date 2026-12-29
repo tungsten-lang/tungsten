@@ -1,0 +1,46 @@
+-- When all three sites use the same word, the active letters
+-- read the three pairs of counters without any permutation cost.
+import dyadic_three_stream
+
++ lzr.digits (x y : ℕ) : (x%16 = y%16 ∧ x/16 = y/16) ↔ x = y
+  constructor
+  · intro h; have u := div_add_mod.nat x 16; rw [h.1,h.2,div_add_mod.nat] at u; exact u.symm
+  · intro h; rw [h]; exact ⟨rfl,rfl⟩
+
++ lzr.same (x y : ℕ) : lzr.coeff 0 (x%16+1) (y%16+1) = db.bit (x%16 = y%16)
+  have a := mod_lt.nat x 16 (by decide); have b := mod_lt.nat y 16 (by decide)
+  rw [lzr.table _ (by omega) _ (by omega)]
+  have u : (0 < x%16+1 ∧ x%16+1 = y%16+1) ↔ x%16 = y%16
+    constructor
+    · intro t; have p := t.2; omega
+    · intro t; exact ⟨by omega,by omega⟩
+  rw [u]
+
++ lzr.reduce (w a b c d e f : ℕ) :
+    lzr.coeff (lzr.head 0 1 w c e) (lzr.head 1 0 w a f) (lzr.head 2 0 w b d) *
+      db.bit (lzr.next 0 w a = lzr.next 0 w b ∧ lzr.next 1 w c = lzr.next 1 w d ∧
+        lzr.next 2 w e = lzr.next 2 w f) = db.bit (a = b ∧ c = d ∧ e = f)
+  have u := mod_lt.nat w 3 (by decide)
+  have v : w%3 = 0 ∨ w%3 = 1 ∨ w%3 = 2 := by omega
+  obtain t | t | t := v
+  · simp [lzr.head,lzr.next,t]; rw [lzr.same,db.bit_mul,←lzr.digits a b]; simp only [←db.bit_mul]; ring
+  · simp [lzr.head,lzr.next,t]; rw [lzr.flip,lzr.same,db.bit_mul,←lzr.digits c d]; simp only [←db.bit_mul]; ring
+  · simp [lzr.head,lzr.next,t]; rw [lzr.turn,lzr.same,db.bit_mul,←lzr.digits e f]; simp only [←db.bit_mul]; ring
+
++ lzr.diagonal (n : ℕ) :
+    ∀ w a b c d e f, a < 16^trw.size 0 n w → b < 16^trw.size 0 n w →
+    c < 16^trw.size 1 n w → d < 16^trw.size 1 n w →
+    e < 16^trw.size 2 n w → f < 16^trw.size 2 n w →
+    lzr.prod n (lzr.stream 0 1 2 n w c e) (lzr.stream 1 0 2 n w a f) (lzr.stream 2 0 1 n w b d) =
+      db.bit (a = b ∧ c = d ∧ e = f)
+  induction n with w a b c d e f A B C D E F n ih w a b c d e f A B C D E F
+  · simp [trw.size] at A B C D E F
+    simp only [lzr.prod]; unfold db.bit; rw [if_pos (by refine ⟨?_,?_,?_⟩ <;> omega)]
+  · rw [succ_eq_add_one.nat] at A B C D E F ⊢
+    obtain ⟨i,j⟩ := lzr.front 0 1 2 n w c e
+    obtain ⟨k,l⟩ := lzr.front 1 0 2 n w a f
+    obtain ⟨r,s⟩ := lzr.front 2 0 1 n w b d
+    simp only [lzr.prod]; rw [i,j,k,l,r,s]
+    rw [ih (w/3) _ _ _ _ _ _ (lzr.remaining _ _ _ _ A) (lzr.remaining _ _ _ _ B)
+      (lzr.remaining _ _ _ _ C) (lzr.remaining _ _ _ _ D) (lzr.remaining _ _ _ _ E) (lzr.remaining _ _ _ _ F)]
+    exact lzr.reduce _ _ _ _ _ _ _

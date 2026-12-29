@@ -1,0 +1,14 @@
+import graph47_prefix_sample
+
++ tjq.budget : (44:ℝ)*(912+165-44) = 45452
+  decide
+
++ tjq.pivot_limit : ¬fcx.plan 912 165 1 (g47.centered (fun i j => 0)) (fun i => 912) (fun i => 0)
+  decide
+
++ tjq.read (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (p : g47.sampled_prefix d R S Y) :
+    g47.screen (g47.unpack d R S Y) ∧ fcx.size 912 165 d R S ≤ 45452
+  exact ⟨p.2.2.2,(g47.prefix_budget d R S Y p).2⟩
+
++ tjq.full_iff : (∃ d R S Y, g47.sampled_prefix d R S Y) ↔ ∃ B, g47.table 958 B g47.band
+  rw [←g47.prefix_iff,←g47.two_short]

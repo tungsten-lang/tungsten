@@ -1,0 +1,21 @@
+-- The first list criterion at 47 with fifteen vacancies and
+-- no residual rank test. Shorter lists still require extra data.
+import finite_fifteen_completion
+import simple_pairing_plane
+
++ fov.list (n : ℕ) (l : 1113 ≤ n) (u : n ≤ 1128) : sqf.exists_at 47 ↔ fqm.near 47 n
+  constructor
+  · intro g; obtain ⟨A,t⟩ := (fpl.short 47 1128 0 (by decide) (by decide) (by decide)).mp g
+    exact ⟨A,by intro i hi j hj; exact t i (by omega) j (by omega)⟩
+  intro g; obtain ⟨A,t⟩ := g
+  have r : ((47:ℕ):ℝ)+1 = 48 := by decide
+  rw [r] at t
+  obtain ⟨B,b,_⟩ := fov.complete n l u A t
+  exact (fpl.short 47 1128 0 (by decide) (by decide) (by decide)).mpr ⟨B,b.2.2.2.2⟩
+
++ fov.short : sqf.exists_at 47 ↔ fqm.near 47 1113
+  exact fov.list 1113 (by decide) (by decide)
+
++ spn.sample_fifteen (m : ℕ) (S : ℕ → ℕ) (D : ℕ → ℝ) (p : sws.listing m 1128 S) :
+    spn.sample 47 1128 m S D ↔ fqm.near 47 1113 ∧ spn.pattern 47 m D
+  rw [spn.sample_iff 47 1128 m (by decide) (by decide) S D p,fov.short]

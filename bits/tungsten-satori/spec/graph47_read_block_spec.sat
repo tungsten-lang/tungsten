@@ -1,0 +1,13 @@
+import graph47_read_block
+
++ tjq.zero_column : g47.bits_of (fun i j => 0) (fun i => 0) 1 = 2/5
+  decide
+
++ tjq.first_bit : g47.bits_of (fun i => fp.unit 0) (fdj.scale (-6/5) (fp.unit 0)) 1 = 1
+  decide
+
++ tjq.allowed : g47.link 0 0 18 ∧ g47.link 1 0 33
+  exact ⟨g47.link_test 0 0 18 (by decide),g47.link_test 1 0 33 (by decide)⟩
+
++ tjq.blocked : ¬g47.link 0 0 21 ∧ ¬g47.link 1 2 30
+  decide

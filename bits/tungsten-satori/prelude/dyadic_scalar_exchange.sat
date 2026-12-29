@@ -1,0 +1,41 @@
+-- A second exchange inequality with unit cost on unordered pairs.
+import dyadic_double_rows
+import dyadic_third_matching
+import dyadic_mixed_triangle
+
+-> xz.matchings (k : ℕ) : db.Old := db.old.add (xw.lines k 3 2) (xz.third k)
+-> xz.ends : db.Old := db.old.add (dal.edge 2 3 2) (dal.edge 0 1 2)
+-> xz.source (k : ℕ) : db.Old := xz.bundle (xz.matchings k) db.old.one xz.ends k
+
++ xz.realize (d k : ℕ) (p : 2 ≤ d) (a : 0 < k) :
+    xw.from d (xz.source k) (da.value (d+2) (xw.form k 2 3))
+  have s := xw.add d _ _ _ _ (xw.reverse d k p a) (xz.third_map d k p a)
+  have t : ∀ j, xw.from d xz.ends (fun x => xw.row (d+2) k j x+xz.row (d+2) k j x)
+    intro j; exact xw.add d _ _ _ _ (xw.row_map d p k j) (xz.row_map d p k j)
+  have r := xz.attach d _ db.old.one xz.ends _ (xz.pair (d+2)) (fun j x => xw.row (d+2) k j x+xz.row (d+2) k j x) s (xz.pair_map d p) t k
+  obtain ⟨W,w,f⟩ := r; refine ⟨W,w,?_⟩; intro x
+  unfold xz.source; unfold xz.matchings; rw [f,xw.target (d+2) k (by omega) x]
+  symm; exact xz.identity k (xw.A (d+2) x) (xw.B x) (xw.C x) (xw.D x)
+
++ xz.restrict (d k : ℕ) (p : 2 ≤ d) (a : 0 < k) (X : db.Old)
+    (r : xw.from d X (da.value (d+2) (xw.form k 2 3))) :
+    db.oldBelow d (xw.lines k 2 3) X
+  have m := da.finite_product _ _ (dj.finite k (dj.ends 0 2)) (dj.finite k (dj.ends 1 3))
+  have z := dp.finite d X
+  obtain ⟨b,t⟩ := xw.exact (d+2) (xw.form k 2 3) (dp.form d X) m z r
+  have v := da.exact_order (d+2) b (xw.form k 2 3) (dp.form d X) m z t
+  exact dp.below d _ _ (da.change (d+2) _ _ _ _ (xw.lines_iso d k 2 3 a (by omega) (by omega)) (da.refl (dp.form d X)) m z v)
+
++ db.scalar_exchange (d k : ℕ) (p : 2 ≤ d) (a : 0 < k) :
+    db.oldBelow d (xw.lines k 2 3) (xz.source k)
+  exact xz.restrict d k p a _ (xz.realize d k p a)
+
++ db.scalar_bound (d k : ℕ) (p : 2 ≤ d) (a : 0 < k)
+    (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow d) V) :
+    V (dal.edge 0 2 k)*V (dal.edge 1 3 k) ≤
+    (V (dal.edge 0 3 k)*V (dal.edge 1 2 k)+V (dal.edge 2 3 k)*V (dal.edge 0 1 k)) +
+    (k:ℝ)*((k:ℝ)-1)/2 + (k:ℝ)*(V (dal.edge 2 3 2)+V (dal.edge 0 1 2))
+  have h := v.mono _ _ (db.scalar_exchange d k p a)
+  unfold xz.source at h; rw [xz.bundle_price d V v,v.one,mul_one.real] at h
+  unfold xz.matchings at h; unfold xz.ends at h; unfold xz.third at h; unfold xw.lines at h
+  rw [v.add,v.add,v.mul,v.mul,v.mul] at h; exact h

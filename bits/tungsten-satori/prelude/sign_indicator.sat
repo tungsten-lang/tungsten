@@ -1,0 +1,66 @@
+-- Integrate the 0/1 indicator of a sign formula against a linear
+-- combination of polynomial signs. Intersections multiply indicators.
+-- Inclusion-exclusion prevents double counting overlapping alternatives.
+import sign_formula
+import finite_count_unique
+
++ fc.and (A B : Prop) : fc.bit (A ∧ B) = fc.bit A * fc.bit B
+  by_cases a : A
+  · rw [fc.yes _ a,fc.iff (A ∧ B) B (by tauto)]; ring
+  · rw [fc.no _ a,fc.no (A ∧ B) (by tauto)]; ring
+
++ fc.either (A B : Prop) : fc.bit (A ∨ B) = fc.bit A + fc.bit B - fc.bit A * fc.bit B
+  by_cases a : A
+  · rw [fc.yes _ a,fc.yes (A ∨ B) (by tauto)]; ring
+  · rw [fc.no _ a,fc.iff (A ∨ B) B (by tauto)]; ring
+
++ fc.gt (x : ℝ) : (cq.sign x + cq.sign x*cq.sign x)/2 = fc.bit (0 < x)
+  by_cases h : 0 < x
+  · rw [cq.pos _ h,fc.yes _ h]; ring
+  · rw [fc.no _ h]; by_cases z : x = 0
+    · rw [z,cq.zero]; ring
+    · rw [cq.neg x (by linarith)]; ring
+
++ fc.eq (x : ℝ) : 1-cq.sign x*cq.sign x = fc.bit (x = 0)
+  by_cases z : x = 0
+  · rw [fc.yes _ z,z,cq.zero]; ring
+  · rw [fc.no _ z,cq.square _ z]; ring
+
+-> fc.fold : qf.Form → (list ℝ → ℝ) → ℝ
+  | qf_pos p, k => (k p + k (ic.mul p p))/2
+  | qf_eq p, k => k [1] - k (ic.mul p p)
+  | qf_or a b, k => fc.fold a k + fc.fold b k - fc.fold a (fun p => fc.fold b (fun q => k (ic.mul p q)))
+  | qf_and a b, k => fc.fold a (fun p => fc.fold b (fun q => k (ic.mul p q)))
+
++ fc.fold_add (f : qf.Form) : ∀ k u v : list ℝ → ℝ, (∀ p, k p = u p + v p) →
+    fc.fold f k = fc.fold f u + fc.fold f v
+  induction f with p k u v e p k u v e a b i j k u v e a b i j k u v e
+  · simp only [fc.fold,e]; ring
+  · simp only [fc.fold,e]; ring
+  · have h : ∀ p, fc.fold b (fun q => k (ic.mul p q)) =
+        fc.fold b (fun q => u (ic.mul p q)) + fc.fold b (fun q => v (ic.mul p q))
+      intro p; apply j; intro q; exact e _
+    simp only [fc.fold]; rw [i k u v e,j k u v e,i _ _ _ h]; ring
+  · simp only [fc.fold]; apply i; intro p; apply j; intro q; exact e _
+
++ fc.fold_point (f : qf.Form) (t : ℝ) : ∀ c : ℝ, ∀ k : list ℝ → ℝ,
+    (∀ p, k p = c*cq.sign (ic.eval t p)) → fc.fold f k = c*fc.bit (qf.at t f)
+  induction f with p c k e p c k e a b i j c k e a b i j c k e
+  · simp only [fc.fold,qf.at,e,ic.eval_mul,cq.mul,←fc.gt]; ring
+  · have one : cq.sign (ic.eval t [1]) = 1
+      have g : ic.eval t [1] = 1 := by simp only [ic.eval]; ring
+      rw [g]; decide
+    simp only [fc.fold,qf.at,e,ic.eval_mul,cq.mul,one,←fc.eq]; ring
+  · have h : ∀ p, fc.fold b (fun q => k (ic.mul p q)) = (c*fc.bit (qf.at t b))*cq.sign (ic.eval t p)
+      intro p
+      have w := j (c*cq.sign (ic.eval t p)) (fun q => k (ic.mul p q))
+        (by intro q; rw [e,ic.eval_mul,cq.mul]; ring)
+      rw [w]; ring
+    simp only [fc.fold,qf.at]; rw [i c k e,j c k e,i _ _ h,fc.either]; ring
+  · simp only [fc.fold,qf.at]; rw [fc.and]
+    have h : ∀ p, fc.fold b (fun q => k (ic.mul p q)) = (c*fc.bit (qf.at t b))*cq.sign (ic.eval t p)
+      intro p
+      have w := j (c*cq.sign (ic.eval t p)) (fun q => k (ic.mul p q))
+        (by intro q; rw [e,ic.eval_mul,cq.mul]; ring)
+      rw [w]; ring
+    rw [i _ _ h]; ring

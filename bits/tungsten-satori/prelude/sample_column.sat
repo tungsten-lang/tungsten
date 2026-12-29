@@ -1,0 +1,58 @@
+-- Intersect any fiber with a nonzero polynomial over its first
+-- coordinate. The existing leaf emitter already checks the original
+-- formula, so no extra equation needs to be evaluated there.
+import sample_pairs
+
+-> lp.row (r : tf.Rect) (f : fq.Form) (x : ℝ) (p : list (list ℝ)) (z : ℝ × ℝ) : Prop :=
+  lx.row r f x z ∧ ic.eval (snd z) (bp.at x p) = 0
+
++ lp.only_y (r : tf.Rect) (f : fq.Form) (x : ℝ) (p : list (list ℝ))
+    (l h : ℝ) (left : Prop) (y : ℝ) (v : alg.Value (alg.Root.mk (bp.at x p) l h) y)
+    (z : ℝ × ℝ) (t : lx.slice (lp.row r f x p) snd l h left z) : z = (x,y)
+  have eq := v.only (snd z) t.2.1 t.2.2.1 t.1.2
+  rw [fc.eta z,t.1.1.2,eq]
+
++ lp.emit_y_ok (r : tf.Rect) (f : fq.Form) (a : alg.Root) (x : ℝ) (v : alg.Value a x)
+    (i : r.l ≤ a.lo) (j : a.hi ≤ r.h) (p : list (list ℝ)) (nz : ¬ic.zeros (bp.at x p)) :
+    lx.leaf (tf.verify r f) (lp.row r f x p) snd r.u r.w (lx.ystop a p) (lx.emit_y a f p)
+  intro l h left lo hi stop
+  have s := (lx.ystop_at a x v p nz l h).mp stop
+  unfold lx.emit_y; by_cases ok : lx.yowned a p l h left ∧ tf.test a (tf.Root.mk p l h) f
+  · rw [if_pos ok]
+    obtain ⟨y,u,w⟩ := lx.owned_root _ _ _ _ s ((lx.yowned_at a x v p nz l h left).mp ok.1)
+    have value : tf.Value a (tf.Root.mk p l h) x y := ⟨v,u⟩
+    have t := (tf.test_at a (tf.Root.mk p l h) x y value f).mp ok.2
+    have check : tf.verify r f (tf.Point.mk a (tf.Root.mk p l h))
+      have pair := (tf.pair_iff a (tf.Root.mk p l h)).mpr ⟨x,y,value⟩
+      exact ⟨i,j,pair.1,lo,hi,pair.2,ok.2⟩
+    have inside : tf.inside r x y
+      exact ⟨by linarith [v.low],by linarith [v.high],by linarith [w.1],by linarith [w.2.1]⟩
+    simp only [lx.ok]
+    exact lx.single (tf.verify r f) (tf.Point.mk a (tf.Root.mk p l h)) (lx.slice (lp.row r f x p) snd l h left) (x,y) check value ⟨⟨⟨⟨inside,t⟩,rfl⟩,u.zero⟩,w⟩ (lp.only_y r f x p l h left y u)
+  · rw [if_neg ok]; apply lx.empty; intro z t; apply ok
+    have b := t.1.2
+    have owned := lx.owns _ _ _ _ s (snd z) t.2 b
+    obtain ⟨y,u,w⟩ := lx.owned_root _ _ _ _ s owned
+    have hit := t.1.1.1.2
+    rw [lp.only_y r f x p l h left y u z t,fc.first,fc.second] at hit
+    exact ⟨(lx.yowned_at a x v p nz l h left).mpr owned,(tf.test_at a (tf.Root.mk p l h) x y ⟨v,u⟩ f).mpr hit⟩
+
+-> lp.column (r : tf.Rect) (f : fq.Form) (a : alg.Root) (p : list (list ℝ)) (m : ℕ) : lx.Result :=
+  lx.run (lx.ystop a p) (lx.emit_y a f p) m r.u r.w True
+
++ lp.column_ok (r : tf.Rect) (f : fq.Form) (a : alg.Root) (x : ℝ) (v : alg.Value a x)
+    (i : r.l ≤ a.lo) (j : a.hi ≤ r.h) (p : list (list ℝ)) (nz : ¬ic.zeros (bp.at x p)) (m : ℕ) :
+    lx.ok (tf.verify r f) (lp.row r f x p) (lp.column r f a p m)
+  have axis : lx.axis (lp.row r f x p) snd
+    intro z t u w k; exact lx.row_axis r f x z t u.1 w.1 k
+  have bounds : ∀ z, lp.row r f x p z → r.u ≤ snd z ∧ snd z ≤ r.w
+    intro z w; exact lx.row_bounds r f x z w.1
+  exact lx.full _ _ _ _ _ _ _ axis (lx.yorder a x v p nz) (lp.emit_y_ok r f a x v i j p nz) bounds m
+
++ lp.column_eventual (r : tf.Rect) (f : fq.Form) (a : alg.Root) (x : ℝ) (v : alg.Value a x)
+    (p : list (list ℝ)) (nz : ¬ic.zeros (bp.at x p)) :
+    ∃ j : ℕ, ∀ m : ℕ, j ≤ m → lx.done (lp.column r f a p m)
+  have e : lx.settles (lx.ystop a p) (fun _ => lx.emit_y a f p)
+    intro l h z; exact ⟨0,by intro n i left; exact lx.emit_y_done _ _ _ _ _ left⟩
+  obtain ⟨k,w⟩ := lx.diagonal _ _ e (lx.yorder a x v p nz) r.u r.w (lx.ylocal a x v p nz r.u r.w)
+  exact ⟨k,by intro m i; exact w m m i i True⟩

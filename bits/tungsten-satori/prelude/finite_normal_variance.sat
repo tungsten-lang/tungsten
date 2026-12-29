@@ -1,0 +1,49 @@
+-- Two choices of weight on the normal projection. The squared
+-- deviations below will control transport and overlap respectively.
+import finite_normal_dimension
+
++ fov.id (d : ℕ) : smq.tr d fp.unit = (d:ℝ)
+  unfold smq.tr; apply sum_below.eq_one.real; intro i hi; rw [fp.unit,if_pos (by rfl)]
+
++ fov.moments (k d : ℕ) (U : ℕ → ℕ → ℝ) :
+    smq.tr d (fhn.gram k U) = smq.tr k (sqf.form d U) ∧
+    smq.inner d (fhn.gram k U) (fhn.gram k U) = smq.inner k (sqf.form d U) (sqf.form d U)
+  constructor
+  · unfold smq.tr; unfold sqf.form; rw [sum_below.swap.real]
+    apply sum_below.congr; intro i hi; rw [fhn.gram,fbi.map,finite_l2.dot]
+  unfold smq.inner; rw [←ftd.axis]; unfold ftd.square; apply sum_below.congr; intro i hi
+  rw [finite_l2.dot]; apply sum_below.congr; intro j hj
+  rw [fhn.gram,fbi.map,finite_l2.dot_comm,pow_two.real,finite_l2.dot]
+
+-> fov.shift (c : ℝ) (W P : ℕ → ℕ → ℝ) : ℕ → ℕ → ℝ :=
+  stq.mix 1 (-9) (stq.mix 1 c W P) fp.unit
+
++ fov.variance (d : ℕ) (W P : ℕ → ℕ → ℝ) (c : ℝ)
+    (p : fp.proj d P) (q : smq.inner d P W = 0) :
+    smq.inner d (fov.shift c W P) (fov.shift c W P) =
+      smq.inner d W W-18*smq.tr d W+81*(d:ℝ)+(c*c-18*c)*smq.tr d P
+  rw [fov.shift,stq.bilinear,stq.bilinear,stq.identity,stq.identity,stq.trace,
+    fov.id,fov.tr d P p,smq.swap d W P,q]; ring
+
+-> fov.stats (d : ℕ) (W : ℕ → ℕ → ℝ) : Prop :=
+  smq.tr d W = 105 ∧ smq.inner d W W = 945
+
++ fov.rank (k d : ℕ) (m : 2 ≤ k) (h : (d:ℝ) = 15) (U P : ℕ → ℕ → ℝ)
+    (s : fov.stats d (fhn.gram k U)) (p : fov.normal k d U P)
+    (r : ℕ) (t : smq.tr d P = (d:ℝ)-(r:ℝ)) (a : ¬fpl.fill d (fbi.map k U)) :
+    smq.tr d P = 3
+  have z := fov.positive d (fov.shift 9 (fhn.gram k U) P)
+  rw [fov.variance d _ P 9 p.1 (fov.perp k d U P p),s.1,s.2] at z
+  have e : ((11:ℕ):ℝ) = 11 := by decide
+  have l : 11 < r := (cast_lt.real _ _).mp (by linarith)
+  have v : ((12:ℕ):ℝ) = 12 := by decide
+  linarith [fov.three k d m U P p a,(cast_le.real 12 r).mpr (by omega)]
+
++ fov.cost (d : ℕ) (h : (d:ℝ) = 15) (W P D : ℕ → ℕ → ℝ)
+    (s : fov.stats d W) (p : fp.proj d P) (q : smq.inner d P W = 0)
+    (r : smq.tr d P = 3) (e : smq.tr d D = 0) :
+    200*smq.inner d D P+20*smq.inner d D W ≤ 30+100*smq.inner d D D
+  have z := fov.positive d (stq.mix 1 (-10) (fov.shift 10 W P) D)
+  rw [stq.bilinear,fov.variance d W P 10 p q,s.1,s.2,smq.swap d (fov.shift 10 W P) D,
+    fov.shift,stq.linear,stq.linear,stq.identity] at z
+  linarith

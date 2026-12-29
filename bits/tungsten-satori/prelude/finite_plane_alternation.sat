@@ -1,0 +1,35 @@
+-- Moving the central factor to the other side preserves
+-- skew symmetry on both copies of the parameter space.
+import finite_plane_center
+import finite_plane_model
+
+-> fpl.parallel (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) : Prop :=
+  ∀ i j x a b, (finite_l2.dot d (fpl.com T i j (G a)) (T x (G b)) = finite_l2.dot d (fpl.com T i j (F a)) (T x (F b))) ∧
+    finite_l2.dot d (fpl.com T i j (F a)) (T x (G b)) = finite_l2.dot d (fpl.com T i j (G a)) (T x (F b))
+
++ fpl.paired (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (p : fhn.pair d F G) (o : α) (t : ∀ x z, finite_l2.dot d (T o (F x)) z = finite_l2.dot d (F x) z)
+    (l : ∀ x z, finite_l2.dot d (T o (G x)) z = finite_l2.dot d (G x) z) : fpl.parallel d F G T
+  intro i j x a b
+  obtain ⟨u,v,e⟩ := h.1 (T x (F b))
+  have m : ∀ y, finite_l2.dot d (T x (G b)) (F y) = finite_l2.dot d (T x (F b)) (G y)
+    intro y; have g := h.2.2.2.2.2.2.2 x o b y
+    rw [finite_l2.dot_comm,finite_l2.dot_comm d (T x (F b)),t,l] at g
+    rw [finite_l2.dot_comm,finite_l2.dot_comm d (T x (F b))]; exact g
+  have n : ∀ y, finite_l2.dot d (T x (G b)) (G y) = finite_l2.dot d (T x (F b)) (F y)
+    intro y; have g := h.2.2.2.2.2.2.1 x o b y
+    rw [finite_l2.dot_comm,finite_l2.dot_comm d (T x (F b)),l,t] at g
+    rw [finite_l2.dot_comm,finite_l2.dot_comm d (T x (F b))]; exact g
+  constructor
+  · rw [finite_l2.dot_comm,fpl.rotated d F G h.1 _ u v e p _ m n,
+      fpl.right d F G _ u v e,finite_l2.dot_comm d (G u),finite_l2.dot_comm d (F v),
+      fpl.ff d F G T h,fpl.gg d F G T h,fpl.switch d F G T h]
+  rw [finite_l2.dot_comm,fpl.rotated d F G h.1 _ u v e p _ m n,
+    fpl.right d F G _ u v e,finite_l2.dot_comm d (G u),finite_l2.dot_comm d (F v),
+    fpl.ff d F G T h,fpl.gg d F G T h,fpl.switch d F G T h]; ring
+
++ fpl.central_skew (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (x : α) (t : fpl.center T x) (i j : α) (u v : ℕ → ℝ) :
+    finite_l2.dot d (fpl.com T i j u) (T x v) = -finite_l2.dot d (fpl.com T i j v) (T x u)
+  rw [fpl.skew d F G T h,fpl.com,fpl.sub,←t j v,←t i v,←t i (T j v),←t j (T i v),
+    fpl.adj d F G T h x,fpl.adj d F G T h x (T j (T i v)),fpl.sub]

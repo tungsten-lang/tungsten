@@ -1,0 +1,46 @@
+-- Transform q = (l + h*t)/(1 + t) to a pair of polynomials.
+-- Indices deliberately share a single variable. A sum uses a common
+-- denominator, so no division or coefficient normalization is needed.
+import interval_coefficients
+import strassen_expressions
+
+-> ic.at (a : sc.Expr) (q : ℝ) : ℝ := sc.eval (fun _ => q) a
+
+-> ic.den : sc.Expr → list ℝ
+  | sc_one => [1]
+  | sc_arg i => [1,1]
+  | sc_sum a b => ic.mul (ic.den a) (ic.den b)
+  | sc_product a b => ic.mul (ic.den a) (ic.den b)
+
+-> ic.num (l h : ℝ) : sc.Expr → list ℝ
+  | sc_one => [1]
+  | sc_arg i => [l,h]
+  | sc_sum a b => ic.add (ic.mul (ic.num l h a) (ic.den b)) (ic.mul (ic.num l h b) (ic.den a))
+  | sc_product a b => ic.mul (ic.num l h a) (ic.num l h b)
+
++ ic.positive (t : ℝ) (p : 0 ≤ t) (a : sc.Expr) : 0 < ic.eval t (ic.den a)
+  induction a with i a b u w a b u w
+  · simp [ic.den,ic.eval]
+  · simp [ic.den,ic.eval]; linarith
+  · simp only [ic.den,ic.eval_mul]; exact mul_pos.real _ _ u w
+  · simp only [ic.den,ic.eval_mul]; exact mul_pos.real _ _ u w
+
++ ic.substitute (l h q t : ℝ) (e : q*(1+t) = l+h*t) (a : sc.Expr) :
+    ic.eval t (ic.num l h a) = ic.at a q * ic.eval t (ic.den a)
+  unfold ic.at
+  induction a with i a b u w a b u w
+  · simp [ic.eval,ic.den,ic.num,sc.eval]
+  · simp [ic.eval,ic.den,ic.num,sc.eval]; nlinarith
+  · simp only [ic.eval_add,ic.eval_mul,ic.num,ic.den,u,w,sc.eval]; ring
+  · simp only [ic.eval_mul,ic.num,ic.den,u,w,sc.eval]; ring
+
+-> ic.gap (l h : ℝ) (a b : sc.Expr) : list ℝ :=
+  ic.add (ic.mul (ic.num l h b) (ic.den a))
+    (ic.scale (-1) (ic.mul (ic.num l h a) (ic.den b)))
+
++ ic.identity (l h q t : ℝ) (e : q*(1+t) = l+h*t) (a b : sc.Expr) :
+    ic.eval t (ic.gap l h a b) =
+      (ic.at b q-ic.at a q)*(ic.eval t (ic.den a)*ic.eval t (ic.den b))
+  unfold ic.gap
+  rw [ic.eval_add,ic.eval_scale,ic.eval_mul,ic.eval_mul,ic.substitute l h q t e b,ic.substitute l h q t e a]
+  ring

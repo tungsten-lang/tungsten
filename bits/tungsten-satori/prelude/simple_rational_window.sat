@@ -1,0 +1,40 @@
+-- No gain from arbitrary real coefficients at the triangular
+-- count in dimension at least four. Normalize both multipliers
+-- to one when testing strict improvement.
+import simple_rational_formula
+import simple_pairing_window
+
++ sfm.real_of_rat (k r : ℕ) (x z : ℝ) (h : sfm.rational_formula k r x z) :
+    sfm.realizes k r x z
+  obtain ⟨U,V,A,B,C,D,t,_⟩ := h
+  exact ⟨U,V,A,B,C,D,t⟩
+
++ spn.over_rat (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
+    (x : ℝ) (g : fsl.rational x) (h : spn.exists_at k r) :
+    sfm.rational_formula k r x x
+  obtain ⟨A,B,f⟩ := h
+  obtain ⟨C,D,a,b,t,_⟩ := spn.rationalize k r l y A B f
+  exact spn.formula k r y x g C D t a b
+
++ sfm.over_rat (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
+    (x z : ℝ) (p : x ≠ 0) (g : fsl.rational x) :
+    sfm.realizes k r x z ↔ sfm.rational_formula k r x z
+  constructor
+  · intro h
+    obtain ⟨q,t⟩ := (sfm.triangular_iff k r (by omega) y x z p).mp h
+    rw [←q]; exact spn.over_rat k r l y x g t
+  · exact sfm.real_of_rat k r x z
+
++ spn.rational_window :
+    (∃ k r x z, 1 < k ∧ x ≠ 0 ∧ spn.beats k r x z) ↔
+      ∃ k r, 24 ≤ k ∧ k ≤ 30 ∧ 2*r = k*(k+1) ∧ sfm.rational_formula k r 1 1
+  constructor
+  · intro t; obtain ⟨k,r,A,B,a,b,y,f,_⟩ := spn.window.mp t
+    refine ⟨k,r,a,b,y,?_⟩
+    apply spn.over_rat k r (by omega) y 1
+    · exact ⟨1,rat_cast_one.real⟩
+    · exact ⟨A,B,f⟩
+  · intro t; obtain ⟨k,r,a,b,y,g⟩ := t
+    refine ⟨k,r,1,1,by omega,by decide,?_⟩
+    apply (spn.criterion k r (by omega) 1 1 (by decide)).mpr
+    exact ⟨a,b,y,by rfl,(sfm.equal_iff k r (by omega) y 1 (by decide)).mp (sfm.real_of_rat k r 1 1 g)⟩

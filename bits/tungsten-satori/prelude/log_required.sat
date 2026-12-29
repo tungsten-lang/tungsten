@@ -1,0 +1,70 @@
+-- Compile the requests for one branch to two sets of original
+-- positions. Keep the original numbering when positions are banned.
+import core_constrained
+import log_pin_split
+
+-> mpr.allowed (cs : list mcf.Pin) (i j : ℕ) : Prop :=
+  all (fun c => mcf.Pin.branch c = i → ¬mcf.Pin.take c → ¬mcf.Pin.row c = j) cs
+
+-> mpr.need (cs : list mcf.Pin) (i j : ℕ) : Prop :=
+  ¬all (fun c => mcf.Pin.branch c = i → mcf.Pin.take c → ¬mcf.Pin.row c = j) cs
+
+-> mpr.keys (cs : list mcf.Pin) (i : ℕ) (rs : list fme.Row) : list ℕ :=
+  filter (mpr.allowed cs i) (frc.keys rs)
+
+-> mpr.locked (cs : list mcf.Pin) (i : ℕ) (rs : list fme.Row) : list ℕ :=
+  filter (mpr.need cs i) (mpr.keys cs i rs)
+
+-> mpr.consistent (cs : list mcf.Pin) (i : ℕ) (rs : list fme.Row) : Prop :=
+  mcf.want cs i (mpr.locked cs i rs)
+
++ mpr.distinct (cs : list mcf.Pin) (i : ℕ) (rs : list fme.Row) :
+    mco.unique (mpr.keys cs i rs)
+  exact mco.unique_filter _ _ (mnc.keys_once rs)
+
++ mpr.active (cs : list mcf.Pin) (i : ℕ) (rs : list fme.Row) (is : list ℕ)
+    (a : mco.sub is (frc.keys rs)) (h : mcf.want cs i is) : mco.sub is (mpr.keys cs i rs)
+  rw [mcf.want,list.all_iff] at h
+  intro j m; rw [mpr.keys,mco.in_filter]; refine ⟨a j m,?_⟩
+  rw [mpr.allowed,list.all_iff]; intro c k b n e
+  have u := h c k b
+  rw [mcf.keep,if_neg n,e] at u; exact u m
+
++ mpr.required (cs : list mcf.Pin) (i j : ℕ) (is : list ℕ)
+    (h : mcf.want cs i is) (a : mpr.need cs i j) : j ∈ is
+  rw [mcf.want,list.all_iff] at h
+  by_contra k; apply a; rw [list.all_iff]
+  intro c m b n e; have u := h c m b
+  rw [mcf.keep,if_pos n,e] at u; exact k u
+
++ mpr.omitted (cs : list mcf.Pin) (i : ℕ) (rs : list fme.Row) (is : list ℕ)
+    (a : mco.sub is (mpr.keys cs i rs)) (c : mcf.Pin) (k : c ∈ cs) (b : c.branch = i)
+    (n : ¬c.take) : ¬c.row ∈ is
+  intro e; have u := a c.row e; rw [mpr.keys,mco.in_filter] at u
+  have g := u.2; rw [mpr.allowed,list.all_iff] at g; exact g c k b n rfl
+
++ mpr.normalize (cs : list mcf.Pin) (i : ℕ) (rs : list fme.Row) (is : list ℕ) :
+    (mco.sub is (frc.keys rs) ∧ mcf.want cs i is) ↔
+      mpr.consistent cs i rs ∧ mop.fit (mpr.need cs i) (mpr.keys cs i rs) is
+  constructor
+  · intro h; have a := mpr.active cs i rs is h.1 h.2
+    refine ⟨?_,a,?_⟩
+    · rw [mpr.consistent,mcf.want,list.all_iff]; intro c m b
+      by_cases k : c.take
+      · have u := h.2; rw [mcf.want,list.all_iff] at u
+        have v := u c m b; rw [mcf.keep,if_pos k] at v
+        rw [mcf.keep,if_pos k,mpr.locked,mco.in_filter]
+        refine ⟨a c.row v,?_⟩; intro g; rw [list.all_iff] at g; exact g c m b k rfl
+      · rw [mcf.keep,if_neg k]
+        have s : mco.sub (mpr.locked cs i rs) (mpr.keys cs i rs)
+          intro x e; rw [mpr.locked,mco.in_filter] at e; exact e.1
+        exact mpr.omitted cs i rs (mpr.locked cs i rs) s c m b k
+    · intro x e; rw [mco.in_filter] at e; exact mpr.required cs i x is h.2 e.2
+  · intro h; constructor
+    · intro x m; have u := h.2.1 x m; rw [mpr.keys,mco.in_filter] at u; exact u.1
+    · rw [mcf.want,list.all_iff]; intro c m b
+      by_cases k : c.take
+      · have u := h.1; rw [mpr.consistent,mcf.want,list.all_iff] at u
+        have v := u c m b; rw [mcf.keep,if_pos k] at v ⊢
+        exact h.2.2 c.row v
+      · rw [mcf.keep,if_neg k]; exact mpr.omitted cs i rs is h.2.1 c m b k

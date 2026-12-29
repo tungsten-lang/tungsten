@@ -1,0 +1,164 @@
+-- At a fixed support, interpret the integer comparisons of spectral.extension
+-- by actual products and direct sums. R is a partial evaluation in value units
+-- (before taking logarithms), needed only on the generated subsemiring.
+import spectral_extension
+
+prop_structure spectral.Partial (D : spectral.Data α) (s : ℝ) (R : α → ℝ → Prop) :=
+  positive : ∀ u a, R u a → 0 < a
+  unit : ∃ u, D.mark u 0 ∧ R u 1
+  mul : ∀ u v a b, R u a → R v b → ∃ w, D.product u v w ∧ R w (a*b)
+  sum : ∀ u v a b, R u a → R v b → ∃ w, D.block u v w s ∧ R w (a+b)
+  order : ∀ u v a b, R u a → R v b → D.below u v → a ≤ b
+
+-- A realization has to work simultaneously at the given partial
+-- evaluation and at every spectral point of the larger system.
+-> spectral.rep (D : spectral.Data α) (s : ℝ) (R : α → ℝ → Prop)
+    (x : β → α) (a : β → ℝ) (f : (β → ℝ) → ℝ) : Prop :=
+  ∃ u, R u (f a) ∧ ∀ H, spectral.Point D H → spectral.value s (H u) = f (fun i => H (x i))
+
++ spectral.rep_mul (D : spectral.Data α) (s : ℝ) (R : α → ℝ → Prop) (q : spectral.Partial D s R)
+    (x : β → α) (a : β → ℝ) (f g : (β → ℝ) → ℝ)
+    (hf : spectral.rep D s R x a f) (hg : spectral.rep D s R x a g) :
+    spectral.rep D s R x a (fun v => f v * g v)
+  obtain ⟨u,ru,eu⟩ := hf; obtain ⟨v,rv,ev⟩ := hg
+  obtain ⟨w,m,rw1⟩ := q.mul u v _ _ ru rv
+  refine ⟨w,rw1,?_⟩; intro H h
+  rw [spectral.multiplicative D H h u v w s m,eu H h,ev H h]
+
++ spectral.rep_sum (D : spectral.Data α) (s : ℝ) (hs : 0 < s) (R : α → ℝ → Prop) (q : spectral.Partial D s R)
+    (x : β → α) (a : β → ℝ) (f g : (β → ℝ) → ℝ)
+    (hf : spectral.rep D s R x a f) (hg : spectral.rep D s R x a g) :
+    spectral.rep D s R x a (fun v => f v + g v)
+  obtain ⟨u,ru,eu⟩ := hf; obtain ⟨v,rv,ev⟩ := hg
+  obtain ⟨w,m,rw1⟩ := q.sum u v _ _ ru rv
+  refine ⟨w,rw1,?_⟩; intro H h
+  rw [h.direct u v w s m hs,eu H h,ev H h]
+
++ spectral.rep_poly (D : spectral.Data α) (s : ℝ) (hs : 0 < s)
+    (R : α → ℝ → Prop) (q : spectral.Partial D s R) (x : β → α) (a : β → ℝ)
+    (prices : ∀ i, R (x i) (spectral.value s (a i))) (p : (β → ℝ) → ℝ)
+    (hp : spectral.polynomial s p) : spectral.rep D s R x a p
+  have one : spectral.rep D s R x a (fun v => 1)
+    obtain ⟨u,mark,ru⟩ := q.unit
+    refine ⟨u,ru,?_⟩; intro H h; rw [h.calibrated u 0 mark]
+    unfold spectral.value; rw [div_def.real,zero_mul.real,exp_zero]
+  apply hp (spectral.rep D s R x a)
+  · intro m hm; apply hm (spectral.rep D s R x a)
+    · intro n hn
+      have copies : ∀ j : ℕ, spectral.rep D s R x a (fun v => ((j+1 : ℕ) : ℝ))
+        intro j; induction j with j ih
+        · simpa using one
+        · rw [cast_succ.real (succ j)]
+          exact spectral.rep_sum D s hs R q x a _ _ ih one
+      have eq : n-1+1 = n := by omega
+      have w := copies (n-1); rw [eq] at w; exact w
+    · intro i k
+      induction k with k ih
+      · simpa [exp_zero] using one
+      · have arg : spectral.rep D s R x a (fun v => exp (v i / s)) :=
+          ⟨x i,prices i,by intro H h; rfl⟩
+        have eq : (fun v : β → ℝ => exp (((k+1 : ℕ) : ℝ)*(v i/s))) =
+            (fun v => exp ((k : ℝ)*(v i/s)) * exp (v i/s))
+          funext v; rw [cast_succ.real,← exp_add]; congr 1; ring
+        change spectral.rep D s R x a (fun v => exp (((k+1 : ℕ) : ℝ)*(v i/s)))
+        rw [eq]; exact spectral.rep_mul D s R q x a _ _ ih arg
+    · exact spectral.rep_mul D s R q x a
+  · exact spectral.rep_sum D s hs R q x a
+
+-- The independent spectral comparison hypothesis is explicit. Only
+-- strict inequalities on pairs in the generated domain are required.
+-> spectral.detects (D : spectral.Data α) (s : ℝ) (R : α → ℝ → Prop) : Prop :=
+  ∀ u v a b, R u a → R v b →
+    (∀ H, spectral.Point D H → spectral.value s (H u) < spectral.value s (H v)) → D.below u v
+
++ spectral.extend_by_comparison (D : spectral.Data α) (r : spectral.ranked D)
+    (s : ℝ) (hs : 0 < s) (R : α → ℝ → Prop) (q : spectral.Partial D s R)
+    (cmpR : ∀ u v b c, R u b → R v c →
+      (∀ H, spectral.Point D H → spectral.value s (H u) < spectral.value s (H v)) → b ≤ c)
+    (x : β → α) (a : β → ℝ)
+    (prices : ∀ i, R (x i) (spectral.value s (a i))) :
+    ∃ H, spectral.Point D H ∧ ∀ i, H (x i) = a i
+  apply (spectral.extension D r x a s hs).mpr
+  intro m p hm hp cmp
+  have poly : spectral.polynomial s m := by intro P c add; exact c m hm
+  obtain ⟨u,ru,eu⟩ := spectral.rep_poly D s hs R q x a prices m poly
+  obtain ⟨v,rv,ev⟩ := spectral.rep_poly D s hs R q x a prices p hp
+  apply cmpR u v _ _ ru rv
+  intro H h; rw [eu H h,ev H h]; exact cmp H h
+
++ spectral.extend_partial (D : spectral.Data α) (r : spectral.ranked D)
+    (s : ℝ) (hs : 0 < s) (R : α → ℝ → Prop) (q : spectral.Partial D s R)
+    (detect : spectral.detects D s R) (x : β → α) (a : β → ℝ)
+    (prices : ∀ i, R (x i) (spectral.value s (a i))) :
+    ∃ H, spectral.Point D H ∧ ∀ i, H (x i) = a i
+  apply spectral.extend_by_comparison D s R x a r hs q _ prices
+  intro u v b c ru rv cmp
+  exact q.order u v b c ru rv (detect u v b c ru rv cmp)
+
+-- Ordinary comparison only gives X^n ≤ C Y^n. Build the actual powers
+-- and C-fold sums in the domain of R, then eliminate the fixed overhead.
+-> spectral.repeat (op : α → α → α → Prop) (u : α) (n : ℕ) (w : α) : Prop :=
+  ∀ P : ℕ → α → Prop, P 1 u →
+    (∀ j v z, P j v → op v u z → P (j+1) z) → P n w
+
++ spectral.iterate (op : α → α → α → Prop) (u : α) (R : α → ℝ → Prop) (f : ℕ → ℝ)
+    (base : R u (f 1)) (step : ∀ j v, R v (f j) → ∃ w, op v u w ∧ R w (f (j+1)))
+    (n : ℕ) (pos : 0 < n) : ∃ w, spectral.repeat op u n w ∧ R w (f n)
+  have aux : ∀ k : ℕ, ∃ w, spectral.repeat op u (k+1) w ∧ R w (f (k+1))
+    intro k; induction k with k ih
+    · exact ⟨u,by intro P a b; exact a,base⟩
+    · obtain ⟨v,p,rv⟩ := ih
+      obtain ⟨w,m,rw1⟩ := step _ v rv
+      refine ⟨w,?_,rw1⟩; intro P a b
+      exact b _ v w (p P a b) m
+  have eq : n-1+1 = n := by omega
+  have h := aux (n-1); rw [eq] at h; exact h
+
++ spectral.absorb_copies (a b C : ℝ) (ha : 0 < a) (hb : 0 < b) (hc : 1 ≤ C)
+    (h : ∀ n : ℕ, 0 < n → a^n ≤ C*b^n) : a ≤ b
+  by_contra bad
+  have gap : 0 < log a - log b := by linarith [(log_lt_log b a hb ha).mpr (by linarith)]
+  obtain ⟨n,hn⟩ := exists_nat_gt.real (log C / (log a - log b))
+  have gt := (div_lt_iff.real _ _ _ gap).mp hn
+  have np : 0 < n
+    by_contra nz
+    have eq : n = 0 := by omega
+    rw [eq,cast_zero.real,zero_mul.real] at gt
+    linarith [log_nonneg C hc]
+  have hi := exp_lt_exp_of_lt (log C + (n : ℝ)*log b) ((n : ℝ)*log a) (by nlinarith)
+  rw [exp_add,exp_log C (by linarith),exp_nat_mul,exp_nat_mul,exp_log a ha,exp_log b hb] at hi
+  linarith [h n np]
+
+-> spectral.power_comparison (D : spectral.Data α) (s : ℝ) (R : α → ℝ → Prop) : Prop :=
+  ∀ u v a b, R u a → R v b →
+    (∀ H, spectral.Point D H → spectral.value s (H u) < spectral.value s (H v)) →
+    ∃ C : ℕ, 0 < C ∧ ∀ n : ℕ, 0 < n → ∀ X Y Z,
+      spectral.repeat D.product u n X → spectral.repeat D.product v n Y →
+      spectral.repeat (fun i j k => D.block i j k s) Y C Z → D.below X Z
+
++ spectral.extend_ordinary (D : spectral.Data α) (r : spectral.ranked D)
+    (s : ℝ) (hs : 0 < s) (R : α → ℝ → Prop) (q : spectral.Partial D s R)
+    (detect : spectral.power_comparison D s R) (x : β → α) (a : β → ℝ)
+    (prices : ∀ i, R (x i) (spectral.value s (a i))) :
+    ∃ H, spectral.Point D H ∧ ∀ i, H (x i) = a i
+  apply spectral.extend_by_comparison D s R x a r hs q _ prices
+  intro u v b c ru rv cmp
+  obtain ⟨C,pos,transfer⟩ := detect u v b c ru rv cmp
+  have cap : 1 ≤ (C : ℝ) := by simpa using (cast_le.real 1 C).mpr (by omega)
+  apply spectral.absorb_copies b c _ (q.positive u b ru) (q.positive v c rv) cap
+  intro n hn
+  have power : ∀ t d, R t d → ∃ T, spectral.repeat D.product t n T ∧ R T (d^n)
+    intro t d rt
+    refine spectral.iterate D.product t R (fun j => d^j) n ?_ ?_ hn
+    · rw [pow_one.real]; exact rt
+    · intro j w rw1; rw [pow_succ.real]; exact q.mul w t _ _ rw1 rt
+  obtain ⟨X,px,rx⟩ := power u b ru
+  obtain ⟨Y,py,ry⟩ := power v c rv
+  have sum : ∃ Z, spectral.repeat (fun i j k => D.block i j k s) Y C Z ∧ R Z ((C : ℝ)*c^n)
+    refine spectral.iterate _ Y R (fun j => (j : ℝ)*c^n) C ?_ ?_ pos
+    · rw [cast_one.real,one_mul.real]; exact ry
+    · intro j w rw1
+      have eq : ((j+1 : ℕ) : ℝ)*c^n = (j : ℝ)*c^n+c^n := by rw [cast_succ.real]; ring
+      rw [eq]; exact q.sum w Y _ _ rw1 ry
+  obtain ⟨Z,pz,rz⟩ := sum
+  exact q.order X Z _ _ rx rz (transfer n hn X Y Z px py pz)

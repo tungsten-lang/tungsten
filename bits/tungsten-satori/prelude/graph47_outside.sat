@@ -1,0 +1,52 @@
+-- Delete an edge and its common neighbors. Each remaining vertex
+-- belongs to exactly one of three classes (10, 01, 00).
+import graph47_local
+
+-> g47.rest (E : ℕ → ℕ → ℝ) (i j t : ℕ) : ℝ :=
+  1-gnb.common E i j t-fp.unit i t-fp.unit j t
+
+-> g47.tag (E : ℕ → ℕ → ℝ) (i j t : ℕ) : ℕ :=
+  if E i t = 1 then 0 else if E j t = 1 then 1 else 2
+
+-> g47.outside (E : ℕ → ℕ → ℝ) (i j t : ℕ) : Prop :=
+  t < 1127 ∧ i ≠ t ∧ j ≠ t ∧ g47.tag E i j t < 3 ∧
+  E i t = fp.unit 0 (g47.tag E i j t) ∧ E j t = fp.unit 1 (g47.tag E i j t)
+
++ g47.rest_value (E : ℕ → ℕ → ℝ) (s : srg.graph 1127 E)
+    (i j : ℕ) (hi : i < 1127) (hj : j < 1127) (e : i ≠ j) (t : ℕ) (ht : t < 1127) :
+    g47.rest E i j t = 0 ∨ g47.rest E i j t = 1 ∧ g47.outside E i j t
+  unfold g47.rest; unfold gnb.common
+  by_cases a : i = t
+  · left; rw [←a,s.1 i hi,fp.unit,if_pos (by rfl),if_neg e]; ring
+  by_cases b : j = t
+  · left; rw [←b,s.1 j hj,fp.unit,if_neg (by omega),if_pos (by rfl)]; ring
+  rw [fp.unit,if_neg (by omega),if_neg (by omega)]
+  obtain u | u := s.2.1 i hi t ht <;> obtain v | v := s.2.1 j hj t ht
+  · right; refine ⟨by rw [u,v]; ring,ht,a,b,?_⟩; unfold g47.tag; rw [u,v]; decide
+  · right; refine ⟨by rw [u,v]; ring,ht,a,b,?_⟩; unfold g47.tag; rw [u,v]; decide
+  · right; refine ⟨by rw [u,v]; ring,ht,a,b,?_⟩; unfold g47.tag; rw [u,v]; decide
+  · left; rw [u,v]; ring
+
++ g47.list (E : ℕ → ℕ → ℝ) (h : srg.regular 1127 486 165 243 E)
+    (i j : ℕ) (hi : i < 1127) (hj : j < 1127) (e : i ≠ j) (o : E i j = 1) :
+    ∃ S : ℕ → ℕ, (∀ t < 960, g47.outside E i j (S t)) ∧
+      ∀ t < 960, ∀ v < 960, S t = S v → t = v
+  have a := g47.rest_value E h.1 i j hi hj e
+  have b : sel.bits 1127 (g47.rest E i j)
+    intro t ht; obtain p | p := a t ht
+    · left; exact p
+    · right; exact p.1
+  have r : ∀ t < 1127, (∑ l < 1127, fp.unit t l) = 1
+    intro t ht; rw [←sum_below.single.real (fun l => 1) 1127 t ht]
+    apply sum_below.congr; intro l hl; unfold fp.unit; ring
+  have v : (∑ t < 1127, gnb.common E i j t) = 165
+    have p := h.2.2 i hi j hj; rw [o,fp.unit,if_neg (by omega)] at p
+    unfold finite_l2.dot at p; unfold gnb.common; linarith
+  have f : (∑ t < 1127, g47.rest E i j t) = ((960:ℕ):ℝ)
+    unfold g47.rest; rw [sum_sub.real,sum_sub.real,sum_sub.real,sum_const.real,v,r i hi,r j hj]; decide
+  obtain ⟨S,g,u,_⟩ := sel.exact_list 1127 960 _ b f
+  refine ⟨S,?_,u⟩
+  intro t ht; obtain ⟨w,l⟩ := g t ht
+  obtain p | p := a _ w
+  · exfalso; linarith
+  · exact p.2

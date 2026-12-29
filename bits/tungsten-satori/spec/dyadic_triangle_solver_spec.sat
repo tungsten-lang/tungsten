@@ -1,0 +1,118 @@
+-- A live term off the face, a live diagonal term, and code gaps.
+import dyadic_triangle_solver
+
+-> tcycle.x (s : ℕ) : ℕ :=
+  if s = 1 then db.pair 0 2 else if s = 3 then db.pair 2 0 else db.pair 2 1
+
++ tcycle.four (p : ℕ → Prop) (a : p 0) (b : p 1) (c : p 2) (d : p 3) : ∀ i < 4, p i
+  intro i hi; by_cases e : i = 0
+  · rw [e]; exact a
+  · by_cases f : i = 1
+    · rw [f]; exact b
+    · by_cases g : i = 2
+      · rw [g]; exact c
+      · have k : i = 3 := by omega
+        rw [k]; exact d
+
++ tcycle.noise : dc4.hit 2 4 tcycle.x 2 2 4 5 ∧ ¬dc4.balance 2 tcycle.x
+  have a : tcycle.x 0 = db.pair 2 1 := by rfl
+  have b : tcycle.x 1 = db.pair 0 2 := by rfl
+  have c : tcycle.x 2 = db.pair 2 1 := by rfl
+  have h : tcycle.x 3 = db.pair 2 0 := by rfl
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · apply tcycle.four (fun s => dc4.good 2 4 s (tcycle.x s)) <;> simp only [a,b,c,h,dc4.good,(db.pair_spec _ _).1,(db.pair_spec _ _).2] <;> decide
+  · apply tcycle.four (fun s => dc4.row 2 2 2 4 5 s = dc4.code 2 (db.fst (tcycle.x s)) (db.snd (tcycle.x s)) s) <;> simp only [a,b,c,h,(db.pair_spec _ _).1,(db.pair_spec _ _).2] <;> decide
+  · unfold dc4.balance; simp only [dc4.weight,a,b,c,h,(db.pair_spec _ _).2]
+
++ tcycle.filtered :
+    da.act 4 (dc4.source 2 16) (dc4.W 2 4) tcycle.x = 1 ∧ da.value 4 (dc4.target 2 4) tcycle.x = 0
+  have a := dc4.action 2 4 16 tcycle.x
+  have b := dc4.value 2 4 tcycle.x
+  have yes : dc4.survives 2 4 16 tcycle.x
+    exact ⟨2,by decide,2,by decide,4,by decide,5,by decide,(tcycle.noise).1⟩
+  have no : ¬dc4.out 2 4 tcycle.x
+    intro t; obtain ⟨u,hu,v,hv,h⟩ := t
+    have e := dc4.origin 2 tcycle.x u v h
+    have r := dc4.start 2 tcycle.x u v h 1 (by decide) (by left; decide)
+    have bad : tcycle.x 0 ≠ tcycle.x 1 := by decide
+    apply bad; rw [e,r]
+  unfold db.bit at a b; rw [if_pos yes] at a; rw [if_neg no] at b
+  exact ⟨a,b⟩
+
++ tcycle.diagonal : dc4.hit 2 4 (fun _ => db.pair 3 3) 3 6 9 12
+  have t : dc4.agree 2 (fun _ => db.pair 3 3) 3 3
+    intro i hi; have q : dj.prefix 2 2 i := by unfold dj.prefix; unfold dj.ends; omega
+    simp [dj.label,q]
+  exact dc4.realize 2 4 _ 3 3 (by decide) (by decide) t
+
++ tcycle.gap : dc4.W 2 4 0 3 0 = 0
+  have t : ∀ a b, db.pair a b ≠ 3
+    intro a b; unfold db.pair; by_cases h : a+b ≤ 1
+    · have u := mul_le_mul.nat (a+b) 1 (a+b) 1 h h (by omega) (by omega)
+      omega
+    · have u := mul_le_mul.nat 2 (a+b) 2 (a+b) (by omega) (by omega) (by omega) (by omega)
+      omega
+  unfold dc4.W; unfold db.bit; apply if_neg; intro k; exact t _ _ k.1.1
+
++ tcycle.range : dc4.W 2 4 0 (db.pair 4 1) (dc4.code 2 4 1 0) = 0
+  unfold dc4.W; unfold db.bit; apply if_neg; intro k
+  have a := k.1.2.1; rw [(db.pair_spec 4 1).1] at a; omega
+
++ tcycle.dummy : dc4.W 3 4 2 (db.pair 0 1) (dc4.code 3 0 1 2) = 0
+  decide
+
++ tcycle.small : db.triangle_decide 0 (dnet.unit 4) (dnet.Word.mk 1 1 1 1) = dnet_yes
+  decide
+
++ tcycle.five : db.triangle_decide 0 (dnet.unit 5) (dnet.Word.mk 1 1 1 1) = dnet_no
+  decide
+
++ tcycle.unused : db.triangle_decide 1 (dnet.unit 2) (dnet.Word.mk 1 1 1 1) = dnet_no
+  decide
+
++ tcycle.seven : db.triangle_decide 0 (dnet.Word.mk 1 1 1 1) (dnet.unit 7) = dnet_yes
+  decide
+
++ tcycle.six : db.triangle_decide 0 (dnet.Word.mk 1 1 1 1) (dnet.unit 6) = dnet_unknown
+  decide
+
++ tcycle.empty : db.triangle_decide 0 (dnet.unit 0) (dnet.unit 7) = dnet_unknown ∧
+    db.triangle_decide 1 (dnet.unit 1) (dnet.unit 0) = dnet_unknown
+  decide
+
++ tcycle.asymmetric :
+    db.newBelow 0 (sc.num db.new 48) (dnet.tensor (dnet.Word.mk 3 1 3 5)) ∧
+    ¬db.newBelow 0 (sc.num db.new 49) (dnet.tensor (dnet.Word.mk 3 1 3 5))
+  rw [db.triangle_subrank 0 48 _ (by decide) (by decide),db.triangle_subrank 0 49 _ (by decide) (by decide)]; decide
+
++ tcycle.transfer :
+    db.newBelow 3 (dnet.tensor (dnet.Word.mk 2 3 1 2)) (dnet.tensor (dnet.Word.mk 2 2 2 3))
+  exact db.triangle_yes 3 _ _ (by decide)
+
++ tcycle.rejected :
+    ¬db.newBelow 0 (dnet.tensor (dnet.Word.mk 2 3 1 2)) (dnet.tensor (dnet.Word.mk 2 2 1 3))
+  exact db.triangle_no 0 _ _ (by decide)
+
++ tcycle.bundles :
+    db.newBelow 1 (dnet.tensor (dnet.Word.mk 2 3 4 2)) (dnet.tensor (dnet.unit 784))
+  exact db.triangle_yes 1 _ _ (by decide)
+
++ tcycle.equality (H : db.Old → ℝ) (h : spectral.Point (db.Odata 2 1) H) :
+    ¬db.relative 2 1 H db.spokes db.ab (log 2-H db.wire)
+  intro t
+  have f := db.cycle_certificate 2 (by decide) 1 (by decide) H h _ t
+  have e : ((2:ℕ):ℝ) = 2 := by decide
+  rw [e] at f; linarith
+
++ tcycle.boundary (H : db.Old → ℝ) (h : spectral.Point (db.Odata 2 1) H)
+    (e : 3*H db.wire = 2*log 2) :
+    ∃ G, db.extension 2 1 H G ∧ H db.wire < G db.ap + G db.bp
+  exact db.above_small_arity 2 (by decide) (by decide) 1 (by decide) H h (by linarith [log_pos 2 (by decide)])
+
++ tcycle.equal_prices (s x : ℝ) (t : db.triangle 0 s x x x) : 2*(s*log 2) ≤ 3*x
+  linarith [db.triangle_floor s x x x t]
+
++ tcycle.zero_scale (H : db.Old → ℝ) (h : spectral.Point (db.Odata 2 0) H) :
+    2*(0*log 2) ≤ dc4.path 2 H 0 + dc4.path 2 H 1
+  have u := db.path_sum 2 (by decide) 0 H h
+  rw [dj.two] at u; exact u

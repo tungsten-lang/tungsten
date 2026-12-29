@@ -1,0 +1,21 @@
+import finite_cross_recovery
+
+-> tfm.linear (i j : ℕ) : ℝ := 1+(i:ℝ)*(j:ℝ)
+-> tfm.id (i : ℕ) : ℕ := i
+-> tfm.strip : ℕ → ℕ → ℝ := fcx.mask 2 tfm.id tfm.id tfm.linear
+
++ tfm.skipped : tfm.strip 2 3 = 0 ∧ tfm.linear 2 3 = 7
+  decide
+
++ tfm.valid : fcx.plan 3 4 2 tfm.strip tfm.id tfm.id
+  decide
+
++ tfm.read : ∀ i < 3, ∀ j < 4, fcx.fit tfm.strip tfm.id tfm.id 2 i j = tfm.linear i j
+  decide
+
++ tfm.empty : fcx.fit (fun i j => 0) tfm.id tfm.id 0 1 2 = 0
+  decide
+
++ tfm.one : ∀ i < 4, ∀ j < 5, fcx.fit (fun u v => ((u:ℝ)+2)*((v:ℝ)+1)) tfm.id tfm.id 1 i j =
+    ((i:ℝ)+2)*((j:ℝ)+1)
+  decide

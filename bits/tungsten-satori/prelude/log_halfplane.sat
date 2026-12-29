@@ -1,0 +1,61 @@
+-- A row means 0 < log c + (a-b)*x + (p-q)*y, with optional
+-- equality. The executable coefficients are products and powers
+-- of positive ratios. Nonpositive raw inputs denote ratio one.
+import strict_bounds
+import realx
+
+structure fme.Row := (a : ℕ) (b : ℕ) (p : ℕ) (q : ℕ) (c : ℝ) (weak : Prop)
+
+-> fme.pos (c : ℝ) : ℝ := if 0 < c then c else 1
+
++ fme.positive (c : ℝ) : 0 < fme.pos c
+  unfold fme.pos; by_cases h : 0 < c
+  · rw [if_pos h]; exact h
+  · rw [if_neg h]; linarith
+
+-> fme.base (r : fme.Row) (x : ℝ) : ℝ :=
+  log (fme.pos r.c) + ((r.a : ℝ)-(r.b : ℝ))*x
+
+-> fme.slope (r : fme.Row) : ℝ := (r.p : ℝ)-(r.q : ℝ)
+-> fme.lower (r : fme.Row) : Prop := r.q < r.p
+-> fme.upper (r : fme.Row) : Prop := r.p < r.q
+-> fme.edge (x : ℝ) (r : fme.Row) : ℝ := (-fme.base r x)/fme.slope r
+
+-> fme.holds (x y : ℝ) (r : fme.Row) : Prop :=
+  mx.cmp r.weak 0 (fme.base r x + fme.slope r*y)
+
++ fme.diff (w : Prop) (a b : ℝ) : mx.cmp w 0 (b-a) ↔ mx.cmp w a b
+  unfold mx.cmp; constructor <;> intro h <;> obtain u | u := h
+  · left; linarith
+  · right; exact ⟨u.1,by linarith [u.2]⟩
+  · left; linarith
+  · right; exact ⟨u.1,by linarith [u.2]⟩
+
++ fme.up (r : fme.Row) (h : fme.lower r) : 0 < fme.slope r
+  unfold fme.slope; linarith [(cast_lt.real _ _).mpr h]
+
++ fme.down (r : fme.Row) (h : fme.upper r) : 0 < -fme.slope r
+  unfold fme.slope; linarith [(cast_lt.real _ _).mpr h]
+
++ fme.root (r : fme.Row) (x : ℝ) (h : fme.slope r ≠ 0) :
+    fme.edge x r * fme.slope r = -fme.base r x
+  exact mul_div_cancel.real _ _ h
+
++ fme.left (r : fme.Row) (x y : ℝ) (h : fme.lower r) :
+    fme.holds x y r ↔ mx.cmp r.weak (fme.edge x r) y
+  have p := fme.up r h
+  have k : fme.base r x + fme.slope r*y = y*fme.slope r - fme.edge x r*fme.slope r
+    rw [fme.root r x (by linarith)]; ring
+  rw [fme.holds,k,fme.diff,mx.scale _ _ _ _ p]
+
++ fme.right (r : fme.Row) (x y : ℝ) (h : fme.upper r) :
+    fme.holds x y r ↔ mx.cmp r.weak y (fme.edge x r)
+  have p := fme.down r h
+  have k : fme.base r x + fme.slope r*y = fme.edge x r*(-fme.slope r) - y*(-fme.slope r)
+    nlinarith [fme.root r x (by linarith)]
+  rw [fme.holds,k,fme.diff,mx.scale _ _ _ _ p]
+
++ fme.flat (r : fme.Row) (x y : ℝ) (e : r.p = r.q) :
+    fme.holds x y r ↔ mx.cmp r.weak 0 (fme.base r x)
+  have k : fme.base r x + fme.slope r*y = fme.base r x := by unfold fme.slope; rw [e]; ring
+  rw [fme.holds,k]

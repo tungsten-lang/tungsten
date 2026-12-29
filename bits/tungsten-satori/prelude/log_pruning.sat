@@ -1,0 +1,51 @@
+-- Maintain a union of feasible branches. A failed insertion
+-- kills only that branch. It can be replayed with hp.explain.
+import log_insertion_trace
+import log_union
+
+-> hp.push (r : fme.Row) : list (list fme.Row) → list (list fme.Row)
+  | [] => []
+  | rs :: xs => if hp.safe r rs then (r :: rs) :: hp.push r xs else hp.push r xs
+
++ hp.push_live (r : fme.Row) (xs : list (list fme.Row)) (k : all phx.feasible xs) :
+    all phx.feasible (hp.push r xs)
+  induction xs with k rs xs ih k
+  · trivial
+  · simp only [all] at k; have t := ih k.2
+    by_cases h : hp.safe r rs
+    · simp only [hp.push,if_pos h,all]; exact ⟨(hp.extend _ _).mpr ⟨k.1,h⟩,t⟩
+    · simp only [hp.push,if_neg h]
+
++ hp.push_at (r : fme.Row) (xs : list (list fme.Row)) (z : ℝ × ℝ) :
+    fme.contains (hp.push r xs) z ↔ fme.contains xs z ∧ fme.holds (fst z) (snd z) r
+  unfold fme.contains
+  induction xs with rs xs ih
+  · simp only [hp.push,pg.any]
+  · by_cases h : hp.safe r rs
+    · simp only [hp.push,if_pos h,pg.any,ih]
+      simp only [fme.region,all]; tauto
+    · have e : ¬(fme.region rs z ∧ fme.holds (fst z) (snd z) r)
+        intro a
+        have g : phx.feasible (r :: rs)
+          rw [phx.exists]; refine ⟨fst z,snd z,?_⟩; simp only [all]; exact ⟨a.2,a.1⟩
+        exact h ((hp.extend _ _).mp g).2
+      simp only [hp.push,if_neg h,pg.any,ih]; tauto
+
+-- The continuation is only needed when a branch survived.
+-> hp.bind (g : list (list fme.Row) → list (list fme.Row)) : list (list fme.Row) → list (list fme.Row)
+  | [] => []
+  | rs :: xs => g (rs :: xs)
+
++ hp.bind_at (g : list (list fme.Row) → list (list fme.Row)) (z : ℝ × ℝ) (p : Prop)
+    (h : ∀ xs, fme.contains (g xs) z ↔ fme.contains xs z ∧ p) (xs : list (list fme.Row)) :
+    fme.contains (hp.bind g xs) z ↔ fme.contains xs z ∧ p
+  cases xs with rs xs ih
+  · simp only [hp.bind,fme.contains,pg.any]
+  · exact h (rs :: xs)
+
++ hp.bind_live (g : list (list fme.Row) → list (list fme.Row))
+    (h : ∀ xs, all phx.feasible xs → all phx.feasible (g xs)) (xs : list (list fme.Row))
+    (k : all phx.feasible xs) : all phx.feasible (hp.bind g xs)
+  cases xs with k rs xs ih k
+  · trivial
+  · exact h _ k

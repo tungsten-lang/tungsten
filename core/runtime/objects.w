@@ -586,7 +586,11 @@ fn w_closure_cell_new() i64
       raw_store_u8(cell, 16, 128)
     w_gc_alloc_slow(5, cell, 32)
     return cell
-  calloc(1, 16) ## i64
+  # Marked, so that GC.enable knows the cell where it meets a pointer to it.
+  # The low byte is the collector's.
+  early = calloc(1, 24) ## i64
+  ptr_store_u64(early, 16, 0x5743_454C_4C21_2100)
+  early
 
 # A method that calls its block was called without one, or with a value that
 # is none.

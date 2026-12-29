@@ -1,0 +1,20 @@
+import finite_skew_compression
+
+-- The two outputs for a quarter turn are independent even
+-- though they come from a single pivot.
+-> jtq.turn (v : ℕ → ℝ) (i : ℕ) : ℝ := if i = 0 then -v 1 else v 0
+
++ jtq.skew (v z : ℕ → ℝ) :
+    finite_l2.dot 2 v (jtq.turn z) = -(finite_l2.dot 2 (jtq.turn v) z)
+  have d : ∀ x y, finite_l2.dot 2 x y = x 0*y 0+x 1*y 1
+    intro x y; have e : (2:ℕ) = 0+1+1 := by decide
+    rw [e,finite_l2.dot,sum_below_succ,sum_below_succ,sum_below_zero]; ring
+  rw [d,d (jtq.turn v),jtq.turn,if_pos (by decide),if_neg (by decide)]; ring
+
++ jtq.two : ∃ Z, fbi.pair 2 2 Z (fbi.more 1 (fbi.more 0 fp.unit (jtq.turn (fp.unit 0))) (jtq.turn (jtq.turn (fp.unit 0))))
+  exact (fsk.append 2 0 fp.unit fp.unit (by intro i hi; omega) (fp.unit 0) (jtq.turn (fp.unit 0))
+    (jtq.turn (jtq.turn (fp.unit 0))) (by intro i hi; omega) (by intro i hi; omega)
+    (by decide) (by decide) (jtq.skew _ _))
+
++ jtq.half (m : ℕ) (h : m+m ≤ 3) : m ≤ 1
+  omega

@@ -4344,6 +4344,17 @@ Optional:
 * `import finite_thin_kernel` proves [vanishing on one signed kernel](prelude/finite_thin_kernel.sat) for paired maps with one common normal. [Tests](spec/finite_thin_kernel_spec.sat)
 * `import finite_eighteen_obstruction` gives [necessary conditions for failure](prelude/finite_eighteen_obstruction.sat) of completion from 1,110 lines in dimension 47. [Tests](spec/finite_eighteen_obstruction_spec.sat)
 * `import finite_eighteen_action` [represents the tests on the signed image](prelude/finite_eighteen_action.sat). The operators [commute](prelude/finite_signed_commutation.sat) and [square to the identity](prelude/finite_signed_involution.sat) on the signed kernel. [Tests](spec/finite_eighteen_action_spec.sat)
+* `import finite_skew_compression` [compresses scalar tests for a family of skew operators. Each independent test accounts for two independent output directions](prelude/finite_skew_compression.sat). [Tests](spec/finite_skew_compression_spec.sat)
+* `import finite_signed_extraction` [bounds the dimension of a signed image when sign extraction fails](prelude/finite_signed_extraction.sat). [Tests](spec/finite_signed_extraction_spec.sat)
+* `import finite_eighteen_rank` [produces six dual pivots for the residual pairing under the eighteen-vacancy obstruction](prelude/finite_eighteen_rank.sat). [Tests](spec/finite_eighteen_rank_spec.sat)
+* `import finite_jacobi_extension` [uses the Jacobi identity and three pivots to recover the last diagonal entry of each test](prelude/finite_jacobi_extension.sat). [Tests](spec/finite_jacobi_extension_spec.sat)
+* `import finite_invariant_extraction` [extracts common signs on an invariant image when the central parameters cover the orthogonal complement of t tests and 3t < 2d](prelude/finite_invariant_extraction.sat). [Tests](spec/finite_invariant_extraction_spec.sat)
+* `import finite_normal_extension_signs` [extends the projected operators by one normal direction and recovers the original sign equations](prelude/finite_normal_extension_signs.sat). [Tests](spec/finite_normal_extension_signs_spec.sat)
+* `import finite_eighteen_completion` [rules out the eighteen-vacancy obstruction and completes 1,110 lines in dimension 47](prelude/finite_eighteen_completion.sat). [Tests](spec/finite_eighteen_completion_spec.sat)
+* `import finite_skew_completion` [extends and recognizes all omitted lines for k ≥ 47, d < k and d(d−1) < 8(k+1)](prelude/finite_skew_completion.sat). [Tests](spec/finite_skew_completion_spec.sat)
+* `import finite_twenty_completion` [preserves any prefix of 1,108 through 1,128 lines in dimension 47 at absolute cosine 1/7](prelude/finite_twenty_completion.sat). [Tests](spec/finite_twenty_completion_spec.sat)
+* `import simple_pairing_twenty` [reduces the dimension-47 list criterion to 1,108 lines](prelude/simple_pairing_twenty.sat). [Tests](spec/simple_pairing_twenty_spec.sat)
+* `import graph47_twenty_sample` [uses 940 ordered rows or 28 successful choices from a valid 912-row prefix](prelude/graph47_twenty_sample.sat). [Tests](spec/graph47_twenty_sample_spec.sat)
 * `import dyadic_projective_maps` proves asymptotic restriction from
   an integral map realizing a nonzero multiple of a finite target.
   `xw.projective` also allows pointwise dyadic maps and an arbitrary

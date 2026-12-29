@@ -1,0 +1,11 @@
+import simple_pairing_twenty
+
++ jtc.old : fqm.near 47 1108 ↔ fqm.near 47 1111
+  rw [←fjt.short,←fsv.short]
+
++ jtc.pair (m : ℕ) (S : ℕ → ℕ) (D : ℕ → ℝ) (p : sws.listing m 1128 S) :
+    spn.sample 47 1128 m S D ↔ fqm.near 47 1111 ∧ spn.pattern 47 m D
+  rw [spn.sample_twenty m S D p,jtc.old]
+
++ jtc.range (n : ℕ) (l : 1108 ≤ n) (h : n ≤ 1128) : fqm.near 47 n ↔ fqm.near 47 1108
+  rw [←fjt.list n l h,←fjt.short]

@@ -1,0 +1,32 @@
+-- Split the invariant image one sign at a time. Preserve a
+-- prescribed nonzero pairing, even when S has a kernel.
+import finite_signed_orbit
+
++ fvc.common (d n : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (h : fvc.action d S T)
+    (o : fvc.onto d S) (A : ℕ → α)
+    (x : α) (e : fvc.central d S T x) (b : ∀ v, fvc.quiet d S T (T x v))
+    (sq : ∀ i < n, ∀ z, fvc.dot d S (T (A i) (T (A i) x)) z = fvc.dot d S x z)
+    (u y : α) (p : fvc.dot d S (T x u) y ≠ 0) (m : ℕ) (l : m ≤ n) :
+    ∃ v, fvc.dot d S (T x v) y ≠ 0 ∧ ∀ i < m, ∃ a, a*a = 1 ∧ fvc.eigen d S T (A i) (T x v) a
+  induction m with l m ih l
+  · exact ⟨u,p,by intro i hi; omega⟩
+  obtain ⟨v,q,f⟩ := ih (by omega)
+  obtain ⟨c,a,r⟩ := fci.choose d (S (T x v)) (S (T (A m) (T x v))) (S y) q
+  obtain ⟨w,g⟩ := fvc.split d S T h x e o v (A m) c
+  rw [fp.subtract] at r
+  refine ⟨w,by rw [g,fvc.dot]; exact r,?_⟩
+  intro i hi; by_cases l0 : i = m
+  · rw [l0]; refine ⟨-c,by linarith,?_⟩
+    intro z
+    rw [g,g z,←h.1 (A m) (T (A m) (T x v)),fvc.orbit d S T h x e b (A m) (sq m (by omega)),
+      ←h.1 (A m) (T x v)]
+    linear_combination -(fvc.dot d S (T (A m) (T x v)) z)*a
+  obtain ⟨s,t,k⟩ := f i (by omega)
+  have j := fvc.pass d S T h (T x v) (b v) (A m) (A i) s k
+  refine ⟨s,t,?_⟩; intro z; rw [g,g z,k z,j z]; ring
+
++ fvc.anchor (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α)
+    (B : α → α → ℕ → ℝ) (m : fvc.model d S B T) (u v : α)
+    (a : ℝ) (e : S = fvc.avg d (B u) (B v) a) (p : fhn.pair d (B u) (B v))
+    (b : a*a = 1) (x z : α) : fvc.dot d S (T u x) z = fvc.dot d S x z
+  rw [m u x z,fvc.dot,e,(fvc.pair d _ _ a p b x z).1]

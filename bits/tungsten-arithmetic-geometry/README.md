@@ -4032,14 +4032,31 @@ extends a family of k(k+1)/2 − d lines with absolute cosine
 3d(d−1) < 16(k+1). The given vectors stay fixed. This allows
 21, 25 and 30 missing lines in dimensions 79, 119 and 167.
 
-For dimension 47, the separate seventeen-line argument remains
-stronger. At eighteen vacancies [failure of completion](../tungsten-satori/prelude/finite_eighteen_obstruction.sat)
-would require rank 14 and a pair of images with one common normal
-direction. For one sign, [the corresponding kernel](../tungsten-satori/prelude/finite_signed_kernel.sat)
-contains a nonzero input and every test sends it into the signed
-image. After [orthogonal projection](../tungsten-satori/prelude/finite_eighteen_action.sat)
-the tests commute and square to the identity on that kernel.
-Completion at this threshold remains open.
+#### Completion by skew compression and the Jacobi identity
+
+For k ≥ 47 the [new completion theorem](../tungsten-satori/prelude/finite_skew_completion.sat)
+allows d < k vacancies with **d(d−1) < 8(k+1)**. It fixes the
+original vectors and identifies every compatible omitted line up
+to sign. In dimensions 47, 79, 119 and 167 the bound allows
+20, 25, 31 and 37 vacancies respectively.
+
+The [eighteen-vacancy obstruction](../tungsten-satori/prelude/finite_eighteen_obstruction.sat)
+leaves one common normal direction. [Skew compression](../tungsten-satori/prelude/finite_skew_compression.sat)
+bounds the number of equations needed to kill the commutators.
+If the first signed image is too small, the opposite sign supplies
+three pivots for a [Jacobi identity](../tungsten-satori/prelude/finite_jacobi_extension.sat).
+It determines the missing diagonal entries in a one-dimensional
+extension of the operators. [Sign extraction](../tungsten-satori/prelude/finite_invariant_extraction.sat)
+then works on an invariant image. This resolves the obstruction
+and extends to the full range above.
+
+In dimension 47 the [list criterion](../tungsten-satori/prelude/simple_pairing_twenty.sat)
+now needs 1,108 lines. The [ordered table](../tungsten-satori/prelude/graph47_twenty_sample.sat)
+uses 940 rows, at most 46,684 incidence bits and up to 44 pivot
+pairs. From 912 valid rows in class order, take any fitting row
+until reaching 940 or exhausting the choices. Reaching 940 is
+equivalent to completability. Existence of a starting family
+remains open.
 
 #### Rational local maps
 
@@ -4727,6 +4744,17 @@ SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-sator
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_thin_kernel_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_eighteen_obstruction_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_eighteen_action_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_skew_compression_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_signed_extraction_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_eighteen_rank_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_jacobi_extension_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_invariant_extraction_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_normal_extension_signs_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_eighteen_completion_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_skew_completion_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_twenty_completion_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/simple_pairing_twenty_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/graph47_twenty_sample_spec.sat
 ruby bits/tungsten-arithmetic-geometry/spec/wire_order_spec.rb
 bits/tungsten-satori/bin/satori check bits/tungsten-satori/examples/finite_certificates.sat
 bits/tungsten-satori/bin/satori check bits/tungsten-satori/examples/release_algebra.sat

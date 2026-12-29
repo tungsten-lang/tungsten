@@ -1,0 +1,19 @@
+import finite_jacobi_extension
+
+-- A nonconstant bias on the coordinate tests. Recover every entry
+-- from the first three pivots by the polarized Jacobi identity.
+-> jtq.curl (i j x : ℕ) : ℝ := ((j:ℝ)+2)*fp.unit i x-((i:ℝ)+2)*fp.unit j x
+
++ jtq.law : fja.law (fun _ => True) fp.unit jtq.curl
+  constructor
+  · intro i j x; rw [jtq.curl]; ring
+  intro i hi j hj k x y; rw [fja.cycle,jtq.curl]; ring
+
++ jtq.correct (x y z : ℕ) : jtq.curl x y z =
+    fja.bias fp.unit jtq.curl 0 1 0 1 y*fp.unit x z-fja.bias fp.unit jtq.curl 0 1 0 1 x*fp.unit y z
+  exact (fja.fill (fun _ => True) fp.unit jtq.curl jtq.law 0 1 2 0 1 2
+    (by trivial) (by trivial) (by trivial) (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) (by decide) x (by trivial) y z)
+
++ jtq.bias : fja.bias fp.unit jtq.curl 0 1 0 1 0 = 2 ∧ fja.bias fp.unit jtq.curl 0 1 0 1 5 = 7
+  decide

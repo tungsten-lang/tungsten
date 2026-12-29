@@ -1,0 +1,18 @@
+import finite_signed_extraction
+
+-- An actual two-dimensional projection with a nonzero radical.
+-> jtq.axis (x : ℕ → ℝ) : ℕ → ℝ := fdj.scale (x 0) (fp.unit 0)
+
++ jtq.onto : fvc.onto 2 jtq.axis
+  intro v; refine ⟨v,?_⟩; intro x
+  rw [jtq.axis,finite_l2.dot_comm,fdj.left,fdj.mul,finite_l2.dot_comm 2 (fp.unit 0),fp.read 2 0 v (by decide)]
+  have e : finite_l2.dot 2 (fp.unit 0) (fp.unit 0) = 1 := by decide
+  rw [e]; ring
+
++ jtq.radical : fvc.dot 2 jtq.axis (fp.unit 1) (fp.unit 1) = 0 ∧
+    fvc.dot 2 jtq.axis (fp.unit 0) (fp.unit 0) = 1
+  decide
+
++ jtq.shifted (x y : ℕ → ℝ) : ∃ z, ∀ t, fvc.dot 2 jtq.axis z t =
+    fvc.dot 2 jtq.axis x t-3*fvc.dot 2 jtq.axis y t
+  exact fvc.diff 2 jtq.axis jtq.onto x y 3

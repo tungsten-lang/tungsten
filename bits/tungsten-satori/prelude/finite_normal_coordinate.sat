@@ -1,0 +1,36 @@
+-- Adjoin the missing coordinate w to the image of S. P gives a
+-- representative of the orthogonal projection to that image.
+import finite_jacobi_extension
+import finite_invariant_extraction
+
+-> fjb.dot (d : ℕ) (w : ℕ → ℝ) (v : ℕ → ℝ) : ℝ := finite_l2.dot d w v
+
+-> fjb.projection (d : ℕ) (S : α → ℕ → ℝ) (P : (ℕ → ℝ) → α) : Prop :=
+  ∀ x z, finite_l2.dot d (S x) z = fvc.dot d S x (P z)
+
+-> fjb.row (d : ℕ) (S : α → ℕ → ℝ) (R : α → α) (W : α → α → ℝ) : Prop :=
+  ∀ i x, fvc.dot d S (R i) x = W i x
+
+-> fjb.extend (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (P : (ℕ → ℝ) → α)
+    (w : ℕ → ℝ) (W : α → α → ℝ) (R : α → α) (b : α → ℝ) (i : α) (v : ℕ → ℝ) : ℕ → ℝ :=
+  fpl.add d (S (T i (P v))) (fpl.add d (fdj.scale (fjb.dot d w v) (S (R i)))
+    (fdj.scale (W i (P v)+b i*fjb.dot d w v) w))
+
++ fjb.project (d : ℕ) (S : α → ℕ → ℝ) (o : fvc.onto d S) : ∃ P, fjb.projection d S P
+  obtain ⟨P,g⟩ := choice.function (fun z x => ∀ y, finite_l2.dot d z (S y) = finite_l2.dot d (S x) (S y)) o
+  refine ⟨P,?_⟩; intro x z; rw [finite_l2.dot_comm,g,finite_l2.dot_comm,fvc.dot]
+
++ fjb.left (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (P : (ℕ → ℝ) → α)
+    (w : ℕ → ℝ) (W : α → α → ℝ) (R : α → α) (b : α → ℝ)
+    (H : α → (ℕ → ℝ) → ℕ → ℝ) (e : H = fjb.extend d S T P w W R b) (i : α) (v z : ℕ → ℝ) :
+    finite_l2.dot d (H i v) z = finite_l2.dot d (S (T i (P v))) z+
+      (fjb.dot d w v*finite_l2.dot d (S (R i)) z+(W i (P v)+b i*fjb.dot d w v)*fjb.dot d w z)
+  rw [e,fjb.extend,fpl.sum,fpl.sum,fdj.left,fdj.left,fjb.dot]
+
++ fjb.entry (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (P : (ℕ → ℝ) → α)
+    (w : ℕ → ℝ) (W : α → α → ℝ) (R : α → α) (b : α → ℝ)
+    (H : α → (ℕ → ℝ) → ℕ → ℝ) (e : H = fjb.extend d S T P w W R b)
+    (p : fjb.projection d S P) (r : fjb.row d S R W) (i : α) (v z : ℕ → ℝ) :
+    finite_l2.dot d (H i v) z = fvc.dot d S (T i (P v)) (P z)+
+      (fjb.dot d w v*W i (P z)+(W i (P v)+b i*fjb.dot d w v)*fjb.dot d w z)
+  rw [fjb.left d S T P w W R b H e,p (T i (P v)),p (R i),r i]

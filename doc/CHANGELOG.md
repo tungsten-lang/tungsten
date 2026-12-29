@@ -28,6 +28,13 @@
 - **Quantities and money add up** — `[5 kg, 2 kg].sum` raised an error. Stepping a
   range by 0 raises one instead of filling the memory, and `3.times` gives 3 in
   compiled code too. `spec/parity/small_values_spec.w`.
+- **`respond_to?` answers for built-in values** — it was false for every text,
+  number and collection in compiled code. In the interpreter `is_a?(Object)` was
+  false for most values, `new(...)` failed in class methods, and an overriding
+  method with a block parameter was passed over when no block was given.
+  `spec/parity/respond_to_spec.w`.
+- **A variable of a block belongs to the block in the Ruby engine** — closures
+  made in a loop shared one variable, and it could be read after the block.
 - **`break` in a block ends its call** — `xs.map`, `each_with_index`, `times`,
   `each_byte` or a method of your own went on with the next element in compiled
   code; only `each` stopped. The call is over now however deep below it the

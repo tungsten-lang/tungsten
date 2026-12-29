@@ -2668,7 +2668,11 @@ module Tungsten
         # required") and core methods such as Date.ordinal never reach their
         # Ruby fallback. Answer the check with Tungsten type names instead.
         if node.name == "is_a?" && !block && small_arg_length_without_splat(node.args) == 1
-          return tungsten_is_a?(recv, node.args[0].eval_in(self))
+          target = node.args[0]
+          # Every value is an Object. This parser cannot read core/object.w.
+          return true if target.is_a?(Tungsten::AST::Var) && target.name == "Object" && !@classes.key?("Object")
+
+          return tungsten_is_a?(recv, target.eval_in(self))
         end
 
         if node.name == "respond_to?" && recv.is_a?(Runtime::WClass) && !block &&

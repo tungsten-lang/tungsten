@@ -2,7 +2,7 @@
 # yes for any builtin name on any value in the interpreter, which also passed over
 # an overriding method with a block parameter when no block was given.
 << ["a".respond_to?(:size), "a".respond_to?("upcase"), [1].respond_to?(:map), [1].respond_to?(:push), {a: 1}.respond_to?(:keys)].to_s
-<< [5.respond_to?(:abs), ~1.5.respond_to?(:floor), 5.respond_to?(:upcase), "a".respond_to?(:nope), [1].respond_to?(:nope)].to_s
+<< [5.respond_to?(:abs), ~1.5.respond_to?(:floor), 5.respond_to?(:keys), "a".respond_to?(:nope), [1].respond_to?(:nope)].to_s
 
 + A
   ro :n

@@ -28,6 +28,7 @@ ESYM_LOCAL  = 0
 ESYM_GLOBAL = 1
 ESYM_HIDDEN = 2
 ESYM_UNDEF  = 3
+ESYM_WEAK   = 4
 
 ESTT_NOTYPE = 0
 ESTT_OBJECT = 1
@@ -257,7 +258,8 @@ ELF_R_AARCH64_TLSLE_LO12          = 551
       cur_sym_idx += 1
       strx = strtab.put_cstr(nm)
       b = @sym_bind[orig]
-      st_info = (1 << 4) | (@sym_type[orig] & 0xF)   # STB_GLOBAL = 1
+      stb = b == ESYM_WEAK ? 2 : 1                   # STB_WEAK = 2, STB_GLOBAL = 1
+      st_info = (stb << 4) | (@sym_type[orig] & 0xF)
       st_other = (b == ESYM_HIDDEN) ? 2 : 0          # STV_HIDDEN = 2
       shndx = (b == ESYM_UNDEF || @sym_sec[orig] == ESEC_UNDEF) ? 0 : @sym_sec[orig]
       sval = shndx == 0 ? 0 : @sym_off[orig]

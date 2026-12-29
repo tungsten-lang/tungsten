@@ -14,7 +14,8 @@ SATC_LIB_FILES = [
   "normalization_search.w", "descent_search.w", "ranking_search.w", "satbridge.w",
   "transfer.w", "polynomial.w", "polynomial_ideal.w", "polynomial_sign.w", "semidefinite.w", "square_certificate.w", "residue_search.w", "auto_composition.w", "tactics.w", "pattern.w",
   "sequence_models.w", "algebra_laws.w", "structural_induction.w", "finite_reindex.w", "list_predicates.w", "tail_search.w", "analytic_search.w", "incremental.w", "session.w", "satori.w", "find.w", "invention.w", "coordinates.w", "primitive_search.w", "extension_witness.w", "norm_witness.w",
-  "symmetry.w", "auxiliary.w", "discovery_bridges.w", "separated_product.w", "discovery_frontier.w", "exchange_discovery.w", "structure_discovery.w", "invariant_discovery.w", "algebra_discovery.w", "root_discovery.w", "cubic_discovery.w", "construction_discovery.w", "tensor_discovery.w", "representation_basis.w", "vector_discovery.w", "exceptional_discovery.w", "split_obstruction.w", "discovery.w"
+  "symmetry.w", "auxiliary.w", "discovery_bridges.w", "separated_product.w", "discovery_frontier.w", "exchange_discovery.w", "structure_discovery.w", "invariant_discovery.w", "algebra_discovery.w", "root_discovery.w", "cubic_discovery.w", "construction_discovery.w", "tensor_discovery.w", "representation_basis.w", "vector_discovery.w", "exceptional_discovery.w", "discovery.w",
+  "ambient_extension.w", "auxiliary_lift.w", "fundamental_module.w", "highest_certificate.w", "input_minimum.w", "map_transport.w", "metric_gap.w", "natural_bracket.w", "operator_paths.w", "sl2_conic.w", "sl2_transport.w", "unitary_certificate.w"
 ]
 
 -> satori_cache_dir

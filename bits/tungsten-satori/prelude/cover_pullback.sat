@@ -1,0 +1,30 @@
+-- A predicate on ordered quadruples permits repeated selections.
+import order
+
+-> separation.valid (edges : α → α → α → α → Prop) (paint : α → β) : Prop :=
+  ∀ a b c d, edges a b c d → paint a = paint b → paint a = paint c → paint a = paint d → False
+
++ separation.pullback (src : α → α → α → α → Prop)
+    (dst : β → β → β → β → Prop) (f : α → β) (paint : β → γ)
+    (maps : ∀ a b c d, src a b c d → dst (f a) (f b) (f c) (f d))
+    (ok : separation.valid dst paint) :
+    separation.valid src (fun x => paint (f x))
+  unfold separation.valid at ok ⊢
+  intro a b c d bad ab ac ad
+  exact ok (f a) (f b) (f c) (f d) (maps a b c d bad) ab ac ad
+
++ separation.compose (src : α → α → α → α → Prop)
+    (mid : β → β → β → β → Prop) (dst : γ → γ → γ → γ → Prop)
+    (f : α → β) (g : β → γ)
+    (left : ∀ a b c d, src a b c d → mid (f a) (f b) (f c) (f d))
+    (right : ∀ a b c d, mid a b c d → dst (g a) (g b) (g c) (g d)) :
+    ∀ a b c d, src a b c d → dst (g (f a)) (g (f b)) (g (f c)) (g (f d))
+  intro a b c d bad
+  exact right (f a) (f b) (f c) (f d) (left a b c d bad)
+
+-- The union already colored and the spare colors are disjoint.
++ separation.tail (first spare tail missed : ℝ)
+    (mass : first+spare+tail = 1)
+    (bound : first+spare ≤ 1-missed) :
+    missed ≤ tail
+  linarith

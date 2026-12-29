@@ -115,6 +115,7 @@ static char *copy_string_value(TcAstValue value, size_t *len_out, TcError *err) 
 }
 
 static int compile_expr(TcAstValue node, TcChunk *chunk, TcError *err);
+static int compile_or_and(TcAstValue node, TcChunk *chunk, int is_or, TcError *err);
 static int compile_body_value(TcAstValue body, TcChunk *chunk, TcError *err);
 static int compile_body_statements(TcAstValue body, TcChunk *chunk, TcError *err);
 static int compile_function_def(TcAstValue node, const char *prefix, size_t prefix_len, TcChunk *chunk, TcError *err);
@@ -227,46 +228,7 @@ static int compile_binary(TcAstValue node, TcChunk *chunk, TcError *err) {
            emit_call_op(chunk, name, 2, 1, 1, err);
   }
   if (left && right && op && (ast_text_eq(*op, "AND") || ast_text_eq(*op, "OR"))) {
-    size_t first_false = 0;
-    size_t end_jump = 0;
-    if (!compile_expr(*left, chunk, err) ||
-        !emit_jump(chunk, TC_OP_JUMP_IF_FALSE, &first_false, err)) {
-      return 0;
-    }
-    if (ast_text_eq(*op, "OR")) {
-      size_t first_true_jump = 0;
-      size_t second_true_jump = 0;
-      if (!emit_const(chunk, tc_box_bool(1), err) ||
-          !emit_jump(chunk, TC_OP_JUMP, &first_true_jump, err)) {
-        return 0;
-      }
-      patch_jump(chunk, first_false, chunk->count);
-      size_t second_false = 0;
-      if (!compile_expr(*right, chunk, err) ||
-          !emit_jump(chunk, TC_OP_JUMP_IF_FALSE, &second_false, err) ||
-          !emit_const(chunk, tc_box_bool(1), err) ||
-          !emit_jump(chunk, TC_OP_JUMP, &second_true_jump, err)) {
-        return 0;
-      }
-      patch_jump(chunk, second_false, chunk->count);
-      if (!emit_const(chunk, tc_box_bool(0), err)) return 0;
-      patch_jump(chunk, first_true_jump, chunk->count);
-      patch_jump(chunk, second_true_jump, chunk->count);
-      return 1;
-    }
-
-    size_t second_false = 0;
-    if (!compile_expr(*right, chunk, err) ||
-        !emit_jump(chunk, TC_OP_JUMP_IF_FALSE, &second_false, err) ||
-        !emit_const(chunk, tc_box_bool(1), err) ||
-        !emit_jump(chunk, TC_OP_JUMP, &end_jump, err)) {
-      return 0;
-    }
-    patch_jump(chunk, first_false, chunk->count);
-    patch_jump(chunk, second_false, chunk->count);
-    if (!emit_const(chunk, tc_box_bool(0), err)) return 0;
-    patch_jump(chunk, end_jump, chunk->count);
-    return 1;
+    return compile_or_and(node, chunk, ast_text_eq(*op, "OR"), err);
   }
   uint8_t code = op ? binary_opcode(*op) : 0;
   if (!left || !right || code == 0) {
@@ -525,60 +487,21 @@ static int compile_puts(TcAstValue node, TcChunk *chunk, TcError *err) {
   return tc_emit_op(chunk, TC_OP_PRINT, err);
 }
 
-// Short-circuit logical OR / AND for `{node: "or" | "and", left, right}`.
-// parse_ast.c emits these now (was previously binary_op + op="OR"/"AND",
-// which compile_binary's AND/OR branch still handles for the rare
-// path where some upstream builder emits the old form). The two
-// shapes produce the same bytecode pattern.
+// `{node: "or" | "and", left, right}`: the value of the operand that decided.
+// compile_binary hands over the older form, a binary_op with op "OR"/"AND".
 static int compile_or_and(TcAstValue node, TcChunk *chunk, int is_or, TcError *err) {
   TcAstValue *left = ast_get(node, "left");
   TcAstValue *right = ast_get(node, "right");
+  size_t end_jump = 0;
   if (!left || !right) {
     tc_error_set(err, "logical %s missing left/right", is_or ? "or" : "and");
     return 0;
   }
-  // Common pattern: evaluate left, branch on its truthiness, then for
-  // OR jump-on-true and continue with right; for AND jump-on-false.
-  // The result on the stack is the boolean coerced via a final emit;
-  // matches compile_binary's AND/OR branch semantics.
-  size_t first_false = 0;
   if (!compile_expr(*left, chunk, err) ||
-      !emit_jump(chunk, TC_OP_JUMP_IF_FALSE, &first_false, err)) {
+      !emit_jump(chunk, is_or ? TC_OP_OR_JUMP : TC_OP_AND_JUMP, &end_jump, err) ||
+      !compile_expr(*right, chunk, err)) {
     return 0;
   }
-  if (is_or) {
-    size_t first_true_jump = 0;
-    size_t second_true_jump = 0;
-    size_t second_false = 0;
-    if (!emit_const(chunk, tc_box_bool(1), err) ||
-        !emit_jump(chunk, TC_OP_JUMP, &first_true_jump, err)) {
-      return 0;
-    }
-    patch_jump(chunk, first_false, chunk->count);
-    if (!compile_expr(*right, chunk, err) ||
-        !emit_jump(chunk, TC_OP_JUMP_IF_FALSE, &second_false, err) ||
-        !emit_const(chunk, tc_box_bool(1), err) ||
-        !emit_jump(chunk, TC_OP_JUMP, &second_true_jump, err)) {
-      return 0;
-    }
-    patch_jump(chunk, second_false, chunk->count);
-    if (!emit_const(chunk, tc_box_bool(0), err)) return 0;
-    patch_jump(chunk, first_true_jump, chunk->count);
-    patch_jump(chunk, second_true_jump, chunk->count);
-    return 1;
-  }
-  // AND: left was truthy → result is right's truthiness; left falsy → false.
-  size_t second_false = 0;
-  size_t end_jump = 0;
-  if (!compile_expr(*right, chunk, err) ||
-      !emit_jump(chunk, TC_OP_JUMP_IF_FALSE, &second_false, err) ||
-      !emit_const(chunk, tc_box_bool(1), err) ||
-      !emit_jump(chunk, TC_OP_JUMP, &end_jump, err)) {
-    return 0;
-  }
-  patch_jump(chunk, first_false, chunk->count);
-  patch_jump(chunk, second_false, chunk->count);
-  if (!emit_const(chunk, tc_box_bool(0), err)) return 0;
   patch_jump(chunk, end_jump, chunk->count);
   return 1;
 }

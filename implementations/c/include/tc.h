@@ -72,6 +72,10 @@ enum {
   TC_OP_RETURN,
   TC_OP_JUMP,
   TC_OP_JUMP_IF_FALSE,
+  // `a && b` and `a || b`: jump and keep the tested value as the result, or
+  // pop it and go on with the right side.
+  TC_OP_AND_JUMP,
+  TC_OP_OR_JUMP,
   TC_OP_CALL,
   TC_OP_ARRAY,
   TC_OP_HASH,

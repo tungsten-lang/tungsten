@@ -97,6 +97,8 @@ test: $(BIN)
 		diff -u tests/contextual_keywords.expected -
 	TUNGSTEN_LEX64_TABLE=../../languages/tungsten/tungsten.lex64 $(BIN) tests/multi_assign.w | \
 		diff -u tests/multi_assign.expected -
+	TUNGSTEN_LEX64_TABLE=../../languages/tungsten/tungsten.lex64 $(BIN) tests/and_or_values.w | \
+		diff -u tests/and_or_values.expected -
 	@for src in 'go -> 1' 'x = go -> 1' 'go	-> 1' 'fn f(x)' '@gpu fn k(a)'; do \
 		TUNGSTEN_LEX64_TABLE=../../languages/tungsten/tungsten.lex64 $(BIN) --syntax-tokens-only -e "$$src" | \
 			grep -E '^ +[0-9]+ KEYWORD +.*text="(go|fn|on)"' >/dev/null || { echo "keyword form not lexed as KEYWORD: $$src" >&2; exit 1; }; \

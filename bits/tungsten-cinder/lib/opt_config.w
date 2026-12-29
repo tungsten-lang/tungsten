@@ -41,6 +41,7 @@ CINDER_CANON_PASS_MEMO = {}
   return "unroll-loops"    if s == "unroll-loops" || s == "unroll"
   return "dce"             if s == "dce" || s == "adce" || s == "dead-code-elim"
   return "peephole"        if s == "peephole" || s == "instcombine"
+  return "machine-ir"      if s == "machine-ir"
   return "reg-promote"     if s == "reg-promote" || s == "regalloc"
   return "leaf-frame-elim" if s == "leaf-frame-elim" || s == "omit-leaf-frame-pointer"
   return "lto-internalize" if s == "lto-internalize" || s == "internalize"
@@ -68,6 +69,7 @@ CINDER_ALL_PASSES = [
   "lto-dce",
   "peephole",
   "reg-promote",
+  "machine-ir",
   "leaf-frame-elim"
 ]
 
@@ -142,6 +144,13 @@ cinder_fill_canon_pass_memo()
   -> tuning
     cinder_tuning_for(@mtune != "" ? @mtune : cpu().chip())
 
+  # Measured on Apple M3 using the Mach-O backend. A scheduling
+  # preference cannot grant the target any additional instructions.
+  -> apple_m3_schedule?(macho)
+    return false if !macho || cpu().arch != "arm64"
+    tune = @mtune == "" ? cpu().name : @mtune
+    tune == "apple-m3" || tune.starts_with?("apple-m3-")
+
   -> lto_enabled?
     @lto_mode != :none
 
@@ -200,6 +209,7 @@ cinder_fill_canon_pass_memo()
       return false
     # -O2 defaults: full second-pass optimizer (inlining, GVN, LICM, SIMD, magic div, carry loops)
     if @opt_level == 2
+      return false if cn == "machine-ir"
       return false if cn == "unroll-loops" || cn == "unswitch-loops"
       return (!@debug && !@frame_pointers) if cn == "leaf-frame-elim"
       return true

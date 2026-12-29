@@ -7,7 +7,7 @@ LLA64_ADD_NAME = "__cinder_bigint_add"
 
 # Load ahead of the dependent carry chain. Only ADCS may change NZCV
 # between the first limb and the final ADC.
--> lla64_add_four(a, off, step)
+-> lla64_add_four(a, off, step, interleave)
   # The main loop uses fixed offsets. Short tails advance all three
   # pointers on their first pair, addressing the rest relative to it.
   if step == 0
@@ -16,10 +16,14 @@ LLA64_ADD_NAME = "__cinder_bigint_add"
   else
     a.ldp_post(R_X7, R_X8, R_X1, step)
     a.ldp_post(R_X9, R_X10, R_X2, step)
+  if interleave
+    a.adcs_x(R_X7, R_X7, R_X9)
+    a.adcs_x(R_X8, R_X8, R_X10)
   a.ldp_x(R_X11, R_X12, R_X1, off + 16 - step)
   a.ldp_x(R_X13, R_X14, R_X2, off + 16 - step)
-  a.adcs_x(R_X7, R_X7, R_X9)
-  a.adcs_x(R_X8, R_X8, R_X10)
+  if !interleave
+    a.adcs_x(R_X7, R_X7, R_X9)
+    a.adcs_x(R_X8, R_X8, R_X10)
   a.adcs_x(R_X11, R_X11, R_X13)
   a.adcs_x(R_X12, R_X12, R_X14)
   if step == 0
@@ -28,7 +32,7 @@ LLA64_ADD_NAME = "__cinder_bigint_add"
     a.stp_post(R_X7, R_X8, R_X5, step)
   a.stp_x(R_X11, R_X12, R_X5, off + 16 - step)
 
--> lla64_bigint_add(is_macho)
+-> lla64_bigint_add(is_macho, interleave = false)
   a = CinderA64.new(640)
   slow = a.new_label()
   loop16 = a.new_label()
@@ -95,7 +99,7 @@ LLA64_ADD_NAME = "__cinder_bigint_add"
   # Keep the load and store bases independent of pair writeback.
   i = 0
   while i < 128
-    lla64_add_four(a, i, 0)
+    lla64_add_four(a, i, 0, interleave)
     i += 32
   a.add_i(R_X1, R_X1, 128)
   a.add_i(R_X2, R_X2, 128)
@@ -104,11 +108,11 @@ LLA64_ADD_NAME = "__cinder_bigint_add"
   a.cbnz_x(R_X6, loop16)
   a.bind(eight)
   a.tbz(R_X3, 3, four)
-  lla64_add_four(a, 0, 64)
-  lla64_add_four(a, -32, 0)
+  lla64_add_four(a, 0, 64, interleave)
+  lla64_add_four(a, -32, 0, interleave)
   a.bind(four)
   a.tbz(R_X3, 2, two)
-  lla64_add_four(a, 0, 32)
+  lla64_add_four(a, 0, 32, interleave)
   a.bind(two)
   a.tbz(R_X3, 1, one)
   a.ldp_post(R_X7, R_X8, R_X1, 16)
@@ -139,3 +143,49 @@ LLA64_ADD_NAME = "__cinder_bigint_add"
   a.b_sym(is_macho ? "_w_add" : "w_add")
   raise "Cinder: BigInt addition branch overflow" if !a.patch_fixups()
   a
+
+# Inline the unique positive accumulator path of w_bigint_loop_add.
+# The ownership pass, not an ordinary +, selects this runtime entry.
+# x0..x2 remain valid for the original call up to the final store.
+-> lla64_loop_increment(a, sym, step)
+  slow = a.new_label()
+  done = a.new_label()
+  a.asr_xi(R_X9, R_X0, 48)
+  a.cmn_i(R_X9, 5)                         # FFFB
+  a.b_cond(CC_NE, slow)
+  a.tst_low_x(R_X0, 4)                     # reject sign alias and reserved tags
+  a.b_cond(CC_NE, slow)
+  a.ubfx_x(R_X10, R_X0, 0, 48)
+  a.cbz_x(R_X10, slow)
+  if step == 0
+    # Counted additions pass a dynamic batch and an inline zero seed.
+    # The high 17 bits check both the FFFA tag and a clear sign bit.
+    a.asr_xi(R_X9, R_X1, 47)
+    a.cmn_i(R_X9, 12)
+    a.b_cond(CC_NE, slow)
+    a.ubfx_x(R_X11, R_X1, 0, 47)
+    a.cbz_x(R_X11, slow)
+  else
+    a.and_xi(R_X9, R_X2, -2)
+    a.cmp_r(R_X9, R_X0)
+    a.b_cond(CC_EQ, slow)                    # borrowed seed or its sign alias
+    a.asr_xi(R_X9, R_X2, 49)
+    a.cmn_i(R_X9, 3)                         # FFFA or FFFB
+    a.b_cond(CC_NE, slow)
+  a.ldrh(R_X9, R_X10)
+  a.cmp_i(R_X9, 1)
+  a.b_cond(CC_NE, slow)
+  a.ldrsw(R_X9, R_X10, 4)
+  a.cmp_i(R_X9, 0)
+  a.b_cond(CC_LE, slow)
+  a.ldr_x(R_X9, R_X10, 16)
+  if step == 0
+    a.adds_r(R_X9, R_X9, R_X11)
+  else
+    a.adds_i(R_X9, R_X9, step)
+  a.b_cond(CC_HS, slow)                    # carry needs the general add
+  a.str_x(R_X9, R_X10, 16)
+  a.b(done)
+  a.bind(slow)
+  a.bl_sym(sym)
+  a.bind(done)

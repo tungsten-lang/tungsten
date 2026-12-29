@@ -343,9 +343,36 @@ use ./ll_first_round
 
 # ---- Pass 1: Function Inliner (`alwaysinline` + Cost-Modeled `-finline`) ----
 
+# The method cache uses a dedicated register. Expose the symbol before
+# inlining, scalar replacement or GVN so the address can't influence
+# their decisions. Keep the actual loads at the point of use.
+-> ll_fold_method_cache_base(fn_ir)
+  sid = fn_ir.ic_sym_id
+  return nil if sid < 0
+  aliases = nil
+  fn_ir.blocks.each ->(blk)
+    insts = blk.insts
+    i = 0
+    kept = nil
+    while i < insts.size()
+      ins = insts[i]
+      addr = ins.op == :intrinsic && ins.pred == "threadlocal.address.p0" && ins.dst >= 0
+      arg = addr && ins.extra != nil && ins.extra.size() == 1 ? ins.extra[0] : nil
+      if arg != nil && arg[1] == LLOP_SYM && arg[2] == sid
+        kept = insts.slice(0, i) if kept == nil
+        aliases = {} if aliases == nil
+        aliases[ins.dst] = [LLOP_SYM, sid]
+      elsif kept != nil
+        kept.push(ins)
+      i += 1
+    blk.insts = kept if kept != nil
+  ll_apply_subst_to_func(fn_ir, aliases) if aliases != nil
+  nil
+
 + LLInlineContext
   rw :src, :src_ptr, :mod_info, :opt_cfg, :callee_cache, :alias_sym_id
   rw :call_counts, :const_ret_map
+  ro :return_max
   ro :string_codes, :ascii_distance
 
   -> new(@src, @src_ptr, @mod_info, @opt_cfg)
@@ -355,6 +382,7 @@ use ./ll_first_round
     @alias_sym_id = {}
     @call_counts = {}
     @const_ret_map = {}
+    @return_max = {}
     if @mod_info != nil && @mod_info.aliases != nil
       ai = 0
       while ai < @mod_info.aliases.size()
@@ -465,6 +493,7 @@ use ./ll_first_round
     # Pre-simplify callee (`sroa` + `const-fold` + `jump-threading` + `dce`) once before caching
     # so `%vs.*` allocas disappear and cost estimation reflects actual simplified IR!
     if @opt_cfg == nil || @opt_cfg.opt_level >= 1
+      ll_fold_method_cache_base(cal_ir)
       ll_pass_sroa(cal_ir)
       ll_pass_const_fold(cal_ir, @opt_cfg)
       ll_pass_jump_threading(cal_ir)
@@ -785,7 +814,7 @@ LL_IPA_SC = i64[4]
           inl_ctx.call_counts[sid] = (prev_c == nil ? 1 : (prev_c + 1))
       pos = ll_ipa_next_call(LL_IPA_SC, src_ptr, pos, b_end)
 
-    # Check tiny single-block functions (`<= 320` body bytes) for pure constant return (`ipa-sccp`)
+    # Summarize tiny single-block functions, including noinline callees.
     if do_sccp && (b_end - b_start) <= 320
       hdr = span[0]
       if hdr.index("weak") == nil && hdr.index("linkonce") == nil
@@ -813,6 +842,14 @@ LL_IPA_SC = i64[4]
                     break
                   ki += 1
                 inl_ctx.const_ret_map[fsid] = [last_i.ty, last_i.v0] if pure_all
+              elsif cal.is_internal && last_i.op == :ret && last_i.ty == LLTY_I64 && last_i.k0 == LLOP_VAL
+                # A local definition cannot be interposed. Propagate only
+                # a fact about its result. The call and its effects remain.
+                defs = Array.new(cal.n_vals, nil)
+                insts.each ->(ins)
+                  defs[ins.dst] = ins if ins.dst >= 0
+                cap = ll_nonnegative_max(defs, last_i.k0, last_i.v0, 6)
+                inl_ctx.return_max[fsid] = cap if cap != nil
     fi += 1
   nil
 
@@ -894,6 +931,32 @@ LL_IPA_SC = i64[4]
       insts[i - 1] = ll_make_copy_inst(ins.dst, LLTY_I64, LLOP_IMM, 0)
   nil
 
+# Preserve a bounded array read and its sole integer cast until the
+# indexed-loop planner can see the promoted induction variable. Inlining
+# either helper would split the backedge into guards and slow paths.
+-> ll_array_word_pair(insts, calls)
+  return nil if calls == nil || calls[:word_get] == nil || calls[:word_cast] == nil
+  get = nil
+  cast = nil
+  masks = {}
+  insts.each ->(ins)
+    if ins.op == :and && ins.ty == LLTY_I64 && ins.k1 == LLOP_IMM
+      v = ins.v1
+      masks[ins.dst] = v if v > 0 && v <= 31 && (v & (v + 1)) == 0
+    elsif ins.op == :call
+      return nil if ins.k0 != LLOP_SYM || ins.ty != LLTY_I64 || ins.ty2 >= 0 || ins.dst < 0
+      args = ins.extra
+      return nil if args == nil || args.empty?() || args[0][0] != LLTY_I64 || args[0][1] != LLOP_VAL
+      if ins.v0 == calls[:word_get] && get == nil && args.size() == 2
+        return nil if args[1][0] != LLTY_I64 || args[1][1] != LLOP_VAL || masks[args[1][2]] == nil
+        get = ins
+      elsif ins.v0 == calls[:word_cast] && cast == nil && get != nil && args.size() == 1 && args[0][2] == get.dst
+        cast = ins
+      else
+        return nil
+  return nil if cast == nil
+  [get, cast, masks[get.extra[1][2]]]
+
 # Restrict dynamic indexing to the original loop backedges. Inlining
 # introduces backward jumps of its own, including the fallback call.
 -> ll_specialize_loop_indexing(fn_ir, inl_ctx)
@@ -906,12 +969,21 @@ LL_IPA_SC = i64[4]
   native_index = raw != nil && info.native_calls != nil && info.native_calls[raw] == :index_i64
   hash_get = info.native_calls == nil ? ll_runtime_target(inl_ctx, raw, "__cinder_loop_index_i64") : nil
   write = ll_runtime_target(inl_ctx, set_idx, "__cinder_loop_idx_set")
-  return nil if fast == nil && !native_index && hash_get == nil && write == nil
+  words = info.native_calls != nil && info.native_calls[:word_get] != nil && info.native_calls[:word_cast] != nil
+  return nil if fast == nil && !native_index && hash_get == nil && write == nil && !words
+  uses = nil
   fn_ir.blocks.each ->(blk)
     insts = blk.insts
     next if insts.size() < 2
     last = insts[insts.size() - 1]
     next if last.op != :br || last.v0 > blk.id
+    if words && insts.size() <= 49 && blk.has_call?()
+      pair = ll_array_word_pair(insts, info.native_calls)
+      if pair != nil
+        uses = ll_count_uses(fn_ir) if uses == nil
+        if uses[pair[0].dst] == 1
+          pair[0].pred = :loop_word
+          pair[1].pred = :loop_word
     insts.each ->(ins)
       next if ins.op != :call || ins.k0 != LLOP_SYM || ins.ty != LLTY_I64
       args = ins.extra
@@ -960,6 +1032,29 @@ LL_IPA_SC = i64[4]
   return false if args[0][0] != LLTY_I64 || args[1][0] != LLTY_I64 || args[2][0] != LLTY_I64
   args[2][1] == LLOP_IMM && args[2][2] == -3
 
+# Keep a dispatcher small when every call is a final transfer to a
+# worker. Inlining even one allocator here can force a frame, spills
+# and a shared epilogue on all of the unrelated arms.
+-> ll_tail_dispatch?(fn_ir)
+  return false if fn_ir.blocks.size() < 6 || fn_ir.is_preserve_most || fn_ir.ret_ty != LLTY_I64
+  calls = 0
+  switched = false
+  fn_ir.blocks.each ->(blk)
+    ops = blk.insts
+    n = ops.size()
+    switched = true if n > 0 && ops[n - 1].op == :switch
+    ops.each ->(ins)
+      next if ins.op != :call
+      return false if n < 2 || ins != ops[n - 2] || ins.k0 != LLOP_SYM || ins.ty2 >= 0 || ins.ty != LLTY_I64
+      ret = ops[n - 1]
+      return false if ret.op != :ret || ret.k0 != LLOP_VAL || ret.v0 != ins.dst
+      return false if ins.extra == nil || ins.extra.size() > 5
+      ins.extra.each ->(arg)
+        return false if arg[0] != LLTY_I64 && arg[0] != LLTY_PTR
+        return false if arg[1] != LLOP_VAL && arg[1] != LLOP_IMM
+      calls += 1
+  switched && calls >= 5
+
 -> ll_pass_inline(fn_ir, inl_ctx, opt_cfg)
   return nil if fn_ir == nil || inl_ctx == nil
   allow_always = opt_cfg == nil || opt_cfg.pass_enabled?("always-inline")
@@ -970,6 +1065,8 @@ LL_IPA_SC = i64[4]
   if allow_always && allow_heur && opt_cfg.opt_level >= 3
     ll_specialize_to_s(fn_ir, inl_ctx.mod_info) if inl_ctx.mod_info != nil
     ll_specialize_loop_indexing(fn_ir, inl_ctx)
+    if opt_cfg.cpu().arch == "arm64" && opt_cfg.pass_enabled?("leaf-frame-elim") && ll_tail_dispatch?(fn_ir)
+      allow_heur = false
 
   thresh = opt_cfg != nil ? opt_cfg.inline_threshold() : 65
   only_always = !allow_heur
@@ -1028,6 +1125,9 @@ LL_IPA_SC = i64[4]
           ins = src_insts[cursor]
           cursor += 1
         if ins.op == :call && ins.k0 == LLOP_SYM
+          if ins.pred == :loop_word
+            done.push(ins) if done != nil
+            next
           if latch && ins.v0 == box && ins.dst >= 0 && (cursor < n_src || (pend != nil && pend.size() > 0))
             user = pend != nil && pend.size() > 0 ? pend[pend.size() - 1] : src_insts[cursor]
             if ll_box_wrapper?(inl_ctx, user, ins.dst, thresh)
@@ -1970,9 +2070,21 @@ LL_IPA_SC = i64[4]
         j += 1
     elsif prod.op == :call && prod.k0 == LLOP_SYM && prod.ty2 < 0 && info.sym_kind[prod.v0] == LLSYM_EXT_FN
       name = info.sym_list[prod.v0]
-      return false if name != "w_add" && name != "w_sub" && name != "w_mul"
       inputs = prod.extra
+      # w_int always boxes a raw i64 as an integer. Only use these
+      # additional facts for ownership, never for add specialization.
+      if update < 0 && name == "w_int" && inputs != nil && inputs.size() == 1 && inputs[0][0] == LLTY_I64
+        grounded = true
+        next
       return false if inputs == nil || inputs.size() != 2 || inputs[0][0] != LLTY_I64 || inputs[1][0] != LLTY_I64 || pending.size() + 2 > limit
+      if update < 0 && name == "w_bit_shl"
+        # The shift dispatcher is overloaded. Prove the exact inline
+        # wide-word branch in w_bit_shl, including its allocation bound.
+        return false if inputs[0][1] != LLOP_IMM || inputs[1][1] != LLOP_IMM
+        shift = inputs[1][2] & 0xFFFF_FFFF_FFFF
+        return false if shift < 64 || (shift >> 6) > 0x7FFF_FFFD
+      elsif name != "w_add" && name != "w_sub" && name != "w_mul"
+        return false if update >= 0 || name != "w_bigint_add_mut"
       pending.push(inputs[0])
       pending.push(inputs[1])
     else
@@ -2236,6 +2348,11 @@ LL_IPA_SC = i64[4]
           folded = true
         elsif ins.k1 == LLOP_IMM && ins.v1 == 0 && (ins.pred == :ult || ins.pred == :uge)
           subst[ins.dst] = [LLOP_IMM, ins.pred == :uge ? 1 : 0]
+          folded = true
+        elsif ty == LLTY_I64 && ins.k1 == LLOP_IMM && ins.v1 == 0 && (ins.pred == :slt || ins.pred == :sge) && ll_nonnegative_max(defs, ins.k0, ins.v0, 6) != nil
+          # Masked indices cannot wrap around from the end of an array.
+          # Keep the independent upper-bound check and slow path.
+          subst[ins.dst] = [LLOP_IMM, ins.pred == :sge ? 1 : 0]
           folded = true
         elsif ins.k0 == LLOP_IMM && ins.v0 == 0 && (ins.pred == :ugt || ins.pred == :ule)
           subst[ins.dst] = [LLOP_IMM, ins.pred == :ule ? 1 : 0]
@@ -2586,16 +2703,22 @@ LL_IPA_SC = i64[4]
         mb1 = fn_ir.blocks[mid1]
         if mid1 > 0 && mb1.phis.size() == 0 && mb1.insts.size() == 1 && mb1.insts[0].op == :br
           succ1 = mb1.insts[0].v0
-          if succ1 != term.v2 && ll_can_thread_trampoline?(fn_ir, bi, mid1, succ1)
+          if (succ1 != term.v2 || (merge_linear && fn_ir.blocks[succ1].phis.empty?())) && ll_can_thread_trampoline?(fn_ir, bi, mid1, succ1)
             ll_add_phi_edge_from_trampoline(fn_ir, bi, mid1, succ1)
             term.v1 = succ1
         mid2 = term.v2
         mb2 = fn_ir.blocks[mid2]
         if mid2 > 0 && mb2.phis.size() == 0 && mb2.insts.size() == 1 && mb2.insts[0].op == :br
           succ2 = mb2.insts[0].v0
-          if succ2 != term.v1 && ll_can_thread_trampoline?(fn_ir, bi, mid2, succ2)
+          if (succ2 != term.v1 || (merge_linear && fn_ir.blocks[succ2].phis.empty?())) && ll_can_thread_trampoline?(fn_ir, bi, mid2, succ2)
             ll_add_phi_edge_from_trampoline(fn_ir, bi, mid2, succ2)
             term.v2 = succ2
+        # DCE can leave a now-empty guard arm (for example after an
+        # ownership seal disappears). No PHIs means both edges agree.
+        if term.v1 == term.v2
+          jump = LLInst.new(:br, -1, LLTY_VOID)
+          jump.v0 = term.v1
+          blk.insts[blk.insts.size() - 1] = jump
     bi += 1
 
   # 2b. Branch-through-PHI threading:
@@ -2755,6 +2878,27 @@ LL_IPA_SC = i64[4]
     i += 1
   true
 
+# Move a conditional toggle off the data dependency chain. In a loop
+# feeding back a call result, the mask can be selected while the result
+# is pending. The sole arm definition can escape only through this phi.
+-> ll_select_xor_mask(body, sel)
+  return nil if body.insts.size() != 2
+  toggle = body.insts[0]
+  return nil if toggle.op != :xor || toggle.k0 != LLOP_VAL || toggle.k1 != LLOP_IMM
+  return nil if sel.k1 != LLOP_VAL || sel.k2 != LLOP_VAL
+  if sel.v1 == toggle.dst && sel.v2 == toggle.v0
+    sel.v1 = toggle.v1; sel.v2 = 0
+  elsif sel.v2 == toggle.dst && sel.v1 == toggle.v0
+    sel.v1 = 0; sel.v2 = toggle.v1
+  else
+    return nil
+  sel.k1 = LLOP_IMM; sel.k2 = LLOP_IMM
+  mask = toggle.dst
+  toggle.dst = sel.dst
+  sel.dst = mask
+  toggle.k1 = LLOP_VAL; toggle.v1 = mask
+  toggle
+
 # A triangle has one arm and a direct edge. A diamond has two arms.
 -> ll_convert_paths(fn_ir, head, term, body, join, other = nil)
   return nil if join.id == 0 || join.id == head.id || !ll_select_arm?(body, join)
@@ -2791,9 +2935,12 @@ LL_IPA_SC = i64[4]
   cmp = nil
   if last >= 0 && head.insts[last].op == :icmp && head.insts[last].dst == term.v0
     cmp = head.insts.pop()
+  toggle = nil
+  if other == nil && selects.size() == 1
+    toggle = ll_select_xor_mask(body, selects[0])
   arms = other == nil ? [body] : [body, other]
   arms.each ->(arm)
-    i = 0
+    i = toggle == nil ? 0 : 1
     while i < arm.insts.size() - 1
       head.insts.push(arm.insts[i])
       i += 1
@@ -2801,6 +2948,7 @@ LL_IPA_SC = i64[4]
   head.insts.push(cmp) if cmp != nil
   selects.each ->(sel)
     head.insts.push(sel)
+  head.insts.push(toggle) if toggle != nil
   ll_repair_split_succ_phis(fn_ir, join, join.id, head.id)
   join.insts.each ->(ins)
     head.insts.push(ins)
@@ -2833,6 +2981,132 @@ LL_IPA_SC = i64[4]
   return false if cmp.op != :icmp || cmp.pred != :ult || cmp.ty != LLTY_I64
   return false if cmp.k0 != LLOP_VAL || cmp.v0 != offset.dst || cmp.k1 != LLOP_IMM
   br.op == :cond_br && br.k0 == LLOP_VAL && br.v0 == cmp.dst && br.v1 != br.v2
+
+# Normalize a terminal equality on an SSA word to a mask and expected bits.
+# Inlining can put (v & high_mask) == tag next to (v >> k) == tag >> k.
+# Never confuse a second memory read, an arithmetic shift or a truncated
+# comparison with a fact about the first value.
+-> ll_terminal_field(ops)
+  n = ops.size()
+  return nil if n < 3
+  br = ops[n - 1]
+  return nil if br.op != :cond_br || br.k0 != LLOP_VAL || br.v1 == br.v2
+  cmp = ops[n - 2]
+  return nil if cmp.op != :icmp || cmp.ty != LLTY_I64 || cmp.dst != br.v0 || (cmp.pred != :eq && cmp.pred != :ne)
+  return nil if cmp.k0 != LLOP_VAL || cmp.k1 != LLOP_IMM
+  field = ops[n - 3]
+  return nil if field.dst != cmp.v0 || field.ty != LLTY_I64 || field.k0 != LLOP_VAL || field.k1 != LLOP_IMM
+  mask = field.v1
+  value = cmp.v1
+  if field.op == :lshr
+    return nil if mask < 1 || mask > 63 || value < 0 || (value >> (64 - mask)) != 0
+    value = ll_wrap_i64(value << mask)
+    mask = ll_wrap_i64(-1 << mask)
+  elsif field.op != :and || (value & mask) != value
+    return nil
+  [field.v0, mask, value, cmp.pred == :eq, br]
+
+-> ll_fold_field_guards(fn_ir)
+  blocks = fn_ir.blocks
+  return nil if blocks.size() < 3
+  counts = nil
+  changed = false
+  blocks.each ->(head)
+    fact = ll_terminal_field(head.insts)
+    next if fact == nil
+    br = fact[4]
+    taken = fact[3] ? br.v1 : br.v2
+    next if taken == 0 || taken == head.id
+    child = blocks[taken]
+    next if !child.phis.empty?()
+    test = ll_terminal_field(child.insts)
+    next if test == nil || test[0] != fact[0] || (test[1] & fact[1]) != test[1]
+    counts = ll_incoming_counts(blocks) if counts == nil
+    next if counts[taken] != 1
+    same = (fact[2] & test[1]) == test[2]
+    test[4].k0 = LLOP_IMM
+    test[4].v0 = same == test[3] ? 1 : 0
+    changed = true
+  if changed
+    ll_pass_jump_threading(fn_ir, true)
+    ll_pass_dce(fn_ir)
+  nil
+
+# Short unsigned range proof for signed truncation round trips. Give up
+# on wrap, negative operands and cyclic bounds. In particular a shift
+# chosen by a branch must fit for every incoming count, not just one.
+-> ll_nonnegative_max(defs, kind, id, depth, returns = nil)
+  return (id >= 0 && id <= 0x7FFF_FFFF_FFFF_FFFF) ? id : nil if kind == LLOP_IMM
+  return nil if kind != LLOP_VAL || depth <= 0
+  op = defs[id]
+  return nil if op == nil || op.ty != LLTY_I64
+  if op.op == :call && returns != nil && op.k0 == LLOP_SYM
+    return returns[op.v0]
+  if op.op == :and && op.k1 == LLOP_IMM && op.v1 >= 0 && op.v1 <= 0x7FFF_FFFF_FFFF_FFFF
+    return op.v1
+  if op.op == :phi
+    cap = 0
+    return nil if op.extra.empty?()
+    op.extra.each ->(edge)
+      return nil if edge[1] != LLOP_IMM || edge[2] < 0 || edge[2] > 0x7FFF_FFFF_FFFF_FFFF
+      cap = edge[2] if edge[2] > cap
+    return cap
+  if op.op == :add || op.op == :mul || op.op == :shl || op.op == :lshr || op.op == :ashr || op.op == :xor || op.op == :or
+    x = ll_nonnegative_max(defs, op.k0, op.v0, depth - 1, returns)
+    return nil if x == nil
+    if op.op == :lshr || op.op == :ashr
+      return nil if op.k1 != LLOP_IMM || op.v1 < 0 || op.v1 >= 64
+      return x >> op.v1
+    y = ll_nonnegative_max(defs, op.k1, op.v1, depth - 1, returns)
+    return nil if y == nil
+    if op.op == :xor || op.op == :or
+      # Every bit below the highest possible bit can be set. The
+      # bitwise OR of two numeric bounds alone can underestimate it.
+      high = x | y
+      return 0 if high == 0
+      return 0x7FFF_FFFF_FFFF_FFFF >> (BitOps.leading_zeros_u64(high ## u64) - 1)
+    if op.op == :add
+      return x <= 0x7FFF_FFFF_FFFF_FFFF - y ? x + y : nil
+    if op.op == :mul
+      # A bounded product can feed a later variable shift. Check
+      # before multiplying so a wrapped product can never prove a fit.
+      return 0 if y == 0
+      return x <= 0x7FFF_FFFF_FFFF_FFFF / y ? x * y : nil
+    return nil if y >= 63 || x > (0x7FFF_FFFF_FFFF_FFFF >> y)
+    return x << y
+  nil
+
+-> ll_fold_narrow_guards(fn_ir, returns = nil)
+  defs = nil
+  changed = false
+  fn_ir.blocks.each ->(blk)
+    ops = blk.insts
+    n = ops.size()
+    next if n < 4
+    br = ops[n - 1]; cmp = ops[n - 2]
+    next if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst
+    next if cmp.op != :icmp || cmp.ty != LLTY_I64 || cmp.pred != :eq || cmp.k0 != LLOP_VAL || cmp.k1 != LLOP_VAL
+    left = ops[n - 4]; right = ops[n - 3]
+    next if left.op != :shl || right.op != :ashr || left.ty != LLTY_I64 || right.ty != LLTY_I64
+    next if left.k1 != LLOP_IMM || right.k1 != LLOP_IMM || left.v1 != right.v1 || left.v1 < 1 || left.v1 >= 63
+    next if left.k0 != LLOP_VAL || right.k0 != LLOP_VAL || right.v0 != left.dst
+    next if cmp.v0 != right.dst || cmp.v1 != left.v0
+    if defs == nil
+      defs = Array.new(fn_ir.n_vals, nil)
+      fn_ir.blocks.each ->(b)
+        b.phis.each ->(phi)
+          defs[phi.dst] = phi
+        b.insts.each ->(ins)
+          defs[ins.dst] = ins if ins.dst >= 0
+    bound = ll_nonnegative_max(defs, left.k0, left.v0, 6, returns)
+    if bound != nil && bound <= (0x7FFF_FFFF_FFFF_FFFF >> left.v1)
+      br.k0 = LLOP_IMM
+      br.v0 = 1
+      changed = true
+  if changed
+    ll_pass_jump_threading(fn_ir, true)
+    ll_pass_dce(fn_ir)
+  nil
 
 -> ll_thread_range_guards(fn_ir)
   blocks = fn_ir.blocks
@@ -3464,6 +3738,161 @@ LL_IPA_SC = i64[4]
       edge[0] = mid if edge[0] == from
   mid
 
+# Same SSA address, or the same field of the same untagged array handle.
+# LICM may have collected two independent mask/GEP chains in the preheader.
+-> ll_same_header_field?(a, b, geps, masks)
+  return false if a.ty != b.ty
+  return true if a.v0 == b.v0
+  x = geps[a.v0]; y = geps[b.v0]
+  return false if x == nil || y == nil || x.v1 != y.v1
+  return true if x.v0 == y.v0
+  l = masks[x.v0]; r = masks[y.v0]
+  l != nil && r != nil && l.v0 == r.v0 && l.v1 == r.v1 && l.ty == r.ty
+
+# Fold data[start + i] to biased_data[i]. Both parts are invariant
+# header reads, including the signed i32 start of a sliced array. Only
+# reassociate full-width adds, preserving truncation and index wrap.
+-> ll_bias_array_bases(fn_ir, members, join, loads)
+  fields = {}
+  loads.each ->(load)
+    fields[load.dst] = load.ty
+  bases = {}
+  members.each ->(idx)
+    offsets = {}
+    sums = {}
+    fn_ir.blocks[idx].insts.each ->(op)
+      if op.op == :sext && op.k0 == LLOP_VAL && fields[op.v0] == LLTY_I32 && fn_ir.val_tys[op.dst] == LLTY_I64
+        offsets[op.dst] = op
+      if op.op == :add && op.ty == LLTY_I64 && op.k0 == LLOP_VAL && op.k1 == LLOP_VAL
+        sums[op.dst] = op
+      next if op.op != :gep || op.k0 != LLOP_VAL || fields[op.v0] != LLTY_PTR || op.extra == nil || op.extra.size() != 1
+      step = op.extra[0]
+      next if step[0] != LLOP_VAL
+      sum = sums[step[1]]
+      next if sum == nil
+      off = offsets[sum.v0]
+      index = sum.v1
+      if off == nil
+        off = offsets[sum.v1]
+        index = sum.v0
+      next if off == nil
+      key = "[op.v0]/[off.v0]/[step[2]]"
+      base = bases[key]
+      if base == nil
+        ext = off.clone()
+        ext.dst = fn_ir.alloc_anon_val(LLTY_I64)
+        join.insts.push(ext)
+        addr = LLInst.new(:gep, fn_ir.alloc_anon_val(LLTY_PTR), LLTY_PTR)
+        addr.k0 = LLOP_VAL; addr.v0 = op.v0
+        addr.extra = [[LLOP_VAL, ext.dst, step[2]]]
+        join.insts.push(addr)
+        base = addr.dst
+        bases[key] = base
+      op.v0 = base
+      step[1] = index
+  nil
+
+# Duplicate only the entry comparison. The old header still owns all
+# loop-carried values, exits and backedges. A skipped loop bypasses the
+# loads, and the join's dummy operands are dead on that path since the
+# header repeats exactly the same comparison. No speculative dereference.
+-> ll_guard_array_reads(fn_ir, head, pre, members, in_l, def_blk, geps)
+  return false if head.insts.size() != 2 || head.phis.empty?() || fn_ir.has_returns_twice
+  test = head.insts[0]; branch = head.insts[1]
+  return false if test.op != :icmp || test.ty != LLTY_I64 || branch.op != :cond_br || branch.k0 != LLOP_VAL || branch.v0 != test.dst
+  return false if !in_l[branch.v1] || in_l[branch.v2] || branch.v1 == head.id
+  body = fn_ir.blocks[branch.v1]
+  # Leave short unit-stride loops intact for the load/store vectorizer,
+  # which already performs its own guarded setup.
+  if members.size() == 2 && body.insts.size() >= 2
+    step = body.insts[body.insts.size() - 2]
+    return false if step.op == :add && step.k0 == LLOP_VAL && step.v0 == test.v0 && step.k1 == LLOP_IMM && step.v1 == 1
+  loads = []
+  i = 0
+  while i < body.insts.size()
+    ins = body.insts[i]
+    i += 1
+    if ins.op == :load && ins.pred == :array_header && ins.k0 == LLOP_VAL && !ins.guarded_access?() && (ins.ty == LLTY_I32 || ins.ty == LLTY_PTR || ins.ty == LLTY_I64)
+      if ll_licm_operands_inv?(ins, def_blk, in_l, fn_ir.n_params, nil)
+        loads.push(ins)
+    # Only the straight-line prefix of the taken successor is mandatory.
+    # Calls, ordered accesses and possible clobbers anywhere in the loop
+    # are checked below, including all nested paths.
+    break if ins.op == :store || (ins.op == :load && ins.pred != :array_header)
+  return false if loads.empty?() || loads.size() > 8
+  stores = ll_loop_stores(fn_ir.blocks, members)
+  return false if stores == nil
+  i = 0
+  while i < loads.size()
+    return false if !ll_loop_load_stable?(loads[i], stores, geps)
+    i += 1
+
+  initial = {}
+  i = 0
+  while i < head.phis.size()
+    ph = head.phis[i]
+    j = 0
+    while j < ph.extra.size()
+      pair = ph.extra[j]
+      if pair[0] == pre.id
+        return false if pair[1] != LLOP_VAL && pair[1] != LLOP_IMM
+        initial[ph.dst] = [pair[1], pair[2]]
+      j += 1
+    return false if initial[ph.dst] == nil
+    i += 1
+  cmp = test.clone()
+  cmp.resolve_ops(initial)
+  return false if !ll_licm_operands_inv?(cmp, def_blk, in_l, fn_ir.n_params, nil)
+  cmp.dst = fn_ir.alloc_anon_val(LLTY_I1)
+  setup = fn_ir.blocks[fn_ir.alloc_anon_block()]
+  join = fn_ir.blocks[fn_ir.alloc_anon_block()]
+  guard = branch.clone()
+  guard.v0 = cmp.dst; guard.v1 = setup.id; guard.v2 = join.id
+  join.insts.push(pre.insts.pop())
+  pre.insts.push(cmp)
+  pre.insts.push(guard)
+  ll_repair_split_succ_phis(fn_ir, join, pre.id, join.id)
+
+  masks = {}
+  pre.insts.each ->(op)
+    if op.op == :and && op.k0 == LLOP_VAL && op.k1 == LLOP_IMM
+      masks[op.dst] = op
+  # A matching read in a nested loop is covered by the outer guard
+  # too. Reuse its SSA value only after proving stability over the
+  # entire outer loop, never from a conditionally executed inner arm.
+  replace = {}
+  members.each ->(idx)
+    block = fn_ir.blocks[idx]
+    kept = []
+    block.insts.each ->(op)
+      drop = false
+      if op.op == :load && op.pred == :array_header && op.k0 == LLOP_VAL
+        j = 0
+        while j < loads.size()
+          original = loads[j]
+          if ll_same_header_field?(op, original, geps, masks)
+            replace[op.dst] = [LLOP_VAL, original.dst] if op.dst != original.dst
+            drop = true
+            break
+          j += 1
+      kept.push(op) if !drop
+    block.insts = kept
+  ll_apply_subst_to_func(fn_ir, replace) if !replace.empty?()
+  tail = join.insts.pop()
+  ll_bias_array_bases(fn_ir, members, join, loads)
+  join.insts.push(tail)
+  loads.each ->(load)
+    val = load.dst
+    load.dst = fn_ir.alloc_anon_val(load.ty)
+    setup.insts.push(load)
+    ph = LLInst.new(:phi, val, load.ty)
+    ph.extra = [[pre.id, LLOP_IMM, 0], [setup.id, LLOP_VAL, load.dst]]
+    join.phis.push(ph)
+  jump = LLInst.new(:br, -1, LLTY_VOID)
+  jump.v0 = join.id
+  setup.insts.push(jump)
+  true
+
 -> ll_pass_licm(fn_ir, mod_info = nil, all_reachable = false)
   return nil if fn_ir == nil || fn_ir.blocks.size() <= 1
   nb = fn_ir.blocks.size()
@@ -3716,6 +4145,19 @@ LL_IPA_SC = i64[4]
         hii += 1
       new_p.push(pre_term)
       pre_blk.insts = new_p
+  # Consider outer loops first, after unguarded invariant addresses
+  # have reached their final preheaders. Do not split an enclosing
+  # loop while its members and definition map are still being walked.
+  li = loops.size()
+  while li > 0
+    li -= 1
+    info = loops[li]
+    members.each ->(member)
+      in_l[member] = false
+    members = info[2]
+    members.each ->(member)
+      in_l[member] = true
+    ll_guard_array_reads(fn_ir, fn_ir.blocks[info[1]], fn_ir.blocks[info[3]], members, in_l, def_blk, geps)
   nil
 
 # ---- Pass 7: Strength Reduction & Granlund-Montgomery Constant Division (`:umulh`) ----
@@ -3963,6 +4405,61 @@ LL_IPA_SC = i64[4]
         blk.phis = kept_p if kept_p != nil
       bi -= 1
   nil
+
+# Use counts alone cannot remove a dead recurrence. The PHI uses the
+# increment and the increment uses the PHI, even when neither escapes.
+# Trace from effects and control flow before allocating any home slots.
+# pending[id] is cleared the first time its definition becomes live.
+-> ll_prune_dead_cycles(fn_ir)
+  has_loop = false
+  fn_ir.blocks.each ->(blk)
+    if !blk.phis.empty?()
+      has_loop = true
+      break
+  return nil if !has_loop
+  pending = Array.new(fn_ir.n_vals, nil)
+  work = []
+  fn_ir.blocks.each ->(blk)
+    blk.phis.each ->(ph)
+      pending[ph.dst] = ph
+    blk.insts.each ->(ins)
+      if ins.dst >= 0 && (ins.pure?() || (ins.op == :load && !ins.guarded_access?()))
+        pending[ins.dst] = ins
+      else
+        work.push(ins)
+  buf = [0, 0, 0, 0]
+  while !work.empty?()
+    ins = work.pop()
+    if ins.op == :phi
+      ins.extra.each ->(edge)
+        if edge[1] == LLOP_VAL && pending[edge[2]] != nil
+          work.push(pending[edge[2]])
+          pending[edge[2]] = nil
+    else
+      count = ins.collect_val_uses(buf, -1)
+      i = 0
+      while i < count
+        v = buf[i]
+        if pending[v] != nil
+          work.push(pending[v])
+          pending[v] = nil
+        i += 1
+  fn_ir.blocks.each ->(blk)
+    blk.phis = ll_keep_live(blk.phis, pending)
+    blk.insts = ll_keep_live(blk.insts, pending)
+  nil
+
+-> ll_keep_live(insts, pending)
+  kept = nil
+  i = 0
+  while i < insts.size()
+    ins = insts[i]
+    if ins.dst >= 0 && pending[ins.dst] != nil
+      kept = insts.copy(0, i) if kept == nil
+    elsif kept != nil
+      kept.push(ins)
+    i += 1
+  kept == nil ? insts : kept
 
 # ---- Top-Level Per-Function AOT Optimization Pipeline ----
 
@@ -4933,12 +5430,15 @@ LL_IPA_SC = i64[4]
   # A variable bound can skip the body. Hoist only address calculations
   # in that case. The vectorizer reads the header after the entry test.
   positive = cmp.k1 == LLOP_IMM
-  if !positive
-    store = body.insts[n - 3]
-    return false if head.phis.size() != 1 || store.op != :store || store.pred != :array_data
   pre = blocks[start[0]]
   tail = pre.insts[pre.insts.size() - 1]
-  return false if pre.id == body.id || tail.op != :br || tail.v0 != head.id
+  return false if pre.id == body.id
+  # Simplifying an empty preheader can leave a conditional entry edge
+  # from an outer loop. Only speculate pure address arithmetic across it.
+  if tail.op == :cond_br && (tail.v1 == head.id || tail.v2 == head.id)
+    positive = false
+  elsif tail.op != :br || tail.v0 != head.id
+    return false
   variant = {}
   variant[cmp.dst] = true
   head.phis.each ->(ph)
@@ -5563,6 +6063,139 @@ LL_IPA_SC = i64[4]
   ll_pass_dce(fn_ir)
   true
 
+# Split a short alternating recurrence into pairs and a scalar tail. Both
+# calls remain ordered. A pair may start only if i+1 < n, so a negative
+# signed bound executes no calls. i starts at zero and is even in the
+# pair loop, so even the final test at MAX-1 cannot wrap.
+-> ll_pair_recurrence(fn_ir, head, cfg)
+  blocks = fn_ir.blocks
+  test = head.insts[0]; br = head.insts[1]
+  return false if test.op != :icmp || test.ty != LLTY_I64 || (test.pred != :slt && test.pred != :ult)
+  return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != test.dst || br.v1 == br.v2
+  return false if test.k0 != LLOP_VAL || test.k1 != LLOP_VAL || br.v2 == head.id
+  body = blocks[br.v1]
+  ops = body.insts
+  n = ops.size()
+  return false if n < 5 || n > 10 || !body.phis.empty?() || body.id == head.id || body.id == 0
+  return false if ops[n - 1].op != :br || ops[n - 1].v0 != head.id
+  step = ops[n - 2]
+  iv = test.v0
+  return false if step.op != :add || step.ty != LLTY_I64 || step.k0 != LLOP_VAL || step.v0 != iv || step.k1 != LLOP_IMM || step.v1 != 1
+  induction = head.phis[0].dst == iv ? head.phis[0] : head.phis[1]
+  carry = head.phis[0].dst == iv ? head.phis[1] : head.phis[0]
+  return false if induction.dst != iv || carry.ty != LLTY_I64 || test.v1 == iv || test.v1 == carry.dst
+  inputs = {}
+  next_acc = -1
+  head.phis.each ->(ph)
+    back = false
+    ph.extra.each ->(arg)
+      if arg[0] == body.id
+        return false if back || arg[1] != LLOP_VAL
+        back = true
+        if ph.dst == iv
+          return false if arg[2] != step.dst
+        else
+          next_acc = arg[2]
+      else
+        return false if arg[0] == head.id || arg[0] < 0
+        if ph.dst == iv
+          return false if arg[1] != LLOP_IMM || arg[2] != 0
+        else
+          inputs[arg[0]] = true
+    return false if !back
+  return false if inputs.empty?() || inputs.size() + 1 != induction.extra.size() || inputs.size() + 1 != carry.extra.size()
+  defined = false
+  parity = -1
+  calls = 0
+  i = 0
+  while i < n - 2
+    ins = ops[i]
+    return false if ins.dst < 0 || ins.ty != LLTY_I64
+    defined = true if ins.dst == next_acc
+    if ins.op == :call
+      return false if ins.k0 != LLOP_SYM || ins.ty2 >= 0
+      calls += 1
+    elsif ins.op == :and && ins.k0 == LLOP_VAL && ins.v0 == iv && ins.k1 == LLOP_IMM && ins.v1 == 1
+      parity = ins.dst
+    elsif ins.op != :icmp && ins.op != :select && ins.op != :xor && ins.op != :and && ins.op != :add && ins.op != :sub && ins.op != :or && ins.op != :mul
+      return false
+    i += 1
+  return false if parity < 0 || calls != 1 || !defined
+  incoming = ll_incoming_counts(blocks)
+  return false if incoming[head.id] != inputs.size() + 1 || incoming[body.id] != 1
+  inputs.keys().each ->(id)
+    term = blocks[id].insts[blocks[id].insts.size() - 1]
+    if term.op == :br
+      return false if term.v0 != head.id
+    elsif term.op == :cond_br
+      return false if (term.v1 == head.id) == (term.v2 == head.id)
+    else
+      return false
+
+  pair = blocks[fn_ir.alloc_anon_block()]
+  work = blocks[fn_ir.alloc_anon_block()]
+  ids = Array.new(fn_ir.n_vals, nil)
+  index = fn_ir.alloc_anon_val(LLTY_I64)
+  acc = fn_ir.alloc_anon_val(LLTY_I64)
+  after = ll_i64_binary(fn_ir, :add, index, LLOP_IMM, 1)
+  cmp = test.clone()
+  cmp.dst = fn_ir.alloc_anon_val(LLTY_I1); cmp.v0 = after.dst
+  guard = br.clone()
+  guard.v0 = cmp.dst; guard.v1 = work.id; guard.v2 = head.id
+  pair.insts = [after, cmp, guard]
+  ids[iv] = index; ids[carry.dst] = acc; ids[test.dst] = cmp.dst
+  maps = [[], ids, nil]
+  phase = 0
+  while phase < 2
+    i = 0
+    while i < n - 2
+      op = ops[i]
+      fresh = fn_ir.alloc_anon_val(fn_ir.val_tys[op.dst])
+      ids[op.dst] = fresh
+      if op.dst == parity
+        work.insts.push(ll_make_copy_inst(fresh, LLTY_I64, LLOP_IMM, phase))
+      else
+        work.insts.push(op.clone().remap_for_inline(maps, 0))
+      i += 1
+    ids[carry.dst] = ids[next_acc]
+    ids[iv] = after.dst
+    phase += 1
+  advance = ll_i64_binary(fn_ir, :add, index, LLOP_IMM, 2)
+  backedge = ops[n - 1].clone()
+  backedge.v0 = pair.id
+  work.insts.push(advance)
+  work.insts.push(backedge)
+  head.phis.each ->(ph)
+    copy = ph.clone()
+    copy.dst = ph.dst == iv ? index : acc
+    copy.extra.each ->(arg)
+      if arg[0] == body.id
+        arg[0] = work.id
+        arg[2] = ph.dst == iv ? advance.dst : ids[carry.dst]
+    pair.phis.push(copy)
+    ph.extra = [[pair.id, LLOP_VAL, copy.dst], [body.id, LLOP_VAL, ph.dst == iv ? step.dst : next_acc]]
+  inputs.keys().each ->(id)
+    term = blocks[id].insts[blocks[id].insts.size() - 1]
+    if term.op == :br
+      term.v0 = pair.id
+    elsif term.v1 == head.id
+      term.v1 = pair.id
+    else
+      term.v2 = pair.id
+  ll_pass_const_fold(fn_ir, cfg)
+  ll_pass_dce(fn_ir)
+  true
+
+-> ll_unroll_alternating(fn_ir, cfg)
+  return false if fn_ir.has_returns_twice || fn_ir.blocks.size() > 192 || fn_ir.n_vals > 2500
+  i = 1
+  while i < fn_ir.blocks.size()
+    head = fn_ir.blocks[i]
+    if head.phis.size() == 2 && head.insts.size() == 2
+      return true if ll_pair_recurrence(fn_ir, head, cfg)
+    i += 1
+  false
+
 # Bound growth to one short loop or nest per function.
 -> ll_unroll_small_nest(fn_ir, cfg)
   blocks = fn_ir.blocks
@@ -5578,6 +6211,48 @@ LL_IPA_SC = i64[4]
         return true if ll_unroll_memory_loop(fn_ir, head, cmp.v1, cfg)
     i += 1
   false
+
+# LICM can leave one live pointer for each field of the same object.
+# Move single-use constant addresses next to their loads so the backend
+# can fold the offset and keep just the common base across the loop.
+# Never move a memory access or duplicate an address with other users.
+-> ll_sink_field_addresses(fn_ir)
+  return nil if fn_ir.blocks.size() < 2
+  geps = {}
+  groups = {}
+  fn_ir.blocks.each ->(blk)
+    blk.insts.each ->(ins)
+      next if ins.op != :gep || ins.extra != nil || ins.k0 != LLOP_VAL || ins.v1 < 0 || ins.v1 > 255
+      geps[ins.dst] = [ins, blk.id]
+      groups[ins.v0] = (groups[ins.v0] || 0) + 1
+  return nil if geps.size() < 3
+  uses = nil
+  moved = {}
+  fn_ir.blocks.each ->(blk)
+    streaming = nil
+    blk.insts.each ->(ins)
+      next if ins.op != :load || ins.k0 != LLOP_VAL || ins.v2 != 0 || ins.ty <= 0 || ins.ty > LLTY_PTR || ins.guarded_access?()
+      entry = geps[ins.v0]
+      next if entry == nil || entry[1] == blk.id || groups[entry[0].v0] < 3
+      # Array-loop selection needs loop-invariant header pointers
+      # when it matches the header and element access together.
+      if ins.pred == :array_header
+        if streaming == nil
+          streaming = false
+          blk.insts.each ->(op)
+            streaming = true if op.pred == :array_data
+        next if streaming
+      uses = ll_count_uses(fn_ir) if uses == nil
+      moved[ins.v0] = entry[0] if uses[ins.v0] == 1
+  return nil if moved.empty?()
+  fn_ir.blocks.each ->(blk)
+    out = []
+    blk.insts.each ->(ins)
+      next if moved[ins.dst] != nil
+      out.push(moved[ins.v0]) if ins.op == :load && ins.k0 == LLOP_VAL && moved[ins.v0] != nil
+      out.push(ins)
+    blk.insts = out
+  nil
 
 # An inlined constructor can pack a high field in each arm, only for
 # the caller to extract both fields immediately after the join. Pass
@@ -5651,6 +6326,8 @@ LL_IPA_SC = i64[4]
 -> ll_opt_function(fn_ir, inl_ctx, opt_cfg, defer_slots = false)
   cfg = opt_cfg != nil ? opt_cfg : CinderOptConfig.new(2)
 
+  ll_fold_method_cache_base(fn_ir) if cfg.pass_enabled?("const-fold")
+
   # 1. Mandatory `alwaysinline` (all levels) + Heuristic `-finline` (`-O1+`)
   if inl_ctx != nil && (cfg.pass_enabled?("always-inline") || cfg.pass_enabled?("inline"))
     if fn_ir.pristine
@@ -5692,11 +6369,14 @@ LL_IPA_SC = i64[4]
   if cfg.opt_level >= 3
     if cfg.pass_enabled?("jump-threading")
       ll_run_pass_timed(fn_ir, cfg, "O3-jump-threading", ->() ll_pass_jump_threading(fn_ir, true))
+      ll_fold_field_guards(fn_ir) if cfg.pass_enabled?("dce")
     if cfg.pass_enabled?("gvn")
       ll_run_pass_timed(fn_ir, cfg, "O3-gvn", ->() ll_pass_gvn(fn_ir, true))
     if cfg.pass_enabled?("dce")
       ll_run_pass_timed(fn_ir, cfg, "O3-dce", ->() ll_pass_dce(fn_ir))
-      ll_thread_range_guards(fn_ir) if cfg.pass_enabled?("jump-threading")
+      if cfg.pass_enabled?("jump-threading")
+        ll_fold_narrow_guards(fn_ir, inl_ctx != nil && cfg.pass_enabled?("ipa-sccp") ? inl_ctx.return_max : nil)
+        ll_thread_range_guards(fn_ir)
       ll_reduce_case_chains(fn_ir, cfg.pass_enabled?("if-conversion")) if cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("strength-reduce")
       if cfg.pass_enabled?("unswitch-loops") && cfg.pass_enabled?("jump-threading") && cfg.pass_enabled?("gvn")
         ll_run_pass_timed(fn_ir, cfg, "unswitch-loops", ->() ll_unswitch_entry_guard(fn_ir))
@@ -5708,17 +6388,22 @@ LL_IPA_SC = i64[4]
   if cfg.pass_enabled?("if-conversion")
     ll_run_pass_timed(fn_ir, cfg, "if-conversion", ->() ll_pass_if_conversion(fn_ir))
   if cfg.opt_level >= 3 && cfg.pass_enabled?("unroll-loops")
+    if cfg.pass_enabled?("const-fold") && cfg.pass_enabled?("dce")
+      ll_run_pass_timed(fn_ir, cfg, "alternating-loops", ->() ll_unroll_alternating(fn_ir, cfg))
     ll_run_pass_timed(fn_ir, cfg, "interleave-loops", ->() ll_interleave_loops(fn_ir))
   if cfg.opt_level >= 3 && cfg.pass_enabled?("licm")
     ll_run_pass_timed(fn_ir, cfg, "late-array-loops", ->() ll_late_array_loops(fn_ir, cfg, minfo))
   # x86-64 processors may gain from it too, but that is not measured.
   if cfg.opt_level >= 3 && cfg.pass_enabled?("unroll-loops") && cfg.pass_enabled?("const-fold") && cfg.pass_enabled?("dce") && cfg.cpu().arch == "arm64"
     ll_run_pass_timed(fn_ir, cfg, "first-rounds", ->() ll_copy_first_rounds(fn_ir, cfg, minfo))
+  if cfg.opt_level >= 3 && cfg.pass_enabled?("dce")
+    ll_run_pass_timed(fn_ir, cfg, "dead-cycles", ->() ll_prune_dead_cycles(fn_ir))
   if cfg.opt_level >= 2 && cfg.pass_enabled?("peephole")
     ll_fold_memory(fn_ir)
     # The x86-64 backend has no use for the scaled form.
     ll_split_addresses(fn_ir) if cfg.cpu().arch == "arm64"
     ll_split_field_phis(fn_ir) if cfg.opt_level >= 3
+    ll_sink_field_addresses(fn_ir) if cfg.opt_level >= 3 && cfg.cpu().arch == "arm64" && cfg.pass_enabled?("licm")
   # ARM64 can reserve a register for a hoisted TLS address during
   # layout. Resolve any existing inline cache first as it takes priority.
   if defer_slots && fn_ir.ic_sym_id < 0

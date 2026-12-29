@@ -31,6 +31,43 @@ bin/cinder compile -O3 --no-lto --no-debug -c collatz.ll -o cinder.o
 "$(bin/commands/toolchain.sh cc)" -O3 -fmerge-all-constants -c collatz.ll -o clang.o
 ```
 
+### Reusing functions across edits
+
+On an exact LTO object miss the parallel ARM64 backend can reuse individual
+functions. This runs for optimized, non-debug executable links eligible
+for the object cache. It stores unlinked text and symbolic relocations in
+one checksummed snapshot per module shape in the compile store. The linker
+still determines reachability and lays out the current program. The cache
+does not change the release binary format.
+
+The shared key covers the compiler, target, CPU, tuning, options, globals,
+declarations, function signatures, definition order and alias bindings.
+Within one shape a changed body or call count invalidates the function and
+its transitive callers, including references through aliases. A different
+layout, a new constant in the string slab or an added definition can
+invalidate the whole snapshot. Workers rebuild a missing or damaged entry.
+
+Set `CINDER_PROFILE=1` to see how many functions were reused and built.
+`available` includes functions that reachability can discard. Set
+`CINDER_FUNCTION_CACHE=0` to disable just function reuse, or
+`TUNGSTEN_SHARD_CACHE=0` to disable both object and function reuse.
+`TUNGSTEN_INCREMENTAL=0` disables function reuse as well.
+Run `ruby scripts/test-cinder-reuse.rb` from the checkout root to compare
+edited objects and executables against fresh builds on ARM64.
+
+### ARM64 machine IR and placement
+
+The integer machine pass can use a successor's PHI registers as output
+preferences on an unconditional edge. It schedules the moves together,
+using a scratch register to break cycles. A return forwarded through
+short joins can stay in x0. Unsupported edges fall back to normal PHI
+lowering. Use `-fno-machine-ir` with the same saved IR for a control.
+
+With the default M3 Max settings the Mach-O linker gives live text atoms
+of 12 KiB or more a minimum alignment of 64 bytes. This is separate from
+the alignment of individual loop headers. See the [measurements and
+linked code](../../benchmarks/blood/armreuse/ASSEMBLY.md#moving-one-caller).
+
 ### Native runtime imports
 
 On ARM64 macOS, optimized executable links with `-O3 --no-debug` and
@@ -114,8 +151,9 @@ For non-debug LTO executable builds at `-O2` or higher, Cinder can reuse the
 merged object when the main IR module is at least 256 KiB or the link imports
 native runtime bodies. The key includes the ordered IR inputs (including any
 imported bodies), backend, target, CPU features and optimizer settings.
-Changing any input IR recompiles the module. Native objects and libraries
-participate in every link. A damaged entry is rebuilt. Standalone `-c` and
+Changing any input IR invalidates that merged object. Parallel ARM64 builds
+can still reuse [unchanged functions](../../benchmarks/blood/armreuse/COMPILER.md).
+Native objects and libraries participate in every link. A damaged entry is rebuilt. Standalone `-c` and
 `--print-passes` always compile. Set `TUNGSTEN_SHARD_CACHE=0` to bypass object
 reuse or `CINDER_PROFILE=1` to see hits.
 
@@ -189,6 +227,31 @@ returns zero for a missing key. Long keys and comparisons that may
 require runtime equality use the runtime hash lookup. Boxed arrays
 share the bounds and view checks above. Other receivers and values that
 need conversion retain the runtime semantics.
+
+An ARM64 WHash uses bit 3 to mark integer-only control bytes. Bit 4
+additionally certifies that the keys in insertion order form an ascending
+power-of-two progression in tagged word order. Bit 5 certifies that
+every key has a unique slot under the capacity mask. For capacities
+16 through 32,768 the unused last quarter of value storage fits one
+signed 16-bit row index per slot. The table maintains these properties
+on append, invalidates them on deletion and recomputes them on rebuild.
+Overwrites leave key order unchanged. The hash function, object size
+and ordinary index format stay the same.
+
+For a single proven integer lookup in an otherwise pure loop, Cinder can
+check the table once after the trip test. A progression keeps the first
+key, stride shift, length and value base in registers. Rotating the key
+difference right by the shift moves off-stride bits above the valid
+range. With unique low bits, Cinder can instead look up the 16-bit row
+index and check the full key. Other integer tables can use a 16-byte
+control probe when the target supports NEON and the loop has enough
+scratch registers. It retries on false matches and full groups.
+
+On a miss the generated code safely reads entry zero and selects tagged
+zero before checking the result type. A boxed result resumes at the
+current iteration in the ordinary loop. No prior iteration is repeated.
+Calls that might mutate the table preclude this specialization.
+See the [lookup measurements](../../benchmarks/blood/probes/README.md#hash-lookups).
 
 For addition in a proven integer recurrence, Cinder can share one
 local ARM64 helper when the runtime exports both `w_add` and
@@ -483,14 +546,94 @@ Cinder generates code for a named CPU, not a guessed one:
   `MACOSX_DEPLOYMENT_TARGET`, else the running macOS release; the version in a
   `--target` triple is recorded as the object's `LC_BUILD_VERSION` minos and
   passed to `ld -platform_version`.
-- **Tuning profiles.** Optimizer knobs (today the inline thresholds) come from
-  the chip's profile: `tungsten autotune --cinder` times a calibration
-  workload (`bench/inline_tune.w`) on this machine and writes
-  `~/.tungsten/cache/autotune/cinder-<chip>.tune`; `-mtune=CHIP` or
-  `CINDER_TUNE_FILE=path` selects another profile.
+- **Tuning profiles.** The chip profile supplies inline thresholds and
+  ARM64 instruction schedule costs. `tungsten autotune --cinder` measures inlining
+  with `bench/inline_tune.w` and writes
+  `~/.tungsten/cache/autotune/cinder-<chip>.tune`. Use `-mtune=CHIP`
+  or `CINDER_TUNE_FILE=path` to select another profile.
+- **ARM64 loop alignment.** For Mach-O at `-O3 --no-debug`, the
+  `apple-m3-max` profile aligns loop headers to eight bytes. At most
+  one NOP precedes the header and subsequent iterations skip it.
+  Set `macho-loop-align=4` to disable padding. Other profiles default
+  to four bytes. An eight-byte override also requires a text alignment
+  that preserves it (`macho-text-align=16`, `32` or `64`). See the
+  [alignment measurements](../../benchmarks/blood/loopgrid/README.md).
 
 `cinder info [--target T] [-mcpu=...]` prints the resolved CPU, its features,
 the minimum OS and the tuning profile in use.
+
+### Measuring ARM64 loop schedules
+
+On an AArch64 host, run `ruby bits/tungsten-cinder/bench/schedule.rb > schedule.csv`
+from the repository root. This standalone probe uses Ruby, a C compiler and
+a fixed set of assembly templates. It checks 80 legal orderings of two load
+pairs and four independent vector adds, then compares 12 variants of the
+eight-accumulator sum and XOR-sum loops. Every timing covers 4,194,304
+64-bit words. Compare medians by buffer size and alignment across runs.
+The normal compiler never runs this search or executes user code to tune it.
+
+Generate an override for the measured chip and object format with
+
+```sh
+ruby bits/tungsten-cinder/bench/schedule_profile.rb macho schedule.csv > machine.tune
+CINDER_TUNE_FILE="$PWD/machine.tune" bin/tungsten --release -o example example.w
+```
+
+Use `elf` for AArch64 ELF targets. Supply several CSV files from the same
+machine for a longer calibration. The tool averages the 32 KiB and 512 KiB
+medians and writes femtoseconds per word. Only use a profile on its intended
+CPU. The explicit file overrides the chip profile, so include any desired
+inline thresholds in it too.
+
+Cinder scores paired and single loads with one, two or four groups ahead
+of consumption. Each group covers two 128-bit vectors. Among schedules
+within 2% of the fastest it prefers fewer load instructions, then fewer
+live temporaries. Plain sums and XOR followed by sum have independent
+tables. Missing measurements on a generic target retain four paired loads.
+The [M3 Max measurements](../../benchmarks/blood/tuned/schedule.csv)
+supply the Mach-O M3 defaults. Other platforms keep their own defaults.
+The integer hash probe requires target NEON and the SIMD pass. The target's
+CSSC feature controls CTZ. Tuning cannot enable an absent instruction.
+
+### Integer schedules and calls
+
+The [integer probe](bench/integer_schedule.rb) measures one dependent
+multiply-add chain and four independent chains, two load forms on an
+address dependency chain, and two load orders around a four-limb carry
+chain. Each pair computes the same result, checked by a C reference.
+The [profile generator](bench/integer_profile.rb) also accepts a CSV
+comparing forced branch and private-store variants on stable and variable
+inputs. The M3 defaults use the [integer timings](../../benchmarks/blood/regions/integer.csv)
+and [branch controls](../../benchmarks/blood/allocated/branches.csv).
+
+```sh
+ruby bits/tungsten-cinder/bench/integer_schedule.rb > integer.csv
+ruby bits/tungsten-cinder/bench/integer_profile.rb macho integer.csv >> machine.tune
+```
+
+Costs are femtoseconds per operation. A missing or invalid pair, or
+a difference within 2%, retains the default sequence. The profile picks
+between legal alternatives. A scaled load requires an adjacent address
+calculation with no other users. Independent operations can overlap,
+so the four-chain measurement estimates throughput. The serial chain
+estimates recurrence cost. These are loop timings on a particular CPU.
+
+At O3 a single-entry loop can borrow callee-saved registers that the
+function already saves and leaves idle in the loop. This applies to
+computed headers, switches, multiple backedges and nested loops, with
+or without calls. The allocator walks backwards from the latches. Its
+search budget is four times the function's block count, shared across
+attempts. It rejects side entries and inline assembly. It counts reads
+and writes of spilled integers and pointers, including loop invariants,
+and charges for entry and exit transfers. A simple pre-test bypasses
+the transfers on zero trips. Each exit restores the function's register
+assignments before copying PHI inputs. Disable with `-fno-reg-promote`.
+
+For guarded typed element stores the model uses the stable-input
+measurement for invariant predicates and the variable-input measurement
+otherwise. It can select a private stack address on a false guard.
+This preserves read-only memory and avoids a data-dependent branch.
+Disable with `-fno-if-conversion`. See the [release comparisons](../../benchmarks/blood/regions/README.md).
 
 ## Library Usage
 

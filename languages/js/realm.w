@@ -11,6 +11,9 @@ in JS
   rw :global, :intrinsics, :jobs, :host, :symbol_registry, :template_cache, :modules, :object_proto, :function_proto, :array_proto, :string_proto, :number_proto, :boolean_proto, :error_proto, :symbol_proto, :fn_shape, :native_shape, :errors, :kind_shapes, :promise_shape, :promise_proto, :promise_ctor, :promise_then_fn, :promise_resolve_fn, :promise_species_acc, :regexp_shape, :regexp_proto, :regexp_exec_fn, :rx_match_shape, :rx_ctor, :rx_last_input, :rx_last_match, :rx_last_paren, :rx_left_ctx, :rx_right_ctx, :rx_parens, :rx_leg_s, :rx_leg_ng, :rx_leg_caps, :lexical, :global_vars, :unhandled, :analyses, :jit_keep
   ro :static_proto_keys, :poly_counts, :poly_jit_counts
   rw :eval_result
+  # JSON plans hold shapes (including their prototype), and both reusable
+  # buffers refer back to the realm. Share only within this realm.
+  rw :json_parse_plans, :json_parser, :json_writer
   # Optional host timing sink for parsing and scope analysis in this realm.
   rw :script_timing_hook, :lazy_body_hook
   rw :array_iter_epoch, :array_index_epoch, :array_protos_clean, :array_species_epoch
@@ -50,6 +53,9 @@ in JS
     @unhandled = []
     @analyses = []
     @jit_keep = []
+    @json_parse_plans = nil
+    @json_parser = nil
+    @json_writer = nil
     @static_proto_keys = []
     # Method profiles reference call nodes, receiver shapes and closures.
     # Keep them with the realm whose code uses them.
@@ -76,6 +82,18 @@ in JS
   -> proto_of(kind)
     p = @intrinsics[kind + ".prototype"]
     p == nil ? @error_proto : p
+
+  # Native stack scanning can retain the last realm after close.
+  # Profile keys point into whole syntax trees and compiled closures.
+  # Drop replaceable caches only. Escaped functions can still reach the
+  # realm and must keep its globals, intrinsics and template identities.
+  -> discard_profiles
+    @poly_counts = {}
+    @poly_jit_counts = {}
+    @json_parse_plans = nil
+    @json_parser = nil
+    @json_writer = nil
+    nil
 
   -> new_object
     js_new_object(@object_proto)
@@ -156,6 +174,10 @@ in JS
   -> share_jobs(parent)
     @jobs.transfer_to(parent.jobs)
     @jobs = parent.jobs
+    # Related realms use one checkpoint, including rejection reporting.
+    if !wk_same?(@unhandled, parent.unhandled)
+      @unhandled.each ->(p) parent.unhandled.push(p)
+      @unhandled = parent.unhandled
     nil
 
   # Run queued jobs until none remain (HTML's "perform a microtask checkpoint").

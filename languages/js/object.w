@@ -108,7 +108,7 @@ JS_IC_SCRATCH = 0
     return nil if @count == 0
     return self if @key == key
     if @index == nil && @count <= 6
-      s = @parent
+      s = @parent ## JS:Shape
       while s != nil && s.count > 0
         return s if s.key == key
         s = s.parent
@@ -495,7 +495,7 @@ fn jsr_watched(b) (i64) i64
         i = s.dict_slot(key)
         accessor = (s.attrs_of(key) & ATTR_ACCESSOR) != 0 if i >= 0
       else
-        d = s.definition(key)
+        d = s.definition(key) ## JS:Shape
         if d != nil
           i = d.count - 1
           accessor = (d.kattrs & ATTR_ACCESSOR) != 0
@@ -516,34 +516,40 @@ fn jsr_watched(b) (i64) i64
 
   # [[Set]]: own writable data property, an inherited setter, or a new own property.
   -> set(key, v, receiver = JS_HOLE)
-    r = receiver == JS_HOLE ? self : receiver
+    # As in [[Get]], read the shape directly after handling exotic
+    # prototypes. Ordinary objects have no virtual properties.
+    me = wvalue_bits(self) ## i64
+    hole = wvalue_bits(JS_HOLE) ## i64
+    r = (wvalue_bits(receiver) ## i64) == hole ? self : receiver
+    ob = me
     o = self
     while o != nil
-      if o != self
-        return o.set(key, v, r) if js_exotic_bits?(wvalue_bits(o) ## i64)
+      kind = jsr_kind(ob) & 15
+      if ob != me
+        return o.set(key, v, r) if kind == KIND_EXOTIC
         return js_array_proto_set(o, key, v, r) if js_array?(o)
-      s = o.shape
+      s = wvalue_from_bits(jsr_shape(ob)) ## JS:Shape
       # Carry the writable own slot through to the store. No user code
       # runs between resolving a plain data descriptor and writing it.
       if s.dict
         i = s.dict_slot(key)
         a = s.attrs_of(key) if i >= 0
       else
-        defn = s.definition(key)
+        defn = s.definition(key) ## JS:Shape
         i = defn == nil ? -1 : defn.count - 1
         a = defn.kattrs if defn != nil
       if i >= 0
         return js_accessor_set(o.slot_get(i), r, v) if (a & ATTR_ACCESSOR) != 0
         return false if (a & ATTR_W) == 0
         break
-      gv = o.get_virtual(key)
-      if gv != JS_HOLE
+      if kind != KIND_OBJECT && (wvalue_bits(o.get_virtual(key)) ## i64) != hole
         d = o.get_own_property(key)
         return false if d != nil && !d.accessor? && d.writable == false
         break
       o = s.proto
-    return js_set_on_receiver(r, key, v) if r != self
-    if o == self && i >= 0
+      ob = wvalue_bits(o) ## i64
+    return js_set_on_receiver(r, key, v) if (wvalue_bits(r) ## i64) != me
+    if ob == me && i >= 0
       js_watched_write(self, key) if jsr_watched(wvalue_bits(self) ## i64) != 0 && slot_get(i) != v
       slot_set(i, v)
       js_bump_epoch() if js_is_proto?(self)

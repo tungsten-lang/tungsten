@@ -1235,7 +1235,7 @@ JS_JOIN_GUARD = []
 
 -> js_arr_push(this, args)
   if js_growable_array?(this)
-    if JS_ARENA_STATE[0] != 0 && jsr_arr_is_arena(wvalue_bits(this) ## i64) != 0
+    if js_arena_array?(this)
       i = 0
       n_out = this.size ## i64
       while i < args.size
@@ -1364,7 +1364,7 @@ JS_JOIN_GUARD = []
     removed = js_dense_copy(o, start, dc)
     new_len = n + ic - dc
     if new_len > n
-      arena = jsr_arr_is_arena(wvalue_bits(o) ## i64) != 0
+      arena = js_arena_array?(o)
       while o.size < new_len
         if arena
           js_arena_push_one(o, nil)

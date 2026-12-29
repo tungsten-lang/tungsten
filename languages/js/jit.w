@@ -25234,15 +25234,25 @@ OSR_RETURN = 2
   r
 
 JIT_SET_BIT_TBLS = {}
-JIT_RECOMP_CNT = {}
-JIT_OLD_FAST_FPS = {}
++ JitFeedback
+  rw :recompiles, :old_entries, :bails, :bail_recompiles
+
+  -> new
+    @recompiles = 0
+    @old_entries = nil
+    @bails = 0
+    @bail_recompiles = 0
+
+-> jit_feedback_for(code)
+  code.jit_feedback = JS:JitFeedback.new if code.jit_feedback == nil
+  code.jit_feedback
 
 -> jit_recompile_fn(code)
   return false if code == nil || code.jit_fp == 0 || code.jit_state != 1 || !code.node.is_a?(JaFunc)
-  jf = code.node
-  rc = JIT_RECOMP_CNT[jf] || 0
+  feedback = jit_feedback_for(code)
+  rc = feedback.recompiles
   return false if rc >= 12
-  JIT_RECOMP_CNT[jf] = rc + 1
+  feedback.recompiles = rc + 1
   old_ffp = code.jit_fast_fp
   code.jit_state = 0
   ok = jit_compile_and_install(code, code.warm_args)
@@ -25251,10 +25261,10 @@ JIT_OLD_FAST_FPS = {}
     return false
   new_ffp = code.jit_fast_fp
   if old_ffp != 0 && new_ffp != 0 && new_ffp != old_ffp
-    olds = JIT_OLD_FAST_FPS[jf]
+    olds = feedback.old_entries
     if olds == nil
       olds = []
-      JIT_OLD_FAST_FPS[jf] = olds
+      feedback.old_entries = olds
     olds.push(old_ffp) if !olds.include?(old_ffp)
     oi = 0
     while oi < olds.size
@@ -25335,18 +25345,14 @@ JIT_OLD_FAST_FPS = {}
 # that stopped being an int32, a global that changed): at the 16th bail, recompile it without
 # argument speculation and with the guards' current values; at most twice per function (bails
 # that outlive that come from guards a recompile does not change).
-JIT_BAILS = {}
-JIT_BAIL_RECOMPS = {}
-
 -> jit_note_bail(code)
-  jf = code.node
-  return nil if !jf.is_a?(JaFunc) || (JIT_BAIL_RECOMPS[jf] || 0) >= 2
-  n = (JIT_BAILS[code] || 0) + 1
-  JIT_BAILS[code] = n
-  if n >= 16
-    JIT_BAILS[code] = 0
-    JIT_BAIL_RECOMPS[jf] = (JIT_BAIL_RECOMPS[jf] || 0) + 1
-    JIT_NO_PARAM_SPEC[jf] = true
+  return nil if !code.node.is_a?(JaFunc)
+  feedback = jit_feedback_for(code)
+  return nil if feedback.bail_recompiles >= 2
+  feedback.bails += 1
+  if feedback.bails >= 16
+    feedback.bails = 0
+    feedback.bail_recompiles += 1
     jit_recompile_fn(code)
   nil
 

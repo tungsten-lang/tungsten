@@ -236,7 +236,7 @@ JS_ITER_DONE = JS:IterDone.new
   src = v ## Array
   dest = out ## Array
   n = src.size
-  if jsr_arr_is_arena(wvalue_bits(dest) ## i64) != 0
+  if js_arena_array?(dest)
     i = 0
     while i < n
       js_arena_push_one(dest, src[i])

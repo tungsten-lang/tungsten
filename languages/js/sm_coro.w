@@ -3236,8 +3236,7 @@ SM_EMPTY_STACK = []
       q.push_async_chain(prom, fn2, p1.value, 0)
       return prom
     if !p1.handled
-      ui = JS_UNHANDLED.index(p1)
-      JS_UNHANDLED.delete_at(ui) if ui != nil
+      js_rejection_handled(p1)
     p1.handled = true
     q.push_async_chain(prom, nil, p1.value, 1)
     return prom
@@ -3256,8 +3255,7 @@ SM_EMPTY_STACK = []
         q.push_async_chain(prom, fn2, p1r.value, 0)
       else
         if !p1r.handled
-          ui = JS_UNHANDLED.index(p1r)
-          JS_UNHANDLED.delete_at(ui) if ui != nil
+          js_rejection_handled(p1r)
         p1r.handled = true
         q.push_async_chain(prom, nil, p1r.value, 1)
     else

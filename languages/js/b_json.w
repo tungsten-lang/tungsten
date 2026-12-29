@@ -2244,10 +2244,13 @@ fn jp_view_set(ba_bits, ptr, len) (i64 i64 i64) i64
   jp_fill_arr_ll(wvalue_bits(arr) ## i64, abuf_p, as ## i64, ac ## i64)
   js_mark_array(arr)
 
-JS_JSON_PARSE_PLANS = {}
-
 -> jp_build_obj_plan(root_sh, final_sh, cnt)
-  cached = JS_JSON_PARSE_PLANS[final_sh]
+  r = js_realm()
+  plans = r.json_parse_plans
+  if plans == nil
+    plans = {}
+    r.json_parse_plans = plans
+  cached = plans[final_sh]
   return cached if cached != nil
   ks = final_sh.key_list
   return nil if ks.size != cnt
@@ -2271,7 +2274,7 @@ JS_JSON_PARSE_PLANS = {}
   s7v_p = jit_arr_slots_ptr(wvalue_bits(JS_S7_VALS) ## i64)
   # [9]=sub_plans(Array|nil), [10]=sub_meta(i64[24]|nil), [11]=sub_meta_p(i64)
   plan = [final_sh, cnt ## i64, jit_arr_slots_ptr(wvalue_bits(kptrs) ## i64), jit_arr_slots_ptr(wvalue_bits(klens) ## i64), kptrs, klens, keep, s7k_p, s7v_p, nil, nil, 0 ## i64]
-  JS_JSON_PARSE_PLANS[final_sh] = plan if JS_JSON_PARSE_PLANS.size < 256
+  plans[final_sh] = plan if plans.size < 256
   plan
 
 -> jp_plan_learn_subs(plan, root_sh, sample_obj)
@@ -2518,8 +2521,6 @@ JS_JSON_PARSE_PLANS = {}
   parser.obj_plan = jp_build_obj_plan(root_sh, sh, cnt) if parser.obj_plan == nil && cnt >= 1
   jp_materialize(sh, cnt, v0, v1, v2, v3, v4, v5, v6, v7)
 
-JS_JP_POOL = [nil]
-
 -> js_json_parse(text, reviver)
   s = js_to_string(text)
   if js_callable?(reviver)
@@ -2527,9 +2528,10 @@ JS_JP_POOL = [nil]
     root = js_realm().new_object
     root.put_own("", pr[0])
     return js_json_revive_src(root, "", reviver, pr[1])
-  jp = JS_JP_POOL[0]
+  r = js_realm()
+  jp = r.json_parser
   if jp != nil
-    JS_JP_POOL[0] = nil
+    r.json_parser = nil
     jp.reset(s)
   else
     jp = JS:JsonParser.new(s)
@@ -2539,11 +2541,11 @@ JS_JP_POOL = [nil]
   rescue e
     jp.s = nil
     jp.bv_keep = nil
-    JS_JP_POOL[0] = jp if JS_JP_POOL[0] == nil
+    r.json_parser = jp if r.json_parser == nil
     raise e
   jp.s = nil
   jp.bv_keep = nil
-  JS_JP_POOL[0] = jp if JS_JP_POOL[0] == nil
+  r.json_parser = jp if r.json_parser == nil
   v
 
 # Recursive JSON parser that also captures raw source slices for reviver context.source (ES2026).
@@ -2977,7 +2979,6 @@ JS_JSON_ESC = ["\\u0000", "\\u0001", "\\u0002", "\\u0003", "\\u0004", "\\u0005",
 
 JS_JSON_INIT = [false]
 JS_JSON_SLAB_BASE = i64[1]
-JS_JSON_BUF_POOL = [nil]
 
 -> js_json_init_lits
   return nil if JS_JSON_INIT[0]
@@ -3435,9 +3436,9 @@ fn jsr_json_quote_into(dst, pos, cap, src, len) (i64 i64 i64 i64 i64) i64
   if replacer == nil && space == nil && !r.object_proto.has_own?("toJSON") && !r.array_proto.has_own?("toJSON")
     if jb_is_dense_arr(wvalue_bits(v) ## i64) != 0 || (v.is_a?(JS:Object) && v.shape.proto == r.object_proto && !v.shape.dict && !v.has_own?("toJSON"))
       js_json_init_lits()
-      fw = JS_JSON_BUF_POOL[0]
+      fw = r.json_writer
       if fw != nil
-        JS_JSON_BUF_POOL[0] = nil
+        r.json_writer = nil
         fw.reset(r)
       else
         fw = JS:JsonFastWriter.new(r)
@@ -3446,9 +3447,9 @@ fn jsr_json_quote_into(dst, pos, cap, src, len) (i64 i64 i64 i64 i64) i64
         fw.write_val(v)
         res = fw.finish()
       rescue e
-        JS_JSON_BUF_POOL[0] = fw if JS_JSON_BUF_POOL[0] == nil && fw.cap <= 262144
+        r.json_writer = fw if r.json_writer == nil && fw.cap <= 262144
         raise e
-      JS_JSON_BUF_POOL[0] = fw if JS_JSON_BUF_POOL[0] == nil && fw.cap <= 262144
+      r.json_writer = fw if r.json_writer == nil && fw.cap <= 262144
       return res
   fun = nil
   allow = nil

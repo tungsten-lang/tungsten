@@ -4,6 +4,10 @@
 # supports ephemeron WeakMap marking, WeakMap/WeakSet/WeakRef clearing,
 # FinalizationRegistry cleanup scheduling, JS_AEXT pruning, and page teardown cleanup.
 
+# A host that started tracking before loading JS owns all subsequently
+# registered allocations, even while automatic collections are paused.
+# A late GC.enable cannot make that guarantee for existing objects.
+JS_NATIVE_HEAP = GC.tracking?
 JS_GC_IVARS = {}
 JS_GC_SENTINEL = ["gc-probe"]
 JS_GC_VP = [nil]
@@ -24,10 +28,20 @@ JS_GC_VALUE_TYPES = {}
 -> js_gc_remove_realm(r)
   JS_GC_REALMS.delete(r)
   JS_GC_REALM_SET.delete(r)
+  # These short raw arrays are also scanned by the native collector.
+  # A VM temporary or the last promise result can retain the whole
+  # document after its last realm exits. Leave active drains alone.
+  if JS_GC_REALMS.size == 0 && JS_CUR_ACT[0] == nil && JS_CALL_DEPTH[0] == 0
+    JS_LIVE[0] = 0
+    JS_PROM_DRAIN_OUT[0] = 0
+    JS_PROM_DRAIN_OUT[1] = 0
+    JS_PROM_DRAIN_OUT[2] = 0
+    JS_PROM_DRAIN_OUT[3] = 0
   JS_REALM[0] = nil if JS_REALM[0] == r
   if r != nil
     JS_FIRST_REALM[0] = nil if JS_FIRST_REALM[0] == r
     r.eval_result = nil
+    r.discard_profiles()
     r.static_proto_keys.each ->(key) JS_ROOTS.delete(key)
     r.static_proto_keys.clear
     js_poly_ic_clear()
@@ -158,7 +172,6 @@ fn js_gc_mt_rehash(old_p, old_cap, new_p, new_mask) (i64 i64 i64 i64) i64
     i = i + 1
   0
 
-JS_GC_MT_ARR = [nil]
 JS_GC_MT_META = i64[4] # [0]=ptr, [1]=mask, [2]=cap, [3]=count
 JS_GC_MT_META_P = [0 ## i64]
 JS_GC_KEEP_BLOOM = i64[1024] # 65536-bit (8KB) bloom filter for JS_GC_KEEP keys (<0.1% FP even at keep=1000!)
@@ -487,33 +500,47 @@ fn js_gc_mt_sweep_one(meta_p, vk) (i64 i64) i64
     ccall("w_value_free_w", d6)
     ccall("w_value_free_w", d7)
   cap = JS_GC_MT_META[2]
-  if JS_GC_MT_ARR[0] == nil || cap < min_cap
+  if cap == 0 || cap < min_cap
     nc = cap > 0 ? cap : 262144
     nc = nc * 2 while nc < min_cap
-    arr = i64[nc]
-    JS_GC_MT_ARR[0] = arr
-    JS_GC_MT_META[0] = jit_arr_slots_ptr(wvalue_bits(arr) ## i64)
-    JS_GC_MT_META[1] = nc - 1
-    JS_GC_MT_META[2] = nc
+    js_gc_mt_replace(nc, false)
   else
     jsr_memset_zero(JS_GC_MT_META[0], cap * 8)
   JS_GC_MT_META[3] = 0
   nil
 
--> js_gc_mt_grow
-  old_arr = JS_GC_MT_ARR[0]
+# The table holds address keys and state bits, never owning references.
+# Charging it to the nursery can trigger a native collection during JS
+# marking, before we have released any of the unreachable JS objects.
+# Keep one zero-filled scratch buffer per engine, as for the old array.
+fn js_gc_mt_alloc(cap) (i64) i64
+  ccall_nobox("calloc", cap, 8 ## i64) ## i64
+
+fn js_gc_mt_free(ptr) (i64) i64
+  ccall_nobox("free", ptr)
+  0
+
+-> js_gc_mt_replace(nc, preserve)
   old_p = JS_GC_MT_META[0]
-  old_cap = JS_GC_MT_META[2]
-  new_cap = old_cap * 2
-  new_arr = i64[new_cap]
-  new_p = jit_arr_slots_ptr(wvalue_bits(new_arr) ## i64)
-  new_mask = new_cap - 1
-  js_gc_mt_rehash(old_p, old_cap, new_p, new_mask)
-  JS_GC_MT_ARR[0] = new_arr
+  new_p = js_gc_mt_alloc(nc)
+  raise "Cannot allocate JavaScript mark table" if new_p == 0
+  js_gc_mt_rehash(old_p, JS_GC_MT_META[2], new_p, nc - 1) if preserve
   JS_GC_MT_META[0] = new_p
-  JS_GC_MT_META[1] = new_mask
-  JS_GC_MT_META[2] = new_cap
-  ccall("w_value_free_w", old_arr) if old_arr != nil
+  JS_GC_MT_META[1] = nc - 1
+  JS_GC_MT_META[2] = nc
+  js_gc_mt_free(old_p) if old_p != 0
+  nil
+
+-> js_gc_mt_grow
+  js_gc_mt_replace(JS_GC_MT_META[2] * 2, true)
+
+-> js_gc_mt_release
+  ptr = JS_GC_MT_META[0]
+  JS_GC_MT_META[0] = 0
+  JS_GC_MT_META[1] = 0
+  JS_GC_MT_META[2] = 0
+  JS_GC_MT_META[3] = 0
+  js_gc_mt_free(ptr) if ptr != 0
   nil
 
 -> js_gc_mt_set_checked(key, st)
@@ -758,7 +785,11 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
   # be overwritten. Keep deferred objects alive until weak processing
   # has finished, and leave the mark table's duplicate handling intact.
   live_n = 0
-  dead = has_weak ? [] : nil
+  # Native collection retains the registry until compaction and traces
+  # the weak side tables until cleanup. No manual release list is needed
+  # in that mode. Verification still records every unreachable object.
+  release = !JS_NATIVE_HEAP || JS_GC_VERIFY[0]
+  dead = has_weak && release ? [] : nil
   freed = 0
   hn = JS_GC_HEAP.size
   hi = 0
@@ -773,12 +804,13 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
       live_n += 1
     elsif rc == 3 || rc == 4
       js_gc_mt_grow() if rc == 4
-      if has_weak
-        dead.push(v)
-      elsif JS_GC_VERIFY[0]
-        JS_GC_DEAD[vk] = [v, ccall("w_class_name", v), why + "#" + JS_GC_STATS[0].to_s]
-      else
-        js_gc_free(v)
+      if release
+        if has_weak
+          dead.push(v)
+        elsif JS_GC_VERIFY[0]
+          JS_GC_DEAD[vk] = [v, ccall("w_class_name", v), why + "#" + JS_GC_STATS[0].to_s]
+        else
+          js_gc_free(v)
       freed += 1
   # The private registry is an owned, unshifted WValue array. Shrink
   # its logical length only. No live entries move during weak callbacks.
@@ -820,6 +852,9 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
             kk = js_gc_trace_key(wvalue_bits(k) ## i64)
             js_map_remove(d, k) if kk != 0 && js_gc_mt_get(JS_GC_MT_META[0], JS_GC_MT_META[1], kk) == 3
           ki += 1
+    # WeakRef and FinalizationRegistry are Special objects. An
+    # unregistered wrapper may never get a sweep entry (state 3).
+    # Keep only a marked wrapper (1), or one kept by sweep (2).
     if JS_GC_WEAK_REFS.size > 0
       keep_wr = []
       wi = 0
@@ -827,7 +862,8 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
         wr = JS_GC_WEAK_REFS[wi]
         wi += 1
         wrk = js_gc_key(wvalue_bits(wr) ## i64)
-        if js_gc_mt_get(JS_GC_MT_META[0], JS_GC_MT_META[1], wrk) != 3
+        wrapper_state = js_gc_mt_get(JS_GC_MT_META[0], JS_GC_MT_META[1], wrk)
+        if wrapper_state == 1 || wrapper_state == 2
           t = wr.internal
           if t != nil
             tk = js_gc_trace_key(wvalue_bits(t) ## i64)
@@ -844,7 +880,8 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
         fr = JS_GC_FIN_REGS[fi]
         fi += 1
         frk = js_gc_key(wvalue_bits(fr) ## i64)
-        if js_gc_mt_get(JS_GC_MT_META[0], JS_GC_MT_META[1], frk) != 3
+        wrapper_state = js_gc_mt_get(JS_GC_MT_META[0], JS_GC_MT_META[1], frk)
+        if wrapper_state == 1 || wrapper_state == 2
           recs = fr.s0
           if recs.is_a?(Array) && recs.size > 0
             rem = []
@@ -900,18 +937,20 @@ JS_GC_BACKEDGE_ON = [Env.get("BLADE_JS_GC_BACKEDGE", "") == "1"]
       JS_ROOT_KEEP.clear
       keep_rk.each ->(x) JS_ROOT_KEEP.push(x)
       ccall("w_value_free_w", keep_rk)
-    # Free deferred dead objects now that weak references have been cleared!
-    di = 0
-    while di < dead.size
-      if JS_GC_VERIFY[0]
-        dv = dead[di]
-        JS_GC_DEAD[js_gc_key(wvalue_bits(dv) ## i64)] = [dv, ccall("w_class_name", dv), why + "#" + JS_GC_STATS[0].to_s]
-      else
-        js_gc_free(dead[di])
-      di += 1
-    ccall("w_value_free_w", dead)
+    if dead != nil
+      # Free deferred dead objects now that weak references have been cleared!
+      di = 0
+      while di < dead.size
+        if JS_GC_VERIFY[0]
+          dv = dead[di]
+          JS_GC_DEAD[js_gc_key(wvalue_bits(dv) ## i64)] = [dv, ccall("w_class_name", dv), why + "#" + JS_GC_STATS[0].to_s]
+        else
+          js_gc_free(dead[di])
+        di += 1
+      ccall("w_value_free_w", dead)
   js_poly_ic_clear()
   # ---- 5. Free scratch tables ----
+  js_gc_mt_release() if live_n == 0 && JS_GC_REALMS.size == 0
   ccall("w_value_free_w", live_wms)
   ccall("w_value_free_w", stack)
   if JS_GC_VP[0] != nil

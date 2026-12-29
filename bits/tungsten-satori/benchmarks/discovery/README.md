@@ -494,6 +494,15 @@ and simple generators. Every A diagram exercises the arbitrary-rank
 natural module construction. Negative controls include truncated lists,
 repeated rows, a false reflection loop, a reversed bond, an incorrect
 opposite weight, a changed lowering parity and a false transpose sign.
+The quotient tests also change the root-string step, remove a generator
+row, alter an ideal representative and swap the two transported actions.
+
+In the mixed C₄ and A₄ run the [operator checks](operator_checks.rb)
+read the simple generator matrices from each printed action. A second
+traversal reverses their order, eliminates using the largest pivot
+first, and reconstructs every other matrix independently. It checks
+1,040 dependent paths across four C₄ modules and 704 across four A₄
+modules. The longest selected words have lengths seven and four.
 
 The Tungsten specs cover [inventory and order](../../spec/dynkin_discovery_spec.w)
 and [fundamental modules](../../spec/fundamental_module_spec.w). Cases
@@ -501,6 +510,11 @@ include both multiple-bond orientations, a missing root replaced by a
 duplicate, an inconsistent reflection cycle, the 252-dimensional A₉
 exterior power, B₇ spin, D₈ half-spin and the 27- and 56-dimensional
 E₆ and E₇ modules. The solver receives no expected dimensions.
+The [quotient spec](../../spec/operator_paths_spec.w) removes the scalar
+center from gl₂, gl₃ and gl₄ and compares the recovered matrices with
+the trace-free action. Cases include rational changes of basis, shifted
+representatives, redundant generators, inconsistent images, a missing
+direction and a proposed kernel that fails the ideal condition.
 
 Use `ruby "$D/run.rb" --carriers /tmp/satori` for those ten cases and
 four search checks shared with `--input`. These cover automatic

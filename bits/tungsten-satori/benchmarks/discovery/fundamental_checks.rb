@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "classical_checks"
+require_relative "operator_checks"
 
 # Use the trace dual and Weyl's dimension product, independently of the
 # lowering paths and multiplicities used to synthesize the actions.
@@ -69,12 +70,17 @@ def check_fundamental_modules(proof, h, ops, simple, roots, diag, torus, dual)
   nodes = proof.scan(/^-- #{h} simple p(\d+) /).flatten.map(&:to_i)
   abort "root and node disagree" unless nodes.map { |i| roots.fetch(i) } == simple.transpose
   dims = fundamental_dimensions(simple, roots.values, dual)
+  depths = []
+  checks = 0
   weights = dims.each_with_index.to_h do |d, i|
     tag = "rep#{i+1}"
     abort "wrong Weyl dimension" unless proof.include?("-- #{h} module #{tag} highest p#{nodes[i]} dimension #{d}\n")
     abort "missing irreducibility proof" unless proof.include?("+ #{h}.#{tag}.irreducible ") &&
       proof.include?("-- #{h}.#{tag} irreducible rank-one seed 1 orbit #{d} dual #{d}\n")
     matrices = fundamental_action(proof, "#{h}.#{tag}", ops.keys, d)
+    depth, count = check_operator_paths(proof, h, ops, nodes, roots, matrices)
+    depths << depth
+    checks += count
     labels = fundamental_weights(matrices, nodes, diag, torus, i, d)
     short = short_orbit(simple, i)
     marker = proof[/^-- #{h} minuscule #{tag} orbit (\d+)$/, 1]
@@ -101,6 +107,7 @@ def check_fundamental_modules(proof, h, ops, simple, roots, diag, torus, dual)
     abort "missing perfect pairing" unless proof.include?("+ #{h}.#{a}Perfect ") &&
       proof.include?("+ #{h}.#{a}Invariant ") && (a != b || proof.include?("+ #{h}.#{a}Sign "))
   end
+  puts "#{h} reconstructed #{dims.size} actions through depth #{depths.max}, #{checks} dependent paths"
   puts "#{h} fundamental dimensions #{dims.join(', ')}, #{pairs.size} invariant pairings"
 end
 

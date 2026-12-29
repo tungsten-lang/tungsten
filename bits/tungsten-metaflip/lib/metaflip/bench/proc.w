@@ -90,7 +90,10 @@ use core/process
       return Exit.new(0 - 1, 0, 0, 0, 0)
     user = @usage[0] * 1000000 + (@usage[1] & 4294967295) ## i64
     sys = @usage[2] * 1000000 + (@usage[3] & 4294967295) ## i64
-    Exit.new(code, signal, user, sys, @usage[4])
+    peak = @usage[4] ## i64
+    on linux
+      peak = peak * 1024   # reported in KiB there
+    Exit.new(code, signal, user, sys, peak)
 
   # Blocks until the child ends; kills its process group after `limit_ms`
   # of wall-clock time (nil: no limit). The second element tells whether it was killed.
@@ -135,32 +138,62 @@ use core/process
     return path if slash == nil
     path.slice(slash + 1, path.size - slash - 1)
 
-# Resource usage of one child, read through libproc while it runs and once
-# more after it has exited but before it is reaped. Times are in nanoseconds.
+# Resource usage of one child, read while it runs and once more after it has
+# exited but before it is reaped. macOS answers through libproc, Linux through
+# the CPU clock of the process, which counts no instructions or cycles.
 + Meter
   -> new(@pid)
     @info = i64[16]
     @usage = i64[64]
-    @clock = i64[2]
-    ccall_nobox("mach_timebase_info", Proc.address(@clock))
-    @numer = @clock[0] & 4294967295
-    @denom = @clock[0] >> 32
+    self.open_clock
 
   # True once the child has exited (it stays a zombie until it is reaped).
   -> exited?
     @info[0] = 0
     pid = @pid ## i64
-    ccall_nobox("waitid", 1, pid, Proc.address(@info), 37)
+    ccall_nobox("waitid", 1, pid, Proc.address(@info), self.exit_flags)
     (@info[0] & 4294967295) != 0
 
-  # User plus system CPU time of the child process itself so far; nil when it cannot be read.
-  -> cpu_ns
-    pid = @pid ## i64
-    return nil if ccall_nobox("proc_pid_rusage", pid, 0, Proc.address(@usage)) != 0
-    (@usage[2] + @usage[3]) * @numer / @denom
+  on macos
+    -> open_clock
+      ticks = i64[2]
+      ccall_nobox("mach_timebase_info", Proc.address(ticks))
+      @numer = ticks[0] & 4294967295
+      @denom = ticks[0] >> 32
 
-  # Usage of an exited child as a Hash: instr_retired, cycles, footprint_kb, cpu_ns.
-  -> final
-    pid = @pid ## i64
-    return {} if ccall_nobox("proc_pid_rusage", pid, 4, Proc.address(@usage)) != 0
-    {"instr_retired" => @usage[31], "cycles" => @usage[32], "footprint_kb" => @usage[30] / 1024, "cpu_ns" => (@usage[2] + @usage[3]) * @numer / @denom}
+    # WEXITED | WNOHANG | WNOWAIT
+    -> exit_flags i64
+      37
+
+    # User plus system CPU time of the child process itself so far, in
+    # nanoseconds; nil when it cannot be read.
+    -> cpu_ns
+      pid = @pid ## i64
+      return nil if ccall_nobox("proc_pid_rusage", pid, 0, Proc.address(@usage)) != 0
+      (@usage[2] + @usage[3]) * @numer / @denom
+
+    # Usage of an exited child as a Hash: instr_retired, cycles, footprint_kb, cpu_ns.
+    -> final
+      pid = @pid ## i64
+      return {} if ccall_nobox("proc_pid_rusage", pid, 4, Proc.address(@usage)) != 0
+      {"instr_retired" => @usage[31], "cycles" => @usage[32], "footprint_kb" => @usage[30] / 1024, "cpu_ns" => (@usage[2] + @usage[3]) * @numer / @denom}
+
+  on linux
+    -> open_clock
+      pid = @pid ## i64
+      @clock = i64[1]
+      @readable = (ccall_nobox("clock_getcpuclockid", pid, Proc.address(@clock)) & 4294967295) == 0
+
+    # WEXITED | WNOHANG | WNOWAIT
+    -> exit_flags i64
+      16777221
+
+    -> cpu_ns
+      return nil if !@readable
+      clock = @clock[0] & 4294967295 ## i64
+      return nil if (ccall_nobox("clock_gettime", clock, Proc.address(@usage)) & 4294967295) != 0
+      @usage[0] * 1000000000 + @usage[1]
+
+    -> final
+      spent = self.cpu_ns
+      spent == nil ? {} : {"cpu_ns" => spent}

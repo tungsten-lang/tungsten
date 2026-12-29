@@ -1247,6 +1247,7 @@
   else
     emit_wire_br(wfn, cond_label, nil, nil)
     start_block(wfn, cond_label)
+    before_condition = lv_bindings_copy(ctx[:bindings])
     cond = lower_expression(ctx, node.condition)
     if cond[:type] == :i1
       cond_bool = cond[:value]
@@ -1254,6 +1255,7 @@
       cond_reg = ensure_i64_value(wfn, cond)
       cond_bool = next_temp(wfn)
       emit_wire_truthy_inline(wfn, cond_bool, cond_reg)
+    materialize_bindings_since(ctx, before_condition)
     emit_wire_cond_br(wfn, cond_bool, end_label, nil, body_label)
     cont_label = cond_label
 
@@ -1277,9 +1279,12 @@
   while_sid = next_scope_id(wfn)
   emit_scope_push(wfn, while_sid, node.body)
   push_loop_with_recycle_depth(wfn, end_label, cont_label, body_label, while_recycle_depth)
+  before_body = lv_bindings_copy(ctx[:bindings])
+  current_loop(wfn)[:before_body] = before_body
   lower_program(ctx, node.body)
   pop_loop(wfn)
   if !block_terminated(wfn)
+    materialize_bindings_since(ctx, before_body)
     emit_scope_pop(wfn, while_sid)
     if loop_novec && loop_unroll_count > 0
       emit_wire_br(wfn, cont_label, true, loop_unroll_count)
@@ -1586,6 +1591,8 @@
     frame = lower_var(ctx, Tungsten:AST:Var.new(ctx[:break_frame]))
     return signal_block_exit(ctx, ensure_i64_value(wfn, frame), w_nil.to_s())
   if loop_info != nil
+    if loop_info[:before_body] != nil
+      materialize_bindings_since(ctx, loop_info[:before_body])
     # Run the ensure bodies and pop the frames of begin regions opened
     # inside the loop body that this break abandons (spec 4.6.5).
     base_eh = loop_info[:eh_depth]
@@ -1623,6 +1630,8 @@
     emit_return_instruction(wfn, wire_make_ret_i64(nil, w_nil.to_s()))
     return nil
   if loop_info != nil
+    if loop_info[:before_body] != nil
+      materialize_bindings_since(ctx, loop_info[:before_body])
     # Run the ensure bodies and pop the frames of begin regions opened
     # inside the loop body that this next abandons (spec 4.6.5).
     base_eh = loop_info[:eh_depth]
@@ -2662,6 +2671,23 @@
       return no_raise_scalar_type?(rt)
   false
 
+# A raise leaves the try body between any two statements, so a variable that is
+# assigned there and used by the rescue or ensure body lives in a slot from the
+# start: a register would be lost with the body.
+-> reserve_rescue_slots(ctx, node)
+  wfn = ctx[:func]
+  assigned = {}
+  scan_assigns_for_params(node.body, assigned)
+  names = assigned.keys()
+  i = 0
+  while i < names.size()
+    name = names[i]
+    if wfn[:var_slots][name] == nil && ctx[:bindings][name] == nil && !wfn[:params].include?(name)
+      if closure_binding_var_use_count(node.rescue_body, name) + closure_binding_var_use_count(node.ensure_body, name) > 0
+        ensure_var_slot(wfn, name)
+    i += 1
+  nil
+
 -> lower_begin(ctx, node, want_value = false)
   wfn = ctx[:func]
 
@@ -2710,6 +2736,7 @@
   # dominate (`Instruction does not dominate all uses`). Each of those
   # blocks starts from the bindings valid here instead.
   entry_bindings = lv_bindings_copy(ctx[:bindings])
+  reserve_rescue_slots(ctx, node)
 
   emit_wire_cond_br(wfn, cmp, rescue_label, nil, try_label)
 

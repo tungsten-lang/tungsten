@@ -622,22 +622,46 @@ runtime_calls_without_site = {
       if is_raw_int_storage_type(ctx[:var_types][name]) && wfn[:params].include?(name) && wfn[:var_slots][name] == nil
         preserved[name] = reg
       else
-        slot_type = "i64"
-        if is_raw_int_storage_type(ctx[:var_types][name])
-          slot_type = machine_slot_type(ctx[:var_types][name])
-        elsif is_machine_float_type(ctx[:var_types][name])
-          slot_type = float_slot_type(ctx[:var_types][name])
-        ptr = ensure_var_slot(wfn, name, slot_type)
-        if !terminated
-          if is_raw_int_storage_type(ctx[:var_types][name])
-            # Binding may already be raw (from ## i64 param unboxing) — store directly
-            emit_machine_store(wfn, ctx[:var_types][name], ptr, reg)
-          elsif is_machine_float_type(ctx[:var_types][name])
-            emit_float_store(wfn, ctx[:var_types][name], ptr, reg)
-          else
-            emit_wire_store_i64(wfn, ptr, reg)
+        materialize_binding(ctx, name, reg, terminated)
     i += 1
   ctx[:bindings] = preserved
+
+# Give one variable its slot and store the register it is bound to there.
+-> materialize_binding(ctx, name, reg, terminated)
+  wfn = ctx[:func]
+  type = ctx[:var_types][name]
+  slot_type = "i64"
+  if is_raw_int_storage_type(type)
+    slot_type = machine_slot_type(type)
+  elsif is_machine_float_type(type)
+    slot_type = float_slot_type(type)
+  ptr = ensure_var_slot(wfn, name, slot_type)
+  if terminated
+    return nil
+  if is_raw_int_storage_type(type)
+    # Binding may already be raw (from ## i64 param unboxing) — store directly
+    emit_machine_store(wfn, type, ptr, reg)
+  elsif is_machine_float_type(type)
+    emit_float_store(wfn, type, ptr, reg)
+  else
+    emit_wire_store_i64(wfn, ptr, reg)
+
+# Store the variables bound since `before`, a copy of the bindings, was taken.
+# A while loop calls this wherever control leaves its condition or its body: a
+# register made there does not reach the code behind the loop, or the next
+# turn. mem2reg removes the store when nothing reads the variable there.
+-> materialize_bindings_since(ctx, before)
+  bindings = ctx[:bindings]
+  names = bindings.keys()
+  i = 0
+  while i < names.size()
+    name = names[i]
+    reg = bindings[name]
+    if reg != nil && reg != before[name]
+      materialize_binding(ctx, name, reg, false)
+      bindings[name] = nil
+    i += 1
+  nil
 
 # -- Fallback for unsupported AST nodes --
 

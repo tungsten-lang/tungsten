@@ -1,0 +1,29 @@
+import dyadic_circular_order
+
+-- On the four-cycle the opposite rim pair costs at most the two
+-- crossing diagonals on the face. The alternating cut reverses
+-- this comparison globally if the payment is removed.
+-> dcst.a (i : ℕ) : ℕ → Prop := dj.ends (2*i) (2*i+1)
+-> dcst.b (i : ℕ) : ℕ → Prop := dj.ends i (i+2)
+-> dcst.one (i : ℕ) : ℕ := 1
+
++ dcst.pass : db.circular_tests 2 2 2 dcst.a dcst.b dcst.one dcst.one := by decide
++ dcst.fail : ¬db.circular_tests 2 2 2 dcst.b dcst.a dcst.one dcst.one := by decide
++ dcst.size : db.circular_copies 2 2 2 dcst.a dcst.b dcst.one dcst.one = 1 := by decide
++ dcst.live_a : ∀ t < 2, dhx.live 2 (dcst.a t) := by decide
++ dcst.live_b : ∀ t < 2, dhx.live 2 (dcst.b t) := by decide
+
++ dcst.paid (v : ℕ → ℕ) (p : dpg.perm 4 v) :
+    db.circular_trade 2 2 2 dcst.a dcst.b dcst.one dcst.one v 1
+  apply (db.circular_order 2 2 2 dcst.a dcst.b dcst.one dcst.one dcst.live_a dcst.live_b v p 1 (by rw [dcst.size]; decide)).mpr
+  exact dcst.pass
+
++ dcst.impossible : ¬∃ k, db.circular_trade 2 2 2 dcst.b dcst.a dcst.one dcst.one (fun i => i) k
+  rw [db.circular_exists 2 2 2 dcst.b dcst.a dcst.one dcst.one dcst.live_b dcst.live_a _ (dpg.id 4)]
+  exact dcst.fail
+
++ dcst.unpaid : ¬db.oldBelow 2 (db.diagonals dcst.a dcst.one 2) (db.diagonals dcst.b dcst.one 2)
+  intro t
+  have u := db.diagonals_cut 2 2 2 dcst.a dcst.b dcst.one dcst.one dcst.live_a dcst.live_b t (dj.ends 0 2)
+  have p : ¬(dhx.toll 2 2 (dj.ends 0 2) dcst.a dcst.one ≤ dhx.toll 2 2 (dj.ends 0 2) dcst.b dcst.one) := by decide
+  exact p u

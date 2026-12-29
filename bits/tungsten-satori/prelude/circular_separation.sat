@@ -1,0 +1,67 @@
+-- On the linear order cut at x, the sites opposite x under an
+-- interval split form an interval again.
+import circular_neighbors
+
++ darc.outside (i j x : ℕ) (h : ¬darc.arc i j x) : x ≤ i ∨ j < x
+  by_cases p : x ≤ i
+  · left; exact p
+  right; by_contra bad; apply h; left; omega
+
++ darc.convex (x a y b i j : ℕ) (p : darc.order x a y) (q : darc.order x y b) (k : i ≤ j)
+    (l : ¬(darc.arc i j a ↔ darc.arc i j x)) (r : ¬(darc.arc i j b ↔ darc.arc i j x)) :
+    ¬(darc.arc i j y ↔ darc.arc i j x)
+  unfold darc.order at p q
+  by_cases t : darc.arc i j x
+  · have f := darc.outside i j a (by tauto)
+    have g := darc.outside i j b (by tauto)
+    intro z; have v := z.mpr t
+    unfold darc.arc at t v
+    have b1 : i < x ∧ x ≤ j := by omega
+    have b2 : i < y ∧ y ≤ j := by omega
+    by_cases m : x < y
+    · have a1 : x < a ∧ a ≤ y := by omega
+      omega
+    have a2 : y ≤ b ∧ b < x := by omega
+    omega
+  have f : darc.arc i j a := by by_contra bad; apply l; tauto
+  have g : darc.arc i j b := by by_contra bad; apply r; tauto
+  intro z
+  have u := darc.outside i j y (by tauto)
+  have v := darc.outside i j x t
+  unfold darc.arc at f g
+  have b1 : i < a ∧ a ≤ j := by omega
+  have b2 : i < b ∧ b ≤ j := by omega
+  obtain h | h := u <;> obtain e | e := v <;> omega
+
++ darc.opposite (x a y b i j : ℕ) (p : darc.order x a y) (q : darc.order x y b)
+    (l : ¬(darc.arc i j a ↔ darc.arc i j x)) (r : ¬(darc.arc i j b ↔ darc.arc i j x)) :
+    ¬(darc.arc i j y ↔ darc.arc i j x)
+  by_cases k : i ≤ j
+  · exact darc.convex x a y b i j p q k l r
+  have t : ∀ z, darc.arc i j z ↔ darc.arc j i z := by intro z; unfold darc.arc; tauto
+  simp only [t] at l r ⊢
+  exact darc.convex x a y b j i p q (by omega) l r
+
+-> darc.add (P : ℕ → Prop) (x y : ℕ) : Prop := y = x ∨ P y
+
++ darc.cross (d : ℕ) (U P : ℕ → Prop) (a : ℕ) (ha : a < d+2) (pa : P a) :
+    db.crosses d U P ↔ ∃ y < d+2, P y ∧ ¬(U y ↔ U a)
+  constructor
+  · intro p; obtain ⟨i,hi,u,v⟩ := p.1; obtain ⟨j,hj,q,r⟩ := p.2
+    by_cases t : U a
+    · exact ⟨j,hj,q,by tauto⟩
+    exact ⟨i,hi,u,by tauto⟩
+  intro h; obtain ⟨y,hy,u,v⟩ := h
+  by_cases t : U a
+  · exact ⟨⟨a,ha,pa,t⟩,y,hy,u,by tauto⟩
+  exact ⟨⟨y,hy,u,by tauto⟩,a,ha,pa,t⟩
+
++ darc.ends (d : ℕ) (U : ℕ → Prop) (a b : ℕ) (ha : a < d+2) (hb : b < d+2) :
+    db.crosses d U (dj.ends a b) ↔ ¬(U a ↔ U b)
+  rw [darc.cross d U _ b hb (by right; rfl)]
+  constructor
+  · intro h; obtain ⟨y,hy,u,v⟩ := h
+    obtain p | p := u
+    · rw [p] at v; exact v
+    rw [p] at v; tauto
+  intro t; exact ⟨a,ha,by left; rfl,t⟩

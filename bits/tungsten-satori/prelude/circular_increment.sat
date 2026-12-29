@@ -1,0 +1,50 @@
+-- Adding a site changes a cut indicator by half the extra cost
+-- of detouring from one neighbor to the other through the new site.
+import circular_separation
+
++ darc.new_hit (d : ℕ) (U P : ℕ → Prop) (x a : ℕ)
+    (hx : x < d+2) (ha : a < d+2) (u : P a) :
+    db.crosses d U (darc.add P x) ↔ db.crosses d U P ∨ ¬(U a ↔ U x)
+  rw [darc.cross d U _ a ha (by right; exact u),darc.cross d U P a ha u]
+  constructor
+  · intro t; obtain ⟨y,hy,p,q⟩ := t
+    obtain j | j := p
+    · right; rw [j] at q; tauto
+    left; exact ⟨y,hy,j,q⟩
+  intro t; obtain j | j := t
+  · obtain ⟨y,hy,p,q⟩ := j; exact ⟨y,hy,by right; exact p,q⟩
+  exact ⟨x,hx,by left; rfl,by tauto⟩
+
++ darc.detour (U : ℕ → Prop) (x a b : ℕ) (C : Prop) (l : ¬C → (U a ↔ U b))
+    (r : ¬(U a ↔ U x) → ¬(U b ↔ U x) → ¬C) :
+    2*(if C ∨ ¬(U a ↔ U x) then (1:ℝ) else 0) - 2*(if C then 1 else 0) =
+      (if ¬(U a ↔ U x) then 1 else 0)+(if ¬(U x ↔ U b) then 1 else 0)-(if ¬(U a ↔ U b) then 1 else 0)
+  by_cases h : C
+  · rw [if_pos (by left; exact h),if_pos h]
+    by_cases f : U a ↔ U x
+    · rw [if_neg (by tauto)]
+      by_cases g : U x ↔ U b
+      · rw [if_neg (by tauto),if_neg (by tauto)]; ring
+      rw [if_pos g,if_pos (by tauto)]; ring
+    have g : U x ↔ U b := by by_contra bad; exact r f (by tauto) h
+    rw [if_pos f,if_neg (by tauto),if_pos (by tauto)]; ring
+  have e := l h
+  by_cases f : U a ↔ U x
+  · rw [if_neg (by tauto),if_neg h,if_neg (by tauto),if_neg (by tauto),if_neg (by tauto)]; ring
+  rw [if_pos (by right; exact f),if_neg h,if_pos f,if_pos (by tauto),if_neg (by tauto)]; ring
+
++ darc.increment (d : ℕ) (P : ℕ → Prop) (x a b : ℕ)
+    (hx : x < d+2) (ha : a < d+2) (hb : b < d+2) (u : P a) (v : P b)
+    (gap : ∀ y < d+2, P y → darc.order x a y ∧ darc.order x y b) (i j : ℕ) :
+    2*darc.hit d (darc.add P x) i j-2*darc.hit d P i j =
+      darc.hit d (dj.ends a x) i j+darc.hit d (dj.ends x b) i j-darc.hit d (dj.ends a b) i j
+  unfold darc.hit
+  rw [darc.new_hit d _ P x a hx ha u,darc.ends d _ a x ha hx,darc.ends d _ x b hx hb,darc.ends d _ a b ha hb]
+  apply darc.detour
+  · intro t; by_contra bad; apply t
+    rw [darc.cross d _ P b hb v]; exact ⟨a,ha,u,bad⟩
+  intro l r c; rw [darc.cross d _ P a ha u] at c
+  obtain ⟨y,hy,m,n⟩ := c
+  have g := gap y hy m
+  have t := darc.opposite x a y b i j g.1 g.2 l r
+  by_cases p : darc.arc i j x <;> by_cases q : darc.arc i j a <;> by_cases z : darc.arc i j y <;> tauto

@@ -1,0 +1,34 @@
+-- Exact half-space description of the convex hull of the price
+-- vectors on the minimum-perimeter face. The realizing witnesses
+-- for failed tests are spectral points, even for crossing supports.
+import circular_linear
+
++ db.circular_linear (d m : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℝ) (live : ∀ t < m, dhx.live d (P t))
+    (s b : ℝ) (hs : 0 < s) :
+    (∀ H, spectral.Point (db.Odata d s) H → darc.excess d s H = 0 → b*(s*log 2) ≤ darc.score m P c H) ↔
+    ∀ i < d+2, ∀ j < d+2, i ≠ j → b ≤ darc.test d m P c i j
+  constructor
+  · intro all i hi j hj ne
+    obtain ⟨H,h,f,q⟩ := db.circular_point d i j hi hj ne s hs
+    have a := all H h f; rw [darc.evaluate d m P c live s H i j q] at a
+    by_contra bad
+    linarith [mul_lt_mul_of_pos_right.real (darc.test d m P c i j) b _ (by linarith) (mul_pos.real s _ hs (log_pos 2 (by decide)))]
+  intro tests H h f
+  obtain ⟨w,p,z,t,r⟩ := db.circular_decomposition d s hs H h f
+  have u := darc.lower _ w _ b p z tests
+  rw [t,darc.linear] at u
+  have e : darc.score m P c H = ∑ k < m, c k*darc.mix (d+2) w (darc.hit d (P k))
+    unfold darc.score; apply sum_below.congr; intro k hk; rw [r _ (live k hk)]
+  rw [e]; exact u
+
++ db.circular_minimum (d m : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℝ) (live : ∀ t < m, dhx.live d (P t))
+    (s : ℝ) (hs : 0 < s) (i j : ℕ) (hi : i < d+2) (hj : j < d+2) (ne : i ≠ j)
+    (small : ∀ a < d+2, ∀ b < d+2, a ≠ b → darc.test d m P c i j ≤ darc.test d m P c a b) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ darc.excess d s H = 0 ∧
+      darc.score m P c H = darc.test d m P c i j*(s*log 2) ∧
+      ∀ G, spectral.Point (db.Odata d s) G → darc.excess d s G = 0 → darc.score m P c H ≤ darc.score m P c G
+  obtain ⟨H,h,f,q⟩ := db.circular_point d i j hi hj ne s hs
+  have e := darc.evaluate d m P c live s H i j q
+  refine ⟨H,h,f,e,?_⟩
+  intro G g z; rw [e]
+  exact (db.circular_linear d m P c live s _ hs).mpr small G g z

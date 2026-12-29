@@ -3830,6 +3830,36 @@ Optional:
   subdivides a specified edge, preserving all old support prices.
   [The placement tests](spec/dyadic_hamiltonian_spec.sat) include
   a five-site cycle whose closing pair exceeds the single-edge cap.
+* `import dyadic_circular_linear` reduces a signed linear bound on
+  binary support prices to one test per pair of rim edges. This
+  works on the minimum-perimeter face even for crossing supports.
+  `db.circular_decomposition` gives common nonnegative cut weights.
+  [The signed example](spec/dyadic_circular_linear_spec.sat)
+  compares four overlapping triples.
+* `import dyadic_circular_gain` checks whether some number k of
+  rim products against 2k full diagonals gives
+  [weak comparison](spec/dyadic_circular_order_spec.sat) or
+  [strict gain](spec/dyadic_circular_gain_spec.sat) in the original
+  old tensor order. `db.circular_order` and `db.circular_gain_iff`
+  give sufficient copy counts. For small tables, `decide` checks
+  the finite tests and counts directly.
+* `import finite_preorder_extrema` gives `fpo.least` and
+  `fpo.greatest` on inhabited subsets of a finite total preorder.
+  [Real brackets](prelude/finite_real_bracket.sat) find adjacent
+  values around a target without sorting the sites.
+* `import dyadic_line_prices` realizes sites in any order on
+  [a closed interval](spec/dyadic_line_prices_spec.sat) with both
+  endpoints present. Each support costs its coordinate range.
+  `import dyadic_ternary_mixture` also gives `db.pullback_alphabets`
+  for copying sites along a finite surjection. One old point
+  preserves all image prices for all positive alphabet sizes.
+* `import dyadic_two_cut_criterion` decides which convex mixtures
+  of [two cuts](spec/dyadic_two_cut_criterion_spec.sat) are prices
+  of one point. `import dyadic_cut_reweighting` gives the criterion
+  for all positive weightings of an anchored family and two
+  [four-site bounds](spec/dyadic_cut_reweighting_spec.sat) on
+  individual weightings. `db.matching_difference` allows different
+  thresholds for the two competing matchings.
 * `import expression_finite_mean` carries geometric mean bounds
   through arbitrary positive expressions over a finite family.
   `sc.family_floor` applies the result to sums of realizations.

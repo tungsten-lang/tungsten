@@ -1,0 +1,33 @@
+-- Each nonempty boundary pair separates the full set. Its total
+-- coefficient follows from zero row sums and the omitted diagonal.
+import circular_support_expansion
+
++ darc.empty (d i : ℕ) (P : ℕ → Prop) : darc.hit d P i i = 0
+  have h : ¬db.crosses d (darc.arc i i) P
+    intro u; obtain ⟨x,hx,p,q⟩ := u.1; unfold darc.arc at q; omega
+  rw [darc.hit,if_neg h]
+
++ darc.sides (d i j : ℕ) (hi : i < d+2) (hj : j < d+2) (l : i ≠ j) :
+    db.crosses d (darc.arc i j) (fun k => k < d+2)
+  have u : ¬darc.arc i j 0 := by intro t; unfold darc.arc at t; omega
+  by_cases g : i < j
+  · exact ⟨⟨j,hj,hj,by left; omega⟩,0,by omega,by omega,u⟩
+  exact ⟨⟨i,hi,hi,by right; omega⟩,0,by omega,by omega,u⟩
+
++ darc.total_row (d : ℕ) (D : ℕ → ℕ → ℝ) (i : ℕ) (hi : i < d+2) :
+    (∑ j < d+2, darc.kernel (d+2) D i j*darc.hit d (fun k => k < d+2) i j) = -darc.kernel (d+2) D i i
+  let f := darc.kernel (d+2) D i
+  have g : (∑ j < d+2, f j) = 0
+    rw [f_def]; unfold darc.kernel; exact darc.cycle _ _
+  have e : ∀ j < d+2, f j*darc.hit d (fun k => k < d+2) i j = f j-f j*(if j = i then 1 else 0)
+    intro j hj; by_cases p : j = i
+    · rw [p,darc.empty,if_pos (by rfl)]; ring
+    rw [darc.hit,if_pos (darc.sides d i j hi hj (by omega)),if_neg p]; ring
+  rw [←f_def,sum_below.congr _ _ _ e,sum_sub.real,g,sum_below.single.real f _ i hi]; ring
+
++ darc.total_value (d : ℕ) (D : ℕ → ℕ → ℝ) (h : darc.table (d+2) D) :
+    darc.value d D (fun k => k < d+2) = 2*(∑ i < d+2, D i (dpg.next (d+2) i))
+  unfold darc.value; unfold darc.mix
+  rw [←sum_const_mul.real]; apply sum_below.congr; intro i hi
+  have q := dpg.inside _ _ hi
+  rw [darc.total_row d D i hi,darc.kernel,darc.diff,h.1 _ q,h.1 i hi,h.2 _ q i hi]; ring

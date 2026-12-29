@@ -1,0 +1,11 @@
+import dyadic_four_point_gap
+
+-- Asymmetric lower ratios also fit the 22-letter certificate.
++ rtest.asym : mratio.test 22 16 19 (xy.overhead 22) 8 8 10 10 := by decide
++ rtest.cost : ¬mratio.test 22 17 17 255 12 11 12 11 := by decide
++ rtest.power : ¬mratio.test 22 17 17 254 12 10 12 11 := by decide
+
++ rtest.four (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 4 s) H) :
+    12*(dhx.edge H 4 5+dhx.edge H 1 3-(dhx.edge H 4 3+dhx.edge H 1 5)) < 11*(s*log 2) ∨
+    12*(dhx.edge H 4 5+dhx.edge H 1 3-(dhx.edge H 5 3+dhx.edge H 4 1)) < 11*(s*log 2)
+  exact db.four_point_gap 4 s hs H h 4 1 5 3 (by decide)

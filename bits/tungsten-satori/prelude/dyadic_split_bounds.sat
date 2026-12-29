@@ -1,0 +1,38 @@
+-- Two exact four-site tests. The first controls the distance to
+-- an incompatible midpoint. The second bounds how much mass two
+-- crossing splits can carry, even with other splits present.
+import dyadic_two_cut_criterion
+import dyadic_shifted_gap
+
+-> dmix.near_root : xz.Root := xz.Root.mk 33 29 54
+-> dmix.near_plan : xy.Plan := xy.Plan.mk 33 dmix.near_root dmix.near_root 670 29 54
+
+-> dmix.mass_root : xz.Root := xz.Root.mk 29 27 43
+-> dmix.mass_plan : xy.Plan := xy.Plan.mk 33 dmix.mass_root dmix.mass_root 648 27 50
+
++ dmix.near_test : xy.test dmix.near_plan := by decide
++ dmix.mass_test : xy.test dmix.mass_plan := by decide
+
++ dmix.near_fit (X L : ℝ) (p : 29*X ≤ 33*L) : xz.fits dmix.near_root X L
+  change ((29:ℕ):ℝ)*X ≤ ((33:ℕ):ℝ)*L; linarith
+
++ dmix.mass_fit (X L : ℝ) (p : 27*X ≤ 29*L) : xz.fits dmix.mass_root X L
+  change ((27:ℕ):ℝ)*X ≤ ((29:ℕ):ℝ)*L; linarith
+
++ dmix.midpoint_bound (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (a b x y : ℕ) (p : xw.valid d a b x y)
+    (u : 29*(dhx.edge H a y+dhx.edge H b x) ≤ 33*(s*log 2))
+    (v : 29*(dhx.edge H x y+dhx.edge H a b) ≤ 33*(s*log 2)) :
+    29*(dhx.edge H a x+dhx.edge H b y) < 54*(s*log 2)
+  have r := xw.layout d a b x y p (fun i => i) (dpg.id (d+2))
+  have e := db.shifted_gap d p.1 s hs H h (xw.pick a b x y) r.1 r.2 dmix.near_plan dmix.near_test
+    (dmix.near_fit _ _ u) (dmix.near_fit _ _ v)
+  exact e
+
++ dmix.mass_bound (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (a b x y : ℕ) (p : xw.valid d a b x y)
+    (u : 27*(dhx.edge H a y+dhx.edge H b x) ≤ 29*(s*log 2))
+    (v : 27*(dhx.edge H x y+dhx.edge H a b) ≤ 29*(s*log 2)) :
+    27*(dhx.edge H a x+dhx.edge H b y) < 50*(s*log 2)
+  have r := xw.layout d a b x y p (fun i => i) (dpg.id (d+2))
+  have e := db.shifted_gap d p.1 s hs H h (xw.pick a b x y) r.1 r.2 dmix.mass_plan dmix.mass_test
+    (dmix.mass_fit _ _ u) (dmix.mass_fit _ _ v)
+  exact e

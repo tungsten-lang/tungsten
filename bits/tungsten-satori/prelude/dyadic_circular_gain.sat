@@ -1,0 +1,59 @@
+-- Gain in the raw old order is equivalent to strict prices.
+-- The same arc witnesses obstruct gain for every rim exponent.
+import dyadic_circular_margin
+import dyadic_comparison
+import exp_order
+
+-> db.circular_gain (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) (v : ℕ → ℕ) (k : ℕ) : Prop :=
+  sc.gain db.old (db.oldBelow d) (darc.demand d v n P c k) (darc.supply d v m Q b k)
+
++ darc.gain (d : ℕ) (X Y : db.Old) :
+    sc.gain db.old (db.oldBelow d) X Y ↔ ∀ H, spectral.Point (db.Odata d 1) H → H X < H Y
+  have e : ∀ A B, sc.generated db.old (db.oldBelow d) A B ↔ db.oldBelow d A B
+    intro A B
+    exact ⟨sc.closed db.old _ (db.order_old d) A B,sc.include db.old (db.oldBelow d) A B⟩
+  have t := db.strict_old_iff d 1 (by decide) X Y
+  unfold sc.gain at t ⊢; simp only [e] at t
+  rw [←t]; unfold sc.strict; unfold spectral.value
+  have u : ∀ x : ℝ, x/1 = x := by intro x; ring
+  simp only [u,exp_lt_exp]
+
++ darc.obstruction (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) (live : ∀ t < n, dhx.live d (P t)) (supply : ∀ t < m, dhx.live d (Q t))
+    (v : ℕ → ℕ) (perm : dpg.perm (d+2) v) (k : ℕ) (gain : db.circular_gain d m n P Q c b v k) :
+    db.circular_strict d m n P Q c b
+  intro i hi j hj ne
+  obtain ⟨H,h,f,t⟩ := db.circular_point d i j hi hj ne 1 (by decide)
+  obtain ⟨G,g,e⟩ := darc.push d 1 H h v perm
+  rw [db.circular_gain,darc.gain] at gain
+  have a := gain G g
+  have r := darc.difference d m n P Q c b v k 1 G H g e
+  rw [f,dhx.toll_price d n _ P c live 1 H t,dhx.toll_price d m _ Q b supply 1 H t] at r
+  by_contra bad
+  have u : (darc.toll d m Q b i j:ℝ) ≤ (darc.toll d n P c i j:ℝ) := by rw [cast_le.real]; omega
+  unfold darc.toll at u
+  linarith [mul_le_mul_of_nonneg_right.real _ _ (log 2) u (by linarith [log_pos 2 (by decide)])]
+
+-> db.circular_strict_copies (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) : ℕ :=
+  db.circular_copies d m (n+1) (darc.extend d n P) Q (darc.extra n c) b
+
++ db.circular_gain_iff (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) (live : ∀ t < n, dhx.live d (P t)) (supply : ∀ t < m, dhx.live d (Q t))
+    (v : ℕ → ℕ) (perm : dpg.perm (d+2) v) (k : ℕ) (pay : db.circular_strict_copies d m n P Q c b ≤ k) :
+    db.circular_gain d m n P Q c b v k ↔ db.circular_strict d m n P Q c b
+  constructor
+  · exact darc.obstruction d m n P Q c b live supply v perm k
+  intro t; rw [darc.strict_tests] at t; unfold db.circular_strict_copies at pay
+  have r := (db.circular_order d m (n+1) (darc.extend d n P) Q (darc.extra n c) b (darc.live d n P live) supply v perm k pay).mpr t
+  rw [db.circular_trade_iff d m (n+1) _ Q _ b v perm k 1 (by decide)] at r
+  rw [db.circular_gain,darc.gain]
+  intro H h; obtain ⟨G,g,e⟩ := darc.pull d 1 H h v perm
+  have a := r G g
+  rw [darc.paid,darc.bonus d n P c 1 G g] at a
+  linarith [darc.difference d m n P Q c b v k 1 H G h e,log_pos 2 (by decide)]
+
++ db.circular_gain_exists (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) (live : ∀ t < n, dhx.live d (P t)) (supply : ∀ t < m, dhx.live d (Q t))
+    (v : ℕ → ℕ) (perm : dpg.perm (d+2) v) :
+    (∃ k, db.circular_gain d m n P Q c b v k) ↔ db.circular_strict d m n P Q c b
+  constructor
+  · intro p; obtain ⟨k,g⟩ := p; exact darc.obstruction d m n P Q c b live supply v perm k g
+  intro t; let k := db.circular_strict_copies d m n P Q c b
+  exact ⟨k,(db.circular_gain_iff d m n P Q c b live supply v perm k (by rw [k_def]; omega)).mpr t⟩

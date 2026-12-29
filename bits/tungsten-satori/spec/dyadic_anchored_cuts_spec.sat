@@ -1,0 +1,12 @@
+import dyadic_anchored_cuts
+
+-- A chain in scrambled order with one side complemented.
+-> actest.U (i x : ℕ) : Prop := if i = 0 then x < 2 else if i = 1 then 1 ≤ x else x < 4
+
++ actest.apart : dmix.anchor 3 3 actest.U := by decide
++ actest.same : dmix.compatible 3 3 actest.U := by decide
++ actest.nested : ¬dmix.chain 3 3 actest.U := by decide
+
++ actest.all (w : ℕ → ℝ) (s : ℝ) (p : 0 < s) (q : ∀ i < 3, 0 ≤ w i)
+    (v : (∑ i < 3, w i) = s*log 2) : db.cut_mixture 3 3 actest.U w s
+  exact db.anchored_mixture 3 3 actest.U w s p actest.apart actest.same q v

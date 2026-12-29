@@ -1,0 +1,50 @@
+-- Pay k rim products against 2k copies of the full diagonal.
+-- Even when k is arbitrary this comparison forces all arc tests.
+import dyadic_circular_placement
+
+-> darc.demand (d : ℕ) (v : ℕ → ℕ) (n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (k : ℕ) : db.Old :=
+  db.old.mul (db.placed_diagonals d v n P c) (seg.power db.old (db.subset_diagonal (fun i => i < d+2)) (2*k))
+
+-> darc.supply (d : ℕ) (v : ℕ → ℕ) (m : ℕ) (Q : ℕ → ℕ → Prop) (b : ℕ → ℕ) (k : ℕ) : db.Old :=
+  db.old.mul (db.placed_diagonals d v m Q b) (seg.power db.old (db.circular_rim d v) k)
+
+-> db.circular_trade (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) (v : ℕ → ℕ) (k : ℕ) : Prop :=
+  db.oldBelow d (darc.demand d v n P c k) (darc.supply d v m Q b k)
+
+-> darc.paid (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) (k : ℕ) (s : ℝ) (H : db.Old → ℝ) : Prop :=
+  dhx.bill n P c H ≤ dhx.bill m Q b H+(k:ℝ)*darc.excess d s H
+
++ darc.difference (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) (v : ℕ → ℕ) (k : ℕ)
+    (s : ℝ) (H G : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (e : darc.matching d v H G) :
+    H (darc.supply d v m Q b k)-H (darc.demand d v n P c k) = dhx.bill m Q b G+(k:ℝ)*darc.excess d s G-dhx.bill n P c G
+  have op := db.fixed db.old (db.oldBelow d) s
+  have pow := seg.power_price (db.Odata d s) s db.old op H h
+  have mul : ∀ A B, H (db.old.mul A B) = H A+H B
+    intro A B; exact h.additive A B (db.old.mul A B) (op.tensor A B)
+  have f : H (db.subset_diagonal (fun i => i < d+2)) = s*log 2 := dpg.full d s H h
+  rw [darc.demand,darc.supply,mul,mul,pow,pow,f,darc.placed d s H h v G e,darc.placed d s H h v G e,darc.rim d s H h v G e,cast_mul.real]
+  unfold darc.excess; ring
+
++ darc.translate (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) (v : ℕ → ℕ) (k : ℕ)
+    (s : ℝ) (H G : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (e : darc.matching d v H G) :
+    H (darc.demand d v n P c k) ≤ H (darc.supply d v m Q b k) ↔ darc.paid d m n P Q c b k s G
+  have a := darc.difference d m n P Q c b v k s H G h e
+  unfold darc.paid; constructor <;> intro t <;> linarith
+
++ db.circular_trade_iff (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) (v : ℕ → ℕ) (perm : dpg.perm (d+2) v) (k : ℕ) (s : ℝ) (hs : 0 < s) :
+    db.circular_trade d m n P Q c b v k ↔ ∀ H, spectral.Point (db.Odata d s) H → darc.paid d m n P Q c b k s H
+  rw [db.circular_trade,db.duality_old d s hs]
+  constructor
+  · intro r H h; obtain ⟨G,g,t⟩ := darc.push d s H h v perm
+    exact (darc.translate d m n P Q c b v k s G H g t).mp (r G g)
+  intro r H h; obtain ⟨G,g,t⟩ := darc.pull d s H h v perm
+  exact (darc.translate d m n P Q c b v k s H G h t).mpr (r G g)
+
++ db.circular_necessary (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) (live : ∀ t < n, dhx.live d (P t)) (supply : ∀ t < m, dhx.live d (Q t))
+    (v : ℕ → ℕ) (perm : dpg.perm (d+2) v) (k : ℕ) (trade : db.circular_trade d m n P Q c b v k) : db.circular_tests d m n P Q c b
+  intro i hi j hj ne
+  obtain ⟨H,h,f,t⟩ := db.circular_point d i j hi hj ne 1 (by decide)
+  have a := (db.circular_trade_iff d m n P Q c b v perm k 1 (by decide)).mp trade H h
+  rw [darc.paid,f,mul_zero.real,add_zero.real,dhx.toll_price d n _ P c live 1 H t,
+    dhx.toll_price d m _ Q b supply 1 H t] at a
+  exact dhx.cancel _ _ 1 (by decide) a

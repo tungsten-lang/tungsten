@@ -1,0 +1,21 @@
+import dyadic_cut_reweighting
+
+-- The middle singleton breaks one of the two antipodal pairs.
+-- Concentration and reweighting still detect the obstruction.
+-> qtest.split (i : ℕ) : ℕ → Prop :=
+  if i = 0 then dj.ends 0 1 else if i = 1 then dj.ends 1 2 else dj.ends 0 0
+
++ qtest.cross : dmix.crossing 2 (qtest.split 0) (qtest.split 1) := by decide
++ qtest.disagree : ¬dmix.opposite 3 qtest.split (fun _ => 1) 1 3 := by decide
+
++ qtest.fail (s : ℝ) (hs : 0 < s) : ¬db.reweight 2 3 qtest.split s
+  rw [db.reweight_iff 2 3 qtest.split s hs (by decide)]; decide
+
++ qtest.focus (s : ℝ) (hs : 0 < s) :
+    ¬db.cut_mixture 2 3 qtest.split (dmix.focus 3 0 1 (s*log 2)) s
+  exact db.mixture_counterexample 2 3 qtest.split s hs 0 1 (by decide) (by decide) qtest.cross
+
++ qtest.blocks :
+    dmix.block 4 (fun i => if i < 2 then dj.ends 0 1 else dj.ends 2 3) (fun _ => 1) 0 1 2 3 = 4 := by decide
+
++ qtest.arcs : dmix.block 5 (fun i => darc.arc i (i+2)) (fun _ => 1) 0 2 1 3 = 0 := by decide

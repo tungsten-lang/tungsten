@@ -1,0 +1,32 @@
+-- Uniform separation from the midpoint of incompatible cuts.
+-- The competing spectral point need not be on any perimeter face.
+import dyadic_split_square
+import real_bounds
+
++ dmix.near_square (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (a b x y : ℕ) (p : xw.valid d a b x y)
+    (l : 27*(s*log 2) ≤ 29*dhx.edge H a x) (r : 27*(s*log 2) ≤ 29*dhx.edge H b y)
+    (i : 58*dhx.edge H a y ≤ 33*(s*log 2)) (j : 58*dhx.edge H b x ≤ 33*(s*log 2))
+    (k : 58*dhx.edge H x y ≤ 33*(s*log 2)) (m : 58*dhx.edge H a b ≤ 33*(s*log 2)) : False
+  linarith [dmix.midpoint_bound d s hs H h a b x y p (by linarith) (by linarith)]
+
++ db.crossing_distance (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (V W : ℕ → Prop) (q : dmix.crossing d V W) :
+    ∃ i < d+2, ∃ j < d+2, (2/29)*(s*log 2) < |dhx.edge H i j-dmix.midpoint d V W (s*log 2) i j|
+  obtain ⟨a,b,x,y,p,f⟩ := dmix.corners d V W q
+  obtain ⟨A,B,X,Y⟩ := f
+  have ha := p.2.1; have hb := p.2.2.1; have hx := p.2.2.2.1; have hy := p.2.2.2.2.1
+  by_contra bad
+  have close : ∀ i < d+2, ∀ j < d+2,
+      |dhx.edge H i j-dmix.midpoint d V W (s*log 2) i j| ≤ (2/29)*(s*log 2)
+    intro i hi j hj; by_contra u; exact bad ⟨i,hi,j,hj,by linarith⟩
+  have lower : ∀ i < d+2, ∀ j < d+2, ¬(V i ↔ V j) → ¬(W i ↔ W j) → 27*(s*log 2) ≤ 29*dhx.edge H i j
+    intro i hi j hj u v
+    have t := close i hi j hj; rw [dmix.both d V W _ i j hi hj u v] at t
+    linarith [neg_le_abs.real (dhx.edge H i j-s*log 2)]
+  have upper : ∀ i < d+2, ∀ j < d+2, (V i ↔ V j) ∨ (W i ↔ W j) → 58*dhx.edge H i j ≤ 33*(s*log 2)
+    intro i hi j hj u
+    have m := dmix.one d V W (s*log 2) i j hi hj u (by linarith [mul_pos.real _ _ hs (log_pos 2 (by decide))])
+    linarith [close i hi j hj,le_abs_self.real (dhx.edge H i j-dmix.midpoint d V W (s*log 2) i j)]
+  exact (dmix.near_square d s hs H h a b x y p
+    (lower a ha x hx (by tauto) (by tauto)) (lower b hb y hy (by tauto) (by tauto))
+    (upper a ha y hy (by tauto)) (upper b hb x hx (by tauto))
+    (upper x hx y hy (by tauto)) (upper a ha b hb (by tauto)))

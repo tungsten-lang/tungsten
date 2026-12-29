@@ -1,0 +1,103 @@
+import algebra.highest_simple
+
+-> hw.dot (d : ℕ) (x y : (ℕ → ℂ)) : ℂ := csum d (fun b => complex.mul (x b) (y b))
+-> hw.pair (d : ℕ) (Q : (ℕ → ℕ → ℝ)) (x y : (ℕ → ℂ)) : ℂ := hw.dot d x (hw.mv d Q y)
+-> hw.transpose (M : (ℕ → ℕ → ℝ)) (i j : ℕ) : ℝ := M j i
+
++ hw.flip (d : ℕ) (x y : (ℕ → ℂ)) : hw.dot d x y = hw.dot d y x
+  apply csum.congr; intro i hi; ring
+
++ hw.move (d : ℕ) (A : (ℕ → ℕ → ℝ)) (x y : (ℕ → ℂ)) :
+    hw.dot d (hw.mv d A x) y = hw.dot d x (hw.mv d (hw.transpose A) y)
+  set f := (fun i j => complex.mul (complex.mul (complex.of_real (A i j)) (x j)) (y i)) with df
+  have left : hw.dot d (hw.mv d A x) y = csum d (fun i => csum d (f i)) := by
+    unfold hw.dot; apply csum.congr; intro i hi
+    rw [hw.mv,if_pos hi,hw.row,← csum.scale_right,df]
+  have swap : csum d (fun i => csum d (f i)) = csum d (fun j => csum d (fun i => f i j)) := by
+    apply complex.ext
+    · simp; exact sum_below.swap.real (fun i j => complex.re (f i j)) d d
+    simp; exact sum_below.swap.real (fun i j => complex.im (f i j)) d d
+  rw [left,swap,hw.dot]; apply csum.congr
+  intro j hj; rw [hw.mv,if_pos hj,hw.row,← csum.scale_left]
+  apply csum.congr; intro i hi; rw [df,hw.transpose]; ring
+
++ hw.scale (d : ℕ) (a : ℝ) (x y z : (ℕ → ℂ))
+    (eq : ∀ i < d, y i = complex.mul (complex.of_real a) (z i)) :
+    hw.dot d x y = complex.mul (complex.of_real a) (hw.dot d x z)
+  rw [hw.dot,← csum.scale_left]; apply csum.congr
+  intro i hi; rw [eq i hi]; ring
+
++ hw.scaled (d : ℕ) (a : ℝ) (x : (ℕ → ℂ)) (f g : ℕ → ℝ)
+    (eq : ∀ i < d, f i = a*g i) :
+    hw.row d f x = complex.mul (complex.of_real a) (hw.row d g x)
+  rw [hw.row,← csum.scale_left]; apply csum.congr
+  intro i hi; rw [eq i hi,complex.of_real_mul]; ring
+
++ hw.adjoint (d : ℕ) (Q A : (ℕ → ℕ → ℝ))
+    (skew : ∀ b < d, ∀ k < d, hw.product d (hw.transpose A) Q b k = (-1)*hw.product d Q A b k) :
+    hw.skew (hw.pair d Q) (hw.mv d A)
+  intro x y
+  rw [hw.pair,hw.move]
+  have eq : ∀ i < d, hw.mv d (hw.transpose A) (hw.mv d Q y) i =
+      complex.mul (complex.of_real (-1)) (hw.mv d Q (hw.mv d A y) i) := by
+    intro i hi; rw [hw.compose _ _ _ _ i hi,hw.compose _ _ _ _ i hi]
+    exact hw.scaled d (-1) y _ _ (skew i hi)
+  rw [hw.scale d (-1) x _ _ eq]; apply complex.ext <;> simp <;> ring
+
+-> hw.paired (l d s : ℕ) (E F : (ℕ → ℕ → ℕ → ℝ)) (Q W : (ℕ → ℕ → ℝ)) : Prop :=
+  (s = 1 ∨ s = 2) ∧ ∀ b < d, ∀ k < d,
+    hw.product d W Q b k = mini.node b k ∧ hw.transpose Q b k = (if s = 1 then 1 else -1)*Q b k ∧
+    ∀ i < l, hw.product d (hw.transpose (E i)) Q b k = (-1)*hw.product d Q (E i) b k ∧
+      hw.product d (hw.transpose (F i)) Q b k = (-1)*hw.product d Q (F i) b k
+
++ hw.without_form (l d : ℕ) (a v : (ℕ → ℕ → ℝ)) (E F R : (ℕ → ℕ → ℕ → ℝ)) (ok : hw.check l d a v E F R) : hw.table l a 0 d
+  exact ⟨v 0,(fun i => hw.mv d (hw.diag v i)),(fun i => hw.mv d (E i)),(fun i => hw.mv d (F i)),hw.verify l d a v E F R ok,ok.1,ok.2.1,by left; rfl⟩
+
++ hw.with_form (l d : ℕ) (a v : (ℕ → ℕ → ℝ)) (E F R : (ℕ → ℕ → ℕ → ℝ)) (s : ℕ) (Q W : (ℕ → ℕ → ℝ))
+    (ok : hw.check l d a v E F R) (paired : hw.paired l d s E F Q W) :
+    hw.table l a s d
+  refine ⟨v 0,(fun i => hw.mv d (hw.diag v i)),(fun i => hw.mv d (E i)),(fun i => hw.mv d (F i)),hw.verify l d a v E F R ok,ok.1,ok.2.1,?_⟩
+  right; refine ⟨hw.pair d Q,⟨?_,?_,?_,?_⟩,?_⟩
+  · intro y; constructor
+    · intro x z; unfold hw.pair hw.dot; rw [← csum.add]
+      apply csum.congr; intro b hb; rw [cx.add]; ring
+    intro a x; unfold hw.pair hw.dot; rw [← csum.scale_left]
+    apply csum.congr; intro b hb; rw [cx.mul]; ring
+  · intro x; have L := (hw.mat d Q).1
+    constructor
+    · intro y z; unfold hw.pair hw.dot; rw [← csum.add]
+      apply csum.congr; intro b hb; rw [(L b).plus]; ring
+    intro a y; unfold hw.pair hw.dot; rw [← csum.scale_left]
+    apply csum.congr; intro b hb; rw [(L b).times]; ring
+  · intro x X live
+    by_contra bad
+    have zero : ∀ j < d, hw.mv d Q x j = complex.zero := by
+      intro j hj
+      have block : cx.block d (cs.unit j) := by intro k hk; rw [cs.unit,if_neg (by omega)]
+      have h : hw.pair d Q (cs.unit j) x = complex.zero := by
+        by_contra nz; exact bad (by exact ⟨cs.unit j,block,nz⟩)
+      rw [← h,hw.pair,hw.dot,← stock.single d j (hw.mv d Q x) hj]
+      apply csum.congr; intro k hk
+      by_cases eq : k = j
+      · rw [cs.unit,if_pos eq,if_pos eq,complex.one_mul]
+      rw [cs.unit,if_neg eq,if_neg eq,complex.zero_mul]
+    apply live; funext i
+    by_cases hi : i < d
+    · have inv := hw.compose d W Q x i hi
+      rw [hw.single d _ x i hi (by intro k hk; exact (paired.2 i hi k hk).1)] at inv
+      rw [← inv,hw.mv,if_pos hi,cx.zero]
+      unfold hw.row; apply polar.zero; intro j hj
+      rw [if_pos hj]; have z := zero j hj; rw [hw.mv,if_pos hj,hw.row] at z; rw [z,complex.mul_zero]
+    exact X i (by omega)
+  · have flip : ∀ x y, hw.pair d Q x y = complex.mul (complex.of_real (if s = 1 then 1 else -1)) (hw.pair d Q y x) := by
+      intro x y; rw [hw.pair,hw.flip d x,hw.move]
+      apply hw.scale
+      intro b hb; rw [hw.mv,if_pos hb,if_pos hb]
+      apply hw.scaled
+      intro k hk; exact (paired.2 b hb k hk).2.1
+    obtain one | two := paired.1
+    · left; refine ⟨one,?_⟩; intro x y; rw [flip x y,if_pos one,complex.of_real_one,complex.one_mul]
+    right; refine ⟨two,?_⟩; intro x y; rw [flip x y,if_neg (by omega)]; apply complex.ext <;> simp <;> ring
+  intro i hi; constructor
+  · apply hw.adjoint; intro b hb k hk; exact ((paired.2 b hb k hk).2.2 i hi).1
+  apply hw.adjoint; intro b hb k hk; exact ((paired.2 b hb k hk).2.2 i hi).2

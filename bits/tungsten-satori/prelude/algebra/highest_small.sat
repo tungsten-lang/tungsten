@@ -1,0 +1,86 @@
+import algebra.highest_tables
+
+-- Ignore unused entries of a supplied Cartan matrix.
++ hw.change (l : ℕ) (a b : (ℕ → ℕ → ℝ)) (s d : ℕ)
+    (T : hw.table l a s d) (eq : ∀ i < l, ∀ j < l, b i j = a i j) :
+    hw.table l b s d
+  obtain ⟨v,H,E,F,L,pos,live,pair⟩ := T
+  refine ⟨v,H,E,F,?_,pos,live,pair⟩
+  refine ⟨L.diagonal,L.raising,L.lowering,L.highest,L.axis,L.cross,?_,L.cyclic,L.separates⟩
+  intro i hi j hj x k; rw [eq i hi j hj]; exact L.weight i hi j hj x k
+
++ hw.chain (l : ℕ) (a : (ℕ → ℕ → ℝ)) (lo : 1 ≤ l) (hi : l ≤ 5)
+    (path : mini.path l a) : hw.table l a 0 (l+1)
+  have same : ∀ b, mini.path l b → hw.table l b 0 (l+1) → hw.table l a 0 (l+1) := by
+    intro b p h
+    apply hw.change l b a 0 (l+1) h
+    intro i hi j hj; rw [path j hj i hi,p j hj i hi]
+  by_cases h1 : l = 1
+  · rw [h1] at same ⊢; exact same small.A1.a (by unfold mini.path; decide) small.A1.table
+  by_cases h2 : l = 2
+  · rw [h2] at same ⊢; exact same small.A2.a (by unfold mini.path; decide) small.A2.table
+  by_cases h3 : l = 3
+  · rw [h3] at same ⊢; exact same small.A3.a (by unfold mini.path; decide) small.A3.table
+  by_cases h4 : l = 4
+  · rw [h4] at same ⊢; exact same small.A4.a (by unfold mini.path; decide) small.A4.table
+  have last : l = 5 := by omega
+  rw [last] at same ⊢; exact same small.A5.a (by unfold mini.path; decide) small.A5.table
+
++ hw.standard (l t : ℕ) (a b : (ℕ → ℕ → ℝ)) (s d : ℕ)
+    (p : signed.standard l t a) (q : signed.standard l t b) (T : hw.table l b s d) : hw.table l a s d
+  apply hw.change l b a s d T
+  intro i hi j hj; rw [p.2.2 i hi j hj,q.2.2 i hi j hj]
+
++ hw.odd (l : ℕ) (a : (ℕ → ℕ → ℝ)) (hi : l ≤ 3) (p : signed.standard l 1 a) :
+    hw.table l a 1 (2*l+1)
+  have lo := p.1
+  by_cases two : l = 2
+  · rw [two] at p ⊢
+    exact hw.standard 2 1 a small.B2.a 1 5 p (by unfold signed.standard; decide) small.B2.table
+  have three : l = 3 := by omega
+  rw [three] at p ⊢
+  exact hw.standard 3 1 a small.B3.a 1 7 p (by unfold signed.standard; decide) small.B3.table
+
++ hw.symplectic (l : ℕ) (a : (ℕ → ℕ → ℝ)) (hi : l ≤ 3) (p : signed.standard l 2 a) :
+    hw.table l a 2 (2*l)
+  have lo := p.1
+  by_cases two : l = 2
+  · rw [two] at p ⊢
+    exact hw.standard 2 2 a small.C2.a 2 4 p (by unfold signed.standard; decide) small.C2.table
+  have three : l = 3 := by omega
+  rw [three] at p ⊢
+  exact hw.standard 3 2 a small.C3.a 2 6 p (by unfold signed.standard; decide) small.C3.table
+
++ hw.even (a : (ℕ → ℕ → ℝ)) (p : signed.standard 4 0 a) : hw.table 4 a 1 8
+  exact hw.standard 4 0 a small.D4.a 1 8 p (by unfold signed.standard; decide) small.D4.table
+
++ hw.triple (a : (ℕ → ℕ → ℝ)) (h : ℕ → ℝ) (A : tree.Graph 2 a h)
+    (diag : ∀ i < 2, a i i = -2) (u v : ℕ) (edge : tree.edge 2 a u v) (hit : a u v = 3) :
+    hw.table 2 a 1 7
+  obtain ⟨⟨lo,hi,ne⟩,p,q⟩ := edge
+  obtain ⟨j,k,X,Y,allowed⟩ := A.labels u lo v hi ne
+  have one : sl2.num.real 1 = 1 := by rfl
+  have zero : sl2.num.real 0 = 0 := by rfl
+  have back : a v u = 1 := by
+    obtain ⟨w,z⟩ | ⟨w,z⟩ | ⟨w,z⟩ := allowed
+    · rw [w,zero] at X; linarith
+    · rw [w,one] at X; linarith
+    rw [Y,w,one]
+  have d0 := diag 0 (by omega)
+  have d1 := diag 1 (by omega)
+  by_cases start : u = 0
+  · have endpt : v = 1 := by omega
+    rw [start,endpt] at hit back
+    apply hw.change 2 small.G2rev.a a 1 7 small.G2rev.table
+    intro i hi j hj
+    have I : i = 0 ∨ i = 1 := by omega
+    have J : j = 0 ∨ j = 1 := by omega
+    obtain e | e := I <;> obtain f | f := J <;> rw [e,f] <;> simp only [d0,d1,hit,back] <;> decide
+  have first : u = 1 := by omega
+  have last : v = 0 := by omega
+  rw [first,last] at hit back
+  apply hw.change 2 small.G2.a a 1 7 small.G2.table
+  intro i hi j hj
+  have I : i = 0 ∨ i = 1 := by omega
+  have J : j = 0 ∨ j = 1 := by omega
+  obtain e | e := I <;> obtain f | f := J <;> rw [e,f] <;> simp only [d0,d1,hit,back] <;> decide

@@ -92,6 +92,7 @@ use natural_bracket
 use unitary_certificate
 use operator_paths
 use fundamental_module
+use highest_certificate
 use decomposition_certificate
 use exceptional_discovery
 use split_obstruction
@@ -106,6 +107,7 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 8"
   << "USAGE"
   << "    satori check FILE.sat ...     check proofs (default command)"
   << "    satori prove FILE.sat         find and print checked proofs for bare statements"
+  << "    satori discover-highest \[--max-dimension N] TYPE LABELS    construct a highest-weight module (e.g. A2 1,1)"
   << "    satori discover-exchange FILE.sat  infer bracket laws from scalar polynomials"
   << "    satori discover-structure FILE.sat  learn composition laws from polynomial updates"
   << "    satori discover-invariant FILE.sat  construct norm representations from scalar invariants"
@@ -190,6 +192,8 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 8"
     return s.failures == 0 ? 0 : 1
   if args[0] == "prove"
     return satori_prove(satori_root, args)
+  if args[0] == "discover-highest"
+    return satori_discover_highest(args)
   if args[0] == "discover-exchange"
     return satori_discover_exchange(satori_root, args)
   if args[0] == "discover-structure"

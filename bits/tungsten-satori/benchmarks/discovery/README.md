@@ -507,6 +507,46 @@ opposite weight, a changed lowering parity and a false transpose sign.
 The quotient tests also change the root-string step, remove a generator
 row, alter an ideal representative and swap the two transported actions.
 
+### Highest-weight discovery
+
+Supply a finite Dynkin type and its comma-separated dominant integral
+labels. The following example has dimension 15 and a two-dimensional
+weight space at (1,0).
+
+```sh
+/tmp/satori discover-highest A2 2,1 > /tmp/mixed-weight.sat &&
+  /tmp/satori --audit --no-cache /tmp/mixed-weight.sat
+ruby "$D/run.rb" --topology /tmp/satori
+```
+
+Nodes follow the path in order. In Dₙ, node n attaches to node n−2.
+In Eₙ, node n attaches to node 3. Both use one-based numbering. For B and C the short and long end node,
+respectively, comes last. In F₄ and G₂ the long roots come first.
+The zero weight as input would give the trivial module and is excluded
+from this faithful-action command. The default limit of 64 independent
+columns bounds the size of the emitted matrix checks. Set
+`--max-dimension N` before the type to change it.
+
+The [highest-weight benchmark](highest_checks.rb) runs the solver on
+two A₁ strings, A₂ at (1,1) and (2,1), the A₃ adjoint, the G₂ adjoint
+and the second fundamental C₃ module. It compares all 67 reported
+multiplicities with the Weyl character formula by multiplying each
+character by the signed orbit sum of ρ. Satori audits the local matrices,
+invariant forms for self-dual cases, irreducibility, and eigenspace
+dimensions on matching quotients. The controls corrupt a recovery
+row, a repeated label, a multiplicity, a transpose sign and a Gram
+inverse. The same run tests the 12 models used in `torus.read`.
+
+To reproduce the prelude tables from the repository root, run
+
+```sh
+bin/tungsten -o /tmp/highest-models --release --no-lto "$D/highest_models.w"
+/tmp/highest-models > /tmp/highest-tables.sat
+cmp /tmp/highest-tables.sat "$D/../../prelude/algebra/highest_tables.sat"
+```
+
+### Concrete quotient actions
+
 In the mixed C₄ and A₄ run the [operator checks](operator_checks.rb)
 read the simple generator matrices from each printed action. A second
 traversal reverses their order, eliminates using the largest pivot

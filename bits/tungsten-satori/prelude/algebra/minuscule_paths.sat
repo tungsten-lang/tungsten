@@ -16,10 +16,10 @@ import algebra.operator_coroots
   · rw [two.1]; exact (H.inside i hi).2.1
   rw [three.1]; exact (H.inside i hi).2.2
 
-+ walk.cover (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ)
-    (S : cx.Simple n B P) (H : walk.Generators n B P T l e x y w) :
-    walk.total n B P (walk.source l y w v p r)
-  set G := walk.source l y w v p r with dg
++ walk.span (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ))
+    (S : cx.Simple n B P) (H : walk.Generators n B P T l e x y w)
+    (G : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)
+    (seeds : ∀ i < l, ∃ A D M N, G (y i) A D ∧ G (w i) M N) : walk.total n B P G
   set U := (fun a => cx.block n a ∧ ∃ A D, walk.word B P G a A D) with du
   have dead : ∀ a, P a → U a := by
     intro a h; rw [du]; exact ⟨S.ideal.inside _ h,walk.empty,walk.empty,walk.start B P G _ h⟩
@@ -48,14 +48,9 @@ import algebra.operator_coroots
   have seed : ∀ i < l, U (x i) ∧ U (y i) ∧ U (w i) := by
     intro i hi
     obtain ⟨X,Y,W⟩ := H.inside i hi
-    have up : U (y i) := by
-      rw [du,dg]
-      refine ⟨Y,strings.op v p i 1,strings.op (polar.other r v) p i 1,?_⟩
-      apply walk.seed; exact ⟨i,hi,by left; exact ⟨rfl,rfl,rfl⟩⟩
-    have down : U (w i) := by
-      rw [du,dg]
-      refine ⟨W,strings.op v p i (-1),strings.op (polar.other r v) p i (-1),?_⟩
-      apply walk.seed; exact ⟨i,hi,by right; exact ⟨rfl,rfl,rfl⟩⟩
+    obtain ⟨A,D,M,N,g,h⟩ := seeds i hi
+    have up : U (y i) := by rw [du]; exact ⟨Y,A,D,walk.seed B P G _ _ _ g⟩
+    have down : U (w i) := by rw [du]; exact ⟨W,M,N,walk.seed B P G _ _ _ h⟩
     have eq : cx.add (cx.diff (x i) (B (y i) (w i))) (B (y i) (w i)) = x i := by
       funext b; simp only [cx.diff,cx.add,cx.mul] <;> ring
     refine ⟨?_,up,down⟩
@@ -64,6 +59,15 @@ import algebra.operator_coroots
   intro a X
   have all := H.span U sub (by intro b h; rw [du] at h; exact h.1) dead seed bracket a X
   rw [du] at all; exact all.2
+
++ walk.cover (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ)
+    (S : cx.Simple n B P) (H : walk.Generators n B P T l e x y w) :
+    walk.total n B P (walk.source l y w v p r)
+  apply walk.span n B P T l e x y w S H (walk.source l y w v p r)
+  intro i hi
+  refine ⟨strings.op v p i 1,strings.op (polar.other r v) p i 1,strings.op v p i (-1),strings.op (polar.other r v) p i (-1),?_,?_⟩
+  · exact ⟨i,hi,by left; exact ⟨rfl,rfl,rfl⟩⟩
+  exact ⟨i,hi,by right; exact ⟨rfl,rfl,rfl⟩⟩
 
 + walk.generated (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (y w : ℕ → (ℕ → ℂ)) (l : ℕ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (r : ℝ)
     (a : (ℕ → ℂ)) (A D : ((ℕ → ℂ) → (ℕ → ℂ))) (path : walk.word B P (walk.source l y w v p r) a A D) :

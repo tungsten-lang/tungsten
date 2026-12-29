@@ -584,6 +584,11 @@ def check_simplicity(satori, path, only: nil, combined: false)
       "columns" => ["X (cs.unit 0) 0", "X (cs.unit 0) d"],
       "vanish" => ["(F : lift.Finite d X)", "(F : lift.Finite (d+1) X)"]
     }],
+    "triangular_letters" => ["hw", {
+      "triangular" => ["i ≠ k → lift.commute (E i)", "i = k → lift.commute (E i)"],
+      "positive" => ["0 < base.height r u", "base.height r u < 0"],
+      "negative" => ["base.height r u < 0", "0 < base.height r u"]
+    }],
     "minuscule_triangular" => ["cs", {
       "positive" => ["0 < base.height r u", "base.height r u < 0"],
       "negative" => ["base.height r u < 0", "0 < base.height r u"],
@@ -601,6 +606,44 @@ def check_simplicity(satori, path, only: nil, combined: false)
       "null" => ["(form : polar.Form d q c s)", "(form : polar.Form 0 q c s)"],
       "independent" => ["walk.independent B P", "walk.independent B T"],
       "descend" => ["cs.Descent n B P T r l e x y w", "cs.Descent n B P T r l e x w y"]
+    }],
+    "highest_words" => ["hw", {
+      "head" => ["(dead : P b)", "(dead : T b)"],
+      "rules" => ["complex.of_real (0-a i k)", "complex.of_real (a i k)"]
+    }],
+    "highest_descent" => ["hw", {
+      "null" => ["(dead : P b)", "(dead : T b)"],
+      "independent" => ["walk.independent B P", "walk.independent B T"]
+    }],
+    "highest_model" => ["hw", {
+      "preserve" => ["(A : hw.polar l d s E F Q)", "(A : hw.polar l d s E E Q)"],
+      "build" => ["(nz : ∃ j < l, v j ≠ 0)", "(nz : ∃ j < l, v j = 0)"]
+    }],
+    "highest_carrier" => ["hw", {
+      "action" => ["hw.Chart d m o c J p f", "hw.Chart 0 m o c J p f"],
+      "form" => ["hw.Chart d m o c J p f", "hw.Chart 0 m o c J p f"]
+    }],
+    "highest_matrix" => ["hw", {
+      "recover" => ["(h : hw.recovery l d E R)", "(h : hw.recovery l d R E)"],
+      "generate" => ["(parents : hw.parents l d F)", "(parents : hw.parents l 0 F)"],
+      "fibre" => ["x b ≠ complex.zero", "x b = complex.zero"],
+      "dimension" => ["cx.codim P d + hw.multiplicity l d v w = d", "cx.codim P d + hw.multiplicity l d v w = d+1"]
+    }],
+    "highest_simple" => ["hw", {
+      "primitive" => ["x = cx.mul (x 0)", "x = cx.mul (x 1)"],
+      "span" => ["∀ b < d, I (cs.unit b)", "∀ b < d, I (cs.unit 0)"],
+      "simple" => ["I y ∧ y ≠ cx.zero", "I y ∧ y = cx.zero"],
+      "spectrum" => ["hw.Spectrum l d a v", "hw.Spectrum l d a a"]
+    }],
+    "highest_pairing" => ["hw", {
+      "adjoint" => ["hw.skew (hw.pair d Q)", "hw.skew (hw.pair d A)"]
+    }],
+    "highest_tables" => ["small", {
+      "A1.local" => ["hw.check 1 2 small.A1.a", "hw.check 1 2 small.A1.v"]
+    }],
+    "highest_small" => ["hw", {
+      "chain" => ["(hi : l ≤ 5)", "(hi : l ≤ 6)"],
+      "triple" => ["hw.table 2 a 1 7", "hw.table 2 a 2 7"]
     }],
     "quotient_structure" => ["diagram", {
       "serre" => ["diagram.Serre l a h", "diagram.Serre l a (fun i k => h k i)"],
@@ -624,6 +667,7 @@ def check_simplicity(satori, path, only: nil, combined: false)
       "multiple" => ["t = 3 ∧ a = 1 ∧ b = 1", "t = 3 ∧ a = 1 ∧ b = 2"],
       "trivalent" => ["c ≤ 4", "c < 4"],
       "finite" => ["dyn.family t a b c", "dyn.family t a c b"],
+      "realize" => ["(small : m+l < 36)", "(small : m+l < 37)"],
       "classify" => ["q < 36", "q ≤ 36"],
       "dimensions" => ["q = 21", "q = 22"]
     }],
@@ -636,12 +680,16 @@ def check_simplicity(satori, path, only: nil, combined: false)
   tests = only.to_h { |file| [file, tests.fetch(file)] } if only
   broken = {}
   tests.each do |file, (prefix, changes)|
-    name = %w[base size tree diagram fund adj invt mini chain family stock weight signed strings polar lift walk cs triword].include?(prefix) || file.start_with?("complex_", "triangular_") ? file : "sl2_#{file}"
+    name = %w[base size tree diagram fund adj invt mini chain family stock weight signed strings polar lift walk cs triword hw small].include?(prefix) || file.start_with?("complex_", "triangular_") ? file : "sl2_#{file}"
     prelude = File.expand_path("../../prelude/algebra/#{name}.sat", __dir__)
     src = File.read(prelude)
     abort "unexpected #{file} axiom" if src.match?(/^\s*(?:@\[[^\]]+\]\s*)?axiom\b/)
     groups = { prefix => changes }
     if file == "diagram"
+      boundary = src[/^-> torus\.recognition .*?(?=^\+ )/m]
+      layout = src[/^prop_structure dyn\.Layout .*?(?=^\+ )/m]
+      abort "recognition assumes a representation" unless boundary&.include?("dyn.Layout") &&
+        layout&.include?("hw.carrier") && !(boundary + layout).match?(/cx\.(?:Action|modules|form)|hw\.(?:Local|models|table)|dyn\.Models/)
       groups["torus"] = { "read" => ["torus.recognition n o", "torus.recognition (n+1) o"] }
       groups["cx"] = {
         "faithful" => ["(hit : ¬ P v)", "(hit : P v)"],
@@ -655,7 +703,7 @@ def check_simplicity(satori, path, only: nil, combined: false)
     out, ok, = run(satori, "--audit", "--no-cache", prelude)
     names = src.scan(/^\+ ([\w.]+)/).flatten
     abort out unless ok && out.scan(/^✓ ([\w.]+) :/).flatten == names
-    if %w[size tree diagram fund adj invt mini chain family stock weight signed strings polar lift walk cs triword].include?(prefix) || file == "diagram"
+    if %w[size tree diagram fund adj invt mini chain family stock weight signed strings polar lift walk cs triword hw small].include?(prefix) || file == "diagram"
       check_quotient_mutations(satori, path, src, quotient_mutations(src, groups))
     else
       groups.each { |name, edits| check_ambient_failures(satori, path, src, name, edits) }
@@ -668,6 +716,7 @@ def check_simplicity(satori, path, only: nil, combined: false)
   damaged_orbits(lines, broken)
   damaged_inventories(lines, broken)
   damaged_signed(lines, broken)
+  damaged_highest(satori, lines, broken)
   check_quotient_mutations(satori, path, lines.join("\n"), broken)
   puts "Rejected #{broken.size} topology, dimension and representation mutations"
 end
@@ -829,7 +878,8 @@ def run_cartan(satori, scope: :all)
                cartan_inventory quotient_weights quotient_labels signed_roots signed_count signed_inventory
                minuscule_action minuscule_form quotient_action
                quotient_generators commutator_paths operator_coroots minuscule_paths
-               triangular_words chevalley_serre triangular_decomposition minuscule_arrows minuscule_triangular faithful_action representation_descent
+               triangular_words chevalley_serre triangular_decomposition minuscule_arrows triangular_letters minuscule_triangular faithful_action representation_descent
+               highest_words highest_descent highest_model highest_carrier highest_matrix highest_simple highest_pairing highest_tables highest_small
                fundamental_minuscule fundamental_path path_inventory quotient_fundamental
                fundamental_adjoint quotient_structure diagram]
     files.concat(%w[simple_roots root_axes simple_basis root_partition connected_dynkin]) unless scope == :topology

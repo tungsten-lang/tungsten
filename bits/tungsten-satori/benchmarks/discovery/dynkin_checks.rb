@@ -2,6 +2,7 @@
 
 require "matrix"
 require_relative "fundamental_checks"
+require_relative "highest_checks"
 require_relative "inventory_checks"
 require_relative "signed_checks"
 
@@ -280,6 +281,7 @@ end
 
 def check_dynkin_families(satori, path)
   lines = ["import algebra.sl2_diagram"]
+  highest_proofs(satori, lines)
   adjoints = []
   orbits = {}
   signs = []
@@ -343,7 +345,11 @@ def check_dynkin_families(satori, path)
   puts "Recognized #{adjoints.size} fundamental adjoints by root subtraction"
   File.write(path, lines.join("\n") + "\n")
   out, ok, = run(satori, "--audit", "--no-cache", path)
-  abort out unless ok && out.scan(/^✓ diagram\.\w+shape /).size == ROOT_TYPES.size &&
+  abort out unless ok && out.scan(/^✓ ([\w.]+) :/).flatten == File.read(path).scan(/^\+ ([\w.]+)/).flatten &&
+    out.scan(/^✓ sample\.\w+\.spectrum /).size == HIGHEST_CASES.size &&
+    out.scan(/^✓ sample\.\w+\.count /).size == HIGHEST_CASES.size &&
+    out.scan(/^✓ small\.\w+\.spectrum /).size == 12 &&
+    out.scan(/^✓ diagram\.\w+shape /).size == ROOT_TYPES.size &&
     out.scan(/^✓ diagram\.\w+quotient /).size == ROOT_TYPES.size &&
     out.scan(/^✓ diagram\.\w+adjoint /).size == adjoints.size &&
     out.scan(/^✓ diagram\.\w+action /).size == orbits.values.sum(&:size) &&
@@ -354,6 +360,7 @@ def check_dynkin_families(satori, path)
     out.scan(/^✓ diagram\.\w+labels /).size == orbits.values.sum(&:size) &&
     out.scan(/^✓ diagram\.\w+natural /).size == ROOT_TYPES.keys.count { |type| type.start_with?("A") } &&
     out.scan(/^✓ diagram\.\w+dimension /).size == ROOT_TYPES.size
+  puts "Audited 12 recognition models and #{HIGHEST_CASES.size} highest-weight spectra with exact multiplicity checks"
   puts "Derived Serre relations on #{ROOT_TYPES.size} diagrams and proved descent for #{signs.size} minuscule modules"
   puts "Certified #{ROOT_TYPES.size} quotient inventories and #{adjoints.size} fundamental adjoints"
   puts "Audited #{orbits.values.sum(&:size)} minuscule modules on #{orbits.values.flatten.sum} weight lines"

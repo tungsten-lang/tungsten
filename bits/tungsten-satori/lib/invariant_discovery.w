@@ -632,7 +632,7 @@
             out[0] += "\nimport algebra.sl2_gap\nimport algebra.complex_triangular"
             @session.run_import("algebra.quotient_structure")
             out[0] += "\nimport algebra.quotient_structure"
-            if @cross == :classified
+            if @cross != :bounds
               @session.run_import("algebra.sl2_diagram")
               out[0] += "\nimport algebra.sl2_diagram"
           if @needs_strings && !out[0].include?("import algebra.sl2_cubic")

@@ -1846,11 +1846,11 @@ JT_U32      = 7   # unboxed unsigned 32-bit int in W register (0..4294967295)
 
 # ---- Analyzer ----
 
-# JaFunc -> true: compile without speculating on argument types (see jit_note_bail).
-JIT_NO_PARAM_SPEC = {}
-
+# Once entry guards have failed repeatedly, compile this function
+# without speculating on argument types (see jit_note_bail).
 -> jit_no_param_spec?(jf)
-  JIT_NO_PARAM_SPEC[jf] != nil
+  c = jf.code
+  c != nil && c.jit_feedback != nil && c.jit_feedback.bail_recompiles > 0
 
 -> jit_ta_ctor_kind(name)
   return 0 if name == "Int8Array"
@@ -2067,7 +2067,7 @@ JIT_NO_PARAM_SPEC = {}
 
   -> analyze(act = nil, warm_args = nil)
     # (compiled code that kept bailing out on its argument guards: compile it without them)
-    warm_args = nil if JIT_NO_PARAM_SPEC[@jf] != nil
+    warm_args = nil if jit_no_param_spec?(@jf)
     if @info.is_osr
       s = @info.loop_node
       @depth = 1
@@ -4019,7 +4019,7 @@ JIT_NO_PARAM_SPEC = {}
 
   # ---- 2b. Detect read-only array/numeric/int parameters in functions with loops (e.g. step(bodies, dt), run(n)) ----
   -> detect_fn_param_hints(warm_args = nil)
-    return nil if JIT_NO_PARAM_SPEC[@jf] != nil
+    return nil if jit_no_param_spec?(@jf)
     arr_uses = {}
     num_uses = {}
     int_uses = {}

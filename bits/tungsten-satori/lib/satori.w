@@ -92,6 +92,7 @@ use natural_bracket
 use unitary_certificate
 use operator_paths
 use fundamental_module
+use highest_certificate
 use decomposition_certificate
 use exceptional_discovery
 use split_obstruction
@@ -106,6 +107,7 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 8"
   << "USAGE"
   << "    satori check FILE.sat ...     check proofs (default command)"
   << "    satori prove FILE.sat         find and print checked proofs for bare statements"
+  << "    satori discover-highest \[--max-dimension N] TYPE LABELS    construct a highest-weight module (e.g. A2 1,1)"
   << "    satori discover-exchange FILE.sat  infer bracket laws from scalar polynomials"
   << "    satori discover-structure FILE.sat  learn composition laws from polynomial updates"
   << "    satori discover-invariant FILE.sat  construct norm representations from scalar invariants"
@@ -113,8 +115,8 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 8"
   << "    satori discover-extension \[--simple \[--mixed] | --mixed \[--unrestricted]] \[--dimension N] \[--height N | --unbounded] \[--max-copies N] FILE.sat    search for Lie brackets from forms"
   << "    satori discover-extension --prove-total \[--mixed] FILE.sat    recover a simple extension and certify total dimension for its local response"
   << "    satori discover-extension --prove-input FILE.sat    minimize simple extensions for the independent input embeddings"
-  << "    satori discover-extension --prove-input --bounds FILE.sat    allow unconditional dimension intervals for the quintic and octic"
-  << "    satori discover-extension --prove-input --classified FILE.sat    allow conditional bounds from classical matrix representations"
+  << "    satori discover-extension --prove-input --bounds FILE.sat    stop at dimension intervals for the quintic and octic"
+  << "    satori discover-extension --prove-input --classified FILE.sat    include alternate classification arguments and fundamental modules"
   << "    satori discover-extension \[--prove-minimal] --mixed (--equivariant | --free-complement) \[--max-copies K] FILE.sat    allow arbitrary auxiliary dimension"
   << "    satori discover-extension --prove-impossible --mixed --equivariant \[--max-copies 1] FILE.sat    exclude an output on all or one copy"
   << "    satori discover-extension --prove-impossible --mixed --free-complement FILE.sat    prove the infinitesimal stabilizer is zero"
@@ -190,6 +192,8 @@ SATORI_SPLIT_PROTOCOL = "⋯ satori split protocol 8"
     return s.failures == 0 ? 0 : 1
   if args[0] == "prove"
     return satori_prove(satori_root, args)
+  if args[0] == "discover-highest"
+    return satori_discover_highest(args)
   if args[0] == "discover-exchange"
     return satori_discover_exchange(satori_root, args)
   if args[0] == "discover-structure"

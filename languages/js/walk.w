@@ -116,7 +116,11 @@ WK_POOL = []
     c = JS:Code.new(jf.name, jf.nparams, -1, flags)
     c.node = jf
     c.realm = js_realm()
-    c.jst_state = -1 if jf.spec
+    # Kernel dispatch accepts only loops or straight-line BigInt
+    # operations with indexed reads. Skip building the eligibility
+    # tables on first call when neither can be present. A lazy body
+    # has not yet had its statement and expression walks.
+    c.jst_state = -1 if jf.spec || ((flags & CODE_LAZY) == 0 && !jf.body_loop && !jf.body_bigint)
     jf.code = c
   c
 

@@ -1,0 +1,117 @@
+import algebra.chevalley_serre
+import algebra.minuscule_arrows
+
+-- The triangular reduction uses only the two mixed brackets and
+-- the Cartan weights. Neither string lengths nor multiplicities enter.
+-> hw.letter (l : ℕ) (y : ℕ → (ℕ → ℂ)) (E : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (b : (ℕ → ℂ)) (X : ((ℕ → ℂ) → (ℕ → ℂ))) : Prop :=
+  ∃ i < l, b = y i ∧ X = E i
+
++ cs.scaled (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (I : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) (L : triword.Space P I) (b c : (ℕ → ℂ)) (X Y : ((ℕ → ℂ) → (ℕ → ℂ))) (z : ℂ)
+    (hit : I c Y) (eq : P (cx.diff b (cx.mul z c)))
+    (op : ∀ u i, X u i = complex.mul z (Y u i)) : I b X
+  have h := L.mix _ _ _ _ (L.dead _ S.ideal.sub.zero) hit z
+  have same : cx.add cx.zero (cx.mul z c) = cx.mul z c := by funext i; rw [cx.add,cx.zero,complex.zero_add]
+  have mat : lift.mix walk.empty Y z = X := by
+    funext u; funext i; rw [lift.mix,walk.empty,cx.add,cx.mul,cx.zero,complex.zero_add,op]
+  rw [same,mat] at h
+  exact triword.drop P I L b _ X eq h
+
++ hw.triangular (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ))
+    (H E F : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (S : cx.Simple n B P) (C : cs.System n B P T r l e x y w)
+    (dh : ∀ i < l, walk.linearOp (H i)) (de : ∀ i < l, walk.linearOp (E i)) (df : ∀ i < l, walk.linearOp (F i))
+    (axis : ∀ i < l, lift.commute (E i) (F i) = H i)
+    (cross : ∀ i < l, ∀ k < l, i ≠ k → lift.commute (E i) (F k) = walk.empty)
+    (weight : ∀ i < l, ∀ k < l, ∀ u b,
+      lift.commute (H i) (E k) u b = complex.mul (e k (x i)) (E k u b) ∧
+      lift.commute (H i) (F k) u b = complex.mul (complex.neg (e k (x i))) (F k u b)) :
+    triword.Rules n B P (hw.letter l x H) (hw.letter l y E) (hw.letter l w F) ∧ triword.Rules n B P (hw.letter l x H) (hw.letter l w F) (hw.letter l y E)
+  have J := C.generators
+  have diag : triword.contains (triword.valid n) (hw.letter l x H) := by
+    intro b X gen; obtain ⟨i,hi,eq,m⟩ := gen
+    rw [eq,m]; exact ⟨(J.inside i hi).1,dh i hi⟩
+  have up : triword.contains (triword.valid n) (hw.letter l y E) := by
+    intro b X gen; obtain ⟨i,hi,eq,m⟩ := gen
+    rw [eq,m]; exact ⟨(J.inside i hi).2.1,de i hi⟩
+  have down : triword.contains (triword.valid n) (hw.letter l w F) := by
+    intro b X gen; obtain ⟨i,hi,eq,m⟩ := gen
+    rw [eq,m]; exact ⟨(J.inside i hi).2.2,df i hi⟩
+  have mixed : ∀ b c X Y, hw.letter l y E b X → hw.letter l w F c Y →
+      ∀ I, triword.Space P I → triword.contains I (hw.letter l x H) → I (B b c) (lift.commute X Y) := by
+    intro b c X Y g t I M Q
+    obtain ⟨i,hi,left,u⟩ := g
+    obtain ⟨k,hk,right,o⟩ := t
+    rw [left,u,right,o]
+    by_cases same : i = k
+    · have diff : P (cx.diff (B (y i) (w i)) (x i)) := by
+        have eq : cx.diff (B (y i) (w i)) (x i) = cx.mul (complex.neg complex.one) (cx.diff (x i) (B (y i) (w i))) := by
+          funext b; simp only [cx.add,cx.mul,cx.diff] <;> ring
+        rw [eq]; exact S.ideal.sub.times _ _ (J.axes i hi)
+      rw [← same,axis i hi]
+      apply triword.drop P I M _ _ _ diff
+      exact Q _ _ (by exact ⟨i,hi,rfl,rfl⟩)
+    rw [cross i hi k hk same]
+    exact M.dead _ (C.cross i hi k hk same)
+  refine ⟨⟨diag,up,down,?_,?_⟩,⟨diag,down,up,?_,mixed⟩⟩
+  · intro b c X Y f g I M Q
+    obtain ⟨i,hi,left,u⟩ := f
+    obtain ⟨k,hk,right,o⟩ := g
+    rw [left,u,right,o]
+    have hit : I (y k) (E k) := Q _ _ (by exact ⟨k,hk,rfl,rfl⟩)
+    apply cs.scaled n B P S I M _ _ _ _ _ hit (C.weight i hi k hk).1
+    intro z t; exact (weight i hi k hk z t).1
+  · intro b c X Y g t I M Q
+    apply triword.flip n B P S I M c b Y X (up c Y t).1 (down b X g).1
+    exact mixed c b Y X t g I M Q
+  intro b c X Y f g I M Q
+  obtain ⟨i,hi,left,u⟩ := f
+  obtain ⟨k,hk,right,o⟩ := g
+  rw [left,u,right,o]
+  have hit : I (w k) (F k) := Q _ _ (by exact ⟨k,hk,rfl,rfl⟩)
+  apply cs.scaled n B P S I M _ _ _ _ _ hit (C.weight i hi k hk).2
+  intro z t; exact (weight i hi k hk z t).2
+
++ hw.positive (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (C : cs.System n B P T r l e x y w) (E : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (linear : ∀ i < l, walk.linearOp (E i)) (head : ∀ i < l, E i (cs.unit 0) = cx.zero)
+    (b : (ℕ → ℂ)) (X : ((ℕ → ℂ) → (ℕ → ℂ))) (h : triword.pure B (hw.letter l y E) b X) :
+    (∃ u, roots.space n B P T u b ∧ 0 < base.height r u) ∧ X (cs.unit 0) = cx.zero ∧ X cx.zero = cx.zero
+  apply h (fun c Y => (∃ u, roots.space n B P T u c ∧ 0 < base.height r u) ∧ Y (cs.unit 0) = cx.zero ∧ Y cx.zero = cx.zero)
+  · intro c Z gen
+    obtain ⟨i,hi,eq,op⟩ := gen
+    obtain ⟨t,J⟩ := C.generators.triples i hi
+    rw [eq,op]; exact ⟨⟨e i,J.plus,C.positive i hi⟩,head i hi,cs.zero _ (linear i hi)⟩
+  intro c t Y Z gen ih
+  obtain ⟨i,hi,eq,op⟩ := gen
+  obtain ⟨b,J⟩ := C.generators.triples i hi
+  obtain ⟨⟨u,root,high⟩,kill,zero⟩ := ih
+  rw [eq,op]
+  refine ⟨⟨(fun a => complex.add (e i a) (u a)),C.shift _ _ _ _ J.plus root,?_⟩,?_⟩
+  · have pos := C.positive i hi
+    unfold base.height at high pos ⊢
+    rw [complex.add_re]; linarith
+  constructor
+  · funext k
+    rw [lift.commute,cx.add,cx.mul,kill,cs.zero _ (linear i hi),head i hi,zero]
+    simp only [cx.zero] <;> ring
+  funext k
+  rw [lift.commute,cx.add,cx.mul,zero,cs.zero _ (linear i hi),zero]
+  simp only [cx.zero] <;> ring
+
++ hw.negative (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (C : cs.System n B P T r l e x y w) (F : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (head : ∀ i < l, ∀ x, F i x 0 = complex.zero)
+    (b : (ℕ → ℂ)) (X : ((ℕ → ℂ) → (ℕ → ℂ))) (h : triword.pure B (hw.letter l w F) b X) :
+    (∃ u, roots.space n B P T u b ∧ base.height r u < 0) ∧ ∀ z, X z 0 = complex.zero
+  apply h (fun c Y => (∃ u, roots.space n B P T u c ∧ base.height r u < 0) ∧ ∀ z, Y z 0 = complex.zero)
+  · intro c Z gen
+    obtain ⟨i,hi,eq,op⟩ := gen
+    obtain ⟨t,J⟩ := C.generators.triples i hi
+    rw [eq,op]; refine ⟨⟨rs.neg (e i),J.minus,?_⟩,head i hi⟩
+    have pos := C.positive i hi
+    unfold base.height at pos ⊢; rw [rs.neg,complex.neg_re]; linarith
+  intro c t Y Z gen ih
+  obtain ⟨i,hi,eq,op⟩ := gen
+  obtain ⟨b,J⟩ := C.generators.triples i hi
+  obtain ⟨⟨u,root,low⟩,kill⟩ := ih
+  rw [eq,op]
+  refine ⟨⟨(fun a => complex.add (rs.neg (e i) a) (u a)),C.shift _ _ _ _ J.minus root,?_⟩,?_⟩
+  · have pos := C.positive i hi
+    unfold base.height at low pos ⊢
+    rw [complex.add_re,rs.neg,complex.neg_re]; linarith
+  intro z; rw [lift.commute,cx.add,cx.mul,head i hi,kill]; ring

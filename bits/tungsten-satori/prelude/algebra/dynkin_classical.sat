@@ -1,0 +1,146 @@
+import algebra.dynkin_numbering
+import algebra.signed_inventory
+
+-- Evaluate the signed-coordinate Cartan formula on the backbone
+-- and on the three possible terminal nodes.
++ number.simple (l i j : ℕ) : number.line l 1 1 i j = number.strip i j
+  unfold number.line number.strip
+  by_cases eq : i = l
+  · rw [if_pos eq]
+    by_cases same : i = j
+    · simp only [if_pos same] <;> ring
+    simp only [if_neg same]
+    by_cases prev : j+1 = i
+    · rw [if_pos prev,if_pos (by omega)]
+    rw [if_neg prev]
+    by_cases next : i+1 = j
+    · rw [if_pos next,if_pos (by omega)]
+    rw [if_neg next,if_neg (by omega)]
+  rw [if_neg eq]
+
++ number.back (n t i j : ℕ) (hi : i < n) (hj : j < n) :
+    signed.matrix n t i j = number.strip i j
+  rw [signed.matrix,signed.label,if_pos hi,signed.seed,if_pos hj]
+  unfold signed.pair mini.node number.strip
+  by_cases eq : i = j
+  · rw [eq]
+    simp only [if_pos (by rfl),if_neg (by omega)] <;> ring
+  have diff : i+1 ≠ j+1 := by omega
+  simp only [if_neg eq,if_neg diff]
+  by_cases next : i+1 = j
+  · have no : i ≠ j+1 := by omega
+    rw [if_pos next,if_neg no,if_pos (by omega)]; ring
+  rw [if_neg next]
+  by_cases prev : i = j+1
+  · rw [if_pos prev,if_pos (by omega)]; ring
+  rw [if_neg prev,if_neg (by omega)]; ring
+
++ number.end (n t : ℕ) (N : 0 < n) (T : t = 0 ∨ t = 1 ∨ t = 2) :
+    signed.matrix n t n n = -2
+  rw [signed.matrix,signed.label,signed.seed]
+  have ne : n-1 ≠ n := by omega
+  have rev : n ≠ n-1 := by omega
+  obtain eq | eq | eq := T <;> rw [eq] <;> simp only [if_neg (by omega),signed.pair,signed.single,signed.scale,mini.node,if_pos (by rfl),if_neg ne,if_neg rev] <;> ring
+
++ number.bond (n t i : ℕ) (hi : i < n) (kind : t = 1 ∨ t = 2) :
+    signed.matrix n t i n = (if i+1 = n then (if t = 2 then 2 else 1) else 0) ∧
+    signed.matrix n t n i = (if i+1 = n then (if t = 1 then 2 else 1) else 0)
+  have ne : n ≠ i+1 ↔ i+1 ≠ n := by constructor <;> intro h <;> omega
+  have last : ¬ n < n := by omega
+  have u : i ≠ n := by omega
+  have v : n ≠ i := by omega
+  have nz : t ≠ 0 := by omega
+  simp only [signed.matrix,signed.label,signed.seed,if_pos hi,if_neg last,if_neg nz,signed.pair,signed.single,signed.scale,mini.node,if_neg u,if_neg v]
+  by_cases eq : i+1 = n
+  · have back : n = i+1 := by omega
+    obtain e | e := kind <;> rw [e] <;> simp only [if_pos eq,if_pos back,if_pos (by rfl),if_neg (by omega)] <;> constructor <;> ring
+  have back := ne.mpr eq
+  obtain e | e := kind <;> rw [e] <;> simp only [if_neg eq,if_neg back,if_pos (by rfl),if_neg (by omega)] <;> constructor <;> ring
+
++ number.split (n i : ℕ) (hi : i < n) (N : 2 ≤ n) :
+    signed.matrix n 0 i n = (if i+2 = n then 1 else 0) ∧
+    signed.matrix n 0 n i = (if i+2 = n then 1 else 0)
+  have last : ¬ n < n := by omega
+  have u : i ≠ n := by omega
+  have v : n ≠ i := by omega
+  simp only [signed.matrix,signed.label,signed.seed,if_pos hi,if_neg last,if_pos (by rfl),signed.pair,mini.node,if_neg u,if_neg v]
+  by_cases next : i+1 = n
+  · have e : n = succ i := by omega
+    have x : i = n-1 := by omega
+    have y : n-1 = i := by omega
+    have z : n = i+1 := by omega
+    constructor <;> simp only [if_pos e,if_pos x,if_pos y,if_pos z,if_pos next,if_neg (by omega)] <;> ring
+  by_cases hit : i+2 = n
+  · have x : i+1 = n-1 := by omega
+    have y : n-1 = i+1 := by omega
+    have e : n-1 = succ i := by omega
+    constructor <;> simp only [if_pos e,if_pos x,if_pos y,if_pos hit,if_neg (by omega)] <;> ring
+  constructor <;> simp only [if_neg (by omega)] <;> ring
+
++ number.odd (n : ℕ) (N : 0 < n) (i j : ℕ) (hi : i ≤ n) (hj : j ≤ n) :
+    number.line n 2 1 i j = signed.matrix n 1 i j
+  unfold number.line
+  by_cases last : i = n
+  · rw [if_pos last,last]
+    by_cases eq : j = n
+    · rw [eq,if_pos (by rfl),number.end n 1 N (by omega)] <;> ring
+    rw [if_neg (by omega),(number.bond n 1 j (by omega) (by omega)).2]
+    by_cases near : j+1 = n
+    · simp only [if_pos near,if_pos (by rfl)]
+    simp only [if_neg near,if_neg (by omega)]
+  rw [if_neg last]
+  by_cases eq : j = n
+  · rw [eq,(number.bond n 1 i (by omega) (by omega)).1,number.strip,if_neg last]
+    by_cases near : i+1 = n
+    · simp only [if_pos near,if_pos (by omega),if_neg (by omega)]
+    simp only [if_neg near,if_neg (by omega)]
+  exact (number.back n 1 i j (by omega) (by omega)).symm
+
++ number.symplectic (n : ℕ) (N : 0 < n) (i j : ℕ) (hi : i ≤ n) (hj : j ≤ n) :
+    number.line (n-1) 1 2 i j = signed.matrix n 2 i j
+  unfold number.line
+  by_cases last : i = n
+  · rw [if_neg (by omega),last]
+    by_cases eq : j = n
+    · rw [eq,number.strip,if_pos (by rfl),number.end n 2 N (by omega)] <;> ring
+    rw [number.strip,if_neg (by omega),(number.bond n 2 j (by omega) (by omega)).2]
+    by_cases near : j+1 = n
+    · simp only [if_pos near,if_pos (by omega),if_neg (by omega)]
+    simp only [if_neg near,if_neg (by omega)]
+  by_cases eq : j = n
+  · rw [eq,(number.bond n 2 i (by omega) (by omega)).1]
+    by_cases near : i+1 = n
+    · simp only [if_pos near,if_pos (by omega),if_neg (by omega)]
+    simp only [number.strip,if_neg near,if_neg (by omega)]
+  rw [number.back n 2 i j (by omega) (by omega)]
+  by_cases endpt : i = n-1
+  · rw [if_pos endpt,← number.simple (n-1),number.line,if_pos endpt]
+    by_cases same : i = j
+    · simp only [if_pos same]
+    by_cases prev : j+1 = i
+    · simp only [if_neg same,if_pos prev]
+    simp only [if_neg same,if_neg prev,if_neg (by omega)]
+  rw [if_neg endpt]
+
++ number.even (n : ℕ) (N : 3 ≤ n) (i j : ℕ) (hi : i ≤ n) (hj : j ≤ n) :
+    number.fork (n-2) 1 i j = signed.matrix n 0 i j
+  have size : n-2+1+1 = n := by omega
+  rw [number.fork,size]
+  by_cases left : i < n
+  · rw [if_pos left]
+    by_cases right : j < n
+    · rw [if_pos right,number.simple,number.back n 0 i j left right]
+    have eq : j = n := by omega
+    rw [if_neg right,eq,(number.split n i left (by omega)).1]
+    by_cases near : i+2 = n
+    · rw [if_pos (by omega),if_pos near]
+    rw [if_neg (by omega),if_neg near]
+  have eq : i = n := by omega
+  rw [if_neg left,eq]
+  by_cases right : j < n
+  · rw [if_pos right,(number.split n j right (by omega)).2]
+    by_cases near : j+2 = n
+    · rw [if_pos (by omega),if_pos near]
+    rw [if_neg (by omega),if_neg near]
+  have hit : j = n := by omega
+  rw [if_neg right,hit,number.end n 0 (by omega) (by omega)] <;> ring

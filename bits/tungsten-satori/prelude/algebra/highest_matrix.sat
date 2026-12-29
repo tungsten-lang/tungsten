@@ -1,0 +1,265 @@
+import algebra.highest_model
+
+-- The finite checker uses real coefficients. Its conclusion is an
+-- action on complex vectors, with zero padding outside the given block.
+-> hw.row (d : ℕ) (r : (ℕ → ℝ)) (x : (ℕ → ℂ)) : ℂ :=
+  csum d (fun j => complex.mul (complex.of_real (r j)) (x j))
+
+-> hw.mv (d : ℕ) (M : (ℕ → ℕ → ℝ)) (x : (ℕ → ℂ)) (b : ℕ) : ℂ :=
+  if b < d then hw.row d (M b) x else complex.zero
+
+-> hw.product (d : ℕ) (A B : (ℕ → ℕ → ℝ)) (b k : ℕ) : ℝ := ∑ j < d, A b j * B j k
+
+-> hw.diag (v : (ℕ → ℕ → ℝ)) (i b k : ℕ) : ℝ := if k = b then v b i else 0
+
++ hw.read (d : ℕ) (r : (ℕ → ℝ)) (k : ℕ) (hk : k < d) :
+    hw.row d r (cs.unit k) = complex.of_real (r k)
+  have one := stock.single d k (fun j => complex.of_real (r j)) hk
+  rw [hw.row,← one]; apply csum.congr
+  intro j hj; unfold cs.unit
+  by_cases eq : j = k
+  · rw [if_pos eq,if_pos eq,complex.mul_one]
+  rw [if_neg eq,if_neg eq,complex.mul_zero]
+
++ hw.single (d : ℕ) (r : (ℕ → ℝ)) (x : (ℕ → ℂ)) (i : ℕ) (hi : i < d)
+    (eq : ∀ j < d, r j = mini.node i j) : hw.row d r x = x i
+  have one := stock.single d i x hi
+  rw [hw.row,← one]; apply csum.congr
+  intro j hj; rw [eq j hj,mini.node]
+  by_cases hit : j = i
+  · rw [if_pos hit,if_pos hit,complex.of_real_one,complex.one_mul]
+  rw [if_neg hit,if_neg hit,complex.of_real_zero,complex.zero_mul]
+
++ hw.mat (d : ℕ) (A : (ℕ → ℕ → ℝ)) : hw.matrix d (hw.mv d A)
+  refine ⟨?_,?_,?_⟩
+  · intro i
+    by_cases hi : i < d
+    · constructor
+      · intro x y; unfold hw.mv; simp only [if_pos hi,hw.row]
+        rw [← csum.add]; apply csum.congr; intro j hj; rw [cx.add]; ring
+      intro s x; unfold hw.mv; simp only [if_pos hi,hw.row]
+      rw [← csum.scale_left]; apply csum.congr; intro j hj; rw [cx.mul]; ring
+    constructor
+    · intro x y; simp only [hw.mv,if_neg hi] <;> ring
+    intro s x; simp only [hw.mv,if_neg hi] <;> ring
+  · intro x y eq i hi; simp only [hw.mv,if_pos hi,hw.row]
+    apply csum.congr; intro j hj; rw [eq j hj]
+  intro x b hb; rw [hw.mv,if_neg (by omega)]
+
++ hw.distribute (d m : ℕ) (a : (ℕ → ℝ)) (M : (ℕ → ℕ → ℝ)) (x : (ℕ → ℂ)) :
+    hw.row d (fun k => ∑ j < m, a j * M j k) x =
+      hw.row m a (fun j => hw.row d (M j) x)
+  induction m with m ih
+  · rw [hw.row,csum.zero]; apply polar.zero
+    intro i hi; rw [sum_below_zero,complex.of_real_zero,complex.zero_mul]
+  rw [succ_eq_add_one.nat]
+  unfold hw.row at ih ⊢
+  rw [csum.succ,← ih,← csum.scale_left,← csum.add]
+  apply csum.congr; intro i hi
+  rw [sum_below_succ,complex.of_real_add,complex.of_real_mul]; ring
+
++ hw.compose (d : ℕ) (A B : (ℕ → ℕ → ℝ)) (x : (ℕ → ℂ)) (b : ℕ) (hb : b < d) :
+    hw.mv d A (hw.mv d B x) b = hw.row d (hw.product d A B b) x
+  rw [hw.mv,if_pos hb]
+  have eq : hw.product d A B b = (fun k => ∑ j < d, A b j * B j k) := by rfl
+  rw [eq,hw.distribute]
+  unfold hw.row; apply csum.congr
+  intro j hj; rw [if_pos hj]
+
++ hw.comm (d : ℕ) (A B C : (ℕ → ℕ → ℝ)) (z : ℝ)
+    (h : ∀ i < d, ∀ j < d, hw.product d A B i j - hw.product d B A i j = z*C i j) :
+    ∀ x b, lift.commute (hw.mv d A) (hw.mv d B) x b = complex.mul (complex.of_real z) (hw.mv d C x b)
+  intro x b
+  rw [lift.commute,cx.add,cx.mul]
+  by_cases hb : b < d
+  · rw [hw.compose d A B x b hb,hw.compose d B A x b hb,hw.mv,if_pos hb]
+    unfold hw.row; rw [← csum.scale_left,← csum.scale_left,← csum.add]
+    apply csum.congr; intro j hj
+    have eq : hw.product d A B b j = z*C b j + hw.product d B A b j := by linarith [h b hb j hj]
+    rw [eq,complex.of_real_add,complex.of_real_mul]; ring
+  simp only [hw.mv,if_neg hb] <;> ring
+
+-- Row b of R expresses the bth coordinate as a combination of
+-- earlier coordinates of all the raised vectors. Nothing here
+-- requires distinct weight labels.
+-> hw.recovery (l d : ℕ) (E R : (ℕ → ℕ → ℕ → ℝ)) : Prop :=
+  ∀ b < d, 0 < b → ∀ k < d, (∑ i < l, 1*(∑ j < b, R b i j * E i j k)) = mini.node b k
+
++ hw.recover (l d : ℕ) (E R : (ℕ → ℕ → ℕ → ℝ)) (h : hw.recovery l d E R) :
+    hw.separates l d (fun i => hw.mv d (E i))
+  intro I top closed
+  have all : ∀ b ≤ d, ∀ x, I x → ∀ k < b, x k = complex.zero := by
+    intro b
+    induction b with hb x X k hk b ih hb x X k hk
+    · omega
+    rw [succ_eq_add_one.nat] at hb hk
+    by_cases prev : k < b
+    · exact ih (by omega) x X k prev
+    have eq : k = b := by omega
+    rw [eq]
+    by_cases first : b = 0
+    · rw [first]; exact (top x X).2
+    set M := (fun i j => ∑ t < b, R b i t * E i t j) with dm
+    have same := hw.single d (fun j => ∑ i < l, 1*M i j) x b (by omega) (by rw [dm]; exact h b (by omega) (by omega))
+    rw [← same,hw.distribute]
+    have z : ∀ i < l, hw.row d (M i) x = complex.zero := by
+      intro i hi
+      rw [dm,hw.distribute]
+      unfold hw.row; apply polar.zero; intro j hj
+      have hit := ih (by omega) _ (closed i hi x X) j hj
+      rw [hw.mv,if_pos (by omega),hw.row] at hit
+      rw [hit,complex.mul_zero]
+    exact polar.zero l (fun i => complex.mul (complex.of_real 1) (hw.row d (M i) x)) (by intro i hi; rw [z i hi,complex.mul_zero])
+  intro x X; funext i
+  by_cases hi : i < d
+  · exact all d (by omega) x X i hi
+  exact (top x X).1 i (by omega)
+
+-> hw.parents (l d : ℕ) (F : (ℕ → ℕ → ℕ → ℝ)) : Prop :=
+  ∀ b < d, 0 < b → ∃ i < l, ∃ j < b, ∀ t < d, F i t j = mini.node b t
+
++ hw.generate (l d : ℕ) (F : (ℕ → ℕ → ℕ → ℝ)) (parents : hw.parents l d F) :
+    hw.cyclic l d (fun i => hw.mv d (F i))
+  intro I sub head closed
+  have all : ∀ k ≤ d, ∀ b < k, I (cs.unit b) := by
+    intro k; induction k with hk b hb k ih hk b hb
+    · omega
+    rw [succ_eq_add_one.nat] at hk hb
+    by_cases first : b = 0
+    · rw [first]; exact head
+    obtain ⟨i,hi,j,hj,step⟩ := parents b (by omega) (by omega)
+    have eq : hw.mv d (F i) (cs.unit j) = cs.unit b := by
+      funext t; rw [hw.mv]
+      by_cases ht : t < d
+      · rw [if_pos ht,hw.read d _ j (by omega),step t ht,mini.node,cs.unit]
+        by_cases e : t = b
+        · rw [if_pos e,if_pos e,complex.of_real_one]
+        rw [if_neg e,if_neg e,complex.of_real_zero]
+      rw [if_neg ht,cs.unit,if_neg (by omega)]
+    rw [← eq]; exact closed i hi _ (ih (by omega) j (by omega))
+  exact all d (by omega)
+
+-> hw.check (l d : ℕ) (a v : (ℕ → ℕ → ℝ)) (E F R : (ℕ → ℕ → ℕ → ℝ)) : Prop :=
+  0 < d ∧ (∃ j < l, v 0 j ≠ 0) ∧ hw.parents l d F ∧ hw.recovery l d E R ∧
+  ∀ i < l, (∀ b < d, (∀ j < b+1, E i b j = 0) ∧ F i 0 b = 0) ∧
+    ∀ k < l, ∀ b < d, ∀ j < d,
+      hw.product d (E i) (F k) b j - hw.product d (F k) (E i) b j = (if i = k then 1 else 0)*hw.diag v i b j ∧
+      hw.product d (hw.diag v i) (E k) b j - hw.product d (E k) (hw.diag v i) b j = (0-a i k)*E k b j ∧
+      hw.product d (hw.diag v i) (F k) b j - hw.product d (F k) (hw.diag v i) b j = a i k*F k b j
+
++ hw.verify (l d : ℕ) (a v : (ℕ → ℕ → ℝ)) (E F R : (ℕ → ℕ → ℕ → ℝ)) (check : hw.check l d a v E F R) :
+    hw.Local l d a (v 0) (fun i => hw.mv d (hw.diag v i)) (fun i => hw.mv d (E i)) (fun i => hw.mv d (F i))
+  obtain ⟨pos,live,parents,recovery,law⟩ := check
+  have mixed : ∀ i < l, ∀ k < l, ∀ x b, lift.commute (hw.mv d (E i)) (hw.mv d (F k)) x b =
+      complex.mul (complex.of_real (if i = k then 1 else 0)) (hw.mv d (hw.diag v i) x b) := by
+    intro i hi k hk
+    apply hw.comm; intro b hb j hj; exact ((law i hi).2 k hk b hb j hj).1
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,hw.generate l d F parents,hw.recover l d E R recovery⟩
+  · intro i hi; exact (hw.mat d _).1
+  · intro i hi; exact hw.mat d _
+  · intro i hi; exact hw.mat d _
+  · intro i hi
+    refine ⟨?_,?_,?_⟩
+    · funext b
+      by_cases hb : b < d
+      · rw [hw.mv,if_pos hb,hw.read d _ 0 pos,((law i hi).1 b hb).1 0 (by omega),complex.of_real_zero,cx.zero]
+      rw [hw.mv,if_neg hb,cx.zero]
+    · intro x; rw [hw.mv,if_pos pos]; apply polar.zero
+      intro b hb; rw [((law i hi).1 b hb).2,complex.of_real_zero,complex.zero_mul]
+    rw [hw.mv,if_pos pos,hw.read d _ 0 pos,hw.diag,if_pos (by rfl)]
+  · intro i hi; funext x; funext b
+    rw [mixed i hi i hi,if_pos (by rfl),complex.of_real_one,complex.one_mul]
+  · intro i hi k hk ne; funext x; funext b
+    rw [mixed i hi k hk,if_neg ne,complex.of_real_zero,complex.zero_mul,walk.empty,cx.zero]
+  intro i hi k hk x b
+  constructor
+  · exact hw.comm d (hw.diag v i) (E k) (E k) (0-a i k) (by intro u hu t ht; exact ((law i hi).2 k hk u hu t ht).2.1) x b
+  have eq : complex.neg (complex.of_real (0-a i k)) = complex.of_real (a i k) := by apply complex.ext <;> simp <;> ring
+  rw [eq]
+  exact hw.comm d (hw.diag v i) (F k) (F k) (a i k) (by intro u hu t ht; exact ((law i hi).2 k hk u hu t ht).2.2) x b
+
+-- Count coordinates, not distinct labels. A repeated label
+-- contributes its entire coordinate block to the joint eigenspace.
+-> hw.multiplicity (l d : ℕ) (v : (ℕ → ℕ → ℝ)) (w : ℕ → ℝ) : ℕ :=
+  ∑ b < d, if (∀ i < l, v b i = w i) then 1 else 0
+
++ hw.value (d : ℕ) (v : (ℕ → ℕ → ℝ)) (i : ℕ) (x : (ℕ → ℂ)) (b : ℕ) (hb : b < d) :
+    hw.mv d (hw.diag v i) x b = complex.mul (complex.of_real (v b i)) (x b)
+  rw [hw.mv,if_pos hb,hw.row,← stock.single d b (fun k => complex.mul (complex.of_real (v b i)) (x k)) hb]
+  apply csum.congr; intro k hk
+  by_cases eq : k = b
+  · rw [hw.diag,if_pos eq,if_pos eq]
+  rw [hw.diag,if_neg eq,if_neg eq,complex.of_real_zero,complex.zero_mul]
+
++ hw.fibre (l d : ℕ) (v : (ℕ → ℕ → ℝ)) (w : ℕ → ℝ) (x : (ℕ → ℂ)) (X : cx.block d x) :
+    (∀ i < l, hw.mv d (hw.diag v i) x = cx.mul (complex.of_real (w i)) x) ↔
+    (∀ b < d, x b ≠ complex.zero → ∀ i < l, v b i = w i)
+  constructor
+  · intro eig b hb live i hi
+    have eq : complex.mul (hw.mv d (hw.diag v i) x b) (complex.inv (x b)) =
+        complex.mul (cx.mul (complex.of_real (w i)) x b) (complex.inv (x b)) := by rw [eig i hi]
+    rw [hw.value d v i x b hb,cx.mul,complex.mul_assoc,complex.mul_assoc,complex.mul_inv_cancel _ live,complex.mul_one,complex.mul_one] at eq
+    exact complex.of_real_inj _ _ eq
+  intro support i hi
+  funext b
+  by_cases hb : b < d
+  · rw [hw.value d v i x b hb,cx.mul]
+    by_cases zero : x b = complex.zero
+    · rw [zero,complex.mul_zero,complex.mul_zero]
+    rw [support b hb zero i hi]
+  rw [hw.mv,if_neg hb,cx.mul,X b (by omega),complex.mul_zero]
+
+-- Count the actual pivots of the joint eigenspace in the quotient's
+-- dimension convention. Distinct coordinates with the same label are
+-- independent even if none of the raising matrices separates them alone.
++ hw.dimension (l d : ℕ) (v : (ℕ → ℕ → ℝ)) (w : ℕ → ℝ) (P : (ℕ → ℂ) → Prop)
+    (space : ∀ y, P y ↔ cx.block d y ∧ (∀ b < d, y b ≠ complex.zero → ∀ i < l, v b i = w i)) :
+    cx.Subspace P ∧ cx.codim P d + hw.multiplicity l d v w = d
+  constructor
+  · refine ⟨?_,?_,?_⟩
+    · apply (space cx.zero).mpr
+      exact ⟨by intro i hi; rfl,by intro b hb nz; exact False.elim (nz rfl)⟩
+    · intro x y hx hy
+      obtain ⟨X,h⟩ := (space x).mp hx
+      obtain ⟨Y,g⟩ := (space y).mp hy
+      apply (space _).mpr
+      refine ⟨cx.plus d x y X Y,?_⟩
+      intro b hb live
+      by_cases z : x b = complex.zero
+      · apply g b hb; intro zero; apply live; rw [cx.add,z,zero,complex.add_zero]
+      exact h b hb z
+    intro a x hx
+    obtain ⟨X,h⟩ := (space x).mp hx
+    apply (space _).mpr
+    refine ⟨cx.scale d a x X,?_⟩
+    intro b hb live
+    apply h b hb; intro z; apply live; rw [cx.mul,z,complex.mul_zero]
+  have count : ∀ m ≤ d, cx.codim P m + hw.multiplicity l m v w = m := by
+    intro m
+    unfold cx.codim hw.multiplicity
+    induction m with hm m ih hm
+    · rw [sum_below_zero,sum_below_zero]; omega
+    rw [succ_eq_add_one.nat] at hm ⊢
+    have step := ih (by omega)
+    rw [sum_below_succ,sum_below_succ]
+    by_cases label : ∀ i < l, v m i = w i
+    · have pivot : cx.pivot P m := by
+        have inside : cx.block (m+1) (cs.unit m) := by intro b hb; rw [cs.unit,if_neg (by omega)]
+        refine ⟨cs.unit m,?_,inside,?_⟩
+        · apply (space _).mpr
+          refine ⟨by intro b hb; exact inside b (by omega),?_⟩
+          intro b hb nz
+          by_cases eq : b = m
+          · rw [eq]; exact label
+          exact False.elim (nz (by rw [cs.unit,if_neg eq]))
+        rw [cs.unit,if_pos (by omega)]
+        exact complex.one_ne_zero
+      rw [if_pos pivot,if_pos label]; omega
+    have absent : ¬ cx.pivot P m := by
+      intro p; obtain ⟨x,h,X,nz⟩ := p
+      exact label (((space x).mp h).2 m (by omega) nz)
+    rw [if_neg absent,if_neg label]; omega
+  exact count d (by omega)
+
+-> hw.Eigenspace (l d : ℕ) (x : ℕ → (ℕ → ℂ)) (U : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (w : ℕ → ℝ) (y : ℕ → ℂ) : Prop :=
+  cx.block d y ∧ (∀ i < l, U (x i) y = cx.mul (complex.of_real (w i)) y)

@@ -808,21 +808,24 @@ currently use one copy and require a three-dimensional stabilizer.
 
 #### Binary quintic and octic
 
-Use `--prove-input --bounds` for the interval containing the minimum
-dimension of a simple extension. Use `--prove-input --classified`
-to include the sharp bounds under explicit structural hypotheses.
-Plain `--prove-input` still requires an unconditional exact minimum.
+Plain `--prove-input` proves the exact minimum dimension of a simple
+extension over ℚ or ℝ. The generated `rootBound` takes the same
+hypotheses as `abstractBound`. The option `--bounds` stops at the
+intervals 18–36 and 15–24. The option `--classified` also emits
+alternative conditional proofs and the fundamental modules of the
+two explicit witnesses.
+
 Write Vₖ for the sl₂ string of dimension k+1.
 
-| Polynomial | Natural space for the upper bound | Adjoint strings by highest weight | Proven interval |
+| Polynomial | Natural space for the upper bound | Adjoint strings by highest weight | Minimum |
 | --- | --- | --- | ---: |
-| [Quintic invariant](tensor_quintic.sat) | V₅ ⊕ 2V₀, symplectic | 10, 6, 5, 5, 2, 0, 0, 0 | 18–36 |
-| [Octic invariant](tensor_octic.sat) | V₄, trace-free endomorphisms | 8, 6, 4, 2 | 15–24 |
+| [Quintic invariant](tensor_quintic.sat) | V₅ ⊕ 2V₀, symplectic | 10, 6, 5, 5, 2, 0, 0, 0 | 36 |
+| [Octic invariant](tensor_octic.sat) | V₄, trace-free endomorphisms | 8, 6, 4, 2 | 24 |
 
 ```sh
-/tmp/satori discover-extension --prove-input --classified "$D/tensor_quintic.sat" > /tmp/sp8.sat &&
+/tmp/satori discover-extension --prove-input "$D/tensor_quintic.sat" > /tmp/sp8.sat &&
   /tmp/satori --audit --no-cache /tmp/sp8.sat
-/tmp/satori discover-extension --prove-input --classified "$D/tensor_octic.sat" > /tmp/sl5.sat &&
+/tmp/satori discover-extension --prove-input "$D/tensor_octic.sat" > /tmp/sl5.sat &&
   /tmp/satori --audit --no-cache /tmp/sl5.sat
 ```
 
@@ -938,7 +941,7 @@ give z(i+1,j)+z(i,j+1)=0. The prelude then proves the following.
 
 ##### Constructing a simple complex quotient
 
-Both modes prove `simpleQuotient` for the original inputs over ℚ
+All three modes prove `simpleQuotient` for the original inputs over ℚ
 and ℝ. No projection, ideal, representation or classification result
 is a premise. The proof of existence uses classical choice. It gives a
 presentation by representatives modulo an ideal. It does not compute
@@ -970,21 +973,20 @@ an ideal numerically for an unspecified competitor.
    proves that the two codimensions sum to n. This step uses real
    scalars in the source and is absent over ℚ.
 
-**What remains external.** The generated `diagramBound` applies
+**Alternative conditional proof.** With `--classified`, `diagramBound` applies
 [`cx.recognition`](../../prelude/algebra/sl2_diagram.sat) only below
 complex dimension 36. That premise supplies a reduced connected
 diagram with positive Cartan data, the correspondence between diagram
 families and dimensions, and the existence of the indicated defining
-actions with their forms. Deriving these data from the abstract
-quotient still requires the Lie algebra structure theorem. See
+actions with their forms. The independent `rootBound` derives the
+required structure from the quotient directly. For background see
 [Etingof’s notes, §§23–25](https://live.ocw.mit.edu/courses/18-755-lie-groups-and-lie-algebras-ii-spring-2024/mit18_755_s24_lec_full.pdf#page=127).
 
 The [Cartan inequalities](../../prelude/algebra/sl2_cartan.sat) use
 positive integer heights along the arms. Strictly decreasing successive
 differences give the determinant inequalities for a multiple edge and
 for a three-arm junction. Separate lemmas rule out a cycle, excess
-degree and two junctions connected by a path. Extracting the reduced
-diagram from a general root system remains external. Given the reduced
+degree and two junctions connected by a path. Given the reduced
 diagram, the kernel derives the allowed arm lengths, separates endpoint
 and internal double edges, and restricts q to 3, 8, 10, 14, 15, 21,
 24, 28 or 35. It retains both B₃ and C₃ at dimension 21. The action
@@ -993,7 +995,7 @@ maximality force equality with P, so the marked vector acts nontrivially.
 
 ##### Killing form and root spaces
 
-Both modes emit `rootDecomposition` for an arbitrary competitor.
+All three modes emit `rootDecomposition` for an arbitrary competitor.
 It takes the same Lie algebra, finite frame and marked input maps as
 `simpleQuotient`. There is no classification or spectral hypothesis
 in this theorem.
@@ -1023,7 +1025,7 @@ in this theorem.
    to the pairing scalar. The zero space is self-normalizing and the
    restricted Killing form is nondegenerate.
 
-**Triangular frames.** Both modes also emit `cartanDecomposition` with
+**Triangular frames.** All three modes also emit `cartanDecomposition` with
 the same premises. For each x in the zero space, the
 [orbit argument](../../prelude/algebra/triangular_orbit.sat) finds
 a polynomial of degree at most n annihilating a joint weight vector
@@ -1336,21 +1338,60 @@ nontrivially on the highest edge, so the kernel is a proper ideal.
 Maximality forces it to equal P. For the dual module with negated
 labels, the opposite generator witnesses nontriviality.
 
-**Classification boundary.** For an arbitrary quotient, `rootBound`
-uses [`torus.recognition`](../../prelude/algebra/sl2_diagram.sat)
-only below complex dimension 36. The input now includes
-[`diagram.Structure`](../../prelude/algebra/quotient_structure.sat).
-For any enumeration the quotient supplies the ordered arms, admissible
-family, rank equations and a check for proposed root and weight tables.
-Recognition still supplies a compatible numbering. `dyn.census` derives
-the classical counts from this ordering using intervals in A and signed
-vectors in B, C and D. Only exceptional families need root tables.
-For certified minuscule tables the quotient action and its invariant
-pairing now follow from the matching labels. Recognition still requires
-the dimension and form data for the relevant small representations.
-The descent argument uses one-dimensional weight lines and short
-strings. It does not cover general fundamental modules with weight
-multiplicities. The sharp lower bounds remain conditional.
+**Highest-weight descent.** A [local table](../../prelude/algebra/highest_matrix.sat)
+gives the simple raising and lowering matrices Eᵢ and Fᵢ and a list of
+Cartan labels. Several coordinates may carry the same label. Each basis
+vector after the first has a lowering predecessor. A second certificate
+recovers coordinate b of any vector from coordinates j < b of its
+images under the Eᵢ. For the A₂ adjoint, the two zero-weight coordinates
+use coefficients −1/3 and 2/3 in opposite orders.
+
+The [triangular reduction](../../prelude/algebra/triangular_letters.sat)
+works with arbitrary simple arrows. A linear combination of fundamental
+projections [reads the highest coefficient](../../prelude/algebra/highest_words.sat).
+For words over the zero class, all highest columns form a set closed
+under raising with first coordinate zero. Induction using recovery
+annihilates that set. [Cyclic lowering](../../prelude/algebra/highest_descent.sat)
+then annihilates every column. The resulting quotient action is
+independent of all bracket paths. A nonzero label makes it faithful.
+Skew adjointness on the generators propagates to the whole action.
+
+[Irreducibility](../../prelude/algebra/highest_simple.sat) uses strict
+upper triangularity of raising in the discovered order. A nonzero
+invariant subspace contains a nonzero vector killed by every Eᵢ.
+Recovery forces this vector onto the highest line. Lowering and
+linear combinations give the entire block. For any joint weight w,
+the eigenspace consists of vectors supported on coordinates labelled w.
+Exactly those coordinates give pivots, so the multiplicity plus the
+codimension of the eigenspace equals the model dimension.
+
+**From the quotient to the sharp bound.** The generated `rootBound`
+applies the theorem [`torus.recognition`](../../prelude/algebra/sl2_diagram.sat)
+only below complex dimension 36. For larger quotients the comparison
+with the source dimension already gives the lower bound.
+
+1. From [`diagram.Structure`](../../prelude/algebra/quotient_structure.sat),
+   [`number.order`](../../prelude/algebra/dynkin_numbering.sat) constructs
+   a permutation of the vertices. It joins two arms across the center,
+   placing the remaining leaf last for a fork. It checks the full
+   directed matrix, including the orientation of every multiple bond.
+   [`number.quotient`](../../prelude/algebra/quotient_numbering.sat)
+   permutes the simple roots, coroots and dual coordinates together.
+2. The [classical formulas](../../prelude/algebra/dynkin_classical.sat)
+   identify the path and signed inventories. The
+   [exceptional tables](../../prelude/algebra/exceptional_inventory.sat)
+   certify 12, 48, 72, 126 and 240 roots for G₂, F₄, E₆, E₇ and E₈.
+   The F₄ path starts at the short end, reversing the benchmark order.
+   Adding the rank leaves A₁–A₅, B₂–B₃, C₃, D₄ and G₂ below 36,
+   counting B₂ and C₂ once.
+3. [`torus.read`](../../prelude/algebra/sl2_diagram.sat) selects a
+   [checked highest-weight model](../../prelude/algebra/highest_small.sat)
+   of complex dimension d between 2 and 8 with the required pairing.
+   [`chart.extend`](../../prelude/algebra/highest_coordinates.sat) adds
+   one complex coordinate at a time. The resulting product has real
+   dimension 2d and a proved inverse to the padded coordinate map.
+   Transporting multiplication by i and the action to this space lets
+   the proof apply the dimension inequalities to the marked vector.
 
 **Concrete upper bounds.** On the discovered C₄ and A₄ brackets the
 [solver](../../lib/exceptional_discovery.w) searches in simple coroot

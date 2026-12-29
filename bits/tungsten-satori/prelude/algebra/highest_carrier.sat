@@ -1,0 +1,117 @@
+import algebra.highest_model
+
+-- Matrices act on real coordinates with complex structure J. The
+-- action on representatives kills P, so descends to the quotient.
+prop_structure cx.Action (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ → β → ℝ) (R : (ℕ → ℂ) → β → β) (J : β → β) (r : ℕ) :=
+  space : sl2.Space.real m o d
+  size : sl2.Dimension.real m o (r+r)
+  imag : linear.Imag m o J
+  plus : ∀ u v x, R (cx.add u v) x = m 1 1 (R u x) (R v x)
+  scalar : ∀ a u x, R (cx.mul a u) x = m (complex.re a) (complex.im a) (R u x) (J (R u x))
+  commute : ∀ u x, R u (J x) = J (R u x)
+  lin : ∀ a b u x y, R u (m a b x y) = m a b (R u x) (R u y)
+  bracket : ∀ u v x, cx.block n u → cx.block n v → R (B u v) x = m 1 (-1) (R u (R v x)) (R v (R u x))
+  kill : ∀ u x, P u → R u x = o
+  live : ∃ u x, cx.block n u ∧ R u x ≠ o
+
+-> cx.form (s : ℕ) (m : ℝ → ℝ → β → β → β) (o : β) (R : (ℕ → ℂ) → β → β) (J : β → β) : Prop :=
+  ∃ K : β → β → ℝ,
+    (∀ a b x y z, K (m a b x y) z = a*K x z+b*K y z) ∧
+    (∀ a b z x y, K z (m a b x y) = a*K z x+b*K z y) ∧
+    (∀ x, x ≠ o → ∃ y, K y x ≠ 0) ∧
+    (∀ u x y, K (R u x) y = -K x (R u y)) ∧
+    (∀ x y, K (J x) y = K x (J y)) ∧
+    ((s = 1 ∧ ∀ x y, K x y = K y x) ∨ (s = 2 ∧ ∀ x y, K x y = -K y x))
+
+-- A choice of coordinates on the common carrier β. This has no
+-- dependence on a Cartan matrix, quotient or Lie algebra action.
+prop_structure hw.Chart (d : ℕ) (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (J : β → β) (p : β → (ℕ → ℂ)) (f : (ℕ → ℂ) → β) :=
+  space : sl2.Space.real m o c
+  size : sl2.Dimension.real m o (d+d)
+  imag : linear.Imag m o J
+  zero : p o = cx.zero
+  inside : ∀ x, cx.block d (p x)
+  read : ∀ x, f (p x) = x
+  write : ∀ x, cx.block d x → p (f x) = x
+  lin : ∀ a b x y, p (m a b x y) = cx.add (cx.mul (complex.of_real a) (p x)) (cx.mul (complex.of_real b) (p y))
+  complex : ∀ x, p (J x) = cx.mul complex.I (p x)
+
+-> hw.carrier (d : ℕ) (o : β) : Prop :=
+  ∃ m c J p f, hw.Chart d m o c J p f
+
++ hw.action (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (d : ℕ) (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (J : β → β) (p : β → (ℕ → ℂ)) (f : (ℕ → ℂ) → β) (A : hw.Chart d m o c J p f)
+    (U : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (R : lift.Representation n B P U) (faith : cs.Faithful n P U) (mat : ∀ b, hw.matrix d (U b)) :
+    cx.Action n B P m o c (fun u x => f (U u (p x))) J d
+  have sep : ∀ x y, p x = p y → x = y := by
+    intro x y h; rw [← A.read x,← A.read y,h]
+  have value : ∀ b x, p (f (U b x)) = U b x := by intro b x; exact A.write _ ((mat b).2.2 x)
+  refine ⟨A.space,A.size,A.imag,?_,?_,?_,?_,?_,?_,?_⟩
+  · intro u v x; apply sep; rw [A.lin,value,value,value]
+    funext i; rw [((R.linear.dual (p x) i).lin).plus,cx.add,cx.mul,complex.of_real_one]; ring
+  · intro z u x; apply sep; rw [A.lin,A.complex,value,value]
+    funext i; rw [((R.linear.dual (p x) i).lin).times,cx.add,cx.mul]
+    apply complex.ext <;> simp <;> ring
+  · intro u x; apply sep; rw [value,A.complex,A.complex,value]
+    exact (walk.map _ (mat u).1 cx.zero (p x) complex.I).2
+  · intro a b u x y; apply sep; rw [A.lin,A.lin,value,value,value]
+    funext i; rw [((mat u).1 i).plus,((mat u).1 i).times,((mat u).1 i).times,cx.add,cx.mul]
+  · intro u v x hu hv; apply sep; rw [A.lin,value,value,value,value,value]
+    funext i; rw [R.bracket _ _ hu hv (p x) i,cx.add,cx.mul]
+    apply complex.ext <;> simp <;> ring
+  · intro u x dead; apply sep; rw [value,A.zero]
+    funext i; exact (R.linear.dual (p x) i).kill u dead
+  obtain ⟨u,v,X,Y,live⟩ := S.nonabelian
+  have inside := S.lie.closed _ _ X Y
+  by_contra bad
+  apply live; have back := (faith _ inside).mp; apply back
+  funext x
+  set y := (fun i => if i < d then x i else complex.zero) with dy
+  have cut : cx.block d y := by intro i hi; rw [dy,if_neg (by omega)]
+  have zero : f (U (B u v) (p (f y))) = o := by
+    by_contra nz; exact bad (by exact ⟨B u v,f y,inside,nz⟩)
+  have eq := congrArg p zero
+  rw [value,A.write y cut,A.zero] at eq
+  funext i
+  by_cases hi : i < d
+  · have same : ∀ j < d, x j = y j := by intro j hj; rw [dy,if_pos hj]
+    rw [(mat (B u v)).2.1 x y same i hi,eq]; rfl
+  exact (mat (B u v)).2.2 x i (by omega)
+
++ hw.form (d : ℕ) (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (J : β → β) (p : β → (ℕ → ℂ)) (f : (ℕ → ℂ) → β) (A : hw.Chart d m o c J p f)
+    (s : ℕ) (U : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (mat : ∀ b, hw.matrix d (U b))
+    (Q : ((ℕ → ℂ) → (ℕ → ℂ) → ℂ)) (Z : hw.Form s d Q) (skew : ∀ b, hw.skew Q (U b)) :
+    cx.form s m o (fun u x => f (U u (p x))) J
+  refine ⟨(fun x y => complex.re (Q (p x) (p y))),?_,?_,?_,?_,?_,?_⟩
+  · intro a b x y z
+    have D := Z.left (p z)
+    rw [A.lin,D.plus,D.times,D.times]; simp <;> ring
+  · intro a b z x y
+    have D := Z.right (p z)
+    rw [A.lin,D.plus,D.times,D.times]; simp <;> ring
+  · intro x live
+    have nz : p x ≠ cx.zero := by
+      intro h; apply live; rw [← A.read x,← A.read o,A.zero,h]
+    obtain ⟨y,block,hit⟩ := Z.detect (p x) (A.inside x) nz
+    by_cases test : complex.re (Q y (p x)) = 0
+    · refine ⟨J (f y),?_⟩
+      rw [A.complex,A.write _ block,(Z.left (p x)).times]
+      intro bad; apply hit; apply complex.ext
+      · rw [complex.zero_re]; exact test
+      rw [complex.mul_re,complex.I_re,complex.I_im] at bad
+      rw [complex.zero_im]; linarith
+    refine ⟨f y,?_⟩; rw [A.write _ block]; exact test
+  · intro u x y
+    rw [A.write _ ((mat u).2.2 (p x)),A.write _ ((mat u).2.2 (p y)),skew u (p x) (p y),complex.neg_re] <;> ring
+  · intro x y; rw [A.complex,A.complex,(Z.left (p y)).times,(Z.right (p x)).times]
+  obtain ⟨one,sym⟩ | ⟨two,alt⟩ := Z.kind
+  · left; refine ⟨one,?_⟩; intro x y; rw [sym (p x) (p y)]
+  right; refine ⟨two,?_⟩; intro x y; rw [alt (p x) (p y),complex.neg_re] <;> ring
+
++ hw.convert (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (s d : ℕ) (o : β) (coords : hw.carrier d o) (data : hw.result n B P s d) :
+    ∃ m c R J, cx.Action n B P m o c R J d ∧ (s = 0 ∨ cx.form s m o R J)
+  obtain ⟨m,c,J,p,f,A⟩ := coords
+  obtain ⟨U,R,faith,mat,form⟩ := data
+  refine ⟨m,c,(fun u x => f (U u (p x))),J,hw.action n B P S d m o c J p f A U R faith mat,?_⟩
+  obtain plain | ⟨Q,Z,skew⟩ := form
+  · left; exact plain
+  right; exact hw.form d m o c J p f A s U mat Q Z skew

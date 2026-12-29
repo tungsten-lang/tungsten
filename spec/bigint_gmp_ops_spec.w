@@ -90,6 +90,15 @@ limit = 1 << 47
   check("word negative limit [q]", negative, -q)
   check("word limit remainder [q]", dividend.tmod(word_shifted), word_shifted - 1)
 
+# Straddle changes in the rounded 40-bit divisor used to seed
+# an uncached reciprocal, including the ends of its range.
+[1 << 39, (3 << 38) - 1, (1 << 40) - 1].each ->(prefix)
+  [-1, 0, 1].each ->(delta)
+    seed_d = (prefix << 24) + delta
+    seed_a = word_q * seed_d - 1
+    check("seed quotient [prefix] [delta]", seed_a.tdiv(seed_d), word_q - 1)
+    check("seed remainder [prefix] [delta]", seed_a.tmod(seed_d), seed_d - 1)
+
 # Rotate divisors with identical high and low bits. A lookup must
 # match the full normalized word before reusing a reciprocal.
 j = 0
@@ -124,6 +133,19 @@ while j < 96
   check("rotating wide quotient [j]", dividend4.tdiv(divisor4), side > 0 ? quotient4 : quotient4 - 1)
   check("rotating wide remainder [j]", dividend4.tmod(divisor4), side > 0 ? 1 : divisor4 - 1)
   j += 1
+
+# An all-ones normalized high word gives different reciprocals
+# for zero and nonzero second words. Exercise both around a multiple.
+[0, 1, 511, 512, (1 << 64) - 1].each ->(second)
+  [0, 13].each ->(shift)
+    prefix = (((1 << 64) - 1) << 192) + (second << 128)
+    sat_d = (prefix >> shift) + 19
+    sat_q = (1 << 255) + (1 << 64) - 1
+    sat_a = sat_q * sat_d
+    check("saturated quotient [second] [shift]", (sat_a - 1).tdiv(sat_d), sat_q - 1)
+    check("saturated remainder [second] [shift]", (sat_a - 1).tmod(sat_d), sat_d - 1)
+    check("saturated next quotient [second] [shift]", (sat_a + 1).tdiv(sat_d), sat_q)
+    check("saturated next remainder [second] [shift]", (sat_a + 1).tmod(sat_d), 1)
 
 # At the last quotient digit, exercise both sides of the high-word
 # tie in the 8-by-4 estimate. The low comparison can reject, match

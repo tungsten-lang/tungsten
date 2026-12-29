@@ -29,6 +29,10 @@ CODE_NONT = 256        # compiled code that never reads new.target (js_new leave
 + Code
   rw :name, :nparams, :index, :flags, :url, :start, :fin, :node, :entry, :jit_fp, :jit_hits, :jit_fast_fp, :jit_repeat_fp, :jit_fast_sig, :jit_state, :sm_code, :realm, :src_text, :jst_desc, :jst_state, :warm_args, :jit_vs_fp, :jit_vs_sig, :region_info, :ctor_rsh
 
+  # Allocate feedback only on a guard miss or recompilation. A global
+  # table keyed by Code or JaFunc would keep its whole realm alive.
+  rw :jit_feedback
+
   # node: tier 0's form of the function (its analysed JaFunc), when it has one.
   # entry: its compiled entry in a loaded unit, a closure (runtime/units.w; unit code
   # reads it as ivar 8); 0 when it has none.
@@ -55,6 +59,7 @@ CODE_NONT = 256        # compiled code that never reads new.target (js_new leave
     @jit_vs_sig = nil
     @region_info = nil
     @ctor_rsh = nil
+    @jit_feedback = nil
 
 FN_IBASE = 4
 FN_INLINE = 4

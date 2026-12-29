@@ -1,0 +1,88 @@
+import algebra.representation_descent
+
+-- Only simple arrows and coroots are data. Each weight space may
+-- contain many basis vectors. The first vector is highest.
+-> hw.matrix (d : ℕ) (X : ((ℕ → ℂ) → (ℕ → ℂ))) : Prop :=
+  walk.linearOp X ∧ lift.Finite d X ∧ ∀ u, cx.block d (X u)
+
+-> hw.cyclic (l d : ℕ) (F : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) : Prop :=
+  ∀ I, cx.Subspace I → I (cs.unit 0) →
+    (∀ i < l, ∀ x, I x → I (F i x)) → ∀ b < d, I (cs.unit b)
+
+-> hw.separates (l d : ℕ) (E : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) : Prop :=
+  ∀ I : (ℕ → ℂ) → Prop, (∀ x, I x → cx.block d x ∧ x 0 = complex.zero) →
+    (∀ i < l, ∀ x, I x → I (E i x)) → ∀ x, I x → x = cx.zero
+
+prop_structure hw.Local (l d : ℕ) (a : ℕ → ℕ → ℝ) (v : ℕ → ℝ) (H E F : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) :=
+  diagonal : ∀ i < l, walk.linearOp (H i)
+  raising : ∀ i < l, hw.matrix d (E i)
+  lowering : ∀ i < l, hw.matrix d (F i)
+  highest : ∀ i < l, E i (cs.unit 0) = cx.zero ∧ (∀ x, F i x 0 = complex.zero) ∧
+    H i (cs.unit 0) 0 = complex.of_real (v i)
+  axis : ∀ i < l, lift.commute (E i) (F i) = H i
+  cross : ∀ i < l, ∀ k < l, i ≠ k → lift.commute (E i) (F k) = walk.empty
+  weight : ∀ i < l, ∀ k < l, ∀ x b,
+    lift.commute (H i) (E k) x b = complex.mul (complex.of_real (0-a i k)) (E k x b) ∧
+    lift.commute (H i) (F k) x b = complex.mul (complex.neg (complex.of_real (0-a i k))) (F k x b)
+  cyclic : hw.cyclic l d F
+  separates : hw.separates l d E
+
+-> hw.source (l : ℕ) (y w : ℕ → (ℕ → ℂ)) (E F : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (b : (ℕ → ℂ)) (X Y : ((ℕ → ℂ) → (ℕ → ℂ))) : Prop :=
+  (hw.letter l y E b X ∨ hw.letter l w F b X) ∧ X = Y
+
++ hw.rules (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → ℝ) (H E F : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (S : cx.Simple n B P) (C : cs.System n B P T r l e x y w) (L : hw.Local l d a v H E F) (lab : ∀ i < l, ∀ k < l, e k (x i) = complex.of_real (0-a i k)) :
+    triword.Rules n B P (hw.letter l x H) (hw.letter l y E) (hw.letter l w F) ∧ triword.Rules n B P (hw.letter l x H) (hw.letter l w F) (hw.letter l y E)
+  apply hw.triangular n B P T r l e x y w H E F S C L.diagonal
+  · intro i hi; exact (L.raising i hi).1
+  · intro i hi; exact (L.lowering i hi).1
+  · exact L.axis
+  · exact L.cross
+  intro i hi k hk u b
+  rw [lab i hi k hk]; exact L.weight i hi k hk u b
+
+-- Assemble an arbitrary highest weight from the fundamental
+-- projections. The same functional kills every nonzero height.
++ hw.project (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (C : cs.System n B P T r l e x y w) (v : ℕ → ℝ) :
+    ∃ g, cx.Dual P g ∧ (∀ i < l, g (x i) = complex.of_real (v i)) ∧
+      ∀ u b, roots.space n B P T u b → base.height r u ≠ 0 → g b = complex.zero
+  have chooseOne : ∀ j, ∃ g : ((ℕ → ℂ) → ℂ), j < l → cx.Dual P g ∧ (∀ i < l, g (x i) = complex.of_real (mini.node j i)) ∧
+      ∀ u b, roots.space n B P T u b → base.height r u ≠ 0 → g b = complex.zero := by
+    intro j
+    by_cases hj : j < l
+    · obtain ⟨g,h⟩ := C.project j hj; exact ⟨g,by intro _; exact h⟩
+    exact ⟨fun t => complex.zero,by intro h; omega⟩
+  choose f law using chooseOne
+  refine ⟨stock.form l f v,weight.linear P f v l (by intro i hi; exact (law i hi).1),?_,?_⟩
+  · intro i hi
+    apply stock.coordinate l f v i hi
+    intro j hj
+    rw [(law j hj).2.1 i hi,mini.node]
+    by_cases eq : i = j
+    · rw [if_pos (by omega),if_pos (by omega),complex.of_real_one]
+    rw [if_neg (by omega),if_neg (by omega),complex.of_real_zero]
+  intro u b A ne
+  apply polar.zero
+  intro j hj; rw [(law j hj).2.2 u b A ne,complex.mul_zero]
+
++ hw.head (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → ℝ) (H E F : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (S : cx.Simple n B P) (C : cs.System n B P T r l e x y w) (L : hw.Local l d a v H E F) (lab : ∀ i < l, ∀ k < l, e k (x i) = complex.of_real (0-a i k)) (b : (ℕ → ℂ)) (X Y : ((ℕ → ℂ) → (ℕ → ℂ))) (path : walk.word B P (hw.source l y w E F) b X Y) (dead : P b) : X (cs.unit 0) 0 = complex.zero
+  obtain ⟨Q,R⟩ := hw.rules n B P T r l e x y w a d v H E F S C L lab
+  have seeds : ∀ b X Y, hw.source l y w E F b X Y → hw.letter l y E b X ∨ hw.letter l w F b X := by
+    intro t Z W g; exact g.1
+  have norm := (triword.triangular n B P S (hw.letter l x H) (hw.letter l y E) (hw.letter l w F) Q R (hw.source l y w E F) seeds b X Y path).2
+  obtain ⟨g,U,units,off⟩ := hw.project n B P T r l e x y w C v
+  have linear : ∀ i < l, walk.linearOp (E i) := by intro i hi; exact (L.raising i hi).1
+  rw [← U.kill _ dead]
+  apply norm (fun t Z => Z (cs.unit 0) 0 = g t)
+  · constructor
+    · intro t h; rw [walk.empty,cx.zero,U.kill _ h]
+    intro t u Z W left right z
+    rw [U.lin.plus,U.lin.times,lift.mix,cx.add,cx.mul,left,right]
+  · intro t Z h
+    obtain ⟨i,hi,eq,op⟩ := h
+    rw [eq,op,units i hi]; exact (L.highest i hi).2.2
+  · intro t Z h
+    obtain ⟨⟨u,root,high⟩,kill,zero⟩ := hw.positive n B P T r l e x y w C E linear (fun i hi => (L.highest i hi).1) t Z h
+    rw [off u t root (by linarith),kill,cx.zero]
+  intro t Z h
+  obtain ⟨⟨u,root,low⟩,kill⟩ := hw.negative n B P T r l e x y w C F (fun i hi => (L.highest i hi).2.1) t Z h
+  rw [off u t root (by linarith),kill]

@@ -835,7 +835,7 @@ JIT_PENDING = []
 
 -> jit_arr_push_slow(a, v)
   if js_growable_array?(a)
-    if JS_ARENA_STATE[0] != 0 && jsr_arr_is_arena(wvalue_bits(a) ## i64) != 0
+    if js_arena_array?(a)
       return js_arena_push_one(a, v) + ~0.0
     a.push(v)
     return a.size + ~0.0

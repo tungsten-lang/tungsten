@@ -1561,15 +1561,20 @@ fn __bdiv_view_size(v) (i64) i64
     raw_store_u8(b, 1, sh + 1)
   0
 
-# Both the shared table and the direct path use the same nine
-# leading bits of a normalized divisor, in the range 256..511.
+# The shared table uses the nine leading bits of a normalized
+# divisor, in the range 256..511.
 fn __bdiv_seed9(high) (i64) i64
   Tungsten.alwaysinline!
   __rt_udiv64(523520, high)
 
 fn __bdiv_invert_direct(d) (i64) i64
   Tungsten.alwaysinline!
-  __bdiv_refine_limb(d, __bdiv_seed9(__rt_lshr64(d, 55)))
+  # A single hardware divide can supply the second estimate
+  # directly. The rounded divisor is in (2^39, 2^40], so v1
+  # fits in 21 bits and the residual is less than 2^40.
+  d40 = __rt_lshr64(d, 24) + 1
+  v1 = __rt_udiv64((1 ## i64) << 60, d40)
+  __bdiv_refine_from_v1(d, d40, v1)
 
 fn __bdiv_invert_limb(d) (i64) i64
   Tungsten.alwaysinline!
@@ -1581,6 +1586,10 @@ fn __bdiv_refine_limb(d, v0) (i64 i64) i64
   Tungsten.alwaysinline!
   d40 = __rt_lshr64(d, 24) + 1
   v1 = (v0 << 11) - __rt_lshr64(v0 * v0 * d40, 40) - 1
+  __bdiv_refine_from_v1(d, d40, v1)
+
+fn __bdiv_refine_from_v1(d, d40, v1) (i64 i64 i64) i64
+  Tungsten.alwaysinline!
   v2 = (v1 << 13) + __rt_lshr64(v1 * (((1 ## i64) << 60) - v1 * d40), 47)
   d0 = d & 1
   d63 = __rt_lshr64(d, 1) + d0
@@ -2635,6 +2644,10 @@ on arm64
   # only on a tie, and subtract D only for an underestimate.
   # Start the high products of the low pair before the low half
   # needed by the final subtraction chain.
+  # A zero reciprocal (14) means D = B^2 - c, 0 < c < B, B = 2^64.
+  # For high word h and low pair L the numerator is h*D + L + h*c.
+  # L + (h+1)*c < B^2 + D, so its carry selects digit h+1
+  # and the wrapped sum. Otherwise keep h and subtract c.
   # A borrow means the estimate was one too large (3).
   # When the top pairs match (4), R < D makes the digit B-1, B = 2^64.
   # The new remainder is D + (R-D)*B + next, with R-D in (-B^2, 0).
@@ -2653,6 +2666,7 @@ on arm64
       mov x4, x12
       mov x2, #24
     11:
+      cbz x3, 14f
       mul x13, x4, x3
       umulh x12, x4, x3
       adds x13, x13, x5
@@ -2752,6 +2766,19 @@ on arm64
       add x12, x12, #1
       subs x6, x6, x10
       sbc x5, x5, x11
+      b 8b
+    14:
+      neg x14, x10
+      mul x13, x4, x14
+      umulh x15, x4, x14
+      adds x13, x13, x14
+      adc x15, x15, xzr
+      adds x13, x13, x6
+      adcs x15, x15, x5
+      cinc x12, x4, hs
+      csel x14, xzr, x14, hs
+      subs x6, x13, x14
+      sbc x5, x15, xzr
       b 8b
     ASM
 

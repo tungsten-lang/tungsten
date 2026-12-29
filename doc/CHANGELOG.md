@@ -36,6 +36,43 @@
   together behind, and so did each `return` in interpreted code. Satori's
   `ranking` proof took 1.7 GB and takes 0.4 now.
   `spec/core/runtime_address_memory_spec.w`.
+- **A variable set in a `while` loop keeps its value behind the loop** — in
+  compiled code it was nil when the loop body held its only assignment and the
+  value was not a number: `while t < 3; r = f(t); t += 1; end; << r`. The same
+  goes for a variable set in the loop condition, before `break` or `next`, and
+  in a `begin` body whose `rescue` reads it.
+  `spec/parity/loop_variable_after_spec.w`.
+- **`"[x]"` no longer frees the text that `to_s` of an object answers** — when a
+  class returned a field from `to_s`, or `x` was a caught error, the first
+  interpolation freed that text and the next one printed whatever was in the
+  memory by then, or crashed. `spec/parity/to_s_kept_text_spec.w`.
+- **An object, closure or range used only in an `elsif` arm, a hash literal, an
+  interpolation or a `with` range exists there** — compiled code removed it, as
+  the count of its uses did not look into those places: after `p = Pt.new(1, 2)`
+  and `h = {"a" => p}`, `h["a"]` was nil. Closures made there in an `each` body
+  all saw the last element. In the interpreter, `break` in an `elsif` arm of an
+  `each` body stopped the program. `spec/parity/nested_uses_spec.w`.
+- **`to_i` keeps every digit in compiled code** — a local variable set by
+  `x.to_i` was a 64-bit machine integer whenever the compiler did not know the
+  type of `x`, so `n = line.to_i` cut a longer number without a word and
+  `a.gcd(n)` answered 1. Only floats and machine integers give a machine
+  integer now. A loop that calculates with such a variable takes up to 2.5 times
+  as long, because it checks for overflow; `n = line.to_i ## i64` is as fast as
+  before. `spec/parity/to_i_wide_local_spec.w`.
+- **`sqrt` of an integer past 47 bits is right** — `(10 ** 18).sqrt` calculated
+  with the address of the number and gave about 65,000 in compiled and
+  interpreted programs. `spec/parity/bigint_gcd_sqrt_spec.w`.
+- **`gcd` of two large integers works in the interpreter on ARM64** — its kernel
+  for 128-bit numbers is assembly there (`undefined method 'asm' for BigInt`).
+- **`gsub`, `replace` and `split` take a pattern** — `text.gsub(/[0-9]+/, "#")`
+  and `text.split(/, */)` gave the text back unchanged in compiled and
+  interpreted programs. The replacement is literal text on every engine, as in
+  `sub`; the Ruby engine read `\1` in it as a reference. A replacement that is
+  not text is converted, where `"abc".gsub("b", 5)` inserted a stray byte.
+  `spec/parity/gsub_regex_spec.w`.
+- **`\s` matches tabs and line breaks** — it only knew the Unicode separators.
+  `scan`, `split` and `gsub` also lost the pieces between matches in texts with
+  characters outside ASCII. `spec/parity/regex_whitespace_spans_spec.w`.
 - **A range slice shares its elements on every engine, unless it is frozen** —
   `s = a[1..3]` was a copy in the Ruby engine and shared memory in the others.
   Now a write to `s` or `a` shows in the other everywhere, also for typed and

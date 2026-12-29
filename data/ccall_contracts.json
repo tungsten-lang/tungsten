@@ -1362,6 +1362,211 @@
       }
     },
     {
+      "symbol": "bigint_add_any",
+      "compiler": {
+        "symbol": "bigint_add_any",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 2,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "bigint_add_any",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 2,
+        "source": "core/runtime/bigint_rt.w"
+      }
+    },
+    {
+      "symbol": "bigint_div_any",
+      "compiler": {
+        "symbol": "bigint_div_any",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 2,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "bigint_div_any",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 2,
+        "source": "core/runtime/bigint_div_fft_gmp.w"
+      }
+    },
+    {
+      "symbol": "bigint_mod_any",
+      "compiler": {
+        "symbol": "bigint_mod_any",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 2,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "bigint_mod_any",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 2,
+        "source": "core/runtime/bigint_div_fft_gmp.w"
+      }
+    },
+    {
+      "symbol": "bigint_mul_any",
+      "compiler": {
+        "symbol": "bigint_mul_any",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 2,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "bigint_mul_any",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 2,
+        "source": "core/runtime/bigint_rt.w"
+      }
+    },
+    {
+      "symbol": "bigint_sub_any",
+      "compiler": {
+        "symbol": "bigint_sub_any",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 2,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "bigint_sub_any",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 2,
+        "source": "core/runtime/bigint_rt.w"
+      }
+    },
+    {
       "symbol": "w_add",
       "compiler": {
         "symbol": "w_add",

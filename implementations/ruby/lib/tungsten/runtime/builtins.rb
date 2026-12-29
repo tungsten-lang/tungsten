@@ -471,6 +471,26 @@ module Tungsten
         (value - nearest).abs <= tolerance ? nearest : value.to_i
       end
 
+      # Method builtins that pass the call on to a method of the Ruby value.
+      # A value without that method has no such builtin: 5.min(3) is Number#min
+      # of core/number.w, not Array's.
+      RUBY_METHOD_BEHIND = %w[
+        abs all? any? ceil chars clamp compact count delete downcase drop each each_with_index empty? even? fetch find
+        first flat_map flatten floor join key? keys last map max merge min negative? none? odd? pop positive? push
+        reduce reject reverse rotate rotate! round select shift shuffle shuffle! size slice sort sort! split strip sum
+        take times to_f to_i uniq unshift values zero? zip
+      ].to_h { |name| [ name, name ] }.merge(
+        "starts_with?" => "start_with?", "ends_with?" => "end_with?", "includes?" => "include?", "has_key?" => "key?",
+        "index" => "index", "rindex" => "rindex", "length" => "length", "map_with_index" => "each_with_index",
+        "uniq_by" => "uniq", "stable_sort" => "sort", "mergesort!" => "sort!", "mean" => "sum", "stdev" => "inject",
+        "variance" => "inject", "median" => "sort"
+      ).freeze
+
+      def self.applies?(recv, name)
+        behind = RUBY_METHOD_BEHIND[name]
+        behind.nil? || recv.respond_to?(behind)
+      end
+
       def self.setup(interpreter, sandbox: false)
         register_free_functions(interpreter, sandbox: sandbox)
         register_method_builtins(interpreter)

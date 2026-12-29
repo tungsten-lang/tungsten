@@ -505,6 +505,9 @@ module Tungsten
         when :SP
           next_token
         when :TYPE_HINT
+          # After a method's body it is a heading of the next lines (`## Rounding`).
+          break if exp.is_a?(Def) || exp.is_a?(Fn)
+
           # Postfix coercions are expressions, not comments and not limited
           # to assignment RHSes: `$size ## i64`, `(a + b) ## u64`, and
           # native-call results all use this form in Core. Assignment keeps
@@ -2422,10 +2425,10 @@ module Tungsten
       loc_col = @token.col
 
       # Consume the declaration token: -> or fn
+      @method_name_ahead = true
       if node_class == Fn
         next_token  # consume KEYWORD(:fn)
       else
-      @method_name_ahead = true
         consume :"->"
       end
 
@@ -2434,10 +2437,10 @@ module Tungsten
         next_token
         consumed_space = true
       end
+      @method_name_ahead = @token.type?(:".")
       if @token.type?(:TYPE_HINT) && fold_hint_text?(@token.value)
         return parse_fold_block_lambda
       end
-      @method_name_ahead = @token.type?(:".")
 
       # Space is optional before ( for anonymous lambdas: ->(x) body
       if !consumed_space && !@token.type?(:"(")
@@ -2454,10 +2457,10 @@ module Tungsten
       if @token.type?(:".")
         receiver = Var.new("self")
         next_token  # consume "."
+        @method_name_ahead = false
       elsif @token.type?(:ID) && @token.value == "self" && check(/\./)
         error "use '-> .method_name' for class methods (not '-> self.method_name')"
       end
-        @method_name_ahead = false
 
       fused_and_parameters = @token.type?(:"&(") || @token.type?(:"<(")
       # `-> //1`: `/` with an arity. The lexer reads the slashes as one `//`.
@@ -2480,8 +2483,12 @@ module Tungsten
       # (identifier names arrive pre-fused as ID_WITH_ARITY). Mirrors the
       # compiled parser's T_SLASH arity branch.
       if arity.nil? && (slash_with_arity || @token.type?(:"/"))
-        next_token unless slash_with_arity
-        if @token.type?(:"*")
+        # The digits alone are the arity: `-> <=>/1 to_s` has a body, not 1 to_s.
+        digits = slash_with_arity ? nil : scan(/\d+/)
+        next_token unless slash_with_arity || digits
+        if digits
+          arity = digits.to_i
+        elsif @token.type?(:"*")
           arity = 0
         elsif @token.type?(:"&")
           arity = :block

@@ -137,6 +137,10 @@ module Tungsten
       "__id__" => true,
       "equal?" => true
     }.freeze
+    # Integer methods of call_primitive_method_from_nodes that Ruby's Integer lacks.
+    INTEGER_ONLY_METHODS = %w[
+      prev tetrate factorial primorial prime? nextprime next_prime prevprime prev_prime
+    ].to_h { |name| [ name, true ] }.freeze
     TYPE_INFO_METHODS = {
       "class" => true,
       "class_name" => true,
@@ -1561,14 +1565,14 @@ module Tungsten
     def visit_binary_op(node)
       op = node.operator
       @profile_binary_ops[op] += 1 if @profile_enabled
-      left = node.left.eval_in(self)
-
-      if op == :|
-        if left.is_a?(Quantity)
       if op == :/ && node.right.is_a?(AST::Int) && node.left.is_a?(AST::Var) && (func = named_function(node.left))
         return method_reference(node, func)
       end
 
+      left = node.left.eval_in(self)
+
+      if op == :|
+        if left.is_a?(Quantity)
           return convert_quantity_pipe(left, node.right)
         end
         if left.is_a?(Numeric) && !node.right.is_a?(AST::Int) && !unit_pipe_rhs_shadowed?(node.right)
@@ -1758,6 +1762,9 @@ module Tungsten
 
     def visit_global_var(node)
       return @self_stack.last if node.name == "$value"
+      if (node.name == "$size" || node.name == "$cap") && @self_stack.last.is_a?(::Array)
+        return @self_stack.last.size
+      end
       if node.name == "$encoding_id" && @self_stack.last.is_a?(Tungsten::ByteArray)
         return @self_stack.last.encoding_id
       end
@@ -2069,6 +2076,7 @@ module Tungsten
       existing = @classes[node.name] || autoload_core_for_reopen(node.name)
       if existing
         w_class = existing
+        link_builtin_superclass(w_class, node.superclass)
       else
         superclass = if node.superclass
           # An explicit `< Super` wins; any `[role]` alongside it (e.g.
@@ -2089,6 +2097,7 @@ module Tungsten
         @classes[node.name] = w_class
       end
       w_class.defining_env ||= @env
+      core = core_source?(@current_file)
 
       effective_body = expand_on_guards(node.body)
 
@@ -2102,7 +2111,7 @@ module Tungsten
             w_method = Runtime::WMethod.new(expr.name, expr.args, body, w_class,
                                             splat_index: expr.splat_index, param_types: expr.param_types,
                                             class_method: class_method, block_param: expr.block,
-                                            defining_env: @env)
+                                            defining_env: @env, core: core)
             if class_method
               w_class.define_class_method(expr.name.to_s, w_method)
             else
@@ -2141,6 +2150,32 @@ module Tungsten
       end
 
       w_class
+    end
+
+    # Whether `file` belongs to the standard library, core/ of the toolchain.
+    def core_source?(file)
+      return false unless file
+
+      (@core_sources ||= {}).fetch(file) do
+        path = File.expand_path(file)
+        root = find_core_root(File.dirname(path))
+        @core_sources[file] = !root.nil? && path.start_with?(File.join(root, "core", ""))
+      end
+    end
+
+    # The engine makes the classes of built-in values itself, without parents.
+    # `+ Int < Integer` in core/ is where Int gets its place among the numbers.
+    def link_builtin_superclass(w_class, superclass_name)
+      return unless superclass_name && w_class.superclass.nil? && w_class.defining_env.nil?
+
+      parent = @classes[superclass_name]
+      if parent.nil? || parent.defining_env.nil?
+        parent = try_autoload_core(superclass_name) || @classes[superclass_name]
+      end
+      return if parent.nil? || parent.equal?(w_class)
+
+      w_class.superclass = parent
+      Runtime::WClass.hierarchy_epoch += 1
     end
 
     # `-> new(@x, @y) ro` — a bare ro/rw body statement on a method with
@@ -2258,6 +2293,26 @@ module Tungsten
       node
     end
 
+    # The function that a bare name stands for: not a variable, not even one
+    # that holds a lambda.
+    def named_function(var)
+      value = resolve_cached_local(var, var.name)
+      value if value.is_a?(AST::Def) && value.name.to_s == var.name
+    end
+
+    # `add/2`: the function `add` as a lambda of two arguments.
+    def method_reference(node, func)
+      arity = node.right.value
+      params = func.args || EMPTY_ARGS
+      required = params.each_with_index.count { |param, i| param.default.nil? && i != func.splat_index }
+      check_arity!("#{func.name}/#{arity}", arity, required) if arity < required
+      check_arity!("#{func.name}/#{arity}", arity, params.size) if arity > params.size && func.splat_index.nil?
+
+      names = Array.new(arity) { |i| "__mr#{i + 1}" }
+      call = AST::Call.new(nil, func.name, names.map { |name| AST::Var.new(name) }).copy_location_from(node)
+      visit_def(AST::Def.new(nil, names.map { |name| AST::Arg.new(name) }, call))
+    end
+
     def bind_closure_block(block)
       return nil unless block
 
@@ -2293,26 +2348,6 @@ module Tungsten
         if File.exist?(cache_path)
           payload = Tungsten::Runtime::CacheIntegrity.unwrap(File.binread(cache_path))
           payload ? Marshal.load(payload) : {}
-    # The function that a bare name stands for: not a variable, not even one
-    # that holds a lambda.
-    def named_function(var)
-      value = resolve_cached_local(var, var.name)
-      value if value.is_a?(AST::Def) && value.name.to_s == var.name
-    end
-
-    # `add/2`: the function `add` as a lambda of two arguments.
-    def method_reference(node, func)
-      arity = node.right.value
-      params = func.args || EMPTY_ARGS
-      required = params.each_with_index.count { |param, i| param.default.nil? && i != func.splat_index }
-      check_arity!("#{func.name}/#{arity}", arity, required) if arity < required
-      check_arity!("#{func.name}/#{arity}", arity, params.size) if arity > params.size && func.splat_index.nil?
-
-      names = Array.new(arity) { |i| "__mr#{i + 1}" }
-      call = AST::Call.new(nil, func.name, names.map { |name| AST::Var.new(name) }).copy_location_from(node)
-      visit_def(AST::Def.new(nil, names.map { |name| AST::Arg.new(name) }, call))
-    end
-
         else
           {}
         end
@@ -2712,22 +2747,10 @@ module Tungsten
           end
         else
           if !recv.is_a?(::String) && !(recv.is_a?(Tungsten::CharValue) && recv.respond_to?(node.name)) && (w_class = primitive_runtime_class(recv))
-            if (overloads = typed_overload_group(w_class, node.name))
-              return dispatch_typed_overload(recv, w_class, overloads, node, block)
-            end
+            source_result = call_primitive_source_method(recv, w_class, node, block)
+            return source_result unless source_result.equal?(NO_DIRECT_CALL)
 
-            method = resolve_w_method(node, w_class, node.name)
-            if method
-              begin
-                return call_w_method_from_nodes(recv, method, node.args, block, call_node: node)
-              rescue Tungsten::Error => e
-                if e.message.include?("undefined method 'ccall'") && !hidden_ruby_object_method?(node.name) && recv.respond_to?(node.name)
-                  args = evaluate_args(node.args)
-                  return recv.public_send(node.name, *args)
-                end
-                raise
-              end
-            elsif recv.is_a?(Runtime::PackedNode)
+            if recv.is_a?(Runtime::PackedNode)
               argc = (node.args || EMPTY_ARGS).length
               if argc == 0 && (mm = w_class.lookup_method("method_missing", argc: 1))
                 return call_w_method(recv, mm, [node.name.to_sym], block, call_node: node)
@@ -2745,7 +2768,7 @@ module Tungsten
 
           if TYPE_INFO_METHODS[node.name]
             tungsten_type_info(recv, node.name)
-          elsif (method_builtin = @method_builtins[node.name])
+          elsif (method_builtin = @method_builtins[node.name]) && Runtime::Builtins.applies?(recv, node.name)
             args = evaluate_args(node.args)
             invoke_method_builtin(method_builtin, recv, args, block)
           elsif recv.nil?
@@ -2753,13 +2776,11 @@ module Tungsten
           elsif hidden_ruby_object_method?(node.name)
             undefined_method(recv, node)
           else
-            unless recv.respond_to?(node.name)
+            unless ruby_method?(recv, node.name)
               if (w_class = primitive_runtime_class(recv))
                 try_autoload_core(w_class.name)
-                w_class = primitive_runtime_class(recv)
-                if (method = resolve_w_method(node, w_class, node.name))
-                  return call_w_method_from_nodes(recv, method, node.args, block, call_node: node)
-                end
+                source_result = call_primitive_source_method(recv, primitive_runtime_class(recv), node, block)
+                return source_result unless source_result.equal?(NO_DIRECT_CALL)
               end
               # call_ruby_method_from_nodes answers Regexp#match_data itself.
               undefined_method(recv, node) unless recv.is_a?(Regexp) && node.name == "match_data"
@@ -2786,6 +2807,8 @@ module Tungsten
           when 3
             val = node.args && !node.args.empty? ? node.args[0].eval_in(self) : nil
             return interpreted_value_bits(val) if node.name == "wvalue_bits"
+
+            return sign_extend(val & W_PAYLOAD_MASK, 48) if val.is_a?(Integer) && val >> 48 == -6
 
             if val.is_a?(Integer) && val >> 48 == -7 && ((val >> 1) & 7) <= 5
               length = (val >> 1) & 7
@@ -2914,6 +2937,8 @@ module Tungsten
           return invoke_builtin(builtin, nil, args, block)
         end
 
+        return visit_call(node.self_call) if builtin_self_answers?(name)
+
         # Δ-prefixed identifier: an UNDEFINED `Δx` reads as `x - x'`
         # (x - @1.x) — the prime-notation delta. Mirrors the compiled
         # lowering's lower_var fallback; a real Δx variable or method
@@ -2941,6 +2966,67 @@ module Tungsten
           undefined_name(name, node)
         end
       end
+    end
+
+    # Runs what a class body says about a built-in value, or answers
+    # NO_DIRECT_CALL. Core's source works on the native layout ($size, the bits
+    # of $value), so for a method the engine has itself the engine's own one
+    # answers; the source fills the gaps. A program's own `+ Array` comes first.
+    def call_primitive_source_method(recv, w_class, node, block)
+      if (overloads = typed_overload_group(w_class, node.name)) &&
+         !(overloads.any?(&:core) && own_method?(recv, node.name))
+        return dispatch_typed_overload(recv, w_class, overloads, node, block)
+      end
+
+      method = resolve_w_method(node, w_class, node.name)
+      if method&.core
+        return NO_DIRECT_CALL if own_method?(recv, node.name)
+
+        # Int's source reads a 48-bit payload; a wider integer answers with
+        # what Integer and its parents say.
+        if method.defining_class.name == "Int" && recv.is_a?(::Integer) && !recv.between?(W_INT48_MIN, W_INT48_MAX)
+          method = method.defining_class.superclass&.lookup_method(node.name, argc: (node.args || EMPTY_ARGS).size)
+        end
+        method = nil if method&.abstract?
+      end
+      return NO_DIRECT_CALL unless method
+
+      begin
+        call_w_method_from_nodes(recv, method, node.args, block, call_node: node)
+      rescue Tungsten::Error => e
+        raise unless e.message.include?("undefined method 'ccall'") && ruby_method?(recv, node.name)
+
+        recv.public_send(node.name, *evaluate_args(node.args))
+      end
+    end
+
+    # Whether a bare name is a call on the built-in value whose method is
+    # running, as `include?(sub)` is in String#contains?.
+    def builtin_self_answers?(name)
+      recv = @self_stack.last
+      return false if recv.nil? || recv.is_a?(Runtime::WObject) || recv.is_a?(Runtime::WClass)
+      return true if own_method?(recv, name)
+
+      w_class = primitive_runtime_class(recv)
+      return false unless w_class
+
+      try_autoload_core(w_class.name) unless w_class.lookup_method(name)
+      !w_class.lookup_method(name).nil?
+    end
+
+    # Whether the engine answers `name` for a built-in value without core's source.
+    def own_method?(recv, name)
+      return true if TYPE_INFO_METHODS.key?(name) || ruby_method?(recv, name)
+      return true if recv.is_a?(::Integer) && INTEGER_ONLY_METHODS.key?(name)
+
+      @method_builtins.key?(name) && Runtime::Builtins.applies?(recv, name)
+    end
+
+    # BigDecimal#sign answers a code for the kind of number (2, -2, 3, ...).
+    def ruby_method?(recv, name)
+      return false if hidden_ruby_object_method?(name) || (name == "sign" && recv.is_a?(::BigDecimal))
+
+      recv.respond_to?(name)
     end
 
     def call_method(func, arg_nodes, block = nil)
@@ -5183,6 +5269,8 @@ module Tungsten
       builtin = @builtins[name]
       return builtin.call(nil, [], nil) if builtin
 
+      return visit_call(node.self_call) if builtin_self_answers?(name)
+
       # Δ-prefixed identifier: an UNDEFINED `Δx` reads as `x - x'`
       # (x - @1.x) — the prime-notation delta. Mirrors the compiled
       # lowering's lower_var fallback; a real Δx resolves above.
@@ -5262,7 +5350,7 @@ module Tungsten
         if expr.is_a?(Tungsten::AST::Def)
           w_method = Runtime::WMethod.new(expr.name, expr.args, expr.body, w_trait,
                                           splat_index: expr.splat_index, block_param: expr.block,
-                                          defining_env: @env)
+                                          defining_env: @env, core: core_source?(@current_file))
           w_trait.define_method(expr.name.to_s, w_method)
         elsif accessor_declaration?(expr)
           define_accessor(w_trait, expr)
@@ -6324,12 +6412,16 @@ module Tungsten
         block ? recv.public_send(name) { |*bargs| invoke_block(block, bargs) } : recv.public_send(name)
       when 1
         arg0 = arg_nodes[0].eval_in(self)
+        return send_with_lambda(recv, name, [], arg0) if !block && arg0.is_a?(Tungsten::AST::Def)
+
         block ? recv.public_send(name, arg0) { |*bargs| invoke_block(block, bargs) } : recv.public_send(name, arg0)
       when 2
         arg0 = arg_nodes[0].eval_in(self)
         arg1 = arg_nodes[1].eval_in(self)
         if block
           recv.public_send(name, arg0, arg1) { |*bargs| invoke_block(block, bargs) }
+        elsif arg1.is_a?(Tungsten::AST::Def)
+          send_with_lambda(recv, name, [ arg0 ], arg1)
         else
           recv.public_send(name, arg0, arg1)
         end
@@ -6339,10 +6431,17 @@ module Tungsten
         arg2 = arg_nodes[2].eval_in(self)
         if block
           recv.public_send(name, arg0, arg1, arg2) { |*bargs| invoke_block(block, bargs) }
+        elsif arg2.is_a?(Tungsten::AST::Def)
+          send_with_lambda(recv, name, [ arg0, arg1 ], arg2)
         else
           recv.public_send(name, arg0, arg1, arg2)
         end
       end
+    end
+
+    # `list.group_by(-> (x) x % 2)`: a lambda in last place is the block.
+    def send_with_lambda(recv, name, args, lambda)
+      recv.public_send(name, *args) { |*values| call_lambda_with_values(lambda, values) }
     end
 
     def hidden_ruby_object_method?(name)
@@ -6931,6 +7030,8 @@ module Tungsten
     def call_lambda_with_values(func, values)
       closure_env = func.closure_env || @env
       params = func.args || EMPTY_ARGS
+      # One array for several parameters is spread over them, as in invoke_block.
+      values = values[0] if params.size > 1 && values.size == 1 && values[0].is_a?(Array)
       method_env = new_param_env(closure_env, params, func, barrier: true)
       params.each_index do |i|
         method_env.set_slot(i, i < values.size ? values[i] : nil)
@@ -7118,6 +7219,7 @@ module Tungsten
       when TrueClass, FalseClass then @classes["Boolean"]
       when NilClass then @classes["Nil"]
       when ::Float then @classes["Float"]
+      when ::BigDecimal then @classes["Decimal"]
       when Tungsten::CharValue
         try_autoload_core("Codepoint") unless @classes["Codepoint"]
         recv.ascii? ? (@classes["Char"] || @classes["Codepoint"]) : (@classes["Codepoint"] || @classes["Char"])

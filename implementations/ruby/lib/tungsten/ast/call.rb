@@ -67,6 +67,11 @@ module Tungsten::AST
       @has_parens = parens
     end
 
+    # The same call written on self.
+    def self_call
+      @self_call ||= Call.new(Self.new, name, args, block).copy_location_from(self)
+    end
+
     def eval_in(interp)
       interp.visit_call(self)
     end

@@ -1475,6 +1475,7 @@ typedef struct WExceptionFrame {
     uint8_t heap_owned;     /* compiler push; eligible for TLS pool reuse */
     uint8_t on_stack;       /* still linked from w_exception_stack */
     uint8_t discard_error;  /* landing pad ignores error payload */
+    uint8_t runs_ensure;    /* a block exit passes through this frame */
 } WExceptionFrame;
 
 extern __thread WExceptionFrame *w_exception_stack;

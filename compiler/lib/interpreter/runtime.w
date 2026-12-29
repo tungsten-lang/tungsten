@@ -1174,13 +1174,14 @@
     if block != nil
       return call_block1(block, elem)
     if args != nil && args.size() >= 1
+      raise "no block given" if args[0] == nil
       # A closure argument is the iteratee itself (paren-lambda spelling);
       # anything else is a method name to send (symbol-to-proc).
       cand = args[0]
       if type(cand) == "Array" && cand.size() == 2 && is_ast_node?(cand[1]) && ast_kind(cand[1]) == :block
         return call_block1(cand, elem)
       return dispatch_method(elem, "" + args[0].to_s(), [], nil, @env)
-    raise "expected a block or a method symbol"
+    raise "no block given"
 
   # ── Closed-form Σ (interpreter side) ────────────────────────────
   # If `f` is a Block whose body is an integer polynomial in its single

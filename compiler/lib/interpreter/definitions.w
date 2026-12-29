@@ -545,8 +545,11 @@
     raw = "" + ast_get(node, :raw).to_s()
     parsed = interp_parse_duration(raw)
     if parsed[:mode] == 0
-      return ccall("w_duration_ns", parsed[:ns])
-    ccall("w_duration_months_ms", parsed[:months], parsed[:ms])
+      ns = parsed[:ns] ## i64
+      return ccall("w_duration_ns", ns)
+    months = parsed[:months] ## i64
+    ms = parsed[:ms] ## i64
+    ccall("w_duration_months_ms", months, ms)
 
   # Mirror of lowering/literals.w parse_duration — kept local so the
   # interpreter does not depend on the lowering chain.

@@ -3059,14 +3059,15 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
       rhs = lower_expression(ctx, node.right)
 
       # Unbox each operand according to its type
-      if lt_flt
+      # A boxed integer may be past 64 bits: only the runtime can convert it.
+      if lt_flt || lhs[:type] == :i64
         lhs_f = ensure_raw_f64(wfn, lhs)
       else
         lhs_raw = ensure_raw_machine_int(wfn, lhs, lt, lt)
         lhs_f = next_temp(wfn)
         emit_machine_int_to_f64(wfn, lt, lhs_f, lhs_raw)
 
-      if rt_flt
+      if rt_flt || rhs[:type] == :i64
         rhs_f = ensure_raw_f64(wfn, rhs)
       else
         rhs_raw = ensure_raw_machine_int(wfn, rhs, rt, rt)
@@ -3780,6 +3781,11 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
       opraw = node.operand.raw
       neg_raw = opraw
       if opraw != nil
+        # A number in another base is negated by value: "-0x..." reads as
+        # digits below, without its sign.
+        if !decimal_int_literal?(opraw)
+          negated = 0 - node.operand.value
+          return lower_int(ctx, Tungsten:AST:Int.new(negated, nil, "" + negated.to_s()))
         neg_raw = "-" + opraw
       return lower_int(ctx, Tungsten:AST:Int.new(0 - node.operand.value, node.operand.format, neg_raw))
     if node.op == :PLUS

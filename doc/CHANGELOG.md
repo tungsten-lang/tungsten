@@ -2,6 +2,52 @@
 
 ## Unreleased
 
+- **`break` in a block ends its call** — `xs.map`, `each_with_index`, `times`,
+  `each_byte` or a method of your own went on with the next element in compiled
+  code; only `each` stopped. The call is over now however deep below it the
+  block runs, and its value is nil, or for `each` the receiver. In a lambda
+  `break` ends the lambda. `spec/parity/break_ends_the_call_spec.w`.
+- **`ensure` runs when a block returns** — a `return` or `break` in a block
+  skipped the `ensure` bodies of every method between the block and the place it
+  left to. `spec/parity/ensure_on_block_exit_spec.w`.
+- **Operators reject what is no number** — `5 - nil` was 5, and `5 * [1, 2]`,
+  `-"5"`, `nil / 2` or `"a" >> 1` were 0 or nil. They raise a `TypeError` that
+  names both: `cannot multiply Int by Array`. The interpreter crashed on some of
+  them. `spec/parity/operators_on_other_values_spec.w`.
+- **A variable may change its type** — compiled code kept one type for a local
+  variable, that of the assignment it had read last, so that a variable that is
+  a text here and a list there gave wrong sizes or a memory fault. It also
+  missed assignments to parameters in conditions, arguments, interpolations and
+  `case` without a subject. `spec/parity/assigned_variable_types_spec.w`.
+- **`with` and `rescue` variables keep their last value** — after the loop or
+  the rescue they had their old value in compiled code, and a function did not
+  see `a, b = b, a` at the top level.
+  `spec/parity/loop_and_rescue_variables_spec.w`.
+- **A cast converts the value of its whole expression** — `(x >> 64) ## i64`,
+  `(x / y) ## i64` and `(x + 1) ## u64` cut `x` to 64 bits before they computed,
+  and `2.9 ## i64` or `(3/4) ## i64` gave 0. A shift by a literal count of the
+  word's width or more gives 0, or the sign.
+  `spec/parity/machine_int_cast_spec.w`.
+- **A float and an integer past 64 bits** — compiled code used the low 64 bits
+  of the integer: `~1.0e20 < 200000000000000000000` was false.
+  `spec/parity/float_and_large_integer_spec.w`.
+- **Negative hexadecimal literals keep their sign** — `-0x1000000000000` was
+  positive in compiled code, as were binary and octal ones past 47 bits.
+- **Long integer literals are right on x86-64** — a literal or text of 77 digits
+  or more kept only its lowest word there when Cinder compiled the runtime.
+  `spec/numeric/long_integer_literals_spec.w`.
+- **A `case` expression or a lambda ends with its body** — a next line that
+  starts with `[`, `-` or `*` was read as an index, a subtraction or a product
+  of it.
+- **Text and list methods check what they are given** — a text as the start
+  position of `index` was taken for 1, a lambda as the replacement of `gsub`
+  was printed, `ljust`, `rjust` and `center` could cut a character of the fill
+  in half, and a Symbol matched no pattern. `find_index` and `slice(range)` work
+  in the interpreter, `step` with a block on a range in a variable in compiled
+  code. `spec/parity/text_and_list_arguments_spec.w`.
+- **The interpreter knows `&.` with arguments and blocks** and prints objects,
+  classes, closures, ranges and durations below a millisecond as compiled code
+  does.
 - **Powers modulo a small even number are right** — `7.pow(2, 1000)` gave 0, or
   a different number at each run, or never ended: setting up the reduction
   overwrote a modulus below 2^47, and the first remainder was read from freed

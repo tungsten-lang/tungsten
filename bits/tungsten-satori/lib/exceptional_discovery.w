@@ -1029,8 +1029,8 @@
   -> new(@source,@g,@ty,poly,height = nil,max_copies = nil,@dimension = nil,cross = false,simple = false)
     @unrestricted = cross == :unrestricted
     @classified = cross == :classified
-    bounds = @classified || cross == :bounds
-    input = cross == :input || bounds
+    @bounds_only = cross == :bounds
+    input = cross == :input || @classified || @bounds_only
     if input
       cross = false
     @field = @ty.name == "rat" ? "ℚ" : "ℝ"
@@ -1051,7 +1051,7 @@
     fit = -> (frame)
       model = GradedLieAlgebra.new(frame.mod,frame.system,@g.ctx)
       natural = false
-      if bounds && [6,9].include?(@g.dim) && frame.system.kind == "A1"
+      if input && [6,9].include?(@g.dim) && frame.system.kind == "A1"
         chain = []
         @g.dim.times -> (i) chain.push([2*i+1-@g.dim,1])
         weights = frame.system.coroots[0]
@@ -1588,7 +1588,7 @@
       construct(@lie)
       split_cartan()
       @uses_carrier = true
-      Sl2Transport.new(@source,@g,@ty,@lines,@frame).emit(@lie.n,@classified)
+      Sl2Transport.new(@source,@g,@ty,@lines,@frame).emit(@lie.n,@classified,@bounds_only)
       UnitaryCertificate.new(@source+"Unitary",@ty,@lines,@lie.fit,d).emit(@source+"Stab")
       if @classified
         @lines.push("-- [@name] minimum assuming carrier.Matrix [@n]")

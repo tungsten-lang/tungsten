@@ -279,6 +279,40 @@ def damaged_orbits(lines, broken)
   end
 end
 
+# Compare the recovered nodes to the convention proved by number.order.
+# The independent signed inventory starts D from its short side, and
+# F4 from its long side. Both need an explicit change of numbering.
+def numbering_proof(lines, type, nodes)
+  name = "diagram.#{type}"
+  rank = nodes.size
+  form = case type[0]
+         when "A" then "number.line 0 1 1"
+         when "B" then "number.line (#{rank}-1) 2 1"
+         when "C" then "number.line (#{rank}-2) 1 2"
+         when "D"
+           nodes = [*nodes.take(rank-1).reverse, nodes.last]
+           "number.fork (#{rank}-3) 1"
+         when "E" then "number.fork 2 (#{rank}-4)"
+         when "F"
+           nodes = nodes.reverse
+           "number.line 1 1 2"
+         when "G" then "number.line 1 3 1"
+         end
+  diagram_vector(lines, "#{name}permutation", nodes, "ℕ")
+  lines << "+ #{name}number : number.Copy #{rank} #{name}entries (#{form})"
+  lines << "  refine ⟨#{name}permutation,?_,?_,?_⟩ <;> decide"
+  lines << "+ #{name}normal : number.Canonical #{rank} (#{form})"
+  branch = "ABCDEFG".index(type[0])
+  lines << "  " + "right; " * branch + (branch == 6 ? "" : "left; ") +
+    case type[0]
+    when "A" then "exact ⟨0,rfl⟩"
+    when "E" then "exact ⟨by omega,by omega,rfl⟩"
+    else "exact ⟨by omega,rfl⟩"
+    end
+  lines << "+ #{name}layout : ∃ t a b c, dyn.family t a b c ∧ dyn.ranks #{rank} t a b c ∧ dyn.Layout #{rank} (#{form}) t a b c"
+  lines << "  exact dyn.layout #{rank} (#{form}) (#{form}) (by omega) #{name}normal (by intro i hi j hj; rfl)"
+end
+
 def check_dynkin_families(satori, path)
   lines = ["import algebra.sl2_diagram"]
   highest_proofs(satori, lines)
@@ -318,6 +352,7 @@ def check_dynkin_families(satori, path)
       classical += inventory.size
     end
     inventory_proof(lines, "diagram.#{type}", recovered, inventory, node)
+    numbering_proof(lines, type, nodes)
     check_natural_path(lines, "diagram.#{type}", ordered) if type.start_with?("A")
     if type.start_with?("B", "C", "D")
       signed_proof(lines, type, ordered, count)
@@ -349,6 +384,8 @@ def check_dynkin_families(satori, path)
     out.scan(/^✓ sample\.\w+\.spectrum /).size == HIGHEST_CASES.size &&
     out.scan(/^✓ sample\.\w+\.count /).size == HIGHEST_CASES.size &&
     out.scan(/^✓ small\.\w+\.spectrum /).size == 12 &&
+    out.scan(/^✓ diagram\.\w+number /).size == ROOT_TYPES.size &&
+    out.scan(/^✓ diagram\.\w+layout /).size == ROOT_TYPES.size &&
     out.scan(/^✓ diagram\.\w+shape /).size == ROOT_TYPES.size &&
     out.scan(/^✓ diagram\.\w+quotient /).size == ROOT_TYPES.size &&
     out.scan(/^✓ diagram\.\w+adjoint /).size == adjoints.size &&
@@ -360,6 +397,7 @@ def check_dynkin_families(satori, path)
     out.scan(/^✓ diagram\.\w+labels /).size == orbits.values.sum(&:size) &&
     out.scan(/^✓ diagram\.\w+natural /).size == ROOT_TYPES.keys.count { |type| type.start_with?("A") } &&
     out.scan(/^✓ diagram\.\w+dimension /).size == ROOT_TYPES.size
+  puts "Certified node permutations and layouts on #{ROOT_TYPES.size} recovered diagrams"
   puts "Audited 12 recognition models and #{HIGHEST_CASES.size} highest-weight spectra with exact multiplicity checks"
   puts "Derived Serre relations on #{ROOT_TYPES.size} diagrams and proved descent for #{signs.size} minuscule modules"
   puts "Certified #{ROOT_TYPES.size} quotient inventories and #{adjoints.size} fundamental adjoints"

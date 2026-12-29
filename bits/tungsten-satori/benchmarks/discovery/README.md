@@ -404,12 +404,20 @@ Separate audits cover complete reducibility and the finite rank argument.
 Negative tests change the intertwining identities, the embedding
 hypotheses and the dimension lower bound.
 
+Use `ruby "$D/run.rb" --minima /tmp/satori` to test the sharp bounds
+with plain `--prove-input`. A single run combines the rational quintic
+and real octic. The harness requires `rootBound` to use exactly the
+premises of `abstractBound`, checks the recovered generators and simple
+witnesses, then audits the full script. Raising either claimed minimum
+by one must fail.
+
 Both suites also run ten [dimension tests](carrier_checks.rb) on the
 [binary quintic and octic](EXCEPTIONAL.md#binary-quintic-and-octic).
 Each runs over ℚ and ℝ, after a rational shear, a real coordinate
 permutation and a signed rational rescaling with an axis swap.
 Each proves an unconditional interval, 18–36 or 15–24. The first three
-presentations use `--classified` to check the conditional proofs too.
+presentations use `--classified` to check both `rootBound` and the
+additional conditional proofs.
 The last two use `--bounds` alone. The harness reads the
 marked generators and the adjoint character from the printed brackets
 and verifies the Cartan matrix, Weyl group and simplicity witnesses.
@@ -471,6 +479,19 @@ under reflections and check 186,172 ordered root pairs. They hide the
 node order and change coordinates by a signed shear. After recovering
 the simple roots and Cartan entries they reconstruct the paths or forks
 and send the arm heights, shapes and dimensions to Satori for audit.
+For each recovered diagram, Satori checks that a permutation maps
+every directed entry to the canonical matrix and derives the family
+layout. The benchmark rejects a repeated node and reversed bonds.
+The [exceptional tables](exceptional_tables.rb) enumerate all 498 roots
+of G₂, F₄, E₆, E₇ and E₈. The harness compares the regenerated tables
+byte for byte with the prelude. Satori checks the tables by reflection
+and rejects damaged counts or bond directions. To regenerate them, run
+
+```sh
+ruby "$D/exceptional_tables.rb" > /tmp/exceptional_inventory.sat
+cmp /tmp/exceptional_inventory.sat "$D/../../prelude/algebra/exceptional_inventory.sat"
+```
+
 The [inventory checks](inventory_checks.rb) produce a proof of the
 complete root list on any matching quotient for each diagram. Root
 subtraction and highest-root labels independently identify the same

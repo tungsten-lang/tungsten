@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "dynkin_checks"
+require_relative "exceptional_tables"
 require_relative "fundamental_checks"
 
 # Independently exhaust the defining characters up to the candidate
@@ -656,7 +657,37 @@ def check_simplicity(satori, path, only: nil, combined: false)
       "bridge" => ["h 1 < h 0", "h 0 < h 1"],
       "cycle" => ["(a : h n = h 0)", "(a : h n = h n)"]
     }],
+    "dynkin_numbering" => ["number", {
+      "cross" => ["if j = k then", "if j ≠ k then"],
+      "center" => ["if i = 0 then a c j", "if i = 1 then a c j"],
+      "spine" => ["number.line l u v i b", "number.line l v u i b"],
+      "branch" => ["number.fork (n x) (n y)", "number.fork (n y) (n x)"],
+      "order" => ["number.Copy m a A", "number.Copy (m+1) a A"]
+    }],
+    "dynkin_classical" => ["number", {
+      "odd" => ["number.line n 2 1", "number.line n 1 2"],
+      "symplectic" => ["number.line (n-1) 1 2", "number.line (n-1) 2 1"],
+      "even" => ["number.fork (n-2) 1", "number.fork (n-1) 1"]
+    }],
+    "quotient_numbering" => ["number", {
+      "relabel" => ["(fun i => e (f i))", "(fun i => e (f 0))"],
+      "quotient" => ["number.Canonical l A", "number.Canonical (l+1) A"]
+    }],
+    "highest_coordinates" => ["chart", {
+      "extend" => ["chart.exists (d+1)", "chart.exists (d+2)"],
+      "dimension" => ["sl2.Dimension.real m o d", "sl2.Dimension.real m o (d+1)"],
+      "carrier" => ["hw.carrier d o", "hw.carrier (d+1) o"],
+      "choices" => ["(hi : d ≤ 8)", "(hi : d ≤ 9)"]
+    }],
+    "exceptional_inventory" => ["exceptional", {
+      "G2.check" => ["number.line 1 3 1", "number.line 1 1 3"],
+      "F4.check" => ["number.line 1 1 2", "number.line 1 2 1"],
+      "E6.check" => ["72", "71"],
+      "E7.check" => ["126", "125"],
+      "E8.check" => ["240", "239"]
+    }],
     "diagram" => ["dyn", {
+      "layout" => ["(pos : 0 < l)", "(pos : 0 ≤ l)"],
       "linear" => ["l*(l+1)", "l*(l+2)"],
       "signed" => ["2*l*l", "2*l*l+1"],
       "even" => ["+ 2*l", "+ l"],
@@ -680,17 +711,24 @@ def check_simplicity(satori, path, only: nil, combined: false)
   tests = only.to_h { |file| [file, tests.fetch(file)] } if only
   broken = {}
   tests.each do |file, (prefix, changes)|
-    name = %w[base size tree diagram fund adj invt mini chain family stock weight signed strings polar lift walk cs triword hw small].include?(prefix) || file.start_with?("complex_", "triangular_") ? file : "sl2_#{file}"
+    name = %w[base size tree diagram fund adj invt mini chain family stock weight signed strings polar lift walk cs triword hw small number chart exceptional].include?(prefix) || file.start_with?("complex_", "triangular_") ? file : "sl2_#{file}"
     prelude = File.expand_path("../../prelude/algebra/#{name}.sat", __dir__)
     src = File.read(prelude)
     abort "unexpected #{file} axiom" if src.match?(/^\s*(?:@\[[^\]]+\]\s*)?axiom\b/)
     groups = { prefix => changes }
-    if file == "diagram"
-      boundary = src[/^-> torus\.recognition .*?(?=^\+ )/m]
-      layout = src[/^prop_structure dyn\.Layout .*?(?=^\+ )/m]
-      abort "recognition assumes a representation" unless boundary&.include?("dyn.Layout") &&
-        layout&.include?("hw.carrier") && !(boundary + layout).match?(/cx\.(?:Action|modules|form)|hw\.(?:Local|models|table)|dyn\.Models/)
-      groups["torus"] = { "read" => ["torus.recognition n o", "torus.recognition (n+1) o"] }
+    if file == "exceptional_inventory"
+      abort "stale exceptional inventories" unless src == exceptional_tables
+    elsif file == "diagram"
+      boundary = src[/^\+ torus\.recognition .*?(?=^\+ )/m]
+      abort "recognition requires external data" unless boundary&.include?("number.quotient") &&
+        boundary.include?("dyn.layout") && !src.include?("-> torus.recognition ") &&
+        !boundary.match?(/hw\.carrier|cx\.Action|dyn\.Models/)
+      groups["torus"] = {
+        "recognition" => ["(small : cx.codim P n < 36)", "(small : cx.codim P n < 37)"],
+        "read" => ["2 ≤ d ∧ d ≤ 8", "2 ≤ d ∧ d ≤ 7"],
+        "lower.rat" => ["bound ≤ cx.codim P n", "bound < cx.codim P n"],
+        "lower.real" => ["bound ≤ cx.codim P n", "bound < cx.codim P n"]
+      }
       groups["cx"] = {
         "faithful" => ["(hit : ¬ P v)", "(hit : P v)"],
         "bound.rat" => ["bound = 36", "bound = 37"]
@@ -703,7 +741,7 @@ def check_simplicity(satori, path, only: nil, combined: false)
     out, ok, = run(satori, "--audit", "--no-cache", prelude)
     names = src.scan(/^\+ ([\w.]+)/).flatten
     abort out unless ok && out.scan(/^✓ ([\w.]+) :/).flatten == names
-    if %w[size tree diagram fund adj invt mini chain family stock weight signed strings polar lift walk cs triword hw small].include?(prefix) || file == "diagram"
+    if %w[size tree diagram fund adj invt mini chain family stock weight signed strings polar lift walk cs triword hw small number chart exceptional].include?(prefix) || file == "diagram"
       check_quotient_mutations(satori, path, src, quotient_mutations(src, groups))
     else
       groups.each { |name, edits| check_ambient_failures(satori, path, src, name, edits) }
@@ -713,6 +751,10 @@ def check_simplicity(satori, path, only: nil, combined: false)
   return unless combined
 
   lines = ["import algebra.sl2_diagram"]
+  broken["broken.number.repeat"] = <<~SAT
+    + broken.number.repeat : number.Copy 2 (number.line 1 3 1) (number.line 1 3 1)
+      refine ⟨(fun i => 0),?_,?_,?_⟩ <;> decide
+  SAT
   damaged_orbits(lines, broken)
   damaged_inventories(lines, broken)
   damaged_signed(lines, broken)
@@ -862,11 +904,59 @@ def check_cartan(proof, h, ops, rank, roots)
     law.include?("diagram.derive n B P Q.quotient K T R system central basis") &&
     law.include?("base.derive n B P Q.quotient K T R system central") &&
     !law.match?(/recognition|jordan\.split|tri\.closed|carrier\.|dyn\.|factor\./)
-  if proof.include?("+ #{h}.rootBound ")
+  if proof.include?("+ #{h}.diagramBound ")
     check_inventory_proof(proof, h, simple, roots.values)
     check_fundamental_modules(proof, h, ops, simple, roots, diag, torus, dual)
   end
   [point, gram.determinant]
+end
+
+# The cheap bound and the sharp bound must quantify over identical input
+# data. In particular the latter cannot ask for an ordered diagram or a model.
+def check_root_bound(proof, h, n, field)
+  original = proof[/^\+ #{h}\.abstractBound (.*?) : \d+ ≤ n$/m, 1]
+  law = proof[/^\+ #{h}\.rootBound .*?(?=^\+ |^-> |^-- |\z)/m]
+  abort "unexpected premises on #{h}.rootBound" unless original&.include?("sl2.Lie.#{field}") &&
+    original.include?("sl2.Dimension.#{field}") && original.include?(".sourceAction") &&
+    original.include?(".sourceBracket") && !original.match?(/β|carrier\.|recognition|dyn\.|hw\.|torus\.|cx\.|factor\./) &&
+    law&.start_with?("+ #{h}.rootBound #{original} : #{n} ≤ n\n") &&
+    law.include?("torus.read n B P Q.quotient K T R system central analysis") &&
+    law.include?("torus.lower.#{field} mix o c br L n B P p Q data")
+end
+
+def check_simple_witness(labels, h, width, n)
+  abort "missing simplicity" unless labels.include?("#{h}.simple")
+  %w[recover restrict skew jacobi].each do |law|
+    count = law == "recover" ? width + 3 : n
+    abort "missing #{law}" unless (1..count).all? { |i| labels.include?("#{h}.#{law}#{i}") }
+  end
+end
+
+def run_minima(satori)
+  Dir.mktmpdir("satori-minima") do |dir|
+    path = File.join(dir, "minima.sat")
+    quintic = File.read(File.join(__dir__, "tensor_quintic.sat"))
+    octic = File.read(File.join(__dir__, "tensor_octic.sat")).tr("ℚ", "ℝ")
+    File.write(path, [quintic, octic].join("\n"))
+    proof, ok, gen = run(satori, "discover-extension", "--prove-input", path)
+    abort proof unless ok
+    abort "classification in direct mode" if proof.match?(/carrier\.Matrix|cx\.recognition|\.diagramBound/)
+    labels = proof.scan(/^\+ ([\w.]+)/).flatten
+    broken = {}
+    [["quinticGrade", 6, 18, 36, "rat"], ["octicGrade", 9, 15, 24, "real"]].each do |h, width, floor, n, field|
+      check_root_bound(proof, h, n, field)
+      check_source_generators(proof, h, labels, width, n, floor: floor)
+      verify_simple_orbit(proof, h, n)
+      check_simple_witness(labels, h, width, n)
+      broken.merge!(quotient_mutations(proof, h => { "rootBound" => [" : #{n} ≤ n", " : #{n+1} ≤ n"] }))
+    end
+    File.write(path, proof)
+    out, ok, audit = run(satori, "--audit", "--no-cache", path)
+    abort out unless ok && labels == labels.uniq && out.scan(/^✓ ([\w.]+) :/).flatten == labels
+    check_quotient_mutations(satori, path, proof, broken)
+    puts "Quintic ℚ minimum 36 and octic ℝ minimum 24, #{labels.size} proofs, #{(gen+audit).round(3)} s"
+    puts "Rejected both overstated lower bounds"
+  end
 end
 
 # Check both fields in a single discovery session. Only the second
@@ -874,7 +964,8 @@ end
 def run_cartan(satori, scope: :all)
   Dir.mktmpdir("satori-cartan") do |dir|
     path = File.join(dir, "cartan.sat")
-    files = %w[quotient_rank quotient_dimension cartan_heights dynkin_topology dynkin_order dynkin_family dynkin_rank root_inventory
+    files = %w[dynkin_numbering dynkin_classical quotient_numbering highest_coordinates exceptional_inventory
+               quotient_rank quotient_dimension cartan_heights dynkin_topology dynkin_order dynkin_family dynkin_rank root_inventory
                cartan_inventory quotient_weights quotient_labels signed_roots signed_count signed_inventory
                minuscule_action minuscule_form quotient_action
                quotient_generators commutator_paths operator_coroots minuscule_paths
@@ -900,7 +991,7 @@ def run_cartan(satori, scope: :all)
     proof, ok, gen = run(satori, "discover-extension", "--prove-input", "--classified", path)
     abort proof unless ok
     [["quinticGrade", "C4", 36, "rat"], ["octicGrade", "A4", 24, "real"]].each do |h, type, n, field|
-      abort "missing classified bound" unless proof.include?("+ #{h}.rootBound ")
+      check_root_bound(proof, h, n, field)
       _, rank, roots = check_root_data(proof, h, type, n, "adjoint")
       point, det = check_cartan(proof, h, simple_operators(proof, h, n), rank, roots)
       law = proof[/^\+ #{h}\.rootDecomposition .*?(?=^\+ )/m]
@@ -940,11 +1031,6 @@ def check_carriers(satori, path)
     check_quotient_range(width - 1, floor, n)
     raw = File.read(File.join(__dir__, "tensor_#{name}.sat"))
     h = "#{name}Grade"
-    # Keep the theorem about the unmodified input separate from the
-    # conditional classification route, even with identical options.
-    File.write(path, raw)
-    out, ok, = run(satori, "discover-extension", "--prove-input", "--height", "1", path)
-    abort "silently assumed classification" if ok || out.include?("carrier.Matrix")
     shear = raw.sub(/:=.*/m) { |body| body.gsub(/\ba\b/, "(a+17*b)") }
     rotated = raw.tr("ℚ", "ℝ").sub(/:=.*/m) { |body| body.gsub(/\b[abc]\b/, "a" => "b", "b" => "c", "c" => "a") }
     scaled = raw.sub(/:=.*/m) { |body| body.gsub(/\b[ab]\b/, "a" => "(-3*b)", "b" => "(a/2)") }
@@ -969,6 +1055,7 @@ def check_carriers(satori, path)
         decomposition.include?("K (p h) (p h) ≠ complex.zero") &&
         !decomposition.match?(/recognition|shadow|carrier\.|dyn\.|factor\./)
       if mode == "--classified"
+        check_root_bound(proof, h, n, field)
         abort "missing classification boundary" unless proof.include?("-- #{h} minimum assuming carrier.Matrix #{n}\n") &&
           proof.include?("exact carrier.detect n o") && proof.include?("carrier.Matrix n o (br e) (br h)") &&
           proof.include?("carrier.from_simple.") && proof.include?("(model : carrier.Model.") &&
@@ -979,8 +1066,6 @@ def check_carriers(satori, path)
           proof.include?("#{h}.simpleQuotient mix o c br L n D") &&
           proof.include?("factor.span g proj I n ∧ sl2.Dimension.real g zero (q+q) ∧ 52 ≤ q") &&
           proof.include?("-- #{h} excludes #{floor} to #{n-1} assuming a classified complex quotient") &&
-          proof.include?("torus.read n B P Q.quotient K T R zero theory C central system analysis") &&
-          proof.include?("cx.lower.#{field} mix o c br L n B P p Q zero data") &&
           %w[classifiedBound representationBound smallBound factorBound rangeBound diagramBound rootBound].all? do |label|
             law = proof[/^\+ #{h}\.#{label} .*?(?=^  \w)/m]
             target = label == "factorBound" ? "#{n} ≤ q ∧ q ≤ n" : "#{n} ≤ n"
@@ -997,11 +1082,7 @@ def check_carriers(satori, path)
       labels = proof.scan(/^\+ ([\w.]+)/).flatten
       check_unitary(proof, labels, name, width)
       check_source_generators(proof, h, labels, width, n, floor: floor)
-      abort "missing simplicity" unless labels.include?("#{h}.simple")
-      %w[recover restrict skew jacobi].each do |law|
-        count = law == "recover" ? width + 3 : n
-        abort "missing #{law}" unless (1..count).all? { |i| labels.include?("#{h}.#{law}#{i}") }
-      end
+      check_simple_witness(labels, h, width, n)
       File.write(path, proof)
       out, ok, audit = run(satori, "--audit", "--no-cache", path)
       abort out unless ok && out.scan(/^✓ (\w+\.[\w.]+) /).flatten == labels
@@ -1019,7 +1100,7 @@ def check_carriers(satori, path)
         "diagramBound" => ["cx.recognition n zero", "cx.recognition (n+1) zero"],
         "rootDecomposition" => ["K (p h) (p h) ≠", "K (p h) (p h) ="],
         "cartanDecomposition" => ["rs.System n B P K T", "rs.System n B P K P"],
-        "rootBound" => ["torus.recognition n zero", "torus.recognition (n+1) zero"],
+        "rootBound" => [" : #{n} ≤ n", " : #{n+1} ≤ n"],
         "regular#{roots.keys.first}" => [" = x ", " = 2*x "],
         "centralizer#{(ops.keys - roots.keys).first}" => [" = x ", " = 2*x "],
         "killingTrace" => [" = ", " = 1 + "],

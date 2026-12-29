@@ -1,0 +1,345 @@
+import algebra.dynkin_rank
+
+-- Distance i+1 along arm j. The only possible multiple edge points
+-- out of the center. In particular all other rows have unit bonds.
++ number.unit (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) (P : tree.Presentation m a h c n p) (i j : ℕ) (ne : i ≠ c) (E : tree.edge m a i j) : a i j = 1
+  obtain hit | hit | hit := family.label m a h G i j E
+  · exact hit
+  · exact False.elim (ne (P.multiple i j E (by linarith)))
+  exact False.elim (ne (P.multiple i j E (by linarith)))
+
++ number.cross (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) (P : tree.Presentation m a h c n p) (diag : ∀ i < m, a i i = -2)
+    (j k : ℕ) (J : tree.edge m a c j) (K : tree.edge m a c k)
+    (i b : ℕ) (hi : i < n j) (hb : b < n k) :
+    a (p j (i+1)) (p k (b+1)) =
+      if j = k then (if i = b then -2 else if i+1 = b ∨ b+1 = i then 1 else 0) else 0
+  have X := P.arms j J
+  have Y := P.arms k K
+  have x := (X.step i hi).1.1.2.1
+  have y := (Y.step b hb).1.1.2.1
+  have away := (tree.away m a h c j (n j) (p j) X i hi).2
+  have none : (j = k → i ≠ b ∧ ¬ (i+1 = b ∨ b+1 = i)) → a (p j (i+1)) (p k (b+1)) = 0 := by
+    intro far
+    have ne : p j (i+1) ≠ p k (b+1) := by
+      intro eq; obtain ⟨e,f⟩ := P.unique j k i b J K hi hb eq
+      exact (far f).1 e
+    by_contra nz
+    have edge := tree.adjacent m a h G _ _ x y ne nz
+    obtain prev | ⟨live,next⟩ := X.full i hi _ edge
+    · by_cases start : i = 0
+      · rw [start,X.start] at prev
+        exact (tree.away m a h c k (n k) (p k) Y b hb).2 prev
+      have step : i-1+1 = i := by omega
+      have e : p j (i-1+1) = p k (b+1) := by rw [step,prev]
+      obtain ⟨u,s⟩ := P.unique j k (i-1) b J K (by omega) hb e
+      exact (far s).2 (by omega)
+    obtain ⟨u,s⟩ := P.unique j k (i+1) b J K live hb next.symm
+    exact (far s).2 (by omega)
+  by_cases same : j = k
+  · rw [if_pos same]
+    by_cases eq : i = b
+    · rw [if_pos eq,← same,← eq,diag _ x]
+    rw [if_neg eq]
+    by_cases near : i+1 = b ∨ b+1 = i
+    · rw [if_pos near]
+      apply number.unit m a h G c n p P _ _ away
+      rw [← same] at hb ⊢
+      obtain f | f := near
+      · rw [← f]; exact (X.step (i+1) (by omega)).1
+      rw [← f]; exact tree.reverse m a _ _ (X.step (b+1) (by omega)).1
+    rw [if_neg near]; exact none (by intro q; exact ⟨eq,near⟩)
+  rw [if_neg same]; exact none (by intro q; contradiction)
+
++ number.center (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) (P : tree.Presentation m a h c n p) (j : ℕ) (J : tree.edge m a c j) (i : ℕ) (hi : i < n j) :
+    a c (p j (i+1)) = (if i = 0 then a c j else 0) ∧
+    a (p j (i+1)) c = (if i = 0 then 1 else 0)
+  have X := P.arms j J
+  have away := (tree.away m a h c j (n j) (p j) X i hi).2
+  by_cases eq : i = 0
+  · rw [if_pos eq,eq,zero_add.nat,X.next]
+    exact ⟨rfl,number.unit m a h G c n p P j c (by have q := J.1.2.2; omega) (tree.reverse m a _ _ J)⟩
+  have y := (X.step i hi).1.1.2.1
+  have no : ¬ tree.edge m a c (p j (i+1)) := by
+    intro E
+    have Z := P.arms _ E
+    have lo := Z.length
+    have same : p j (i+1) = p (p j (i+1)) (0+1) := by rw [zero_add.nat,Z.next]
+    have hit := (P.unique j _ i 0 J E hi (by omega) same).1
+    contradiction
+  rw [if_neg eq,if_neg eq]
+  constructor
+  · by_contra nz; exact no (tree.adjacent m a h G _ _ P.center y (by omega) nz)
+  by_contra nz; exact no (tree.reverse m a _ _ (tree.adjacent m a h G _ _ y P.center away nz))
+
+-- A missing arm is represented by length zero. A nonempty arm
+-- includes both its exact length and the outgoing edge label.
+-> number.Leg (m : ℕ) (a : ℕ → ℕ → ℝ) (c : ℕ) (n : ℕ → ℕ) (j l : ℕ) (u : ℝ) : Prop :=
+  0 < l → tree.edge m a c j ∧ n j = l ∧ a c j = u
+
+-> number.path (p : ℕ → ℕ → ℕ) (c j k l i : ℕ) : ℕ :=
+  if i < l then p j (l-1-i+1) else if i = l then c else p k (i-l-1+1)
+
+-> number.strip (i b : ℕ) : ℝ :=
+  if i = b then -2 else if i+1 = b ∨ b+1 = i then 1 else 0
+
+-> number.line (l : ℕ) (u v : ℝ) (i b : ℕ) : ℝ :=
+  if i = l then (if i = b then -2 else if b+1 = i then u else if i+1 = b then v else 0)
+  else number.strip i b
+
++ number.flip (i b s t : ℕ) (eq : i = b ↔ s = t) (near : i+1 = b ∨ b+1 = i ↔ s+1 = t ∨ t+1 = s) :
+    number.strip i b = number.strip s t
+  unfold number.strip
+  by_cases same : i = b
+  · rw [if_pos same,if_pos (eq.mp same)]
+  have ne : s ≠ t := by intro h; exact same (eq.mpr h)
+  rw [if_neg same,if_neg ne]
+  by_cases h : i+1 = b ∨ b+1 = i
+  · rw [if_pos h,if_pos (near.mp h)]
+  have far : ¬ (s+1 = t ∨ t+1 = s) := by intro u; exact h (near.mpr u)
+  rw [if_neg h,if_neg far]
+
++ number.bound (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) (P : tree.Presentation m a h c n p) (j k l r : ℕ) (u v : ℝ) (J : number.Leg m a c n j l u) (K : number.Leg m a c n k r v) (diff : l ≠ 0 → r ≠ 0 → j ≠ k)
+    (i : ℕ) (hi : i < l+1+r) : number.path p c j k l i < m
+  unfold number.path
+  by_cases left : i < l
+  · obtain ⟨E,len,w⟩ := J (by omega)
+    rw [if_pos left]; exact ((P.arms j E).step (l-1-i) (by omega)).1.1.2.1
+  rw [if_neg left]
+  by_cases eq : i = l
+  · rw [if_pos eq]; exact P.center
+  obtain ⟨E,len,w⟩ := K (by omega)
+  rw [if_neg eq]; exact ((P.arms k E).step (i-l-1) (by omega)).1.1.2.1
+
++ number.spine (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) (P : tree.Presentation m a h c n p) (diag : ∀ i < m, a i i = -2) (j k l r : ℕ) (u v : ℝ) (J : number.Leg m a c n j l u) (K : number.Leg m a c n k r v) (diff : l ≠ 0 → r ≠ 0 → j ≠ k)
+    (i b : ℕ) (hi : i < l+1+r) (hb : b < l+1+r) :
+    a (number.path p c j k l i) (number.path p c j k l b) = number.line l u v i b
+  unfold number.path number.line
+  by_cases left : i < l
+  · obtain ⟨E,len,w⟩ := J (by omega)
+    have ne : i ≠ l := by omega
+    rw [if_pos left,if_neg ne]
+    by_cases old : b < l
+    · rw [if_pos old,number.cross m a h G c n p P diag j j E E (l-1-i) (l-1-b) (by omega) (by omega),if_pos (by rfl)]
+      apply number.flip (l-1-i) (l-1-b) i b <;> constructor <;> intro h <;> omega
+    rw [if_neg old]
+    by_cases eq : b = l
+    · rw [if_pos eq,(number.center m a h G c n p P j E (l-1-i) (by omega)).2,number.strip,if_neg (by omega)]
+      by_cases one : l-1-i = 0
+      · rw [if_pos one,if_pos (by omega)]
+      rw [if_neg one,if_neg (by omega)]
+    obtain ⟨F,size,q⟩ := K (by omega)
+    rw [if_neg eq,number.cross m a h G c n p P diag j k E F (l-1-i) (b-l-1) (by omega) (by omega),if_neg (diff (by omega) (by omega)),number.strip,if_neg (by omega),if_neg (by omega)]
+  rw [if_neg left]
+  by_cases center : i = l
+  · rw [if_pos center,if_pos center]
+    by_cases old : b < l
+    · obtain ⟨E,len,w⟩ := J (by omega)
+      rw [if_pos old,(number.center m a h G c n p P j E (l-1-b) (by omega)).1,w,if_neg (by omega)]
+      by_cases one : l-1-b = 0
+      · rw [if_pos one,if_pos (by omega)]
+      rw [if_neg one,if_neg (by omega),if_neg (by omega)]
+    rw [if_neg old]
+    by_cases mid : b = l
+    · rw [if_pos mid,diag c P.center,if_pos (by omega)] <;> ring
+    obtain ⟨F,size,q⟩ := K (by omega)
+    rw [if_neg mid,(number.center m a h G c n p P k F (b-l-1) (by omega)).1,q,if_neg (by omega),if_neg (by omega)]
+    by_cases one : b-l-1 = 0
+    · rw [if_pos one,if_pos (by omega)]
+    rw [if_neg one,if_neg (by omega)]
+  obtain ⟨F,size,q⟩ := K (by omega)
+  rw [if_neg center,if_neg center]
+  by_cases old : b < l
+  · obtain ⟨E,len,w⟩ := J (by omega)
+    have ne : k ≠ j := by intro eq; exact diff (by omega) (by omega) eq.symm
+    rw [if_pos old,number.cross m a h G c n p P diag k j F E (i-l-1) (l-1-b) (by omega) (by omega),if_neg ne,number.strip,if_neg (by omega),if_neg (by omega)]
+  rw [if_neg old]
+  by_cases eq : b = l
+  · rw [if_pos eq,(number.center m a h G c n p P k F (i-l-1) (by omega)).2,number.strip,if_neg (by omega)]
+    by_cases one : i-l-1 = 0
+    · rw [if_pos one,if_pos (by omega)]
+    rw [if_neg one,if_neg (by omega)]
+  rw [if_neg eq,number.cross m a h G c n p P diag k k F F (i-l-1) (b-l-1) (by omega) (by omega),if_pos (by rfl)]
+  apply number.flip (i-l-1) (b-l-1) i b <;> constructor <;> intro h <;> omega
+
+-> number.Copy (m : ℕ) (a : ℕ → ℕ → ℝ) (A : ℕ → ℕ → ℝ) : Prop :=
+  ∃ f, (∀ i < m, f i < m) ∧ (∀ i < m, ∀ j < m, f i = f j → i = j) ∧
+    ∀ i < m, ∀ j < m, a (f i) (f j) = A i j
+
++ number.copy (m : ℕ) (a : ℕ → ℕ → ℝ) (diag : ∀ i < m, a i i = -2) (A : ℕ → ℕ → ℝ) (f : ℕ → ℕ)
+    (bound : ∀ i < m, f i < m) (positive : ∀ i < m, ∀ j < m, i ≠ j → 0 ≤ A i j)
+    (eq : ∀ i < m, ∀ j < m, a (f i) (f j) = A i j) : number.Copy m a A
+  refine ⟨f,bound,?_,eq⟩
+  intro i hi j hj same
+  by_contra ne
+  have hit := eq i hi j hj
+  rw [same,diag _ (bound j hj)] at hit
+  have pos := positive i hi j hj ne
+  linarith
+
++ number.positive (l : ℕ) (u v : ℝ) (U : 0 ≤ u) (V : 0 ≤ v) (i j : ℕ) (ne : i ≠ j) :
+    0 ≤ number.line l u v i j
+  unfold number.line number.strip
+  by_cases mid : i = l
+  · rw [if_pos mid,if_neg ne]
+    by_cases left : j+1 = i
+    · rw [if_pos left]; exact U
+    rw [if_neg left]
+    by_cases right : i+1 = j
+    · rw [if_pos right]; exact V
+    rw [if_neg right]; linarith
+  rw [if_neg mid,if_neg ne]
+  by_cases near : i+1 = j ∨ j+1 = i
+  · rw [if_pos near]; linarith
+  rw [if_neg near]; linarith
+
++ number.chain (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) (P : tree.Presentation m a h c n p) (diag : ∀ i < m, a i i = -2) (j k l r : ℕ) (u v : ℝ) (J : number.Leg m a c n j l u) (K : number.Leg m a c n k r v) (diff : l ≠ 0 → r ≠ 0 → j ≠ k) (U : 0 ≤ u) (V : 0 ≤ v) (size : m = l+1+r) :
+    number.Copy m a (number.line l u v)
+  apply number.copy m a diag _ (number.path p c j k l)
+  · intro i hi; exact number.bound m a h G c n p P j k l r u v J K diff i (by omega)
+  · intro i hi b hb ne; exact number.positive l u v U V i b ne
+  intro i hi b hb; exact number.spine m a h G c n p P diag j k l r u v J K diff i b (by omega) (by omega)
+
+-- Append a single leaf at the center of the numbered backbone.
+-> number.fork (l r i j : ℕ) : ℝ :=
+  if i < l+1+r then
+    (if j < l+1+r then number.line l 1 1 i j else if i = l then 1 else 0)
+  else if j < l+1+r then (if j = l then 1 else 0) else -2
+
++ number.leaf (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) (P : tree.Presentation m a h c n p) (diag : ∀ i < m, a i i = -2) (j k l r : ℕ) (J : number.Leg m a c n j l 1) (K : number.Leg m a c n k r 1)
+    (b : ℕ) (E : tree.edge m a c b) (weight : a c b = 1) (left : j ≠ b) (right : k ≠ b)
+    (i : ℕ) (hi : i < l+1+r) :
+    a (number.path p c j k l i) b = (if i = l then 1 else 0) ∧
+    a b (number.path p c j k l i) = (if i = l then 1 else 0)
+  have leaf := P.arms b E
+  have len := leaf.length
+  have head : p b (0+1) = b := by rw [zero_add.nat,leaf.next]
+  have zero : ∀ z, tree.edge m a c z → z ≠ b → ∀ t < n z, a (p z (t+1)) b = 0 ∧ a b (p z (t+1)) = 0 := by
+    intro z Z ne t ht
+    have rev : b ≠ z := by omega
+    have x := number.cross m a h G c n p P diag z b Z E t 0 ht (by omega)
+    have y := number.cross m a h G c n p P diag b z E Z 0 t (by omega) ht
+    rw [head,if_neg ne] at x; rw [head,if_neg rev] at y
+    exact ⟨x,y⟩
+  unfold number.path
+  by_cases first : i < l
+  · obtain ⟨A,hj,w⟩ := J (by omega)
+    rw [if_pos first,if_neg (by omega)]; exact zero j A left (l-1-i) (by omega)
+  rw [if_neg first]
+  by_cases eq : i = l
+  · rw [if_pos eq,if_pos eq]
+    have ne := E.1.2.2
+    exact ⟨weight,number.unit m a h G c n p P b c (by omega) (tree.reverse m a _ _ E)⟩
+  obtain ⟨A,hk,w⟩ := K (by omega)
+  rw [if_neg eq,if_neg eq]; exact zero k A right (i-l-1) (by omega)
+
++ number.branch (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) (P : tree.Presentation m a h c n p) (diag : ∀ i < m, a i i = -2) (i : ℕ) (E : tree.edge m a c i) (plain : family.plain m a)
+    (x y : ℕ) (left : tree.edge m a c x) (right : tree.edge m a c y)
+    (xi : x ≠ i) (yi : y ≠ i) (ne : x ≠ y) (size : m = n x+1+n y+1) :
+    number.Copy m a (number.fork (n x) (n y))
+  have J : number.Leg m a c n x (n x) 1 := by intro hl; exact ⟨left,rfl,plain _ _ left⟩
+  have K : number.Leg m a c n y (n y) 1 := by intro hr; exact ⟨right,rfl,plain _ _ right⟩
+  have diff : n x ≠ 0 → n y ≠ 0 → x ≠ y := by intro a b; exact ne
+  have leaf := number.leaf m a h G c n p P diag x y (n x) (n y) J K i E (plain _ _ E) xi yi
+  apply number.copy m a diag (number.fork (n x) (n y)) (fun t => if t < n x+1+n y then number.path p c x y (n x) t else i)
+  · intro u hu; by_cases prev : u < n x+1+n y
+    · rw [if_pos prev]; exact number.bound m a h G c n p P x y (n x) (n y) 1 1 J K diff u prev
+    rw [if_neg prev]; exact E.1.2.1
+  · intro u hu v hv neq; unfold number.fork
+    by_cases b : u < n x+1+n y
+    · rw [if_pos b]
+      by_cases t : v < n x+1+n y
+      · rw [if_pos t]; exact number.positive (n x) 1 1 (by linarith) (by linarith) u v neq
+      rw [if_neg t]
+      by_cases z : u = n x
+      · rw [if_pos z]; linarith
+      rw [if_neg z]; linarith
+    rw [if_neg b,if_pos (by omega)]
+    by_cases z : v = n x
+    · rw [if_pos z]; linarith
+    rw [if_neg z]; linarith
+  intro u hu v hv; unfold number.fork
+  by_cases b : u < n x+1+n y
+  · rw [if_pos b,if_pos b]
+    by_cases t : v < n x+1+n y
+    · rw [if_pos t,if_pos t]; exact number.spine m a h G c n p P diag x y (n x) (n y) 1 1 J K diff u v b t
+    rw [if_neg t,if_neg t]; exact (leaf u b).1
+  rw [if_neg b,if_neg b]
+  by_cases t : v < n x+1+n y
+  · rw [if_pos t,if_pos t]; exact (leaf v t).2
+  rw [if_neg t,if_neg t,diag i E.1.2.1] <;> ring
+
+-- Normal forms in the order A, B, C, D, E, F, G. The two arms
+-- of a fork make the backbone and the remaining leaf is last.
+-> number.Canonical (m : ℕ) (a : ℕ → ℕ → ℝ) : Prop :=
+  (∃ l, a = number.line l 1 1) ∨
+  (2 ≤ m ∧ a = number.line (m-1) 2 1) ∨
+  (3 ≤ m ∧ a = number.line (m-2) 1 2) ∨
+  (4 ≤ m ∧ a = number.fork (m-3) 1) ∨
+  (6 ≤ m ∧ m ≤ 8 ∧ a = number.fork 2 (m-4)) ∨
+  (m = 4 ∧ a = number.line 1 1 2) ∨
+  (m = 2 ∧ a = number.line 1 3 1)
+
++ number.plain (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) (P : tree.Presentation m a h c n p) (diag : ∀ i < m, a i i = -2) (line : tree.path m a c) (plain : family.plain m a) :
+    ∃ l, number.Copy m a (number.line l 1 1)
+  by_cases one : ∃ j, tree.edge m a c j
+  · obtain ⟨j,J⟩ := one
+    have A : number.Leg m a c n j (n j) 1 := by intro h; exact ⟨J,rfl,plain _ _ J⟩
+    by_cases two : ∃ k, tree.edge m a c k ∧ k ≠ j
+    · obtain ⟨k,K,ne⟩ := two
+      have size := family.two m a h c n p P line j k J K ne
+      have D : number.Leg m a c n k (n k) 1 := by intro h; exact ⟨K,rfl,plain _ _ K⟩
+      exact ⟨n j,number.chain m a h G c n p P diag j k (n j) (n k) 1 1 A D (by intro x y; omega) (by linarith) (by linarith) (by omega)⟩
+    have size := family.one m a h c n p P j J (by intro k K; by_contra ne; exact two ⟨k,K,ne⟩)
+    exact ⟨n j,number.chain m a h G c n p P diag j j (n j) 0 1 1 A (by intro h; omega) (by intro x y; omega) (by linarith) (by linarith) (by omega)⟩
+  have size := family.finish m a h c n p P _ _ (family.center m a h c n p P) (by intro j J; exact one ⟨j,J⟩)
+  exact ⟨0,number.chain m a h G c n p P diag c c 0 0 1 1 (by intro h; omega) (by intro h; omega) (by intro x y; omega) (by linarith) (by linarith) (by omega)⟩
+
++ number.order (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) (G : tree.Graph m a h) (c : ℕ) (n : ℕ → ℕ) (p : ℕ → ℕ → ℕ) (P : tree.Presentation m a h c n p) (diag : ∀ i < m, a i i = -2) :
+    ∃ A, number.Copy m a A ∧ number.Canonical m A
+  obtain ⟨line,path⟩ | ⟨plain,i,j,k,F,one,arms⟩ := family.recognize m a h G c n p P
+  · obtain plain | ⟨j,J,bond⟩ := path
+    · obtain ⟨l,D⟩ := number.plain m a h G c n p P diag line plain
+      refine ⟨number.line l 1 1,D,?_⟩
+      left; exact ⟨l,rfl⟩
+    have pos := (P.arms j J).length
+    obtain ⟨only,label⟩ | ⟨k,K,ne,two,length⟩ := bond
+    · have size := family.one m a h c n p P j J only
+      have base := number.chain m a h G c n p P diag j c (n j) 0 (a c j) 1 (by intro h; exact ⟨J,rfl,rfl⟩) (by intro h; omega) (by intro x y; omega) (by have p := J.2.1; linarith) (by linarith) (by omega)
+      obtain two | ⟨three,last⟩ := label
+      · have eq : n j = m-1 := by omega
+        rw [two,eq] at base
+        refine ⟨number.line (m-1) 2 1,base,?_⟩
+        right; left; exact ⟨by omega,rfl⟩
+      rw [three,last] at base
+      refine ⟨number.line 1 3 1,base,?_⟩
+      right; right; right; right; right; right; exact ⟨by omega,rfl⟩
+    have size := family.two m a h c n p P line j k J K ne
+    have other := (P.arms k K).length
+    have weight : a c k = 1 := by
+      by_contra bad
+      have cases := family.label m a h G c k K
+      have heavy : 2 ≤ a c k := by obtain h | h | h := cases <;> linarith
+      have hit := (tree.only m a h G c k c j K heavy J (by linarith)).2
+      contradiction
+    have base := number.chain m a h G c n p P diag k j (n k) (n j) 1 2 (by intro h; exact ⟨K,rfl,weight⟩) (by intro h; exact ⟨J,rfl,two⟩) (by intro x y; exact ne) (by linarith) (by linarith) (by omega)
+    obtain endpt | ⟨a1,b1⟩ := length
+    · have eq : n k = m-2 := by omega
+      rw [eq] at base
+      refine ⟨number.line (m-2) 1 2,base,?_⟩
+      right; right; left; exact ⟨by omega,rfl⟩
+    rw [b1] at base
+    refine ⟨number.line 1 1 2,base,?_⟩
+    right; right; right; right; right; left; exact ⟨by omega,rfl⟩
+  have size := family.three m a h G c n p P i j k F
+  obtain ⟨I,J,K,ji,ki,kj,lo,hi⟩ := F
+  obtain last | ⟨two,low,high⟩ := arms
+  · have base := number.branch m a h G c n p P diag i I plain k j K J ki ji kj (by omega)
+    have eq : n k = m-3 := by omega
+    rw [last,eq] at base
+    refine ⟨number.fork (m-3) 1,base,?_⟩
+    right; right; right; left; exact ⟨by omega,rfl⟩
+  have base := number.branch m a h G c n p P diag i I plain j k J K ji ki (by omega) (by omega)
+  have eq : n k = m-4 := by omega
+  rw [two,eq] at base
+  refine ⟨number.fork 2 (m-4),base,?_⟩
+  right; right; right; right; left; exact ⟨by omega,by omega,rfl⟩

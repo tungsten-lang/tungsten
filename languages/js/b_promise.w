@@ -37,6 +37,7 @@ fn js_is_prim_num_or_small(b) (i64) i64
     @settled = false
 
 + Promise < JS:Base
+  rw :on_handled
   rw :state, :value, :reactions, :handled, :rx_kind, :rx_target, :rx_on_f, :rx_on_r
 
   -> new(@shape)
@@ -65,6 +66,19 @@ fn js_is_prim_num_or_small(b) (i64) i64
 
 # Rejected promises without a handler (per-realm so isolates stay completely separate).
 JS_UNHANDLED = []
+
+# The host can request one notification after reporting a rejection.
+# Keep the hook on the promise, so tracking it does not keep it alive.
+# The hook queues work only. It must not run user code inline.
+-> js_rejection_handled(p)
+  pending = js_unhandled()
+  i = pending.index(p)
+  pending.delete_at(i) if i != nil
+  hook = p.on_handled
+  if hook != nil
+    p.on_handled = nil
+    hook.call(p)
+  nil
 
 -> js_unhandled
   r = js_realm()
@@ -844,8 +858,7 @@ fn js_sm_fast2_enq_ll(cache_p, prom_b, x0_b) (i64 i64 i64) i64
       return nil
     if x.state == :rejected
       if !x.handled
-        idx = JS_UNHANDLED.index(x)
-        JS_UNHANDLED.delete_at(idx) if idx != nil
+        js_rejection_handled(x)
       x.handled = true
       r.jobs.push_rx_prom(p, nil, x.value, 1)
       return nil
@@ -954,7 +967,7 @@ fn js_sm_fast2_enq_ll(cache_p, prom_b, x0_b) (i64 i64 i64) i64
   rk = p.rx_kind
   p.state = :rejected
   p.value = v
-  JS_UNHANDLED.push(p) if !p.handled
+  js_unhandled().push(p) if !p.handled
   return nil if rk == 0
   p.rx_kind = 0
   if rk == 1
@@ -1092,8 +1105,7 @@ fn js_sm_fast2_enq_ll(cache_p, prom_b, x0_b) (i64 i64 i64) i64
     js_realm().jobs.push_rx_cap(fr, p.value)
   else
     if !p.handled
-      i = JS_UNHANDLED.index(p)
-      JS_UNHANDLED.delete_at(i) if i != nil
+      js_rejection_handled(p)
     js_realm().jobs.push_rx_cap(rr, p.value)
   p.handled = true
   nil
@@ -1113,8 +1125,7 @@ fn js_sm_fast2_enq_ll(cache_p, prom_b, x0_b) (i64 i64 i64) i64
         return nil
       if st == :rejected
         if !v.handled
-          i = JS_UNHANDLED.index(v)
-          JS_UNHANDLED.delete_at(i) if i != nil
+          js_rejection_handled(v)
         v.handled = true
         q.push_async(frame, v.value, 1)
         return nil
@@ -1130,8 +1141,7 @@ fn js_sm_fast2_enq_ll(cache_p, prom_b, x0_b) (i64 i64 i64) i64
       return nil
     if st == :rejected
       if !p.handled
-        i = JS_UNHANDLED.index(p)
-        JS_UNHANDLED.delete_at(i) if i != nil
+        js_rejection_handled(p)
       p.handled = true
       q.push_async(frame, p.value, 1)
       return nil
@@ -1198,8 +1208,7 @@ fn js_sm_fast2_enq_ll(cache_p, prom_b, x0_b) (i64 i64 i64) i64
     r.jobs.push_rx_prom(target, f, p.value, 0)
   else
     if !p.handled
-      i = JS_UNHANDLED.index(p)
-      JS_UNHANDLED.delete_at(i) if i != nil
+      js_rejection_handled(p)
     r.jobs.push_rx_prom(target, nil, p.value, 1)
   p.handled = true
   target
@@ -1218,8 +1227,7 @@ fn js_sm_fast2_enq_ll(cache_p, prom_b, x0_b) (i64 i64 i64) i64
       r.jobs.push_rx_prom(target, f, p.value, 0)
     else
       if !p.handled
-        i = JS_UNHANDLED.index(p)
-        JS_UNHANDLED.delete_at(i) if i != nil
+        js_rejection_handled(p)
       r.jobs.push_rx_prom(target, rj, p.value, 1)
     p.handled = true
     return target
@@ -1243,8 +1251,7 @@ fn js_sm_fast2_enq_ll(cache_p, prom_b, x0_b) (i64 i64 i64) i64
       r.jobs.push_rx_prom(target, f, p.value, 0)
     else
       if !p.handled
-        i = JS_UNHANDLED.index(p)
-        JS_UNHANDLED.delete_at(i) if i != nil
+        js_rejection_handled(p)
       r.jobs.push_rx_prom(target, rj, p.value, 1)
     p.handled = true
     return target
@@ -1318,8 +1325,7 @@ fn js_sm_fast2_enq_ll(cache_p, prom_b, x0_b) (i64 i64 i64) i64
     r.jobs.push_rx_prom(target, f, p.value, 0)
   else
     if !p.handled
-      i = JS_UNHANDLED.index(p)
-      JS_UNHANDLED.delete_at(i) if i != nil
+      js_rejection_handled(p)
     r.jobs.push_rx_prom(target, nil, p.value, 1)
   p.handled = true
   target
@@ -1380,8 +1386,7 @@ fn js_sm_fast2_enq_ll(cache_p, prom_b, x0_b) (i64 i64 i64) i64
         q.push_rx_prom(target, nil, p2.value, 0)
         return nil
       if !p2.handled
-        ui = JS_UNHANDLED.index(p2)
-        JS_UNHANDLED.delete_at(ui) if ui != nil
+        js_rejection_handled(p2)
       p2.handled = true
       q.push_rx_prom(target, nil, p2.value, 1)
       return nil
@@ -1418,8 +1423,7 @@ fn js_sm_fast2_enq_ll(cache_p, prom_b, x0_b) (i64 i64 i64) i64
           q.push_all_settle(st, i, x.value, 0)
         else
           if !x.handled
-            ui = JS_UNHANDLED.index(x)
-            JS_UNHANDLED.delete_at(ui) if ui != nil
+            js_rejection_handled(x)
           x.handled = true
           q.push_all_settle(st, i, x.value, 1)
       elsif !js_object?(x)
@@ -1437,8 +1441,7 @@ fn js_sm_fast2_enq_ll(cache_p, prom_b, x0_b) (i64 i64 i64) i64
               q.push_all_settle(st, i, px.value, 0)
             else
               if !px.handled
-                ui = JS_UNHANDLED.index(px)
-                JS_UNHANDLED.delete_at(ui) if ui != nil
+                js_rejection_handled(px)
               px.handled = true
               q.push_all_settle(st, i, px.value, 1)
           else

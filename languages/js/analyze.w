@@ -106,6 +106,8 @@ JA_EMPTY_ARR = []
   rw :body_loop    # first-call VM decision, recorded by the statement walk
   rw :vm, :vm_n   # tier 0's register code for the body (wkvm.w): nil not yet, false never; calls before it
 
+  rw :body_bigint  # Possible straight-line kernel, including BigInt.asIntN/asUintN
+
   -> new(@node, @parent, @index)
     @scope = nil
     @strict = false
@@ -146,6 +148,7 @@ JA_EMPTY_ARR = []
     @vm = nil
     @vm_n = 0
     @body_loop = false
+    @body_bigint = false
     @method_kind = nil
     @is_static = false
     @home = false
@@ -434,6 +437,7 @@ JA_EMPTY_ARR = []
 
   -> bound_names(p, out)
     return out if p == nil
+    p = p ## JsNode
     k = p.kind
     if k == :ident
       out.push(p.str)
@@ -463,6 +467,7 @@ JA_EMPTY_ARR = []
 
   -> var_names_stmt(s, out, strict, top)
     return nil if s == nil
+    s = s ## JsNode
     k = s.kind
     if k == :var_decl
       if s.str == "var"
@@ -728,7 +733,8 @@ JA_EMPTY_ARR = []
 
   -> walk_stmt(s, sc)
     return nil if s == nil
-    f = sc.func
+    s = s ## JsNode
+    sc = sc ## JaScope
     k = s.kind
     if k == :expr_stmt
       walk_expr(s.a, sc)
@@ -749,7 +755,24 @@ JA_EMPTY_ARR = []
           elsif s.str != "var"
             note_write(b, sc, b.decl_pos)
         i += 1
-    elsif k == :function_decl
+    elsif k == :return
+      walk_expr(s.a, sc) if s.a != nil
+    elsif k == :break || k == :continue
+      nil
+    elsif k == :throw
+      walk_expr(s.a, sc)
+    else
+      walk_control(s, sc)
+    nil
+
+  # Scope creation and loop bookkeeping would otherwise enlarge the
+  # recursive frame for even a simple expression or return statement.
+  -> walk_control(s, sc)
+    s = s ## JsNode
+    sc = sc ## JaScope
+    f = sc.func ## JaFunc
+    k = s.kind
+    if k == :function_decl
       b = resolve(s.str, sc)
       walk_function(s, sc, b)
       top_sc = sc.func.body_scope != nil ? sc.func.body_scope : sc.func.scope
@@ -807,12 +830,6 @@ JA_EMPTY_ARR = []
       walk_stmt(s.a, sc)
       walk_expr(s.b, sc)
       @loop_depth -= 1
-    elsif k == :return
-      walk_expr(s.a, sc) if s.a != nil
-    elsif k == :break || k == :continue
-      nil
-    elsif k == :throw
-      walk_expr(s.a, sc)
     elsif k == :try
       walk_stmt(s.a, sc)
       if s.c != nil
@@ -1006,25 +1023,54 @@ JA_EMPTY_ARR = []
 
   -> walk_expr(e, sc)
     return nil if e == nil
-    f = sc.func
+    e = e ## JsNode
+    sc = sc ## JaScope
+    f = sc.func ## JaFunc
     k = e.kind
     # A plain member chain contributes just its base reference. Leave
     # private names, super and arguments.length for their normal checks.
     while k == :member && !e.has?(F_COMPUTED) && e.b.kind != :private_name && e.a.kind != :super && !f.args_len_only
-      e = e.a
+      e = e.a ## JsNode
       k = e.kind
     if k == :ident
       check_no_arguments(e.str, sc) if e.str == "arguments"
+      f.body_bigint = true if e.str == "BigInt"
       note_read(ref(e, sc), sc, e.pos, false)
-    elsif k == :num || k == :string || k == :null || k == :true || k == :false || k == :bigint
+    elsif k == :num || k == :string || k == :null || k == :true || k == :false
       nil
+    elsif k == :bigint
+      f.body_bigint = true
     elsif k == :this
       e.x = JaRef.new(nil, sc)
       note_this(sc)
-    elsif k == :function || k == :arrow
+    elsif k == :binary || k == :logical
+      if e.a.kind == :private_name
+        priv_ref(e.a, sc)
+      else
+        walk_expr(e.a, sc)
+      walk_expr(e.b, sc)
+    elsif k == :cond
+      walk_expr(e.a, sc)
+      walk_expr(e.b, sc)
+      walk_expr(e.c, sc)
+    elsif k == :seq
+      walk_exprs(e.list, sc)
+    else
+      walk_complex_expr(e, sc)
+    nil
+
+  # Most visits end at a leaf or follow a plain expression tree.
+  # Keep the temporary state for calls, literals and declarations
+  # off that recursive path.
+  -> walk_complex_expr(e, sc)
+    e = e ## JsNode
+    sc = sc ## JaScope
+    f = sc.func ## JaFunc
+    k = e.kind
+    if k == :function || k == :arrow
       walk_function(e, sc, nil)
     elsif k == :call
-      c = e.a
+      c = e.a ## JsNode
       # super(...) passes new.target on (an arrow reads it from the constructor)
       if c.kind == :super
         g = enclosing_non_arrow(f)
@@ -1108,12 +1154,6 @@ JA_EMPTY_ARR = []
         walk_expr(e.a, sc)
     elsif k == :update
       walk_target(e.a, sc)
-    elsif k == :binary || k == :logical
-      if e.a.kind == :private_name
-        priv_ref(e.a, sc)
-      else
-        walk_expr(e.a, sc)
-      walk_expr(e.b, sc)
     elsif k == :assign
       if e.a.kind == :ident
         check_no_arguments(e.a.str, sc)
@@ -1133,12 +1173,6 @@ JA_EMPTY_ARR = []
       else
         walk_expr(e.b, sc)
         walk_pattern(e.a, sc, false)
-    elsif k == :cond
-      walk_expr(e.a, sc)
-      walk_expr(e.b, sc)
-      walk_expr(e.c, sc)
-    elsif k == :seq
-      walk_exprs(e.list, sc)
     elsif k == :array
       i = 0
       while i < e.list.size
@@ -1224,7 +1258,7 @@ JA_EMPTY_ARR = []
   -> walk_args(list, sc)
     i = 0
     while i < list.size
-      a = list[i]
+      a = list[i] ## JsNode
       if a.kind == :spread
         walk_expr(a.a, sc)
       else
@@ -1263,6 +1297,7 @@ JA_EMPTY_ARR = []
   -> has_dyn_ancestor?(sc)
     s = sc
     while s != nil
+      s = s ## JaScope
       return true if s.is_with || (s.has_dyn && !(@spec && s.func.analysis != self))
       s = s.parent
     false
@@ -1312,7 +1347,8 @@ JA_EMPTY_ARR = []
     args_only_length_node?(node.list, forbid_any)
 
   -> walk_function(n, sc, binding, is_ctor = false, is_derived = false, is_field_init = false)
-    pf = sc.func
+    n = n ## JsNode
+    pf = sc.func ## JaFunc
     jf = JaFunc.new(n, pf, @funcs.size)
     jf.analysis = self
     @funcs.push(jf)
@@ -1421,6 +1457,7 @@ JA_EMPTY_ARR = []
 
   -> mark_tail_stmt(s, jf)
     return nil if s == nil
+    s = s ## JsNode
     k = s.kind
     if k == :return
       mark_tail_expr(s.a, jf) if s.a != nil
@@ -1452,6 +1489,7 @@ JA_EMPTY_ARR = []
 
   -> mark_tail_expr(e, jf)
     return nil if e == nil
+    e = e ## JsNode
     k = e.kind
     if k == :cond
       mark_tail_expr(e.b, jf)
@@ -1533,6 +1571,7 @@ JA_EMPTY_ARR = []
 
   # Resolve an identifier node and annotate it with its JaRef.
   -> ref(node, sc)
+    node = node ## JsNode
     b = resolve(node.str, sc)
     node.x = JaRef.new(b, sc)
     b
@@ -1541,6 +1580,7 @@ JA_EMPTY_ARR = []
   -> resolve(name, sc)
     s = sc
     while s != nil
+      s = s ## JaScope
       b = s.names[name]
       return b if b != nil
       s = s.parent
@@ -1551,31 +1591,34 @@ JA_EMPTY_ARR = []
     b
 
   -> note_read(b, sc, pos, callee)
+    b = b ## JaBinding
     b.reads += 1
     if callee
       b.callee_uses += 1
     else
       b.value_uses += 1
-    # Reads and writes in the defining function cannot capture. Keep
-    # TDZ and switch checks below even for a block-local reference.
-    note_capture(b, sc) if b.scope.func != sc.func
-    if (b.kind == :let || b.kind == :const || b.kind == :class || b.kind == :class_inner) && (pos < b.decl_pos || b.scope.func != sc.func)
-      b.early_read = true
-      b.tdz = true if b.scope.func == sc.func || tdz_capture?(b, sc)
-    b.tdz = true if !b.tdz && (b.kind == :let || b.kind == :const || b.kind == :class) && switch_jump_ref?(b, pos)
-    b.tdz = true if @eval_mode && !b.tdz && (b.kind == :let || b.kind == :const || b.kind == :class) && b.scope.func.analysis != self
-    nil
+    note_access(b, sc, pos)
 
   -> note_write(b, sc, pos)
+    b = b ## JaBinding
     b.writes += 1
-    # Reads and writes in the defining function cannot capture. Keep
-    # TDZ and switch checks below even for a block-local reference.
-    note_capture(b, sc) if b.scope.func != sc.func
-    if (b.kind == :let || b.kind == :const || b.kind == :class || b.kind == :class_inner) && (pos < b.decl_pos || b.scope.func != sc.func)
+    note_access(b, sc, pos)
+
+  # A binding can be used hundreds of times. Resolve its declaring
+  # function and classify the binding once per use, for reads and writes.
+  -> note_access(b, sc, pos)
+    b = b ## JaBinding
+    sc = sc ## JaScope
+    owner = b.scope ## JaScope
+    captured = owner.func != sc.func
+    note_capture(b, sc) if captured
+    k = b.kind
+    lexical = k == :let || k == :const || k == :class
+    if (lexical || k == :class_inner) && (pos < b.decl_pos || captured)
       b.early_read = true
-      b.tdz = true if b.scope.func == sc.func || tdz_capture?(b, sc)
-    b.tdz = true if !b.tdz && (b.kind == :let || b.kind == :const || b.kind == :class) && switch_jump_ref?(b, pos)
-    b.tdz = true if @eval_mode && !b.tdz && (b.kind == :let || b.kind == :const || b.kind == :class) && b.scope.func.analysis != self
+      b.tdz = true if !captured || tdz_capture?(b, sc)
+    if lexical && !b.tdz
+      b.tdz = true if switch_jump_ref?(b, pos) || (@eval_mode && owner.func.analysis != self)
     nil
 
   # A binding of a switch's scope declared in one case clause and used from another: entering
@@ -1603,12 +1646,14 @@ JA_EMPTY_ARR = []
     !single_init_ok?(g, b)
 
   -> note_capture(b, sc)
+    b = b ## JaBinding
     return nil if b.global?
     f = sc.func
     df = b.scope.func
     b.captured = true
     id = b.id
     while f != nil && f != df && f.analysis == self
+      f = f ## JaFunc
       captures = f.free
       if captures == nil || captures.size == 0
         captures = {}
@@ -1782,7 +1827,7 @@ JA_EMPTY_ARR = []
     # NOT merely because a sibling function contained eval/with (which set `parent.dynamic` upward)!
     i = 1
     while i < @funcs.size
-      f = @funcs[i]
+      f = @funcs[i] ## JaFunc
       if !f.dynamic && has_dyn_ancestor?(f.def_scope)
         f.dynamic = true
       if @spec && !f.dynamic
@@ -1798,7 +1843,7 @@ JA_EMPTY_ARR = []
     # a function's own name, if escaping, keeps its object
     i = 1
     while i < @funcs.size
-      f = @funcs[i]
+      f = @funcs[i] ## JaFunc
       if f.fclass != :iife
         b = f.binding
         if b != nil && !b.global? && b.writes == 1 && b.value_uses == 0 && b.kind == :function
@@ -1819,7 +1864,7 @@ JA_EMPTY_ARR = []
     # environment slots: captured bindings that some non-single function needs
     i = 1
     while i < @funcs.size
-      f = @funcs[i]
+      f = @funcs[i] ## JaFunc
       if f.single == nil && f.free.size > 0
         f.free.values.each ->(b)
           if b.slot < 0
@@ -1837,7 +1882,7 @@ JA_EMPTY_ARR = []
     # environment, where the eval'd code can reach it (including script-level class/block scopes!)
     i = 0
     while i < @funcs.size
-      f = @funcs[i]
+      f = @funcs[i] ## JaFunc
       if f.dynamic
         f.scopes.each ->(s)
           if !f.script || s.kind != :script
@@ -1850,7 +1895,7 @@ JA_EMPTY_ARR = []
     # they live in the environment so the object stays valid after the call returns
     i = 1
     while i < @funcs.size
-      f = @funcs[i]
+      f = @funcs[i] ## JaFunc
       if f.mapped_args
         f.params.each ->(b)
           if b.slot < 0
@@ -1860,15 +1905,15 @@ JA_EMPTY_ARR = []
     # local slots (tier 0's activation array): every binding not in an environment
     i = 0
     while i < @funcs.size
-      f = @funcs[i]
+      f = @funcs[i] ## JaFunc
       n = 0
       j = 0
       while j < f.scopes.size
-        sc = f.scopes[j]
+        sc = f.scopes[j] ## JaScope
         tb = nil
         q = 0
         while q < sc.order.size
-          b = sc.order[q]
+          b = sc.order[q] ## JaBinding
           if !b.global? && b.kind != :dyn_eval && b.slot < 0 && b.kind != :this
             b.lidx = n
             n += 1

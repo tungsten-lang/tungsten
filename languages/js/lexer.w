@@ -755,9 +755,8 @@ JS_SHORT_NAMES = js_short_names()
   # Sets @skip_args when the identifier `arguments` occurs (an arrow body uses the
   # enclosing function's arguments object).
   -> skip_body(i)
-    if @skip_buf == nil
-      @skip_buf = ccall("w_string_bytes_view", @src)
-      @skip_stack = i64[4098]
+    @skip_buf = ccall("w_string_bytes_view", @src) if @skip_buf == nil
+    @skip_stack = i64[4098] if @skip_stack == nil
     e = js_skip_scan(@skip_buf, i, @n, @module ? 1 : 0, @skip_stack)
     @skip_args = @skip_stack[4097] != 0
     e
@@ -1016,6 +1015,23 @@ JS_SHORT_NAMES = js_short_names()
       @tend = @pos
       @tt = T_STRING
       return @tt
+    # A large serialized string often escapes ASCII punctuation thousands
+    # of times. Count first, then cook into one exact-sized byte buffer.
+    # No token state changes until the entire literal has been validated.
+    if j + 6 < n && src.byte_at(j) == 92 && src.byte_at(j + 1) == 117 && src.byte_at(j + 2) == 48 && src.byte_at(j + 3) == 48
+      @skip_buf = ccall("w_string_bytes_view", src) if @skip_buf == nil
+      if @skip_buf.size == n
+        span = js_ascii_escape_span(@skip_buf, j, n, q)
+        if span > 0
+          stop = span >> 32
+          size = stop - i - 1 - (span & 0xFFFFFFFF) * 5
+          bytes = u8[size]
+          js_copy_ascii_escapes(@skip_buf, i + 1, stop, bytes)
+          @value = ccall("w_string_from_byte_array", bytes)
+          @pos = stop + 1
+          @tend = @pos
+          @tt = T_STRING
+          return @tt
     # slow path: escapes
     sb = StringBuffer()
     sb.append(src.slice(i + 1, j - i - 1))
@@ -1605,3 +1621,40 @@ JS_SHORT_NAMES = js_short_names()
     if c0 == 105 && c1 == 110 && c2 == 115 && c3 == 116 && c4 == 97 && c5 == 110 && buf[i + 6] == 99 && buf[i + 7] == 101 && buf[i + 8] == 111 && buf[i + 9] == 102
       return 1
   0
+
+# Return the closing quote offset and the number of six-byte escapes.
+# Let the regular scanner handle mixed escapes, surrogates, malformed
+# strings and legacy octal rules, including their exact error locations.
+-> js_ascii_escape_span(src, i, n, quote) (u8[] i64 i64 i64) i64
+  count = 0 ## i64
+  while i < n
+    c = src[i] ## i64
+    if c == quote
+      return 0 if count < 4 || i > 0x7FFFFFFF
+      return (i << 32) | count
+    if c == 10 || c == 13
+      return 0
+    if c == 92
+      return 0 if i + 5 >= n || src[i + 1] != 117 || src[i + 2] != 48 || src[i + 3] != 48
+      hi = src[i + 4] ## i64
+      lo = src[i + 5] ## i64
+      return 0 if hi < 48 || hi > 55
+      return 0 if (lo < 48 || lo > 57) && ((lo | 32) < 97 || (lo | 32) > 102)
+      count += 1
+      i += 6
+    else
+      i += 1
+  0
+
+-> js_copy_ascii_escapes(src, i, stop, dst) (u8[] i64 i64 u8[]) i64
+  j = 0 ## i64
+  while i < stop
+    c = src[i] ## i64
+    if c == 92
+      lo = src[i + 5] ## i64
+      c = ((src[i + 4] ## i64) - 48) * 16 + (lo <= 57 ? lo - 48 : (lo | 32) - 87)
+      i += 5
+    dst[j] = c ## u8
+    i += 1
+    j += 1
+  j

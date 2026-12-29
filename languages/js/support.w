@@ -368,16 +368,13 @@ fn jsr_arena_grow_push_raw(st_p, ab, vb) (i64 i64 i64) i64
     ret i64 0
   IR
 
-fn jsr_arr_is_arena(ab) (i64) i64
-  ll <<~IR
-    %ap_i = and i64 %ab, 140737488355312
-    %ap = inttoptr i64 %ap_i to ptr
-    %fl = load i8, ptr %ap, align 1
-    %m = and i8 %fl, 128
-    %r = icmp ne i8 %m, 0
-    %r64 = zext i1 %r to i64
-    ret i64 %r64
-  IR
+# A header flag alone does not prove arena ownership. In particular,
+# splice and spread also grow ordinary arrays outside an arena. Attaching
+# their slots to JS_ARENA_EXT_ARRS would pin them until an unrelated
+# arena exits, then leave the live array with a dangling slots pointer.
+-> js_arena_array?(a)
+  return false if JS_ARENA_STATE[0] == 0
+  js_arena_owns_ptr?((wvalue_bits(a) ## i64) & 140737488355312)
 
 fn jsr_arena_attach_buf(ab, buf_slots_p, new_cap, vb) (i64 i64 i64 i64) i64
   ll <<~IR
@@ -688,21 +685,21 @@ fn jmap_arr_is_old(arr_bits) (i64) i64
 
 -> js_arena_push_one(a, v)
   ab = wvalue_bits(a) ## i64
+  if !js_arena_array?(a)
+    a.push(v)
+    return a.size ## i64
   vb = wvalue_bits(v) ## i64
   st_p = JS_ARENA_STATE[7]
-  if st_p != 0 && JS_ARENA_STATE[0] != 0
+  if st_p != 0
     r = jsr_arena_grow_push_raw(st_p, ab, vb)
     return r if r > 0
     if r == -1 && js_arena_next_slab()
       r2 = jsr_arena_grow_push_raw(st_p, ab, vb)
       return r2 if r2 > 0
-  if jsr_arr_is_arena(ab) != 0
-    nc = a.size < 4 ? 8 : (a.size * 2)
-    buf = Array.new(nc, nil)
-    JS_ARENA_EXT_ARRS.push(buf)
-    return jsr_arena_attach_buf(ab, jit_arr_slots_ptr(wvalue_bits(buf) ## i64), nc ## i64, vb)
-  a.push(v)
-  a.size ## i64
+  nc = a.size < 4 ? 8 : (a.size * 2)
+  buf = Array.new(nc, nil)
+  JS_ARENA_EXT_ARRS.push(buf)
+  jsr_arena_attach_buf(ab, jit_arr_slots_ptr(wvalue_bits(buf) ## i64), nc ## i64, vb)
 
 -> js_arena_alloc_obj_slow(sh)
   st_p = JS_ARENA_STATE[7]

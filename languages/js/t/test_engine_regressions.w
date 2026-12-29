@@ -79,6 +79,74 @@ if ARGV[0] == "--bench"
   frame_bench()
   exit(0)
 
+# The mark table is scratch space. Growth keeps states during marking,
+# and starting a subsequent collection must discard every old entry.
+-> check_mark_storage
+  js_gc_mt_init()
+  cap = JS_GC_MT_META[2]
+  js_gc_mt_set_checked(16, 1)
+  js_gc_mt_set_checked(32, 4)
+  js_gc_mt_grow()
+  check_result("mark table grows", JS_GC_MT_META[2], cap * 2)
+  check_result("growth keeps live state", js_gc_mt_get(JS_GC_MT_META[0], JS_GC_MT_META[1], 16), 1)
+  check_result("growth keeps weak state", js_gc_mt_get(JS_GC_MT_META[0], JS_GC_MT_META[1], 32), 4)
+  check_result("growth preserves count", JS_GC_MT_META[3], 2)
+  js_gc_mt_init()
+  check_result("new cycle clears keys", js_gc_mt_get(JS_GC_MT_META[0], JS_GC_MT_META[1], 16), 0)
+  js_gc_mt_init(cap * 4)
+  check_result("larger empty table", JS_GC_MT_META[3], 0)
+  js_gc_mt_release()
+  js_gc_mt_release()
+  check_result("release resets capacity", JS_GC_MT_META[2], 0)
+  js_gc_mt_init()
+  check_result("recreated table is empty", js_gc_mt_get(JS_GC_MT_META[0], JS_GC_MT_META[1], 32), 0)
+  js_gc_mt_release()
+
+check_mark_storage()
+
+# Reject cold, ordinary closures before allocating kernel inference data.
+# Both forms of straight-line BigInt operations must still be eligible.
+-> check_kernel_candidates
+  realm = js_new_realm(nil)
+  begin
+    plain = js_run_script("(function (x) { return x + 1 })", "plain")
+    check_result("ordinary addition bypasses kernel inference", plain.code.jst_state, -1)
+    loop_fn = js_run_script("(function (a) { var i=0; while(i<a.length) ++i; return i })", "loop")
+    check_result("while loops retain kernel inference", loop_fn.code.jst_state, 0)
+    literal = js_run_script("(function (a) { return a\[0] + 1n })", "literal")
+    check_result("BigInt literals retain kernel inference", literal.code.jst_state, 0)
+    cast = js_run_script("(function (a) { return BigInt.asUintN(64,a\[0]) })", "cast")
+    check_result("BigInt casts retain kernel inference", cast.code.jst_state, 0)
+  ensure
+    js_gc_remove_realm(realm)
+
+check_kernel_candidates()
+
+# Reference analysis handles reads and writes together. Exercise both
+# sides of the temporal dead zone, including skipped declarations.
+check_script("switch skips lexical read", "function f(n){switch(n){case 0:let x=7;case 1:return x}}try{f(1)}catch(e){e.name+':'+f(0)}", "ReferenceError:7")
+check_script("switch skips lexical write", "function f(n){switch(n){case 0:let x;case 1:x=3;return x}}try{f(1)}catch(e){e.name+':'+f(0)}", "ReferenceError:3")
+check_script("closure before lexical initialization", "function f(){function g(){return x}return g();let x}try{f()}catch(e){e.name}", "ReferenceError")
+check_script("captured update after initialization", "function f(){let x=0;return ()=>++x}let g=f();g()+g()", "3")
+check_script("direct eval before initialization", "function f(){eval('x = 3');let x}try{f()}catch(e){e.name}", "ReferenceError")
+check_script("class inner name before initialization", "try{(class C extends C {})}catch(e){e.name}", "ReferenceError")
+
+# Follow references across control flow, ordinary expression trees
+# and private brand checks in the same closure.
+check_script("private brand in conditional", "class C{#x=7;f(v){return #x in v && v.#x ? (v.#x++,v.#x) : 0}}let c=new C();c.f(c)+c.f({})", "8")
+check_script("catch and loop closure", "function f(){let g;for(let i=0;i<3;i++){if(!i)continue;try{throw i+4}catch(e){g=()=>e+i}break}return g()}f()", "6")
+
+# The pull and packed lexers share escaped literal cooking. Check the
+# exact bytes and the next token after both long and mixed strings.
+escapes = "\\u003d\\u0026\\u003C\\u007F\\u0000\\u0041"
+check_script("escaped ASCII and NUL", "var s = '" + escapes + "'; s.length + ':' + s.charCodeAt(3) + ':' + s.charCodeAt(4) + ':' + s.slice(0,3) + s.at(-1)", "6:127:0:=&<A")
+check_script("long escaped string and following token", "\"" + ("a\\u003D\\u0026" * 800) + "\".length + 1", "2401")
+check_script("escaped quote and backslash", "'\\u0027\\u0022\\u005c\\u003d' + '!'", "'\"\\=!")
+check_script("later surrogate escapes", "('" + escapes + "\\uD83D\\uDE03').codePointAt(6)", "128515")
+check_script("mixed escape fallback", "('" + escapes + "\\x41\\n').charCodeAt(7)", "10")
+check_script("escaped string before lazy body", "var prefix = '" + escapes + "'; function f(){return 'ok'} f()", "ok")
+check_script("malformed escape still throws", "try {eval(\"'" + ("\\\\u003c" * 4) + "\\\\u006Z'\")} catch(e){e.name}", "SyntaxError")
+
 check_script("overlap both directions", "let a=new Uint16Array(256);for(let i=0;i<256;i++)a\[i]=i;a.set(a.subarray(3,223),12);let r=a.slice(12,232).every((v,i)=>v===i+3);a.subarray(2).set(a.subarray(12,232));r && a.subarray(2,222).every((v,i)=>v===i+3)", "true")
 check_script("float bit copies", "let a=new Uint32Array(4);a\[1]=0x7f800005;let f=new Float32Array(a.buffer,4,1);let b=new Float32Array(f);new Float32Array(a.buffer,8).set(b,1);new Uint32Array(b.buffer).at(0)===a.at(1) && a.at(3)===a.at(1)", "true")
 check_script("typed array checked copies", "let a=new Uint8Array(3);a.set(new Uint8Array(0),3);a.set(new Uint16Array(Array.of(257)),1);try{a.set(a,1)}catch(e){a.at(1)===1 && e instanceof RangeError}", "true")
@@ -1049,13 +1117,106 @@ POLY_JOBS = <<~JS
     globalThis.answer=[total,old,send(a)].join("/");
   })
 JS
+# A fresh native array can carry the same header flag as an arena
+# allocation. Splice and dense append must keep its slots out of
+# an arena's list of overflow storage, even when an arena is active.
+arena_before = JS_ARENA_EXT_ARRS.size
+plain = js_arr2_fast(1, 2)
+check_result("heap array outside arena", js_arena_array?(plain), false)
+js_append_dense(plain, js_arr2_fast(3, 4))
+js_arena_enter(true)
+check_result("heap array inside arena", js_arena_array?(plain), false)
+local_arr = js_arena_alloc_arr0_slow()
+check_result("slab array", js_arena_array?(local_arr), true)
+js_append_dense(local_arr, plain)
+js_arena_push_one(local_arr, 5)
+check_result("slab array growth", local_arr[4], 5)
+check_result("no heap buffers retained", JS_ARENA_EXT_ARRS.size, arena_before)
+js_arena_leave()
+check_result("heap array after arena exit", plain[3], 4)
+
+cold = JS:Code.new("cold", 0, -1, 0)
+cold.node = JaFunc.new(nil, nil, 0)
+cold.node.code = cold
+hot = JS:Code.new("hot", 0, -1, 0)
+hot.node = JaFunc.new(nil, nil, 0)
+hot.node.code = hot
+15.times -> jit_note_bail(hot)
+check_result("speculation before threshold", jit_no_param_spec?(hot.node), false)
+jit_note_bail(hot)
+check_result("speculation after threshold", jit_no_param_spec?(hot.node), true)
+check_result("unrelated function still specializes", jit_no_param_spec?(cold.node), false)
+check_result("no feedback allocation on cold code", cold.jit_feedback == nil, true)
+
 jobs_realm = js_new_realm(nil)
 js_run_script(POLY_JOBS, "polymorphic calls in jobs")
 jobs_realm.run_jobs
 check_result("polymorphic calls in jobs", js_to_string(js_run_script("answer", "result")), "900/15/16")
+js_run_script("globalThis.rejected = Promise.reject(42)", "parent rejection")
+frame_realm = js_new_realm(nil)
+check_result("separate agent has no pending rejection", js_unhandled().size, 0)
+js_run_script("Promise.reject(19)", "frame rejection")
+frame_realm.share_jobs(jobs_realm)
+check_result("shared checkpoint includes both rejections", jobs_realm.unhandled.size, 2)
+js_gc_remove_realm(frame_realm)
+JS_REALM[0] = jobs_realm
+js_run_script("rejected.catch(()=>{})", "handle one rejection")
+jobs_realm.run_jobs
+check_result("other rejection still pending", js_unhandled().size, 1)
+js_unhandled().clear
 js_gc_remove_realm(jobs_realm)
 
+# Non-registered Special objects have no dead token in the allocation
+# table. A live registry survives, then disappears with its realm.
+wrealm = js_new_realm(nil)
+js_gc_collect()
+nreg = JS_GC_FIN_REGS.size
+nwr = JS_GC_WEAK_REFS.size
+js_run_script("globalThis.target={};globalThis.ref=new WeakRef(target);globalThis.registry=new FinalizationRegistry(()=>{});registry.register(target,42)", "registry")
+js_gc_collect()
+check_result("live registry", JS_GC_FIN_REGS.size, nreg + 1)
+check_result("live weak reference", JS_GC_WEAK_REFS.size, nwr + 1)
+js_gc_remove_realm(wrealm)
+js_gc_collect()
+check_result("closed registry", JS_GC_FIN_REGS.size, nreg)
+check_result("closed weak reference", JS_GC_WEAK_REFS.size, nwr)
+
+# A live registry slot can follow several dead slots and duplicates.
+# Native collection may reclaim unreachable objects between JS cycles.
+js_gc_collect()
+compact_n = JS_GC_HEAP.size
+compact_root = []
+js_gc_add_root(compact_root)
+js_gc_reg([])
+compact_live = js_gc_reg([42])
+js_gc_reg(compact_live)
+compact_root.push(compact_live)
+js_gc_collect()
+check_result("registry compacts duplicates", JS_GC_HEAP.size, compact_n + 1)
+GC.collect if JS_NATIVE_HEAP
+check_result("moved slot remains reachable", JS_GC_HEAP.last[0], 42)
+js_gc_remove_root(compact_root)
+js_gc_collect()
+check_result("removed root drops slot", JS_GC_HEAP.size, compact_n)
+
 owner = js_new_realm(nil)
+json_text = "{\"x\": 7}"
+value = js_json_parse(json_text, nil)
+check_result("JSON in first realm", js_json_stringify(value, nil, nil), "{\"x\":7}")
+other = js_new_realm(nil)
+v2 = js_json_parse(json_text, nil)
+check_result("JSON in second realm", js_json_stringify(v2, nil, nil), "{\"x\":7}")
+check_result("realm-local JSON prototype", v2.shape.proto == other.object_proto, true)
+check_result("realm-local JSON plans", !wk_same?(owner.json_parse_plans, other.json_parse_plans), true)
+check_result("realm-local JSON parser", !wk_same?(owner.json_parser, other.json_parser), true)
+check_result("realm-local JSON writer", !wk_same?(owner.json_writer, other.json_writer), true)
+other.poly_counts[hot.node] = [1]
+other.poly_jit_counts[hot.node] = [[], i64[4]]
+js_gc_remove_realm(other)
+check_result("closed method profiles", other.poly_counts.size + other.poly_jit_counts.size, 0)
+check_result("closed JSON profiles", other.json_parse_plans == nil && other.json_parser == nil && other.json_writer == nil, true)
+JS_REALM[0] = owner
+JS_FIRST_REALM[0] = owner
 js_gc_collect()
 roots = JS_GC_REALMS.size
 shapes = JS_ROOTS.size

@@ -959,7 +959,7 @@ fn __units_die2_mid_end(p1_wv, a1_cstr, mid_wv, a2_cstr, end_wv) (i64 i64 i64 i6
 # ---- Literal Parsers (sig/scale, Decimal, Currency, Quantity) ----
 
 # Reads `s` as sig * 10^scale. Digits past an i64 are rounded. Answers 0 for no
-# number, and 2 if whole hundredths were lost.
+# number, 2 if whole hundredths were lost, and 3 if smaller parts were.
 -> __units_parse_sig_scale_cstr(s, sig_out, scale_out) (i64 i64 i64) i64
   Tungsten.export!("w_rt_parse_sig_scale_cstr", "i32(ptr,ptr,ptr)")
   if s == 0
@@ -1037,7 +1037,9 @@ fn __units_die2_mid_end(p1_wv, a1_cstr, mid_wv, a2_cstr, end_wv) (i64 i64 i64 i6
   out_sig = neg != 0 ? (0 - sig) : sig
   raw_store_u64(sig_out, 0, out_sig)
   raw_store_u32(scale_out, 0, scale)
-  lost != 0 && scale > -2 ? 2 : 1
+  if lost != 0
+    return scale > -2 ? 2 : 3
+  1
 
 -> __units_decimal_parse_big(s) (i64) i64
   p = s
@@ -3128,13 +3130,12 @@ fn w_string_to_d_direct(r) (i64) i64
   Tungsten.export!("w_string_to_d_direct")
   s = __units_as_str(r)
   sb = stack_alloc(16)
-  if __units_parse_sig_scale_cstr(s, sb, sb + 8) == 0
+  parsed = __units_parse_sig_scale_cstr(s, sb, sb + 8)
+  if parsed == 0
     return __dom_decimal(0, 0)
-  # That parse wraps past 18 digits; the other one keeps them all.
-  n = 0
-  while n < 19 && raw_load_u8(s, n) != 0
-    n += 1
-  return __units_decimal_parse(r) if n == 19
+  if parsed > 1
+    # Too many digits for 64 bits. This one keeps them all.
+    return __units_decimal_parse(r)
   __dom_decimal(raw_load_i64(sb, 0), raw_load_i32(sb, 8) ## i64)
 
 # ---- 5. Currency & Percent ----

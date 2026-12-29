@@ -655,6 +655,8 @@
   # Exceptions
   out << declare_fn("w_exception_push", "ptr", "")
   out << declare_fn("w_exception_push_discard", "ptr", "")
+  out << declare_fn("w_exception_push_ensure", "ptr", "")
+  out << declare_fn("w_leave_again", "void", wv)
   out << declare_fn("w_exception_wants_error", "i64", "")
   out << declare_fn("w_exception_pop", "void", "")
   out << declare_fn_noreturn("w_raise", "void", wv)

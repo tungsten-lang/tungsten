@@ -1651,9 +1651,11 @@
     while arg_regs.size() < pad_to
       arg_regs.push(w_nil.to_s())
 
+  leave = nil
   if has_cblk
     materialize_bindings(ctx)
-    closure_tv = lower_block_closure(ctx, cblk)
+    leave = open_block_break(ctx, cblk)
+    closure_tv = lower_block_closure(ctx, cblk, nil, false, block_break_frame(leave))
     closure_reg = ensure_i64_value(wfn, closure_tv)
     arg_regs.push(closure_reg)
 
@@ -1732,18 +1734,16 @@
     emit_wire_load_memo_ptr(wfn, memo_global, memo_ptr)
     if arg_regs.size() == 0
       emit_wire_memo_call0_i64(wfn, target, memo_ptr, temp)
-      return typed_value(:i64, temp)
-    if arg_regs.size() == 1
+    elsif arg_regs.size() == 1
       emit_wire_memo_call1_i64(wfn, arg_regs, target, memo_ptr, temp)
-      return typed_value(:i64, temp)
-    if arg_regs.size() == 2
+    else
       emit_wire_memo_call2_i64(wfn, arg_regs, target, memo_ptr, temp)
-      return typed_value(:i64, temp)
+    return close_block_break(ctx, leave, typed_value(:i64, temp))
 
   emit_wire_call_direct_i64(wfn, nil, arg_regs, nil, nil, target, nil, nil, temp)
   if target == "__w_exit"
     emit_wire_unreachable(wfn)
-  typed_value(:i64, temp)
+  close_block_break(ctx, leave, typed_value(:i64, temp))
 
 -> static_param_type(static_info, index)
   pts = static_info[:param_types]
@@ -1955,9 +1955,11 @@
     pad_to -= 1
   while arg_regs.size() < pad_to
     arg_regs.push(w_nil.to_s())
+  leave = nil
   if block != nil
     materialize_bindings(ctx)
-    closure_tv = lower_block_closure(ctx, block)
+    leave = open_block_break(ctx, block)
+    closure_tv = lower_block_closure(ctx, block, nil, false, block_break_frame(leave))
     arg_regs.push(ensure_i64_value(wfn, closure_tv))
 
   temp = next_temp(wfn)
@@ -1995,8 +1997,8 @@
 
   static_return_type = static_info[:return_type]
   if static_info[:raw_abi] == true && static_return_type != nil && is_machine_int64_type(static_return_type)
-    return typed_value(raw_machine_value_type(static_return_type), temp)
-  typed_value(:i64, temp)
+    return close_block_break(ctx, leave, typed_value(raw_machine_value_type(static_return_type), temp))
+  close_block_break(ctx, leave, typed_value(:i64, temp))
 
 -> lower_inline_array_iterator_call(ctx, recv_node, method_name, block)
   if block == nil || !is_ast_node?(block) || ast_kind(block) != :block
@@ -2122,7 +2124,15 @@
     ctx[:bindings][param_name] = nil
     ctx[:var_types][param_name] = nil
 
-  push_loop_with_recycle_depth(wfn, exit_label, inc_label, nil, iterator_recycle_depth)
+  # `next` gives nil for the element, which settles `all?`; and a `break` ends
+  # the call, whose value is then nil (open_block_break).
+  skip_label = inc_label
+  unmet_label = nil
+  if method_name == "all?" && each_body_break?(block.body, :next)
+    unmet_label = next_label(wfn, "array.iter.unmet")
+    skip_label = unmet_label
+  push_loop_with_recycle_depth(wfn, exit_label, skip_label, nil, iterator_recycle_depth)
+  current_loop(wfn)[:with_result] = result_ptr
 
   body = block.body
   if body != nil && body.size() > 0
@@ -2187,6 +2197,10 @@
     # break/next/return already emitted runtime cleanup for the abandoned
     # iteration; restore only the lowering stack before building sibling CFG.
     restore_recycle_scope_depth(wfn, iterator_recycle_depth)
+  if unmet_label != nil
+    start_block(wfn, unmet_label)
+    emit_wire_store_i64(wfn, result_ptr, w_false.to_s())
+    emit_wire_br(wfn, exit_label, nil, nil)
   start_block(wfn, inc_label)
   emit_wire_add_i64(wfn, idx_raw, "1", idx_next)
   emit_wire_br(wfn, header_label, nil, nil)

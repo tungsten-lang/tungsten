@@ -869,7 +869,8 @@
   # call sites too (the closure allocation itself isn't elided here).
   if ctx[:closure_bindings] == nil
     ctx[:closure_bindings] = {}
-  if node.value != nil && is_ast_node?(node.value) && ast_kind(node.value) == :block
+  # A `break` ends the lambda, but as a block it would end the whole call.
+  if node.value != nil && is_ast_node?(node.value) && ast_kind(node.value) == :block && !each_body_break?(node.value.body)
     ctx[:closure_bindings][name] = node.value
     if ctx[:closure_noalloc_bindings] == nil
       ctx[:closure_noalloc_bindings] = {}
@@ -1442,6 +1443,9 @@
   # Evaluate receiver
   recv_tv = lower_expression(ctx, node.receiver)
   recv_reg = ensure_i64_value(wfn, recv_tv)
+  # A block finds the variables it captures in their slots.
+  if node.block != nil && is_ast_node?(node.block)
+    materialize_bindings(ctx)
 
   # Check if receiver is nil
   cmp_reg = next_temp(wfn)
@@ -1464,8 +1468,10 @@
     i += 1
   # Block if present
   sblk = node.block
+  leave = nil
   if sblk != nil && is_ast_node?(sblk)
-    closure_tv = lower_block_closure(ctx, sblk)
+    leave = open_block_break(ctx, sblk, node.name == "each" && node.args.size() == 0 ? recv_reg : w_nil.to_s())
+    closure_tv = lower_block_closure(ctx, sblk, nil, false, block_break_frame(leave))
     closure_reg = ensure_i64_value(wfn, closure_tv)
     arg_regs.push(closure_reg)
   # Emit method call — compute method name as WValue
@@ -1480,6 +1486,7 @@
 
   wire_record_dynamic_method_call(wfn, method_name, arg_regs.size())
   emit_wire_call_method_i64(wfn, arg_regs, nil, nil, nil, nil, ic_id, method_name_val, recv_reg, nil, nil, nil, nil, call_temp, temp_args_val)
+  call_temp = close_block_break(ctx, leave, typed_value(:i64, call_temp))[:value]
   call_from = wfn[:blocks][wfn[:blocks].size() - 1][:label]
   emit_wire_br(wfn, merge_label, nil, nil)
 

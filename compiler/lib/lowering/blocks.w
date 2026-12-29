@@ -1305,15 +1305,15 @@
       oi += 1
   true
 
--> emit_dynamic_iterator(ctx, node, recv, selector, cl)
+-> emit_dynamic_send(ctx, node, recv, selector, arg_regs)
   wfn = ctx[:func]
   method = ensure_i64_value(wfn, lower_string(ctx, Tungsten:AST:String.new(selector)))
   ic = ctx[:mod][:next_ic]
   ctx[:mod][:next_ic] = ic + 1
   value = next_temp(wfn)
   argv = next_temp(wfn)
-  wire_record_dynamic_method_call(wfn, selector, 1)
-  emit_wire_call_method_i64(wfn, [cl], nil, nil, nil, nil, ic, method, recv, nil, nil, node.col, node.line, value, argv)
+  wire_record_dynamic_method_call(wfn, selector, arg_regs.size())
+  emit_wire_call_method_i64(wfn, arg_regs, nil, nil, nil, nil, ic, method, recv, nil, nil, node.col, node.line, value, argv)
   value
 
 -> lower_guarded_array_block(ctx, iter, fn_name, cap_ptr, count, arity)
@@ -1364,7 +1364,7 @@
   start_block(wfn, fallback)
   cl = next_temp(wfn)
   emit_wire_closure_new(wfn, arity, count, cap_ptr, fn_name, cl)
-  slow = emit_dynamic_iterator(ctx, node, recv, selector, cl)
+  slow = emit_dynamic_send(ctx, node, recv, selector, [cl])
   emit_wire_br(wfn, done, nil, nil)
 
   start_block(wfn, done)

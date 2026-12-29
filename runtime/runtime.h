@@ -1481,6 +1481,8 @@ extern __thread WExceptionFrame *w_exception_stack;
 
 void *w_exception_push(void);
 void *w_exception_push_discard(void);
+void *w_exception_push_ensure(void);
+void w_leave_again(int64_t err);
 int64_t w_exception_wants_error(void);
 void w_raise_discardable_cstr(const char *msg);
 void w_exception_frame_push(WExceptionFrame *frame);

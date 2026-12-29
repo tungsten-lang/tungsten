@@ -590,8 +590,6 @@ INTERPRETER_I64_MAX = 9223372036854775807
     if op == :POW
       return left ** right
     if op == :SLASH
-      if type(left) == "Hash" && left[:rt] == :range
-        return eval_range_step(left, right)
       return left / right
     if op == :PERCENT
       return left % right
@@ -685,7 +683,8 @@ INTERPRETER_I64_MAX = 9223372036854775807
     nil
 
   # The operator method an object operand answers. A class without its own
-  # `<<` keeps the `+` fallback, like the compiled w_bit_shl → w_add route.
+  # `<<` keeps the `+` fallback, like the compiled w_bit_shl → w_add route,
+  # and one without `>>` the `-` fallback.
   -> object_binop_method_name(op, obj)
     if op == :LSHIFT && lookup_method(obj[:w_class], "<<") == nil
       return "+"
@@ -1243,7 +1242,8 @@ INTERPRETER_I64_MAX = 9223372036854775807
 
   # -- Method calls --
 
-  -> eval_call(node, env)
+  # `open_block` is the block of a call that eval_breakable_call runs.
+  -> eval_call(node, env, open_block = nil)
     if interpreter_noinline_directive?(node)
       return nil
     if interpreter_slab_freeze_directive?(node)
@@ -1292,9 +1292,11 @@ INTERPRETER_I64_MAX = 9223372036854775807
       if ph_names != nil
         ph_call = Tungsten:AST:Call.new(ast_get(node, :receiver), ast_get(node, :name), ph_args, ast_get(node, :block))
         return evaluate(Tungsten:AST:Block.new(ph_names, [ph_call]), env)
-    block = nil
-    if ast_get(node, :block) != nil
+    block = open_block
+    if block == nil && ast_get(node, :block) != nil
       block = evaluate(ast_get(node, :block), env)
+      if block_can_break?(block) && !starts_thread?(node)
+        return eval_breakable_call(node, env, block)
     # Dispatch borrows the vector. Splat and keyword binders make their own
     # containers when arguments are exposed to the interpreted program.
     args = [] ## recycle
@@ -1363,6 +1365,8 @@ INTERPRETER_I64_MAX = 9223372036854775807
       # core/file.w) and so register its block-taking methods: decide the
       # block route only now.
       passthrough = block != nil && interpreter_method_takes_no_block?(method_name)
+      if passthrough && primitive_runtime_class(recv) != nil
+        passthrough = interpreter_method_takes_no_block?(method_name)
       # A host object's method takes the trailing block as its last argument.
       if passthrough && @host_classes.size() > 0 && host_class?(type(recv))
         passthrough = false
@@ -1403,19 +1407,75 @@ INTERPRETER_I64_MAX = 9223372036854775807
       return dispatch_each(result, block, env)
     result
 
-  # Array#each and Hash#each return the receiver on break. Catch it at the iterator
-  # boundary, after the yielded block and method frames have unwound.
-  # Explicit and implicit iteration must stop at the same boundary.
+  # `recv&.name(args)`: nil for a nil receiver, and the arguments are not
+  # evaluated. Else the ordinary call on the value just found.
+  -> eval_safe_nav(node, env)
+    recv = evaluate(ast_get(node, :receiver), env)
+    if recv == nil
+      return nil
+    call = ast_get(node, :_call)
+    if call == nil
+      @safe_calls += 1
+      found = Tungsten:AST:Var.new("&." + @safe_calls.to_s())
+      call = Tungsten:AST:Call.new(found, ast_get(node, :name), ast_get(node, :args), ast_get(node, :block))
+      call.loc = node.loc
+      ast_set(node, :_call, call)
+    env.define(ast_get(ast_get(call, :receiver), :name), recv)
+    eval_call(call, env)
+
+  # A `break` in a block ends the call that the block belongs to, however
+  # deep below that call the block runs. The call then gives nil, and `each`
+  # its receiver, as in open_block_break (lowering/method_call.w).
+  -> eval_breakable_call(node, env, block)
+    ast_set(ast_get(node, :block), :_ends_call, true)
+    @open_blocks.push(block)
+    begin
+      return eval_call(node, env, block)
+    rescue err
+      if left_by_break?(err, block)
+        return nil
+      raise err
+    ensure
+      @open_blocks.pop()
+
   -> dispatch_each(recv, block, env)
-    if (type(recv) != "Array" && type(recv) != "Hash") || !block_can_break?(block)
+    if !block_can_break?(block)
       return dispatch_method(recv, "each", [], block, env)
     begin
       return dispatch_method(recv, "each", [], block, env)
     rescue err
-      if err == "__SIGNAL__" && @signal[:type] == :break
-        @signal[:type] = nil
-        return recv
+      if left_by_break?(err, block)
+        return type(recv) == "Hash" && recv[:rt] == :range ? nil : recv
       raise err
+
+  -> left_by_break?(err, block)
+    if err != "__SIGNAL__" || @signal[:type] != :break_call || wvalue_bits(@signal[:value]) != wvalue_bits(block)
+      return false
+    @signal[:type] = nil
+    @signal[:value] = nil
+    true
+
+  # The block of `Thread.new` runs on its own.
+  -> starts_thread?(node)
+    recv = ast_get(node, :receiver)
+    recv != nil && ast_get(node, :name) == "new" && ast_kind(recv) in (:var :call :class_ref) && ast_get(recv, :name) == "Thread"
+
+  # A signal left the body of `block`. `next` ends the block. `break` goes on
+  # to the call the block belongs to; in a lambda it ends the lambda.
+  -> block_done?(err, block)
+    if err != "__SIGNAL__" || !(@signal[:type] in (:next :break))
+      return false
+    if @signal[:type] == :break && ast_get(block[1], :_ends_call) == true
+      i = @open_blocks.size() - 1
+      while i >= 0
+        if wvalue_bits(@open_blocks[i]) == wvalue_bits(block)
+          @signal[:type] = :break_call
+          @signal[:value] = block
+          return false
+        i -= 1
+      raise_typed("RuntimeError", "cannot return from block after enclosing function has exited")
+    @signal[:type] = nil
+    true
 
   # Trailing block on a method that declares no block of its own iterates
   # the call's RESULT (implicit `.each`). Mirrors lowering's

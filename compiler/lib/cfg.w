@@ -148,7 +148,7 @@ use wire
         pname = wire_get(pinst, :name)
         if pname == "w_block_return_push"
           is_block_ret = true
-        elsif pname == "w_exception_push" || pname == "w_exception_push_discard"
+        elsif pname in ("w_exception_push" "w_exception_push_discard" "w_exception_push_ensure")
           is_exc_push = true
       pi += 1
     if !is_block_ret && !is_exc_push
@@ -230,7 +230,7 @@ use wire
               ei += 1
           if op == :call_direct_ptr
             cname = wire_get(binst, :name)
-            if cname == "w_exception_push" || cname == "w_exception_push_discard"
+            if cname in ("w_exception_push" "w_exception_push_discard" "w_exception_push_ensure")
               cur_d += 1
               if cur_d > 64
                 return {volatile: all_slots, guarded_writes: all_slots}

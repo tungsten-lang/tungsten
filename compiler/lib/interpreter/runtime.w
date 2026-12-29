@@ -25,6 +25,7 @@
     @return_frames = [0]
     @next_return_frame = 1
     @signal = {type: nil, value: nil, frame_id: nil, has_value: false}
+    @open_blocks = []
     # `Math.promote` / `Math.trap` / `Math.wrap` lexical overflow mode.
     # nil is the compiled default: wrapping i64 +/-/*, promoting untyped <<.
     @overflow_mode = nil
@@ -37,6 +38,7 @@
     @core_protected = false
     @type_tables_locked = false
     @method_tables_locked = false
+    @safe_calls = 0
     # Names of methods that take a block (note_block_method).
     @block_method_names = {}
     if argv_values == nil
@@ -374,6 +376,7 @@
     @method_stack = [nil]
     @return_frames = [0]
     @signal = {type: nil, value: nil, frame_id: nil, has_value: false}
+    @open_blocks = []
     @raised_value = nil
     @raised_message = nil
     @overflow_mode = spawn_mode
@@ -394,7 +397,7 @@
   # The per-goroutine part of the interpreter's state, in the order
   # restore_goroutine_context reinstalls it.
   -> goroutine_context
-    [@self_stack, @method_stack, @return_frames, @signal, @raised_value, @raised_message, @overflow_mode, @current_file, @at_node]
+    [@self_stack, @method_stack, @return_frames, @signal, @raised_value, @raised_message, @overflow_mode, @current_file, @at_node, @open_blocks]
 
   -> restore_goroutine_context(saved)
     @self_stack = saved[0]
@@ -406,6 +409,7 @@
     @overflow_mode = saved[6]
     @current_file = saved[7]
     @at_node = saved[8]
+    @open_blocks = saved[9]
     nil
 
   # Run the scheduler until no goroutine is live — the compiled end-of-main
@@ -833,6 +837,8 @@
       return eval_begin(node, env)
     if t == :rescue_expr
       return eval_rescue_expr(node, env)
+    if t == :safe_nav
+      return eval_safe_nav(node, env)
     if t == :yield
       return eval_yield(node, env)
     if t == :on_guard

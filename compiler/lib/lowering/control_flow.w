@@ -2183,11 +2183,9 @@
 -> signal_block_exit(ctx, frame_reg, val_reg)
   wfn = ctx[:func]
   # Run the ensure bodies of begin regions opened inside this block
-  # function that the non-local return abandons (spec 4.6.5). eh_base is
-  # the current depth: only interleaved pops are needed here — the
-  # signal's longjmp restores w_exception_stack to the target frame's
-  # snapshot itself.
-  emit_transfer_unwind(ctx, wfn, 0, wfn[:eh_depth])
+  # function that the non-local return abandons (spec 4.6.5), and drop all
+  # its handlers: the runtime runs those still standing (__leave_to).
+  emit_transfer_unwind(ctx, wfn, 0, 0)
   if block_terminated(wfn)
     return nil
   # This longjmp never reaches the block function's ret/finalizer, so clean
@@ -2203,6 +2201,9 @@
   if loop_info == nil && ctx[:break_frame] != nil
     frame = lower_var(ctx, Tungsten:AST:Var.new(ctx[:break_frame]))
     return signal_block_exit(ctx, ensure_i64_value(wfn, frame), w_nil.to_s())
+  # A lambda, a thread or a goroutine belongs to no call: break leaves it.
+  if loop_info == nil && ctx[:is_block] == true
+    return lower_next(ctx)
   if loop_info != nil
     if loop_info[:before_body] != nil
       materialize_bindings_since(ctx, loop_info[:before_body])
@@ -3356,10 +3357,13 @@
   # Bare untyped rescue (`rescue_var == nil`) that does not re-raise after
   # `ensure` ignores the exception payload completely. Push a discard-marked
   # frame so runtime raise sites skip error-object allocation & formatting.
-  discard_err = node.rescue_var == nil && !(node.rescue_body == nil && node.ensure_body != nil)
+  # An `ensure` always asks what it caught: the exit of a block passes through.
+  discard_err = node.rescue_var == nil && node.ensure_body == nil
   push_fn = discard_err ? "w_exception_push_discard" : "w_exception_push"
+  if node.ensure_body != nil
+    push_fn = "w_exception_push_ensure"
 
-  # Push exception frame: buf = w_exception_push() / w_exception_push_discard()
+  # Push exception frame: buf = push_fn()
   buf = next_temp(wfn)
   emit_wire_call_direct_ptr(wfn, [], push_fn, buf)
 
@@ -3453,7 +3457,7 @@
   rescue_fail_label = nil
   if rescue_guard
     guard_buf = next_temp(wfn)
-    emit_wire_call_direct_ptr(wfn, [], "w_exception_push", guard_buf)
+    emit_wire_call_direct_ptr(wfn, [], "w_exception_push_ensure", guard_buf)
     guard_sj = next_temp(wfn)
     emit_wire_setjmp(wfn, guard_buf, guard_sj)
     guard_cmp = next_temp(wfn)
@@ -3462,6 +3466,8 @@
     rescue_fail_label = next_label(wfn, "rescue.fail")
     emit_wire_cond_br(wfn, guard_cmp, rescue_fail_label, nil, rescue_body_label)
     start_block(wfn, rescue_body_label)
+    # No rescue for a block's exit: on to the handler just pushed.
+    emit_wire_call_direct_void(wfn, [err], "w_leave_again")
     wfn[:eh_depth] = wfn[:eh_depth] + 1
     eh_discard_push(wfn, false)
   if node.rescue_body != nil

@@ -849,7 +849,7 @@
   # Definitions and closures introduce fresh execution contexts.
   if kind in (:fn_def :method_def :class_def :module_def :trait_def :gpu_kernel_def :block)
     return class_set_unknown()
-  children = ast_children(node)
+  children = ast_children_nested(node)
   i = 0
   while i < children.size()
     class_set_eval_expr(ctx, children[i], env)
@@ -922,7 +922,7 @@
   if kind in (:fn_def :method_def :class_def :module_def :trait_def :block :while)
     return false
   child_complex = complex_region || kind in (:begin :with :parallel_with)
-  children = ast_children(value)
+  children = ast_children_nested(value)
   i = 0
   while i < children.size()
     if class_set_body_has_unmodeled_loop_transfer?(children[i], child_complex)
@@ -986,7 +986,7 @@
     class_set_mark_calls_unknown(ctx, ast_get(value, :clauses))
     class_set_mark_calls_unknown(ctx, ast_get(value, :else_body))
     return nil
-  children = ast_children(value)
+  children = ast_children_nested(value)
   i = 0
   while i < children.size()
     class_set_mark_calls_unknown(ctx, children[i])

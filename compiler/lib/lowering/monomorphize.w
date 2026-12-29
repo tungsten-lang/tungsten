@@ -590,7 +590,7 @@
         return true
     elsif is_ast_node?(recv) && ast_kind(recv) == :self_ref
       return true
-  children = ast_children(node)
+  children = ast_children_nested(node)
   ci = 0
   while ci < children.size()
     if ctor_expr_may_return_or_observe_self?(children[ci], cname, mod)
@@ -666,7 +666,7 @@
           if is_ast_node?(t) && ast_kind(t) == :ivar
             unsafe[cname + "#" + t.name] = true
           ti += 1
-    children = ast_children(node)
+    children = ast_children_nested(node)
     ci = 0
     while ci < children.size()
       collect_unsafe_ivar_writes(children[ci], cname, unsafe)
@@ -1182,7 +1182,7 @@
           resolved[rkey] = [cname, iname, ft]
         elsif prev != :conflict && prev[2] != ft
           resolved[rkey] = :conflict
-    children = ast_children(node)
+    children = ast_children_nested(node)
     ci = 0
     while ci < children.size()
       walk_accessor_ivar_assigns(children[ci], cname, ivar_types, ivar_conflicts, owners, untyped, resolved)
@@ -1334,7 +1334,7 @@
   # to a different scope and don't affect the outer block.
   if nt in (:block :def :class_def :method_def)
     return false
-  children = ast_children(node)
+  children = ast_children_nested(node)
   i = 0
   while i < children.size()
     if block_has_unsafe_jumps?(children[i])

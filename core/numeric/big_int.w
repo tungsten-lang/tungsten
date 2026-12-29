@@ -1451,6 +1451,17 @@ fn __bigint_shr_positive_funnel(rp, sp, n, k) (i64 i64 i64 i64) i64
       return false
     ccall("w_bigint_prime_q", self)
 
+  # `Int` answers these from its inline payload. A BigInt holds an address
+  # there, so it needs its own.
+  -> prime_12k?
+    prime?
+
+  -> prime_30k?
+    prime?
+
+  -> sqrt
+    Math.sqrt(to_f)
+
   # Integer square root. Positive one- and two-limb magnitudes use native
   # seed-and-correct kernels. Negative and wider receivers retain the
   # workspace-managed divide-and-conquer sqrtrem kernel behind the runtime

@@ -19,6 +19,11 @@ use ./opt_config
 use ./ll_opt
 use ./ll_sites
 
+# The places that LLX64FuncCompiler#place_args answers.
+X64_ARG_REGS = [X64_RDI, X64_RSI, X64_RDX, X64_RCX, X64_R8, X64_R9]
+X64_ARG_FP = 16
+X64_ARG_STACK = 32
+
 -> llx64_icmp_cc(pred)
   return XCC_E  if pred == :eq
   return XCC_NE if pred == :ne
@@ -48,7 +53,7 @@ use ./ll_sites
   rw :fn_ir, :mod_info, :opt_cfg, :rodata_buf, :a
   rw :out_arg_bytes, :local_base, :pushed_regs, :body_frame_bytes
   rw :do_peephole, :do_simd, :slot_reg_g
-  rw :blk_labels, :l_epi, :edge_labels, :edge_list
+  rw :blk_labels, :l_epi, :edge_labels, :edge_list, :arg_places
 
   -> new(@fn_ir, @mod_info, @opt_cfg = nil, @rodata_buf = nil)
     @opt_cfg = CinderOptConfig.new(2) if @opt_cfg == nil
@@ -64,6 +69,45 @@ use ./ll_sites
     @l_epi = -1
     @edge_labels = {}
     @edge_list = []
+    @arg_places = []
+
+  # Where System V passes `args`, lists that start with a type. It fills
+  # @arg_places with the number of an integer register, X64_ARG_FP + n for
+  # XMMn, or X64_ARG_STACK + n for the nth eight-byte word on the stack, and
+  # answers how many words of stack the arguments take. An i128 takes two
+  # integer registers, or two aligned words when fewer than two are left; the
+  # last register is then still free for a later argument.
+  -> place_args(args)
+    @arg_places = []
+    gi = 0
+    fi = 0
+    words = 0
+    i = 0
+    while i < args.size()
+      ty = args[i][0]
+      if ty == LLTY_F64 || ty == LLTY_F32 || ty == LLTY_F16
+        if fi < 8
+          @arg_places.push(X64_ARG_FP + fi)
+          fi += 1
+        else
+          @arg_places.push(X64_ARG_STACK + words)
+          words += 1
+      elsif ty == LLTY_I128
+        if gi < 5
+          @arg_places.push(gi)
+          gi += 2
+        else
+          words += words & 1
+          @arg_places.push(X64_ARG_STACK + words)
+          words += 2
+      elsif gi < 6
+        @arg_places.push(gi)
+        gi += 1
+      else
+        @arg_places.push(X64_ARG_STACK + words)
+        words += 1
+      i += 1
+    words
 
   -> compute_layout
     max_stack_args = 0
@@ -79,21 +123,7 @@ use ./ll_sites
           if cnm == "setjmp" || cnm == "_setjmp" || cnm == "sigsetjmp" || cnm == "_sigsetjmp"
             has_returns_twice = true
         if ins.op == :call && ins.extra != nil
-          gi = 0; fi = 0; st_n = 0
-          ai = 0
-          while ai < ins.extra.size()
-            aty = ins.extra[ai][0]
-            if aty == LLTY_F64 || aty == LLTY_F32 || aty == LLTY_F16
-              if fi < 8
-                fi += 1
-              else
-                st_n += 1
-            else
-              if gi < 6
-                gi += 1
-              else
-                st_n += 1
-            ai += 1
+          st_n = place_args(ins.extra)
           max_stack_args = st_n if st_n > max_stack_args
         ii += 1
       bi += 1
@@ -312,29 +342,30 @@ use ./ll_sites
       ri += 1
     a.sub_ri(X64_RSP, @body_frame_bytes) if @body_frame_bytes > 0
 
-    sysv_g = [X64_RDI, X64_RSI, X64_RDX, X64_RCX, X64_R8, X64_R9]
-    gi = 0
-    fi = 0
-    st_idx = 0
+    place_args(@fn_ir.param_tys.map(-> (ty) [ty]))
     pi = 0
     while pi < @fn_ir.n_params
       pty = @fn_ir.param_tys[pi]
+      at = @arg_places[pi]
+      from = 16 + (at - X64_ARG_STACK) * 8
       if pty == LLTY_F64 || pty == LLTY_F32 || pty == LLTY_F16
-        if fi < 8
-          store_val_fp(pi, fi)
-          fi += 1
+        if at < X64_ARG_STACK
+          store_val_fp(pi, at - X64_ARG_FP)
         else
-          a.movsd_load(X64_XMM7, X64_RBP, 16 + st_idx * 8)
+          a.movsd_load(X64_XMM7, X64_RBP, from)
           store_val_fp(pi, X64_XMM7)
-          st_idx += 1
-      else
-        if gi < 6
-          store_val64(pi, sysv_g[gi])
-          gi += 1
+      elsif pty == LLTY_I128
+        if at < X64_ARG_FP
+          store_val128(pi, X64_ARG_REGS[at], X64_ARG_REGS[at + 1])
         else
-          a.load64(X64_RAX, X64_RBP, 16 + st_idx * 8)
-          store_val64(pi, X64_RAX)
-          st_idx += 1
+          a.load64(X64_RAX, X64_RBP, from)
+          a.load64(X64_R10, X64_RBP, from + 8)
+          store_val128(pi, X64_RAX, X64_R10)
+      elsif at < X64_ARG_FP
+        store_val64(pi, X64_ARG_REGS[at])
+      else
+        a.load64(X64_RAX, X64_RBP, from)
+        store_val64(pi, X64_RAX)
       pi += 1
 
     if @fn_ir.uses_ic
@@ -1245,47 +1276,51 @@ use ./ll_sites
           @mod_info.intern_sym("puts", LLSYM_EXT_FN)
           a.call_sym("puts")
         else
-          sysv_g = [X64_RDI, X64_RSI, X64_RDX, X64_RCX, X64_R8, X64_R9]
-          reg_g_ops = []
-          reg_f_ops = []
-          st_idx = 0
+          place_args(cargs)
+          n_fp = 0
           ai = 0
           while ai < cargs.size()
-            ca = cargs[ai]
-            aty = ca[0]
-            if aty == LLTY_F64 || aty == LLTY_F32 || aty == LLTY_F16
-              if reg_f_ops.size() < 8
-                reg_f_ops.push(ca)
+            at = @arg_places[ai]
+            if at >= X64_ARG_STACK
+              ca = cargs[ai]
+              to = (at - X64_ARG_STACK) * 8
+              if ca[0] == LLTY_F64 || ca[0] == LLTY_F32 || ca[0] == LLTY_F16
+                load_op_fp(X64_XMM7, ca[1], ca[2], ca[0])
+                a.movsd_store(X64_XMM7, X64_RSP, to)
+              elsif ca[0] == LLTY_I128
+                load_op128(X64_RAX, X64_RDX, ca[1], ca[2])
+                a.store64(X64_RAX, X64_RSP, to)
+                a.store64(X64_RDX, X64_RSP, to + 8)
               else
-                load_op_fp(X64_XMM7, ca[1], ca[2], aty)
-                a.movsd_store(X64_XMM7, X64_RSP, st_idx * 8)
-                st_idx += 1
-            else
-              if reg_g_ops.size() < 6
-                reg_g_ops.push(ca)
-              else
-                load_op64(X64_RAX, ca[1], ca[2], aty)
-                a.store64(X64_RAX, X64_RSP, st_idx * 8)
-                st_idx += 1
+                load_op64(X64_RAX, ca[1], ca[2], ca[0])
+                a.store64(X64_RAX, X64_RSP, to)
             ai += 1
 
           # Load indirect callee into R10 before populating arg registers
           if ins.k0 != LLOP_SYM
             load_op64(X64_R10, ins.k0, ins.v0, LLTY_PTR)
 
-          fi = 0
-          while fi < reg_f_ops.size()
-            load_op_fp(fi, reg_f_ops[fi][1], reg_f_ops[fi][2], reg_f_ops[fi][0])
-            fi += 1
+          ai = 0
+          while ai < cargs.size()
+            at = @arg_places[ai]
+            if at >= X64_ARG_FP && at < X64_ARG_STACK
+              load_op_fp(at - X64_ARG_FP, cargs[ai][1], cargs[ai][2], cargs[ai][0])
+              n_fp += 1
+            ai += 1
 
-          gi = reg_g_ops.size() - 1
-          while gi >= 0
-            ca = reg_g_ops[gi]
-            load_op64(sysv_g[gi], ca[1], ca[2], ca[0])
-            gi -= 1
+          ai = cargs.size() - 1
+          while ai >= 0
+            at = @arg_places[ai]
+            ca = cargs[ai]
+            if at < X64_ARG_FP
+              if ca[0] == LLTY_I128
+                load_op128(X64_ARG_REGS[at], X64_ARG_REGS[at + 1], ca[1], ca[2])
+              else
+                load_op64(X64_ARG_REGS[at], ca[1], ca[2], ca[0])
+            ai -= 1
 
           # Set AL = # of XMM register args (System V varargs convention — e.g. snprintf / printf in runtime!)
-          a.mov_imm64(X64_RAX, reg_f_ops.size()) if reg_f_ops.size() > 0 || ins.k0 == LLOP_SYM
+          a.mov_imm64(X64_RAX, n_fp) if n_fp > 0 || ins.k0 == LLOP_SYM
 
           a.site = ins.at
           if ins.k0 == LLOP_SYM

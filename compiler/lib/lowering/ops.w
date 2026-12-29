@@ -1644,14 +1644,17 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
   t = infer_type(other, ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
   is_machine_int_type(canonical_machine_int_type(t))
 
-# True when `nm` names a local slot, binding, typed var, function parameter,
-# or a known fn/call — i.e. the identifier refers to real code, not a unit
-# name.
--> pipe_ident_shadowed?(ctx, nm)
-  if ctx[:func][:var_slots][nm] != nil || ctx[:bindings][nm] != nil || ctx[:var_types][nm] != nil
+# True when `nm` names a local slot, binding, typed var or function parameter.
+-> local_name?(ctx, nm)
+  if ctx[:func][:var_slots][nm] != nil || ctx[:bindings][nm] != nil || (ctx[:var_types] != nil && ctx[:var_types][nm] != nil)
     return true
   params = ctx[:func][:params]
-  if params != nil && params.include?(nm)
+  params != nil && params.include?(nm)
+
+# True when `nm` is such a name or a known fn/call — i.e. the identifier
+# refers to real code, not a unit name.
+-> pipe_ident_shadowed?(ctx, nm)
+  if local_name?(ctx, nm)
     return true
   if ctx[:mod][:known_calls][nm] != nil || ctx[:mod][:known_fn_param_counts][nm] != nil
     return true
@@ -2125,7 +2128,7 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
   if op == :SLASH && node.left != nil && is_ast_node?(node.left) && ast_kind(node.left) == :var && node.right != nil && is_ast_node?(node.right) && ast_kind(node.right) == :int
     ref_name = node.left.name
     ref_def = ctx[:mod][:known_fn_defs][ref_name]
-    ref_is_local = (ctx[:var_types] != nil && ctx[:var_types][ref_name] != nil) || (ctx[:local_assignment_counts] != nil && ctx[:local_assignment_counts][ref_name] != nil)
+    ref_is_local = local_name?(ctx, ref_name) || (ctx[:local_assignment_counts] != nil && ctx[:local_assignment_counts][ref_name] != nil)
     if ref_def != nil && !ref_is_local
       ref_arity = node.right.value
       check_static_call_arity(ctx, node, ref_def, "'" + ref_name + "/" + ref_arity.to_s() + "'", ref_arity)

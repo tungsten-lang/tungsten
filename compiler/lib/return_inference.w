@@ -159,7 +159,7 @@ use runtime_types
           evidence[normalize_type_symbol(rt)] = true
         elsif !return_evidence_defers_to_scc?(node, fn_return_types, scc_names)
           evidence[:unknown] = true
-    children = ast_children(node)
+    children = ast_children_nested(node)
     ci = 0
     while ci < children.size()
       collect_return_type_evidence(children[ci], false, var_types, fn_return_types, infer_maps, evidence, scc_names)

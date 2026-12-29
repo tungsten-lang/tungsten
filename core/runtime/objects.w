@@ -1469,9 +1469,24 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
     if __sym_eq_ascii(sym, 0x6D79735F6F74, 0, 6) && __argc_in?(argc, 0, 0) # :to_sym
       return w_str_to_sym(recv)
     if sym == ((0xFFF9_0000_0000_000B | (0x74696C7073 << 4)) ## i64) && __argc_in?(argc, 0, 1) # :split
+      if argc >= 1 && __wv_is_instance?(ptr_load_u64(slots) ## i64)
+        # Regex#split(subject), as for :gsub below.
+        sc = stack_alloc(8)
+        ptr_store_u64(sc, 0, recv ## u64)
+        return w_method_call_fast(ptr_load_u64(slots) ## i64, sym, sc, 1)
       return w_string_split(recv, argc >= 1 ? (ptr_load_u64(slots) ## i64) : 0, argc >= 1 ? 1 : 0)
     if (__sym_eq_ascii(sym, 0x6563616C706572, 0, 7) || sym == __wv_sso_sym4(103, 115, 117, 98)) && __argc_in?(argc, 2, 2) # :replace / :gsub
-      return w_string_replace(recv, ptr_load_u64(slots) ## i64, ptr_load_u64(slots, 8) ## i64)
+      old_v = ptr_load_u64(slots) ## i64
+      new_v = ptr_load_u64(slots, 8) ## i64
+      if !__wv_is_stringy?(new_v)
+        new_v = w_to_s(new_v)
+      if __wv_is_stringy?(old_v) || __wv_is_rope?(old_v)
+        return w_string_replace(recv, old_v, new_v)
+      # A pattern replaces its own matches: Regex#gsub(subject, replacement).
+      sc = stack_alloc(16)
+      ptr_store_u64(sc, 0, recv ## u64)
+      ptr_store_u64(sc, 8, new_v ## u64)
+      return w_method_call_fast(old_v, __wv_sso_sym4(103, 115, 117, 98), sc, 2)
     if sym == ((0xFFF9_0000_0000_000B | (0x7365646F63 << 4)) ## i64) && __argc_in?(argc, 0, 0) # :codes
       return w_string_codes(recv)
     if sym == ((0xFFF9_0000_0000_000B | (0x7372616863 << 4)) ## i64) && __argc_in?(argc, 0, 0) # :chars

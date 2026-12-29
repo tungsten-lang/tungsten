@@ -441,10 +441,7 @@
     (($value >> 3) & 0x1F) == 2
 
   -> whitespace?
-    if ($value & 4) != 0
-      return true
-    cp = ($value >> 25) & 0x1FFFFF
-    (cp >= 9 && cp <= 13) || cp == 0x85
+    ($value & 4) != 0
 
   -> space?
     self.whitespace?()
@@ -474,7 +471,8 @@
     cat >= 21 && cat <= 24
 
   -> separator?
-    ($value & 4) != 0
+    cat = ($value >> 3) & 0x1F
+    cat >= 8 && cat <= 10
 
   -> hex_digit?
     cp = ($value >> 25) & 0x1FFFFF

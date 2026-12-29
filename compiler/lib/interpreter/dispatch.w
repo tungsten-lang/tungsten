@@ -288,6 +288,9 @@
       if primitive_class[:name] == "BigInt" && name == "isqrt" && args.empty?() && block == nil && m != nil && m[:file] != nil && m[:file].ends_with?("core/numeric/big_int.w")
         return ccall("bigint_isqrt_any", recv)
       if primitive_class[:name] == "BigInt" && args.size() == 1 && block == nil && m != nil && m[:file] != nil && m[:file].ends_with?("core/numeric/big_int.w")
+        # Its two-limb kernel on ARM64 is assembly.
+        if name == "gcd"
+          return ccall("w_bigint_gcd", recv, args[0])
         if name == "<<"
           return ccall("w_bit_shl", recv, args[0])
         if name == ">>"
@@ -826,7 +829,7 @@
     # A nested definition's `yield` is its own.
     if k in (:method_def :fn_def :class_def :module_def)
       return false
-    kids = ast_children(node)
+    kids = ast_children_nested(node)
     i = 0
     while i < kids.size()
       if node_uses_block?(kids[i])
@@ -1560,7 +1563,7 @@
       return false
     if ast_kind(node) == wanted
       return true
-    children = ast_children(node)
+    children = ast_children_nested(node)
     i = 0
     while i < children.size()
       if ast_contains_kind?(children[i], wanted)

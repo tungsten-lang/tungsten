@@ -168,7 +168,7 @@ RUNTIME_CLASS_CONTRACTS = {
     retired_table: "w_ic_bigint_table",
     dispatch_key: "0x02",
     native_ic: [],
-    source_fallback: %w[% & * + - / << >> ^ abs abs! binomial bit_count bit_length bit_set? cdiv cdivmod choose clrbit cmod cmpabs combit congruent? divexact divisible? divisible_by? divmod double_factorial even? factorial fdiv fdivmod fib fib2 fmod gcd gcdext hamdist hamming_distance invmod iroot iroot_rem isqrt isqrt_rem jacobi kronecker lcm lucas lucas2 modpow multifactorial neg! negative? next next_prime nextprime odd? perfect_power? perfect_square? popcount positive? powmod prev prev_prime prevprime prime? primorial remove_factor scan0 scan1 setbit size_in_base sizeinbase succ tdiv tdivmod tmod to_bytes to_f to_i to_s trailing_zeros tstbit zero? |]
+    source_fallback: %w[% & * + - / << >> ^ abs abs! binomial bit_count bit_length bit_set? cdiv cdivmod choose clrbit cmod cmpabs combit congruent? divexact divisible? divisible_by? divmod double_factorial even? factorial fdiv fdivmod fib fib2 fmod gcd gcdext hamdist hamming_distance invmod iroot iroot_rem isqrt isqrt_rem jacobi kronecker lcm lucas lucas2 modpow multifactorial neg! negative? next next_prime nextprime odd? perfect_power? perfect_square? popcount positive? powmod prev prev_prime prevprime prime? prime_12k? prime_30k? primorial remove_factor scan0 scan1 setbit size_in_base sizeinbase sqrt succ tdiv tdivmod tmod to_bytes to_f to_i to_s trailing_zeros tstbit zero? |]
   },
   "Float" => {
     path: "core/numeric/float.w",

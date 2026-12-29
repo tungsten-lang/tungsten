@@ -1343,6 +1343,14 @@ module Tungsten
         end
       end
 
+      # String#replace and #gsub. The replacement is literal on every engine:
+      # Ruby's two-argument gsub would read \', \1, ... in it as references.
+      def self.replace_all(text, pattern, replacement)
+        pattern = pattern.to_s if pattern.is_a?(Symbol)
+        literal = replacement.to_s
+        text.gsub(pattern) { literal }
+      end
+
       def self.register_method_builtins(interpreter)
         interpreter.define_method_builtin("type") do |recv, _args, _block|
           case recv
@@ -1495,7 +1503,7 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("replace") do |recv, args, _block|
-          recv.gsub(args[0], args[1])
+          replace_all(recv, args[0], args[1])
         end
 
         interpreter.define_method_builtin("gsub") do |recv, args, block|
@@ -1503,12 +1511,8 @@ module Tungsten
             args[0].to_s.gsub(recv) { args[1].to_s }
           elsif block
             recv.gsub(args[0]) { |m| block.call(m) }
-          elsif args[0].is_a?(String)
-            # Compiled-engine parity: a string-pattern replacement is literal.
-            # Ruby's two-arg gsub would interpret \', \1, ... replacement tokens.
-            recv.gsub(args[0]) { args[1] }
           else
-            recv.gsub(args[0], args[1])
+            replace_all(recv, args[0], args[1])
           end
         end
 

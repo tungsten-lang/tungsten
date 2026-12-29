@@ -1747,7 +1747,10 @@ fn w_str_concat_any(a, b, own_a) (i64, i64, i64) i64
   if __wv_is_symbol?(b)
     return own_a != 0 ? w_str_concat_own(a, b & -2, 1) : w_str_concat(a, b & -2)
   sb = w_to_s(b)
-  own_a != 0 ? w_str_concat_own(a, sb, 3) : w_str_concat_own(a, sb, 2)
+  # Free the text only when it was built for this call: `to_s` of an object can
+  # answer a text that the object keeps.
+  own_b = __wv_is_double?(b) || __wv_is_bigint?(b) || __wv_is_array?(b) || __wv_is_hash?(b) ? 2 : 0 ## i64
+  w_str_concat_own(a, sb, own_b | (own_a != 0 ? 1 : 0))
 
 fn w_str_concat_free_rhs(a, b) (i64, i64) i64
   Tungsten.export!("w_str_concat_free_rhs")

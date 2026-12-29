@@ -67,8 +67,8 @@ def check_character(type, head, proof, d)
   weights.size
 end
 
-def discover_highest(satori, name)
-  type, head, d, sign, _, constraints = HIGHEST_CASES.fetch(name)
+def discover_highest(satori, name, data = HIGHEST_CASES.fetch(name))
+  type, head, d, sign, _, constraints = data
   args = constraints ? [*constraints, type] : [type, head.join(",")]
   proof, ok, = run(satori, "discover-highest", *args)
   abort "wrong highest weight for #{name}: #{proof.lines.first}" unless proof.include?("-- highest labels #{head.join(',')}\n")
@@ -123,4 +123,93 @@ def damaged_highest(satori, lines, broken)
   }.each do |name, goal|
     broken["broken.hw.#{name}"] = "+ broken.hw.#{name} : #{goal}\n  unfold #{goal.split.first}\n  decide"
   end
+end
+
+# Keep the larger F4 model out of the regular small-quotient audit.
+# Exercise both numberings and check the CLI character independently.
+def run_highest(satori)
+  lines = ["import algebra.quotient_f4", "import algebra.highest_gap"]
+  data = ["F4", [0, 0, 0, 1], 26, 1, 2, %w[--dimension 26 --form symmetric]]
+  proof, count = discover_highest(satori, "large", data)
+  abort "missing F4 short weights" unless count == 25 && proof.include?("-- weight 0,0,0,0 multiplicity 2")
+  lines << proof
+  lines << "+ sample.large.head : sample.large.v 0 3 = 1 ∧ small.F4.v 0 0 = 1"
+  lines << "  decide"
+  lines << "+ sample.large.short : hw.multiplicity 4 26 small.F4.v (fun j => 0) = 2"
+  lines << "  unfold hw.multiplicity"
+  lines << "  decide"
+
+  # Check the exact matrix and the number of positive coroots. In
+  # particular B and C have equal orders but different Weyl products.
+  gaps = [["F4", 2, 25], ["F4", 27, 27], ["G2", 2, 6], ["B3", 6, 6],
+          ["C3", 7, 7], ["A2", 7, 7], ["A2", 11, 11]]
+  gaps.each_with_index do |(type, lo, hi), i|
+    option = lo == hi ? "--dimension" : "--max-dimension"
+    text, ok, = run(satori, "discover-highest", "--prove-impossible", option, hi.to_s, type)
+    _, roots, _, matrix = ROOT_TYPES.fetch(type)
+    rank = matrix.size
+    abort "wrong exclusion for #{type}" unless ok &&
+      text.include?("+ highest.inventory : weyl.inventory #{rank} #{roots/2} highest.a highest.v highest.next") &&
+      text.include?("+ highest.excluded (d : ℕ) (w : ℕ → ℕ) (lo : #{lo} ≤ d) (hi : d ≤ #{hi})") &&
+      text.include?("weyl.value #{rank} #{roots/2} highest.v w ≠ d * weyl.value")
+    h = "gap#{i}"
+    lines << text.delete_prefix("import algebra.highest_gap\n").gsub("highest.", "#{h}.")
+    entries = matrix.each_index.flat_map do |b|
+      matrix.each_index.map { |j| "#{h}.a #{b} #{j} = (#{-matrix[b][j]})" }
+    end
+    lines << "+ #{h}.cartan : #{entries.join(' ∧ ')}"
+    lines << "  decide"
+  end
+  [%w[--max-dimension 26 F4], %w[--dimension 26 F4], %w[--dimension 8 A2],
+   %w[--dimension 6 C3], %w[--form alternating A2], %w[--dimension 1 A1]].each do |args|
+    out, ok, = run(satori, "discover-highest", "--prove-impossible", *args)
+    abort "spurious exclusion for #{args}" if ok || !out.start_with?("-- discover-highest:") || out.include?("+ highest.")
+  end
+
+  Dir.mktmpdir("satori-highest") do |dir|
+    path = File.join(dir, "highest.sat")
+    src = lines.join("\n")
+    File.write(path, src)
+    out, ok, = run(satori, "--audit", "--no-cache", path)
+    names = src.scan(/^\+ ([\w.]+)/).flatten
+    abort out unless ok && names.uniq == names && out.scan(/^✓ ([\w.]+) :/).flatten == names
+    puts "Audited #{names.size} claims, both F4 numberings and #{gaps.size} Weyl dimension exclusions"
+    # Change the first omitted dimension, a reflection, and a split
+    # that would skip the entire layer with a label equal to one.
+    damage = {
+      "broken.cut" => "26 * weyl.value 4 24 gap0.v (fun j => 0) < weyl.value 4 24 gap0.v (fun j => if j = 3 then 1 else 0)",
+      "broken.reflection" => "weyl.inventory 2 3 gap5.a gap5.v (fun b i => b)",
+      "broken.zero" => "hw.multiplicity 4 26 small.F4.v (fun j => 0) = 1"
+    }
+    bad = damage.map { |name, goal| "+ #{name} : #{goal}\n  decide" }
+    # Replay a split with the successor changed from one to two.
+    step = src[/^\+ gap0\.box3 .*?\n  exact weyl\.split .*$/]
+    abort "missing first F4 split" unless step&.include?("then (1)")
+    bad << step.sub("gap0.box3", "broken.step").sub("then (1)", "then (2)")
+    damage["broken.step"] = true
+    small = src[/^\+ gap0\.box1 .*?(?=^\+ gap0\.box3 )/m]
+    File.write(path, (lines.grep(/^import /) + src.lines.grep(/^-> gap[05]\./) + [small] + bad).join("\n"))
+    out, ok, = run(satori, "--audit", "--no-cache", path)
+    abort out if ok || out.scan(/^✗ .*?\(theorem ([\w.]+)\)/).flatten != damage.keys || out.scan(/^✗ /).size != damage.size
+    puts "Rejected #{damage.size} corrupt claims and six invalid exclusion requests"
+
+    # Exercise the actual F4 matrices on the reconstructed bracket,
+    # including operator paths independent of the generator traversal.
+    input = File.join(__dir__, "tensor_degree22.sat")
+    concrete, ok, = run(satori, "discover-extension", "--prove-input", "--classified", input)
+    abort concrete unless ok
+    File.write(path, concrete)
+    audit, ok, = run(satori, "--audit", "--no-cache", path)
+    abort audit unless ok
+    check_defining_f4(concrete, audit)
+  end
+end
+
+def check_defining_f4(proof, audit)
+  rows = proof.scan(/^-- degree22Grade module (rep\d+) highest p\d+ dimension (\d+)$/)
+  abort "missing concrete F4 model" unless rows.one? && rows.first.last == "26" &&
+    proof.include?("+ degree22Grade.inventory ")
+  labels, = verify_minima(proof, MINIMUM_CASES.select { |row| row.first == "degree22" })
+  abort "unverified F4 claim" unless labels.uniq == labels && audit.scan(/^✓ ([\w.]+) :/).flatten == labels
+  puts "Audited #{labels.size} claims for the explicit F4 action"
 end

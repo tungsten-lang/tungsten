@@ -573,7 +573,8 @@
   -> natural()
     @require_simple = true
     @square = TensorSquare.new(@system,@ctx)
-    @fit = NaturalBracket.new(@d).build(@square)
+    @fit = @d == 23 ? PrincipalBracket.new(@d,"F4",4) : NaturalBracket.new(@d)
+    @fit.build(@square)
     @n = @fit.matrices.size
     @diagonal = @fit.diagonal
     @table = []
@@ -1024,7 +1025,7 @@
       raise "form: unused axis"
 
 + ExtensionCertificate < ExceptionalCertificate
-  ro :uses_strings, :uses_rank, :uses_carrier
+  ro :uses_strings, :uses_rank, :uses_carrier, :uses_f4
 
   -> new(@source,@g,@ty,poly,height = nil,max_copies = nil,@dimension = nil,cross = false,simple = false)
     @unrestricted = cross == :unrestricted
@@ -1051,7 +1052,7 @@
     fit = -> (frame)
       model = GradedLieAlgebra.new(frame.mod,frame.system,@g.ctx)
       natural = false
-      if input && [6,9,13,15].include?(@g.dim) && frame.system.kind == "A1"
+      if input && [6,9,13,15,23].include?(@g.dim) && frame.system.kind == "A1"
         chain = []
         @g.dim.times -> (i) chain.push([2*i+1-@g.dim,1])
         weights = frame.system.coroots[0]
@@ -1588,6 +1589,7 @@
       construct(@lie)
       split_cartan()
       @uses_carrier = true
+      @uses_f4 = !@bounds_only && @lie.fit.is_a?(PrincipalBracket)
       Sl2Transport.new(@source,@g,@ty,@lines,@frame).emit(@lie.n,@classified,@bounds_only)
       if [6,9].include?(d)
         UnitaryCertificate.new(@source+"Unitary",@ty,@lines,@lie.fit,d).emit(@source+"Stab")

@@ -45,7 +45,7 @@ def check_classical_minimum(k, bound)
     end
   end
   expected = { 5 => [[:so, 9], [:sp, 8]], 8 => [[:sl, 5]], 12 => [[:sl, 7]],
-               14 => [[:so, 9], [:sp, 8]] }.fetch(k)
+               14 => [[:so, 9], [:sp, 8]], 22 => [] }.fetch(k)
   abort "incorrect sharp families" unless witnesses.uniq == expected
   puts "Checked #{tested} classical characters through dimension #{bound} for weight #{k}"
 end
@@ -56,6 +56,19 @@ def carrier_spectra(type, labels)
   a, b = labels
   if type == "G2"
     return [[a, b, a+b, 2*a+b, 3*a+b, 3*a+2*b], [0, a, -a, a+b, -a-b, 2*a+b, -2*a-b]]
+  end
+
+  if type == "F4"
+    # e2-e3, e3-e4, e4, (e1-e2-e3-e4)/2. The short roots and
+    # two zero weights give the character of the 26-dimensional module.
+    x = [a+b+labels[2], b+labels[2], labels[2]]
+    x.unshift(2*labels[3] + x.sum)
+    half = [-1, 1].repeated_permutation(3).map do |i, j, k|
+      Rational(x[0]+i*x[1]+j*x[2]+k*x[3], 2)
+    end
+    short = x + half
+    long = x.combination(2).flat_map { |u, v| [u+v, u-v] }
+    return [short + long, [0, 0] + short.flat_map { |w| [w, -w] }]
   end
 
   # The initial simple roots are successive differences. In D the
@@ -103,7 +116,7 @@ end
 def check_quotient_range(k, floor, bound)
   factors = { "A1" => 3, "A2" => 8, "B2" => 10, "G2" => 14, "A3" => 15,
               "B3" => 21, "C3" => 21, "A4" => 24, "D4" => 28, "A5" => 35,
-              "B4" => 36, "C4" => 36, "D5" => 45 }
+              "B4" => 36, "C4" => 36, "D5" => 45, "A6" => 48 }
   pairs = 0
   real_pairs = 0
   diagrams = 0
@@ -128,7 +141,8 @@ def check_quotient_range(k, floor, bound)
     end
   end
   expected = { 5 => [141, 516, { "A4" => 3, "D4" => 3, "A5" => 4 }], 8 => [51, 111, { "B3" => 1 }],
-               12 => [298, 921, { "B4" => 1 }], 14 => [141, 516, {}] }.fetch(k)
+               12 => [298, 921, { "B4" => 1 }], 14 => [141, 516, {}],
+               22 => [292, 1650, {}] }.fetch(k)
   abort "unexpected quotient census #{[pairs, diagrams, candidates]}" unless [pairs, diagrams, candidates] == expected
 
   # Positive controls at the sharp endpoint. The defining modules
@@ -136,7 +150,8 @@ def check_quotient_range(k, floor, bound)
   sharp = { 5 => [["B4", [2, 1, 0, 1], :symmetric], ["C4", [2, 2, 1, 0], :alternating]],
             8 => [["A4", [2, 2, 2, 2], nil]],
             12 => [["A6", [2]*6, nil]],
-            14 => [["B4", [2]*4, :symmetric], ["C4", [2]*4, :alternating]] }
+            14 => [["B4", [2]*4, :symmetric], ["C4", [2]*4, :alternating]],
+            22 => [["F4", [2]*4, :symmetric]] }
   sharp.fetch(k).each do |type, labels, form|
     roots, natural = carrier_spectra(type, labels)
     adjoint = Array.new(labels.size, 0) + roots.flat_map { |w| [w, -w] }
@@ -144,7 +159,7 @@ def check_quotient_range(k, floor, bound)
     abort "lost #{type} endpoint" unless adjoint.size == bound && carrier_strings(natural, form) &&
       mult && mult.fetch(2, 0).positive? && mult.fetch(k, 0).positive?
   end
-  abort "unexpected real quotient count #{real_pairs}" unless real_pairs == { 5 => 8, 8 => 5, 12 => 14, 14 => 8 }.fetch(k)
+  abort "unexpected real quotient count #{real_pairs}" unless real_pairs == { 5 => 8, 8 => 5, 12 => 14, 14 => 8, 22 => 11 }.fetch(k)
   puts "Excluded #{pairs} source dimension and quotient pairs (#{real_pairs} over ℝ) for weight #{k} in #{floor}..#{bound-1}, " \
        "#{diagrams} diagrams, #{candidates.values.sum} rejected by defining weights"
 end
@@ -248,7 +263,8 @@ def check_simplicity(satori, path, only: nil, combined: false)
       "symmetric" => ["z u v = z v u", "z u v = -z v u"],
       "four" => ["t*2+1 ≤ r", "t*2+2 ≤ r"],
       "dodecic" => ["48 ≤ n", "49 ≤ n"],
-      "tetradecic" => ["36 ≤ n", "37 ≤ n"]
+      "tetradecic" => ["36 ≤ n", "37 ≤ n"],
+      "high" => ["18 ≤ k", "14 ≤ k"]
     }],
     "multiplicity" => ["string", {
       "two.rat" => ["(diff : a ≠ b)", "(diff : a = b)"],
@@ -936,9 +952,10 @@ def check_cartan(proof, h, ops, rank, roots)
     law.include?("diagram.derive n B P Q.quotient K T R system central basis") &&
     law.include?("base.derive n B P Q.quotient K T R system central") &&
     !law.match?(/recognition|jordan\.split|tri\.closed|carrier\.|dyn\.|factor\./)
-  if proof.include?("+ #{h}.diagramBound ")
+  f4 = proof.include?("+ #{h}.minimumModel ") && proof.include?("+ #{h}.inventory ")
+  if f4 || proof.include?("+ #{h}.diagramBound ")
     check_inventory_proof(proof, h, simple, roots.values)
-    check_fundamental_modules(proof, h, ops, simple, roots, diag, torus, dual)
+    check_fundamental_modules(proof, h, ops, simple, roots, diag, torus, dual, defining: f4 ? 26 : nil)
   end
   [point, gram.determinant]
 end
@@ -970,7 +987,8 @@ MINIMUM_CASES = [
   ["quintic", 6, 18, 36, "rat", "C4", [10, 6, 5, 5, 2, 0, 0, 0]],
   ["octic", 9, 15, 24, "real", "A4", [8, 6, 4, 2]],
   ["dodecic", 13, 16, 48, "rat", "A6", [12, 10, 8, 6, 4, 2]],
-  ["tetradecic", 15, 18, 36, "real", "C4", [14, 10, 6, 2]]
+  ["tetradecic", 15, 18, 36, "real", "C4", [14, 10, 6, 2]],
+  ["degree22", 23, 26, 52, "rat", "F4", [22, 14, 10, 2]]
 ].freeze
 
 def verify_minima(proof, cases)
@@ -986,7 +1004,15 @@ def verify_minima(proof, cases)
     _, rank, roots = check_root_data(proof, h, type, n, "adjoint")
     check_cartan(proof, h, ops, rank, roots)
     check_carrier_weights(proof, h, ops, width, strings)
-    broken.merge!(quotient_mutations(proof, h => { "rootBound" => [" : #{n} ≤ n", " : #{n+1} ≤ n"] }))
+    edits = { "rootBound" => [" : #{n} ≤ n", " : #{n+1} ≤ n"] }
+    if type == "F4"
+      hypotheses = proof[/^\+ #{h}\.abstractBound (.*?) : \d+ ≤ n$/m, 1]
+      model = proof[/^\+ #{h}\.minimumModel .*?(?=^\+ |^-> |^-- |\z)/m]
+      abort "missing F4 extremal model" unless model&.start_with?("+ #{h}.minimumModel #{hypotheses} (size : n = 52) :") &&
+        model.include?("cx.codim P n = 52 ∧ hw.result n B P 1 26") && model.include?("torus.f4 ")
+      edits["minimumModel"] = ["hw.result n B P 1 26", "hw.result n B P 2 26"]
+    end
+    broken.merge!(quotient_mutations(proof, h => edits))
   end
   [labels, broken]
 end
@@ -1011,7 +1037,7 @@ def run_minima(satori)
       check_quotient_mutations(satori, path, proof, broken)
       minima = cases.map { |name, _, _, n, field| "#{name} #{field} minimum #{n}" }
       puts "#{minima.join(', ')}, #{labels.size} proofs, #{(gen+audit).round(3)} s"
-      puts "Rejected both overstated lower bounds"
+      puts "Rejected #{broken.size} altered claims"
     end
   end
 end

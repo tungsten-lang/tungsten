@@ -130,6 +130,12 @@ prop_structure factor.Natural (g : ℝ → ℝ → γ → γ → γ) (zero : γ)
 + factor.degree14 : factor.rule 14 36
   exact ⟨8,by right; omega,by omega,carrier.tetradecic⟩
 
++ factor.high (k : ℕ) (high : 18 ≤ k) : factor.rule k 52
+  exact ⟨10,by right; omega,by omega,by intro d slot; exact carrier.high d k slot high⟩
+
++ factor.degree22 : factor.rule 22 52
+  exact factor.high 22 (by omega)
+
 + factor.cap (k bound : ℕ) (rule : factor.rule k bound) : bound ≤ 52
   obtain ⟨t,rank,price,exclude⟩ := rule
   exact exclude 52 (by left; omega)

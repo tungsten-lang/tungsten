@@ -836,7 +836,7 @@ Write Vₖ for the sl₂ string of dimension k+1.
 | [Cubic in 13 coefficients](tensor_dodecic.sat) | sl(V₆) | 12, 10, 8, 6, 4, 2 | 16–48 | 48 |
 | [Quartic in 15 coefficients](tensor_tetradecic.sat) | sp(V₇) | 14, 10, 6, 2 | 18–36 | 36 |
 
-Run `ruby "$D/run.rb" --minima /tmp/satori` for both pairs. Here k is
+Run `ruby "$D/run.rb" --minima /tmp/satori` for all five inputs. Here k is
 the degree of the binary form. Its k+1 coefficients are the variables of
 the invariant. The solver receives just that polynomial and recovers
 the stabilizer and the marked action.
@@ -885,6 +885,49 @@ The printed certificate independently checks a left inverse on H ⊕ V,
 the restriction of the bracket, Jacobi and simplicity. No bound on
 the height of a bracket coefficient or the number of copies enters
 these constructions.
+
+#### Binary form of degree 22
+
+The [input](tensor_degree22.sat) is the quartic 3(Q,Q)₄ / 2, where
+Q = (F,F)₂₀ in the normalization above. The 23 coefficients of F are
+the only inputs. The expanded polynomial has 278 monomials. The target family is selected by the construction
+code for a single split string of weight 22.
+
+1. [Highest-weight synthesis](../../lib/highest_certificate.w) finds
+   the smallest nontrivial F₄ module using the Weyl product. Its 26
+   coordinates consist of 24 short-root lines and two zero-weight
+   coordinates. [PrincipalBracket](../../lib/natural_bracket.w) closes
+   the positive and negative simple generators separately under
+   commutators and retains independent matrices. Together with the
+   four coroots they give 52 basis matrices.
+2. Solve Aᵀc = 2·1 for the Cartan matrix A. Take E = ∑ Eᵢ / 22,
+   F = ∑ cᵢ Fᵢ and H = [E,F] in the normalization of the input.
+   From the last negative root line, check the lowest weight and
+   apply E with the scale at each step taken from the source action.
+   A left inverse recovers all 26 marked coordinates. The bracket
+   certificate checks restriction, Jacobi and simplicity directly.
+3. For any highest weight k ≥ 18, [`carrier.high`](../../prelude/algebra/sl2_carrier.sat)
+   rules out dimension below 52. A linear or symplectic slot requires
+   at least ten defining coordinates. An orthogonal slot on ten would
+   need a nonzero highest diagonal entry in an exterior square. The
+   raising equation and skew symmetry exclude it.
+4. If the source has dimension 52, the same lower bound forces the
+   simple complex quotient to have dimension 52. The rank equations
+   force the middle double bond of F₄. [`torus.f4`](../../prelude/algebra/quotient_f4.sat)
+   transfers the synthesized action and symmetric pairing to the
+   quotient. The generated `minimumModel` theorem adds only the equality
+   n = 52 to the input hypotheses.
+
+The benchmark independently recovers the adjoint strings 22, 14, 10
+and 2. The elementary interval from `--bounds` is 26–52. The ordinary
+`--prove-input` run proves **52** and supplies the equality case.
+
+With `--classified`, [FundamentalCertificate](../../lib/fundamental_module.w)
+also reconstructs the 26-dimensional representation on the concrete
+bracket. The solver searches again with the Cartan matrix in the
+discovered order. It checks all 52 operators, irreducibility and the
+invariant symmetric form. Only this defining module is requested for
+F₄. The other fundamental dimensions are 52, 273 and 1,274.
 
 #### Common proof and the quintic and octic refinements
 
@@ -1419,7 +1462,8 @@ of a defining representation. The separate `torus.catalog` theorem
 constructs the numbered layout and exact root inventory at arbitrary
 rank, with the dimension given by the root count plus the rank.
 At dimension 52 or above the comparison with the source already
-suffices for all four bounds.
+suffices for all five bounds. The degree-22 equality case uses the
+separate F₄ model described above.
 
 1. From [`diagram.Structure`](../../prelude/algebra/quotient_structure.sat),
    [`number.order`](../../prelude/algebra/dynkin_numbering.sat) constructs

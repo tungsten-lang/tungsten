@@ -1,8 +1,7 @@
 # For even k, End_0(V_{k/2}) contains V_k. If k/2 is odd the top
 # line also belongs to the smaller symplectic algebra on that string.
-# For odd k, the two cross
-# terms between V_k and a trivial symplectic plane in Sym^2(V_k + 2V_0)
-# are copies of V_k. No choice of structure constants is needed.
+# For odd k the two cross terms between V_k and a trivial symplectic
+# plane in Sym^2(V_k + 2V_0) are copies of V_k.
 + NaturalBracket
   ro :diagonal, :matrices, :rows, :dual, :size, :family
 
@@ -91,10 +90,12 @@
     # The normalized generators have [e,f]=h and [h,e]=2e/k.
     # Start at the lowest weight and read the actual ladder scales
     # from the input. This also works on independently rescaled axes.
-    cols = [coordinates(f),coordinates(e),coordinates(h)]
     seed = @plane ? opposite(@d) : r-1
     x = @matrices[@pivots[seed][0]]
-    cols.push(coordinates(x))
+    embed(square,f,e,h,x)
+
+  -> embed(square,f,e,h,x)
+    cols = [coordinates(f),coordinates(e),coordinates(h),coordinates(x)]
     action = square.action(1)
     @k.times -> (j)
       q = action[j][j+1]
@@ -116,6 +117,87 @@
       sys.pivots[i][1].each -> (j,q) row[sys.samples[j]] = q
       @dual.push(row)
     self
+
+# Generate a split simple algebra inside a discovered highest-weight
+# module. Close each nilpotent half by simple commutators, preserving
+# root lines. No ambient bracket or principal decomposition is input.
++ PrincipalBracket < NaturalBracket
+  -> new(@d,@family,rank)
+    @k = @d-1
+    @matrices = []
+    @diagonal = []
+    @span = SparseConstraints.new()
+    @cartan = highest_cartan(@family,rank)
+    @model = HighestSearch.new(@cartan).find(64).model
+    @size = @model.weights.size
+
+  -> flatten(cols)
+    row = {}
+    cols.each_with_index -> (col,j)
+      col.each -> (i,q) row[i*@size+j] = q
+    row
+
+  -> insert(x)
+    id = @matrices.size
+    @span.eliminate(x.dup(),id)
+    if @span.samples.size == id
+      return false
+    @matrices.push(x)
+    true
+
+  -> close(generators)
+    cursor = @matrices.size
+    generators.each -> (g) insert(g)
+    while cursor < @matrices.size
+      x = @matrices[cursor]
+      generators.each -> (g)
+        y = commute(g,x)
+        if !y.empty?()
+          insert(poly_scale(y,q_div(Q_ONE,y[y.keys.min])))
+      cursor += 1
+    @matrices.last
+
+  -> coordinates(x)
+    v = {}
+    residue = x.dup()
+    x.each -> (i,q)
+      p = @span.pivots[i]
+      if p != nil
+        poly_add_scaled!(v,p[1],q)
+        poly_add_scaled!(residue,p[0],q_neg(q))
+    if !residue.empty?()
+      raise "grading: commutator outside generated algebra"
+    v
+
+  -> build(square)
+    up = @model.up.map(-> (cols) flatten(cols))
+    down = @model.down.map(-> (cols) flatten(cols))
+    # Solve Aᵀc = 2 so H = sum c_i H_i has simple-root values 2.
+    cols = []
+    two = {}
+    @cartan.each_with_index -> (row,i)
+      col = {}
+      row.each_with_index -> (a,j)
+        if a != 0
+          col[j] = [a,1]
+      cols.push(col)
+      two[i] = [2,1]
+    cols.push(two)
+    c = SparseConstraints.new().relation(cols)
+    e = {}
+    f = {}
+    c.each_with_index -> (q,i)
+      @diagonal.push(@matrices.size)
+      if !insert(commute(up[i],down[i]))
+        raise "grading: dependent simple coroots"
+      poly_add_scaled!(e,up[i],[1,@k])
+      poly_add_scaled!(f,down[i],q)
+    close(up)
+    x = close(down)
+    h = commute(e,f)
+    if commute(h,x) != poly_scale(x,Q_NEG_ONE) || !commute(f,x).empty?()
+      raise "grading: wrong principal lowest weight"
+    embed(square,f,e,h,x)
 
 # Certify the marked subalgebra and module together. The complement
 # may contain any other weights and need not be named in the proof.

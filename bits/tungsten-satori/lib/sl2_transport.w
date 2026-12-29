@@ -89,7 +89,7 @@
       @lines.push("    (model : carrier.Model.[@kind] mix o br n m zero d R)")
     elsif law == "factorBound" || law == "rangeBound"
       quotient_assumptions(law)
-    elsif ["abstractBound","smallBound","simpleQuotient","diagramBound","rootDecomposition","cartanDecomposition","rootBound"].include?(law)
+    elsif ["abstractBound","smallBound","simpleQuotient","diagramBound","rootDecomposition","cartanDecomposition","rootBound","minimumModel"].include?(law)
       @lines.push("    (L : sl2.Lie.[@kind] mix o c br) (n : ℕ) (D : sl2.Dimension.[@kind] mix o n)")
       if law == "diagramBound"
         @lines.push("    (zero : β) (theory : cx.recognition n zero)")
@@ -134,6 +134,9 @@
         @lines.push("      torus.Cartan n B P T ∧ (∀ x, roots.null n B P T x ↔ T x) ∧ rs.System n B P K T ∧")
         @lines.push("      (∃ r l m, diagram.Structure n B P K T r l m) ∧")
       @lines.push("      ∃ h, T (p h) ∧ K (p h) (p h) ≠ complex.zero")
+    elsif law == "minimumModel"
+      @lines.push(az+" (size : n = 52) :")
+      @lines.push("    ∃ B P p, cx.Link.[@kind] mix o br n B P p ∧ cx.codim P n = 52 ∧ hw.result n B P 1 26")
     elsif law == "simpleQuotient"
       @lines.push(az+" :")
       extra = @kind == "real" ? " ∧" : ""
@@ -424,12 +427,20 @@
       @lines.push("  omega")
     if !bounds_only
       @lines.push("-- [@grade] sharp simple dimension bound [@carrier] from the input embeddings")
-      assumptions("rootBound",s+".sourceBracket",s+".sourceAction")
-      @lines.push("  obtain ⟨B,P,p,K,T,Q,R,C,central,system,analysis,liveForm⟩ := [@grade].cartanDecomposition mix o c br L n D"+args)
-      @lines.push(mark+"L.space"+args)
-      @lines.push("  have data := torus.read n B P Q.quotient K T R system central analysis")
-      @lines.push("  have bounds := torus.lower.[@kind] mix o c br L n B P p Q data e f h v t1 t2 t3 live t4 [k] t5 [@carrier] factor.degree[k]")
-      @lines.push("  omega")
+      endpoint = k == 22 ? ["rootBound","minimumModel"] : ["rootBound"]
+      endpoint.each -> (law)
+        assumptions(law,s+".sourceBracket",s+".sourceAction")
+        @lines.push("  obtain ⟨B,P,p,K,T,Q,R,C,central,system,analysis,liveForm⟩ := [@grade].cartanDecomposition mix o c br L n D"+args)
+        @lines.push(mark+"L.space"+args)
+        @lines.push("  have data := torus.read n B P Q.quotient K T R system central analysis")
+        @lines.push("  have bounds := torus.lower.[@kind] mix o c br L n B P p Q data e f h v t1 t2 t3 live t4 [k] t5 [@carrier] factor.degree[k]")
+        if law == "rootBound"
+          @lines.push("  omega")
+        else
+          # Equality forces the quotient to retain all 52 dimensions.
+          @lines.push("  have dim : cx.codim P n = 52 := by omega")
+          @lines.push("  obtain ⟨r,l,m,U⟩ := analysis")
+          @lines.push("  exact ⟨B,P,p,Q,dim,torus.f4 n B P Q.quotient K T R system central r l m U dim⟩")
 
   # When one copy attains m+d, use the computed projector to prove
   # that the sum map has zero kernel. Faithfulness of H follows by

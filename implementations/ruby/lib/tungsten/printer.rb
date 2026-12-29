@@ -282,7 +282,7 @@ module Tungsten
     def call(node, _parent)
       if node.obj
         node.obj.accept(self)
-        @str << ".#{node.name}"
+        @str << "#{"&" if node.safe}.#{node.name}"
       else
         append node.name.to_s
       end

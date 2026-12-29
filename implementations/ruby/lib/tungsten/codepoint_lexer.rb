@@ -207,6 +207,23 @@ module Tungsten
       match_scanner_pattern(pattern)
     end
 
+    # The same as Lexer#split_arity.
+    def split_arity
+      name, slash, arity = @token.value.partition("/")
+      @pos -= slash.length + arity.length
+      @col -= slash.length + arity.length
+      @token.type = @prev_token_type = @last_significant_token_type = :ID
+      @token.value = name
+      @token
+    end
+
+    # The same as Lexer#scan_arity.
+    def scan_arity
+      digits = scan(/\d+/)
+      @prev_token_type = @last_significant_token_type = :INT if digits
+      digits
+    end
+
     # The code is a piece of `file` that starts at this place; `text` is all
     # of that file.
     def start_at(text, file, row, col)

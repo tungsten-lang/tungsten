@@ -318,7 +318,10 @@ class Integer
       k = base.trailing_zeros
       return (abs.bit_length + k - 1) / k
     end
-    ((abs.bit_length - 1) / Math.log2(base)).floor + 1
+    size = ((abs.bit_length - 1) / Math.log2(base)).floor + 1
+    size += 1 while abs >= base**size
+    size -= 1 while abs < base**(size - 1)
+    size
   end
 
   alias_method :size_in_base, :sizeinbase

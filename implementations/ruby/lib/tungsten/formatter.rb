@@ -145,7 +145,7 @@ module Tungsten
     def emit_call(node)
       result = ""
       if node.obj
-        result = "#{emit(node.obj)}.#{node.name}"
+        result = "#{emit(node.obj)}#{"&" if node.safe}.#{node.name}"
       else
         result = node.name.to_s
       end

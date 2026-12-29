@@ -34,6 +34,11 @@ module Tungsten::AST
         end
     end
 
+    # The same name as a call on self.
+    def self_call
+      @self_call ||= Call.new(Self.new, name).copy_location_from(self)
+    end
+
     def eval_in(interp)
       interp.visit_var(self)
     end

@@ -76,6 +76,7 @@ module Tungsten
       @namespace_prefix = nil
 
       @nested_methods = 0
+      @method_name_ahead = false
     end
 
     def file=(path)
@@ -119,13 +120,38 @@ module Tungsten
     end
 
     def next_token
-      return super unless @lexer_adapter
+      before = @token.type
+      @first_on_line = before == :NL || before == :DEDENT || (before == :SP && @first_on_line)
+      if @lexer_adapter
+        @token = @lexer_adapter.next_token
+      else
+        super
+      end
+      return @token unless @token.type == :ID_WITH_ARITY && !@method_name_ahead
 
-      @token = @lexer_adapter.next_token
+      @lexer_adapter ? @lexer_adapter.split_arity : split_arity
+    end
+
+    # The end of a block swallows the newline after it, so an expression that
+    # ends with a block sees the first token of the next line. An operator that
+    # can begin a statement does so there: `-n`, `[n, 1]`, `*a, b = list`. Any
+    # other one (`.size`, `&& ready`, `* 2`) goes on with the block's value.
+    def begins_statement?
+      return false unless @first_on_line
+
+      case @token.type
+      when :+, :-, :"[", :"[]" then true
+      when :* then check(/[[:alpha:]_]/)
+      else false
+      end
     end
 
     def scan(pattern)
       @lexer_adapter ? @lexer_adapter.scan(pattern) : super
+    end
+
+    def scan_arity
+      @lexer_adapter ? @lexer_adapter.scan_arity : super
     end
 
     def skip(pattern)
@@ -384,7 +410,7 @@ module Tungsten
       exp = Assign.new(ArrayLiteral.new(targets), value)
       exp.set_location(first.location_file || start_file, first.location_row || start_row,
                        first.location_col || start_col)
-      exp
+      parse_expression_suffix(exp, start_row) # `a, b = b, a if swap`
     end
 
     MULTI_ASSIGN_VALUE = "__multi_assign_value"
@@ -499,9 +525,9 @@ module Tungsten
         when :SP
           next_token
         when :TYPE_HINT
-          # Parsing a bodyless declaration consumes its newline. A following
-          # documentation line must leave the method visible to the class.
-          if exp.is_a?(Def) && @token.row > exp.location_row
+          # A block, or a declaration without a body, consumes its newline. A
+          # hint on the next line is a heading of the lines after it.
+          if @first_on_line
             next_token
             next
           end
@@ -811,6 +837,8 @@ module Tungsten
             when :SP
               next_token
             when #{operators.map { |x| ":'" + x.to_s + "'" }.join(', ') }
+              return left if begins_statement?
+
               check_void_value(left)
 
               #{operator_assignment}
@@ -1094,6 +1122,7 @@ module Tungsten
         Call.new(parse_unary, "sqrt")
       when :+, :-, :~, :"%+", :"%-"
         next_token
+        skip_space if operator == :-
 
         unexpected "whitespace following unary operator" if @token.whitespace?
 
@@ -1101,8 +1130,17 @@ module Tungsten
 
         Call.new(parse_unary, operator.to_s)
       else
-        parse_atomic_with_method
+        return parse_atomic_with_method unless signed_number_before_method?
+
+        @token.value = @token.value.delete_prefix("-")
+        Call.new(parse_atomic_with_method, "-")
       end
+    end
+
+    # The sign of a number is an operator: `-2.7.floor` is `-(2.7.floor)`.
+    def signed_number_before_method?
+      @token.value.is_a?(::String) && @token.value.start_with?("-") && @token.value.match?(/\d/) &&
+        %i[INT DECIMAL FLOAT].include?(@token.type) && check(/\.[[:alpha:]_]/)
     end
 
     def parse_negation
@@ -1163,16 +1201,7 @@ module Tungsten
     def parse_atomic_method_suffix(atomic)
       # @todo lots of body
       while true
-        # A dedent can consume the newline before a standalone array.
-        # Definitions and control flow cannot take an indexing suffix.
-        if @token.type?(:"[") || @token.type?(:"[]")
-          case atomic
-          when ClassDef, ModuleDef, Def, Fn, If, While, Begin, Case, CaseExpr
-            break
-          when Call
-            break if atomic.block && atomic.location_row && @token.row > atomic.location_row
-          end
-        end
+        break if begins_statement?
 
         case @token.type
         # + receiver.id(...args)
@@ -1192,6 +1221,7 @@ module Tungsten
             break
           end
         when :".", :"&."
+          safe = @token.type?(:"&.")
           next_token_skip_space
           # Inside brackets the compiled lexer emits no NL tokens, so a
           # trailing dot may continue the chain on the next line:
@@ -1226,6 +1256,7 @@ module Tungsten
                    else
                      args ? Call.new(atomic, name, args) : Call.new(atomic, name)
                    end
+          atomic.safe = safe
           atomic.set_location(name_file, name_row, name_col)
         when :MAP
           # A bound denominator in x/r[i] belongs to parse_mul_or_div.
@@ -2366,33 +2397,15 @@ module Tungsten
     end
 
     def parse_method
-      parse_method_reset
-
-      method = with_isolated_scope do
-        parse_method_internal
-      end
-
-      parse_method_reset
-
-      method
+      with_method_state { parse_method_internal }
     end
 
     def parse_fn
-      parse_method_reset
-
-      method = with_isolated_scope do
-        parse_method_internal(node_class: Fn)
-      end
-
-      parse_method_reset
-
-      method
+      with_method_state { parse_method_internal(node_class: Fn) }
     end
 
     def parse_lambda_with_arity
-      parse_method_reset
-
-      method = with_isolated_scope do
+      with_method_state do
         @nested_methods += 1
 
         # Extract arity from "->/2"
@@ -2416,25 +2429,16 @@ module Tungsten
 
         Def.new(nil, @method[:args].any? ? @method[:args] : nil, body)
       end
-
-      parse_method_reset
-
-      method
     end
 
-    def parse_method_reset
-      @method[:block]        = false
-      @method[:initialize]   = false
-      @method[:super]        = false
-      @method[:default]      = false
-
-      @method[:args]         = []
-      @method[:assigns]      = []
-
-      @method[:splat]        = nil
-      @method[:splat_index]  = nil
-      @method[:double_splat] = nil
-      @method[:block_name]   = nil
+    # A method or lambda inside another one, also in a default value or an
+    # inline body, has parameters of its own and leaves the outer ones alone.
+    def with_method_state(&block)
+      outer = @method
+      @method = { block: false, initialize: false, super: false, default: false, args: [], assigns: [] }
+      with_isolated_scope(&block)
+    ensure
+      @method = outer
     end
 
     # -> name(args)       named method with parenthesized args
@@ -2450,6 +2454,7 @@ module Tungsten
       loc_col = @token.col
 
       # Consume the declaration token: -> or fn
+      @method_name_ahead = true
       if node_class == Fn
         next_token  # consume KEYWORD(:fn)
       else
@@ -2461,6 +2466,7 @@ module Tungsten
         next_token
         consumed_space = true
       end
+      @method_name_ahead = @token.type?(:".")
       if @token.type?(:TYPE_HINT) && fold_hint_text?(@token.value)
         return parse_fold_block_lambda
       end
@@ -2480,6 +2486,7 @@ module Tungsten
       if @token.type?(:".")
         receiver = Var.new("self")
         next_token  # consume "."
+        @method_name_ahead = false
       elsif @token.type?(:ID) && @token.value == "self" && check(/\./)
         error "use '-> .method_name' for class methods (not '-> self.method_name')"
       end
@@ -2505,8 +2512,11 @@ module Tungsten
       # (identifier names arrive pre-fused as ID_WITH_ARITY). Mirrors the
       # compiled parser's T_SLASH arity branch.
       if arity.nil? && (slash_with_arity || @token.type?(:"/"))
-        next_token unless slash_with_arity
-        if @token.type?(:"*")
+        digits = slash_with_arity ? nil : scan_arity
+        next_token unless slash_with_arity || digits
+        if digits
+          arity = digits.to_i
+        elsif @token.type?(:"*")
           arity = 0
         elsif @token.type?(:"&")
           arity = :block
@@ -2640,7 +2650,6 @@ module Tungsten
         trailing_expr = parse_assignment_no_control
       end
 
-      # Snapshot args before body parsing — nested method defs reset @method
       args         = @method[:args].any? ? @method[:args] : nil
       assigns      = @method[:assigns]
       block        = @method[:block]
@@ -2858,7 +2867,7 @@ module Tungsten
                skip_whitespace
                @token.type?(:INDENT) ? with_indent { parse_body } : Nil.new
              else
-               parse_assignment_no_control
+               control_transfer? ? parse_expression : parse_assignment_no_control
              end
 
       @nested_methods -= 1
@@ -3489,7 +3498,7 @@ module Tungsten
         end
       elsif @token.type?(:EOF) || @token.type?(:DEDENT)
         body = List.new
-      elsif @token.type?(:KEYWORD) && (@token.value == :return || @token.value == :break || @token.value == :next)
+      elsif control_transfer?
         # Control flow as the inline body: ->(x) return false if x < 0 —
         # a non-local return from the enclosing method, legal in the
         # compiled parser. parse_assignment_no_control would void-check it.
@@ -3502,6 +3511,10 @@ module Tungsten
       end
 
       Block.new(args, body)
+    end
+
+    def control_transfer?
+      @token.type?(:KEYWORD) && %i[return break next].include?(@token.value)
     end
 
     # Peek ahead to distinguish { key: val } (hash) from { body } (block).

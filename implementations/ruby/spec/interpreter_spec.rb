@@ -330,7 +330,9 @@ RSpec.describe Tungsten::Interpreter do
 
   it "chains /method operators" do
     expect(run("[1, 2, 3]/sq/add(1)")).to eq([2, 5, 10])
-    expect(run("[1, 2, 3]/sqrt/sq/to_i")).to eq([1, 2, 3])
+    expect(run("[1, 2, 3]/sqrt/sq/round")).to eq([1, 2, 3])
+    # The square of the root of 3 is 2.9999999999999996.
+    expect(run("[1, 2, 3]/sqrt/sq/to_i")).to eq([1, 2, 2])
   end
 
   it "map-reduces with /method:op" do
@@ -516,13 +518,15 @@ RSpec.describe Tungsten::Interpreter do
         yield c
 
       i = 0
-      while true
+      seen = []
+      while i < 2
         each3(1, 2, 3) -> (n)
           break if n == 2
+          seen.push(n)
         i += 1
-      i
+      seen
     W
-    expect(run(code)).to eq(0)
+    expect(run(code)).to eq([ 1, 1 ])
   end
 
   it "evaluates ternary" do
@@ -679,7 +683,7 @@ RSpec.describe Tungsten::Interpreter do
   end
 
   it "raises error on yield without block" do
-    expect { run("-> bad\n  yield\nbad") }.to raise_error(Tungsten::Error, /without a block/)
+    expect { run("-> bad\n  yield\nbad") }.to raise_error(Tungsten::Error, /no block given/)
   end
 
   # Arrays, ranges, chars, receiver dispatch

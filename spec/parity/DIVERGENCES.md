@@ -51,23 +51,17 @@ compared the native interpreter with itself. The suite now refuses to start
 unless the engine is really Ruby.
 
 Every row below is "interp == compiled, ruby differs".
+Since 2026-12-29 Ruby prints Decimals, Floats and nil as the other two do.
 
 | Area | Spec | interp + compiled | ruby | Note |
 |---|---|---|---|---|
 | Numbers | `integer_i64_wrap_spec.w`, `integer_literal_i64_overflow_spec.w` | wrap at 64 bits: `max.i64.plus -9223372036854775808` | promotes: `9223372036854775808` | **Semantic**: Ruby has one unbounded Integer. |
 | Numbers | `decimal_arithmetic_spec.w` | `1/3` → 12 significant digits | 32 digits | Different default Decimal precision. |
-| Numbers | `decimal_printing_spec.w`, `currency_decimal_string_ops_spec.w` | `0.5`, `1.5` | `0.5e0`, `0.15e1` | Ruby prints Decimals through BigDecimal. |
 | Numbers | `currency_decimal_string_ops_spec.w` | `-5.5 % 2` → `-1.5` | `0.5` | **Semantic**: the remainder takes the sign of the divisor in Ruby and of the dividend in the native engines. |
-| Numbers | `float_printing_spec.w`, `float_literal_no_decimal_point_spec.w` | shortest digits that round-trip: `0.1`, `1e-07` | `%.17g`: `0.10000000000000001`, `9.9999999999999995e-08` | Cosmetic. |
-| Numbers | `float_division_by_zero_spec.w`, `float_negative_zero_spec.w` | `inf`, `nan`, `0` | `Inf`, `NaN`, `-0` | Cosmetic. |
-| Values | `nil_display_spec.w` | nil prints as nothing | prints `nil` | |
-| Containers | `hash_insertion_order_spec.w` | `select`, `sort`, `to_s` | `error: undefined method '>'` | Block destructuring over a Hash. |
 | Types | `cidr_ipv4_spec.w` | `10.0.0.1:8080` interpolates | syntax error in the interpolation | |
-| Dates | `date_order_spec.w` | DateTimes compare | `comparison of DateTime with Tungsten::DateTime failed` | Two DateTime classes. |
 | Units | `duration_display_spec.w`, `units_printing_spec.w` | `1y2mo72h`, `210 d`, a full decimal expansion | `1y2mo3d`, `210 days`, `6.626×10⁻³⁴ J·s` | Duration normalization, unit pluralization and scientific notation. |
 | Blocks | `block_passthrough_spec.w` | a block handed on with `&` runs | it never runs: `0` | **Semantic.** |
 | Calls | `autoload_toplevel_fn_spec.w` | runs | `undefined method 'ccall'` | |
-| Calls | `grouped_ternary_receiver_spec.w` | `(c ? a : b).m` | `undefined method '[]' for nil` | |
 | Syntax | `typed_rescue_spec.w`, `range_closed_form_sums_spec.w`, `units_conversion_spec.w` | run | syntax error | `rescue e: Type`, and calls inside `[...]` interpolation that Ruby's parser does not accept. |
 | Calls | none in this suite (`spec/compiler/array_params_spec.w`) | one array for two parameters raises `ArgumentError` (`compiler/lib/array_params.w`) | accepted | Nothing in Ruby relies on the rule. |
 | Concurrency | `go_concurrency_spec.w`, `go_rescue_park_spec.w` | run | `undefined method 'go'` | Not implemented. |

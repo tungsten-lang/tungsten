@@ -1,7 +1,7 @@
 module Tungsten::AST
   class Block < Node
     attr_accessor :args, :body, :free_var_cache, :slot_names_template,
-                  :simple_block_plan, :free_var_slot_names_template, :has_next_flag
+                  :simple_block_plan, :free_var_slot_names_template, :exit_flags, :owner_call
 
     def initialize(args = [], body = nil)
       @args = args
@@ -10,7 +10,8 @@ module Tungsten::AST
       @slot_names_template = nil
       @simple_block_plan = nil
       @free_var_slot_names_template = nil
-      @has_next_flag = -1
+      @exit_flags = -1
+      @owner_call = nil
     end
 
     def children

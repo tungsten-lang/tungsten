@@ -4390,6 +4390,16 @@ Optional:
 * `import finite_twenty_three_completion` [preserves prefixes of 1,105 through 1,128 lines in dimension 47 at absolute cosine 1/7](prelude/finite_twenty_three_completion.sat). [Tests](spec/finite_twenty_three_completion_spec.sat)
 * `import simple_pairing_twenty_three` [reduces the dimension-47 diagonal criterion to 1,105 lines](prelude/simple_pairing_twenty_three.sat). [Tests](spec/simple_pairing_twenty_three_spec.sat)
 * `import graph47_twenty_three_sample` [uses 937 ordered rows or 25 successful choices from a valid 912-row prefix](prelude/graph47_twenty_three_sample.sat). [Tests](spec/graph47_twenty_three_sample_spec.sat)
+* `import finite_triad_pivot` [orients three common normals using measured projections](prelude/finite_triad_pivot.sat). [Tests](spec/finite_triad_pivot_spec.sat)
+* `import finite_triad_separation` [isolates one active axis for opposite signed kernels with three scalar tests](prelude/finite_triad_separation.sat). [Tests](spec/finite_triad_separation_spec.sat)
+* `import finite_triad_pair` [extracts signs when the two widths exceed six and five](prelude/finite_triad_pair.sat). [Tests](spec/finite_triad_pair_spec.sat)
+* `import finite_triad_choice` [bounds both two- and three-normal branches by a common weighted cost](prelude/finite_triad_choice.sat). [Tests](spec/finite_triad_choice_spec.sat)
+* `import finite_triad_average` [controls the squared trace using the energy of complementary projectors](prelude/finite_triad_average.sat). [Tests](spec/finite_triad_average_spec.sat)
+* `import finite_triad_cases` [checks the middle codimensions and the outer reflection cases](prelude/finite_triad_cases.sat). [Tests](spec/finite_triad_cases_spec.sat)
+* `import finite_triad_completion` [completes and recognizes missing lines for k ≥ 47, d < k and 2d(d−1) ≤ 23(k+1)](prelude/finite_triad_completion.sat). [Tests](spec/finite_triad_completion_spec.sat)
+* `import finite_twenty_four_completion` [preserves prefixes of 1,104 through 1,128 lines in dimension 47 at absolute cosine 1/7](prelude/finite_twenty_four_completion.sat). [Tests](spec/finite_twenty_four_completion_spec.sat)
+* `import simple_pairing_twenty_four` [reduces the dimension-47 diagonal criterion to 1,104 lines](prelude/simple_pairing_twenty_four.sat). [Tests](spec/simple_pairing_twenty_four_spec.sat)
+* `import graph47_twenty_four_sample` [uses 936 ordered rows or 24 successful choices from a valid 912-row prefix](prelude/graph47_twenty_four_sample.sat). [Tests](spec/graph47_twenty_four_sample_spec.sat)
 * `import dyadic_projective_maps` proves asymptotic restriction from
   an integral map realizing a nonzero multiple of a finite target.
   `xw.projective` also allows pointwise dyadic maps and an arbitrary

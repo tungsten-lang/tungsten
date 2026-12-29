@@ -1,0 +1,24 @@
+-- A single overlap coefficient works for both middle codimensions.
+-- The triple branch needs five tests on the narrower side.
+import finite_triad_outer
+
+-> fjr.ready (d : ℕ) (r a h : ℝ) : Prop :=
+  ∃ c : ℕ, ∃ B L K Z l s u : ℝ, 0 < (c:ℝ) ∧ c ≤ 4 ∧
+    (d:ℝ)-h = (c:ℝ)+3 ∧ 0 < B ∧ 0 ≤ L ∧ 0 ≤ K ∧ Z ≤ 4*B ∧
+    L+2*((c+1+(0+2):ℕ):ℝ)+2 ≤ (d:ℝ) ∧ K+2*((c+(2+3):ℕ):ℝ)+3 ≤ (d:ℝ) ∧
+    (B+((c+1:ℕ):ℝ))*(Z-2*B) ≤ B*L^2 ∧ (B+(c:ℝ))*(Z-3*B) ≤ B*K^2 ∧ l ≤ 3 ∧
+    a*a*(2*h-(d:ℝ)+3)+h*(h-1) ≤ a*a*(Z-B*l) ∧
+    s*s*(d:ℝ)*((d:ℝ)-1) < r*(2*s*u*((d:ℝ)-h)+u*u*(l-((d:ℝ)-h)))
+
++ fjr.scale (a h b : ℝ) (p : 49 ≤ a*a) (q : 1 ≤ h) (t : h*(h-1) ≤ 49*b) :
+    h*(h-1) ≤ a*a*b
+  have u : 0 ≤ b := by nlinarith
+  linarith [mul_nonneg.real (a*a-49) b (by linarith) u]
+
++ fjr.penalty (B L K c e m : ℝ) (p : 50 ≤ B) (v : 0 ≤ m) (q : m ≤ L^2-B-c-1-e)
+    (r : m ≤ K^2-e) (t : (c+1)*e ≤ 50*m) (u : c*e ≤ 50*m) :
+    (B+(c+1))*(3*B+e-2*B) ≤ B*L^2 ∧ (B+c)*(3*B+e-3*B) ≤ B*K^2
+  have w := mul_le_mul_of_nonneg_left.real _ _ m p v
+  constructor
+  · nlinarith [mul_le_mul_of_nonneg_left.real _ _ B q (by linarith)]
+  nlinarith [mul_le_mul_of_nonneg_left.real _ _ B r (by linarith)]

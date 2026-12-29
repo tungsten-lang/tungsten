@@ -4109,6 +4109,31 @@ From 912 valid rows in class order, reaching 937 by taking any fitting
 row at each step is equivalent to completability. Existence of such
 a starting configuration remains open.
 
+#### Completion with three common normals
+
+For k ≥ 47, let N = k(k+1)/2. A family of N−d real equiangular
+lines at absolute cosine 1/√(k+2) [extends to N](../tungsten-satori/prelude/finite_triad_completion.sat)
+when d < k and **2d(d−1) ≤ 23(k+1)**. The proof preserves the prefix
+and recognizes every compatible missing line up to sign. Sufficient
+prefix lengths in dimensions 47, 79, 119 and 167 are 1,104, 3,130,
+7,103 and 13,984.
+
+The [separation lemma](../tungsten-satori/prelude/finite_triad_separation.sat)
+uses a measurement from one sign to choose a normal axis. If there is
+a second independent measurement, three scalar tests on the opposite
+sign isolate the third axis. In either case one sign uses just one
+axis and its opposite vanishes on that axis. The
+[complementary projector identity](../tungsten-satori/prelude/finite_complement_energy.sat)
+retains the variance needed to select a pair with two or three
+common normals at the inclusive boundary.
+
+In dimension 47 the [1,104-line case](../tungsten-satori/prelude/finite_twenty_four_completion.sat)
+attains equality. Its [ordered table](../tungsten-satori/prelude/graph47_twenty_four_sample.sat)
+uses 936 rows, at most 46,508 incidence bits and up to 44 pivot pairs.
+From 912 valid rows in class order, take any fitting row until
+exhaustion or 936 rows. Reaching 936 is equivalent to completability.
+Existence of a starting family remains open.
+
 #### Rational local maps
 
 [The denominator lemma](../tungsten-satori/prelude/dyadic_common_denominator.sat)
@@ -4823,6 +4848,16 @@ SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-sator
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_twenty_three_completion_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/simple_pairing_twenty_three_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/graph47_twenty_three_sample_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_triad_pivot_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_triad_separation_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_triad_pair_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_triad_choice_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_triad_average_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_triad_cases_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_triad_completion_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_twenty_four_completion_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/simple_pairing_twenty_four_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/graph47_twenty_four_sample_spec.sat
 ruby bits/tungsten-arithmetic-geometry/spec/wire_order_spec.rb
 bits/tungsten-satori/bin/satori check bits/tungsten-satori/examples/finite_certificates.sat
 bits/tungsten-satori/bin/satori check bits/tungsten-satori/examples/release_algebra.sat

@@ -1,0 +1,43 @@
+-- Duplicate any site while retaining all old support prices.
+-- A support meeting the new label reads as if it met the original.
+import dyadic_site_insertion
+
+-> dcopy.fold (n i : ℕ) (P : ℕ → Prop) (k : ℕ) : Prop :=
+  k < n ∧ (P k ∨ (k = i ∧ P n))
+
++ dcopy.bound (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (P Q : ℕ → Prop)
+    (i j : ℕ) (hi : i < d+2) (a : P i) (e : ∀ k < d+2, Q k → P k ∨ dj.ends i j k) :
+    du.cost H Q ≤ du.cost H P+dhx.edge H i j
+  have z := db.join_diagonal d _ _ _ _ _ _ (dj.form d P) (dj.form d (dj.ends i j))
+    (dj.form d Q) ⟨i,hi,a,by left; rfl⟩ e
+  exact dj.price d s H h _ _ _ z
+
++ dcopy.zero (d i : ℕ) (hi : i < d+2) (s : ℝ) (F : db.Old → ℝ)
+    (f : spectral.Point (db.Odata (d+1) s) F) (e : dhx.edge F i (d+2) = 0) (P : ℕ → Prop) :
+    du.cost F P = du.cost F (dcopy.fold (d+2) i P)
+  by_cases h : P (d+2)
+  · have p : dcopy.fold (d+2) i P i := ⟨hi,by right; exact ⟨by rfl,h⟩⟩
+    have a := dcopy.bound (d+1) s F f P (dcopy.fold (d+2) i P) (d+2) i (by omega) h
+      (by intro k hk t; unfold dcopy.fold at t; unfold dj.ends; tauto)
+    have b := dcopy.bound (d+1) s F f (dcopy.fold (d+2) i P) P i (d+2) (by omega) p
+      (by intro k hk t; by_cases u : k < d+2; left; exact ⟨u,by left; exact t⟩; right; right; omega)
+    rw [dhx.reverse (d+1) s F f (d+2) i] at a; linarith
+  apply du.congr (d+1) s F f; intro k hk; unfold dcopy.fold
+  by_cases t : k < d+2
+  · tauto
+  have z : k = d+2 := by omega
+  rw [z]; tauto
+
++ db.copy_site (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (i : ℕ) (hi : i < d+2) :
+    ∃ F, spectral.Point (db.Odata (d+1) s) F ∧
+      ∀ P, du.cost F P = du.cost H (dcopy.fold (d+2) i P)
+  have t : ∃ j < d+2, i ≠ j
+    by_cases z : i = 0
+    · exact ⟨1,by omega,by omega⟩
+    exact ⟨0,by omega,z⟩
+  obtain ⟨j,hj,ne⟩ := t
+  have v : 0 ≤ dhx.edge H i j := dhx.nonneg d s H h (dj.ends i j) ⟨i,hi,by left; rfl⟩
+  obtain ⟨F,f,e,a,q⟩ := db.site_insertion d i j hi hj ne s H h 0 (dhx.edge H i j) (by linarith) v (by ring)
+  refine ⟨F,f,?_⟩; intro P
+  rw [dcopy.zero d i hi s F f e P]
+  exact q _ (by intro k hk; exact hk.1)

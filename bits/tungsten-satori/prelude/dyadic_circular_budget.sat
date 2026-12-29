@@ -1,0 +1,65 @@
+-- An explicit perimeter payment turns the face test into an
+-- inequality on every spectral point. Any proved upper bound on
+-- the weighted reconstruction slack can replace the default one.
+import dyadic_circular_tolls
+
+-> darc.total_slack (d n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (H : db.Old → ℝ) : ℝ :=
+  ∑ t < n, (c t:ℝ)*darc.slack d H (P t)
+
+-> darc.small (d : ℕ) (P : ℕ → Prop) : Prop :=
+  ∃ i < d+2, ∃ j < d+2, ∀ x < d+2, P x ↔ dj.ends i j x
+
+-> darc.allowance (d n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) : ℕ :=
+  2*(∑ t < n, if darc.small d (P t) then 0 else c t)
+
++ darc.free (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (P : ℕ → Prop)
+    (q : darc.small d P) : darc.slack d H P = 0
+  obtain ⟨i,hi,j,hj,e⟩ := q
+  rw [darc.congr d s H h _ _ e,darc.slack,darc.edge d _ (darc.prices d s H h) i j hi hj,dhx.edge]; ring
+
++ darc.balance (d n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (s : ℝ) (H : db.Old → ℝ) :
+    4*darc.mix (d+2) (darc.weight d s H) (darc.test d n P (fun k => (c k:ℝ))) =
+    4*dhx.bill n P c H+darc.total_slack d n P c H+darc.excess d s H*(darc.count d n P c:ℝ)
+  rw [darc.bill_mix]; unfold dhx.bill; unfold darc.total_slack
+  rw [←sum_const_mul.real,←sum_add.real]; congr 1
+  apply sum_below.congr; intro t ht; unfold darc.slack; ring
+
++ darc.range (d n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (live : ∀ t < n, dhx.live d (P t))
+    (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    0 ≤ darc.total_slack d n P c H ∧
+    darc.total_slack d n P c H ≤ (darc.allowance d n P c:ℝ)*darc.excess d s H
+  unfold darc.total_slack; constructor
+  · apply sum_nonneg.real; intro t ht
+    exact mul_nonneg.real _ _ (cast_nonneg.real (c t)) (db.circular_error d s hs H h _ (live t ht)).1
+  unfold darc.allowance; rw [cast_mul.real,cast_sum.real,←sum_const_mul.real,←sum_mul_const.real]
+  apply sum_le.real; intro t ht
+  by_cases q : darc.small d (P t)
+  · rw [if_pos q,darc.free d s H h _ q,cast_zero.real]; linarith
+  rw [if_neg q]
+  have a := (db.circular_error d s hs H h _ (live t ht)).2
+  unfold darc.excess
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ a (cast_nonneg.real (c t))]
+
++ darc.transfer (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) (tests : db.circular_tests d m n P Q c b)
+    (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    4*dhx.bill n P c H+darc.total_slack d n P c H ≤
+      4*dhx.bill m Q b H+darc.total_slack d m Q b H+((darc.count d m Q b-darc.count d n P c:ℕ):ℝ)*darc.excess d s H
+  have p : ∀ i < d+2, ∀ j < d+2, 0 ≤ darc.weight d s H i j
+    intro i hi j hj; exact darc.positive d s hs H h i j hi hj
+  have q : ∀ i < d+2, ∀ j < d+2, i ≠ j →
+      darc.test d n P (fun k => (c k:ℝ)) i j ≤ darc.test d m Q (fun k => (b k:ℝ)) i j
+    intro i hi j hj ne; rw [←darc.cast,←darc.cast,cast_le.real]; exact tests i hi j hj ne
+  have z : ∀ i, darc.weight d s H i i = 0 := by intro i; rw [darc.weight,if_pos (by rfl)]
+  have a := darc.compare _ _ _ _ p z q
+  have u := darc.balance d n P c s H; have v := darc.balance d m Q b s H
+  rw [cast_sub.real _ _ (darc.counts d m n P Q c b tests)]; linarith
+
+-> db.circular_budget (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) : ℕ :=
+  (darc.count d m Q b-darc.count d n P c)+darc.allowance d m Q b
+
++ db.circular_payment (d m n : ℕ) (P Q : ℕ → ℕ → Prop) (c b : ℕ → ℕ) (live : ∀ t < n, dhx.live d (P t)) (supply : ∀ t < m, dhx.live d (Q t))
+    (tests : db.circular_tests d m n P Q c b) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    4*dhx.bill n P c H ≤ 4*dhx.bill m Q b H+(db.circular_budget d m n P Q c b:ℝ)*darc.excess d s H
+  rw [db.circular_budget,cast_add.real]
+  linarith [darc.transfer d m n P Q c b tests s hs H h,
+    (darc.range d n P c live s hs H h).1,(darc.range d m Q b supply s hs H h).2]

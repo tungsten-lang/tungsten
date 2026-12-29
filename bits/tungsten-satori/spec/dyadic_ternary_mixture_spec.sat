@@ -1,0 +1,17 @@
+import dyadic_ternary_mixture
+
+import dyadic_cut_reweighting
+
+-- Six sites in three classes. No pair separates all singleton
+-- classes, so the construction needs the three-site facet.
+-> tritest.f (x : ℕ) : ℕ := if x = 1 ∨ x = 5 then 2 else if x = 0 ∨ x = 3 then 1 else 0
+-> tritest.V (k x : ℕ) : Prop := tritest.f x = k
+
++ tritest.cover : dmix.ternary 4 3 tritest.V tritest.f := by decide
++ tritest.unpinned : ¬dmix.anchor 4 3 tritest.V := by decide
++ tritest.missing : ¬dcopy.onto 4 1 (fun i => if i = 0 then 2 else 0) := by decide
+
++ tritest.universal (s : ℝ) (hs : 0 < s) : db.reweight 4 3 tritest.V s
+  intro w p q
+  exact (db.ternary_mixture 4 3 tritest.V w s hs (by decide) tritest.f tritest.cover
+    (by decide) (by intro i hi; linarith [p i hi]) q)

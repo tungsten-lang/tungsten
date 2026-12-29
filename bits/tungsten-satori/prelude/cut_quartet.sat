@@ -1,0 +1,39 @@
+-- Restrict a family of splits to four sites. There are three
+-- two-against-two partitions. Account for them after aggregation,
+-- so repeated cuts and cuts differing elsewhere contribute together.
+import dyadic_split_square
+
+-> dmix.kind (V : ℕ → Prop) (a b x y : ℕ) : Prop :=
+  (V a ↔ V b) ∧ (V x ↔ V y) ∧ ¬(V a ↔ V x)
+
+-> dmix.part (V : ℕ → Prop) (w : ℝ) (a b x y : ℕ) : ℝ :=
+  if dmix.kind V a b x y then w else 0
+
+-> dmix.delta (V : ℕ → Prop) (w : ℝ) (a b : ℕ) : ℝ :=
+  if V a ↔ V b then 0 else w
+
+-> dmix.block (n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (a b x y : ℕ) : ℝ :=
+  ∑ i < n, dmix.part (U i) (w i) a b x y
+
+-> dmix.dist (n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (a b : ℕ) : ℝ :=
+  ∑ i < n, dmix.delta (U i) (w i) a b
+
++ dmix.charges (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (a b : ℕ) (ha : a < d+2) (hb : b < d+2) :
+    dmix.cost d n U w (dj.ends a b) = dmix.dist n U w a b
+  unfold dmix.cost; unfold dmix.dist; apply sum_below.congr; intro i hi
+  rw [darc.ends d _ a b ha hb,dmix.delta]; by_cases t : U i a ↔ U i b
+  · rw [if_neg (by tauto),if_pos t]
+  rw [if_pos t,if_neg t]
+
++ dmix.row (V : ℕ → Prop) (w : ℝ) (a b x y : ℕ) :
+    dmix.delta V w a x+dmix.delta V w b y-(dmix.delta V w a y+dmix.delta V w b x) =
+      2*(dmix.part V w a y x b-dmix.part V w a x b y)
+  unfold dmix.delta; unfold dmix.part; unfold dmix.kind
+  by_cases i : V a <;> by_cases j : V b <;> by_cases k : V x <;> by_cases l : V y <;> simp [i,j,k,l] <;> ring
+
++ dmix.row_mass (V : ℕ → Prop) (w : ℝ) (p : 0 ≤ w) (a b x y : ℕ) :
+    2*(dmix.part V w a y x b+dmix.part V w a b x y) ≤ dmix.delta V w a x+dmix.delta V w b y ∧
+    dmix.delta V w a y+dmix.delta V w b x ≤ 2*(w-dmix.part V w a y x b)
+  unfold dmix.delta; unfold dmix.part; unfold dmix.kind
+  by_cases i : V a <;> by_cases j : V b <;> by_cases k : V x <;> by_cases l : V y <;>
+    constructor <;> simp [i,j,k,l] <;> linarith

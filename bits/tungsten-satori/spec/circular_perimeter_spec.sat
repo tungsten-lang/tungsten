@@ -1,0 +1,21 @@
+import circular_perimeter
+
+-- Check the wraparound gap and the exact double-counting factors.
++ dcsp.wrap (D : ℕ → ℕ → ℝ) (p : darc.table 5 D) :
+    darc.value 3 D (darc.add (dj.ends 1 4) 0) = 2*(D 1 4+D 1 0+D 0 4)
+  have e := darc.step 3 (dj.ends 1 4) 0 1 4 (by decide) (by decide) (by decide)
+    (by decide) (by decide) (by decide) D p
+  rw [darc.edge 3 D p 1 4 (by decide) (by decide)] at e; linarith
+
++ dcsp.two (D : ℕ → ℕ → ℝ) (p : darc.table 2 D) :
+    darc.value 0 D (fun x => x < 2) = 4*D 0 1
+  have e := darc.total_value 0 D p
+  have r : (∑ i < 2, D i (dpg.next 2 i)) = D 0 1+D 1 0
+    change 0+D 0 1+D 1 0 = D 0 1+D 1 0; ring
+  rw [p.2 1 (by decide) 0 (by decide)] at r; linarith
+
++ dcsp.mixed :
+    darc.kernel 4 (fun i j => darc.hit 2 (dj.ends i j) 0 2) 0 2 = 2 := by decide
+
++ dcsp.disjoint :
+    darc.kernel 4 (fun i j => darc.hit 2 (dj.ends i j) 1 3) 0 2 = 0 := by decide

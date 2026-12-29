@@ -4223,6 +4223,67 @@ arc makes every subarc tight. In general the difference test alone
 is only necessary for crossing requests. All these conclusions
 require the minimum total of 2L.
 
+#### Linear comparisons on a cycle
+
+Fix a cyclic ordering of all old sites and a positive scale. On
+the face with perimeter 2L, each pair of distinct rim edges
+determines a cut. A binary support costs L on this cut if it
+meets both sides and zero otherwise. Each cut has a realizing
+spectral point. [The decomposition](../tungsten-satori/prelude/dyadic_circular_weights.sat)
+expresses all prices at a point of the face using the same
+nonnegative weights on cuts, of total mass L for the zero-one
+indicators. Consequently every signed linear objective attains
+its minimum at a cut. Supports can cross. The result leaves open
+which mixtures occur as spectral points.
+
+For a product X of binary support diagonals, count the factors
+separated by each cut, with multiplicity. Write R for the product
+of the rim edges and F for the full binary diagonal.
+[The weak test](../tungsten-satori/prelude/dyadic_circular_order.sat)
+says that X F^(2k) is below Y R^k for some natural k precisely
+when each count for X is at most the count for Y.
+[Strict gain](../tungsten-satori/prelude/dyadic_circular_gain.sat)
+requires strict inequality on every cut. Both tests give
+explicit sufficient k. On four sites, exchanging 01 and 23 for
+02 and 13 [requires one payment](../tungsten-satori/spec/dyadic_circular_order_spec.sat).
+The alternating cut obstructs the unpaid exchange.
+
+#### Realizing mixtures of cuts
+
+Given a finite list of proper cuts and nonnegative weights of sum
+L = s log 2 with s positive, charge each support the total weight
+of the cuts it meets on both sides. `db.cut_mixture` asks for one
+old spectral point giving these prices simultaneously on all
+nonempty binary supports. No cyclic order is required.
+
+* [Two cuts](../tungsten-satori/prelude/dyadic_two_cut_criterion.sat)
+  admit every mixture if one of their four intersections is empty.
+  Otherwise they cross and only the two endpoints occur. Even
+  [the midpoint](../tungsten-satori/prelude/dyadic_split_separation.sat)
+  differs from every old point by more than 2L/29 on some pair.
+* If every cut separates the same two sites,
+  [all positive weightings](../tungsten-satori/prelude/dyadic_cut_reweighting.sat)
+  occur exactly when no two cuts cross. Orient the cuts away
+  from the first site. Their sides are nested, so the total
+  weight containing a site gives a coordinate in [0,L]. The
+  [line construction](../tungsten-satori/prelude/dyadic_line_prices.sat)
+  prices each support by its range and permits zero weights.
+* [Three classes](../tungsten-satori/prelude/dyadic_ternary_mixture.sat)
+  of sites with identical cut memberships within each class
+  suffice even without a common separated pair. A triangle
+  realizes the prices on representatives. For any surjection
+  onto the original sites, [pullback](../tungsten-satori/prelude/dyadic_mixture_pullback.sat)
+  realizes the prices of image supports for every positive
+  alphabet size.
+
+On four distinct sites write A, B, T for the weights of the three
+partitions into pairs, summing over every cut that induces the
+same partition on those sites. For **any** ordering of these three
+numbers, [the quartet bounds](../tungsten-satori/prelude/dyadic_quartet_weights.sat)
+require min(A,B) < 25L/54 and min(A,B) < T + 11L/24.
+These are necessary tests. General realizability for fixed
+weights remains open.
+
 #### Weighted explanations for simultaneous budgets
 
 ```text
@@ -4733,6 +4794,11 @@ SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-sator
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/difference_closure_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/dyadic_chord_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/dyadic_chord_solver_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/circular_perimeter_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/dyadic_circular_weights_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/dyadic_circular_linear_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/dyadic_circular_order_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/dyadic_circular_gain_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/dyadic_matching_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/dyadic_chord_gap_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/dyadic_full_walk_spec.sat

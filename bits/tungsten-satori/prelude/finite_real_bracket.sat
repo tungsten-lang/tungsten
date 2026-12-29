@@ -1,0 +1,33 @@
+-- Insert an arbitrary coordinate into an unsorted finite list.
+-- An existing coordinate, even a repeated endpoint, still admits
+-- a bracketing pair of distinct indices.
+import finite_preorder_extrema
+
++ fpo.bracket (n : ℕ) (t : ℕ → ℝ) (x : ℝ)
+    (lo : ∃ i < n, t i ≤ x) (hi : ∃ i < n, x ≤ t i)
+    (wide : (∃ i < n, t i < x) ∨ (∃ i < n, x < t i)) :
+    ∃ a < n, ∃ b < n, t a < t b ∧ t a ≤ x ∧ x ≤ t b ∧ ∀ i < n, t i ≤ t a ∨ t b ≤ t i
+  obtain l | r := wide
+  · obtain ⟨a,ha,u,f⟩ := fpo.greatest n _ (fpo.real n t) (fun i => t i < x) l
+    obtain ⟨b,hb,v,g⟩ := fpo.least n _ (fpo.real n t) (fun i => x ≤ t i) hi
+    refine ⟨a,ha,b,hb,by linarith,by linarith,v,?_⟩; intro i h
+    by_cases p : t i < x
+    · left; exact f i h p
+    right; exact g i h (by linarith)
+  obtain ⟨a,ha,u,f⟩ := fpo.greatest n _ (fpo.real n t) (fun i => t i ≤ x) lo
+  obtain ⟨b,hb,v,g⟩ := fpo.least n _ (fpo.real n t) (fun i => x < t i) r
+  refine ⟨a,ha,b,hb,by linarith,u,by linarith,?_⟩; intro i h
+  by_cases p : t i ≤ x
+  · left; exact f i h p
+  right; exact g i h (by linarith)
+
++ fpo.gap (n : ℕ) (t : ℕ → ℝ) (x L : ℝ) (l : 0 < L) (a : 0 ≤ x) (b : x ≤ L)
+    (p : ∃ i < n, t i = 0) (q : ∃ j < n, t j = L) :
+    ∃ i < n, ∃ j < n, t i < t j ∧ t i ≤ x ∧ x ≤ t j ∧ ∀ k < n, t k ≤ t i ∨ t j ≤ t k
+  obtain ⟨i,hi,u⟩ := p; obtain ⟨j,hj,v⟩ := q
+  apply fpo.bracket
+  · exact ⟨i,hi,by linarith⟩
+  · exact ⟨j,hj,by linarith⟩
+  by_cases z : 0 < x
+  · left; exact ⟨i,hi,by linarith⟩
+  right; exact ⟨j,hj,by linarith⟩

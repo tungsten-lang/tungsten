@@ -1,0 +1,46 @@
+-- Linear functionals on finite support families, with arbitrary
+-- signed real coefficients. Each test is one oriented arc cut.
+import dyadic_circular_weights
+
+-> darc.test (d m : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℝ) (i j : ℕ) : ℝ :=
+  ∑ t < m, c t*darc.hit d (P t) i j
+
+-> darc.score (m : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℝ) (H : db.Old → ℝ) : ℝ :=
+  ∑ t < m, c t*du.cost H (P t)
+
++ darc.linear (d m : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℝ) (w : ℕ → ℕ → ℝ) :
+    darc.mix (d+2) w (darc.test d m P c) = ∑ t < m, c t*darc.mix (d+2) w (darc.hit d (P t))
+  unfold darc.mix; unfold darc.test
+  simp only [←sum_const_mul.real]
+  rw [sum_below.swap.real (fun t i => ∑ j < d+2, c t*(w i j*darc.hit d (P t) i j)) m (d+2)]
+  apply sum_below.congr; intro i hi
+  rw [sum_below.swap.real (fun t j => c t*(w i j*darc.hit d (P t) i j)) m (d+2)]
+  apply sum_below.congr; intro j hj; apply sum_below.congr; intro t ht; ring
+
++ darc.lower (n : ℕ) (w F : ℕ → ℕ → ℝ) (b : ℝ)
+    (p : ∀ i < n, ∀ j < n, 0 ≤ w i j) (z : ∀ i, w i i = 0)
+    (q : ∀ i < n, ∀ j < n, i ≠ j → b ≤ F i j) :
+    b*darc.mass n w ≤ darc.mix n w F
+  unfold darc.mass; unfold darc.mix; rw [←sum_const_mul.real]
+  apply sum_le.real; intro i hi; rw [←sum_const_mul.real]; apply sum_le.real; intro j hj
+  by_cases e : i = j
+  · rw [e,z j]; linarith
+  linarith [mul_le_mul_of_nonneg_left.real b _ _ (q i hi j hj e) (p i hi j hj)]
+
++ darc.compare (n : ℕ) (w F G : ℕ → ℕ → ℝ)
+    (p : ∀ i < n, ∀ j < n, 0 ≤ w i j) (z : ∀ i, w i i = 0)
+    (q : ∀ i < n, ∀ j < n, i ≠ j → F i j ≤ G i j) :
+    darc.mix n w F ≤ darc.mix n w G
+  unfold darc.mix; apply sum_le.real; intro i hi; apply sum_le.real; intro j hj
+  by_cases e : i = j
+  · rw [e,z j]; linarith
+  exact mul_le_mul_of_nonneg_left.real _ _ _ (q i hi j hj e) (p i hi j hj)
+
++ darc.evaluate (d m : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℝ) (live : ∀ t < m, dhx.live d (P t))
+    (s : ℝ) (H : db.Old → ℝ) (i j : ℕ) (h : dhx.prices d (darc.arc i j) s H) :
+    darc.score m P c H = darc.test d m P c i j*(s*log 2)
+  unfold darc.score; unfold darc.test; rw [←sum_mul_const.real]
+  apply sum_below.congr; intro t ht; rw [h _ (live t ht),darc.hit]
+  by_cases a : db.crosses d (darc.arc i j) (P t)
+  · rw [if_pos a,if_pos a]; ring
+  rw [if_neg a,if_neg a]; ring

@@ -1,0 +1,19 @@
+import dyadic_two_cut_criterion
+
+-- One reversed split is harmless. Transverse splits have
+-- realizable endpoints and exclude every interior parameter.
+-> segt.V : ℕ → Prop := dj.ends 0 1
+-> segt.W : ℕ → Prop := dj.ends 1 2
+
++ segt.cross : dmix.crossing 2 segt.V segt.W := by decide
+
++ segt.all (s u v : ℝ) (hs : 0 < s) (a : 0 ≤ u) (b : 0 ≤ v) (t : u+v = s*log 2) :
+    db.two_cuts 2 segt.V segt.W s u v ↔ u = 0 ∨ v = 0
+  rw [db.two_cuts_iff 2 segt.V segt.W s u v hs (by decide) (by decide) a b t]
+  have q := segt.cross; tauto
+
++ segt.flip (s u v : ℝ) (hs : 0 < s) (a : 0 ≤ u) (b : 0 ≤ v) (t : u+v = s*log 2) :
+    db.two_cuts 2 segt.V (dmix.flip segt.V) s u v
+  exact db.two_compatible 2 segt.V (dmix.flip segt.V) s u v hs (by decide) (by decide) a b t (by decide)
+
++ segt.unused : ¬dmix.crossing 1 segt.V segt.W := by decide

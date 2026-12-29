@@ -1,0 +1,42 @@
+-- Select endpoints in a finite total preorder restricted to a
+-- predicate. Ties are allowed and the predicate need not be a prefix.
+import arith
+
+-> fpo.total (n : ℕ) (R : ℕ → ℕ → Prop) : Prop :=
+  (∀ i < n, ∀ j < n, R i j ∨ R j i) ∧
+  ∀ i < n, ∀ j < n, ∀ k < n, R i j → R j k → R i k
+
++ fpo.least (n : ℕ) (R : ℕ → ℕ → Prop) (h : fpo.total n R) (P : ℕ → Prop) (p : ∃ i < n, P i) :
+    ∃ a < n, P a ∧ ∀ i < n, P i → R a i
+  have v : ∀ m, m ≤ n → ∃ a < n, P a ∧ ∀ i < m, P i → R a i
+    induction m with l m ih l
+    · obtain ⟨a,ha,e⟩ := p; exact ⟨a,ha,e,by intro i hi u; exfalso; omega⟩
+    rw [succ_eq_add_one.nat] at l ⊢
+    obtain ⟨a,ha,e,f⟩ := ih (by omega)
+    by_cases g : P m ∧ ¬R a m
+    · have u := h.1 a ha m (by omega)
+      have w : R m a := by tauto
+      refine ⟨m,by omega,g.1,?_⟩; intro i hi b
+      by_cases t : i = m
+      · rw [t]; have j := h.1 m (by omega) m (by omega); tauto
+      exact h.2 m (by omega) a ha i (by omega) w (f i (by omega) b)
+    refine ⟨a,ha,e,?_⟩; intro i hi b
+    by_cases t : i = m
+    · rw [t] at b ⊢; tauto
+    exact f i (by omega) b
+  exact v n (by omega)
+
++ fpo.greatest (n : ℕ) (R : ℕ → ℕ → Prop) (h : fpo.total n R) (P : ℕ → Prop) (p : ∃ i < n, P i) :
+    ∃ b < n, P b ∧ ∀ i < n, P i → R i b
+  have v : fpo.total n (fun i j => R j i)
+    constructor
+    · intro i hi j hj; exact h.1 j hj i hi
+    intro i hi j hj k hk a b; exact h.2 k hk j hj i hi b a
+  exact fpo.least n _ v P p
+
++ fpo.real (n : ℕ) (t : ℕ → ℝ) : fpo.total n (fun i j => t i ≤ t j)
+  constructor
+  · intro i hi j hj; by_cases p : t i ≤ t j
+    · left; exact p
+    right; linarith
+  intro i hi j hj k hk a b; linarith

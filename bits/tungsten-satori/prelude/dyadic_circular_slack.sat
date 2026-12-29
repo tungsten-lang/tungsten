@@ -1,0 +1,44 @@
+-- The detour through any two sites in P dominates the marginal
+-- cost of adjoining x. The endpoints may coincide.
+import circular_perimeter
+
+-> darc.slack (d : ℕ) (H : db.Old → ℝ) (P : ℕ → Prop) : ℝ :=
+  darc.value d (dhx.edge H) P-4*du.cost H P
+
++ darc.prices (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    darc.table (d+2) (dhx.edge H)
+  exact ⟨by intro i hi; exact dj.loop_price d i hi s H h,by intro i hi j hj; exact dhx.reverse d s H h i j⟩
+
++ darc.marginal (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (P : ℕ → Prop) (x a b : ℕ) (hx : x < d+2) (ha : a < d+2) (hb : b < d+2)
+    (u : P a) (v : P b) (f : ¬P x) :
+    2*(du.cost H (darc.add P x)-du.cost H P) ≤ dhx.edge H a x+dhx.edge H x b-dhx.edge H a b
+  have t := db.intersect_price d P (dit.three a x b) ⟨a,ha,u,by left; rfl⟩ s H h
+  have r := du.congr d s H h (du.join P (dit.three a x b)) (darc.add P x)
+    (by intro i hi; unfold du.join; unfold dit.three; unfold darc.add; by_cases l : i = a; rw [l]; tauto; by_cases k : i = b; rw [k]; tauto; tauto)
+  have m : dhx.edge H a b ≤ du.cost H (du.meet P (dit.three a x b))
+    apply dh.monotone d s H h (dj.ends a b) (du.meet P (dit.three a x b))
+    · exact ⟨a,ha,u,by left; rfl⟩
+    intro y hy w; obtain l | l := w
+    · rw [l]; exact ⟨u,by left; rfl⟩
+    rw [l]; exact ⟨v,by right; right; rfl⟩
+  rw [r] at t
+  by_cases l : a = b
+  · have e := du.congr d s H h (dit.three a x b) (dj.ends a x)
+      (by intro y hy; unfold dit.three; unfold dj.ends; constructor <;> intro z <;> omega)
+    have q : du.cost H (dit.three a x b) = dhx.edge H a x := e
+    rw [l] at q t m ⊢
+    have z : dhx.edge H b b = 0 := dj.loop_price d b hb s H h
+    rw [dhx.reverse d s H h x b]
+    linarith
+  have ax : a ≠ x := by intro p; rw [p] at u; exact f u
+  have xb : x ≠ b := by intro p; rw [←p] at v; exact f v
+  linarith [db.three_perimeter d a x b ha hx hb ax l xb s hs H h]
+
++ darc.grow (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (P : ℕ → Prop) (p : dhx.live d P) (x : ℕ) (hx : x < d+2) (f : ¬P x) :
+    darc.slack d H P ≤ darc.slack d H (darc.add P x)
+  obtain ⟨a,b,ha,hb,u,v,g⟩ := darc.neighbors x P f (d+2) p
+  have e := darc.step d P x a b hx ha hb u v g _ (darc.prices d s H h)
+  unfold darc.slack
+  linarith [darc.marginal d s hs H h P x a b hx ha hb u v f]

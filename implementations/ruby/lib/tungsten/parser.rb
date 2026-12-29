@@ -2359,33 +2359,15 @@ module Tungsten
     end
 
     def parse_method
-      parse_method_reset
-
-      method = with_isolated_scope do
-        parse_method_internal
-      end
-
-      parse_method_reset
-
-      method
+      with_method_state { parse_method_internal }
     end
 
     def parse_fn
-      parse_method_reset
-
-      method = with_isolated_scope do
-        parse_method_internal(node_class: Fn)
-      end
-
-      parse_method_reset
-
-      method
+      with_method_state { parse_method_internal(node_class: Fn) }
     end
 
     def parse_lambda_with_arity
-      parse_method_reset
-
-      method = with_isolated_scope do
+      with_method_state do
         @nested_methods += 1
 
         # Extract arity from "->/2"
@@ -2409,25 +2391,16 @@ module Tungsten
 
         Def.new(nil, @method[:args].any? ? @method[:args] : nil, body)
       end
-
-      parse_method_reset
-
-      method
     end
 
-    def parse_method_reset
-      @method[:block]        = false
-      @method[:initialize]   = false
-      @method[:super]        = false
-      @method[:default]      = false
-
-      @method[:args]         = []
-      @method[:assigns]      = []
-
-      @method[:splat]        = nil
-      @method[:splat_index]  = nil
-      @method[:double_splat] = nil
-      @method[:block_name]   = nil
+    # A method or lambda inside another one, also in a default value or an
+    # inline body, has parameters of its own and leaves the outer ones alone.
+    def with_method_state(&block)
+      outer = @method
+      @method = { block: false, initialize: false, super: false, default: false, args: [], assigns: [] }
+      with_isolated_scope(&block)
+    ensure
+      @method = outer
     end
 
     # -> name(args)       named method with parenthesized args
@@ -2633,7 +2606,6 @@ module Tungsten
         trailing_expr = parse_assignment_no_control
       end
 
-      # Snapshot args before body parsing — nested method defs reset @method
       args         = @method[:args].any? ? @method[:args] : nil
       assigns      = @method[:assigns]
       block        = @method[:block]

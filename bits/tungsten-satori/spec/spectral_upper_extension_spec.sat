@@ -1,0 +1,14 @@
+import spectral_upper_extension
+
+-- A strict estimate with any bounded integer loss suffices.
++ upperdemo.loose (D : spectral.Data α) (r : spectral.ranked D) (R : α → ℝ → Prop)
+    (p : scap.Budget D 1 R) (k : ℕ)
+    (t : ∀ n : ℕ, 0 < n → ∀ X a, R X a →
+       (∀ H, spectral.Point D H → (n:ℝ) < spectral.value 1 (H X)) → (n:ℝ) < ((k:ℝ)+1)*a) :
+    ∃ H, spectral.Point D H ∧ ∀ X a, R X a → H X ≤ 1*log a
+  apply spectral.upper_extension D r 1 (by decide) R p ((k:ℝ)+1) (by linarith [cast_nonneg.real k])
+  intro n pn X a q z; linarith [t n pn X a q z]
+
++ upperdemo.empty (D : spectral.Data α) (R : α → ℝ → Prop) (p : scap.Budget D 1 R) :
+    scap.witness D 1 R (1/7) (fun _ => False)
+  exact scap.empty D 1 R p (1/7) (by decide) _ (by intro H h; exact h)

@@ -1,0 +1,17 @@
+import dyadic_star_mixture
+import dyadic_cut_reweighting
+
+-- Six sites with four classes. One cut is reversed, one
+-- repeats the first, and the last class pays no charge.
+-> arms.site (i : ℕ) : ℕ := i%4
+-> arms.row (j : ℕ) : ℕ := j%3
+-> arms.U (j i : ℕ) : Prop := if j = 1 then arms.site i ≠ 1 else arms.site i = arms.row j
+
++ arms.ok : dstar.layout 4 4 arms.U 2 arms.site arms.row := by decide
++ arms.not_chain : ¬dmix.anchor 4 4 arms.U := by decide
++ arms.missed : ¬dstar.layout 4 4 arms.U 3 arms.site arms.row := by decide
++ arms.wrong : ¬dstar.layout 4 4 arms.U 2 arms.site (fun i => i) := by decide
+
++ arms.all (s : ℝ) (hs : 0 < s) : db.reweight 4 4 arms.U s
+  intro w p e
+  exact db.star_mixture 4 4 arms.U w s hs 2 arms.site arms.row arms.ok (by intro i hi; linarith [p i hi]) e

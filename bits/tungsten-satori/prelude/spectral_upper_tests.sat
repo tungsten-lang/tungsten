@@ -1,0 +1,36 @@
+-- Upper price tests can have any index set. The finite
+-- subfamilies require only one comparison against a numeral.
+import spectral_upper_separation
+
+-> scap.request (s : ℝ) (R : α → ℝ → Prop) (t : (α → ℝ) → ℝ) : Prop :=
+  ∃ x r, R x r ∧ t = (fun H => H x-s*log r)
+
+-> scap.bad (s : ℝ) (R : α → ℝ → Prop) (ts : list ((α → ℝ) → ℝ)) (e : ℝ) (H : α → ℝ) : Prop :=
+  ∃ t ∈ ts, scap.request s R t ∧ e < t H
+
++ scap.empty (D : spectral.Data α) (s : ℝ) (R : α → ℝ → Prop) (p : scap.Budget D s R)
+    (b : ℝ) (hb : 0 < b) (A : (α → ℝ) → Prop) (h : ∀ H, ¬A H) :
+    scap.witness D s R b A
+  obtain ⟨x,m,a⟩ := p.one
+  obtain ⟨k,t⟩ := exists_nat_gt.real (1/b)
+  have u := (div_lt_iff.real 1 (k:ℝ) b hb).mp t
+  have v : 0 < k := by rw [←cast_lt.real,cast_zero.real]; linarith [one_div_pos.real b hb]
+  exact ⟨k,x,1,v,a,by linarith,by intro H g z; exfalso; exact h H z⟩
+
++ scap.list (D : spectral.Data α) (s : ℝ) (hs : 0 < s) (R : α → ℝ → Prop) (p : scap.Budget D s R)
+    (e : ℝ) (he : 0 < e) (ts : list ((α → ℝ) → ℝ)) :
+    ∀ b : ℝ, 0 < b → scap.witness D s R b (scap.bad s R ts e)
+  induction ts with b hb t ts ih b hb
+  · apply scap.empty D s R p b hb; intro H bad; obtain ⟨v,a,u⟩ := bad; simp at a
+  have single : scap.witness D s R (b/2) (fun H => scap.request s R t ∧ e < t H)
+    by_cases q : scap.request s R t
+    · obtain ⟨x,r,a,f⟩ := q
+      obtain ⟨k,y,z,v,u,w,m⟩ := scap.above D s hs R p (b/2) e (by linarith) he x r a
+      refine ⟨k,y,z,v,u,w,?_⟩; intro H h l; apply m H h
+      have d := l.2; rw [f] at d; linarith
+    exact scap.empty D s R p _ (by linarith) _ (by intro H t; exact q t.1)
+  apply scap.union D s hs R p b _ _ _ _ single (ih (b/2) (by linarith))
+  intro H bad; obtain ⟨u,mem,l⟩ := bad
+  simp only [mem_cons] at mem; obtain eq | tail := mem
+  · left; rw [←eq]; exact l
+  right; exact ⟨u,tail,l⟩

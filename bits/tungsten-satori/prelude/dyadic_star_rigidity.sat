@@ -1,0 +1,44 @@
+-- At total weight L, simultaneous additive upper bounds on the
+-- pair prices force equality on every pair and a support floor.
+import dyadic_pair_slack
+
++ dstar.finish (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (w : ℕ → ℝ) (p : dstar.upper (d+2) w H) (e : (∑ i < d+2, w i) = s*log 2) (k : ℕ) :
+    k ≤ d+2 → ∀ P : ℕ → Prop, (∀ i < d+2, k ≤ i → P i) →
+    ∀ a < d+2, ∀ b < d+2, a ≠ b → P a → P b → 0 ≤ dstar.slack (d+2) w H P a b
+  induction k with l P u a ha b hb ne x y k ih l P u a ha b hb ne x y
+  · have c : du.cost H P = s*log 2
+      have v := du.congr d s H h P (fun i => i < d+2) (by intro i hi; exact ⟨by intro q; exact hi,by intro q; exact u i hi (by omega)⟩)
+      rw [v]; exact dpg.full d s H h
+    have t : dhx.sum (d+2) P w = s*log 2
+      rw [←e,dhx.sum]; apply sum_below.congr; intro i hi; rw [if_pos (u i hi (by omega))]
+    unfold dstar.slack; rw [c,t]; linarith [p a ha b hb ne]
+  by_cases z : P k
+  · have t : ∀ i < d+2, k ≤ i → P i
+      intro i hi r; by_cases v : i = k
+      · rw [v]; exact z
+      exact u i hi (by omega)
+    exact ih (by omega) P t a ha b hb ne x y
+  have v : ∀ i < d+2, k ≤ i → dstar.put P k i
+    intro i hi r; by_cases t : i = k
+    · right; exact t
+    left; exact u i hi (by omega)
+  have aj : a ≠ k := by intro q; rw [q] at x; exact z x
+  have g := ih (by omega) _ v a ha k (by omega) aj (by left; exact x) (by right; rfl)
+  exact le_trans.real _ _ _ g (dstar.step d s hs H h w p P a b k ha hb (by omega) ne x y z)
+
++ db.star_pairs (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (w : ℕ → ℝ) (p : dstar.upper (d+2) w H) (e : (∑ i < d+2, w i) = s*log 2)
+    (a b : ℕ) (ha : a < d+2) (hb : b < d+2) (ne : a ≠ b) :
+    dhx.edge H a b = w a+w b
+  have t := dstar.finish d s hs H h w p e (d+2) (by omega) (dj.ends a b) (by intro i hi l; omega)
+    a ha b hb ne (by left; rfl) (by right; rfl)
+  unfold dstar.slack at t; rw [dstar.ends _ w a b ha hb ne] at t
+  have r := p a ha b hb ne; unfold dhx.edge at t r ⊢; linarith
+
++ db.star_floor (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (w : ℕ → ℝ) (p : dstar.upper (d+2) w H) (e : (∑ i < d+2, w i) = s*log 2)
+    (P : ℕ → Prop) (a b : ℕ) (ha : a < d+2) (hb : b < d+2) (ne : a ≠ b) (x : P a) (y : P b) :
+    dhx.sum (d+2) P w ≤ du.cost H P
+  have t := dstar.finish d s hs H h w p e (d+2) (by omega) P (by intro i hi l; omega) a ha b hb ne x y
+  unfold dstar.slack at t; linarith [db.star_pairs d s hs H h w p e a b ha hb ne]

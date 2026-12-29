@@ -1,0 +1,47 @@
+-- Products multiply the numbers of labels at each site.
+import dyadic_box_sums
+
++ sbox.pair (n : ℕ) (X Y : da.Form) (D E : ℕ → ℕ) (p : sbox.fits n X D) (q : sbox.fits n Y E) :
+    sbox.fits n (da.product X Y) (fun i => D i*E i)
+  obtain ⟨a,b,u,c⟩ := p; obtain ⟨f,g,v,h⟩ := q
+  refine ⟨da.finite_product _ _ a f,by intro i hi; exact mul_pos.nat _ _ (b i hi) (g i hi),
+    fun i j => db.pair (u i (j/E i)) (v i (j%E i)),?_⟩
+  intro F t; change X.eval (fun x => Y.eval (fun y => F (da.pair x y))) = 0
+  apply c; intro x hx; apply h; intro y hy
+  apply t; intro i hi
+  obtain ⟨j,hj,r⟩ := hx i hi; obtain ⟨k,hk,s⟩ := hy i hi
+  have l := mul_le_mul_right.nat (E i) (j+1) (D i) (by omega)
+  rw [right_distrib.nat,one_mul.nat] at l
+  have e := div_mod_unique.nat (j*E i+k) (E i) j k (by rw [mul_comm.nat j]) hk
+  exact ⟨j*E i+k,by omega,by rw [da.pair,r,s,←e.1,←e.2]⟩
+
++ sbox.times (n : ℕ) (w : ℕ → ℝ) (Y : da.Form) (b : ℝ)
+    (X : da.Form) (a : ℝ) (p : sbox.cost n w X a)
+    (leaf : ∀ M D, sbox.fits n M D → sbox.cost n w (da.product M Y) (sbox.mean n w D*b)) :
+    sbox.cost n w (da.product X Y) (a*b)
+  apply p (fun M t => sbox.cost n w (da.product M Y) (t*b)) leaf
+  intro M N K t u e f g; rw [right_distrib.real]
+  exact sbox.add n w _ _ _ _ _ (by intro F; exact e (fun x => Y.eval (fun y => F (da.pair x y)))) f g
+
++ sbox.mul (n : ℕ) (w : ℕ → ℝ) (X Y : da.Form) (a b : ℝ)
+    (p : sbox.cost n w X a) (q : sbox.cost n w Y b) : sbox.cost n w (da.product X Y) (a*b)
+  apply sbox.times n w Y b X a p; intro M D e
+  rw [mul_comm.real]
+  apply sbox.iso n w (da.product Y M) _ _ _ (da.comm Y M (sbox.finite n w Y b q).1 e.1)
+  apply sbox.times n w M _ Y b q; intro N E f
+  rw [←sbox.mult n w E D f.2.1 e.2.1]
+  exact sbox.leaf n w _ _ (sbox.pair n N M E D f e)
+
++ sbox.one (n : ℕ) (w : ℕ → ℝ) : sbox.cost n w da.unit 1
+  have p : sbox.fits n da.unit (fun _ => 1)
+    refine ⟨da.finite_unit,by intro i hi; decide,fun _ _ => 0,?_⟩
+    intro f h; simp [da.unit,da.atom,h (fun _ => 0) (by intro i hi; exact ⟨0,by decide,rfl⟩)]
+  have q := sbox.leaf n w _ _ p
+  simp [sbox.mean,log_one,sum_below.zero.real,exp_zero] at q; exact q
+
++ sbox.power (n : ℕ) (w : ℕ → ℝ) (X : da.Form) (a : ℝ) (p : sbox.cost n w X a) (k : ℕ) :
+    sbox.cost n w (da.pow X k) (a^k)
+  induction k with k ih
+  · rw [pow_zero.real]; exact sbox.one n w
+  rw [succ_eq_add_one.nat,pow_succ.real,mul_comm.real]
+  exact sbox.mul n w _ _ _ _ p ih

@@ -1,0 +1,16 @@
+import dyadic_box_bound
+
+-> boxdemo.w (i : ℕ) : ℝ := if i = 1 then 1/4 else 3/8
+
++ boxdemo.weights : sbox.weights 3 boxdemo.w := by decide
+
++ boxdemo.split (X Y : da.Form) (U V : ℕ → ℕ)
+    (a : sbox.fits 3 X U) (b : sbox.fits 3 Y V) :
+    sbox.cost 3 boxdemo.w (da.product X Y) (sbox.mean 3 boxdemo.w U*sbox.mean 3 boxdemo.w V)
+  exact sbox.mul _ _ _ _ _ _ (sbox.leaf _ boxdemo.w _ _ a) (sbox.leaf _ boxdemo.w _ _ b)
+
++ boxdemo.compare (X : da.Form) (D : ℕ → ℕ) (q : sbox.fits 3 X D) (m : ℕ)
+    (h : da.Order 3 (dj.diag m (fun _ => True)) X) : (m:ℝ) ≤ 4*sbox.mean 3 boxdemo.w D
+  exact sbox.bound 3 m (by decide) (fun _ => True) (by decide) _ boxdemo.weights X _ (sbox.leaf _ boxdemo.w _ _ q) h
+
++ boxdemo.reverse : ¬sbox.weights 3 (fun i => if i = 0 then -1 else 1) := by decide

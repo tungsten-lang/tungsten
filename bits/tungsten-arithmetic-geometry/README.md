@@ -4276,6 +4276,24 @@ nonempty binary supports. No cyclic order is required.
   realizes the prices of image supports for every positive
   alphabet size.
 
+* [Star mixtures](../tungsten-satori/prelude/dyadic_star_mixture.sat)
+  allow any number of classes. Each cut has to isolate one
+  class, on either side. Sum the weights of rows isolating
+  the same class. A support contained in a single class costs
+  zero. Otherwise it pays exactly the sum of the weights of
+  all classes it meets. In the [four-site example](../tungsten-satori/spec/dyadic_singleton_mixture_spec.sat)
+  each site has weight L/4, each pair costs L/2 and each
+  triple costs 3L/4.
+
+The construction uses a general [upper extension theorem](../tungsten-satori/prelude/spectral_upper_extension.sat).
+For a probability distribution p on the sites, a finite form
+with at most Dᵢ labels at site i has budget exp(Σ pᵢ log Dᵢ).
+Add these budgets over a decomposition and multiply them
+on tensor products. [One old point](../tungsten-satori/prelude/dyadic_box_point.sat)
+satisfies H(X) ≤ s log r simultaneously for every such budget
+r on X. The [finite bound](../tungsten-satori/prelude/dyadic_box_diagonal.sat)
+uses binary tests to keep the errors under control.
+
 On four distinct sites write A, B, T for the weights of the three
 partitions into pairs, summing over every cut that induces the
 same partition on those sites. For **any** ordering of these three

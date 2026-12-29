@@ -1,0 +1,28 @@
+-- Finite bound on extracting a diagonal in the two-error model.
+-- The factor 2 pays for opposite pivot orders, independently of n.
+import modular_diagonal_test
+import dyadic_alphabet_product
+
++ sbox.robust (n m h b k : ℕ) (hn : 2 ≤ n) (small : (m:ℝ) ≤ 2^b) (P : ℕ → Prop)
+    (all : ∀ i < n, P i) (w : ℕ → ℝ) (p : sbox.weights n w) (M : da.Form) (r : ℝ)
+    (q : sbox.cost n w M r) (a : da.Cert n k h (2+n*b) (dj.diag m P) M) :
+    (m:ℝ) ≤ 2*(bf.width h b:ℝ)*((k:ℝ)*r)
+  obtain ⟨W,ht,e⟩ := a
+  have f := sbox.collect n m (fun i => da.act n M (W i)) ((bf.width h b:ℝ)*r)
+    (by intro i; exact sbox.cover n m h b (by omega) small w p (W i) (ht i) M r q) k
+  obtain ⟨t,g,u,v,z⟩ := f
+  by_contra bad
+  obtain ⟨x,y,d,j⟩ := sbox.detect n m t hn P all g u (by linarith)
+  have l := sbox.error m b x y small n 2 (da.value n (dj.diag m P)) (fun r => ∑ i < k, da.act n M (W i) r) e
+  rw [j,z x y d] at l
+  exact dx.separate 0 (dr.exact 2 0) l
+
++ sbox.diagonal_power (m : ℕ) (P : ℕ → Prop) (k : ℕ) :
+    da.Iso (da.pow (dj.diag m P) k) (dj.diag (m^k) P)
+  induction k with k ih
+  · rw [pow_zero.nat]
+    refine ⟨fun _ i => i,fun _ i => i,?_⟩; intro A B h
+    simp [da.pow,da.unit,da.atom,dj.diag,dr.one_sum,dj.label]
+    apply h; intro i; simp [dj.label]
+  rw [succ_eq_add_one.nat,pow_succ.nat,mul_comm.nat]
+  exact da.trans _ _ _ (da.congr _ _ _ _ (da.refl (dj.diag m P)) ih) (dal.product m (m^k) P)

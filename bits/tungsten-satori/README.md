@@ -3860,6 +3860,24 @@ Optional:
   [four-site bounds](spec/dyadic_cut_reweighting_spec.sat) on
   individual weightings. `db.matching_difference` allows different
   thresholds for the two competing matchings.
+* `import spectral_upper_extension` constructs one point subject
+  to simultaneous upper bounds. Its [comparison test](spec/spectral_upper_extension_spec.sat)
+  allows a fixed loss and uses only an integer on the left.
+  A budget may assign several upper bounds to the same object.
+* `import dyadic_box_point` gives a [joint bound](spec/dyadic_box_point_spec.sat)
+  by weighted geometric means of the numbers of labels at
+  each site. The modular diagonal test works in arbitrary
+  arity and allows each summand to use a different site.
+* `import dyadic_star_mixture` realizes any family in which
+  each cut isolates one class of a common partition. The
+  [layout test](spec/dyadic_star_mixture_spec.sat) accepts
+  both orientations and repeated cuts. With singleton classes,
+  `import dyadic_star_prices` recovers every nonsingleton
+  support price from upper bounds on pairs and the total weight.
+* `import dyadic_star_alphabets` gives the prices for every
+  positive alphabet size at once. The [examples](spec/dyadic_star_alphabets_spec.sat)
+  also use `db.box_power_bound` to rule out a five-entry
+  diagonal in the square of a four-site binary box.
 * `import expression_finite_mean` carries geometric mean bounds
   through arbitrary positive expressions over a finite family.
   `sc.family_floor` applies the result to sums of realizations.

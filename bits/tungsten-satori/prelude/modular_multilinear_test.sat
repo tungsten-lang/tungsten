@@ -1,0 +1,52 @@
+-- Contract an arbitrary number of axes against differences of
+-- binary strings. Each axis spends only b bits of precision.
+import modular_slice_codes
+import dyadic_box_product
+
+-> sbox.test (m : ℕ) (u v : ℕ → ℕ) : ℕ → ((ℕ → ℕ) → ℝ) → ℝ
+  | 0, F => F (fun _ => 0)
+  | n+1, F => ∑ i < m, bf.diff (u n) (v n) i *
+      sbox.test m u v n (fun x => F (fun j => if j = n then i else x j))
+
++ sbox.error (m b : ℕ) (u v : ℕ → ℕ) (p : (m:ℝ) ≤ 2^b) (n : ℕ) :
+    ∀ c F G, (∀ x, seg.error (c+n*b) (F x) (G x)) →
+      seg.error c (sbox.test m u v n F) (sbox.test m u v n G)
+  induction n with c F G e n ih c F G e
+  · rw [zero_mul.nat,add_zero.nat] at e; exact e (fun _ => 0)
+  rw [succ_eq_add_one.nat,right_distrib.nat,one_mul.nat] at e
+  rw [succ_eq_add_one.nat]; simp only [sbox.test]
+  apply bf.contract _ b _ _ _ _ _ p; intro i hi
+  apply ih; intro x; have z : c+b+n*b = c+(n*b+b) := by omega; rw [z]
+  exact e _
+
++ sbox.linear (m : ℕ) (u v : ℕ → ℕ) (n : ℕ) :
+    ∀ a F, sbox.test m u v n (fun x => a * F x) = a * sbox.test m u v n F
+  induction n with a F n ih a F
+  · rfl
+  rw [succ_eq_add_one.nat]; simp only [sbox.test,←sum_const_mul.real]
+  apply sum_below.congr; intro i hi
+  rw [ih a (fun x => F (fun j => if j = n then i else x j))]; ring
+
++ sbox.distribute (m : ℕ) (u v : ℕ → ℕ) (k n : ℕ) :
+    ∀ F : ℕ → (ℕ → ℕ) → ℝ, sbox.test m u v n (fun x => ∑ i < k, F i x) =
+      ∑ i < k, sbox.test m u v n (F i)
+  induction n with F n ih F
+  · simp only [sbox.test]
+  rw [succ_eq_add_one.nat]; simp only [sbox.test]
+  rw [sum_below.swap.real _ k m]
+  apply sum_below.congr; intro i hi
+  rw [ih (fun l x => F l (fun j => if j = n then i else x j)),sum_const_mul.real]
+
++ sbox.factor (m : ℕ) (u v : ℕ → ℕ) (A : ℕ → ℕ → ℝ) (n : ℕ) :
+    sbox.test m u v n (fun x => da.prod (fun j => A j (x j)) n) =
+      da.prod (fun j => finite_l2.dot m (bf.diff (u j) (v j)) (A j)) n
+  induction n with n ih
+  · rfl
+  rw [succ_eq_add_one.nat]; simp only [sbox.test,da.prod]
+  rw [←ih,finite_l2.dot,←sum_const_mul.real]
+  apply sum_below.congr; intro i hi
+  have e : (fun x : ℕ → ℕ => da.prod (fun j => A j (if j = n then i else x j)) n *
+      A n i) = (fun x => A n i*da.prod (fun j => A j (x j)) n)
+    funext x; rw [mul_comm.real]; congr 1
+    apply da.prod_eq; intro j hj; rw [if_neg (by omega)]
+  rw [e,sbox.linear]; ring

@@ -1,0 +1,33 @@
+-- Spend a fixed factor of four on the approximation and the
+-- linear bit budget. The separation argument can afford this loss.
+import dyadic_box_diagonal
+import dyadic_spoke_comparison
+
++ sbox.size (m k : ℕ) : ((m^k:ℕ):ℝ) ≤ 2^(m*k)
+  have e : m^k ≤ (2:ℕ)^(m*k)
+    rw [pow_mul.nat]; exact pow_le_pow_left.nat _ _ _ (by omega) (by have z := lt_two_pow.nat m; omega)
+  exact (dq.cast _ _).mp e
+
++ sbox.bound (n m : ℕ) (hn : 2 ≤ n) (P : ℕ → Prop) (all : ∀ i < n, P i)
+    (w : ℕ → ℝ) (p : sbox.weights n w) (M : da.Form) (r : ℝ)
+    (q : sbox.cost n w M r) (cmp : da.Order n (dj.diag m P) M) : (m:ℝ) ≤ 4*r
+  obtain ⟨h,N,run⟩ := cmp 1 (by decide) (2+n*m) (by omega)
+  obtain ⟨k,hk,pk,t⟩ := sw.growth m h N
+  obtain ⟨l,pay,a⟩ := run k hk
+  have s := sbox.finite n w M r q
+  have b := da.transfer _ _ _ _ _ _ _ _ (da.symm _ _ (sbox.diagonal_power m P k)) (da.refl (da.pow M k))
+    (da.finite_pow _ (dj.finite m P) k) (da.finite_pow _ s.1 k) a
+  have z : 2+n*(m*k) ≤ (2+n*m)*k := by rw [right_distrib.nat,mul_assoc.nat]; omega
+  have c := da.pad n l l (h*k) (h*k) ((2+n*m)*k) (2+n*(m*k)) (by omega) _ _ (da.finite_pow _ s.1 k) b (by omega) (by omega) z
+  have u := sbox.robust n (m^k) (h*k) (m*k) l hn (sbox.size m k) P all w p _ _ (sbox.power _ _ _ _ q k) c
+  rw [cast_pow.real] at u
+  have e := pay.2; rw [one_mul.real,exp_nat_mul,exp_log 2 (by decide)] at e
+  have nn := cast_nonneg.real (bf.width (h*k) (m*k))
+  exact sw.cancel k pk (m:ℝ) r (2*(bf.width (h*k) (m*k):ℝ)) (l:ℝ) (by linarith [s.2]) (by linarith) (cast_nonneg.real l) (by linarith) e u
+
++ db.box_bound (d m : ℕ) (pm : 0 < m) (w : ℕ → ℝ) (p : sbox.weights (d+2) w) (Y : db.Old) (r : ℝ)
+    (q : sbox.cost (d+2) w (dp.form d Y) r)
+    (cmp : db.oldBelow d (db.alphabet m (fun _ => True)) Y) : (m:ℝ) ≤ 4*r
+  have a := da.change (d+2) _ _ _ _ (da.symm _ _ (dal.rep d m (fun _ => True) pm))
+    (da.refl (dp.form d Y)) (dp.finite d (db.alphabet m (fun _ => True))) (dp.finite d Y) ((dm.old_iff d _ _).mp cmp)
+  exact sbox.bound (d+2) m (by omega) (dal.visible d (fun _ => True)) (by intro i hi; exact ⟨hi,by trivial⟩) w p _ _ q a

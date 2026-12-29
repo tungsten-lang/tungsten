@@ -90,6 +90,16 @@ limit = 1 << 47
   check("word negative limit [q]", negative, -q)
   check("word limit remainder [q]", dividend.tmod(word_shifted), word_shifted - 1)
 
+# Rotate divisors with identical high and low bits. A lookup must
+# match the full normalized word before reusing a reciprocal.
+j = 0
+while j < 160
+  rotating_d = word_d + ((j % 16) << 20)
+  rotating_a = word_base * rotating_d - 1
+  check("rotating word quotient [j]", rotating_a.tdiv(rotating_d), word_q)
+  check("rotating word remainder [j]", rotating_a.tmod(rotating_d), rotating_d - 1)
+  j += 1
+
 # The low odd word is the same as a normalized short divisor.
 # Switch between exact inverses and general division reciprocals.
 [4, 8].each ->(width)

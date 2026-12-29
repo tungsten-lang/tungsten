@@ -40,9 +40,14 @@ fn check_division_cache() i64
     i += 1
   cycle = 0
   while cycle < 2
+    # Repeat a prefix with a nonzero reciprocal correction, then
+    # vary both prefix words to exercise promotion and cleanup.
     i = 0
-    while i < 32
-      high = (1 << 62) + (i & 15)
+    while i < 48
+      high = (1 << 62) + (i < 16 ? 0 : (i & 15))
+      middle = i < 16 ? (1 << 62) : (1 << 62) + i
+      raw_store_u64(v, 16, middle)
+      raw_store_u64(u, 48, middle)
       raw_store_u64(v, 24, high)
       raw_store_u64(u, 56, high)
       ccall_nobox("w_rt_mag_divmod", u, 8, v, 4, slot, 0)

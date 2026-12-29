@@ -122,6 +122,9 @@ check_mark_storage()
 
 check_kernel_candidates()
 
+check_script("sibling blocks and empty parameter lists keep separate bindings", "function top(){let a=1,f,g;{let a=3; f=()=>a}{let a=7; g=(x)=>()=>x+a}return \[a,f(),g(2)(),f.length,g.length].join(',')}top()", "1,3,9,0,1")
+check_script("empty dynamic scope does not leak names", "function a(){return eval('var x=8; x')}function b(){return eval('typeof x')}a()+':'+b()", "8:undefined")
+
 # Reference analysis handles reads and writes together. Exercise both
 # sides of the temporal dead zone, including skipped declarations.
 check_script("switch skips lexical read", "function f(n){switch(n){case 0:let x=7;case 1:return x}}try{f(1)}catch(e){e.name+':'+f(0)}", "ReferenceError:7")

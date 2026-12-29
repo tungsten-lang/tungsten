@@ -68,7 +68,9 @@ JA_EMPTY_ARR = []
   rw :kind, :parent, :func, :names, :env_count, :id, :node, :per_iter, :order, :is_with, :has_dyn, :tdz_bindings, :has_dispose
 
   -> new(@kind, @parent, @func, @node)
-    @names = {}
+    # Most block scopes never declare a binding. Share read-only
+    # empties until declare installs the first name in this scope.
+    @names = JA_EMPTY_HASH
     @order = JA_EMPTY_ARR
     @env_count = 0
     @id = 0
@@ -79,9 +81,11 @@ JA_EMPTY_ARR = []
     @has_dispose = false
 
   -> declare(a, name, kind)
-    @names = {} if @names == nil
-    b = @names[name]
-    return b if b != nil
+    if @names == nil || (wvalue_bits(@names) ## i64) == (wvalue_bits(JA_EMPTY_HASH) ## i64)
+      @names = {}
+    else
+      b = @names[name]
+      return b if b != nil
     b = JaBinding.new(name, kind, self)
     a.bind_count += 1
     b.id = a.bind_count
@@ -118,7 +122,7 @@ JA_EMPTY_ARR = []
     @free = JA_EMPTY_HASH
     @fclass = :escaping
     @single = nil
-    @inner = []
+    @inner = JA_EMPTY_ARR
     @binding = nil
     @self_binding = nil
     @self_scope = nil
@@ -126,7 +130,7 @@ JA_EMPTY_ARR = []
     @name = ""
     @def_scope = nil
     @nparams = 0
-    @params = []
+    @params = JA_EMPTY_ARR
     @this_binding = nil
     @body_scope = nil
     @script = false
@@ -1353,6 +1357,7 @@ JA_EMPTY_ARR = []
     jf.analysis = self
     @funcs.push(jf)
     n.x = jf
+    pf.inner = [] if pf.inner.size == 0
     pf.inner.push(jf)
     jf.def_scope = sc
     jf.binding = binding
@@ -1381,6 +1386,7 @@ JA_EMPTY_ARR = []
       p = n.list[i]
       if p.kind == :ident
         b = fs.declare(self, p.str, :param)
+        jf.params = [] if jf.params.size == 0
         jf.params.push(b)
         p.x = JaRef.new(b, fs)
       else
@@ -1930,7 +1936,6 @@ JA_EMPTY_ARR = []
       if f.one_shot && (f.dynamic || f.self_binding != nil || (!f.strict && f.uses_args) || f.class_ctor || f.node == nil || f.node.has?(F_ASYNC) || f.node.has?(F_GENERATOR))
         f.one_shot = false
       f.free = JA_EMPTY_HASH if f.free.size == 0
-      f.params = JA_EMPTY_ARR if f.params.size == 0
       f.param_nodes = JA_EMPTY_ARR if f.param_nodes != nil && f.param_nodes.size == 0
       f.param_copies = JA_EMPTY_ARR if f.param_copies.size == 0
       f.inner = nil

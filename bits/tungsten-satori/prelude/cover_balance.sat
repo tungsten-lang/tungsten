@@ -1,0 +1,24 @@
+-- Weighted incidence on fibers. Each row hits a color at most once.
+import order
+
++ balance.deficit (a k cap mass hits bad : ℝ)
+    (ha : 1 ≤ a) (small : k*cap < mass)
+    (cost : hits ≤ a*k*cap) (good : a*(mass-bad) ≤ hits) :
+    0 < bad
+  have slack := mul_nonneg.real (a-1) (mass-k*cap) (by linarith) (by linarith)
+  by_contra h
+  have impossible := mul_nonneg.real a (-bad) (by linarith) (by linarith)
+  linarith
+
++ balance.complement (n a hits rest : ℝ)
+    (split : hits+rest = n) (deficit : hits+1 ≤ a) :
+    n-a+1 ≤ rest
+  linarith
+
++ balance.count (a k cap mass hits bad : ℝ)
+    (ha : 1 ≤ a) (cost : hits ≤ a*k*cap)
+    (good : a*(mass-bad) ≤ hits) :
+    mass-k*cap ≤ bad
+  by_contra h
+  have z := mul_nonneg.real (a-1) (mass-bad-k*cap) (by linarith) (by linarith)
+  linarith

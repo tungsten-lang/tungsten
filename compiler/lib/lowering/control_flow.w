@@ -1873,9 +1873,59 @@
   ctx[:unboxed_vars] = prev_unboxed
   nil
 
+# A loop over a range of machine integers counts in a raw slot, and the rest
+# of the scope reads a boxed variable. `with_var_read_elsewhere?` tells whether
+# anything there reads it at all: other statements, the scope around a block,
+# or a function that reads the top-level variable.
+-> with_var_read_elsewhere?(ctx, name)
+  if captured_from_parent?(ctx, name) || with_sets_global?(ctx, name)
+    return true
+  if ctx[:with_reads] == nil
+    ctx[:with_reads] = {}
+  if ctx[:with_reads][name] == nil
+    ctx[:with_reads][name] = reads_outside_with?(ctx[:fn_body] || ctx[:top_level_body], name)
+  ctx[:with_reads][name]
+
+-> with_sets_global?(ctx, name)
+  evr = ctx[:mod][:extern_var_refs]
+  stores_top_level?(ctx, name) && ctx[:mod][:top_level_vars][name] == true && (evr == nil || evr[name] == true)
+
+-> reads_outside_with?(node, name)
+  if node == nil
+    return false
+  if type(node) == "Array"
+    i = 0
+    while i < node.size()
+      if reads_outside_with?(node[i], name)
+        return true
+      i += 1
+    return false
+  if !is_ast_node?(node)
+    return false
+  k = ast_kind(node)
+  if k in (:method_def :fn_def :class_def :module_def :trait_def)
+    return false
+  if k in (:on_guard :fastmath_block :strictmath_block :overflow_block)
+    return reads_outside_with?(node[:body], name)
+  if k == :var || (k == :call && node.receiver == nil && node.name == name)
+    return node.name == name
+  if k == :assign && ast_kind(node.target) == :var
+    return reads_outside_with?(node.value, name)
+  if k == :with
+    own = false
+    i = 0
+    while i < node.bindings.size()
+      if reads_outside_with?(node.bindings[i][1], name)
+        return true
+      own = own || node.bindings[i][0].name == name
+      i += 1
+    return !own && reads_outside_with?(node.body, name)
+  reads_outside_with?(ast_children_nested(node), name)
+
 -> lower_with(ctx, node, as_expr = false, block_param = false)
   wfn = ctx[:func]
   own = nil
+  outward = []
   materialize_bindings(ctx)
   bindings = node.bindings
 
@@ -1961,12 +2011,30 @@
     # The bounds are lowered: from here on the name belongs to the block.
     if block_param
       own = shadow_block_params(ctx, [name])
+    elsif is_machine_int_type(from_type) && !(ctx[:var_types][name] != nil && is_raw_int_storage_type(ctx[:var_types][name])) && with_var_read_elsewhere?(ctx, name)
+      slot_type = "i64"
+      if range_elision_assign_count(node.body, name) == 0
+        outward.push(info)
+        info[:outer_slot] = ensure_var_slot(wfn, name)
+      else
+        # The loop body assigns it too: one boxed variable for both.
+        info[:boxed_type] = from_type
+        from_type = nil
     ensure_var_slot(wfn, name, slot_type)
     info[:start_raw] = start_raw
     info[:end_raw] = end_raw
     info[:cmp_op] = cmp_op
     info[:unbounded] = unbounded
     info[:from_type] = from_type
+    i += 1
+
+  # Every bound is lowered: count in a slot of the loop's own.
+  i = 0
+  while i < outward.size()
+    info = outward[i]
+    info[:sets_global] = with_sets_global?(ctx, info[:name])
+    info[:own] = shadow_block_params(ctx, [info[:name]])
+    ensure_var_slot(wfn, info[:name], machine_slot_type(info[:from_type]))
     i += 1
 
   # One result for the whole product. An empty loop yields nil and next
@@ -2031,12 +2099,26 @@
       elem = next_temp(wfn)
       emit_wire_call_direct_i64(wfn, nil, [info[:source], phi_reg], nil, nil, "w_array_get_i64", nil, nil, elem)
       emit_wire_store_i64(wfn, slot, elem)
+      if with_sets_global?(ctx, info[:name])
+        emit_store_global_unless_const(wfn, ctx, info[:name], elem)
       with_var_types.delete(info[:name])
     elsif is_machine_int_type(info[:from_type])
       emit_machine_store(wfn, info[:from_type], slot, phi_reg)
+      if info[:outer_slot] != nil
+        boxed = ensure_i64_value(wfn, typed_value(raw_machine_value_type(info[:from_type]), phi_reg))
+        emit_wire_store_i64(wfn, info[:outer_slot], boxed)
+        if info[:sets_global]
+          emit_store_global_unless_const(wfn, ctx, info[:name], boxed)
+    elsif info[:boxed_type] != nil
+      boxed = ensure_i64_value(wfn, typed_value(raw_machine_value_type(info[:boxed_type]), phi_reg))
+      emit_wire_store_i64(wfn, slot, boxed)
+      if with_sets_global?(ctx, info[:name])
+        emit_store_global_unless_const(wfn, ctx, info[:name], boxed)
     else
       boxed_tv = nanbox_int_emit(wfn, phi_reg)
       emit_wire_store_i64(wfn, slot, boxed_tv[:value])
+      if with_sets_global?(ctx, info[:name])
+        emit_store_global_unless_const(wfn, ctx, info[:name], boxed_tv[:value])
     if ctx[:bindings][info[:name]] != nil
       ctx[:bindings][info[:name]] = nil
     # Infer iteration variable type from range bounds
@@ -2084,6 +2166,10 @@
       with_var_types.delete(info[:name])
     else
       with_var_types[info[:name]] = with_saved_types[i]
+    i -= 1
+  i = outward.size() - 1
+  while i >= 0
+    restore_block_params(ctx, outward[i][:own])
     i -= 1
   ctx[:unboxed_vars] = with_outer_unboxed
   if own != nil
@@ -3352,6 +3438,8 @@
   if node.rescue_var != nil
     ptr = ensure_var_slot(wfn, node.rescue_var)
     emit_wire_store_i64(wfn, ptr, err)
+    if stores_top_level?(ctx, node.rescue_var) && ctx[:mod][:top_level_vars][node.rescue_var] == true
+      emit_store_global_unless_const(wfn, ctx, node.rescue_var, err)
   rescue_recycle_depth = wfn[:scope_recycle_stack].size()
   emit_scope_push(wfn, rescue_sid, node.rescue_body)
   # A raise INSIDE the rescue body must still run this begin's ensure before

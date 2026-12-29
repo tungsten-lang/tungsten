@@ -1152,6 +1152,8 @@
   body = block.body
   child_ctx[:raw_int_candidates] = raw_int_candidate_map(body, child_var_types, mod, false, false, child_ctx[:local_assignment_counts])
   reassigned = find_reassigned_params(body, block_params)
+  if reassigned.size() > 0
+    settle_assigned_params(child_ctx, reassigned)
   # A conditional nested closure must see this invocation's parameters even
   # when a later invocation skips constructing that closure.
   merge_capture_names(reassigned, find_captured_params_in_body(body, block_params))

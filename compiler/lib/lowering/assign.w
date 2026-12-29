@@ -1250,10 +1250,17 @@
     start_block(wfn, rl_done_label)
 
   # Track type for optimization — explicit hint takes priority over inference
+  settled = nil
   if node.type_hint != nil
     ctx[:var_types][name] = target_type
   else
-    if inferred != nil
+    settled = settled_local_type(ctx, name, inferred)
+    if inferred == nil
+      # A raw slot converts what it is given and a `## big` or annotated
+      # local keeps its declared type.
+      if ctx[:settled_types] != nil && ctx[:settled_types][name] == :unsettled
+        ctx[:var_types][name] = nil
+    else
       # Type tracking is function-wide rather than control-flow-sensitive.
       # Once a local has been materialized as a boxed WValue, a later integer
       # assignment in another branch must not make reads treat that boxed slot
@@ -1288,7 +1295,7 @@
         # boxed i64 bits and corrupt it (2.0 -> 2.125 in the NaN-box tag bits).
         nil
       else
-        ctx[:var_types][name] = inferred
+        ctx[:var_types][name] = settled
 
   # If variable already has a var slot (was materialized), store to it
   ptr = wfn[:var_slots][name]
@@ -1317,7 +1324,7 @@
         if node.type_hint != nil
           ctx[:mod][:top_level_static_types][name] = target_type
         else
-          ctx[:mod][:top_level_static_types][name] = inferred
+          ctx[:mod][:top_level_static_types][name] = settled
       emit_store_global_unless_const(wfn, ctx, name, val_reg)
     return typed_value(:i64, val_reg)
 
@@ -1332,7 +1339,7 @@
       if node.type_hint != nil
         ctx[:mod][:top_level_static_types][name] = target_type
       else
-        ctx[:mod][:top_level_static_types][name] = inferred
+        ctx[:mod][:top_level_static_types][name] = settled
     emit_store_global_unless_const(wfn, ctx, name, val_reg)
 
   typed_value(:i64, val_reg)

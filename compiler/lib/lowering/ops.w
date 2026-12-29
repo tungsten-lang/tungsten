@@ -1677,6 +1677,9 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
 -> local_name?(ctx, nm)
   if ctx[:func][:var_slots][nm] != nil || ctx[:bindings][nm] != nil || (ctx[:var_types] != nil && ctx[:var_types][nm] != nil)
     return true
+  # A parameter of a callback whose body is lowered in place.
+  if ctx[:callback_values] != nil && ctx[:callback_values][nm] != nil
+    return true
   params = ctx[:func][:params]
   params != nil && params.include?(nm)
 

@@ -2,9 +2,9 @@
 #
 # Every expression becomes ->(env) value and every statement ->(env) completion (nil for
 # normal completion, a JsCompletion for break/continue/return; throw is a Tungsten raise).
-# Variables are resolved here, at compile time, to (frame hops, slot index), so running code
-# never looks a local up by name. A block gets its own frame only when a closure inside it
-# could capture its bindings; otherwise its bindings live in the enclosing frame.
+# Variables resolve to (frame hops, slot index) at compile time. Only intervening with
+# objects and sloppy eval bindings need a name lookup. A block gets a frame if a closure
+# could capture its bindings. Otherwise its bindings live in the enclosing frame.
 #
 # Tungsten notes for whoever edits this file: a `return` inside a stored lambda is a
 # non-local return from the method that created it (an error once that method has
@@ -25,13 +25,13 @@ F_CL_YES = 2097152
     @is_const = false
 
 + JsScope
-  rw :kind, :parent, :names, :owner, :size, :frame, :fnc, :strict, :with_index, :lex, :funcs, :derived, :is_async, :is_gen, :cls_priv
+  rw :kind, :parent, :names, :owner, :size, :frame, :fnc, :strict, :dynamic_index, :lex, :funcs, :derived, :is_async, :is_gen, :cls_priv
 
   -> new(@kind, @parent, @owner)
     @names = {}
     @lex = []
     @funcs = []
-    @with_index = -1
+    @dynamic_index = nil
     @derived = false
     @is_async = false
     @is_gen = false
@@ -77,13 +77,13 @@ F_CL_YES = 2097152
 
 # A resolved identifier.
 + JsRef
-  rw :kind, :hops, :index, :binding, :name, :withs
+  rw :kind, :hops, :index, :binding, :name, :dynamic_scopes
   -> new(@kind)
     @hops = 0
     @index = 0
     @binding = nil
     @name = nil
-    @withs = nil
+    @dynamic_scopes = nil
 
 
 + JsCompiler
@@ -111,17 +111,19 @@ F_CL_YES = 2097152
 
   -> resolve(name, sc)
     s = sc
-    withs = nil
+    dynamic_scopes = nil
     while s != nil
-      if s.kind == :with
-        withs = [] if withs == nil
-        withs.push([hops_between(sc.frame, s.frame), s.with_index])
       b = s.names[name]
+      # A function's own locals take precedence over eval. Its expression name
+      # (:self) is logically outside the variable environment and can be shadowed.
+      if s.dynamic_index != nil && (b == nil || b.kind == :self)
+        dynamic_scopes = [] if dynamic_scopes == nil
+        dynamic_scopes.push([hops_between(sc.frame, s.frame), s.dynamic_index])
       if b != nil
         r = JsRef.new(b.global ? :global : (b.cell != nil ? :cell : :slot))
         r.binding = b
         r.name = name
-        r.withs = withs
+        r.dynamic_scopes = dynamic_scopes
         if r.kind == :slot
           r.hops = hops_between(sc.frame, b.frame)
           r.index = b.index
@@ -129,7 +131,7 @@ F_CL_YES = 2097152
       s = s.parent
     r = JsRef.new(:global)
     r.name = name
-    r.withs = withs
+    r.dynamic_scopes = dynamic_scopes
     r
 
   # Nearest non-arrow function (or script) scope, and the hops to its frame.
@@ -345,48 +347,57 @@ F_CL_YES = 2097152
   -> compile_eval(prog, parent_sc, strict)
     sc = JsScope.new(:eval, parent_sc, true)
     sc.strict = strict || prog.has?(F_STRICT)
-    global_vars = !sc.strict && parent_sc.fnc.kind == :script
+    early_check(prog.list, sc.strict, true)
+    # Nested sloppy evals share the nearest caller's variable environment.
+    target = parent_sc.fnc
+    while target.kind == :eval && !target.strict
+      target = target.parent.fnc
     vn = var_names(prog.list, [], sc.strict, true)
+    lexical = lex_decls(prog.list, sc.strict)
+    # As in a script, a lexical declaration can suppress an Annex B copy.
+    if lexical.size > 0
+      ln = lexical.map(->(d) d[0])
+      vn = vn.select(->(nm) !ln.include?(nm))
     fns = []
     prog.list.each ->(s)
-      fns.push(s) if s.kind == :function_decl
+      if s.kind == :function_decl
+        fns.push(s)
+        vn.push(s.str)
+    added = []
     vn.each ->(nm)
-      if global_vars
+      if sc.strict
+        sc.declare(nm, :var)
+      elsif target.kind == :script
+        eval_var_outer?(nm, parent_sc, target)
+        early_dup(nm) if JS_REALM[0].glex.has_key?(nm)
         b = JsBinding.new(nm, :var, sc, -1)
         b.global = true
         sc.names[nm] = b
-      elsif sc.strict || !eval_var_outer?(nm, parent_sc)
-        sc.declare(nm, :var)
-    fns.each ->(f)
-      if global_vars
-        b = JsBinding.new(f.str, :var, sc, -1)
-        b.global = true
-        sc.names[f.str] = b
-      elsif sc.strict || !eval_var_outer?(f.str, parent_sc)
-        sc.declare(f.str, :var)
-    lex_decls(prog.list, sc.strict).each ->(d) sc.declare(d[0], d[1])
+      elsif !eval_var_outer?(nm, parent_sc, target)
+        added.push(nm)
+    lexical.each ->(d) sc.declare(d[0], d[1])
     @completion_slot = sc.alloc()
     cslot = @completion_slot
     body = compile_list(prog.list, sc)
     hoist = fns.map(->(f) [resolve(f.str, sc), compile_function(f, sc, f.str)])
     lex = sc.lex
+    hops = hops_between(parent_sc.frame, target.frame)
+    idx = target.dynamic_index
     run = ->(env)
-      js_eval_run(sc, body, hoist, lex, cslot, env)
+      vars = added.size > 0 ? js_eval_declare(js_up(env, hops), idx, added) : nil
+      js_eval_run(sc, body, hoist, lex, cslot, env, vars)
     run
 
-  # Sloppy direct eval: a var/function name the caller's function already declares binds to
-  # that variable (EvalDeclarationInstantiation uses the caller's variable environment). A
-  # lexical binding of the name in between is a SyntaxError. Names new to the caller stay
-  # local to the eval (TODO: add them to the caller's environment dynamically).
-  -> eval_var_outer?(nm, parent_sc)
+  # Check every declaration before installing any bindings. Existing parameters
+  # and vars keep their slots, including across intervening block frames.
+  -> eval_var_outer?(nm, parent_sc, target)
     sc = parent_sc
     while sc != nil
       b = sc.names[nm]
       if b != nil
-        return true if b.kind == :var || b.kind == :param || b.kind == :let_fn
-        early_dup(nm) if b.kind == :let || b.kind == :const || b.kind == :class
-        return false
-      break if sc == sc.fnc
+        return true if b.kind == :var || b.kind == :param
+        early_dup(nm) if b.kind == :let || b.kind == :const || b.kind == :class || b.kind == :let_fn
+      break if sc == target
       sc = sc.parent
     false
 
@@ -490,7 +501,7 @@ F_CL_YES = 2097152
       rhs0 = a0.b.b if a0.str == "=" && a0.b.kind == :binary && a0.b.str == "+" && a0.b.a.kind == :ident && a0.b.a.str == a0.a.str
     if rhs0 != nil && (@completion_slot < 0 || @fn_depth > 0)
       r0 = resolve(a0.a.str, sc)
-      if r0.kind == :slot && r0.withs == nil && r0.binding.sbuild
+      if r0.kind == :slot && r0.dynamic_scopes == nil && r0.binding.sbuild
         # statement `s += v` / `s = s + v`: append to the slot's string builder
         h0 = r0.hops
         i0 = r0.index
@@ -607,6 +618,15 @@ F_CL_YES = 2097152
       return nil if b2 != nil && (b2.kind == :let || b2.kind == :const || b2.kind == :class)
       s2 = s2.parent
     vb = sc.fnc.names[nm]
+    if vb == nil && sc.fnc.kind == :eval
+      # A sloppy eval's var lives in the caller, beyond the block binding.
+      read = compile_ident_get(nm, sc)
+      write = compile_ident_set(nm, sc.fnc, :assign)
+      hops = hops_between(sc.frame, sc.fnc.frame)
+      copy = ->(env)
+        write.call(js_up(env, hops), read.call(env))
+        nil
+      return copy
     return nil if vb == nil || !(vb.kind == :var || vb.kind == :param)
     g = compile_ident_get(nm, sc)
     if vb.global || vb.index < 0
@@ -846,10 +866,10 @@ F_CL_YES = 2097152
     check_sub(n.b, sc, false)
     o = cx(n.a, sc)
     ws = JsScope.new(:with, sc, false)
-    ws.with_index = sc.alloc()
+    ws.dynamic_index = sc.alloc()
     b = cs(n.b, ws, nil)
     b = js_nop_stmt(b)
-    idx = ws.with_index
+    idx = ws.dynamic_index
     ->(env) js_run_with(o.call(env), idx, b, env)
 
   -> compile_class_decl(n, sc)
@@ -1013,8 +1033,9 @@ F_CL_YES = 2097152
   -> compile_ident_get(name, sc)
     r = resolve(name, sc)
     g = ident_get_ref(r)
-    return g if r.withs == nil
-    wrap_with_get(r.withs, name, g)
+    scopes = r.dynamic_scopes
+    return g if scopes == nil
+    ->(env) js_dynamic_get(env, scopes, name, g)
 
   -> ident_get_ref(r)
     if r.kind == :slot
@@ -1046,21 +1067,17 @@ F_CL_YES = 2097152
       return ->(env) js_gget_undefined()
     ->(env) js_gget(nm)
 
-  # withs[0] is the innermost with; it is consulted first.
-  -> wrap_with_get(withs, name, g)
-    w = withs[0]
-    inner = withs.size > 1 ? wrap_with_get(withs.slice(1, withs.size - 1), name, g) : g
-    h = w[0]
-    i = w[1]
-    ->(env) js_with_get(js_up(env, h)[i], name, inner, env)
-
   # A setter ->(env, v) for an identifier. mode :init initializes (declarations),
   # :assign is a plain assignment (TDZ and const checks).
   -> compile_ident_set(name, sc, mode)
     r = resolve(name, sc)
-    s = ident_set_ref(r, mode, sc.strict)
-    return s if r.withs == nil || mode == :init
-    wrap_with_set(r.withs, name, s, sc.strict)
+    strict = sc.strict
+    scopes = r.dynamic_scopes
+    return ident_set_ref(r, mode, strict) if scopes == nil
+    # If an eval var has been deleted, even its initializer is an assignment
+    # to the next visible binding and must respect const and TDZ checks.
+    s = ident_set_ref(r, :assign, strict)
+    ->(env, v) js_dynamic_set(env, scopes, name, s, v, strict)
 
   -> ident_set_ref(r, mode, strict)
     nm = r.name
@@ -1089,13 +1106,6 @@ F_CL_YES = 2097152
     if mode == :init && r.binding != nil && r.binding.global
       return ->(env, v) js_global_define_var(nm, v)
     ->(env, v) js_gset(nm, v, strict)
-
-  -> wrap_with_set(withs, name, s, strict)
-    w = withs[0]
-    inner = withs.size > 1 ? wrap_with_set(withs.slice(1, withs.size - 1), name, s, strict) : s
-    h = w[0]
-    i = w[1]
-    ->(env, v) js_with_set(js_up(env, h)[i], name, inner, env, v, strict)
 
   -> compile_this(sc)
     ts = this_scope(sc)
@@ -1208,8 +1218,11 @@ F_CL_YES = 2097152
     a = n.a
     if op == "typeof" && a.kind == :ident
       r = resolve(a.str, sc)
-      if r.kind == :global && r.withs == nil
+      if r.kind == :global
         nm = a.str
+        scopes = r.dynamic_scopes
+        if scopes != nil
+          return ->(env) js_dynamic_typeof(env, scopes, nm)
         return ->(env) js_gtypeof(nm)
       g = compile_ident_get(a.str, sc)
       return ->(env) js_typeof_v(g.call(env))
@@ -1249,8 +1262,12 @@ F_CL_YES = 2097152
       return ->(env) js_delete(o.call(env), kf.call(env), strict)
     if a.kind == :ident
       r = resolve(a.str, sc)
-      if r.kind == :global
-        nm = a.str
+      nm = a.str
+      scopes = r.dynamic_scopes
+      global = r.kind == :global
+      if scopes != nil
+        return ->(env) js_dynamic_delete(env, scopes, nm, global)
+      if global
         return ->(env) js_delete_global(nm)
       return ->(env) false
     e = cx(a, sc)
@@ -1456,7 +1473,7 @@ F_CL_YES = 2097152
     strict = sc.strict
     if t.kind == :ident
       r = resolve(t.str, sc)
-      if r.kind == :slot && r.withs == nil && !r.binding.tdz && !r.binding.is_const && r.binding.kind != :self
+      if r.kind == :slot && r.dynamic_scopes == nil && !r.binding.tdz && !r.binding.is_const && r.binding.kind != :self
         i = r.index
         h = r.hops
         if h == 0
@@ -1561,22 +1578,19 @@ F_CL_YES = 2097152
       th = compile_this(sc)
       # GetThisBinding, then the key, then the method, then the arguments (§13.3.7)
       return ->(env) js_super_method_call_l(sr.call(env), th.call(env), kf, args, env)
-    if callee.kind == :ident && callee.str == "eval"
-      r = resolve("eval", sc)
-      if r.kind == :global
-        strict = sc.strict
-        f = compile_ident_get("eval", sc)
-        csc = sc
-        return ->(env) js_direct_eval(f.call(env), args.call(env), csc, env, strict)
+    if callee.kind == :ident && callee.str == "eval" && !opt
+      strict = sc.strict
+      f = compile_ident_get("eval", sc)
+      csc = sc
+      return ->(env) js_direct_eval(f.call(env), args.call(env), csc, env, strict)
     if callee.kind == :ident && !opt
       rw = resolve(callee.str, sc)
-      if rw.withs != nil
-        # f() inside with: the object that has f is the call's this (§9.1.1.2.6 WithBaseObject)
-        ws = rw.withs.map(->(w) [w[0], w[1]])
+      if rw.dynamic_scopes != nil
+        ws = rw.dynamic_scopes
         g0 = ident_get_ref(rw)
         nm0 = callee.str
         cp0 = n.pos
-        return ->(env) js_with_call(env, ws, nm0, g0, args, cp0)
+        return ->(env) js_dynamic_call(env, ws, nm0, g0, args, cp0)
     f = cx(callee, sc)
     what = callee.kind == :ident ? callee.str : "expression"
     if opt
@@ -1764,6 +1778,20 @@ F_CL_YES = 2097152
     compile_function_body(code, n, sc, derived)
     code
 
+  # Detect eval before compiling any references, including in earlier closures.
+  # The parser's F_HAS_EVAL also includes nested functions and can be absent on arrows.
+  -> direct_eval?(x)
+    if x.is_a?(Array)
+      i = 0
+      while i < x.size
+        return true if direct_eval?(x[i])
+        i += 1
+      return false
+    return false if !x.is_a?(JsNode)
+    return false if x.kind == :function || x.kind == :function_decl || x.kind == :arrow
+    return true if x.kind == :call && x.a.kind == :ident && x.a.str == "eval" && !x.has?(F_OPTIONAL)
+    direct_eval?(x.a) || direct_eval?(x.b) || direct_eval?(x.c) || direct_eval?(x.d) || direct_eval?(x.list)
+
   # The scope, binder and body closures of a function (eagerly, or on its first call).
   -> compile_function_body(code, n, sc, derived)
     arrow = n.kind == :arrow
@@ -1790,6 +1818,9 @@ F_CL_YES = 2097152
     params.each ->(p)
       if p.kind != :ident
         simple = false
+    if !fsc.strict && (n.has?(F_HAS_EVAL) || arrow || !simple)
+      if direct_eval?(n.b) || direct_eval?(params)
+        fsc.dynamic_index = fsc.alloc()
     pnames = []
     params.each ->(p) bound_names(p, pnames)
     pnames.each ->(nm) fsc.declare(nm, :param)
@@ -1848,7 +1879,7 @@ F_CL_YES = 2097152
     @fn_depth -= 1
     code.nslots = fsc.size
     # the frame can be released when the call returns if nothing can capture it
-    code.frame_free = !async && !gen && !derived && !n.has?(F_HAS_EVAL) && (code.args_slot < 0 || code.strict) && !any_closure?(params) && !any_closure?(n.b)
+    code.frame_free = !async && !gen && !derived && fsc.dynamic_index == nil && !n.has?(F_HAS_EVAL) && (code.args_slot < 0 || code.strict) && !any_closure?(params) && !any_closure?(n.b)
     code
 
   # The parameter binder ->(env, args).
@@ -2098,23 +2129,25 @@ JS_LAZY_MIN = [Env.get("BLADE_JS_LAZY", "") == "0" ? 1000000000000 : (Env.get("B
   s.call(env, v)
   v
 
--> js_hoist(items, env)
+-> js_hoist(items, env, eval_vars = nil)
   items.each ->(it)
     r = it[0]
     f = js_make_closure(it[1], env)
-    if r.kind == :slot
+    if eval_vars != nil && eval_vars.has_key?(r.name)
+      eval_vars[r.name] = f
+    elsif r.kind == :slot
       js_up(env, r.hops)[r.index] = f
     elsif r.kind == :cell
       r.binding.cell.v = f
     else
       g = JS_REALM[0].global
-      js_define_global_function(g, r.name, f)
+      js_define_global_function(g, r.name, f, true)
   nil
 
--> js_define_global_function(g, name, f)
+-> js_define_global_function(g, name, f, from_eval = false)
   d = g.get_own_property(name)
   if d == nil || d.configurable == true
-    g.define(name, f, ATTR_W + ATTR_E)
+    g.define(name, f, from_eval ? ATTR_ALL : ATTR_W + ATTR_E)
   else
     g.set(name, f, g)
 
@@ -2146,11 +2179,27 @@ JS_LAZY_MIN = [Env.get("BLADE_JS_LAZY", "") == "0" ? 1000000000000 : (Env.get("B
   raise JsThrow.new(js_syntax_error("Illegal return statement")) if c != nil && c.kind == C_RETURN
   env[cslot]
 
--> js_eval_run(sc, body, hoist, lex, cslot, env)
+# Allocate only when eval introduces a name. Each activation owns its table,
+# so a later eval or captured closure sees updates without changing shared code.
+-> js_eval_declare(frame, idx, names)
+  vars = frame[idx]
+  if vars == nil
+    vars = {}
+    frame[idx] = vars
+  names.each ->(nm)
+    vars[nm] = nil if !vars.has_key?(nm)
+  vars
+
+-> js_eval_run(sc, body, hoist, lex, cslot, env, vars)
+  # Eval creates configurable globals even for a var without an initializer.
+  sc.names.each ->(nm, binding)
+    if binding.global
+      g = JS_REALM[0].global
+      g.define(nm, nil, ATTR_ALL) if !g.has_own?(nm)
   e = Array.new(sc.size, nil)
   e[0] = env
   js_tdz_fill(e, lex)
-  js_hoist(hoist, e)
+  js_hoist(hoist, e, vars)
   c = body.call(e)
   e[cslot]
 
@@ -2890,31 +2939,54 @@ JS_NO_ARGS = []
   return true if !u.is_a?(JsObject)
   !js_to_boolean(u.get(name, u))
 
--> js_with_call(env, ws, name, g0, args, cp)
-  base = nil
-  f = nil
-  found = false
-  ws.each ->(w)
-    if !found
-      o = js_up(env, w[0])[w[1]]
-      if js_with_has?(o, name)
-        found = true
-        base = o
-        f = o.get(name, o)
-  f = g0.call(env) if !found
+# Lookup stops at the first matching environment, before the static binding.
+# A Hash is a declarative eval environment. Only a with object supplies 'this'.
+-> js_dynamic_find(env, scopes, name)
+  i = 0
+  while i < scopes.size
+    w = scopes[i]
+    o = js_up(env, w[0])[w[1]]
+    if o.is_a?(Hash)
+      return o if o.has_key?(name)
+    elsif o != nil && js_with_has?(o, name)
+      return o
+    i += 1
+  nil
+
+-> js_dynamic_value(o, name)
+  o.is_a?(Hash) ? o[name] : o.get(name, o)
+
+-> js_dynamic_call(env, scopes, name, fallback, args, cp)
+  o = js_dynamic_find(env, scopes, name)
+  f = o == nil ? fallback.call(env) : js_dynamic_value(o, name)
   av = args.call(env)
   JS_POS[JS_DEPTH[0]] = cp
-  js_call_named(f, base, av, name)
+  js_call_named(f, o.is_a?(Hash) ? nil : o, av, name)
 
--> js_with_get(o, name, inner, env)
-  return o.get(name, o) if js_with_has?(o, name)
-  inner.call(env)
+-> js_dynamic_get(env, scopes, name, fallback)
+  o = js_dynamic_find(env, scopes, name)
+  o == nil ? fallback.call(env) : js_dynamic_value(o, name)
 
--> js_with_set(o, name, inner, env, v, strict)
-  if js_with_has?(o, name)
+-> js_dynamic_typeof(env, scopes, name)
+  o = js_dynamic_find(env, scopes, name)
+  o == nil ? js_gtypeof(name) : js_typeof_v(js_dynamic_value(o, name))
+
+-> js_dynamic_set(env, scopes, name, fallback, v, strict)
+  o = js_dynamic_find(env, scopes, name)
+  return fallback.call(env, v) if o == nil
+  if o.is_a?(Hash)
+    o[name] = v
+  else
     js_setv(o, name, v, strict)
-    return v
-  inner.call(env, v)
+  v
+
+-> js_dynamic_delete(env, scopes, name, global)
+  o = js_dynamic_find(env, scopes, name)
+  return global && js_delete_global(name) if o == nil
+  if o.is_a?(Hash)
+    o.delete(name)
+    return true
+  js_delete(o, name, false)
 
 # ---- try ----
 

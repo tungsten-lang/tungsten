@@ -5386,15 +5386,49 @@ fn __bi_w_u128_parts(lo, hi) (i64 i64) i64
   raw_store_u32(b, 4, 2)
   __bi_box(b)
 
-fn __bi_to_u128_parts_impl(v, hi_slot, signed_int_fallback) (i64 i64 i64) i64
+# A double (given by its bits) as a 128-bit integer, cut toward zero. Past
+# the limits of the type it gives the limit, and NaN gives 0.
+fn __bi_f64_to_128_parts(bits, hi_slot, unsigned) (i64 i64 i64) i64
+  exponent = (bits >> 52) & 2047
+  fraction = bits & 0x000F_FFFF_FFFF_FFFF
+  raw_store_u64(hi_slot, 0, 0)
+  if exponent < 1023 || (exponent == 2047 && fraction != 0) || (unsigned != 0 && bits < 0)
+    return 0
+  if exponent >= (unsigned != 0 ? 1151 : 1150)
+    if unsigned != 0
+      raw_store_u64(hi_slot, 0, -1)
+      return -1
+    raw_store_u64(hi_slot, 0, bits < 0 ? 0x8000_0000_0000_0000 ## i64 : 0x7FFF_FFFF_FFFF_FFFF)
+    return bits < 0 ? 0 : -1
+  mantissa = fraction | 0x0010_0000_0000_0000
+  shift = exponent - 1075
+  lo = 0
+  hi = 0
+  if shift <= 0
+    lo = mantissa >> (0 - shift)
+  elsif shift < 64
+    lo = mantissa << shift
+    hi = mantissa >> (64 - shift)
+  else
+    hi = mantissa << (shift - 64)
+  if bits < 0
+    hi = (0 - hi) - (lo != 0 ? 1 : 0)
+    lo = 0 - lo
+  raw_store_u64(hi_slot, 0, hi)
+  lo
+
+fn __bi_to_u128_parts_impl(v, hi_slot, unsigned) (i64 i64 i64) i64
   if __rt_is_int?(v) != 0
     iv = __rt_unbox_int(v)
     raw_store_u64(hi_slot, 0, iv < 0 ? -1 : 0)
     return iv
   if __rt_is_bigint?(v) == 0
-    iv = w_to_i64(v)
-    raw_store_u64(hi_slot, 0, (signed_int_fallback != 0 && iv < 0) ? -1 : 0)
-    return iv
+    if __rt_is_double?(v) != 0
+      return __bi_f64_to_128_parts(v - 0x0001_0000_0000_0000, hi_slot, unsigned)
+    if (v ## u64) > 2
+      return __bi_to_u128_parts_impl(ccall_nobox("w_fraction_to_int", v) ## i64, hi_slot, unsigned)
+    raw_store_u64(hi_slot, 0, 0)
+    return w_to_i64(v)
   bs = __bi_signed_size(v)
   abs_len = bs < 0 ? (0 - bs) : bs
   if abs_len == 0
@@ -5413,7 +5447,7 @@ fn __bi_to_u128_parts_impl(v, hi_slot, signed_int_fallback) (i64 i64 i64) i64
 
 fn __bi_w_to_i128_parts(v, hi_slot) (i64 i64) i64
   Tungsten.export!("w_to_i128", "i128(i64)")
-  __bi_to_u128_parts_impl(v, hi_slot, 1)
+  __bi_to_u128_parts_impl(v, hi_slot, 0)
 
 fn __bi_w_to_u128_parts(v, hi_slot) (i64 i64) i64
   Tungsten.export!("w_to_u128", "i128(i64)")

@@ -779,6 +779,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
     # A boolean converts to 1 / 0, as compiled code zero-extends a comparison.
     if value_type == "Boolean" && hint in ("u64" "i64" "u128" "i128" "u32" "i32" "u16" "i16" "u8" "i8")
       return value ? 1 : 0
+    # A Decimal or a fraction converts exactly, then wraps like any integer.
+    if value_type in ("Decimal" "Rational") && hint in ("u64" "i64" "u128" "i128" "u32" "i32" "u16" "i16" "u8" "i8")
+      return apply_type_hint(ccall("w_fraction_to_int", value), hint)
     if !(value_type in ("Int" "BigInt"))
       return value
     if hint == "u64"

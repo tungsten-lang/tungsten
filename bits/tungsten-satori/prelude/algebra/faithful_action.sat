@@ -1,0 +1,82 @@
+import algebra.minuscule_triangular
+
+-- An action nonzero on one generator has exactly P as kernel.
+-> cs.Faithful (n : ℕ) (P : (ℕ → ℂ) → Prop) (U : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) : Prop :=
+  ∀ x, cx.block n x → (U x = walk.empty ↔ P x)
+
++ cs.faithful (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (U : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (H : lift.Representation n B P U)
+    (x : (ℕ → ℂ)) (X : cx.block n x) (active : U x ≠ walk.empty) : cs.Faithful n P U
+  set Q := (fun a => cx.block n a ∧ U a = walk.empty) with dq
+  have inc : ∀ a, P a → Q a := by
+    intro a d; rw [dq]; refine ⟨S.ideal.inside _ d,?_⟩
+    funext t; funext i; exact (H.linear.dual t i).kill a d
+  have proper : cx.proper n Q := by
+    refine ⟨x,X,?_⟩
+    intro q; rw [dq] at q; exact active q.2
+  have ideal : cx.Ideal n B Q := by
+    refine ⟨⟨inc _ S.ideal.sub.zero,?_,?_⟩,?_,?_⟩
+    · intro a b A D; rw [dq] at A D ⊢
+      refine ⟨cx.plus n a b A.1 D.1,?_⟩
+      funext t; funext i
+      rw [((H.linear.dual t i).lin).plus,A.2,D.2]; simp only [walk.empty,cx.zero] <;> ring
+    · intro z a A; rw [dq] at A ⊢
+      refine ⟨cx.scale n z a A.1,?_⟩
+      funext t; funext i
+      rw [((H.linear.dual t i).lin).times,A.2]; simp only [walk.empty,cx.zero] <;> ring
+    · intro a A; rw [dq] at A; exact A.1
+    intro a b A D; rw [dq] at D ⊢
+    refine ⟨S.lie.closed a b A D.1,?_⟩
+    funext t; funext i
+    have lin : walk.linearOp (U a) := by intro k; exact H.linear.vector a k
+    rw [H.bracket a b A D.1 t i,D.2,walk.empty,cs.zero _ lin,complex.sub_self,cx.zero]
+  intro a A
+  constructor
+  · intro kill
+    apply S.maximal Q ideal inc proper a
+    rw [dq]; exact ⟨A,kill⟩
+  intro dead; have q := inc a dead; rw [dq] at q; exact q.2
+
++ cs.active (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (j : ℕ) (s : ℝ) (head : v 0 j = s) :
+    strings.op v p j s ≠ walk.empty
+  intro eq
+  have h := congrArg (fun M => M (cs.unit (p 0 j)) 0) eq
+  rw [strings.op,if_pos head,cs.unit,if_pos (by rfl),walk.empty,cx.zero] at h
+  have bad := congrArg complex.re h
+  rw [complex.one_re,complex.zero_re] at bad; linarith
+
++ cs.both (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (y w : ℕ → (ℕ → ℂ)) (l d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (j : ℕ) (A : cs.Arrows l d v p j) (node : j < l) (s : ℝ)
+    (inside : ∀ i < l, cx.block n (y i) ∧ cx.block n (w i))
+    (L M : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (sol : walk.Solution n B P (walk.source l y w v p s) L M) :
+    cs.Faithful n P L ∧ cs.Faithful n P M
+  have up := walk.seed B P (walk.source l y w v p s) (y j) (strings.op v p j 1) (strings.op (polar.other s v) p j 1) (by exact ⟨j,node,by left; exact ⟨rfl,rfl,rfl⟩⟩)
+  have down := walk.seed B P (walk.source l y w v p s) (w j) (strings.op v p j (-1)) (strings.op (polar.other s v) p j (-1)) (by exact ⟨j,node,by right; exact ⟨rfl,rfl,rfl⟩⟩)
+  have head : v 0 j = 1 := by rw [A.head j node,mini.node,if_pos (by rfl)]
+  constructor
+  · apply cs.faithful n B P S L sol.left (y j) (inside j node).1
+    rw [(sol.paths _ _ _ up).1]; exact cs.active v p j 1 head
+  by_cases pair : s = 0
+  · apply cs.faithful n B P S M sol.right (w j) (inside j node).2
+    rw [(sol.paths _ _ _ down).2]
+    apply cs.active; rw [polar.other,if_pos pair,head]; ring
+  apply cs.faithful n B P S M sol.right (y j) (inside j node).1
+  rw [(sol.paths _ _ _ up).2]
+  apply cs.active; rw [polar.other,if_neg pair,head]
+
+-- Transport iterated adjoints through any bracket-preserving action.
++ cs.iterate (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (U : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (H : lift.Representation n B P U)
+    (x y : (ℕ → ℂ)) (X : cx.block n x) (Y : cx.block n y) (k : ℕ) :
+    cx.block n (function.iterate (B x) k y) ∧
+    U (function.iterate (B x) k y) = function.iterate (lift.commute (U x)) k (U y)
+  induction k with k ih
+  · exact ⟨Y,rfl⟩
+  rw [succ_eq_add_one.nat,function.iterate_succ,function.iterate_succ]
+  refine ⟨S.lie.closed _ _ X ih.1,?_⟩
+  funext t; funext i
+  rw [H.bracket _ _ X ih.1 t i,ih.2,lift.commute,cx.add,cx.mul]; ring
+
++ cs.transfer (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (U : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (H : lift.Representation n B P U)
+    (x y : (ℕ → ℂ)) (X : cx.block n x) (Y : cx.block n y) (k : ℕ)
+    (dead : P (function.iterate (B x) k y)) :
+    function.iterate (lift.commute (U x)) k (U y) = walk.empty
+  rw [← (cs.iterate n B P S U H x y X Y k).2]
+  funext t; funext i; exact (H.linear.dual t i).kill _ dead

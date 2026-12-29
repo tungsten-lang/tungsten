@@ -296,6 +296,17 @@
     lines.push("  decide")
     lines.push("+ "+name+".rootCensus : diagram.Count "+args)
     lines.push("  exact diagram.count "+checked+" "+name+".inventory")
+    # Row i acts on column j. Keep both directions of unequal bonds.
+    orders = []
+    @entries.each_with_index -> (row,i)
+      values = []
+      row.each_with_index -> (v,j) values.push(i == j ? 0 : 1+v)
+      orders.push(values)
+    table(lines,name+".serreOrders",orders,"ℕ")
+    lines.push("+ "+name+".serre : diagram.Serre "+@rank.to_s+" "+name+".rootEntries "+name+".serreOrders")
+    lines.push("  apply diagram.serre")
+    lines.push("  unfold diagram.orders")
+    lines.push("  decide")
     if @signed_kind != nil
       table(lines,name+".standardEntries",@ordered,"ℝ")
       order = @rank.to_s+" "+@signed_kind.to_s+" "+name+".standardEntries"
@@ -368,6 +379,8 @@
     lines.push("  decide")
     lines.push("+ "+op+"Paired : diagram.Paired "+args+" "+i.to_s)
     lines.push("  exact diagram.paired "+args+" "+i.to_s+" "+op+"Labels "+op+"Form")
+    lines.push("+ "+op+"Descent : diagram.Descends "+args+" "+i.to_s)
+    lines.push("  exact diagram.descend "+args+" "+i.to_s+" "+op+"Labels "+op+"Short "+op+"Form (by unfold mini.bonds; decide)")
 
 # Print the full action in the same coordinates as the reconstructed
 # Lie algebra. Each row checks the bracket for arbitrary algebra elements

@@ -639,13 +639,15 @@ For the reconstructed C₄ and A₄ brackets, `--classified` also
 The proofs check the action, highest weight, irreducibility and invariant
 pairing of each module. For arbitrary competitors, `rootBound` still
 requires [compatible numbering, exceptional root tables and full quotient actions](benchmarks/discovery/EXCEPTIONAL.md#killing-form-and-root-spaces).
-For each minuscule table, the [generation proof](prelude/algebra/quotient_generators.sat)
-and [operator construction](prelude/algebra/minuscule_paths.sat) give
-candidates on any quotient basis from the raising and lowering operators.
-Checking the generators against one basis is
-[equivalent to path independence](prelude/algebra/commutator_paths.sat).
-The solver checks these relations on concrete brackets. Proving they
-always hold for an arbitrary matching quotient remains open.
+
+Satori derives the [Chevalley–Serre relations](prelude/algebra/chevalley_serre.sat)
+and [triangular decomposition](prelude/algebra/triangular_decomposition.sat)
+on the abstract quotient. For each certified minuscule table,
+[representation descent](prelude/algebra/representation_descent.sat)
+proves that commutator expressions for the same quotient element
+give the same operators. This constructs the action and its dual
+on every quotient basis with matching numbered Cartan entries.
+Both actions are faithful and preserve the pairing together.
 
 The small real representation hypothesis fails for some competitors.
 Satori [constructs unitary examples](lib/unitary_certificate.w) with

@@ -102,13 +102,14 @@ class UniformTest(unittest.TestCase):
             self.assertEqual(float(r["wall_s"]) >= settings["limit_s"], r["outcome"] == "timeout")
             attempts[key] += 1
             self.assertEqual(int(r["attempt"]), attempts[key])
-            if key in latest:
-                prior = latest[key]
-                self.assertTrue(prior["sleep"] == "yes" or prior["outcome"] in ("memory", "disk"))
-            latest[key] = r
+            # An interrupted repeat must not erase a previous complete run.
+            if r["sleep"] == "no" and r["outcome"] not in ("memory", "disk"):
+                latest[key] = r
 
         self.assertEqual(sum(r["sleep"] == "yes" for r in rows), 3)
-        self.assertTrue(all(r["sleep"] == "no" for r in latest.values()))
+        self.assertEqual(latest.keys(), targets)
+        self.assertEqual(Counter(r["outcome"] for r in rows),
+                         {"timeout": 16, "unknown": 6, "memory": 9, "disk": 1, "no verdict": 2, "verified": 2})
         self.assertEqual(Counter(r["outcome"] for r in latest.values()),
                          {"timeout": 14, "unknown": 4, "no verdict": 2, "verified": 2})
         verified = {key for key, r in latest.items() if r["outcome"] == "verified"}

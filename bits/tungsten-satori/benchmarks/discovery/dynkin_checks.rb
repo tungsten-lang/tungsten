@@ -349,9 +349,12 @@ def check_dynkin_families(satori, path)
     out.scan(/^✓ diagram\.\w+action /).size == orbits.values.sum(&:size) &&
     out.scan(/^✓ diagram\.\w+signed /).size == signed &&
     out.scan(/^✓ diagram\.\w+paired /).size == signs.size &&
+    out.scan(/^✓ diagram\.\w+descent /).size == signs.size &&
+    out.scan(/^✓ diagram\.\w+serre /).size == ROOT_TYPES.size &&
     out.scan(/^✓ diagram\.\w+labels /).size == orbits.values.sum(&:size) &&
     out.scan(/^✓ diagram\.\w+natural /).size == ROOT_TYPES.keys.count { |type| type.start_with?("A") } &&
     out.scan(/^✓ diagram\.\w+dimension /).size == ROOT_TYPES.size
+  puts "Derived Serre relations on #{ROOT_TYPES.size} diagrams and proved descent for #{signs.size} minuscule modules"
   puts "Certified #{ROOT_TYPES.size} quotient inventories and #{adjoints.size} fundamental adjoints"
   puts "Audited #{orbits.values.sum(&:size)} minuscule modules on #{orbits.values.flatten.sum} weight lines"
   puts "Checked #{pairs} ordered root pairs and audited #{ROOT_TYPES.size} recovered diagrams and dimensions through E8"

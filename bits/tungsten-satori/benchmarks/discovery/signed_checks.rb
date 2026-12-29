@@ -83,6 +83,8 @@ def polar_proof(lines, name, matrix, node, orbit)
   lines << "  unfold polar.check" << "  decide"
   lines << "+ #{name}paired : diagram.Paired #{args} #{node}"
   lines << "  exact diagram.paired #{args} #{node} #{name}labels #{name}form"
+  lines << "+ #{name}descent : diagram.Descends #{args} #{node}"
+  lines << "  exact diagram.descend #{args} #{node} #{name}labels #{name}short #{name}form (by unfold mini.bonds; decide)"
   sign
 end
 
@@ -103,6 +105,7 @@ def check_polar_output(proof, h, tag, matrix, node, labels)
   diagram_vector(lines, "#{name}Color", colors, "ℝ")
   args = "#{matrix.size} #{h}.rootEntries #{labels.size} #{name}Weights #{name}Step #{name}Opposite #{name}Color (#{sign})"
   lines << "+ #{name}Paired : diagram.Paired #{args} #{node}"
+  lines << "+ #{name}Descent : diagram.Descends #{args} #{node}"
   abort "wrong polar certificate for #{name}" unless lines.all? { |line| proof.include?(line + "\n") }
   return if sign.zero?
 

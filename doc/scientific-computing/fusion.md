@@ -122,19 +122,25 @@ The explicit form remains useful for long-lived sites and measured on the
 | 256M | 24.3 | **17.3** |
 | 500M | 45.3 | **32** |
 
-**GPU tier**: on by default for arithmetic-only f32 trees with
-**fresh outputs**, inside a measured window of **2M–32M elements**
-(`TUNGSTEN_FUSED_GPU=0` disables; `_MIN`/`_MAX` move the window).
-Buffers are zero-copy wraps of the arrays' own pages
-(`newBufferWithBytesNoCopy`, unified memory), cached per site keyed by
-(array identity, base, length) — stable inputs wire once. With the
-input-wrap cache, the fresh-out window measures ~2× over fresh-out CPU
-(0.75 vs 1.25 ms at 4M, 2.1 vs 4.5 at 16M). Outside the window the
-CPU ladder runs: below it dispatch latency dominates; above it the
-per-call VM wiring of the fresh multi-GB output does. When the output
-is **stable** (`## reuse`), the runtime skips the GPU entirely — the
-allocation-free CPU stream measured faster than the GPU at every size
-for arithmetic trees, so reuse sites always take the CPU ladder.
+The **GPU tier** is on by default for arithmetic-only f32 trees with
+**fresh outputs** in the measured range of **2M–32M elements**.
+Set `TUNGSTEN_FUSED_GPU=0` to disable it, or adjust the range with
+`TUNGSTEN_FUSED_GPU_MIN` and `TUNGSTEN_FUSED_GPU_MAX`.
+
+Metal can wrap a view without copying when both the address of its first
+element and its byte length are page-aligned. The cache key includes the
+array identity, that address and the byte length. For unaligned views,
+Metal copies only the elements in the view.
+
+Inputs may overlap each other. An exact in-place update or a stable output
+normally stays on the CPU. If the output overlaps **any** input at a different
+offset, Metal writes a temporary buffer and copies it back after the kernel
+finishes. This also applies when another input matches the output exactly.
+
+With cached input buffers and fresh outputs, Metal measured about twice
+as fast as the CPU (0.75 vs 1.25 ms at 4M, 2.1 vs 4.5 ms at 16M). Outside
+that range the CPU takes over. Dispatch latency dominates for small arrays,
+and wiring the pages of a fresh multi-GB output dominates for large ones.
 
 The trees where the GPU wins ~30× (sin at 10M: 0.45 ms vs 23.6 ms)
 remain CPU-side, blocked by the f64-promotion semantics above (MSL has

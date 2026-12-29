@@ -59,4 +59,25 @@ same = parent[3...n + 3]
 before = parent[3]
 raise "in-place update must fall back" if dispatch(same, left, window, n) != 0
 raise "fallback modified the input" if parent[3] != before
+
+# The output matches right exactly but writes three elements ahead of left.
+# Its shifted overlap requires staging regardless of which input comes first.
+dest = parent[6...n + 6]
+raise "mixed overlap declined" if dispatch(dest, left, right, n) != 1
+i = 0 ## i64
+while i < n
+  raise "mixed overlap at [i]" if dest[i] != window[i]
+  i += 1
+
+# Reuse the same destination with the input order reversed. Save a reference
+# before any writes can reach the shared storage.
+i = 0 ## i64
+while i < n
+  window[i] = right[i] * ~2.0 + left[i]
+  i += 1
+raise "reversed overlap declined" if dispatch(dest, right, left, n) != 1
+i = 0 ## i64
+while i < n
+  raise "reversed overlap at [i]" if dest[i] != window[i]
+  i += 1
 << "PASS fused Metal slice dispatch"

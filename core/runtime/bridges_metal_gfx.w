@@ -2438,6 +2438,13 @@ fn __mtl_parse_env_int(name_wv, dflt) (i64, i64) i64
     i += 1
   v
 
+# Slicing can advance slots and shift can advance start. Use the same logical
+# address for overlap checks, cached Metal bindings and copies in both directions.
+fn __mtl_fused_f32_base(wv) (i64) i64
+  Tungsten.alwaysinline!
+  am = WArrayMetaView.at(__wv_arr_ptr(wv))
+  (am$slots ## i64) + ((am$start ## i64) << 2)
+
 fn w_fused_gpu_run(site_id, msl_v, blk_addr, n_arrs, n_scls, n) (i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_fused_gpu_run")
   if __mg_is_macos() == 0
@@ -2462,23 +2469,23 @@ fn w_fused_gpu_run(site_id, msl_v, blk_addr, n_arrs, n_scls, n) (i64, i64, i64, 
   if raw_load_u64(s, 8) != 0
     return 0
   out_wv = raw_load_u64(blk_addr, 0) ## i64
-  out_am = WArrayMetaView.at(__wv_arr_ptr(out_wv))
-  out_base = (out_am$slots ## i64) + ((out_am$start ## i64) << 2)
-  # Compare logical byte intervals, including any shift within a view.
-  # An in-place site runs on the CPU. For a shifted overlap the GPU must
-  # finish reading every input before any result reaches shared storage.
+  out_base = __mtl_fused_f32_base(out_wv)
+  # An exact match is safe for an in-place CPU loop only if no other input
+  # has a shifted overlap. A shifted write could destroy a later input.
   bytes = n << 2
+  in_place = false
   stage_out = false
   ai = 0 ## i64
   while ai < n_arrs
     input = raw_load_u64(blk_addr, (ai + 1) << 3) ## i64
-    am_in = WArrayMetaView.at(__wv_arr_ptr(input))
-    base_in = (am_in$slots ## i64) + ((am_in$start ## i64) << 2)
+    base_in = __mtl_fused_f32_base(input)
     if base_in == out_base
-      return 0
-    if base_in < out_base + bytes && out_base < base_in + bytes
+      in_place = true
+    elsif base_in < out_base + bytes && out_base < base_in + bytes
       stage_out = true
     ai += 1
+  if in_place && !stage_out
+    return 0
   pool = __mg_pool_push()
   dev = raw_load_u64(st, 264) ## i64
   if dev == 0
@@ -2530,8 +2537,7 @@ fn w_fused_gpu_run(site_id, msl_v, blk_addr, n_arrs, n_scls, n) (i64, i64, i64, 
   k = 0 ## i64
   while k <= n_arrs
     wv = raw_load_u64(blk_addr, (k == n_arrs ? 0 : (1 + k)) << 3) ## i64
-    am = WArrayMetaView.at(__wv_arr_ptr(wv))
-    base = (am$slots ## i64) + ((am$start ## i64) << 2)
+    base = __mtl_fused_f32_base(wv)
     off8 = k << 3
     wbuf = raw_load_u64(s + 160, off8) ## i64
     can_wrap = k < n_arrs || !stage_out

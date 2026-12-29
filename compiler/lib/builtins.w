@@ -93,6 +93,10 @@ use builtin_arity
     interp.raise_typed("ArgumentError", arity_contract_message(name, [min_argc, max_argc], argc))
   nil
 
+# A Regex, or an interpreted object that acts as one.
+-> pattern_value?(value)
+  type(value) == "Regex" || (type(value) == "Hash" && value[:rt] == :object)
+
 -> dispatch_builtin(interp, name, recv, args, block)
   if interp.sandboxed?()
     stub = interp.sandbox_builtin(name)
@@ -273,6 +277,8 @@ use builtin_arity
     if args.empty?()
       return recv.split()
 
+    if pattern_value?(args[0])
+      return interp.dispatch_method(args[0], "split", [recv], nil, nil)
     recv.split(args[0])
 
   when "strip"
@@ -290,8 +296,13 @@ use builtin_arity
   when "valid_utf8?"
     recv.valid_utf8?()
 
-  when "replace"
-    recv.replace(args[0], args[1])
+  when "replace", "gsub"
+    # Text is replaced as it is. A pattern replaces its own matches, as in
+    # the compiled engine (:replace / :gsub in core/runtime/objects.w).
+    if type(args[0]) in ("String" "Symbol")
+      recv.replace(args[0], interp.w_to_s(args[1]))
+    else
+      interp.dispatch_method(args[0], "gsub", [recv, interp.w_to_s(args[1])], nil, nil)
 
   when "starts_with?"
     recv.starts_with?(args[0])
@@ -328,12 +339,6 @@ use builtin_arity
     if args.size() == 2
       return recv.rindex(args[0], args[1])
     recv.rindex(args[0])
-
-  when "gsub"
-    # Plain-string patterns only — identical to the compiled engine, whose
-    # gsub IC row routes to the same literal replace-all handler as replace
-    # (w_ic_string_replace); neither engine does regex substitution here.
-    recv.replace(args[0], args[1])
 
   when "concat"
     recv.concat(args[0])

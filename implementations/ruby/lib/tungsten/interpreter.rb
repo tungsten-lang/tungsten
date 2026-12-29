@@ -5797,7 +5797,10 @@ module Tungsten
         return NO_DIRECT_CALL unless recv.is_a?(::String)
 
         len = small_arg_length_without_splat(arg_nodes)
-        len == 2 ? recv.gsub(arg_nodes[0].eval_in(self), arg_nodes[1].eval_in(self)) : NO_DIRECT_CALL
+        return NO_DIRECT_CALL unless len == 2
+
+        pattern = arg_nodes[0].eval_in(self)
+        Runtime::Builtins.replace_all(recv, pattern, arg_nodes[1].eval_in(self))
       when 26
         recv.is_a?(::Hash) && no_call_args?(arg_nodes) ? recv.keys : NO_DIRECT_CALL
       when 27

@@ -394,8 +394,15 @@
 
   # Padding / alignment. Width is measured in BYTES (like size), so these
   # align ASCII exactly — the dominant use (tables, columns, CLI output). A
-  # multi-byte `pad` is repeated then truncated to the exact fill width, and
+  # multi-byte `pad` is repeated and then cut to the fill width, or shorter
+  # where that would split a character, and
   # a receiver already at/over `width` is returned unchanged (Ruby semantics).
+  -> __cut_at_character(bytes)
+    cc_n = bytes
+    while cc_n > 0 && cc_n < size && (byte_at(cc_n) & 0xC0) == 0x80
+      cc_n -= 1
+    slice(0, cc_n)
+
   -> lpad(width, pad = " ")
     pl_n = size
     if pl_n >= width
@@ -405,7 +412,7 @@
     if pl_pn == 1
       return (pad * pl_need) + to_s
     pl_reps = (pl_need + pl_pn - 1) / pl_pn
-    pl_fill = (pad * pl_reps).slice(0, pl_need)
+    pl_fill = (pad * pl_reps).__cut_at_character(pl_need)
     pl_fill + to_s
 
   -> rpad(width, pad = " ")
@@ -417,7 +424,7 @@
     if pr_pn == 1
       return to_s + (pad * pr_need)
     pr_reps = (pr_need + pr_pn - 1) / pr_pn
-    pr_fill = (pad * pr_reps).slice(0, pr_need)
+    pr_fill = (pad * pr_reps).__cut_at_character(pr_need)
     to_s + pr_fill
 
   # Ruby aliases: ljust pads on the right, rjust on the left.
@@ -444,10 +451,10 @@
       ce_lf = ce_left == ce_right ? ce_rf : (pad * ce_left)
       return ce_lf + to_s + ce_rf
     ce_rreps = (ce_right + ce_pn - 1) / ce_pn
-    ce_rf = (pad * ce_rreps).slice(0, ce_right)
+    ce_rf = (pad * ce_rreps).__cut_at_character(ce_right)
     if ce_left == 0
       return to_s + ce_rf
-    ce_lf = ce_left == ce_right ? ce_rf : ce_rf.slice(0, ce_left)
+    ce_lf = ce_left == ce_right ? ce_rf : ce_rf.__cut_at_character(ce_left)
     ce_lf + to_s + ce_rf
 
   # Remove every character that appears in `set` (Ruby String#delete). `set`
@@ -1020,13 +1027,17 @@
       sc_i = sc_pos + sc_len
     out
 
+  -> __replacement_text(value)
+    return ccall("w_text_argument", value) if type(value) == "Closure"
+    value.to_s()
+
   # Replace the first occurrence of `pattern` (a String or Regex) with `replacement`.
   -> sub(pattern, replacement)
     pat_t = type(pattern)
     if pat_t == "Regex"
-      return (pattern ## Regex).sub(self, replacement.to_s())
+      return (pattern ## Regex).sub(self, __replacement_text(replacement))
     sb_pat = ccall("w_text_argument", pattern)
-    sb_rep = replacement.to_s()
+    sb_rep = __replacement_text(replacement)
     sb_plen = sb_pat.size()
     if sb_plen == 0
       return sb_rep + self.to_s()

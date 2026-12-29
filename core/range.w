@@ -153,6 +153,24 @@
       i += 1
     self
 
+  # Every n-th value, for a block or as an array.
+  -> step(n) []
+    raise "range step must be positive" if n <= 0
+    i = start
+    e = last
+    while i <= e
+      out.push(i)
+      i += n
+
+  -> step(n, &block)
+    raise "range step must be positive" if n <= 0
+    i = start
+    e = last
+    while i <= e
+      block(i)
+      i += n
+    nil
+
   -> to_a []
     i = start
     e = last

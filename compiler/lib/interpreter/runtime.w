@@ -1389,6 +1389,7 @@
     if t == "Symbol"
       return value.to_s()
     if t == "Array"
+      return "<object>" if closure?(value)
       items = value.map -> (v)
         w_to_s(v)
       return "\[" + items.join(", ") + "]"
@@ -1406,7 +1407,7 @@
           m = lookup_method(obj_class, "to_s", 0)
           if m != nil
             return call_w_method(value, m, [], nil, @env)
-          return obj_class[:name] + " instance"
+          return "#<" + obj_class[:name] + ">"
       entries = value.keys().map -> (k)
         w_to_s(k) + ": " + w_to_s(value[k])
       return "{" + entries.join(", ") + "}"

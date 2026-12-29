@@ -178,7 +178,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
 
     if ast_kind(target) == :var
       old = env.get(ast_get(target, :name))
-      result = apply_compound_op(op, old, new_val)
+      result = apply_binary_op(op, old, new_val)
       result = maybe_wrap_int_arith(op, result, old, new_val, target, ast_get(node, :value), env)
       # The result goes into the variable's own slot, as with `x = v`.
       if @machine_hints_seen && @overflow_mode != :promote && @overflow_mode != :trap
@@ -196,12 +196,12 @@ INTERPRETER_I64_MAX = 9223372036854775807
         s_obj = current_self()
         if type(s_obj) == "Hash" && s_obj[:rt] == :object && s_obj[:raw_ptr] != nil && interp_raw_view_info(s_obj[:w_class], field) != nil
           old = interp_raw_view_read_field(s_obj[:w_class], s_obj[:raw_ptr], field)
-          result = apply_compound_op(op, old, new_val)
+          result = apply_binary_op(op, old, new_val)
           return interp_raw_view_write_field(s_obj[:w_class], s_obj[:raw_ptr], field, result)
       old = @globals[name]
       if old == nil
         old = 0
-      result = apply_compound_op(op, old, new_val)
+      result = apply_binary_op(op, old, new_val)
       # Globals and ivars are boxed slots: only an enclosing Math.* block
       # changes their arithmetic.
       if @overflow_mode != nil
@@ -214,7 +214,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
       old = obj[:ivars][ast_get(target, :name)]
       if old == nil
         old = 0
-      result = apply_compound_op(op, old, new_val)
+      result = apply_binary_op(op, old, new_val)
       if @overflow_mode != nil
         result = maybe_wrap_int_arith(op, result, old, new_val, nil, nil, env)
       obj[:ivars][ast_get(target, :name)] = result
@@ -222,7 +222,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
 
     if ast_kind(target) == :view_field_var
       old = eval_view_field_var(target, env)
-      result = apply_compound_op(op, old, new_val)
+      result = apply_binary_op(op, old, new_val)
       return eval_view_field_var_set(target, result, env)
 
     # `h[k] += v` / `a[i] -= v` — the parser hands the target over as an
@@ -236,7 +236,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
       @at_node = node
       old = dispatch_method(recv, "\[]", [idx], nil, env)
       @at_node = node
-      result = apply_compound_op(op, old, new_val)
+      result = apply_binary_op(op, old, new_val)
       dispatch_method(recv, "\[]=", [idx, result], nil, env)
       return result
 
@@ -250,44 +250,11 @@ INTERPRETER_I64_MAX = 9223372036854775807
         @at_node = node
         old = dispatch_method(recv, ast_get(target, :name), [], nil, env)
         @at_node = node
-        result = apply_compound_op(op, old, new_val)
+        result = apply_binary_op(op, old, new_val)
         dispatch_method(recv, ast_get(target, :name) + "=", [result], nil, env)
         return result
 
     raise "Invalid compound assignment target"
-
-  -> apply_compound_op(op, left, right)
-    # Object operands dispatch their own operator method (`a *= b` -> a.*(b)),
-    # mirroring apply_binary_op's object arm. Without this, `result *= base`
-    # inside Hypercomplex#** fell through to the primitive `left * right` arm,
-    # which fed a whole object into the runtime multiply and died in as_int.
-    if type(left) == "Hash" && left.has_key?(:rt) && left[:rt] == :object
-      opn = object_binop_method_name(op, left)
-      if opn != nil
-        return dispatch_method(left, opn, [right], nil, nil)
-    if op == :PLUS
-      return left + right
-    if op == :MINUS
-      return left - right
-    if op == :STAR
-      return left * right
-    if op == :SLASH
-      return left / right
-    if op == :PERCENT
-      return left % right
-    if op == :POW
-      return left ** right
-    if op == :AMPERSAND
-      return left & right
-    if op == :PIPE
-      return left | right
-    if op == :CARET
-      return left ^ right
-    if op == :LSHIFT
-      return left << right
-    if op == :RSHIFT
-      return left >> right
-    raise "Unknown compound operator"
 
   # -- Binary operations --
 
@@ -592,6 +559,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
         # would compare fields structurally and diverge from native w_eq.
         return identical if op == :EQ
         return !identical
+    if internal_value?(right) || internal_value?(left)
+      result = operator_on_internal(op, left, right)
+      return result if result != nil
     if op == :PLUS
       # Strict string `+` — only text concatenates with text; a String
       # mixed with anything else is a TypeError, mirroring runtime w_add.
@@ -708,6 +678,8 @@ INTERPRETER_I64_MAX = 9223372036854775807
     # compiled w_bit_shl.
     if op == :LSHIFT
       return "<<"
+    if op == :RSHIFT
+      return ">>"
     if op == :HADAMARD
       return "⊙"
     nil
@@ -717,7 +689,50 @@ INTERPRETER_I64_MAX = 9223372036854775807
   -> object_binop_method_name(op, obj)
     if op == :LSHIFT && lookup_method(obj[:w_class], "<<") == nil
       return "+"
+    if op == :RSHIFT && lookup_method(obj[:w_class], ">>") == nil
+      return "-"
     binop_method_name(op)
+
+  # Ranges, classes and objects are Hashes here, closures Arrays that hold
+  # their environment.
+  -> internal_value?(value)
+    t = type(value)
+    (t == "Hash" && value.has_key?(:rt)) || (t == "Array" && closure?(value))
+
+  # The runtime's operators must not see those: they would name the wrong type,
+  # join a closure to an array, or print an object's fields without end. Nil
+  # when `op` is no arithmetic operator.
+  -> operator_on_internal(op, left, right)
+    ln = w_type_name(left)
+    rn = w_type_name(right)
+    if op == :SLASH && ln == "Range" && rn == "Int"
+      return eval_range_step(left, right)
+    if op == :LSHIFT && !internal_value?(left)
+      if ln == "String" || ln == "StringBuffer"
+        return left << w_to_s(right)
+      if ln == "Array"
+        left.push(right)
+        return left
+    # A number and an object add either way round, as in runtime w_add.
+    if op == :PLUS && ln != "String" && type(right) == "Hash" && right[:rt] == :object
+      return dispatch_method(right, "+", [left], nil, nil)
+    if op == :PLUS
+      if ln == "String"
+        raise "TypeError: no implicit conversion of [rn] into String"
+      if rn == "String"
+        raise "TypeError: String can't be coerced into [ln]"
+      raise "TypeError: cannot add [ln] and [rn]"
+    if op == :MINUS
+      raise "TypeError: cannot subtract [rn] from [ln]"
+    if op == :STAR
+      raise "TypeError: cannot multiply [ln] by [rn]"
+    if op == :SLASH
+      raise "TypeError: cannot divide [ln] by [rn]"
+    if op == :PERCENT && ln != "String"
+      raise "TypeError: cannot take the remainder of [ln] by [rn]"
+    if op == :LSHIFT || op == :RSHIFT
+      raise "TypeError: cannot shift [ln] by [rn]"
+    nil
 
   # Range#/ (step): materialize `(a..b) / n` as [a, a+n, a+2n, ...] while
   # < b (or <= b for an inclusive range). Mirrors the compiled path's
@@ -743,6 +758,8 @@ INTERPRETER_I64_MAX = 9223372036854775807
       # w_neg -> `-@` instance dispatch.
       if type(operand) == "Hash" && operand.has_key?(:rt) && operand[:rt] == :object
         return dispatch_method(operand, "-@", [], nil, nil)
+      if internal_value?(operand)
+        raise "TypeError: cannot negate [w_type_name(operand)]"
       # Packed numerics (Quantity, Decimal, Currency, Float, BigInt) and
       # inline Int all go through w_neg. `0 - x` is host subtraction: it
       # rejects Quantity ("expected int, got numeric"), copies BigInt

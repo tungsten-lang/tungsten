@@ -2492,7 +2492,7 @@ fn w_string_index(recv, needle_v, offset_v) (i64, i64, i64) i64
   nlen = __str_ptr_len_fast(needle_v, ((needle_v ## u64) >> 1) & 7, __addr_sb_b, __addr_np)
   sb_b = ptr_load_u64(__addr_sb_b)
   np = ptr_load_u64(__addr_np) ## i64
-  off = offset_v == 0 ? 0 : w_to_i64(offset_v)
+  off = offset_v == 0 ? 0 : __text_position(offset_v)
   if off < 0
     off += slen
   if off < 0 || off > slen

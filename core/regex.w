@@ -1094,6 +1094,8 @@ use core/regex/vm_linear
   -> contiguous_subject(subject)
     bits = wvalue_bits(subject) ## i64
     return subject if (bits >> 48) == -7 && (bits & 1) == 0
+    # A symbol: the same text with the low bit set.
+    return wvalue_from_bits(bits & -2) if (bits >> 48) == -7
     return nil if type(subject) != "String"
     subject.to_s
 

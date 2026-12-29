@@ -1532,6 +1532,8 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
     if (__sym_eq_ascii(sym, 0x6563616C706572, 0, 7) || sym == __wv_sso_sym4(103, 115, 117, 98)) && __argc_in?(argc, 2, 2) # :replace / :gsub
       old_v = ptr_load_u64(slots) ## i64
       new_v = ptr_load_u64(slots, 8) ## i64
+      if __wv_is_closure?(new_v)
+        w_text_type_error(new_v, wvalue_bits("String"))
       if !__wv_is_stringy?(new_v)
         new_v = w_to_s(new_v)
       # A pattern replaces its own matches: Regex#gsub(subject, replacement).

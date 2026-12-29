@@ -4580,6 +4580,13 @@ fn w_bit_shl(a_in, b_in) (i64 i64) i64
       return __bi_shl_word_wide(mag, neg, k & -64)
   __bi_shl_dispatch(a_in, b_in)
 
+# Does the class of an instance define the operator `sym`?
+fn __bi_answers?(v, sym) (i64 i64) i64
+  cid = WObjectMetaView.at(v & -16)$class_id ## i64
+  ct = ccall_nobox("__rt_class_table_addr")
+  kp = ptr_load_u64(ct, cid << 3) ## i64
+  kp != 0 && __method_lookup_chain(kp, sym, false, -1) != 0 ? 1 : 0
+
 fn __bi_shl_dispatch(a_in, b_in) (i64 i64) i64
   if __rt_is_strbuf?(a_in) != 0
     return w_strbuf_append(a_in, w_to_s(b_in))
@@ -4588,15 +4595,14 @@ fn __bi_shl_dispatch(a_in, b_in) (i64 i64) i64
   if __rt_is_array?(a_in) != 0
     w_array_push(a_in, b_in)
     return a_in
-  if __wv_is_instance?(a_in)
-    cid = WObjectMetaView.at(a_in & -16)$class_id ## i64
-    ct = ccall_nobox("__rt_class_table_addr")
-    kp = ptr_load_u64(ct, cid << 3) ## i64
-    shl_sym = __wv_sso_sym2(60, 60)
-    if kp != 0 && __method_lookup_chain(kp, shl_sym, false, -1) != 0
-      return __bi_call_method_1(a_in, shl_sym, b_in)
+  shl_sym = __wv_sso_sym2(60, 60)
+  if __wv_is_instance?(a_in) && __bi_answers?(a_in, shl_sym) != 0
+    return __bi_call_method_1(a_in, shl_sym, b_in)
   if (__rt_is_int?(a_in) == 0 && __rt_is_bigint?(a_in) == 0) || (__rt_is_int?(b_in) == 0 && __rt_is_bigint?(b_in) == 0)
-    return w_add(a_in, b_in)
+    # A class without its own `<<` answers through its `+`.
+    if __rt_is_obj?(a_in) != 0 && (a_in & 15) == 4
+      return w_add(a_in, b_in)
+    return __op_type_error(wvalue_bits("cannot shift "), a_in, wvalue_bits(" by "), b_in)
   a = a_in
   b = b_in
   if __rt_is_bigint?(b) != 0
@@ -4618,7 +4624,13 @@ fn __bi_signed_size_or_int_neg(v) (i64) i64
 fn w_bit_shr(a_in, b_in) (i64 i64) i64
   Tungsten.export!("w_bit_shr")
   if (__rt_is_int?(a_in) == 0 && __rt_is_bigint?(a_in) == 0) || (__rt_is_int?(b_in) == 0 && __rt_is_bigint?(b_in) == 0)
-    return w_sub(a_in, b_in)
+    # A class without its own `>>` answers through its `-`.
+    if __rt_is_obj?(a_in) != 0 && (a_in & 15) == 4
+      shr_sym = __wv_sso_sym2(62, 62)
+      if __wv_is_instance?(a_in) && __bi_answers?(a_in, shr_sym) != 0
+        return __bi_call_method_1(a_in, shr_sym, b_in)
+      return w_sub(a_in, b_in)
+    return __op_type_error(wvalue_bits("cannot shift "), a_in, wvalue_bits(" by "), b_in)
   a = a_in
   b = b_in
   if __rt_is_bigint?(b) != 0
@@ -5844,6 +5856,13 @@ fn __bi_box_int_checked(v) (i64) i64
   Tungsten.alwaysinline!
   w_int(v)
 
+# An Int, a Float, a BigInt or a packed or boxed domain number.
+fn __bi_number?(v) (i64) i64
+  Tungsten.alwaysinline!
+  if __rt_is_double?(v) != 0 || __rt_is_int?(v) != 0 || __rt_is_bigint?(v) != 0
+    return 1
+  ((v ## u64) >> 48) == 0xFFFD || (__rt_is_obj?(v) != 0 && (v & 15) == 15) ? 1 : 0
+
 fn __bi_num_to_f64_any(v) (i64) f64
   if __rt_is_double?(v) != 0
     return __rt_unbox_f64(v)
@@ -5912,6 +5931,36 @@ fn __add_type_error(a, b, a_str, b_str) (i64 i64 i64 i64) i64
   else
     msg = w_str_concat(w_str_concat(wvalue_bits("cannot add "), w_type_name(a)), w_str_concat(wvalue_bits(" and "), w_type_name(b)))
   w_raise_error_value(wvalue_bits("TypeError"), msg)
+
+# The other operators, on values that are no numbers.
+fn __op_type_error(verb, a, joint, b) (i64 i64 i64 i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  if w_exception_wants_error() == 0
+    return w_raise(0)
+  msg = w_str_concat(verb, w_type_name(a))
+  if joint != 0
+    msg = w_str_concat(msg, w_str_concat(joint, w_type_name(b)))
+  w_raise_error_value(wvalue_bits("TypeError"), msg)
+
+# `r / 2` of a range in a variable: every second value, as `(1..9) / 2` gives.
+fn __bi_range_steps(r, step_v) (i64 i64) i64
+  Tungsten.noinline!
+  step = __rt_unbox_int(step_v)
+  if step <= 0
+    __rt_raise(wvalue_bits("range step must be positive"))
+  cur = (r >> 41) & 1
+  stop = (r >> 1) & 0xFF_FFFF_FFFF
+  if ((r >> 42) & 1) != 0
+    cur = (r << 22) >> 44
+    stop = (r << 42) >> 43
+  if (r & 1) != 0
+    stop -= 1
+  out = ccall_nobox("w_array_new_empty") ## i64
+  while cur <= stop
+    ccall_nobox("w_array_push", out, w_int(cur))
+    cur += step
+  out
 
 fn w_add(a, b) (i64 i64) i64
   Tungsten.export!("w_add")
@@ -5984,7 +6033,7 @@ fn w_sub(a, b) (i64 i64) i64
       return r_dom
   if __rt_is_obj?(a) != 0 && (a & 15) == 4
     return __bi_call_method_1(a, wvalue_bits("-"), b)
-  if __rt_is_double?(a) != 0 || __rt_is_double?(b) != 0
+  if (__rt_is_double?(a) != 0 && __bi_number?(b) != 0) || (__rt_is_double?(b) != 0 && __bi_number?(a) != 0)
     return __rt_box_f64(__bi_num_to_f64_any(a) - __bi_num_to_f64_any(b))
   a_char = (((a ## u64) & 0xFFFF_C000_0000_0000) == 0xFFFC_C000_0000_0000) ? 1 : 0
   b_char = (((b ## u64) & 0xFFFF_C000_0000_0000) == 0xFFFC_C000_0000_0000) ? 1 : 0
@@ -6000,7 +6049,7 @@ fn w_sub(a, b) (i64 i64) i64
     return (0xFFF8_0000_0000_0000 ## i64) | ms
   if (((a ## u64) >> 48) == 0xFFF8)
     return __bi_call_method_1(a, wvalue_bits("-"), b)
-  __bi_box_int_checked(w_to_i64(a) - w_to_i64(b))
+  __op_type_error(wvalue_bits("cannot subtract "), b, wvalue_bits(" from "), a)
 
 fn w_mul(a, b) (i64 i64) i64
   Tungsten.export!("w_mul")
@@ -6021,13 +6070,15 @@ fn w_mul(a, b) (i64 i64) i64
       return r_dom
   if __rt_is_obj?(a) != 0 && (a & 15) == 4
     return __bi_call_method_1(a, wvalue_bits("*"), b)
-  if __rt_is_double?(a) != 0 || __rt_is_double?(b) != 0
+  if (__rt_is_double?(a) != 0 && __bi_number?(b) != 0) || (__rt_is_double?(b) != 0 && __bi_number?(a) != 0)
     return __rt_box_f64(__bi_num_to_f64_any(a) * __bi_num_to_f64_any(b))
   # Concatenation can produce a rope. Repeat already flattens it, just
   # as it does for statically typed String multiplication.
   if __rt_is_int?(b) != 0 && (__rt_is_stringy?(a) != 0 || __rt_is_rope?(a) != 0)
     return w_string_repeat(a, b)
-  __bi_box_int_checked(w_to_i64(a) * w_to_i64(b))
+  if __rt_is_int?(b) != 0 && ((a ## u64) & 0xFFFF_C000_0000_0000) == 0xFFFC_C000_0000_0000
+    return w_string_repeat(w_to_s(a), b)
+  __op_type_error(wvalue_bits("cannot multiply "), a, wvalue_bits(" by "), b)
 
 fn w_div(a, b) (i64 i64) i64
   Tungsten.export!("w_div")
@@ -6046,14 +6097,13 @@ fn w_div(a, b) (i64 i64) i64
       return r_dom
   if __rt_is_obj?(a) != 0 && (a & 15) == 4
     return __bi_call_method_1(a, wvalue_bits("/"), b)
-  if __rt_is_double?(a) != 0 || __rt_is_double?(b) != 0
+  if (__rt_is_double?(a) != 0 && __bi_number?(b) != 0) || (__rt_is_double?(b) != 0 && __bi_number?(a) != 0)
     return __rt_box_f64(__bi_num_to_f64_any(a) / __bi_num_to_f64_any(b))
   if __bi_both_integers_any?(a, b) != 0
     return w_bigint_div(a, b)
-  bv = w_to_i64(b)
-  if bv == 0
-    w_zero_division()
-  __bi_box_int_checked(w_to_i64(a) / bv)
+  if __rt_is_int?(b) != 0 && ((a ## u64) >> 43) == 0x1F_FFDF
+    return __bi_range_steps(a, b)
+  __op_type_error(wvalue_bits("cannot divide "), a, wvalue_bits(" by "), b)
 
 fn __bi_string_format(fmt_v, arg_v) (i64 i64) i64
   sc = stack_alloc(48)
@@ -6131,7 +6181,7 @@ fn w_mod(a, b) (i64 i64) i64
     return __bi_string_format(a, b)
   if __rt_is_obj?(a) != 0 && (a & 15) == 4
     return __bi_call_method_1(a, wvalue_bits("%"), b)
-  if __rt_is_double?(a) != 0 || __rt_is_double?(b) != 0
+  if (__rt_is_double?(a) != 0 && __bi_number?(b) != 0) || (__rt_is_double?(b) != 0 && __bi_number?(a) != 0)
     return __rt_box_f64(__bi_fmod_f64(__bi_num_to_f64_any(a), __bi_num_to_f64_any(b)))
   if __bi_has_domain_operand?(a, b) != 0
     r_dom = ccall_nobox("w_rt_domain_binop", 4, a, b) ## i64
@@ -6139,10 +6189,7 @@ fn w_mod(a, b) (i64 i64) i64
       return r_dom
   if __bi_both_integers_any?(a, b) != 0
     return w_bigint_mod(a, b)
-  bv = w_to_i64(b)
-  if bv == 0
-    w_zero_division()
-  __bi_box_int_checked(w_to_i64(a) % bv)
+  __op_type_error(wvalue_bits("cannot take the remainder of "), a, wvalue_bits(" by "), b)
 
 # Exponentiation has already resolved numeric dispatch. Two heap
 # operands can bypass the generic multiply and its immediate scratch.
@@ -6249,4 +6296,4 @@ fn w_neg(v) (i64) i64
       return r_dom
   if __rt_is_obj?(v) != 0 && (v & 15) == 4
     return w_method_call_fast(v, wvalue_bits("-@"), 0, 0)
-  __bi_box_int_checked(0 - w_to_i64(v))
+  __op_type_error(wvalue_bits("cannot negate "), v, 0, 0)

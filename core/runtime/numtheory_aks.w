@@ -56,8 +56,8 @@ fn __nt_load_ssmr_witness_cold(st) (i64) i64
     raw_store_u64(st, 5504, p2)
     return p2
   # 3. Try w_runtime_dir()/../data/ssmr_witness.bin
-  rdir = w_runtime_dir() ## i64
-  if rdir != 0 && raw_load_u8(rdir, 0) != 0
+  rdir = __alg_non_sso_data_ptr(w_runtime_dir() ## i64) ## i64
+  if raw_load_u8(rdir, 0) != 0
     dlen = strlen(rdir)
     if dlen < 4000
       raw_memcpy(path_buf, rdir, dlen)
@@ -2161,7 +2161,9 @@ on linux
 
 -> __nt_modctx_init(ctx, modulus, mont_cap, powm_only) (i64 i64 i64 i64) i64
   raw_memset(ctx, 0, 160)
-  sc = raw_calloc(1, 32)
+  # A small modulus has its limb in the first word of the scratch block, so the
+  # quotient and the remainder of the division below get words of their own.
+  sc = raw_calloc(1, 48)
   mlimbs = __nt_integer_limbs(modulus, sc, sc + 16)
   mlen = raw_load_u64(sc, 16)
   if mlen <= 0
@@ -2182,12 +2184,10 @@ on linux
     b2k = ccall_nobox("w_rt_bigint_alloc", (2 * mlen + 1) ## i64) ## i64
     raw_store_u64(b2k + 16, (2 * mlen) * 8, 1)
     raw_store_u32(b2k, 4, 2 * mlen + 1)
-    raw_store_u64(sc, 0, 0)
-    raw_store_u64(sc, 8, 0)
-    __bdiv_mag_divmod(b2k + 16, 2 * mlen + 1, mlimbs, mlen, sc, sc + 8)
+    __bdiv_mag_divmod(b2k + 16, 2 * mlen + 1, mlimbs, mlen, sc + 32, sc + 40)
     ccall_nobox("w_rt_bigint_backing_free", b2k ## i64)
-    mu_b = raw_load_u64(sc, 0)
-    r2rem = raw_load_u64(sc, 8)
+    mu_b = raw_load_u64(sc, 32)
+    r2rem = raw_load_u64(sc, 40)
     raw_store_u64(ctx, 8, mu_b != 0 ? (ccall_nobox("w_rt_bigint_normalize", mu_b ## i64) ## i64) : 0)
 
     i = 0
@@ -2344,6 +2344,14 @@ on linux
   b1 = ba > 1 ? raw_load_u64(bl, 8) : 0
   n0 = raw_load_u64(nl, 0)
   n1 = raw_load_u64(nl, 8)
+
+  # The reduction below reads three words of mu. For 2^64, the smallest
+  # modulus of two words, mu is 2^192 and has four; the answer is the low word.
+  if n0 == 0 && n1 == 1
+    raw_free(sc)
+    raw_store_u64(out, 0, a0 * b0)
+    raw_store_u64(out, 8, 0)
+    return a0 * b0 != 0 ? 1 : 0
 
   # p[0..3] = a * b via mulhi
   p0 = a0 * b0

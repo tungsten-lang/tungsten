@@ -1,0 +1,110 @@
+-- Euclidean division tracks both cofactors. At every real x the
+-- two cofactors cannot vanish simultaneously. This property survives
+-- the update (u,v) ↦ (qu+v,u), including when the quotient is zero.
+import coefficient_division
+
+structure ic.Common := (g : list ℝ) (u : list ℝ) (v : list ℝ)
+
+-> ic.stop (a : list ℝ) : ic.Common := ic.Common.mk a [1] []
+-> ic.back (q : list ℝ) (s : ic.Common) : ic.Common :=
+  ic.Common.mk s.g (ic.add (ic.prod q s.u) s.v) s.u
+
+-> ic.euclid : ℕ → list ℝ → list ℝ → ic.Common
+  | 0, a, b => ic.stop a
+  | n+1, a, b => if ic.zeros b then ic.stop a else
+      ic.back (ic.divide (ic.trim b) a).quo (ic.euclid n (ic.trim b) (ic.divide (ic.trim b) a).rem)
+
+prop_structure ic.CommonSpec (a b : list ℝ) (s : ic.Common) :=
+  size : 0 < length s.g
+  first : length s.u ≤ length a+1-length s.g
+  second : length s.v ≤ length b+1-length s.g
+  left : ∀ x, ic.eval x a = ic.eval x s.g*ic.eval x s.u
+  right : ∀ x, ic.eval x b = ic.eval x s.g*ic.eval x s.v
+  apart : ∀ x, ic.eval x s.u = 0 → ic.eval x s.v ≠ 0
+
++ ic.nz_length (xs : list ℝ) (p : ¬ic.zeros xs) : 0 < length xs
+  have a := (ic.leading xs p).1; have b := ic.trim_length xs; omega
+
++ ic.trim_nz (xs : list ℝ) (p : ¬ic.zeros xs) : ¬ic.zeros (ic.trim xs)
+  intro h; apply p
+  apply ic.zeros_of_agree
+  intro t ht; rw [←ic.trim_eval xs t,ic.zeros_eval _ h]; rfl
+
++ ic.stop_ok (a b : list ℝ) (p : ¬ic.zeros a) (z : ic.zeros b) :
+    ic.CommonSpec a b (ic.stop a)
+  refine ⟨ic.nz_length a p,?_,?_,?_,?_,?_⟩
+  · change 1 ≤ length a+1-length a; omega
+  · change 0 ≤ length b+1-length a; omega
+  · intro x; change ic.eval x a = ic.eval x a*(1+x*0); ring
+  · intro x; change ic.eval x b = ic.eval x a*0; rw [ic.zeros_eval _ z]; ring
+  · intro x e; change 1+x*0 = 0 at e; exfalso; linarith
+
++ ic.prod_bound (q u : list ℝ) (a b g : ℕ)
+    (pq : length q ≤ a+1-b) (pu : length u ≤ b+1-g) :
+    length (ic.prod q u) ≤ a+1-g
+  by_cases z : length q = 0
+  · cases q with x q
+    · unfold ic.prod; by_cases h : length u = 0
+      · rw [if_pos h]; change 0 ≤ a+1-g; omega
+      · rw [if_neg h]; change 0 ≤ a+1-g; omega
+    · change length q+1 = 0 at z; omega
+  · by_cases h : length u = 0
+    · unfold ic.prod; rw [if_pos h]; change 0 ≤ a+1-g; omega
+    · have v := ic.prod_length q u; omega
+
++ ic.back_ok (a b : list ℝ) (q : ic.Division) (s : ic.Common)
+    (d : ic.DivSpec a b q) (le : length q.rem ≤ length a) (p : ic.CommonSpec b q.rem s) :
+    ic.CommonSpec a b (ic.back q.quo s)
+  refine ⟨p.size,?_,p.first,?_,?_,?_⟩
+  · change length (ic.add (ic.prod q.quo s.u) s.v) ≤ length a+1-length s.g
+    apply ic.add_length
+    · exact ic.prod_bound _ _ _ (length b) _ d.bound p.first
+    · have v := p.second; omega
+  · intro x; change ic.eval x a = ic.eval x s.g*ic.eval x (ic.add (ic.prod q.quo s.u) s.v)
+    rw [d.val x,p.left x,p.right x,ic.eval_add,ic.prod_eval]; ring
+  · exact p.left
+  · intro x z h
+    change ic.eval x (ic.add (ic.prod q.quo s.u) s.v) = 0 at z
+    change ic.eval x s.u = 0 at h
+    rw [ic.eval_add,ic.prod_eval,h] at z
+    exact p.apart x h (by linarith)
+
++ ic.untrim (a b : list ℝ) (s : ic.Common) (p : ic.CommonSpec a (ic.trim b) s) :
+    ic.CommonSpec a b s
+  refine ⟨p.size,p.first,?_,p.left,?_,p.apart⟩
+  · have u := p.second; have v := ic.trim_length b; omega
+  · intro x; rw [←ic.trim_eval b x]; exact p.right x
+
++ ic.euclid_ok (n : ℕ) :
+    ∀ a b, ¬ic.zeros a → length b ≤ n → ic.CommonSpec a b (ic.euclid n a b)
+  induction n with a b p len n ih a b p len
+  · cases b with y ys
+    · exact ic.stop_ok a [] p (by decide)
+    · change length ys+1 ≤ 0 at len; omega
+  · by_cases z : ic.zeros b
+    · have e : ic.euclid (n+1) a b = ic.stop a := by simp only [ic.euclid,if_pos z]
+      change ic.CommonSpec a b (ic.euclid (n+1) a b)
+      rw [e]; exact ic.stop_ok a b p z
+    · have e : ic.euclid (n+1) a b = ic.back (ic.divide (ic.trim b) a).quo (ic.euclid n (ic.trim b) (ic.divide (ic.trim b) a).rem)
+        simp only [ic.euclid,if_neg z]
+      change ic.CommonSpec a b (ic.euclid (n+1) a b)
+      rw [e]; apply ic.untrim
+      obtain ⟨u,v⟩ := ic.leading b z
+      have d := ic.division a (ic.trim b) u v
+      have t := d.small; have w := ic.trim_length b
+      have f := ih (ic.trim b) (ic.divide (ic.trim b) a).rem (ic.trim_nz b z) (by omega)
+      exact ic.back_ok _ _ _ _ d (ic.rem_length a _ u v) f
+
+-> ic.common (a b : list ℝ) : ic.Common := ic.euclid (length b) a b
+
++ ic.common_ok (a b : list ℝ) (p : ¬ic.zeros a) : ic.CommonSpec a b (ic.common a b)
+  exact ic.euclid_ok (length b) a b p (by omega)
+
++ ic.shared_zero (a b : list ℝ) (s : ic.Common) (p : ic.CommonSpec a b s)
+    (x : ℝ) (u : ic.eval x a = 0) (v : ic.eval x b = 0) : ic.eval x s.g = 0
+  rw [p.left x] at u; rw [p.right x] at v
+  obtain z | y := (mul_eq_zero.real _ _).mp u
+  · exact z
+  · obtain w | t := (mul_eq_zero.real _ _).mp v
+    · exact w
+    · exfalso; exact p.apart x y t

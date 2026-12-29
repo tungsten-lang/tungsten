@@ -1,0 +1,15 @@
+import simple_pairing_many
+
++ tvq.exists25 : fqm.near 7 25
+  exact (fqm.classify_many 7 25 3 (by decide) (by decide) (by decide) (by decide)).mpr (by left; rfl)
+
++ tvq.exists271 : fqm.near 23 271
+  exact (fqm.classify_many 23 271 5 (by decide) (by decide) (by decide) (by decide)).mpr (by right; rfl)
+
++ tvq.excluded : ¬fqm.near 46 1075
+  intro e
+  have t := (fqm.classify_many 46 1075 6 (by decide) (by decide) (by decide) (by decide)).mp e
+  omega
+
++ tvq.remains : sqf.exists_at 47 ↔ fqm.near 47 1121
+  exact fqm.short 47 1121 7 (by decide) (by decide) (by decide)

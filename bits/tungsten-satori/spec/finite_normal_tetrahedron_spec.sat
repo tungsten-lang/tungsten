@@ -1,0 +1,17 @@
+import finite_normal_tetrahedron
+
+-- The witnesses in a tetrahedron really name four distinct tests.
++ xtt.separate (d : ℕ) (L : ℕ → α → ℕ → ℝ) (A : ℕ → α) (i j m l : ℕ) (p : ℕ → ℝ)
+    (e : fxt.edge d L A i j m l p) : i ≠ m ∧ j ≠ m
+  constructor
+  · intro h; apply e.2.2; rw [←h]; exact e.1 _
+  intro h; apply e.2.2; rw [←h]; exact e.2.1 _
+
++ xtt.four (d n : ℕ) (L : ℕ → α → ℕ → ℝ) (A : ℕ → α) (t : fhn.tests d n L A)
+    (h : fxt.tetra d n L A) : 4 ≤ n
+  obtain ⟨i,hi,j,hj,m,hm,l,hl,p,q,r,u,v,w,a,b,c,_⟩ := h
+  obtain ⟨x,y⟩ := xtt.separate d L A _ _ _ _ _ a
+  obtain ⟨z,_⟩ := xtt.separate d L A _ _ _ _ _ b
+  obtain ⟨f,g⟩ := xtt.separate d L A _ _ _ _ _ (fxt.rev d n L A t i j m l hm hl p a)
+  obtain ⟨_,k⟩ := xtt.separate d L A _ _ _ _ _ (fxt.rev d n L A t i m j l hj hl q b)
+  omega

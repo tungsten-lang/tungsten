@@ -1,0 +1,66 @@
+-- Index the upper triangle. The diagonal is included once.
+import finite_rank
+import arith
+
+-> sfm.triangle (n m : ℕ) (a b : ℕ → ℕ) : Prop :=
+  (∀ i < m, a i ≤ b i ∧ b i < n) ∧
+  ∀ i < m, ∀ j < m, a i = a j → b i = b j → i = j
+
++ sfm.append (n m : ℕ) (a b : ℕ → ℕ) (h : sfm.triangle n m a b) :
+    sfm.triangle (n+1) (m+n+1) (fun i => if i < m then a i else i-m)
+      (fun i => if i < m then b i else n)
+  obtain ⟨e,d⟩ := h
+  constructor
+  · intro i hi; by_cases x : i < m
+    · rw [if_pos x,if_pos x]; have v := e i x; omega
+    · rw [if_neg x,if_neg x]; omega
+  · intro i hi j hj s t; by_cases x : i < m
+    · rw [if_pos x] at s t; by_cases y : j < m
+      · rw [if_pos y] at s t; exact d i x j y s t
+      · rw [if_neg y] at t; have w := e i x; omega
+    · rw [if_neg x] at s t; by_cases y : j < m
+      · rw [if_pos y] at t; have w := e j y; omega
+      · rw [if_neg y] at s; omega
+
++ sfm.list (n : ℕ) : ∃ m a b, 2*m = n*(n+1) ∧ sfm.triangle n m a b
+  induction n with n ih
+  · refine ⟨0,fun i => i,fun i => i,by decide,?_⟩
+    constructor <;> intro i hi <;> omega
+  · obtain ⟨m,a,b,q,t⟩ := ih
+    refine ⟨m+n+1,fun i => if i < m then a i else i-m,fun i => if i < m then b i else n,?_,sfm.append n m a b t⟩
+    rw [succ_eq_add_one.nat]; linarith
+
+-- Restrict a linear combination of the identity and the swap to
+-- upper triangular indices. The two possible entries on the
+-- resulting diagonal are x and x+y.
+-> sfm.kernel (x y : ℝ) (a b c d : ℕ) : ℝ :=
+  (if a = c ∧ b = d then x else 0)+(if a = d ∧ b = c then y else 0)
+
+-> sfm.weight (x y : ℝ) (a b : ℕ) : ℝ := if a = b then 1/(x+y) else 1/x
+
++ sfm.restrict (x y : ℝ) (p : x ≠ 0) (r : x+y ≠ 0) (n m : ℕ) (a b : ℕ → ℕ) (q : sfm.triangle n m a b)
+    (i j : ℕ) (u : i < m) (v : j < m) :
+    sfm.weight x y (a i) (b i)*sfm.kernel x y (a i) (b i) (a j) (b j) = if i = j then 1 else 0
+  unfold sfm.kernel; unfold sfm.weight
+  by_cases h : i = j
+  · rw [if_pos h,h,if_pos (by omega)]
+    by_cases e : a j = b j
+    · rw [if_pos e,if_pos (by omega),mul_div_cancel.real _ _ r]
+    · rw [if_neg e,if_neg (by omega)]; rw [add_zero.real,mul_div_cancel.real _ _ p]
+  · have a1 := (q.1 i u).1; have a2 := (q.1 j v).1
+    have t : ¬(a i = a j ∧ b i = b j) := by intro g; exact h (q.2 i u j v g.1 g.2)
+    have off : ¬(a i = b j ∧ b i = a j) := by intro h; apply t; omega
+    rw [if_neg h,if_neg t,if_neg off]; ring
+
++ sfm.rank (x y : ℝ) (l : x ≠ 0) (s : x+y ≠ 0) (n r : ℕ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (p : ∀ a < n, ∀ b < n, ∀ c < n, ∀ d < n,
+      (∑ i < r, X a b i*Y c d i) = sfm.kernel x y a b c d) :
+    n*(n+1) ≤ 2*r
+  obtain ⟨m,a,b,q,t⟩ := sfm.list n
+  have low : m ≤ r
+    apply rank.bound.real r m (fun i k => sfm.weight x y (a i) (b i)*X (a i) (b i) k) (fun j => Y (a j) (b j))
+    intro i u j v
+    have u1 := t.1 i u; have h := t.1 j v
+    rw [←sfm.restrict x y l s n m a b t i j u v,←p (a i) (by omega) (b i) (by omega) (a j) (by omega) (b j) (by omega),←sum_const_mul.real]
+    apply sum_below.congr; intro k hk; ring
+  omega

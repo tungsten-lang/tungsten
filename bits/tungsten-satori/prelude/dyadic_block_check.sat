@@ -1,0 +1,69 @@
+-- Check finite coefficient tables without guessing dyadic heights.
+-- Count a failing pair once even when several slices disagree there.
+import dyadic_block_plan
+
+-> dlx.matches (B : dlx.Block) (i j : ℕ) : Prop :=
+  dlx.coeff B 0 i j = db.bit (0 < i ∧ i = j) ∧
+  dlx.coeff B i 0 j = db.bit (0 < i ∧ i = j) ∧
+  dlx.coeff B i j 0 = db.bit (0 < i ∧ i = j)
+
+-> dlx.errors (B : dlx.Block) : ℕ :=
+  ∑ i < B.q+1, ∑ j < B.q+1, if dlx.matches B i j then 0 else 1
+
++ dlx.no_errors (B : dlx.Block) :
+    dlx.errors B = 0 ↔ ∀ i < B.q+1, ∀ j < B.q+1, dlx.matches B i j
+  unfold dlx.errors; rw [sum_below.eq_zero_iff.nat]
+  constructor
+  · intro f i hi j hj
+    have h := (sum_below.eq_zero_iff.nat _ _).mp (f i hi) j hj
+    by_contra bad; rw [if_neg bad] at h; omega
+  · intro f i hi; apply sum_below.eq_zero.nat; intro j hj; rw [if_pos (f i hi j hj)]
+
++ dlx.of_matches (B : dlx.Block) (p : 0 < B.q)
+    (g : ∀ i < B.q+1, ∀ j < B.q+1, dlx.matches B i j) : dlx.realizes B
+  refine ⟨p,?_,?_,?_⟩
+  · intro i hi j hj; rw [←dlx.coeff_dot,(g i hi j hj).2.2]; rfl
+  · intro i hi j hj; rw [dlb.cycle,←dlx.coeff_dot,(g i hi j hj).1]; rfl
+  · intro i hi j hj
+    have e : (0 < j ∧ j = i) ↔ (0 < i ∧ i = j) := by constructor <;> intro r <;> omega
+    rw [←dlb.cycle,←dlx.coeff_dot,(g j hj i hi).2.1,db.bit,e]
+
++ dlx.matches_of (B : dlx.Block) (h : dlx.realizes B) :
+    ∀ i < B.q+1, ∀ j < B.q+1, dlx.matches B i j
+  unfold dlx.realizes at h; intro i hi j hj
+  refine ⟨?_,?_,?_⟩
+  · rw [dlx.coeff_dot,←dlb.cycle,h.bc i hi j hj]; rfl
+  · have e : (0 < j ∧ j = i) ↔ (0 < i ∧ i = j) := by constructor <;> intro r <;> omega
+    rw [dlx.coeff_dot,dlb.cycle,h.ca j hj i hi,db.bit,e]
+  · rw [dlx.coeff_dot,h.ab i hi j hj]; rfl
+
+-> dlx.check (B : dlx.Block) : Prop := 0 < B.q ∧ B.q+2 ≤ B.r ∧ dlx.errors B = 0
+
++ dlx.check_iff (B : dlx.Block) : dlx.check B ↔ dlx.realizes B
+  constructor
+  · intro h; exact dlx.of_matches B h.1 ((dlx.no_errors B).mp h.2.2)
+  · intro h; unfold dlx.realizes at h
+    exact ⟨h.width,dlb.lower B.r B.q _ _ _ h,(dlx.no_errors B).mpr (dlx.matches_of B h)⟩
+
++ dlx.certify (B : dlx.Block) (h : dlx.check B)
+    (a : ∀ s < 2, ∀ x t, ∃ k, seg.dyadic k (B.entry s x t)) : dlx.Valid B
+  have f := (dlx.no_errors B).mp h.2.2
+  have m := h.2.1
+  refine ⟨h.1,by omega,a,?_,?_,?_⟩
+  · intro i hi j hj; exact (f i hi j hj).1
+  · intro i hi j hj; exact (f i hi j hj).2.1
+  · intro i hi j hj; exact (f i hi j hj).2.2
+
+-> dlx.integer_table (q r : ℕ) (A D : ℕ → ℕ → ℤ) (C : ℕ → ℕ → ℝ) : dlx.Block :=
+  dlx.Block.mk q r (fun s i t => if s = 0 then (A i t:ℝ) else if s = 1 then (D i t:ℝ) else C i t)
+
++ dlx.integer_check (q r : ℕ) (A D : ℕ → ℕ → ℤ) (C : ℕ → ℕ → ℝ) :
+    dlx.Valid (dlx.integer_table q r A D C) ↔ dlx.check (dlx.integer_table q r A D C)
+  constructor
+  · intro h; exact (dlx.check_iff _).mpr (dlx.slices _ h)
+  · intro h; apply dlx.certify _ h
+    intro s hs i t; apply dsa.dyadic
+    change dsa.int (if s = 0 then (A i t:ℝ) else if s = 1 then (D i t:ℝ) else C i t)
+    by_cases a : s = 0
+    · rw [if_pos a]; exact ⟨A i t,rfl⟩
+    · rw [if_neg a,if_pos (by omega)]; exact ⟨D i t,rfl⟩

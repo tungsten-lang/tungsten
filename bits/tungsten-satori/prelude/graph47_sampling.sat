@@ -1,0 +1,54 @@
+-- Encode only the union of selected rows and columns. Coordinates
+-- outside that union are zero in storage. The affine change converts
+-- the incidence table to a 44-dimensional matrix of pairings.
+import graph47_ordered_table
+import finite_cross_count
+
+-> g47.centered (B : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ := 4/5-2*B i j
+
+-> g47.unpack (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ :=
+  (4/5-fcx.fit (g47.centered Y) R S d i j)/2
+
+-> g47.stored (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) : Prop :=
+  d ≤ 44 ∧ fcx.plan 959 165 d (g47.centered Y) R S ∧
+  ∀ i < 959, ∀ j < 165, Y i j = 0 ∨ (fcx.selected d R S i j ∧ Y i j = 1)
+
+-> g47.sparse (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) : Prop :=
+  g47.stored d R S Y ∧ g47.short_table (g47.unpack d R S Y)
+
++ g47.sample_size (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (h : g47.stored d R S Y) :
+    fcx.size 959 165 d R S ≤ 47520
+  have a : (d:ℝ) ≤ 44
+    have g := h.1; rw [←cast_le.real] at g
+    have v : ((44:ℕ):ℝ) = 44 := by decide
+    rw [v] at g; exact g
+  have b : ((959:ℕ):ℝ) = 959 := by decide
+  have c : ((165:ℕ):ℝ) = 165 := by decide
+  rw [fcx.count 959 165 d _ R S h.2.1,b,c]
+  have g := mul_nonneg.real (44-(d:ℝ)) (1080-(d:ℝ)) (by linarith) (by linarith)
+  linarith
+
++ g47.read_sample (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (h : g47.stored d R S Y)
+    (i j : ℕ) (hi : i < 959) (hj : j < 165) (e : fcx.selected d R S i j) :
+    g47.unpack d R S Y i j = Y i j
+  rw [g47.unpack,fcx.exact 959 165 _ R S d h.2.1 i hi j hj e,g47.centered]; ring
+
++ g47.pack (B : ℕ → ℕ → ℝ) (p : g47.short_table B) :
+    ∃ d R S Y, g47.stored d R S Y ∧ ∀ i < 959, ∀ j < 165, g47.unpack d R S Y i j = B i j
+  unfold g47.short_table at p
+  obtain ⟨X,t⟩ := g47.model_exists _ p.2.2
+  have h := g47.validate 959 B g47.band p
+  have w : ∀ i < 959, ∀ j < 165, 4/5-2*B i j = finite_l2.dot 44 (g47.vectors X B i) (X j)
+    intro i hi j hj; rw [g47.vectors,finite_l2.dot_comm,g47.incidence _ X t _ (h.1 i hi).2 j hj]
+  obtain ⟨d,R,S,b,g,a⟩ := fcx.sample 44 959 165 B (g47.vectors X B) X (fun x => 4/5-2*x) w
+  refine ⟨d,R,S,fcx.mask d R S B,⟨b,?_,?_⟩,?_⟩
+  · unfold g47.centered; exact g
+  · intro i hi j hj; rw [fcx.mask]
+    by_cases e : fcx.selected d R S i j
+    · rw [if_pos e]; obtain u | u := (h.1 i hi).2.1 j hj
+      · left; exact u
+      · right; exact ⟨e,u⟩
+    · rw [if_neg e]; left; rfl
+  · intro i hi j hj
+    have z : fcx.fit (g47.centered (fcx.mask d R S B)) R S d i j = 4/5-2*B i j := by exact a i hi j hj
+    rw [g47.unpack,z]; ring

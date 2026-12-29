@@ -1,0 +1,73 @@
+-- A satisfying interior point off the nonzero atom factors gives
+-- a whole interval. Otherwise it suffices to count the boundary
+-- and finitely many candidates from one nonzero polynomial.
+import sign_count
+import algebraic_sample
+
+-> fc.interval (P : ℝ → Prop) : Prop := ∃ a b, a < b ∧ ∀ x, a < x → x < b → P x
+
++ fc.avoid (xs : list ℝ) : ∀ a b : ℝ, a < b → ∃ x, a < x ∧ x < b ∧ x ∉ xs
+  induction xs with a b h y ys ih a b h
+  · refine ⟨(a+b)/2,by linarith,by linarith,?_⟩; intro z; exact z
+  · by_cases i : a < y
+    · obtain ⟨x,u,v,k⟩ := ih a (min y b) (lt_min.real _ _ _ i h)
+      refine ⟨x,u,by linarith [min_le_right.real y b],?_⟩
+      intro z; have p : x = y ∨ x ∈ ys := z
+      obtain w | w := p
+      · linarith [min_le_left.real y b]
+      · exact k w
+    · obtain ⟨x,u,v,k⟩ := ih a b h
+      refine ⟨x,u,v,?_⟩; intro z; have p : x = y ∨ x ∈ ys := z
+      obtain w | w := p
+      · linarith
+      · exact k w
+
++ fc.interval_infinite (P : ℝ → Prop) (h : fc.interval P) : ¬set.finite P
+  intro t; obtain ⟨xs,k⟩ := t; obtain ⟨a,b,i,g⟩ := h
+  obtain ⟨x,u,v,w⟩ := fc.avoid xs a b i
+  exact w (k x (g x u v))
+
+-> fc.sol (l h : ℝ) (f : qf.Form) (x : ℝ) : Prop := l ≤ x ∧ x ≤ h ∧ qf.at x f
+
+-> fc.cuts (f : qf.Form) : list ℝ :=
+  if ic.zeros (qf.equation f) then qf.guard f else qf.equation f
+
++ fc.live (f : qf.Form) : ¬ic.zeros (fc.cuts f)
+  unfold fc.cuts; by_cases z : ic.zeros (qf.equation f)
+  · rw [if_pos z]; exact qf.guard_live f
+  · rw [if_neg z]; exact z
+
+-> fc.free (f : qf.Form) : qf.Form :=
+  qf_and f (qf_pos (ic.mul (qf.guard f) (qf.guard f)))
+
++ fc.free_at (f : qf.Form) (x : ℝ) : qf.at x (fc.free f) ↔ qf.at x f ∧ ic.eval x (qf.guard f) ≠ 0
+  simp only [fc.free,qf.at,ic.eval_mul]; constructor
+  · intro v; refine ⟨v.1,?_⟩; intro bad; have p := v.2; rw [bad] at p; linarith
+  · intro w; refine ⟨w.1,?_⟩
+    by_cases i : 0 < ic.eval x (qf.guard f)
+    · exact mul_pos.real _ _ i i
+    · have m : ic.eval x (qf.guard f) < 0 := by linarith [w.2]
+      nlinarith
+
+-> fc.wide (l h : ℝ) (f : qf.Form) : Prop :=
+  ic.zeros (qf.equation f) ∧ qf.open_test l h (fc.free f)
+
++ fc.wide_interval (l h : ℝ) (f : qf.Form) (w : fc.wide l h f) :
+    fc.interval (fc.sol l h f)
+  obtain ⟨t,i,j,z⟩ := (qf.open_iff l h (fc.free f)).mp w.2
+  obtain ⟨u,g⟩ := (fc.free_at f t).mp z
+  obtain ⟨r,s,e⟩ := qf.off f t g
+  have a := max_lt.real l (t-r) t i (by linarith)
+  have b := lt_min.real h (t+r) t j (by linarith)
+  refine ⟨max l (t-r),min h (t+r),by linarith,?_⟩; intro x m n
+  refine ⟨by linarith [le_max_left.real l (t-r)],by linarith [min_le_left.real h (t+r)],?_⟩
+  have near : |x-t| < r
+    apply abs_lt_of.real <;> linarith [le_max_right.real l (t-r),min_le_right.real h (t+r)]
+  exact (e x near).mpr u
+
++ fc.bound (l h : ℝ) (f : qf.Form) (w : ¬fc.wide l h f) (x : ℝ) (i : l < x) (j : x < h)
+    (u : qf.at x f) : ic.eval x (fc.cuts f) = 0
+  unfold fc.cuts; by_cases z : ic.zeros (qf.equation f)
+  · rw [if_pos z]; by_contra bad; apply w
+    exact ⟨z,(qf.open_iff l h (fc.free f)).mpr ⟨x,i,j,(fc.free_at f x).mpr ⟨u,bad⟩⟩⟩
+  · rw [if_neg z]; exact qf.required f x u

@@ -1,0 +1,59 @@
+-- Pull back prices across a monotone semiring map. The unit, sum
+-- and product need only agree up to mutual comparison in the range.
+import strassen_comparison
+
+prop_structure sc.Hom (A : seg.Ops α) (R : α → α → Prop) (B : seg.Ops β) (S : β → β → Prop) (f : α → β) :=
+  mono : ∀ x y, R x y → S (f x) (f y)
+  one : sc.same S (f A.one) B.one
+  add : ∀ x y, sc.same S (f (A.add x y)) (B.add (f x) (f y))
+  mul : ∀ x y, sc.same S (f (A.mul x y)) (B.mul (f x) (f y))
+
++ sc.same_price (B : seg.Ops α) (R : α → α → Prop) (s : ℝ) (H : α → ℝ)
+    (p : spectral.Point (db.system B R s) H) (x y : α) (r : sc.same R x y) : H x = H y
+  exact le_antisymm.real _ _ (p.monotone x y r.1) (p.monotone y x r.2)
+
++ sc.hom_more (A : seg.Ops α) (R : α → α → Prop) (B : seg.Ops β) (S : β → β → Prop)
+    (f : α → β) (p : sc.Hom A R B S f) (h : sc.Order B S) (x : α) (y : β)
+    (e : sc.same S (f x) y) (n : ℕ) : sc.same S (f (seg.more A x n)) (seg.more B y n)
+  induction n with n ih
+  · exact e
+  · have a := sc.add_both B S h _ _ _ _ ih.1 e.1
+    have b := sc.add_both B S h _ _ _ _ ih.2 e.2
+    have t := p.add (seg.more A x n) x
+    exact ⟨h.trans _ _ _ t.1 a,h.trans _ _ _ b t.2⟩
+
++ sc.pull_point (A : seg.Ops α) (R : α → α → Prop) (B : seg.Ops β) (S : β → β → Prop)
+    (f : α → β) (p : sc.Hom A R B S f) (h : sc.Order B S)
+    (s : ℝ) (H : β → ℝ) (q : spectral.Point (db.system B S s) H) :
+    spectral.Point (db.system A R s) (fun X => H (f X))
+  have ops := db.fixed B S s
+  have eq : ∀ x y, sc.same S x y → H x = H y
+    intro x y r; exact sc.same_price B S s H q x y r
+  refine ⟨?_,?_,?_,?_⟩
+  · intro x a m; change db.units A s x a at m; unfold db.units at m
+    obtain u | w := m
+    · rw [u.1,u.2,eq _ _ p.one]; exact q.calibrated _ _ ops.unit
+    · obtain ⟨n,e,z⟩ := w
+      have t := sc.hom_more A R B S f p h A.one B.one p.one n
+      rw [e,eq _ _ t]
+      apply q.calibrated; change db.units B s (seg.more B B.one n) a
+      unfold db.units; right; exact ⟨n,rfl,z⟩
+  · intro x y r; exact q.monotone (f x) (f y) (p.mono x y r)
+  · intro x y z r; change z = A.mul x y at r
+    rw [r,eq _ _ (p.mul x y)]
+    exact q.additive _ _ _ (ops.tensor (f x) (f y))
+  · intro x y z t r ht; change z = A.add x y ∧ t = s at r
+    rw [r.1,r.2,eq _ _ (p.add x y)]; rw [r.2] at ht
+    exact q.direct _ _ _ _ (ops.sum (f x) (f y)) ht
+
++ sc.pull_val (A : seg.Ops α) (R : α → α → Prop) (B : seg.Ops β) (S : β → β → Prop)
+    (f : α → β) (p : sc.Hom A R B S f) (V : β → ℝ) (v : sc.Val B S V) :
+    sc.Val A R (fun X => V (f X))
+  have eq : ∀ x y, sc.same S x y → V x = V y
+    intro x y r; exact le_antisymm.real _ _ (v.mono x y r.1) (v.mono y x r.2)
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · rw [eq _ _ p.one,v.one]
+  · intro x; exact v.positive (f x)
+  · intro x y r; exact v.mono _ _ (p.mono x y r)
+  · intro x y; rw [eq _ _ (p.add x y),v.add]
+  · intro x y; rw [eq _ _ (p.mul x y),v.mul]

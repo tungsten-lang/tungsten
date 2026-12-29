@@ -1,0 +1,43 @@
+-- Convert integer-power tests into bounds on the exponent log D/log x.
+import exponential_cost_curve
+import real_bounds
+
+-> mxp.score (x D : ℝ) : ℝ := log D/log x
+
++ mxp.low (x D r : ℝ) (a : 1 < x) (b : 0 < D) :
+    mxp.score x D < r ↔ D*exp (-(r*log x)) < 1
+  have e : log (D*exp (-(r*log x))) = log D+ -(r*log x)
+    rw [log_mul D _ b (exp_pos (-(r*log x))), log_exp]
+  have p := mul_pos.real D _ b (exp_pos (-(r*log x)))
+  unfold mxp.score; rw [div_lt_iff.real _ _ _ (log_pos x a),←log_lt_log _ 1 p (by decide),e,log_one]
+  constructor <;> intro h <;> linarith
+
++ mxp.high (x D r : ℝ) (a : 1 < x) (b : 0 < D) :
+    r < mxp.score x D ↔ 1 < D*exp (-(r*log x))
+  have e : log (D*exp (-(r*log x))) = log D+ -(r*log x)
+    rw [log_mul D _ b (exp_pos (-(r*log x))), log_exp]
+  have p := mul_pos.real D _ b (exp_pos (-(r*log x)))
+  unfold mxp.score; rw [lt_div_iff.real _ _ _ (log_pos x a),←log_lt_log 1 _ (by decide) p,e,log_one]
+  constructor <;> intro h <;> linarith
+
++ mxp.swap (a b c d : ℝ) (u : 0 < b) (v : 0 < d) :
+    a/b < c/d ↔ d*a < c*b
+  rw [div_lt_iff.real _ _ b u]
+  have h : c/d*b = c*b/d
+    rw [mul_comm.real c b,mul_div_assoc.real,mul_comm.real b]
+  rw [h,lt_div_iff.real _ _ d v,mul_comm.real a d]
+
++ mxp.upper (x D : ℝ) (p q : ℕ) (a : 1 < x) (b : 0 < D) (v : 0 < q) :
+    mxp.score x D < (p:ℝ)/(q:ℝ) ↔ D^q < x^p
+  have t : 0 < (q:ℝ) := by rw [←cast_zero.real,cast_lt.real]; exact v
+  have u : 0 < x := by linarith
+  unfold mxp.score; rw [mxp.swap _ _ _ _ (log_pos x a) t]
+  rw [←log_lt_log _ _ (pow_pos.real D q b) (pow_pos.real x p u),log_pow _ _ b,log_pow _ _ u]
+
++ mxp.lower (x D : ℝ) (p q : ℕ) (a : 1 < x) (b : 0 < D) (v : 0 < q) :
+    (p:ℝ)/(q:ℝ) < mxp.score x D ↔ x^p < D^q
+  have t : 0 < (q:ℝ) := by rw [←cast_zero.real,cast_lt.real]; exact v
+  have u : 0 < x := by linarith
+  unfold mxp.score; rw [mxp.swap _ _ _ _ t (log_pos x a)]
+  rw [←log_lt_log _ _ (pow_pos.real x p u) (pow_pos.real D q b),log_pow _ _ u,log_pow _ _ b]
+  rw [mul_comm.real (log x),mul_comm.real (log D)]

@@ -1,0 +1,94 @@
+-- A list position measures the number of smaller ordered pairs.
+-- The infinite case makes no claim about existence of an index.
+import lex_result
+
+-> lx.before (P : ℝ × ℝ → Prop) (z t : ℝ × ℝ) : Prop := P t ∧ lx.lt t z
+-> lx.rank (P : ℝ × ℝ → Prop) (i : ℕ) (z : ℝ × ℝ) : Prop :=
+  P z ∧ fc.size (lx.before P z) (i : ℝ)
+
++ lx.head (P : ℝ × ℝ → Prop) (z : ℝ × ℝ) (p : P z)
+    (low : ∀ t, lx.tail P z t → lx.lt z t) : lx.rank P 0 z
+  refine ⟨p,?_⟩; apply fc.empty; intro t h
+  have ne : t ≠ z := by intro e; rw [e] at h; exact lx.irrefl z h.2
+  exact lx.asymm z t (low t ⟨h.1,ne⟩) h.2
+
++ lx.step (P : ℝ × ℝ → Prop) (i : ℕ) (z t : ℝ × ℝ) (p : P z)
+    (lt : lx.lt z t) (r : lx.rank (lx.tail P z) i t) : lx.rank P (i+1) t
+  refine ⟨r.1.1,?_⟩; rw [cast_succ.real]
+  refine fc.union _ _ _ _ _ r.2 (fc.atom z) ?_ ?_
+  · intro w; constructor
+    · intro v; by_cases e : w = z
+      · right; exact e
+      · left; exact ⟨⟨v.1,e⟩,v.2⟩
+    · intro u; obtain a | b := u
+      · exact ⟨a.1.1,a.2⟩
+      · rw [b]; exact ⟨p,lt⟩
+  · intro w a b; exact a.1.2 b
+
++ lx.restore (P : ℝ × ℝ → Prop) (z : ℝ × ℝ) (p : P z) (m : ℝ)
+    (s : fc.size (lx.tail P z) m) : fc.size P (m+1)
+  refine fc.union _ _ _ _ _ s (fc.atom z) ?_ ?_
+  · intro t; unfold lx.tail; constructor
+    · intro u; by_cases e : t = z
+      · right; exact e
+      · left; exact ⟨u,e⟩
+    · intro u; obtain a | b := u
+      · exact a.1
+      · rw [b]; exact p
+  · intro t a b; exact a.2 b
+
++ lx.size (V : tf.Point → Prop) (cs : list tf.Point) :
+    ∀ P, lx.items V cs P → fc.size P (length cs : ℝ)
+  induction cs with P h c cs ih P h
+  · exact fc.empty P h
+  · simp only [lx.items] at h; obtain ⟨v,z,w,p,g,s⟩ := h
+    simp only [length,cast_succ.real]
+    exact lx.restore P z p _ (ih (lx.tail P z) s)
+
+inductive lx.Lookup | lx_hit (c : tf.Point) | lx_end | lx_many | lx_wait
+
+-> lx.nth : list tf.Point → ℕ → lx.Lookup
+  | [], i => lx_end
+  | c :: cs, 0 => lx_hit c
+  | c :: cs, i+1 => lx.nth cs i
+
+-> lx.select (i : ℕ) : lx.Result → lx.Lookup
+  | lx_list cs => lx.nth cs i
+  | lx_infinite => lx_many
+  | lx_more => lx_wait
+
+-> lx.correct (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (i : ℕ) : lx.Lookup → Prop
+  | lx_hit c => V c ∧ ∃ z, lx.names c z ∧ lx.rank P i z
+  | lx_end => ∃ n : ℕ, n ≤ i ∧ fc.size P (n : ℝ)
+  | lx_many => ¬set.finite P
+  | lx_wait => True
+
++ lx.raise (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (i : ℕ) (z : ℝ × ℝ) (p : P z)
+    (low : ∀ t, lx.tail P z t → lx.lt z t) (a : lx.Lookup)
+    (w : lx.correct V (lx.tail P z) i a) : lx.correct V P (i+1) a
+  cases a with c
+  · simp only [lx.correct] at w ⊢; obtain ⟨v,t,q,r⟩ := w
+    exact ⟨v,t,q,lx.step P i z t p (low t r.1) r⟩
+  · simp only [lx.correct] at w ⊢; obtain ⟨n,k,s⟩ := w
+    refine ⟨n+1,by omega,?_⟩; rw [cast_succ.real]
+    exact lx.restore P z p _ s
+  · simp only [lx.correct] at w ⊢; intro k
+    exact w (set.finite_mono (lx.tail P z) P (by intro t u; exact u.1) k)
+  · trivial
+
++ lx.nth_ok (V : tf.Point → Prop) (cs : list tf.Point) :
+    ∀ P, lx.items V cs P → ∀ i, lx.correct V P i (lx.nth cs i)
+  induction cs with P h i c cs ih P h i
+  · simp only [lx.nth,lx.correct]; exact ⟨0,by omega,fc.empty P h⟩
+  · simp only [lx.items] at h; obtain ⟨v,z,w,p,g,s⟩ := h
+    cases i with j
+    · simp only [lx.nth,lx.correct]; exact ⟨v,z,w,lx.head P z p g⟩
+    · rw [succ_eq_add_one.nat]; simp only [lx.nth]
+      exact lx.raise V P j z p g _ (ih (lx.tail P z) s j)
+
++ lx.select_ok (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (a : lx.Result)
+    (h : lx.ok V P a) (i : ℕ) : lx.correct V P i (lx.select i a)
+  cases a with cs
+  · exact lx.nth_ok V cs P h i
+  · exact h
+  · trivial

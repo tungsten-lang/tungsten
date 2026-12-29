@@ -1,0 +1,51 @@
+-- For a budget log(n/m), exponentiate only the winning rate.
+import envelope_minimum
+import nat
+
+-> envp.fits (m n : ℕ) (r : envp.Rate) : Prop := m^r.den*2^r.num ≤ n^r.den
+
++ envp.fits_iff (m n : ℕ) (p : 0 < m) (q : 0 < n) (r : envp.Rate) :
+    envp.fits m n r ↔ (r.num:ℝ)*log 2 ≤ (r.den:ℝ)*(log (n:ℝ)-log (m:ℝ))
+  have a := (cast_pos.real _).mpr p; have b := (cast_pos.real _).mpr q
+  have c : ((2:ℕ):ℝ) = 2 := by decide
+  unfold envp.fits; rw [←cast_le.real,cast_mul.real,cast_pow.real,cast_pow.real,cast_pow.real,c]
+  have x := pow_pos.real _ r.den a; have y := pow_pos.real _ r.den b; have z := pow_pos.real 2 r.num (by decide)
+  rw [←log_le_log _ _ (mul_pos.real _ _ x z) y,log_mul _ _ x z,log_pow _ _ a,log_pow 2 _ (by decide),log_pow _ _ b]
+  constructor <;> intro t <;> linarith
+
+-- Cancellation is checked by a cross product. The proof does not
+-- require the proposed divisor to be greatest.
+-> envp.reduce (r : envp.Rate) : envp.Rate :=
+  let n := r.num / gcd r.num r.den in
+  let d := r.den / gcd r.num r.den in
+  if 0 < d ∧ n*r.den = d*r.num then envp.Rate.mk n d else r
+
++ envp.reduce_eq (r : envp.Rate) (p : 0 < r.den) :
+    0 < (envp.reduce r).den ∧ (envp.reduce r).num*r.den = (envp.reduce r).den*r.num
+  let n := r.num / gcd r.num r.den
+  let d := r.den / gcd r.num r.den
+  have t : envp.reduce r = if 0 < d ∧ n*r.den = d*r.num then envp.Rate.mk n d else r
+    rw [n_def,d_def]; rfl
+  rw [t]; by_cases h : 0 < d ∧ n*r.den = d*r.num
+  · rw [if_pos h]; exact h
+  · rw [if_neg h]; exact ⟨p,by ring⟩
+
++ envp.reduced_price (r : envp.Rate) (p : 0 < r.den) (L h : ℝ) :
+    ((envp.reduce r).num:ℝ)*L ≤ ((envp.reduce r).den:ℝ)*h ↔ (r.num:ℝ)*L ≤ (r.den:ℝ)*h
+  obtain ⟨u,v⟩ := envp.reduce_eq r p
+  have t := congrArg (fun n : ℕ => (n:ℝ)) v; simp only [cast_mul.real] at t
+  have e := congrArg (fun x => x*L) t
+  constructor
+  · intro a; by_contra bad
+    have b : (r.den:ℝ)*h < (r.num:ℝ)*L := by linarith
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ a (cast_nonneg.real r.den),mul_lt_mul_of_pos_left.real _ _ _ b ((cast_pos.real _).mpr u)]
+  · intro a; by_contra bad
+    have b : ((envp.reduce r).den:ℝ)*h < ((envp.reduce r).num:ℝ)*L := by linarith
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ a (cast_nonneg.real (envp.reduce r).den),mul_lt_mul_of_pos_left.real _ _ _ b ((cast_pos.real _).mpr p)]
+
++ envp.budget_iff (rs : list envp.Row) (P Q m n : ℕ) (p : 0 < P) (a : 0 < m) (b : 0 < n)
+    (pos : ∀ r ∈ rs, 0 < r.c) :
+    envp.fits m n (envp.reduce (envp.price rs P Q)) ↔
+      envp.limit (envp.ceiling :: rs) P Q (log 2) (log (n:ℝ)-log (m:ℝ))
+  have t := envp.price_spec rs P Q p pos (log 2) (log (n:ℝ)-log (m:ℝ)) (log_nonneg 2 (by decide))
+  rw [envp.fits_iff m n a b,envp.reduced_price _ t.1]; exact t.2.symm

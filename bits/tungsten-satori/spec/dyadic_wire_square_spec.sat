@@ -1,0 +1,89 @@
+import dyadic_wire_region
+import dyadic_duality
+
++ square_test.transposition :
+    dsym.row (dsym.swap 0 2) (fun i => i+4) 0 = 6 ∧ dsym.row (dsym.swap 0 2) (fun i => i+4) 2 = 4
+  decide
+
++ square_test.nonadjacent : dsym.Action 6 (dsym.swap 1 5) (dsym.swap 1 5)
+  exact dsym.exchange 6 1 5 (by decide) (by decide)
+
++ square_test.self : dsym.Action 4 (dsym.swap 2 2) (dsym.swap 2 2)
+  exact dsym.exchange 4 2 2 (by decide) (by decide)
+
+-- Join two ternary diagonals and keep only the first and fourth legs.
++ square_test.join :
+    da.Exact 4 0 (dj.diag 3 (fun i => i = 0 ∨ i = 3))
+      (da.product (dj.diag 3 (fun i => i ≤ 2)) (dj.diag 3 (fun i => 2 ≤ i)))
+  apply dj.join
+  · exact ⟨2,by decide,by decide,by decide⟩
+  · intro s hs p; omega
+
++ square_test.missing : ¬(∃ s < 4, s < 2 ∧ 2 ≤ s)
+  intro u; obtain ⟨s,a,b,c⟩ := u; omega
+
++ square_test.cost (d : ℕ) :
+    db.newBelow d db.ab (db.new.mul db.ap db.bp)
+  exact db.ab_path d
+
++ square_test.interior :
+    db.triangle 1 1 (3*(log 2) / 4) ((log 2) / 2) ((log 2) / 4)
+  have p := log_pos 2 (by decide)
+  have t := db.triangle_difference 1 1 (3*(log 2) / 4) ((log 2) / 2) (by decide) (by linarith) (by linarith) (by linarith) (by intro e; omega)
+  have e : 3*(log 2) / 4-(log 2) / 2 = (log 2) / 4 := by ring
+  rw [e] at t; exact t
+
++ square_test.minimum (z : ℝ) (t : db.triangle 1 1 (3*(log 2) / 4) ((log 2) / 2) z) :
+    (log 2) / 4 ≤ z
+  have e := (db.triangle_constraints 1 1 _ _ z (by decide) t).1
+  rw [abs_le.real] at e; linarith
+
++ square_test.maximum :
+    db.triangle 2 1 ((log 2) / 4) ((log 2) / 2) (3*(log 2) / 4)
+  have p := log_pos 2 (by decide)
+  have e : 3*(log 2) / 4 = (log 2) / 4+(log 2) / 2 := by ring
+  rw [e]; exact db.triangle_line 2 1 _ _ (by decide) (by linarith) (by linarith) (by linarith) (by intro h; omega)
+
++ square_test.corner (d : ℕ) : db.triangle d 1 (log 2) (log 2) 0
+  have p := log_pos 2 (by decide)
+  exact (db.third_zero d 1 (log 2) (log 2) (by decide)).mpr ⟨rfl,by linarith,by linarith,by intro e; ring⟩
+
++ square_test.origin (d : ℕ) (pd : 0 < d) : db.triangle d 1 0 0 0
+  have p := log_pos 2 (by decide)
+  exact (db.third_zero d 1 0 0 (by decide)).mpr ⟨rfl,by decide,by linarith,by intro e; omega⟩
+
++ square_test.no_origin (z : ℝ) : ¬db.triangle 0 1 0 0 z
+  intro t; have v := (db.triangle_le 0 1 0 0 z t).2 rfl
+  linarith [log_pos 2 (by decide)]
+
++ square_test.no_small (z : ℝ) : ¬db.triangle 0 1 ((log 2) / 4) ((log 2) / 2) z
+  intro t; have v := (db.triangle_le 0 1 _ _ z t).2 rfl
+  linarith [log_pos 2 (by decide)]
+
++ square_test.no_reverse (d : ℕ) :
+    ¬db.newBelow d (db.new.mul db.ap db.bp) db.ab
+  intro t; obtain ⟨G,g,a,b,c⟩ := square_test.corner d
+  have v := g.monotone (db.new.mul db.ap db.bp) db.ab t
+  rw [g.additive db.ap db.bp (db.new.mul db.ap db.bp) ((db.fixed db.new (db.newBelow d) 1).tensor db.ap db.bp),a,b,c] at v
+  linarith [log_pos 2 (by decide)]
+
+#axioms sc.transport_family
+#axioms sc.transport_all
+#axioms sc.transport_values
+#axioms dsym.order
+#axioms dsym.exchange
+#axioms db.swap_point
+#axioms db.swap_val
+#axioms db.triangle_flip
+#axioms db.triangle_swap
+#axioms da.exact_order
+#axioms dj.join
+#axioms db.ab_path
+#axioms db.diagonal_path
+#axioms db.triangle_constraints
+#axioms db.wire_square
+#axioms db.third_minimum
+#axioms db.third_maximum
+#axioms db.third_zero
+#axioms square_test.interior
+#axioms square_test.no_reverse

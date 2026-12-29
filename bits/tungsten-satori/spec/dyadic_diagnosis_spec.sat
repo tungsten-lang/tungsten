@@ -1,0 +1,78 @@
+import dyadic_diagnosis
+-> yd.x : sc.Expr := sc_arg 0
+-> yd.y : sc.Expr := sc_arg 1
+-> yd.two : sc.Expr := sc_sum sc_one sc_one
+-> yd.less : qp.Rule := qp_lt yd.x yd.y
+-> yd.weak : qp.Rule := qp_not (qp_lt yd.y yd.x)
+-> yd.left : qp.Rule := qp_eq yd.x sc_one
+-> yd.none : qp.Rule := qp_lt sc_one sc_one
+-> yd.rest : qp.Rule := qp_lt sc_one yd.x
+-> yd.sqrt : qp.Rule := qp_eq (sc_product yd.x yd.x) yd.two
+-> yd.threeX : sc.Expr := sc_sum yd.x (sc_sum yd.x yd.x)
+-> yd.four : sc.Expr := sc_sum yd.two yd.two
+-> yd.twins : qp.Rule := qp_or (qp_eq yd.threeX yd.four) (qp_eq yd.threeX (sc_sum yd.four sc_one))
+-> yd.dir (c : qp.Conflict) : ℕ := if c.side = qp_left then 1 else 2
+-> yd.code : qp.Diagnosis → ℕ
+  | qp_agree => 0
+  | qp_conflict c => yd.dir c
+  | qp_pending => 3
+
++ yd.before : qp.diagnose 1 yd.twins yd.none pg_some 0 = qp_pending
+  decide
+
++ yd.after : yd.code (qp.diagnose 1 yd.twins yd.none pg_some 2) = 1
+  decide
+
++ yd.algebraic : yd.code (qp.diagnose 1 yd.sqrt yd.none pg_many 2) = 1
+  decide
+
++ yd.eq_rule : qp.diagnose 1 yd.left yd.left pg_some 0 = qp_agree
+  decide
+
++ yd.diagonal : yd.code (qp.diagnose 1 yd.less yd.weak pg_many 0) = 2
+  decide
+
++ yd.generic : qp.diagnose 1 yd.less yd.weak pg_area 0 = qp_agree
+  decide
+
++ yd.point : yd.code (qp.diagnose 0 yd.left yd.none pg_some 0) = 1
+  decide
+
++ yd.collapse : qp.diagnose 0 yd.left yd.none pg_many 0 = qp_agree
+  decide
+
++ yd.positive : yd.code (qp.diagnose 1 yd.left yd.none pg_many 0) = 1
+  decide
+
++ yd.left_first : yd.code (qp.diagnose 0 yd.left yd.rest pg_some 0) = 1
+  decide
+
++ yd.switch : yd.code (qp.diagnose 0 yd.left yd.rest pg_many 0) = 2
+  decide
+
++ yd.region : yd.code (qp.diagnose 0 yd.left yd.rest pg_area 0) = 2
+  decide
+
++ yd.interval : (qp.exhibit 1 yd.left pg_many 0).mode = ev_y
+  decide
+
++ yd.box : (qp.exhibit 1 yd.less pg_area 0).mode = ev_box
+  decide
+
++ yd.verified : qp.evidence 1 yd.sqrt pg_many (qp.exhibit 1 yd.sqrt pg_many 2)
+  decide
+
++ yd.no_error : ¬∃ c, qp.confirm 0 yd.left yd.none pg_many c
+  rw [←qp.confirm_iff]
+  have k := (qp.agree_iff 0 yd.left yd.none pg_many 0).mp yd.collapse
+  tauto
+
++ yd.eventual : ∃ k : ℕ, ∀ n : ℕ, k ≤ n → ∃ c, qp.diagnose 1 yd.twins yd.none pg_some n = qp_conflict c
+  have h := qp.correct_at 1 yd.twins yd.none pg_some 0
+  rw [yd.before] at h
+  exact (qp.diagnose_complete 1 yd.twins yd.none pg_some).mp h
+
+#axioms yd.diagonal
+#axioms yd.switch
+#axioms yd.no_error
+#axioms yd.eventual

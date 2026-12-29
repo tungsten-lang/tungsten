@@ -1,0 +1,80 @@
+import dyadic_commutativity
+
+-- Unequal radices with a five-element suffix. The invalid boundary
+-- index must never select a valid entry.
++ swap_test.digits :
+    ds.turn 2 3 5 18 = 8 ∧ ds.turn 3 2 5 8 = 18 ∧ ds.turn 2 3 5 30 = 30
+  decide
+
++ swap_test.blocks :
+    ds.flip 2 3 3 = 1 ∧ ds.flip 3 2 1 = 3 ∧ ds.flip 2 3 2 = 4
+  decide
+
+-- A signed coefficient depends on both endpoints and a third axis.
+-- Swapping just the endpoints would read zero.
+-> swap_test.A : db.Array :=
+  db.Array.mk 2 3 (fun _ => 2) 1 (fun i j q => if i = 1 ∧ j = 2 ∧ q 0 = 1 then -3 else 0)
+-> swap_test.B : db.Array :=
+  db.Array.mk 3 2 (fun _ => 3) 2 (fun i j q => if i = 0 ∧ j = 0 ∧ q 0 = 0 then 5 else 0)
+
++ swap_test.signed :
+    db.entry 1 (db.times swap_test.A swap_test.B) 3 4 (fun _ => 3) = -(15/8) ∧
+    db.entry 1 (db.times swap_test.B swap_test.A) 1 2 (fun _ => 1) = -(15/8) ∧
+    db.entry 1 (db.times swap_test.B swap_test.A) 1 2 (fun _ => 3) = 0
+  decide
+
+-> swap_test.a : db.Tensor := db.Tensor.mk (fun _ => swap_test.A)
+-> swap_test.b : db.Tensor := db.Tensor.mk (fun _ => swap_test.B)
+
+-- Two blocks against three, with repetition, unequal bundles and
+-- distinct nontrivial p legs. No compatibility assumptions.
+-> swap_test.X : db.New :=
+  db.new.add (db.new.mul db.ap (db.general swap_test.a)) (db.lift db.wire)
+-> swap_test.Y : db.New :=
+  db.new.add db.bp (db.new.add (db.general swap_test.b) db.bp)
+
++ swap_test.exact (n : ℕ) :
+    ∃ f F, ∀ r w x y l,
+      db.action 0 (db.at (db.newBlocks (db.new.mul swap_test.Y swap_test.X)) n)
+        ((length (db.newBlocks (db.new.mul swap_test.Y swap_test.X)))^n) (ds.D f F) (ds.A f F) (ds.B f F)
+        (ds.P 0 ((length (db.newBlocks (db.new.mul swap_test.Y swap_test.X)))^n) f F w x y l) r =
+      db.output 0 (db.newBlocks (db.new.mul swap_test.X swap_test.Y)) n r w x y l
+  obtain ⟨f,F,p⟩ := db.swap_plan 0 swap_test.X swap_test.Y n
+  exact ⟨f,F,ds.action 0 _ _ n f F p⟩
+
++ swap_test.height (d n c : ℕ) :
+    dc.trial d (db.new.mul swap_test.X swap_test.Y) (db.new.mul swap_test.Y swap_test.X) n 1 0 0 c
+  exact db.swap_trial d swap_test.X swap_test.Y n c
+
++ swap_test.open (d : ℕ) :
+    db.newBelow d (db.new.mul swap_test.X swap_test.Y) (db.new.mul swap_test.Y swap_test.X) ∧
+    db.newBelow d (db.new.mul swap_test.Y swap_test.X) (db.new.mul swap_test.X swap_test.Y)
+  exact db.comm_new d swap_test.X swap_test.Y
+
++ swap_test.empty (d : ℕ) :
+    db.newBelow d (db.new.mul (db.New.mk []) db.bp) (db.new.mul db.bp (db.New.mk []))
+  exact db.times_new d (db.New.mk []) db.bp
+
+-> swap_test.grouped : db.Old := db.old.add db.wire (db.single [swap_test.a])
+
++ swap_test.old (d : ℕ) :
+    db.oldBelow d (db.old.mul swap_test.grouped (db.single [swap_test.b])) (db.old.mul (db.single [swap_test.b]) swap_test.grouped)
+  exact db.times_old d swap_test.grouped (db.single [swap_test.b])
+
+#axioms ds.turn_ok
+#axioms ds.product
+#axioms ds.adjacent
+#axioms ds.swap
+#axioms ds.faces
+#axioms ds.transpose
+#axioms ds.output
+#axioms ds.action
+#axioms ds.old_action
+#axioms db.swap_trial
+#axioms db.times_new
+#axioms db.times_old
+#axioms db.comm_new
+#axioms db.comm_old
+#axioms db.compatible
+#axioms db.comparison_of_restrictions
+#axioms db.insertion_of_restrictions

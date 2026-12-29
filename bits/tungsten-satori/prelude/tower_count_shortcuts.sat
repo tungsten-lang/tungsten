@@ -1,0 +1,62 @@
+-- Evaluate the filter atom by atom if a bracket isolates a
+-- single interior candidate. Skip the filter for an empty bracket.
+import tower_indicator
+
+-> fc.test (a : alg.Root) : qf.Form → Prop
+  | qf_pos p => 0 < tf.sign a p
+  | qf_eq p => tf.sign a p = 0
+  | qf_or f g => fc.test a f ∨ fc.test a g
+  | qf_and f g => fc.test a f ∧ fc.test a g
+
++ fc.test_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (f : qf.Form) :
+    fc.test a f ↔ qf.at x f
+  induction f with p p f g i j f g i j
+  · simp only [fc.test,qf.at,tf.sign_at a x v,tf.pos]
+  · simp only [fc.test,qf.at,tf.sign_at a x v,tf.zero]
+  · simp only [fc.test,qf.at,i,j]
+  · simp only [fc.test,qf.at,i,j]
+
++ fc.no_candidates (p : list ℝ) (f : qf.Form) (l h : ℝ) (i : l < h) (nz : ¬ic.zeros p)
+    (z : cq.twice l h p = 0) : fc.open_count p f l h = 0
+  refine fc.unique _ _ _ (fc.open_size p f l h nz i) ?_
+  apply fc.empty; intro x w
+  exact (cq.free l h p i nz).mp z x w.1 w.2.1 w.2.2.1
+
++ fc.isolated_count (p : list ℝ) (f : qf.Form) (l h y : ℝ) (i : l < h) (v : alg.Value (alg.Root.mk p l h) y)
+    (k : cq.twice l h p ≠ 0) : fc.open_count p f l h = fc.bit (qf.at y f)
+  have hit : ∃ t, l < t ∧ t < h ∧ ic.eval t p = 0
+    by_contra no; apply k; apply (cq.free l h p i v.live).mpr
+    intro t a b z; exact no ⟨t,a,b,z⟩
+  obtain ⟨t,a,b,z⟩ := hit
+  have e := v.only t (by change l ≤ t; linarith) (by change t ≤ h; linarith) z
+  have same : ∀ u, fc.interior p f l h u → u = y
+    intro u m; exact v.only u (by change l ≤ u; linarith [m.1]) (by change u ≤ h; linarith [m.2.1]) m.2.2.1
+  have iff : fc.interior p f l h y ↔ qf.at y f
+    constructor
+    · intro w; exact w.2.2.2
+    · intro w; exact ⟨by linarith,by linarith,v.zero,w⟩
+  rw [←fc.iff _ _ iff]
+  exact fc.unique _ _ _ (fc.open_size p f l h v.live i) (fc.single (fc.interior p f l h) y same)
+
+-> tf.fast_open (a : alg.Root) (l h : ℝ) (f : fq.Form) : ℝ :=
+  if tf.query a l h (tf.cuts a f) [[1]] = 0 then 0
+  else if tf.valid a (tf.Root.mk (tf.cuts a f) l h) then
+    fc.bit (tf.test a (tf.Root.mk (tf.cuts a f) l h) f)
+  else tf.open_count a l h f
+
++ tf.fast_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (i : l < h) (f : fq.Form) :
+    tf.fast_open a l h f = fc.open_count (fc.cuts (fq.fiber x f)) (fq.fiber x f) l h
+  have nz : ¬ic.zeros (bp.at x (tf.cuts a f)) := by rw [tf.cuts_at a x v]; exact fc.live _
+  have q : tf.query a l h (tf.cuts a f) [[1]] = cq.twice l h (bp.at x (tf.cuts a f))
+    rw [tf.query_at a x v l h i _ _ nz]
+    have one : bp.at x [[1]] = [1] := by simp only [bp.at,fx.one]
+    rw [one]; rfl
+  unfold tf.fast_open; rw [q]
+  by_cases z : cq.twice l h (bp.at x (tf.cuts a f)) = 0
+  · rw [if_pos z,←tf.cuts_at a x v]; exact (fc.no_candidates _ _ l h i nz z).symm
+  · rw [if_neg z]; by_cases s : tf.valid a (tf.Root.mk (tf.cuts a f) l h)
+    · rw [if_pos s,←tf.cuts_at a x v]
+      obtain ⟨y,u⟩ := (alg.valid_iff _).mp ((tf.valid_at a x v _).mp s)
+      rw [fc.isolated_count (bp.at x (tf.cuts a f)) (fq.fiber x f) l h y i u z]
+      apply fc.iff; rw [tf.test_at a (tf.Root.mk (tf.cuts a f) l h) x y ⟨v,u⟩ f,fq.fiber_at]
+    · rw [if_neg s]; exact tf.open_count_at a x v l h i f

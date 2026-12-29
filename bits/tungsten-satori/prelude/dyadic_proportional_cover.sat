@@ -1,0 +1,77 @@
+-- Scale a proposed allocation down to cover exactly the shortfall.
+-- All tests are integral, including the zero-total case.
+import dyadic_hyperfan_exact
+
+-> dhx.deficit (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (c : ℕ → ℕ) : ℕ :=
+  dh.need d u v t n c-(k+dh.limit d a b u v)
+-> dhx.share (D R : ℕ) : ℝ := (D:ℝ)/(R:ℝ)
+
++ dhx.factor (D R : ℕ) (e : D ≤ R) :
+    0 ≤ dhx.share D R ∧ dhx.share D R ≤ 1 ∧ dhx.share D R*(R:ℝ) = (D:ℝ)
+  unfold dhx.share; by_cases p : 0 < R
+  · have t := (cast_lt.real _ _).mpr p; rw [cast_zero.real] at t
+    refine ⟨div_nonneg.real _ _ (cast_nonneg.real D) (cast_nonneg.real R),
+      (div_le_one.real _ _ t).mpr ((cast_le.real _ _).mpr e),?_⟩
+    rw [mul_comm.real,←mul_div_assoc.real,mul_div_cancel_left.real _ _ (by linarith)]
+  · have a : R = 0 := by omega
+    have b : D = 0 := by omega
+    rw [a,b,cast_zero.real,div_eq_zero_of_den_eq_zero.real _ _ (by rfl)]
+    constructor; linarith; constructor <;> linarith
+
++ dhx.ratio (D R x z : ℕ) (e : D ≤ R) (v : D*x ≤ z*R) :
+    dhx.share D R*(x:ℝ) ≤ (z:ℝ)
+  by_cases p : 0 < R
+  · have t := (cast_lt.real _ _).mpr p; rw [cast_zero.real] at t
+    have l := (cast_le.real _ _).mpr v; rw [cast_mul.real,cast_mul.real] at l
+    unfold dhx.share; rw [mul_comm.real,←mul_div_assoc.real,div_le_iff.real _ _ _ t,mul_comm.real (x:ℝ)]
+    exact l
+  · have a : R = 0 := by omega
+    unfold dhx.share; rw [a,cast_zero.real,div_eq_zero_of_den_eq_zero.real _ _ (by rfl),zero_mul.real]
+    exact cast_nonneg.real z
+
++ dhx.scale_load (n : ℕ) (P : ℕ → ℕ → Prop) (r : ℕ → ℕ) (z : ℝ) (i : ℕ) :
+    dh.load n P (fun j => z*(r j:ℝ)) i = z*(dh.hits n P r i:ℝ)
+  rw [dh.cast_hits]; unfold dh.load; rw [←sum_const_mul.real]
+  apply sum_below.congr; intro j hj; by_cases t : P j i
+  · rw [if_pos t,if_pos t]; rfl
+  · rw [if_neg t,if_neg t,mul_zero.real]
+
+-> dhx.room (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (r : ℕ → ℕ) : Prop :=
+  dhx.deficit d a b k u v t n c ≤ (∑ j < n, r j) ∧
+    ∀ i < d, dhx.deficit d a b k u v t n c * dh.hits n P r i ≤ dhx.gap a b u v i * (∑ j < n, r j)
+
+-> dhx.weights (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (r : ℕ → ℕ) : Prop :=
+  dhx.room d a b k u v t n P c r ∧
+    ∀ j < n, dhx.deficit d a b k u v t n c*r j ≤ c j*(∑ x < n, r x) ∧
+      (db.crosses d (dhx.side d (dh.side a b u v)) (P j) → r j = 0)
+
++ db.weight_cover (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (r : ℕ → ℕ) (sites : dhx.local d a b u v n P c)
+    (cert : dhx.weights d a b k u v t n P c r) :
+    db.oldBelow d (db.hyperfan d u v t n P c) (db.fan d a b k)
+  obtain ⟨room,leg⟩ := cert
+  obtain ⟨l,y,m⟩ := dhx.factor _ _ room.1
+  apply db.fractional_cover d a b k u v t n P c (fun j => dhx.share (dhx.deficit d a b k u v t n c) (∑ x < n, r x)*(r j:ℝ)) sites
+  · intro j hj; obtain ⟨x,p⟩ := leg j hj
+    refine ⟨mul_nonneg.real _ _ l (cast_nonneg.real (r j)),dhx.ratio _ _ _ _ room.1 x,?_⟩
+    intro b0; rw [p b0,cast_zero.real,mul_zero.real]
+  · intro i hi; rw [dhx.scale_load]; exact dhx.ratio _ _ _ _ room.1 (room.2 i hi)
+  · rw [sum_const_mul.real,←cast_sum.real,m,←cast_add.real,cast_le.real]
+    unfold dhx.deficit; omega
+
++ db.proportional_cover (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (r : ℕ → ℕ)
+    (sites : dhx.local d a b u v n P c) (leg : dhx.legal d n (dh.side a b u v) P c (dh.cast r))
+    (room : dhx.room d a b k u v t n P c r) :
+    db.oldBelow d (db.hyperfan d u v t n P c) (db.fan d a b k)
+  apply db.weight_cover d a b k u v t n P c r sites; refine ⟨room,?_⟩; intro j hj
+  obtain ⟨l,e,h⟩ := leg j hj; unfold dh.cast at e h
+  have b0 := (cast_le.real _ _).mp e
+  constructor
+  · rw [mul_comm.nat (c j)]; exact mul_le_mul.nat _ _ _ _ room.1 b0 (by omega) (by omega)
+  · intro t0; have z := h t0; rw [←cast_zero.real] at z
+    have u0 := (cast_le.real (r j) 0).mp (by rw [z]; linarith)
+    omega

@@ -1,0 +1,56 @@
+-- Composition threads the learned cuts through both arms.
+-- Alternatives share the input branches, never the constraints
+-- introduced by the other arm. A sequence stops at an empty list.
+import log_learn_scan
+
+-> lcf.refines (f : list (list fme.Row) → lcf.Book → lcf.Result)
+    (p : list (list fme.Row) → list (list fme.Row)) : Prop :=
+  ∀ xs, ∀ b : lcf.Book, all phx.feasible xs → all lcf.check b.cuts →
+    (f xs b).xs = p xs ∧ lcf.grows b (f xs b).book ∧ all phx.feasible (p xs)
+
++ lcf.row (r : fme.Row) : lcf.refines (lcf.scan r) (hp.push r)
+  intro xs b k v; have a := lcf.scan_ok r xs k b v
+  exact ⟨a.1,a.2,hp.push_live r xs k⟩
+
+-> lcf.follow (g : list (list fme.Row) → lcf.Book → lcf.Result) :
+    list (list fme.Row) → lcf.Book → lcf.Result
+  | [], b => lcf.Result.mk [] b
+  | rs :: xs, b => g (rs :: xs) b
+
++ lcf.follow_ok (g : list (list fme.Row) → lcf.Book → lcf.Result)
+    (q : list (list fme.Row) → list (list fme.Row)) (h : lcf.refines g q) :
+    lcf.refines (lcf.follow g) (hp.bind q)
+  intro xs b k v; cases xs with k rs xs ih k
+  · exact ⟨rfl,lcf.grow_refl b v,by trivial⟩
+  · exact h (rs :: xs) b k v
+
+-> lcf.seq (f g : list (list fme.Row) → lcf.Book → lcf.Result)
+    (xs : list (list fme.Row)) (b : lcf.Book) : lcf.Result :=
+  lcf.follow g (f xs b).xs (f xs b).book
+
++ lcf.seq_ok (f g : list (list fme.Row) → lcf.Book → lcf.Result)
+    (p q : list (list fme.Row) → list (list fme.Row))
+    (h : lcf.refines f p) (i : lcf.refines g q) :
+    lcf.refines (lcf.seq f g) (fun xs => hp.bind q (p xs))
+  intro xs b k v; have a := h xs b k v
+  have u := lcf.follow_ok g q i (p xs) (f xs b).book a.2.2 a.2.1.1
+  unfold lcf.seq; rw [a.1]
+  exact ⟨u.1,lcf.grow_trans _ _ _ a.2.1 u.2.1,u.2.2⟩
+
+-> lcf.join (xs : list (list fme.Row)) (z : lcf.Result) : lcf.Result :=
+  lcf.Result.mk (xs ++ z.xs) z.book
+
+-> lcf.fork (f g : list (list fme.Row) → lcf.Book → lcf.Result)
+    (xs : list (list fme.Row)) (b : lcf.Book) : lcf.Result :=
+  lcf.join (f xs b).xs (g xs (f xs b).book)
+
++ lcf.fork_ok (f g : list (list fme.Row) → lcf.Book → lcf.Result)
+    (p q : list (list fme.Row) → list (list fme.Row))
+    (h : lcf.refines f p) (i : lcf.refines g q) :
+    lcf.refines (lcf.fork f g) (fun xs => p xs ++ q xs)
+  intro xs b k v; have a := h xs b k v
+  have u := i xs (f xs b).book k a.2.1.1
+  change (f xs b).xs ++ (g xs (f xs b).book).xs = p xs ++ q xs ∧
+    lcf.grows b (g xs (f xs b).book).book ∧ all phx.feasible (p xs ++ q xs)
+  rw [a.1,u.1,list.all_append]
+  exact ⟨rfl,lcf.grow_trans _ _ _ a.2.1 u.2.1,a.2.2,u.2.2⟩

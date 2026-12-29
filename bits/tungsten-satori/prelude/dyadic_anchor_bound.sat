@@ -1,0 +1,141 @@
+-- Grow a binary diagonal one site at a time. Each step can use
+-- either incident wire. Adding both estimates avoids choosing a tree.
+import dyadic_subset_diagonal
+import dyadic_anchor_fiber
+
+-> dj.prefix (d k s : ℕ) : Prop := s < k ∨ dj.ends d (d+1) s
+
+-> dj.cost (d : ℕ) (H : db.Old → ℝ) (k : ℕ) : ℝ := H (db.subset_diagonal (dj.prefix d k))
+
++ dj.cost_zero (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    dj.cost d H 0 = H db.wire
+  have t := dj.same d _ _ _ _ (dj.form d (dj.prefix d 0)) (dj.rep_wire d)
+    (by intro i hi; unfold dj.prefix; constructor; intro u; obtain a | b := u; omega; exact b; intro v; right; exact v)
+  exact sc.same_price db.old (db.oldBelow d) s H h _ _ t
+
++ dj.cost_full (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    dj.cost d H d = s*log 2
+  have t := dj.same d _ _ _ _ (dj.form d (dj.prefix d d)) (dj.rep_two d)
+    (by intro i hi; unfold dj.prefix; unfold dj.ends; constructor; intro z; trivial; intro z; omega)
+  have cal : db.units db.old s (sc.num db.old 2) (s*log 2)
+    unfold db.units; right; refine ⟨1,rfl,?_⟩
+    have e : ((1+1:ℕ):ℝ) = 2 := by decide
+    rw [e]
+  unfold dj.cost; rw [sc.same_price db.old (db.oldBelow d) s H h _ _ t,h.calibrated (sc.num db.old 2) (s*log 2) cal]
+
++ dj.price (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (X Y Z : db.Old) (order : db.oldBelow d Z (db.old.mul X Y)) :
+    H Z ≤ H X + H Y
+  have t := h.monotone Z (db.old.mul X Y) order
+  rw [h.additive X Y (db.old.mul X Y) ((db.fixed db.old (db.oldBelow d) s).tensor X Y)] at t
+  exact t
+
++ dj.cost_step (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (k : ℕ) (hk : k < d) :
+    dj.cost d H (k+1) ≤ dj.cost d H k + H (db.ac d k) ∧
+    dj.cost d H (k+1) ≤ dj.cost d H k + H (db.bc d k)
+  have x := dj.form d (dj.prefix d k)
+  have z := dj.form d (dj.prefix d (k+1))
+  constructor
+  · have t := db.join_diagonal d _ _ _ _ _ _ x (dj.rep_ac d k hk) z
+      ⟨d+1,by omega,by right; right; rfl,by right; rfl⟩
+      (by intro i hi; unfold dj.prefix; unfold dj.ends; intro r; obtain u | v := r; omega; obtain l | j := v <;> omega)
+    exact dj.price d s H h _ _ _ t
+  · have t := db.join_diagonal d _ _ _ _ _ _ x (dj.rep_bc d k hk) z
+      ⟨d,by omega,by right; left; rfl,by left; rfl⟩
+      (by intro i hi; unfold dj.prefix; unfold dj.ends; intro r; obtain u | v := r; omega; obtain l | j := v <;> omega)
+    exact dj.price d s H h _ _ _ t
+
++ dj.cost_one (d : ℕ) (hd : 0 < d) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    dj.cost d H 1 ≤ H (db.ac d 0) + H (db.bc d 0)
+  have t := db.join_diagonal d _ _ _ _ _ _ (dj.rep_ac d 0 hd) (dj.rep_bc d 0 hd) (dj.form d (dj.prefix d 1))
+    ⟨0,by omega,by left; rfl,by right; rfl⟩
+    (by intro i hi; unfold dj.prefix; unfold dj.ends; intro r; obtain u | v := r; omega; obtain l | j := v <;> omega)
+  exact dj.price d s H h _ _ _ t
+
++ dj.bound (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (M : ℝ) (cap : ∀ i < d, H (db.ac d i) + H (db.bc d i) ≤ M) (k : ℕ) :
+    k ≤ d → 2*dj.cost d H k ≤ 2*H db.wire + (k:ℝ)*M ∧
+      (0 < k → 2*dj.cost d H k ≤ ((k:ℝ)+1)*M)
+  induction k with hk k ih hk
+  · rw [dj.cost_zero d s H h]; constructor
+    · simp
+    · intro z; omega
+  · rw [succ_eq_add_one.nat] at hk ⊢
+    have r := ih (by omega)
+    have t := dj.cost_step d s H h k (by omega)
+    have b : 2*dj.cost d H (k+1) ≤ 2*dj.cost d H k + M := by linarith [t.1,t.2,cap k (by omega)]
+    rw [cast_succ.real]; constructor
+    · nlinarith [r.1]
+    · intro pos; by_cases z : k = 0
+      · rw [z]; have a := dj.cost_one d (by omega) s H h
+        have u := cap 0 (by omega)
+        have e : 0+1 = (1:ℕ) := by decide
+        rw [e,cast_zero.real]; linarith
+      · nlinarith [r.2 (by omega)]
+
++ dj.best (d : ℕ) (f : ℕ → ℝ) :
+    0 < d → ∃ i < d, ∀ j < d, f j ≤ f i
+  induction d with hd d ih hd
+  · omega
+  · rw [succ_eq_add_one.nat]
+    by_cases z : d = 0
+    · refine ⟨0,by omega,?_⟩; intro j hj
+      have e : j = 0 := by omega
+      rw [e]; linarith
+    · obtain ⟨i,hi,b⟩ := ih (by omega)
+      by_cases a : f d ≤ f i
+      · refine ⟨i,by omega,?_⟩; intro j hj
+        by_cases e : j = d
+        · rw [e]; exact a
+        · exact b j (by omega)
+      · refine ⟨d,by omega,?_⟩; intro j hj
+        by_cases e : j = d
+        · rw [e]; linarith
+        · linarith [b j (by omega)]
+
++ db.best_anchor (d : ℕ) (hd : 0 < d) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    ∃ i < d, 2*(s*log 2-H db.wire) ≤ (d:ℝ)*(H (db.ac d i)+H (db.bc d i)) ∧
+      2*(s*log 2) ≤ ((d:ℝ)+1)*(H (db.ac d i)+H (db.bc d i))
+  obtain ⟨i,hi,b⟩ := dj.best d (fun j => H (db.ac d j)+H (db.bc d j)) hd
+  have t := dj.bound d s H h _ b d (by omega)
+  rw [dj.cost_full d s H h] at t
+  exact ⟨i,hi,by linarith [t.1],t.2 hd⟩
+
+-- The same extension satisfies both bounds. In particular the second
+-- forces strict excess whenever (d+1) W < 2 L.
++ db.anchor_bound (d : ℕ) (hd : 0 < d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    ∃ G, db.extension d s H G ∧
+      2*(s*log 2-H db.wire) ≤ (d:ℝ)*(G db.ap+G db.bp) ∧
+      2*(s*log 2) ≤ ((d:ℝ)+1)*(G db.ap+G db.bp)
+  obtain ⟨i,hi,a,b⟩ := db.best_anchor d hd s H h
+  obtain ⟨G,g,z,u,v⟩ := db.anchor_pair d i hi s hs H h
+  exact ⟨G,g,by rw [u,v]; exact a,by rw [u,v]; exact b⟩
+
++ db.above_short_wire (d : ℕ) (hd : 0 < d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (small : ((d:ℝ)+1)*H db.wire < 2*(s*log 2)) :
+    ∃ G, db.extension d s H G ∧ H db.wire < G db.ap + G db.bp
+  obtain ⟨G,g,a,b⟩ := db.anchor_bound d hd s hs H h
+  refine ⟨G,g,?_⟩; by_contra bad
+  have le : G db.ap + G db.bp ≤ H db.wire := by linarith
+  linarith [mul_le_mul_of_nonneg_left.real _ _ ((d:ℝ)+1) le (by linarith [cast_nonneg.real d])]
+
++ db.zero_wire_interval (d : ℕ) (hd : 0 < d) (s : ℝ)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (w : H db.wire = 0)
+    (x : ℝ) (lo : 0 ≤ x) (hi : (d:ℝ)*x ≤ s*log 2) : db.pair_at d s H x x
+  have p := (db.point_old_iff d s).mp ⟨H,h⟩
+  have pd := (cast_lt.real _ _).mpr hd; rw [cast_zero.real] at pd
+  by_cases z : s = 0
+  · rw [z,zero_mul.real] at hi
+    have e : x = 0 := by by_contra bad; linarith [mul_pos.real _ x pd (by linarith)]
+    rw [e]; exact db.split_pair d s H h 0 0 (by decide) (by decide) (by rw [w]; ring)
+  · have hs : 0 < s := by linarith
+    obtain ⟨i,h_i,a,b⟩ := db.best_anchor d hd s H h
+    obtain ⟨G,g,zp,u,v⟩ := db.anchor_pair d i h_i s hs H h
+    have e := (db.zero_wire_pair d s hs H w (H (db.ac d i)) (H (db.bc d i)) ⟨G,g,u,v⟩).1
+    apply db.anchor_interval d i h_i s hs H h w x lo
+    rw [w,←e] at a; by_contra bad
+    have t := mul_lt_mul_of_pos_left.real (H (db.ac d i)) x (d:ℝ) (by linarith) pd
+    nlinarith

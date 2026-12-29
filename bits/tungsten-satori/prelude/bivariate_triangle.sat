@@ -1,0 +1,71 @@
+-- On the upper half of the square put y = (x+2t)/(1+t).
+-- Leave x unchanged. The rows of the resulting polynomial in t
+-- are univariate certificates on [1,2]. Check y = 2 separately.
+import interval_comparison
+import bivariate_transpose
+import bivariate_coefficients
+
+-> br.den : sc.Expr → list (list ℝ)
+  | sc_one => [[1]]
+  | sc_arg i => if i = 0 then [[1]] else [[1],[1]]
+  | sc_sum a b => br.mul (br.den a) (br.den b)
+  | sc_product a b => br.mul (br.den a) (br.den b)
+
+-> br.num : sc.Expr → list (list ℝ)
+  | sc_one => [[1]]
+  | sc_arg i => if i = 0 then [[0,1]] else [[0,1],[2]]
+  | sc_sum a b => br.add (br.mul (br.num a) (br.den b)) (br.mul (br.num b) (br.den a))
+  | sc_product a b => br.mul (br.num a) (br.num b)
+
++ br.positive (x t : ℝ) (p : 0 ≤ t) (a : sc.Expr) : 0 < br.value x t (br.den a)
+  induction a with i a b u v a b u v
+  · simp [br.den,br.value,ic.eval]
+  · by_cases h : i = 0 <;> simp [br.den,br.value,ic.eval,h] <;> linarith
+  · simp only [br.den,br.mul_eval]; exact mul_pos.real _ _ u v
+  · simp only [br.den,br.mul_eval]; exact mul_pos.real _ _ u v
+
++ br.substitute (x y t : ℝ) (e : y*(1+t) = x+2*t) (a : sc.Expr) :
+    br.value x t (br.num a) = bi.at a x y * br.value x t (br.den a)
+  unfold bi.at
+  induction a with i a b u v a b u v
+  · simp [br.den,br.num,br.value,ic.eval,sc.eval]
+  · by_cases h : i = 0 <;> simp [br.den,br.num,br.value,ic.eval,sc.eval,h] <;> nlinarith
+  · simp only [br.den,br.num,br.add_eval,br.mul_eval,sc.eval,u,v]; ring
+  · simp only [br.den,br.num,br.mul_eval,sc.eval,u,v]; ring
+
+-> br.gap (a b : sc.Expr) : list (list ℝ) :=
+  br.add (br.mul (br.num b) (br.den a)) (br.scale [-1] (br.mul (br.num a) (br.den b)))
+
++ br.identity (x y t : ℝ) (e : y*(1+t) = x+2*t) (a b : sc.Expr) :
+    br.value x t (br.gap a b) =
+      (bi.at b x y - bi.at a x y)*(br.value x t (br.den a)*br.value x t (br.den b))
+  unfold br.gap
+  rw [br.add_eval,br.scale_eval,br.mul_eval,br.mul_eval,br.substitute x y t e b,br.substitute x y t e a]
+  simp only [ic.eval]; ring
+
+-> br.upper (a b : sc.Expr) (n : ℕ) : Prop :=
+  bi.test (bi.turn a) (bi.turn b) n 2 2 ∧ br.check n (br.gap a b)
+
++ br.upper_ok (a b : sc.Expr) (n : ℕ) (p : br.upper a b n)
+    (x y : ℝ) (lo : 1 ≤ x) (le : x ≤ y) (hi : y ≤ 2) : bi.at a x y ≤ bi.at b x y
+  have hx : x ≤ 2 := by linarith
+  by_cases top : y = 2
+  · have g := ic.yes_sound 1 2 (by decide) n (bi.gap (bi.turn a) (bi.turn b) 2 2) p.1 x lo hx
+    rw [bi.gap_eval,bi.turn_eval,bi.turn_eval] at g; rw [top]; linarith
+  · obtain ⟨t,ht,e⟩ := ic.param x 2 y le (by linarith)
+    have g := br.sound n (br.gap a b) p.2 x t lo hx ht
+    rw [br.identity x y t e a b] at g
+    have pos := mul_pos.real _ _ (br.positive x t ht a) (br.positive x t ht b)
+    by_contra bad
+    have w := mul_pos.real (bi.at a x y - bi.at b x y) _ (by linarith) pos
+    nlinarith
+
+-> br.split (a b : sc.Expr) (n : ℕ) : Prop :=
+  br.upper a b n ∧ br.upper (bi.turn a) (bi.turn b) n
+
++ br.split_ok (a b : sc.Expr) (n : ℕ) (p : br.split a b n) : bi.on_box a b 1 2
+  intro x y u v l h
+  by_cases le : x ≤ y
+  · exact br.upper_ok a b n p.1 x y u le h
+  · have f := br.upper_ok (bi.turn a) (bi.turn b) n p.2 y x l (by linarith) v
+    rw [bi.turn_eval,bi.turn_eval] at f; exact f

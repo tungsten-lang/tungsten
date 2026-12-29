@@ -1,0 +1,55 @@
+-- Uniform-square certificates, including all previous formulas.
+-- The new score sets the exact infimum. Determinant-one neighbors
+-- describe the sharp denominator threshold of the solver.
+import dyadic_frame_log
+import dyadic_uniform_barrier
+import farey_bounds
+import matching_frame_window
+
+-> fr23.accepted (z N : ℕ) : Prop :=
+  mkc.accepted z N ∨
+    (∃ w : xy.Plan, fr23.test w ∧ xz.fits w.A 1 1 ∧ xz.fits w.B 1 1 ∧ w.z = z ∧ w.N = N)
+
++ fr23.floor (w : xy.Plan) (c : fr23.test w) (a : xz.fits w.A 1 1) (b : xz.fits w.B 1 1) :
+    (w.z:ℝ)*mxp.score 23 322 < (w.N:ℝ)
+  obtain ⟨e,p,u,v,g,h⟩ := c
+  have x := mkc.unit _ (mkc.at _ p) w.A u a
+  have y := mkc.unit _ (mkc.at _ p) w.B v b
+  have l : ((23:ℕ):ℝ) = 23 := by decide
+  rw [e,l] at x y h
+  have j := pow_le_pow_left.real 322 w.T w.z (by decide) (by linarith)
+  have b := mkc.exponent 23 w.z w.N 322 (by decide) (by decide) (by rw [l]; linarith)
+  rw [l] at b; exact b
+
++ db.frame_barrier (z N : ℕ) (h : fr23.accepted z N) :
+    (z:ℝ)*mxp.score 23 322 < (N:ℝ)
+  obtain t | t := h
+  · have r := db.uniform_barrier z N t
+    have k := mul_le_mul_of_nonneg_left.real (mxp.score 23 322) mkc.opt (z:ℝ)
+      (by unfold mkc.opt; unfold mxp.score; linarith [fr23.improves]) (cast_nonneg.real z)
+    linarith
+  · obtain ⟨w,c,a,b,u,v⟩ := t
+    rw [←u,←v]; exact fr23.floor w c a b
+
++ db.frame_exact (z N : ℕ) (p : 0 < z) :
+    fr23.accepted z N ↔ (322:ℝ)^z < (23:ℝ)^N
+  constructor
+  · intro h
+    apply (mxp.upper 23 322 N z (by decide) (by decide) p).mp
+    have v : 0 < (z:ℝ) := by rw [←cast_zero.real,cast_lt.real]; exact p
+    rw [lt_div_iff.real _ _ _ v]; linarith [db.frame_barrier z N h]
+  · intro h; right
+    have t : fr23.test (xy.Plan.mk 23 fr23.unit fr23.unit 322 z N)
+      refine ⟨by decide,by decide,by decide,by decide,by decide,?_⟩
+      have e : ((23:ℕ):ℝ) = 23 := by decide
+      change (322:ℝ)^z < ((23:ℕ):ℝ)^N; rw [e]; exact h
+    exact ⟨xy.Plan.mk 23 fr23.unit fr23.unit 322 z N,t,by decide,by decide,by decide,by decide⟩
+
++ db.frame_budget (z N : ℕ) (h : fr23.accepted z N) (t : z ≤ 378) :
+    477*z ≤ 259*N
+  exact farey.ceiling 221 120 477 259 N z _ (by decide) (by decide) (by linarith [fr23.left]) (db.frame_barrier z N h) (by omega)
+
++ db.frame_rungs : fr23.accepted 259 477 ∧ fr23.accepted 379 698 ∧ 698*259 < 477*379
+  refine ⟨?_,?_,by decide⟩
+  · right; exact ⟨fr23.plan,fr23.balanced,by decide,by decide,by decide,by decide⟩
+  · right; exact ⟨xy.Plan.mk 23 fr23.unit fr23.unit 322 379 698,by decide,by decide,by decide,by decide,by decide⟩

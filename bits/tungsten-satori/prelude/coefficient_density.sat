@@ -1,0 +1,54 @@
+-- A nonzero real polynomial has a nonzero value on every interval
+-- of positive width. Divide off a zero at the left endpoint and
+-- apply the induction hypothesis on the closed right half.
+import coefficient_factors
+
++ ic.dense_length (t : ℝ) (n : ℕ) :
+    ∀ xs, length xs ≤ n → ic.eval t xs ≠ 0 →
+      ∀ l h, l < h → ∃ x, l ≤ x ∧ x ≤ h ∧ ic.eval x xs ≠ 0
+  induction n with xs len nz l h ord n ih xs len nz l h ord
+  · have w := ic.nz_length _ (ic.eval_nz _ _ nz); omega
+  · by_cases z : ic.eval l xs = 0
+    · have e := ic.horner_div l t xs
+      have u : ic.eval t (ic.deflate l xs) ≠ 0
+        intro bad; rw [z,bad] at e; apply nz; linarith
+      obtain ⟨x,lo,hi,w⟩ := ih _ (ic.shorter l xs n len) u ((l+h)/2) h (by linarith)
+      refine ⟨x,by linarith,hi,?_⟩
+      intro bad; have f := ic.horner_div l x xs; rw [z,bad] at f
+      have eq : (x-l)*ic.eval x (ic.deflate l xs) = 0 := by linarith
+      obtain a | b := (mul_eq_zero.real _ _).mp eq
+      · linarith
+      · exact w b
+    · exact ⟨l,by linarith,by linarith,z⟩
+
++ ic.dense_near (xs : list ℝ) (t : ℝ) (nz : ic.eval t xs ≠ 0)
+    (l h x r : ℝ) (ord : l < h) (lo : l ≤ x) (hi : x ≤ h) (p : 0 < r) :
+    ∃ y, l ≤ y ∧ y ≤ h ∧ |y-x| < r ∧ ic.eval y xs ≠ 0
+  have d := ic.dense_length t (length xs) xs (by omega) nz
+  by_cases left : l < x
+  · have a := lt_min.real r (x-l) 0 p (by linarith)
+    have b := min_le_left.real r (x-l); have c := min_le_right.real r (x-l)
+    obtain ⟨y,u,v,w⟩ := d (x-min r (x-l)/2) x (by linarith)
+    exact ⟨y,by linarith,by linarith,by apply abs_lt_of.real <;> linarith,w⟩
+  · have a := lt_min.real r (h-x) 0 p (by linarith)
+    have b := min_le_left.real r (h-x); have c := min_le_right.real r (h-x)
+    obtain ⟨y,u,v,w⟩ := d x (x+min r (h-x)/2) (by linarith)
+    exact ⟨y,by linarith,by linarith,by apply abs_lt_of.real <;> linarith,w⟩
+
++ ic.cancel_square (xs : list ℝ) (t : ℝ) (nz : ic.eval t xs ≠ 0)
+    (f : ℝ → ℝ) (l h : ℝ) (ord : l < h)
+    (c : ∀ x, l ≤ x → x ≤ h → continuous_at f x)
+    (p : ∀ x, l ≤ x → x ≤ h → 0 ≤ ic.eval x xs*ic.eval x xs*f x) :
+    ∀ x, l ≤ x → x ≤ h → 0 ≤ f x
+  intro x lo hi; by_contra bad
+  have cf := continuous_at.sub (fun _ => 0) f x (continuous_at.const 0 x) (c x lo hi)
+  obtain ⟨r,pos,g⟩ := mesh.above (fun y => 0-f y) x 0 cf (by linarith)
+  obtain ⟨y,u,v,near,w⟩ := ic.dense_near xs t nz l h x r ord lo hi pos
+  have q := g y near
+  have a : 0 < ic.eval y xs*ic.eval y xs
+    by_cases s : 0 < ic.eval y xs
+    · exact mul_pos.real _ _ s s
+    · have b : 0 < 0-ic.eval y xs := by linarith
+      have z := mul_pos.real _ _ b b; nlinarith
+  have b := mul_pos.real _ _ a q
+  have e := p y u v; nlinarith

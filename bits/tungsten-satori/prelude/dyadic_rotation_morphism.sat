@@ -1,0 +1,32 @@
+-- Relabeling the three distinguished sites sends any enlarged
+-- spectral point to an old point, with no change of scale.
+import dyadic_rotation_order
+import strassen_morphism
+
++ rd.one (d : ℕ) : rd.match d db.old.one db.new.one
+  have x : da.Iso (dp.form (d+1) db.old.one) da.unit
+    change da.Iso (da.table (d+1) (dr.lift (d+1) ((db.identity 1).get (d+1)))) da.unit
+    rw [da.lift_one]; exact da.table_one (d+1) (d+1)
+  have y : da.Iso (rd.form d db.new.one) da.unit
+    exact da.trans _ _ _ (rd.single d db.unit) (da.cell_one d 1)
+  have z := da.trans _ _ _ x (da.symm _ _ y)
+  have a := dm.iso (d+3) _ _ z
+  have b := dp.visible (d+1) db.old.one
+  have e : d+1+2 = d+3 := by omega
+  rw [e] at b
+  exact da.trans _ _ _ (da.symm _ _ b) a
+
++ db.rotate_hom (d : ℕ) :
+    sc.Hom db.old (db.oldBelow (d+1)) db.new (db.newBelow d) db.rotate
+  refine ⟨?_,rd.same d _ _ (rd.one d),?_,?_⟩
+  · intro X Y h; exact (db.rotate_iff d X Y).mpr h
+  · intro X Y; exact rd.same d _ _ (rd.add d X Y _ _ (rd.rotate d X) (rd.rotate d Y))
+  · intro X Y; exact rd.same d _ _ (rd.mul d X Y _ _ (rd.rotate d X) (rd.rotate d Y))
+
++ db.rotate_point (d : ℕ) (s : ℝ) (G : db.New → ℝ) (g : spectral.Point (db.Ndata d s) G) :
+    spectral.Point (db.Odata (d+1) s) (fun X => G (db.rotate X))
+  exact sc.pull_point db.old _ db.new _ db.rotate (db.rotate_hom d) (db.order_new d) s G g
+
++ db.rotate_val (d : ℕ) (V : db.New → ℝ) (v : sc.Val db.new (db.newBelow d) V) :
+    sc.Val db.old (db.oldBelow (d+1)) (fun X => V (db.rotate X))
+  exact sc.pull_val db.old _ db.new _ db.rotate (db.rotate_hom d) V v

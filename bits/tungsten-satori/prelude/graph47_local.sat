@@ -1,0 +1,30 @@
+-- Local constraints for every graph with the proposed parameters.
+-- The adjacency matrix is arbitrary, including its vertex ordering.
+import finite_graph_subconstituent
+
++ g47.rooted (E : ℕ → ℕ → ℝ) (h : srg.regular 1127 486 165 243 E) : ∃ A, gnb.rooted 47 1127 7 E A
+  exact gnb.frame 47 1127 (by decide) 7 168 486 165 243 (by decide) (by decide) (by decide) (by decide) E h
+
++ g47.local (E : ℕ → ℕ → ℝ) (h : srg.regular 1127 486 165 243 E) (i j : ℕ)
+    (hi : i < 1127) (hj : j < 1127) (e : i ≠ j) (o : E i j = 1) :
+    ∃ T, sel.full 1127 165 (gnb.common E i j) T ∧ srg.regular 165 36 3 9 (gnb.local E T)
+  obtain ⟨A,b⟩ := g47.rooted E h
+  obtain ⟨T,p⟩ := gnb.select 1127 165 486 165 243 E h i j hi hj e (by rw [o]; decide)
+  have r := gnb.local_regular 47 1127 165 7 3 (by decide) E A h.1 b i j hi hj e T p
+  have s : gnb.tri 47 7 3 1 1 1 = 36 := by decide
+  have t : gnb.quad 47 3 1 1 1 1 1 1 = 3 := by decide
+  have u : gnb.quad 47 3 1 1 1 1 1 0 = 9 := by decide
+  rw [o,s,t,u] at r
+  exact ⟨T,p,r⟩
+
++ g47.nonedge (E : ℕ → ℕ → ℝ) (h : srg.regular 1127 486 165 243 E) (i j : ℕ)
+    (hi : i < 1127) (hj : j < 1127) (e : i ≠ j) (o : E i j = 0) :
+    ∃ T, sel.full 1127 243 (gnb.common E i j) T ∧ srg.regular 243 66 9 21 (gnb.local E T)
+  obtain ⟨A,b⟩ := g47.rooted E h
+  obtain ⟨T,p⟩ := gnb.select 1127 243 486 165 243 E h i j hi hj e (by rw [o]; decide)
+  have r := gnb.local_regular 47 1127 243 7 3 (by decide) E A h.1 b i j hi hj e T p
+  have s : gnb.tri 47 7 3 0 1 1 = 66 := by decide
+  have t : gnb.quad 47 3 0 1 1 1 1 1 = 9 := by decide
+  have u : gnb.quad 47 3 0 1 1 1 1 0 = 21 := by decide
+  rw [o,s,t,u] at r
+  exact ⟨T,p,r⟩

@@ -1,0 +1,76 @@
+-- A normalized symmetric matrix orthogonal to fewer than k(k+1)/2 tests.
+import finite_symmetric_linear
+import finite_kernel_vectors
+
+-> stq.decode (l : ℕ) (a b : ℕ → ℕ) (w : ℕ → ℝ) (i j : ℕ) : ℝ :=
+  ∑ t < l, w t*(if (a t = i ∧ b t = j) ∨ (a t = j ∧ b t = i) then 1 else 0)
+
++ stq.sym (l : ℕ) (a b : ℕ → ℕ) (w : ℕ → ℝ) : smq.sym (stq.decode l a b w)
+  intro i j; unfold stq.decode; apply sum_below.congr; intro t ht
+  by_cases e : (a t = i ∧ b t = j) ∨ (a t = j ∧ b t = i)
+  · have h : (a t = j ∧ b t = i) ∨ (a t = i ∧ b t = j)
+      obtain z | z := e
+      · right; exact z
+      · left; exact z
+    rw [if_pos e,if_pos h]
+  · have h : ¬((a t = j ∧ b t = i) ∨ (a t = i ∧ b t = j))
+      intro g; apply e; obtain z | z := g
+      · right; exact z
+      · left; exact z
+    rw [if_neg e,if_neg h]
+
++ stq.read (k l : ℕ) (a b : ℕ → ℕ) (h : symc.basis k l a b)
+    (w : ℕ → ℝ) (i : ℕ) (hi : i < l) : stq.decode l a b w (a i) (b i) = w i
+  rw [←sum_below.single.real w l i hi]
+  unfold stq.decode; apply sum_below.congr; intro t ht
+  by_cases e : t = i
+  · rw [e,if_pos (by omega),if_pos (by rfl)]
+  · have v := h.1.1 i hi; have u := h.1.1 t ht
+    have z : ¬((a t = a i ∧ b t = b i) ∨ (a t = b i ∧ b t = a i))
+      intro g; exact e (h.1.2 t ht i hi (by omega) (by omega))
+    rw [if_neg z,if_neg e]
+
++ stq.decode_inner (k l : ℕ) (a b : ℕ → ℕ) (h : symc.basis k l a b)
+    (M : ℕ → ℕ → ℝ) (s : smq.sym M) (w : ℕ → ℝ) :
+    smq.inner k M (stq.decode l a b w) =
+      finite_l2.dot l (fun t => symc.mult (a t) (b t)*M (a t) (b t)) w
+  let U := stq.decode l a b w
+  have e := h.2.2 (fun i j => M i j*U i j) (by intro i j; rw [s i j,U_def,stq.sym l a b w i j])
+  rw [U_def] at e
+  unfold smq.inner; unfold finite_l2.dot; rw [←e]
+  apply sum_below.congr; intro i hi; rw [stq.read k l a b h w i hi]; ring
+
++ stq.kernel (k n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ t < n, smq.sym (M t))
+    (h : 2*n < k*(k+1)) (r : ℝ) (p : 0 < r) :
+    ∃ D, smq.sym D ∧ smq.inner k D D = r ∧ ∀ i < n, smq.inner k (M i) D = 0
+  obtain ⟨l,a,b,y,g⟩ := symc.exists k
+  obtain ⟨w,i,t,u,v⟩ := fbi.kernel l n (by omega) (smq.P a b M)
+  let U := stq.decode l a b w
+  have e : ∀ j < n, smq.inner k (M j) U = 0
+    intro j hj; rw [U_def,stq.decode_inner k l a b g _ (s j hj)]; exact t j hj
+  have q : 0 < smq.inner k U U
+    have f := g.1.1 i u
+    have d : U (a i) (b i) ≠ 0 := by rw [U_def,stq.read k l a b g w i u]; exact v
+    have z := fp.term k (U (a i)) (b i) f.2
+    apply (sum_below.pos_iff.real (fun j => finite_l2.dot k (U j) (U j)) k (by intro j hj; exact fp.norm _ _)).mpr
+    refine ⟨a i,by omega,?_⟩; nlinarith
+  let c := sqrt (r/smq.inner k U U)
+  have v1 : c*c = r/smq.inner k U U := by rw [c_def]; exact (sqrt_spec _ (by linarith [div_pos.real _ _ p q])).2
+  refine ⟨stq.mix c 0 U U,?_,?_,?_⟩
+  · intro i j; unfold stq.mix; rw [U_def,stq.sym l a b w i j]
+  · rw [stq.bilinear,v1,mul_div_cancel.real _ _ (by linarith)]; ring
+  · intro i hi; rw [stq.linear,e i hi]; ring
+
++ stq.traceless (k n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ t < n, smq.sym (M t))
+    (h : 2*(n+1) < k*(k+1)) (r : ℝ) (p : 0 < r) :
+    ∃ D, smq.sym D ∧ smq.tr k D = 0 ∧ smq.inner k D D = r ∧ ∀ i < n, smq.inner k (M i) D = 0
+  let T := fun i => if i = n then fp.unit else M i
+  have u : ∀ i < n+1, smq.sym (T i)
+    intro i hi; rw [T_def]; by_cases e : i = n
+    · rw [if_pos e]; exact smq.unit
+    · rw [if_neg e]; exact s i (by omega)
+  obtain ⟨D,a,b,c⟩ := stq.kernel k (n+1) T u h r p
+  have g := c n (by omega)
+  rw [T_def,if_pos (by rfl),smq.swap,stq.identity] at g
+  refine ⟨D,a,g,b,?_⟩
+  intro i hi; have e := c i (by omega); rw [T_def,if_neg (by omega)] at e; exact e

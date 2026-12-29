@@ -1,0 +1,71 @@
+import rectangle_decision
+
+-- Divide y²+1 by (x-1)y+1. At x=0 the pivot is negative.
+-- At x=1 it vanishes and the generic formula need not specialize.
+-> prj.b : list (list ℝ) := [[1],[-1,1]]
+-> prj.p : list (list ℝ) := [[1],[],[1]]
+-> prj.d : bp.Div := bp.divide prj.b prj.p
+-> prj.e : bp.Div := bp.divide prj.b [[1],[2]]
+-> prj.s : list (list ℝ) := [[0,-1],[],[1]]
+-> prj.q : list (list ℝ) := [[-1],[2]]
+
++ prj.even : ic.eval 0 prj.d.factor = 1 ∧ br.value 0 3 prj.d.rows = 2 ∧ length prj.d.rows = 1
+  decide
+
++ prj.odd : ic.eval 0 prj.e.factor = 1 ∧ br.value 0 3 prj.e.rows = 3 ∧ length prj.e.rows = 1
+  decide
+
++ prj.singular : ic.eval 1 prj.d.factor = 0 ∧ br.value 1 2 prj.b = 1
+  decide
+
++ prj.padding : length (bp.trim [[0,0],[0,1,0],[0],[]]) = 2 ∧ bp.zeros [[],[0,0]]
+  decide
+
++ prj.sign : cq.sum (1/9) (bp.query prj.s prj.q) = -2 ∧
+    cq.sum (4/9) (bp.query prj.s prj.q) = 2 ∧ cq.sum 2 (bp.query prj.s prj.q) = 0
+  decide
+
++ prj.balance : cq.sum (1/9) (bp.loss prj.s prj.q) = 4 ∧ cq.sum (4/9) (bp.loss prj.s prj.q) = 0
+  decide
+
++ prj.endpoint : ic.eval 2 (bp.face [[0],[],[0,1]] 0 1) = 2 ∧
+    ic.eval 2 (bp.face [[0],[0,1],[0,-1]] 1 (-1)) = 2
+  decide
+
+-- The two doubled roots persist once each in the monic guard.
+-> prj.guard : list ℝ := ss.guard [[4,-8,4],[0,0,-7],[],[-9]]
+
++ prj.merged : length prj.guard = 3 ∧ ic.lead prj.guard = 1 ∧
+    ic.eval 0 prj.guard = 0 ∧ ic.eval 1 prj.guard = 0 ∧ ic.eval 2 prj.guard = 2
+  decide
+
+-- A generic identity may fail at the shared zero itself.
++ prj.exception : ss.identity (-1) 1 [[0,0,1]] [[1]] ∧ cq.sum 0 [[0,0,1]] ≠ cq.sum 0 [[1]]
+  decide
+
++ prj.different : ¬ss.identity (-1) 1 [[0,1]] [[1]] ∧ ss.identity 0 1 [[0,1]] [[1]]
+  decide
+
++ prj.interval : ¬ss.identity 0 1 [[-2,3],[3,-4]] []
+  decide
+
++ prj.zero : ss.identity (-2) 2 [[0,1],[0,-1],[0],[]] []
+  decide
+
++ prj.checked : bp.generic (fun x => -1 ≤ x → x ≤ 1 → cq.sum x [[0,0,1]] = cq.sum x [[1]])
+  exact (ss.identity_iff (-1) 1 (by decide) [[0,0,1]] [[1]]).mp prj.exception.1
+
+#axioms cq.reciprocal_jump
+#axioms cq.reciprocity
+#axioms bp.division
+#axioms bp.rem_short
+#axioms bp.face_at
+#axioms bp.chain_at
+#axioms bp.query_at
+#axioms bp.critical_at
+#axioms ss.monic_iff
+#axioms ss.roots_iff
+#axioms ss.sample
+#axioms ss.exact
+#axioms ss.identity_iff
+#axioms prj.checked

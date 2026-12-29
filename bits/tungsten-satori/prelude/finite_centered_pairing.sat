@@ -1,0 +1,42 @@
+-- Invert a column identity with one correction made from the
+-- total rows. No diagonal pattern on the rows is assumed.
+import finite_gram_inverse
+
+-> fcp.columns (n : ℕ) (P Q : ℕ → ℕ → ℝ) (c L : ℝ) : Prop :=
+  ∀ s < n, ∀ t < n,
+    c*(∑ i < n, P i s*Q i t)-fbi.total n P s*fbi.total n Q t =
+      L*(if s = t then 1 else 0)
+
+-> fcp.dual (n : ℕ) (Q : ℕ → ℕ → ℝ) (c L : ℝ) (j i : ℕ) : ℝ :=
+  1/L*(c*Q i j-fbi.total n Q j)
+
++ fcp.transpose (n : ℕ) (P Q : ℕ → ℕ → ℝ) (c L : ℝ)
+    (p : fcp.columns n P Q c L) (l : L ≠ 0) :
+    fbi.pair n n (fun s i => P i s) (fcp.dual n Q c L)
+  intro s a t b
+  have r : finite_l2.dot n (fun i => P i s) (fcp.dual n Q c L t) =
+      1/L*(c*(∑ i < n, P i s*Q i t)-fbi.total n P s*fbi.total n Q t)
+    unfold finite_l2.dot
+    have v : fbi.total n P s = ∑ i < n, P i s := by rfl
+    rw [v,←sum_mul_const.real,←sum_const_mul.real,←sum_sub.real,←sum_const_mul.real]
+    apply sum_below.congr; intro i hi; unfold fcp.dual; ring
+  rw [r,p s a t b,←mul_assoc.real,mul_div_cancel.real _ _ l,one_mul.real]
+
++ fcp.row (n : ℕ) (P Q : ℕ → ℕ → ℝ) (c L : ℝ)
+    (p : fcp.columns n P Q c L) (l : L ≠ 0) (i j : ℕ) (a : i < n) (b : j < n) :
+    c*finite_l2.dot n (P i) (Q j)-(∑ t < n, finite_l2.dot n (P i) (Q t)) =
+      L*fp.unit i j
+  have e : (∑ t < n, finite_l2.dot n (P i) (Q t)) = finite_l2.dot n (P i) (fbi.total n Q)
+    unfold finite_l2.dot; unfold fbi.total; rw [sum_below.swap.real]
+    apply sum_below.congr; intro t ht; rw [sum_const_mul.real]
+  have g := fbi.columns n _ _ (fcp.transpose n P Q c L p l) i j a b
+  have h : fp.unit i j = if i = j then 1 else 0
+    unfold fp.unit; by_cases r : i = j
+    · rw [r]
+    · rw [if_neg r,if_neg (by omega)]
+  rw [e,h,←g]; unfold finite_l2.dot
+  rw [←sum_const_mul.real,←sum_sub.real,←sum_const_mul.real]
+  apply sum_below.congr; intro t ht
+  unfold fcp.dual
+  have z := mul_div_cancel.real 1 L l
+  linear_combination -(P i t*(c*Q j t-fbi.total n Q t))*z

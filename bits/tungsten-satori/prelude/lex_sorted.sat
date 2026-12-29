@@ -1,0 +1,56 @@
+-- Only adjacent entries are compared. A checked increasing list is
+-- already an exact enumeration of some subset of the target.
+import lex_position
+import tower_order
+
+-> lx.first_test (test : tf.Point → Prop) : list tf.Point → Prop
+  | [] => True
+  | d :: ds => test d
+
+-> lx.chain (V : tf.Point → Prop) (lt : tf.Point → tf.Point → Prop) : list tf.Point → Prop
+  | [] => True
+  | c :: cs => V c ∧ lx.first_test (lt c) cs ∧ lx.chain V lt cs
+
+-> lx.sorted (V : tf.Point → Prop) (cs : list tf.Point) : Prop := lx.chain V tf.lex cs
+
++ lx.precedes_iff (V : tf.Point → Prop) (c : tf.Point) (cs : list tf.Point)
+    (z : ℝ × ℝ) (P : ℝ × ℝ → Prop) (a : lx.names c z) (w : lx.items V cs P) :
+    lx.first_test (tf.lex c) cs ↔ ∀ t, P t → lx.lt z t
+  cases cs with d ds
+  · simp only [lx.items] at w; constructor
+    · intro i t p; exfalso; exact w t p
+    · intro u; trivial
+  · simp only [lx.items] at w; obtain ⟨v,x,b,p,g,h⟩ := w
+    simp only [lx.first_test,tf.lex_iff c d z x a b]; constructor
+    · intro i t u; by_cases e : t = x
+      · rw [e]; exact i
+      · exact lx.trans z x t i (g t ⟨u,e⟩)
+    · intro s; exact s x p
+
++ lx.sorted_of (V : tf.Point → Prop) (cs : list tf.Point) :
+    ∀ P, lx.items V cs P → lx.sorted V cs
+  induction cs with P h c cs ih P h
+  · trivial
+  · simp only [lx.items] at h; obtain ⟨v,z,a,p,g,w⟩ := h
+    simp only [lx.sorted,lx.chain]
+    exact ⟨v,(lx.precedes_iff _ _ _ _ _ a w).mpr g,ih _ w⟩
+
+-> lx.sound (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) : Prop :=
+  ∀ c, V c → ∃ z, lx.names c z ∧ P z
+
++ lx.subset (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (ok : lx.sound V P)
+    (cs : list tf.Point) :
+    lx.sorted V cs → ∃ Q, lx.items V cs Q ∧ ∀ z, Q z → P z
+  induction cs with w c cs ih w
+  · exact ⟨fun z => False,by simp only [lx.items]; intro z; trivial,by intro z h; exfalso; exact h⟩
+  · simp only [lx.sorted,lx.chain] at w
+    obtain ⟨z,a,p⟩ := ok c w.1
+    obtain ⟨Q,b,sub⟩ := ih w.2.2
+    have g := (lx.precedes_iff V c cs z Q a b).mp w.2.1
+    have h := lx.single V c (fun t => t = z) z w.1 a rfl (by intro t e; exact e)
+    refine ⟨fun t => t = z ∨ Q t,?_,?_⟩
+    · exact lx.append V [c] cs (fun t => t = z) Q (fun t => t = z ∨ Q t) h b
+        (by intro t; tauto) (by intro x y e u; rw [e]; exact g y u)
+    · intro t u; obtain i | j := u
+      · rw [i]; exact p
+      · exact sub t j

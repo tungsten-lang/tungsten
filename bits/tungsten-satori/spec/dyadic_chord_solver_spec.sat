@@ -1,0 +1,62 @@
+import dyadic_chord_certificate
+
+-- The two-site case constrains the same wire from both sides.
+-> dcs.none (i j : ℕ) : ℝ := 0
+-> dcs.unit (i : ℕ) : ℝ := 1
+-> dcs.third (i : ℕ) : ℝ := 1/3
+
++ dcs.pair : dcb.test 2 1 dcs.unit dcs.none ∧
+    ¬dcb.test 2 1 (fun i => if i = 1 then 9/10 else 1) dcs.none
+  decide
+
++ dcs.low : ¬dcb.test 5 1 dcs.third dcs.none
+  decide
+
+-- A diameter plus a neighboring wire spending 3/5 leaves 2/5.
+-> dcs.fixed (i j : ℕ) : ℝ :=
+  if i = 0 ∧ j = 3 then 1 else if i = 2 ∧ j = 3 then 3/5 else 0
+
++ dcs.fits : dcb.test 6 1 dcs.unit dcs.fixed
+  decide
+
++ dcs.peak : dcb.peak 6 1 dcs.unit dcs.fixed 0 2 = 2/5
+  decide
+
++ dcs.best (s : ℝ) (h : 0 < s) (v : ℕ → ℕ) (p : dpg.perm 6 v) :
+    db.chord_optimal 4 s v dcs.unit dcs.fixed 0 2 (2/5)
+  have t := db.chord_best 4 s h v p dcs.unit dcs.fixed 0 2 (by decide) (by decide) (by decide) dcs.fits
+  rw [←dcs.peak]; exact t
+
++ dcs.forbidden (s : ℝ) (h : 0 < s) :
+    ¬db.chord_possible 4 s (fun i => i) dcs.unit (fun i j => if i = 0 ∧ j = 2 then 1/2 else dcs.fixed i j)
+  apply db.chord_no 4 s h _ (dpg.id 6)
+  decide
+
+-- The crossing requests 02 and 13 both lie inside the short arc 03.
+-> dcs.cross (i j : ℕ) : ℝ := if i ≤ 1 ∧ j = i+2 then 2/3 else 0
+-> dcs.span (i j : ℕ) : Prop := i = 0 ∧ j = 3
+-> dcs.x (i : ℕ) : ℝ := (i:ℝ)/3
+
++ dcs.crossing : ¬dcb.check 6 (fun i j => 0 < dcs.cross i j)
+  decide
+
++ dcs.good : dcb.certificate 6 dcs.third dcs.cross dcs.x dcs.span
+  decide
+
++ dcs.bad : ¬dcb.certificate 6 dcs.third dcs.cross dcs.x (fun i j => i = 0 ∧ j = 4)
+  decide
+
++ dcs.hit (s : ℝ) (h : 0 < s) :
+    db.chord_possible 4 s (fun i => i) dcs.third dcs.cross
+  exact db.chord_yes 4 s h (fun i => i) (dpg.id 6) _ _ _ _ dcs.good
+
++ dcs.hit_best (s : ℝ) (h : 0 < s) :
+    db.chord_optimal 4 s (fun i => i) dcs.third dcs.cross 1 3 (2/3)
+  have t := db.chord_exact 4 s h (fun i => i) (dpg.id 6) _ _ _ _ dcs.good 1 3 (by decide)
+    (by decide) (by decide) (by decide)
+  have e : dcb.peak (4+2) 1 dcs.third dcs.cross 1 3 = 2/3 := by decide
+  rw [e] at t; exact t
+
++ dcs.scaled : dcb.test 6 10 (dcb.caps 10 dcs.unit) (dcb.floors 10 dcs.fixed) ∧
+    dcb.peak 6 10 (dcb.caps 10 dcs.unit) (dcb.floors 10 dcs.fixed) 0 2 = 4
+  decide

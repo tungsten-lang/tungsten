@@ -1,0 +1,105 @@
+-- Determine the sign on either side of a root by synthetic
+-- division. With direction zero this is the sign at the point.
+import sign_jump
+import polynomial_exceptional_set
+
+-> cq.read (t d : ℝ) : ℕ → list ℝ → ℝ
+  | 0, p => 0
+  | n+1, p => if ic.eval t p = 0 then d*cq.read t d n (ic.deflate t p) else cq.sign (ic.eval t p)
+
+-> cq.face (p : list ℝ) (t d : ℝ) : ℝ := cq.read t d (length p) p
+
++ cq.away (p : list ℝ) (t d : ℝ) (nz : ic.eval t p ≠ 0) :
+    cq.face p t d = cq.sign (ic.eval t p)
+  unfold cq.face
+  cases p with a ps
+  · change 0 ≠ 0 at nz; exfalso; exact nz rfl
+  · simp only [length,cq.read,if_neg nz]
+
++ cq.point (p : list ℝ) (t : ℝ) : cq.face p t 0 = cq.sign (ic.eval t p)
+  by_cases z : ic.eval t p = 0
+  · unfold cq.face; rw [z,cq.zero]
+    cases p with a ps
+    · rfl
+    · simp only [length,cq.read,if_pos z,zero_mul.real]
+  · exact cq.away p t 0 z
+
++ cq.divide (p : list ℝ) (t d : ℝ) (z : ic.eval t p = 0) :
+    cq.face p t d = d*cq.face (ic.deflate t p) t d
+  cases p with a ps
+  · change (0:ℝ) = d*0; ring
+  · unfold cq.face
+    have h : length (ic.deflate t (a :: ps)) = length ps := ic.suffix_length t ps
+    rw [h]; simp only [length,cq.read,if_pos z]
+
++ cq.live (p : list ℝ) (t : ℝ) (nz : ¬ic.zeros p) (z : ic.eval t p = 0) :
+    ¬ic.zeros (ic.deflate t p)
+  obtain ⟨x,h⟩ := ic.nonzero_value p nz
+  intro bad; have r := ic.horner_div t x p
+  rw [z,ic.zeros_eval _ bad] at r; nlinarith
+
++ cq.sign_near (p : list ℝ) (t d : ℝ) (nz : ic.eval t p ≠ 0) :
+    cq.side (fun x => cq.sign (ic.eval x p)) t d (cq.sign (ic.eval t p))
+  by_cases pos : 0 < ic.eval t p
+  · obtain ⟨r,u,g⟩ := mesh.above _ t 0 (ic.eval_cont p t) pos
+    refine ⟨r,u,?_⟩; intro x near side; rw [cq.pos _ (g x near),cq.pos _ pos]
+  · have c := continuous_at.sub (fun _ => 0) (fun x => ic.eval x p) t (continuous_at.const 0 t) (ic.eval_cont p t)
+    obtain ⟨r,u,g⟩ := mesh.above _ t 0 c (by linarith)
+    refine ⟨r,u,?_⟩; intro x near side
+    rw [cq.neg (ic.eval x p) (by linarith [g x near]),cq.neg (ic.eval t p) (by linarith)]
+
++ cq.side_sign (t d x : ℝ) (dir : cq.dir d) (s : 0 < d*(x-t)) : cq.sign (x-t) = d
+  obtain i | i := dir
+  · rw [i] at s ⊢; exact cq.pos _ (by linarith)
+  · rw [i] at s ⊢; exact cq.neg _ (by linarith)
+
++ cq.limit_length (t d : ℝ) (dir : cq.dir d) (n : ℕ) :
+    ∀ p, length p ≤ n → cq.side (fun x => cq.sign (ic.eval x p)) t d (cq.face p t d)
+  induction n with p len n ih p len
+  · cases p with a ps
+    · exact ⟨1,by decide,by intro x near side; exact cq.zero⟩
+    · change length ps+1 ≤ 0 at len; omega
+  · by_cases z : ic.eval t p = 0
+    · obtain ⟨r,u,g⟩ := ih _ (ic.shorter t p n len)
+      refine ⟨r,u,?_⟩; intro x near side
+      have e : ic.eval x p = (x-t)*ic.eval x (ic.deflate t p) := by linarith [ic.horner_div t x p]
+      rw [e,cq.mul,cq.side_sign t d x dir side,g x near side,cq.divide p t d z]
+    · rw [cq.away p t d z]; exact cq.sign_near p t d z
+
++ cq.limit (p : list ℝ) (t d : ℝ) (dir : cq.dir d) :
+    cq.side (fun x => cq.sign (ic.eval x p)) t d (cq.face p t d)
+  exact cq.limit_length t d dir (length p) p (by omega)
+
++ cq.faces (p : list ℝ) : cq.germs (cq.face p)
+  intro t d dir; obtain ⟨r,u,g⟩ := cq.limit p t d dir
+  refine ⟨r,u,?_⟩; intro x near side; rw [cq.point]; exact g x near side
+
++ cq.factor (p c a : list ℝ) (t d : ℝ) (dir : cq.dir d)
+    (e : ∀ x, ic.eval x p = ic.eval x c*ic.eval x a) :
+    cq.face p t d = cq.face c t d*cq.face a t d
+  apply cq.unique (fun x => cq.sign (ic.eval x p)) t d _ _ dir (cq.limit p t d dir)
+  obtain ⟨r,pos,g⟩ := cq.side_mul _ _ t d _ _ (cq.limit c t d dir) (cq.limit a t d dir)
+  refine ⟨r,pos,?_⟩; intro x near side; rw [e x,cq.mul]; exact g x near side
+
++ cq.face_square_length (t d : ℝ) (dir : cq.dir d) (n : ℕ) :
+    ∀ p, length p ≤ n → ¬ic.zeros p → cq.face p t d*cq.face p t d = 1
+  induction n with p len nz n ih p len nz
+  · have a := ic.nz_length p nz; omega
+  · by_cases z : ic.eval t p = 0
+    · have h := ih _ (ic.shorter t p n len) (cq.live p t nz z)
+      rw [cq.divide p t d z]
+      obtain a | a := dir <;> rw [a] at h ⊢ <;> nlinarith
+    · rw [cq.away p t d z]; exact cq.square _ z
+
++ cq.cancel (p q c a b : list ℝ) (t d : ℝ) (dir : cq.dir d) (nz : ¬ic.zeros c)
+    (f : ∀ x, ic.eval x p = ic.eval x c*ic.eval x a)
+    (g : ∀ x, ic.eval x q = ic.eval x c*ic.eval x b) :
+    cq.face p t d*cq.face q t d = cq.face a t d*cq.face b t d
+  rw [cq.factor p c a t d dir f,cq.factor q c b t d dir g]
+  have z := cq.face_square_length t d dir (length c) c (by omega) nz
+  have e := congrArg (fun u : ℝ => u*(cq.face a t d*cq.face b t d)) z
+  nlinarith
+
++ cq.zero_face (p : list ℝ) (z : ic.zeros p) (t d : ℝ) (dir : cq.dir d) : cq.face p t d = 0
+  apply cq.unique (fun x => cq.sign (ic.eval x p)) t d _ _ dir (cq.limit p t d dir)
+  refine ⟨1,by decide,?_⟩; intro x near side; rw [ic.zeros_eval p z,cq.zero]

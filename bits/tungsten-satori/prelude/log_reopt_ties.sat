@@ -1,0 +1,92 @@
+-- Required keys come first in source order, followed by the
+-- optional keys. Each optimal set of positions has one representative.
+import log_reopt
+
+-> mpr.ties (bs rs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) : list (list ℕ) :=
+  if mpr.consistent cs i rs then
+    mop.family (mpr.need cs i) (mpr.keys cs i rs) (mnc.good bs rs t) (mnc.bound t)
+  else []
+
++ mpr.tie_ok (bs rs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ)
+    (is : list ℕ) (m : is ∈ mpr.ties bs rs t cs i) : mpr.check bs rs t cs i (mnc.bind bs rs t is)
+  by_cases h : mpr.consistent cs i rs
+  · rw [mpr.ties,if_pos h] at m
+    rw [mpr.bind_iff,mpr.best_iff]
+    exact ⟨h,mop.sound _ _ (mpr.distinct cs i rs) _ (mnc.good_down bs rs t) _ (mpr.bound bs rs t (mpr.keys cs i rs)) is m⟩
+  · rw [mpr.ties,if_neg h] at m; exact False.elim m
+
++ mpr.tie_complete (bs rs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ)
+    (w : mnc.Cert) (h : mpr.check bs rs t cs i w) :
+    ∃ is, is ∈ mpr.ties bs rs t cs i ∧ mco.same w.ids is
+  rw [mpr.check_iff,mpr.best_iff] at h
+  rw [mpr.ties,if_pos h.1.1]
+  exact mop.complete _ _ (mpr.distinct cs i rs) _ (mnc.good_down bs rs t) _ (mpr.bound bs rs t (mpr.keys cs i rs)) w.ids h.1.2
+
++ mpr.tie_once (bs rs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ) :
+    mco.unique (mpr.ties bs rs t cs i)
+  by_cases h : mpr.consistent cs i rs
+  · rw [mpr.ties,if_pos h]; exact mop.once _ _ (mpr.distinct cs i rs) _ _
+  · rw [mpr.ties,if_neg h]; trivial
+
++ mpr.canonical (bs rs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) (i : ℕ)
+    (is js : list ℕ) (m : is ∈ mpr.ties bs rs t cs i) (k : js ∈ mpr.ties bs rs t cs i)
+    (e : mco.same is js) : is = js
+  by_cases h : mpr.consistent cs i rs
+  · rw [mpr.ties,if_pos h] at m k
+    exact mop.canonical _ _ (mpr.distinct cs i rs) _ (mnc.good_down bs rs t) _ (mpr.bound bs rs t (mpr.keys cs i rs)) is js m k e
+  · rw [mpr.ties,if_neg h] at m; exact False.elim m
+
+-> mpr.factors (bs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) :
+    list (list fme.Row) → ℕ → list (list (list ℕ))
+  | [], i => []
+  | rs :: xs, i => mpr.ties bs rs t cs i :: mpr.factors bs t cs xs (i+1)
+
++ mpr.once (bs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) (xs : list (list fme.Row)) :
+    ∀ i, all mco.unique (mpr.factors bs t cs xs i)
+  induction xs with i rs xs ih i
+  · trivial
+  · simp only [mpr.factors,all]; exact ⟨mpr.tie_once bs rs t cs i,ih (i+1)⟩
+
++ mpr.step (bs rs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin)
+    (xs : list (list fme.Row)) (i : ℕ) (v : list (list ℕ)) :
+    v ∈ mco.grid (mpr.factors bs t cs (rs :: xs) i) ↔
+      ∃ is us, is ∈ mpr.ties bs rs t cs i ∧ us ∈ mco.grid (mpr.factors bs t cs xs (i+1)) ∧ v = is :: us
+  exact mco.grid_step (mpr.ties bs rs t cs i) (mpr.factors bs t cs xs (i+1)) v
+
++ mpr.vector_ok (bs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) (xs : list (list fme.Row)) :
+    ∀ i v, v ∈ mco.grid (mpr.factors bs t cs xs i) →
+      mpr.replay bs t cs xs i (mnc.rebuild bs t xs v) ∧ map mnc.Cert.ids (mnc.rebuild bs t xs v) = v
+  induction xs with i v h rs xs ih i v h
+  · simp only [mpr.factors,mco.grid,mem_cons,mem_nil] at h
+    rw [h]; exact ⟨by trivial,rfl⟩
+  · rw [mpr.step] at h; obtain ⟨is,us,k,j,e⟩ := h
+    have u := ih (i+1) us j
+    rw [e]; simp only [mnc.rebuild,mpr.replay,map,u.2]
+    exact ⟨⟨mpr.tie_ok bs rs t cs i is k,u.1⟩,rfl⟩
+
++ mpr.vector_complete (bs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) (xs : list (list fme.Row)) :
+    ∀ i ws, mpr.replay bs t cs xs i ws →
+      ∃ v, v ∈ mco.grid (mpr.factors bs t cs xs i) ∧ mnc.matches ws v
+  induction xs with i ws h rs xs ih i ws h
+  · cases ws with k w ws z k <;> simp only [mpr.replay] at k
+    exact ⟨[],by simp only [mpr.factors,mco.grid,mem_cons,mem_nil],by trivial⟩
+  · cases ws with k w ws z k <;> simp only [mpr.replay] at k
+    obtain ⟨is,m,e⟩ := mpr.tie_complete bs rs t cs i w k.1
+    obtain ⟨us,j,y⟩ := ih (i+1) ws k.2
+    refine ⟨is :: us,?_,?_⟩
+    · rw [mpr.step]; exact ⟨is,us,m,j,rfl⟩
+    · simp only [mnc.matches]; exact ⟨e,y⟩
+
++ mpr.vector_unique (bs : list fme.Row) (t : pg.Test) (cs : list mcf.Pin) (xs : list (list fme.Row)) :
+    ∀ i ws u v, u ∈ mco.grid (mpr.factors bs t cs xs i) → v ∈ mco.grid (mpr.factors bs t cs xs i) →
+      mnc.matches ws u → mnc.matches ws v → u = v
+  induction xs with i ws u v m n k l rs xs ih i ws u v m n k l
+  · simp only [mpr.factors,mco.grid,mem_cons,mem_nil] at m n; rw [m,n]
+  · rw [mpr.step] at m n
+    obtain ⟨is,us,a,b,c⟩ := m
+    obtain ⟨js,vs,e,f,g⟩ := n
+    rw [c] at k; rw [g] at l; rw [c,g]
+    cases ws with y z w ws r y z <;> simp only [mnc.matches] at y z
+    have d : mco.same is js
+      exact ⟨mco.chain _ _ _ z.1.1 y.1.2,mco.chain _ _ _ y.1.1 z.1.2⟩
+    rw [mpr.canonical bs rs t cs i is js a e d,ih (i+1) ws us vs b f y.2 z.2]

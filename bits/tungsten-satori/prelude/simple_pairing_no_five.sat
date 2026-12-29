@@ -1,0 +1,46 @@
+-- The retained anchor is essential here. Dropping it leaves a
+-- non-strict bound at the last step of the projection argument.
+import simple_walsh_augmented
+import simple_dyadic_gate
+import finite_sign_border_rank
+
++ wbr.five : ¬wbr.fit 5 14 4
+  intro h
+  obtain ⟨X,Y,U,V,u,v,t,z,a⟩ := h
+  have l : 14-1 = 13 := by decide
+  rw [l] at z a
+  let H := fun j i => walsh.row 4 (U i) (V j)
+  have s : ∀ j < 14, ∀ i < 14, (H j i)^2 = 1
+    intro j hj i hi; rw [H_def]; exact sws.square 4 _ _
+  have b : ∀ i < 14, H 13 i = 1
+    intro i hi; rw [H_def,z]; exact (wbr.axes 4 (U i)).2
+  have e : ∀ i < 14, ∀ j < 14, i ≠ j → finite_l2.dot 5 (X i) (Y j) = H j i
+    intro i hi j hj g; rw [H_def]; exact t i hi j hj g
+  have c : (2:ℝ)^4 = 16 := by decide
+  apply fpc.no_five H X Y s b e a
+  · intro Q q; rw [H_def,←c]
+    exact forr.energy 14 (2^4) (2^4) (walsh.row 4) _ (walsh.orthogonal 4) U V u v Q q
+  · have g := forr.restrict 14 (2^4) (2^4) 14 (walsh.row 4) _ (walsh.orthogonal 4) U V u v fpc.ones
+    have p : finite_l2.dot 14 fpc.ones fpc.ones = 14
+      have y : ((14:ℕ):ℝ) = 14 := by decide
+      rw [←y]; exact fpc.length 14
+    rw [p,c] at g
+    unfold fpc.total; rw [H_def]; exact g
+
++ spn.no_five (A B : ℕ → ℕ → ℝ) : ¬spn.frame 5 15 A B
+  intro h
+  have b := spn.small 5 15 (by decide) (by decide) (by decide) A B h
+  have t : swt.low 5 = 0 := by decide
+  rw [t] at b
+  apply wbr.five
+  exact spn.border 5 15 0 13 4 (by decide) (by decide) A B h (by omega) (by decide) (by decide) (by decide)
+
++ sfm.five_rank (x y : ℝ) (p : x ≠ 0) (r : ℕ) (U V A B C D : ℕ → ℕ → ℝ)
+    (h : sfm.simple x y 5 r U V A B C D) : 16 ≤ r
+  have t := sfm.simple_rank x y p 5 r (by decide) U V A B C D h
+  by_contra bad
+  have e : r = 15 := by omega
+  rw [e] at h
+  have f : sfm.realizes 5 15 x y := ⟨U,V,A,B,C,D,h⟩
+  obtain ⟨_,L,R,z⟩ := (sfm.triangular_iff 5 15 (by decide) (by decide) x y p).mp f
+  exact spn.no_five L R z

@@ -1,0 +1,60 @@
+-- A finite list of local natural weights is read through a site
+-- assignment. Several weights may be attached to the same site.
+-- The surviving grades form a face in an additive set of grades.
+import dyadic_additive_order
+
+-> dwf.plus (a b : ℕ → ℕ) : ℕ → ℕ := fun i => a i + b i
+
+prop_structure dwf.Rule (k : ℕ) (good face : (ℕ → ℕ) → Prop) :=
+  zero : good (fun _ => 0) ∧ face (fun _ => 0)
+  add : ∀ a b, good a → good b → good (dwf.plus a b) ∧
+    (face (dwf.plus a b) ↔ face a ∧ face b)
+  local : ∀ a b, (∀ i < k, a i = b i) → face a → face b
+
+-> dwf.term (good face : (ℕ → ℕ) → Prop) (a : ℕ → ℕ) (x y : ℝ) : Prop :=
+  (y ≠ 0 → good a) ∧ (face a → x = y) ∧ (x ≠ 0 → face a)
+
++ dwf.zero (good face : (ℕ → ℕ) → Prop) (a : ℕ → ℕ) : dwf.term good face a 0 0
+  exact ⟨by intro e; exfalso; exact e rfl,by intro h; rfl,by intro e; exfalso; exact e rfl⟩
+
++ dwf.vanish (good face : (ℕ → ℕ) → Prop) (a : ℕ → ℕ) (x y : ℝ)
+    (p : dwf.term good face a x y) (h : y = 0) : x = 0
+  by_contra bad; exact bad (by rw [p.2.1 (p.2.2 bad),h])
+
++ dwf.times (k : ℕ) (good face : (ℕ → ℕ) → Prop) (r : dwf.Rule k good face)
+    (a b : ℕ → ℕ) (x y u v : ℝ) (p : dwf.term good face a x y) (q : dwf.term good face b u v) :
+    dwf.term good face (dwf.plus a b) (x*u) (y*v)
+  by_cases t : y = 0
+  · rw [dwf.vanish _ _ _ _ _ p t,t,zero_mul.real,zero_mul.real]; exact dwf.zero _ _ _
+  by_cases w : v = 0
+  · rw [dwf.vanish _ _ _ _ _ q w,w,mul_zero.real,mul_zero.real]; exact dwf.zero _ _ _
+  have g := r.add a b (p.1 t) (q.1 w)
+  refine ⟨by intro e; exact g.1,?_,?_⟩
+  · intro f; obtain ⟨l,m⟩ := g.2.mp f; rw [p.2.1 l,q.2.1 m]
+  · intro h; apply g.2.mpr
+    exact ⟨p.2.2 (by intro z; apply h; rw [z,zero_mul.real]),q.2.2 (by intro z; apply h; rw [z,mul_zero.real])⟩
+
+-> dwf.read (site : ℕ → ℕ) (w : ℕ → ℕ → ℕ) (x : ℕ → ℕ) : ℕ → ℕ :=
+  fun i => w i (x (site i))
+
+-> dwf.map (n : ℕ) (site : ℕ → ℕ) (good face : (ℕ → ℕ) → Prop)
+    (w : ℕ → ℕ → ℕ) (M N : da.Form) (W : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  ∀ x, dwf.term good face (dwf.read site w x) (da.value n M x) (da.act n N W x)
+
+-> dwf.bound (n k B : ℕ) (site : ℕ → ℕ) (w : ℕ → ℕ → ℕ) (M : da.Form) : Prop :=
+  ∀ x, da.value n M x ≠ 0 → ∀ i < k, dwf.read site w x i ≤ B
+
++ dwf.product (n k : ℕ) (site : ℕ → ℕ) (good face : (ℕ → ℕ) → Prop) (rule : dwf.Rule k good face)
+    (a b : ℕ → ℕ → ℕ) (M N X Y : da.Form)
+    (m : da.Finite M) (r : da.Finite N) (x : da.Finite X) (y : da.Finite Y)
+    (W V : ℕ → ℕ → ℕ → ℝ) (f : dwf.map n site good face a M N W) (g : dwf.map n site good face b X Y V) :
+    dwf.map n site good face (fun t z => a t (db.fst z) + b t (db.snd z))
+      (da.product M X) (da.product N Y) (dface.cross W V)
+  intro z
+  have h : dface.cross W V = (fun s i j => db.bit (da.ok s i)*da.cross W V s i j) := by rfl
+  rw [h,da.val_mul n M X m x,da.mask n _ (da.finite_product _ _ r y) (da.cross W V) da.ok z,da.act_mul n N Y r y]
+  by_cases h : ∀ s < n, da.ok s (z s)
+  · unfold db.bit; rw [if_pos h,one_mul.real,one_mul.real]
+    exact dwf.times k good face rule _ _ _ _ _ _ (f (da.low z)) (g (da.tail z))
+  · unfold db.bit; rw [if_neg h,zero_mul.real,zero_mul.real]
+    exact dwf.zero _ _ _

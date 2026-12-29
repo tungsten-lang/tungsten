@@ -1,0 +1,52 @@
+-- Evaluate the rule in either polarity, distributing just one
+-- comparison at a time and pruning before the next conjunction.
+import log_pruning
+import log_dnf
+
+-> hp.walk : qp.Rule → Prop → list (list fme.Row) → list (list fme.Row)
+  | qp_lt a b, n, xs => if n then hp.push (mlp.row b a True) xs else hp.push (mlp.row a b False) xs
+  | qp_eq a b, n, xs => if n then hp.push (mlp.row a b False) xs ++ hp.push (mlp.row b a False) xs
+    else hp.push (mlp.row b a True) (hp.push (mlp.row a b True) xs)
+  | qp_and f g, n, xs => if n then hp.walk f n xs ++ hp.walk g n xs
+    else hp.bind (fun ys => hp.walk g n ys) (hp.walk f n xs)
+  | qp_or f g, n, xs => if n then hp.bind (fun ys => hp.walk g n ys) (hp.walk f n xs)
+    else hp.walk f n xs ++ hp.walk g n xs
+  | qp_not f, n, xs => hp.walk f (¬n) xs
+
++ hp.walk_live (f : qp.Rule) :
+    ∀ n xs, all phx.feasible xs → all phx.feasible (hp.walk f n xs)
+  induction f with a b n xs k a b n xs k f g p q n xs k f g p q n xs k f p n xs k
+  · by_cases h : n
+    · simp only [hp.walk,if_pos h]; exact hp.push_live _ _ k
+    · simp only [hp.walk,if_neg h]; exact hp.push_live _ _ k
+  · by_cases h : n
+    · simp only [hp.walk,if_pos h,list.all_append]; exact ⟨hp.push_live _ _ k,hp.push_live _ _ k⟩
+    · simp only [hp.walk,if_neg h]; exact hp.push_live _ _ (hp.push_live (mlp.row a b True) xs k)
+  · by_cases h : n
+    · simp only [hp.walk,if_pos h,list.all_append]; exact ⟨p _ _ k,q _ _ k⟩
+    · simp only [hp.walk,if_neg h]; exact hp.bind_live (fun ys => hp.walk g n ys) (q n) _ (p n xs k)
+  · by_cases h : n
+    · simp only [hp.walk,if_pos h]; exact hp.bind_live (fun ys => hp.walk g n ys) (q n) _ (p n xs k)
+    · simp only [hp.walk,if_neg h,list.all_append]; exact ⟨p _ _ k,q _ _ k⟩
+  · exact p (¬n) xs k
+
++ hp.walk_at (f : qp.Rule) (z : ℝ × ℝ) :
+    ∀ n xs, fme.contains (hp.walk f n xs) z ↔ fme.contains xs z ∧ fme.contains (mlp.clauses f n) z
+  induction f with a b n xs a b n xs f g p q n xs f g p q n xs f p n xs
+  · by_cases h : n
+    · simp only [hp.walk,mlp.clauses,if_pos h,hp.push_at]; simp only [fme.contains,pg.any,fme.region,all]
+    · simp only [hp.walk,mlp.clauses,if_neg h,hp.push_at]; simp only [fme.contains,pg.any,fme.region,all]
+  · by_cases h : n
+    · simp only [hp.walk,mlp.clauses,if_pos h,fme.or_at,hp.push_at]
+      simp only [fme.contains,pg.any,fme.region,all]; tauto
+    · simp only [hp.walk,mlp.clauses,if_neg h,hp.push_at]
+      simp only [fme.contains,pg.any,fme.region,all]; tauto
+  · by_cases h : n
+    · simp only [hp.walk,mlp.clauses,if_pos h,fme.or_at,p n,q n]; tauto
+    · simp only [hp.walk,mlp.clauses,if_neg h,fme.meet_at]
+      rw [hp.bind_at _ z _ (q n),p n]; tauto
+  · by_cases h : n
+    · simp only [hp.walk,mlp.clauses,if_pos h,fme.meet_at]
+      rw [hp.bind_at _ z _ (q n),p n]; tauto
+    · simp only [hp.walk,mlp.clauses,if_neg h,fme.or_at,p n,q n]; tauto
+  · exact p (¬n) xs

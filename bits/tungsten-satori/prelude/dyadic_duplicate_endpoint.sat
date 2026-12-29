@@ -1,0 +1,71 @@
+-- Insert a duplicate of b and rotate. The former b becomes
+-- ordinary site d. The two arms of every earlier path trade places.
+import dyadic_strict_extension
+
++ dpath.rotated (d i : ℕ) (hi : i < d) (s : ℝ) (G : db.New → ℝ) (g : spectral.Point (db.Ndata d s) G) :
+    G (db.rotate (db.bc (d+1) i)) = G (db.lift (db.ac d i))
+  have f := dsym.bc (d+1) i (by omega)
+  rw [dsym.edge_eq] at f
+  have t := da.trans _ _ _ (dsym.lift d (db.ac d i)) (dsym.ac d i hi)
+  have a := rd.match_form d _ _ (da.trans _ _ _ f (da.symm _ _ t))
+  exact sc.same_price db.new (db.newBelow d) s G g _ _ (rd.same d _ _ a)
+
++ db.duplicate_endpoint (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    ∃ F, spectral.Point (db.Odata (d+1) s) F ∧ F db.wire = H db.wire ∧
+      F (db.ac (d+1) d) = 0 ∧ F (db.bc (d+1) d) = H db.wire ∧
+      ∀ i < d, F (db.ac (d+1) i) = H (db.bc d i) ∧ F (db.bc (d+1) i) = H (db.ac d i)
+  obtain ⟨G,g,x,y⟩ := db.split_pair d s H h (H db.wire) 0 (db.wire_range d s H h).1 (by decide) (by ring)
+  refine ⟨fun X => G (db.rotate X),db.rotate_point d s G g.1,?_,?_,?_,?_⟩
+  · rw [db.rotated_price d s G g.1,x]
+  · rw [db.rotated_ac d s G g.1,y]
+  · rw [db.rotated_bc d s G g.1]; exact g.2 db.wire
+  · intro i hi
+    have a := db.anchor_triangle d i hi s hs H G g
+    have t := db.triangle_constraints d s _ _ _ hs a
+    obtain ⟨b,c⟩ := (abs_le.real _ _).mp t.1
+    constructor
+    · change G (db.cp d i) = H (db.bc d i)
+      linarith [t.2.1]
+    · rw [dpath.rotated d i hi s G g.1,g.2]
+
+-> dpath.total (d : ℕ) (H : db.Old → ℝ) : ℝ := ∑ i < d, dc4.path d H i
+
++ dpath.copy (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    ∃ F, spectral.Point (db.Odata (d+1) s) F ∧ F db.wire = H db.wire ∧
+      dpath.total (d+1) F = dpath.total d H + H db.wire
+  obtain ⟨F,f,e,a,b,t⟩ := db.duplicate_endpoint d s hs H h
+  refine ⟨F,f,e,?_⟩; unfold dpath.total; rw [sum_below_succ]
+  congr 1
+  · apply sum_below.congr; intro i hi; unfold dc4.path; rw [(t i hi).1,(t i hi).2]; ring
+  · unfold dc4.path; rw [a,b,zero_add.real]
+
++ db.path_top (d : ℕ) (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ H db.wire = s*log 2 ∧ dpath.total d H = (d:ℝ)*(s*log 2)
+  induction d with d ih
+  · obtain ⟨H,h⟩ := db.point_old 0 s hs
+    exact ⟨H,h,db.wire_zero_arity s H h,by simp [dpath.total,sum_below]⟩
+  · rw [succ_eq_add_one.nat,cast_succ.real]
+    obtain ⟨H,h,e,a⟩ := ih
+    obtain ⟨F,f,u,t⟩ := dpath.copy d s hs H h
+    exact ⟨F,f,by rw [u,e],by rw [t,e,a]; ring⟩
+
++ db.path_profile (d : ℕ) (s w : ℝ) (hs : 0 < s) (lo : 0 ≤ w) (hi : w ≤ s*log 2) :
+    ∃ H, spectral.Point (db.Odata (d+1) s) H ∧ H db.wire = w ∧
+      dpath.total (d+1) H = 2*(s*log 2)-w+(d:ℝ)*w
+  induction d with d ih
+  · obtain ⟨H,h,e,a,b,p,f⟩ := db.anchor_family 0 s w hs lo hi
+    refine ⟨H,h,e,?_⟩
+    have n : 0+1 = (1:ℕ) := by decide
+    unfold dpath.total; rw [dr.one_sum]; unfold dc4.path
+    rw [n] at a b; rw [a,b]; ring
+  · rw [succ_eq_add_one.nat,cast_succ.real]
+    obtain ⟨H,h,e,a⟩ := ih
+    obtain ⟨F,f,u,t⟩ := dpath.copy (d+1) s hs H h
+    exact ⟨F,f,by rw [u,e],by rw [t,e,a]; ring⟩
+
++ db.path_bottom (d : ℕ) (hd : 0 < d) (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ H db.wire = 0 ∧ dpath.total d H = 2*(s*log 2)
+  have u := mul_pos.real s _ hs (log_pos 2 (by decide))
+  obtain ⟨H,h,w,p⟩ := db.path_profile (d-1) s 0 hs (by decide) (by linarith)
+  have e : d-1+1 = d := by omega
+  rw [e] at h p; exact ⟨H,h,w,by rw [p]; ring⟩

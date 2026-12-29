@@ -1,0 +1,53 @@
+-- Cyclically permute the prices before rounding. Each edge sees
+-- the entire product of the three alphabet sizes with their weights.
+import dyadic_weighted_prices
+
++ db.orbit_bound (g : dwg.Grid) (r : ℕ) (t : dwg.orbit g r)
+    (d : ℕ) (s x y z : ℝ) (hs : 0 < s) (h : db.triangle d s x y z) :
+    (r:ℝ)*(x+y+z) ≤ 3*(g.bits:ℝ)*(s*log 2)
+  have a := db.weighted_grid g t.1 d s x y z h
+  have b := db.weighted_grid g t.1 d s z x y (db.triangle_flip d s y x z hs (db.triangle_swap d s x y z hs h))
+  have c := db.weighted_grid g t.1 d s y z x (db.triangle_swap d s z y x hs (db.triangle_flip d s x y z hs h))
+  obtain ⟨i,j,k⟩ := db.triangle_bounds d s x y z hs h
+  have l : 0 ≤ x+y+z := by linarith [i.1,j.1,k.1]
+  have v := mul_le_mul_of_nonneg_left.real _ _ _ (dwg.total g r t) l
+  unfold dwg.holds at a b c
+  by_contra bad
+  have e : 3*(g.bits:ℝ)*(s*log 2) < (r:ℝ)*(x+y+z) := by linarith
+  linarith [mul_lt_mul_of_pos_right.real _ _ _ e (log_pos 2 (by decide))]
+
++ db.batch_iff :
+    ∀ L U : ℕ, dal.batch L U ↔ ∀ x y z, db.triangle 0 1 x y z → (L:ℝ)*(x+y+z) ≤ (U:ℝ)*log 2
+  intro L U; constructor
+  · intro h x y z t; linarith [db.triangle_rate_cap_at L U h 0 1 x y z t]
+  · intro t; unfold dal.batch
+    apply (db.duality_old 1 1 (by decide) _ _).mpr; intro H h
+    have op := db.fixed db.old (db.oldBelow 1) 1
+    have pow := seg.power_price (db.Odata 1 1) 1 db.old op H h
+    have mul : ∀ A B, H (db.old.mul A B) = H A+H B
+      intro A B; exact h.additive A B (db.old.mul A B) (op.tensor A B)
+    have f : H dsa.full = log 2
+      have v := sc.evaluate db.old (db.oldBelow 1) 1 (by decide) H h
+      have j := dsa.full_val _ v
+      have q := spectral.log_value 1 (H dsa.full) (by decide)
+      rw [j] at q; linarith
+    rw [pow,pow,f]; unfold dsa.triangle; rw [mul,mul]
+    exact t _ _ _ (db.sites_triangle 0 1 (by decide) H h)
+
+-> db.orbit_check (g : dwg.Grid) (r L U : ℕ) : Prop :=
+  dwg.orbit g r ∧ 0 < r ∧ 3*g.bits*L ≤ r*U
+
++ db.orbit_batch (g : dwg.Grid) (r L U : ℕ) (e : db.orbit_check g r L U) :
+    dal.batch L U
+  obtain ⟨t,p,q⟩ := e
+  apply (db.batch_iff L U).mpr; intro x y z h
+  have f : ((3:ℕ):ℝ) = 3 := by decide
+  have v := (cast_le.real _ _).mpr q; simp only [cast_mul.real,f] at v
+  have a := mul_le_mul_of_nonneg_right.real _ _ _ v (log_nonneg 2 (by decide))
+  have b := mul_le_mul_of_nonneg_left.real _ _ _ (db.orbit_bound g r t 0 1 x y z (by decide) h) (cast_nonneg.real L)
+  by_contra bad
+  have c : (U:ℝ)*log 2 < (L:ℝ)*(x+y+z) := by linarith
+  linarith [mul_lt_mul_of_pos_left.real _ _ _ c ((cast_pos.real r).mpr p)]
+
++ db.triangle_1460 : dal.batch 573 1460
+  exact db.orbit_batch (dwg.Grid.mk 3 3 9 16506 10128 83344) 98129 573 1460 (by decide)

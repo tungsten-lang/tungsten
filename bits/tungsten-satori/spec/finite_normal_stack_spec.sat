@@ -1,0 +1,14 @@
+import finite_normal_stack
+
++ nqt.single : ∃ v, fhn.normal 3 (fbi.map 2 fp.unit) v
+  have a : ∀ x, fbi.orth 2 0 fp.unit x → fbi.orth 2 3 fp.unit x → ∀ i < 2, x i = 0
+    intro x _ h i hi; have t := h i (by omega); rw [finite_l2.dot_comm,fp.read 2 i _ hi] at t; exact t
+  obtain h | h := fhn.either 2 3 0 (by decide) _ _ a
+  · have t := fhn.size 2 3 _ h; omega
+  exact h
+
++ nqt.new_column : fhn.column 2 fp.unit (fp.unit 2) 2 2 = 1 ∧ fhn.column 2 fp.unit (fp.unit 2) 1 2 = 0
+  decide
+
++ nqt.wide : ¬fci.onto 3 (fbi.map 1 fp.unit)
+  intro h; have t := fhn.size 1 3 _ h; omega

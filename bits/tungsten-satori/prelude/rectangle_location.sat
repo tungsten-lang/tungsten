@@ -1,0 +1,53 @@
+-- Interpret the evidence at the certified pair, including at an edge.
+-- Relative intervals are clipped to the rectangle. For ev_x only
+-- the first coordinate is prescribed at nearby solutions.
+import rectangle_evidence
+
+-> ev.local (r : tf.Rect) (f : fq.Form) (x y : ℝ) : ev.Mode → Prop
+  | ev_point => True
+  | ev_x => ev.along r.l r.h x (pg.starts (tf.pairs r f))
+  | ev_y => ev.along r.u r.w y (pg.section (tf.pairs r f) x)
+  | ev_box => r.l < r.h ∧ r.u < r.w ∧ pg.near (fun u v => fq.at u v f) x y
+
++ ev.vary_y (r : tf.Rect) (f : fq.Form) (x y : ℝ) (i : tf.inside r x y)
+    (s : r.u < r.w) (k : fq.at x y (pg.column_core f)) :
+    fq.at x y f ∧ ev.along r.u r.w y (pg.section (tf.pairs r f) x)
+  have z := (pg.column_at x y f).mp k
+  have w : ∀ v, pg.at (pg.flat x) x v f → fq.at x v f
+    intro v; exact pg.sound (pg.flat x) x v (by intro p e; rw [←bp.eval]; exact ic.zeros_eval _ e v) f
+  obtain ⟨d,a,b⟩ := pg.local (pg.flat x) x y f z
+  refine ⟨w y z,s,d,a,?_⟩; intro v l h t
+  exact ⟨⟨i.1,i.2.1,l,h⟩,w v (b x v (by apply abs_lt_of.real <;> linarith) t)⟩
+
++ ev.location (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g)
+    (x y : ℝ) (i : tf.inside r x y) (m : ev.Mode)
+    (s : ev.room r m) (k : fq.at x y (ev.goal f g m)) : fq.at x y f ∧ ev.local r f x y m
+  cases m with s k s k s k s k
+  · exact ⟨k,by decide⟩
+  · exact ev.vary_x r f g pr x y i s k
+  · exact ev.vary_y r f x y i s k
+  · have z := (pg.core_at x y f).mp k
+    have v := pg.sound (all ic.zeros) x y (by intro p u; exact bq.zero p x y u) f z
+    simp only [ev.local]; simp only [ev.room] at s
+    exact ⟨v,s.1,s.2,pg.near_core f x y k⟩
+
+structure ev.Proof := (mode : ev.Mode) (point : tf.Point)
+
+-> ev.check (r : tf.Rect) (f : fq.Form) (g : qf.Form) (t : pg.Test) (c : ev.Proof) : Prop :=
+  ev.test c.mode = t ∧ ev.room r c.mode ∧ tf.verify r (ev.goal f g c.mode) c.point
+
++ ev.sound (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g)
+    (t : pg.Test) (c : ev.Proof) (ok : ev.check r f g t c) :
+    pg.large (tf.pairs r f) t ∧ ∃ x y, tf.Value c.point.a c.point.b x y ∧
+      tf.inside r x y ∧ fq.at x y f ∧ ev.local r f x y c.mode
+  obtain ⟨e,s,k⟩ := ok
+  obtain ⟨x,y,i,w,u⟩ := tf.sound r _ _ k
+  rw [←e]
+  exact ⟨ev.large r f g pr c.mode ⟨s,x,y,i,u⟩,x,y,w,i,ev.location r f g pr x y i c.mode s u⟩
+
+-- Reuse the identical isolating polynomials and bounds for the input.
++ ev.replay (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g)
+    (t : pg.Test) (c : ev.Proof) (ok : ev.check r f g t c) : tf.verify r f c.point
+  obtain ⟨x,y,v,i,u,w⟩ := (ev.sound r f g pr t c ok).2
+  obtain ⟨a,b,h,l,k,z,p⟩ := ok.2.2
+  exact ⟨a,b,h,l,k,z,(tf.test_at _ _ x y v f).mpr u⟩

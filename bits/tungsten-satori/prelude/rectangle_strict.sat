@@ -1,0 +1,52 @@
+-- Strict positivity requires checking every fiber. Even a
+-- single repeated interior root prevents a positive answer.
+import fiber_query
+import sign_sum_interval
+
+-> bp.no_roots (l h : ℝ) (p : list (list ℝ)) : Prop := ss.closed l h (fx.roots p)
+
++ bp.no_roots_iff (l h : ℝ) (p : list (list ℝ)) :
+    bp.no_roots l h p ↔ ∀ x, l ≤ x → x ≤ h → ∀ y, 0 < y → y < 1 → br.value x y p ≠ 0
+  unfold bp.no_roots
+  rw [ss.closed_iff _ _ _ (by intro x; exact (fx.roots_at p x).1)]
+  constructor
+  · intro f x i j; exact (fx.roots_at p x).2.mp (f x i j)
+  · intro f x i j; exact (fx.roots_at p x).2.mpr (f x i j)
+
+-> bp.positive (l h : ℝ) (p : list (list ℝ)) : Prop :=
+  ∀ x, l ≤ x → x ≤ h → ∀ y, 0 ≤ y → y ≤ 1 → 0 < br.value x y p
+
+-> bp.strict (l h : ℝ) (p : list (list ℝ)) : Prop :=
+  h < l ∨ (cq.strict l h (bp.plug 0 p) ∧ cq.strict l h (bp.plug 1 p) ∧ bp.no_roots l h p)
+
++ bp.strict_iff (l h : ℝ) (p : list (list ℝ)) : bp.strict l h p ↔ bp.positive l h p
+  unfold bp.strict; by_cases rev : h < l
+  · constructor
+    · intro ok x i j; exfalso; linarith
+    · intro f; left; exact rev
+  · have ord : l ≤ h := by linarith
+    rw [cq.strict_iff _ _ _ ord,cq.strict_iff _ _ _ ord,bp.no_roots_iff]
+    constructor
+    · intro ok x i j
+      obtain a | b := ok
+      · exfalso; linarith
+      · have v := b.1 x i j
+        have w := b.2.1 x i j
+        rw [bp.plug_at] at v w
+        have c : cq.strict 0 1 (bp.at x p)
+          refine ⟨v,w,?_⟩; right
+          apply (cq.free 0 1 _ (by decide) (ic.eval_nz (bp.at x p) 0 (by linarith))).mpr
+          intro y u t; rw [bp.eval]; exact b.2.2 x i j y u t
+        intro y u t; rw [←bp.eval]; exact (cq.strict_iff 0 1 _ (by decide)).mp c y u t
+    · intro f; right; refine ⟨?_,?_,?_⟩
+      · intro x i j; rw [bp.plug_at,bp.eval]; exact f x i j 0 (by decide) (by decide)
+      · intro x i j; rw [bp.plug_at,bp.eval]; exact f x i j 1 (by decide) (by decide)
+      · intro x i j y a b; linarith [f x i j y (by linarith) (by linarith)]
+
++ bp.nonpositive_iff (l h : ℝ) (p : list (list ℝ)) :
+    ¬bp.strict l h p ↔ ∃ x y, l ≤ x ∧ x ≤ h ∧ 0 ≤ y ∧ y ≤ 1 ∧ br.value x y p ≤ 0
+  constructor
+  · intro no; by_contra bad; apply no; apply (bp.strict_iff l h p).mpr
+    intro x i j y a b; by_contra z; exact bad ⟨x,y,i,j,a,b,by linarith⟩
+  · intro v ok; obtain ⟨x,y,i,j,a,b,z⟩ := v
+    linarith [(bp.strict_iff l h p).mp ok x i j y a b]

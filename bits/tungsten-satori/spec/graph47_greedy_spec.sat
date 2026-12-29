@@ -1,0 +1,16 @@
+import graph47_greedy
+
++ tvq.transposition : g47.swap_at 912 959 911 = 911 ∧ g47.swap_at 912 959 912 = 959 ∧
+    g47.swap_at 912 959 959 = 912 ∧ g47.swap_at 912 912 912 = 912
+  decide
+
++ tvq.stuck (F B D : ℕ → ℕ → ℝ) (C E : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (p : g47.prefix 912 B C D E) (u : g47.family 952 F D E)
+    (z : ¬∃ c b, g47.fits 952 F D E c b) : ¬g47.completable 912 F B C
+  intro t
+  have g := (g47.outcome 912 952 F B D C E h (by decide) (by decide) ⟨u,by decide,by right; exact z⟩ p).mp t
+  omega
+
++ tvq.last (F B D : ℕ → ℕ → ℝ) (C E : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (p : g47.prefix 912 B C D E) (u : g47.family 953 F D E) : g47.completable 912 F B C
+  exact (g47.outcome 912 953 F B D C E h (by decide) (by decide) ⟨u,by decide,by left; rfl⟩ p).mpr (by rfl)

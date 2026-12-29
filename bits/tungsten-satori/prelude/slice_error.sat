@@ -1,0 +1,30 @@
+-- The three test vectors have entries of absolute value at most
+-- one. Only the size of the output box enters the error estimate.
+import slice_forms
+
+-> sl.bounded (n : ℕ) (v : ℕ → ℝ) : Prop := ∀ i < n, |v i| ≤ 1
+
++ sl.accum (n : ℕ) (v x y : ℕ → ℝ) (e : ℝ) (b : sl.bounded n v)
+    (h : ∀ i < n, |x i-y i| ≤ e) :
+    |(∑ i < n, v i*x i)-(∑ i < n, v i*y i)| ≤ (n:ℝ)*e
+  rw [←sum_sub.real]
+  apply le_trans.real _ _ _ (abs_sum_le.real (fun i => v i*x i-v i*y i) n)
+  apply sum_below.le_const.real; intro i hi
+  rw [←mul_sub.real,abs_mul.real]
+  have t := mul_le_mul_of_nonneg_right.real _ _ _ (b i hi) (abs_nonneg.real (x i-y i))
+  linarith [h i hi]
+
+-> sl.close (D : sl.Box) (K L : ℕ → ℕ → ℕ → ℝ) (e : ℝ) : Prop :=
+  ∀ i < D.a, ∀ j < D.b, ∀ k < D.p, |K i j k-L i j k| ≤ e
+
+-> sl.volume (D : sl.Box) : ℝ := (D.p:ℝ)*(D.a:ℝ)*(D.b:ℝ)
+
++ sl.error (D : sl.Box) (K L : ℕ → ℕ → ℕ → ℝ) (x y z : ℕ → ℝ) (e : ℝ)
+    (a : sl.bounded D.a x) (b : sl.bounded D.b y) (p : sl.bounded D.p z)
+    (h : sl.close D K L e) :
+    |sl.test D K x y z - sl.test D L x y z| ≤ sl.volume D*e
+  unfold sl.volume; rw [mul_assoc.real,mul_assoc.real]
+  apply sl.accum _ z _ _ _ p; intro k hk
+  apply sl.accum _ x _ _ _ a; intro i hi
+  apply sl.accum _ y _ _ _ b; intro j hj
+  exact h i hi j hj k hk

@@ -1,0 +1,59 @@
+-- Substitute a family of quotients into a positive semiring
+-- expression, staying in the same syntax. A denominator is
+-- carried once for each argument occurrence, including sums.
+import strassen_expressions
+
+-> frx.den (D : ℕ → sc.Expr) : sc.Expr → sc.Expr
+  | sc_one => sc_one
+  | sc_arg i => D i
+  | sc_sum a b => sc_product (frx.den D a) (frx.den D b)
+  | sc_product a b => sc_product (frx.den D a) (frx.den D b)
+
+-> frx.num (N D : ℕ → sc.Expr) : sc.Expr → sc.Expr
+  | sc_one => sc_one
+  | sc_arg i => N i
+  | sc_sum a b => sc_sum (sc_product (frx.num N D a) (frx.den D b)) (sc_product (frx.num N D b) (frx.den D a))
+  | sc_product a b => sc_product (frx.num N D a) (frx.num N D b)
+
+-> frx.cross (N D : ℕ → sc.Expr) (a b : sc.Expr) : sc.Expr :=
+  sc_product (frx.num N D a) (frx.den D b)
+
++ frx.positive (q : ℕ → ℝ) (pos : ∀ i, 0 < q i) (a : sc.Expr) : 0 < sc.eval q a
+  induction a with i a b u v a b u v
+  · decide
+  · exact pos i
+  · simp only [sc.eval]; linarith
+  · exact mul_pos.real _ _ u v
+
++ frx.clear (N D : ℕ → sc.Expr) (q r : ℕ → ℝ)
+    (t : ∀ i, sc.eval q (N i) = r i*sc.eval q (D i)) (a : sc.Expr) :
+    sc.eval q (frx.num N D a) = sc.eval r a*sc.eval q (frx.den D a)
+  induction a with i a b u v a b u v
+  · simp only [frx.num,frx.den,sc.eval]
+  · exact t i
+  · simp only [frx.num,frx.den,sc.eval,u,v]; ring
+  · simp only [frx.num,frx.den,sc.eval,u,v]; ring
+
++ frx.cross_eq (N D : ℕ → sc.Expr) (q r : ℕ → ℝ)
+    (t : ∀ i, sc.eval q (N i) = r i*sc.eval q (D i)) (a b : sc.Expr) :
+    sc.eval q (frx.cross N D a b) = sc.eval r a*(sc.eval q (frx.den D a)*sc.eval q (frx.den D b))
+  simp only [frx.cross,sc.eval,frx.clear N D q r t a]; ring
+
++ frx.le (N D : ℕ → sc.Expr) (q r : ℕ → ℝ) (pos : ∀ i, 0 < q i)
+    (t : ∀ i, sc.eval q (N i) = r i*sc.eval q (D i)) (a b : sc.Expr) :
+    sc.eval q (frx.cross N D a b) ≤ sc.eval q (frx.cross N D b a) ↔ sc.eval r a ≤ sc.eval r b
+  rw [frx.cross_eq N D q r t a b,frx.cross_eq N D q r t b a,mul_comm.real (sc.eval q (frx.den D b)) (sc.eval q (frx.den D a))]
+  have p := mul_pos.real _ _ (frx.positive q pos (frx.den D a)) (frx.positive q pos (frx.den D b))
+  constructor
+  · intro h; by_contra bad
+    have u : sc.eval r b < sc.eval r a := by linarith
+    linarith [mul_lt_mul_of_pos_right.real _ _ _ u p]
+  · intro h; exact mul_le_mul_of_nonneg_right.real _ _ _ h (by linarith)
+
++ frx.lt (N D : ℕ → sc.Expr) (q r : ℕ → ℝ) (pos : ∀ i, 0 < q i)
+    (t : ∀ i, sc.eval q (N i) = r i*sc.eval q (D i)) (a b : sc.Expr) :
+    sc.eval q (frx.cross N D a b) < sc.eval q (frx.cross N D b a) ↔ sc.eval r a < sc.eval r b
+  have p := frx.le N D q r pos t b a
+  constructor
+  · intro h; by_contra bad; linarith [p.mpr (by linarith)]
+  · intro h; by_contra bad; linarith [p.mp (by linarith)]

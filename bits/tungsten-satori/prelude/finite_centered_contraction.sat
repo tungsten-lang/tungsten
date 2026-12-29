@@ -1,0 +1,55 @@
+-- A centered combination of the residual matrices has squared
+-- norm 48 times the squared norm of its coefficients.
+import finite_normal_average
+import finite_crossing_cubic
+
+-> fov.combo (d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (z : ℕ → ℝ) (j : ℕ) : ℕ → ℝ :=
+  finite_l2.transform d (fun t => M t j) z
+
++ fov.combine (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (z : ℕ → ℝ) (Y : ℕ → ℕ → ℝ) :
+    smq.inner k Y (fov.combo d M z) = ∑ i < d, z i*smq.inner k Y (M i)
+  have e : ∀ j, finite_l2.dot k (Y j) (fov.combo d M z j) =
+      ∑ i < d, z i*finite_l2.dot k (Y j) (M i j)
+    intro j; rw [fov.combo,fbi.adjoint]
+    change (∑ i < d, z i*fbi.map k (fun t => M t j) (Y j) i) = ∑ i < d, z i*finite_l2.dot k (Y j) (M i j)
+    apply sum_below.congr; intro i hi; rw [fbi.map,finite_l2.dot_comm]
+  unfold smq.inner; simp only [e]; rw [sum_below.swap.real]; apply sum_below.congr; intro i hi; rw [sum_const_mul.real]
+
++ fov.read (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ)
+    (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = 48*fp.unit i j+1)
+    (z : ℕ → ℝ) (u : finite_l2.dot d z fov.one = 0) (i : ℕ) (hi : i < d) :
+    smq.inner k (M i) (fov.combo d M z) = 48*z i
+  have e : smq.inner k (M i) (fov.combo d M z) =
+      48*finite_l2.dot d z (fp.unit i)+finite_l2.dot d z fov.one
+    rw [fov.combine]; unfold finite_l2.dot
+    rw [←sum_const_mul.real,←sum_add.real]; apply sum_below.congr; intro j hj
+    rw [g i hi j hj,fov.one]; ring
+  rw [e,fp.read d i _ hi,u]; ring
+
++ fov.weights (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ)
+    (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = 48*fp.unit i j+1)
+    (D : ℕ → ℕ → ℝ) (c : fov.centered d D) :
+    (∑ i < d, smq.inner k (M i) (fov.combo d M (D i))) = 0 ∧
+    (∑ i < d, smq.inner k (fov.combo d M (D i)) (fov.combo d M (D i))) = 48*smq.inner d D D
+  constructor
+  · have e : (∑ i < d, smq.inner k (M i) (fov.combo d M (D i))) = 48*smq.tr d D
+      unfold smq.tr; rw [←sum_const_mul.real]; apply sum_below.congr; intro i hi
+      exact fov.read k d M g _ (c.2 i hi) i hi
+    rw [e,c.1]; ring
+  change (∑ i < d, smq.inner k (fov.combo d M (D i)) (fov.combo d M (D i))) = 48*(∑ i < d, finite_l2.dot d (D i) (D i))
+  rw [←sum_const_mul.real]; apply sum_below.congr; intro i hi
+  rw [fov.combine,finite_l2.dot,←sum_const_mul.real]; apply sum_below.congr; intro j hj
+  rw [smq.swap,fov.read k d M g (D i) (c.2 i hi) j hj]; ring
+
++ fov.measure (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (D : ℕ → ℕ → ℝ) (x : ℕ → ℝ) :
+    smq.inner d D (fhn.gram k (fbt.rows k M x)) =
+      ∑ i < d, ∑ j < k, finite_l2.dot k (M i j) x*finite_l2.dot k (fov.combo d M (D i) j) x
+  change (∑ i < d, finite_l2.dot d (D i) (fhn.gram k (fbt.rows k M x) i)) =
+    ∑ i < d, ∑ j < k, finite_l2.dot k (M i j) x*finite_l2.dot k (fov.combo d M (D i) j) x
+  apply sum_below.congr; intro i hi
+  rw [fhn.gram,←fbi.adjoint]
+  change (∑ j < k, fbt.rows k M x i j * finite_l2.transform d (fbt.rows k M x) (D i) j) =
+    ∑ j < k, finite_l2.dot k (M i j) x*finite_l2.dot k (fov.combo d M (D i) j) x
+  apply sum_below.congr; intro j hj
+  rw [fov.combo,finite_l2.dot_comm k (finite_l2.transform d (fun t => M t j) (D i)),fbi.adjoint,
+    fbt.rows,fp.apply,fbi.map,finite_l2.transform,finite_l2.dot]

@@ -1,0 +1,37 @@
+-- Substitute under arbitrary extra rules, including restrictions
+-- that do not themselves support the direction sweep.
+import monomial_rank
+
+-> mr.distance (d : ℕ) (f g : qp.Rule) : pg.Dimension :=
+  mr.dimension d (qp.changed f g)
+
++ mr.distance_eq (d : ℕ) (f g : qp.Rule) : mr.distance d f g = qp.distance d f g
+  unfold mr.distance; unfold qp.distance; rw [mr.dimension_eq,qp.split_eq]
+
+-> mr.agrees (d : ℕ) (f g : qp.Rule) (t : pg.Test) : Prop :=
+  ¬mr.rule d (qp.changed f g) t
+
++ mr.agrees_iff (d : ℕ) (f g : qp.Rule) (t : pg.Test) :
+    mr.agrees d f g t ↔ qp.agrees d f g t
+  unfold mr.agrees; unfold qp.agrees; unfold qp.distance; rw [mr.rule_iff,qp.split_eq]
+
++ mr.exact_iff (d : ℕ) (f g : qp.Rule) (s : ℝ) (hs : 0 < s) :
+    mr.distance d f g = pg_empty ↔
+      ∀ H, spectral.Point (db.Ndata d s) H → (qp.holds H f ↔ qp.holds H g)
+  rw [mr.distance_eq,qp.exact_iff d s hs]
+
++ mr.substitute_iff (d : ℕ) (f g : qp.Rule) (t : pg.Test) :
+    mr.agrees d f g t ↔ ∀ h, mr.rule d (qp_and h f) t ↔ mr.rule d (qp_and h g) t
+  rw [mr.agrees_iff,qp.substitute_iff]; simp only [mr.rule_iff]
+
++ mr.ready_change (f g : qp.Rule) (a : mr.ready f) (b : mr.ready g) : mr.ready (qp.changed f g)
+  simp only [qp.changed,mr.ready,a,b]
+
++ mr.counterexample (d : ℕ) (f g : qp.Rule) (h : ¬mr.agrees d f g pg_some) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ ∀ s : ℝ, 0 < s →
+      spectral.Point (db.Ndata d s) (fun X => s*log (V X)) ∧
+      ¬(qp.holds (fun X => s*log (V X)) f ↔ qp.holds (fun X => s*log (V X)) g)
+  unfold mr.agrees at h
+  obtain ⟨V,v,w⟩ := mr.uniform d (qp.changed f g) (by tauto)
+  refine ⟨V,v,?_⟩; intro s k
+  exact ⟨(w s k).1,(qp.changed_at _ _ _).mp (w s k).2⟩

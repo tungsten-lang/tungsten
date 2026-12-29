@@ -1,0 +1,44 @@
+-- Recover a smaller equivalent target before projecting its fibers.
+-- Replay against the original formula uses exactly the same tower.
+import rectangle_probe
+import rectangle_branches
+
+-> ev.union : list fq.Form → fq.Form
+  | [] => fq_pos []
+  | a :: xs => pg.disj a (ev.union xs)
+
++ ev.union_at (x y : ℝ) (xs : list fq.Form) :
+    fq.at x y (ev.union xs) ↔ pg.any (fq.at x y) xs
+  induction xs with a xs i
+  · simp only [ev.union,pg.any]; exact pg.bot x y
+  · simp only [ev.union,pg.any,pg.disj_at,i]
+
+-> ev.prune (f : fq.Form) : fq.Form := ev.union (pg.dnf f)
+
++ ev.prune_at (x y : ℝ) (f : fq.Form) : fq.at x y (ev.prune f) ↔ fq.at x y f
+  rw [ev.prune,ev.union_at,pg.dnf_at]
+
++ ev.prune_eq (r : tf.Rect) (f : fq.Form) : tf.dimension r (ev.prune f) = tf.dimension r f
+  apply tf.congr_dim; intro x y i; exact ev.prune_at x y f
+
++ ev.restore (r : tf.Rect) (f : fq.Form) (c : tf.Point) (h : tf.verify r (ev.prune f) c) :
+    tf.verify r f c
+  obtain ⟨x,y,i,v,u⟩ := tf.sound r _ _ h
+  obtain ⟨a,b,t,l,k,z,p⟩ := h
+  exact ⟨a,b,t,l,k,z,(tf.test_at _ _ x y v f).mpr ((ev.prune_at x y f).mp u)⟩
+
++ ev.restore_local (r : tf.Rect) (f : fq.Form) (x y : ℝ) (m : ev.Mode)
+    (h : ev.local r (ev.prune f) x y m) : ev.local r f x y m
+  cases m with h h h h
+  · exact h
+  · simp only [ev.local] at h; obtain ⟨s,d,i,k⟩ := h
+    simp only [ev.local]; refine ⟨s,d,i,?_⟩; intro u l b w
+    obtain ⟨v,p⟩ := k u l b w
+    exact ⟨v,p.1,(ev.prune_at u v f).mp p.2⟩
+  · simp only [ev.local] at h; obtain ⟨s,d,i,k⟩ := h
+    simp only [ev.local]; refine ⟨s,d,i,?_⟩; intro v l b w
+    have p := k v l b w
+    exact ⟨p.1,(ev.prune_at x v f).mp p.2⟩
+  · simp only [ev.local] at h ⊢
+    refine ⟨h.1,h.2.1,?_⟩
+    exact pg.widen _ _ x y h.2.2 (by intro u v; exact (ev.prune_at u v f).mp)

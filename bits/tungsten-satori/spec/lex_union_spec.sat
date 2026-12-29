@@ -1,0 +1,41 @@
+import rectangle_listing_union
+
+-> ju.r : tf.Rect := tf.Rect.mk 0 1 0 1
+-> ju.a : tf.Point := tf.Point.mk (alg.Root.mk [0,1] 0 1) (tf.Root.mk [[],[1]] 0 1)
+-> ju.b : tf.Point := tf.Point.mk ju.a.a (tf.Root.mk [[-1],[1]] 0 1)
+-> ju.c : tf.Point := tf.Point.mk (alg.Root.mk [-1,1] 0 1) ju.a.b
+-> ju.d : tf.Point := tf.Point.mk ju.c.a ju.b.b
+-> ju.alias : tf.Point := tf.Point.mk (alg.Root.mk [0,0,1] 0 0) (tf.Root.mk [[],[],[1]] 0 0)
+-> ju.low : fq.Form := fq_and (fq_eq [[0,1]]) (fq_eq [[],[1]])
+-> ju.high : fq.Form := fq_and (fq_eq [[-1,1]]) (fq_eq [[-1],[1]])
+-> ju.both : fq.Form := fq_or ju.high (fq_or ju.low ju.high)
+
++ ju.across : lx.merge [ju.a,ju.d] [ju.b,ju.c] = [ju.a,ju.b,ju.c,ju.d]
+  decide
+
++ ju.again : lx.merge [ju.a,ju.b,ju.d] [ju.alias,ju.c,ju.d] = [ju.a,ju.b,ju.c,ju.d]
+  decide
+
++ ju.prefer : lx.merge [ju.alias] [ju.a] = [ju.alias]
+  decide
+
++ ju.unresolved : lx.union (lx_list [ju.a]) lx_more = lx_more
+  decide
+
++ ju.many : lx.union lx_more lx_infinite = lx_infinite
+  decide
+
++ ju.deep : tf.enumerate ju.r ju.both 0 0 = lx_more
+  decide
+
++ ju.shallow : tf.branches ju.r ju.both 0 0 = lx_list [ju.a,ju.d]
+  decide
+
++ ju.replay : tf.accept_list ju.r ju.both 1 [ju.a,ju.d]
+  decide
+
+#axioms lx.interleave_ok
+#axioms lx.merge_ok
+#axioms lx.union_enumeration
+#axioms tf.branches_ok
+#axioms tf.accept_merge

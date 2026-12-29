@@ -1,0 +1,29 @@
+-- Disjoint bases for the normalized sign matrix.
+import simple_pairing_converse
+import finite_disjoint_bases
+
++ spn.reverse (k r : ℕ) (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) :
+    spn.frame k r B A
+  intro i hi j hj; rw [finite_l2.dot_comm,p j hj i hi]; constructor <;> intro y <;> omega
+
++ spn.support (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) :
+    fsb.robust k r B ∧ fsb.joint k r B
+  obtain ⟨U,V,h⟩ := spn.simple k r y 1 A B p
+  let X := sfm.pad r V (sdl.cols B) (sdl.cols B)
+  let Y := sfm.pad r U (spn.left k 1 A B) (sdl.cols A)
+  have t : sdl.fit k r 1 X Y
+    rw [X_def,Y_def]; exact ⟨by decide,y,sfm.transpose _ _ _ _ _ _ (sfm.matrix_of_simple _ _ _ _ _ _ _ _ _ _ h)⟩
+  have u : alt.split k r X B B
+    intro i hi j hj s hs; rw [X_def]; unfold sfm.pad; rw [if_neg (by omega)]; unfold sdl.cols; trivial
+  have v : alt.split k r Y (sdl.cols (spn.left k 1 A B)) A
+    intro i hi j hj s hs; rw [Y_def]; unfold sfm.pad; rw [if_neg (by omega)]; unfold sdl.cols; trivial
+  exact ⟨sdi.robust k r (by omega) 1 X Y t B B u,sdi.joint k r l 1 X Y t B B _ _ u v⟩
+
++ spn.bases (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) (i : ℕ) :
+    ∃ T S P Q, fbi.pair k k P (fsb.pick A T) ∧ fbi.pair k k Q (fsb.pick B S) ∧
+      (∀ j < k, T j < r ∧ T j ≠ i) ∧ (∀ j < k, S j < r ∧ S j ≠ i) ∧
+      ∀ j < k, ∀ t < k, T j ≠ S t
+  obtain ⟨b,c⟩ := spn.support k r l y A B p
+  exact fsb.disjoint k r i A B (spn.support k r l y B A (spn.reverse k r A B p)).1 b c

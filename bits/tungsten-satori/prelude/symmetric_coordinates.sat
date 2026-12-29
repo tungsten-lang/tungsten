@@ -1,0 +1,51 @@
+-- An ordered enumeration of the upper triangle, with multiplicities
+-- giving the full square sum for any symmetric function.
+import symmetric_flattening
+
+-> symc.mult (i j : ℕ) : ℝ := if i = j then 1 else 2
+
+-> symc.basis (k m : ℕ) (a b : ℕ → ℕ) : Prop :=
+  sfm.triangle k m a b ∧
+  (∀ i < k, ∀ j < k, i ≤ j → ∃ s < m, a s = i ∧ b s = j) ∧
+  ∀ f : ℕ → ℕ → ℝ, (∀ i j, f i j = f j i) →
+    (∑ s < m, symc.mult (a s) (b s)*f (a s) (b s)) = ∑ i < k, ∑ j < k, f i j
+
++ symc.step (k m : ℕ) (a b : ℕ → ℕ) (h : symc.basis k m a b) :
+    symc.basis (k+1) (m+k+1) (fun i => if i < m then a i else i-m)
+      (fun i => if i < m then b i else k)
+  refine ⟨sfm.append k m a b h.1,?_,?_⟩
+  · intro i hi j hj s; by_cases l : j = k
+    · refine ⟨m+i,by omega,?_⟩; rw [if_neg (by omega),if_neg (by omega)]; omega
+    · obtain ⟨u,q,d,v⟩ := h.2.1 i (by omega) j (by omega) s
+      refine ⟨u,by omega,?_⟩; rw [if_pos q,if_pos q]; exact ⟨d,v⟩
+  · intro f q
+    let G := fun s => symc.mult (if s < m then a s else s-m) (if s < m then b s else k)*f (if s < m then a s else s-m) (if s < m then b s else k)
+    have first : (∑ i < m, G i) = ∑ i < k, ∑ j < k, f i j
+      rw [←h.2.2 f q]; apply sum_below.congr; intro i hi
+      rw [G_def,if_pos hi,if_pos hi]
+    have next : (∑ i < k, G (m+i)) = 2*(∑ i < k, f i k)
+      rw [←sum_const_mul.real]; apply sum_below.congr; intro i hi
+      have e : m+i-m = i := by omega
+      have u : ¬m+i < m := by omega
+      rw [G_def,if_neg u,if_neg u,e]; unfold symc.mult; rw [if_neg (by omega)]
+    have last : G (m+k) = f k k
+      have e : m+k-m = k := by omega
+      have u : ¬m+k < m := by omega
+      rw [G_def,if_neg u,if_neg u,e]; unfold symc.mult; ring
+    have row : (∑ i < k, ∑ j < k+1, f i j) = (∑ i < k, ∑ j < k, f i j)+(∑ i < k, f i k)
+      rw [←sum_add.real]; apply sum_below.congr; intro i hi; rw [sum_below_succ]
+    have col : (∑ i < k, f k i) = ∑ i < k, f i k
+      apply sum_below.congr; intro i hi; exact q _ _
+    have result : (∑ i < m+k+1, G i) = ∑ i < k+1, ∑ j < k+1, f i j
+      rw [sum_below_succ,sum_below.split.real G m k,first,next,last,sum_below_succ,row,sum_below_succ,col]; ring
+    rw [G_def] at result; exact result
+
++ symc.exists (k : ℕ) : ∃ m a b, 2*m = k*(k+1) ∧ symc.basis k m a b
+  induction k with k ih
+  · refine ⟨0,fun i => i,fun i => i,by decide,?_,?_,?_⟩
+    · constructor <;> intro i hi <;> omega
+    · intro i hi; omega
+    · intro f q; simp
+  · obtain ⟨m,a,b,u,v⟩ := ih
+    refine ⟨m+k+1,fun i => if i < m then a i else i-m,fun i => if i < m then b i else k,?_,symc.step k m a b v⟩
+    rw [succ_eq_add_one.nat]; linarith

@@ -1,0 +1,15 @@
+import finite_mixed_compression
+
++ cmt.no_outputs (d : ℕ) (F : α → ℕ → ℝ) (E : α → Prop) (H : α → β → ℕ → ℝ) (R : β → Prop) (a : fcm.mixed d F E H R) (t : β) (r : R t)
+    (b : ∀ x, E x → ∀ u, R u → fcm.support d 0 fp.unit (H x u)) :
+    ∀ x, E x → ∀ u, R u → ∀ w, finite_l2.dot d (H x u) w = 0
+  obtain ⟨m,l,P,f⟩ := fcm.compress d F E H R a t r 0 fp.unit b
+  intro x e; exact f x e (by intro i hi; omega)
+
++ cmt.one_input (d : ℕ) (F : α → ℕ → ℝ) (E : α → Prop) (H : α → β → ℕ → ℝ) (R : β → Prop) (a : fcm.mixed d F E H R) (t : β) (r : R t)
+    (p : ℕ → ℝ) (b : ∀ x, E x → ∀ u, R u → ∀ z, finite_l2.dot d p z = 0 → finite_l2.dot d (H x u) z = 0) :
+    ∃ m ≤ 1, ∃ P, ∀ x, E x → fbi.orth d m P (F x) → ∀ u, R u → finite_l2.dot d (H x u) (H x u) = 0
+  have s : ∀ x, E x → ∀ u, R u → fcm.support d 1 (fun i => p) (H x u)
+    intro x e u f z g; exact b x e u f z (g 0 (by decide))
+  obtain ⟨m,l,P,v⟩ := fcm.compress d F E H R a t r 1 _ s
+  exact ⟨m,l,P,by intro x e h u f; exact v x e h u f (H x u)⟩

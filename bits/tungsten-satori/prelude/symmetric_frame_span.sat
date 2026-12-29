@@ -1,0 +1,41 @@
+-- A square frame of symmetric squares already spans the original
+-- vector space. Use the diagonal coordinates to recover each axis.
+import symmetric_frame_identity
+
+-> sqf.span (k n : ℕ) (A : ℕ → ℕ → ℝ) (W : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < k, ∀ j < k, finite_l2.transform n A (W i) j = fp.unit i j
+
++ sqf.axes (k n : ℕ) (y : 2*n = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (d e c : ℝ) (p : sqf.frame k n A B d e)
+    (u : c*e = d+(n:ℝ)*e) (v : c*d ≠ 0) :
+    ∃ W, sqf.span k n A W
+  refine ⟨fun i t => 1/(c*d)*(c*(B t i*B t i)-sqf.form n B i i)*A t i,?_⟩
+  intro i a j b
+  have h := sqf.identity k n y A B d e c (c*d/2) p u v (by ring) i j i i a b a a
+  have z : sfm.kernel (c*d/2) (c*d/2) i j i i = c*d*fp.unit i j
+    unfold sfm.kernel; unfold fp.unit
+    by_cases r : i = j
+    · rw [r]; ring
+    · have q : j ≠ i := by omega
+      rw [if_neg q,if_neg q]; ring
+  rw [z] at h
+  have g : finite_l2.transform n A (fun t => 1/(c*d)*(c*(B t i*B t i)-sqf.form n B i i)*A t i) j =
+      1/(c*d)*sqf.value n A B c i j i i
+    unfold finite_l2.transform; unfold sqf.value; unfold sqf.sum; unfold sqf.form
+    rw [←sum_mul_const.real,←sum_const_mul.real,←sum_sub.real,←sum_const_mul.real]
+    apply sum_below.congr; intro t ht; ring
+  rw [g,h,←mul_assoc.real,mul_div_cancel.real _ _ v,one_mul.real]
+
++ sqf.reverse (k n : ℕ) (A B : ℕ → ℕ → ℝ) (d e : ℝ) (p : sqf.frame k n A B d e) :
+    sqf.frame k n B A d e
+  intro i u j v
+  rw [finite_l2.dot_comm,p j v i u]; unfold fp.unit
+  by_cases r : i = j
+  · rw [r]
+  · rw [if_neg r,if_neg (by omega)]
+
++ sqf.read (k n : ℕ) (A W : ℕ → ℕ → ℝ) (h : sqf.span k n A W)
+    (i : ℕ) (hi : i < k) (x : ℕ → ℝ) :
+    finite_l2.dot n (W i) (fbi.map k A x) = x i
+  rw [←fbi.adjoint,←fp.read k i x hi]; unfold finite_l2.dot
+  apply sum_below.congr; intro j hj; rw [h i hi j hj]

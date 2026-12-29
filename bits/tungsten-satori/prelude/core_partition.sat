@@ -1,0 +1,52 @@
+-- Read a coordinate through lookup, and split any stable selection
+-- into disjoint yes and no cases without a uniqueness assumption.
+import core_restrict
+
++ mrf.at_bound (q : α → Prop) (xs : list α) : ∀ i, mco.at q xs i → i < length xs
+  induction xs with i h a xs ih i h
+  · exact False.elim h
+  · simp only [length]; by_cases z : i = 0
+    · omega
+    · simp only [mco.at,if_neg z] at h; have k := ih (i-1) h; omega
+
++ mrf.at_read (q : α → Prop) (xs : list α) (a : α) :
+    ∀ i, mri.lookup xs i = [a] → (mco.at q xs i ↔ q a)
+  induction xs with i h x xs ih i h
+  · have k := (mri.lookup_ok [] a i h).1; simp only [length] at k; omega
+  · cases i with e j z0 e
+    · have k := (mco.parts x a [] [] e).1
+      simp only [mco.at,k]
+    · have z : ¬j+1 = 0 := by omega
+      simp only [mco.at,succ_eq_add_one.nat,if_neg z]
+      have k : j+1-1 = j := by omega
+      rw [k]; exact ih j e
+
++ mrf.allowed (q : ℕ → α → Prop) (v : list α) :
+    ∀ i, mrf.allow q v i ↔ ∀ j a, mri.lookup v j = [a] → q (i+j) a
+  induction v with i x v ih i
+  · constructor
+    · intro h j a e; have k := (mri.lookup_ok [] a j e).1; simp only [length] at k; omega
+    · intro h; trivial
+  · simp only [mrf.allow,ih]
+    constructor
+    · intro h j a e
+      cases j with u k z0 u
+      · have z := (mco.parts x a [] [] u).1
+        rw [←z]; exact h.1
+      · have z : i + (k+1) = i+1+k := by omega
+        rw [succ_eq_add_one.nat,z]; exact h.2 k a u
+    · intro h; constructor
+      · exact h 0 x rfl
+      · intro j a e
+        have z : i+1+j = i+(j+1) := by omega
+        rw [z]; exact h (j+1) a e
+
++ mrf.refine (p q s : α → Prop) (xs : list α) (e : ∀ a ∈ xs, q a ↔ p a ∧ s a) :
+    filter q xs = filter s (filter p xs)
+  rw [mrf.both]; exact mrf.ext_on q (fun a => p a ∧ s a) xs e
+
++ mrf.partition (p q r s : α → Prop) (xs : list α)
+    (e : ∀ a ∈ xs, q a ↔ p a ∧ s a) (f : ∀ a ∈ xs, r a ↔ p a ∧ ¬s a) :
+    length (filter q xs) + length (filter r xs) = length (filter p xs)
+  rw [mrf.refine p q s xs e,mrf.refine p r (fun a => ¬s a) xs f]
+  exact mrf.split _ _

@@ -1,0 +1,52 @@
+-- Rotate back at the level of points. The inverse relation is defined
+-- on every rotated old tensor, which suffices for partial extension.
+import dyadic_fiber_relabel
+
+-> rd.reverse_match (d : ℕ) (Y : db.New) (X : db.Old) : Prop := rd.match d X Y
+
++ rd.reverse_map (d : ℕ) :
+    sc.PartialMap db.new (db.newBelow d) db.old (db.oldBelow (d+1)) (rd.reverse_match d)
+  refine ⟨rd.one d,?_,?_,?_⟩
+  · intro U V X Y x y; exact rd.mul d X Y U V x y
+  · intro U V X Y x y; exact rd.add d X Y U V x y
+  · intro U V X Y x y h; exact (rd.compare d X Y U V x y).mpr h
+
++ db.unrotate_point (d : ℕ) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata (d+1) s) H) :
+    ∃ G, spectral.Point (db.Ndata d s) G ∧ ∀ X, G (db.rotate X) = H X
+  obtain ⟨G,g,f⟩ := sc.transport_all db.new _ db.old _ _ (rd.reverse_map d) s hs
+    (db.ranked d s) (db.strict_comparison d s hs) H h
+  exact ⟨G,g,by intro X; exact f (db.rotate X) X (rd.rotate d X)⟩
+
++ db.unrotate_val (d : ℕ) (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow (d+1)) V) :
+    ∃ W, sc.Val db.new (db.newBelow d) W ∧ ∀ X, W (db.rotate X) = V X
+  obtain ⟨W,w,f⟩ := sc.transport_values db.new _ db.old _ _ (rd.reverse_map d)
+    (db.ranked d 1) (db.strict_comparison d 1 (by decide)) V v
+  exact ⟨W,w,by intro X; exact f (db.rotate X) X (rd.rotate d X)⟩
+
++ rd.match_form (d : ℕ) (X : db.Old) (Y : db.New) (f : da.Iso (dp.form (d+1) X) (rd.form d Y)) :
+    rd.match d X Y
+  have t := dp.visible (d+1) X; have e : d+1+2 = d+3 := by omega
+  rw [e] at t
+  exact da.trans _ _ _ (da.symm _ _ t) (dm.iso (d+3) _ _ f)
+
++ db.rotated_ac (d : ℕ) (s : ℝ) (G : db.New → ℝ) (g : spectral.Point (db.Ndata d s) G) :
+    G (db.rotate (db.ac (d+1) d)) = G db.bp
+  have f := dsym.ac (d+1) d (by omega)
+  have e : d+1+1 = d+2 := by omega
+  rw [e] at f
+  have a := rd.match_form d _ _ (da.trans _ _ _ f (da.symm _ _ (dsym.bp d)))
+  exact sc.same_price db.new (db.newBelow d) s G g _ _ (rd.same d _ _ a)
+
++ db.rotated_bc (d : ℕ) (s : ℝ) (G : db.New → ℝ) (g : spectral.Point (db.Ndata d s) G) :
+    G (db.rotate (db.bc (d+1) d)) = G db.ab
+  have f := dsym.bc (d+1) d (by omega)
+  rw [dsym.edge_eq] at f
+  have a := rd.match_form d _ _ (da.trans _ _ _ f (da.symm _ _ (dsym.ab d)))
+  exact sc.same_price db.new (db.newBelow d) s G g _ _ (rd.same d _ _ a)
+
++ db.old_triangle (d : ℕ) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata (d+1) s) H) :
+    db.triangle d s (H db.wire) (H (db.ac (d+1) d)) (H (db.bc (d+1) d))
+  obtain ⟨G,g,f⟩ := db.unrotate_point d s hs H h
+  exact ⟨G,g,by rw [←db.rotated_price d s G g,f],by rw [←db.rotated_ac d s G g,f],by rw [←db.rotated_bc d s G g,f]⟩

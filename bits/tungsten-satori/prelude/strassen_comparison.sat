@@ -1,0 +1,68 @@
+-- Strict Strassen duality for fixed-support data with calibration
+-- on every sum of units. Only finite upper bounds are needed for
+-- separation. The converse uses the concrete unit lower bound.
+import strassen_closure
+import dyadic_order
+
+-> sc.strict (D : spectral.Data α) (s : ℝ) (x y : α) : Prop :=
+  ∀ H, spectral.Point D H → spectral.value s (H x) < spectral.value s (H y)
+
++ sc.diagonal (B : seg.Ops α) (le : α → α → Prop) (V : α → ℝ) (v : sc.Val B le V)
+    (n : ℕ) : V (seg.more B B.one n) = ((n+1:ℕ):ℝ)
+  induction n with n ih
+  · simp [seg.more,v.one]
+  · change V (B.add (seg.more B B.one n) B.one) = ((n+1+1:ℕ):ℝ)
+    rw [v.add,ih,v.one,cast_succ.real (n+1)]
+
++ sc.point (B : seg.Ops α) (le : α → α → Prop) (s : ℝ) (hs : 0 < s)
+    (V : α → ℝ) (v : sc.Val B le V) : spectral.Point (db.system B le s) (fun x => s*log (V x))
+  refine ⟨?_,?_,?_,?_⟩
+  · intro x a m
+    change db.units B s x a at m; unfold db.units at m
+    obtain u | w := m
+    · rw [u.1,u.2,v.one,log_one,mul_zero.real]
+    · obtain ⟨n,e,f⟩ := w; rw [e,f,sc.diagonal B le V v n]
+  · intro x y r
+    apply mul_le_mul_of_nonneg_left.real
+    · exact (log_le_log _ _ (v.positive x) (v.positive y)).mpr (v.mono x y r)
+    · linarith
+  · intro x y z r
+    change z = B.mul x y at r
+    rw [r,v.mul,log_mul _ _ (v.positive x) (v.positive y)]; ring
+  · intro x y z t r p
+    change z = B.add x y ∧ t = s at r
+    rw [r.2,spectral.value_log _ _ hs (v.positive z),spectral.value_log _ _ hs (v.positive x),
+      spectral.value_log _ _ hs (v.positive y),r.1,v.add]
+
++ sc.evaluate (B : seg.Ops α) (le : α → α → Prop) (s : ℝ) (hs : 0 < s)
+    (H : α → ℝ) (p : spectral.Point (db.system B le s) H) :
+    sc.Val B le (fun x => spectral.value s (H x))
+  have ops := db.fixed B le s
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · rw [p.calibrated _ _ ops.unit]; unfold spectral.value; rw [div_def.real,zero_mul.real,exp_zero]
+  · intro x; exact spectral.value_pos _ _
+  · intro x y r; exact spectral.value_mono _ _ _ hs (p.monotone x y r)
+  · intro x y; exact p.direct _ _ _ _ (ops.sum x y) hs
+  · intro x y; exact spectral.multiplicative _ H p _ _ _ s (ops.tensor x y)
+
++ sc.certificate (B : seg.Ops α) (le : α → α → Prop) (s : ℝ) (hs : 0 < s)
+    (bound : sc.bounded B le) (x y : α) (all : sc.strict (db.system B le s) s x y) :
+    sc.gain B (sc.generated B le) x y
+  have e := sc.include B le
+  obtain g | sep := sc.dichotomy B _ (sc.closure B le) (sc.lift_bound B le _ e bound) x y
+  · exact g
+  · obtain ⟨V,v,bad⟩ := sep
+    have val : sc.Val B le V
+      refine ⟨v.one,v.positive,?_,v.add,v.mul⟩
+      intro a b r; exact v.mono a b (e a b r)
+    have lt := all _ (sc.point B le s hs V val)
+    rw [spectral.value_log _ _ hs (v.positive x),spectral.value_log _ _ hs (v.positive y)] at lt
+    exfalso; linarith
+
++ sc.strict_iff (B : seg.Ops α) (le : α → α → Prop) (s : ℝ) (hs : 0 < s) (low : ∀ x, le B.one x)
+    (bound : sc.bounded B le) (x y : α) :
+    sc.strict (db.system B le s) s x y ↔ sc.gain B (sc.generated B le) x y
+  constructor
+  · exact sc.certificate B le s hs bound x y
+  · intro g H p
+    exact sc.gain_lt B le low _ (sc.evaluate B le s hs H p) x y g

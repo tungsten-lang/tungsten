@@ -1,0 +1,36 @@
+-- The homogeneous lift of a convex set is closed under addition.
+-- Weight zero is allowed even for points outside the set.
+import arith
+import scale
+
+-> phx.convex (P : ℝ → ℝ → Prop) : Prop :=
+  ∀ x y u v r s : ℝ, P x y → P u v → 0 ≤ r → 0 ≤ s → r+s = 1 →
+    P (r*x+s*u) (r*y+s*v)
+
+-> phx.lift (P : ℝ → ℝ → Prop) (x y z : ℝ) : Prop :=
+  (x = 0 ∧ y = 0 ∧ z = 0) ∨ (0 < z ∧ P (x/z) (y/z))
+
++ phx.ray (P : ℝ → ℝ → Prop) (x y r : ℝ) (k : 0 ≤ r) (h : 0 < r → P x y) :
+    phx.lift P (r*x) (r*y) r
+  by_cases i : 0 < r
+  · right; refine ⟨i,?_⟩
+    rw [mul_div_cancel_left.real r x (by linarith),mul_div_cancel_left.real r y (by linarith)]
+    exact h i
+  · have e : r = 0 := by linarith
+    left; rw [e]; exact ⟨by ring,by ring,rfl⟩
+
++ phx.scale (x r s : ℝ) (i : 0 < r) : r/s*(x/r) = x/s
+  rw [div_mul_div.real, mul_comm.real s r]
+  rw [mul_div_mul_left.real x s r (by linarith)]
+
++ phx.sum (P : ℝ → ℝ → Prop) (k : phx.convex P) (x y r u v s : ℝ)
+    (a : phx.lift P x y r) (b : phx.lift P u v s) : phx.lift P (x+u) (y+v) (r+s)
+  obtain i | i := a
+  · rw [i.1,i.2.1,i.2.2,zero_add.real,zero_add.real,zero_add.real]; exact b
+  obtain j | j := b
+  · rw [j.1,j.2.1,j.2.2,add_zero.real,add_zero.real,add_zero.real]; right; exact i
+  have p := i.1; have q := j.1; have g : 0 < r+s := by linarith
+  have t : r/(r+s)+s/(r+s) = 1 := by rw [←add_div.real,div_self.real _ (by linarith)]
+  have e := k _ _ _ _ (r/(r+s)) (s/(r+s)) i.2 j.2 (div_nonneg.real _ _ (by linarith) (by linarith)) (div_nonneg.real _ _ (by linarith) (by linarith)) t
+  rw [phx.scale x r _ p,phx.scale u s _ q,phx.scale y r _ p,phx.scale v s _ q,←add_div.real,←add_div.real] at e
+  right; exact ⟨g,e⟩

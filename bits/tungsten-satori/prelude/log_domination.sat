@@ -1,0 +1,73 @@
+-- Match a stored logarithmic constraint against one with the
+-- same signed exponents and at least as restrictive a bound.
+import log_union
+import log_helly
+
+-> lcf.dx (r : fme.Row) : ℝ := (r.a : ℝ) - (r.b : ℝ)
+
+-> lcf.strong (r s : fme.Row) : Prop :=
+  lcf.dx r = lcf.dx s ∧ fme.slope r = fme.slope s ∧
+  (fme.pos r.c < fme.pos s.c ∨ (fme.pos r.c = fme.pos s.c ∧ (r.weak → s.weak)))
+
++ lcf.refl (r : fme.Row) : lcf.strong r r
+  exact ⟨rfl,rfl,by right; exact ⟨rfl,by tauto⟩⟩
+
++ lcf.trans (r s t : fme.Row) (a : lcf.strong r s) (b : lcf.strong s t) : lcf.strong r t
+  refine ⟨by rw [a.1,b.1],by rw [a.2.1,b.2.1],?_⟩
+  obtain i | i := a.2.2
+  · left; obtain j | j := b.2.2
+    · linarith
+    · linarith [j.1]
+  · obtain j | j := b.2.2
+    · left; linarith [i.1]
+    · right; exact ⟨by rw [i.1,j.1],by intro h; exact j.2 (i.2 h)⟩
+
++ lcf.implies (r s : fme.Row) (x y : ℝ) (a : lcf.strong r s)
+    (h : fme.holds x y r) : fme.holds x y s
+  change mx.cmp r.weak 0 (log (fme.pos r.c) + lcf.dx r*x + fme.slope r*y) at h
+  change mx.cmp s.weak 0 (log (fme.pos s.c) + lcf.dx s*x + fme.slope s*y)
+  rw [a.1,a.2.1] at h
+  obtain m | m := a.2.2
+  · left; linarith [mx.le _ _ _ h,(log_lt_log _ _ (fme.positive r.c) (fme.positive s.c)).mpr m]
+  · rw [m.1] at h
+    obtain k | k := h
+    · left; exact k
+    · right; exact ⟨m.2 k.1,k.2⟩
+
++ lcf.any (p : α → Prop) (xs : list α) :
+    pg.any p xs ↔ ∃ a, a ∈ xs ∧ p a
+  induction xs with a xs ih
+  · simp only [pg.any]; constructor
+    · intro h; exfalso; exact h
+    · intro h; obtain ⟨b,m,_⟩ := h; exact m
+  · simp only [pg.any,ih]; constructor
+    · intro h; obtain i | i := h
+      · exact ⟨a,by rw [mem_cons]; left; rfl,i⟩
+      · obtain ⟨b,m,j⟩ := i; exact ⟨b,by rw [mem_cons]; right; exact m,j⟩
+    · intro h; obtain ⟨b,m,j⟩ := h; rw [mem_cons] at m
+      obtain i | i := m
+      · left; rw [←i]; exact j
+      · right; exact ⟨b,i,j⟩
+
+-> lcf.entails (xs ys : list fme.Row) : Prop :=
+  all (fun s => pg.any (fun r => lcf.strong r s) xs) ys
+
++ lcf.matching (xs ys : list fme.Row) :
+    lcf.entails xs ys ↔ ∀ s ∈ ys, ∃ r, r ∈ xs ∧ lcf.strong r s
+  simp only [lcf.entails,list.all_iff,lcf.any]
+
++ lcf.same (rs : list fme.Row) : lcf.entails rs rs
+  rw [lcf.matching]; intro r m; exact ⟨r,m,lcf.refl r⟩
+
++ lcf.chain (xs ys zs : list fme.Row) (a : lcf.entails xs ys) (b : lcf.entails ys zs) :
+    lcf.entails xs zs
+  rw [lcf.matching] at a b ⊢
+  intro t m; obtain ⟨s,j,k⟩ := b t m; obtain ⟨r,u,v⟩ := a s j
+  exact ⟨r,u,lcf.trans _ _ _ v k⟩
+
++ lcf.transport (xs ys : list fme.Row) (a : lcf.entails xs ys) (b : phx.feasible xs) :
+    phx.feasible ys
+  rw [lcf.matching] at a
+  rw [phx.exists] at b ⊢; obtain ⟨x,y,h⟩ := b
+  refine ⟨x,y,?_⟩; rw [list.all_iff] at h ⊢
+  intro s j; obtain ⟨r,m,k⟩ := a s j; exact lcf.implies r s x y k (h r m)

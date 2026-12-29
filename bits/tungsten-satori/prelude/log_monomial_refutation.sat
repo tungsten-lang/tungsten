@@ -1,0 +1,38 @@
+-- Check a separate obstruction for every conjunction, including
+-- the arity box. Reject unsupported rules before interpreting rows.
+import log_union_refutation
+import log_monomial_conflict
+
+-> mlp.refute (d : ℕ) (f : qp.Rule) (t : pg.Test) : list frc.No :=
+  frc.search (mlp.compile d f) t
+
+-> mlp.reject (d : ℕ) (f : qp.Rule) (t : pg.Test) (ws : list frc.No) : Prop :=
+  mlp.ready f ∧ frc.reject t (mlp.compile d f) ws
+
++ mlp.reject_sound (d : ℕ) (f : qp.Rule) (t : pg.Test) (ws : list frc.No) (h : mlp.reject d f t ws) :
+    ¬mlp.rule d f t
+  intro k
+  exact frc.reject_sound _ t ws h.2 ((mlp.run_iff d f h.1 t).mpr k)
+
++ mlp.reject_complete (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (t : pg.Test) (h : ¬mlp.rule d f t) :
+    mlp.reject d f t (mlp.refute d f t)
+  rw [←mlp.run_iff d f k t] at h
+  unfold mlp.refute; exact ⟨k,frc.reject_complete _ t h⟩
+
++ mlp.reject_iff (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (t : pg.Test) :
+    mlp.reject d f t (mlp.refute d f t) ↔ ¬mlp.rule d f t
+  exact ⟨mlp.reject_sound d f t _,mlp.reject_complete d f k t⟩
+
++ mlp.refutable (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (t : pg.Test) :
+    (∃ ws, mlp.reject d f t ws) ↔ ¬mlp.rule d f t
+  constructor
+  · intro a; obtain ⟨ws,h⟩ := a; exact mlp.reject_sound d f t ws h
+  · intro a; exact ⟨mlp.refute d f t,mlp.reject_complete d f k t a⟩
+
++ mlp.excluded (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (t : pg.Test) (s : ℝ) (hs : 0 < s) :
+    (∃ ws, mlp.reject d f t ws) ↔ ¬pg.large (qp.attained d s f) t
+  rw [mlp.refutable d f k t,mlp.rates d f t s hs]
+
++ mlp.exclusive (d : ℕ) (f : qp.Rule) (t : pg.Test) (w : fw.Cert) (ws : list frc.No)
+    (i : mlp.check d f t w) (j : mlp.reject d f t ws) : False
+  exact mlp.reject_sound d f t ws j (mlp.sound d f t w i)

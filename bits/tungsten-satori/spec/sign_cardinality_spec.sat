@@ -1,0 +1,55 @@
+import sign_cardinality
+
+-> cc.sq : qf.Form := qf_eq [4,0,-4,0,1]
+-> cc.pos : qf.Form := qf_pos [0,1]
+-> cc.zeros : qf.Form := qf_eq [0,0,0]
+-> cc.alt : qf.Form := qf_or cc.sq (qf_eq [-2,0,1])
+
++ cc.repeated : qf.count (-2) 2 cc.sq = fc_exact 2
+  decide
+
++ cc.distinct : fc.size (fc.sol (-2) 2 cc.sq) 2
+  exact (qf.count_iff (-2) 2 cc.sq 2).mp cc.repeated
+
++ cc.overlap : qf.count (-2) 2 cc.alt = fc_exact 2
+  decide
+
++ cc.positive : qf.count (-2) 2 (qf_and cc.sq cc.pos) = fc_exact 1
+  decide
+
++ cc.contradiction : qf.count (-2) 2 (qf_and cc.pos (qf_eq [0,1])) = fc_exact 0
+  decide
+
++ cc.interior : qf.count 0 1 (qf_and cc.pos (qf_pos [1,-1])) = fc_infinite
+  decide
+
++ cc.interval : fc.interval (fc.sol 0 1 (qf_and cc.pos (qf_pos [1,-1])))
+  exact (qf.interval_iff 0 1 (qf_and cc.pos (qf_pos [1,-1]))).mp cc.interior
+
++ cc.everywhere : qf.count 0 1 cc.zeros = fc_infinite
+  decide
+
++ cc.nowhere : qf.count 0 1 (qf_pos []) = fc_exact 0
+  decide
+
++ cc.point : qf.count 1 1 cc.zeros = fc_exact 1 ∧ qf.count 2 1 cc.zeros = fc_exact 0
+  decide
+
++ cc.ends : qf.count (-1) 1 (qf_eq [0,-1,0,1]) = fc_exact 3
+  decide
+
++ cc.no_ends : fc.open_count [0,-1,0,1] cc.zeros (-1) 1 = 1
+  decide
+
++ cc.off_roots : qf.count (-1) 1 (qf_or (qf_eq [0,1]) (qf_pos [0,0,1])) = fc_infinite
+  decide
+
+#axioms fc.indicator
+#axioms fc.matches
+#axioms fc.open_size
+#axioms fc.bulk_iff
+#axioms qf.count_iff
+#axioms qf.interval_iff
+#axioms qf.empty_iff
+#axioms qf.unique_iff
+#axioms cc.distinct

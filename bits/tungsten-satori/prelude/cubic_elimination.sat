@@ -1,0 +1,64 @@
+-- Eliminate a homogeneous cubic on a one-parameter family. The
+-- exceptional set may include common or repeated endpoint roots.
+import cubic_polynomials
+import polynomial_rule_closure
+
+-> hc.middle (s : hc.Family) : sg.Rule :=
+  sg_and (sg_fork s.b (hc.disc s)) (sg_fork s.c (hc.disc s))
+
+-> hc.regular (s : hc.Family) : sg.Rule :=
+  sg_and (sg_and (sg_sign s.a) (sg_sign s.d)) (hc.middle s)
+
+-> hc.reduced (a b c : list ℝ) : sg.Rule :=
+  sg_and (sg_and (sg_sign a) (sg_sign c)) (sg_fork b (hc.minor a b c))
+
+-> hc.rule (s : hc.Family) : sg.Rule :=
+  if ic.zeros s.a then hc.reduced s.b s.c s.d else
+  if ic.zeros s.d then hc.reduced s.a s.b s.c else hc.regular s
+
++ hc.reduced_at (a b c : list ℝ) (x : ℝ) :
+    hc.qok (ic.eval x a) (ic.eval x b) (ic.eval x c) ↔ sg.at x (hc.reduced a b c)
+  simp only [hc.reduced,sg.at,hc.minor_eval,hc.qsign]
+  constructor
+  · intro h; exact ⟨⟨h.1,h.2.1⟩,h.2.2⟩
+  · intro h; exact ⟨h.1.1,h.1.2,h.2⟩
+
++ hc.middle_at (s : hc.Family) (x : ℝ) (pa : 0 < ic.eval x s.a) (pd : 0 < ic.eval x s.d) :
+    hc.positive s x ↔ sg.at x (hc.middle s)
+  simp only [hc.middle,sg.at,hc.disc_eval]
+  exact hc.mixed _ _ _ _ pa pd
+
++ hc.live (s : hc.Family) (x : ℝ) (a : ic.eval x s.a ≠ 0) (d : ic.eval x s.d ≠ 0) :
+    hc.positive s x ↔ sg.at x (hc.regular s)
+  simp only [hc.regular,sg.at]
+  constructor
+  · intro p
+    have z : 0 ≤ ic.eval x s.a ∧ 0 ≤ ic.eval x s.d := hc.ends _ _ _ _ p
+    exact ⟨z,(hc.middle_at s x (by linarith [z.1]) (by linarith [z.2])).mp p⟩
+  · intro p; exact (hc.middle_at s x (by linarith [p.1.1]) (by linarith [p.1.2])).mpr p.2
+
++ hc.specialize (s : hc.Family) (l h : ℝ) (ord : l < h)
+    (a : ¬ic.zeros s.a) (d : ¬ic.zeros s.d) :
+    hc.valid s l h ↔ sg.valid l h (hc.regular s)
+  constructor
+  · intro p; apply sg.specialize s.a s.d a d l h ord
+    intro x lo hi i j; exact (hc.live s x i j).mp (p x lo hi)
+  · intro p x lo hi u v i j
+    have ok : ∀ y, l ≤ y → y ≤ h → ic.eval y s.a ≠ 0 → ic.eval y s.d ≠ 0 → 0 ≤ hc.at s y u v
+      intro y m n z w
+      exact (hc.live s y z w).mpr (p y m n) u v i j
+    exact ic.off_pair s.a s.d a d _ l h ord (hc.cont s u v) ok x lo hi
+
++ hc.eliminate (s : hc.Family) (l h : ℝ) (ord : l < h) :
+    hc.valid s l h ↔ sg.valid l h (hc.rule s)
+  unfold hc.rule
+  by_cases a : ic.zeros s.a
+  · rw [if_pos a]
+    unfold hc.valid; unfold hc.positive; unfold sg.valid
+    simp only [ic.zeros_eval s.a a,hc.strip,hc.reduced_at]
+  · rw [if_neg a]
+    by_cases d : ic.zeros s.d
+    · rw [if_pos d]
+      unfold hc.valid; unfold hc.positive; unfold sg.valid
+      simp only [ic.zeros_eval s.d d,hc.strip_right,hc.reduced_at]
+    · rw [if_neg d]; exact hc.specialize s l h ord a d

@@ -1,0 +1,45 @@
+-- Universal questions at one branch can be answered on the
+-- factors. Require a full refutation to avoid vacuous answers.
+import log_tie_product
+
+-> mnc.every (bs : list fme.Row) (t : pg.Test) (xs : list (list fme.Row)) (i : ℕ)
+    (q : list ℕ → Prop) : Prop :=
+  0 < mnc.ways bs t xs ∧ mco.at (all q) (mnc.factors bs t xs) i
+
++ mnc.every_vector (bs : list fme.Row) (t : pg.Test) (xs : list (list fme.Row)) (i : ℕ)
+    (q : list ℕ → Prop) :
+    mnc.every bs t xs i q ↔ 0 < mnc.ways bs t xs ∧ ∀ v ∈ mnc.vectors bs t xs, mco.at q v i
+  have a := mco.all_at q (mnc.factors bs t xs) i
+  have k := (mco.ways_pos (mnc.factors bs t xs)).mp
+  constructor
+  · intro h; exact ⟨h.1,(a (k h.1)).mp h.2⟩
+  · intro h; exact ⟨h.1,(a (k h.1)).mpr h.2⟩
+
++ mnc.matches_at (q : list ℕ → Prop) (e : ∀ is js, mco.same is js → (q is ↔ q js))
+    (ws : list mnc.Cert) :
+    ∀ v i, mnc.matches ws v → (mco.at q (map mnc.Cert.ids ws) i ↔ mco.at q v i)
+  induction ws with v i h w ws ih v i h
+  · cases v with k j v z k <;> simp only [mnc.matches] at k
+    simp only [map]
+  · cases v with k j v z k <;> simp only [mnc.matches] at k
+    by_cases a : i = 0
+    · simp only [map,mco.at,if_pos a]; exact e _ _ k.1
+    · simp only [map,mco.at,if_neg a]; exact ih v (i-1) k.2
+
++ mnc.every_iff (bs : list fme.Row) (t : pg.Test) (xs : list (list fme.Row)) (i : ℕ)
+    (q : list ℕ → Prop) (e : ∀ is js, mco.same is js → (q is ↔ q js)) :
+    mnc.every bs t xs i q ↔ ¬pg.large (fme.contains (mnc.attach bs xs)) t ∧
+      ∀ ws, mnc.replay bs t xs ws → mco.at q (map mnc.Cert.ids ws) i
+  rw [mnc.every_vector,mnc.ways_iff]
+  constructor
+  · intro h; refine ⟨h.1,?_⟩; intro ws k
+    obtain ⟨v,m,u⟩ := mnc.vector_complete bs t xs ws k
+    exact (mnc.matches_at q e ws v i u).mpr (h.2 v m)
+  · intro h; refine ⟨h.1,?_⟩; intro v m
+    have a := mnc.vector_ok bs t xs v m
+    have b := h.2 _ a.1
+    rw [a.2] at b; exact b
+
++ mnc.hitting (q : ℕ → Prop) (is js : list ℕ) (e : mco.same is js) :
+    (¬mco.avoids q is) ↔ (¬mco.avoids q js)
+  exact ⟨by intro h k; exact h (mco.avoids_sub q js is e.1 k),by intro h k; exact h (mco.avoids_sub q is js e.2 k)⟩

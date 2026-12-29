@@ -1,0 +1,44 @@
+-- A finite certificate consists of circular coordinates and a
+-- noncrossing set of outer chords. An outer chord with a short
+-- forward arc certifies every pair of sites inside that arc.
+import dyadic_chord_cover
+import dyadic_chord_units
+
+-> dcb.encloses (n : ℕ) (x : ℕ → ℝ) (C : ℕ → ℕ → Prop) (i j : ℕ) : Prop :=
+  C i j ∨ ∃ a < n, ∃ b < n, a ≤ i ∧ j ≤ b ∧ C a b ∧ x b-x a ≤ 1
+
+-> dcb.certificate (n : ℕ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (C : ℕ → ℕ → Prop) : Prop :=
+  fwc.potential n (dcb.matrix n 1 u b) x ∧ dcb.check n C ∧
+  ∀ i < n, ∀ j < n, i < j → 0 < b i j → dcb.encloses n x C i j
+
++ dcb.scaled_plan (n : ℕ) (a : 2 ≤ n) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (x : ℕ → ℝ)
+    (h : fwc.potential n (dcb.matrix n 1 u b) x) (L : ℝ) (p : 0 < L) :
+    dcb.plan n L (dcb.caps L u) (dcb.floors L b) (dcb.caps L x)
+  apply (dcb.decode n a _ _ _ _).mp
+  intro i m j k
+  have e := dcb.scale n 1 u b L p i j
+  rw [mul_one.real] at e
+  unfold dcb.caps at e ⊢
+  rw [e,←mul_sub.real]
+  exact mul_le_mul_of_nonneg_left.real _ _ _ (h i m j k) (by linarith)
+
++ dcb.span (n : ℕ) (x : ℕ → ℝ) (L : ℝ) (i j : ℕ) (m : i < n) (k : j < n) :
+    dhc.prefix (dhc.gap n L (dcb.caps L x)) j-dhc.prefix (dhc.gap n L (dcb.caps L x)) i =
+      L*(x j-x i)
+  unfold dhc.prefix
+  rw [dhc.telescope _ _ _ j k,dhc.telescope _ _ _ i m]; unfold dcb.caps; ring
+
++ dcb.distance (n : ℕ) (x : ℕ → ℝ) (L : ℝ) (p : 0 < L) (i j : ℕ) (m : i < n) (k : j < n) :
+    dhc.dist L (dhc.prefix (dhc.gap n L (dcb.caps L x))) i j = L*dhc.dist 1 x i j
+  have e : 2*L-L*(x j-x i) = L*(2*1-(x j-x i)) := by ring
+  unfold dhc.dist; rw [dcb.span n x L i j m k,e,fwc.min_scale _ _ L p,mul_one.real]
+
++ dcb.enclosed (n : ℕ) (x : ℕ → ℝ) (C : ℕ → ℕ → Prop) (L : ℝ) (p : 0 < L)
+    (i j : ℕ) (v : dcb.encloses n x C i j) :
+    dhc.cover n L (dhc.gap n L (dcb.caps L x)) C i j
+  obtain e | e := v
+  · left; exact e
+  · obtain ⟨a,m,b,k,u,w,f,g⟩ := e
+    right; refine ⟨a,b,u,w,k,f,?_⟩
+    unfold dhc.short_arc; rw [dcb.span n x L a b m k]
+    linarith [mul_le_mul_of_nonneg_left.real _ _ L g (by linarith)]

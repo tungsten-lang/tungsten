@@ -1,0 +1,76 @@
+-- Project a joint rule to the first rate. The univariate formula
+-- is independent of scale and still describes actual spectral
+-- points, including the hyperbolic constraint at arity zero.
+import dyadic_pair_formula
+import band_quantifiers
+
+-> qp.some (d : ℕ) (f : qp.Rule) : qf.Form := rb.some (db.wire_band d) (qp.form f)
+-> qp.each (d : ℕ) (f : qp.Rule) : qf.Form := qf.neg (qp.some d (qp_not f))
+
++ qp.first (d : ℕ) (f : qp.Rule) (x : ℝ) (r : bi.in_range x) :
+    qf.at x (qp.some d f) ↔ ∃ y, db.rate_region d x y ∧ fq.at x y (qp.form f)
+  unfold qp.some; rw [rb.some_at _ _ (db.wire_domain d) x r.1 r.2]
+  simp only [db.wire_inside]
+
++ qp.extend (d : ℕ) (f : qp.Rule) (x : ℝ) (r : bi.in_range x) (ok : qf.at x (qp.some d f)) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ V db.ap = x ∧ ∀ s : ℝ, 0 < s →
+      spectral.Point (db.Ndata d s) (fun X => s*log (V X)) ∧ qp.holds (fun X => s*log (V X)) f
+  obtain ⟨y,k,u⟩ := (qp.first d f x r).mp ok
+  obtain ⟨V,v,i,j,g⟩ := db.simultaneous_rates d x y k
+  refine ⟨V,v,i,?_⟩; intro s hs
+  refine ⟨g s hs,?_⟩; apply (qp.translate d s hs (fun X => s*log (V X)) (g s hs) f).mpr
+  rw [spectral.value_log s _ hs (v.positive db.ap),spectral.value_log s _ hs (v.positive db.bp),i,j]; exact u
+
++ qp.some_at (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (x : ℝ) (r : bi.in_range x) :
+    qf.at x (qp.some d f) ↔
+      ∃ H, spectral.Point (db.Ndata d s) H ∧ spectral.value s (H db.ap) = x ∧ qp.holds H f
+  constructor
+  · intro u; obtain ⟨V,v,i,g⟩ := qp.extend d f x r u
+    exact ⟨fun X => s*log (V X),(g s hs).1,by rw [spectral.value_log s _ hs (v.positive db.ap),i],(g s hs).2⟩
+  · intro u; obtain ⟨H,p,i,h⟩ := u
+    have k := (db.pair_spectrum d x (spectral.value s (H db.bp))).mp
+      ⟨fun (X : db.New) => spectral.value s (H X),sc.evaluate db.new (db.newBelow d) s hs H p,i,rfl⟩
+    have v := (qp.translate d s hs H p f).mp h; rw [i] at v
+    exact (qp.first d f x r).mpr ⟨spectral.value s (H db.bp),k,v⟩
+
++ qp.each_at (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (x : ℝ) (r : bi.in_range x) :
+    qf.at x (qp.each d f) ↔
+      ∀ H, spectral.Point (db.Ndata d s) H → spectral.value s (H db.ap) = x → qp.holds H f
+  unfold qp.each; rw [qf.neg_at,qp.some_at d s hs _ x r]; simp only [qp.holds]
+  constructor
+  · intro h H p k; by_contra z; exact h ⟨H,p,k,z⟩
+  · intro h u; obtain ⟨H,p,k,z⟩ := u; exact z (h H p k)
+
+-- Every x in the quantifier domain has an extension with y=2.
++ qp.nonempty (d : ℕ) (s : ℝ) (hs : 0 < s) (x : ℝ) (r : bi.in_range x) :
+    ∃ H, spectral.Point (db.Ndata d s) H ∧ spectral.value s (H db.ap) = x
+  have k : db.rate_region d x 2 := ⟨r,by decide,by intro h; linarith [r.1]⟩
+  obtain ⟨V,v,i,j,g⟩ := db.simultaneous_rates d x 2 k
+  exact ⟨fun X => s*log (V X),g s hs,by rw [spectral.value_log s _ hs (v.positive db.ap),i]⟩
+
+-> qp.cover (d : ℕ) (f : qp.Rule) : Prop := qf.valid 1 2 (qp.some d f)
+-> qp.column (d : ℕ) (f : qp.Rule) : Prop := qf.sat 1 2 (qp.each d f)
+
++ qp.cover_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    qp.cover d f ↔ ∀ x, bi.in_range x →
+      ∃ H, spectral.Point (db.Ndata d s) H ∧ spectral.value s (H db.ap) = x ∧ qp.holds H f
+  unfold qp.cover; rw [qf.valid_iff]; constructor
+  · intro h x r; exact (qp.some_at d s hs f x r).mp (h x r.1 r.2)
+  · intro h x i j; exact (qp.some_at d s hs f x ⟨i,j⟩).mpr (h x ⟨i,j⟩)
+
++ qp.column_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    qp.column d f ↔ ∃ x, bi.in_range x ∧
+      ∀ H, spectral.Point (db.Ndata d s) H → spectral.value s (H db.ap) = x → qp.holds H f
+  unfold qp.column; rw [qf.sat_iff]; constructor
+  · intro h; obtain ⟨x,i,j,v⟩ := h
+    exact ⟨x,⟨i,j⟩,(qp.each_at d s hs f x ⟨i,j⟩).mp v⟩
+  · intro h; obtain ⟨x,r,v⟩ := h
+    exact ⟨x,r.1,r.2,(qp.each_at d s hs f x r).mpr v⟩
+
++ qp.force (d : ℕ) (f : qp.Rule) (h : qp.column d f) :
+    ∃ x, bi.in_range x ∧ ∀ s : ℝ, 0 < s →
+      (∃ H, spectral.Point (db.Ndata d s) H ∧ spectral.value s (H db.ap) = x) ∧
+      ∀ H, spectral.Point (db.Ndata d s) H → spectral.value s (H db.ap) = x → qp.holds H f
+  obtain ⟨x,i,j,v⟩ := (qf.sat_iff 1 2 (qp.each d f)).mp h
+  refine ⟨x,⟨i,j⟩,?_⟩; intro s hs
+  exact ⟨qp.nonempty d s hs x ⟨i,j⟩,(qp.each_at d s hs f x ⟨i,j⟩).mp v⟩

@@ -1,0 +1,58 @@
+import dyadic_rational_rank
+
+-- Column j has scale 1/(j+3) in the first matrix and a*(j+3)
+-- in the last matrix. The scalar a can be any nonzero real.
+-> xqt.D (j : ℕ) : ℝ := (j:ℝ)+3
+-> xqt.W (a : ℝ) (s i j : ℕ) : ℝ :=
+  if s = 0 then db.bit (i = j)/xqt.D j else db.bit (i = j)*(a*xqt.D j)
+
++ xqt.nonzero (j : ℕ) : xqt.D j ≠ 0
+  unfold xqt.D; intro h; linarith [cast_nonneg.real j]
+
++ xqt.prefix (a : ℝ) (s : ℕ) (h : s+1 < 2) (i j : ℕ) : xq.rational (xqt.W a s i j)
+  have d : dsa.int (xqt.D j) := dsa.add _ 3 (dsa.nat j) (by exact ⟨3,by decide⟩)
+  unfold xqt.W; rw [if_pos (by omega)]
+  exact xq.ratio _ _ (dsa.bit (i = j)) d (xqt.nonzero j)
+
++ xqt.columns (a : ℝ) (j : ℕ) (x : ℕ → ℕ) :
+    da.prod (fun s => xqt.W a s (x s) j) 2 =
+      a*da.prod (fun s => db.bit (x s = dj.label (fun _ => True) j s)) 2
+  have e := mul_div_cancel.real (db.bit (x 0 = j)) (xqt.D j) (xqt.nonzero j)
+  change 1*(db.bit (x 0 = j)/xqt.D j)*(db.bit (x 1 = j)*(a*xqt.D j)) = a*(1*db.bit (x 0 = j)*db.bit (x 1 = j))
+  have u : a*(db.bit (x 0 = j)/xqt.D j*xqt.D j)*db.bit (x 1 = j) = a*db.bit (x 0 = j)*db.bit (x 1 = j)
+    rw [e]
+  linarith
+
++ xqt.rank (r : ℕ) (a : ℝ) (h : a ≠ 0) :
+    xq.Decomp 2 r (dj.diag r (fun _ => True))
+  refine ⟨xqt.W a,by intro s hs i j; exact xqt.prefix a s hs i j,a,h,?_⟩
+  intro x; rw [←da.identity]
+  change (∑ j < r, da.prod (fun s => xqt.W a s (x s) j) 2) =
+    a*(∑ j < r, da.prod (fun s => db.bit (x s = dj.label (fun _ => True) j s)) 2)
+  rw [←sum_const_mul.real]
+  apply sum_below.congr; intro j hj; exact xqt.columns a j x
+
++ xqt.order (r : ℕ) :
+    da.Order 2 (dj.diag r (fun _ => True)) (dj.diag r (fun _ => True))
+  exact xq.bound 2 r _ (by decide) (dj.finite r (fun _ => True)) (xqt.rank r (-7/11) (by decide))
+
++ xqt.ratio : xq.rational ((2/3)/(5/7))
+  have x : xq.rational (2/3) := xq.ratio 2 3 (by exact ⟨2,by decide⟩) (by exact ⟨3,by decide⟩) (by decide)
+  have y : xq.rational (5/7) := xq.ratio 5 7 (by exact ⟨5,by decide⟩) (by exact ⟨7,by decide⟩) (by decide)
+  exact xq.div _ _ x y (by decide)
+
++ xqt.zero : ¬xq.den 0
+  intro h; exact h.2 rfl
+
++ xqt.unit (n : ℕ) : xq.Decomp n 1 (dj.diag 1 (fun _ => True))
+  apply xq.of_dyadic n 1 0
+  apply (da.decomp_iff n 1 0 _).mpr
+  exact ⟨fun _ i j => db.bit (i = j),by intro s i j; exact db.bit_height _ _,by intro x; exact da.identity _ _ x⟩
+
++ xqt.old (d : ℕ) : db.oldBelow d db.old.one (sc.num db.old 1)
+  have u := da.trans _ _ _ (idle.unit d) dsa.one
+  exact db.rational_rank_old d 1 _ _ (by decide) u (dj.finite 1 (fun _ => True)) (xqt.unit (d+2))
+
++ xqt.new (d : ℕ) : db.newBelow d db.new.one (sc.num db.new 1)
+  have u := da.trans _ _ _ (dsym.form_one d) dsa.one
+  exact db.rational_rank_new d 1 _ _ (by decide) u (dj.finite 1 (fun _ => True)) (xqt.unit (d+3))

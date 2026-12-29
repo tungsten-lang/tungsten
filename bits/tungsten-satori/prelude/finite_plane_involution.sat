@@ -1,0 +1,54 @@
+-- Equal squares at the probes become involutions on the
+-- invariant image. No invertibility on its complement is needed.
+import finite_plane_seed
+
++ fpl.id (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (o : α) (a : ∀ x z, finite_l2.dot d (T o (F x)) z = finite_l2.dot d (F x) z)
+    (b : ∀ x z, finite_l2.dot d (T o (G x)) z = finite_l2.dot d (G x) z) (u v : ℕ → ℝ) :
+    finite_l2.dot d (T o u) v = finite_l2.dot d u v
+  apply fpl.dual d F G h.1 (T o u) u
+  · intro y; rw [fpl.adj d F G T h,finite_l2.dot_comm d u,a,finite_l2.dot_comm]
+  intro y; rw [fpl.adj d F G T h,finite_l2.dot_comm d u,b,finite_l2.dot_comm]
+
++ fpl.same (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (o : α) (a : ∀ x z, finite_l2.dot d (T o (F x)) z = finite_l2.dot d (F x) z)
+    (b : ∀ x z, finite_l2.dot d (T o (G x)) z = finite_l2.dot d (G x) z)
+    (i : α) (g : ∀ z, finite_l2.dot d (T i (F i)) z = finite_l2.dot d (T o (F o)) z) :
+    T i (F i) = T o (F o) ∧ T i (G i) = T o (G o)
+  refine ⟨fpl.ext d _ _ (h.2.1 i (F i)) (h.2.1 o (F o)) g,?_⟩
+  apply fpl.ext d _ _ (h.2.1 i (G i)) (h.2.1 o (G o))
+  intro z; apply fpl.dual d F G h.1 (T i (G i)) (T o (G o))
+  · intro y
+    have u : ∀ j, finite_l2.dot d (T j (G j)) (F y) = finite_l2.dot d (T j (F j)) (G y)
+      intro j; have l := h.2.2.2.2.2.2.2 j o j y
+      rw [finite_l2.dot_comm,finite_l2.dot_comm d (T j (F j)),a,b] at l
+      rw [finite_l2.dot_comm,finite_l2.dot_comm d (T j (F j))]; exact l
+    rw [u,u o,g]
+  intro y
+  have u : ∀ j, finite_l2.dot d (T j (G j)) (G y) = finite_l2.dot d (T j (F j)) (F y)
+    intro j; have l := h.2.2.2.2.2.2.1 j o j y
+    rw [finite_l2.dot_comm,finite_l2.dot_comm d (T j (F j)),b,a] at l
+    rw [finite_l2.dot_comm,finite_l2.dot_comm d (T j (F j))]; exact l
+  rw [u,u o,g]
+
++ fpl.move (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (x : α) (l : fpl.seed d F T x) (H : α → ℕ → ℝ)
+    (c : ∀ y z, T y (H z) = T z (H y)) (i y : α) :
+    T i (T i (T x (H y))) = T y (T x (T i (H i)))
+  rw [←l.2.1 i (H y),c i y,l.2.1 y (H i),l.2.2 i y (H i),←l.2.1 i (H i)]
+
++ fpl.square (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (x : α) (l : fpl.seed d F T x) (o i : α)
+    (e : ∀ u v, finite_l2.dot d (T o u) v = finite_l2.dot d u v)
+    (g : T i (F i) = T o (F o) ∧ T i (G i) = T o (G o)) (w z : ℕ → ℝ) :
+    finite_l2.dot d (T i (T i (T x w))) z = finite_l2.dot d (T x w) z
+  have t : ∀ v, finite_l2.dot d (T i (T i (T x w))) v = finite_l2.dot d w (T i (T i (T x v)))
+    intro v; rw [fpl.adj d F G T h i,fpl.adj d F G T h i (T x w),
+      fpl.adj d F G T h x,l.2.1 i (T i v),l.2.1 i v]
+  have p : ∀ v, finite_l2.dot d w (T o (T o (T x v))) = finite_l2.dot d (T x w) v
+    intro v; rw [finite_l2.dot_comm,e,e,finite_l2.dot_comm,fpl.adj d F G T h]
+  apply fpl.dual d F G h.1 (T i (T i (T x w))) (T x w)
+  · intro y; have f := fpl.move d F G T h x l F (fpl.cf d F G T h)
+    rw [t,f i y,g.1,←f o y,p]
+  intro y; have f := fpl.move d F G T h x l G (fpl.cg d F G T h)
+  rw [t,f i y,g.2,←f o y,p]

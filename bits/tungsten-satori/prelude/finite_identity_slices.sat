@@ -1,0 +1,82 @@
+-- Three factor tables with identity slices at letter zero.
+-- Entries with three positive letters are completely unrestricted.
+import finite_pair_support
+
+-> dlb.prod (u v : ℕ → ℝ) (j : ℕ) : ℝ := u j*v j
+
++ dlb.cycle (n : ℕ) (u v w : ℕ → ℝ) :
+    finite_l2.dot n u (dlb.prod v w) = finite_l2.dot n w (dlb.prod u v)
+  unfold finite_l2.dot; apply sum_below.congr; intro i hi; unfold dlb.prod; ring
+
++ dlb.swap (n : ℕ) (u v w : ℕ → ℝ) :
+    finite_l2.dot n u (dlb.prod v w) = finite_l2.dot n v (dlb.prod u w)
+  unfold finite_l2.dot; apply sum_below.congr; intro i hi; unfold dlb.prod; ring
+
+-> dlb.face (n q : ℕ) (A B C : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < q+1, ∀ j < q+1, finite_l2.dot n (A i) (dlb.prod (B j) (C 0)) =
+    if 0 < i ∧ i = j then 1 else 0
+
+prop_structure dlb.Slices (n q : ℕ) (A B C : ℕ → ℕ → ℝ) :=
+  width : 0 < q
+  ab : dlb.face n q A B C
+  bc : dlb.face n q B C A
+  ca : dlb.face n q C A B
+
++ dlb.turn (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (s : dlb.Slices n q A B C) :
+    dlb.Slices n q B C A
+  exact ⟨s.width,s.bc,s.ca,s.ab⟩
+
++ dlb.reverse (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (h : dlb.face n q A B C) :
+    dlb.face n q B A C
+  intro i hi j hj
+  have e : (0 < j ∧ j = i) ↔ (0 < i ∧ i = j) := by constructor <;> intro t <;> omega
+  rw [dlb.swap,h j hj i hi,e]
+
++ dlb.exchange (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (s : dlb.Slices n q A B C) :
+    dlb.Slices n q B A C
+  exact ⟨s.width,dlb.reverse n q A B C s.ab,dlb.reverse n q C A B s.ca,dlb.reverse n q B C A s.bc⟩
+
+-> dlb.active (A : ℕ → ℕ → ℝ) (i : ℕ) : ℕ → ℝ := A (i+1)
+-> dlb.test (B C : ℕ → ℕ → ℝ) (j : ℕ) : ℕ → ℝ := dlb.prod (B (j+1)) (C 0)
+
++ dlb.pair (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (h : dlb.face n q A B C) :
+    fbi.pair n q (dlb.active A) (dlb.test B C)
+  intro i hi j hj
+  have e : (0 < i+1 ∧ i+1 = j+1) ↔ i = j := by constructor <;> intro t <;> omega
+  rw [dlb.active,dlb.test,h (i+1) (by omega) (j+1) (by omega),e]
+
++ dlb.empty (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (h : dlb.face n q A B C) :
+    fbi.orth n q (dlb.test B C) (A 0)
+  intro i hi; rw [finite_l2.dot_comm,dlb.test,h 0 (by omega) (i+1) (by omega),if_neg (by omega)]
+
++ dlb.null (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (h : dlb.face n q A B C) :
+    fbi.orth n q (dlb.active A) (dlb.prod (B 0) (C 0))
+  intro i hi; rw [dlb.active,h (i+1) (by omega) 0 (by omega),if_neg (by omega)]
+
++ dlb.triple (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (h : dlb.face n q A B C) :
+    finite_l2.dot n (A 0) (dlb.prod (B 0) (C 0)) = 0
+  rw [h 0 (by omega) 0 (by omega),if_neg (by omega)]
+
++ dlb.detect (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (s : dlb.Slices n q A B C) :
+    finite_l2.dot n (A 0) (dlb.prod (B 1) (C 1)) = 1
+  have p := s.width
+  rw [←dlb.cycle,s.bc 1 (by omega) 1 (by omega),if_pos (by decide)]
+
++ dlb.live (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (s : dlb.Slices n q A B C) :
+    ∃ t < n, A 0 t ≠ 0
+  by_contra bad
+  have e : finite_l2.dot n (A 0) (dlb.prod (B 1) (C 1)) = 0
+    apply sum_below.eq_zero.real; intro i hi
+    have z : A 0 i = 0 := by by_contra a; exact bad ⟨i,hi,a⟩
+    rw [z,zero_mul.real]
+  linarith [dlb.detect n q A B C s]
+
++ dlb.away (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (s : dlb.Slices n q A B C)
+    (p : 2 ≤ q) (t : ℕ) (ht : t < n) : ∃ i < n, i ≠ t ∧ A 0 i ≠ 0
+  by_contra bad
+  have g : ∀ j < q, ∀ i < n, i ≠ t → dlb.test C A j i = 0
+    intro j hj i hi ne
+    have z : A 0 i = 0 := by by_contra a; exact bad ⟨i,hi,ne,a⟩
+    rw [dlb.test,dlb.prod,z,mul_zero.real]
+  have h := fbi.singleton n q _ _ (dlb.pair n q B C A s.bc) t ht g
+  omega

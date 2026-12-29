@@ -1,0 +1,16 @@
+import graph47_normal_sample
+import graph47_compact_sample
+
++ nqt.bits : 44*(894+165-44) = 44660 ∧ 44660+6+44*(10+8)+18*9 = 45620 ∧ 45664-45620 = 44
+  decide
+
++ nqt.same_sample : (∃ d R S Y P Q, g47.sample894 d R S Y P Q) ↔ ∃ d R S Y P Q, g47.sample895 d R S Y P Q
+  rw [←g47.sample894_iff,←g47.sample895_iff]
+
++ nqt.last (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (P Q : ℕ → ℕ)
+    (h : g47.sample894 d R S Y P Q) (e : fcx.selected d R S 893 164) :
+    ∃ D E, g47.table 960 D E ∧ D 911 164 = Y 893 164
+  obtain ⟨D,E,t,_,v⟩ := g47.restore894 d R S Y P Q h
+  have f := v 893 (by decide) 164 (by decide) e
+  have g : g47.keep 893 = 911 := by decide
+  rw [g] at f; exact ⟨D,E,t,f⟩

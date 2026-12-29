@@ -1,0 +1,53 @@
+-- A sample encloses the two non-polynomial terms of one
+-- alphabet cost. At the candidate use upper bounds, and at
+-- both neighboring sizes use lower bounds.
+import exponential_root_interval
+import dyadic_matching_curve
+
+structure mkc.Sample :=
+  (k : ℕ)
+  (a : ℝ)
+  (b : ℝ)
+
+-> mkc.charge (w : mkc.Sample) : ℝ := w.a+w.b+mkc.overhead (w.k:ℝ)
+
+-> mkc.inner (A B r : mxp.Ratio) (w : mkc.Sample) : Prop :=
+  1 < w.k ∧ mxp.over A (w.k:ℝ) w.a ∧ mxp.over B (w.k:ℝ) w.b ∧
+  0 < r.q ∧ (mkc.charge w)^r.q < (w.k:ℝ)^r.p
+
+-> mkc.outer (A B r : mxp.Ratio) (w : mkc.Sample) : Prop :=
+  1 < w.k ∧ mxp.under A (w.k:ℝ) w.a ∧ mxp.under B (w.k:ℝ) w.b ∧
+  0 < r.q ∧ (w.k:ℝ)^r.p < (mkc.charge w)^r.q
+
+-> mkc.exact_cost (A B : mxp.Ratio) : ℝ → ℝ := mkc.cost (mxp.num A) (mxp.num B)
+
++ mkc.inner_ok (A B r : mxp.Ratio) (w : mkc.Sample) (c : mkc.inner A B r w) :
+    mxp.score (w.k:ℝ) (mkc.exact_cost A B (w.k:ℝ)) < mxp.num r
+  obtain ⟨h,a,b,u,v⟩ := c
+  have x := mkc.at _ h
+  have y : 0 < (w.k:ℝ) := by linarith
+  have m := mxp.over_ok _ _ _ y a
+  have n := mxp.over_ok _ _ _ y b
+  have z : mkc.exact_cost A B (w.k:ℝ) ≤ mkc.charge w
+    unfold mxp.term at m n; unfold mkc.exact_cost; unfold mkc.cost; unfold mkc.charge; linarith
+  have t := mkc.pos (mxp.num A) (mxp.num B) _ x
+  unfold mkc.exact_cost at z ⊢
+  have g := mkc.compare _ _ _ _ x z
+  have l := (mxp.upper _ (mkc.charge w) r.p r.q x (by linarith) u).mpr v
+  have s : mxp.score (w.k:ℝ) (mkc.charge w) < mxp.num r := l
+  linarith
+
++ mkc.outer_ok (A B r : mxp.Ratio) (w : mkc.Sample) (c : mkc.outer A B r w) :
+    mxp.Above (mkc.exact_cost A B) (mxp.num r) (w.k:ℝ)
+  obtain ⟨h,a,b,u,v⟩ := c
+  have x := mkc.at _ h
+  have y : 0 < (w.k:ℝ) := by linarith
+  have m := mxp.under_ok _ _ _ y a
+  have n := mxp.under_ok _ _ _ y b
+  have z : mkc.charge w ≤ mkc.exact_cost A B (w.k:ℝ)
+    unfold mxp.term at m n; unfold mkc.exact_cost; unfold mkc.cost; unfold mkc.charge; linarith
+  have t : 0 < mkc.charge w
+    unfold mkc.charge; unfold mkc.overhead; nlinarith [a.2.1,b.2.1]
+  have l := pow_le_pow_left.real (mkc.charge w) _ r.q (by linarith) z
+  have g : (w.k:ℝ)^r.p < (mkc.exact_cost A B (w.k:ℝ))^r.q := by linarith
+  exact (mxp.lower _ _ r.p r.q x (mkc.pos (mxp.num A) (mxp.num B) _ x) u).mpr g

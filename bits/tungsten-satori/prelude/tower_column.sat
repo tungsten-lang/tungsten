@@ -1,0 +1,44 @@
+-- A whole vertical slice. An open piece certifies infinitude.
+-- Otherwise each isolated root contributes zero or one pair.
+import tower_listing
+
++ lx.row_infinite (r : tf.Rect) (f : fq.Form) (a : alg.Root) (x : ℝ) (v : alg.Value a x)
+    (i : r.l ≤ a.lo) (j : a.hi ≤ r.h) (big : tf.bulk a r.u r.w f) :
+    ¬set.finite (lx.row r f x)
+  have k : tf.count a r.u r.w f = fc_infinite := by unfold tf.count; rw [if_pos big]
+  have s := tf.count_ok a x v r.u r.w f; rw [k] at s
+  have e : ∀ y, tf.section r.u r.w f x y ↔ lx.row r f x (x,y)
+    intro y; constructor
+    · intro t; exact ⟨⟨⟨by change r.l ≤ x; linarith [v.low],by change x ≤ r.h; linarith [v.high],t.1,t.2.1⟩,t.2.2⟩,rfl⟩
+    · intro t; exact ⟨t.1.1.2.2.1,t.1.1.2.2.2,t.1.2⟩
+  exact fc.column x _ _ fc_infinite s e (by intro z u; exact u.2)
+
+-> lx.column (r : tf.Rect) (f : fq.Form) (a : alg.Root) (m : ℕ) : lx.Result :=
+  if tf.bulk a r.u r.w f then lx_infinite else
+    lx.run (lx.ystop a (lx.ycuts a r.u r.w f)) (lx.emit_y a f (lx.ycuts a r.u r.w f)) m r.u r.w True
+
++ lx.column_ok (r : tf.Rect) (f : fq.Form) (a : alg.Root) (x : ℝ) (v : alg.Value a x)
+    (i : r.l ≤ a.lo) (j : a.hi ≤ r.h) (m : ℕ) :
+    lx.ok (tf.verify r f) (lx.row r f x) (lx.column r f a m)
+  unfold lx.column; by_cases t : tf.bulk a r.u r.w f
+  · rw [if_pos t]; exact lx.row_infinite r f a x v i j t
+  · rw [if_neg t]
+    have nz := lx.ylive a x v r.u r.w f
+    have leaf := lx.emit_y_ok r f a x v i j _ nz (lx.row_zero r f a x v t)
+    exact lx.full _ _ _ _ _ _ _ (lx.row_axis r f x) (lx.yorder a x v _ nz) leaf (lx.row_bounds r f x) m
+
++ lx.column_eventual (r : tf.Rect) (f : fq.Form) (a : alg.Root) (x : ℝ) (v : alg.Value a x) :
+    ∃ j : ℕ, ∀ m : ℕ, j ≤ m → lx.done (lx.column r f a m)
+  unfold lx.column; by_cases t : tf.bulk a r.u r.w f
+  · rw [if_pos t]; exact ⟨0,by intro m u; trivial⟩
+  · rw [if_neg t]; have nz := lx.ylive a x v r.u r.w f
+    have e : lx.settles (lx.ystop a (lx.ycuts a r.u r.w f)) (fun _ => lx.emit_y a f (lx.ycuts a r.u r.w f))
+      intro l h z; exact ⟨0,by intro n i left; exact lx.emit_y_done _ _ _ _ _ left⟩
+    obtain ⟨k,w⟩ := lx.diagonal _ _ e (lx.yorder a x v _ nz) r.u r.w (lx.ylocal a x v _ nz r.u r.w)
+    exact ⟨k,by intro m i; exact w m m i i True⟩
+
++ lx.column_stable (r : tf.Rect) (f : fq.Form) (a : alg.Root) (n m : ℕ) (k : n ≤ m) :
+    lx.follows (lx.column r f a n) (lx.column r f a m)
+  unfold lx.column; by_cases t : tf.bulk a r.u r.w f
+  · rw [if_pos t,if_pos t]; unfold lx.follows; trivial
+  · rw [if_neg t,if_neg t]; exact lx.fixed _ _ n m k r.u r.w True

@@ -1,0 +1,47 @@
+-- Forty-five rows of a full third class determine the latent
+-- coordinates and its own label component. One row of each
+-- other label then suffices to detect every vector.
+import finite_affine_basis
+import graph47_gram
+
++ g47.affine_basis (F X D : ℕ → ℕ → ℝ) (p : g47.model F X) (h : g47.class 320 F D) :
+    ∃ T, range_embedding 320 320 T ∧
+      flr.detect 45 45 (fqr.affine 44 (fun i => g47.vectors X D (T (275+i))))
+  obtain ⟨b,t⟩ := g47.tight F D X p h
+  have f := fqr.affine_span 44 320 _ 48 (by decide) (by decide) b t
+  obtain ⟨T,q,g⟩ := fqr.arrange 45 275 _ f
+  refine ⟨T,q,?_⟩
+  intro w e; apply g w
+  intro i hi; have j := e i hi; rw [fqr.affine] at j ⊢; exact j
+
++ g47.arms_span : flr.detect 3 3 g47.arm
+  have h : fbi.gram 3 g47.arm g47.arm (1/2) (-1/10)
+    intro i hi j hj; rw [g47.arms i j hi hj]; ring
+  have p := fbi.dual 3 _ _ _ _ (-2) h (by decide) (by decide)
+  exact fbi.full 3 3 _ _ (fbi.flip 3 3 _ _ p) (by decide)
+
++ g47.detect_end (X B : ℕ → ℕ → ℝ) (C : ℕ → ℕ)
+    (a : C 913 = 0) (b : C 914 = 1) (c : ∀ i < 45, C (915+i) = 2)
+    (g : flr.detect 45 45 (fqr.affine 44 (fun i => g47.vectors X B (915+i)))) :
+    flr.detect 47 47 (fun i => g47.end X B C (913+i))
+  intro w e
+  have t : ∀ i < 45, finite_l2.dot 3 (g47.arm 2) w+finite_l2.dot 44 (g47.vectors X B (915+i)) (g47.tail w) = 0
+    intro i hi; have f := e (2+i) (by omega)
+    have l : 913+(2+i) = 915+i := by omega
+    rw [l,g47.end,c i hi,g47.evaluate] at f; rw [g47.vectors]; exact f
+  obtain ⟨v,z⟩ := fqr.affine_test 44 _ g (g47.tail w) _ t
+  have s : fbi.orth 3 3 g47.arm w
+    intro i hi
+    have q : i = 0 ∨ i = 1 ∨ i = 2 := by omega
+    obtain r | r | r := q
+    · have f := e 0 (by decide)
+      have l : 913+0 = 913 := by decide
+      rw [l,g47.end,a,g47.evaluate,flr.zero 44 _ _ z] at f; rw [r]; linarith
+    · have f := e 1 (by decide)
+      have l : 913+1 = 914 := by decide
+      rw [l,g47.end,b,g47.evaluate,flr.zero 44 _ _ z] at f; rw [r]; linarith
+    rw [r]; exact v
+  intro i hi; by_cases u : i < 3
+  · exact g47.arms_span w s i u
+  have q := z (i-3) (by omega); have l : 3+(i-3) = i := by omega
+  rw [g47.tail,l] at q; exact q

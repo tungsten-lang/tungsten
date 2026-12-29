@@ -1,0 +1,63 @@
+import rectangle_count
+
+-> rc.box : tf.Rect := tf.Rect.mk (-1) 1 (-1) 1
+-> rc.big : tf.Rect := tf.Rect.mk (-2) 2 (-2) 2
+-> rc.unit : tf.Rect := tf.Rect.mk 0 1 0 1
+-> rc.grid : fq.Form := fq_and (fq_eq [[0,0,-1,0,1]]) (fq_eq [[-1],[],[1]])
+-> rc.tower : fq.Form := fq_and (fq_eq [[-2,0,1]]) (fq_eq [[0,-1],[],[1]])
+-> rc.line : fq.Form := fq_eq [[0,1],[1]]
+-> rc.first : fq.Form := fq_eq [[0,1]]
+-> rc.both : fq.Form := fq_and rc.first (fq_eq [[],[1]])
+
++ rc.before : tf.card rc.box rc.grid 1 = fc_more
+  decide
+
++ rc.after : tf.card rc.box rc.grid 2 = fc_exact 6
+  decide
+
++ rc.six : fc.size (tf.pairs rc.box rc.grid) 6
+  exact (tf.card_iff rc.box rc.grid 6).mp ⟨2,rc.after⟩
+
++ rc.again (n : ℕ) (ok : fc.done (tf.card rc.box rc.grid n)) : tf.card rc.box rc.grid n = fc_exact 6
+  exact (fc.exact_iff _ _ (tf.card_ok rc.box rc.grid n) ok 6).mpr rc.six
+
++ rc.vertical : tf.card rc.box rc.first 0 = fc_infinite
+  decide
+
++ rc.singleton : tf.card rc.box rc.both 0 = fc_exact 1
+  decide
+
++ rc.flat : tf.card (tf.Rect.mk 0 0 1 1) rc.first 0 = fc_exact 1
+  decide
+
++ rc.reversed : tf.card (tf.Rect.mk 1 0 0 1) rc.first 0 = fc_exact 0
+  decide
+
++ rc.reversed_y : tf.card (tf.Rect.mk 0 1 1 0) rc.first 0 = fc_exact 0
+  decide
+
+-- Two first roots, but only the positive one permits an extension.
++ rc.nested : tf.card rc.big rc.tower 1 = fc_exact 2
+  decide
+
+-- No forced equation in x. Projection of y = -x to x has
+-- just one feasible point on the unit square.
++ rc.corner : tf.card rc.unit rc.line 3 = fc_exact 1
+  decide
+
++ rc.segment : tf.card rc.box rc.line 0 = fc_infinite
+  decide
+
++ rc.nonfinite : ¬set.finite (tf.pairs rc.box rc.line)
+  exact (tf.card_infinite rc.box rc.line).mp ⟨0,rc.segment⟩
+
+#axioms fc.sum_ok
+#axioms fc.plan_ok
+#axioms tf.card_eventual
+#axioms tf.card_stable
+#axioms tf.card_iff
+#axioms tf.card_unique
+#axioms tf.card_empty
+#axioms tf.card_infinite
+#axioms rc.six
+#axioms rc.nonfinite

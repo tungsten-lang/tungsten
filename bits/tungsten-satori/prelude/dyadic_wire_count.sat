@@ -1,0 +1,61 @@
+-- Count distinct old wire rates, identifying spectral points
+-- with the same value on the wire. Infinitely many rates imply
+-- infinitely many spectral points for every positive scale.
+import sign_cardinality
+import finite_count_pair
+import dyadic_wire_sample
+
+-> qw.count (d : ℕ) (f : qw.Rule) : fc.Answer := qf.count (db.start_rate d) 2 (qw.form f)
+
+-> qw.points (d : ℕ) (s : ℝ) (f : qw.Rule) (H : db.Old → ℝ) : Prop :=
+  spectral.Point (db.Odata d s) H ∧ qw.holds H f
+
+-> qw.attained (d : ℕ) (s : ℝ) (f : qw.Rule) (x : ℝ) : Prop :=
+  ∃ H, qw.points d s f H ∧ spectral.value s (H db.wire) = x
+
++ qw.attained_at (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qw.Rule) (x : ℝ) :
+    fc.sol (db.start_rate d) 2 (qw.form f) x ↔ qw.attained d s f x
+  constructor
+  · intro h; obtain ⟨i,j,w⟩ := h
+    obtain ⟨V,v,e,t⟩ := qw.realize d f x i j w
+    refine ⟨fun X => s*log (V X),t s hs,?_⟩
+    rw [spectral.value_log s _ hs (v.positive db.wire),e]
+  · intro h; obtain ⟨H,⟨p,w⟩,e⟩ := h
+    obtain ⟨i,j⟩ := qw.rate d s hs H p
+    rw [←e]; exact ⟨i,j,(qw.translate d s hs H p f).mp w⟩
+
++ qw.count_ok (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qw.Rule) :
+    fc.correct (qw.attained d s f) (qw.count d f)
+  exact fc.transfer _ _ _ (qw.attained_at d s hs f) (fc.count_ok (db.start_rate d) 2 (qw.form f))
+
++ qw.count_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qw.Rule) (n : ℝ) :
+    qw.count d f = fc_exact n ↔ fc.size (qw.attained d s f) n
+  exact fc.exact_iff _ _ (qw.count_ok d s hs f) (fc.count_done (db.start_rate d) 2 (qw.form f)) n
+
++ qw.count_infinite (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qw.Rule) :
+    qw.count d f = fc_infinite ↔ ¬set.finite (qw.attained d s f)
+  exact fc.infinite_iff _ _ (qw.count_ok d s hs f) (fc.count_done (db.start_rate d) 2 (qw.form f))
+
++ qw.count_unique (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qw.Rule) :
+    qw.count d f = fc_exact 1 ↔ ∃ x, qw.attained d s f x ∧ ∀ y, qw.attained d s f y → y = x
+  rw [qw.count_iff d s hs,fc.one]
+
++ qw.many_points (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qw.Rule) (k : qw.count d f = fc_infinite) :
+    ¬set.finite (qw.points d s f)
+  intro u; apply (qw.count_infinite d s hs f).mp k
+  exact fc.project (qw.points d s f) (qw.attained d s f) (fun H => spectral.value s (H db.wire)) u (by intro x v; exact v)
+
++ qw.unrestricted (d : ℕ) :
+    qw.count d (qw_eq sc_one sc_one) = (if d = 0 then fc_exact 1 else fc_infinite)
+  unfold qw.count; unfold db.start_rate
+  by_cases z : d = 0
+  · rw [if_pos z,if_pos z]; decide
+  · rw [if_neg z,if_neg z]; decide
+
++ db.old_points_infinite (d : ℕ) (pos : 0 < d) (s : ℝ) (hs : 0 < s) :
+    ¬set.finite (spectral.Point (db.Odata d s))
+  have w := qw.unrestricted d
+  have k : d ≠ 0 := by omega
+  rw [if_neg k] at w
+  intro u; apply qw.many_points d s hs (qw_eq sc_one sc_one) w
+  exact set.finite_mono _ (spectral.Point (db.Odata d s)) (by intro H h; exact h.1) u

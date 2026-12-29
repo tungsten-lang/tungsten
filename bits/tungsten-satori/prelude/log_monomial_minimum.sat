@@ -1,0 +1,61 @@
+-- Minimize only rule inequalities. Every branch keeps its full
+-- arity box, and indices refer to its own expanded conjunction.
+import log_min_total
+import log_monomial_refutation
+
++ mnc.append_nil (xs : list α) : xs ++ [] = xs
+  induction xs with a xs ih
+  · rfl
+  · simp only [append,ih]
+
++ mlp.attached (d : ℕ) (f : qp.Rule) :
+    mlp.compile d f = mnc.attach (mlp.box d) (mlp.clauses f False)
+  simp only [mlp.compile,fme.meet,pg.cross,mnc.attach,mnc.append_nil]
+
+-> mlp.minimize (d : ℕ) (f : qp.Rule) (t : pg.Test) : list mnc.Cert :=
+  mnc.batch (mlp.box d) (mlp.clauses f False) t
+
+-> mlp.min_check (d : ℕ) (f : qp.Rule) (t : pg.Test) (ws : list mnc.Cert) : Prop :=
+  mlp.ready f ∧ mnc.replay (mlp.box d) t (mlp.clauses f False) ws
+
++ mlp.min_sound (d : ℕ) (f : qp.Rule) (t : pg.Test) (ws : list mnc.Cert) (h : mlp.min_check d f t ws) :
+    ¬mlp.rule d f t
+  rw [←mlp.run_iff d f h.1 t,mlp.attached]
+  exact mnc.replay_sound _ _ _ _ h.2
+
++ mlp.min_iff (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (t : pg.Test) :
+    mlp.min_check d f t (mlp.minimize d f t) ↔ ¬mlp.rule d f t
+  constructor
+  · exact mlp.min_sound d f t _
+  · intro h; rw [←mlp.run_iff d f k t,mlp.attached] at h
+    exact ⟨k,mnc.replay_complete _ _ _ h⟩
+
++ mlp.min_rates (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (t : pg.Test) (s : ℝ) (hs : 0 < s) :
+    (∃ ws, mlp.min_check d f t ws) ↔ ¬pg.large (qp.attained d s f) t
+  rw [←mlp.rates d f t s hs]
+  constructor
+  · intro h; obtain ⟨ws,h⟩ := h; exact mlp.min_sound d f t ws h
+  · intro h; exact ⟨mlp.minimize d f t,(mlp.min_iff d f k t).mpr h⟩
+
++ mlp.min_exclusive (d : ℕ) (f : qp.Rule) (t : pg.Test) (w : fw.Cert) (ws : list mnc.Cert)
+    (h : mlp.check d f t w) (k : mlp.min_check d f t ws) : False
+  exact mlp.min_sound d f t ws k (mlp.sound d f t w h)
+
++ mlp.min_cap (d : ℕ) (f : qp.Rule) (t : pg.Test) (ws : list mnc.Cert) (h : mlp.min_check d f t ws) :
+    mnc.cost ws ≤ mnc.bound t * length (mlp.clauses f False)
+  exact mnc.cap _ _ _ _ h.2
+
++ mlp.min_agree (d : ℕ) (f : qp.Rule) (t : pg.Test) (ws vs : list mnc.Cert)
+    (h : mlp.min_check d f t ws) (k : mlp.min_check d f t vs) : mnc.cost ws = mnc.cost vs
+  exact mnc.same_cost _ _ _ _ _ h.2 k.2
+
++ mlp.min_optimum (d : ℕ) (f : qp.Rule) (t : pg.Test) (ws : list mnc.Cert)
+    (h : mlp.min_check d f t ws) :
+    (∃ ys, mnc.part (mlp.clauses f False) ys ∧ mnc.total ys = mnc.cost ws ∧
+      ¬pg.large (fme.contains (mnc.attach (mlp.box d) ys)) t) ∧
+    ∀ ys, mnc.part (mlp.clauses f False) ys → mnc.total ys < mnc.cost ws →
+      pg.large (fme.contains (mnc.attach (mlp.box d) ys)) t
+  have u := mnc.selected_ok (mlp.box d) (mlp.clauses f False) t ws h.2
+  refine ⟨⟨mnc.selected (mlp.clauses f False) ws,u.1,?_,?_⟩,mnc.fewer _ _ _ _ h.2⟩
+  · rw [mnc.cost_eq (mlp.box d) (mlp.clauses f False) t ws h.2]
+  · rw [←fme.run_iff]; exact u.2

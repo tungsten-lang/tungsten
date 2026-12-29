@@ -1,0 +1,41 @@
+-- If the forms killed by the first anchor are distinguished by
+-- one scalar, one more original row suffices to kill them all.
+import finite_anchor_annihilator
+
+-> fcm.first (k n : ℕ) (A : ℕ → ℕ → ℝ) (Q : ℕ → ℕ → ℝ) : Prop :=
+  smq.sym Q ∧ (∀ t < n, fcm.eval k Q (A t) (A t) = 0) ∧ ∀ y, fcm.eval k Q (A 0) y = 0
+
++ fcm.mix (k : ℕ) (Q R : ℕ → ℕ → ℝ) (u v : ℝ) (x y : ℕ → ℝ) :
+    fcm.eval k (stq.mix u v Q R) x y = u*fcm.eval k Q x y+v*fcm.eval k R x y
+  unfold fcm.eval; unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_const_mul.real,←sum_add.real]
+  apply sum_below.congr; intro i hi
+  have g : fbi.map k (stq.mix u v Q R) y i = u*fbi.map k Q y i+v*fbi.map k R y i
+    unfold fbi.map; unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_const_mul.real,←sum_add.real]
+    apply sum_below.congr; intro j hj; rw [stq.mix]; ring
+  rw [g]; ring
+
++ fcm.second (k n : ℕ) (A : ℕ → ℕ → ℝ) (r : flr.detect k n A) (o : 1 < n)
+    (L : (ℕ → ℕ → ℝ) → ℝ)
+    (s : ∀ Q R u v, L (stq.mix u v Q R) = u*L Q+v*L R)
+    (p : ∀ Q, fcm.first k n A Q → L Q = 0 → ∀ x y, fcm.eval k Q x y = 0) :
+    ∃ j < n, 0 < j ∧ fcm.test k n A 0 j
+  by_cases active : ∃ R, fcm.first k n A R ∧ ∃ j < n, ∃ y, fcm.eval k R (A j) y ≠ 0
+  · obtain ⟨R,g,j,t,y,f⟩ := active
+    have l : 0 < j
+      by_contra z; have e : j = 0 := by omega
+      rw [e,g.2.2 y] at f; exact f rfl
+    refine ⟨j,t,l,?_⟩; intro Q a c e
+    intro z x w
+    have i : fcm.first k n A (stq.mix (L R) (-L Q) Q R)
+      refine ⟨?_,?_,?_⟩
+      · intro u v; unfold stq.mix; rw [a u v,g.1 u v]
+      · intro u hu; rw [fcm.mix,c u hu,g.2.1 u hu]; ring
+      intro u; rw [fcm.mix,e,g.2.2]; ring
+    have u := p _ i (by rw [s]; ring) (A j) y
+    rw [fcm.mix,z y] at u
+    have v : L Q = 0 := by by_contra d; exact mul_ne_zero.real _ _ d f (by linarith)
+    exact p Q ⟨a,c,e⟩ v x w
+  refine ⟨1,o,by omega,?_⟩; intro Q a c e z x y
+  have q : fbi.orth k n A (fbi.map k Q y)
+    intro j hj; by_contra d; exact active ⟨Q,⟨a,c,e⟩,j,hj,y,d⟩
+  exact flr.span k n A r _ q x

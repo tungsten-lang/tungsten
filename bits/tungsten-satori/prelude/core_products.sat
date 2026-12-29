@@ -1,0 +1,122 @@
+-- Cartesian products of finite choices. The count can be
+-- computed on the factors without constructing the product.
+import core_blockers
+
+-> mco.mix (ys : list (list α)) : list α → list (list α)
+  | [] => []
+  | a :: xs => map (fun zs => a :: zs) ys ++ mco.mix ys xs
+
+-> mco.grid : list (list α) → list (list α)
+  | [] => [[]]
+  | xs :: xss => mco.mix (mco.grid xss) xs
+
+-> mco.ways : list (list α) → ℕ
+  | [] => 1
+  | xs :: xss => length xs * mco.ways xss
+
++ mco.mix_size (ys : list (list α)) (xs : list α) :
+    length (mco.mix ys xs) = length xs * length ys
+  induction xs with a xs ih
+  · simp only [mco.mix,length]; ring
+  · simp only [mco.mix,length_append,mco.length,ih,length]; ring
+
++ mco.grid_size (xss : list (list α)) : length (mco.grid xss) = mco.ways xss
+  induction xss with xs xss ih
+  · rfl
+  · simp only [mco.grid,mco.mix_size,mco.ways,ih]
+
+-> mco.front (d : α) : list α → α
+  | [] => d
+  | a :: xs => a
+
++ mco.parts (a b : α) (xs ys : list α) (h : a :: xs = b :: ys) : a = b ∧ xs = ys
+  constructor
+  · change mco.front a (a :: xs) = mco.front a (b :: ys); rw [h]
+  · change mco.drop (a :: xs) = mco.drop (b :: ys); rw [h]
+
++ mco.mix_at (ys : list (list α)) (xs : list α) (v : list α) :
+    v ∈ mco.mix ys xs ↔ ∃ a zs, a ∈ xs ∧ zs ∈ ys ∧ v = a :: zs
+  induction xs with b xs ih
+  · constructor
+    · intro h; exact False.elim h
+    · intro h; obtain ⟨a,zs,m,k,e⟩ := h; exact False.elim m
+  · simp only [mco.mix,mco.append,mco.in_map,ih,mem_cons]
+    constructor
+    · intro h; obtain u | u := h
+      · obtain ⟨zs,k,e⟩ := u; exact ⟨b,zs,by left; rfl,k,e.symm⟩
+      · obtain ⟨a,zs,m,k,e⟩ := u; exact ⟨a,zs,by right; exact m,k,e⟩
+    · intro h; obtain ⟨a,zs,m,k,e⟩ := h; obtain u | u := m
+      · left; exact ⟨zs,k,by rw [e,u]⟩
+      · right; exact ⟨a,zs,u,k,e⟩
+
++ mco.grid_step (xs : list α) (xss : list (list α)) (v : list α) :
+    v ∈ mco.grid (xs :: xss) ↔ ∃ a zs, a ∈ xs ∧ zs ∈ mco.grid xss ∧ v = a :: zs
+  exact mco.mix_at (mco.grid xss) xs v
+
++ mco.grid_cons (xs : list α) (xss : list (list α)) (a : α) (zs : list α) :
+    a :: zs ∈ mco.grid (xs :: xss) ↔ a ∈ xs ∧ zs ∈ mco.grid xss
+  rw [mco.grid_step]
+  constructor
+  · intro h; obtain ⟨b,bs,m,k,e⟩ := h
+    have j := mco.parts _ _ _ _ e; rw [j.1,j.2]; exact ⟨m,k⟩
+  · intro h; exact ⟨a,zs,h.1,h.2,rfl⟩
+
++ mco.mix_once (ys : list (list α)) (xs : list α) (v : mco.unique ys) (h : mco.unique xs) :
+    mco.unique (mco.mix ys xs)
+  induction xs with h a xs ih h
+  · trivial
+  · simp only [mco.unique] at h; simp only [mco.mix]; apply mco.unique_append
+    · exact mco.unique_map (fun zs => a :: zs) (mco.cons_inj a) ys v
+    · exact ih h.2
+    · intro zs m k; rw [mco.in_map] at m; rw [mco.mix_at] at k
+      obtain ⟨us,j,e⟩ := m; obtain ⟨b,bs,n,r,w⟩ := k
+      rw [w] at e; have t := mco.parts _ _ _ _ e
+      rw [←t.1] at n; exact h.1 n
+
++ mco.grid_once (xss : list (list α)) (h : all mco.unique xss) : mco.unique (mco.grid xss)
+  induction xss with h xs xss ih h
+  · simp only [mco.grid,mco.unique,mem_nil]
+  · simp only [all] at h; exact mco.mix_once _ xs (ih h.2) h.1
+
++ mco.positive (xs : list α) : 0 < length xs ↔ ∃ x, x ∈ xs
+  cases xs with a xs ih
+  · constructor
+    · intro h; simp only [length] at h
+    · intro h; obtain ⟨x,m⟩ := h; exact False.elim m
+  · constructor
+    · intro h; exact ⟨a,by rw [mem_cons]; left; rfl⟩
+    · intro h; simp only [length]; omega
+
++ mco.ways_pos (xss : list (list α)) : 0 < mco.ways xss ↔ ∃ v, v ∈ mco.grid xss
+  rw [←mco.grid_size,mco.positive]
+
+-- A zero-based coordinate test returns false out of range.
+-> mco.at (q : α → Prop) : list α → ℕ → Prop
+  | [], i => False
+  | x :: xs, i => if i = 0 then q x else mco.at q xs (i-1)
+
++ mco.all_at (q : α → Prop) (xss : list (list α)) :
+    ∀ i, (∃ v, v ∈ mco.grid xss) →
+      (mco.at (all q) xss i ↔ ∀ v ∈ mco.grid xss, mco.at q v i)
+  induction xss with i u xs xss ih i u
+  · simp only [mco.at,mco.grid,mem_cons,mem_nil]
+    constructor
+    · intro h; exact False.elim h
+    · intro h; exact h [] rfl
+  · obtain ⟨v,h⟩ := u; rw [mco.grid_step] at h
+    obtain ⟨a,as,m,k,e⟩ := h
+    by_cases z : i = 0
+    · simp only [mco.at,if_pos z,list.all_iff]
+      constructor
+      · intro t w l; rw [mco.grid_step] at l; obtain ⟨b,bs,n,j,r⟩ := l
+        rw [r]; simp only [mco.at,if_pos z]; exact t b n
+      · intro t b n
+        have l := t (b :: as) ((mco.grid_cons xs xss b as).mpr ⟨n,k⟩)
+        simp only [mco.at,if_pos z] at l; exact l
+    · simp only [mco.at,if_neg z]; rw [ih (i-1) ⟨as,k⟩]
+      constructor
+      · intro t w l; rw [mco.grid_step] at l; obtain ⟨b,bs,n,j,r⟩ := l
+        rw [r]; simp only [mco.at,if_neg z]; exact t bs j
+      · intro t bs j
+        have l := t (a :: bs) ((mco.grid_cons xs xss a bs).mpr ⟨m,j⟩)
+        simp only [mco.at,if_neg z] at l; exact l

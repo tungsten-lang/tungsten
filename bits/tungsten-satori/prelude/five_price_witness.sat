@@ -1,0 +1,85 @@
+-- Necessity from scaled cuts and mixtures. The same minimum
+-- cut can be used against every bipartite distance.
+import five_price_comparison
+
++ fp.relax (L T U : ℝ) (t : T ≤ U) (d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 : ℝ) (h : fr.window L T d01 d02 d03 d04 d12 d13 d14 d23 d24 d34) :
+    fr.window L U d01 d02 d03 d04 d12 d13 d14 d23 d24 d34
+  exact ⟨h.1,le_trans.real _ _ _ h.2 t⟩
+
++ fp.test (u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) (h : fp.All u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34)
+    (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b)
+    (l : 2*a+b = 2*u+v) (t : 6*a+2*b ≤ 6*u+2*v)
+    (k01 k02 k03 k04 k12 k13 k14 k23 k24 k34 c01 c02 c03 c04 c12 c13 c14 c23 c24 c34 : ℝ)
+    (K : fr.Fits 2 6 k01 k02 k03 k04 k12 k13 k14 k23 k24 k34) (C : fr.Fits 1 2 c01 c02 c03 c04 c12 c13 c14 c23 c24 c34) :
+    0 ≤ a*(k01*x01+k02*x02+k03*x03+k04*x04+k12*x12+k13*x13+k14*x14+k23*x23+k24*x24+k34*x34)+b*(c01*x01+c02*x02+c03*x03+c04*x04+c12*x12+c13*x13+c14*x14+c23*x23+c24*x24+c34*x34)
+  have f := fr.join a b ha hb _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ K C
+  rw [l] at f
+  have m := f.1
+  obtain ⟨p01,p02,p03,p04,p12,p13,p14,p23,p24,p34⟩ := f.2
+  have g : fr.Fits (2*u+v) (6*u+2*v)
+      (a*k01+b*c01) (a*k02+b*c02) (a*k03+b*c03) (a*k04+b*c04) (a*k12+b*c12)
+      (a*k13+b*c13) (a*k14+b*c14) (a*k23+b*c23) (a*k24+b*c24) (a*k34+b*c34) :=
+    ⟨m,fp.relax _ _ _ t _ _ _ _ _ _ _ _ _ _ p01,
+      fp.relax _ _ _ t _ _ _ _ _ _ _ _ _ _ p02,
+      fp.relax _ _ _ t _ _ _ _ _ _ _ _ _ _ p03,
+      fp.relax _ _ _ t _ _ _ _ _ _ _ _ _ _ p04,
+      fp.relax _ _ _ t _ _ _ _ _ _ _ _ _ _ p12,
+      fp.relax _ _ _ t _ _ _ _ _ _ _ _ _ _ p13,
+      fp.relax _ _ _ t _ _ _ _ _ _ _ _ _ _ p14,
+      fp.relax _ _ _ t _ _ _ _ _ _ _ _ _ _ p23,
+      fp.relax _ _ _ t _ _ _ _ _ _ _ _ _ _ p24,
+      fp.relax _ _ _ t _ _ _ _ _ _ _ _ _ _ p34⟩
+  have z := h _ _ _ _ _ _ _ _ _ _ g
+  linarith
+
++ fp.cut_test (u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) (hu : 0 ≤ u) (hv : 0 < v) (h : fp.All u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34)
+    (c01 c02 c03 c04 c12 c13 c14 c23 c24 c34 : ℝ) (C : fr.Fits 1 2 c01 c02 c03 c04 c12 c13 c14 c23 c24 c34) :
+    0 ≤ c01*x01+c02*x02+c03*x03+c04*x04+c12*x12+c13*x13+c14*x14+c23*x23+c24*x24+c34*x34
+  have z := fp.test u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 h 0 (2*u+v)
+    (by decide) (by linarith) (by ring) (by linarith)
+    2 1 1 1 1 1 1 2 2 2 c01 c02 c03 c04 c12 c13 c14 c23 c24 c34 (by decide) C
+  by_contra bad
+  have n := mul_lt_mul_of_pos_left.real (c01*x01+c02*x02+c03*x03+c04*x04+c12*x12+c13*x13+c14*x14+c23*x23+c24*x24+c34*x34) 0 (2*u+v) (by linarith) (by linarith)
+  linarith
+
++ fp.cuts (u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) (hu : 0 ≤ u) (hv : 0 < v) (h : fp.All u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34) :
+    five.Cuts x01 x02 x03 x04 x12 x13 x14 x23 x24 x34
+  have c := fp.cut_test u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 hu hv h
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · linarith [c 1 1 1 1 0 0 0 0 0 0 (by decide)]
+  · linarith [c 1 0 0 0 1 1 1 0 0 0 (by decide)]
+  · linarith [c 0 1 0 0 1 0 0 1 1 0 (by decide)]
+  · linarith [c 0 0 1 0 0 1 0 1 0 1 (by decide)]
+  · linarith [c 0 0 0 1 0 0 1 0 1 1 (by decide)]
+  · linarith [c 0 1 1 1 1 1 1 0 0 0 (by decide)]
+  · linarith [c 1 0 1 1 1 0 0 1 1 0 (by decide)]
+  · linarith [c 1 1 0 1 0 1 0 1 0 1 (by decide)]
+  · linarith [c 1 1 1 0 0 0 1 0 1 1 (by decide)]
+  · linarith [c 1 1 0 0 0 1 1 1 1 0 (by decide)]
+  · linarith [c 1 0 1 0 1 0 1 1 0 1 (by decide)]
+  · linarith [c 1 0 0 1 1 1 0 0 1 1 (by decide)]
+  · linarith [c 0 1 1 0 1 1 0 0 1 1 (by decide)]
+  · linarith [c 0 1 0 1 1 0 1 1 0 1 (by decide)]
+  · linarith [c 0 0 1 1 0 1 1 1 1 0 (by decide)]
+
+-> fp.Hit (t x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) : Prop :=
+  ∃ c01 c02 c03 c04 c12 c13 c14 c23 c24 c34 : ℝ, fr.Fits 1 2 c01 c02 c03 c04 c12 c13 c14 c23 c24 c34 ∧ t = c01*x01+c02*x02+c03*x03+c04*x04+c12*x12+c13*x13+c14*x14+c23*x23+c24*x24+c34*x34
+
++ fp.roof (u v t x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) (hu : 0 ≤ u) (hv : 0 < v)
+    (h : fp.All u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34) (m : fp.Hit t x01 x02 x03 x04 x12 x13 x14 x23 x24 x34) :
+    fp.Roof u v t x01 x02 x03 x04 x12 x13 x14 x23 x24 x34
+  obtain ⟨c01,c02,c03,c04,c12,c13,c14,c23,c24,c34,C,e⟩ := m
+  have p : ∀ k01 k02 k03 k04 k12 k13 k14 k23 k24 k34, fr.Fits 2 6 k01 k02 k03 k04 k12 k13 k14 k23 k24 k34 → 0 ≤ u*(k01*x01+k02*x02+k03*x03+k04*x04+k12*x12+k13*x13+k14*x14+k23*x23+k24*x24+k34*x34)+v*t
+    intro k01 k02 k03 k04 k12 k13 k14 k23 k24 k34 K; rw [e]
+    exact fp.test u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 h u v hu (by linarith) rfl (le_refl.real _) k01 k02 k03 k04 k12 k13 k14 k23 k24 k34 c01 c02 c03 c04 c12 c13 c14 c23 c24 c34 K C
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · linarith [p 2 1 1 1 1 1 1 2 2 2 (by decide)]
+  · linarith [p 1 2 1 1 1 2 2 1 1 2 (by decide)]
+  · linarith [p 1 1 2 1 2 1 2 1 2 1 (by decide)]
+  · linarith [p 1 1 1 2 2 2 1 2 1 1 (by decide)]
+  · linarith [p 1 1 2 2 2 1 1 1 1 2 (by decide)]
+  · linarith [p 1 2 1 2 1 2 1 1 2 1 (by decide)]
+  · linarith [p 1 2 2 1 1 1 2 2 1 1 (by decide)]
+  · linarith [p 2 1 1 2 1 1 2 2 1 1 (by decide)]
+  · linarith [p 2 1 2 1 1 2 1 1 2 1 (by decide)]
+  · linarith [p 2 2 1 1 2 1 1 1 1 2 (by decide)]

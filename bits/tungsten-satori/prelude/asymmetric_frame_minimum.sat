@@ -1,0 +1,39 @@
+-- No assumptions about symmetry, diagonal signs or rationality.
+-- Every other size is strictly worse even than the shifted optimum.
+import frame_odd_square
+import matching_frame_minimum
+
++ sqf.apart (k n : ℕ) (a : 1 < k) (y : 2*n = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (d e : ℝ) (l : 0 < d) (g : 0 < e)
+    (p : sqf.frame k n A B d e) (r : k ≠ 23) :
+    mkc.opt < mxp.score (k:ℝ) (mfl.charge k n)
+  have w : k ≤ 22 ∨ 33 ≤ k
+    obtain v | v := sqf.sizes k n a y A B d e l g p
+    · left; omega
+    · obtain u | u := v
+      · left; omega
+      · obtain z | z := u
+        · left; omega
+        · obtain b | b := z
+          · exfalso; exact r b
+          · right; omega
+  rw [mfl.exact k n y.symm]
+  exact mfl.outer k a w
+
++ sqf.best (k n : ℕ) (a : 1 < k) (y : 2*n = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (d e : ℝ) (l : 0 < d) (g : 0 < e)
+    (p : sqf.frame k n A B d e) :
+    mxp.score 23 322 ≤ mxp.score (k:ℝ) (mfl.charge k n) ∧
+      (mxp.score (k:ℝ) (mfl.charge k n) < mkc.opt ↔ k = 23) ∧
+      (mxp.score (k:ℝ) (mfl.charge k n) = mxp.score 23 322 ↔ k = 23)
+  have h : mxp.score 23 322 < mkc.opt := fr23.improves
+  by_cases t : k = 23
+  · rw [t] at y
+    have m : n = 276 := by omega
+    have u : ((23:ℕ):ℝ) = 23 := by decide
+    have v : mfl.charge 23 276 = 322 := by decide
+    rw [t,m,u,v]
+    exact ⟨by linarith,⟨by intro r; rfl,by intro r; exact h⟩,⟨by intro r; rfl,by intro r; rfl⟩⟩
+  · have i := sqf.apart k n a y A B d e l g p t
+    exact ⟨by linarith,⟨by intro r; exfalso; linarith,by intro r; exfalso; exact t r⟩,
+      ⟨by intro r; exfalso; linarith,by intro r; exfalso; exact t r⟩⟩

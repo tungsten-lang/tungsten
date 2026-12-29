@@ -1,0 +1,70 @@
+-- A Hamiltonian cycle uses a placement of all d+2 vertices.
+-- Any monotone minimum can be sought on the lower face.
+import dyadic_polygon_face
+
+-> dpg.perm (n : ℕ) (v : ℕ → ℕ) : Prop := (∀ i < n, v i < n) ∧ five.Distinct n v
+-> dpg.read (n : ℕ) (v : ℕ → ℕ) (H : db.Old → ℝ) (i : ℕ) : ℝ :=
+  dhx.edge H (v i) (v (dpg.next n i))
+
++ dpg.id (n : ℕ) : dpg.perm n (fun i => i)
+  exact ⟨by intro i h; exact h,by intro i a j b t; exact t⟩
+
++ dpg.place (d : ℕ) (s : ℝ) (v w : ℕ → ℕ) (p : dpg.perm (d+2) v) (q : dpg.perm (d+2) w)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    ∃ G, spectral.Point (db.Odata d s) G ∧ ∀ i < d+2, dpg.read (d+2) v G i = dpg.read (d+2) w H i
+  obtain ⟨G,g,e⟩ := db.transport_prices d _ v w p.1 q.1 p.2 q.2 s H h
+  exact ⟨G,g,by intro i hi; exact e i hi _ (dpg.inside _ _ hi)⟩
+
++ db.hamiltonian_bounds (d : ℕ) (v : ℕ → ℕ) (p : dpg.perm (d+2) v) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    dpg.box (d+2) (s*log 2) (dpg.read (d+2) v H) ∧ 2*(s*log 2) ≤ ∑ i < d+2, dpg.read (d+2) v H i
+  obtain ⟨G,g,e⟩ := dpg.place d s _ _ (dpg.id (d+2)) p H h
+  have u := dpg.limits d s hs G g
+  have t : ∀ i < d+2, dpg.price G (d+2) i = dpg.read (d+2) v H i := e
+  have k := sum_below.congr _ _ _ t
+  rw [←k]; refine ⟨?_,u.2⟩
+  intro i hi; rw [←t i hi]; exact u.1 i hi
+
++ db.hamiltonian_face (d : ℕ) (v : ℕ → ℕ) (p : dpg.perm (d+2) v) (s : ℝ) (hs : 0 < s)
+    (w : ℕ → ℝ) (e : (∑ i < d+2, w i) = 2*(s*log 2)) :
+    (∃ H, spectral.Point (db.Odata d s) H ∧ ∀ i < d+2, dpg.read (d+2) v H i = w i) ↔ dpg.box (d+2) (s*log 2) w
+  constructor
+  · intro a; obtain ⟨H,h,t⟩ := a
+    intro i hi; rw [←t i hi]; exact (db.hamiltonian_bounds d v p s hs H h).1 i hi
+  · intro a; obtain ⟨G,g,t⟩ := db.polygon_face d s hs w ⟨a,e⟩
+    obtain ⟨H,h,r⟩ := dpg.place d s _ _ p (dpg.id (d+2)) G g
+    refine ⟨H,h,?_⟩; intro i hi; rw [r i hi]; exact t i hi
+
++ dpg.trim (n : ℕ) (L : ℝ) (u : 0 < L) (w : ℕ → ℝ) (a : dpg.box n L w) (b : 2*L ≤ ∑ i < n, w i) :
+    ∃ f, dpg.face n L f ∧ ∀ i < n, f i ≤ w i
+  let r := (2*L)/(∑ i < n, w i)
+  have t : 0 < (∑ i < n, w i) := by linarith
+  have h : 0 < r := by rw [r_def]; exact div_pos.real _ _ (by linarith) t
+  have l : r ≤ 1 := by rw [r_def]; exact (div_le_one.real _ _ t).mpr b
+  have z : ∀ i < n, r*w i ≤ w i
+    intro i hi; linarith [mul_le_mul_of_nonneg_right.real _ _ _ l (a i hi).1]
+  refine ⟨fun i => r*w i,⟨?_,?_⟩,z⟩
+  · intro i hi
+    exact ⟨mul_nonneg.real _ _ (by linarith) (a i hi).1,by linarith [z i hi,(a i hi).2]⟩
+  · rw [sum_below.scale.real _ w r n (by intro i hi; rfl),r_def,mul_div_cancel.real _ _ (by linarith)]
+
++ dpg.sum_le (n : ℕ) (f g : ℕ → ℝ) :
+    (∀ i < n, f i ≤ g i) → (∑ i < n, f i) ≤ ∑ i < n, g i
+  induction n with t n ih t
+  · decide
+  · rw [succ_eq_add_one.nat,sum_below_succ,sum_below_succ]
+    linarith [ih (by intro i hi; exact t i (by omega)),t n (by omega)]
+
++ db.hamiltonian_budget (d : ℕ) (v : ℕ → ℕ) (p : dpg.perm (d+2) v) (s : ℝ) (hs : 0 < s)
+    (w : ℕ → ℝ) (a : dpg.box (d+2) (s*log 2) w) :
+    (∃ H, spectral.Point (db.Odata d s) H ∧ ∀ i < d+2, dpg.read (d+2) v H i ≤ w i) ↔
+    2*(s*log 2) ≤ ∑ i < d+2, w i
+  constructor
+  · intro u; obtain ⟨H,h,t⟩ := u
+    have f := (db.hamiltonian_bounds d v p s hs H h).2
+    have e := dpg.sum_le _ _ _ t
+    linarith
+  · intro b
+    obtain ⟨f,t,r⟩ := dpg.trim _ _ (mul_pos.real _ _ hs (log_pos 2 (by decide))) w a b
+    obtain ⟨H,h,l⟩ := (db.hamiltonian_face d v p s hs f t.2).mpr t.1
+    refine ⟨H,h,?_⟩; intro i hi; rw [l i hi]; exact r i hi

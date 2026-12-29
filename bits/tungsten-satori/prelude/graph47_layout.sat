@@ -1,0 +1,45 @@
+-- Keep the actual vectors and their signs for each index. The
+-- first three rows serve as anchors for completion.
+import graph47_vectors
+import finite_stack_moments
+
+-> g47.layout (X B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) : ℕ → ℕ → ℝ :=
+  fbi.stack 168 (fbi.stack 3 g47.top (g47.mid X)) (g47.end X B C)
+
+-> g47.sign_at (c d : ℕ) : ℝ := 2*fp.unit c d-1
+
++ g47.top_dot (i j : ℕ) (hi : i < 3) (hj : j < 3) :
+    finite_l2.dot 47 (g47.top i) (g47.top j) = 8*fp.unit i j-1
+  rw [g47.top,g47.join,fdj.zero,g47.poles i j hi hj]; ring
+
++ g47.top_mid (X : ℕ → ℕ → ℝ) (i j : ℕ) (hi : i < 3) :
+    finite_l2.dot 47 (g47.top i) (g47.mid X j) = -1
+  rw [g47.top,g47.mid,g47.join,g47.middle i hi,finite_l2.dot_comm 44,fdj.zero]; ring
+
++ g47.top_end (X B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (i j : ℕ) (hi : i < 3) (hj : C j < 3) :
+    finite_l2.dot 47 (g47.top i) (g47.end X B C j) = g47.sign_at i (C j)
+  rw [g47.top,g47.end,g47.join,g47.mark i (C j) hi hj,finite_l2.dot_comm 44,fdj.zero,g47.sign_at]; ring
+
++ g47.mid_dot (F X : ℕ → ℕ → ℝ) (p : g47.model F X) (i j : ℕ) (hi : i < 165) (hj : j < 165) :
+    finite_l2.dot 47 (g47.mid X i) (g47.mid X j) = 6*fp.unit i j+1-2*F i j
+  rw [g47.mid,g47.join,g47.distance,p i hi j hj,srg.op]; ring
+
++ g47.mid_end (F X B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (p : g47.model F X)
+    (i j : ℕ) (hi : i < 165) (hj : C j < 3 ∧ g47.block F (B j)) :
+    finite_l2.dot 47 (g47.mid X i) (g47.end X B C j) = 1-2*B j i
+  rw [g47.mid,g47.end,g47.join,g47.offset _ hj.1,g47.incidence F X p _ hj.2 i hi]; ring
+
++ g47.arrange (F X : ℕ → ℕ → ℝ) (s : srg.graph 165 F) (p : g47.model F X)
+    (m : ℕ) (B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (u : g47.family m F B C) :
+    sqf.frame 47 (168+m) (g47.layout X B C) (g47.layout X B C) 48 1
+  have t : sqf.frame 47 168 (fbi.stack 3 g47.top (g47.mid X)) (fbi.stack 3 g47.top (g47.mid X)) 48 1
+    apply sqf.merge 47 3 165 _ _ 48 1 g47.top_frame (g47.mid_frame F X s p)
+    intro i hi j hj; rw [g47.top_mid X i j hi]; ring
+  rw [g47.layout]; apply sqf.merge 47 168 m _ _ 48 1 t (g47.end_frame F X p m B C u)
+  intro i hi j hj; have g := u.1 j hj
+  rw [fbi.stack]; by_cases e : i < 3
+  · rw [if_pos e,g47.top_end X B C i j e g.1,g47.sign_at,fp.unit]
+    by_cases r : C j = i <;> simp [r] <;> ring
+  · rw [if_neg e,g47.mid_end F X B C p (i-3) j (by omega) g]
+    have a : i-3 < 165 := by omega
+    exact g47.sign (B j (i-3)) (g.2.1 (i-3) a)

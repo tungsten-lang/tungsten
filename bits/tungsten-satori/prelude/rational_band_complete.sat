@@ -1,0 +1,44 @@
+-- For every degree, failures are eventually witnessed at all
+-- higher budgets. For degree at most three in y, the same holds
+-- for successful comparisons, including exact equality on a curve.
+import rational_band_solver
+
++ rb.positive (w : rb.Band) (rs : list (list ℝ)) (ok : rb.admissible w)
+    (deg : bc.low rs) (p : rb.valid w rs) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → rb.solve w rs m = bi_yes
+  obtain ⟨i,f⟩ := rb.check_eventual w ok
+  obtain ⟨j,g⟩ := bc.eventual rs w.p w.q w.r w.l w.h ok.1 ok.2 deg p
+  use i+j; intro m le; unfold rb.solve
+  rw [if_pos (f m (by omega)),if_pos (g m (by omega))]
+
++ rb.negative (w : rb.Band) (rs : list (list ℝ)) (ok : rb.admissible w) (p : ¬rb.valid w rs) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ∃ x y, rb.solve w rs m = bi_no x y
+  obtain ⟨i,f⟩ := rb.check_eventual w ok
+  obtain ⟨j,g⟩ := rb.miss_eventual w ok rs p
+  use i+j; intro m le
+  have fail : ¬bc.verify rs w.p w.q w.r w.l w.h m
+    intro t; exact p (bc.sound rs w.p w.q w.r w.l w.h ok.1 ok.2 m t)
+  refine ⟨rb.column w rs m,rb.row w rs m (rb.column w rs m),?_⟩
+  unfold rb.solve; rw [if_pos (f m (by omega)),if_neg fail]
+  unfold rb.probe; rw [if_pos (g m (by omega))]
+
++ rb.yes_iff (w : rb.Band) (rs : list (list ℝ)) (deg : bc.low rs) :
+    (rb.admissible w ∧ rb.valid w rs) ↔ ∃ n, rb.solve w rs n = bi_yes
+  constructor
+  · intro h; obtain ⟨n,f⟩ := rb.positive w rs h.1 deg h.2; exact ⟨n,f n (by omega)⟩
+  · intro h; obtain ⟨n,f⟩ := h; exact rb.yes w rs n f
+
++ rb.no_iff (w : rb.Band) (rs : list (list ℝ)) :
+    (rb.admissible w ∧ ¬rb.valid w rs) ↔ ∃ n, ∃ x y, rb.solve w rs n = bi_no x y
+  constructor
+  · intro h; obtain ⟨n,f⟩ := rb.negative w rs h.1 h.2; exact ⟨n,f n (by omega)⟩
+  · intro h; obtain ⟨n,x,y,f⟩ := h
+    exact ⟨(rb.gap w rs n x y f).1,rb.no w rs n x y f⟩
+
++ rb.complete (w : rb.Band) (rs : list (list ℝ)) (ok : rb.admissible w) (deg : bc.low rs) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → (rb.solve w rs m = bi_yes ∨ ∃ x y, rb.solve w rs m = bi_no x y)
+  by_cases p : rb.valid w rs
+  · obtain ⟨n,f⟩ := rb.positive w rs ok deg p
+    use n; intro m le; left; exact f m le
+  · obtain ⟨n,f⟩ := rb.negative w rs ok p
+    use n; intro m le; right; exact f m le

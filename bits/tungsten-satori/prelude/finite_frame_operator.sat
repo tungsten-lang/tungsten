@@ -1,0 +1,50 @@
+-- The operator of a finite list takes x to the sum of
+-- the rows weighted by their dot products with x.
+import finite_square_solve
+import symmetric_frame_span
+
+-> fop.act (k n : ℕ) (A : ℕ → ℕ → ℝ) (x : ℕ → ℝ) : ℕ → ℝ :=
+  finite_l2.transform n A (fbi.map k A x)
+
+-> fop.form (k n : ℕ) (A : ℕ → ℕ → ℝ) (x y : ℕ → ℝ) : ℝ :=
+  finite_l2.dot n (fbi.map k A x) (fbi.map k A y)
+
++ fop.right (k n : ℕ) (A : ℕ → ℕ → ℝ) (x y : ℕ → ℝ) :
+    finite_l2.dot k x (fop.act k n A y) = fop.form k n A x y
+  unfold fop.act; rw [fbi.adjoint,finite_l2.dot_comm]; rfl
+
++ fop.left (k n : ℕ) (A : ℕ → ℕ → ℝ) (x y : ℕ → ℝ) :
+    finite_l2.dot k (fop.act k n A x) y = fop.form k n A x y
+  unfold fop.act; rw [finite_l2.dot_comm,fbi.adjoint]; rfl
+
++ fop.swap (k n : ℕ) (A : ℕ → ℕ → ℝ) (x y : ℕ → ℝ) :
+    fop.form k n A x y = fop.form k n A y x
+  unfold fop.form; rw [finite_l2.dot_comm]
+
++ fop.nonneg (k n : ℕ) (A : ℕ → ℕ → ℝ) (x : ℕ → ℝ) :
+    0 ≤ fop.form k n A x x
+  exact fp.norm n _
+
++ fop.entry (k n : ℕ) (A : ℕ → ℕ → ℝ) (x : ℕ → ℝ) (i : ℕ) :
+    finite_l2.dot k (sqf.form n A i) x = fop.act k n A x i
+  unfold fop.act; unfold finite_l2.transform; unfold finite_l2.dot
+  have r : (∑ j < k, sqf.form n A i j*x j) = ∑ j < k, ∑ t < n, (A t i*A t j)*x j
+    apply sum_below.congr; intro j hj; unfold sqf.form; rw [sum_mul_const.real]
+  rw [r,sum_below.swap.real]; apply sum_below.congr; intro t ht
+  unfold fbi.map; unfold finite_l2.dot; rw [←sum_mul_const.real]
+  apply sum_below.congr; intro j hj; ring
+
++ fop.faithful (k n : ℕ) (A W : ℕ → ℕ → ℝ) (h : sqf.span k n A W) :
+    fsq.faithful k (sqf.form n A)
+  intro w g
+  have z : fop.form k n A w w = 0
+    rw [←fop.right]; unfold finite_l2.dot; apply sum_below.eq_zero.real
+    intro i hi; rw [←fop.entry,g i hi]; ring
+  have y := fsq.norm_zero n (fbi.map k A w) z
+  intro i hi; rw [←sqf.read k n A W h i hi w]
+  unfold finite_l2.dot; apply sum_below.eq_zero.real; intro t ht; rw [y t ht]; ring
+
++ fop.lift (k n : ℕ) (A W : ℕ → ℕ → ℝ) (h : sqf.span k n A W) (x : ℕ → ℝ) :
+    ∃ u, ∀ i < k, fop.act k n A u i = x i
+  obtain ⟨u,q⟩ := fsq.solve k _ (fop.faithful k n A W h) x
+  refine ⟨u,?_⟩; intro i hi; rw [←fop.entry,q i hi]

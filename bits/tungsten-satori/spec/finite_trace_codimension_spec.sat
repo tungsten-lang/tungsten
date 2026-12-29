@@ -1,0 +1,10 @@
+import finite_trace_codimension
+
++ cmt.rank1 : fcm.range 5 4 (fbi.map 1 fp.unit)
+  apply fcm.trace 1 5 4 fp.unit <;> decide
+
++ cmt.rank3 : fcm.range 6 3 (fbi.map 3 fp.unit)
+  apply fcm.trace 3 6 3 fp.unit <;> decide
+
++ cmt.full : fcm.range 3 0 (fbi.map 3 fp.unit)
+  apply fcm.trace 3 3 0 fp.unit <;> decide

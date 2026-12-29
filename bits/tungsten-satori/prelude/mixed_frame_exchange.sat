@@ -1,0 +1,22 @@
+-- Each test sees the same value when exchanging the two arguments.
+-- Injectivity promotes this to a pointwise identity on every row.
+import mixed_frame_lift
+
++ mxf.test (k n : ℕ) (A B : ℕ → ℕ → ℝ) (c x : ℝ) (h : mxf.law k n A B c x)
+    (w u z v : ℕ → ℝ) (p : mxf.pre k n A w u) (q : mxf.pre k n A z v) (i : ℕ) :
+    c*finite_l2.dot n (mxf.tests k n A B i) (mxf.mix k A B (mxf.raise k n B x w u) z) =
+    c*finite_l2.dot n (mxf.tests k n A B i) (mxf.mix k A B (mxf.raise k n B x z v) w)
+  unfold mxf.tests
+  rw [h (B i) (mxf.raise k n B x w u) _ z,h (B i) (mxf.raise k n B x z v) _ w,finite_l2.dot_comm k (mxf.raise k n B x w u) z,finite_l2.dot_comm k (mxf.raise k n B x z v) w,
+    mxf.symmetric k n A B x w u z v p q,
+    finite_l2.dot_comm k (mxf.raise k n B x w u) (fop.act k n A (B i)),finite_l2.dot_comm k (mxf.raise k n B x z v) (fop.act k n A (B i)),fop.left,fop.left,mxf.join k n A B x w u (B i) p,mxf.join k n A B x z v (B i) q]; ring
+
++ mxf.exchange (k n : ℕ) (A B : ℕ → ℕ → ℝ) (c x : ℝ) (h : mxf.law k n A B c x)
+    (f : fsq.faithful n (mxf.tests k n A B)) (a : c ≠ 0)
+    (w u z v : ℕ → ℝ) (p : mxf.pre k n A w u) (q : mxf.pre k n A z v) (t : ℕ) (b : t < n) :
+    finite_l2.dot k (A t) (mxf.raise k n B x w u)*finite_l2.dot k z (B t) =
+    finite_l2.dot k (A t) (mxf.raise k n B x z v)*finite_l2.dot k w (B t)
+  rw [finite_l2.dot_comm k z (B t),finite_l2.dot_comm k w (B t)]
+  have j := mxf.separate k n A B f c a (mxf.mix k A B (mxf.raise k n B x w u) z)
+    (mxf.mix k A B (mxf.raise k n B x z v) w) (by intro i hi; exact mxf.test k n A B c x h w u z v p q i) t b
+  unfold mxf.mix at j; exact j

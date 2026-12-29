@@ -1,0 +1,65 @@
+-- Allow independent arm counts on both sides of the comparison.
+-- The target can also contain a list of partly overlapping diagonals.
+import dyadic_profile_support
+
+-> dh.armlist (d : ℕ) (a b : ℕ → ℕ) : ℕ → db.Old
+  | 0 => db.old.one
+  | i+1 => db.old.mul (dh.armlist d a b i)
+      (db.old.mul (seg.power db.old (db.ac d i) (a i)) (seg.power db.old (db.bc d i) (b i)))
+
+-> db.fan (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) : db.Old :=
+  db.old.mul (dh.armlist d a b d) (seg.power db.old db.wire k)
+
+-> db.pages (d : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) : ℕ → db.Old
+  | 0 => db.old.one
+  | j+1 => db.old.mul (db.pages d P c j) (seg.power db.old (db.page d (P j)) (c j))
+
+-> db.request (d : ℕ) (u v : ℕ → ℕ) (t n : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) : db.Old :=
+  db.old.mul (db.fan d u v t) (db.pages d P c n)
+
+-> dh.cast (f : ℕ → ℕ) (i : ℕ) : ℝ := (f i:ℝ)
+-> dh.delta (a u : ℕ → ℕ) (i : ℕ) : ℝ := (a i:ℝ)-(u i:ℝ)
+
++ dh.armlist_price (d : ℕ) (a b : ℕ → ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (n : ℕ) :
+    H (dh.armlist d a b n) = ∑ i < n, ((a i:ℝ)*H (db.ac d i)+(b i:ℝ)*H (db.bc d i))
+  induction n with n ih
+  · exact h.calibrated db.old.one 0 (db.fixed db.old (db.oldBelow d) s).unit
+  · have op := db.fixed db.old (db.oldBelow d) s
+    have pow := seg.power_price (db.Odata d s) s db.old op H h
+    have mul : ∀ A B, H (db.old.mul A B) = H A + H B
+      intro A B; exact h.additive A B (db.old.mul A B) (op.tensor A B)
+    rw [succ_eq_add_one.nat,sum_below_succ]; simp only [dh.armlist,mul,pow,ih]
+
++ db.fan_price (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    H (db.fan d a b k) = dh.cost d H (dh.cast a) (dh.cast b)+(k:ℝ)*H db.wire
+  have op := db.fixed db.old (db.oldBelow d) s
+  have pow := seg.power_price (db.Odata d s) s db.old op H h
+  have mul : ∀ A B, H (db.old.mul A B) = H A + H B
+    intro A B; exact h.additive A B (db.old.mul A B) (op.tensor A B)
+  unfold db.fan; rw [mul,pow,dh.armlist_price d a b s H h d]; simp only [dh.cost,dh.cast]
+
++ db.pages_price (d : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (s : ℝ) (H : db.Old → ℝ)
+    (h : spectral.Point (db.Odata d s) H) (n : ℕ) :
+    H (db.pages d P c n) = dh.charge d n H P (dh.cast c)
+  unfold dh.charge; induction n with n ih
+  · exact h.calibrated db.old.one 0 (db.fixed db.old (db.oldBelow d) s).unit
+  · have op := db.fixed db.old (db.oldBelow d) s
+    have pow := seg.power_price (db.Odata d s) s db.old op H h
+    have mul : ∀ A B, H (db.old.mul A B) = H A + H B
+      intro A B; exact h.additive A B (db.old.mul A B) (op.tensor A B)
+    rw [succ_eq_add_one.nat,sum_below_succ]; simp only [db.pages,mul,pow,ih,dh.cast]
+
++ dh.difference (d : ℕ) (a b u v : ℕ → ℕ) (H : db.Old → ℝ) :
+    dh.cost d H (dh.cast a) (dh.cast b)-dh.cost d H (dh.cast u) (dh.cast v) = dh.cost d H (dh.delta a u) (dh.delta b v)
+  unfold dh.cost; rw [←sum_sub.real]; apply sum_below.congr; intro i hi
+  unfold dh.cast; unfold dh.delta; ring
+
++ db.fan_difference (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    H (db.fan d a b k)-H (db.request d u v t n P c) =
+      dh.value d n (dh.delta a u) (dh.delta b v) P (dh.cast c) ((t:ℝ)-(k:ℝ)) H
+  have op := db.fixed db.old (db.oldBelow d) s
+  have mul : ∀ A B, H (db.old.mul A B) = H A + H B
+    intro A B; exact h.additive A B (db.old.mul A B) (op.tensor A B)
+  unfold db.request; rw [mul,db.fan_price d a b k s H h,db.fan_price d u v t s H h,db.pages_price d P c s H h n]
+  unfold dh.value; rw [←dh.difference]; ring

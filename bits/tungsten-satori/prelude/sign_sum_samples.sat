@@ -1,0 +1,56 @@
+-- Critical points of the square-free guard meet every open
+-- component and avoid every exceptional root of that guard.
+import generic_sign_sum
+
+-> ss.nodes (l h : ℝ) (ps : list (list ℝ)) : list ℝ := ic.slope (ss.cuts l h ps)
+
++ ss.avoid (l h : ℝ) (ps : list (list ℝ)) (x : ℝ) (z : ic.eval x (ss.cuts l h ps) = 0) :
+    ic.eval x (ss.nodes l h ps) ≠ 0
+  have a := ss.base_live l h ps
+  have e := (alg.radical_iff _ a x).mp z
+  unfold ss.nodes; rw [ic.slope_eval]; exact (alg.simple _ x a e).2
+
++ ss.nodes_live (l h : ℝ) (ps : list (list ℝ)) : ¬ic.zeros (ss.nodes l h ps)
+  exact ic.eval_nz _ l (ss.avoid l h ps l (ss.ends l h ps).1)
+
++ ss.stationary (p : list ℝ) (t : ℝ) (nz : ic.eval t p ≠ 0)
+    (z : ic.eval t (qf.samples p) = 0) : ic.eval t (ic.slope p) = 0
+  have c := continuous_at.add (fun x => ic.eval x (ic.deflate t (qf.hill p)))
+    (fun x => (ic.eval x p+ic.eval t p)*ic.eval x (ic.deflate t p)) t (ic.eval_cont (ic.deflate t (qf.hill p)) t)
+    (continuous_at.mul _ _ t (continuous_at.add _ _ t (ic.eval_cont p t) (continuous_at.const (ic.eval t p) t)) (ic.eval_cont (ic.deflate t p) t))
+  have e : ∀ x, (x-t)*(ic.eval x (ic.deflate t (qf.hill p))+(ic.eval x p+ic.eval t p)*ic.eval x (ic.deflate t p)) = 0
+    intro x
+    have a := ic.horner_div t x (qf.hill p)
+    rw [qf.hill_eval,qf.hill_eval] at a
+    have b := congrArg (fun v : ℝ => (ic.eval x p+ic.eval t p)*v) (ic.horner_div t x p)
+    nlinarith
+  have h := cq.cont_cancel _ t c e
+  unfold qf.samples at z; rw [ic.slope_eval] at z ⊢
+  have v : ic.eval t p*ic.eval t (ic.deflate t p) = 0 := by nlinarith
+  obtain a | b := (mul_eq_zero.real _ _).mp v <;> linarith
+
+-> ss.bad (l h : ℝ) (ps : list (list ℝ)) (x : ℝ) : Prop :=
+  ic.eval x (ss.cuts l h ps) ≠ 0 ∧ cq.sum x ps ≠ 0
+
++ ss.stable (l h : ℝ) (ps : list (list ℝ)) (x : ℝ) (nz : ic.eval x (ss.cuts l h ps) ≠ 0) :
+    qf.stable (ss.bad l h ps) x
+  have live : ¬ic.zeros (ss.cuts l h ps) := ic.eval_nz _ x nz
+  have v : ic.eval x (ss.base l h ps) ≠ 0 := by intro z; exact nz ((alg.radical_iff _ (ss.base_live l h ps) x).mpr z)
+  have w := (qf.factors (ic.mul (cq.lin l) (cq.lin h)) (ss.guard ps) x v).2
+  obtain ⟨r,i,f⟩ := ss.local ps x w
+  have k : ic.eval x (qf.keep (ss.cuts l h ps)) ≠ 0 := by unfold qf.keep; rw [if_neg live]; exact nz
+  obtain ⟨s,j,g⟩ := qf.atom (ss.cuts l h ps) x k
+  refine ⟨min r s,lt_min.real _ _ _ i j,?_⟩
+  intro y near; unfold ss.bad; rw [f y (by linarith [min_le_left.real r s])]
+  have a := (g y (by linarith [min_le_right.real r s])).2
+  constructor
+  · intro u; exact ⟨nz,u.2⟩
+  · intro u; exact ⟨by intro z; exact nz (a.mp z),u.2⟩
+
++ ss.sample (l h : ℝ) (ps : list (list ℝ)) (x : ℝ) (i : l < x) (j : x < h)
+    (nz : ic.eval x (ss.guard ps) ≠ 0) (w : cq.sum x ps ≠ 0) :
+    ∃ t, l < t ∧ t < h ∧ ic.eval t (ss.nodes l h ps) = 0 ∧ cq.sum t ps ≠ 0
+  have b : ss.bad l h ps x := ⟨(ss.regular l h ps x i j).mpr nz,w⟩
+  obtain ⟨t,u,v,z,k⟩ := qf.take_sample (ss.bad l h ps) (ss.cuts l h ps) l h
+    (ss.stable l h ps) (ss.ends l h ps).1 (ss.ends l h ps).2 x i j b
+  exact ⟨t,u,v,ss.stationary _ t k.1 z,k.2⟩

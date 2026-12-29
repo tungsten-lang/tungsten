@@ -1,0 +1,33 @@
+-- Exact classification up to the next admissible odd square.
+import asymmetric_frame_minimum
+import frame_small_examples
+
+-> sqf.exists_at (k : ℕ) : Prop :=
+  ∃ n A B d e, 2*n = k*(k+1) ∧ 0 < d ∧ 0 < e ∧ sqf.frame k n A B d e
+
++ sqf.small (k : ℕ) (a : 1 < k) (b : k < 47) :
+    sqf.exists_at k ↔ k = 2 ∨ k = 3 ∨ k = 7 ∨ k = 23
+  constructor
+  · intro t; obtain ⟨n,A,B,d,e,y,l,g,p⟩ := t
+    obtain h | h := sqf.sizes k n a y A B d e l g p
+    · left; exact h
+    · right; obtain v | v := h
+      · left; exact v
+      · right; obtain u | u := v
+        · left; exact u
+        · right; obtain s | s := u
+          · exact s
+          · exfalso; omega
+  · intro t; obtain h | h := t
+    · rw [h]; exact ⟨3,frs.a,frs.b,3,1,by decide,by decide,by decide,frs.two⟩
+    · obtain v | v := h
+      · rw [v]; exact ⟨6,frs.ico,frs.ico,4+frs.phi*4,1+frs.phi*1,by decide,by linarith [frs.positive],by linarith [frs.positive],frs.three⟩
+      · obtain u | u := v
+        · rw [u]; exact ⟨28,frs.left,frs.right,32,4,by decide,by decide,by decide,frs.seven⟩
+        · rw [u]; exact ⟨276,fr23.a,fr23.b,864,36,by decide,by decide,by decide,fr23.frame⟩
+
++ sqf.irrational_three (n : ℕ) (A B : ℕ → ℕ → ℝ) (d e R : ℝ)
+    (p : sqf.frame 3 n A B d e) (y : 2*n = 3*(3+1))
+    (l : 0 < d) (g : 0 < e) (r : R^2 = d+e) : ¬sqf.rational R e
+  have h := sqf.any_ratio 3 n (by decide) y A B d e l g p
+  intro t; exact sqf.gap 3 2 R e g (by linarith) t (by decide) (by decide)

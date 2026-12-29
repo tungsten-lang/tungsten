@@ -1,0 +1,130 @@
+-- The original triangle stays irreducible inside a larger
+-- system. A minimum refutation must find smaller conflicts
+-- elsewhere in the input, even when the traces share no rows.
+import log_min_test
+
+-> mct2.x : fme.Row := fme.Row.mk 1 0 0 0 1 True
+-> mct2.hi : fme.Row := fme.Row.mk 0 1 0 0 (1/2) True
+-> mct2.lo : fme.Row := fme.Row.mk 1 0 0 0 (1/2) True
+-> mct2.zero : fme.Row := fme.Row.mk 2 2 4 4 1 False
+-> mct2.true : fme.Row := fme.Row.mk 2 2 4 4 1 True
+-> mct2.two : list fme.Row := phx.triangle ++ [mct2.hi]
+-> mct2.one : list fme.Row := mct2.two ++ [mct2.zero]
+-> mct2.tie : list fme.Row := [mct2.x,mct2.hi,mct2.lo,mct2.hi]
+-> mct2.pin : list fme.Row :=
+  [mct2.x,fme.Row.mk 0 1 0 0 1 True,fme.Row.mk 0 0 1 0 1 True,fme.Row.mk 0 0 0 1 1 True]
+
+-> mct2.tri : mnc.Cert :=
+  mnc.Cert.mk [0,1,2] (frc_one (frc_cross (frc_keep 0) (frc_cross 1 2)))
+-> mct2.pair : mnc.Cert :=
+  mnc.Cert.mk [0,3] (frc_one (frc_cross (frc_keep 0) (frc_keep 1)))
+-> mct2.single : mnc.Cert := mnc.Cert.mk [4] (frc_one (frc_keep (frc_keep 0)))
+
++ mct2.subsets : length (mco.choices (frc.keys mct2.one) 2) = 16
+  decide
+
++ mct2.empty : ¬mnc.check [] pg_some (mnc.search [] pg_some)
+  decide
+
++ mct2.empty_area : ¬mnc.check [] pg_area (mnc.search [] pg_area)
+  decide
+
++ mct2.live : ¬mnc.check [mct2.x,mct2.true] pg_many (mnc.search [mct2.x,mct2.true] pg_many)
+  decide
+
++ mct2.three : mnc.check phx.triangle pg_some mct2.tri
+  decide
+
++ mct2.same_local : frc.verify (mnc.rows mct2.two (mct2.tri).ids) pg_some (mct2.tri).trace
+  decide
+
++ mct2.nonminimum : ¬mnc.check mct2.two pg_some mct2.tri
+  decide
+
++ mct2.smaller : mnc.search mct2.two pg_some = mct2.pair
+  decide
+
++ mct2.valid : mnc.check mct2.two pg_some mct2.pair
+  decide
+
++ mct2.hidden : mnc.search mct2.one pg_some = mct2.single
+  decide
+
++ mct2.smaller_still : ¬mnc.check mct2.one pg_some mct2.pair
+  decide
+
++ mct2.minimal : mnc.check mct2.one pg_some mct2.single
+  decide
+
++ mct2.duplicate : ¬mnc.check mct2.one pg_some (mnc.Cert.mk [4,4] (frc_one (frc_keep (frc_keep 0))))
+  decide
+
++ mct2.missing : ¬mnc.check mct2.one pg_some (mnc.Cert.mk [4,5] (frc_one (frc_keep (frc_keep 0))))
+  decide
+
++ mct2.wrong_trace : ¬mnc.check mct2.two pg_some (mnc.Cert.mk [0,3] (frc_one (frc_cross (frc_keep 0) (frc_keep 3))))
+  decide
+
++ mct2.reordered : mnc.check mct2.two pg_some (mnc.seal mct2.two pg_some [3,0])
+  decide
+
++ mct2.alias : mnc.check mct2.tie pg_some (mnc.seal mct2.tie pg_some [1,2])
+  decide
+
++ mct2.alias2 : mnc.check mct2.tie pg_some (mnc.seal mct2.tie pg_some [2,3])
+  decide
+
++ mct2.clean : mco.unique (mnc.rows mct2.tie [2,3])
+  exact (mnc.distinct mct2.tie pg_some _ mct2.alias2).2
+
++ mct2.diagonal : mnc.check phx.diagonals pg_many (mnc.search phx.diagonals pg_many)
+  decide
+
++ mct2.diagonal_size : length (mnc.search phx.diagonals pg_many).ids = 4
+  decide
+
++ mct2.finite : mnc.check mct2.pin pg_many (mnc.search mct2.pin pg_many)
+  decide
+
++ mct2.interior : mnc.check phx.triangle pg_area (mnc.search phx.triangle pg_area)
+  decide
+
++ mct2.wrong_test : ¬mnc.check phx.diagonals pg_some (mnc.search phx.diagonals pg_area)
+  decide
+
++ mct2.floor (ys : list fme.Row) (h : length ys < 4) (k : ∀ r ∈ ys, r ∈ phx.diagonals) :
+    ¬set.finite (fme.region ys)
+  have q := (mnc.minimum phx.diagonals pg_many _ mct2.diagonal).2
+  exact q (by rw [mct2.diagonal_size]; exact h) k
+
++ mct2.xy : mnc.query_check phx.triangle False False (mnc.query phx.triangle False False)
+  decide
+
++ mct2.fiber : mnc.query_check phx.diagonals False True (mnc.query phx.diagonals False True)
+  decide
+
++ mct2.fiber_size : length (mnc.query phx.diagonals False True).ids = 2
+  decide
+
++ mct2.projection : mnc.query_check phx.diagonals True False (mnc.query phx.diagonals True False)
+  decide
+
++ mct2.projection_size : length (mnc.query phx.diagonals True False).ids = 4
+  decide
+
++ mct2.area : mnc.query_check phx.triangle True True (mnc.query phx.triangle True True)
+  decide
+
++ mct2.mode_mismatch : ¬mnc.query_check phx.diagonals False False (mnc.query phx.diagonals False True)
+  decide
+
+#axioms mco.cover
+#axioms mco.solve_ok
+#axioms mco.lower_iff
+#axioms mco.pull_optimal
+#axioms mco.sound
+#axioms mnc.query_min
+#axioms mnc.search_iff
+#axioms mnc.minimum
+#axioms mnc.distinct
+#axioms mct2.floor

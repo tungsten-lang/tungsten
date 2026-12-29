@@ -1,0 +1,38 @@
+-- This tail certificate checks two one-variable majorants once.
+-- The pure-pattern inequalities are weakest at the first alphabet.
+import six_paired_prices
+
+structure sdp.Tail := (A : ℕ) (B : ℕ) (C : ℕ) (D : ℕ) (Z : ℕ) (T : ℕ)
+
+-> sdp.sufficient (H U V R : ℕ) (t : sdp.Tail) : Prop :=
+  0 < t.Z ∧ t.A+t.C = t.T ∧ t.B+t.D+t.Z = 2*t.T ∧
+  t.T ≤ t.A*H+t.B ∧ t.T*t.T ≤ (t.A*H+t.B)*t.Z ∧
+  V ≤ 2*U ∧ 2*U-V ≤ 2*R ∧ V ≤ 2*R ∧
+  wlp.majorant t.A t.B t.T (2*U-V) (2*R-(2*U-V)) ∧
+  wlp.majorant t.C t.D t.T V (2*R-V)
+
++ sdp.affine (q A B T p L : ℕ) (h : 0 < q) (k : p ≤ L)
+    (u : wlp.majorant A B T p (L-p)) :
+    (p:ℝ)*log (q:ℝ)+(L:ℝ)*log (T:ℝ) ≤ (L:ℝ)*log ((A*q+B:ℕ):ℝ)
+  have v := wlp.affine A B T p _ u _ ((cast_pos.real q).mpr h)
+  rw [cast_sub.real _ _ k] at v
+  rw [cast_add.real,cast_mul.real]; linarith
+
++ sdp.tail (H U V R : ℕ) (t : sdp.Tail) (p : sdp.sufficient H U V R t)
+    (q : ℕ) (h : 0 < q) (e : H ≤ q) :
+    sdp.dual q (U:ℝ) (U:ℝ) (V:ℝ) ((2*R:ℕ):ℝ)
+  obtain ⟨z,a,b,c,d,w,i,j,f,g⟩ := p
+  have s := mul_le_mul_left.nat t.A _ _ e
+  have m := mul_le_mul_right.nat t.Z (t.A*H+t.B) (t.A*q+t.B) (by omega)
+  have u : sdp.valid q (sdp.Row.mk R (t.A*q+t.B) (t.C*q+t.D) t.Z t.T)
+    have l : 0 < t.B := f.2.1
+    have r : 0 < t.D := g.2.1
+    refine ⟨by change 0 < t.A*q+t.B; omega,by change 0 < t.C*q+t.D; omega,z,f.2.2.1,?_⟩
+    change t.A*q+t.B+(t.C*q+t.D)+t.Z = t.T*(q+2)
+    linarith [congrArg (fun n => n*q) a]
+  have y := sdp.affine q t.A t.B t.T _ _ h i f
+  have two : ((2:ℕ):ℝ) = 2 := by decide
+  have l : ((2*U-V:ℕ):ℝ) = 2*(U:ℝ)-(V:ℝ) := by rw [cast_sub.real _ _ w,cast_mul.real,two]
+  have r : (R:ℝ)+(R:ℝ) = ((2*R:ℕ):ℝ) := by rw [cast_mul.real,two]; ring
+  rw [l] at y
+  exact sdp.pair q R _ _ _ _ _ _ _ h r u (by omega) (by omega) y (sdp.affine q t.C t.D t.T _ _ h j g)

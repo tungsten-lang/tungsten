@@ -1,0 +1,58 @@
+-- Compress a sparse polynomial on any ordered nonnegative interval.
+-- The output coordinate ranges from l^n to h^n. The uncompressed
+-- variable is recovered without choosing a symbolic root.
+import linear_projection
+import rectangle_powers
+
++ nx.image (l h t : ℝ) (n : ℕ) (i : l ≤ h) (u : l^n ≤ t) (v : t ≤ h^n) :
+    ∃ y, l ≤ y ∧ y ≤ h ∧ y^n = t
+  by_contra bad
+  have z : ∀ y, l ≤ y → y ≤ h → t-y^n ≠ 0
+    intro y j k e; exact bad ⟨y,j,k,by linarith⟩
+  have b := z l (by linarith) i
+  have c : ∀ y, l ≤ y → y ≤ h → continuous_at (fun w => t-w^n) y
+    intro y j k
+    exact continuous_at.sub _ _ y (continuous_at.const t y) (continuous_at.pow _ n y (continuous_at.id y))
+  have d := mesh.positive (fun w => t-w^n) l h (by linarith) c z h i (by linarith)
+  linarith
+
++ nx.value (x y : ℝ) (eq : Prop) (p : list (list ℝ)) (k : ℕ) (w : bp.spaced k p 0) :
+    fq.at x y (nx.atom eq p) ↔ fq.at x (y^(k+1)) (nx.atom eq (bp.select k p 0))
+  rw [nx.atom_at,nx.atom_at,bp.select_eval k x y p 0 w,pow_zero.real,one_mul.real]
+
+-> nx.small (l h : ℝ) (eq : Prop) (p : list (list ℝ)) : qf.Form :=
+  if ic.zeros (bq.a p) then nx.affine l h eq p else nx.quad l h eq p
+
++ nx.small_at (l h : ℝ) (i : l ≤ h) (eq : Prop) (p : list (list ℝ)) (k : bq.low p) (x : ℝ) :
+    qf.at x (nx.small l h eq p) ↔ ∃ y, l ≤ y ∧ y ≤ h ∧ fq.at x y (nx.atom eq p)
+  unfold nx.small; by_cases z : ic.zeros (bq.a p)
+  · rw [if_pos z]; exact nx.affine_at l h i eq p k z x
+  · rw [if_neg z]; exact nx.quad_at l h i eq p k x
+
+-> nx.power (l h : ℝ) (eq : Prop) (p : list (list ℝ)) (k : ℕ) : qf.Form :=
+  nx.small (l^(k+1)) (h^(k+1)) eq (bp.select k p 0)
+
++ nx.power_at (l h : ℝ) (a : 0 ≤ l) (i : l ≤ h) (eq : Prop) (p : list (list ℝ))
+    (k : ℕ) (w : bp.spaced k p 0) (b : bq.low (bp.select k p 0)) (x : ℝ) :
+    qf.at x (nx.power l h eq p k) ↔ ∃ y, l ≤ y ∧ y ≤ h ∧ fq.at x y (nx.atom eq p)
+  unfold nx.power
+  rw [nx.small_at _ _ (pow_le_pow_left.real l h (k+1) a i) eq _ b x]
+  constructor
+  · intro z; obtain ⟨t,u,v,c⟩ := z
+    obtain ⟨y,j,m,e⟩ := nx.image l h t (k+1) i u v
+    refine ⟨y,j,m,?_⟩; rw [nx.value x y eq p k w,e]; exact c
+  · intro z; obtain ⟨y,u,v,c⟩ := z
+    have d := pow_le_pow_left.real l y (k+1) a u
+    have e := pow_le_pow_left.real y h (k+1) (by linarith) v
+    exact ⟨y^(k+1),d,e,(nx.value x y eq p k w).mp c⟩
+
+-- Count the empty rows before the first nonconstant term. Check the
+-- candidate spacing on every row, even past degree twice the stride.
+-> nx.skip : list (list ℝ) → ℕ
+  | [] => 0
+  | a :: p => if ic.zeros a then nx.skip p + 1 else 0
+
+-> nx.step (p : list (list ℝ)) : ℕ := nx.skip (list.tail p)
+
+-> nx.sparse (p : list (list ℝ)) : Prop :=
+  bp.spaced (nx.step p) p 0 ∧ bq.low (bp.select (nx.step p) p 0)

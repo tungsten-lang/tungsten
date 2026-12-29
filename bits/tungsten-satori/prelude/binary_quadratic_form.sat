@@ -1,0 +1,61 @@
+-- Copositivity of a binary quadratic form, including both axes.
+-- The middle coefficient includes the full cross term.
+import interval_sign
+
+-> hc.quad (a b c u v : ℝ) : ℝ := a*u*u+b*u*v+c*v*v
+-> hc.qok (a b c : ℝ) : Prop := ∀ u v, 0 ≤ u → 0 ≤ v → 0 ≤ hc.quad a b c u v
+-> hc.delta (a b c : ℝ) : ℝ := 4*a*c-b*b
+
++ hc.unscale (a b : ℝ) (pos : 0 < a) (p : 0 ≤ a*b) : 0 ≤ b
+  by_contra bad
+  have f := mul_pos.real a (0-b) pos (by linarith)
+  nlinarith
+
++ hc.qscale (a b c : ℝ) (p : hc.qok a b c) (pos : 0 < a) (neg : b < 0) :
+    0 ≤ hc.delta a b c
+  apply hc.unscale a _ pos
+  have e : a*hc.delta a b c = hc.quad a b c (0-b) (2*a)
+    unfold hc.delta; unfold hc.quad; ring
+  rw [e]; exact p _ _ (by linarith) (by linarith)
+
++ hc.qswap (a b c : ℝ) (p : hc.qok a b c) : hc.qok c b a
+  intro u v i j
+  have e : hc.quad c b a u v = hc.quad a b c v u := by unfold hc.quad; ring
+  rw [e]; exact p v u j i
+
++ hc.qsign (a b c : ℝ) :
+    hc.qok a b c ↔ 0 ≤ a ∧ 0 ≤ c ∧ (0 ≤ b ∨ 0 ≤ hc.delta a b c)
+  constructor
+  · intro p
+    have i := p 1 0 (by decide) (by decide)
+    have j := p 0 1 (by decide) (by decide)
+    unfold hc.quad at i j
+    refine ⟨by linarith,by linarith,?_⟩
+    by_cases k : 0 ≤ b
+    · left; exact k
+    · right; by_cases h : 0 < a
+      · exact hc.qscale a b c p h (by linarith)
+      · have z := p 1 1 (by decide) (by decide)
+        unfold hc.quad at z
+        have e : hc.delta a b c = hc.delta c b a := by unfold hc.delta; ring
+        rw [e]; exact hc.qscale c b a (hc.qswap a b c p) (by linarith) (by linarith)
+  · intro p u v i j
+    obtain ⟨l,r,q⟩ := p
+    by_cases k : 0 ≤ b
+    · have h := mul_nonneg.real _ _ (mul_nonneg.real _ _ l i) i
+      have s := mul_nonneg.real _ _ (mul_nonneg.real _ _ k i) j
+      have t := mul_nonneg.real _ _ (mul_nonneg.real _ _ r j) j
+      unfold hc.quad; linarith
+    · have d : 0 ≤ hc.delta a b c
+        obtain w | w := q
+        · exfalso; exact k w
+        · exact w
+      have h : 0 < a
+        by_contra bad; have e : a = 0 := by linarith
+        have t := mul_pos.real (0-b) (0-b) (by linarith) (by linarith)
+        unfold hc.delta at d; rw [e] at d; nlinarith
+      have e : 4*a*hc.quad a b c u v = (2*a*u+b*v)^2 + hc.delta a b c*v*v
+        unfold hc.quad; unfold hc.delta; ring
+      apply hc.unscale (4*a) _ (by linarith); rw [e]
+      have z := mul_nonneg.real _ _ (mul_nonneg.real _ _ d j) j
+      linarith [sq_nonneg.real (2*a*u+b*v)]

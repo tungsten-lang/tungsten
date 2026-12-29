@@ -1,0 +1,16 @@
+import graph47_plane_sample
+import graph47_normal_sample
+
++ pxt.bits : 44*(893+165-44) = 44616 ∧ 44616+6+44*(10+8)+18*9 = 45576 ∧ 45620-45576 = 44
+  decide
+
++ pxt.same_sample : (∃ d R S Y P Q, g47.sample893 d R S Y P Q) ↔ ∃ d R S Y P Q, g47.sample894 d R S Y P Q
+  rw [←g47.sample893_iff,←g47.sample894_iff]
+
++ pxt.last (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (P Q : ℕ → ℕ)
+    (h : g47.sample893 d R S Y P Q) (e : fcx.selected d R S 892 164) :
+    ∃ D E, g47.table 960 D E ∧ D 910 164 = Y 892 164
+  obtain ⟨D,E,t,_,v⟩ := g47.restore893 d R S Y P Q h
+  have f := v 892 (by decide) 164 (by decide) e
+  have g : g47.keep 892 = 910 := by decide
+  rw [g] at f; exact ⟨D,E,t,f⟩

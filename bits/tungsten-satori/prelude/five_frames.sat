@@ -1,0 +1,67 @@
+-- Adjacent permutations let one distinguished-pair argument
+-- handle all ten pairs. Coordinates always follow lexicographic order.
+import five_tight
+
+-> five.Frame (q01 q02 q03 q04 q12 q13 q14 q23 q24 q34 : ℝ) : Prop :=
+  five.Zero (q01+q02+q34) (q01+q03+q24) (q01+q04+q23) (q02+q03+q14) (q02+q04+q13) (q03+q04+q12) ∧
+  five.Zero (q01+q12+q34) (q01+q13+q24) (q01+q14+q23) (q12+q13+q04) (q12+q14+q03) (q13+q14+q02) ∧
+  five.Zero (q02+q12+q34) (q02+q23+q14) (q02+q24+q13) (q12+q23+q04) (q12+q24+q03) (q23+q24+q01) ∧
+  five.Zero (q03+q13+q24) (q03+q23+q14) (q03+q34+q12) (q13+q23+q04) (q13+q34+q02) (q23+q34+q01) ∧
+  five.Zero (q04+q14+q23) (q04+q24+q13) (q04+q34+q12) (q14+q24+q03) (q14+q34+q02) (q24+q34+q01)
+
++ five.perm0 (a b c d u01 u02 u03 u12 u13 u23 : ℝ)
+    (h : five.Zero (a+b+u01) (a+c+u02) (a+d+u03) (b+c+u12) (b+d+u13) (c+d+u23)) :
+    five.Zero (b+a+u01) (b+c+u12) (b+d+u13) (a+c+u02) (a+d+u03) (c+d+u23)
+  obtain ⟨g1,g2,g3,g4,g5,g6,z⟩ := h
+  refine ⟨by linarith,by linarith,by linarith,by linarith,by linarith,by linarith,?_⟩
+  intro t h1 h2 h3 h4 h5 h6; apply z t <;> linarith
+
++ five.perm1 (a b c d u01 u02 u03 u12 u13 u23 : ℝ)
+    (h : five.Zero (a+b+u01) (a+c+u02) (a+d+u03) (b+c+u12) (b+d+u13) (c+d+u23)) :
+    five.Zero (a+c+u02) (a+b+u01) (a+d+u03) (c+b+u12) (c+d+u23) (b+d+u13)
+  obtain ⟨g1,g2,g3,g4,g5,g6,z⟩ := h
+  refine ⟨by linarith,by linarith,by linarith,by linarith,by linarith,by linarith,?_⟩
+  intro t h1 h2 h3 h4 h5 h6; apply z t <;> linarith
+
++ five.perm2 (a b c d u01 u02 u03 u12 u13 u23 : ℝ)
+    (h : five.Zero (a+b+u01) (a+c+u02) (a+d+u03) (b+c+u12) (b+d+u13) (c+d+u23)) :
+    five.Zero (a+b+u01) (a+d+u03) (a+c+u02) (b+d+u13) (b+c+u12) (d+c+u23)
+  obtain ⟨g1,g2,g3,g4,g5,g6,z⟩ := h
+  refine ⟨by linarith,by linarith,by linarith,by linarith,by linarith,by linarith,?_⟩
+  intro t h1 h2 h3 h4 h5 h6; apply z t <;> linarith
+
++ five.swap0 (q01 q02 q03 q04 q12 q13 q14 q23 q24 q34 : ℝ) (F : five.Frame q01 q02 q03 q04 q12 q13 q14 q23 q24 q34) :
+    five.Frame q01 q12 q13 q14 q02 q03 q04 q23 q24 q34
+  obtain ⟨a,b,c,d,e⟩ := F
+  refine ⟨b,
+    a,
+    five.perm0 _ _ _ _ _ _ _ _ _ _ c,
+    five.perm0 _ _ _ _ _ _ _ _ _ _ d,
+    five.perm0 _ _ _ _ _ _ _ _ _ _ e⟩
+
++ five.swap1 (q01 q02 q03 q04 q12 q13 q14 q23 q24 q34 : ℝ) (F : five.Frame q01 q02 q03 q04 q12 q13 q14 q23 q24 q34) :
+    five.Frame q02 q01 q03 q04 q12 q23 q24 q13 q14 q34
+  obtain ⟨a,b,c,d,e⟩ := F
+  refine ⟨five.perm0 _ _ _ _ _ _ _ _ _ _ a,
+    c,
+    b,
+    five.perm1 _ _ _ _ _ _ _ _ _ _ d,
+    five.perm1 _ _ _ _ _ _ _ _ _ _ e⟩
+
++ five.swap2 (q01 q02 q03 q04 q12 q13 q14 q23 q24 q34 : ℝ) (F : five.Frame q01 q02 q03 q04 q12 q13 q14 q23 q24 q34) :
+    five.Frame q01 q03 q02 q04 q13 q12 q14 q23 q34 q24
+  obtain ⟨a,b,c,d,e⟩ := F
+  refine ⟨five.perm1 _ _ _ _ _ _ _ _ _ _ a,
+    five.perm1 _ _ _ _ _ _ _ _ _ _ b,
+    d,
+    c,
+    five.perm2 _ _ _ _ _ _ _ _ _ _ e⟩
+
++ five.swap3 (q01 q02 q03 q04 q12 q13 q14 q23 q24 q34 : ℝ) (F : five.Frame q01 q02 q03 q04 q12 q13 q14 q23 q24 q34) :
+    five.Frame q01 q02 q04 q03 q12 q14 q13 q24 q23 q34
+  obtain ⟨a,b,c,d,e⟩ := F
+  refine ⟨five.perm2 _ _ _ _ _ _ _ _ _ _ a,
+    five.perm2 _ _ _ _ _ _ _ _ _ _ b,
+    five.perm2 _ _ _ _ _ _ _ _ _ _ c,
+    e,
+    d⟩

@@ -1,0 +1,54 @@
+import rectangle_ordinal
+-> orc.r : tf.Rect := tf.Rect.mk 0 1 0 1
+-> orc.x : fq.Form := fq_eq [[0,-1,1]]
+-> orc.y : fq.Form := fq_eq [[],[-1],[1]]
+-> orc.open : fq.Form := fq_pos [[],[1]]
+-> orc.mixed : fq.Form := fq_and orc.x (fq_eq [[],[-1,1],[1,-1]])
+-> orc.flat : fq.Form := fq_eq [[]]
+-> orc.third : tf.Point := tf.Point.mk (alg.Root.mk [0,-1,1] (1/2) 1)
+  (tf.Root.mk [[0],[-2],[6],[-4]] 0 (1/4))
+
++ orc.closed : lx.count (tf.prefix orc.r orc.flat 2 2) = fc_exact 1
+  decide
+
++ orc.pending : tf.ordinal orc.r orc.mixed 0 1 0 = lx_wait
+  decide
+
++ orc.none : tf.prefix orc.r (fq_and orc.x orc.open) 1 3 = lx_list []
+  decide
+
++ orc.stop : lx.count (tf.prefix orc.r orc.x 1 2) = fc_exact 1
+  decide
+
++ orc.finite : lx.count (tf.prefix orc.r (fq_and orc.x orc.y) 1 1) = fc_exact 4
+  decide
+
++ orc.reversed : tf.prefix (tf.Rect.mk 1 0 0 1) orc.x 1 2 = lx_list []
+  decide
+
++ orc.collapsed : lx.count (tf.prefix (tf.Rect.mk 0 1 1 1) orc.x 1 1) = fc_exact 2
+  decide
+
++ orc.cross : tf.ordinal orc.r orc.mixed 2 1 2 = lx_hit orc.third
+  decide
+
++ orc.end : tf.ordinal orc.r orc.mixed 3 1 2 = lx_end
+  decide
+
++ orc.rank : lx.rank (tf.pairs orc.r orc.mixed) 2 (1,0)
+  obtain ⟨z,v,k⟩ := (tf.ordinal_hit orc.r orc.mixed 2 1 2 orc.third orc.cross).2
+  unfold lx.names at v
+  have e := v.first.only 1 (by decide) (by decide) (by decide)
+  have t := v.second; rw [←e] at t
+  have u := t.only 0 (by decide) (by decide) (by decide)
+  rw [fc.eta z,←e,←u] at k; exact k
+
++ orc.no_fourth : ¬∃ z, lx.rank (tf.pairs orc.r orc.mixed) 3 z
+  exact (tf.ordinal_end orc.r orc.mixed 3 1 2 (by decide)).mp orc.end
+
+#axioms lp.exact
+#axioms lp.search
+#axioms tf.prefix_eventual
+#axioms tf.ordinal_iff
+#axioms orc.rank
+#axioms orc.no_fourth

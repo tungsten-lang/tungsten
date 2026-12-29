@@ -1,0 +1,70 @@
+-- An equivalent input of three binary arrays. The first is
+-- 320 by 165. Each of the other two is 320 by 320.
+import graph47_three_classes
+
+-> g47.start (A : ℕ → ℕ → ℝ) : Prop :=
+  srg.regular 165 36 3 9 (g47.seed A) ∧ (∀ i < 320, g47.set (A i)) ∧
+  ∀ i < 320, ∀ j < 320, i ≠ j → finite_l2.dot 165 (A i) (A j) = 18 ∨ finite_l2.dot 165 (A i) (A j) = 30
+
+-> g47.part_dual (A Y : ℕ → ℕ → ℝ) : Prop :=
+  (∀ i < 320, g47.dual A (Y i)) ∧
+  ∀ i < 320, ∀ j < 320, i ≠ j → finite_l2.dot 320 (Y i) (Y j) = 80 ∨ finite_l2.dot 320 (Y i) (Y j) = 104
+
+-> g47.triple (A Y Z : ℕ → ℕ → ℝ) : Prop :=
+  g47.start A ∧ g47.part_dual A Y ∧ g47.part_dual A Z ∧
+  ∀ i < 320, ∀ j < 320, finite_l2.dot 320 (Y i) (Z j) = 86 ∨ finite_l2.dot 320 (Y i) (Z j) = 110
+
++ g47.initial (F A : ℕ → ℕ → ℝ) (u : srg.regular 165 36 3 9 F) (h : g47.class 320 F A) :
+    g47.start A
+  refine ⟨?_,?_,h.2⟩
+  · apply srg.transport 165 36 3 9 F _ u
+    intro i hi j hj; rw [g47.seed,sqf.form,g47.pair_count F A u h i j hi hj]; ring
+  · intro i hi; have p := h.1 i hi; exact ⟨p.1,p.2.1⟩
+
++ g47.begin (A : ℕ → ℕ → ℝ) (a : g47.start A) : g47.class 320 (g47.seed A) A
+  refine ⟨?_,a.2.2⟩; intro i hi; exact g47.within A a.1 a.2.1 i hi (a.2.2 i hi)
+
++ g47.other (F A B : ℕ → ℕ → ℝ) (b : g47.class 320 F B) (q : g47.between B A)
+    (i : ℕ) (hi : i < 320) : g47.cross A (B i)
+  have p := b.1 i hi; exact ⟨⟨p.1,p.2.1⟩,q i hi⟩
+
++ g47.outward (F A B : ℕ → ℕ → ℝ) (u : srg.regular 165 36 3 9 F)
+    (a : g47.class 320 F A) (b : g47.class 320 F B) (q : g47.between B A) :
+    g47.part_dual A (fun i => g47.short A (B i))
+  have f := g47.other F A B b q
+  constructor
+  · intro i hi; exact (g47.encode F A u a _ (f i hi)).1
+  intro i hi j hj e; rw [g47.overlap F A u a _ _ (f i hi) (f j hj)]
+  obtain t | t := b.2 i hi j hj e <;> rw [t] <;> decide
+
++ g47.inward (A Y : ℕ → ℕ → ℝ) (a : g47.start A) (b : g47.part_dual A Y) :
+    g47.class 320 (g47.seed A) (fun i => g47.back A (Y i)) ∧ g47.between (fun i => g47.back A (Y i)) A
+  have h := g47.begin A a
+  have f : ∀ i < 320, g47.cross A (g47.back A (Y i))
+    intro i hi; exact (g47.inverse _ A a.1 h _ (b.1 i hi)).1
+  refine ⟨⟨?_,?_⟩,?_⟩
+  · intro i hi; exact g47.extension _ A a.1 h _ (f i hi)
+  · intro i hi j hj e
+    have v := g47.translated _ A a.1 h _ _ (b.1 i hi) (b.1 j hj)
+    obtain t | t := b.2 i hi j hj e
+    · left; linarith
+    · right; linarith
+  · intro i hi; exact (f i hi).2
+
++ g47.dual_table : sqf.exists_at 47 ↔ ∃ A Y Z, g47.triple A Y Z
+  constructor
+  · intro f; obtain ⟨F,A,B,D,u,a,b,d,q,t,v⟩ := g47.split f
+    refine ⟨A,(fun i => g47.short A (B i)),(fun i => g47.short A (D i)),g47.initial F A u a,g47.outward F A B u a b q,g47.outward F A D u a d t,?_⟩
+    intro i hi j hj
+    rw [g47.overlap F A u a _ _ (g47.other F A B b q i hi) (g47.other F A D d t j hj)]
+    obtain z | z := v i hi j hj <;> rw [z] <;> decide
+  intro f; obtain ⟨A,Y,Z,a,b,d,v⟩ := f
+  obtain ⟨x,q⟩ := g47.inward A Y a b
+  obtain ⟨y,t⟩ := g47.inward A Z a d
+  have h := g47.begin A a
+  apply g47.join_classes _ A _ _ a.1 h x y q t
+  intro i hi j hj
+  have p := g47.translated _ A a.1 h _ _ (b.1 i hi) (d.1 j hj)
+  obtain r | r := v i hi j hj
+  · left; linarith
+  · right; linarith

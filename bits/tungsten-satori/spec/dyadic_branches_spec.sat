@@ -1,0 +1,79 @@
+import dyadic_rewrites
+-> xw.x : sc.Expr := sc_arg 0
+-> xw.y : sc.Expr := sc_arg 1
+-> xw.two : sc.Expr := sc_sum sc_one sc_one
+-> xw.less : qp.Rule := qp_lt xw.x xw.y
+-> xw.reverse : qp.Rule := qp_lt xw.y xw.x
+-> xw.weak : qp.Rule := qp_not xw.reverse
+-> xw.eq : qp.Rule := qp_eq xw.x xw.y
+-> xw.left : qp.Rule := qp_eq xw.x sc_one
+-> xw.none : qp.Rule := qp_lt sc_one sc_one
+-> xw.off : qp.Rule := qp_or xw.less xw.reverse
+-> xw.impossible : qp.Rule := qp_and (qp_or xw.eq xw.less) xw.reverse
+
++ xw.strict_boundary : qp.distance 1 xw.less xw.weak = pg_curve
+  decide
+
++ xw.generic : qp.agrees 1 xw.less xw.weak pg_area
+  unfold qp.agrees; rw [xw.strict_boundary]; decide
+
++ xw.infinite_change : ¬qp.agrees 1 xw.less xw.weak pg_many
+  unfold qp.agrees; rw [xw.strict_boundary]; decide
+
++ xw.preserve (h : qp.Rule) :
+    qp.interior 1 (qp_and h xw.less) ↔ qp.interior 1 (qp_and h xw.weak)
+  exact qp.preserve_interior 1 xw.less xw.weak h xw.generic
+
++ xw.uniform :
+    ∃ p, ¬all ic.zeros p ∧ ∀ s : ℝ, 0 < s → ∀ H, spectral.Point (db.Ndata 1 s) H →
+      br.value (spectral.value s (H db.ap)) (spectral.value s (H db.bp)) p ≠ 0 →
+        (qp.holds H xw.less ↔ qp.holds H xw.weak)
+  exact (qp.generic_iff 1 xw.less xw.weak).mp xw.generic
+
++ xw.opposite : qp.distance 1 xw.less xw.reverse = pg_open
+  decide
+
++ xw.point : qp.distance 0 xw.left xw.none = pg_finite
+  decide
+
++ xw.edge : qp.distance 1 xw.left xw.none = pg_curve
+  decide
+
++ xw.finite (s : ℝ) (hs : 0 < s) :
+    set.finite (qp.attained 0 s (qp.changed xw.left xw.none))
+  refine (qp.finite_errors 0 s hs xw.left xw.none).mp ?_
+  unfold qp.agrees; rw [xw.point]; decide
+
++ xw.removal (h : qp.Rule) :
+    qp.infinite 0 (qp_and h xw.left) ↔ qp.infinite 0 (qp_and h xw.none)
+  have k : qp.agrees 0 xw.left xw.none pg_many := by unfold qp.agrees; rw [xw.point]; decide
+  exact qp.preserve_infinite 0 xw.left xw.none h k
+
++ xw.split : qp.split_dim 1 xw.impossible = pg_empty
+  decide
+
++ xw.no_point (s : ℝ) (hs : 0 < s) : ¬∃ z, qp.attained 1 s xw.impossible z
+  exact (qp.split_iff 1 s hs xw.impossible pg_empty).mp xw.split
+
++ xw.exact : qp.distance 1 (qp_not xw.eq) xw.off = pg_empty
+  decide
+
++ xw.trichotomy (s : ℝ) (hs : 0 < s) :
+    ∀ H, spectral.Point (db.Ndata 1 s) H → (qp.holds H (qp_not xw.eq) ↔ qp.holds H xw.off)
+  exact (qp.exact_iff 1 s hs (qp_not xw.eq) xw.off).mp xw.exact
+
++ xw.closed : qp.split_dim 0 (qp_or xw.left (qp_eq xw.x xw.two)) = pg_curve
+  decide
+
++ xw.pinched : qf.count 1 2 (qp.split_columns 0 (qp_or xw.left (qp_eq xw.x xw.two))) = fc_exact 1
+  decide
+
+#axioms qp.split_eq
+#axioms qp.split_count
+#axioms qp.partition_dim
+#axioms qp.triangle
+#axioms qp.substitute_iff
+#axioms xw.preserve
+#axioms xw.uniform
+#axioms xw.removal
+#axioms xw.trichotomy

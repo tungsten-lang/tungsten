@@ -1,0 +1,73 @@
+-- Completeness over the reals. Each hint selects a point where we
+-- peel off the value and one endpoint factor or one squared factor.
+-- Hints are untrusted. The resulting certificate must pass replay.
+import interval_decomposition
+
+-> ic.piece (l h r : ℝ) : ic.Certificate :=
+  if r = l then cp_left else if r = h then cp_right else cp_square [0-r,1]
+
+-> ic.rest (l h r : ℝ) (xs : list ℝ) : list ℝ :=
+  if r = l then ic.deflate l xs else if r = h then ic.scale (-1) (ic.deflate h xs)
+  else ic.deflate r (ic.deflate r xs)
+
+-> ic.build (l h : ℝ) : list ℝ → list ℝ → ic.Certificate
+  | [], xs => cp_const (ic.eval l xs)
+  | r :: rs, xs => cp_plus (cp_const (ic.eval r xs))
+      (cp_mul (ic.piece l h r) (ic.build l h rs (ic.rest l h r xs)))
+
+-> ic.hints (l h : ℝ) (xs rs : list ℝ) : Prop := ic.replay l h xs (ic.build l h rs xs)
+
++ ic.reduce (l h : ℝ) (ord : l < h) (xs : list ℝ) (pos : ic.on_interval l h xs)
+    (n : ℕ) (bound : length xs ≤ n+1) :
+    ∃ r : ℝ, length (ic.rest l h r xs) ≤ n ∧ ic.on_interval l h (ic.rest l h r xs) ∧
+      (∀ p, ic.replay l h (ic.rest l h r xs) p →
+        ic.replay l h xs (cp_plus (cp_const (ic.eval r xs)) (cp_mul (ic.piece l h r) p)))
+  obtain ⟨r,lo,hi,m⟩ := ic.argmin_exists xs l h (by linarith)
+  use r; unfold ic.rest; unfold ic.piece
+  by_cases left : r = l
+  · rw [if_pos left,if_pos left,left]
+    rw [left] at m
+    exact ⟨ic.shorter l xs n bound,ic.left_factor xs l h ord pos m⟩
+  · rw [if_neg left,if_neg left]
+    by_cases right : r = h
+    · rw [if_pos right,if_pos right,right]
+      rw [right] at m
+      exact ⟨by rw [ic.scale_length]; exact ic.shorter h xs n bound,ic.right_factor xs l h ord pos m⟩
+    · rw [if_neg right,if_neg right]
+      have w := ic.shorter r xs n bound
+      have u := ic.shorter r (ic.deflate r xs) n (by omega)
+      exact ⟨u,ic.center_factor xs l h r (by linarith) (by linarith) pos m⟩
+
++ ic.by_length (l h : ℝ) (ord : l < h) (n : ℕ) :
+    ∀ xs : list ℝ, length xs ≤ n → ic.on_interval l h xs →
+      ∃ rs : list ℝ, length rs ≤ n ∧ ic.hints l h xs rs
+  induction n with xs bound pos n ih xs bound pos
+  · cases xs with a xs
+    · exact ⟨[],by decide,by decide⟩
+    · change length xs + 1 ≤ 0 at bound; omega
+  · obtain ⟨r,w,nn,f⟩ := ic.reduce l h ord xs pos n bound
+    obtain ⟨rs,short,ok⟩ := ih _ w nn
+    use r :: rs; constructor
+    · change length rs + 1 ≤ n+1; omega
+    · exact f (ic.build l h rs (ic.rest l h r xs)) ok
+
++ ic.hints_iff (l h : ℝ) (ord : l < h) (xs : list ℝ) :
+    (∀ x, l ≤ x → x ≤ h → 0 ≤ ic.eval x xs) ↔
+      ∃ rs, length rs ≤ length xs ∧ ic.hints l h xs rs
+  constructor
+  · exact ic.by_length l h ord (length xs) xs (by omega)
+  · intro w; obtain ⟨rs,len,v⟩ := w; exact ic.replay_sound l h xs (ic.build l h rs xs) v
+
++ ic.certificate_iff (l h : ℝ) (ord : l < h) (xs : list ℝ) :
+    (∀ x, l ≤ x → x ≤ h → 0 ≤ ic.eval x xs) ↔ ∃ p, ic.replay l h xs p
+  constructor
+  · intro pos; obtain ⟨rs,len,v⟩ := (ic.hints_iff l h ord xs).mp pos
+    exact ⟨ic.build l h rs xs,v⟩
+  · intro w; obtain ⟨p,v⟩ := w; exact ic.replay_sound l h xs p v
+
++ ic.expr_certificate (a b : sc.Expr) (l h : ℝ) (ord : l < h) :
+    (∀ x, l ≤ x → x ≤ h → ic.at a x ≤ ic.at b x) ↔ ∃ p, ic.replay l h (ic.diff a b) p
+  rw [←ic.certificate_iff l h ord]
+  constructor
+  · intro f x lo hi; rw [ic.diff_eval]; have p := f x lo hi; linarith
+  · intro f x lo hi; have p := f x lo hi; rw [ic.diff_eval] at p; linarith

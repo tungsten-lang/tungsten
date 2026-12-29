@@ -1,0 +1,51 @@
+-- A ternary word describes an ordered partition. A site sees just
+-- the positions of its own symbol. Read least significant digits first.
+import finite_selection
+
+-> trw.size (s : ℕ) : ℕ → ℕ → ℕ
+  | 0, x => 0
+  | n+1, x => sel.hit (x%3 = s) + trw.size s n (x/3)
+
+-> trw.agree (s : ℕ) : ℕ → ℕ → ℕ → Prop
+  | 0, x, y => True
+  | n+1, x, y => (x%3 = s ↔ y%3 = s) ∧ trw.agree s n (x/3) (y/3)
+
+-> trw.adj (n x y : ℕ) : Prop :=
+  trw.agree 0 n x y ∨ trw.agree 1 n x y ∨ trw.agree 2 n x y
+
+-> trw.layer (n a b c x : ℕ) : Prop :=
+  trw.size 0 n x = a ∧ trw.size 1 n x = b ∧ trw.size 2 n x = c
+
++ trw.tail (n x : ℕ) (p : x < 3^(n+1)) : x/3 < 3^n
+  rw [pow_succ.nat] at p; exact (div_lt_iff_lt_mul.nat _ _ _ (by decide)).mpr p
+
++ trw.same_size (s n : ℕ) : ∀ x y, trw.agree s n x y → trw.size s n x = trw.size s n y
+  induction n with x y t n ih x y t
+  · rfl
+  · rw [succ_eq_add_one.nat] at t ⊢; simp only [trw.agree] at t
+    obtain ⟨a,b⟩ := t; simp only [trw.size]; rw [sel.same _ _ a,ih _ _ b]
+
++ trw.sizes (n : ℕ) : ∀ x, trw.size 0 n x + trw.size 1 n x + trw.size 2 n x = n
+  induction n with x n ih x
+  · rfl
+  · have h := ih (x/3); have e := mod_lt.nat x 3 (by decide)
+    have d : x%3 = 0 ∨ x%3 = 1 ∨ x%3 = 2 := by omega
+    obtain a | a | a := d <;> simp [trw.size,sel.hit,a] <;> omega
+
++ trw.split (n : ℕ) (P : ℕ → Prop) :
+    sel.count (3^(n+1)) P =
+      sel.count (3^n) (fun i => P (i*3+0)) + sel.count (3^n) (fun i => P (i*3+1)) +
+      sel.count (3^n) (fun i => P (i*3+2))
+  unfold sel.count; rw [pow_succ.nat,sel.chunks,←sum_add.nat,←sum_add.nat]
+  apply sum_congr.nat; intro i hi
+  simp [sum_below]
+
++ trw.cons (s n i j : ℕ) (p : j < 3) :
+    trw.size s (n+1) (i*3+j) = sel.hit (j = s) + trw.size s n i
+  have h := div_mod_unique.nat (i*3+j) 3 i j (by ring) p
+  simp only [trw.size,←h.1,←h.2]
+
++ trw.test (s n x i j : ℕ) (p : j < 3) :
+    trw.agree s (n+1) x (i*3+j) ↔ (x%3 = s ↔ j = s) ∧ trw.agree s n (x/3) i
+  have h := div_mod_unique.nat (i*3+j) 3 i j (by ring) p
+  simp only [trw.agree,←h.1,←h.2]

@@ -1,0 +1,96 @@
+-- Any verified projection can power the size, evidence and
+-- diagnostic APIs below. Its proof is needed only by the theorems.
+import shared_planner
+import rectangle_pruning
+
+structure mp.Plan := (project : tf.Rect → fq.Form → qf.Form)
+
+-> mp.valid (engine : mp.Plan) : Prop :=
+  ∀ r f, tf.Projects r f (engine.project r f)
+
+-> mx.plan : mp.Plan := mp.Plan.mk mx.project
+
++ mx.valid : mp.valid mx.plan
+  intro r f; exact mx.project_at r f
+
+-> mp.sat (engine : mp.Plan) (r : tf.Rect) (f : fq.Form) : Prop :=
+  mx.possible r.l r.h (engine.project r f)
+
++ mp.sat_iff (engine : mp.Plan) (ok : mp.valid engine) (r : tf.Rect) (f : fq.Form) :
+    mp.sat engine r f ↔ tf.holds r f
+  unfold mp.sat; rw [mx.possible_iff]; exact tf.project_iff r f _ (ok r f)
+
+-- A point strictly inside the base interval and away from the guard
+-- proves infinitude. A missed probe sends the query to the exact test.
+-> mp.hit (l h : ℝ) (f : qf.Form) (x : ℝ) : Prop :=
+  l < x ∧ x < h ∧ qf.at x f ∧ ic.eval x (qf.guard f) ≠ 0
+
++ mp.hit_wide (l h : ℝ) (f : qf.Form) (x : ℝ) (z : ic.zeros (qf.equation f)) (k : mp.hit l h f x) :
+    fc.bulk l h f
+  rw [fc.bulk_iff]
+  exact ⟨z,(qf.open_iff l h (fc.free f)).mpr ⟨x,k.1,k.2.1,(fc.free_at f x).mpr k.2.2⟩⟩
+
+-> mp.bulk (l h : ℝ) (f : qf.Form) : Prop :=
+  ic.zeros (qf.equation f) ∧ (mp.hit l h f ((l+h)/2) ∨ mp.hit l h f ((l+3*h)/4) ∨ mp.hit l h f ((3*l+h)/4) ∨ fc.bulk l h f)
+
++ mp.bulk_iff (l h : ℝ) (f : qf.Form) : mp.bulk l h f ↔ fc.bulk l h f
+  constructor
+  · intro k; obtain a | a | a | a := k.2
+    · exact mp.hit_wide l h f _ k.1 a
+    · exact mp.hit_wide l h f _ k.1 a
+    · exact mp.hit_wide l h f _ k.1 a
+    · exact a
+  · intro k; exact ⟨k.1,by right; right; right; exact k⟩
+
+-> mp.columns (engine : mp.Plan) (r : tf.Rect) (f : fq.Form) : Prop :=
+  r.u < r.w ∧ mp.sat engine r (pg.column_core f)
+
++ mp.columns_iff (engine : mp.Plan) (ok : mp.valid engine) (r : tf.Rect) (f : fq.Form) : mp.columns engine r f ↔ ev.columns r f
+  unfold mp.columns; rw [mp.sat_iff engine ok]
+  exact ev.vertical_iff r f (qf_eq [])
+
+-> mp.many (engine : mp.Plan) (r : tf.Rect) (f : fq.Form) : Prop :=
+  mp.columns engine r f ∨ mp.bulk r.l r.h (engine.project r f)
+
++ mp.many_iff (engine : mp.Plan) (ok : mp.valid engine) (r : tf.Rect) (f : fq.Form) :
+    mp.many engine r f ↔ ¬set.finite (tf.pairs r f)
+  unfold mp.many; rw [mp.columns_iff engine ok,mp.bulk_iff,←pg.many_iff _ _ _ (ok r f)]
+  unfold pg.many; unfold ev.columns; tauto
+
+-> mp.area (engine : mp.Plan) (r : tf.Rect) (f : fq.Form) : Prop :=
+  r.l < r.h ∧ r.u < r.w ∧ mp.sat engine r (pg.core f)
+
++ mp.area_iff (engine : mp.Plan) (ok : mp.valid engine) (r : tf.Rect) (f : fq.Form) :
+    mp.area engine r f ↔ pg.rich (tf.pairs r f)
+  unfold mp.area; rw [mp.sat_iff engine ok,←tf.interior_rich,tf.interior_possible]; rfl
+
+-> mp.flag (engine : mp.Plan) (r : tf.Rect) (f : fq.Form) (t : pg.Test) : Prop :=
+  if t = pg_some then mp.sat engine r f else if t = pg_many then mp.many engine r f else mp.area engine r f
+
++ mp.flag_iff (engine : mp.Plan) (ok : mp.valid engine) (r : tf.Rect) (f : fq.Form) (t : pg.Test) :
+    mp.flag engine r f t ↔ pg.large (tf.pairs r f) t
+  cases t
+  · change mp.sat engine r f ↔ ∃ z, tf.pairs r f z
+    rw [mp.sat_iff engine ok,tf.pairs_iff]
+  · exact mp.many_iff engine ok r f
+  · exact mp.area_iff engine ok r f
+
+-> mp.dimension (engine : mp.Plan) (r : tf.Rect) (f : fq.Form) : pg.Dimension :=
+  pg.result (mp.area engine r f) (mp.many engine r f) (mp.sat engine r f)
+
++ mp.dimension_eq (engine : mp.Plan) (ok : mp.valid engine) (r : tf.Rect) (f : fq.Form) :
+    mp.dimension engine r f = tf.dimension r f
+  unfold mp.dimension
+  rw [mp.area_iff engine ok,mp.many_iff engine ok,mp.sat_iff engine ok,←tf.pairs_iff,tf.rank_eq]
+  unfold pg.rank; unfold pg.pack; simp only [pg.large]
+
++ mp.dimension_iff (engine : mp.Plan) (ok : mp.valid engine) (r : tf.Rect) (f : fq.Form) (d : pg.Dimension) :
+    mp.dimension engine r f = d ↔ pg.kind (tf.pairs r f) d
+  rw [mp.dimension_eq engine ok,tf.dimension_iff]
+
+-> mp.choose (engine : mp.Plan) (r : tf.Rect) (f : fq.Form) (t : pg.Test) : ev.Mode :=
+  if t = pg_many then ev.axis (mp.columns engine r f) else ev.pick False t
+
++ mp.choose_eq (engine : mp.Plan) (ok : mp.valid engine) (r : tf.Rect) (f : fq.Form) (t : pg.Test) :
+    mp.choose engine r f t = ev.choose r f t
+  unfold mp.choose; rw [mp.columns_iff engine ok]; cases t <;> rfl

@@ -1,0 +1,48 @@
+-- A successful decision carries either a nonnegativity proof or
+-- a specific point with negative value. At a finite budget the
+-- checker can still request more subdivisions.
+import coefficient_solver
+import coefficient_sample
+
+inductive ic.Answer | ic_yes | ic_no (x : ℝ) | ic_more
+
+-> ic.finished : ic.Answer → Prop
+  | ic_yes => True
+  | ic_no x => True
+  | ic_more => False
+
+-> ic.correct (l h : ℝ) (xs : list ℝ) : ic.Answer → Prop
+  | ic_yes => ic.on_interval l h xs
+  | ic_no x => l ≤ x ∧ x ≤ h ∧ ic.eval x xs < 0
+  | ic_more => True
+
+-> ic.inspect (xs : list ℝ) (x : ℝ) : ic.Answer :=
+  if ic.eval x xs < 0 then ic_no x else ic_more
+
+-> ic.general (l h : ℝ) (n : ℕ) (xs : list ℝ) : ic.Answer :=
+  if ic.prove_nn l h n xs then ic_yes else ic.inspect xs (ic.sample xs n l h)
+
++ ic.general_ok (l h : ℝ) (ord : l ≤ h) (n : ℕ) (xs : list ℝ) :
+    ic.correct l h xs (ic.general l h n xs)
+  unfold ic.general
+  by_cases ok : ic.prove_nn l h n xs
+  · rw [if_pos ok]; exact ic.prove_sound l h ord n xs ok
+  · rw [if_neg ok]; unfold ic.inspect
+    obtain ⟨a,b⟩ := ic.sample_mem xs n l h ord
+    by_cases p : ic.eval (ic.sample xs n l h) xs < 0
+    · rw [if_pos p]
+      change l ≤ ic.sample xs n l h ∧ ic.sample xs n l h ≤ h ∧ ic.eval (ic.sample xs n l h) xs < 0
+      exact ⟨a,b,p⟩
+    · rw [if_neg p]; trivial
+
++ ic.general_complete (l h : ℝ) (ord : l ≤ h) (xs : list ℝ) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ic.finished (ic.general l h m xs)
+  by_cases good : ic.on_interval l h xs
+  · obtain ⟨n,f⟩ := ic.prove_eventual l h ord xs good
+    use n; intro m le; unfold ic.general; rw [if_pos (f m le)]; trivial
+  · obtain ⟨n,f⟩ := ic.sample_eventual l h xs good
+    use n; intro m le
+    have bad : ¬ic.prove_nn l h m xs
+      intro p; exact good (ic.prove_sound l h ord m xs p)
+    unfold ic.general; rw [if_neg bad]
+    unfold ic.inspect; rw [if_pos (f m le)]; trivial

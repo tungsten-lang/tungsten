@@ -1,0 +1,46 @@
+-- A different bucket measure is allowed at every coordinate.
+-- The low digit receives the final entry of the schedule.
+import six_packing
+
+-> mx.mass (D : ℕ → ℕ) (R : ℕ → ℕ → ℕ) : ℕ → ℕ → ℕ
+  | 0, w => 1
+  | n+1, w => R n (D (w%7))*mx.mass D R n (w/7)
+
+-> mx.total (R : ℕ → ℕ → ℕ) : ℕ → ℕ
+  | 0 => 1
+  | n+1 => (R n 0+R n 1+R n 2)*mx.total R n
+
++ mx.pack (D : ℕ → ℕ) (R : ℕ → ℕ → ℕ) (r : ∀ j, D j ≤ 2) (k n : ℕ) :
+    ∀ (f : ℕ → ℕ) (P : ℕ → Prop),
+    (∀ i < k, ∀ j < k, P i → P j → cw6.agree D n (f i) (f j) → i = j) →
+    (∑ i < k, sel.hit (P i)*mx.mass D R n (f i)) ≤ mx.total R n
+  induction n with f P h n ih f P h
+  · simp only [mx.mass,mul_one.nat,mx.total]
+    exact sel.at_most k P (by intro i a j b p q; exact h i a j b p q (by trivial))
+  · rw [succ_eq_add_one.nat] at h ⊢
+    let g := fun i => f i/7
+    let l := fun x i => P i ∧ D (f i%7) = x
+    have a : ∀ x i, i < k → ∀ j < k, l x i → l x j → cw6.agree D n (g i) (g j) → i = j
+      intro x i u j v p q t; rw [l_def] at p q; rw [g_def] at t; apply h i u j v p.1 q.1
+      simp only [cw6.agree]; exact ⟨by rw [p.2,q.2],t⟩
+    have b : ∀ x, R n x*(∑ i < k, sel.hit (l x i)*mx.mass D R n (g i)) ≤ R n x*mx.total R n
+      intro x; exact mul_le_mul_left.nat _ _ _ (ih g (l x) (a x))
+    have c : R n 0*(∑ i < k, sel.hit (l 0 i)*mx.mass D R n (g i)) +
+        R n 1*(∑ i < k, sel.hit (l 1 i)*mx.mass D R n (g i)) +
+        R n 2*(∑ i < k, sel.hit (l 2 i)*mx.mass D R n (g i)) ≤
+        R n 0*mx.total R n + R n 1*mx.total R n + R n 2*mx.total R n
+      have x := b 0; have y := b 1; have z := b 2; omega
+    rw [←sum_const_mul.nat,←sum_const_mul.nat,←sum_const_mul.nat,←sum_add.nat,←sum_add.nat,←right_distrib.nat,←right_distrib.nat] at c
+    simp only [mx.total]
+    refine le_trans.nat _ _ _ ?_ c
+    apply sum_le.nat; intro i hi; simp only [mx.mass,g_def,l_def]
+    have h0 := r (f i%7)
+    have m : D (f i%7) = 0 ∨ D (f i%7) = 1 ∨ D (f i%7) = 2 := by omega
+    obtain t | t | t := m <;> by_cases p : P i <;> simp [sel.hit,p,t]
+
+
++ mx.injective (D : ℕ → ℕ) (r : ∀ j, D j ≤ 2) (R : ℕ → ℕ → ℕ) (k n : ℕ)
+    (f : ℕ → ℕ) (u : ∀ i < k, ∀ j < k, cw6.agree D n (f i) (f j) → i = j) :
+    (∑ i < k, mx.mass D R n (f i)) ≤ mx.total R n
+  have a := mx.pack D R r k n f (fun _ => True) (by intro i p j q _ _; exact u i p j q)
+  simp [sel.hit] at a; exact a

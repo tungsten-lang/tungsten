@@ -1,0 +1,44 @@
+-- A scaled orthogonal projection is characterized by its row products.
+-- Peel off a single rank-one summand, preserving the scale.
+import finite_dot_join
+import finite_square_solve
+import sum_support
+import finite_semidefinite_pivot
+
+-> fpr.law (n : ℕ) (c : ℝ) (M : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < n, ∀ j < n, finite_l2.dot n (M i) (M j) = c*M i j
+
++ fpr.diagonal (n : ℕ) (c : ℝ) (p : 0 < c) (M : ℕ → ℕ → ℝ) (h : fpr.law n c M) :
+    ∀ i < n, 0 ≤ M i i
+  intro i hi
+  have t := fp.norm n (M i)
+  rw [h i hi i hi] at t; nlinarith
+
++ fpr.pivot (n : ℕ) (c : ℝ) (p : 0 < c) (M : ℕ → ℕ → ℝ) (h : fpr.law n c M)
+    (t : 0 < ∑ i < n, M i i) :
+    ∃ v, finite_l2.dot n v v = c ∧ ∀ j < n, finite_l2.dot n v (M j) = c*v j
+  obtain ⟨i,hi,a⟩ := (sum_below.pos_iff.real (fun i => M i i) n (fpr.diagonal n c p M h)).mp t
+  let r := sqrt (M i i)
+  have b : r*r = M i i := by rw [r_def]; exact (sqrt_spec _ (by linarith)).2
+  have z : r ≠ 0 := by intro q; rw [q] at b; linarith
+  refine ⟨fdj.scale (1/r) (M i),?_,?_⟩
+  · rw [fdj.mul,h i hi i hi,←b]
+    have e := mul_div_cancel.real 1 r z
+    linear_combination c*((1/r)*r+1)*e
+  · intro j hj; rw [fdj.left,h i hi j hj,fdj.scale]; ring
+
+-> fpr.residual (M : ℕ → ℕ → ℝ) (v : ℕ → ℝ) (i j : ℕ) : ℝ := M i j-v i*v j
+
++ fpr.step (n : ℕ) (c : ℝ) (M : ℕ → ℕ → ℝ) (h : fpr.law n c M)
+    (v : ℕ → ℝ) (u : finite_l2.dot n v v = c) (e : ∀ j < n, finite_l2.dot n v (M j) = c*v j) :
+    fpr.law n c (fpr.residual M v)
+  intro i hi j hj
+  change finite_l2.dot n (fun t => M i t-v i*v t) (fun t => M j t-v j*v t) = c*(M i j-v i*v j)
+  rw [fp.subtract,finite_l2.dot_comm,fp.subtract,finite_l2.dot_comm n (M j),h i hi j hj]
+  have t : finite_l2.dot n v (fun t => M j t-v j*v t) = 0
+    rw [finite_l2.dot_comm,fp.subtract,u,finite_l2.dot_comm,e j hj]; ring
+  rw [t,e i hi]; ring
+
++ fpr.trace (n : ℕ) (M : ℕ → ℕ → ℝ) (v : ℕ → ℝ) :
+    (∑ i < n, fpr.residual M v i i) = (∑ i < n, M i i)-finite_l2.dot n v v
+  unfold fpr.residual; unfold finite_l2.dot; rw [sum_sub.real]

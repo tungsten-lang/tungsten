@@ -1,0 +1,66 @@
+-- Direct sum, triangle powers, and five-site decisions on both sides of equality.
+import dyadic_graph_sum_solver
+import dyadic_sum_extensions
+
+-> tsum.goal (m t i j : ℕ) : ℕ := if j < 3 then m else if i = 3 then t else 0
+-> tsum.arms (x y i j : ℕ) : ℕ := if i < 3 ∧ 3 ≤ j then (if j = 4 then x else y) else 0
+-> tsum.sites (i : ℕ) : ℕ := 9-2*i
+
++ tsum.negative : dsa.row 2 2 (fun i j => 1) 2 1 = -2
+  decide
+
++ tsum.full : da.Order 3 (dsa.target 3 3 9) (dsa.source 3 3)
+  exact dsa.order 3 3 9 (by decide)
+
++ tsum.rect : db.oldBelow 1 (dsa.request 2 1 1) (sc.num db.old 9)
+  exact db.rectangular_sum 2 1 1 3 1 (by decide) (by decide) (by decide)
+
++ tsum.batch : db.newBelow 0 (seg.power db.new db.triangle_product 5) (seg.power db.new (sc.num db.new 2) 13)
+  exact db.triangle_batch 0
+
++ tsum.tight : db.graph_peak (tsum.goal 13 13) (tsum.arms 16 16) = 8 ∧
+    db.graph_margin (tsum.goal 13 13) (tsum.arms 16 16) = 6
+  decide
+
++ tsum.before : db.graph_rank_decide (tsum.goal 13 13) (tsum.arms 16 16) = dnet_unknown
+  decide
+
++ tsum.after : db.graph_sum_decide (tsum.goal 13 13) (tsum.arms 16 16) = dnet_yes
+  decide
+
++ tsum.convert :
+    db.oldBelow 8 (db.graph5 tsum.sites (tsum.goal 13 13)) (db.graph5 tsum.sites (tsum.arms 16 16))
+  exact db.graph_sum_yes 8 (by decide) tsum.sites (by decide) (by decide) _ _ tsum.after
+
++ tsum.near : db.graph_sum_decide (tsum.goal 13 13) (tsum.arms 15 15) = dnet_unknown
+  decide
+
++ tsum.fail : db.graph_sum_decide (tsum.goal 13 13) (tsum.arms 12 12) = dnet_no
+  decide
+
++ tsum.impossible :
+    ¬db.oldBelow 8 (db.graph5 tsum.sites (tsum.goal 13 13)) (db.graph5 tsum.sites (tsum.arms 12 12))
+  exact db.graph_sum_no 8 tsum.sites (by decide) (by decide) _ _ tsum.fail
+
++ tsum.uneven : db.graph_peak (tsum.goal 10 17) (tsum.arms 20 10) = 4 ∧
+    db.graph_margin (tsum.goal 10 17) (tsum.arms 20 10) = 3 ∧
+    db.graph_sum_decide (tsum.goal 10 17) (tsum.arms 20 10) = dnet_yes
+  decide
+
++ tsum.next : db.graph_sum_decide (tsum.goal 10 18) (tsum.arms 20 10) = dnet_unknown
+  decide
+
+-> tsum.large : ℕ := 10^200
++ tsum.many : db.graph_sum_decide (tsum.goal (10*tsum.large) (17*tsum.large))
+    (tsum.arms (20*tsum.large) (10*tsum.large)) = dnet_yes
+  decide
+
++ tsum.one_more : db.graph_sum_decide (tsum.goal (10*tsum.large) (17*tsum.large+1))
+    (tsum.arms (20*tsum.large) (10*tsum.large)) = dnet_unknown
+  decide
+
++ tsum.zero : db.graph_sum_decide (tsum.goal 0 0) (tsum.arms 0 0) = dnet_yes
+  decide
+
++ tsum.original : db.graph_cuts five.within five.across ∧ ¬db.graph_sum_order five.within five.across
+  exact (db.graph_sum_unknown _ _).mp db.pentagon_sum_unknown

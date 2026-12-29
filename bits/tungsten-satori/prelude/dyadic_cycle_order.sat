@@ -1,0 +1,82 @@
+-- Lift the four-site comparison to actual old tensors. The source
+-- spends r+2 binary letters per edge for two r-letter diagonals.
+import dyadic_cycle_values
+import dyadic_diagonal_powers
+
+-> dc4.around (X Y U V : db.Old) : db.Old :=
+  db.old.mul (db.old.mul X Y) (db.old.mul U V)
+
+-> dc4.block (d : ℕ) : db.Old := db.subset_diagonal (dj.prefix d 2)
+
++ dc4.edge_power (d i j : ℕ) (a : i < d+2) (b : j < d+2) (X : db.Old)
+    (x : dj.rep d X (dj.ends i j)) (r : ℕ) :
+    da.Iso (dp.form d (seg.power db.old X r)) (dj.diag (2^r) (dj.ends i j))
+  have f : ∀ s, dj.ends i j s → s < d+2
+    intro s h; obtain u | v := h
+    · rw [u]; exact a
+    · rw [v]; exact b
+  exact dj.power_form d _ X (dj.uncut d _ f X x) r
+
++ dc4.target_form (d r : ℕ) :
+    da.Iso (dp.form d (db.old.mul (seg.power db.old (dc4.block d) r) (seg.power db.old (dc4.block d) r)))
+      (dc4.target d (2^r))
+  have a : ∀ s, dj.prefix d 2 s → s < d+2
+    intro s h; obtain u | v := h
+    · omega
+    · obtain l | j := v <;> omega
+  have t := dj.uncut d _ a _ (dj.form d (dj.prefix d 2))
+  have x : da.Iso (dp.form d (dc4.block d)) (dj.diag 2 (dj.prefix d 2)) := by exact t
+  have e := dj.power_form d _ _ x r
+  have p := dp.mul d (seg.power db.old (dc4.block d) r) (seg.power db.old (dc4.block d) r)
+  exact da.trans _ _ _ p (da.congr _ _ _ _ e e)
+
++ dc4.source_form (d r : ℕ) (X Y U V : db.Old)
+    (x : dj.rep d X (dj.ends 0 (d+1))) (y : dj.rep d Y (dj.ends 1 (d+1)))
+    (u : dj.rep d U (dj.ends d 1)) (v : dj.rep d V (dj.ends d 0)) :
+    da.Iso (dp.form d (dc4.around (seg.power db.old X r) (seg.power db.old Y r)
+      (seg.power db.old U r) (seg.power db.old V r))) (dc4.source d (2^r))
+  have a := dc4.edge_power d 0 (d+1) (by omega) (by omega) X x r
+  have b := dc4.edge_power d 1 (d+1) (by omega) (by omega) Y y r
+  have c := dc4.edge_power d d 1 (by omega) (by omega) U u r
+  have e := dc4.edge_power d d 0 (by omega) (by omega) V v r
+  have l := da.trans _ _ _ (dp.mul d (seg.power db.old X r) (seg.power db.old Y r)) (da.congr _ _ _ _ a b)
+  have t := da.trans _ _ _ (dp.mul d (seg.power db.old U r) (seg.power db.old V r)) (da.congr _ _ _ _ c e)
+  have f := dp.mul d (db.old.mul (seg.power db.old X r) (seg.power db.old Y r)) (db.old.mul (seg.power db.old U r) (seg.power db.old V r))
+  exact da.trans _ _ _ f (da.congr _ _ _ _ l t)
+
++ db.cycle_supply (d r : ℕ) (X Y U V : db.Old)
+    (x : dj.rep d X (dj.ends 0 (d+1))) (y : dj.rep d Y (dj.ends 1 (d+1)))
+    (u : dj.rep d U (dj.ends d 1)) (v : dj.rep d V (dj.ends d 0)) :
+    db.oldBelow d (db.old.mul (seg.power db.old (dc4.block d) r) (seg.power db.old (dc4.block d) r))
+      (dc4.around (seg.power db.old X (r+2)) (seg.power db.old Y (r+2))
+        (seg.power db.old U (r+2)) (seg.power db.old V (r+2)))
+  have big : 4*2^r ≤ (2:ℕ)^(r+2)
+    rw [pow_add.nat,mul_comm.nat 4]; have e : (2:ℕ)^2 = 4 := by decide
+    rw [e]; omega
+  have t := dc4.order d (2^r) (2^(r+2)) big
+  have a := dc4.target_form d r
+  have b := dc4.source_form d (r+2) X Y U V x y u v
+  apply dp.below
+  exact da.change _ _ _ _ _ a b (dc4.target_finite d (2^r)) (dp.finite d _) t
+
++ dc4.limit (x y : ℝ) (f : ∀ r : ℕ, (r:ℝ)*x ≤ ((r:ℝ)+2)*y) : x ≤ y
+  by_contra bad
+  obtain ⟨r,h⟩ := exists_nat_gt.real (2*y/(x-y))
+  have a := (div_lt_iff.real (2*y) (r:ℝ) (x-y) (by linarith)).mp h
+  nlinarith [f r]
+
++ db.cycle_price (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (X Y U V : db.Old) (x : dj.rep d X (dj.ends 0 (d+1))) (y : dj.rep d Y (dj.ends 1 (d+1)))
+    (u : dj.rep d U (dj.ends d 1)) (v : dj.rep d V (dj.ends d 0)) :
+    2*dj.cost d H 2 ≤ H X + H Y + H U + H V
+  have op := db.fixed db.old (db.oldBelow d) s
+  have mul : ∀ A B, H (db.old.mul A B) = H A + H B
+    intro A B; exact h.additive A B (db.old.mul A B) (op.tensor A B)
+  have pow := seg.power_price (db.Odata d s) s db.old op H h
+  have eq : ∀ k : ℕ, (((k+2):ℕ):ℝ) = (k:ℝ)+2
+    intro k; rw [cast_add.real]; have two : ((2:ℕ):ℝ) = 2 := by decide
+    rw [two]
+  apply dc4.limit; intro r
+  have c := db.cycle_supply d r X Y U V x y u v; unfold dc4.around at c
+  have t := dj.price d s H h _ _ _ c; simp only [mul,pow,eq] at t
+  unfold dc4.block at t; unfold dj.cost; nlinarith

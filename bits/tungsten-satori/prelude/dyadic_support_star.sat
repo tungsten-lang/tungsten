@@ -1,0 +1,70 @@
+-- A diagonal can be supplied from a star at any active site.
+-- In particular, the center need not belong to the support.
+import dyadic_fan_solver
+
+-> dhx.edge (H : db.Old → ℝ) (x i : ℕ) : ℝ := du.cost H (dj.ends x i)
+-> dhx.grow (x k : ℕ) (P : ℕ → Prop) (i : ℕ) : Prop := i = x ∨ (i < k ∧ P i)
+-> dhx.live (d : ℕ) (P : ℕ → Prop) : Prop := ∃ i < d+2, P i
+
++ dhx.same (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (X : db.Old) (P : ℕ → Prop) (v : dj.rep d X P) : du.cost H P = H X
+  exact sc.same_price db.old (db.oldBelow d) s H h _ _ (dj.same d _ _ _ _ (dj.form d P) v (by intro i hi; rfl))
+
++ dhx.reverse (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (x i : ℕ) :
+    dhx.edge H x i = dhx.edge H i x
+  apply du.congr d s H h; intro j hj; unfold dj.ends; constructor <;> intro u <;> omega
+
++ dhx.wire (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    dhx.edge H (d+1) d = H db.wire
+  rw [dhx.reverse d s H h]; exact dhx.same d s H h _ _ (dj.rep_wire d)
+
++ dhx.armA (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (i : ℕ) (hi : i < d) :
+    dhx.edge H (d+1) i = H (db.ac d i)
+  rw [dhx.reverse d s H h]; exact dhx.same d s H h _ _ (dj.rep_ac d i hi)
+
++ dhx.armB (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (i : ℕ) (hi : i < d) :
+    dhx.edge H d i = H (db.bc d i)
+  exact dhx.same d s H h _ _ (dj.rep_bc d i hi)
+
++ dhx.nonneg (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (P : ℕ → Prop)
+    (live : dhx.live d P) : 0 ≤ du.cost H P
+  obtain ⟨i,hi,p⟩ := live
+  rw [←dj.loop_price d i hi s H h]
+  have v : ∀ k < d+2, dj.ends i i k → P k
+    intro k hk a; unfold dj.ends at a; have t : k = i := by omega
+    rw [t]; exact p
+  exact dh.monotone d s H h (dj.ends i i) P ⟨i,hi,p⟩ v
+
++ dhx.grow_cost (d x : ℕ) (hx : x < d+2) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (P : ℕ → Prop) (k : ℕ) :
+    du.cost H (dhx.grow x k P) ≤ ∑ i < k, if P i then dhx.edge H x i else 0
+  induction k with k ih
+  · have e := du.congr d s H h (dhx.grow x 0 P) (dj.ends x x)
+      (by intro i hi; unfold dhx.grow; unfold dj.ends; constructor <;> intro g <;> omega)
+    rw [e,sum_below_zero]; unfold du.cost; rw [dj.loop_price d x hx s H h]; linarith
+  · rw [succ_eq_add_one.nat,sum_below_succ]
+    by_cases p : P k
+    · have cover : ∀ i < d+2, dhx.grow x (k+1) P i → dhx.grow x k P i ∨ dj.ends x k i
+        intro i hi g; by_cases b : i = k
+        · right; right; exact b
+        · left; unfold dhx.grow at g ⊢; obtain z | v := g
+          · left; exact z
+          · right; have a := v.1; exact ⟨by omega,v.2⟩
+      have t := db.join_diagonal d _ _ _ _ _ _ (dj.form d (dhx.grow x k P)) (dj.form d (dj.ends x k))
+        (dj.form d (dhx.grow x (k+1) P)) ⟨x,hx,by left; rfl,by left; rfl⟩ cover
+      have u := dj.price d s H h _ _ _ t
+      rw [if_pos p]; unfold dhx.edge at ih ⊢; unfold du.cost at ih ⊢; linarith
+    · have f : ∀ i < d+2, dhx.grow x (k+1) P i ↔ dhx.grow x k P i
+        intro i hi; unfold dhx.grow; by_cases b : i = k
+        · rw [b]; simp [p]
+        · have a : i < k+1 ↔ i < k := by constructor <;> intro g <;> omega
+          rw [a]
+      have e := du.congr d s H h _ _ f
+      rw [if_neg p,e,add_zero.real]; exact ih
+
++ db.star_price (d x : ℕ) (hx : x < d+2) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (P : ℕ → Prop) (k : ℕ) (covers : ∀ i < d+2, P i → i = x ∨ i < k) :
+    du.cost H P ≤ ∑ i < k, if P i then dhx.edge H x i else 0
+  have m := dh.monotone d s H h P (dhx.grow x k P) ⟨x,hx,by left; rfl⟩
+    (by intro i hi p; unfold dhx.grow; obtain a | b := covers i hi p; left; exact a; right; exact ⟨b,p⟩)
+  exact le_trans.real _ _ _ m (dhx.grow_cost d x hx s H h P k)

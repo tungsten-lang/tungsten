@@ -1,0 +1,59 @@
+import dyadic_pair_formula
+import dyadic_wire_limit
+
+-> fpq.x : sc.Expr := sc_arg 0
+-> fpq.y : sc.Expr := sc_arg 1
+-> fpq.xx : sc.Expr := sc_product fpq.x fpq.x
+-> fpq.xy : sc.Expr := sc_product fpq.x fpq.y
+-> fpq.two : sc.Expr := ic.integer 1
+-> fpq.diag : qp.Rule := qp_eq fpq.y fpq.x
+-> fpq.root : qp.Rule := qp_eq fpq.xx fpq.two
+-> fpq.joint : qp.Rule := qp_and fpq.diag fpq.root
+-> fpq.above : qp.Rule := qp_lt (ic.integer 6) (ic.copies fpq.y 5)
+-> fpq.below : qp.Rule := qp_lt (ic.copies fpq.y 5) (ic.integer 6)
+-> fpq.yes : qp.Rule := qp_and fpq.diag (qp_and fpq.root fpq.above)
+-> fpq.no : qp.Rule := qp_and fpq.diag (qp_and fpq.root fpq.below)
+-> fpq.limit : qp.Rule := qp_lt sc_one fpq.xy
+
+-- The conjunction forces x=y=sqrt(2). A single valuation
+-- works at every positive scale, even for the strict third atom.
++ fpq.isolated : qp.sat 1 fpq.joint ∧ qp.sat 1 (qp_and fpq.root fpq.diag)
+  decide
+
++ fpq.right : qp.sat 1 fpq.yes
+  decide
+
++ fpq.common : ∃ V, sc.Val db.new (db.newBelow 1) V ∧ ∀ s : ℝ, 0 < s →
+    spectral.Point (db.Ndata 1 s) (fun X => s*log (V X)) ∧ qp.holds (fun X => s*log (V X)) fpq.yes
+  exact qp.uniform 1 fpq.yes fpq.right
+
++ fpq.each : qp.sat 1 fpq.below ∧ qp.sat 1 fpq.joint
+  decide
+
++ fpq.conflict : ¬qp.sat 1 fpq.no
+  decide
+
++ fpq.none (s : ℝ) (hs : 0 < s) : ¬∃ H, spectral.Point (db.Ndata 1 s) H ∧ qp.holds H fpq.no
+  intro u; exact fpq.conflict ((qp.sat_iff 1 s hs fpq.no).mpr u)
+
++ fpq.either : qp.sat 1 (qp_or (qp_lt fpq.x sc_one) fpq.diag)
+  decide
+
++ fpq.hyperbola : qp.sat 0 (qp_eq fpq.xy fpq.two) ∧ ¬qp.sat 0 (qp_lt fpq.xy fpq.two) ∧
+    qp.sat 0 (qp_not (qp_lt fpq.two fpq.xy))
+  decide
+
++ fpq.bounds : qp.valid 0 fpq.limit ∧ ¬qp.valid 1 fpq.limit
+  decide
+
++ fpq.zero (s : ℝ) (hs : 0 < s) : ∀ H, spectral.Point (db.Ndata 0 s) H → qp.holds H fpq.limit
+  exact (qp.valid_iff 0 s hs fpq.limit).mp fpq.bounds.1
+
+#axioms qp.translate
+#axioms qp.rates
+#axioms qp.uniform
+#axioms qp.sat_iff
+#axioms qp.valid_iff
+#axioms fpq.common
+#axioms fpq.none
+#axioms fpq.zero

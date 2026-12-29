@@ -1,0 +1,40 @@
+-- Completeness for polynomials of arbitrary x degree and y degree
+-- at most two. A fixed budget is sound and may still be inconclusive.
+import quadratic_sections
+
+-> bq.verify (rs : list (list ℝ)) (l h : ℝ) (n : ℕ) : Prop :=
+  bq.low rs ∧ ic.solve l h n (bq.edge rs 1) = ic_yes ∧ ic.solve l h n (bq.edge rs 2) = ic_yes ∧
+    ic.prove_either (bq.middle rs) (bq.det rs) n l h
+
+-> bq.valid (rs : list (list ℝ)) (l h : ℝ) : Prop :=
+  ∀ x y, l ≤ x → x ≤ h → 1 ≤ y → y ≤ 2 → 0 ≤ br.value x y rs
+
++ bq.sound (rs : list (list ℝ)) (l h : ℝ) (ord : l ≤ h) (n : ℕ) (p : bq.verify rs l h n) :
+    bq.valid rs l h
+  obtain ⟨deg,u,v,q⟩ := p
+  apply (bq.eliminate rs l h deg).mpr
+  exact ⟨ic.yes_sound l h ord n _ u,ic.yes_sound l h ord n _ v,ic.either_sound _ _ n l h ord q⟩
+
++ bq.eventual (rs : list (list ℝ)) (l h : ℝ) (ord : l ≤ h) (deg : bq.low rs)
+    (ok : bq.valid rs l h) : ∃ n : ℕ, ∀ m : ℕ, n ≤ m → bq.verify rs l h m
+  obtain ⟨u,v,q⟩ := (bq.eliminate rs l h deg).mp ok
+  obtain ⟨i,f⟩ := ic.yes_eventual _ _ _ ord u
+  obtain ⟨j,g⟩ := ic.yes_eventual _ _ _ ord v
+  obtain ⟨k,w⟩ := ic.either_eventual _ _ _ _ ord q
+  use i+j+k; intro m le
+  exact ⟨deg,f m (by omega),g m (by omega),w m (by omega)⟩
+
++ bq.verify_iff (rs : list (list ℝ)) (l h : ℝ) (ord : l ≤ h) (deg : bq.low rs) :
+    bq.valid rs l h ↔ ∃ n, bq.verify rs l h n
+  constructor
+  · intro ok; obtain ⟨n,f⟩ := bq.eventual rs l h ord deg ok; exact ⟨n,f n (by omega)⟩
+  · intro ok; obtain ⟨n,f⟩ := ok; exact bq.sound rs l h ord n f
+
++ bq.box (a b : sc.Expr) (l h : ℝ) : bi.on_box a b l h ↔ bq.valid (bq.gap a b) l h
+  constructor
+  · intro p x y lo hi u v; rw [bq.gap_eval]; linarith [p x y lo hi u v]
+  · intro p x y lo hi u v; have t := p x y lo hi u v; rw [bq.gap_eval] at t; linarith
+
++ bq.box_iff (a b : sc.Expr) (l h : ℝ) (ord : l ≤ h) (deg : bq.low (bq.gap a b)) :
+    bi.on_box a b l h ↔ ∃ n, bq.verify (bq.gap a b) l h n
+  rw [bq.box]; exact bq.verify_iff _ l h ord deg

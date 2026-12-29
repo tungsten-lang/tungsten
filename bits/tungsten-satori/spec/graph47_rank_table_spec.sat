@@ -1,0 +1,20 @@
+import graph47_rank_table
+
++ rqt.column : g47.fill319 fp.unit 319 0 = 127 ∧ g47.fill319 fp.unit 318 1 = 0
+  have t : (∑ i < 319, fp.unit i 0) = 1
+    have e := fp.read 319 0 (fun j => 1) (by decide)
+    rw [←e,finite_l2.dot]; apply sum_below.congr; intro i hi; rw [smq.unit]; ring
+  constructor
+  · rw [g47.fill319,fbi.more,if_pos (by rfl),t]; ring
+  decide
+
++ rqt.forced (B : ℕ → ℕ → ℝ) (h : g47.rank913 B) :
+    ∃ D E, g47.family 960 (g47.local913 B) D E ∧ g47.prefix 913 B g47.labels D E ∧
+      ∀ c b, g47.fits 913 (g47.local913 B) B g47.labels c b →
+        ∃ i < 960, 913 ≤ i ∧ c = E i ∧ ∀ j < 165, b j = D i j
+  obtain ⟨D,E,u,v⟩ := g47.restore913 B h
+  refine ⟨D,E,u,v,?_⟩; intro c b t
+  exact g47.forced 913 _ D E h.1 u (by decide) (by decide) c b (g47.fits_prefix 913 _ B D _ E v c b t)
+
++ rqt.table47 : (∃ B, g47.rank913 B) ↔ ∃ B, g47.table 953 B g47.band
+  rw [←g47.rank913_iff,g47.seven_short]

@@ -1,0 +1,40 @@
+-- Given an orthogonal complement to both column spaces, add its
+-- image as a third block. Only ordinary Euclidean positivity is used.
+import finite_three_blocks
+
++ flr.remove (n : ℕ) (u v w : ℕ → ℝ)
+    (e : ∀ i < n, u i = v i+w i) (a : finite_l2.dot n w u = 0)
+    (b : finite_l2.dot n w v = 0) : ∀ i < n, w i = 0
+  have h : finite_l2.dot n w u = finite_l2.dot n w v+finite_l2.dot n w w
+    unfold finite_l2.dot; rw [←sum_add.real]; apply sum_below.congr
+    intro i hi; rw [e i hi]; ring
+  exact fsq.norm_zero n w (by linarith)
+
+-> flr.scale (w : ℕ → ℝ) (G : ℕ → ℕ → ℝ) (i : ℕ) : ℕ → ℝ := fdj.scale (w i) (G i)
+
++ flr.room (m k l t n : ℕ) (D E F G : ℕ → ℕ → ℝ) (w : ℕ → ℝ)
+    (nz : ∀ i < n, w i ≠ 0)
+    (a : ∀ y, fbi.orth k t E y → ∀ z,
+      finite_l2.dot n (fbi.map k (flr.scale w G) y) (fbi.map m F z) = 0)
+    (b : ∀ y, fbi.orth k t E y → ∀ x, fbi.orth k t E x →
+      finite_l2.dot n (fbi.map k (flr.scale w G) y) (fbi.map k G x) = 0)
+    (c : ∀ z, fbi.orth m l D z → ∀ x, fbi.orth k t E x →
+      (∀ i < n, finite_l2.dot m (F i) z = finite_l2.dot k (G i) x) → ∀ j < m, z j = 0)
+    (r : l+(t+t)+n < m+(k+k)) :
+    ∃ x i, fbi.orth k t E x ∧ fbi.orth k n G x ∧ i < k ∧ x i ≠ 0
+  obtain ⟨z,x,y,d,f,g,h,p⟩ := flr.twin m k l t n D E F G (flr.scale w G) r
+  have v := flr.remove n (fbi.map m F z) (fbi.map k G x) (fbi.map k (flr.scale w G) y) h (a y g z) (b y g x f)
+  have t1 : ∀ i < n, finite_l2.dot m (F i) z = finite_l2.dot k (G i) x
+    intro i hi; have o := h i hi; have q := v i hi; unfold fbi.map at q; rw [q] at o; linarith
+  have u := c z d x f t1
+  have q : fbi.orth k n G y
+    intro i hi; have e := v i hi; rw [fbi.map,flr.scale,fdj.left] at e
+    obtain o | o := (mul_eq_zero.real _ _).mp e
+    · exfalso; exact nz i hi o
+    · exact o
+  have l1 : fbi.orth k n G x
+    intro i hi; rw [←t1 i hi]; exact flr.zero m _ z u
+  by_contra bad
+  apply p u
+  · intro i hi; by_contra o; exact bad ⟨x,i,f,l1,hi,o⟩
+  · intro i hi; by_contra o; exact bad ⟨y,i,g,q,hi,o⟩

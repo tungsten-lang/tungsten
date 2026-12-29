@@ -1,0 +1,12 @@
+import finite_affine_basis
+
+-> rqt.square (i j : ℕ) : ℝ := if j = 0 then (if i < 2 then 1 else -1) else if i%2 = 0 then 1 else -1
+
++ rqt.affine : flr.detect 3 4 (fqr.affine 2 rqt.square)
+  exact fqr.affine_span 2 4 rqt.square 4 (by decide) (by decide) (by decide) (by decide)
+
++ rqt.planar : ∃ T, range_embedding 4 4 T ∧ flr.detect 3 3 (fun i => fqr.affine 2 rqt.square (T (1+i)))
+  exact fqr.arrange 3 1 _ rqt.affine
+
++ rqt.add_constant : finite_l2.dot 3 (fqr.affine 2 rqt.square 3) (fun i => 1) = -1
+  decide

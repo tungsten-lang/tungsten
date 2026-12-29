@@ -1,0 +1,76 @@
+-- Coefficientwise convergence of the actual homogenized numerator
+-- as both endpoints tend to x. This also covers signed input intervals.
+import coefficient_bounds
+import interval_detection
+
+-> ic.D (a : sc.Expr) (t : ℝ) : ℝ := ic.eval t (ic.den a)
+-> ic.N (a : sc.Expr) (l h t : ℝ) : ℝ := ic.eval t (ic.num l h a)
+
++ ic.den_nn (a : sc.Expr) : ic.nonneg (ic.den a)
+  induction a with i a b p q a b p q
+  · decide
+  · change ic.nonneg [1,1]; decide
+  · exact ic.mul_nn _ _ p q
+  · exact ic.mul_nn _ _ p q
+
++ ic.weight (a : sc.Expr) : ic.Cone (ic.D a)
+  exact ⟨ic.den a,ic.den_nn a,by intro t; rfl⟩
+
++ ic.variable (x l h e : ℝ) (lo : |l-x| < e) (hi : |h-x| < e) :
+    ic.Near (fun t => l+t*h) (fun t => 1+t) x e
+  obtain ⟨a,b⟩ := (abs_lt.real _ _).mp lo
+  obtain ⟨c,d⟩ := (abs_lt.real _ _).mp hi
+  unfold ic.Near; unfold ic.Dom
+  constructor
+  · apply ic.rename _ _ (ic.linear (e+(l-x)) (e+(h-x)) (by linarith) (by linarith)); intro t; ring
+  · apply ic.rename _ _ (ic.linear (e-(l-x)) (e-(h-x)) (by linarith) (by linarith)); intro t; ring
+
++ ic.near_sum (a b : sc.Expr) (x l h k e : ℝ)
+    (p : ic.Near (ic.N a l h) (ic.D a) (ic.at a x) k)
+    (q : ic.Near (ic.N b l h) (ic.D b) (ic.at b x) k) (le : k+k ≤ e) :
+    ic.Near (ic.N (sc_sum a b) l h) (ic.D (sc_sum a b)) (ic.at (sc_sum a b) x) e
+  have u := ic.near_add _ _ _ _ _ _ k e (ic.weight a) (ic.weight b) p q le
+  unfold ic.Near at u ⊢
+  simp only [ic.N,ic.D,ic.num,ic.den,ic.at,sc.eval,ic.eval_add,ic.eval_mul] at u ⊢
+
++ ic.near_product (a b : sc.Expr) (x l h k e : ℝ)
+    (p : ic.Near (ic.N a l h) (ic.D a) (ic.at a x) k)
+    (q : ic.Near (ic.N b l h) (ic.D b) (ic.at b x) k)
+    (le : k*k+(|ic.at a x|+|ic.at b x|)*k ≤ e) :
+    ic.Near (ic.N (sc_product a b) l h) (ic.D (sc_product a b)) (ic.at (sc_product a b) x) e
+  have u := ic.near_mul _ _ _ _ _ _ k e (ic.weight a) (ic.weight b) p q le
+  unfold ic.Near at u ⊢
+  simp only [ic.N,ic.D,ic.num,ic.den,ic.at,sc.eval,ic.eval_mul] at u ⊢
+
++ ic.local_bound (x : ℝ) (a : sc.Expr) :
+    ∀ e : ℝ, 0 < e → ∃ r : ℝ, 0 < r ∧ ∀ l h, |l-x| < r → |h-x| < r →
+      ic.Near (ic.N a l h) (ic.D a) (ic.at a x) e
+  induction a with e pos i e pos a b p q e pos a b p q e pos
+  · refine ⟨e,pos,?_⟩; intro l h lo hi
+    have v := ic.linear e 0 (by linarith) (by decide)
+    unfold ic.Near; unfold ic.Dom
+    constructor
+    · apply ic.rename _ _ v; intro t; simp [ic.N,ic.D,ic.num,ic.den,ic.at,sc.eval,ic.eval]
+    · apply ic.rename _ _ v; intro t; simp [ic.N,ic.D,ic.num,ic.den,ic.at,sc.eval,ic.eval]; ring
+  · refine ⟨e,pos,?_⟩; intro l h lo hi
+    have v := ic.variable x l h e lo hi
+    unfold ic.Near at v ⊢
+    simp [ic.N,ic.D,ic.num,ic.den,ic.at,sc.eval,ic.eval]
+  · obtain ⟨r,u,g⟩ := p (e/2) (by linarith)
+    obtain ⟨s,v,f⟩ := q (e/2) (by linarith)
+    refine ⟨min r s,lt_min.real _ _ _ u v,?_⟩
+    intro l h lo hi
+    have i := min_le_left.real r s; have j := min_le_right.real r s
+    have c := g l h (by linarith) (by linarith)
+    have d := f l h (by linarith) (by linarith)
+    exact ic.near_sum a b x l h (e/2) e c d (by linarith)
+  · obtain ⟨k,pk,small,w⟩ := bounded_step_radius.real (|ic.at a x|+|ic.at b x|+1) e pos
+    obtain ⟨r,u,g⟩ := p k pk
+    obtain ⟨s,v,f⟩ := q k pk
+    refine ⟨min r s,lt_min.real _ _ _ u v,?_⟩
+    intro l h lo hi
+    have i := min_le_left.real r s; have j := min_le_right.real r s
+    have c := g l h (by linarith) (by linarith)
+    have d := f l h (by linarith) (by linarith)
+    have near := mul_nonneg.real k (1-k) (by linarith) (by linarith)
+    exact ic.near_product a b x l h k e c d (by nlinarith)

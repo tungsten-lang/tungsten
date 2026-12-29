@@ -1,0 +1,50 @@
+-- Reconstruct a whole family from a residual rank test. Inserting
+-- any feasible block supplies the next auxiliary row.
+import finite_residual_completion
+import graph47_greedy
+
++ g47.open_row (m d r : ℕ) (y : m+d = 960) (l : 0 < d) (q : d+r = 47)
+    (F X B P : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F) (p : g47.model F X)
+    (u : g47.family m F B C) (t : fqr.test 47 (168+m) r 7 (g47.layout X B C) P) :
+    ∃ c b, g47.fits m F B C c b
+  have f : sqf.frame 47 (168+m) (g47.layout X B C) (g47.layout X B C) ((47:ℝ)+1) 1 :=
+    g47.arrange F X h.1 p m B C u
+  obtain ⟨A,g,v⟩ := fqr.complete 47 (by decide) 7 (by decide) (by decide) d (168+m) r q (by omega) _ P f t
+  have e : fqm.scale 47 7*finite_l2.dot 47 g47.probe g47.probe ≤
+      fop.form 47 (168+m) (g47.layout X B C) g47.probe g47.probe + (d:ℝ)*1
+    have a : (m:ℝ)+(d:ℝ) = 960
+      rw [←cast_add.real,y]; decide
+    have b : fqm.scale 47 7 = 168 := by decide
+    rw [b,g47.probe_sq,g47.energy m X B C (by intro i hi; exact (u.1 i hi).1)]; linarith
+  obtain ⟨w,_,a,b⟩ := fqm.probe 47 _ d 7 _ A g v l g47.probe 1 e
+  exact g47.read_row F X B C h p m u w a (by linarith)
+
++ g47.pass_test (m r : ℕ) (X B D P : ℕ → ℕ → ℝ) (C E : ℕ → ℕ)
+    (f : g47.prefix m B C D E) (t : fqr.test 47 (168+m) r 7 (g47.layout X B C) P) :
+    ∃ Q, fqr.test 47 (168+(m+1)) (r+1) 7 (g47.layout X D E) Q
+  let v := g47.layout X D E (168+m)
+  have y : 168+(m+1) = 168+m+1 := by omega
+  rw [y]; refine ⟨fbi.more r P v,?_⟩
+  apply fqr.congr 47 (168+m+1) (r+1) 7 _ _ _ (fqr.more 47 (168+m) r 7 _ P t v)
+  intro i hi; rw [fbi.more]; by_cases a : i = 168+m
+  · rw [if_pos a,a,v_def]
+  rw [if_neg a,g47.layout,fbi.stack]
+  by_cases b : i < 168
+  · rw [if_pos b,if_pos b]
+  rw [if_neg b,if_neg b,g47.end,(f (i-168) (by omega)).1,(f (i-168) (by omega)).2]
+
++ g47.finish_rank (F X : ℕ → ℕ → ℝ) (h : srg.regular 165 36 3 9 F) (p : g47.model F X) (d : ℕ) :
+    ∀ m r, m+d = 960 → d+r = 47 → ∀ B P C, g47.family m F B C →
+      fqr.test 47 (168+m) r 7 (g47.layout X B C) P → g47.completable m F B C
+  induction d with m r y l B P C u t d ih m r y l B P C u t
+  · have z : m = 960 := by omega
+    rw [z] at u ⊢; exact ⟨B,C,u,by intro i hi; exact ⟨by rfl,by rfl⟩⟩
+  obtain ⟨c,b,f⟩ := g47.open_row m (d+1) r (by omega) (by omega) (by omega) F X B P C h p u t
+  let D := fbi.more m B b
+  let E := fun j => if j = m then c else C j
+  have g : g47.family (m+1) F D E := by rw [D_def,E_def]; exact g47.add_row m F B C u c b f
+  have a : g47.prefix m B C D E
+    intro i hi; rw [D_def,E_def,fbi.more,if_neg (by omega),if_neg (by omega)]; exact ⟨by rfl,by rfl⟩
+  obtain ⟨Q,w⟩ := g47.pass_test m r X B D P C E a t
+  obtain ⟨U,V,j,z⟩ := ih (m+1) (r+1) (by omega) (by omega) D Q E g w
+  refine ⟨U,V,j,?_⟩; intro i hi; rw [(z i (by omega)).1,(z i (by omega)).2]; exact a i hi

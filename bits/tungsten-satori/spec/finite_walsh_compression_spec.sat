@@ -1,0 +1,33 @@
+import finite_walsh_compression
+
++ wft.rectangular (X Y : ℕ → ℕ → ℝ) (g : wcp.integral 3 17 11 X Y) :
+    ∃ U V : ℕ → ℕ, (∀ i < 17, U i < 8) ∧ (∀ j < 11, V j < 8) ∧
+      ∀ i < 17, ∀ j < 11, walsh.row 3 (U i) (V j) = wph.sign (wcp.dot 3 X Y i j)
+  exact wcp.unrestricted 3 17 11 X Y g
+
++ wft.signed : wph.sign (-3) = -1 ∧ wph.sign (-4) = 1
+  exact ⟨wph.odd (-3) ⟨0-2,by decide⟩,wph.even (-4) ⟨0-2,by decide⟩⟩
+
++ wft.update : wph.sign ((-3)*2-7*(-1)) = -1
+  exact wph.odd ((-3)*2-7*(-1)) ⟨0,by decide⟩
+
++ wft.repeat (X Y : ℕ → ℕ → ℝ) (g : wcp.integral 0 2 4 X Y) : wcp.table 0 2 4 0 X Y
+  exact wcp.unrestricted 0 2 4 X Y g
+
+-- A genuine odd pivot with a nonzero even cross observation.
++ wft.block :
+    wcp.table 2 1 1 0 (fun i j => if j = 0 then 3 else 0) (fun i j => if j = 0 then 2 else 0)
+  let X := fun (i j : ℕ) => if j = 0 then (3:ℝ) else 0
+  let Y := fun (i j : ℕ) => if j = 0 then (2:ℝ) else 0
+  let Z := fun (i : ℕ) => fp.unit 0
+  have t : wcp.table 2 1 1 0 X Y
+    apply wcp.anchor 2 1 1 1 0 Z Z X Y (fp.unit 1) (fp.unit 1) (by decide) (by decide)
+    · rw [Z_def]; decide
+    · rw [X_def]; decide
+    · intro i hi j hj; have a : i = 0 := by omega
+      have b : j = 0 := by omega
+      rw [a,b,Z_def]; exact ⟨0,by decide⟩
+    · intro i hi j hj; rw [Z_def,Y_def]; exact ⟨1,by decide⟩
+    · intro i hi j hj; rw [Z_def,X_def]; exact ⟨3,by decide⟩
+    · intro i hi j hj; rw [X_def,Y_def]; exact ⟨6,by decide⟩
+  rw [X_def,Y_def] at t; exact t

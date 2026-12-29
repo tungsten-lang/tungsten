@@ -1,0 +1,78 @@
+-- An open interval of directions gives infinitely many infinite
+-- columns. Conversely a finite family of rays has at most one
+-- infinite column, on the vertical axis.
+import direction_dimension
+
+-> ray.patch (D : ℝ → Prop) : Prop :=
+  ∃ a b, 0 < a ∧ a < b ∧ b < 1 ∧ ∀ t, a < t → t < b → D t
+
++ ray.slice (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) (a b : ℝ) (i : 0 < a) (j : b < 1)
+    (w : ∀ t, a < t → t < b → D t)
+    (u : ℝ) (l : a*ray.w < u) (r : u < b*ray.w) :
+    pg.wide P (exp u)
+  have p := ray.pos
+  have m : 0 < u := by linarith [mul_pos.real a ray.w i p]
+  have n : u < ray.w := by nlinarith [mul_pos.real (1-b) ray.w (by linarith) p]
+  have t : ray.w < u/a
+    by_contra q; have f := mul_nonneg.real (ray.w-u/a) a (by linarith) (by linarith)
+    nlinarith [mul_div_cancel.real u a (by linarith)]
+  have s := lt_min.real ray.w (u/a-u) (ray.w-u) (by linarith) (by linarith)
+  unfold pg.wide; refine ray.infinite_image (pg.section P (exp u)) log (ray.w-u) (min ray.w (u/a-u)) s ?_
+  intro v x y; refine ⟨exp v,?_,log_exp v⟩
+  have c := min_le_left.real ray.w (u/a-u); have e := min_le_right.real ray.w (u/a-u)
+  have box : ray.box d u v := ⟨by linarith,by linarith,by linarith,by linarith,by intro z; linarith⟩
+  have A : 0 < u+v := by linarith
+  have E := (ray.split u v A).1
+  have F : a < ray.angle u v
+    have q := mul_pos.real (u/a-u-v) a (by linarith) i
+    by_contra f
+    have g := mul_nonneg.real (a-ray.angle u v) (u+v) (by linarith) (by linarith)
+    nlinarith [mul_div_cancel.real u a (by linarith)]
+  have G : ray.angle u v < b
+    have q := mul_pos.real b (u+v-ray.w) (by by_contra f; nlinarith [mul_nonneg.real (-b) ray.w (by linarith) (by linarith)]) (by linarith)
+    by_contra f
+    have g := mul_nonneg.real (ray.angle u v-b) (u+v) (by linarith) (by linarith)
+    nlinarith
+  exact ray.put d P O D h u v box A (w _ F G)
+
++ ray.rich (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) (k : ray.patch D) : pg.rich P
+  obtain ⟨a,b,i,j,t,w⟩ := k
+  have m : a*ray.w < b*ray.w := by nlinarith [mul_pos.real (b-a) ray.w (by linarith) ray.pos]
+  refine ray.infinite_image (pg.wide P) log _ _ m ?_
+  intro u l r; exact ⟨exp u,ray.slice d P O D h a b i t w u l r,log_exp u⟩
+
++ ray.single (u v z : ℝ) (p : 0 < u) (i : 0 < u+v) (j : 0 < u+z)
+    (a : ray.angle u v = ray.angle u z) : v = z
+  have b := (ray.split u v i).1; have c := (ray.split u z j).1
+  rw [a] at b
+  have e : 0 < ray.angle u z
+    by_contra k; nlinarith [mul_nonneg.real (-ray.angle u z) (u+z) (by linarith) (by linarith)]
+  by_contra bad; by_cases f : v < z
+  · nlinarith [mul_pos.real (ray.angle u z) (z-v) e (by linarith)]
+  · nlinarith [mul_pos.real (ray.angle u z) (v-z) e (by linarith)]
+
++ ray.finite_column (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) (k : set.finite (ray.good D)) (x : ℝ) (i : x ≠ 1) :
+    set.finite (pg.section P x)
+  have f : ∀ y, P (x,y) → 0 < log x+log y ∧ ray.good D (ray.angle (log x) (log y))
+    intro y u; obtain a | a := ray.at_rate d P O D h x y u
+    · exfalso; exact i a.1
+    · exact a.2
+  have g : ∀ t, ray.good D t → set.finite (fun y => P (x,y) ∧ ray.angle (log x) (log y) = t)
+    intro t u; apply set.finite_unique
+    intro y z a b
+    have m := ((h x y).mp a.1).1; have n := ((h x z).mp b.1).1
+    have e := ray.single (log x) (log y) (log z) (log_pos x (by linarith [m.1.1])) (f y a.1).1 (f z b.1).1 (by rw [a.2,b.2])
+    have v := exp_log y (by linarith [m.2.1.1])
+    rw [e,exp_log z (by linarith [n.2.1.1])] at v; exact v.symm
+  have w := set.finite_bind_on (ray.good D) (fun t y => P (x,y) ∧ ray.angle (log x) (log y) = t) k g
+  refine set.finite_mono _ _ ?_ w
+  intro y a; exact ⟨ray.angle (log x) (log y),(f y a).2,a,rfl⟩
+
++ ray.thin (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) (k : set.finite (ray.good D)) : ¬pg.rich P
+  intro v; apply v
+  refine set.finite_mono _ _ ?_ (set.finite_eq (1 : ℝ))
+  intro x a; by_contra i; exact a (ray.finite_column d P O D h k x i)

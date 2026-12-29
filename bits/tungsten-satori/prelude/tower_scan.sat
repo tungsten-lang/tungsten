@@ -1,0 +1,114 @@
+-- Solve a column without constructing a Boolean projection in x.
+-- If a rule implies a nonzero equation on the first coordinate,
+-- scan its roots. At a hit only the second interval needs refinement.
+import tower_rectangle
+import algebraic_scan_mesh
+
+-> tf.feasible (r : tf.Rect) (f : fq.Form) (a : alg.Root) : Prop :=
+  tf.restrict a r.u r.w (tf.support a r.u r.w f) f
+
++ tf.feasible_at (r : tf.Rect) (f : fq.Form) (a : alg.Root) (x : ℝ) (v : alg.Value a x) :
+    tf.feasible r f a ↔ qf.sat r.u r.w (fq.fiber x f)
+  have k : ¬ic.zeros (bp.at x (tf.support a r.u r.w f))
+    rw [tf.support_at a x v]; exact qf.support_live _ _ _
+  unfold tf.feasible; rw [tf.restrict_at a x v _ _ _ k,tf.support_at a x v,←qf.support_iff]
+
+-- This answer concerns the first coordinate. The hit contains
+-- a root above which a second coordinate is known to exist.
+-> tf.sweep (r : tf.Rect) (f : fq.Form) (n : ℕ) : alg.Answer :=
+  if ic.zeros (tf.xeq f) then alg_more else alg.scan (tf.xeq f) (tf.feasible r f) n r.l r.h
+
++ tf.sweep_ok (r : tf.Rect) (f : fq.Form) (n : ℕ) :
+    alg.correct (tf.xeq f) (fun x => qf.sat r.u r.w (fq.fiber x f)) r.l r.h (tf.sweep r f n)
+  unfold tf.sweep; by_cases z : ic.zeros (tf.xeq f)
+  · rw [if_pos z]; trivial
+  · rw [if_neg z]; exact alg.scan_ok (tf.xeq f) (tf.feasible r f) (fun x => qf.sat r.u r.w (fq.fiber x f))
+      (by intro a x v; exact tf.feasible_at r f a x v) n r.l r.h
+
++ tf.sweep_none (r : tf.Rect) (f : fq.Form) (n : ℕ) (k : tf.sweep r f n = alg_none) :
+    ¬tf.holds r f
+  have z := tf.sweep_ok r f n; rw [k] at z; simp only [alg.correct] at z
+  intro t; obtain ⟨x,y,i,w⟩ := t
+  exact z x i.1 i.2.1 (tf.required f x y w) ((tf.column r f x i.1 i.2.1).mpr ⟨y,i,w⟩)
+
++ tf.sweep_hit (r : tf.Rect) (f : fq.Form) (n : ℕ) (a : alg.Root) (k : tf.sweep r f n = alg_hit a) :
+    r.l ≤ a.lo ∧ a.hi ≤ r.h ∧ ∃ x y, alg.Value a x ∧ tf.inside r x y ∧ fq.at x y f ∧
+      ∀ t u, tf.inside r t u → fq.at t u f → x ≤ t
+  have z := tf.sweep_ok r f n; rw [k] at z; simp only [alg.correct,alg.least] at z
+  obtain ⟨i,j,x,v,e,w,t⟩ := z
+  obtain ⟨y,g,h⟩ := (tf.column r f x (by linarith [v.low]) (by linarith [v.high])).mp w
+  refine ⟨i,j,x,y,v,g,h,?_⟩; intro s u l q
+  exact t s l.1 l.2.1 (tf.required f s u q) ((tf.column r f s l.1 l.2.1).mpr ⟨u,l,q⟩)
+
++ tf.sweep_lift (r : tf.Rect) (f : fq.Form) (n : ℕ) (a : alg.Root) (k : tf.sweep r f n = alg_hit a) :
+    ∃ j : ℕ, ∀ m : ℕ, j ≤ m → tf.verify r f (tf.lift r f a m)
+  obtain ⟨i,j,x,y,v,g,h,t⟩ := tf.sweep_hit r f n a k
+  obtain ⟨s,q⟩ := tf.eventual a x v r.u r.w f ((tf.column r f x g.1 g.2.1).mpr ⟨y,g,h⟩)
+  refine ⟨s,?_⟩; intro m w
+  exact ⟨i,j,(alg.valid_iff a).mpr ⟨x,v⟩,q m w⟩
+
++ tf.sweep_eventual (r : tf.Rect) (f : fq.Form) (nz : ¬ic.zeros (tf.xeq f)) :
+    ∃ k : ℕ, alg.done (tf.sweep r f k) ∧ ∀ n : ℕ, k ≤ n → tf.sweep r f n = tf.sweep r f k
+  obtain ⟨k,w⟩ := alg.scan_eventual (tf.xeq f) nz r.l r.h
+  unfold tf.sweep; simp only [if_neg nz]
+  have e := w k (by omega) (tf.feasible r f)
+  refine ⟨k,e,?_⟩; intro n i
+  exact (alg.stable (tf.xeq f) (tf.feasible r f) k n i r.l r.h e).symm
+
+-- Only the unresolved case needs an independent decision method.
+-> alg.resolve (fallback : ℕ → Prop) : alg.Answer → Prop
+  | alg_none => False
+  | alg_hit a => True
+  | alg_more => fallback 0
+
++ tf.resolve_eq (r : tf.Rect) (f : fq.Form) (n : ℕ) (fallback : ℕ → Prop)
+    (e : fallback 0 ↔ tf.holds r f) (b : alg.Answer) (z : tf.sweep r f n = b) :
+    alg.resolve fallback b ↔ tf.holds r f
+  cases b with a
+  · constructor
+    · intro h; exfalso; exact h
+    · intro h; exfalso; exact tf.sweep_none r f n z h
+  · obtain ⟨i,j,x,y,v,g,h,t⟩ := tf.sweep_hit r f n a z
+    constructor
+    · intro u; exact ⟨x,y,g,h⟩
+    · intro u; trivial
+  · exact e
+
++ tf.resolve_iff (r : tf.Rect) (f : fq.Form) (n : ℕ) (fallback : ℕ → Prop)
+    (e : fallback 0 ↔ tf.holds r f) :
+    alg.resolve fallback (tf.sweep r f n) ↔ tf.holds r f
+  exact tf.resolve_eq r f n fallback e (tf.sweep r f n) rfl
+
++ tf.classify (r : tf.Rect) (f : fq.Form) (n : ℕ) (b : alg.Answer)
+    (z : tf.sweep r f n = b) (k : alg.done b) :
+    (tf.holds r f ↔ ∃ a, b = alg_hit a) ∧ (¬tf.holds r f ↔ b = alg_none)
+  cases b with a
+  · have u := tf.sweep_none r f n z
+    constructor
+    · constructor
+      · intro h; exfalso; exact u h
+      · intro h; obtain ⟨a,e⟩ := h
+        have bad : alg.resolve (fun _ => False) alg_none := by rw [e]; trivial
+        exfalso; exact bad
+    · constructor
+      · intro h; rfl
+      · intro h; exact u
+  · obtain ⟨i,j,x,y,v,g,h,t⟩ := tf.sweep_hit r f n a z
+    have w : tf.holds r f := ⟨x,y,g,h⟩
+    constructor
+    · constructor
+      · intro u; exact ⟨a,rfl⟩
+      · intro u; exact w
+    · constructor
+      · intro u; exfalso; exact u w
+      · intro u; have bad : alg.resolve (fun _ => False) alg_none := by rw [←u]; trivial
+        exfalso; exact bad
+  · exfalso; exact k
+
+-> tf.solve (r : tf.Rect) (f : fq.Form) (n : ℕ) : Prop :=
+  alg.resolve (fun _ => qf.sat r.l r.h (tf.shadow r f)) (tf.sweep r f n)
+
++ tf.solve_iff (r : tf.Rect) (f : fq.Form) (n : ℕ) : tf.solve r f n ↔ tf.holds r f
+  unfold tf.solve
+  have h := tf.project_iff r f (tf.shadow r f) (tf.shadow_at r f)
+  exact tf.resolve_iff r f n (fun _ => qf.sat r.l r.h (tf.shadow r f)) h

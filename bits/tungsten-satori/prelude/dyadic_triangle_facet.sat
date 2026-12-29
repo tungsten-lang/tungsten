@@ -1,0 +1,65 @@
+-- At arity zero the smallest total is exactly twice the binary
+-- unit price. Its entire face persists when idle sites are added.
+import dyadic_facet_realization
+import dyadic_triangle_placement
+
++ db.triangle_scale (d : ℕ) (s x y z : ℝ) (hs : 0 < s) (h : db.triangle d 1 x y z) :
+    db.triangle d s (s*x) (s*y) (s*z)
+  obtain ⟨G,g,a,b,c⟩ := h
+  have v := sc.evaluate db.new (db.newBelow d) 1 (by decide) G g
+  have f := sc.point db.new (db.newBelow d) s hs _ v
+  have t : ∀ r, log (spectral.value 1 r) = r := by intro r; unfold spectral.value; rw [sw.div,log_exp]
+  refine ⟨fun X => s*log (spectral.value 1 (G X)),f,?_,?_,?_⟩
+  · rw [a,t]
+  · rw [b,t]
+  · rw [c,t]
+
++ db.triangle_facet (d : ℕ) (s x y z : ℝ) (hs : 0 < s) (p : x+y+z = 2*(s*log 2)) :
+    db.triangle d s x y z ↔ x ≤ s*log 2 ∧ y ≤ s*log 2 ∧ z ≤ s*log 2
+  constructor
+  · intro h
+    obtain ⟨i,j,k⟩ := db.triangle_bounds d s x y z hs h
+    exact ⟨i.2,j.2,k.2⟩
+  · intro h; obtain ⟨i,j,k⟩ := h
+    have r : x/s+y/s+z/s = 2*log 2
+      rw [←add_div.real,←add_div.real,p]
+      have u : 2*(s*log 2) = 2*log 2*s := by ring
+      rw [u,mul_div_cancel_right.real _ _ (by linarith)]
+    have e : tfc.region (x/s) (y/s) (z/s)
+      refine ⟨?_,?_,?_,r⟩ <;> rw [div_le_iff.real _ _ _ hs] <;> linarith
+    have f := db.triangle_scale 0 s _ _ _ hs (tfc.realize _ _ _ e)
+    have div : ∀ t, s*(t/s) = t
+      intro t; rw [mul_comm.real,mul_div_cancel.real _ _ (by linarith)]
+    rw [div,div,div] at f
+    exact db.triangle_lift 0 d (by omega) s x y z hs f
+
++ db.third_floor (s x y : ℝ) (hs : 0 < s) (a : x ≤ s*log 2) (b : y ≤ s*log 2)
+    (c : s*log 2 ≤ x+y) :
+    db.triangle 0 s x y (2*(s*log 2)-x-y) ∧
+    ∀ z, db.triangle 0 s x y z → 2*(s*log 2)-x-y ≤ z
+  constructor
+  · exact (db.triangle_facet 0 s x y (2*(s*log 2)-x-y) hs (by ring)).mpr ⟨a,b,by linarith⟩
+  · intro z t; linarith [db.triangle_floor s x y z t]
+
++ db.facet_val (d : ℕ) (a b c : ℝ) (x : 0 < a) (y : 0 < b) (z : 0 < c)
+    (r : a*b*c = 4) :
+    (∃ V, sc.Val db.new (db.newBelow d) V ∧ V db.ap = a ∧ V db.bp = b ∧ V db.ab = c) ↔
+      a ≤ 2 ∧ b ≤ 2 ∧ c ≤ 2
+  have e : log a+log b+log c = 2*(1*log 2)
+    rw [←log_mul _ _ x y,←log_mul _ _ (mul_pos.real _ _ x y) z,r]
+    have f : (4:ℝ) = 2*2 := by decide
+    rw [f,log_mul 2 2 (by decide) (by decide)]; ring
+  have f := db.triangle_facet d 1 _ _ _ (by decide) e
+  rw [one_mul.real,log_le_log a 2 x (by decide),log_le_log b 2 y (by decide),log_le_log c 2 z (by decide)] at f
+  constructor
+  · intro h; obtain ⟨V,v,i,j,k⟩ := h
+    apply f.mp
+    refine ⟨fun X => 1*log (V X),sc.point db.new (db.newBelow d) 1 (by decide) V v,?_,?_,?_⟩ <;> rw [one_mul.real]
+    · rw [i]
+    · rw [j]
+    · rw [k]
+  · intro h; obtain ⟨G,g,i,j,k⟩ := f.mpr h
+    refine ⟨fun X => spectral.value 1 (G X),sc.evaluate db.new (db.newBelow d) 1 (by decide) G g,?_,?_,?_⟩
+    · rw [i]; unfold spectral.value; rw [sw.div,exp_log a x]
+    · rw [j]; unfold spectral.value; rw [sw.div,exp_log b y]
+    · rw [k]; unfold spectral.value; rw [sw.div,exp_log c z]

@@ -1,0 +1,118 @@
+-- A simultaneous compactness argument for real-valued tests. The index
+-- type need not be countable and the approximants need not be nested.
+import modular.nonprincipal_ultrafilter
+import real_completeness
+import realx
+import list
+
++ nfilter.hit (U : (α → Prop) → Prop) (u : nfilter.IsFilter U)
+    (S : α → Prop) (h : U S) : ∃ t, S t
+  by_contra no
+  exact u.not_empty (u.upward S (fun _ => False) h (fun t v => no ⟨t,v⟩))
+
+-- The range need only be bounded on a member of U. This lets us obtain
+-- bounds from individual rank comparisons, independently for each tensor.
++ nfilter.limit (U : (α → Prop) → Prop) (u : nfilter.IsFilter U)
+    (ultra : ∀ A, U A ∨ U (fun t => ¬ A t)) (a : α → ℝ) (b B : ℝ)
+    (bounds : U (fun t => b ≤ a t ∧ a t ≤ B)) :
+    ∃ L : ℝ, ∀ e : ℝ, 0 < e → U (fun t => |a t - L| < e)
+  set S := fun y : ℝ => U (fun t => y ≤ a t) with hs
+  have lo : S b
+    rw [hs]; apply u.upward _ _ bounds; intro t h; exact h.1
+  have up : upper_bound S B
+    intro y hy; rw [hs] at hy
+    obtain ⟨i,v⟩ := nfilter.hit U u _ (u.inter_mem _ _ hy bounds)
+    linarith [v.1,v.2.2]
+  obtain ⟨L,h⟩ := sup_exists S ⟨b,lo⟩ ⟨B,up⟩
+  refine ⟨L,?_⟩; intro e p
+  obtain ⟨c,v,w⟩ := is_sup.exists_gt S L (L-e) h (by linarith)
+  rw [hs] at v
+  obtain hi | hi := ultra (fun t => L+e ≤ a t)
+  · have bad : S (L+e) := by rw [hs]; exact hi
+    linarith [h.1 _ bad]
+  apply u.upward _ _ (u.inter_mem _ _ v hi)
+  intro t g; rw [abs_lt.real]; constructor <;> linarith [g.1,not_le.real _ _ g.2]
+
+-- A test is a residual, with target value at most zero.
+-> spectral.passes (T : (α → ℝ) → Prop) (xs : list (α → ℝ)) (e : ℝ) (a : α) : Prop :=
+  all (fun t => T t → t a ≤ e) xs
+
+-> spectral.finite (T : (α → ℝ) → Prop) : Prop :=
+  ∀ xs : list (α → ℝ), ∀ e : ℝ, 0 < e → ∃ a, spectral.passes T xs e a
+
+-> spectral.seed (T : (α → ℝ) → Prop) (A : α → Prop) : Prop :=
+  ∃ xs : list (α → ℝ), ∃ e : ℝ, 0 < e ∧ ∀ a, spectral.passes T xs e a → A a
+
++ spectral.weaken (T : (α → ℝ) → Prop) (xs : list (α → ℝ)) (a : α) (d e : ℝ)
+    (h : d ≤ e) (q : spectral.passes T xs d a) : spectral.passes T xs e a
+  unfold spectral.passes at q ⊢
+  apply list.all_imp _ _ xs _ q
+  intro t ht p valid; linarith [p valid]
+
++ spectral.filter (T : (α → ℝ) → Prop) (h : spectral.finite T) :
+    nfilter.IsFilter (spectral.seed T)
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · exact ⟨[], 1, by linarith, fun a ha => trivial⟩
+  · intro bad; obtain ⟨xs,e,p,q⟩ := bad
+    obtain ⟨a,ha⟩ := h xs e p; exact q a ha
+  · intro A B hA hB
+    obtain ⟨xs,e,p,q⟩ := hA; obtain ⟨ys,f,r,s⟩ := hB
+    have small : ∃ d : ℝ, 0 < d ∧ d ≤ e ∧ d ≤ f
+      by_cases le : e ≤ f
+      · exact ⟨e,p,by linarith,le⟩
+      · exact ⟨f,r,by linarith,by linarith⟩
+    obtain ⟨d,pos,de,df⟩ := small
+    refine ⟨xs ++ ys,d,pos,?_⟩
+    intro a pass
+    have both := (list.all_append (fun t => T t → t a ≤ d) xs ys).mp pass
+    exact ⟨q a (spectral.weaken T xs a d e de both.1), s a (spectral.weaken T ys a d f df both.2)⟩
+  · intro A B hA sub
+    obtain ⟨xs,e,p,q⟩ := hA
+    exact ⟨xs,e,p,fun a ha => sub a (q a ha)⟩
+
++ nfilter.finite_inter (U : (α → Prop) → Prop) (u : nfilter.IsFilter U)
+    (P : β → α → Prop) (h : ∀ x, U (P x)) (ys : list β) :
+    U (fun a => ∀ x ∈ ys, P x a)
+  induction ys with y ys ih
+  · apply u.upward _ _ u.univ_mem; intro a ha x hx; simp at hx
+  · apply u.upward _ _ (u.inter_mem _ _ (h y) ih)
+    intro a ha x hx; simp only [mem_cons] at hx
+    obtain eq | member := hx
+    · rw [eq]; exact ha.1
+    · exact ha.2 x member
+
+-- Finite control of each coordinate suffices. The list and the two
+-- endpoints may all depend on the coordinate, with no global bound.
+-> spectral.control (T : ((α → ℝ) → ℝ) → Prop) : Prop :=
+  ∀ x : α, ∃ xs : list ((α → ℝ) → ℝ), ∃ b B : ℝ,
+    ∀ g, spectral.passes T xs 1 g → b ≤ g x ∧ g x ≤ B
+
+-> spectral.cluster (T : ((α → ℝ) → ℝ) → Prop) (H : α → ℝ) : Prop :=
+  ∀ xs : list ((α → ℝ) → ℝ), ∀ ys : list α, ∀ e : ℝ, 0 < e →
+    ∃ g, spectral.passes T xs e g ∧ ∀ x ∈ ys, |g x - H x| < e
+
++ spectral.compact (T : ((α → ℝ) → ℝ) → Prop)
+    (bound : spectral.control T) (h : spectral.finite T) :
+    ∃ H, spectral.cluster T H
+  obtain ⟨U,u,ext,ultra⟩ := nfilter.extend (spectral.seed T) (spectral.filter T h)
+  have limits : ∀ x : α, ∃ L : ℝ, ∀ e : ℝ, 0 < e → U (fun g => |g x - L| < e)
+    intro x
+    obtain ⟨xs,b,B,p⟩ := bound x
+    apply nfilter.limit U u ultra (fun g => g x) b B
+    apply ext; exact ⟨xs,1,by linarith,p⟩
+  obtain ⟨H,near⟩ := choice.function
+    (fun x L => ∀ e : ℝ, 0 < e → U (fun g => |g x - L| < e)) limits
+  use H; intro xs ys e pos
+  have a : U (spectral.passes T xs e)
+    apply ext; exact ⟨xs,e,pos,fun g hg => hg⟩
+  have b := nfilter.finite_inter U u (fun x g => |g x - H x| < e)
+    (by intro x; exact near x e pos) ys
+  exact nfilter.hit U u _ (u.inter_mem _ _ a b)
+
+-- Single out one test with its three arguments, allowing repetitions.
++ spectral.sample (T : ((α → ℝ) → ℝ) → Prop) (H : α → ℝ)
+    (h : spectral.cluster T H) (t : (α → ℝ) → ℝ) (ht : T t) (x y z : α) (e : ℝ) (p : 0 < e) :
+    ∃ g, t g ≤ e ∧ |g x - H x| < e ∧ |g y - H y| < e ∧ |g z - H z| < e
+  obtain ⟨g,ok,near⟩ := h [t] [x,y,z] e p
+  have pass := list.all_mem (fun v => T v → v g ≤ e) [t] t (by simp) ok ht
+  exact ⟨g,pass,near x (by simp),near y (by simp),near z (by simp)⟩

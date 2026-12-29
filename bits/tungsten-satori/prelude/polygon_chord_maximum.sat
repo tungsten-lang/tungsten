@@ -1,0 +1,58 @@
+-- The forward arc t lies in [-Dji,Dij]. The best shorter
+-- arc on this interval has value min(L,Dij,2L+Dji).
+import polygon_feasibility
+import difference_pinning
+
+-> dcb.height (L f r : ℝ) : ℝ := min L (min f (2*L+r))
+
++ dcb.ceiling (L f r t : ℝ) (a : -r ≤ t) (b : t ≤ f) :
+    min t (2*L-t) ≤ dcb.height L f r
+  have u := min_le_left.real t (2*L-t)
+  have v := min_le_right.real t (2*L-t)
+  unfold dcb.height; apply le_min.real
+  · linarith
+  · apply le_min.real <;> linarith
+
++ dcb.choose (L f r : ℝ) (p : 0 ≤ f+r) :
+    ∃ t, -r ≤ t ∧ t ≤ f ∧ min t (2*L-t) = dcb.height L f r
+  let z := dcb.height L f r
+  have e : z ≤ L := by rw [z_def,dcb.height]; exact min_le_left.real _ _
+  have u : z ≤ min f (2*L+r) := by rw [z_def,dcb.height]; exact min_le_right.real _ _
+  obtain ⟨a,b⟩ := (le_min_iff.real _ _ _).mp u
+  let t := min f (2*L-z)
+  have m : -r ≤ t := by rw [t_def]; exact le_min.real _ _ _ (by linarith) (by linarith)
+  have k : t ≤ f := by rw [t_def]; exact min_le_left.real _ _
+  have l : z ≤ t := by rw [t_def]; exact le_min.real _ _ _ a (by linarith)
+  have o : t ≤ 2*L-z := by rw [t_def]; exact min_le_right.real _ _
+  have g : z ≤ min t (2*L-t) := le_min.real _ _ _ l (by linarith)
+  rw [z_def] at g
+  exact ⟨t,m,k,by linarith [dcb.ceiling L f r t m k]⟩
+
+-> dcb.peak (n : ℕ) (L : ℝ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ :=
+  let T := fwc.table n (dcb.matrix n L u b) n in
+  dcb.height L (fwc.at T i j) (fwc.at T j i)
+
++ dcb.formula (n : ℕ) (L : ℝ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ)
+    (i j : ℕ) (m : i < n) (k : j < n) :
+    dcb.peak n L u b i j = dcb.height L (fwc.close (dcb.matrix n L u b) n i j)
+      (fwc.close (dcb.matrix n L u b) n j i)
+  unfold dcb.peak
+  rw [fwc.entry n (dcb.matrix n L u b) n (by omega) i m j k,fwc.entry n (dcb.matrix n L u b) n (by omega) j k i m]
+
++ dcb.sharp (n : ℕ) (a : 2 ≤ n) (L : ℝ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ)
+    (i j : ℕ) (g : i < j) (k : j < n) (h : dcb.test n L u b) :
+    (∀ x, dcb.plan n L u b x → dhc.dist L x i j ≤ dcb.peak n L u b i j) ∧
+    ∃ x, dcb.plan n L u b x ∧ dhc.dist L x i j = dcb.peak n L u b i j
+  have p : fwc.check n (dcb.matrix n L u b) := h
+  have s := (fwc.test n (dcb.matrix n L u b)).mpr ((fwc.check_iff n (dcb.matrix n L u b)).mp p)
+  have m : i < n := by omega
+  rw [dcb.formula n L u b i j m k]
+  constructor
+  · intro x v
+    have t := fwc.forward n (dcb.matrix n L u b) x ((dcb.decode n a L u b x).mpr v) n (by omega)
+    unfold dhc.dist; exact dcb.ceiling L _ _ (x j-x i) (by linarith [t j k i m]) (t i m j k)
+  · obtain ⟨t,l,v,e⟩ := dcb.choose L _ _ (fwc.two n (dcb.matrix n L u b) s i j m k)
+    have z : ∀ r, (dcb.matrix n L u b) r r = 0 := by intro r; rw [dcb.matrix,if_neg (by omega),if_neg (by omega)]
+    obtain ⟨x,y,w⟩ := (fwc.interval n (dcb.matrix n L u b) i j m k (z i) (z j) t).mpr ⟨p,l,v⟩
+    refine ⟨x,(dcb.decode n a L u b x).mp y,?_⟩
+    unfold dhc.dist; rw [w]; exact e

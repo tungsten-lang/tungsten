@@ -1,0 +1,39 @@
+-- One-sided signs in y when x is specified by an isolating root.
+-- Each branch is chosen by a univariate sign query at that root.
+import root_sign
+import fiber_query
+
+-> tf.zeros (a : alg.Root) : list (list ℝ) → Prop
+  | [] => True
+  | c :: p => tf.sign a c = 0 ∧ tf.zeros a p
+
++ tf.zeros_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (p : list (list ℝ)) :
+    tf.zeros a p ↔ ic.zeros (bp.at x p)
+  induction p with c p ih
+  · decide
+  · simp only [tf.zeros,tf.sign_at a x v,tf.zero,ih,bp.at,ic.zeros,all]
+
+-> tf.read (a : alg.Root) (t d : ℝ) : ℕ → list (list ℝ) → ℝ
+  | 0, p => 0
+  | n+1, p => if tf.sign a (bp.plug t p) = 0 then d*tf.read a t d n (bp.deflate t p)
+      else tf.sign a (bp.plug t p)
+
++ tf.read_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (t d : ℝ) (n : ℕ) :
+    ∀ p, tf.read a t d n p = cq.read t d n (bp.at x p)
+  induction n with p n ih p
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    simp only [tf.read,cq.read,tf.sign_at a x v,bp.plug_at,tf.zero,ih,bp.deflate_at]
+
+-> tf.face (a : alg.Root) (p : list (list ℝ)) (t d : ℝ) : ℝ := tf.read a t d (length p) p
+
++ tf.face_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (p : list (list ℝ)) (t d : ℝ) :
+    tf.face a p t d = cq.face (bp.at x p) t d
+  unfold tf.face; unfold cq.face; rw [bp.length_at,tf.read_at a x v]
+
+-> tf.edge (a : alg.Root) (l h : ℝ) (p q : list (list ℝ)) : ℝ :=
+  tf.face a p h (-1)*tf.face a q h (-1)-tf.face a p l 1*tf.face a q l 1
+
++ tf.edge_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (p q : list (list ℝ)) :
+    tf.edge a l h p q = cq.net (cq.pair (bp.at x p) (bp.at x q)) l h
+  simp only [tf.edge,tf.face_at a x v,cq.net,cq.pair]

@@ -1,0 +1,46 @@
+-- Infinitely many infinite fibers force a polynomial identity.
+-- Only boundedness is used here, with no definability assumption.
+import plane_polynomial
+import plane_neighborhood
+import sign_cardinality
+import tower_certificate
+
+-> pg.section (P : ℝ × ℝ → Prop) (x y : ℝ) : Prop := P (x,y)
+-> pg.wide (P : ℝ × ℝ → Prop) (x : ℝ) : Prop := ¬set.finite (pg.section P x)
+-> pg.rich (P : ℝ × ℝ → Prop) : Prop := ¬set.finite (pg.wide P)
+-> pg.vanish (P : ℝ × ℝ → Prop) (p : list (list ℝ)) : Prop :=
+  ∀ x y, P (x,y) → br.value x y p = 0
+-> pg.dense (P : ℝ × ℝ → Prop) : Prop :=
+  ∀ p, pg.vanish P p → all ic.zeros p
+
++ pg.identical (l h : ℝ) (P : ℝ → Prop) (u : ¬set.finite P) (p : list ℝ)
+    (w : ∀ x, P x → l ≤ x ∧ x ≤ h ∧ ic.eval x p = 0) : ic.zeros p
+  have k : ¬set.finite (fc.sol l h (qf_eq p))
+    intro b; exact u (set.finite_mono P _ w b)
+  exact ((fc.wide_iff _ _ _).mpr k).1
+
++ pg.has (P : ℝ → Prop) (h : ¬set.finite P) : ∃ x, P x
+  by_contra bad; apply h; refine ⟨[],?_⟩; intro x w; exfalso; exact bad ⟨x,w⟩
+
++ pg.rich_dense (P : ℝ × ℝ → Prop) (r : tf.Rect)
+    (b : ∀ x y, P (x,y) → tf.inside r x y) (h : pg.rich P) : pg.dense P
+  intro p v; by_contra bad
+  obtain ⟨a,nz,row⟩ := pg.row p bad
+  apply nz; apply pg.identical r.l r.h (pg.wide P) h a
+  intro x i
+  obtain ⟨y,j⟩ := pg.has (pg.section P x) i
+  have g := b x y j
+  refine ⟨g.1,g.2.1,?_⟩
+  apply row x; apply pg.identical r.u r.w (pg.section P x) i (bp.at x p)
+  intro t w; have k := b x t w
+  exact ⟨k.2.2.1,k.2.2.2,by rw [bp.eval]; exact v x t w⟩
+
++ pg.box_rich (P : ℝ × ℝ → Prop) (h : pg.box P) : pg.rich P
+  obtain ⟨a,b,c,d,i,j,w⟩ := h
+  apply fc.interval_infinite (pg.wide P)
+  refine ⟨a,b,i,?_⟩; intro x s t
+  exact fc.interval_infinite (pg.section P x) ⟨c,d,j,by intro y u v; exact w x y s t u v⟩
+
++ pg.box_mono (P Q : ℝ × ℝ → Prop) (sub : ∀ z, P z → Q z) (h : pg.box P) : pg.box Q
+  obtain ⟨a,b,c,d,i,j,w⟩ := h
+  exact ⟨a,b,c,d,i,j,by intro x y k l m n; exact sub (x,y) (w x y k l m n)⟩

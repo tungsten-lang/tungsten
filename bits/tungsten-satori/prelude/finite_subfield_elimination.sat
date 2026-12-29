@@ -1,0 +1,45 @@
+-- Eliminate a column in a family of real linear equations.
+-- The row index set need not be square or finite.
+import finite_selected_basis
+
+-> fsl.field (F : ℝ → Prop) : Prop :=
+  F 0 ∧ (∀ a b, F a → F b → F (a+b)) ∧ (∀ a b, F a → F b → F (a-b)) ∧
+    (∀ a b, F a → F b → F (a*b)) ∧ ∀ a b, F a → F b → b ≠ 0 → F (a/b)
+
+-> fsl.reduce (k : ℕ) (A : ℕ → ℕ → ℝ) (s i : ℕ) : ℕ → ℝ :=
+  fun j => A i j-A i k/A s k*A s j
+
++ fsl.dot (k : ℕ) (A : ℕ → ℕ → ℝ) (s i : ℕ) (w : ℕ → ℝ) (p : A s k ≠ 0) :
+    finite_l2.dot k (fsl.reduce k A s i) w =
+      finite_l2.dot (k+1) (A i) w-A i k/A s k*finite_l2.dot (k+1) (A s) w
+  change finite_l2.dot k (fun j => A i j-A i k/A s k*A s j) w =
+      finite_l2.dot (k+1) (A i) w-A i k/A s k*finite_l2.dot (k+1) (A s) w
+  rw [fp.subtract]; unfold finite_l2.dot
+  rw [sum_below_succ k,sum_below_succ k]
+  linear_combination (w k)*(mul_div_cancel.real (A i k) _ p)
+
++ fsl.pivot (k : ℕ) (A : ℕ → ℕ → ℝ) (G : ℕ → Prop)
+    (h : fsb.sees (k+1) A G) : ∃ s, G s ∧ A s k ≠ 0
+  obtain ⟨s,b,p⟩ := h (fp.unit k) k (by omega) (by unfold fp.unit; decide)
+  rw [fp.read (k+1) k _ (by omega)] at p; exact ⟨s,b,p⟩
+
++ fsl.lift (k : ℕ) (a w : ℕ → ℝ) (p : a k ≠ 0) :
+    ∃ v, (∀ j < k, v j = w j) ∧ finite_l2.dot (k+1) a v = 0
+  let v := fun j => if j = k then -(finite_l2.dot k a w)/a k else w j
+  have l : ∀ j < k, v j = w j := by intro j hj; rw [v_def,if_neg (by omega)]
+  have e : finite_l2.dot k a v = finite_l2.dot k a w
+    unfold finite_l2.dot; apply sum_below.congr; intro i hi; rw [l i hi]
+  refine ⟨v,l,?_⟩
+  have b : finite_l2.dot (k+1) a v = finite_l2.dot k a v+a k*v k := by unfold finite_l2.dot; rw [sum_below_succ]
+  rw [b,e,v_def,if_pos (by omega)]
+  linarith [mul_div_cancel.real (-(finite_l2.dot k a w)) _ p]
+
++ fsl.sees (k : ℕ) (A : ℕ → ℕ → ℝ) (G : ℕ → Prop)
+    (h : fsb.sees (k+1) A G) (s : ℕ) (p : A s k ≠ 0) :
+    fsb.sees k (fsl.reduce k A s) G
+  intro w i hi b
+  obtain ⟨v,l,g⟩ := fsl.lift k (A s) w p
+  obtain ⟨j,t,f⟩ := h v i (by omega) (by rw [l i hi]; exact b)
+  have a : finite_l2.dot k (fsl.reduce k A s j) w = finite_l2.dot k (fsl.reduce k A s j) v
+    unfold finite_l2.dot; apply sum_below.congr; intro u hu; rw [l u hu]
+  refine ⟨j,t,?_⟩; rw [a,fsl.dot k A s j v p,g]; intro e; exact f (by linarith)

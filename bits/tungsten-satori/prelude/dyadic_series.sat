@@ -1,0 +1,84 @@
+-- Keep the leftmost letter in the low word digit, as in db.word.
+-- The entire tag is available independently at each output site.
+import dyadic_cell_forms
+
+-> da.bundle (m : ℕ) (U : ℕ → da.Form) : da.Form :=
+  da.Form.mk (fun F => ∑ j < m, (U j).eval (fun x => F (da.tag j x)))
+
++ da.finite_bundle (m : ℕ) (U : ℕ → da.Form) (p : ∀ j, da.Finite (U j)) : da.Finite (da.bundle m U)
+  exact da.finite_sum m (fun j => da.map (da.tag j) (U j)) (by intro j; exact da.remap (da.tag j) (U j) (p j))
+
++ da.bundle_one (U : ℕ → da.Form) : da.Iso (da.bundle 1 U) (U 0)
+  refine ⟨fun _ i => db.snd i,fun _ i => db.pair 0 i,?_⟩
+  intro A B h; simp [da.bundle,dr.one_sum]; congr 1; funext x
+  exact h _ _ (by intro s; exact ⟨(db.pair_spec 0 (x s)).2,rfl⟩)
+
++ da.bundles (m : ℕ) (U V : ℕ → da.Form) (p : ∀ j, da.Iso (U j) (V j)) :
+    da.Iso (da.bundle m U) (da.bundle m V)
+  obtain ⟨f,t⟩ := choice.function _ p
+  obtain ⟨g,u⟩ := choice.function _ t
+  refine ⟨fun s i => db.pair (db.fst i) (f (db.fst i) s (db.snd i)),
+    fun s i => db.pair (db.fst i) (g (db.fst i) s (db.snd i)),?_⟩
+  intro A B e; simp [da.bundle]
+  apply sum_below.congr; intro j hj; apply u j; intro x y h
+  apply e; intro s; simp [da.tag,(db.pair_spec _ _).1,(db.pair_spec _ _).2,(h s).1,(h s).2]
+
++ da.eval_sum (M : da.Form) (p : da.Finite M) (m : ℕ) (F : ℕ → (ℕ → ℕ) → ℝ) :
+    M.eval (fun x => ∑ j < m, F j x) = ∑ j < m, M.eval (F j)
+  obtain ⟨n,h,a,y,u,v⟩ := p
+  simp only [v,←sum_const_mul.real]; rw [da.shuffle]
+
+-> da.unzip (m s i : ℕ) : ℕ :=
+  db.pair (db.pair (db.fst i%m) (db.fst (db.snd i))) (db.pair (db.fst i/m) (db.snd (db.snd i)))
+-> da.zip (m s i : ℕ) : ℕ :=
+  db.pair (m*db.fst (db.snd i)+db.fst (db.fst i)) (db.pair (db.snd (db.fst i)) (db.snd (db.snd i)))
+
++ da.zip_rel (m i j : ℕ) (hi : i < m) (x y : ℕ → ℕ) :
+    da.Rel (da.unzip m) (da.zip m) (da.tag (j*m+i) (da.pair x y)) (da.pair (da.tag i x) (da.tag j y))
+  intro s; have qr := da.qr m j i hi; rw [mul_comm.nat j m]
+  simp only [da.unzip,da.zip,da.tag,da.pair,(db.pair_spec _ _).1,(db.pair_spec _ _).2,←qr.1,←qr.2]
+
++ da.bundle_product (m n : ℕ) (U V : ℕ → da.Form) (p : ∀ i, da.Finite (U i)) :
+    da.Iso (da.bundle (n*m) (fun z => da.product (U (z%m)) (V (z/m))))
+      (da.product (da.bundle m U) (da.bundle n V))
+  refine ⟨da.unzip m,da.zip m,?_⟩; intro A B e
+  simp [da.bundle,da.product,dt.chunks]; rw [da.shuffle]
+  apply sum_below.congr; intro i hi
+  rw [da.eval_sum (U i) (p i) n (fun j x => (V j).eval (fun y => B (da.pair (da.tag i x) (da.tag j y))))]
+  apply sum_below.congr; intro j hj
+  have qr := da.qr m j i hi
+  rw [mul_comm.nat m j] at qr
+  rw [←qr.1,←qr.2]; congr 1; funext x; congr 1; funext y
+  exact e _ _ (da.zip_rel m i j hi x y)
+
+-> da.letter (d o : ℕ) (xs : list db.Cell) (i : ℕ) : da.Form := da.cell d o (list.getD db.unit xs i)
+-> da.tensor (d o : ℕ) (xs : list db.Cell) : da.Form := da.bundle (length xs) (da.letter d o xs)
+-> da.series (d o : ℕ) (xs : list db.Cell) (n : ℕ) : da.Form :=
+  da.bundle ((length xs)^n) (fun z => da.cell d o (db.at xs n z))
+
++ da.finite_tensor (d o : ℕ) (xs : list db.Cell) : da.Finite (da.tensor d o xs)
+  exact da.finite_bundle _ (da.letter d o xs) (by intro i; exact da.finite_cell d o (list.getD db.unit xs i))
+
++ da.finite_series (d o : ℕ) (xs : list db.Cell) (n : ℕ) : da.Finite (da.series d o xs n)
+  exact da.finite_bundle ((length xs)^n) (fun z => da.cell d o (db.at xs n z)) (by intro i; exact da.finite_cell d o (db.at xs n i))
+
+-> da.Good (o : ℕ) (xs : list db.Cell) : Prop := o = 1 ∨ dt.clean xs
+
++ da.power (d o : ℕ) (xs : list db.Cell) (p : da.Good o xs) (n : ℕ) :
+    da.Iso (da.series d o xs n) (da.pow (da.tensor d o xs) n)
+  induction n with n ih
+  · unfold da.series; rw [pow_zero.nat]
+    exact da.trans _ _ _ (da.bundle_one (fun _ => da.cell d o db.unit)) (da.cell_one d o)
+  · rw [succ_eq_add_one.nat]; unfold da.series; rw [pow_succ.nat]
+    have s : ∀ z, o = 1 ∨ (db.at xs n z).u = (db.at xs n z).v
+      intro z; unfold da.Good at p; cases p with h h
+      · left; exact h
+      · right; exact (dt.clean_at xs h n z).1
+    have a := da.bundles ((length xs)^n*length xs) (fun z => da.cell d o (db.at xs (n+1) z))
+      (fun z => da.product (da.letter d o xs (z%length xs)) (da.cell d o (db.at xs n (z/length xs))))
+      (by intro z; exact da.cell_mul d o (list.getD db.unit xs (z%length xs)) (db.at xs n (z/length xs)) (s _))
+    have b := da.bundle_product (length xs) ((length xs)^n) (da.letter d o xs) (fun z => da.cell d o (db.at xs n z))
+      (by intro i; exact da.finite_cell d o (list.getD db.unit xs i))
+    have t := da.congr _ _ _ _ (da.refl (da.tensor d o xs)) ih
+    unfold da.series at t; unfold da.tensor at t ⊢; simp only [da.pow]
+    exact da.trans _ _ _ (da.trans _ _ _ a b) t

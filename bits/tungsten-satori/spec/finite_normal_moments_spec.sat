@@ -1,0 +1,29 @@
+import finite_normal_moments
+
+-- Four tetrahedral dyads. All three contractions miss one
+-- dimension, so a proof using an onto contraction cannot apply.
+-> nqt.vertex (i j : ℕ) : ℝ :=
+  if j = 0 then 1 else if j = 1 then (if i < 2 then 1 else -1) else if i%2 = 0 then 1 else -1
+-> nqt.M (i : ℕ) : ℕ → ℕ → ℝ := smq.dyad (nqt.vertex i)
+
++ nqt.sym : ∀ i < 4, smq.sym (nqt.M i)
+  intro i hi j l; rw [nqt.M,smq.dyad]; ring
+
++ nqt.cross : fbt.cross 3 4 nqt.M
+  decide
+
++ nqt.no_anchor : ∀ i < 3, ¬fci.onto 4 (fbt.B 3 nqt.M (fp.unit i))
+  intro i hi h; have t := fhn.size 3 4 (fbt.rows 3 nqt.M (fp.unit i)) h; omega
+
++ nqt.all_normal : ∀ i < 3, ∃ w, fhn.normal 4 (fbt.B 3 nqt.M (fp.unit i)) w
+  intro i hi
+  have p : ∀ i < 3, ∀ j < 4, fbt.B 3 nqt.M (fp.unit i) (fp.unit i) j = 1 := by decide
+  obtain b | b := fhn.cover 3 4 nqt.M 3 nqt.sym nqt.cross (by decide) (by decide) _ (p i hi) (by decide) (by decide) (by decide)
+  · exfalso; exact nqt.no_anchor i hi b
+  exact b
+
++ nqt.detect : flr.detect 3 3 fp.unit
+  intro x h i hi; have t := h i hi; rw [finite_l2.dot_comm,fp.read 3 i _ hi] at t; exact t
+
++ nqt.recover : ∃ v, finite_l2.dot 3 v v = 3 ∧ ∀ i < 3, (finite_l2.dot 3 (fp.unit i) v)^2 = 1
+  exact fhn.extract 3 4 3 nqt.M 3 nqt.sym nqt.cross (by decide) (by decide) fp.unit nqt.detect (by decide) (by decide) (by decide) (by decide) (by decide)

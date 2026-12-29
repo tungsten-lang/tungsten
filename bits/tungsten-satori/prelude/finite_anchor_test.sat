@@ -1,0 +1,56 @@
+-- A test on the original rows alone. The two anchors kill the
+-- remaining symmetric forms once their diagonal values vanish.
+import finite_plane_factor
+
+-> fcm.eval (k : ℕ) (Q : ℕ → ℕ → ℝ) (x y : ℕ → ℝ) : ℝ :=
+  finite_l2.dot k x (fbi.map k Q y)
+
+-> fcm.test (k n : ℕ) (A : ℕ → ℕ → ℝ) (i j : ℕ) : Prop :=
+  ∀ Q, smq.sym Q → (∀ b < n, fcm.eval k Q (A b) (A b) = 0) →
+    (∀ y, fcm.eval k Q (A i) y = 0) → (∀ y, fcm.eval k Q (A j) y = 0) →
+    ∀ x y, fcm.eval k Q x y = 0
+
+-> fcm.pins (k n : ℕ) (A : ℕ → ℕ → ℝ) : Prop :=
+  ∃ i < n, ∃ j < n, fcm.test k n A i j
+
++ fcm.persist (k n m : ℕ) (A B : ℕ → ℕ → ℝ) (l : n ≤ m)
+    (h : ∀ i < n, B i = A i) (p : fcm.pins k n A) : fcm.pins k m B
+  obtain ⟨i,u,j,v,t⟩ := p
+  refine ⟨i,by omega,j,by omega,?_⟩; intro Q s a b c
+  rw [h i u] at b; rw [h j v] at c
+  have f : ∀ z < n, fcm.eval k Q (A z) (A z) = 0
+    intro z e; rw [←h z e]; exact a z (by omega)
+  exact t Q s f b c
+
+-> fcm.form (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (w : ℕ → ℝ) (i j : ℕ) : ℝ :=
+  finite_l2.dot d w (fbt.B k M (fp.unit i) (fp.unit j))
+
++ fcm.eval_form (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i))
+    (w x y : ℕ → ℝ) : fcm.eval k (fcm.form k d M w) x y = finite_l2.dot d w (fbt.B k M x y)
+  have e : ∀ i < k, fbi.map k (fcm.form k d M w) y i = fbt.vec k d M w y i
+    intro i hi
+    have l : ∀ j < k, fcm.form k d M w i j = fbt.vec k d M w (fp.unit i) j
+      intro j hj; rw [fcm.form,fbt.pair,finite_l2.dot_comm,fp.read k j _ hj]
+    rw [fbi.map,fci.replace k _ _ l,finite_l2.dot_comm,←fbt.pair,fbt.flip k d M s,
+      fbt.pair,finite_l2.dot_comm,fp.read k i _ hi]
+  rw [fcm.eval,finite_l2.dot_comm,fci.replace k _ _ e,finite_l2.dot_comm,
+    fbt.flip k d M s w x y,fbt.pair]
+
++ fcm.span (k d n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i))
+    (A : ℕ → ℕ → ℝ) (p : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1)
+    (g : ∀ w, finite_l2.dot d w w = 1 → ∃ i < n, fhn.active d w (fbt.B k M (A i)))
+    (i j : ℕ) (hi : i < n) (t : fcm.test k n A i j) : fpl.span d (fbt.B k M (A i)) (fbt.B k M (A j))
+  obtain a | b := fpl.dichotomy k d (fbt.rows k M (A i)) (fbt.rows k M (A j))
+  · exact a
+  obtain ⟨w,u,c,e⟩ := b
+  obtain ⟨l,v,x,r⟩ := g w u
+  exfalso; apply r
+  rw [←fcm.eval_form k d M s]
+  apply t
+  · intro m y; unfold fcm.form; rw [fbt.flip k d M s]
+  · intro z f; rw [fcm.eval_form k d M s,finite_l2.dot_comm]
+    have y : ∀ q < d, fbt.B k M (A z) (A z) q = fbt.B k M (A i) (A i) q
+      intro q hq; rw [p z f q hq,p i hi q hq]
+    rw [fci.replace d _ _ y,finite_l2.dot_comm]; exact c (A i)
+  · intro y; rw [fcm.eval_form k d M s]; exact c y
+  intro y; rw [fcm.eval_form k d M s]; exact e y

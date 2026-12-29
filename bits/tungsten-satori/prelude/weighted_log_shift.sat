@@ -1,0 +1,28 @@
+-- A factor 2^K can be shared between the two terms. Take the
+-- intercept equal to the second weight, so its log cancels.
+import weighted_log_product
+
+-> wlp.shift (A T p r K : ℕ) : Prop :=
+  0 < A ∧ 0 < T ∧ 0 < p ∧ 0 < r ∧ T^(p+r)*p^p ≤ (p+r)^(p+r)*A^p*2^K
+
++ wlp.shift_bound (A T p r K : ℕ) (t : wlp.shift A T p r K)
+    (x : ℝ) (h : 0 < x) :
+    (p:ℝ)*log x+((p:ℝ)+(r:ℝ))*log (T:ℝ) ≤
+      ((p:ℝ)+(r:ℝ))*log ((A:ℝ)*x+(r:ℝ))+(K:ℝ)*log 2
+  obtain ⟨a,b,i,j,w⟩ := t
+  have c := (cast_pos.real _).mpr i
+  have d := (cast_pos.real _).mpr j
+  have e := (cast_pos.real _).mpr a
+  have f := mul_pos.real _ _ e h
+  have u : 0 < (A:ℝ)*x+(r:ℝ) := by linarith
+  have g := wlp.mean _ _ ((A:ℝ)*x+(r:ℝ)) _ _ f d c d (by linarith)
+  rw [log_mul _ _ e h,log_mul _ _ u c,log_mul _ _ u d] at g
+  have q : 0 < p+r := by omega
+  have l := mul_pos.nat _ _ (pow_pos.nat T (p+r) b) (pow_pos.nat p p i)
+  have v := mul_pos.nat _ _ (pow_pos.nat (p+r) (p+r) q) (pow_pos.nat A p a)
+  have z := pow_pos.nat 2 K (by decide)
+  have s := (log_le_log _ _ ((cast_pos.real _).mpr l) ((cast_pos.real _).mpr (mul_pos.nat _ _ v z))).mpr ((cast_le.real _ _).mpr w)
+  rw [wlp.log_pair _ _ _ _ b i,cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr v) ((cast_pos.real _).mpr z),wlp.log_pair _ _ _ _ q a,cast_pow.real,log_pow _ K (by decide)] at s
+  have two : ((2:ℕ):ℝ) = 2 := by decide
+  simp only [cast_add.real,two] at s
+  linarith

@@ -1,0 +1,59 @@
+import finite_plane_factor
+import finite_plane_dimension
+
+-- Six Walsh characters on the eight corners of a cube. Every
+-- coordinate contraction has rank six in an eight-dimensional
+-- target. Pairwise products see all eight characters.
+-> pxt.bit (n : ℕ) : ℝ := if n%2 = 0 then 1 else -1
+-> pxt.row (i j : ℕ) : ℝ :=
+  pxt.bit (i*j)*pxt.bit ((i/2)*(j/2))*pxt.bit ((i/4)*(j/4))
+-> pxt.M (i : ℕ) : ℕ → ℕ → ℝ := smq.dyad (pxt.row i)
+-> pxt.U (i : ℕ) : ℕ → ℕ → ℝ := fbt.rows 6 pxt.M (fp.unit i)
+
++ pxt.sym : ∀ i < 8, smq.sym (pxt.M i)
+  intro i hi j l; rw [pxt.M,smq.dyad]; ring
+
++ pxt.flat : fbt.cross 6 8 pxt.M
+  intro i hi j hj l hl m hm
+  unfold smq.product; apply sum_below.congr; intro a ha; rw [pxt.M,smq.dyad]; ring
+
++ pxt.diagonal : ∀ i < 6, ∀ j < 8, fbt.B 6 pxt.M (fp.unit i) (fp.unit i) j = 1
+  decide
+
++ pxt.read : ∀ i < 6, ∀ j < 6, ∀ l < 6,
+    finite_l2.transform 8 (pxt.U i) (fun t => pxt.U i t j/8) l = fp.unit j l
+  decide
+
++ pxt.two : ∀ i < 6, fpl.fill 8 (fbt.B 6 pxt.M (fp.unit i)) ∧
+    ¬fci.onto 8 (fbt.B 6 pxt.M (fp.unit i)) ∧ ¬∃ v, fhn.normal 8 (fbt.B 6 pxt.M (fp.unit i)) v
+  intro i hi
+  have a := fpl.injective 6 8 (pxt.U i) (by intro j hj; exact ⟨fun t => pxt.U i t j/8,pxt.read i hi j hj⟩)
+  refine ⟨?_,?_,?_⟩
+  · apply fpl.stack_fill 6 8 0 (by decide) (pxt.U i) fp.unit
+    intro x _; exact a x
+  · intro h; have t := fhn.size 6 8 (pxt.U i) h; omega
+  intro h; obtain ⟨v,g⟩ := h; have t := fpl.one_bound 6 8 (pxt.U i) v g; omega
+
+-> pxt.probes (i : ℕ) : ℕ → ℝ :=
+  fbt.B 6 pxt.M (fp.unit (if i < 6 then i else i-4)) (fp.unit (if i < 6 then 0 else 4))
+
++ pxt.dual : fbi.pair 8 8 (fun i => fdj.scale (1/8) (pxt.probes i)) pxt.probes
+  decide
+
++ pxt.full (w : ℕ → ℝ) (u : finite_l2.dot 8 w w = 1) :
+    ∃ i < 6, fhn.active 8 w (fbt.B 6 pxt.M (fp.unit i))
+  by_contra bad
+  have t : fbi.orth 8 8 pxt.probes w
+    intro i hi; rw [finite_l2.dot_comm,pxt.probes]
+    by_contra h
+    by_cases g : i < 6
+    · rw [if_pos g,if_pos g] at h; exact bad ⟨i,g,fp.unit 0,h⟩
+    rw [if_neg g,if_neg g] at h; exact bad ⟨i-4,by omega,fp.unit 4,h⟩
+  linarith [flr.zero 8 w w (fbi.full 8 8 _ _ pxt.dual (by decide) w t)]
+
++ pxt.factor : ∃ w v, finite_l2.dot 8 w (fbt.B 6 pxt.M (fp.unit 0) (fp.unit 0)) = 1 ∧
+    (∀ y z, finite_l2.dot 8 w (fbt.B 6 pxt.M y z) = finite_l2.dot 6 y v*finite_l2.dot 6 z v) ∧
+    ∀ i < 6, (finite_l2.dot 6 (fp.unit i) v)^2 = 1
+  have d : flr.detect 6 6 fp.unit
+    intro x h i hi; have t := h i hi; rw [finite_l2.dot_comm,fp.read 6 i _ hi] at t; exact t
+  exact fpl.factor 6 8 6 pxt.M pxt.sym pxt.flat fp.unit d pxt.diagonal (by decide) (by decide) (by intro i hi; exact (pxt.two i hi).1) pxt.full

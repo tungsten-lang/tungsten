@@ -1,0 +1,69 @@
+-- The six triangle slacks at a vertex. All coordinates are
+-- scaled to avoid division in the eventual comparison test.
+import five_frames
+
+-> five.Six (a b c d e f : ℝ) : Prop :=
+  0 ≤ a ∧ 0 ≤ b ∧ 0 ≤ c ∧ 0 ≤ d ∧ 0 ≤ e ∧ 0 ≤ f
+
+-> five.Metric (d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 : ℝ) : Prop :=
+  five.Six (d03+d04-d34) (d02+d04-d24) (d02+d03-d23) (d01+d04-d14) (d01+d03-d13) (d01+d02-d12) ∧
+  five.Six (d13+d14-d34) (d12+d14-d24) (d12+d13-d23) (d01+d14-d04) (d01+d13-d03) (d01+d12-d02) ∧
+  five.Six (d23+d24-d34) (d12+d24-d14) (d12+d23-d13) (d02+d24-d04) (d02+d23-d03) (d02+d12-d01) ∧
+  five.Six (d23+d34-d24) (d13+d34-d14) (d13+d23-d12) (d03+d34-d04) (d03+d23-d02) (d03+d13-d01) ∧
+  five.Six (d24+d34-d23) (d14+d34-d13) (d14+d24-d12) (d04+d34-d03) (d04+d24-d02) (d04+d14-d01)
+
+-> five.Floor (h a b c d e f : ℝ) : Prop :=
+  h ≤ a ∧ h ≤ b ∧ h ≤ c ∧ h ≤ d ∧ h ≤ e ∧ h ≤ f ∧
+    (∀ t, t ≤ a → t ≤ b → t ≤ c → t ≤ d → t ≤ e → t ≤ f → t ≤ h)
+
++ five.least (a b c d e f : ℝ) (p : five.Six a b c d e f) :
+    ∃ h, 0 ≤ h ∧ five.Floor h a b c d e f
+  obtain ⟨l,m,n,o,r,s⟩ := p
+  use (min a (min b (min c (min d (min e f)))))
+  have lo := (le_min_iff.real a _ _).mp (le_refl.real (min a (min b (min c (min d (min e f))))))
+  have v := (le_min_iff.real b _ _).mp lo.2
+  have w := (le_min_iff.real c _ _).mp v.2
+  have x := (le_min_iff.real d _ _).mp w.2
+  have y := (le_min_iff.real e _ _).mp x.2
+  refine ⟨?_,lo.1,v.1,w.1,x.1,y.1,y.2,?_⟩
+  · exact le_min.real _ _ _ l (le_min.real _ _ _ m (le_min.real _ _ _ n (le_min.real _ _ _ o (le_min.real _ _ _ r s))))
+  · intro t i j k u g z
+    exact le_min.real _ _ _ i (le_min.real _ _ _ j (le_min.real _ _ _ k (le_min.real _ _ _ u (le_min.real _ _ _ g z))))
+
++ five.shift (h a b c d e f : ℝ) (p : five.Floor h a b c d e f)
+    (r s t u v w : ℝ) (A : r = 3*(a-h)) (B : s = 3*(b-h))
+    (C : t = 3*(c-h)) (D : u = 3*(d-h)) (E : v = 3*(e-h)) (F : w = 3*(f-h)) :
+    five.Zero r s t u v w
+  obtain ⟨i,j,k,l,m,n,z⟩ := p
+  refine ⟨by linarith,by linarith,by linarith,by linarith,by linarith,by linarith,?_⟩
+  intro x a1 a2 a3 a4 a5 a6
+  have g := z (h+x/3) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+  linarith
+
+-- If D_i is the sum of distances at i and E their total over
+-- unordered pairs, 6d has singleton coefficients 3h_i and
+-- pair coefficients 3(D_i+D_j-d_ij-h_i-h_j) + sum h - 2E.
++ five.trim (d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 h0 h1 h2 h3 h4 u : ℝ)
+    (hu : u = h0+h1+h2+h3+h4-2*(d01+d02+d03+d04+d12+d13+d14+d23+d24+d34))
+    (f0 : five.Floor h0 (d03+d04-d34) (d02+d04-d24) (d02+d03-d23) (d01+d04-d14) (d01+d03-d13) (d01+d02-d12))
+    (f1 : five.Floor h1 (d13+d14-d34) (d12+d14-d24) (d12+d13-d23) (d01+d14-d04) (d01+d13-d03) (d01+d12-d02))
+    (f2 : five.Floor h2 (d23+d24-d34) (d12+d24-d14) (d12+d23-d13) (d02+d24-d04) (d02+d23-d03) (d02+d12-d01))
+    (f3 : five.Floor h3 (d23+d34-d24) (d13+d34-d14) (d13+d23-d12) (d03+d34-d04) (d03+d23-d02) (d03+d13-d01))
+    (f4 : five.Floor h4 (d24+d34-d23) (d14+d34-d13) (d14+d24-d12) (d04+d34-d03) (d04+d24-d02) (d04+d14-d01)) :
+    five.Frame
+      (3*(d01+d02+d03+d04+d01+d12+d13+d14-d01)+u-3*h0-3*h1)
+      (3*(d01+d02+d03+d04+d02+d12+d23+d24-d02)+u-3*h0-3*h2)
+      (3*(d01+d02+d03+d04+d03+d13+d23+d34-d03)+u-3*h0-3*h3)
+      (3*(d01+d02+d03+d04+d04+d14+d24+d34-d04)+u-3*h0-3*h4)
+      (3*(d01+d12+d13+d14+d02+d12+d23+d24-d12)+u-3*h1-3*h2)
+      (3*(d01+d12+d13+d14+d03+d13+d23+d34-d13)+u-3*h1-3*h3)
+      (3*(d01+d12+d13+d14+d04+d14+d24+d34-d14)+u-3*h1-3*h4)
+      (3*(d02+d12+d23+d24+d03+d13+d23+d34-d23)+u-3*h2-3*h3)
+      (3*(d02+d12+d23+d24+d04+d14+d24+d34-d24)+u-3*h2-3*h4)
+      (3*(d03+d13+d23+d34+d04+d14+d24+d34-d34)+u-3*h3-3*h4)
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · apply five.shift _ _ _ _ _ _ _ f0 <;> linarith
+  · apply five.shift _ _ _ _ _ _ _ f1 <;> linarith
+  · apply five.shift _ _ _ _ _ _ _ f2 <;> linarith
+  · apply five.shift _ _ _ _ _ _ _ f3 <;> linarith
+  · apply five.shift _ _ _ _ _ _ _ f4 <;> linarith

@@ -1,0 +1,27 @@
+import frame_binary_levels
+import frame_dimension_range
+
++ frn.equal : 2*2 = 3+1 ∧ mxf.law 2 3 frs.a frn.b 2 (-1)
+  exact ⟨by decide,mxf.contract 2 3 (by decide) _ _ (-1) 1 2 (-1) frn.two (by decide) (by decide) (by decide)⟩
+
++ frn.three (A B : ℕ → ℕ → ℝ) : ¬sqf.frame 3 6 A B (-1) 1
+  intro h
+  have t := (sqf.separated 3 6 (by decide) (by decide) A B (-1) 1 (by decide) h).1
+  linarith
+
++ frn.diagonal (A B : ℕ → ℕ → ℝ) : ¬sqf.frame 2 3 A B 1 0
+  intro h
+  have t := sqf.diagonal_rank 2 3 A B 1 (by decide) h
+  omega
+
++ frn.range (k n : ℕ) (a : 2 < k) (y : 2*n = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (d e : ℝ) (v : d ≠ 0) (h : sqf.frame k n A B d e) :
+    d = ((k:ℝ)+1)*e ∧ (k = 3 ∨ ∃ u : ℕ, k+2 = (2*u+1)^2)
+  obtain ⟨l,g⟩ := sqf.separated k n a y A B d e v h
+  refine ⟨sqf.any_ratio k n (by omega) y A B d e l g h,?_⟩
+  by_cases b : k = 3
+  · left; exact b
+  · right; exact sqf.odd_square k n (by omega) y A B d e l g h
+
++ frn.between (A B : ℕ → ℕ → ℝ) : ¬sqf.frame 2 3 A B (-1) 2
+  intro h; have z := sqf.binary A B (-1) 2 (by decide) h; linarith

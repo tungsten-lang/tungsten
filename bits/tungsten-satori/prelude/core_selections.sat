@@ -1,0 +1,94 @@
+-- Finite supports for hereditary predicates. Membership is by
+-- value. Competitors can repeat entries and need not respect the
+-- input order. Enumeration uses each input position at most once.
+import list
+import arith
+
+-> mco.sub (ys xs : list α) : Prop := ∀ a ∈ ys, a ∈ xs
+-> mco.down (p : list α → Prop) : Prop := ∀ xs ys, mco.sub ys xs → p xs → p ys
+
++ mco.self (xs : list α) : mco.sub xs xs
+  intro a m; exact m
+
++ mco.cons (a : α) (xs ys : list α) (h : mco.sub ys xs) : mco.sub (a :: ys) (a :: xs)
+  intro b m; rw [mem_cons] at m ⊢; obtain i | i := m
+  · left; exact i
+  · right; exact h b i
+
++ mco.tail (a : α) (xs ys : list α) (h : mco.sub ys xs) : mco.sub ys (a :: xs)
+  intro b m; rw [mem_cons]; right; exact h b m
+
++ mco.split (a : α) (xs ys : list α) (h : mco.sub ys (a :: xs)) :
+    mco.sub ys xs ∨ ∃ zs, length zs < length ys ∧ mco.sub zs xs ∧ mco.sub ys (a :: zs)
+  induction ys with h b ys ih h
+  · left; intro x m; exact False.elim m
+  · have k := h b (by rw [mem_cons]; left; rfl)
+    have u := ih (by intro x m; exact h x (by rw [mem_cons]; right; exact m))
+    rw [mem_cons] at k; obtain e | e := k
+    · right; rw [e]; obtain i | i := u
+      · exact ⟨ys,by simp only [length]; omega,i,mco.self _⟩
+      · obtain ⟨zs,n,m,j⟩ := i
+        refine ⟨zs,by simp only [length]; omega,m,?_⟩
+        intro x w; rw [mem_cons] at w; obtain r | r := w
+        · rw [mem_cons]; left; exact r
+        · exact j x r
+    · obtain i | i := u
+      · left; intro x w; rw [mem_cons] at w; obtain r | r := w
+        · rw [r]; exact e
+        · exact i x r
+      · right; obtain ⟨zs,n,m,j⟩ := i
+        refine ⟨b :: zs,by simp only [length]; omega,?_,?_⟩
+        · intro x w; rw [mem_cons] at w; obtain r | r := w
+          · rw [r]; exact e
+          · exact m x r
+        · intro x w; rw [mem_cons] at w; simp only [mem_cons]
+          obtain r | r := w
+          · tauto
+          · have g := j x r; rw [mem_cons] at g; tauto
+
+-> mco.choices : list α → ℕ → list (list α)
+  | [], n => [[]]
+  | a :: xs, n => if n = 0 then [[]] else
+    map (fun ys => a :: ys) (mco.choices xs (n-1)) ++ mco.choices xs n
+
++ mco.zero (xs : list α) : mco.choices xs 0 = [[]]
+  cases xs <;> rfl
+
++ mco.range (xs : list α) :
+    ∀ n, all (fun ys => length ys ≤ n ∧ mco.sub ys xs) (mco.choices xs n)
+  induction xs with n a xs ih n
+  · simp only [mco.choices,all,length]; exact ⟨by omega,mco.self []⟩
+  · by_cases h : n = 0
+    · rw [h,mco.zero]; simp only [all,length]; intro y m; exact False.elim m
+    · simp only [mco.choices,if_neg h,list.all_append,list.all_map]
+      constructor
+      · apply list.all_imp _ _ _ _ (ih (n-1))
+        intro ys m u; simp only [length]; exact ⟨by omega,mco.cons a _ _ u.2⟩
+      · apply list.all_imp _ _ _ _ (ih n)
+        intro ys m u; exact ⟨u.1,mco.tail a _ _ u.2⟩
+
++ mco.cover (xs : list α) :
+    ∀ n, ∀ p : list α → Prop, mco.down p → all p (mco.choices xs n) →
+      ∀ ys, length ys ≤ n → mco.sub ys xs → p ys
+  induction xs with n p h v ys m g a xs ih n p h v ys m g
+  · simp only [mco.choices,all] at v; exact h [] ys g v
+  · by_cases e : n = 0
+    · rw [e,mco.zero] at v; simp only [all] at v
+      cases ys with m g b ys z m g
+      · exact v
+      · simp only [length] at m; exfalso; omega
+    · simp only [mco.choices,if_neg e,list.all_append,list.all_map] at v
+      obtain k | k := mco.split a xs ys g
+      · exact ih n p h v.2 ys m k
+      · obtain ⟨zs,i,j,l⟩ := k
+        have q : mco.down (fun us => p (a :: us))
+          intro us vs f c; exact h _ _ (mco.cons a us vs f) c
+        exact h _ _ l (ih (n-1) _ q v.1 zs (by omega) j)
+
++ mco.choices_iff (xs : list α) (n : ℕ) (p : list α → Prop) (h : mco.down p) :
+    all p (mco.choices xs n) ↔ ∀ ys, length ys ≤ n → mco.sub ys xs → p ys
+  constructor
+  · exact mco.cover xs n p h
+  · intro k
+    apply list.all_imp _ _ _ _ (mco.range xs n)
+    intro ys i u; exact k ys u.1 u.2

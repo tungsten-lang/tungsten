@@ -1,0 +1,36 @@
+-- The ordinary flattening bound gains k-1 rows on each side.
+-- Only the first r coordinates need to split into simple factors.
+import alternating_flattening
+
++ alt.bound (k r : ℕ) (a : 2 ≤ k) (x : ℝ) (p : x ≠ 0)
+    (X Y : ℕ → ℕ → ℕ → ℝ) (s : alt.rep (k+1) (r+1) x X Y)
+    (A B C D : ℕ → ℕ → ℝ) (g : alt.split (k+1) r X A B) (h : alt.split (k+1) r Y C D) :
+    k*(k+5) ≤ 2*(r+1)
+  obtain ⟨m,i,j,q,t⟩ := sfm.list k
+  obtain ⟨L,M,f,u⟩ := alt.pivots (k+1) r (by omega) x p X Y s A B g
+  obtain ⟨R,S,b,v⟩ := alt.pivots (k+1) r (by omega) x p Y X (alt.transpose _ _ _ _ _ s) C D h
+  have y : k+1-1 = k := by omega
+  rw [y] at f u b v
+  have e := alt.count k m (r+1) k k x p X Y s i j t L M R S f b u v
+  linarith
+
++ alt.rank (k r : ℕ) (a : 3 ≤ k) (x : ℝ) (p : x ≠ 0)
+    (X Y : ℕ → ℕ → ℕ → ℝ) (s : alt.rep k (r+1) x X Y)
+    (A B C D : ℕ → ℕ → ℝ) (g : alt.split k r X A B) (h : alt.split k r Y C D) :
+    (k-1)*(k+4) ≤ 2*(r+1)
+  have f : k-1+1 = k := by omega
+  have d : alt.rep (k-1+1) (r+1) x X Y := by rw [f]; exact s
+  have e : k+4 = k-1+5 := by omega
+  rw [e]
+  exact alt.bound (k-1) r (by omega) x p X Y d A B C D (by rw [f]; exact g) (by rw [f]; exact h)
+
++ alt.one_sided (k r : ℕ) (a : 2 ≤ k) (x : ℝ) (p : x ≠ 0)
+    (X Y : ℕ → ℕ → ℕ → ℝ) (s : alt.rep (k+1) (r+1) x X Y)
+    (A B : ℕ → ℕ → ℝ) (g : alt.split (k+1) r X A B) :
+    k*(k+3) ≤ 2*(r+1)
+  obtain ⟨m,i,j,q,t⟩ := sfm.list k
+  obtain ⟨L,M,f,u⟩ := alt.pivots (k+1) r (by omega) x p X Y s A B g
+  have y : k+1-1 = k := by omega
+  rw [y] at f u
+  have e := alt.count k m (r+1) k 0 x p X Y s i j t L M L M f (by intro i hi; omega) u (by intro i hi; omega)
+  linarith

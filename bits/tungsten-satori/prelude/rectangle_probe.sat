@@ -1,0 +1,48 @@
+-- Exact point hints. Test the formula directly before constructing
+-- the tower. A miss falls back to the original search at that depth.
+import rectangle_replay
+
+-> ev.pin (x y : ℝ) : tf.Point :=
+  tf.Point.mk (alg.Root.mk (cq.lin x) x x) (tf.Root.mk [[-y],[1]] y y)
+
++ ev.pinned (x y : ℝ) : tf.Value (ev.pin x y).a (ev.pin x y).b x y
+  have h : ∀ t, alg.Value (alg.Root.mk (cq.lin t) t t) t
+    intro t; refine ⟨by change t ≤ t; linarith,by change t ≤ t; linarith,?_,?_,cq.lin_live t⟩
+    · change ic.eval t (cq.lin t) = 0; rw [cq.lin_eval]; ring
+    · intro u i j w; change ic.eval u (cq.lin t) = 0 at w; rw [cq.lin_eval] at w; linarith
+  constructor
+  · exact h x
+  · have e : tf.at x (ev.pin x y).b = alg.Root.mk (cq.lin y) y y
+      simp only [tf.at,ev.pin,bp.at,ic.eval,cq.lin]; ring
+    rw [e]; exact h y
+
++ ev.pin_at (r : tf.Rect) (f : fq.Form) (x y : ℝ) (i : tf.inside r x y) (h : fq.at x y f) :
+    tf.verify r f (ev.pin x y)
+  have w := (tf.cert_iff (ev.pin x y).a (ev.pin x y).b f).mpr ⟨x,y,ev.pinned x y,h⟩
+  exact ⟨i.1,i.2.1,w.1.1,i.2.2.1,i.2.2.2,w.1.2,w.2⟩
+
+-> ev.probe (r : tf.Rect) (f : fq.Form) (m : ev.Mode) (fallback : ℕ → ev.Proof) : list (ℝ × ℝ) → ev.Proof
+  | [] => fallback 0
+  | z :: zs => if tf.inside r (fst z) (snd z) ∧ fq.at (fst z) (snd z) f then ev.Proof.mk m (ev.pin (fst z) (snd z)) else ev.probe r f m fallback zs
+
++ ev.probe_ok (r : tf.Rect) (f : fq.Form) (g : qf.Form) (t : pg.Test) (m : ev.Mode)
+    (e : ev.test m = t) (s : ev.room r m) (fallback : ℕ → ev.Proof)
+    (k : ev.check r f g t (fallback 0)) (zs : list (ℝ × ℝ)) :
+    ev.check r f g t (ev.probe r (ev.goal f g m) m fallback zs)
+  induction zs with z zs ih
+  · exact k
+  · simp only [ev.probe]
+    by_cases w : tf.inside r (fst z) (snd z) ∧ fq.at (fst z) (snd z) (ev.goal f g m)
+    · rw [if_pos w]; exact ⟨e,s,ev.pin_at r _ _ _ w.1 w.2⟩
+    · rw [if_neg w]; exact ih
+
+-> ev.quick (r : tf.Rect) (f : fq.Form) (g : qf.Form) (t : pg.Test) (zs : list (ℝ × ℝ)) (n : ℕ) : ev.Proof :=
+  ev.probe r (ev.goal f g (ev.choose r f t)) (ev.choose r f t) (fun _ => ev.find r f g t n) zs
+
++ ev.quick_complete (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g)
+    (t : pg.Test) (u : pg.large (tf.pairs r f) t) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → ∀ zs, ev.check r f g t (ev.quick r f g t zs n)
+  obtain ⟨k,p⟩ := ev.complete r f g pr t u
+  have h := (ev.choose_iff r f g pr t).mpr u
+  refine ⟨k,?_⟩; intro n j zs; unfold ev.quick
+  exact ev.probe_ok r f g t _ (ev.chosen r f t) h.1 (fun _ => ev.find r f g t n) (p n j) zs

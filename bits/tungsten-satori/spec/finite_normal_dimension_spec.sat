@@ -1,0 +1,13 @@
+import finite_normal_dimension
+
+-> ovt.plane (i j : ℕ) : ℝ := if i < 2 then fp.unit i j else 0
+-> ovt.tail (i j : ℕ) : ℝ := if i = 0 then 0 else fp.unit i j
+
++ ovt.common : 1 ≤ smq.inner 3 ovt.plane ovt.tail
+  exact fov.overlap 3 ovt.plane ovt.tail (by decide) (by decide) (fp.unit 1) (by decide) (by decide) (by decide)
+
++ ovt.tight : smq.inner 3 ovt.plane ovt.tail = 1 ∧ smq.inner 3 ovt.plane ovt.plane = 2
+  decide
+
++ ovt.disjoint : smq.inner 3 (smq.dyad (fp.unit 0)) ovt.tail = 0
+  decide

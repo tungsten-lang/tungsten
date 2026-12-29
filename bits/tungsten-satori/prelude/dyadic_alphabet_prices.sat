@@ -1,0 +1,47 @@
+-- The price of an arbitrary positive alphabet is fixed by the
+-- price of the binary diagonal, even on an empty active support.
+import dyadic_alphabet_order
+import logarithmic_weights
+import dyadic_local_triangle
+
++ dal.same (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (X Y : db.Old) (e : da.Iso (dp.form d X) (dp.form d Y)) : H X = H Y
+  exact le_antisymm.real _ _ (h.monotone X Y (dp.le d X Y e)) (h.monotone Y X (dp.le d Y X (da.symm _ _ e)))
+
++ dal.nonneg (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (X : db.Old) : 0 ≤ H X
+  have t := h.monotone db.old.one X (db.unit_old d X)
+  rw [h.calibrated db.old.one 0 (db.fixed db.old (db.oldBelow d) s).unit] at t; exact t
+
++ dal.adds (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (P : ℕ → Prop) :
+    logw.adds (fun k => H (db.alphabet k P))
+  intro m n a b
+  have t := dal.same d s H h _ _ (dal.mul d m n P a b)
+  rw [h.additive (db.alphabet m P) (db.alphabet n P) (db.old.mul (db.alphabet m P) (db.alphabet n P)) ((db.fixed db.old (db.oldBelow d) s).tensor (db.alphabet m P) (db.alphabet n P))] at t
+  exact t.symm
+
++ dal.price (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (k : ℕ) (P : ℕ → Prop) (p : 0 < k) (a : ∃ i < d+2, P i) :
+    H (db.alphabet k P)*log 2 = H (db.subset_diagonal P)*log (k:ℝ)
+  have q : logw.increases (fun n => H (db.alphabet n P))
+    intro m n u v; exact h.monotone (db.alphabet m P) (db.alphabet n P) (db.alphabet_mono d m n P a u v)
+  have r := logw.proportional _ (dal.adds d s H h P) q k 2 p (by decide)
+  have e : ((2:ℕ):ℝ) = 2 := by decide
+  rw [e,←dal.same d s H h _ _ (dal.binary d P)] at r; exact r
+
++ dal.empty (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (k : ℕ) (P : ℕ → Prop) (p : 0 < k) (u : ∀ i < d+2, P i → dj.ends 0 0 i) :
+    H (db.alphabet k P) = 0
+  have z := dal.price d s H h k (dj.ends 0 0) p ⟨0,by omega,by left; rfl⟩
+  rw [dj.loop_price d 0 (by omega) s H h,zero_mul.real] at z
+  have l := h.monotone (db.alphabet k P) (db.alphabet k (dj.ends 0 0)) (db.alphabet_subset d k P (dj.ends 0 0) p u)
+  have w := dal.nonneg d s H h (db.alphabet k P)
+  nlinarith [log_pos 2 (by decide)]
+
++ db.alphabet_price (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (k : ℕ) (P : ℕ → Prop) (p : 0 < k) :
+    H (db.alphabet k P)*log 2 = H (db.subset_diagonal P)*log (k:ℝ)
+  by_cases a : ∃ i < d+2, P i
+  · exact dal.price d s H h k P p a
+  · have u : ∀ i < d+2, P i → dj.ends 0 0 i := by intro i hi pi; exfalso; exact a ⟨i,hi,pi⟩
+    rw [dal.empty d s H h k P p u,dal.same d s H h _ _ (dal.binary d P),dal.empty d s H h 2 P (by decide) u]; ring

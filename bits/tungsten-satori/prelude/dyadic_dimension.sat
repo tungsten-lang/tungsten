@@ -1,0 +1,152 @@
+-- Dimension concerns attained rate pairs. At each pair the same
+-- valuation realizes the rule simultaneously at all positive scales.
+import rectangle_dimension
+import band_fiber_projection
+import dyadic_rate_count
+
+-> qp.simultaneous (d : ℕ) (f : qp.Rule) (z : ℝ × ℝ) : Prop :=
+  ∃ V, sc.Val db.new (db.newBelow d) V ∧ (V db.ap,V db.bp) = z ∧
+    ∀ s : ℝ, 0 < s → qp.points d s f (fun X => s*log (V X))
+
++ qp.simultaneous_iff (d : ℕ) (f : qp.Rule) (z : ℝ × ℝ) :
+    tf.pairs qp.square (qp.constrained d f) z ↔ qp.simultaneous d f z
+  cases z with x y
+  constructor
+  · intro h
+    obtain ⟨k,u⟩ := (qp.tower_rates d f x y).mp h
+    obtain ⟨V,v,i,j,t⟩ := db.simultaneous_rates d x y k
+    refine ⟨V,v,by rw [i,j],?_⟩; intro s hs; refine ⟨t s hs,?_⟩
+    rw [qp.translate d s hs _ (t s hs) f,spectral.value_log s _ hs (v.positive db.ap),spectral.value_log s _ hs (v.positive db.bp),i,j]
+    exact u
+  · intro h; obtain ⟨V,v,e,w⟩ := h
+    have hs : (0 : ℝ) < 1 := by decide
+    apply (qp.attained_at d 1 hs f (x,y)).mpr
+    refine ⟨fun X => 1*log (V X),w 1 hs,?_⟩
+    unfold qp.values; rw [spectral.value_log 1 _ hs (v.positive db.ap),spectral.value_log 1 _ hs (v.positive db.bp)]
+    exact e
+
+-- For arity zero project directly over the band with lower bound 2/x.
+-- At positive arity use the rectangular projection with fixed factors.
+-> qp.plane (d : ℕ) (f : qp.Rule) : qf.Form :=
+  if d = 0 then qp.some d f else pg.project qp.square (qp.constrained d f)
+
++ qp.plane_at (d : ℕ) (f : qp.Rule) :
+    tf.Projects qp.square (qp.constrained d f) (qp.plane d f)
+  unfold qp.plane; by_cases k : d = 0
+  · rw [if_pos k]; exact qp.projection d f
+  · rw [if_neg k]; exact pg.project_at _ _
+
+-> qp.wide_rule (d : ℕ) (f : qp.Rule) : qf.Form :=
+  if d = 0 then rb.wide_formula (db.wire_band d) (qp.form f)
+  else tf.wide_formula qp.square (qp.constrained d f)
+
++ qp.wide_pairs (d : ℕ) (f : qp.Rule) (x : ℝ) :
+    fc.sol 1 2 (qp.wide_rule d f) x ↔ pg.wide (tf.pairs qp.square (qp.constrained d f)) x
+  unfold qp.wide_rule; by_cases k : d = 0
+  · rw [if_pos k]
+    have e : ∀ y, pg.section (rb.pairs (db.wire_band d) (qp.form f)) x y ↔ pg.section (tf.pairs qp.square (qp.constrained d f)) x y
+      intro y
+      change (rb.inside (db.wire_band d) x y ∧ fq.at x y (qp.form f)) ↔ tf.inside qp.square x y ∧ fq.at x y (qp.constrained d f)
+      rw [db.wire_inside,qp.tower_rates]
+    have t := rb.wide_at (db.wire_band d) (db.wire_domain d) (qp.form f) x
+    unfold pg.wide at t; rw [pg.finite_change _ _ e] at t; exact t
+  · rw [if_neg k]; exact tf.wide_at qp.square (qp.constrained d f) x
+
+-> qp.interior (d : ℕ) (f : qp.Rule) : Prop :=
+  if d = 0 then fc.bulk 1 2 (qp.wide_rule d f) else tf.interior qp.square (qp.constrained d f)
+
++ qp.area (d : ℕ) (f : qp.Rule) : qp.interior d f ↔ tf.interior qp.square (qp.constrained d f)
+  unfold qp.interior; by_cases k : d = 0
+  · rw [if_pos k,fc.bulk_iff,fc.wide_iff,pg.finite_change _ _ (qp.wide_pairs d f),tf.interior_rich]; rfl
+  · rw [if_neg k]
+
++ qp.has_wide (d : ℕ) (f : qp.Rule) :
+    qf.sat 1 2 (qp.wide_rule d f) ↔ qf.sat qp.square.l qp.square.h (tf.wide_formula qp.square (qp.constrained d f))
+  rw [qf.sat_iff,qf.sat_iff]; constructor
+  · intro h; obtain ⟨x,u⟩ := h
+    exact ⟨x,(tf.wide_at qp.square (qp.constrained d f) x).mpr ((qp.wide_pairs d f x).mp u)⟩
+  · intro h; obtain ⟨x,u⟩ := h
+    exact ⟨x,(qp.wide_pairs d f x).mpr ((tf.wide_at qp.square (qp.constrained d f) x).mp u)⟩
+
+-> qp.infinite (d : ℕ) (f : qp.Rule) : Prop :=
+  fc.bulk 1 2 (qp.plane d f) ∨ qf.sat 1 2 (qp.wide_rule d f)
+
++ qp.many_pairs (d : ℕ) (f : qp.Rule) :
+    qp.infinite d f ↔ pg.many qp.square (qp.constrained d f) (qp.plane d f)
+  unfold qp.infinite; rw [qp.has_wide]; rfl
+
++ qp.infinite_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    qp.infinite d f ↔ ¬set.finite (qp.attained d s f)
+  rw [qp.many_pairs,pg.many_iff _ _ _ (qp.plane_at d f),pg.finite_change _ _ (qp.attained_at d s hs f)]
+
+-> qp.dimension (d : ℕ) (f : qp.Rule) : pg.Dimension :=
+  pg.result (qp.interior d f) (qp.infinite d f) (qf.sat 1 2 (qp.plane d f))
+
++ qp.dimension_pairs (d : ℕ) (f : qp.Rule) :
+    pg.kind (tf.pairs qp.square (qp.constrained d f)) (qp.dimension d f)
+  unfold qp.dimension; rw [qp.area,qp.many_pairs]
+  exact pg.classify_ok _ _ _ (qp.plane_at d f)
+
++ qp.dimension_uniform (d : ℕ) (f : qp.Rule) :
+    pg.kind (qp.simultaneous d f) (qp.dimension d f)
+  exact pg.kind_change _ _ (qp.simultaneous_iff d f) _ (qp.dimension_pairs d f)
+
++ qp.dimension_ok (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    pg.kind (qp.attained d s f) (qp.dimension d f)
+  exact pg.kind_change _ _ (qp.attained_at d s hs f) _ (qp.dimension_pairs d f)
+
++ qp.interior_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    qp.interior d f ↔ pg.box (qp.attained d s f)
+  rw [qp.area,tf.interior_iff]; constructor
+  · exact pg.box_mono _ _ (by intro z; exact (qp.attained_at d s hs f z).mp)
+  · exact pg.box_mono _ _ (by intro z; exact (qp.attained_at d s hs f z).mpr)
+
++ qp.interior_no (d : ℕ) (f : qp.Rule) (h : ¬qp.interior d f) :
+    ¬all ic.zeros (pg.envelope qp.square (qp.constrained d f)) ∧
+      ∀ s : ℝ, 0 < s → pg.vanish (qp.attained d s f) (pg.envelope qp.square (qp.constrained d f))
+  have k := tf.interior_no qp.square (qp.constrained d f) (by intro u; exact h ((qp.area d f).mpr u))
+  refine ⟨k.1,?_⟩; intro s hs x y t
+  exact k.2 x y ((qp.attained_at d s hs f (x,y)).mpr t)
+
+-> qp.wide_count (d : ℕ) (f : qp.Rule) : fc.Answer := qf.count 1 2 (qp.wide_rule d f)
+
++ qp.wide_at (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (x : ℝ) :
+    fc.sol 1 2 (qp.wide_rule d f) x ↔ pg.wide (qp.attained d s f) x
+  rw [qp.wide_pairs]; unfold pg.wide
+  have e := pg.finite_change (pg.section (tf.pairs qp.square (qp.constrained d f)) x) (pg.section (qp.attained d s f) x) (by intro y; exact qp.attained_at d s hs f (x,y))
+  rw [e]
+
++ qp.wide_ok (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    fc.correct (pg.wide (qp.attained d s f)) (qp.wide_count d f)
+  exact fc.transfer _ _ _ (qp.wide_at d s hs f) (fc.count_ok 1 2 (qp.wide_rule d f))
+
++ qp.wide_exact (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (m : ℝ) :
+    qp.wide_count d f = fc_exact m ↔ fc.size (pg.wide (qp.attained d s f)) m
+  exact fc.exact_iff _ _ (qp.wide_ok d s hs f) (fc.count_done 1 2 (qp.wide_rule d f)) m
+
++ qp.wide_infinite (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    qp.wide_count d f = fc_infinite ↔ pg.box (qp.attained d s f)
+  rw [←qp.interior_iff d s hs f,qp.area,tf.interior_rich]
+  have k := fc.transfer _ _ _ (qp.wide_pairs d f) (fc.count_ok 1 2 (qp.wide_rule d f))
+  exact fc.infinite_iff _ _ k (fc.count_done 1 2 (qp.wide_rule d f))
+
++ qp.dimension_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (k : pg.Dimension) :
+    qp.dimension d f = k ↔ pg.kind (qp.attained d s f) k
+  constructor
+  · intro h; rw [←h]; exact qp.dimension_ok d s hs f
+  · intro h
+    have b : ∀ x y, qp.attained d s f (x,y) → tf.inside qp.square x y
+      intro x y t; exact ((qp.attained_at d s hs f (x,y)).mpr t).1
+    exact pg.unique _ qp.square b _ k (qp.dimension_ok d s hs f) h
+
++ qp.interior_uniform (d : ℕ) (f : qp.Rule) :
+    qp.interior d f ↔ pg.box (qp.simultaneous d f)
+  rw [qp.area,tf.interior_iff]; constructor
+  · exact pg.box_mono _ _ (by intro z; exact (qp.simultaneous_iff d f z).mp)
+  · exact pg.box_mono _ _ (by intro z; exact (qp.simultaneous_iff d f z).mpr)
+
++ qp.interior_cert (d : ℕ) (f : qp.Rule) :
+    qp.interior d f ↔ ∃ c, tf.verify qp.square (pg.core (qp.constrained d f)) c
+  rw [qp.area,tf.interior_cert]; constructor
+  · intro h; exact h.2.2
+  · intro h; exact ⟨by decide,by decide,h⟩

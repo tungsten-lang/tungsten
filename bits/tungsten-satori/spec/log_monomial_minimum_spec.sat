@@ -1,0 +1,137 @@
+-- Branch-local indices, fixed background, exact costs and reuse.
+import log_monomial_minimum
+import log_min_conflict
+
+-> mct3.l : qp.Rule := qp_lt mlp.xy mlp.two
+-> mct3.tiny : qp.Rule := qp_lt mlp.xy sc_one
+-> mct3.either : qp.Rule := qp_or mct3.l mct3.tiny
+-> mct3.pin : qp.Rule := qp_and (qp_eq (sc_arg 0) sc_one) (qp_eq (sc_arg 1) sc_one)
+-> mct3.face : qp.Rule := qp_eq mlp.xy mlp.two
+-> mct3.bad : qp.Rule := qp_eq (sc_sum (sc_arg 0) (sc_arg 1)) mlp.two
+-> mct3.verify (d : ℕ) (f : qp.Rule) (t : pg.Test) (n : ℕ) : Prop :=
+  mlp.min_check d f t (mlp.minimize d f t) ∧ mnc.cost (mlp.minimize d f t) = n
+
+-> mct3.a : fme.Row := fme.Row.mk 1 0 0 0 1 True
+-> mct3.b : fme.Row := fme.Row.mk 0 1 0 0 1 False
+-> mct3.c : fme.Row := fme.Row.mk 0 0 0 0 1 False
+-> mct3.rs : list fme.Row := [mct3.a,mct3.b,mct3.b]
+-> mct3.one : mnc.Cert := mnc.bind [mct3.a] mct3.rs pg_some [1]
+-> mct3.left : mnc.Cert := mnc.bind (mlp.box 0) [mlp.row mlp.xy mlp.two False] pg_some [0]
+-> mct3.right : mnc.Cert := mnc.bind (mlp.box 0) [mlp.row mlp.xy sc_one False] pg_some [0]
+-> mct3.cut (rs : list fme.Row) : lcf.Cut := mnc.export rs (mnc.search rs pg_some)
+
++ mct3.strict : mct3.verify 0 mct3.either pg_some 2
+  decide
+
++ mct3.survives : ¬mlp.min_check 1 mct3.either pg_some (mlp.minimize 1 mct3.either pg_some)
+  decide
+
++ mct3.point : mct3.verify 0 mct3.pin pg_some 2
+  decide
+
++ mct3.infinite : mct3.verify 1 mct3.pin pg_many 2
+  decide
+
++ mct3.thin : mct3.verify 1 mct3.pin pg_area 1
+  decide
+
++ mct3.edge : mct3.verify 0 mct3.face pg_area 1
+  decide
+
++ mct3.diagonal : mct3.verify 1 mct3.face pg_area 2
+  decide
+
++ mct3.top : mct3.verify 7 (qp_eq (sc_arg 0) mlp.two) pg_area 1
+  decide
+
++ mct3.doubled : mct3.verify 0 (qp_and mct3.l mct3.l) pg_some 1
+  decide
+
++ mct3.both : mct3.verify 0 (qp_or mct3.l mct3.l) pg_some 2
+  decide
+
++ mct3.negated : mct3.verify 0 (qp_not (qp_not mct3.l)) pg_some 1
+  decide
+
++ mct3.constant : mct3.verify 3 (qp_lt sc_one sc_one) pg_some 1
+  decide
+
++ mct3.unsupported : ¬mlp.min_check 0 mct3.bad pg_area (mlp.minimize 0 mct3.bad pg_area)
+  decide
+
++ mct3.manual : mlp.min_check 0 mct3.either pg_some [mct3.left,mct3.right]
+  decide
+
++ mct3.short : ¬mlp.min_check 0 mct3.either pg_some [mct3.left]
+  decide
+
++ mct3.extra : ¬mlp.min_check 0 mct3.either pg_some [mct3.left,mct3.right,mct3.left]
+  decide
+
++ mct3.changed : ¬mlp.min_check 1 mct3.either pg_some [mct3.left,mct3.right]
+  decide
+
++ mct3.wrong_test : ¬mlp.min_check 0 mct3.either pg_many [mct3.left,mct3.right]
+  decide
+
++ mct3.vacuous : mnc.replay [] pg_some [] []
+  decide
+
++ mct3.missing : ¬mnc.replay [] pg_some [[]] []
+  decide
+
++ mct3.zero : mnc.within phx.triangle mct3.rs pg_some (mnc.bind phx.triangle mct3.rs pg_some [])
+  decide
+
++ mct3.zero_size : (mnc.focus phx.triangle mct3.rs pg_some).ids = []
+  decide
+
++ mct3.not_zero : ¬mnc.within phx.triangle mct3.rs pg_some (mnc.bind phx.triangle mct3.rs pg_some [0])
+  decide
+
++ mct3.optional : mnc.within [mct3.a] mct3.rs pg_some mct3.one
+  decide
+
++ mct3.alternative : mnc.within [mct3.a] mct3.rs pg_some (mnc.bind [mct3.a] mct3.rs pg_some [2])
+  decide
+
++ mct3.background : ¬mnc.within [] mct3.rs pg_some mct3.one
+  decide
+
++ mct3.wrong_pos : ¬mnc.within [mct3.a] mct3.rs pg_some (mnc.bind [mct3.a] mct3.rs pg_some [0])
+  decide
+
++ mct3.long : ¬mnc.within [mct3.a] mct3.rs pg_some (mnc.bind [mct3.a] mct3.rs pg_some [0,1])
+  decide
+
++ mct3.singleton : lcf.check (mct3.cut [mct3.a,mct3.b,mct3.c])
+  decide
+
++ mct3.padding : (mct3.cut [mct3.a,mct3.b,mct3.c]).rows = [mct3.c,mct3.c,mct3.c]
+  decide
+
++ mct3.pair : lcf.check (mct3.cut mct3.rs)
+  decide
+
++ mct3.triangle : lcf.check (mct3.cut phx.triangle)
+  decide
+
++ mct3.reuse : lcf.hit [mct3.b,mct3.a] [mct3.cut mct3.rs]
+  decide
+
++ mct3.miss : ¬lcf.hit [mct3.b] [mct3.cut mct3.rs]
+  decide
+
+#axioms mco.indispensable
+#axioms mco.relative_found
+#axioms mnc.focus_min
+#axioms mnc.focus_clean
+#axioms mnc.batch_iff
+#axioms mnc.least
+#axioms mnc.cap
+#axioms mnc.export_ok
+#axioms mnc.export_match
+#axioms mlp.min_rates
+#axioms mlp.min_optimum
+#axioms mlp.min_agree
+#axioms mct3.point

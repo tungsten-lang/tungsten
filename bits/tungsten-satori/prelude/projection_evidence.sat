@@ -1,0 +1,57 @@
+-- A nonzero guard at a projected solution lets us vary x, even when
+-- no single y works throughout the interval. Keep the projection as
+-- a parameter so a cheaper elimination plan can be used in search.
+import rectangle_union_dimension
+
+-> ev.across (f : fq.Form) (g : qf.Form) : fq.Form :=
+  pg.conj f (fq_pos [ic.mul (qf.guard g) (qf.guard g)])
+
++ ev.across_at (x y : ℝ) (f : fq.Form) (g : qf.Form) (k : qf.at x g) :
+    fq.at x y (ev.across f g) ↔ fq.at x y f ∧ qf.at x (fc.free g)
+  rw [ev.across,pg.conj_at]
+  simp only [fc.free,qf.at,k,fq.at,br.value]; constructor <;> intro w <;> exact ⟨w.1,by linarith [w.2]⟩
+
++ ev.project (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g) :
+    tf.Projects r (ev.across f g) (fc.free g)
+  intro x i j; rw [tf.column r _ x i j]
+  have w := pr x i j
+  rw [tf.column r _ x i j] at w
+  constructor
+  · intro k; have a := ((fc.free_at g x).mp k).1
+    obtain ⟨y,h,z⟩ := w.mp a
+    exact ⟨y,h,(ev.across_at x y f g a).mpr ⟨z,k⟩⟩
+  · intro k; obtain ⟨y,h,z⟩ := k
+    have u := ((pg.conj_at x y f _).mp z).1
+    exact ((ev.across_at x y f g (w.mpr ⟨y,h,u⟩)).mp z).2
+
+-> ev.along (l h x : ℝ) (P : ℝ → Prop) : Prop :=
+  l < h ∧ ∃ d : ℝ, 0 < d ∧ ∀ u, l ≤ u → u ≤ h → |u-x| < d → P u
+
++ ev.interval (l h x : ℝ) (P : ℝ → Prop) (i : l ≤ x) (j : x ≤ h)
+    (k : ev.along l h x P) : fc.interval P
+  obtain ⟨w,d,u,v⟩ := k
+  obtain ⟨a,b,m,n⟩ := pg.clip l h x d w i j u
+  refine ⟨a,b,m,?_⟩; intro t s z; obtain ⟨A,B,C⟩ := n t s z
+  exact v t (by linarith) (by linarith) C
+
++ ev.vary_x (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g)
+    (x y : ℝ) (i : tf.inside r x y) (s : r.l < r.h) (k : fq.at x y (ev.across f g)) :
+    fq.at x y f ∧ ev.along r.l r.h x (pg.starts (tf.pairs r f))
+  have u := ((pg.conj_at x y f _).mp k).1
+  have v := ((pg.first_at r f g pr x).mpr ⟨y,i,u⟩).2.2
+  have z := ((ev.across_at x y f g v).mp k).2
+  obtain ⟨d,a,b⟩ := qf.off g x ((fc.free_at g x).mp z).2
+  refine ⟨u,s,d,a,?_⟩; intro t l h m
+  exact (pg.first_at r f g pr t).mp ⟨l,h,(b t m).mpr v⟩
+
++ ev.across_iff (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g) :
+    r.l < r.h ∧ tf.holds r (ev.across f g) ↔ ¬set.finite (pg.starts (tf.pairs r f))
+  constructor
+  · intro w; obtain ⟨s,x,y,i,k⟩ := w
+    have z := (ev.vary_x r f g pr x y i s k).2
+    exact fc.interval_infinite _ (ev.interval _ _ _ _ i.1 i.2.1 z)
+  · rw [←pg.finite_change _ _ (pg.first_at r f g pr),←fc.wide_iff]
+    intro h; obtain ⟨x,i,j,k⟩ := (qf.open_iff _ _ _).mp h.2
+    refine ⟨by linarith,?_⟩
+    rw [←tf.project_iff _ _ _ (ev.project r f g pr),qf.sat_iff]
+    exact ⟨x,by linarith,by linarith,k⟩

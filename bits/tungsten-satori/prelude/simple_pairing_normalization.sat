@@ -1,0 +1,40 @@
+-- Turn the rank-one offset into unit off-diagonal squares.
+-- The diagonal gaps may still depend on the index.
+import symmetric_simple_scalars
+import finite_off_diagonal_sign
+
+-> spn.scale (A : ℕ → ℕ → ℝ) (a : ℕ → ℝ) (i t : ℕ) : ℝ := sqrt (|a i|)*A i t
+
++ spn.pair (k : ℕ) (A C : ℕ → ℕ → ℝ) (a b : ℕ → ℝ) (i j : ℕ) :
+    (finite_l2.dot k (spn.scale A a i) (spn.scale C b j))^2 =
+      |a i|*|b j|*(finite_l2.dot k (A i) (C j))^2
+  have e : finite_l2.dot k (spn.scale A a i) (spn.scale C b j) =
+      sqrt (|a i|)*sqrt (|b j|)*finite_l2.dot k (A i) (C j)
+    unfold finite_l2.dot; rw [←sum_const_mul.real]
+    apply sum_below.congr; intro s hs; unfold spn.scale; ring
+  rw [e,mul_pow.real,mul_pow.real,pow_two.real,(sqrt_spec _ (abs_nonneg.real (a i))).2,
+    pow_two.real,(sqrt_spec _ (abs_nonneg.real (b j))).2]
+
++ spn.normalize (k r : ℕ) (l : 2 < r) (x : ℝ) (A B C D : ℕ → ℕ → ℝ) (u v : ℕ → ℝ)
+    (p : sdl.product k r x A B C D u v) (g : ∀ i < r, sfm.twin k (A i) (B i))
+    (h : ∀ i < r, sfm.twin k (C i) (D i)) :
+    ∃ a b : ℕ → ℝ, ∀ i < r, ∀ j < r,
+      u i*v j*((finite_l2.dot k (spn.scale A a i) (spn.scale C b j))^2-1) = 2*x*fp.unit j i
+  let a := fun i => sdl.ratio k A B C i/u i
+  let b := fun j => sdl.ratio k C D A j/v j
+  have m : ∀ i < r, ∀ j < r,
+      u i*v j*(a i*b j*(finite_l2.dot k (A i) (C j))^2-1) = 2*x*fp.unit j i
+    intro i hi j hj
+    have z : u i*v j*(a i*b j) = sdl.ratio k A B C i*sdl.ratio k C D A j
+      have e : u i*v j*(a i*b j) = (a i*u i)*(b j*v j) := by ring
+      rw [e,a_def,b_def,mul_div_cancel.real _ _ (p.1 i hi).1,mul_div_cancel.real _ _ (p.1 j hj).2]
+    linear_combination ((finite_l2.dot k (A i) (C j))^2)*z+(sdl.scalars k r (by omega) x A B C D u v p g h i j hi hj)
+  have q : ∀ i < r, ∀ j < r, i ≠ j → 0 < a i*b j
+    intro i hi j hj t
+    have w := m i hi j hj; unfold fp.unit at w; rw [if_neg t] at w
+    apply fod.positive _ (finite_l2.dot k (A i) (C j))
+    obtain o | o := (mul_eq_zero.real (u i*v j) (a i*b j*(finite_l2.dot k (A i) (C j))^2-1)).mp (by linarith)
+    · exfalso; exact mul_ne_zero.real _ _ (p.1 i hi).1 (p.1 j hj).2 o
+    · linarith
+  refine ⟨a,b,?_⟩; intro i hi j hj
+  rw [spn.pair,fod.sign r l a b q i hi j hj,m i hi j hj]

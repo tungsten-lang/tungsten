@@ -1,0 +1,50 @@
+-- Replay uses just the proposed direction or interval. For rules
+-- outside the recognized class, use mp.find and mp.check instead.
+import monomial_agreement
+import direction_witness
+
+-> mr.find (d : ℕ) (f : qp.Rule) (t : pg.Test) : ray.Proof :=
+  ray.find d (mr.test 0 0 f) (mr.dir f) (mr.cuts f) t
+
+-> mr.check (d : ℕ) (f : qp.Rule) (t : pg.Test) (c : ray.Proof) : Prop :=
+  mr.ready f ∧ ray.accept d (mr.test 0 0 f) (mr.dir f) (mr.cuts f) t c
+
++ mr.goal (d : ℕ) (f : qp.Rule) (k : mr.ready f) (t : pg.Test) :
+    ray.goal d (mr.test 0 0 f) (mr.dir f) (mr.cuts f) t ↔ mr.rule d f t
+  rw [mr.rates d f t 1 (by linarith)]
+  exact ray.goal_iff d _ _ _ (mr.model d 1 (by linarith) f k) _ (mr.stable f) t
+
++ mr.complete (d : ℕ) (f : qp.Rule) (k : mr.ready f) (t : pg.Test) (a : mr.rule d f t) :
+    mr.check d f t (mr.find d f t)
+  exact ⟨k,ray.complete _ _ _ _ t ((mr.goal d f k t).mpr a)⟩
+
++ mr.sound (d : ℕ) (f : qp.Rule) (t : pg.Test) (c : ray.Proof) (k : mr.check d f t c) :
+    mr.rule d f t
+  exact (mr.goal d f k.1 t).mp (ray.sound d _ _ _ (mr.stable f) t c k.2)
+
++ mr.verified (d : ℕ) (f : qp.Rule) (t : pg.Test) (c : ray.Proof) (k : mr.check d f t c) :
+    qp.simultaneous d f (ray.point c)
+  rw [←qp.simultaneous_iff,qp.attained_at d 1 (by linarith)]
+  exact ray.realize d _ _ _ (mr.model d 1 (by linarith) f k.1) _ t c k.2
+
++ mr.check_iff (d : ℕ) (f : qp.Rule) (k : mr.ready f) (t : pg.Test) :
+    mr.check d f t (mr.find d f t) ↔ pg.flag (qp.dimension d f) t
+  rw [←mr.rule_iff]; constructor
+  · intro a; exact mr.sound d f t _ a
+  · exact mr.complete d f k t
+
+-> mr.confirm (d : ℕ) (f g : qp.Rule) (t : pg.Test) (c : ray.Proof) : Prop :=
+  mr.check d (qp.changed f g) t c
+
++ mr.confirm_iff (d : ℕ) (f g : qp.Rule) (a : mr.ready f) (b : mr.ready g) (t : pg.Test) :
+    ¬qp.agrees d f g t ↔ ∃ c, mr.confirm d f g t c
+  rw [←mr.agrees_iff]; unfold mr.agrees; constructor
+  · intro k; exact ⟨mr.find d (qp.changed f g) t,mr.complete d _ (mr.ready_change f g a b) t (by tauto)⟩
+  · intro k; obtain ⟨c,h⟩ := k; intro m; exact m (mr.sound d (qp.changed f g) t c h)
+
++ mr.conflict (d : ℕ) (f g : qp.Rule) (t : pg.Test) (c : ray.Proof) (k : mr.confirm d f g t c) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ (V db.ap,V db.bp) = ray.point c ∧
+      ∀ s : ℝ, 0 < s → spectral.Point (db.Ndata d s) (fun X => s*log (V X)) ∧
+      ¬(qp.holds (fun X => s*log (V X)) f ↔ qp.holds (fun X => s*log (V X)) g)
+  obtain ⟨V,v,e,w⟩ := mr.verified d (qp.changed f g) t c k
+  refine ⟨V,v,e,?_⟩; intro s i; exact ⟨(w s i).1,(qp.changed_at _ _ _).mp (w s i).2⟩

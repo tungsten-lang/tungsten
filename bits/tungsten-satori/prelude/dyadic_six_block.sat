@@ -1,0 +1,96 @@
+-- Add a distinguished letter q+1. Its degree is two. The old
+-- active letters have degree one, and absence has degree zero.
+-- Only coefficients of degree at most two need prescribed values.
+import dyadic_radix_block
+import dyadic_block_power
+
+-> cw6.entry (q s x t : ℕ) : ℝ :=
+  if x = q+1 then (if t = q+1 then (if s = 2 then 1 else 12*(q:ℝ)) else 0)
+  else dlx.map q s x t
+
+-> cw6.block (q : ℕ) : dlx.Block := dlx.Block.mk (q+1) (q+2) (cw6.entry q)
+
++ cw6.old (q x y z : ℕ) (i : x < q+1) (j : y < q+1) (k : z < q+1) :
+    dlx.coeff (cw6.block q) x y z = dlx.coeff (dlx.radix q) x y z
+  change (∑ t < q+2, cw6.entry q 0 x t * cw6.entry q 1 y t * cw6.entry q 2 z t) = ∑ t < q+2, dlx.map q 0 x t * dlx.map q 1 y t * dlx.map q 2 z t
+  apply sum_below.congr; intro t ht
+  have a : x ≠ q+1 := by omega
+  have b : y ≠ q+1 := by omega
+  have c : z ≠ q+1 := by omega
+  rw [cw6.entry,if_neg a,if_neg b,if_neg c]
+
++ cw6.vacuum (q : ℕ) (p : 0 < q) :
+    (12*(q:ℝ))*dlx.map q 2 0 (q+1) = 1
+  have j := (cast_pos.real q).mpr p
+  have w : 0 < dlx.scale q := mul_pos.real _ _ (mul_pos.real 12 (q:ℝ) (by decide) j) j
+  have b : ¬q+1 < q := by omega
+  have c : q+1 ≠ q := by omega
+  have e : dlx.map q 2 0 (q+1) = (q:ℝ)/dlx.scale q := by simp [dlx.map,dlx.zero,dlx.mass,b,c,dlx.scale]
+  rw [e,←mul_div_assoc.real,dlx.scale,div_self.real _ (by unfold dlx.scale at w; linarith)]
+
++ cw6.side (q s t : ℕ) (h : s < 2) : cw6.entry q s 0 t = 1
+  have e : (0:ℕ) ≠ q+1 := by omega
+  have g : s ≠ 2 := by omega
+  simp [cw6.entry,e,dlx.map,g,dlx.zero]
+
++ cw6.pure (q : ℕ) (p : 0 < q) :
+    dlx.coeff (cw6.block q) (q+1) 0 0 = 1 ∧
+    dlx.coeff (cw6.block q) 0 (q+1) 0 = 1 ∧
+    dlx.coeff (cw6.block q) 0 0 (q+1) = 1
+  have h : (0:ℕ) ≠ q+1 := by omega
+  have a := cw6.vacuum q p
+  have e : cw6.entry q 2 0 (q+1) = dlx.map q 2 0 (q+1) := by rw [cw6.entry,if_neg h]
+  refine ⟨?_,?_,?_⟩
+  · change (∑ t < q+2, cw6.entry q 0 (q+1) t * cw6.entry q 1 0 t * cw6.entry q 2 0 t) = 1
+    apply dr.single (q+2) (q+1) _ _ (by omega)
+    · rw [cw6.side q 1 _ (by decide)]; rw [e]; simp only [cw6.entry,if_pos,mul_one.real,one_mul.real] <;> exact a
+    · intro t ht g; simp [cw6.entry,g]
+  · change (∑ t < q+2, cw6.entry q 0 0 t * cw6.entry q 1 (q+1) t * cw6.entry q 2 0 t) = 1
+    apply dr.single (q+2) (q+1) _ _ (by omega)
+    · rw [cw6.side q 0 _ (by decide)]; rw [e]; simp only [cw6.entry,if_pos,mul_one.real,one_mul.real] <;> exact a
+    · intro t ht g; simp [cw6.entry,g]
+  · change (∑ t < q+2, cw6.entry q 0 0 t * cw6.entry q 1 0 t * cw6.entry q 2 (q+1) t) = 1
+    apply dr.single (q+2) (q+1) _ _ (by omega)
+    · rw [cw6.side q 0 _ (by decide)]; rw [cw6.side q 1 _ (by decide)]; simp [cw6.entry]
+    · intro t ht g; simp [cw6.entry,g]
+
++ cw6.integral (q s x t : ℕ) (h : s < 2) : dsa.int (cw6.entry q s x t)
+  unfold cw6.entry; by_cases r : x = q+1
+  · rw [if_pos r,if_neg (by omega)]
+    by_cases u : t = q+1
+    · rw [if_pos u]
+      have a := dlx.natural (12*q)
+      have b : ((12:ℕ):ℝ) = 12 := by decide
+      rw [cast_mul.real,b] at a; exact a
+    · rw [if_neg u]; exact dsa.zero
+  · rw [if_neg r,dlx.map,if_neg (by omega)]; exact dlx.integer q x t
+
++ cw6.height (q s n : ℕ) (u : s < 2) : ∀ x t, ∃ h, seg.dyadic h (dlx.power (cw6.block q) s n x t)
+  induction n with x t n ih x t
+  · exact ⟨0,da.one 0⟩
+  · obtain ⟨a,v⟩ := dsa.dyadic _ (cw6.integral q s (x%(q+2)) (t%(q+2)) u)
+    obtain ⟨b,w⟩ := ih (x/(q+2)) (t/(q+2))
+    rw [succ_eq_add_one.nat]; simp only [dlx.power]
+    exact ⟨a+b,db.dyadic_mul _ _ _ _ v w⟩
+
+-> cw6.level (q x : ℕ) : ℕ := if x = 0 then 0 else if x = q+1 then 2 else 1
+
++ cw6.nonzero (q x y z : ℕ) (p : 0 < q) (i : x < q+2) (j : y < q+2) (k : z < q+2)
+    (h : dlx.coeff (cw6.block q) x y z ≠ 0) :
+    2 ≤ cw6.level q x + cw6.level q y + cw6.level q z
+  have big : cw6.level q (q+1) = 2 := by unfold cw6.level; rw [if_neg (by omega)]
+  by_cases a : x = q+1
+  · rw [a,big]; omega
+  by_cases b : y = q+1
+  · rw [b,big]; omega
+  by_cases c : z = q+1
+  · rw [c,big]; omega
+  rw [cw6.old q x y z (by omega) (by omega) (by omega)] at h
+  have r : (dlx.radix q).q = q := by rfl
+  obtain ⟨u,v,w⟩ := dlx.sparse _ (dlx.valid q p) x y z (by rw [r]; omega) (by rw [r]; omega) (by rw [r]; omega) h
+  unfold cw6.level; rw [if_neg a,if_neg b,if_neg c]
+  by_cases t : x = 0
+  · obtain ⟨l,m⟩ := u t; rw [if_pos t,if_neg (by omega),if_neg (by omega)]; omega
+  rw [if_neg t]; by_cases d : y = 0
+  · obtain ⟨l,m⟩ := v d; rw [if_pos d,if_neg (by omega)]; omega
+  rw [if_neg d]; omega

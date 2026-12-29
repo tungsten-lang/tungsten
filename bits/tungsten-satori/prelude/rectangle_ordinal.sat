@@ -1,0 +1,39 @@
+-- Natural-number lookup on arbitrary sign formulas in rectangles.
+-- An end answers a rank question, even on an infinite solution set.
+import sample_enumeration
+import lex_rank_query
+import tower_rectangle
+
+-> tf.prefix (r : tf.Rect) (f : fq.Form) : ℕ → ℕ → lx.Result :=
+  lp.prefix r f (fun _ => tf.shadow r f)
+
++ tf.prefix_ok (r : tf.Rect) (f : fq.Form) :
+    lp.Search (tf.verify r f) (tf.pairs r f) (tf.prefix r f)
+  unfold tf.prefix
+  exact lp.search r f (fun _ => tf.shadow r f) (tf.shadow_at r f)
+
++ tf.prefix_eventual (r : tf.Rect) (f : fq.Form) :
+    ∃ j cs, lx.items (tf.verify r f) cs (lp.domain (tf.pairs r f)) ∧
+      ∀ n m : ℕ, j ≤ n → j ≤ m → tf.prefix r f n m = lx_list cs
+  exact lp.settle _ _ _ (tf.prefix_ok r f)
+
++ tf.prefix_stable (r : tf.Rect) (f : fq.Form) (n m k j : ℕ)
+    (a : lx.done (tf.prefix r f n m)) (b : lx.done (tf.prefix r f k j)) :
+    tf.prefix r f n m = tf.prefix r f k j
+  exact lx.agree _ _ _ (tf.prefix_ok r f).enum n m k j a b
+
+-> tf.ordinal (r : tf.Rect) (f : fq.Form) (i n m : ℕ) : lx.Lookup :=
+  lx.select i (tf.prefix r f n m)
+
++ tf.ordinal_hit (r : tf.Rect) (f : fq.Form) (i n m : ℕ) (c : tf.Point)
+    (k : tf.ordinal r f i n m = lx_hit c) :
+    tf.verify r f c ∧ ∃ z, lx.names c z ∧ lx.rank (tf.pairs r f) i z
+  unfold tf.ordinal at k; exact lp.hit _ _ _ (tf.prefix_ok r f) i n m c k
+
++ tf.ordinal_iff (r : tf.Rect) (f : fq.Form) (i : ℕ) (z : ℝ × ℝ) :
+    (∃ n m c, tf.ordinal r f i n m = lx_hit c ∧ lx.names c z) ↔ lx.rank (tf.pairs r f) i z
+  unfold tf.ordinal; exact lp.named_iff _ _ _ (tf.prefix_ok r f) i z
+
++ tf.ordinal_end (r : tf.Rect) (f : fq.Form) (i n m : ℕ) (u : lx.done (tf.prefix r f n m)) :
+    tf.ordinal r f i n m = lx_end ↔ ¬∃ z, lx.rank (tf.pairs r f) i z
+  unfold tf.ordinal; exact lp.end_iff _ _ _ (tf.prefix_ok r f) n m u i

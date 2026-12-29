@@ -1,0 +1,37 @@
+-- Treat the common rate as the unique zero of X^n - 4 on
+-- [1,2]. This also covers the right endpoint when n = 2.
+import polygon_center
+import root_sign
+
+-> pgr.monomial : ℕ → list ℝ
+  | 0 => [1]
+  | n+1 => 0 :: (pgr.monomial n)
+-> pgr.poly (n : ℕ) : list ℝ := ic.add (pgr.monomial n) [-4]
+-> pgr.root (n : ℕ) : alg.Root := alg.Root.mk (pgr.poly n) 1 2
+
++ pgr.monomial_at (n : ℕ) (x : ℝ) : ic.eval x (pgr.monomial n) = x^n
+  induction n with n ih
+  · simp [pgr.monomial,ic.eval]
+  · rw [succ_eq_add_one.nat,pow_succ_left.real]; simp only [pgr.monomial,ic.eval,ih]; ring
+
++ pgr.eval (n : ℕ) (x : ℝ) : ic.eval x (pgr.poly n) = x^n-4
+  rw [pgr.poly,ic.eval_add,pgr.monomial_at]; simp only [ic.eval]; ring
+
++ pgr.value (n : ℕ) (a : 2 ≤ n) : alg.Value (pgr.root n) (dpg.center n)
+  have h := dpg.bound n a
+  have t := dpg.power n (by omega)
+  refine ⟨h.1,h.2,?_,?_,?_⟩
+  · change ic.eval (dpg.center n) (pgr.poly n) = 0
+    rw [pgr.eval,t]; ring
+  · intro x l u e
+    change 1 ≤ x at l
+    change ic.eval x (pgr.poly n) = 0 at e
+    rw [pgr.eval] at e
+    by_cases b : x < dpg.center n
+    · linarith [pow_lt_pow_left.real x (dpg.center n) n (by linarith) b (by omega)]
+    · by_contra bad
+      have q : dpg.center n < x
+        by_contra p; apply bad; linarith
+      linarith [pow_lt_pow_left.real (dpg.center n) x n (by linarith [h.1]) q (by omega)]
+  · intro bad; have e := ic.zeros_eval (pgr.poly n) bad 1
+    rw [pgr.eval] at e; linarith [pow_le_one.real 1 n (by decide) (by decide)]

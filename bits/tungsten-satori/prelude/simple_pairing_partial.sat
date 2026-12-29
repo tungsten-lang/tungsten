@@ -1,0 +1,56 @@
+-- Count large samples via a checked permutation and a prefix length.
+-- No assumption on the order of the sample or its original positions.
+import simple_pairing_inertia
+import simple_pairing_magnitude
+import simple_dyadic_certificate
+import finite_selection_bounds
+
++ sel.permute (n : ℕ) (P : ℕ → Prop) (S : ℕ → ℕ) (h : sws.listing n n S) :
+    sel.count n P = sel.count n (fun i => P (S i))
+  have t := sel.push n n (fun i => P (S i)) P S h (by intro i hi p; exact p)
+  have r : sel.count n P ≤ sel.count n (fun i => P (S i))
+    have u : ∀ j < n, ∃ i < n, S i = j
+      intro j hj; exact nat.surjective_of_injective n S h.1 h.2 j hj
+    choose T v using u
+    apply sel.push n n P (fun i => P (S i)) T
+    · constructor
+      · intro i hi; exact (v i hi).1
+      · intro i hi j hj e
+        have a := (v i hi).2; rw [e,(v j hj).2] at a; exact a.symm
+    · intro i hi p; rw [(v i hi).2]; exact p
+  omega
+
+-> fsw.large (m : ℕ) (D : ℕ → ℝ) : ℕ := sel.count m (fun i => 1 < (D i)^2)
+
++ fsw.tally (m t : ℕ) (D : ℕ → ℝ) (S : ℕ → ℕ) (h : sws.listing m m S)
+    (l : t ≤ m) (p : ∀ i < m, 1 < (D (S i))^2 ↔ i < t) : fsw.large m D = t
+  unfold fsw.large; rw [sel.permute m _ S h,←sel.prefix t m l]
+  apply sum_below.congr; intro i hi; exact sel.same _ _ (p i hi)
+
+-> fsw.admits (k n m : ℕ) (D : ℕ → ℝ) : Prop :=
+  (fsw.large m D+k ≤ n+1 ∧ (m < n ∨ ∃ i < m, 1 < (D i)^2)) ∨
+    ((∃ u < k, k+2 = (2*u+1)^2) ∧ ∀ i < m, (D i)^2 = (k:ℝ)+2)
+
++ spn.partial_magnitude (k n m : ℕ) (s : 3 < k) (y : 2*n = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (h : spn.frame k n A B) (S : ℕ → ℕ) (D : ℕ → ℝ)
+    (l : m ≤ n) (a : sws.listing m n S)
+    (p : ∀ i < m, finite_l2.dot k (A (S i)) (B (S i)) = D i) : fsw.admits k n m D
+  obtain f | f := spn.many k n s y A B h
+  · left; constructor
+    · have t := sel.disjoint n (fun i => spn.gap k A B i < 0) (fun i => 0 < spn.gap k A B i)
+        (by intro i hi u v; linarith)
+      have r : fsw.large m D ≤ sel.count n (fun i => 0 < spn.gap k A B i)
+        apply sel.push m n (fun i => 1 < (D i)^2) _ S a
+        intro i hi d; change 0 < (finite_l2.dot k (A (S i)) (B (S i)))^2-1
+        rw [p i hi]; linarith
+      have b := f.1; unfold spn.inside at b; omega
+    · by_cases t : m < n
+      · left; exact t
+      · right
+        obtain ⟨j,hj,r⟩ := f.2
+        have d : m = n := by omega
+        rw [d] at a p ⊢
+        obtain ⟨i,hi,e⟩ := nat.surjective_of_injective n S a.1 a.2 j hj
+        refine ⟨i,hi,?_⟩; rw [←p i hi,e]; unfold spn.gap at r; linarith
+  · right; refine ⟨f.1,?_⟩
+    intro i hi; rw [←p i hi]; exact f.2 _ (a.1 i hi)

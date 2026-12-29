@@ -1,0 +1,94 @@
+-- A quadratic gap is decided without subdivision. The general
+-- branch is complete in the limit even when the minimum is zero.
+import coefficient_answer
+
+-> ic.vertex (l h : ℝ) (xs : list ℝ) : ℝ := qm.argmin (ic.c2 xs) (ic.c1 xs) l h
+
+-> ic.quick (l h : ℝ) (xs : list ℝ) : ic.Answer :=
+  if 0 ≤ ic.eval (ic.vertex l h xs) xs then ic_yes else ic_no (ic.vertex l h xs)
+
++ ic.quick_ok (l h : ℝ) (ord : l ≤ h) (xs : list ℝ) (q : ic.degree_two xs) :
+    ic.correct l h xs (ic.quick l h xs) ∧ ic.finished (ic.quick l h xs)
+  obtain ⟨lo,hi,f⟩ := qm.minimum (ic.c2 xs) (ic.c1 xs) (ic.c0 xs) l h ord
+  unfold ic.quick
+  by_cases p : 0 ≤ ic.eval (ic.vertex l h xs) xs
+  · rw [if_pos p]; refine ⟨?_,by trivial⟩
+    change ic.on_interval l h xs; intro x a b
+    unfold ic.vertex at p; rw [ic.truncate _ q] at p; rw [ic.truncate _ q]
+    have m := f x a b; linarith
+  · rw [if_neg p]; refine ⟨?_,by trivial⟩
+    change l ≤ ic.vertex l h xs ∧ ic.vertex l h xs ≤ h ∧ ic.eval (ic.vertex l h xs) xs < 0
+    exact ⟨lo,hi,by linarith⟩
+
+-> ic.solve (l h : ℝ) (n : ℕ) (xs : list ℝ) : ic.Answer :=
+  if ic.degree_two xs then ic.quick l h xs else ic.general l h n xs
+
++ ic.solve_ok (l h : ℝ) (ord : l ≤ h) (n : ℕ) (xs : list ℝ) :
+    ic.correct l h xs (ic.solve l h n xs)
+  unfold ic.solve
+  by_cases q : ic.degree_two xs
+  · rw [if_pos q]; exact (ic.quick_ok l h ord xs q).1
+  · rw [if_neg q]; exact ic.general_ok l h ord n xs
+
++ ic.solve_eventual (l h : ℝ) (ord : l ≤ h) (xs : list ℝ) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ic.finished (ic.solve l h m xs)
+  by_cases q : ic.degree_two xs
+  · use 0; intro m le; unfold ic.solve; rw [if_pos q]; exact (ic.quick_ok l h ord xs q).2
+  · obtain ⟨n,f⟩ := ic.general_complete l h ord xs
+    use n; intro m le; unfold ic.solve; rw [if_neg q]; exact f m le
+
++ ic.yes_sound (l h : ℝ) (ord : l ≤ h) (n : ℕ) (xs : list ℝ) (p : ic.solve l h n xs = ic_yes) :
+    ic.on_interval l h xs
+  have u := ic.solve_ok l h ord n xs
+  rw [p] at u; exact u
+
++ ic.no_sound (l h : ℝ) (ord : l ≤ h) (n : ℕ) (xs : list ℝ) (x : ℝ)
+    (p : ic.solve l h n xs = ic_no x) :
+    l ≤ x ∧ x ≤ h ∧ ic.eval x xs < 0
+  have u := ic.solve_ok l h ord n xs
+  rw [p] at u; exact u
+
++ ic.finish_iff (l h : ℝ) (xs : list ℝ) (v : ic.Answer)
+    (p : ic.correct l h xs v) (done : ic.finished v) :
+    (ic.on_interval l h xs ↔ v = ic_yes) ∧ (¬ic.on_interval l h xs ↔ ∃ x, v = ic_no x)
+  cases v with x
+  · have u : ic.on_interval l h xs := by exact p
+    constructor
+    · constructor
+      · intro ok; rfl
+      · intro e; exact u
+    · constructor
+      · intro bad; exfalso; exact bad u
+      · intro f; obtain ⟨y,e⟩ := f
+        have eq : ic.correct l h xs (ic_no y) := by rw [←e]; exact u
+        change l ≤ y ∧ y ≤ h ∧ ic.eval y xs < 0 at eq
+        intro ok; linarith [ok y eq.1 eq.2.1,eq.2.2]
+  · change l ≤ x ∧ x ≤ h ∧ ic.eval x xs < 0 at p
+    have bad : ¬ic.on_interval l h xs
+      intro ok; linarith [ok x p.1 p.2.1,p.2.2]
+    constructor
+    · constructor
+      · intro ok; exfalso; exact bad ok
+      · intro e
+        have u : ic.correct l h xs (ic_no x) := by exact p
+        rw [e] at u; exact u
+    · constructor
+      · intro f; exact ⟨x,rfl⟩
+      · intro e; exact bad
+  · exfalso; exact done
+
++ ic.solve_iff (l h : ℝ) (ord : l ≤ h) (xs : list ℝ) :
+    (∀ x, l ≤ x → x ≤ h → 0 ≤ ic.eval x xs) ↔ ∃ n : ℕ, ic.solve l h n xs = ic_yes
+  constructor
+  · intro p; obtain ⟨n,f⟩ := ic.solve_eventual l h ord xs
+    use n; exact (ic.finish_iff _ _ _ _ (ic.solve_ok l h ord n xs) (f n (by omega))).1.mp p
+  · intro w; obtain ⟨n,p⟩ := w; exact ic.yes_sound l h ord n xs p
+
++ ic.refute_iff (l h : ℝ) (ord : l ≤ h) (xs : list ℝ) :
+    ¬ic.on_interval l h xs ↔ ∃ n : ℕ, ∃ x : ℝ, ic.solve l h n xs = ic_no x
+  constructor
+  · intro p; obtain ⟨n,f⟩ := ic.solve_eventual l h ord xs
+    use n; exact (ic.finish_iff _ _ _ _ (ic.solve_ok l h ord n xs) (f n (by omega))).2.mp p
+  · intro w; obtain ⟨n,x,p⟩ := w
+    obtain ⟨lo,hi,g⟩ := ic.no_sound l h ord n xs x p
+    intro nn; have t := nn x lo hi; linarith

@@ -1,0 +1,58 @@
+-- Integer local maps with an arbitrary coefficient function as output.
+-- No global height or support bound is needed from the caller.
+import dyadic_last_window
+import dyadic_sum_maps
+import dyadic_exact_map
+import dyadic_old_laws
+
+-> xw.maps (n : ℕ) (M : da.Form) (f : (ℕ → ℕ) → ℝ) : Prop :=
+  ∃ W : ℕ → ℕ → ℕ → ℝ, (∀ s i j, dsa.int (W s i j)) ∧ ∀ x, da.act n M W x = f x
+
++ xw.exact (n : ℕ) (M N : da.Form) (m : da.Finite M) (r : da.Finite N)
+    (p : xw.maps n N (da.value n M)) : ∃ h, da.Exact n h M N
+  obtain ⟨W,w,f⟩ := p
+  obtain ⟨A,B,e⟩ := dl.trim n M N m r W
+  obtain ⟨h,g⟩ := dl.uniform n A B W (by intro s hs i j; exact dsa.dyadic _ (w s i j))
+  let V := fun s i j => if s < n then dl.crop A B W s i j else 0
+  refine ⟨h,V,?_,?_⟩
+  · intro s i j; rw [V_def]; by_cases l : s < n
+    · rw [if_pos l]; unfold dl.crop; by_cases a : i ≤ A
+      · apply dr.mask; by_cases b : j ≤ B
+        · rw [if_pos b]; exact g s l i a j b
+        · rw [if_neg b]; exact dr.zero h
+      · unfold db.bit; rw [if_neg a,zero_mul.real]; exact dr.zero h
+    · rw [if_neg l]; exact dr.zero h
+  · intro x
+    have b : da.act n N V x = da.act n N (dl.crop A B W) x
+      unfold da.act; congr 1; funext y; apply da.prod_eq; intro s hs; rw [V_def,if_pos hs]
+    rw [b]; obtain l | u := e x
+    · rw [l,f]
+    · rw [u.1,u.2]
+
++ xw.iso (n : ℕ) (M N : da.Form) (p : da.Iso M N) (f : (ℕ → ℕ) → ℝ)
+    (a : xw.maps n N f) : xw.maps n M f
+  obtain ⟨u,v,e⟩ := p; obtain ⟨W,w,r⟩ := a
+  refine ⟨fun s i j => W s i (u s j),by intro s i j; exact w _ _ _,?_⟩
+  intro x; have z := da.pre n M N (fun _ i => i) u v e W x; rw [r] at z; exact z
+
+-> xw.join (W V : ℕ → ℕ → ℕ → ℝ) (s i j : ℕ) : ℝ :=
+  if db.fst j = 0 then W s i (db.snd j) else V s i (db.snd j)
+
+-> xw.from (d : ℕ) (X : db.Old) (f : (ℕ → ℕ) → ℝ) : Prop :=
+  xw.maps (d+2) (dp.form d X) f
+
++ xw.add (d : ℕ) (X Y : db.Old) (f g : (ℕ → ℕ) → ℝ)
+    (a : xw.from d X f) (b : xw.from d Y g) :
+    xw.from d (db.old.add X Y) (fun x => f x+g x)
+  obtain ⟨W,w,u⟩ := a; obtain ⟨V,v,t⟩ := b
+  apply xw.iso (d+2) _ _ (dp.sum d X Y)
+  refine ⟨xw.join W V,?_,?_⟩
+  · intro s i j; unfold xw.join; by_cases h : db.fst j = 0
+    · rw [if_pos h]; exact w _ _ _
+    · rw [if_neg h]; exact v _ _ _
+  · intro x; rw [dm.act,←u x,←t x]
+    have l : ∀ s i y, xw.join W V s i (db.pair 0 y) = W s i y
+      intro s i y; unfold xw.join; rw [(db.pair_spec _ _).1,(db.pair_spec _ _).2,if_pos (by decide)]
+    have r : ∀ s i y, xw.join W V s i (db.pair 1 y) = V s i y
+      intro s i y; unfold xw.join; rw [(db.pair_spec _ _).1,(db.pair_spec _ _).2,if_neg (by decide)]
+    simp [da.cat,da.act,da.tag,l,r]

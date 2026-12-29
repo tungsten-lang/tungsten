@@ -1,0 +1,66 @@
+-- A book with d pages consists of d two-edge paths with
+-- common endpoints a,b, and a bundle along the spine ab.
+import dyadic_duplicate_endpoint
+
+-> dbook.paths (d : ℕ) : ℕ → db.Old
+  | 0 => db.old.one
+  | n+1 => db.old.mul (dbook.paths d n) (db.old.mul (db.ac d n) (db.bc d n))
+
+-> db.book (d k b : ℕ) : db.Old :=
+  db.old.mul (seg.power db.old (dbook.paths d d) k) (seg.power db.old db.wire b)
+
+-> db.diagonal_wire (q t : ℕ) : db.Old :=
+  db.old.mul (seg.power db.old (sc.num db.old 2) q) (seg.power db.old db.wire t)
+
++ dbook.sum (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (n : ℕ) :
+    H (dbook.paths d n) = ∑ i < n, dc4.path d H i
+  induction n with n ih
+  · exact h.calibrated db.old.one 0 (db.fixed db.old (db.oldBelow d) s).unit
+  · have mul : ∀ A B, H (db.old.mul A B) = H A + H B
+      intro A B; exact h.additive A B (db.old.mul A B) ((db.fixed db.old (db.oldBelow d) s).tensor A B)
+    rw [succ_eq_add_one.nat,sum_below_succ]
+    simp only [dbook.paths,mul,ih,dc4.path]
+
++ dbook.source (d k b : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    H (db.book d k b) = (k:ℝ)*dpath.total d H + (b:ℝ)*H db.wire
+  have op := db.fixed db.old (db.oldBelow d) s
+  have pow := seg.power_price (db.Odata d s) s db.old op H h
+  unfold db.book; unfold dpath.total
+  have mul : ∀ A B, H (db.old.mul A B) = H A + H B
+    intro A B; exact h.additive A B (db.old.mul A B) (op.tensor A B)
+  rw [mul,pow,pow,dbook.sum d s H h d]
+
++ dbook.target (d q t : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    H (db.diagonal_wire q t) = (q:ℝ)*(s*log 2) + (t:ℝ)*H db.wire
+  have op := db.fixed db.old (db.oldBelow d) s
+  have pow := seg.power_price (db.Odata d s) s db.old op H h
+  have a : H (sc.num db.old 2) = s*log 2
+    have u := dj.cost_full d s H h
+    have e := dj.same d _ _ _ _ (dj.form d (dj.prefix d d)) (dj.rep_two d)
+      (by intro i hi; unfold dj.prefix; unfold dj.ends; constructor; intro z; trivial; intro z; omega)
+    unfold dj.cost at u; rw [sc.same_price db.old (db.oldBelow d) s H h _ _ e] at u; exact u
+  unfold db.diagonal_wire
+  have mul : ∀ A B, H (db.old.mul A B) = H A + H B
+    intro A B; exact h.additive A B (db.old.mul A B) (op.tensor A B)
+  rw [mul,pow,pow,a]
+
++ dbook.total (d : ℕ) (H : db.Old → ℝ) (n : ℕ) :
+    (∑ i < n, db.detour d H i) = (∑ i < n, dc4.path d H i) - (n:ℝ)*H db.wire
+  induction n with n ih
+  · simp [sum_below]
+  · rw [succ_eq_add_one.nat,sum_below_succ,sum_below_succ,ih,cast_succ.real]
+    unfold db.detour; ring
+
++ db.book_floor (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    s*log 2 + ((d:ℝ)-1)*H db.wire ≤ dpath.total d H
+  have u := db.detour_sum d s H h
+  rw [dbook.total d H d] at u; unfold dpath.total; nlinarith
+
++ dbook.order (d k b q t : ℕ) :
+    db.oldBelow d (db.diagonal_wire q t) (db.book d k b) ↔
+    ∀ H, spectral.Point (db.Odata d 1) H →
+      (q:ℝ)*(1*log 2)+(t:ℝ)*H db.wire ≤ (k:ℝ)*dpath.total d H + (b:ℝ)*H db.wire
+  rw [db.duality_old d 1 (by decide)]
+  constructor
+  · intro u H h; rw [←dbook.source d k b 1 H h,←dbook.target d q t 1 H h]; exact u H h
+  · intro u H h; rw [dbook.source d k b 1 H h,dbook.target d q t 1 H h]; exact u H h

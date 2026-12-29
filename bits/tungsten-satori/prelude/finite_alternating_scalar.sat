@@ -1,0 +1,43 @@
+import finite_alternating_rigidity
+
++ fal.scalar (k : ℕ) (b : 0 < k) (P : (ℕ → ℝ) → ℕ → ℝ) (r : fal.rich k P)
+    (Q : (ℕ → ℝ) → ℕ → ℝ) (a : ∀ u x, finite_l2.dot k u (P x) = finite_l2.dot k x (Q u)) :
+    ∃ c : ℝ, ∀ x, ∀ i < k, P x i = x i*c
+  refine ⟨P (fp.unit 0) 0,?_⟩
+  intro x i hi
+  let u := fun j => fp.unit i j-1*fp.unit 0 j
+  let w : ℕ → ℝ := fun j => 1
+  have e : finite_l2.dot k u w = 0
+    rw [u_def,fp.subtract,flr.basis k i hi,flr.basis k 0 b,w_def]; ring
+  have p := fal.orth k P r u w e
+  rw [u_def,fp.subtract,flr.basis k i hi,flr.basis k 0 b,fal.line k P r Q a i hi w,
+    fal.line k P r Q a 0 b w,w_def] at p
+  have z : P (fp.unit i) i = P (fp.unit 0) 0 := by linarith
+  rw [fal.line k P r Q a i hi x,z]
+
++ fal.product (k : ℕ) (P : (ℕ → ℝ) → ℕ → ℝ) (c : ℝ)
+    (h : ∀ x, ∀ i < k, P x i = x i*c) (u x : ℕ → ℝ) :
+    finite_l2.dot k u (P x) = finite_l2.dot k u x*c
+  unfold finite_l2.dot; rw [←sum_mul_const.real]
+  apply sum_below.congr; intro i hi; rw [h x i hi]; ring
+
++ fal.negative (k : ℕ) (b : 0 < k) (P : (ℕ → ℝ) → ℕ → ℝ) (r : fal.rich k P)
+    (Q : (ℕ → ℝ) → ℕ → ℝ) (a : ∀ u x, finite_l2.dot k u (P x) = finite_l2.dot k x (Q u))
+    (T C : ℕ → ℕ → ℝ) (s : flr.split k k 0 (flr.diff P) T C) :
+    ∀ u x, finite_l2.dot k u (P x) = -finite_l2.dot k u x
+  obtain ⟨c,h⟩ := fal.scalar k b P r Q a
+  have f : c ≠ 1
+    intro o
+    have g : ∀ x, finite_l2.dot k (flr.diff P x) (fp.unit 0) = 0
+      intro x; rw [flr.diff,fp.subtract,fp.read k 0 _ b,fp.read k 0 _ b,h x 0 b,o]; ring
+    have e := s.2.2 _ g (by intro i hi; omega) (fp.unit 0)
+    rw [flr.basis k 0 b,fp.unit] at e; linarith
+  obtain ⟨v,d,_,⟨i,hi,t⟩,q⟩ := r (fp.unit 0) (fp.unit 0)
+  have l := q (fp.unit 0) (fp.unit i)
+  unfold fal.wedge at l
+  simp only [fal.product k P c h] at l
+  rw [finite_l2.dot_comm k v (fp.unit 0),d,fp.read k i v hi,flr.basis k 0 b (fp.unit 0),fp.unit] at l
+  have j : (c-1)*(c+1)*v i = 0 := by linarith
+  have m : c = -1
+    by_contra z; exact mul_ne_zero.real _ _ (mul_ne_zero.real (c-1) (c+1) (by linarith) (by linarith)) t j
+  intro u x; rw [fal.product k P c h,m]; ring

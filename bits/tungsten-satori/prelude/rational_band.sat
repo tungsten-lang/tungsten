@@ -1,0 +1,46 @@
+-- A closed region q(x)/r(x) ≤ y ≤ p(x)/r(x) over [l,h].
+-- Use the interpolation parameter t in [0,1] even when p(x)=q(x).
+import cubic_decision
+import bivariate_solver
+import continuity
+
+structure rb.Band := (l : ℝ) (h : ℝ) (q : list ℝ) (p : list ℝ) (r : list ℝ)
+
+-> rb.admissible (w : rb.Band) : Prop := w.l ≤ w.h ∧ bc.ordered w.p w.q w.r w.l w.h
+-> rb.valid (w : rb.Band) (rs : list (list ℝ)) : Prop := bc.band rs w.p w.q w.r w.l w.h
+-> rb.inside (w : rb.Band) (x y : ℝ) : Prop :=
+  w.l ≤ x ∧ x ≤ w.h ∧ ic.eval x w.q ≤ y*ic.eval x w.r ∧ y*ic.eval x w.r ≤ ic.eval x w.p
+
+-> rb.y (w : rb.Band) (x t : ℝ) : ℝ :=
+  (ic.eval x w.q + (ic.eval x w.p - ic.eval x w.q)*t) * (1/ic.eval x w.r)
+
++ rb.clear (w : rb.Band) (x t : ℝ) (pos : 0 < ic.eval x w.r) :
+    rb.y w x t * ic.eval x w.r = ic.eval x w.q + (ic.eval x w.p - ic.eval x w.q)*t
+  unfold rb.y
+  rw [mul_assoc.real,mul_div_cancel.real _ _ (by linarith)]; ring
+
++ rb.decode (w : rb.Band) (ok : rb.admissible w) (x t : ℝ) (lo : w.l ≤ x) (hi : x ≤ w.h)
+    (i : 0 ≤ t) (j : t ≤ 1) : rb.inside w x (rb.y w x t)
+  obtain ⟨a,b⟩ := ok.2 x lo hi
+  refine ⟨lo,hi,?_⟩; rw [rb.clear w x t a]
+  have s : 0 ≤ ic.eval x w.p - ic.eval x w.q := by linarith
+  have u := mul_nonneg.real _ _ s i
+  have v := mul_nonneg.real _ (1-t) s (by linarith)
+  constructor <;> nlinarith
+
++ rb.fraction (p q z : ℝ) (a : q ≤ z) (b : z ≤ p) :
+    ∃ t : ℝ, 0 ≤ t ∧ t ≤ 1 ∧ q+(p-q)*t = z
+  by_cases k : p = q
+  · exact ⟨0,by decide,by decide,by linarith⟩
+  · have pos : 0 < p-q := by linarith
+    have e := mul_div_cancel.real (z-q) (p-q) (by linarith)
+    exact ⟨(z-q)/(p-q),(le_div_iff.real _ _ _ pos).mpr (by linarith),(div_le_iff.real _ _ _ pos).mpr (by linarith),by nlinarith⟩
+
++ rb.encode (w : rb.Band) (ok : rb.admissible w) (x y : ℝ) (h : rb.inside w x y) :
+    ∃ t : ℝ, 0 ≤ t ∧ t ≤ 1 ∧ rb.y w x t = y
+  obtain ⟨lo,hi,a,b⟩ := h
+  obtain ⟨t,i,j,e⟩ := rb.fraction _ _ _ a b
+  have pos := (ok.2 x lo hi).1
+  have z : (rb.y w x t-y)*ic.eval x w.r = 0 := by nlinarith [rb.clear w x t pos]
+  refine ⟨t,i,j,?_⟩
+  obtain u | u := (mul_eq_zero.real _ _).mp z <;> linarith

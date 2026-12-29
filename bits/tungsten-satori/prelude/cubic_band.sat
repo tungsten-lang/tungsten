@@ -1,0 +1,54 @@
+-- Exact test between two rational graphs with a common positive
+-- denominator. The two boundary values may agree at some x.
+import cubic_substitution
+
++ hc.homogeneous (a b c d y z : ℝ) :
+    hc.form a b c d (y*z) z = z*z*z*hc.form a b c d y 1
+  unfold hc.form; ring
+
++ bc.scaled (rs : list (list ℝ)) (p q r : list ℝ) (x y u v : ℝ) (deg : bc.low rs)
+    (pos : 0 < ic.eval x r*(u+v)) (e : y*(ic.eval x r*(u+v)) = ic.eval x p*u+ic.eval x q*v) :
+    0 ≤ hc.at (bc.change rs p q r) x u v ↔ 0 ≤ br.value x y rs
+  rw [bc.change_eval,←e,hc.homogeneous,bc.truncate rs x y deg]
+  have t := mul_pos.real _ _ (mul_pos.real _ _ pos pos) pos
+  constructor
+  · intro h; exact hc.unscale _ _ t h
+  · intro h; exact mul_nonneg.real _ _ (by linarith) h
+
++ bc.encode (p q r y : ℝ) (pr : 0 < r) (lo : q ≤ y*r) (hi : y*r ≤ p) :
+    ∃ u v, 0 ≤ u ∧ 0 ≤ v ∧ 0 < r*(u+v) ∧ y*(r*(u+v)) = p*u+q*v
+  by_cases z : p = q
+  · refine ⟨0,1,by decide,by decide,by linarith,?_⟩; linarith
+  · exact ⟨y*r-q,p-y*r,by linarith,by linarith,mul_pos.real _ _ pr (by linarith),by ring⟩
+
++ bc.decode (p q r u v : ℝ) (pr : 0 < r) (ord : q ≤ p) (i : 0 ≤ u) (j : 0 ≤ v) (w : 0 < u+v) :
+    ∃ y, q ≤ y*r ∧ y*r ≤ p ∧ y*(r*(u+v)) = p*u+q*v
+  have pos := mul_pos.real _ _ pr w
+  set y := (p*u+q*v)/(r*(u+v)) with defy
+  have e : y*(r*(u+v)) = p*u+q*v := by rw [defy]; exact mul_div_cancel.real _ _ (by linarith)
+  refine ⟨y,?_,?_,e⟩
+  · have a := mul_nonneg.real (p-q) u (by linarith) i
+    have z := hc.unscale (u+v) (y*r-q) w (by nlinarith); linarith
+  · have b := mul_nonneg.real (p-q) v (by linarith) j
+    have z := hc.unscale (u+v) (p-y*r) w (by nlinarith); linarith
+
+-> bc.band (rs : list (list ℝ)) (p q r : list ℝ) (l h : ℝ) : Prop :=
+  ∀ x y, l ≤ x → x ≤ h → ic.eval x q ≤ y*ic.eval x r → y*ic.eval x r ≤ ic.eval x p → 0 ≤ br.value x y rs
+
+-> bc.ordered (p q r : list ℝ) (l h : ℝ) : Prop :=
+  ∀ x, l ≤ x → x ≤ h → 0 < ic.eval x r ∧ ic.eval x q ≤ ic.eval x p
+
++ bc.section (rs : list (list ℝ)) (p q r : list ℝ) (l h : ℝ) (deg : bc.low rs) (ord : bc.ordered p q r l h) :
+    bc.band rs p q r l h ↔ hc.valid (bc.change rs p q r) l h
+  constructor
+  · intro f x lo hi u v i j
+    obtain ⟨pr,o⟩ := ord x lo hi
+    by_cases z : 0 < u+v
+    · obtain ⟨y,a,b,e⟩ := bc.decode _ _ _ u v pr o i j z
+      exact (bc.scaled rs p q r x y u v deg (mul_pos.real _ _ pr z) e).mpr (f x y lo hi a b)
+    · have a : u = 0 := by linarith
+      have b : v = 0 := by linarith
+      rw [a,b]; unfold hc.form; linarith
+  · intro g x y lo hi a b
+    obtain ⟨u,v,i,j,pos,e⟩ := bc.encode _ _ _ y (ord x lo hi).1 a b
+    exact (bc.scaled rs p q r x y u v deg pos e).mp (g x lo hi u v i j)

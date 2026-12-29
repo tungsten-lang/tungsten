@@ -1,0 +1,17 @@
+import finite_projection_cost
+
+-- A nontrivial diagonal Gram with thirteen positive entries.
+-> xtt.weight (i : ℕ) : ℝ :=
+  if i = 0 then 2 else if i = 1 then 7 else if 3 ≤ i ∧ i ≤ 4 then 11 else if i < 13 then 9 else 0
+-> xtt.W (i j : ℕ) : ℝ := xtt.weight i*fp.unit i j
+-> xtt.P (i j : ℕ) : ℝ := if i < 13 then 0 else fp.unit i j
+-> xtt.R (i j : ℕ) : ℝ := if i < 10 then 0 else fp.unit i j
+
++ xtt.stats : fxt.stats 16 xtt.W
+  decide
+
++ xtt.cost : 10*smq.inner 16 xtt.R xtt.W ≤ 95*smq.tr 16 xtt.R-192
+  exact fxt.cost 16 (by decide) xtt.W xtt.P xtt.R xtt.stats (by decide) (by decide) (by decide) (by decide) (by decide)
+
++ xtt.variance : smq.inner 16 (fov.shift 9 xtt.W xtt.P) (fov.shift 9 xtt.W xtt.P) = 61
+  decide

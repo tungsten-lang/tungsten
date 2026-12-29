@@ -1,0 +1,66 @@
+-- A bounded semiring preorder admits a spectral valuation precisely
+-- when finite diagonals can escape every fixed diagonal bound.
+import strassen_comparison
+
+-> sc.unbounded_diagonals (B : seg.Ops α) (R : α → α → Prop) : Prop :=
+  ∀ k : ℕ, 0 < k → ∃ m : ℕ, 0 < m ∧ ¬R (sc.num B m) (sc.num B k)
+
++ sc.absorbs_units (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (x : α) (e : R (B.add x B.one) x) (m : ℕ) : R (sc.num B m) x
+  have p : ∀ n, R (seg.more B B.one n) x
+    intro n; induction n with n ih
+    · exact h.laws.bottom x
+    · exact h.trans _ _ _ (h.add _ _ B.one ih) e
+  exact p (m-1)
+
++ sc.safe_iff (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (bound : sc.bounded B R) : sc.safe B R ↔ sc.unbounded_diagonals B R
+  constructor
+  · intro safe k pk; refine ⟨k+1,by omega,?_⟩
+    rw [sc.next B k pk]; exact safe (sc.num B k)
+  · intro esc x bad
+    obtain ⟨k,pk,f⟩ := bound x; obtain ⟨m,pm,no⟩ := esc k pk
+    exact no (h.trans _ _ _ (sc.absorbs_units B R h x bad m) f)
+
++ sc.val_iff (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (bound : sc.bounded B R) : (∃ V, sc.Val B R V) ↔ sc.safe B R
+  constructor
+  · intro p; obtain ⟨V,v⟩ := p; intro x bad
+    have e := v.mono _ _ bad; rw [v.add,v.one] at e; linarith
+  · intro safe
+    obtain gain | sep := sc.dichotomy B R h bound B.one B.one
+    · obtain ⟨t,p⟩ := gain
+      exact False.elim (safe (B.mul t B.one) p)
+    · obtain ⟨V,v,e⟩ := sep; exact ⟨V,v⟩
+
++ sc.exists_iff (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (bound : sc.bounded B R) (s : ℝ) (hs : 0 < s) :
+    (∃ H, spectral.Point (db.system B R s) H) ↔ sc.unbounded_diagonals B R
+  rw [←sc.safe_iff B R h bound,←sc.val_iff B R h bound]
+  constructor
+  · intro p; obtain ⟨H,v⟩ := p; exact ⟨fun x => spectral.value s (H x),sc.evaluate B R s hs H v⟩
+  · intro p; obtain ⟨V,v⟩ := p; exact ⟨fun x => s*log (V x),sc.point B R s hs V v⟩
+
+-- The block axiom only constrains strictly positive scales.
++ sc.zero_point (B : seg.Ops α) (R : α → α → Prop) :
+    spectral.Point (db.system B R 0) (fun _ => 0)
+  refine ⟨?_,?_,?_,?_⟩
+  · intro x a m; change db.units B 0 x a at m; unfold db.units at m
+    obtain u | w := m
+    · exact u.2.symm
+    · obtain ⟨n,e,f⟩ := w; rw [f,zero_mul.real]
+  · intro x y r; linarith
+  · intro x y z e; linarith
+  · intro x y z t e p; change z = B.add x y ∧ t = 0 at e; exfalso; linarith
+
++ sc.scale_nonneg (B : seg.Ops α) (R : α → α → Prop) (low : ∀ x, R B.one x)
+    (s : ℝ) (H : α → ℝ) (p : spectral.Point (db.system B R s) H) : 0 ≤ s
+  have e : db.units B s (seg.more B B.one 1) (s*log ((1+1:ℕ):ℝ))
+    right; exact ⟨1,rfl,rfl⟩
+  have t : H B.one ≤ H (seg.more B B.one 1)
+    apply p.monotone; exact low (seg.more B B.one 1)
+  have m : (db.system B R s).mark (seg.more B B.one 1) (s*log ((1+1:ℕ):ℝ)) := by exact e
+  rw [p.calibrated _ _ (db.fixed B R s).unit,p.calibrated _ _ m] at t
+  have a := log_pos ((1+1:ℕ):ℝ) (by decide)
+  by_contra bad
+  have u := mul_pos.real (-s) _ (by linarith) a; nlinarith

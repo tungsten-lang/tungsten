@@ -1,0 +1,90 @@
+-- Choose signs once, at the left endpoint. Multiplying both
+-- cofactors by -1 preserves their product and common-zero test.
+import coefficient_density
+import interval_sign
+import interval_decomposition
+
+-> ic.flip (s : ic.Common) : ic.Common := ic.Common.mk s.g (ic.scale (-1) s.u) (ic.scale (-1) s.v)
+
+-> ic.orient (l : ℝ) (s : ic.Common) : ic.Common :=
+  if 0 ≤ ic.eval l s.u + ic.eval l s.v then s else ic.flip s
+
+-> ic.parts (l : ℝ) (xs : list ℝ) : ic.Common := ic.orient l (ic.factors xs)
+
++ ic.flip_ok (xs : list ℝ) (s : ic.Common) (p : ic.FactorSpec xs s) : ic.FactorSpec xs (ic.flip s)
+  constructor
+  · intro x
+    change ic.eval x xs = ic.eval x s.g*ic.eval x s.g*(ic.eval x (ic.scale (-1) s.u)*ic.eval x (ic.scale (-1) s.v))
+    rw [p.val x,ic.eval_scale,ic.eval_scale]; ring
+  · intro x a b
+    change ic.eval x (ic.scale (-1) s.u) = 0 at a
+    change ic.eval x (ic.scale (-1) s.v) = 0 at b
+    rw [ic.eval_scale] at a b
+    exact p.apart x (by linarith) (by linarith)
+
++ ic.orient_ok (l : ℝ) (xs : list ℝ) (s : ic.Common) (p : ic.FactorSpec xs s) :
+    ic.FactorSpec xs (ic.orient l s) ∧ 0 ≤ ic.eval l (ic.orient l s).u + ic.eval l (ic.orient l s).v
+  unfold ic.orient
+  by_cases h : 0 ≤ ic.eval l s.u + ic.eval l s.v
+  · rw [if_pos h]; exact ⟨p,h⟩
+  · rw [if_neg h]; refine ⟨ic.flip_ok _ _ p,?_⟩
+    change 0 ≤ ic.eval l (ic.scale (-1) s.u)+ic.eval l (ic.scale (-1) s.v)
+    rw [ic.eval_scale,ic.eval_scale]; linarith
+
++ ic.parts_short (xs : list ℝ) (l x : ℝ) (nz : ic.eval l xs ≠ 0)
+    (root : ic.eval x xs = 0) (flat : ic.eval x (ic.slope xs) = 0) :
+    length (ic.parts l xs).u < length xs ∧ length (ic.parts l xs).v < length xs
+  have e := ic.factors_short xs l x nz root flat
+  unfold ic.parts; unfold ic.orient
+  by_cases p : 0 ≤ ic.eval l (ic.factors xs).u + ic.eval l (ic.factors xs).v
+  · rw [if_pos p]; exact e
+  · rw [if_neg p]
+    change length (ic.scale (-1) (ic.factors xs).u) < length xs ∧ length (ic.scale (-1) (ic.factors xs).v) < length xs
+    rw [ic.scale_length,ic.scale_length]; exact e
+
++ ic.oriented_iff (xs : list ℝ) (s : ic.Common) (l h : ℝ) (ord : l < h)
+    (nz : ic.eval l xs ≠ 0) (p : ic.FactorSpec xs s)
+    (start : 0 ≤ ic.eval l s.u + ic.eval l s.v) :
+    ic.on_interval l h xs ↔ ic.on_interval l h s.u ∧ ic.on_interval l h s.v
+  have live : ic.eval l s.g ≠ 0
+    intro z; apply nz; rw [p.val l,z]; ring
+  have a : ∀ x, continuous_at (fun y => ic.eval y s.u) x := by intro x; exact ic.eval_cont _ x
+  have b : ∀ x, continuous_at (fun y => ic.eval y s.v) x := by intro x; exact ic.eval_cont _ x
+  constructor
+  · intro f
+    have c : ∀ x, l ≤ x → x ≤ h → continuous_at (fun y => ic.eval y s.u*ic.eval y s.v) x
+      intro x lo hi; exact continuous_at.mul _ _ x (a x) (b x)
+    have g : ∀ x, l ≤ x → x ≤ h → 0 ≤ ic.eval x s.g*ic.eval x s.g*(ic.eval x s.u*ic.eval x s.v)
+      intro x lo hi; rw [←p.val x]; exact f x lo hi
+    have t := ic.cancel_square s.g l live (fun y => ic.eval y s.u*ic.eval y s.v) l h ord c g
+    have w := mesh.pair_sign _ _ l h start a b p.apart (by linarith) t
+    exact ⟨by intro x lo hi; exact (w x lo hi).1,by intro x lo hi; exact (w x lo hi).2⟩
+  · intro f x lo hi
+    rw [p.val x]
+    have q := mul_nonneg.real _ _ (f.1 x lo hi) (f.2 x lo hi)
+    have u : 0 ≤ ic.eval x s.g*ic.eval x s.g := by nlinarith
+    exact mul_nonneg.real _ _ u q
+
++ ic.parts_iff (xs : list ℝ) (l h : ℝ) (ord : l < h) (nz : ic.eval l xs ≠ 0) :
+    ic.on_interval l h xs ↔ ic.on_interval l h (ic.parts l xs).u ∧ ic.on_interval l h (ic.parts l xs).v
+  have e := ic.orient_ok l xs _ (ic.factor_ok xs l nz)
+  exact ic.oriented_iff xs (ic.parts l xs) l h ord nz e.1 e.2
+
++ ic.parts_progress (xs : list ℝ) (l h : ℝ) (pos : ic.on_interval l h xs)
+    (left : ic.eval l xs ≠ 0) (right : ic.eval h xs ≠ 0)
+    (fail : ¬(∀ x, l ≤ x → x ≤ h → 0 < ic.eval x xs)) :
+    length (ic.parts l xs).u < length xs ∧ length (ic.parts l xs).v < length xs
+  by_contra bad; apply fail; intro x lo hi
+  by_contra weak
+  have root : ic.eval x xs = 0 := by linarith [pos x lo hi]
+  have u : l < x
+    by_contra no; have e : l = x := by linarith
+    apply left; rw [e]; exact root
+  have v : x < h
+    by_contra no; have e : h = x := by linarith
+    apply right; rw [e]; exact root
+  have m : ic.minimum_at xs l h x
+    intro y a b; rw [root]; exact pos y a b
+  have flat := (ic.double_factor xs l h x u v m).1
+  apply bad; apply ic.parts_short xs l x left root
+  rw [ic.slope_eval]; exact flat

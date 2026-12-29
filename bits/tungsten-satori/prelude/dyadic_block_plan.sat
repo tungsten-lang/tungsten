@@ -1,0 +1,35 @@
+-- The existing finite plan test is complete for the term budget
+-- among all real tables with these slices and fixed word data.
+import dyadic_block_screen
+
+-> dlx.using (p : dlx.Plan) (B : dlx.Block) (X Y Z : ℕ) : Prop :=
+  B.q = p.q ∧ p.a+p.b+p.c = p.n ∧ 0 < p.k ∧ 0 < p.m ∧
+  trw.room p.n p.a p.b p.c p.i p.j p.l p.m ∧ trw.test_size p.n p.a p.b p.c p.k p.m ∧
+  B.r^p.n ≤ p.k*2^p.D ∧ 2^X ≤ B.q^p.c ∧ 2^Y ≤ B.q^p.b ∧ 2^Z ≤ B.q^p.a
+
++ dlx.plan_complete (p : dlx.Plan) (X Y Z : ℕ) :
+    (∃ B, dlx.realizes B ∧ dlx.using p B X Y Z) ↔ dlx.fits p X Y Z
+  constructor
+  · intro h; obtain ⟨B,v,e,i,j,m,u,b,c,x,y,z⟩ := h
+    unfold dlx.realizes at v
+    have a := v.width
+    have r := le_trans.nat _ _ _ (pow_le_pow_left.nat (B.q+2) B.r p.n (by omega) (dlb.lower B.r B.q _ _ _ v)) c
+    rw [e] at a r x y z
+    exact ⟨⟨a,i,j,m,u,b,r⟩,x,y,z⟩
+  · intro w; obtain ⟨v,x,y,z⟩ := w; obtain ⟨a,i,j,m,u,b,c⟩ := v
+    exact ⟨dlx.radix p.q,dlx.slices _ (dlx.valid p.q a),rfl,i,j,m,u,b,c,x,y,z⟩
+
+-> dlx.unsigned_fits (p : dlx.Plan) (X Y Z : ℕ) : Prop :=
+  dlx.fits p X Y Z ∧ (3*p.q)^p.n ≤ p.k*2^p.D
+
++ dlx.unsigned_complete (p : dlx.Plan) (X Y Z : ℕ) :
+    (∃ B, dlx.realizes B ∧ dlx.unsigned B ∧ dlx.using p B X Y Z) ↔ dlx.unsigned_fits p X Y Z
+  constructor
+  · intro h; obtain ⟨B,v,g,u⟩ := h
+    refine ⟨(dlx.plan_complete p X Y Z).mp ⟨B,v,u⟩,?_⟩
+    have r := dlb.nonnegative_bound B.r B.q _ _ _ v g.1 g.2.1 g.2.2
+    rw [←u.1]; exact le_trans.nat _ _ _ (pow_le_pow_left.nat (3*B.q) B.r p.n (by omega) r) u.2.2.2.2.2.2.1
+  · intro w; obtain ⟨v,d⟩ := w; obtain ⟨g,x,y,z⟩ := v; obtain ⟨a,i,j,m,u,b,c⟩ := g
+    refine ⟨dlx.spokes p.q,dlx.slices _ (dlx.spokes_valid p.q a),dlx.spokes_nonneg p.q,rfl,i,j,m,u,b,?_,x,y,z⟩
+    have e : 3*p.q = p.q+p.q+p.q := by omega
+    rw [e] at d; exact d

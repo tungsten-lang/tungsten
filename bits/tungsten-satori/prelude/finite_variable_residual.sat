@@ -1,0 +1,37 @@
+-- Subtract weighted rows of Q to leave constant evaluations
+-- on P. The remainder is confined to the line found by differencing.
+import finite_variable_diagonal
+
++ fvd.weighted (n : ℕ) (P Q : ℕ → ℕ → ℝ) (d : ℕ → ℝ)
+    (h : fvd.gram n P Q d) (w : ℕ → ℝ) (i : ℕ) (hi : i < n) :
+    finite_l2.dot n (P i) (finite_l2.transform n Q w) = d i*w i+(∑ j < n, w j)
+  rw [fbi.adjoint,←fp.read n i w hi]; unfold finite_l2.dot
+  rw [←sum_const_mul.real,←sum_add.real]; apply sum_below.congr
+  intro j hj; unfold fbi.map
+  rw [finite_l2.dot_comm n (Q j),h.2 i hi j hj]; ring
+
++ fvd.residual (n : ℕ) (P Q : ℕ → ℕ → ℝ) (d : ℕ → ℝ)
+    (h : fvd.gram n P Q d) (w v z : ℕ → ℝ)
+    (p : ∀ i < n, finite_l2.dot n (P i) v = d i*w i)
+    (q : ∀ j < n, z j = v j-finite_l2.transform n Q w j) :
+    ∀ i < n, finite_l2.dot n (P i) z = -(∑ j < n, w j)
+  intro i hi
+  have t : finite_l2.dot n (P i) z =
+      finite_l2.dot n (P i) v-finite_l2.dot n (P i) (finite_l2.transform n Q w)
+    unfold finite_l2.dot; rw [←sum_sub.real]
+    apply sum_below.congr; intro j hj; rw [q j hj]; ring
+  rw [t,p i hi,fvd.weighted n P Q d h w i hi]; ring
+
+-- The correction is a product, even if the Gram matrix is singular.
++ fvd.factor (n k : ℕ) (P Q : ℕ → ℕ → ℝ) (d : ℕ → ℝ)
+    (h : fvd.gram n P Q d) (Z : ℕ → ℕ → ℕ → ℝ) (c : ℕ → ℕ → ℝ)
+    (p : ∀ i < k, ∀ j < k, ∀ t < n, finite_l2.dot n (P t) (Z i j) = c i j) :
+    ∃ U a b, ∀ i < k, ∀ j < k, ∀ t < n, Z i j t = U i j*Z a b t
+  by_cases g : ∃ i j t, i < k ∧ j < k ∧ t < n ∧ Z i j t ≠ 0
+  · obtain ⟨i,j,t,l,m,a,b⟩ := g
+    refine ⟨fun s u => Z s u t/Z i j t,i,j,?_⟩
+    intro s hs u hu; exact fvd.line n P Q d h _ _ _ _ (p i l j m) (p s hs u hu) t a b
+  · refine ⟨fun i j => 0,0,0,?_⟩
+    intro i hi j hj t ht
+    have v : Z i j t = 0 := by by_contra f; exact g ⟨i,j,t,hi,hj,ht,f⟩
+    rw [v]; ring

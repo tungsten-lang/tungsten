@@ -1,0 +1,60 @@
+-- Concatenate observations for a direct sum. One height-h vector
+-- tested on at most 2^b rows needs at most 2(h+b)+2 bits.
+import modular_slice_bound
+
+-> bf.width (h b : ℕ) : ℕ := h+b+(h+b)+2
+
++ bf.observe (n m h b : ℕ) (V : ℕ → ℕ → ℝ) (sz : (n:ℝ) ≤ 2^b)
+    (ht : ∀ i j, seg.dyadic h (V i j)) :
+    ∃ f, bf.short (bf.width h b*m) f ∧
+      ∀ x y, f x = f y → ∀ i < m, finite_l2.dot n (bf.diff x y) (V i) = 0
+  set F := fun x i => dx.rows n (fun j k => V k j) x i with e
+  have bound : ∀ x i, seg.dyadic (h+b) (F x i)
+    intro x i; rw [e]; unfold dx.rows; apply seg.dyadic_sum h b n _ sz
+    intro j; exact dr.mask h _ (binary.bit x j = 1) (ht i j)
+  have digits : ∀ x, ∃ g : ℕ → ℕ, ∀ i, g i < 2^(bf.width h b) ∧ (g i:ℝ) = 2^(h+b)*F x i+2^(h+b+(h+b))
+    intro x
+    have each : ∀ i, ∃ k : ℕ, k < 2^(bf.width h b) ∧ (k:ℝ) = 2^(h+b)*F x i+2^(h+b+(h+b))
+      intro i; exact dx.offset _ _ (bound x i)
+    exact choice.function _ each
+  obtain ⟨g,u⟩ := choice.function _ digits
+  have bits : ∀ x i, g x i < 2^(bf.width h b) := by intro x i; exact (u x i).1
+  refine ⟨fun x => dx.pack (2^(bf.width h b)) (g x) m,?_,?_⟩
+  · intro x; rw [pow_mul.nat]; exact dx.limit _ _ (bits x) m
+  · intro x y same i hi
+    have eq := dx.unpack _ _ _ (bits x) (bits y) m same i hi
+    have r := (u x i).2; rw [eq,(u y i).2] at r
+    have p := pow_pos.real 2 (h+b) (by linarith)
+    have t : 2^(h+b)*F x i = 2^(h+b)*F y i := by linarith
+    have a : F x i = F y i
+      rw [←mul_div_cancel_left.real (2^(h+b)) (F x i) (by linarith),t,mul_div_cancel_left.real _ _ (by linarith)]
+    have v : bf.diff x y = (fun j => dx.bit x j - 1*dx.bit y j) := by funext j; simp [bf.diff]
+    rw [v,fp.subtract,one_mul.real]; rw [e] at a; unfold dx.rows at a; unfold finite_l2.dot; rw [a]; ring
+
++ bf.zero : bf.short 0 (fun _ => 0)
+  intro x; decide
+
++ bf.empty (D : sl.Box) : bf.cover D (fun _ _ _ => 0) 0
+  refine ⟨0,0,0,fun _ => 0,fun _ => 0,fun _ => 0,bf.zero,bf.zero,bf.zero,?_,?_⟩
+  · simp
+  · intro i j k l m n a b c; simp [sl.test,sum_below.zero.real]
+
++ bf.combine (D : sl.Box) (K L : ℕ → ℕ → ℕ → ℝ) (r s : ℝ) (p : bf.cover D K r) (q : bf.cover D L s) :
+    bf.cover D (fun i j k => K i j k+L i j k) (r+s)
+  obtain ⟨a,b,c,f,g,h,u,v,w,le,x⟩ := p
+  obtain ⟨l,m,n,F,G,H,U,V,W,lo,y⟩ := q
+  refine ⟨a+l,b+m,c+n,bf.join l f F,bf.join m g G,bf.join n h H,bf.pack _ _ _ _ u U,bf.pack _ _ _ _ v V,bf.pack _ _ _ _ w W,?_,?_⟩
+  · simp only [cast_add.real]; nlinarith
+  · intro i j k t r1 r2 e d o
+    obtain ⟨e1,e2⟩ := bf.unpack _ _ _ U i j e
+    obtain ⟨d1,d2⟩ := bf.unpack _ _ _ V k t d
+    obtain ⟨o1,o2⟩ := bf.unpack _ _ _ W r1 r2 o
+    rw [sl.test_add D K L,x i j k t r1 r2 e1 d1 o1,y i j k t r1 r2 e2 d2 o2]; ring
+
++ bf.collect (D : sl.Box) (K : ℕ → ℕ → ℕ → ℕ → ℝ) (r : ℕ → ℝ) (m : ℕ)
+    (g : ∀ i < m, bf.cover D (K i) (r i)) :
+    bf.cover D (fun i j k => ∑ t < m, K t i j k) (∑ t < m, r t)
+  induction m with g m ih g
+  · simp only [sum_below_zero]; exact bf.empty D
+  · rw [succ_eq_add_one.nat]; simp only [sum_below_succ]
+    exact bf.combine D _ _ _ _ (ih (by intro i hi; exact g i (by omega))) (g m (by omega))

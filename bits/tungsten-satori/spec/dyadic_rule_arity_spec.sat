@@ -1,0 +1,70 @@
+import monomial_arity
+
+-> rxa.x : sc.Expr := sc_arg 0
+-> rxa.y : sc.Expr := sc_arg 1
+-> rxa.axes : qp.Rule := qp_or (qp_eq rxa.x sc_one) (qp_eq rxa.y sc_one)
+-> rxa.open : qp.Rule := qp_and (qp_lt (dg.power rxa.y 2) rxa.x) (qp_lt rxa.x (dg.power rxa.y 3))
+-> rxa.fallback : qp.Rule := qp_eq (sc_product rxa.x rxa.x) (sc_sum sc_one sc_one)
+-> rxa.cell : ray.Proof := ray_inner (2/3,3/4)
+
++ rxa.corners : mr.count 0 rxa.axes 0 = fc_exact 2
+  decide
+
++ rxa.rays : mr.count 1 rxa.axes 0 = fc_infinite
+  decide
+
++ rxa.empty : mr.count 0 (dg.meet 4 5) 0 = fc_exact 0
+  decide
+
++ rxa.origin : mr.count 1 (dg.meet 4 5) 0 = fc_exact 1
+  decide
+
++ rxa.common : fc.size (fun z => ∀ d, qp.simultaneous d rxa.axes z) 2
+  have a := mr.count_common rxa.axes 0
+  rw [rxa.corners] at a; exact a
+
++ rxa.combined : ¬set.finite (fun z => ∃ d, qp.simultaneous d rxa.axes z)
+  have a := mr.count_combined rxa.axes 0
+  rw [rxa.rays] at a; exact a
+
++ rxa.some : ∃ d, mr.rule d (dg.meet 4 5) pg_some
+  exact (mr.some_arity _ _).mp (by decide)
+
++ rxa.not_all : ¬∀ d, mr.rule d (dg.meet 4 5) pg_some
+  intro h; have a : ¬mr.rule 0 (dg.meet 4 5) pg_some := by decide
+  exact a (h 0)
+
++ rxa.at_zero : mr.check 0 rxa.open pg_area rxa.cell
+  decide
+
++ rxa.at_five : mr.check 5 rxa.open pg_area rxa.cell
+  exact mr.reuse 0 5 (by omega) _ _ _ rxa.at_zero
+
++ rxa.back : mr.check 0 rxa.open pg_area rxa.cell
+  exact mr.reuse_area 5 0 _ _ rxa.at_five
+
++ rxa.pair (d : ℕ) : qp.simultaneous d rxa.open (ray.point rxa.cell)
+  exact mr.one_pair _ _ _ rxa.at_zero d
+
++ rxa.axes_zero : ¬mr.check 0 rxa.axes pg_many ray_left
+  decide
+
++ rxa.axes_pos : mr.check 5 rxa.axes pg_many ray_left
+  decide
+
++ rxa.no_move : ¬∀ f z, qp.simultaneous 5 f z → qp.simultaneous 0 f z
+  rw [qp.move_iff]; decide
+
++ rxa.fallback_all : ¬mr.ready rxa.fallback ∧ ∀ d, mr.rule d rxa.fallback pg_many
+  rw [←mr.all_arities]; decide
+
++ rxa.sub (d : ℕ) (h : qp.Rule) :
+    mr.rule d (qp_and h (dg.graph 4)) pg_area ↔ mr.rule d (qp_and h (dg.graph 5)) pg_area
+  exact (mr.substitute_all (dg.graph 4) (dg.graph 5) pg_area).mp (by decide) d h
+
+#axioms rxa.corners
+#axioms rxa.common
+#axioms rxa.combined
+#axioms rxa.pair
+#axioms rxa.fallback_all
+#axioms rxa.sub

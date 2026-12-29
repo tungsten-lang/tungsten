@@ -1,0 +1,84 @@
+-- Recognize a positive constant times a monomial. Sums are
+-- allowed when the two summands have identical exponents.
+import linear_directions
+import log_directions
+
+-> mr.coeff : sc.Expr → ℝ
+  | sc_one => 1
+  | sc_arg k => 1
+  | sc_sum a b => mr.coeff a + mr.coeff b
+  | sc_product a b => mr.coeff a * mr.coeff b
+
+-> mr.weight (u v : ℝ) : sc.Expr → ℝ
+  | sc_one => 0
+  | sc_arg k => if k = 0 then u else v
+  | sc_sum a b => mr.weight u v a
+  | sc_product a b => mr.weight u v a + mr.weight u v b
+
+-> mr.X (a : sc.Expr) : ℝ := mr.weight 1 0 a
+-> mr.Y (a : sc.Expr) : ℝ := mr.weight 0 1 a
+
+-> mr.mono : sc.Expr → Prop
+  | sc_one => True
+  | sc_arg k => True
+  | sc_sum a b => mr.mono a ∧ mr.mono b ∧ mr.X a = mr.X b ∧ mr.Y a = mr.Y b
+  | sc_product a b => mr.mono a ∧ mr.mono b
+
++ mr.positive (a : sc.Expr) : 0 < mr.coeff a
+  induction a with k a b i j a b i j <;> simp only [mr.coeff]
+  · linarith
+  · exact mul_pos.real _ _ i j
+
++ mr.linear (u v : ℝ) (a : sc.Expr) :
+    mr.weight u v a = mr.X a*u + mr.Y a*v
+  unfold mr.X; unfold mr.Y
+  induction a with k a b i j a b i j <;> simp only [mr.weight]
+  · ring
+  · by_cases z : k = 0
+    · simp only [if_pos z]; ring
+    · simp only [if_neg z]; ring
+  · rw [i,j]; ring
+
++ mr.equal (u v : ℝ) (a b : sc.Expr) (i : mr.X a = mr.X b) (j : mr.Y a = mr.Y b) :
+    mr.weight u v a = mr.weight u v b
+  rw [mr.linear u v a,mr.linear u v b,i,j]
+
++ mr.evaluate (u v : ℝ) (a : sc.Expr) (ok : mr.mono a) :
+    bi.at a (exp u) (exp v) = mr.coeff a * exp (mr.weight u v a)
+  unfold bi.at
+  induction a with ok k ok a b i j ok a b i j ok <;> simp only [mr.coeff,mr.weight,sc.eval,mr.mono] at ok ⊢
+  · rw [exp_zero]; ring
+  · by_cases z : k = 0
+    · simp only [if_pos z]; ring
+    · simp only [if_neg z]; ring
+  · rw [i ok.1,j ok.2.1,mr.equal u v a b ok.2.2.1 ok.2.2.2]; ring
+  · rw [i ok.1,j ok.2,exp_add]; ring
+
+-> mr.pair (a b : sc.Expr) : Prop := mr.mono a ∧ mr.mono b ∧ mr.coeff a = mr.coeff b
+
+-> mr.diff (u v : ℝ) (a b : sc.Expr) : ℝ := mr.weight u v b - mr.weight u v a
+
++ mr.log (x y : ℝ) (i : 0 < x) (j : 0 < y) (a : sc.Expr) (k : mr.mono a) :
+    0 < bi.at a x y ∧ log (bi.at a x y) = log (mr.coeff a) + mr.weight (log x) (log y) a
+  have e := mr.evaluate (log x) (log y) a k
+  rw [exp_log x i,exp_log y j] at e
+  rw [e]; have p := mr.positive a; have q := exp_pos (mr.weight (log x) (log y) a)
+  exact ⟨mul_pos.real _ _ p q,by rw [log_mul _ _ p q,log_exp]⟩
+
++ mr.gap (x y : ℝ) (i : 0 < x) (j : 0 < y) (a b : sc.Expr) (k : mr.pair a b) :
+    sweep.same (br.value x y (bq.gap a b)) (mr.diff (log x) (log y) a b)
+  have p := mr.log x y i j a k.1; have q := mr.log x y i j b k.2.1
+  have h := log_lt_log _ _ p.1 q.1; have g := log_lt_log _ _ q.1 p.1
+  rw [p.2,q.2,k.2.2] at h g
+  rw [bq.gap_eval]; unfold mr.diff; unfold sweep.same
+  constructor
+  · constructor
+    · intro z; linarith [h.mpr (by linarith)]
+    · intro z; linarith [h.mp (by linarith)]
+  · constructor
+    · intro z; by_contra f; by_cases u : mr.weight (log x) (log y) a < mr.weight (log x) (log y) b
+      · linarith [h.mp (by linarith)]
+      · linarith [g.mp (by linarith)]
+    · intro z; by_contra f; by_cases u : bi.at a x y < bi.at b x y
+      · linarith [h.mpr u]
+      · linarith [g.mpr (by linarith)]

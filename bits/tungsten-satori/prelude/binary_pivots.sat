@@ -1,0 +1,50 @@
+-- A diagonal coordinate projection records the available pivots.
+-- Inspect the two end strings forwards and the port string backwards.
+import binary_fibers
+import dyadic_subset_bound
+
+-> bf.mask (S : ℕ → Prop) (i j : ℕ) : ℝ := if S i then fp.unit i j else 0
+
++ bf.mask_proj (n : ℕ) (S : ℕ → Prop) : fp.proj n (bf.mask S)
+  intro i hi j hj
+  by_cases a : S i
+  · by_cases b : S j
+    · have u : bf.mask S i = fp.unit i := by funext k; simp [bf.mask,fp.unit,a]
+      have v : bf.mask S j = fp.unit j := by funext k; simp [bf.mask,fp.unit,b]
+      rw [u,v]; exact fp.read n j _ hj
+    · have ne : j ≠ i := by intro h; rw [h] at b; exact b a
+      simp [bf.mask,finite_l2.dot,b,fp.unit,ne,sum_below.zero.real]
+  · simp [bf.mask,finite_l2.dot,a,sum_below.zero.real]
+
++ bf.loss (n b : ℕ) (ord f : ℕ → ℕ) (p : bf.short b f) :
+    fp.loss n (bf.mask (bf.free n ord f)) ≤ (b:ℝ)
+  have e : ∀ S : ℕ → Prop, ∀ i, bf.mask S i i = db.bit (S i)
+    intro S i; simp [bf.mask,fp.unit,db.bit]
+  unfold fp.loss; simp only [e]; exact bf.count n b ord f p
+
++ bf.unmask (S : ℕ → Prop) (i : ℕ) (p : 15/16 < bf.mask S i i) : S i
+  by_contra bad; unfold bf.mask at p; rw [if_neg bad] at p; linarith
+
++ bf.pivot (D : sl.Box) (A B : ℕ → ℕ) (t : sl.Regular D A B) (u : 0 ≤ D.u) (v : 0 ≤ D.v)
+    (a b c : ℕ) (f g h : ℕ → ℕ) (x : bf.short a f) (y : bf.short b g) (z : bf.short c h)
+    (cheap : 16*(D.u*(a:ℝ)+D.v*(b:ℝ)+(c:ℝ)) < (D.p:ℝ)) :
+    ∃ k < D.p, bf.free D.a (fun i => i) f (A k) ∧ bf.free D.b (fun i => i) g (B k) ∧
+      bf.free D.p (fun i => D.p-i) h k
+  have p := bf.loss D.a a (fun i => i) f x
+  have q := bf.loss D.b b (fun i => i) g y
+  have r := bf.loss D.p c (fun i => D.p-i) h z
+  have l := mul_le_mul_of_nonneg_left.real _ _ _ p u
+  have m := mul_le_mul_of_nonneg_left.real _ _ _ q v
+  obtain ⟨k,hk,e,w,s⟩ := sl.pivot D A B t
+    (bf.mask (bf.free D.a (fun i => i) f)) (bf.mask (bf.free D.b (fun i => i) g))
+    (bf.mask (bf.free D.p (fun i => D.p-i) h)) (bf.mask_proj _ _) (bf.mask_proj _ _) (bf.mask_proj _ _)
+    (by unfold sl.cost; linarith)
+  exact ⟨k,hk,bf.unmask _ _ e,bf.unmask _ _ w,bf.unmask _ _ s⟩
+
+-> bf.diff (x y i : ℕ) : ℝ := dx.bit x i - dx.bit y i
+
++ bf.delta (x y i : ℕ) (e : binary.bit x i = binary.bit y i) : bf.diff x y i = 0
+  unfold bf.diff; unfold dx.bit; rw [e]; ring
+
++ bf.hit (x y i : ℕ) (a : binary.bit x i = 1) (b : binary.bit y i = 0) : bf.diff x y i = 1
+  simp [bf.diff,dx.bit,db.bit,a,b]

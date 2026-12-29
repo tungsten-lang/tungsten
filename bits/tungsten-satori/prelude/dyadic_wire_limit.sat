@@ -1,0 +1,55 @@
+-- A weak order test by strict approximation. For every positive
+-- integer k, compare k copies with k copies plus one unit. The unit
+-- slack per copy tends to zero. The depth may depend on k.
+import dyadic_wire_strict
+
+-- Keep the input expression as one factor, so a larger multiplier
+-- adds no occurrences of the wire to the transformed polynomial.
+-> ic.integer : ℕ → sc.Expr
+  | 0 => sc_one
+  | n+1 => sc_sum (ic.integer n) sc_one
+
+-> ic.copies (a : sc.Expr) (k : ℕ) : sc.Expr := sc_product (ic.integer (k-1)) a
+
++ ic.integer_eval (x : ℝ) (n : ℕ) : ic.at (ic.integer n) x = ((n+1 : ℕ) : ℝ)
+  unfold ic.at
+  induction n with n ih
+  · simp [ic.integer,sc.eval]
+  · change sc.eval (fun _ => x) (ic.integer n) + 1 = ((n+1+1 : ℕ) : ℝ)
+    rw [ih,cast_succ.real (n+1)]
+
++ db.copies_eval (a : sc.Expr) (k : ℕ) (pk : 0 < k) (q : ℝ) :
+    db.poly (ic.copies a k) q = (k:ℝ)*db.poly a q
+  change ic.at (ic.integer (k-1)) q * db.poly a q = (k:ℝ)*db.poly a q
+  have e : k-1+1 = k := by omega
+  rw [ic.integer_eval,e]
+
+-> db.with_slack (a b : sc.Expr) (k n d : ℕ) : Prop :=
+  db.wire_strict (ic.copies a k) (sc_sum (ic.copies b k) sc_one) n d
+
++ db.slack_iff (a b : sc.Expr) (k : ℕ) (pk : 0 < k) (d : ℕ) :
+    (∃ n, db.with_slack a b k n d) ↔
+      ∀ q : ℝ, 1 ≤ q → q ≤ 2 → (d = 0 → q = 2) → (k:ℝ)*db.poly a q < (k:ℝ)*db.poly b q+1
+  unfold db.with_slack
+  rw [←db.strict_certificate d 1 (by decide),db.strict_wire_iff d 1 (by decide)]
+  have e : ∀ q, db.poly (sc_sum (ic.copies b k) sc_one) q = (k:ℝ)*db.poly b q+1
+    intro q; change db.poly (ic.copies b k) q+1 = (k:ℝ)*db.poly b q+1
+    rw [db.copies_eval b k pk]
+  constructor
+  · intro p q lo hi z; have t := p q lo hi z; rw [db.copies_eval a k pk,e q] at t; exact t
+  · intro p q lo hi z; rw [db.copies_eval a k pk,e q]; exact p q lo hi z
+
++ db.wire_limit (a b : sc.Expr) (d : ℕ) :
+    db.oldBelow d (db.wire_expr a) (db.wire_expr b) ↔
+      ∀ k : ℕ, 0 < k → ∃ n : ℕ, db.with_slack a b k n d
+  rw [db.polynomial_order]
+  constructor
+  · intro p k pk
+    apply (db.slack_iff a b k pk d).mpr
+    intro q lo hi z
+    have e := mul_le_mul_of_nonneg_left.real _ _ _ (p q lo hi z) (cast_nonneg.real k)
+    linarith
+  · intro p q lo hi z
+    apply sc.limit _ _ 1
+    intro k pk; have t := (db.slack_iff a b k pk d).mp (p k pk) q lo hi z
+    linarith

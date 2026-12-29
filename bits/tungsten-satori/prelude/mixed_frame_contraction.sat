@@ -1,0 +1,62 @@
+-- Regroup a symmetric-square identity as a Gram identity on
+-- mixed products. The two frame lists are independent inputs.
+import finite_frame_operator
+import matching_multilinear
+
+-> mxf.cols (A : ℕ → ℕ → ℝ) (c : ℝ) (i t : ℕ) : ℝ := c*A t i
+-> mxf.block (n : ℕ) (A : ℕ → ℕ → ℝ) (c : ℝ) (i j : ℕ) : ℝ := c*sqf.form n A i j
+
++ sqf.simple (k n : ℕ) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
+    (d e c x : ℝ) (p : sqf.frame k n A B d e)
+    (u : c*e = d+(n:ℝ)*e) (v : c*d ≠ 0) (q : c*d = 2*x) :
+    sfm.simple x x k n (mxf.block n A (-1)) (mxf.block n B 1)
+      (mxf.cols A c) (mxf.cols A 1) (mxf.cols B 1) (mxf.cols B 1)
+  intro i a j b l g m h
+  rw [←sqf.identity k n y A B d e c x p u v q i j l m a b g h]
+  have r : (∑ t < n, mxf.cols A c i t*mxf.cols A 1 j t*mxf.cols B 1 l t*mxf.cols B 1 m t) =
+      c*sqf.sum n A B i j l m
+    unfold sqf.sum; rw [←sum_const_mul.real]
+    apply sum_below.congr; intro t ht; unfold mxf.cols; ring
+  rw [r]; unfold sqf.value; unfold mxf.block; ring
+
++ mxf.row (k : ℕ) (A : ℕ → ℕ → ℝ) (c : ℝ) (t : ℕ) (w : ℕ → ℝ) :
+    mmp.form k (mxf.cols A c) t w = c*finite_l2.dot k (A t) w
+  unfold finite_l2.dot; rw [←sum_const_mul.real]
+  unfold mmp.form; apply sum_below.congr; intro i hi; unfold mxf.cols; ring
+
++ mxf.pair (k n : ℕ) (A : ℕ → ℕ → ℝ) (c : ℝ) (w z : ℕ → ℝ) :
+    mmp.pair k (mxf.block n A c) w z = c*fop.form k n A w z
+  rw [←fop.right]; unfold finite_l2.dot; unfold mmp.pair
+  rw [←sum_const_mul.real]; apply sum_below.congr; intro i hi
+  rw [←fop.entry]; unfold finite_l2.dot
+  rw [←sum_const_mul.real,←sum_const_mul.real,←sum_const_mul.real]
+  apply sum_below.congr; intro j hj; unfold mxf.block; ring
+
++ mxf.factor (k : ℕ) (a b u v : ℕ → ℝ) :
+    (∑ i < k, ∑ j < k, a i*b j*u i*v j) = finite_l2.dot k a u*finite_l2.dot k b v
+  unfold finite_l2.dot; rw [←sum_mul_const.real]
+  apply sum_below.congr; intro i hi; rw [←sum_const_mul.real]
+  apply sum_below.congr; intro j hj; ring
+
+-> mxf.mix (k : ℕ) (A B : ℕ → ℕ → ℝ) (a b : ℕ → ℝ) (i : ℕ) : ℝ :=
+  finite_l2.dot k (A i) a*finite_l2.dot k (B i) b
+
+-> mxf.law (k n : ℕ) (A B : ℕ → ℕ → ℝ) (c x : ℝ) : Prop :=
+  ∀ a b u v, c*finite_l2.dot n (mxf.mix k A B a u) (mxf.mix k A B b v) =
+    fop.form k n A a b*fop.form k n B u v+
+      x*(finite_l2.dot k a u*finite_l2.dot k b v+finite_l2.dot k a v*finite_l2.dot k b u)
+
++ mxf.contract (k n : ℕ) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
+    (d e c x : ℝ) (p : sqf.frame k n A B d e)
+    (g : c*e = d+(n:ℝ)*e) (h : c*d ≠ 0) (q : c*d = 2*x) : mxf.law k n A B c x
+  intro a b u v
+  have t := mmp.identity x x k n _ _ _ _ _ _ (sqf.simple k n y A B d e c x p g h q) a b u v
+  have r : (∑ i < k, ∑ j < k, a i*b j*u j*v i) = finite_l2.dot k a v*finite_l2.dot k b u
+    rw [←mxf.factor]; apply sum_below.congr; intro i hi; apply sum_below.congr; intro j hj; ring
+  have w : (∑ t < n, mmp.form k (mxf.cols A c) t a*mmp.form k (mxf.cols A 1) t b*
+      mmp.form k (mxf.cols B 1) t u*mmp.form k (mxf.cols B 1) t v) =
+      c*finite_l2.dot n (mxf.mix k A B a u) (mxf.mix k A B b v)
+    unfold finite_l2.dot; rw [←sum_const_mul.real]
+    apply sum_below.congr; intro i hi
+    rw [mxf.row,mxf.row,mxf.row,mxf.row]; unfold mxf.mix; ring
+  rw [mxf.pair,mxf.pair,w,r,mxf.factor] at t; linarith

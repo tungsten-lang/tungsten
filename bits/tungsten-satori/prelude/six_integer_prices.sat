@@ -1,0 +1,52 @@
+-- Certify a price triple by multiplying three rational bucket
+-- masses raised to their respective multiplicities.
+import six_joint_prices
+
+-> sdp.product (A B C : sdp.Row) (i j l : ℕ) : ℕ := i^A.p*j^B.p*l^C.p
+
+-> sdp.test (q x y z L : ℕ) (A B C : sdp.Row) : Prop :=
+  sdp.valid q A ∧ sdp.valid q B ∧ sdp.valid q C ∧ A.p+B.p+C.p = L ∧
+  q^z*sdp.product A B C A.T B.T C.T ≤ sdp.product A B C A.X B.Y C.Y ∧
+  q^y*sdp.product A B C A.T B.T C.T ≤ sdp.product A B C A.Y B.X C.Y ∧
+  q^x*sdp.product A B C A.T B.T C.T ≤ sdp.product A B C A.Y B.Y C.X ∧
+  sdp.product A B C A.T B.T C.T ≤ sdp.product A B C A.Z B.X C.X ∧
+  sdp.product A B C A.T B.T C.T ≤ sdp.product A B C A.X B.Z C.X ∧
+  sdp.product A B C A.T B.T C.T ≤ sdp.product A B C A.X B.X C.Z
+
++ sdp.pos (A B C : sdp.Row) (i j l : ℕ) (a : 0 < i) (b : 0 < j) (c : 0 < l) :
+    0 < sdp.product A B C i j l
+  exact mul_pos.nat _ _ (mul_pos.nat _ _ (pow_pos.nat _ A.p a) (pow_pos.nat _ B.p b)) (pow_pos.nat _ C.p c)
+
++ sdp.log_product (A B C : sdp.Row) (i j l : ℕ) (a : 0 < i) (b : 0 < j) (c : 0 < l) :
+    log ((sdp.product A B C i j l):ℝ) =
+      (A.p:ℝ)*log (i:ℝ)+(B.p:ℝ)*log (j:ℝ)+(C.p:ℝ)*log (l:ℝ)
+  have p := mul_pos.nat _ _ (pow_pos.nat _ A.p a) (pow_pos.nat _ B.p b)
+  unfold sdp.product
+  rw [cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr p) ((cast_pos.real _).mpr (pow_pos.nat _ C.p c)),wlp.log_pair _ _ _ _ a b,cast_pow.real,log_pow _ _ ((cast_pos.real _).mpr c)]
+
++ sdp.local (q n : ℕ) (h : 0 < q) (A B C : sdp.Row)
+    (u : 0 < A.T) (v : 0 < B.T) (w : 0 < C.T)
+    (i j l : ℕ) (a : 0 < i) (b : 0 < j) (c : 0 < l)
+    (p : q^n*sdp.product A B C A.T B.T C.T ≤ sdp.product A B C i j l) :
+    (n:ℝ)*log (q:ℝ) ≤ sdp.rate A i+sdp.rate B j+sdp.rate C l
+  have r := sdp.pos A B C _ _ _ u v w
+  have s := sdp.pos A B C _ _ _ a b c
+  have m := pow_pos.nat q n h
+  have g := (log_le_log _ _ ((cast_pos.real _).mpr (mul_pos.nat _ _ m r)) ((cast_pos.real _).mpr s)).mpr ((cast_le.real _ _).mpr p)
+  rw [cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr m) ((cast_pos.real _).mpr r),cast_pow.real,log_pow _ _ ((cast_pos.real _).mpr h),sdp.log_product _ _ _ _ _ _ u v w,sdp.log_product _ _ _ _ _ _ a b c] at g
+  unfold sdp.rate; linarith
+
++ sdp.checked (q x y z L : ℕ) (A B C : sdp.Row) (h : 0 < q) (t : sdp.test q x y z L A B C) :
+    sdp.dual q (x:ℝ) (y:ℝ) (z:ℝ) (L:ℝ)
+  obtain ⟨u,v,w,r,ha,hb,hc,hd,he,hf⟩ := t
+  refine ⟨A,B,C,u,v,w,?_,?_,?_,?_,?_,?_,?_⟩
+  · rw [←r,cast_add.real,cast_add.real]
+  · exact sdp.local q z h A B C u.2.2.2.1 v.2.2.2.1 w.2.2.2.1 _ _ _ u.1 v.2.1 w.2.1 ha
+  · exact sdp.local q y h A B C u.2.2.2.1 v.2.2.2.1 w.2.2.2.1 _ _ _ u.2.1 v.1 w.2.1 hb
+  · exact sdp.local q x h A B C u.2.2.2.1 v.2.2.2.1 w.2.2.2.1 _ _ _ u.2.1 v.2.1 w.1 hc
+  · have g := sdp.local q 0 h A B C u.2.2.2.1 v.2.2.2.1 w.2.2.2.1 _ _ _ u.2.2.1 v.1 w.1 (by rw [pow_zero.nat,one_mul.nat]; exact hd)
+    rw [cast_zero.real,zero_mul.real] at g; exact g
+  · have g := sdp.local q 0 h A B C u.2.2.2.1 v.2.2.2.1 w.2.2.2.1 _ _ _ u.1 v.2.2.1 w.1 (by rw [pow_zero.nat,one_mul.nat]; exact he)
+    rw [cast_zero.real,zero_mul.real] at g; exact g
+  · have g := sdp.local q 0 h A B C u.2.2.2.1 v.2.2.2.1 w.2.2.2.1 _ _ _ u.1 v.1 w.2.2.1 (by rw [pow_zero.nat,one_mul.nat]; exact hf)
+    rw [cast_zero.real,zero_mul.real] at g; exact g

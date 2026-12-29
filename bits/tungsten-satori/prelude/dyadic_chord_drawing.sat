@@ -1,0 +1,69 @@
+-- On any noncrossing family the shorter-arc prices are
+-- simultaneously attainable, even with ties and zero gaps.
+import dyadic_chord_step
+import polygon_coordinates
+
++ dhc.outline (d : ℕ) (s : ℝ) (x : ℕ → ℝ) (p : dhc.shape (d+2) (s*log 2) x)
+    (v : ℕ → ℕ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    (∀ i < d+2, dpg.read (d+2) v H i = dhc.gap (d+2) (s*log 2) x i) ↔
+    ∀ i j, i < j → j < d+2 → dhc.rim (d+2) i j →
+      dhx.edge H (v i) (v j) = dhc.dist (s*log 2) x i j
+  have far : ∀ i, i+1 = d+2 → dhc.dist (s*log 2) x 0 i = 2*(s*log 2)-(x i-x 0)
+    intro i e; apply dhc.far
+    have m : i = d+2-1 := by omega
+    rw [m]; exact p.2.2.1
+  constructor
+  · intro r i j a b c
+    obtain E | E := c
+    · have t := r i (by omega)
+      rw [dpg.read,dpg.next,dhc.gap,if_pos (by omega),E,if_pos b] at t
+      rw [dhc.near _ _ _ _ (p.2.2.2 i j E b)]; exact t
+    · obtain ⟨e,f⟩ := E
+      have t := r j b
+      rw [dpg.read,dpg.next,dhc.gap,if_neg (by omega),if_neg (by omega)] at t
+      rw [e,far _ f,dhx.reverse d s H h]; exact t
+  · intro r i a
+    unfold dpg.read; unfold dpg.next; unfold dhc.gap
+    by_cases b : i+1 < d+2
+    · rw [if_pos b,if_pos b,r i (i+1) (by omega) b (by left; rfl),dhc.near _ _ _ _ (p.2.2.2 i (i+1) (by rfl) b)]
+    · rw [if_neg b,if_neg b,dhx.reverse d s H h,r 0 i (by omega) a (by right; exact ⟨rfl,by omega⟩),far i (by omega)]
+
++ dhc.small (d : ℕ) (a : d ≤ 1) (s : ℝ) (hs : 0 < s) (x : ℕ → ℝ) (C : ℕ → ℕ → Prop)
+    (p : dhc.shape (d+2) (s*log 2) x) : dhc.drawing d s x C
+  obtain ⟨H,h,w⟩ := db.polygon_face d s hs _ (dhc.face (d+2) (by omega) (s*log 2) x p)
+  have t := (dhc.outline d s x p (fun i => i) H h).mp w
+  refine ⟨H,h,?_⟩; intro i j b c e
+  apply t i j b c
+  by_cases v : i+1 = j
+  · left; exact v
+  · right; exact ⟨by omega,by omega⟩
+
++ dhc.draw (s : ℝ) (hs : 0 < s) (d : ℕ) :
+    ∀ x C, dhc.shape (d+2) (s*log 2) x → dhc.noncrossing (d+2) C → dhc.drawing d s x C
+  induction d with x C p q d ih x C p q
+  · exact dhc.small 0 (by decide) s hs x C p
+  · rw [succ_eq_add_one.nat] at p q ⊢
+    by_cases a : d = 0
+    · exact dhc.small (d+1) (by omega) s hs x C p
+    · have e : d+1+2 = d+2+1 := by omega
+      rw [e] at p q
+      obtain ⟨r,b,f,g⟩ := dhc.find_ear (d+2+1) (by omega) (s*log 2) x C p q
+      have u := dhc.reduce (d+2) r (by omega) b _ _ p g
+      have v := dhc.pull_ok (d+2) r C q
+      exact dhc.restore d r b s x C f (dhc.surgery (d+2) r (by omega) b (s*log 2) x p g) (ih _ _ u v)
+
++ db.noncrossing_face (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (w : ℕ → ℝ) (p : dpg.face (d+2) (s*log 2) w) (C : ℕ → ℕ → Prop)
+    (q : dhc.noncrossing (d+2) C) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧ (∀ i < d+2, dpg.read (d+2) v H i = w i) ∧
+      ∀ i j, i < j → j < d+2 → C i j →
+        dhx.edge H (v i) (v j) = dhc.dist (s*log 2) (dhc.prefix w) i j
+  obtain ⟨u,b⟩ := dhc.coordinates (d+2) (by omega) (s*log 2) w p
+  obtain ⟨F,f,t⟩ := dhc.draw s hs d _ _ u q
+  obtain ⟨H,h,k⟩ := db.transport_prices d (d+2) v (fun i => i) a.1 (dpg.id (d+2)).1 a.2 (dpg.id (d+2)).2 s F f
+  have e : ∀ i < d+2, dpg.read (d+2) v H i = dhc.gap (d+2) (s*log 2) (dhc.prefix w) i
+    apply (dhc.outline d s _ u v H h).mpr; intro i j l r g
+    rw [k i (by omega) j r]; exact t i j l r (by left; exact g)
+  refine ⟨H,h,?_,?_⟩
+  · intro i hi; rw [e i hi,b i hi]
+  · intro i j l r g; rw [k i (by omega) j r]; exact t i j l r (by right; exact g)

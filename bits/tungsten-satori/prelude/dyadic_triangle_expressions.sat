@@ -1,0 +1,52 @@
+-- Three-variable semiring expressions. Index 0 denotes ap, 1 bp
+-- and all remaining indices ab. Keep the two-wire convention for
+-- the left operand by translating it with trf.pair.
+import dyadic_triangle_minimum
+import expression_fractions
+
+-> trf.args (x y z : α) (i : ℕ) : α := if i = 0 then x else if i = 1 then y else z
+-> trf.at (e : sc.Expr) (x y z : ℝ) : ℝ := sc.eval (trf.args x y z) e
+-> db.tri_expr (e : sc.Expr) : db.New := sc.realize db.new (trf.args db.ap db.bp db.ab) e
+
++ db.tri_eval (d : ℕ) (V : db.New → ℝ) (v : sc.Val db.new (db.newBelow d) V) (e : sc.Expr) :
+    V (db.tri_expr e) = trf.at e (V db.ap) (V db.bp) (V db.ab)
+  unfold db.tri_expr; unfold trf.at
+  apply sc.evaluate_expr db.new (db.newBelow d) V v
+  intro i; by_cases a : i = 0 <;> by_cases b : i = 1 <;> simp [trf.args,a,b]
+
++ trf.pos (x y z : ℝ) (a : 0 < x) (b : 0 < y) (c : 0 < z) (e : sc.Expr) :
+    0 < trf.at e x y z
+  have p : ∀ i, 0 < trf.args x y z i
+    intro i; by_cases l : i = 0 <;> by_cases r : i = 1 <;> simp [trf.args,l,r] <;> linarith
+  exact frx.positive _ p e
+
++ trf.mono (x y z w : ℝ) (a : 0 < x) (b : 0 < y) (c : 0 < z) (r : z ≤ w) (e : sc.Expr) :
+    trf.at e x y z ≤ trf.at e x y w
+  unfold trf.at
+  induction e with i f g u v f g u v
+  · decide
+  · by_cases l : i = 0 <;> by_cases t : i = 1 <;> simp [sc.eval,trf.args,l,t] <;> linarith
+  · simp only [sc.eval]; linarith
+  · exact mul_le_mul.real _ _ _ _ u v (le_of_lt.real _ _ (trf.pos _ _ _ a b c g)) (le_of_lt.real _ _ (trf.pos x y w a b (by linarith) f))
+
+-> trf.pair : sc.Expr → sc.Expr
+  | sc_one => sc_one
+  | sc_arg i => if i = 0 then sc_arg 0 else sc_arg 1
+  | sc_sum f g => sc_sum (trf.pair f) (trf.pair g)
+  | sc_product f g => sc_product (trf.pair f) (trf.pair g)
+
++ trf.two (e : sc.Expr) (x y z : ℝ) : trf.at (trf.pair e) x y z = bi.at e x y
+  unfold trf.at; unfold bi.at
+  induction e with i f g u v f g u v
+  · rfl
+  · by_cases h : i = 0 <;> simp [trf.pair,trf.args,sc.eval,h]
+  · simp only [trf.pair,sc.eval,u,v]
+  · simp only [trf.pair,sc.eval,u,v]
+
++ trf.read_pair (e : sc.Expr) : db.tri_expr (trf.pair e) = db.pair_expr e
+  unfold db.tri_expr; unfold db.pair_expr
+  induction e with i f g u v f g u v
+  · rfl
+  · by_cases h : i = 0 <;> simp [trf.pair,trf.args,sc.realize,h]
+  · simp only [trf.pair,sc.realize,u,v]
+  · simp only [trf.pair,sc.realize,u,v]

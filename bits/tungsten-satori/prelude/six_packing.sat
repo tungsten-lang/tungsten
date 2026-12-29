@@ -1,0 +1,75 @@
+-- The three projections of any admissible family are injective.
+-- Pack a product measure on their degree sequences.
+import six_matching
+
++ cw6.refl (D : ℕ → ℕ) (n : ℕ) : ∀ w, cw6.agree D n w w
+  induction n with w n ih w
+  · trivial
+  · rw [succ_eq_add_one.nat]; simp only [cw6.agree]; exact ih _
+
++ cw6.separate (n a b c d e g k : ℕ) (f h : ℕ → ℕ) (p : cw6.Family n a b c d e g k f h)
+    (i j : ℕ) (u : i < k) (v : j < k) (s : cw6.adj n (f i) (f j)) : i = j
+  have t := (p.member j v).1
+  have o := cw6.clear _ _ _ _ _ _ _ _ (p.member j v).2
+  obtain x | y | z := s
+  · have m : cw6.mix n (f i) (f j) (f j) (f j) := ⟨x,cw6.refl cw6.B n _,cw6.refl cw6.C n _⟩
+    obtain ⟨l,r⟩ := p.face i u j v j v _ t o m
+    exact (r (by omega)).1
+  · have m : cw6.mix n (f j) (f i) (f j) (f j) := ⟨cw6.refl cw6.A n _,y,cw6.refl cw6.C n _⟩
+    obtain ⟨l,r⟩ := p.face j v i u j v _ t o m
+    exact (r (by omega)).2
+  · have m : cw6.mix n (f j) (f j) (f i) (f j) := ⟨cw6.refl cw6.A n _,cw6.refl cw6.B n _,z⟩
+    obtain ⟨l,r⟩ := p.face j v j v i u _ t o m
+    exact (r rfl).2.symm
+
++ cw6.pack (D R : ℕ → ℕ) (r : ∀ j, D j ≤ 2) (k n : ℕ) :
+    ∀ (f : ℕ → ℕ) (P : ℕ → Prop),
+    (∀ i < k, ∀ j < k, P i → P j → cw6.agree D n (f i) (f j) → i = j) →
+    (∑ i < k, sel.hit (P i)*cw6.product (fun j => R (D j)) n (f i)) ≤ (R 0+R 1+R 2)^n
+  induction n with f P h n ih f P h
+  · simp only [cw6.product,mul_one.nat,pow_zero.nat]
+    exact sel.at_most k P (by intro i a j b p q; exact h i a j b p q (by trivial))
+  · rw [succ_eq_add_one.nat] at h ⊢
+    let g := fun i => f i/7
+    let l := fun x i => P i ∧ D (f i%7) = x
+    have a : ∀ x i, i < k → ∀ j < k, l x i → l x j → cw6.agree D n (g i) (g j) → i = j
+      intro x i u j v p q t; rw [l_def] at p q; rw [g_def] at t; apply h i u j v p.1 q.1
+      simp only [cw6.agree]; exact ⟨by rw [p.2,q.2],t⟩
+    have b : ∀ x, R x*(∑ i < k, sel.hit (l x i)*cw6.product (fun j => R (D j)) n (g i)) ≤ R x*(R 0+R 1+R 2)^n
+      intro x; exact mul_le_mul_left.nat _ _ _ (ih g (l x) (a x))
+    have c : R 0*(∑ i < k, sel.hit (l 0 i)*cw6.product (fun j => R (D j)) n (g i)) +
+        R 1*(∑ i < k, sel.hit (l 1 i)*cw6.product (fun j => R (D j)) n (g i)) +
+        R 2*(∑ i < k, sel.hit (l 2 i)*cw6.product (fun j => R (D j)) n (g i)) ≤
+        R 0*(R 0+R 1+R 2)^n + R 1*(R 0+R 1+R 2)^n + R 2*(R 0+R 1+R 2)^n
+      have x := b 0; have y := b 1; have z := b 2; omega
+    rw [←sum_const_mul.nat,←sum_const_mul.nat,←sum_const_mul.nat,←sum_add.nat,←sum_add.nat,←right_distrib.nat,←right_distrib.nat,mul_comm.nat (R 0+R 1+R 2),←pow_succ.nat] at c
+    refine le_trans.nat _ _ _ ?_ c
+    apply sum_le.nat; intro i hi; simp only [cw6.product,g_def,l_def]
+    have h0 := r (f i%7)
+    have m : D (f i%7) = 0 ∨ D (f i%7) = 1 ∨ D (f i%7) = 2 := by omega
+    obtain t | t | t := m <;> by_cases p : P i <;> simp [sel.hit,p,t]
+
++ cw6.capacity (n a b c d e g k : ℕ) (f h : ℕ → ℕ) (p : cw6.Family n a b c d e g k f h)
+    (D R : ℕ → ℕ) (s : D = cw6.A ∨ D = cw6.B ∨ D = cw6.C) :
+    k*cw6.value (fun i => R (D i)) a b c d e g ≤ (R 0+R 1+R 2)^n
+  have r : ∀ i, D i ≤ 2
+    obtain i | i | i := s
+    · rw [i]; exact cw6.range.1
+    · rw [i]; exact cw6.range.2.1
+    · rw [i]; exact cw6.range.2.2
+  have u : ∀ i < k, ∀ j < k, True → True → cw6.agree D n (f i) (f j) → i = j
+    intro i v j w _ _ t; apply cw6.separate n a b c d e g k f h p i j v w
+    obtain l | l | l := s <;> rw [l] at t <;> unfold cw6.adj <;> tauto
+  have t := cw6.pack D R r k n f (fun _ => True) u
+  refine le_trans.nat _ _ _ ?_ t
+  rw [←sum_const.nat]; apply sum_le.nat; intro i v
+  rw [cw6.constant _ _ _ _ _ _ _ _ _ (p.member i v).2]; simp [sel.hit]
+
++ cw6.tags (n a b c d e g k : ℕ) (t : ∃ F H, cw6.Family n a b c d e g k F H) : k ≤ 3^n
+  obtain ⟨F,H,p⟩ := t
+  have b := cw6.capacity n a b c d e g k F H p cw6.A (fun i => 1) (by left; rfl)
+  have r : ∀ j : ℕ, (1:ℕ)^j = 1
+    intro j; induction j with j ih
+    · decide
+    · rw [succ_eq_add_one.nat,pow_succ.nat,ih,one_mul.nat]
+  simp [cw6.value,r] at b; exact b

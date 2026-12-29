@@ -1,0 +1,56 @@
+-- Isolate one attainable first rate and recheck other rules
+-- there. Fixing the first rate need not fix the second rate.
+import dyadic_pair_quantifiers
+import algebraic_sample
+
++ qp.project_iff (d : ℕ) (f : qp.Rule) : qp.sat d f ↔ qf.sat 1 2 (qp.some d f)
+  rw [qp.rates,qf.sat_iff]; constructor
+  · intro v; obtain ⟨x,y,k,u⟩ := v
+    exact ⟨x,k.1.1,k.1.2,(qp.first d f x k.1).mpr ⟨y,k,u⟩⟩
+  · intro v; obtain ⟨x,i,j,h⟩ := v
+    exact ⟨x,(qp.first d f x ⟨i,j⟩).mp h⟩
+
+-> qp.locate (d : ℕ) (f : qp.Rule) (n : ℕ) : alg.Root := qf.locate 1 2 (qp.some d f) n
+-> qp.accept (d : ℕ) (f : qp.Rule) (a : alg.Root) : Prop := qf.accept 1 2 (qp.some d f) a
+
++ qp.checked (d : ℕ) (f : qp.Rule) (a : alg.Root) (ok : qp.accept d f a) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ alg.Value a (V db.ap) ∧ ∀ s : ℝ, 0 < s →
+      spectral.Point (db.Ndata d s) (fun X => s*log (V X)) ∧ qp.holds (fun X => s*log (V X)) f
+  obtain ⟨x,i,j,u,w⟩ := qf.sound 1 2 (qp.some d f) a ok
+  obtain ⟨V,v,e,g⟩ := qp.extend d f x ⟨i,j⟩ w
+  exact ⟨V,v,by rw [e]; exact u,g⟩
+
++ qp.accept_iff (d : ℕ) (f : qp.Rule) : qp.sat d f ↔ ∃ a, qp.accept d f a
+  unfold qp.accept; rw [qp.project_iff,qf.certificate_iff]
+
++ qp.eventual (d : ℕ) (f : qp.Rule) (ok : qp.sat d f) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → qp.accept d f (qp.locate d f n)
+  unfold qp.accept; unfold qp.locate
+  exact qf.complete 1 2 (qp.some d f) ((qp.project_iff d f).mp ok)
+
++ qp.track (d : ℕ) (f : qp.Rule) (ok : qp.sat d f) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧
+      (∀ s : ℝ, 0 < s → spectral.Point (db.Ndata d s) (fun X => s*log (V X)) ∧
+        qp.holds (fun X => s*log (V X)) f) ∧
+      (∀ n : ℕ, (qp.locate d f n).lo ≤ V db.ap ∧ V db.ap ≤ (qp.locate d f n).hi ∧
+        2^n*((qp.locate d f n).hi-(qp.locate d f n).lo) = 1) ∧
+      ∃ k : ℕ, ∀ n : ℕ, k ≤ n → alg.Value (qp.locate d f n) (V db.ap)
+  unfold qp.locate
+  obtain ⟨x,u,b,k,g⟩ := (qf.locate_iff 1 2 (qp.some d f)).mp ((qp.project_iff d f).mp ok)
+  obtain ⟨V,v,e,h⟩ := qp.extend d f x ⟨u.low,u.high⟩ u.yes
+  refine ⟨V,v,h,?_,?_⟩
+  · intro n; rw [e]; have w := b n
+    exact ⟨w.low,w.high,by rw [w.width]; decide⟩
+  · rw [e]; exact ⟨k,g⟩
+
++ qp.possible (d : ℕ) (a : alg.Root) (x : ℝ) (r : bi.in_range x) (u : alg.Value a x)
+    (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    alg.test a (qp.some d f) ↔
+      ∃ H, spectral.Point (db.Ndata d s) H ∧ spectral.value s (H db.ap) = x ∧ qp.holds H f
+  rw [alg.test_iff a x u,qp.some_at d s hs f x r]
+
++ qp.necessary (d : ℕ) (a : alg.Root) (x : ℝ) (r : bi.in_range x) (u : alg.Value a x)
+    (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    alg.test a (qp.each d f) ↔
+      ∀ H, spectral.Point (db.Ndata d s) H → spectral.value s (H db.ap) = x → qp.holds H f
+  rw [alg.test_iff a x u,qp.each_at d s hs f x r]

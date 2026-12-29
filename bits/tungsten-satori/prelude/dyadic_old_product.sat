@@ -1,0 +1,55 @@
+-- Align arbitrary wire splittings with the bare representatives,
+-- then use grouping to characterize the old order by one dense form.
+import dyadic_group
+
++ dm.closed (d : ℕ) (X Y : db.Old) (xs ys : list db.Cell)
+    (x : db.represents X xs) (y : db.represents Y ys) :
+    db.closed_order d xs ys ↔ da.Order (d+2) (da.tensor d 0 xs) (da.tensor d 0 ys)
+  rw [da.closed_iff d xs ys y.2]
+  have a : da.Good 0 xs := by right; exact x.2
+  have b : da.Good 0 ys := by right; exact y.2
+  exact da.equivalent d 0 xs ys a b (dt.nonempty Y ys y)
+
++ dm.align (d : ℕ) (X Y : db.Old) (xs ys : list db.Cell)
+    (x : db.represents X xs) (y : db.represents Y ys) (p : db.oldBelow d X Y) :
+    db.closed_order d xs ys
+  obtain ⟨us,vs,u,v,t⟩ := p
+  have f := db.change_target d X xs us vs x u t
+  have a := (dm.closed d Y Y ys ys y y).mpr (da.reflexive (d+2) (da.tensor d 0 ys))
+  have g := db.change_target d Y vs ys ys v y a
+  exact db.closed_trans d xs vs ys (dt.nonempty Y vs v) (dt.nonempty Y ys y) v.2 y.2 f g
+
++ dm.finite_dense (d : ℕ) (x : list db.Tensor) : da.Finite (dm.dense d x)
+  exact da.finite_table d (dr.lift d ((db.dense x).get d))
+
++ dm.old_iff (d : ℕ) (X Y : db.Old) :
+    db.oldBelow d X Y ↔ da.Order (d+2) (dm.dense d (db.group X)) (dm.dense d (db.group Y))
+  have x := db.rep_old X; have y := db.rep_old Y
+  have u := da.finite_tensor d 0 (map db.bare (db.oldBlocks X))
+  have v := da.finite_tensor d 0 (map db.bare (db.oldBlocks Y))
+  have a := dm.closed d X Y _ _ x y
+  have b := dm.order (d+2) _ _ u v
+  have r := dm.group d X; have s := dm.group d Y
+  have l : da.Finite (dm.blocks d (db.oldBlocks X)) := by exact dm.finite (d+2) _ u
+  have m : da.Finite (dm.blocks d (db.oldBlocks Y)) := by exact dm.finite (d+2) _ v
+  constructor
+  · intro p
+    have t : da.Order (d+2) (dm.blocks d (db.oldBlocks X)) (dm.blocks d (db.oldBlocks Y))
+      exact b.mpr (a.mp (dm.align d X Y _ _ x y p))
+    exact da.change _ _ _ _ _ (da.symm _ _ r) (da.symm _ _ s) l (dm.finite_dense d (db.group Y)) t
+  · intro p
+    have t := da.change _ _ _ _ _ r s (dm.finite_dense d (db.group X)) m p
+    exact ⟨map db.bare (db.oldBlocks X),map db.bare (db.oldBlocks Y),x,y,a.mpr (b.mp t)⟩
+
++ dm.concat (d : ℕ) (X Z : db.Old) :
+    da.Iso (dm.dense d (db.group (db.old.mul X Z)))
+      (da.product (dm.dense d (db.group X)) (dm.dense d (db.group Z)))
+  exact da.lists d d (dr.lift d) (da.lift_one d) (da.lift_mul d) (db.group X) (db.group Z)
+
++ db.mul_old (d : ℕ) (X Y Z : db.Old) (xy : db.oldBelow d X Y) :
+    db.oldBelow d (db.old.mul X Z) (db.old.mul Y Z)
+  rw [dm.old_iff]
+  have x := dm.finite_dense d (db.group X); have y := dm.finite_dense d (db.group Y)
+  have z := dm.finite_dense d (db.group Z)
+  have p := dm.right _ _ _ _ x y z ((dm.old_iff d X Y).mp xy)
+  exact da.change _ _ _ _ _ (dm.concat d X Z) (dm.concat d Y Z) (da.finite_product _ _ x z) (dm.finite_dense d (db.group (db.old.mul Y Z))) p

@@ -1,0 +1,84 @@
+-- An explicit specification by ordered lists of distinct real
+-- roots. Such a list exists, but the query need never construct it.
+import sturm_roots
+
+-> cq.roots (p : list ℝ) (h : ℝ) : list ℝ → ℝ → Prop
+  | [], l => ∀ x, l < x → x < h → ic.eval x p ≠ 0
+  | t :: ts, l => l < t ∧ t < h ∧ ic.eval t p = 0 ∧
+      (∀ x, l < x → x < t → ic.eval x p ≠ 0) ∧ cq.roots p h ts t
+
++ cq.transport (p q : list ℝ) (h : ℝ) (ts : list ℝ) :
+    ∀ l, (∀ x, l < x → x < h → (ic.eval x p = 0 ↔ ic.eval x q = 0)) →
+      cq.roots p h ts l → cq.roots q h ts l
+  induction ts with l f u t ts ih l f u
+  · simp only [cq.roots] at u ⊢; intro x i j z; exact u x i j ((f x i j).mpr z)
+  · simp only [cq.roots] at u ⊢; obtain ⟨i,j,z,w,v⟩ := u
+    refine ⟨i,j,(f t i j).mp z,?_,?_⟩
+    · intro x a b bad; exact w x a b ((f x a (by linarith)).mpr bad)
+    · exact ih t (by intro x a b; exact f x (by linarith) b) v
+
++ cq.splice (p : list ℝ) (t h : ℝ) (z : ic.eval t p = 0) (th : t < h) (us : list ℝ)
+    (b : cq.roots p h us t) (ts : list ℝ) :
+    ∀ l, l < t → cq.roots p t ts l → cq.roots p h (ts ++ (t :: us)) l
+  induction ts with l lt a x xs ih l lt a
+  · simp only [append,cq.roots]; exact ⟨lt,th,z,a,b⟩
+  · simp only [append,cq.roots] at a ⊢; obtain ⟨i,j,u,w,v⟩ := a
+    exact ⟨i,by linarith,u,w,ih x j v⟩
+
++ cq.other_root (p : list ℝ) (t x : ℝ) (z : ic.eval t p = 0) (ne : x ≠ t) :
+    ic.eval x (ic.deflate t p) = 0 ↔ ic.eval x p = 0
+  have e := ic.horner_div t x p; rw [z] at e
+  constructor
+  · intro q; rw [q] at e; nlinarith
+  · intro q; have w : (x-t)*ic.eval x (ic.deflate t p) = 0 := by linarith
+    obtain a | b := (mul_eq_zero.real _ _).mp w <;> linarith
+
++ cq.list_length (n : ℕ) :
+    ∀ p, length p ≤ n → ¬ic.zeros p → ∀ l h, ∃ ts, cq.roots p h ts l
+  induction n with p len nz l h n ih p len nz l h
+  · have s := ic.nz_length p nz; omega
+  · by_cases no : ∀ x, l < x → x < h → ic.eval x p ≠ 0
+    · exact ⟨[],no⟩
+    · have hit : ∃ t, l < t ∧ t < h ∧ ic.eval t p = 0
+        by_contra bad; apply no; intro t a b z; exact bad ⟨t,a,b,z⟩
+      obtain ⟨t,a,b,z⟩ := hit
+      have g := ih _ (ic.shorter t p n len) (cq.live p t nz z)
+      obtain ⟨ts,u⟩ := g l t; obtain ⟨us,v⟩ := g t h
+      have i := cq.transport (ic.deflate t p) p t ts l (by intro x xl xt; exact cq.other_root p t x z (by linarith)) u
+      have j := cq.transport (ic.deflate t p) p h us t (by intro x xt xh; exact cq.other_root p t x z (by linarith)) v
+      exact ⟨ts ++ (t :: us),cq.splice p t h z b us j ts l a i⟩
+
++ cq.enumerate (p : list ℝ) (nz : ¬ic.zeros p) (l h : ℝ) : ∃ ts, cq.roots p h ts l
+  exact cq.list_length (length p) p (by omega) nz l h
+
+-> cq.tally (q : list ℝ) : list ℝ → ℝ
+  | [] => 0
+  | t :: ts => cq.sign (ic.eval t q) + cq.tally q ts
+
++ cq.no_jump (p q : list ℝ) (l h : ℝ) (ord : l < h)
+    (no : ∀ x, l < x → x < h → ic.eval x p ≠ 0) : cq.net (cq.query p q) l h = 0
+  have f : ∀ t, l < t → t < h → cq.jump (cq.query p q) t = 0
+    intro t i j; exact cq.regular p _ t (no t i j)
+  have r : cq.rises (cq.query p q) l h
+    intro t i j; have e := f t i j; unfold cq.jump at e; linarith
+  exact (cq.flat _ (cq.query_germs p q) l h ord r).mpr f
+
++ cq.sturm_tarski (p q : list ℝ) (nz : ¬ic.zeros p) (h : ℝ) (ts : list ℝ) :
+    ∀ l, l < h → cq.roots p h ts l → cq.net (cq.query p q) l h = 2*cq.tally q ts
+  induction ts with l ord u t ts ih l ord u
+  · rw [cq.no_jump p q l h ord u]; simp [cq.tally]
+  · simp only [cq.roots] at u; obtain ⟨i,j,z,w,v⟩ := u
+    have a := cq.no_jump p q l t i w
+    have b := ih t j v
+    have c := cq.query_jump p q nz t; rw [if_pos z] at c
+    unfold cq.jump at c; unfold cq.net at a b ⊢; simp only [cq.tally]; linarith
+
++ cq.count (p : list ℝ) (nz : ¬ic.zeros p) (l h : ℝ) (ord : l < h) (ts : list ℝ)
+    (u : cq.roots p h ts l) : cq.twice l h p = 2*(length ts : ℝ)
+  have e : ∀ xs : list ℝ, cq.tally [1] xs = (length xs : ℝ)
+    intro xs; induction xs with t ys ih
+    · decide
+    · have a : ic.eval t [1] = 1 := by simp only [ic.eval]; ring
+      have b : cq.sign 1 = 1 := by decide
+      simp only [cq.tally,length,cast_succ.real,ih,a,b]; ring
+  unfold cq.twice; rw [cq.sturm_tarski p [1] nz h ts l ord u,e ts]

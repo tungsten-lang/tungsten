@@ -1,0 +1,39 @@
+-- With two independent first vectors the only cancellation
+-- between symmetric products is the skew relation. Pinning
+-- one coordinate removes it.
+import finite_double_kernel
+import symmetric_sparse_contraction
+
++ sdi.cancel (a b : ℝ) (p : a ≠ 0) (h : a*b = 0) : b = 0
+  obtain v | v := (mul_eq_zero.real _ _).mp h
+  · exfalso; exact p v
+  · exact v
+
++ sdi.vanish (k : ℕ) (w z u v : ℕ → ℝ) (i s : ℕ)
+    (a : i < k) (b : s < k) (p : w i ≠ 0) (q : z i = 0) (f : z s ≠ 0) (r : u s = 0)
+    (e : ∀ j < k, ∀ l < k, w j*u l+w l*u j+z j*v l+z l*v j = 0) :
+    ∀ j < k, u j = 0 ∧ v j = 0
+  have y := e i a i a; rw [q] at y
+  have u0 := sdi.cancel (w i) (u i) p (by linarith)
+  have l := e i a s b; rw [q,r,u0] at l
+  have v0 := sdi.cancel (z s) (v i) f (by linarith)
+  have c : ∀ j < k, u j = 0
+    intro j hj; have h := e i a j hj; rw [q,u0,v0] at h
+    exact sdi.cancel (w i) (u j) p (by linarith)
+  have g := e s b s b; rw [r] at g
+  have d := sdi.cancel (z s) (v s) f (by linarith)
+  intro j hj; have m := e s b j hj; rw [r,c j hj,d] at m
+  exact ⟨c j hj,sdi.cancel (z s) (v j) f (by linarith)⟩
+
++ sdi.inject (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) (w z u v : ℕ → ℝ)
+    (e : ∀ t < r+1, alt.eval k X w u t+alt.eval k X z v t = 0)
+    (i s : ℕ) (a : i < k) (b : s < k) (p : w i ≠ 0) (q : z i = 0) (f : z s ≠ 0) (d : u s = 0) :
+    ∀ j < k, u j = 0 ∧ v j = 0
+  apply sdi.vanish k w z u v i s a b p q f d
+  intro j hj l hl
+  have t : finite_l2.dot (r+1) (alt.eval k X w u) (Y j l)+finite_l2.dot (r+1) (alt.eval k X z v) (Y j l) = 0
+    unfold finite_l2.dot; rw [←sum_add.real]
+    apply sum_below.eq_zero.real; intro t ht; linear_combination (Y j l t)*(e t ht)
+  rw [sfm.contract _ _ _ _ _ _ h.2.2 w u j l hj hl,sfm.contract _ _ _ _ _ _ h.2.2 z v j l hj hl] at t
+  exact sdi.cancel x _ h.1 (by linarith)

@@ -1,0 +1,73 @@
+-- Eliminate the second coordinate while demanding infinitely many
+-- admissible values. Test each coefficient before projection.
+import fiber_interior
+
+-> pg.coeff : list ℝ → fq.Form
+  | [] => fq_eq []
+  | a :: p => if ic.zeros p then (if a = 0 then fq_eq [] else fq_pos []) else fq_eq [a::p]
+
++ pg.coeff_at (x y : ℝ) (p : list ℝ) : fq.at x y (pg.coeff p) ↔ ic.eval x p = 0
+  cases p with a p
+  · simp only [pg.coeff,pg.top,ic.eval]
+  · simp only [pg.coeff]; by_cases z : ic.zeros p
+    · rw [if_pos z]; simp only [ic.eval,ic.zeros_eval p z]
+      by_cases h : a = 0
+      · rw [if_pos h]; exact ⟨by intro w; linarith,by intro w; exact pg.top x y⟩
+      · rw [if_neg h]; constructor
+        · intro w; exfalso; exact pg.bot x y w
+        · intro w; exfalso; apply h; linarith
+    · rw [if_neg z]; simp only [fq.at,br.value]; constructor <;> intro h <;> linarith
+
+-> pg.column_eq : list (list ℝ) → fq.Form
+  | [] => fq_eq []
+  | a :: p => pg.conj (pg.coeff a) (pg.column_eq p)
+
++ pg.column_eq_at (x y : ℝ) (p : list (list ℝ)) :
+    fq.at x y (pg.column_eq p) ↔ pg.flat x p
+  unfold pg.flat; unfold ic.zeros
+  induction p with a p i
+  · simp only [pg.column_eq,pg.top,bp.at,all]
+  · simp only [pg.column_eq,pg.conj_at,pg.coeff_at,bp.at,all,i]
+
+-> pg.column_core (f : fq.Form) : fq.Form := pg.compile pg.column_eq f
+
++ pg.column_at (x y : ℝ) (f : fq.Form) :
+    fq.at x y (pg.column_core f) ↔ pg.at (pg.flat x) x y f
+  exact pg.compile_at pg.column_eq (pg.flat x) x y (pg.column_eq_at x y) f
+
+-> tf.wide_formula (r : tf.Rect) (f : fq.Form) : qf.Form :=
+  if r.u < r.w then pg.project r (pg.column_core f) else qf_pos []
+
++ tf.wide_at (r : tf.Rect) (f : fq.Form) (x : ℝ) :
+    fc.sol r.l r.h (tf.wide_formula r f) x ↔ pg.wide (tf.pairs r f) x
+  rw [←pg.fiber_iff]; unfold tf.wide_formula; unfold fc.sol
+  by_cases j : r.u < r.w
+  · rw [if_pos j]; constructor
+    · intro h; obtain ⟨l,k,t⟩ := h
+      rw [pg.project_at r (pg.column_core f) x l k,tf.column r (pg.column_core f) x l k] at t
+      obtain ⟨y,w,g⟩ := t; exact ⟨j,y,w,(pg.column_at x y f).mp g⟩
+    · intro h; obtain ⟨u,y,w,g⟩ := h
+      refine ⟨w.1,w.2.1,?_⟩
+      rw [pg.project_at r (pg.column_core f) x w.1 w.2.1,tf.column r (pg.column_core f) x w.1 w.2.1]
+      exact ⟨y,w,(pg.column_at x y f).mpr g⟩
+  · rw [if_neg j]; constructor
+    · intro h; have k : (0 : ℝ) < 0 := h.2.2; exfalso; linarith
+    · intro h; exfalso; exact j h.1
+
+-> tf.wide_count (r : tf.Rect) (f : fq.Form) : fc.Answer :=
+  qf.count r.l r.h (tf.wide_formula r f)
+
++ tf.wide_ok (r : tf.Rect) (f : fq.Form) :
+    fc.correct (pg.wide (tf.pairs r f)) (tf.wide_count r f)
+  exact fc.transfer _ _ _ (tf.wide_at r f) (fc.count_ok r.l r.h (tf.wide_formula r f))
+
++ tf.wide_done (r : tf.Rect) (f : fq.Form) : fc.done (tf.wide_count r f)
+  exact fc.count_done _ _ _
+
++ tf.wide_infinite (r : tf.Rect) (f : fq.Form) :
+    tf.wide_count r f = fc_infinite ↔ tf.interior r f
+  rw [tf.interior_rich]; exact fc.infinite_iff _ _ (tf.wide_ok r f) (tf.wide_done r f)
+
++ tf.wide_exact (r : tf.Rect) (f : fq.Form) (m : ℝ) :
+    tf.wide_count r f = fc_exact m ↔ fc.size (pg.wide (tf.pairs r f)) m
+  exact fc.exact_iff _ _ (tf.wide_ok r f) (tf.wide_done r f) m

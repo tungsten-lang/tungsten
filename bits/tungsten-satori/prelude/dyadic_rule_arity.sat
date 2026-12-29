@@ -1,0 +1,101 @@
+-- Arity zero has the smallest region. Any positive arity has
+-- the largest. The same pair works at all positive scales,
+-- though the realizing valuation may depend on the arity.
+import monomial_count
+
++ qp.rates_at (d : ℕ) (f : qp.Rule) (z : ℝ × ℝ) (s : ℝ) (hs : 0 < s) :
+    qp.simultaneous d f z ↔ qp.attained d s f z
+  rw [←qp.simultaneous_iff,qp.attained_at d s hs]
+
++ qp.move (d e : ℕ) (k : e = 0 → d = 0) (f : qp.Rule) (z : ℝ × ℝ) :
+    qp.simultaneous d f z → qp.simultaneous e f z
+  cases z with x y h
+  rw [qp.rates_at d f (x,y) 1 (by linarith),←qp.attained_xy d 1 (by linarith)] at h
+  rw [qp.rates_at e f (x,y) 1 (by linarith),←qp.attained_xy e 1 (by linarith)]
+  exact ⟨⟨h.1.1,h.1.2.1,by intro j; exact h.1.2.2 (k j)⟩,h.2⟩
+
++ qp.move_iff (d e : ℕ) :
+    (∀ f z, qp.simultaneous d f z → qp.simultaneous e f z) ↔ (e = 0 → d = 0)
+  constructor
+  · intro h i; by_contra j
+    have u : qp.attained d 1 (dg.meet 1 2) (1,1)
+      exact (dg.intersection d 1 2 (by decide) 1 (by linarith) 1 1).mpr ⟨j,rfl,rfl⟩
+    have p := (qp.rates_at d (dg.meet 1 2) (1,1) 1 (by linarith)).mpr u
+    have v := (qp.rates_at e (dg.meet 1 2) (1,1) 1 (by linarith)).mp (h (dg.meet 1 2) (1,1) p)
+    exact ((dg.intersection e 1 2 (by decide) 1 (by linarith) 1 1).mp v).1 i
+  · intro k f z; exact qp.move d e k f z
+
++ qp.common (f : qp.Rule) (z : ℝ × ℝ) :
+    qp.simultaneous 0 f z ↔ ∀ d, qp.simultaneous d f z
+  constructor
+  · intro a d; exact qp.move 0 d (by intro h; rfl) f z a
+  · intro h; exact h 0
+
++ qp.combined (f : qp.Rule) (z : ℝ × ℝ) :
+    qp.simultaneous 1 f z ↔ ∃ d, qp.simultaneous d f z
+  constructor
+  · intro a; exact ⟨1,a⟩
+  · intro h; obtain ⟨d,a⟩ := h; exact qp.move d 1 (by omega) f z a
+
++ mr.simultaneous (d : ℕ) (f : qp.Rule) (t : pg.Test) :
+    mr.rule d f t ↔ pg.large (qp.simultaneous d f) t
+  rw [mr.rates d f t 1 (by linarith),←pg.flag_rank,←pg.flag_rank]
+  have a : pg.rank (qp.simultaneous d f) = pg.rank (qp.attained d 1 f)
+    apply pg.rank_change; intro z; exact qp.rates_at d f z 1 (by linarith)
+  rw [a]
+
++ mr.move (d e : ℕ) (k : e = 0 → d = 0) (f : qp.Rule) (t : pg.Test) :
+    mr.rule d f t → mr.rule e f t
+  rw [mr.simultaneous,mr.simultaneous]; exact pg.large_mono _ _ (qp.move d e k f) t
+
++ mr.all_arities (f : qp.Rule) (t : pg.Test) :
+    mr.rule 0 f t ↔ ∀ d, mr.rule d f t
+  constructor
+  · intro a d; exact mr.move 0 d (by intro h; rfl) f t a
+  · intro h; exact h 0
+
++ mr.some_arity (f : qp.Rule) (t : pg.Test) :
+    mr.rule 1 f t ↔ ∃ d, mr.rule d f t
+  constructor
+  · intro a; exact ⟨1,a⟩
+  · intro h; obtain ⟨d,a⟩ := h; exact mr.move d 1 (by omega) f t a
+
++ mr.common (f : qp.Rule) (t : pg.Test) :
+    (∀ d, mr.rule d f t) ↔ pg.large (fun z => ∀ d, qp.simultaneous d f z) t
+  rw [←mr.all_arities,mr.simultaneous,←pg.flag_rank,←pg.flag_rank,pg.rank_change _ _ (qp.common f)]
+
++ mr.combined (f : qp.Rule) (t : pg.Test) :
+    (∃ d, mr.rule d f t) ↔ pg.large (fun z => ∃ d, qp.simultaneous d f z) t
+  rw [←mr.some_arity,mr.simultaneous,←pg.flag_rank,←pg.flag_rank,pg.rank_change _ _ (qp.combined f)]
+
++ mr.universal (f : qp.Rule) :
+    mr.valid 1 f ↔ ∀ d : ℕ, ∀ s : ℝ, 0 < s → ∀ H, spectral.Point (db.Ndata d s) H → qp.holds H f
+  constructor
+  · intro a d s i; apply (mr.valid_iff d f s i).mp
+    intro b; exact a (mr.move d 1 (by omega) (qp_not f) pg_some b)
+  · intro a; exact (mr.valid_iff 1 f 1 (by linarith)).mpr (a 1 1 (by linarith))
+
++ mr.substitute_all (f g : qp.Rule) (t : pg.Test) :
+    mr.agrees 1 f g t ↔ ∀ d h, mr.rule d (qp_and h f) t ↔ mr.rule d (qp_and h g) t
+  constructor
+  · intro a d; apply (mr.substitute_iff d f g t).mp
+    intro b; exact a (mr.move d 1 (by omega) (qp.changed f g) t b)
+  · intro a; exact (mr.substitute_iff 1 f g t).mpr (a 1)
+
++ mr.dimension_common (f : qp.Rule) :
+    pg.kind (fun z => ∀ d, qp.simultaneous d f z) (mr.dimension 0 f)
+  rw [mr.dimension_eq]; exact pg.kind_change _ _ (qp.common f) _ (qp.dimension_uniform 0 f)
+
++ mr.dimension_combined (f : qp.Rule) :
+    pg.kind (fun z => ∃ d, qp.simultaneous d f z) (mr.dimension 1 f)
+  rw [mr.dimension_eq]; exact pg.kind_change _ _ (qp.combined f) _ (qp.dimension_uniform 1 f)
+
++ mr.count_common (f : qp.Rule) (n : ℕ) :
+    fc.correct (fun z => ∀ d, qp.simultaneous d f z) (mr.count 0 f n)
+  refine fc.transfer (qp.attained 0 1 f) _ _ ?_ (mr.count_ok 0 1 (by linarith) f n)
+  intro z; rw [←qp.rates_at 0 f z 1 (by linarith),qp.common]
+
++ mr.count_combined (f : qp.Rule) (n : ℕ) :
+    fc.correct (fun z => ∃ d, qp.simultaneous d f z) (mr.count 1 f n)
+  refine fc.transfer (qp.attained 1 1 f) _ _ ?_ (mr.count_ok 1 1 (by linarith) f n)
+  intro z; rw [←qp.rates_at 1 f z 1 (by linarith),qp.combined]

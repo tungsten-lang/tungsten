@@ -1,0 +1,79 @@
+import rectangle_dimension
+import band_fiber_projection
+-> pdr.r : tf.Rect := tf.Rect.mk 1 2 1 2
+-> pdr.line : fq.Form := fq_eq [[0,-1],[1]]
+-> pdr.cols : fq.Form := fq_eq [[2,-3,1]]
+-> pdr.up : fq.Form := fq_pos [[0,-1],[1]]
+-> pdr.all : fq.Form := fq_eq [[],[0,0]]
+-> pdr.cross : fq.Form := fq_eq [[1,-1],[-1,1]]
+-> pdr.band : rb.Band := rb.Band.mk 1 2 [2] [0,2] [0,1]
+
++ pdr.diagonal : tf.dimension pdr.r pdr.line = pg_curve
+  decide
+
++ pdr.diagonal_count : tf.wide_count pdr.r pdr.line = fc_exact 0
+  decide
+
++ pdr.edges : tf.dimension pdr.r pdr.cols = pg_curve
+  decide
+
++ pdr.edges_count : tf.wide_count pdr.r pdr.cols = fc_exact 2
+  decide
+
++ pdr.points : tf.dimension pdr.r (fq_and pdr.line pdr.cols) = pg_finite
+  decide
+
++ pdr.triangle : tf.dimension pdr.r pdr.up = pg_open
+  decide
+
++ pdr.padded : tf.wide_count pdr.r pdr.all = fc_infinite
+  decide
+
++ pdr.empty : tf.dimension (tf.Rect.mk 2 1 1 2) pdr.all = pg_empty
+  decide
+
++ pdr.backwards : tf.dimension (tf.Rect.mk 1 2 2 1) pdr.up = pg_empty
+  decide
+
++ pdr.collapsed : tf.dimension (tf.Rect.mk 1 1 1 2) pdr.all = pg_curve
+  decide
+
++ pdr.flat : tf.wide_count (tf.Rect.mk 1 2 1 1) pdr.all = fc_exact 0
+  decide
+
++ pdr.singleton : tf.dimension (tf.Rect.mk 2 2 1 1) pdr.all = pg_finite
+  decide
+
+-- (1-x)(1-y) vanishes identically on precisely one column.
++ pdr.one : tf.wide_count pdr.r pdr.cross = fc_exact 1
+  decide
+
++ pdr.none : ¬tf.interior pdr.r pdr.cross
+  decide
+
++ pdr.mask : ¬all ic.zeros (pg.envelope pdr.r pdr.cross) ∧
+    pg.vanish (tf.pairs pdr.r pdr.cross) (pg.envelope pdr.r pdr.cross)
+  exact tf.interior_no pdr.r pdr.cross pdr.none
+
++ pdr.partial : tf.dimension pdr.r (fq_or pdr.line pdr.up) = pg_open
+  decide
+
++ pdr.gap : ¬qf.at 1 (rb.wide_formula pdr.band pdr.all) ∧ qf.at 2 (rb.wide_formula pdr.band pdr.all)
+  decide
+
+-> pdr.edge : tf.Point := tf.Point.mk (alg.Root.mk [-1,1] 1 2) (tf.Root.mk [[-2],[1]] 1 2)
+
++ pdr.edge_cert : tf.verify pdr.r (pg.core pdr.up) pdr.edge
+  decide
+
++ pdr.room : pg.box (tf.pairs pdr.r pdr.up)
+  apply (tf.interior_iff pdr.r pdr.up).mp
+  exact (tf.interior_cert pdr.r pdr.up).mpr ⟨by decide,by decide,pdr.edge,pdr.edge_cert⟩
+
+#axioms pg.project_at
+#axioms rb.wide_at
+#axioms tf.dimension_iff
+#axioms tf.wide_infinite
+#axioms tf.many_pairs_iff
+#axioms pdr.mask
+#axioms pdr.room

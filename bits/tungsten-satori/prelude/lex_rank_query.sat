@@ -1,0 +1,50 @@
+-- At any resolved depth hits and ends are exact for the original
+-- predicate. The same list witnesses all natural ranks.
+import lex_rank_search
+
++ lp.hit (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (e : lp.Search V P E) (i n m : ℕ) (c : tf.Point) (k : lx.select i (E n m) = lx_hit c) :
+    V c ∧ ∃ z, lx.names c z ∧ lx.rank P i z
+  obtain ⟨v,z,a,b⟩ := lx.hit _ _ _ (e.enum.sound n m) i c k
+  exact ⟨v,z,a,(lp.rank_iff P i z).mp b⟩
+
++ lp.named_iff (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (e : lp.Search V P E) (i : ℕ) (z : ℝ × ℝ) :
+    (∃ n m c, lx.select i (E n m) = lx_hit c ∧ lx.names c z) ↔ lx.rank P i z
+  rw [lx.named_iff _ _ _ e.enum e.finite i z,lp.rank_iff]
+
++ lp.limit (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (cs : list tf.Point)
+    (u : lx.items V cs (lp.domain P)) (i : ℕ) : (∃ z, lx.rank P i z) ↔ i < length cs
+  constructor
+  · intro h; obtain ⟨z,r⟩ := h
+    have a := lx.rank_bound _ _ (lx.size V cs _ u) i z ((lp.rank_iff P i z).mpr r)
+    exact (cast_lt.real i (length cs)).mp a
+  · intro h; obtain ⟨c,k⟩ := lx.nth_hit cs i h
+    obtain ⟨v,z,a,b⟩ := lx.hit V (lp.domain P) (lx_list cs) u i c k
+    exact ⟨z,(lp.rank_iff P i z).mp b⟩
+
++ lp.end_iff (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (e : lp.Search V P E) (n m : ℕ) (d : lx.done (E n m)) (i : ℕ) :
+    lx.select i (E n m) = lx_end ↔ ¬∃ z, lx.rank P i z
+  have u := e.enum.sound n m
+  obtain ⟨cs,k⟩ := lx.finite_list _ _ _ u d e.finite
+  constructor
+  · intro h t; obtain ⟨j,w,r⟩ := lx.end _ _ _ u i h
+    obtain ⟨z,b⟩ := t
+    have a := lx.rank_bound _ _ r i z ((lp.rank_iff P i z).mpr b)
+    have g := (cast_lt.real i j).mp a; omega
+  · intro h; rw [k] at u ⊢
+    rw [lp.limit V P cs u i] at h; exact lx.nth_end cs i (by omega)
+
++ lp.resolved (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (e : lp.Search V P E) (n m : ℕ) (d : lx.done (E n m)) (i : ℕ) (z : ℝ × ℝ) :
+    (∃ c, lx.select i (E n m) = lx_hit c ∧ lx.names c z) ↔ lx.rank P i z
+  constructor
+  · intro h; obtain ⟨c,w⟩ := h; exact (lp.named_iff V P E e i z).mp ⟨n,m,c,w⟩
+  · intro r; have u := e.enum.sound n m
+    obtain ⟨cs,k⟩ := lx.finite_list _ _ _ u d e.finite
+    rw [k] at u
+    obtain ⟨c,a⟩ := lx.nth_hit cs i ((lp.limit V P cs u i).mp ⟨z,r⟩)
+    have w : lx.select i (E n m) = lx_hit c := by rw [k]; exact a
+    obtain ⟨v,t,p,b⟩ := lp.hit V P E e i n m c w
+    rw [lx.rank_unique P i z t r b]; exact ⟨c,w,p⟩

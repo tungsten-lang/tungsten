@@ -1,0 +1,29 @@
+-- Lexicographic minimization on a rectangle. The formula can
+-- involve strict inequalities and its solution set can be infinite.
+import lex_minimum_answer
+import tower_scan
+
+-> tf.minimum (r : tf.Rect) (f : fq.Form) (n m : ℕ) : lm.Answer :=
+  lm.run r f (fun _ => tf.shadow r f) (fun _ => tf.solve r f n) n m
+
++ tf.minimum_ok (r : tf.Rect) (f : fq.Form) (n m : ℕ) :
+    lm.ok (tf.verify r f) (tf.pairs r f) (tf.minimum r f n m)
+  unfold tf.minimum
+  exact lm.run_ok r f (fun _ => tf.shadow r f) (tf.shadow_at r f) (fun _ => tf.solve r f n) (tf.solve_iff r f n) n m
+
++ tf.minimum_eventual (r : tf.Rect) (f : fq.Form) :
+    ∃ k : ℕ, ∀ n m : ℕ, k ≤ n → k ≤ m → lm.done (tf.minimum r f n m)
+  obtain ⟨k,w⟩ := lm.run_eventual r f (fun _ => tf.shadow r f) (tf.shadow_at r f)
+    (fun _ => tf.solve r f 0) (tf.solve_iff r f 0)
+  refine ⟨k,?_⟩; intro n m i j
+  have u := w n m i j
+  unfold tf.minimum; unfold lm.run at u ⊢; unfold lm.check at u ⊢
+  simp only [tf.solve_iff] at u ⊢; exact u
+
++ tf.minimum_iff (r : tf.Rect) (f : fq.Form) (z : ℝ × ℝ) :
+    (∃ n m c, tf.minimum r f n m = lm_hit c ∧ lx.names c z) ↔ lx.rank (tf.pairs r f) 0 z
+  constructor
+  · intro k; obtain ⟨n,m,c,u,v⟩ := k
+    exact (lm.hit_iff _ _ _ (tf.minimum_ok r f n m) (by rw [u]; trivial) z).mp ⟨c,u,v⟩
+  · intro p; obtain ⟨k,w⟩ := tf.minimum_eventual r f
+    exact ⟨k,k,(lm.hit_iff _ _ _ (tf.minimum_ok r f k k) (w k k (by omega) (by omega)) z).mpr p⟩

@@ -1,0 +1,49 @@
+-- The integral 23-label frame attains the best possible uniform
+-- score among frames with symmetric pairings, constant diagonal
+-- and rational ratio of the two pairing magnitudes.
+import symmetric_frame_obstruction
+import matching_frame_window
+
++ fr23.metric : ∀ t < 276, ∀ i < 23,
+    6*fr23.b t i = 4*fr23.a t i+(∑ j < 23, fr23.a t j)
+  decide
+
++ fr23.pair (t u : ℕ) (h : u < 276) :
+    6*finite_l2.dot 23 (fr23.a t) (fr23.b u) =
+    4*finite_l2.dot 23 (fr23.a t) (fr23.a u)+(∑ i < 23, fr23.a t i)*(∑ i < 23, fr23.a u i)
+  unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_const_mul.real,←sum_mul_const.real,←sum_add.real]
+  apply sum_below.congr; intro i hi
+  have m := congrArg (fun z => fr23.a t i*z) (fr23.metric u h i hi)
+  linarith
+
++ fr23.sym : sqf.sym 23 276 fr23.a fr23.b
+  intro t ht u hu
+  have e := fr23.pair t u hu
+  have g := fr23.pair u t ht
+  rw [finite_l2.dot_comm 23 (fr23.a u) (fr23.a t)] at g; linarith
+
++ fr23.diagonal : ∀ t < 276, finite_l2.dot 23 (fr23.a t) (fr23.b t) = 30
+  decide
+
++ fr23.regular : sqf.regular 23 276 fr23.a fr23.b 864 36 30
+  exact ⟨by decide,by decide,by decide,fr23.frame,fr23.sym,fr23.diagonal,5,1,by decide,by decide⟩
+
++ sqf.minimum (k n : ℕ) (a : 1 < k) (A B : ℕ → ℕ → ℝ) (d e R : ℝ)
+    (t : sqf.regular k n A B d e R) :
+    mxp.score 23 322 ≤ mxp.score (k:ℝ) (mfl.charge k n) ∧
+      (mxp.score (k:ℝ) (mfl.charge k n) = mxp.score 23 322 ↔ k = 23)
+  rw [mfl.exact k n t.1.symm]
+  by_cases z : k = 23
+  · have v : ((23:ℕ):ℝ) = 23 := by decide
+    have w : mfl.cost 23 = 322 := by decide
+    rw [z,v,w]; refine ⟨by linarith,?_⟩; constructor <;> intro h <;> rfl
+  · have o : k ≤ 22 ∨ 33 ≤ k
+      obtain u | u := sqf.forbidden k n A B d e R t
+      · left; omega
+      · right; omega
+    have l : mxp.score 23 322 < mkc.opt := fr23.improves
+    have g := mfl.outer k a o
+    unfold mfl.rate at g
+    refine ⟨by linarith,?_⟩; constructor
+    · intro h; exfalso; linarith
+    · intro h; exfalso; exact z h

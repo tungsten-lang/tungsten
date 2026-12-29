@@ -1,0 +1,81 @@
+-- Compare two expressions over the extensions of a fixed full-price point.
+import dyadic_full_solver
+import dyadic_grid_solver
+import dyadic_interval_support
+import dyadic_grid_stability
+
+-> dfs.sum : sc.Expr := sc_sum (sc_arg 0) (sc_arg 1)
+-> dfs.prod : sc.Expr := sc_product (sc_arg 0) (sc_arg 1)
+-> dfs.two : sc.Expr := sc_sum sc_one sc_one
+-> dfs.three : sc.Expr := sc_sum dfs.two sc_one
+-> dfs.four : sc.Expr := sc_sum dfs.two dfs.two
+-> dfs.eight : sc.Expr := sc_product dfs.four dfs.two
+-> dfs.square : sc.Expr := sc_product dfs.sum dfs.sum
+
++ dfs.constant : db.full_test dfs.prod dfs.two ∧ db.full_test dfs.two dfs.prod ∧ ¬db.full_strict dfs.prod dfs.two
+  decide
+
++ dfs.ends : db.full_test dfs.sum dfs.three ∧ ¬db.full_strict dfs.sum dfs.three
+  decide
+
++ dfs.gap : db.full_strict dfs.sum dfs.four
+  decide
+
++ dfs.interior : db.full_test dfs.eight dfs.square ∧ ¬db.full_strict dfs.eight dfs.square
+  decide
+
++ dfs.reverse : ¬db.full_test dfs.three dfs.sum
+  decide
+
++ dfs.witness : db.full_search dfs.three dfs.sum 1 = ic_no (3/2)
+  decide
+
++ dfs.agreement (d : ℕ) (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow d) V) (w : V db.wire = 2) :
+    ∃ W, sc.Val db.new (db.newBelow d) W ∧ (∀ X, W (db.lift X) = V X) ∧ W db.ap = 3/2 ∧ W db.bp = 4/3
+  exact (db.full_valuation_iff d V v w (3/2) (4/3)).mpr (by decide)
+
++ dfs.contact (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (w : H db.wire = s*log 2) :
+    ∃ G, db.extension d s H G ∧ G (db.pair_expr dfs.eight) = G (db.pair_expr dfs.square)
+  exact (db.full_touch_iff d s hs H h w dfs.eight dfs.square dfs.interior.1).mp dfs.interior.2
+
++ dfs.certificate (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (w : H db.wire = s*log 2) :
+    db.relative d s H (db.pair_expr dfs.sum) (db.pair_expr dfs.four) 0
+  exact (db.full_certificate_iff d s hs H h w dfs.sum dfs.four).mp dfs.gap
+
+-> dfs.word : dnet.Word := dnet.Word.mk 1 2 2 4
+
++ dfs.threshold : db.grid_budget 1 128 2 2 4 ∧ ¬db.grid_budget 1 127 2 2 4
+  decide
+
++ dfs.before : db.triangle_decide 3 dfs.word (dnet.unit 128) = dnet_unknown
+  decide
+
++ dfs.after : db.grid_decide 3 dfs.word (dnet.unit 128) = dnet_yes
+  decide
+
++ dfs.proof (d : ℕ) : db.newBelow d (dnet.tensor dfs.word) (dnet.tensor (dnet.unit 128))
+  exact db.grid_word d dfs.word (dnet.unit 128) (by decide)
+
++ dfs.rotate : db.grid_decide 0 (dnet.Word.mk 1 4 2 2) (dnet.unit 128) = dnet_yes ∧
+    db.grid_decide 1 (dnet.Word.mk 1 2 4 2) (dnet.unit 128) = dnet_yes
+  decide
+
++ dfs.shared : db.grid_decide 2 (dnet.Word.mk 2 3 4 7) (dnet.Word.mk 256 1 2 3) = dnet_yes
+  decide
+
++ dfs.open : db.grid_decide 3 dfs.word (dnet.unit 127) = dnet_unknown
+  decide
+
++ dfs.reject : db.grid_decide 0 (dnet.unit 5) (dnet.Word.mk 1 1 1 1) = dnet_no
+  decide
+
++ dfs.reject_sound : ¬db.newBelow 0 (dnet.tensor (dnet.unit 5)) (dnet.tensor (dnet.Word.mk 1 1 1 1))
+  exact db.grid_no 0 _ _ dfs.reject
+
++ dfs.empty : db.grid_decide 3 (dnet.unit 0) (dnet.unit 7) = dnet_unknown ∧
+    db.grid_decide 1 (dnet.unit 1) (dnet.unit 0) = dnet_unknown
+  decide
+
++ dfs.keep : db.grid_decide 0 (dnet.Word.mk 1 1 1 1) (dnet.unit 7) = dnet_yes ∧
+    db.grid_decide 0 (dnet.Word.mk 1 1 1 1) (dnet.unit 6) = dnet_unknown
+  decide

@@ -1,0 +1,35 @@
+-- A rational ratio of pairing magnitudes excludes every size
+-- strictly between consecutive squares after adding two.
+import symmetric_frame_ratio
+import square_descent
+
+-> sqf.rational (R e : ℝ) : Prop :=
+  ∃ a b : ℕ, 0 < b ∧ (b:ℝ)^2*R^2 = (a:ℝ)^2*e
+
++ sqf.gap (k j : ℕ) (x e : ℝ) (l : 0 < e)
+    (q : x^2 = ((k:ℝ)+2)*e) (r : sqf.rational x e)
+    (lo : j^2 < k+2) (hi : k+2 < (j+1)^2) : False
+  obtain ⟨a,b,h,g⟩ := r
+  rw [q] at g
+  have z : ((a:ℝ)^2-((k:ℝ)+2)*(b:ℝ)^2)*e = 0 := by linarith
+  have w : a^2 = (k+2)*b^2
+    have t : ((2:ℕ):ℝ) = 2 := by decide
+    rw [←cast_inj.real,cast_pow.real,cast_mul.real,cast_pow.real,cast_add.real,t]
+    obtain u | u := (mul_eq_zero.real _ _).mp z <;> linarith
+  have u := square.denominator.nat (k+2) j lo hi b a w; omega
+
+-> sqf.regular (k n : ℕ) (A B : ℕ → ℕ → ℝ) (d e R : ℝ) : Prop :=
+  2*n = k*(k+1) ∧ 0 < d ∧ 0 < e ∧ sqf.frame k n A B d e ∧ sqf.sym k n A B ∧
+    (∀ t < n, finite_l2.dot k (A t) (B t) = R) ∧ sqf.rational R e
+
++ sqf.obstruction (k n : ℕ) (a : 1 < k) (A B : ℕ → ℕ → ℝ) (d e R : ℝ)
+    (t : sqf.regular k n A B d e R) (j : ℕ) (lo : j^2 < k+2) (hi : k+2 < (j+1)^2) : False
+  obtain ⟨y,f,l,p,s,r,g⟩ := t
+  exact sqf.gap k j R e l (sqf.ratio k n a y A B d e R f l p s r) g lo hi
+
++ sqf.forbidden (k n : ℕ) (A B : ℕ → ℕ → ℝ) (d e R : ℝ)
+    (t : sqf.regular k n A B d e R) : k ≤ 23 ∨ 34 ≤ k
+  by_cases a : k ≤ 23
+  · left; exact a
+  · right; by_contra b
+    exact sqf.obstruction k n (by omega) A B d e R t 5 (by omega) (by omega)

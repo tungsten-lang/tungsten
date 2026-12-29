@@ -1,0 +1,38 @@
+-- Instead of counting the whole fiber, give each word a product
+-- weight. All words on a fixed layer then have the same weight.
+import ternary_matching
+
+-> trw.weight (x y z n w : ℕ) : ℕ :=
+  x^(trw.size 0 n w)*y^(trw.size 1 n w)*z^(trw.size 2 n w)
+
+-> trw.letter (x y z i : ℕ) : ℕ := if i = 0 then x else if i = 1 then y else z
+
++ trw.weight_step (x y z n i j : ℕ) (p : j < 3) :
+    trw.weight x y z (n+1) (i*3+j) = trw.letter x y z j * trw.weight x y z n i
+  unfold trw.weight
+  rw [trw.cons 0 n i j p,trw.cons 1 n i j p,trw.cons 2 n i j p,pow_add.nat,pow_add.nat,pow_add.nat]
+  have t : j = 0 ∨ j = 1 ∨ j = 2 := by omega
+  obtain e | e | e := t <;> simp [trw.letter,sel.hit,e] <;> ring
+
+-> trw.volume (x y z s n w : ℕ) : ℕ :=
+  ∑ i < 3^n, sel.hit (trw.agree s n w i)*trw.weight x y z n i
+
++ trw.column (x y z s n w j : ℕ) (p : j < 3) :
+    (∑ i < 3^n, sel.hit (trw.agree s (n+1) w (i*3+j))*trw.weight x y z (n+1) (i*3+j)) =
+    (sel.hit (w%3 = s ↔ j = s)*trw.letter x y z j)*trw.volume x y z s n (w/3)
+  unfold trw.volume; rw [←sum_const_mul.nat]; apply sum_congr.nat; intro i hi
+  rw [trw.weight_step _ _ _ _ _ _ p,sel.same _ _ (trw.test s n w i j p)]
+  by_cases h : w%3 = s ↔ j = s <;> simp [sel.hit,h] <;> ring
+
++ trw.row (x y z s n w : ℕ) (p : s < 3) :
+    trw.volume x y z s (n+1) w =
+      (if w%3 = s then trw.letter x y z s else x+y+z-trw.letter x y z s)*trw.volume x y z s n (w/3)
+  have e : trw.volume x y z s (n+1) w =
+      ∑ i < 3^n, ∑ j < 3, sel.hit (trw.agree s (n+1) w (i*3+j))*trw.weight x y z (n+1) (i*3+j)
+    unfold trw.volume; rw [pow_succ.nat,sel.chunks]
+  rw [e,sum_below.swap.nat]
+  have l : ∀ f : ℕ → ℕ, (∑ j < 3, f j) = f 0 + f 1 + f 2 := by intro f; simp [sum_below]
+  rw [l,trw.column _ _ _ _ _ _ 0 (by decide),trw.column _ _ _ _ _ _ 1 (by decide),trw.column _ _ _ _ _ _ 2 (by decide),←right_distrib.nat,←right_distrib.nat]
+  congr 1
+  have a : s = 0 ∨ s = 1 ∨ s = 2 := by omega
+  obtain t | t | t := a <;> rw [t] <;> by_cases u : w%3 = 0 <;> by_cases v : w%3 = 1 <;> by_cases r : w%3 = 2 <;> simp [trw.letter,sel.hit,u,v,r] <;> omega

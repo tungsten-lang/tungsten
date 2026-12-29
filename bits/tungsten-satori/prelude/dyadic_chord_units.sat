@@ -1,0 +1,61 @@
+-- Inputs to the finite tests are multiples of s log 2. They
+-- contain no analytic constants. The resulting comparisons
+-- are uniform in the positive scale and in the site permutation.
+import dyadic_chord_peak
+import polygon_scaling
+
++ dcb.positive (k y : ℝ) (h : 0 < k) (p : 0 < k*y) : 0 < y
+  by_contra bad
+  have e := mul_le_mul_of_nonneg_left.real y 0 k (by linarith) (by linarith)
+  linarith
+
++ dcb.nested_scale (n : ℕ) (b : ℕ → ℕ → ℝ) (k : ℝ) (h : 0 < k) (q : dcb.nested n b) :
+    dcb.nested n (dcb.floors k b)
+  intro i j m l a c e f r t
+  exact q i j m l a c e f (dcb.positive k _ h r) (dcb.positive k _ h t)
+
++ dcb.pair_scale (n : ℕ) (b : ℕ → ℕ → ℝ) (i j : ℕ) (k : ℝ) (h : 0 < k)
+    (q : dhc.noncrossing n (dcb.with_pair b i j)) :
+    dhc.noncrossing n (dcb.with_pair (dcb.floors k b) i j)
+  have t : ∀ a c, dcb.with_pair (dcb.floors k b) i j a c → dcb.with_pair b i j a c
+    intro a c e; obtain v | v := e
+    · left; exact dcb.positive k _ h v
+    · right; exact v
+  intro a c m l A B E F X Y; exact q a c m l A B E F (t _ _ X) (t _ _ Y)
+
+-> db.chord_possible (d : ℕ) (s : ℝ) (v : ℕ → ℕ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) : Prop :=
+  ∃ H, db.chord_system d s v (dcb.caps (s*log 2) u) (dcb.floors (s*log 2) b) H
+-> db.chord_optimal (d : ℕ) (s : ℝ) (v : ℕ → ℕ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ)
+    (i j : ℕ) (z : ℝ) : Prop :=
+  db.chord_maximum d s v (dcb.caps (s*log 2) u) (dcb.floors (s*log 2) b) i j (s*log 2*z)
+
++ dcb.unit_test (n : ℕ) (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (L : ℝ) (p : 0 < L) :
+    dcb.test n L (dcb.caps L u) (dcb.floors L b) ↔ dcb.test n 1 u b
+  have t := dcb.scale_test n 1 u b L p; rw [mul_one.real] at t; exact t
+
++ db.chord_unit (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (q : dcb.check (d+2) (fun i j => 0 < b i j)) :
+    db.chord_possible d s v u b ↔ dcb.test (d+2) 1 u b
+  have p := mul_pos.real _ _ hs (log_pos 2 (by decide))
+  have t := dcb.nested_scale (d+2) b _ p ((dcb.check_iff _ _).mp q)
+  unfold db.chord_possible
+  rw [db.chord_test d s hs v a _ _ t,dcb.unit_test (d+2) u b _ p]
+
++ db.chord_no (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (h : ¬dcb.test (d+2) 1 u b) :
+    ¬db.chord_possible d s v u b
+  intro t; obtain ⟨H,k⟩ := t
+  have p := mul_pos.real _ _ hs (log_pos 2 (by decide))
+  apply h; apply (dcb.unit_test (d+2) u b _ p).mp
+  apply (dcb.test_iff (d+2) (by omega) _ _ _).mpr
+  exact ⟨dhc.prefix (dpg.read (d+2) v H),db.chord_coordinates d s hs v a _ _ H k⟩
+
++ db.chord_best (d : ℕ) (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (a : dpg.perm (d+2) v)
+    (u : ℕ → ℝ) (b : ℕ → ℕ → ℝ) (i j : ℕ) (g : i < j) (k : j < d+2)
+    (q : dcb.check (d+2) (dcb.with_pair b i j)) (t : dcb.test (d+2) 1 u b) :
+    db.chord_optimal d s v u b i j (dcb.peak (d+2) 1 u b i j)
+  have p := mul_pos.real _ _ hs (log_pos 2 (by decide))
+  have m := dcb.pair_scale (d+2) b i j _ p ((dcb.check_iff _ _).mp q)
+  have r := db.chord_peak d s hs v a _ _ i j g k m ((dcb.unit_test _ _ _ _ p).mpr t)
+  have e := dcb.scale_peak (d+2) 1 u b _ p i j (by omega) k
+  rw [mul_one.real] at e; rw [e] at r; exact r

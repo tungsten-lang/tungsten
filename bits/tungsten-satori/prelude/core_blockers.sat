@@ -1,0 +1,83 @@
+-- A set of assumptions blocks all optimal explanations if every
+-- optimum uses at least one of them. Passing inputs have no blockers.
+import core_families
+
+-> mco.avoids (q : α → Prop) (ys : list α) : Prop := all (fun x => ¬q x) ys
+
+-> mco.hits (fs : list (list α)) (q : α → Prop) : Prop :=
+  ¬all (fun _ => False) fs ∧ all (fun ys => ¬mco.avoids q ys) fs
+
+-> mco.common (xs : list α) (fs : list (list α)) : list α :=
+  filter (fun a => mco.hits fs (fun x => x = a)) xs
+
++ mco.some (fs : list α) : ¬all (fun _ => False) fs ↔ ∃ ys, ys ∈ fs
+  rw [list.all_iff]; constructor
+  · intro h; by_contra v; exact h (by intro ys m; exact v ⟨ys,m⟩)
+  · intro h v; obtain ⟨ys,m⟩ := h; exact v ys m
+
++ mco.avoids_sub (q : α → Prop) (xs ys : list α) (u : mco.sub ys xs) (a : mco.avoids q xs) :
+    mco.avoids q ys
+  rw [mco.avoids,list.all_iff] at a ⊢
+  intro x i; exact a x (u x i)
+
++ mco.hits_iff (xs : list α) (p : list α → Prop) (d : mco.down p)
+    (cap : ℕ) (b : mco.bound xs p cap) (q : α → Prop) :
+    mco.hits (mco.family xs p cap) q ↔ ¬p xs ∧ ∀ ys, mco.optimal xs p ys → ¬mco.avoids q ys
+  rw [mco.hits,mco.some,mco.any_optimal _ _ d _ b,list.all_iff]
+  constructor
+  · intro h; refine ⟨h.1,?_⟩; intro ys u v
+    obtain ⟨zs,m,e⟩ := mco.represent xs p d cap b ys u
+    exact h.2 zs m (mco.avoids_sub q ys zs e.2 v)
+  · intro h; exact ⟨h.1,by intro ys m; exact h.2 ys (mco.family_sound xs p d cap b ys m)⟩
+
++ mco.common_iff (fs : list (list α)) (xs : list α) (x : α) :
+    x ∈ mco.common xs fs ↔ x ∈ xs ∧ (∃ ys, ys ∈ fs) ∧ ∀ ys ∈ fs, x ∈ ys
+  rw [mco.common,mco.in_filter,mco.hits,mco.some,list.all_iff]
+  simp only [mco.avoids,list.all_iff]
+  constructor
+  · intro h; refine ⟨h.1,h.2.1,?_⟩; intro ys m; by_contra v
+    apply h.2.2 ys m; intro a k e; rw [e] at k; exact v k
+  · intro h; refine ⟨h.1,h.2.1,?_⟩; intro ys m v
+    exact v x (h.2.2 ys m) rfl
+
++ mco.essential (xs : list α) (p : list α → Prop) (d : mco.down p)
+    (cap : ℕ) (b : mco.bound xs p cap) (x : α) :
+    x ∈ mco.common xs (mco.family xs p cap) ↔ ¬p xs ∧ ∀ ys, mco.optimal xs p ys → x ∈ ys
+  rw [mco.common_iff,mco.any_optimal xs p d cap b]
+  constructor
+  · intro h; refine ⟨h.2.1,?_⟩; intro ys u
+    obtain ⟨zs,m,e⟩ := mco.represent xs p d cap b ys u
+    exact e.2 x (h.2.2 zs m)
+  · intro h; have v := mco.solve_ok xs p d cap (b h.1)
+    exact ⟨v.1 x (h.2 _ v),h.1,by intro ys m; exact h.2 ys (mco.family_sound xs p d cap b ys m)⟩
+
+-> mco.without (xs : list α) (q : α → Prop) : list α := filter (fun x => ¬q x) xs
+
++ mco.without_iff (xs ys : list α) (q : α → Prop) :
+    mco.sub ys (mco.without xs q) ↔ mco.sub ys xs ∧ mco.avoids q ys
+  unfold mco.sub; rw [mco.avoids,list.all_iff]; simp only [mco.without,mco.in_filter]
+  constructor
+  · intro h; exact ⟨by intro a m; exact (h a m).1,by intro a m; exact (h a m).2⟩
+  · intro h a m; exact ⟨h.1 a m,h.2 a m⟩
+
+-- Deleting the group either restores the property or forces a
+-- strictly larger failure. The converse holds for any optimum.
++ mco.deletion (xs : list α) (p : list α → Prop) (d : mco.down p)
+    (cap : ℕ) (b : mco.bound xs p cap) (q : α → Prop) (ys : list α) (h : mco.optimal xs p ys) :
+    mco.hits (mco.family xs p cap) q ↔ mco.lower (mco.without xs q) p (length ys+1)
+  rw [mco.hits_iff xs p d cap b,mco.lower_iff _ _ d]
+  constructor
+  · intro k zs m u; rw [mco.without_iff] at u; by_contra v
+    apply k.2 zs _ u.2; refine ⟨u.1,v,?_⟩
+    intro ws a e; have l := h.2.2 ws a e; omega
+  · intro k; refine ⟨mco.failure xs p d ys h,?_⟩; intro zs u v
+    have a := mco.agree xs p ys zs h u
+    exact u.2.1 (k zs (by omega) ((mco.without_iff xs zs q).mpr ⟨u.1,v⟩))
+
++ mco.escape (xs : list α) (p : list α → Prop) (d : mco.down p)
+    (cap : ℕ) (b : mco.bound xs p cap) (q : α → Prop) (h : ¬p xs) :
+    ¬mco.hits (mco.family xs p cap) q ↔ ∃ ys, mco.optimal xs p ys ∧ mco.avoids q ys
+  rw [mco.hits_iff xs p d cap b]
+  constructor
+  · intro v; by_contra u; exact v ⟨h,by intro ys k e; exact u ⟨ys,k,e⟩⟩
+  · intro v u; obtain ⟨ys,k,e⟩ := v; exact u.2 ys k e

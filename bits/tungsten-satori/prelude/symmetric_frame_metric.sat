@@ -1,0 +1,41 @@
+-- A symmetric matrix of unsquared pairings induces mutually
+-- inverse changes of coordinates on the two frames.
+import symmetric_frame_span
+
+-> sqf.sym (k n : ℕ) (A B : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < n, ∀ j < n, finite_l2.dot k (A i) (B j) = finite_l2.dot k (A j) (B i)
+
+-> sqf.sends (k n : ℕ) (A B M : ℕ → ℕ → ℝ) : Prop :=
+  ∀ t < n, ∀ i < k, finite_l2.dot k (A t) (M i) = B t i
+
+-> sqf.change (n : ℕ) (B W : ℕ → ℕ → ℝ) (i : ℕ) : ℕ → ℝ :=
+  finite_l2.transform n B (W i)
+
++ sqf.maps (k n : ℕ) (A B W : ℕ → ℕ → ℝ) (h : sqf.span k n A W)
+    (s : sqf.sym k n A B) : sqf.sends k n A B (sqf.change n B W)
+  intro t ht i hi
+  unfold sqf.change; rw [fbi.adjoint,←sqf.read k n A W h i hi (B t)]
+  unfold finite_l2.dot; apply sum_below.congr; intro j hj
+  unfold fbi.map; rw [finite_l2.dot_comm k (B j),s t ht j hj]
+
++ sqf.image (k n : ℕ) (A B M W : ℕ → ℕ → ℝ) (g : sqf.sends k n A B M)
+    (i j : ℕ) (h : j < k) :
+    finite_l2.dot k (M j) (sqf.change n A W i) = sqf.change n B W i j
+  unfold sqf.change; rw [fbi.adjoint]
+  unfold finite_l2.transform; unfold finite_l2.dot
+  apply sum_below.congr; intro t ht; unfold fbi.map; rw [g t ht j h]
+
++ sqf.symmetric (k n : ℕ) (A B W : ℕ → ℕ → ℝ) (h : sqf.span k n A W)
+    (s : sqf.sym k n A B) (i j : ℕ) (a : i < k) (b : j < k) :
+    sqf.change n B W i j = sqf.change n B W j i
+  have t := sqf.maps k n A B W h s
+  have v := sqf.image k n A B _ W t i j b
+  rw [←v,←fp.read k i (sqf.change n B W j) a]
+  unfold finite_l2.dot; apply sum_below.congr; intro l hl
+  unfold sqf.change; rw [h i a l hl]
+
++ sqf.inverse (k n : ℕ) (A B W Y : ℕ → ℕ → ℝ) (h : sqf.span k n A W)
+    (b : sqf.span k n B Y) (s : sqf.sym k n A B) (i : ℕ) (a : i < k) :
+    finite_l2.dot k (sqf.change n B W i) (sqf.change n A Y i) = 1
+  have g := sqf.image k n A B _ Y (sqf.maps k n A B W h s) i i a
+  rw [g]; unfold sqf.change; rw [b i a i a]; unfold fp.unit; trivial

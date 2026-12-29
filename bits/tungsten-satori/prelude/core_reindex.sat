@@ -1,0 +1,49 @@
+-- Translate indices by decoding one vector and locating it in
+-- another product. This works even if the factors were reordered.
+import core_partition
+
+-> mrf.recode (dst : list (list α)) : list (list α) → list ℕ
+  | [] => []
+  | v :: vs => mri.locate dst v
+
+-> mrf.translate (src dst : list (list α)) (i : ℕ) : list ℕ :=
+  mrf.recode dst (mri.seek src i)
+
++ mrf.transfer (src dst : list (list α)) (i : ℕ) (v : list α) (e : mri.seek src i = [v]) :
+    mrf.translate src dst i = mri.locate dst v
+  rw [mrf.translate,e]; rfl
+
++ mrf.out (src dst : list (list α)) (i : ℕ) (h : mco.ways src ≤ i) : mrf.translate src dst i = []
+  rw [mrf.translate,(mri.miss src i).mpr h]; rfl
+
++ mrf.translate_iff (src dst : list (list α)) (h : all mco.unique dst) (i j : ℕ) :
+    mrf.translate src dst i = [j] ↔ ∃ v, mri.seek src i = [v] ∧ mri.seek dst j = [v]
+  constructor
+  · intro e; by_cases b : i < mco.ways src
+    · obtain ⟨v,m,a⟩ := mri.hit src i b
+      rw [mrf.transfer src dst i v a,mri.inverse dst h j v] at e; exact ⟨v,a,e⟩
+    · rw [mrf.out src dst i (by omega)] at e
+      have l : length ([] : list ℕ) = 1 := by rw [e]; rfl
+      simp only [length] at l
+  · intro e; obtain ⟨v,a,b⟩ := e
+    rw [mrf.transfer src dst i v a,mri.inverse dst h j v]; exact b
+
++ mrf.reverse (src dst : list (list α)) (h : all mco.unique src) (k : all mco.unique dst) (i j : ℕ) :
+    mrf.translate src dst i = [j] ↔ mrf.translate dst src j = [i]
+  rw [mrf.translate_iff src dst k,mrf.translate_iff dst src h]
+  constructor <;> intro e
+  · obtain ⟨v,a,b⟩ := e; exact ⟨v,b,a⟩
+  · obtain ⟨v,a,b⟩ := e; exact ⟨v,b,a⟩
+
++ mrf.missing (src dst : list (list α)) (i : ℕ) :
+    mrf.translate src dst i = [] ↔ ¬∃ v, mri.seek src i = [v] ∧ v ∈ mco.grid dst
+  constructor
+  · intro e u; obtain ⟨v,a,b⟩ := u
+    rw [mrf.transfer src dst i v a,mri.locate_hit dst v b] at e
+    have l : length ([] : list ℕ) = 1 := by rw [←e]; rfl
+    simp only [length] at l
+  · intro n; by_cases b : i < mco.ways src
+    · obtain ⟨v,m,a⟩ := mri.hit src i b
+      rw [mrf.transfer src dst i v a]; apply mri.locate_miss
+      intro k; exact n ⟨v,a,k⟩
+    · exact mrf.out src dst i (by omega)

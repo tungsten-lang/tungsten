@@ -1,0 +1,49 @@
+-- With the cut points disabled, a successful scan supplies an
+-- interval. A failed scan bounds the solutions by a finite set.
+import interval_sweep
+
+-> sweep.part (D : ℝ → Prop) (l h t : ℝ) : Prop := sweep.inside l h t ∧ D t
+
++ sweep.cover (D : ℝ → Prop) (l t h : ℝ)
+    (a : set.finite (sweep.part D l t)) (b : set.finite (sweep.part D t h)) :
+    set.finite (sweep.part D l h)
+  have f := set.finite_or _ _ (set.finite_eq t) (set.finite_or _ _ a b)
+  refine set.finite_mono _ _ ?_ f
+  intro x k; by_cases i : x = t
+  · left; exact i
+  · right; by_cases j : x < t
+    · left; exact ⟨⟨k.1.1,j⟩,k.2⟩
+    · right; exact ⟨⟨by linarith,k.1.2⟩,k.2⟩
+
++ sweep.finite (D : ℝ → Prop) (xs : list ℝ) :
+    ∀ l h, l < h → sweep.stable D xs l h → ¬sweep.scan D False xs l h → set.finite (sweep.part D l h)
+  induction xs with l h i s k t xs ih l h i s k
+  · simp only [sweep.scan] at k
+    refine set.finite_mono _ _ ?_ (set.finite_eq l)
+    intro x a; exfalso; exact k ((s l h (by linarith) (by linarith) (by decide) x _ a.1 (sweep.mid l h i)).mp a.2)
+  · simp only [sweep.scan] at k; by_cases z : sweep.inside l h t
+    · rw [if_pos z] at k; have u := sweep.halves D t xs l h s z
+      exact sweep.cover D l t h (ih l t z.1 u.1 (by tauto)) (ih t h z.2 u.2 (by tauto))
+    · rw [if_neg z] at k; exact ih l h i (sweep.rest D t xs l h s z) k
+
++ sweep.span (D : ℝ → Prop) (xs : list ℝ) :
+    ∀ l h, l < h → sweep.stable D xs l h → sweep.scan D False xs l h →
+      ∃ a b, l < a ∧ a < b ∧ b < h ∧ ∀ x, a < x → x < b → D x
+  induction xs with l h i s k t xs ih l h i s k
+  · simp only [sweep.scan] at k
+    refine ⟨(2*l+h)/3,(l+2*h)/3,by linarith,by linarith,by linarith,?_⟩
+    intro x a b; exact (s l h (by linarith) (by linarith) (by decide) _ x (sweep.mid l h i) ⟨by linarith,by linarith⟩).mp k
+  · simp only [sweep.scan] at k; by_cases z : sweep.inside l h t
+    · rw [if_pos z] at k; have u := sweep.halves D t xs l h s z
+      obtain v | v := k
+      · obtain ⟨a,b,j,m,n,w⟩ := ih l t z.1 u.1 v; exact ⟨a,b,j,m,by linarith [z.2],w⟩
+      · obtain ⟨a,b,j,m,n,w⟩ := ih t h z.2 u.2 v; exact ⟨a,b,by linarith [z.1],m,n,w⟩
+    · rw [if_neg z] at k; exact ih l h i (sweep.rest D t xs l h s z) k
+
++ sweep.infinite (D : ℝ → Prop) (xs : list ℝ) (l h : ℝ) (i : l < h) (s : sweep.stable D xs l h) :
+    sweep.scan D False xs l h ↔ ¬set.finite (sweep.part D l h)
+  constructor
+  · intro k; obtain ⟨a,b,j,m,n,w⟩ := sweep.span D xs l h i s k
+    apply fc.interval_infinite; refine ⟨a,b,m,?_⟩
+    intro x u v; exact ⟨⟨by linarith,by linarith⟩,w x u v⟩
+  · intro k; by_contra z; exact k (sweep.finite D xs l h i s z)

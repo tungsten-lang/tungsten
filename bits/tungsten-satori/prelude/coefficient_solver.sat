@@ -1,0 +1,116 @@
+-- Two budgets have distinct roles. The coefficient count bounds
+-- every factorization path. The depth controls only subdivision of
+-- the final cells and is shared by all branches.
+import coefficient_orientation
+import coefficient_subdivision
+import coefficient_endpoints
+
+-> ic.shrinks (l : ℝ) (xs : list ℝ) : Prop :=
+  length (ic.parts l xs).u < length xs ∧ length (ic.parts l xs).v < length xs
+
+-> ic.run (l h : ℝ) (depth : ℕ) : ℕ → list ℝ → Prop
+  | 0, xs => ic.zeros xs
+  | k+1, xs =>
+    if ic.zeros xs then True else
+    if ic.eval l xs = 0 then ic.run l h depth k (ic.deflate l xs) else
+    if ic.eval h xs = 0 then ic.run l h depth k (ic.from_right h xs) else
+    if ic.shrinks l xs then
+      ic.run l h depth k (ic.parts l xs).u ∧ ic.run l h depth k (ic.parts l xs).v
+    else ic.positive_check l h depth xs
+
++ ic.round (l h : ℝ) (n k : ℕ) (xs : list ℝ) :
+    ic.run l h n (k+1) xs ↔
+    (if ic.zeros xs then True else
+     if ic.eval l xs = 0 then ic.run l h n k (ic.deflate l xs) else
+     if ic.eval h xs = 0 then ic.run l h n k (ic.from_right h xs) else
+     if ic.shrinks l xs then
+       ic.run l h n k (ic.parts l xs).u ∧ ic.run l h n k (ic.parts l xs).v
+     else ic.positive_check l h n xs)
+  rfl
+
++ ic.zeros_on (l h : ℝ) (xs : list ℝ) (p : ic.zeros xs) : ic.on_interval l h xs
+  intro x lo hi; rw [ic.zeros_eval _ p]; decide
+
++ ic.run_sound (l h : ℝ) (ord : l < h) (n k : ℕ) :
+    ∀ xs, ic.run l h n k xs → ic.on_interval l h xs
+  induction k with xs p k ih xs p
+  · exact ic.zeros_on l h xs p
+  · have e := (ic.round l h n k xs).mp p
+    by_cases z : ic.zeros xs
+    · exact ic.zeros_on l h xs z
+    · rw [if_neg z] at e
+      by_cases u : ic.eval l xs = 0
+      · rw [if_pos u] at e
+        exact (ic.remove_left l h ord xs u).mpr (ih _ e)
+      · rw [if_neg u] at e
+        by_cases v : ic.eval h xs = 0
+        · rw [if_pos v] at e
+          exact (ic.remove_right l h ord xs v).mpr (ih _ e)
+        · rw [if_neg v] at e
+          by_cases split : ic.shrinks l xs
+          · rw [if_pos split] at e
+            exact (ic.parts_iff xs l h ord u).mpr ⟨ih _ e.1,ih _ e.2⟩
+          · rw [if_neg split] at e
+            exact ic.positive_ok l h (by linarith) n xs e
+
++ ic.run_eventual (l h : ℝ) (ord : l < h) (k : ℕ) :
+    ∀ xs, length xs ≤ k → ic.on_interval l h xs → ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ic.run l h m k xs
+  induction k with xs len p k ih xs len p
+  · have z : ic.zeros xs
+      by_contra bad; have u := ic.nz_length xs bad; omega
+    use 0; intro m le; exact z
+  · rw [succ_eq_add_one.nat] at len ⊢
+    by_cases z : ic.zeros xs
+    · use 0; intro m le; apply (ic.round l h m k xs).mpr
+      rw [if_pos z]; trivial
+    · by_cases u : ic.eval l xs = 0
+      · have q := (ic.remove_left l h ord xs u).mp p
+        obtain ⟨n,w⟩ := ih _ (ic.shorter l xs k len) q
+        use n; intro m le; apply (ic.round l h m k xs).mpr
+        rw [if_neg z,if_pos u]; exact w m le
+      · by_cases v : ic.eval h xs = 0
+        · have q := (ic.remove_right l h ord xs v).mp p
+          obtain ⟨n,w⟩ := ih _ (ic.right_short h xs k len) q
+          use n; intro m le; apply (ic.round l h m k xs).mpr
+          rw [if_neg z,if_neg u,if_pos v]; exact w m le
+        · by_cases split : ic.shrinks l xs
+          · obtain ⟨a,b⟩ := (ic.parts_iff xs l h ord u).mp p
+            have short := split; unfold ic.shrinks at short
+            obtain ⟨i,f⟩ := ih (ic.parts l xs).u (by omega) a
+            obtain ⟨j,g⟩ := ih (ic.parts l xs).v (by omega) b
+            use i+j; intro m le; apply (ic.round l h m k xs).mpr
+            rw [if_neg z,if_neg u,if_neg v,if_pos split]
+            exact ⟨f m (by omega),g m (by omega)⟩
+          · have strict : ∀ x, l ≤ x → x ≤ h → 0 < ic.eval x xs
+              by_contra fail; exact split (ic.parts_progress xs l h p u v fail)
+            obtain ⟨n,f⟩ := ic.positive_eventual l h (by linarith) xs strict
+            use n; intro m le; apply (ic.round l h m k xs).mpr
+            rw [if_neg z,if_neg u,if_neg v,if_neg split]; exact f m le
+
+-- The public predicate also handles the degenerate singleton.
+-> ic.prove_nn (l h : ℝ) (n : ℕ) (xs : list ℝ) : Prop :=
+  if l < h then ic.run l h n (length xs) xs else 0 ≤ ic.eval l xs
+
++ ic.prove_sound (l h : ℝ) (ord : l ≤ h) (n : ℕ) (xs : list ℝ)
+    (p : ic.prove_nn l h n xs) : ic.on_interval l h xs
+  unfold ic.prove_nn at p
+  by_cases lt : l < h
+  · rw [if_pos lt] at p; exact ic.run_sound l h lt n _ xs p
+  · rw [if_neg lt] at p; intro x lo hi
+    have e : x = l := by linarith
+    rw [e]; exact p
+
++ ic.prove_eventual (l h : ℝ) (ord : l ≤ h) (xs : list ℝ) (p : ic.on_interval l h xs) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ic.prove_nn l h m xs
+  by_cases lt : l < h
+  · obtain ⟨n,f⟩ := ic.run_eventual l h lt (length xs) xs (by omega) p
+    use n; intro m le
+    unfold ic.prove_nn; rw [if_pos lt]; exact f m le
+  · use 0; intro m le; unfold ic.prove_nn; rw [if_neg lt]; exact p l (by linarith) ord
+
++ ic.prove_iff (l h : ℝ) (ord : l ≤ h) (xs : list ℝ) :
+    ic.on_interval l h xs ↔ ∃ n, ic.prove_nn l h n xs
+  constructor
+  · intro p; obtain ⟨n,h⟩ := ic.prove_eventual l h ord xs p
+    exact ⟨n,h n (by omega)⟩
+  · intro w; obtain ⟨n,p⟩ := w; exact ic.prove_sound l h ord n xs p

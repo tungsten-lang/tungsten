@@ -1,0 +1,68 @@
+-- Obtain a separating valuation unless a unit gain is possible.
+-- In particular the distinction between positive integers is derived,
+-- never postulated for the input order.
+import strassen_valuation
+
++ sc.lift_bound (B : seg.Ops α) (R S : α → α → Prop) (sub : sc.sub R S) (bound : sc.bounded B R) :
+    sc.bounded B S
+  intro x; obtain ⟨n,p,u⟩ := bound x; exact ⟨n,p,sub _ _ u⟩
+
++ sc.collapse (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (can : sc.cancel B R)
+    (bound : sc.bounded B R) (x : α) (bad : R (B.add x B.one) x) : ∀ a b, R a b
+  have all : ∀ n, R (B.add x (seg.more B B.one n)) x
+    intro n; induction n with n ih
+    · exact bad
+    · exact sc.chain B R h _ _ _ _ (h.laws.group x (seg.more B B.one n) B.one).2 (h.add _ _ B.one ih) bad
+  intro a b
+  obtain ⟨k,p,hi⟩ := bound a
+  have up := sc.add_left B R h x _ _ hi
+  have down := h.trans _ _ _ (h.laws.project x b) (h.laws.plus x b)
+  apply can a b x
+  have t : R (B.add x (sc.num B k)) x := all (k-1)
+  exact sc.chain B R h _ _ _ _ (h.laws.plus a x) up (h.trans _ _ _ t down)
+
++ sc.separate (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (can : sc.cancel B R)
+    (bound : sc.bounded B R) (x y : α) (no : ¬sc.gain B R x y) :
+    ∃ V, sc.Val B R V ∧ V y ≤ V x
+  have safe : sc.safe B R
+    intro z bad
+    have all := sc.collapse B R h can bound z bad
+    apply no; unfold sc.gain; use B.one; exact all _ _
+  have ord := sc.adjoin_order B R h x y
+  have c := sc.adjoin_cancel B R h can x y
+  have p := sc.adjoin_safe B R h can safe x y no
+  obtain ⟨S,e,u,v,w,t⟩ := sc.maximal B (sc.adjoin B R x y) ord c p
+  have sub : sc.sub R S
+    intro a b r; exact e _ _ (sc.adjoin_sub B R x y a b r)
+  obtain ⟨V,hv⟩ := sc.valuation B S u w t (sc.lift_bound B R S sub bound)
+  refine ⟨V,⟨hv.one,hv.positive,?_,hv.add,hv.mul⟩,hv.mono y x (e y x (sc.adjoin_flip B R h x y))⟩
+  intro a b r; exact hv.mono a b (sub a b r)
+
+-- Saturating by one common additive summand is enough for
+-- cancellation. In particular the input order need not cancel.
+-> sc.buffer (B : seg.Ops α) (R : α → α → Prop) (x y : α) : Prop :=
+  ∃ z, R (B.add x z) (B.add y z)
+
++ sc.buffer_sub (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) :
+    sc.sub R (sc.buffer B R)
+  intro x y xy; unfold sc.buffer; use B.one; exact h.add x y B.one xy
+
++ sc.buffer_order (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) : sc.Order B (sc.buffer B R)
+  have e := sc.buffer_sub B R h
+  refine ⟨sc.push B R _ h.laws e,?_,?_,?_,?_⟩
+  · intro x; exact e _ _ (h.refl x)
+  · intro x y z a b; unfold sc.buffer at a b ⊢
+    obtain ⟨u,left⟩ := a; obtain ⟨v,right⟩ := b
+    use B.add u v; exact sc.paste B R h x y z u u v v left right
+  · intro x y z a; unfold sc.buffer at a ⊢
+    obtain ⟨u,r⟩ := a; use u
+    exact sc.chain B R h _ _ _ _ (sc.swap B R h x z u) (h.add _ _ z r) (sc.swap B R h y u z)
+  · intro x y z a; unfold sc.buffer at a ⊢
+    obtain ⟨u,r⟩ := a; use B.mul u z
+    exact sc.chain B R h _ _ _ _ (h.laws.dist x u z).2 (h.mul _ _ z r) (h.laws.dist y u z).1
+
++ sc.buffer_cancel (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) :
+    sc.cancel B (sc.buffer B R)
+  intro x y z a; unfold sc.buffer at a ⊢
+  obtain ⟨u,r⟩ := a; use B.add z u
+  exact sc.chain B R h _ _ _ _ (h.laws.group x z u).2 r (h.laws.group y z u).1

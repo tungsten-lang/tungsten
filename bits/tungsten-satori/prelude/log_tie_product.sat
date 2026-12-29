@@ -1,0 +1,90 @@
+-- Branch choices remain factored until a full vector of
+-- witnesses is requested. Traces are generated on demand.
+import core_products
+import log_essential
+import log_min_total
+
+-> mnc.factors (bs : list fme.Row) (t : pg.Test) (xs : list (list fme.Row)) :
+    list (list (list ℕ)) := map (fun rs => mnc.ties bs rs t) xs
+
+-> mnc.vectors (bs : list fme.Row) (t : pg.Test) (xs : list (list fme.Row)) :
+    list (list (list ℕ)) := mco.grid (mnc.factors bs t xs)
+
+-> mnc.ways (bs : list fme.Row) (t : pg.Test) (xs : list (list fme.Row)) : ℕ :=
+  mco.ways (mnc.factors bs t xs)
+
++ mnc.vector_count (bs : list fme.Row) (t : pg.Test) (xs : list (list fme.Row)) :
+    length (mnc.vectors bs t xs) = mnc.ways bs t xs
+  exact mco.grid_size (mnc.factors bs t xs)
+
++ mnc.vector_once (bs : list fme.Row) (t : pg.Test) (xs : list (list fme.Row)) :
+    mco.unique (mnc.vectors bs t xs)
+  apply mco.grid_once (mnc.factors bs t xs)
+  rw [mnc.factors,list.all_map,list.all_iff]; intro rs m; exact mnc.ties_once bs rs t
+
++ mnc.vector_step (bs : list fme.Row) (t : pg.Test) (rs : list fme.Row)
+    (xs : list (list fme.Row)) (v : list (list ℕ)) :
+    v ∈ mnc.vectors bs t (rs :: xs) ↔ ∃ is us, is ∈ mnc.ties bs rs t ∧ us ∈ mnc.vectors bs t xs ∧ v = is :: us
+  exact mco.grid_step (mnc.ties bs rs t) (mnc.factors bs t xs) v
+
+-> mnc.rebuild (bs : list fme.Row) (t : pg.Test) :
+    list (list fme.Row) → list (list ℕ) → list mnc.Cert
+  | [], v => []
+  | rs :: xs, [] => []
+  | rs :: xs, is :: us => mnc.bind bs rs t is :: mnc.rebuild bs t xs us
+
++ mnc.vector_ok (bs : list fme.Row) (t : pg.Test) (xs : list (list fme.Row)) :
+    ∀ v, v ∈ mnc.vectors bs t xs →
+      mnc.replay bs t xs (mnc.rebuild bs t xs v) ∧ map mnc.Cert.ids (mnc.rebuild bs t xs v) = v
+  induction xs with v h rs xs ih v h
+  · simp only [mnc.vectors,mnc.factors,map,mco.grid,mem_cons,mem_nil] at h
+    rw [h]; exact ⟨by trivial,rfl⟩
+  · rw [mnc.vector_step] at h; obtain ⟨is,us,k,j,e⟩ := h
+    have u := ih us j
+    rw [e]; simp only [mnc.rebuild,mnc.replay,map,u.2]
+    exact ⟨⟨mnc.tie_ok bs rs t is k,u.1⟩,rfl⟩
+
+-- An external certificate can list each branch's positions in
+-- any order and carry a different checked local trace.
+-> mnc.matches : list mnc.Cert → list (list ℕ) → Prop
+  | [], [] => True
+  | [], is :: us => False
+  | w :: ws, [] => False
+  | w :: ws, is :: us => mco.same (mnc.Cert.ids w) is ∧ mnc.matches ws us
+
++ mnc.vector_complete (bs : list fme.Row) (t : pg.Test) (xs : list (list fme.Row)) :
+    ∀ ws, mnc.replay bs t xs ws → ∃ v, v ∈ mnc.vectors bs t xs ∧ mnc.matches ws v
+  induction xs with ws h rs xs ih ws h
+  · cases ws with k w ws z k <;> simp only [mnc.replay] at k
+    exact ⟨[],by simp only [mnc.vectors,mnc.factors,map,mco.grid,mem_cons,mem_nil],by trivial⟩
+  · cases ws with k w ws z k <;> simp only [mnc.replay] at k
+    obtain ⟨is,m,e,l⟩ := mnc.tie_complete bs rs t w k.1
+    obtain ⟨us,j,y⟩ := ih ws k.2
+    refine ⟨is :: us,?_,?_⟩
+    · rw [mnc.vector_step]; exact ⟨is,us,m,j,rfl⟩
+    · simp only [mnc.matches]; exact ⟨e,y⟩
+
++ mnc.vector_unique (bs : list fme.Row) (t : pg.Test) (xs : list (list fme.Row)) :
+    ∀ ws u v, u ∈ mnc.vectors bs t xs → v ∈ mnc.vectors bs t xs →
+      mnc.matches ws u → mnc.matches ws v → u = v
+  induction xs with ws u v m n k l rs xs ih ws u v m n k l
+  · simp only [mnc.vectors,mnc.factors,map,mco.grid,mem_cons,mem_nil] at m n
+    rw [m,n]
+  · rw [mnc.vector_step] at m n
+    obtain ⟨is,us,a,b,c⟩ := m
+    obtain ⟨js,vs,e,f,g⟩ := n
+    rw [c] at k; rw [g] at l; rw [c,g]
+    cases ws with y z w ws r y z <;> simp only [mnc.matches] at y z
+    have d : mco.same is js
+      exact ⟨mco.chain _ _ _ z.1.1 y.1.2,mco.chain _ _ _ y.1.1 z.1.2⟩
+    rw [mnc.ties_order bs rs t is js a e d,ih ws us vs b f y.2 z.2]
+
++ mnc.ways_iff (bs : list fme.Row) (t : pg.Test) (xs : list (list fme.Row)) :
+    0 < mnc.ways bs t xs ↔ ¬pg.large (fme.contains (mnc.attach bs xs)) t
+  rw [←mnc.vector_count,mco.positive,←fme.run_iff]
+  constructor
+  · intro h; obtain ⟨v,m⟩ := h
+    exact mnc.replay_sound bs xs t _ (mnc.vector_ok bs t xs v m).1
+  · intro h
+    obtain ⟨v,m,k⟩ := mnc.vector_complete bs t xs _ (mnc.replay_complete bs xs t h)
+    exact ⟨v,m⟩

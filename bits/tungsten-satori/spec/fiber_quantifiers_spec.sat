@@ -1,0 +1,73 @@
+import band_quantifiers
+import fiber_powers
+
+-> mx.diag : fq.Form := fq_eq [[0,-1],[1]]
+-> mx.root : fq.Form := fq_eq [[0,-1],[],[],[],[],[],[],[1]]
+-> mx.conflict : fq.Form := fq_and (fq_eq [[-1],[],[2]]) (fq_eq [[-1],[2]])
+-> mx.hit : fq.Form := fq_and (fq_eq [[-1],[],[2]]) (fq_eq [[-1],[],[],[],[4]])
+-> mx.graph : rb.Band := rb.Band.mk 0 1 [0,0,1] [0,1] [1]
+-> mx.pole : rb.Band := rb.Band.mk 0 1 [] [1] [1,-4,4]
+
++ mx.shift : qf.at 0 (qe.shift [[0,1],[1],[-1]] (1/2)) ∧
+    ¬qf.at (-1) (qe.shift [[0,1],[1],[-1]] (1/2)) ∧ qf.at 1 (qe.positive [[0,1]])
+  decide
+
++ mx.support : qf.at 0 (qe.positive [[1],[0,0,-1]]) ∧ ¬qf.at 1 (qe.positive [[1],[0,0,-1]])
+  decide
+
+-- Every x has a matching y, but no single x matches every y.
++ mx.different : qe.cover 0 1 mx.diag ∧ ¬qe.column 0 1 mx.diag
+  decide
+
++ mx.empty : qe.cover 2 1 mx.diag ∧ ¬qe.column 2 1 mx.diag
+  decide
+
++ mx.ends : qe.cover 0 0 mx.diag ∧ ¬qe.cover 0 2 mx.diag
+  decide
+
++ mx.free : qf.at (1/2) (qe.some mx.diag) ∧ ¬qf.at (3/2) (qe.some mx.diag)
+  decide
+
++ mx.strict : qe.column 0 1 (fq_pos [[-1,2],[1]]) ∧ ¬qe.cover 0 1 (fq_pos [[-1,2],[1]])
+  decide
+
+-- Both collapsed endpoints have the unique y=x. Interior points
+-- have both y=x and y=x² as choices.
++ mx.boundary : rb.covers mx.graph mx.diag ∧ rb.full_column mx.graph mx.diag ∧
+    ¬qf.at (1/2) (rb.each mx.graph mx.diag)
+  decide
+
++ mx.invalid : ¬rb.covers mx.pole mx.diag ∧ ¬rb.full_column mx.pole mx.diag
+  decide
+
++ mx.root_all : qe.cover 0 1 mx.root
+  exact (qe.cover_power 7 0 1 mx.root).mp (by decide)
+
++ mx.seventh : ∀ x : ℝ, 0 ≤ x → x ≤ 1 → ∃ y : ℝ, 0 ≤ y ∧ y ≤ 1 ∧ fq.at x y mx.root
+  exact (qe.cover_iff 0 1 mx.root).mp mx.root_all
+
+-- Compressing only the first atom would wrongly identify the two
+-- constraints y²=1/2 and y=1/2. The whole substitution must fail.
++ mx.refuse : ¬fq.spaced 1 mx.conflict ∧ ¬fq.sat 0 1 (fq.compress 2 mx.conflict)
+  decide
+
++ mx.accept : fq.spaced 1 mx.hit ∧ fq.sat 0 1 (fq.compress 2 mx.hit)
+  decide
+
++ mx.original : fq.sat 0 1 mx.hit
+  exact (fq.via_power 2 0 1 mx.hit).mp mx.accept.2
+
+#axioms qe.shift_at
+#axioms qe.general_at
+#axioms qe.some_at
+#axioms qe.each_at
+#axioms qe.cover_iff
+#axioms qe.column_iff
+#axioms rb.covers_iff
+#axioms rb.full_column_iff
+#axioms fq.via_power
+#axioms fq.valid_power
+#axioms qe.cover_power
+#axioms qe.column_power
+#axioms mx.seventh
+#axioms mx.original

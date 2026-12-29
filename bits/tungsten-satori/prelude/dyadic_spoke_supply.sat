@@ -1,0 +1,46 @@
+-- Expose the three vectors of each pure input block at every
+-- power, with their actual dyadic heights and copy count.
+import dyadic_spoke_target
+import dyadic_spoke_cost
+
+-> sw.a (h z : ℕ) (M : dt.Layer) (r i : ℕ) : ℝ := M.A (sw.end h i) z 0 r
+-> sw.b (l z : ℕ) (M : dt.Layer) (s j : ℕ) : ℝ := M.B (sw.end l j) z 0 s
+-> sw.p (h l z : ℕ) (M : dt.Layer) (r s k : ℕ) : ℝ := M.P (k/l/h) (k/l%h) (k%l) 0 z 0 r s
+
+-> sw.block (h l z : ℕ) (M : dt.Layer) (T : db.Cell) : ℕ → ℕ → ℕ → ℝ :=
+  sl.block (2^T.u) (2^T.v) (sw.a h z M) (sw.b l z M) (sw.p h l z M)
+
+-> sw.output (h l : ℕ) (xs : list db.Cell) (n m : ℕ) (M : dt.Layer) (i j k : ℕ) : ℝ :=
+  dt.run 0 xs n m M (sw.row h l i j) (k/l/h) (k/l%h) (k%l) 0
+
++ sw.expand (h l : ℕ) (xs : list db.Cell) (n m : ℕ) (M : dt.Layer) (p : all sw.plain xs) :
+    sw.output h l xs n m M = (fun i j k => ∑ z < m, sw.block h l z M (db.at xs n z) i j k)
+  funext i; funext j; funext k
+  have a : ∀ z, (db.at xs n z).extra = [] := by intro z; exact (sw.word xs p n z).1
+  unfold sw.output; unfold dt.run
+  rw [db.action_singleton 0 (db.at xs n) m M.D M.A M.B _ _ a]
+  unfold db.open_eval; apply sum_below.congr; intro z hz
+  have f : db.core 0 (db.at xs n z) = (db.identity 1).get 0
+    unfold db.core; rw [(sw.word xs p n z).2]; rfl
+  have r := sw.read h l i j
+  rw [f,r.1,r.2]
+  simp [db.identity,db.matrix,db.coeff,db.grid,db.entry,db.local_prod,dr.one_sum,sw.block,sl.block,sl.atom,sw.a,sw.b,sw.p]
+
++ sw.block_cover (m u v b g z : ℕ) (M : dt.Layer) (e : dt.Height g M) (T : db.Cell)
+    (sz : bf.size (sl.rect m (2^u) (2^v)) b) (x y : ℝ) (ok : sw.region x y) :
+    bf.cover (sl.rect m (2^u) (2^v)) (sw.block (2^u) (2^v) z M T)
+      ((bf.width g b:ℝ)*(sw.offset x y u v * sw.rate x y T))
+  apply bf.choose (sl.rect m (2^u) (2^v)) b g (2^T.u) (2^T.v) sz (sw.a (2^u) z M) (sw.b (2^v) z M) (sw.p (2^u) (2^v) z M)
+  · intro r i; exact (e.ends (sw.end (2^u) i) z 0 r).1
+  · intro s j; exact (e.ends (sw.end (2^v) j) z 0 s).2
+  · intro r s k; exact e.port _ _ _ _ _ _ _ _
+  · exact sw.supply x y ok u v T
+
++ sw.cover (m u v b g : ℕ) (M : dt.Layer) (e : dt.Height g M)
+    (sz : bf.size (sl.rect m (2^u) (2^v)) b) (x y : ℝ) (ok : sw.region x y)
+    (xs : list db.Cell) (p : all sw.plain xs) (ne : 0 < length xs) (n r : ℕ) :
+    bf.cover (sl.rect m (2^u) (2^v)) (sw.output (2^u) (2^v) xs n (r*(length xs)^n) M)
+      ((bf.width g b:ℝ)*(sw.offset x y u v * ((r:ℝ)*(sw.mass x y xs)^n)))
+  rw [sw.expand _ _ _ _ _ M p,←sw.copies x y xs ne n r,←sum_const_mul.real,←sum_const_mul.real]
+  apply bf.collect _ (fun z => sw.block (2^u) (2^v) z M (db.at xs n z)) _ _
+  intro z hz; exact sw.block_cover m u v b g z M e _ sz x y ok

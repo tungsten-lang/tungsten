@@ -1,0 +1,50 @@
+-- Finite checks of sharpness include every shorter list and allow
+-- both duplicates and arbitrary order.
+import log_helly_shrink
+
+-> phx.local (xs : list α) : ℕ → (list α → Prop) → Prop
+  | 0, p => p []
+  | n + 1, p => p [] ∧ all (fun a => phx.local xs n (fun ys => p (a :: ys))) xs
+
++ phx.local_ok (xs : list α) (n : ℕ) :
+    ∀ p : list α → Prop, phx.local xs n p ↔ ∀ ys, length ys ≤ n → (∀ a ∈ ys, a ∈ xs) → p ys
+  induction n with p n ih p
+  · simp only [phx.local]; constructor
+    · intro k ys m h; cases ys with m h a ys z m h
+      · exact k
+      · simp only [length] at m; omega
+    · intro k; exact k [] (by decide) (by intro a m; exact False.elim m)
+  · simp only [succ_eq_add_one.nat,phx.local,list.all_iff]
+    constructor
+    · intro k ys m h; cases ys with m h a ys z m h
+      · exact k.1
+      · simp only [length] at m
+        have w := k.2 a (h a (by rw [mem_cons]; left; rfl))
+        have t := (ih (fun zs => p (a :: zs))).mp w
+        exact t ys (by omega) (by intro b j; exact h b (by rw [mem_cons]; right; exact j))
+    · intro k; refine ⟨k [] (by simp only [length]; omega) (by intro a m; exact False.elim m),?_⟩
+      intro a m; have z : ∀ ys, length ys ≤ n → (∀ b ∈ ys, b ∈ xs) → p (a :: ys)
+        intro ys i h; apply k
+        · simp only [length]; omega
+        · intro b j; rw [mem_cons] at j; obtain u | u := j
+          · rw [u]; exact m
+          · exact h b u
+      exact (ih (fun ys => p (a :: ys))).mpr z
+
+-- x >= 0, y >= 0 and x + y < 0 require all three rows.
+-> phx.triangle : list fme.Row :=
+  [fme.Row.mk 1 0 0 0 1 True,fme.Row.mk 0 0 1 0 1 True,fme.Row.mk 0 1 0 1 1 False]
+
++ phx.sharp : ¬phx.feasible phx.triangle ∧
+    ∀ ys, length ys ≤ 2 → (∀ a ∈ ys, a ∈ phx.triangle) → phx.feasible ys
+  rw [←phx.local_ok phx.triangle 2 phx.feasible]; decide
+
+-- x+y = x-y = 0. Removing one of the four half-planes leaves
+-- a ray with infinitely many first coordinates.
+-> phx.diagonals : list fme.Row :=
+  [fme.Row.mk 1 0 1 0 1 True,fme.Row.mk 0 1 0 1 1 True,
+   fme.Row.mk 1 0 0 1 1 True,fme.Row.mk 0 1 1 0 1 True]
+
++ phx.four_needed : ¬fme.query phx.diagonals True False ∧
+    ∀ ys, length ys ≤ 3 → (∀ a ∈ ys, a ∈ phx.diagonals) → fme.query ys True False
+  rw [←phx.local_ok phx.diagonals 3 (fun ys => fme.query ys True False)]; decide

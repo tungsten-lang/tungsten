@@ -1,0 +1,45 @@
+-- Complete from a test with two fewer auxiliary dimensions.
+import finite_plane_residual
+import finite_plane_completion
+import finite_normal_ranked
+import finite_normal_completion
+
++ fpl.ranked (k : ℕ) (u : 9 ≤ k) (a : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2) (d : ℕ) :
+    ∀ n r, d+r = k+2 → 2*(n+d) = k*(k+1) → ∀ A P, sqf.frame k n A A ((k:ℝ)+1) 1 →
+      fqr.test k n r a A P → ∃ B, fqm.data k (n+d) a B ∧ ∀ i < n, B i = A i
+  induction d with n r l y A P h t d ih n r l y A P h t
+  · have e : n+0 = n := by omega
+    rw [e] at y ⊢
+    exact ⟨A,⟨y,p,z,fqm.diagonal k n a A p z h,h⟩,by intro i hi; rfl⟩
+  · rw [succ_eq_add_one.nat] at y l ⊢
+    by_cases small : d+1 ≤ 6
+    · have q : fhn.room k (d+1)
+        have m : (d+1-2)*(d+1-1) ≤ 4*5
+          have b0 : d+1-2 ≤ 4 := by omega
+          have b1 : d+1-1 ≤ 5 := by omega
+          nlinarith
+        exact ⟨by omega,by omega⟩
+      exact fhn.complete k (by omega) a p z (d+1) n y q A h
+    have f := fpl.detect k n (d+1) (by omega) (by omega) y a A p z h
+    have m : n+(d+1) = n+d+1 := by omega
+    have o : 0 < n := by nlinarith
+    rw [m] at y
+    obtain ⟨T,e,s,g⟩ := fqm.extend_matrices k n d y a A p z h
+    rw [←m] at e; rw [←m] at s
+    obtain ⟨v,b,w⟩ := fpl.peel k n (d+1) r l a T e A P g t s f o (by omega) z
+    have j : n+(d+1) = n+1+d := by omega
+    rw [j]
+    obtain ⟨B,q,x⟩ := ih (n+1) (r+1) (by omega) (by omega) _ _
+      (fqm.adjoin k n A a z h v b w) (fqr.more k n r a A P t v)
+    refine ⟨B,q,?_⟩; intro i hi; rw [x i (by omega),fbi.more,if_neg (by omega)]
+
++ fpl.any (k n d r : ℕ) (u : 9 ≤ k) (l : d+1+r = k+2) (y : 2*(n+(d+1)) = k*(k+1))
+    (a : ℝ) (A P : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (h : sqf.frame k n A A ((k:ℝ)+1) 1) (t : fqr.test k n r a A P)
+    (v : ℕ → ℝ) (b : finite_l2.dot k v v = a) (w : ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1) :
+    ∃ B, fqm.data k (n+1+d) a B ∧ (∀ i < n, B i = A i) ∧ B n = v
+  obtain ⟨B,g,e⟩ := fpl.ranked k u a p z d (n+1) (r+1) (by omega) (by omega) _ _
+    (fqm.adjoin k n A a z h v b w) (fqr.more k n r a A P t v)
+  refine ⟨B,g,?_,?_⟩
+  · intro i hi; rw [e i (by omega),fbi.more,if_neg (by omega)]
+  · rw [e n (by omega),fbi.more,if_pos (by rfl)]

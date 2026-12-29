@@ -1,0 +1,86 @@
+-- An integer certificate for a strict inequality. Its exponent
+-- also gives a radius that is valid at every arity.
+import dyadic_full_uniform
+import dyadic_power_graph
+
+-> db.full_margin (a b : sc.Expr) (m : ℕ) : Prop :=
+  db.full_test (sc_product (sc_sum sc_one sc_one) (dg.power a m)) (dg.power b m)
+
++ dfn.power (s : ℝ) (q : ℕ → ℝ) (a : sc.Expr) (m : ℕ) :
+    sc.expr_price s q (dg.power a m) = (m:ℝ)*sc.expr_price s q a
+  induction m with m ih
+  · simp only [dg.power,sc.expr_price,cast_zero.real]; ring
+  · change sc.expr_price s q a + sc.expr_price s q (dg.power a m) = ((m+1:ℕ):ℝ)*sc.expr_price s q a
+    rw [ih,cast_succ.real]; ring
+
++ dfn.two (s : ℝ) (hs : 0 < s) : spectral.join s 0 0 = s*log 2
+  have f := spectral.value_log s 1 hs (by decide)
+  rw [log_one,mul_zero.real] at f
+  unfold spectral.join; rw [f]; have e : (1:ℝ)+1 = 2 := by decide
+  rw [e]
+
++ db.full_margin_iff (k : ℕ) (s : ℝ) (hs : 0 < s) (Z : db.Old → ℝ)
+    (z : spectral.Point (db.Odata k s) Z) (w : Z db.wire = s*log 2) (a b : sc.Expr) (m : ℕ) :
+    db.full_margin a b m ↔ ∀ G, db.extension k s Z G →
+      s*log 2 ≤ (m:ℝ)*(G (db.pair_expr b)-G (db.pair_expr a))
+  unfold db.full_margin; rw [db.full_test_iff k s hs Z z w]
+  constructor <;> intro t G g <;> have v := t G g
+  · unfold db.pair_expr at v ⊢
+    simp only [sc.read_price _ s hs db.new (db.fixed db.new (db.newBelow k) s) G g.1,sc.expr_price,dfn.power,dfn.two s hs] at v ⊢
+    linarith
+  · unfold db.pair_expr at v ⊢
+    simp only [sc.read_price _ s hs db.new (db.fixed db.new (db.newBelow k) s) G g.1,sc.expr_price,dfn.power,dfn.two s hs] at v ⊢
+    linarith
+
++ db.full_margin_exists (a b : sc.Expr) :
+    db.full_strict a b ↔ ∃ m : ℕ, 0 < m ∧ db.full_margin a b m
+  obtain ⟨Z,A,z,w,t⟩ := db.full_segment 0 1 (by decide)
+  rw [db.full_strict_iff 0 1 (by decide) Z z w]
+  constructor
+  · intro h; obtain ⟨J,j,f⟩ := db.relative_max 0 1 Z z (db.pair_expr a) (db.pair_expr b)
+    let x := J (db.pair_expr b)-J (db.pair_expr a)
+    have p : 0 < x := by rw [x_def]; linarith [h J j]
+    obtain ⟨n,r⟩ := exists_nat_gt.real (log 2/x)
+    have l := (div_lt_iff.real _ _ _ p).mp r
+    refine ⟨n+1,by omega,?_⟩; apply (db.full_margin_iff 0 1 (by decide) Z z w a b (n+1)).mpr
+    intro G g; rw [cast_succ.real]
+    have u : x ≤ G (db.pair_expr b)-G (db.pair_expr a) := by rw [x_def]; linarith [f G g]
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ u (cast_nonneg.real n)]
+  · intro h G g; obtain ⟨m,p,c⟩ := h
+    have u := (db.full_margin_iff 0 1 (by decide) Z z w a b m).mp c G g
+    by_contra bad
+    have v : 0 ≤ G (db.pair_expr a)-G (db.pair_expr b) := by linarith
+    linarith [mul_nonneg.real _ _ (cast_nonneg.real m) v,log_pos 2 (by decide)]
+
+-> db.full_index (a b : sc.Expr) (m : ℕ) : ℕ := 2*m*db.full_degree a b+1
+
++ dfn.cost (m D n : ℕ) (h : n = 2*m*D+1) (B : ℝ) (l : 0 < B) :
+    (m:ℝ)*((D:ℝ)*(2*B/(n:ℝ))) < B
+  have p : 0 < (n:ℝ) := (cast_pos.real n).mpr (by omega)
+  have t : (n:ℝ) = 2*(m:ℝ)*(D:ℝ)+1
+    have e : ((2:ℕ):ℝ) = 2 := by decide
+    rw [h,cast_succ.real,cast_mul.real,cast_mul.real,e]
+  have v := mul_div_cancel.real (2*B) (n:ℝ) (by linarith)
+  have q := div_pos.real (2*B) (n:ℝ) (by linarith) p
+  have u : (2*B/(n:ℝ))*(2*(m:ℝ)*(D:ℝ)+1) = 2*B
+    rw [←t]; exact v
+  linarith
+
++ db.full_margin_near (a b : sc.Expr) (m : ℕ) (c : db.full_margin a b m)
+    (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (n : ℕ) (t : n = db.full_index a b m)
+    (near : (n:ℝ)*(((2^n:ℕ):ℝ)+1)*(s*log 2-H db.wire) ≤ s*log 2) :
+    db.relative d s H (db.pair_expr a) (db.pair_expr b) 0
+  obtain ⟨Z,A,z,w,u⟩ := db.full_segment 0 s hs
+  unfold db.full_index at t
+  have p : 0 < n := by omega
+  have r := (cast_pos.real n).mpr p
+  have wide : 2*(s*log 2) ≤ (n:ℝ)*(2*(s*log 2)/(n:ℝ))
+    linarith [mul_div_cancel.real (2*(s*log 2)) (n:ℝ) (by linarith)]
+  apply (db.relative_iff d s hs H _ _ 0).mpr; intro G g
+  obtain ⟨F,f,i⟩ := db.full_transfer d 0 s hs H Z h z w n p _ wide near G g
+  have j := (db.full_margin_iff 0 s hs Z z w a b m).mp c F f
+  have l := dfn.cost m (db.full_degree a b) n t (s*log 2) (mul_pos.real _ _ hs (log_pos 2 (by decide)))
+  by_contra bad
+  have v : 0 ≤ F (db.pair_expr a)-F (db.pair_expr b)+((db.full_degree a b):ℝ)*(2*(s*log 2)/(n:ℝ)) := by linarith [i a b]
+  linarith [mul_nonneg.real _ _ (cast_nonneg.real m) v]

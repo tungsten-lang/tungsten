@@ -1,0 +1,28 @@
+-- A test P(x,y,z) holding locally in all three variables at each
+-- (a,a,t) also holds on one neighborhood of (a,a) for all t in a
+-- compact interval. The radii supplied by local tests can vary.
+import interval_mesh
+
+-> mesh.strip (P : ℝ → ℝ → ℝ → Prop) (a l h : ℝ) : Prop :=
+  ∃ d : ℝ, 0 < d ∧ ∀ x y z, |x-a| < d → |y-a| < d → l ≤ z → z ≤ h → P x y z
+
++ mesh.tube (P : ℝ → ℝ → ℝ → Prop) (a l h : ℝ) (ord : l ≤ h)
+    (ok : ∀ t, l ≤ t → t ≤ h → ∃ r : ℝ, 0 < r ∧
+      ∀ x y z, |x-a| < r → |y-a| < r → |z-t| < r → P x y z) :
+    mesh.strip P a l h
+  have start : mesh.strip P a l l
+    obtain ⟨r,p,g⟩ := ok l (by linarith) ord
+    refine ⟨r,p,?_⟩; intro x y z u v low high
+    exact g x y z u v (by apply abs_lt_of.real <;> linarith)
+  apply interval.propagate (mesh.strip P a l) l h ord start
+  intro t lo hi
+  obtain ⟨r,p,g⟩ := ok t lo hi
+  refine ⟨r,p,?_⟩; intro b c lb bt tc ch left right prev
+  obtain ⟨d,pd,f⟩ := prev
+  refine ⟨min r d,lt_min.real _ _ _ p pd,?_⟩
+  intro x y z u v low high
+  by_cases e : z ≤ b
+  · have w := min_le_right.real r d
+    exact f x y z (by linarith) (by linarith) low e
+  · have w := min_le_left.real r d
+    exact g x y z (by linarith) (by linarith) (by apply abs_lt_of.real <;> linarith)

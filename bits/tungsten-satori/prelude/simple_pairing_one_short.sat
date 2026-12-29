@@ -1,0 +1,32 @@
+-- Existence at the triangular count is equivalent to a single
+-- equiangular list with one fewer row at the specified angle.
+import finite_frame_extension_tests
+import simple_pairing_euclidean
+import simple_pairing_sample
+
+-> fqm.near (k n : ℕ) : Prop := ∃ A, sqf.frame k n A A ((k:ℝ)+1) 1
+
++ fqm.one_short (k n : ℕ) (l : 4 ≤ k) (y : 2*(n+1) = k*(k+1)) :
+    sqf.exists_at k ↔ fqm.near k n
+  rw [←spn.equivalent k (n+1) l y,spn.euclidean k (n+1) l y]
+  constructor
+  · intro h; obtain ⟨A,p⟩ := h; refine ⟨A,?_⟩
+    intro i hi j hj; exact p i (by omega) j (by omega)
+  · intro h; obtain ⟨A,p⟩ := h
+    let a := sqrt ((k:ℝ)+2)
+    have z : a^2 = (k:ℝ)+2 := by rw [a_def,pow_two.real,(sqrt_spec _ (by linarith [cast_nonneg.real k])).2]
+    have b : 0 < a
+      have t : 0 ≤ a := by rw [a_def]; exact (sqrt_spec _ (by linarith [cast_nonneg.real k])).1
+      nlinarith [cast_nonneg.real k]
+    obtain ⟨v,g⟩ := fqm.complete k n y a A b z p
+    exact ⟨fbi.more n A v,g.2.2.2.2⟩
+
++ fqm.classify (k n : ℕ) (l : 4 ≤ k) (b : k < 47) (y : 2*(n+1) = k*(k+1)) :
+    fqm.near k n ↔ k = 7 ∨ k = 23
+  rw [←fqm.one_short k n l y,←spn.equivalent k (n+1) l y,spn.through_forty_six k (n+1) (by omega) b y]
+  constructor <;> intro h <;> omega
+
++ spn.sample_short (k n m : ℕ) (l : 4 ≤ k) (y : 2*(n+1) = k*(k+1))
+    (S : ℕ → ℕ) (D : ℕ → ℝ) (p : sws.listing m (n+1) S) :
+    spn.sample k (n+1) m S D ↔ fqm.near k n ∧ spn.pattern k m D
+  rw [spn.sample_iff k (n+1) m l y S D p,fqm.one_short k n l y]

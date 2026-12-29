@@ -1,0 +1,59 @@
+-- Each output letter supplies its own schedule through its tag.
+import dyadic_three_mask
+import dyadic_three_diagonal
+import dyadic_three_support
+import ternary_matching
+
+-> lzr.read (n : ℕ) (f : ℕ → ℕ) (s i : ℕ) : ℕ :=
+  if s = 0 then lzr.stream 0 1 2 n (f (db.fst i)) (lzr.b i) (lzr.c i)
+  else if s = 1 then lzr.stream 1 0 2 n (f (db.fst i)) (lzr.a i) (lzr.c i)
+  else lzr.stream 2 0 1 n (f (db.fst i)) (lzr.a i) (lzr.b i)
+
+-> lzr.output (n : ℕ) (f x : ℕ → ℕ) : ℝ :=
+  lzr.prod n (lzr.read n f 0 (x 0)) (lzr.read n f 1 (x 1)) (lzr.read n f 2 (x 2))
+
+-> lzr.W (n a b c k : ℕ) (f : ℕ → ℕ) (s i j : ℕ) : ℝ :=
+  db.bit (lzr.valid k (16^a) (16^b) (16^c) s i)*lzr.power s n (lzr.read n f s i) j
+
++ lzr.dyadic (n a b c k : ℕ) (f : ℕ → ℕ) (s : ℕ) (p : s < 2) (i j : ℕ) :
+    ∃ h, seg.dyadic h (lzr.W n a b c k f s i j)
+  obtain ⟨h,t⟩ := lzr.height s n p (lzr.read n f s i) j
+  exact ⟨h,dr.mask _ _ _ t⟩
+
++ lzr.act (n a b c k : ℕ) (f x : ℕ → ℕ) :
+    da.act 3 (dj.diag (18^n) lzr.full) (lzr.W n a b c k f) x =
+      db.bit (∀ s < 3, lzr.valid k (16^a) (16^b) (16^c) s (x s))*lzr.output n f x
+  have e : lzr.W n a b c k f = (fun s i j => db.bit (lzr.valid k (16^a) (16^b) (16^c) s i)*lzr.power s n (lzr.read n f s i) j) := by rfl
+  rw [e,da.mask 3 _ (dj.finite (18^n) lzr.full) (fun s i j => lzr.power s n (lzr.read n f s i) j)
+    (lzr.valid k (16^a) (16^b) (16^c)) x]
+  unfold lzr.output; rw [←lzr.expand]; simp [da.act,dj.diag,da.prod,dj.label,lzr.full]
+
++ lzr.tie_value (n a b c k : ℕ) (f h : ℕ → ℕ) (p : trw.Family n a b c k f h) (x : ℕ → ℕ)
+    (v : ∀ s < 3, lzr.valid k (16^a) (16^b) (16^c) s (x s)) (t : lzr.tie x) :
+    lzr.output n f x = db.bit (lzr.join x)
+  obtain ⟨i,j⟩ := t
+  obtain ⟨_,_,_,u,_,b0,c0,_⟩ := v 0 (by decide)
+  obtain ⟨_,_,_,_,a1,_,c1,_⟩ := v 1 (by decide)
+  obtain ⟨_,_,_,_,a2,b2,_,_⟩ := v 2 (by decide)
+  obtain ⟨r,s,w⟩ := (p.member _ u).2
+  change lzr.prod n (lzr.stream 0 1 2 n (f (db.fst (x 0))) (lzr.b (x 0)) (lzr.c (x 0))) (lzr.stream 1 0 2 n (f (db.fst (x 1))) (lzr.a (x 1)) (lzr.c (x 1))) (lzr.stream 2 0 1 n (f (db.fst (x 2))) (lzr.a (x 2)) (lzr.b (x 2))) = db.bit (lzr.join x)
+  rw [←j,←i]
+  unfold lzr.join
+  exact lzr.diagonal n (f (db.fst (x 0))) (lzr.a (x 1)) (lzr.a (x 2)) (lzr.b (x 0)) (lzr.b (x 2)) (lzr.c (x 0)) (lzr.c (x 1)) (by rw [r]; exact a1) (by rw [r]; exact a2) (by rw [s]; exact b0) (by rw [s]; exact b2) (by rw [w]; exact c0) (by rw [w]; exact c1)
+
++ lzr.mixed (n a b c k : ℕ) (f h : ℕ → ℕ) (p : trw.Family n a b c k f h) (e : a+b+c = n)
+    (x : ℕ → ℕ) (v : ∀ s < 3, lzr.valid k (16^a) (16^b) (16^c) s (x s))
+    (u : lzr.output n f x ≠ 0) :
+    h (db.fst (x 0))+h (db.fst (x 2)) = 2*h (db.fst (x 1)) ∧
+      (h (db.fst (x 0)) = h (db.fst (x 1)) → lzr.tie x)
+  have i := (v 0 (by decide)).2.2.2.1
+  have j := (v 1 (by decide)).2.2.2.1
+  have l := (v 2 (by decide)).2.2.2.1
+  unfold lzr.output at u; simp [lzr.read] at u
+  have r := lzr.support n _ _ _ _ _ _
+    (lzr.positions 0 1 2 n (f (db.fst (x 0))) (lzr.b (x 0)) (lzr.c (x 0)))
+    (lzr.positions 1 0 2 n (f (db.fst (x 1))) (lzr.a (x 1)) (lzr.c (x 1)))
+    (lzr.positions 2 0 1 n (f (db.fst (x 2))) (lzr.a (x 2)) (lzr.b (x 2))) u
+  obtain ⟨t,ht,w⟩ := r.2 (by rw [(p.member _ i).2.1,(p.member _ j).2.2.1,(p.member _ l).2.2.2,e])
+  have z := p.face _ i _ j _ l t ht w
+  exact ⟨z.1,fun q => ⟨(z.2 q).1,(z.2 q).2.1⟩⟩

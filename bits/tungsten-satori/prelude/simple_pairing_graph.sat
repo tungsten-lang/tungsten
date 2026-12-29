@@ -1,0 +1,34 @@
+-- Strongly regular graph criterion for the remaining dimensions.
+-- n counts vertices after one row and column have been removed.
+import simple_pairing_euclidean
+import simple_pairing_sample
+import simple_score_optimal
+import finite_graph_projection
+
++ spn.graph (k n : ℕ) (b : 4 ≤ k) (y : 2*(n+1) = k*(k+1))
+    (a c d l u : ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (q : a*c = fpr.value k (n+1)) (r : srg.params n a c d l u) :
+    sqf.exists_at k ↔ ∃ E, srg.regular n d l u E
+  rw [spn.projector k (n+1) b y a c p z q]; exact srg.equivalent n a c d l u r
+
++ spn.graph_seven : ∃ E, srg.regular 27 10 1 5 E
+  have h := (sqf.small 7 (by decide) (by decide)).mpr (by decide)
+  exact (spn.graph 7 27 (by decide) (by decide) 3 12 10 1 5 (by decide) (by decide) (by decide) (by decide)).mp h
+
++ spn.graph_twenty_three : ∃ E, srg.regular 275 112 30 56 E
+  have h := (sqf.small 23 (by decide) (by decide)).mpr (by decide)
+  exact (spn.graph 23 275 (by decide) (by decide) 5 60 112 30 56 (by decide) (by decide) (by decide) (by decide)).mp h
+
++ spn.graph_forty_seven : sqf.exists_at 47 ↔ ∃ E, srg.regular 1127 486 165 243 E
+  exact spn.graph 47 1127 (by decide) (by decide) 7 168 486 165 243 (by decide) (by decide) (by decide) (by decide)
+
++ spn.graph_seventy_nine : sqf.exists_at 79 ↔ ∃ E, srg.regular 3159 1408 532 704 E
+  exact spn.graph 79 3159 (by decide) (by decide) 9 360 1408 532 704 (by decide) (by decide) (by decide) (by decide)
+
++ spn.sample_graph (m : ℕ) (S : ℕ → ℕ) (D : ℕ → ℝ) (h : sws.listing m 1128 S)
+    (p : spn.pattern 47 m D) : spn.sample 47 1128 m S D ↔ ∃ E, srg.regular 1127 486 165 243 E
+  rw [spn.remaining 47 1128 m (by decide) (by decide) S D h p,spn.graph_forty_seven]
+
++ sfm.graph (x z : ℝ) (p : x ≠ 0 ∨ z ≠ 0) :
+    sfm.realizes 47 1128 x z ↔ x = z ∧ ∃ E, srg.regular 1127 486 165 243 E
+  rw [sfm.triangular_range 47 1128 (by decide) (by decide) x z p,spn.graph_forty_seven]

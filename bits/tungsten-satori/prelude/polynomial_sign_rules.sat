@@ -1,0 +1,43 @@
+-- Composable sign conditions on a closed interval. Every fork
+-- chooses its true alternative separately at each parameter.
+import polynomial_union_search
+import polynomial_exceptional_set
+
+inductive sg.Rule | sg_sign (p : list ℝ) | sg_fork (p : list ℝ) (q : list ℝ) | sg_and (a : sg.Rule) (b : sg.Rule)
+
+-> sg.at (x : ℝ) : sg.Rule → Prop
+  | sg_sign p => 0 ≤ ic.eval x p
+  | sg_fork p q => 0 ≤ ic.eval x p ∨ 0 ≤ ic.eval x q
+  | sg_and a b => sg.at x a ∧ sg.at x b
+
+-> sg.valid (l h : ℝ) (rule : sg.Rule) : Prop :=
+  ∀ x, l ≤ x → x ≤ h → sg.at x rule
+
+-> sg.check (l h : ℝ) (n : ℕ) : sg.Rule → Prop
+  | sg_sign p => ic.solve l h n p = ic_yes
+  | sg_fork p q => ic.prove_either p q n l h
+  | sg_and a b => sg.check l h n a ∧ sg.check l h n b
+
++ sg.sound (l h : ℝ) (ord : l ≤ h) (n : ℕ) (rule : sg.Rule) (p : sg.check l h n rule) :
+    sg.valid l h rule
+  induction rule with f p f g p a b u v p
+  · exact ic.yes_sound l h ord n f p
+  · exact ic.either_sound f g n l h ord p
+  · simp only [sg.check] at p; intro x lo hi
+    simp only [sg.at]; exact ⟨u p.1 x lo hi,v p.2 x lo hi⟩
+
++ sg.eventual (l h : ℝ) (ord : l ≤ h) (rule : sg.Rule) (p : sg.valid l h rule) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → sg.check l h m rule
+  induction rule with f p f g p a b u v p
+  · exact ic.yes_eventual f l h ord p
+  · exact ic.either_eventual f g l h ord p
+  · unfold sg.valid at p; simp only [sg.at] at p
+    obtain ⟨i,f⟩ := u (by intro x lo hi; exact (p x lo hi).1)
+    obtain ⟨j,g⟩ := v (by intro x lo hi; exact (p x lo hi).2)
+    use i+j; intro m le; simp only [sg.check]; exact ⟨f m (by omega),g m (by omega)⟩
+
++ sg.exact (l h : ℝ) (ord : l ≤ h) (rule : sg.Rule) :
+    sg.valid l h rule ↔ ∃ n, sg.check l h n rule
+  constructor
+  · intro p; obtain ⟨n,f⟩ := sg.eventual l h ord rule p; exact ⟨n,f n (by omega)⟩
+  · intro p; obtain ⟨n,f⟩ := p; exact sg.sound l h ord n rule f

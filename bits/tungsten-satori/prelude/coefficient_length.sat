@@ -1,0 +1,67 @@
+-- Length estimates for ascending coefficient lists, including
+-- explicit zero padding. The empty list denotes the zero polynomial.
+import interval_degree
+import interval_deflation
+
++ ic.add_length (xs : list ℝ) :
+    ∀ ys : list ℝ, ∀ n : ℕ, length xs ≤ n → length ys ≤ n → length (ic.add xs ys) ≤ n
+  induction xs with ys n a b x xs ih ys n a b
+  · exact b
+  · change length xs+1 ≤ n at a
+    have u : length (list.tail ys) ≤ n-1
+      cases ys with y zs
+      · change 0 ≤ n-1; omega
+      · change length zs+1 ≤ n at b; change length zs ≤ n-1; omega
+    have h := ih (list.tail ys) (n-1) (by omega) u
+    change length (ic.add xs (list.tail ys))+1 ≤ n
+    omega
+
++ ic.mul_length (xs ys : list ℝ) (p : 0 < length ys) :
+    length (ic.mul xs ys) ≤ length xs+length ys-1
+  induction xs with x xs ih
+  · change 0 ≤ 0+length ys-1; omega
+  · change length (ic.add (ic.scale x ys) (0 :: ic.mul xs ys)) ≤ length xs+1+length ys-1
+    apply ic.add_length
+    · rw [ic.scale_length]; omega
+    · change length (ic.mul xs ys)+1 ≤ length xs+1+length ys-1; omega
+
+-> ic.prod (xs ys : list ℝ) : list ℝ := if length ys = 0 then [] else ic.mul xs ys
+
++ ic.prod_length (xs ys : list ℝ) : length (ic.prod xs ys) ≤ length xs+length ys-1
+  unfold ic.prod; by_cases z : length ys = 0
+  · rw [if_pos z]; change 0 ≤ length xs+length ys-1; omega
+  · rw [if_neg z]; exact ic.mul_length xs ys (by omega)
+
++ ic.prod_eval (x : ℝ) (xs ys : list ℝ) :
+    ic.eval x (ic.prod xs ys) = ic.eval x xs * ic.eval x ys
+  unfold ic.prod; by_cases z : length ys = 0
+  · rw [if_pos z]
+    cases ys with y ys
+    · simp [ic.eval]
+    · change length ys+1 = 0 at z; omega
+  · rw [if_neg z,ic.eval_mul]
+
++ ic.at_add (xs : list ℝ) : ∀ ys : list ℝ, ∀ i : ℕ,
+    list.getD 0 (ic.add xs ys) i = list.getD 0 xs i+list.getD 0 ys i
+  induction xs with ys i x xs ih ys i
+  · simp [ic.add,list.getD]
+  · cases i with j
+    · rfl
+    · have e := ih (list.tail ys) j
+      cases ys with y zs <;> exact e
+
++ ic.at_scale (x : ℝ) (xs : list ℝ) : ∀ i : ℕ,
+    list.getD 0 (ic.scale x xs) i = x*list.getD 0 xs i
+  induction xs with i y ys ih i
+  · simp [ic.scale,list.getD]
+  · cases i with j
+    · rfl
+    · exact ih j
+
++ ic.after (xs : list ℝ) : ∀ n : ℕ, length xs ≤ n → list.getD 0 xs n = 0
+  induction xs with n p a xs ih n p
+  · rfl
+  · change length xs+1 ≤ n at p
+    cases n with j
+    · omega
+    · exact ih j (by omega)

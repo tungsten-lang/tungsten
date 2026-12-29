@@ -1,0 +1,54 @@
+-- Maximize an encoded value over a filtered list. An empty
+-- selection returns a default, never used as a bound.
+import log_radical
+import sign_branches
+
++ fw.any_iff (p : α → Prop) (xs : list α) : pg.any p xs ↔ ∃ i ∈ xs, p i
+  induction xs with j xs ih
+  · constructor
+    · intro k; exact False.elim k
+    · intro k; obtain ⟨i,m,u⟩ := k; exact False.elim m
+  · simp only [pg.any,ih,mem_cons]; constructor
+    · intro k; obtain h | h := k
+      · exact ⟨j,by left; rfl,h⟩
+      · obtain ⟨i,m,u⟩ := h; exact ⟨i,by right; exact m,u⟩
+    · intro k; obtain ⟨i,m,u⟩ := k; obtain e | a := m
+      · left; rw [←e]; exact u
+      · right; exact ⟨i,a,u⟩
+
+-> fw.select (more : Prop) (x y : fw.Root) : fw.Root :=
+  if more ∧ fw.cmp False x y then y else x
+
+-> fw.best (p : α → Prop) (f : α → fw.Root) : list α → fw.Root
+  | [] => fw.Root.mk 1 1
+  | i :: xs => if p i then fw.select (pg.any p xs) (f i) (fw.best p f xs) else fw.best p f xs
+
++ fw.best_ok (p : α → Prop) (f : α → fw.Root) (xs : list α) (k : pg.any p xs) :
+    ∃ i ∈ xs, p i ∧ fw.val (fw.best p f xs) = fw.val (f i) ∧
+      ∀ j ∈ xs, p j → fw.val (f j) ≤ fw.val (f i)
+  induction xs with k a xs ih k
+  · exact False.elim k
+  · simp only [pg.any] at k
+    simp only [fw.best,fw.select,mem_cons,fw.lt]
+    by_cases m : pg.any p xs
+    · obtain ⟨i,n,u,e,h⟩ := ih m
+      by_cases v : p a
+      · rw [if_pos v,e]; by_cases b : fw.val (f a) < fw.val (f i)
+        · rw [if_pos (by exact ⟨m,b⟩)]; refine ⟨i,by right; exact n,u,e,?_⟩
+          intro j r t; obtain s | s := r
+          · rw [s]; linarith
+          · exact h j s t
+        · have z : ¬(pg.any p xs ∧ fw.val (f a) < fw.val (f i)) := by tauto
+          rw [if_neg z]; refine ⟨a,by left; rfl,v,rfl,?_⟩
+          intro j r t; obtain s | s := r
+          · rw [s]; linarith
+          · linarith [h j s t]
+      · rw [if_neg v]; refine ⟨i,by right; exact n,u,e,?_⟩
+        intro j r t; obtain s | s := r
+        · rw [s] at t; exfalso; exact v t
+        · exact h j s t
+    · have v : p a := by tauto
+      simp only [v,m]; refine ⟨a,by left; rfl,by exact v,by rfl,?_⟩
+      intro j r t; obtain s | s := r
+      · rw [s]; linarith
+      · exfalso; exact m ((fw.any_iff p xs).mpr ⟨j,s,t⟩)

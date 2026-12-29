@@ -1,0 +1,16 @@
+import graph47_fifteen_sample
+
+import simple_pairing_fifteen
+
++ ovt.table : fqm.near 47 1113 ↔ ∃ B, g47.table 945 B g47.band
+  rw [←fov.short,g47.fifteen_short]
+
++ ovt.sample : (∃ d R S Y, g47.sample945 d R S Y) ↔
+    ∃ d R S Y, g47.store 912 d R S Y ∧ g47.screen33 (g47.unpack d R S Y)
+  rw [←g47.sample945_iff,g47.sample33_iff]
+
++ ovt.screen (B : ℕ → ℕ → ℝ) : g47.screen33 B ↔ g47.screen34 B
+  rw [←g47.fewer33,←g47.fewer34]
+
++ ovt.bits : 46904+44 = 46948 ∧ 912+33 = 945 ∧ 168+945 = 1113
+  decide

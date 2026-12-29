@@ -1,0 +1,45 @@
+-- A detecting stack with two extra rows. Adjoin one column
+-- and apply the previous one-normal solve to the enlarged stack.
+import finite_plane_cover
+import finite_normal_stack
+
++ fpl.stack (k d r : ℕ) (l : d+r = k+2) (U P : ℕ → ℕ → ℝ)
+    (h : ∀ x, fbi.orth k r P x → fbi.orth k d U x → ∀ i < k, x i = 0)
+    (v : ℕ → ℝ) (e : finite_l2.dot d v v = 1) (o : ∀ y, finite_l2.dot d v (fbi.map k U y) = 0) :
+    fpl.fill d (fbi.map k U)
+  let S := fhn.column k U v
+  let Q := fhn.column k P (fun i => 0)
+  have g : ∀ x, fbi.orth (k+1) r Q x → fbi.orth (k+1) d S x → ∀ i < k+1, x i = 0
+    intro x a b
+    rw [S_def] at b; rw [Q_def] at a
+    have z := fhn.coordinate k d U v e o x (fun i => 0) b
+    rw [fdj.zero] at z
+    have u : fbi.orth k d U x
+      intro i hi; have t := b i hi; rw [fhn.last,z] at t; linarith
+    have w : fbi.orth k r P x
+      intro i hi; have t := a i hi; rw [fhn.last,z] at t; linarith
+    intro i hi; by_cases c : i = k
+    · rw [c,z]
+    exact h x w u i (by omega)
+  have t : ∀ z x, finite_l2.dot d z (fbi.map (k+1) S x) = finite_l2.dot d z (fbi.map k U x) + x k*finite_l2.dot d z v
+    intro z x; unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_add.real]
+    apply sum_below.congr; intro i hi; rw [S_def,fbi.map,fhn.last]; ring
+  obtain a | b := fhn.either (k+1) d r (by omega) S Q g
+  · refine ⟨v,v,?_⟩; intro w; obtain ⟨x,j⟩ := a w
+    refine ⟨x,x k,0,?_⟩; intro z
+    rw [finite_l2.dot_comm,←fci.replace d _ _ j,finite_l2.dot_comm,t]; ring
+  obtain ⟨y,f⟩ := b
+  refine ⟨v,y,?_⟩; intro w; obtain ⟨x,j⟩ := f.2.2 w
+  refine ⟨x,x k,finite_l2.dot d y w,?_⟩; intro z
+  have b0 := j z
+  rw [finite_l2.dot_comm,t,finite_l2.dot_comm d w,finite_l2.dot_comm d y z] at b0; linarith
+
++ fpl.stack_fill (k d r : ℕ) (l : d+r = k+2) (U P : ℕ → ℕ → ℝ)
+    (h : ∀ x, fbi.orth k r P x → fbi.orth k d U x → ∀ i < k, x i = 0) : fpl.fill d (fbi.map k U)
+  by_cases g : fsq.faithful d (fhn.gram k U)
+  · refine ⟨fp.unit 0,fp.unit 0,?_⟩; intro w; obtain ⟨x,f⟩ := fsq.solve d _ g w
+    have a : ∀ i < d, fbi.map k U (finite_l2.transform d U x) i = w i := by intro i hi; rw [fhn.row,f i hi]
+    refine ⟨finite_l2.transform d U x,0,0,?_⟩; intro z
+    rw [finite_l2.dot_comm,←fci.replace d _ _ a,finite_l2.dot_comm]; ring
+  obtain ⟨w,u,v⟩ := fhn.unit_null d _ g
+  exact fpl.stack k d r l U P h w u (fhn.orth k d U w v)

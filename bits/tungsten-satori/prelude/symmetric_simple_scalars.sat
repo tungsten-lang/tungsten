@@ -1,0 +1,46 @@
+-- A nonzero off-diagonal test provides an explicit proportionality
+-- scalar for each pair of factors. No choice of basis is needed.
+import symmetric_defect_product
+
++ sdl.off (k r : ℕ) (x : ℝ) (A B C D : ℕ → ℕ → ℝ) (u v : ℕ → ℝ)
+    (p : sdl.product k r x A B C D u v) (i j : ℕ) (a : i < r) (b : j < r) (f : i ≠ j) :
+    finite_l2.dot k (A i) (C j) ≠ 0 ∧ finite_l2.dot k (B i) (D j) ≠ 0
+  have w := p.2 i a j b; unfold fp.unit at w; rw [if_neg f] at w
+  have z := mul_ne_zero.real _ _ (p.1 i a).1 (p.1 j b).2
+  constructor <;> intro t <;> rw [t] at w <;> exact z (by linarith)
+
+-> sdl.next (i : ℕ) : ℕ := if i = 0 then 1 else 0
+
++ sdl.skip (r : ℕ) (l : 1 < r) (i : ℕ) : sdl.next i < r ∧ i ≠ sdl.next i
+  unfold sdl.next; by_cases a : i = 0
+  · rw [if_pos a]; omega
+  · rw [if_neg a]; omega
+
++ sdl.scale (k : ℕ) (A B C : ℕ → ℝ) (h : sfm.twin k A B)
+    (f : finite_l2.dot k A C ≠ 0) (w : ℕ → ℝ) :
+    finite_l2.dot k B w = (finite_l2.dot k B C/finite_l2.dot k A C)*finite_l2.dot k A w
+  have v : finite_l2.dot k A C*finite_l2.dot k B w = finite_l2.dot k B C*finite_l2.dot k A w
+    unfold finite_l2.dot; rw [←sum_mul_const.real,←sum_mul_const.real]
+    apply sum_below.congr; intro i hi; rw [←sum_const_mul.real,←sum_const_mul.real]
+    apply sum_below.congr; intro j hj; linear_combination (C i*w j)*(h i hi j hj)
+  have t : finite_l2.dot k A C*(finite_l2.dot k B w-(finite_l2.dot k B C/finite_l2.dot k A C)*finite_l2.dot k A w) = 0
+    linear_combination v-(finite_l2.dot k A w)*(mul_div_cancel.real (finite_l2.dot k B C) _ f)
+  obtain z | z := (mul_eq_zero.real _ _).mp t
+  · exfalso; exact f z
+  · linarith
+
+-> sdl.ratio (k : ℕ) (A B C : ℕ → ℕ → ℝ) (i : ℕ) : ℝ :=
+  finite_l2.dot k (B i) (C (sdl.next i))/finite_l2.dot k (A i) (C (sdl.next i))
+
++ sdl.scalars (k r : ℕ) (l : 1 < r) (x : ℝ) (A B C D : ℕ → ℕ → ℝ) (u v : ℕ → ℝ)
+    (p : sdl.product k r x A B C D u v) (g : ∀ i < r, sfm.twin k (A i) (B i))
+    (h : ∀ i < r, sfm.twin k (C i) (D i)) (i j : ℕ) (a : i < r) (b : j < r) :
+    sdl.ratio k A B C i*sdl.ratio k C D A j*(finite_l2.dot k (A i) (C j))^2 = 2*x*fp.unit j i+u i*v j
+  obtain ⟨a1,a2⟩ := sdl.skip r l i
+  obtain ⟨b1,b2⟩ := sdl.skip r l j
+  have t := (sdl.off k r x A B C D u v p i _ a a1 a2).1
+  have w := (sdl.off k r x A B C D u v p _ j b1 b (by omega)).1
+  rw [finite_l2.dot_comm] at w
+  rw [←p.2 i a j b,sdl.scale k _ _ _ (g i a) t (D j),finite_l2.dot_comm k (A i) (D j),
+    sdl.scale k _ _ _ (h j b) w (A i),finite_l2.dot_comm k (C j) (A i)]
+  unfold sdl.ratio; ring

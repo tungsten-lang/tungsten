@@ -1,0 +1,51 @@
+-- Symmetric contractions vanish on the opposite side. Keep
+-- their membership in the row space in double-orthogonal form.
+import alternating_contraction
+import finite_coordinate_pivots
+
+-> alt.null (k n : ℕ) (X : ℕ → ℕ → ℕ → ℝ) (u : ℕ → ℝ) : Prop :=
+  ∀ i < k, ∀ j < k, finite_l2.dot n u (X i j) = 0
+
+-> alt.good (k n : ℕ) (X Y : ℕ → ℕ → ℕ → ℝ) (u : ℕ → ℝ) : Prop :=
+  alt.null k n Y u ∧ ∀ v, alt.null k n X v → finite_l2.dot n u v = 0
+
++ alt.linear (k n : ℕ) (X Y : ℕ → ℕ → ℕ → ℝ) : fbi.linear (alt.good k n X Y)
+  intro u v c h p; constructor
+  · intro i a j b; rw [fp.subtract,h.1 i a j b,p.1 i a j b]; ring
+  · intro t e; rw [fp.subtract,h.2 t e,p.2 t e]; ring
+
++ alt.closed (k n : ℕ) (X : ℕ → ℕ → ℕ → ℝ) (w z v : ℕ → ℝ)
+    (t : alt.null k n X v) : finite_l2.dot n (alt.eval k X w z) v = 0
+  rw [alt.dot]; apply sum_below.eq_zero.real; intro i hi
+  have e : (∑ j < k, z j*finite_l2.dot n (X i j) v) = 0
+    apply sum_below.eq_zero.real; intro j hj
+    rw [finite_l2.dot_comm,t i hi j hj,mul_zero.real]
+  rw [e,mul_zero.real]
+
+-> alt.sym (k : ℕ) (X : ℕ → ℕ → ℕ → ℝ) (w z : ℕ → ℝ) (t : ℕ) : ℝ :=
+  alt.eval k X w z t+alt.eval k X z w t
+
++ alt.sum (k n : ℕ) (X : ℕ → ℕ → ℕ → ℝ) (w z v : ℕ → ℝ) :
+    finite_l2.dot n (alt.sym k X w z) v =
+      finite_l2.dot n (alt.eval k X w z) v+finite_l2.dot n (alt.eval k X z w) v
+  unfold finite_l2.dot; rw [←sum_add.real]
+  apply sum_below.congr; intro i hi; unfold alt.sym; ring
+
++ alt.symmetric (k n : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : alt.rep k n x X Y) (w z : ℕ → ℝ) : alt.good k n X Y (alt.sym k X w z)
+  constructor
+  · intro c a d b
+    rw [alt.sum,alt.value k n x X Y h w z c d a b,alt.value k n x X Y h z w c d a b]; ring
+  · intro v t; rw [alt.sum,alt.closed k n X w z v t,alt.closed k n X z w v t]; ring
+
+-- If every ordinary coordinate vanishes, the wedge must be
+-- proportional to the single remaining pairing.
++ alt.last (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : alt.rep k (r+1) x X Y) (w z : ℕ → ℝ)
+    (e : ∀ t < r, alt.eval k X w z t = 0) :
+    ∃ a : ℝ, ∀ c < k, ∀ d < k, a*Y c d r = x*(w c*z d-w d*z c)
+  refine ⟨alt.eval k X w z r,?_⟩; intro c u d v
+  have l := alt.value k (r+1) x X Y h w z c d u v
+  have p : (∑ i < r, alt.eval k X w z i*Y c d i) = 0
+    apply sum_below.eq_zero.real; intro i hi; rw [e i hi,zero_mul.real]
+  unfold finite_l2.dot at l; rw [sum_below_succ,p] at l; linarith

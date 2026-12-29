@@ -1,0 +1,121 @@
+import shared_diagnosis
+-> mxd.x : sc.Expr := sc_arg 0
+-> mxd.y : sc.Expr := sc_arg 1
+-> mxd.radical : qp.Rule := qp_eq (sc_product mxd.x mxd.x) (sc_sum sc_one sc_one)
+-> mxd.parabola : qp.Rule := qp_eq (sc_product mxd.y mxd.y) mxd.x
+-> mxd.both : qp.Rule := qp_and mxd.radical mxd.parabola
+-> mxd.none : qp.Rule := qp_lt sc_one sc_one
+-> mxd.upper : qp.Rule := qp_lt (sc_product mxd.y mxd.y) mxd.x
+-> mxd.lower : qp.Rule := qp_lt mxd.x (sc_product mxd.y mxd.y)
+-> mxd.cut : qp.Rule := qp_lt (sc_product mxd.x mxd.y) (sc_sum sc_one sc_one)
+-> mxd.bad : qp.Rule := qp_and mxd.parabola mxd.cut
+-> mxd.proof (x y : ℝ) : ev.Proof := ev.Proof.mk ev_x (ev.pin x y)
+-> mxd.c : qp.Conflict := qp.Conflict.mk qp_left (mxd.proof (16/9) (4/3))
+-> mxd.flip : qp.Conflict := qp.Conflict.mk qp_right (mxd.proof (16/9) (4/3))
+-> mxd.rank (d : ℕ) (f : qp.Rule) : pg.Dimension := mp.dimension mx.plan qp.square (qp.target d f)
+-> mxd.side (c : qp.Conflict) : ℕ := if c.side = qp_left then 1 else 2
+-> mxd.code : qp.Diagnosis → ℕ
+  | qp_agree => 0
+  | qp_conflict c => mxd.side c
+  | qp_pending => 3
+
++ mxd.no_pair : ¬mp.rule mx.plan 0 mxd.both pg_some
+  decide
+
++ mxd.other : mp.rule mx.plan 1 mxd.both pg_some
+  decide
+
++ mxd.isolated : ¬mp.rule mx.plan 1 mxd.both pg_many
+  decide
+
++ mxd.curve : mxd.rank 0 mxd.parabola = pg_curve
+  decide
+
++ mxd.dimension : mxd.rank 0 mxd.both = pg_empty
+  decide
+
++ mxd.area : mp.rule mx.plan 0 mxd.upper pg_area
+  decide
+
++ mxd.strict : mp.rule mx.plan 0 mxd.lower pg_area
+  decide
+
++ mxd.ok : mp.confirm mx.plan 0 mxd.parabola mxd.none pg_many mxd.c
+  decide
+
++ mxd.wrong : ¬mp.confirm mx.plan 0 mxd.parabola mxd.none pg_many mxd.flip
+  decide
+
++ mxd.exchange : mp.confirm mx.plan 0 mxd.none mxd.parabola pg_many mxd.flip
+  decide
+
++ mxd.bad_axis : ¬mp.evidence mx.plan 0 mxd.parabola pg_many (ev.Proof.mk ev_y (ev.pin (16/9) (4/3)))
+  decide
+
++ mxd.low : ¬mp.evidence mx.plan 0 mxd.parabola pg_many (mxd.proof (25/16) (5/4))
+  decide
+
++ mxd.high : mp.evidence mx.plan 1 mxd.parabola pg_many (mxd.proof (25/16) (5/4))
+  decide
+
++ mxd.agree : mp.diagnose mx.plan 0 mxd.both mxd.none pg_some 0 = qp_agree
+  decide
+
++ mxd.search : mxd.code (mp.diagnose mx.plan 1 mxd.both mxd.none pg_some 2) = 1
+  decide
+
++ mxd.box : mxd.code (mp.diagnose mx.plan 0 mxd.lower mxd.none pg_area 0) = 1
+  decide
+
++ mxd.hints : mp.check mx.plan qp.square (qp.target 0 mxd.parabola) pg_many (mp.find mx.plan qp.square (qp.target 0 mxd.parabola) pg_many [(1,1),(16/9,4/3)] 0)
+  decide
+
++ mxd.generic : mp.diagnose mx.plan 0 mxd.parabola mxd.none pg_area 0 = qp_agree
+  decide
+
++ mxd.old : mp.rule mp.sections 1 mxd.both pg_some
+  decide
+
++ mxd.opposite : ¬mp.rule mx.plan 0 mxd.bad pg_some
+  decide
+
++ mxd.exact : qp.dimension 0 mxd.parabola = pg_curve
+  rw [←mp.rank mx.plan mx.valid]; exact mxd.curve
+
++ mxd.forbidden (s : ℝ) (hs : 0 < s) : ¬∃ z, qp.attained 0 s mxd.both z
+  intro h; exact mxd.no_pair ((mp.rates mx.plan mx.valid 0 mxd.both pg_some s hs).mpr h)
+
++ mxd.attainable (s : ℝ) (hs : 0 < s) : ∃ z, qp.attained 1 s mxd.both z
+  exact (mp.rates mx.plan mx.valid 1 mxd.both pg_some s hs).mp mxd.other
+
++ mxd.patch : ¬qp.agrees 0 mxd.parabola mxd.none pg_many
+  rw [mp.confirm_iff mx.plan mx.valid]; exact ⟨mxd.c,mxd.ok⟩
+
++ mxd.recover : ∃ n : ℕ, ∀ m : ℕ, n ≤ m →
+    mp.confirm mp.sections 0 mxd.parabola mxd.none pg_many (mp.attempt mp.sections 0 mxd.parabola mxd.none pg_many mxd.c.side m)
+  exact mp.transport mx.plan mp.sections mx.valid mp.sections_valid 0 mxd.parabola mxd.none pg_many mxd.c mxd.ok
+
++ mxd.project (s x : ℝ) (hs : 0 < s) (i : 1 ≤ x) (j : x ≤ 2) :
+    (∃ y, qp.attained 0 s mxd.parabola (x,y)) ↔ 4 ≤ x*x*x
+  have z := mx.project_at qp.square (qp.constrained 0 mxd.parabola) x i j
+  rw [tf.column qp.square (qp.constrained 0 mxd.parabola) x i j] at z
+  simp only [qp.tower_rates,qp.attained_xy 0 s hs] at z
+  have e : mx.project qp.square (qp.constrained 0 mxd.parabola) = qf_or (qf_and (qf_or (qf_pos [-4,0,0,1]) (qf_eq [-4,0,0,1])) (qf_or (qf_pos [4,0,0,-1]) (qf_eq [4,0,0,-1]))) (qf_and (qf_pos [-4,0,0,1]) (qf_pos [-2,2])) := by decide
+  rw [←z,e]; simp only [qf.at,ic.eval]
+  constructor
+  · intro k; obtain u | u := k
+    · obtain v | v := u.1 <;> nlinarith
+    · nlinarith [u.1]
+  · intro k; by_cases a : 4 = x*x*x
+    · left; constructor <;> right <;> nlinarith
+    · right; constructor
+      · nlinarith
+      · have u : x ≠ 1 := by intro w; rw [w] at k; linarith
+        linarith
+
+#axioms mxd.ok
+#axioms mxd.exact
+#axioms mxd.forbidden
+#axioms mxd.attainable
+#axioms mxd.recover
+#axioms mxd.project

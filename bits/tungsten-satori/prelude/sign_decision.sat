@@ -1,0 +1,77 @@
+-- Eliminate a real variable on a bounded interval. The test
+-- only uses arithmetic and comparisons on the supplied coefficients.
+import critical_sampling
+
+-> qf.base (l h : ℝ) (f : qf.Form) : list ℝ :=
+  ic.mul (ic.mul (cq.lin l) (cq.lin h)) (qf.guard f)
+
+-> qf.points (l h : ℝ) (f : qf.Form) : list ℝ := qf.samples (qf.base l h f)
+
++ qf.ends (l h : ℝ) (f : qf.Form) :
+    ic.eval l (qf.base l h f) = 0 ∧ ic.eval h (qf.base l h f) = 0
+  simp only [qf.base,ic.eval_mul,cq.lin_eval]; constructor <;> ring
+
++ qf.points_live (l h : ℝ) (f : qf.Form) : ¬ic.zeros (qf.points l h f)
+  have p := ic.nonzero_mul _ _ (ic.nonzero_mul _ _ (cq.lin_live l) (cq.lin_live h)) (qf.guard_live f)
+  exact qf.samples_live (qf.base l h f) l p (qf.ends l h f).1
+
++ qf.sample (l h : ℝ) (f : qf.Form) (x : ℝ) (i : l < x) (j : x < h) (ok : qf.at x f) :
+    ∃ t, l < t ∧ t < h ∧ ic.eval t (qf.points l h f) = 0 ∧ qf.at t f
+  have off : ∀ t, ic.eval t (qf.base l h f) ≠ 0 → qf.stable (fun y => qf.at y f) t
+    intro t u; exact qf.off f t (qf.factors (ic.mul (cq.lin l) (cq.lin h)) (qf.guard f) t u).2
+  exact qf.take_sample (fun y => qf.at y f) (qf.base l h f) l h off (qf.ends l h f).1 (qf.ends l h f).2 x i j ok
+
+-> qf.at_root (l h : ℝ) (p : list ℝ) (f : qf.Form) : Prop :=
+  cq.net (cq.trace p (qf.terms f)) l h ≠ 0
+
++ qf.at_root_iff (l h : ℝ) (p : list ℝ) (f : qf.Form) (ord : l < h) (nz : ¬ic.zeros p) :
+    qf.at_root l h p f ↔ ∃ x, l < x ∧ x < h ∧ ic.eval x p = 0 ∧ qf.at x f
+  have e := cq.trace_zero p (qf.terms f) l h ord nz (by intro x; exact (qf.compile f x).1)
+  constructor
+  · intro u; by_contra bad; apply u; apply e.mpr
+    intro t i j z; have w := qf.compile f t; by_contra no
+    exact bad ⟨t,i,j,z,w.2.mpr (by linarith [w.1])⟩
+  · intro v w; obtain ⟨t,i,j,z,u⟩ := v
+    linarith [e.mp w t i j z,(qf.compile f t).2.mp u]
+
+-> qf.open_test (l h : ℝ) (f : qf.Form) : Prop :=
+  l < h ∧ qf.at_root l h (qf.points l h f) f
+
++ qf.open_iff (l h : ℝ) (f : qf.Form) :
+    qf.open_test l h f ↔ ∃ x, l < x ∧ x < h ∧ qf.at x f
+  constructor
+  · intro v
+    obtain ⟨x,i,j,z,u⟩ := (qf.at_root_iff l h _ f v.1 (qf.points_live l h f)).mp v.2
+    exact ⟨x,i,j,u⟩
+  · intro p; obtain ⟨x,i,j,u⟩ := p
+    exact ⟨by linarith,(qf.at_root_iff l h _ f (by linarith) (qf.points_live l h f)).mpr (qf.sample l h f x i j u)⟩
+
+-> qf.sat (l h : ℝ) (f : qf.Form) : Prop :=
+  l ≤ h ∧ (qf.at l f ∨ qf.at h f ∨ qf.open_test l h f)
+
+-> qf.valid (l h : ℝ) (f : qf.Form) : Prop := ¬qf.sat l h (qf.neg f)
+
++ qf.sat_iff (l h : ℝ) (f : qf.Form) :
+    qf.sat l h f ↔ ∃ x, l ≤ x ∧ x ≤ h ∧ qf.at x f
+  constructor
+  · intro p; obtain u | u := p.2
+    · exact ⟨l,by linarith,p.1,u⟩
+    · obtain a | b := u
+      · exact ⟨h,p.1,by linarith,a⟩
+      · obtain ⟨x,i,j,z⟩ := (qf.open_iff l h f).mp b
+        exact ⟨x,by linarith,by linarith,z⟩
+  · intro p; obtain ⟨x,i,j,u⟩ := p
+    refine ⟨by linarith,?_⟩
+    by_cases a : x = l
+    · left; rw [←a]; exact u
+    · right; by_cases b : x = h
+      · left; rw [←b]; exact u
+      · right; exact (qf.open_iff l h f).mpr ⟨x,by linarith,by linarith,u⟩
+
++ qf.valid_iff (l h : ℝ) (f : qf.Form) :
+    qf.valid l h f ↔ ∀ x, l ≤ x → x ≤ h → qf.at x f
+  constructor
+  · intro v x i j; by_contra bad; apply v
+    exact (qf.sat_iff l h (qf.neg f)).mpr ⟨x,i,j,(qf.neg_at f x).mpr bad⟩
+  · intro p u; obtain ⟨x,i,j,z⟩ := (qf.sat_iff l h (qf.neg f)).mp u
+    exact (qf.neg_at f x).mp z (p x i j)

@@ -1,0 +1,65 @@
+-- Signed variation along the ordinary Euclidean chain. The minus
+-- sign is in the recurrence, so division needs no sign convention.
+import polynomial_germ
+
+-> cq.pair (p q : list ℝ) (t d : ℝ) : ℝ := cq.face p t d*cq.face q t d
+-> cq.quot (p q : list ℝ) : list ℝ := (ic.divide (ic.trim q) p).quo
+-> cq.rem (p q : list ℝ) : list ℝ := (ic.divide (ic.trim q) p).rem
+
++ cq.short (p q : list ℝ) (nz : ¬ic.zeros q) : length (cq.rem p q) < length q
+  obtain ⟨i,j⟩ := ic.leading q nz
+  have h := (ic.division p (ic.trim q) i j).small
+  have e := ic.trim_length q; unfold cq.rem; omega
+
++ cq.remainder (p q : list ℝ) (nz : ¬ic.zeros q) (x : ℝ) :
+    ic.eval x (cq.rem p q) = ic.eval x p-ic.eval x q*ic.eval x (cq.quot p q)
+  obtain ⟨i,j⟩ := ic.leading q nz
+  have h := (ic.division p (ic.trim q) i j).val x
+  rw [ic.trim_eval] at h; unfold cq.rem; unfold cq.quot; linarith
+
+-> cq.chain : ℕ → list ℝ → list ℝ → ℝ → ℝ → ℝ
+  | 0, p, q, t, d => 0
+  | k+1, p, q, t, d => if ic.zeros q then 0 else cq.pair p q t d-cq.chain k q (cq.rem p q) t d
+
++ cq.stop (k : ℕ) (p q : list ℝ) (z : ic.zeros q) (t d : ℝ) :
+    cq.chain k p q t d = 0
+  cases k with n
+  · rfl
+  · rw [succ_eq_add_one.nat]; simp only [cq.chain,if_pos z]
+
++ cq.next (k : ℕ) (p q : list ℝ) (nz : ¬ic.zeros q) (t d : ℝ) :
+    cq.chain (k+1) p q t d = cq.pair p q t d-cq.chain k q (cq.rem p q) t d
+  simp only [cq.chain,if_neg nz]
+
++ cq.chain_germs (k : ℕ) : ∀ p q, cq.germs (cq.chain k p q)
+  induction k with p q k ih p q
+  · intro t d dir; exact ⟨1,by decide,by intro x u v; rfl⟩
+  · rw [succ_eq_add_one.nat]
+    by_cases z : ic.zeros q
+    · intro t d dir; refine ⟨1,by decide,?_⟩; intro x u v
+      rw [cq.stop _ p q z,cq.stop _ p q z]
+    · have c := cq.germ_mul _ _ (cq.faces p) (cq.faces q)
+      have e := cq.germ_sub (cq.pair p q) (cq.chain k q (cq.rem p q)) c (ih q (cq.rem p q))
+      intro t d dir; obtain ⟨r,i,f⟩ := e t d dir
+      refine ⟨r,i,?_⟩; intro x u v; rw [cq.next k p q z,cq.next k p q z]; exact f x u v
+
+-> cq.residual (a b u : list ℝ) : list ℝ := ic.add a (ic.scale (-1) (ic.mul b u))
+
++ cq.residual_eval (a b u : list ℝ) (x : ℝ) :
+    ic.eval x (cq.residual a b u) = ic.eval x a-ic.eval x b*ic.eval x u
+  unfold cq.residual; rw [ic.eval_add,ic.eval_scale,ic.eval_mul]; ring
+
++ cq.step_factor (p q c a b : list ℝ) (nz : ¬ic.zeros q)
+    (f : ∀ x, ic.eval x p = ic.eval x c*ic.eval x a)
+    (g : ∀ x, ic.eval x q = ic.eval x c*ic.eval x b) (x : ℝ) :
+    ic.eval x (cq.rem p q) = ic.eval x c*ic.eval x (cq.residual a b (cq.quot p q))
+  rw [cq.remainder p q nz x,cq.residual_eval,f x,g x]; ring
+
++ cq.step_jump (k : ℕ) (p q c a b : list ℝ) (t : ℝ) (nz : ¬ic.zeros q) (live : ¬ic.zeros c)
+    (f : ∀ x, ic.eval x p = ic.eval x c*ic.eval x a)
+    (g : ∀ x, ic.eval x q = ic.eval x c*ic.eval x b) :
+    cq.jump (cq.chain (k+1) p q) t = cq.jump (cq.pair a b) t - cq.jump (cq.chain k q (cq.rem p q)) t
+  unfold cq.jump; rw [cq.next k p q nz,cq.next k p q nz]
+  have left : cq.pair p q t (-1) = cq.pair a b t (-1) := cq.cancel p q c a b t (-1) (by decide) live f g
+  have right : cq.pair p q t 1 = cq.pair a b t 1 := cq.cancel p q c a b t 1 (by decide) live f g
+  linarith

@@ -1,0 +1,45 @@
+-- Detect whether the first admissible samples land on both
+-- boundaries. A verified sample need not itself be a minimum.
+import lex_minimum
+import tower_listing
+
+-> lm.test (r : tf.Rect) (f : fq.Form) (g : qf.Form) (c : tf.Point) : Prop :=
+  tf.sign c.a (fc.hull r.l r.h g) = 0 ∧ tf.sign2 c.a c.b (lx.ycuts c.a r.u r.w f) = 0
+
++ lm.test_at (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g)
+    (c : tf.Point) (x y : ℝ) (v : tf.Value c.a c.b x y)
+    (a : alg.First (qf.support r.l r.h g) g r.l r.h x)
+    (b : alg.First (qf.support r.u r.w (fq.fiber x f)) (fq.fiber x f) r.u r.w y) :
+    lm.test r f g c ↔ lx.rank (tf.pairs r f) 0 (x,y)
+  unfold lm.test
+  rw [tf.sign_at c.a x v.first,tf.sign2_at c.a c.b x y v,tf.zero,tf.zero,←bp.eval,
+    lx.ycuts_at c.a x v.first,lm.first_iff _ _ _ x a,lm.first_iff _ _ _ y b,lm.split r f g pr]
+
++ lm.search_first (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g)
+    (n m : ℕ) (x y : ℝ) (i : tf.inside r x y) (u : fq.at x y f)
+    (v : tf.Value (tf.search r f g n m).a (tf.search r f g n m).b x y) :
+    alg.First (qf.support r.l r.h g) g r.l r.h x ∧
+      alg.First (qf.support r.u r.w (fq.fiber x f)) (fq.fiber x f) r.u r.w y
+  have k : alg.Value (qf.locate r.l r.h g n) x := v.first
+  have j : alg.Value (tf.at x (tf.locate (qf.locate r.l r.h g n) r.u r.w f m)) y := v.second
+  rw [tf.locate_at _ x k] at j
+  exact ⟨lm.located r.l r.h g n x ((tf.project_iff r f g pr).mpr ⟨x,y,i,u⟩) k,
+    lm.located _ _ _ m y ((tf.column r f x i.1 i.2.1).mpr ⟨y,i,u⟩) j⟩
+
++ lm.search_test (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g)
+    (n m : ℕ) (c : tf.Point) (e : tf.search r f g n m = c) (w : tf.verify r f c) :
+    lm.test r f g c ↔ ∃ z, lx.rank (tf.pairs r f) 0 z
+  obtain ⟨x,y,i,v,u⟩ := tf.sound r f c w
+  have h := lm.search_first r f g pr n m x y i u (by rw [e]; exact v)
+  rw [lm.test_at r f g pr c x y v h.1 h.2]
+  constructor
+  · intro p; exact ⟨(x,y),p⟩
+  · intro t; obtain ⟨z,p⟩ := t
+    rw [lm.pinned r f g pr x y h.1 h.2 z p] at p; exact p
+
++ lm.search_hit (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g)
+    (n m : ℕ) (c : tf.Point) (e : tf.search r f g n m = c) (w : tf.verify r f c)
+    (h : lm.test r f g c) : ∃ z, lx.names c z ∧ lx.rank (tf.pairs r f) 0 z
+  obtain ⟨x,y,i,v,u⟩ := tf.sound r f c w
+  have t := lm.search_first r f g pr n m x y i u (by rw [e]; exact v)
+  exact ⟨(x,y),v,(lm.test_at r f g pr c x y v t.1 t.2).mp h⟩

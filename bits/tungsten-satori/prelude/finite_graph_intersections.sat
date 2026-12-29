@@ -1,0 +1,45 @@
+-- Closed expressions for common-neighbor counts. Arguments of
+-- tri and quad are the edge indicators in lexicographic order.
+import finite_product_spikes
+
+-> gnb.tri (k : ℕ) (a b x y z : ℝ) : ℝ :=
+  ((k:ℝ)+1)*b/4*(3*b-x-y-z)-a*b^3+b*(x*y+x*z+y*z)
+
+-> gnb.quad (k : ℕ) (b x y z u v w : ℝ) : ℝ :=
+  ((k:ℝ)+1)/8*((b-x)*(b-w)+(b-y)*(b-v)+(b-z)*(b-u))-b^4+
+    b*(x*y*z+x*u*v+y*u*w+z*v*w)
+
++ gnb.triple (k n : ℕ) (a b : ℝ) (z : a = 2*b+1) (E A : ℕ → ℕ → ℝ)
+    (s : srg.graph n E) (h : gnb.rooted k n a E A)
+    (i j l : ℕ) (hi : i < n) (hj : j < n) (hl : l < n) (u : i ≠ j) (v : i ≠ l) (w : j ≠ l) :
+    gnb.three n E i j l = gnb.tri k a b (E i j) (E i l) (E j l)
+  have e := fqm.fourth k (n+1) a A h.1 (gnb.dir n A i) (gnb.dir n A j) (gnb.dir n A l) (A n)
+  have t : fqm.product n (fqm.eval k A (gnb.dir n A i)) (fqm.eval k A (gnb.dir n A j))
+      (fqm.eval k A (gnb.dir n A l)) (fqm.eval k A (A n)) =
+      fqm.product n (gnb.shift b E i) (gnb.shift b E j) (gnb.shift b E l) gnb.ones
+    unfold fqm.product; apply sum_below.congr; intro m hm; unfold fqm.eval
+    rw [gnb.row k n a b z E A h i m hi hm,gnb.row k n a b z E A h j m hj hm,gnb.row k n a b z E A h l m hl hm,h.2.1 m hm,gnb.ones]
+  rw [fqm.last,t,gnb.three_shift n E s b i j l hi hj hl u v w] at e
+  rw [gnb.pair k n a b z E A h i j hi hj u,gnb.pair k n a b z E A h i l hi hl v,gnb.pair k n a b z E A h j l hj hl w] at e
+  rw [finite_l2.dot_comm k (gnb.dir n A i) (A n),finite_l2.dot_comm k (gnb.dir n A j) (A n),finite_l2.dot_comm k (gnb.dir n A l) (A n)] at e
+  unfold fqm.eval at e
+  rw [gnb.base k n a b z E A h i hi,gnb.base k n a b z E A h j hj,gnb.base k n a b z E A h l hl,h.1.2.2.2.1 n (by omega)] at e
+  unfold gnb.tri; linarith
+
++ gnb.quadruple (k n : ℕ) (a b : ℝ) (z : a = 2*b+1) (E A : ℕ → ℕ → ℝ)
+    (s : srg.graph n E) (h : gnb.rooted k n a E A)
+    (i j l m : ℕ) (hi : i < n) (hj : j < n) (hl : l < n) (hm : m < n)
+    (u : i ≠ j) (v : i ≠ l) (w : i ≠ m) (p : j ≠ l) (q : j ≠ m) (r : l ≠ m) :
+    gnb.four n E i j l m = gnb.quad k b (E i j) (E i l) (E i m) (E j l) (E j m) (E l m)
+  have e := fqm.fourth k (n+1) a A h.1 (gnb.dir n A i) (gnb.dir n A j) (gnb.dir n A l) (gnb.dir n A m)
+  have t : fqm.product n (fqm.eval k A (gnb.dir n A i)) (fqm.eval k A (gnb.dir n A j))
+      (fqm.eval k A (gnb.dir n A l)) (fqm.eval k A (gnb.dir n A m)) =
+      fqm.product n (gnb.shift b E i) (gnb.shift b E j) (gnb.shift b E l) (gnb.shift b E m)
+    unfold fqm.product; apply sum_below.congr; intro f hf; unfold fqm.eval
+    rw [gnb.row k n a b z E A h i f hi hf,gnb.row k n a b z E A h j f hj hf,gnb.row k n a b z E A h l f hl hf,gnb.row k n a b z E A h m f hm hf]
+  rw [fqm.last,t,gnb.four_shift n E s b i j l m hi hj hl hm u v w p q r] at e
+  rw [gnb.pair k n a b z E A h i j hi hj u,gnb.pair k n a b z E A h i l hi hl v,gnb.pair k n a b z E A h i m hi hm w] at e
+  rw [gnb.pair k n a b z E A h j l hj hl p,gnb.pair k n a b z E A h j m hj hm q,gnb.pair k n a b z E A h l m hl hm r] at e
+  unfold fqm.eval at e
+  rw [gnb.base k n a b z E A h i hi,gnb.base k n a b z E A h j hj,gnb.base k n a b z E A h l hl,gnb.base k n a b z E A h m hm] at e
+  unfold gnb.quad; linarith

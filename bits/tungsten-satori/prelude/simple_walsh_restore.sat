@@ -1,0 +1,65 @@
+-- Decode the interior signs and restore the two different anchors.
+import simple_walsh_border_signs
+import simple_walsh_spanning
+
++ wbr.pair (k : ℕ) (A B : ℕ → ℕ → ℝ) (R C : ℕ → ℕ) (x y : ℕ → ℝ) (i j : ℕ) :
+    finite_l2.dot k (sws.part A R x i) (sws.part B C y j) =
+      finite_l2.dot k (A (R i)) (B (C j))*(x i*y j)
+  unfold sws.part; rw [sws.dot,finite_l2.dot_comm k (A (R i)),sws.dot,finite_l2.dot_comm k (B (C j))]; ring
+
++ wbr.restore (k r m t d p q : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B) (e : m+1+t = r) (z : t+2 < k)
+    (a : p < r) (b : q < r) (u : p ≠ q) (S : ℕ → ℕ) (D : ℕ → ℤ)
+    (g : sws.listing m r S) (j0 : ∀ i < m, S i ≠ p ∧ S i ≠ q)
+    (f : ∀ i < m, fpar.rem ((D i):ℝ) 1)
+    (w : wcp.table k m m d (sws.scale k p q A B S (fun i => ((D i):ℝ)*(1/2))) (fun j => B (S j))) :
+    wbr.fit k (m+1) d
+  obtain ⟨U,V,o,c,v⟩ := w
+  let R := wbr.end m S p
+  let C := wbr.end m S q
+  let X := fun i => finite_l2.dot k (A (R i)) (B q)*finite_l2.dot k (A p) (B q)
+  let Y := fun j => finite_l2.dot k (A p) (B (C j))
+  have r1 : sws.listing (m+1) r R
+    rw [R_def]; exact wbr.extend m r S p g a (by intro i hi; exact (j0 i hi).1)
+  have c1 : sws.listing (m+1) r C
+    rw [C_def]; exact wbr.extend m r S q g b (by intro i hi; exact (j0 i hi).2)
+  obtain ⟨r2,c2⟩ := wbr.norm k r m p q A B h a b u S g j0
+  have base := (h p a q b).mpr u
+  have x : ∀ i < m+1, (X i)^2 = 1
+    intro i hi; rw [X_def,R_def,mul_pow.real,r2 i hi,base]; ring
+  have j1 : ∀ j < m+1, (Y j)^2 = 1
+    intro j hj; rw [Y_def,C_def]; exact c2 j hj
+  have r3 := sws.spanning k r (m+1) t l y B A (spn.reverse k r A B h) R r1 X x e z
+  have c3 := sws.spanning k r (m+1) t l y A B h C c1 Y j1 e z
+  apply wbr.list k m d _ _ (wbr.end m U 0) (wbr.end m V 0) r3 c3 (wbr.index m d U o) (wbr.index m d V c)
+  · unfold wbr.end; trivial
+  · intro i hi
+    have o1 : C m = q := by rw [C_def]; unfold wbr.end; trivial
+    have p1 : (finite_l2.dot k (A (R i)) (B q))^2 = 1 := by rw [R_def]; exact r2 i hi
+    rw [wbr.pair,o1,X_def,Y_def,o1]
+    linear_combination (finite_l2.dot k (A p) (B q))^2*p1 + base
+  · intro i hi
+    rw [wbr.pair,mul_pow.real,mul_pow.real,x i (by omega),j1 i (by omega),one_mul.real,mul_one.real,R_def,C_def]
+    unfold wbr.end; rw [if_neg (by omega),if_neg (by omega)]
+    intro t1; exact (h _ (g.1 i hi) _ (g.1 i hi)).mp t1 (by rfl)
+  · intro i hi j hj bad; rw [wbr.pair]
+    by_cases m1 : i = m
+    · have o1 : R i = p := by rw [R_def]; unfold wbr.end; rw [if_pos m1]
+      have o2 : wbr.end m U 0 i = 0 := by unfold wbr.end; rw [if_pos m1]
+      have p1 : X i = 1 := by rw [X_def,o1]; linarith
+      have p2 := j1 j hj; rw [Y_def] at p2
+      rw [o1,o2,(wbr.axes d (wbr.end m V 0 j)).1,p1,Y_def]; linarith
+    by_cases m2 : j = m
+    · have o1 : C j = q := by rw [C_def]; unfold wbr.end; rw [if_pos m2]
+      have o2 : wbr.end m V 0 j = 0 := by unfold wbr.end; rw [if_pos m2]
+      have p1 : (finite_l2.dot k (A (R i)) (B q))^2 = 1 := by rw [R_def]; exact r2 i hi
+      rw [o1,o2,(wbr.axes d (wbr.end m U 0 i)).2,X_def,Y_def,o1]
+      linear_combination (finite_l2.dot k (A p) (B q))^2*p1 + base
+    have i1 : i < m := by omega
+    have j2 : j < m := by omega
+    have s : S i ≠ S j := by intro a1; exact bad (g.2 i i1 j j2 a1)
+    have a1 : (X i*Y j)^2 = 1 := by rw [mul_pow.real,x i hi,j1 j hj]; ring
+    have q1 := sws.decode _ (X i*Y j) ((D i):ℝ) ((h _ (g.1 i i1) _ (g.1 j j2)).mpr s) a1 (f i i1)
+    rw [X_def,Y_def,R_def,C_def] at q1 ⊢; unfold wbr.end at q1 ⊢
+    simp only [if_neg m1,if_neg m2] at q1 ⊢
+    rw [v i i1 j j2,sws.value,spm.expand,q1]

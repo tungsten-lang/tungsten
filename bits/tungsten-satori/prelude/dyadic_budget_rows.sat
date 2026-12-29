@@ -1,0 +1,64 @@
+-- On x + y = W, a*x + b*y ≤ c reduces to
+-- (a-b)*x ≤ c-b*W. Preserve strict bounds through projection.
+import core_pair_test
+import power_pair
+
+structure dfb.Row := (a : ℝ) (b : ℝ) (c : ℝ) (weak : Prop)
+
+-> dfb.holds (p : dfb.Row) (x y : ℝ) : Prop := mx.cmp p.weak (p.a*x + p.b*y) p.c
+-> dfb.upper (p : dfb.Row) : Prop := 0 ≤ p.a ∧ 0 ≤ p.b
+-> dfb.project (W : ℝ) (p : dfb.Row) : mx.Bound :=
+  mx.Bound.mk (p.a-p.b) (p.c-p.b*W) 0 p.weak
+
++ dfb.at (W : ℝ) (p : dfb.Row) (x : ℝ) :
+    mx.ok (dfb.project W p) x ↔ dfb.holds p x (W-x)
+  change mx.cmp p.weak ((p.a-p.b)*x^1) (p.c-p.b*W) ↔ mx.cmp p.weak (p.a*x+p.b*(W-x)) p.c
+  rw [pow_one.real]; unfold mx.cmp
+  constructor <;> intro h <;> obtain k | k := h
+  · left; linarith
+  · right; exact ⟨k.1,by linarith [k.2]⟩
+  · left; linarith
+  · right; exact ⟨k.1,by linarith [k.2]⟩
+
++ dfb.down (p : dfb.Row) (h : dfb.upper p) (x y z t : ℝ)
+    (a : z ≤ x) (b : t ≤ y) (k : dfb.holds p x y) : dfb.holds p z t
+  have u := mul_le_mul_of_nonneg_left.real z x p.a a h.1
+  have v := mul_le_mul_of_nonneg_left.real t y p.b b h.2
+  exact mx.down p.weak (p.a*z+p.b*t) (p.a*x+p.b*y) p.c (by linarith) k
+
+-> dfb.compatible (W : ℝ) (p q : mx.Bound) : Prop :=
+  (mx.ok p 0 ∨ mx.ok p W) ∧ (mx.ok q 0 ∨ mx.ok q W) ∧ mx.pass p q ∧ mx.pass q p
+
++ dfb.meet (W : ℝ) (l : 0 ≤ W) (p q : mx.Bound) :
+    dfb.compatible W p q ↔ ∃ x, mx.in_box 0 W p x ∧ mx.in_box 0 W q x
+  rw [dfb.compatible,mx.single 0 W (by decide) l p,mx.single 0 W (by decide) l q]
+  constructor
+  · intro h; exact mx.pair 0 W (by decide) p q h.1 h.2.1 h.2.2.1 h.2.2.2
+  · intro h; obtain ⟨x,u,v⟩ := h
+    exact ⟨⟨x,u⟩,⟨x,v⟩,mx.passes p q x u.1 u.2.2 v.2.2,mx.passes q p x u.1 v.2.2 u.2.2⟩
+
+-> dfb.test (W : ℝ) (r : α → dfb.Row) (xs : list α) : Prop :=
+  mpt.test (fun i j => dfb.compatible W (dfb.project W (r i)) (dfb.project W (r j))) xs
+
+-> dfb.satisfies (r : α → dfb.Row) (xs : list α) (x y : ℝ) : Prop :=
+  all (fun i => dfb.holds (r i) x y) xs
+
++ dfb.test_iff (W : ℝ) (l : 0 ≤ W) (r : α → dfb.Row) (xs : list α) :
+    dfb.test W r xs ↔ ∃ x y, 0 ≤ x ∧ 0 ≤ y ∧ x+y = W ∧ dfb.satisfies r xs x y
+  have a := mpt.helly (fun i => mx.in_box 0 W (dfb.project W (r i)))
+    (by intro i; exact mx.interval 0 W (by decide) _)
+    (fun i j => dfb.compatible W (dfb.project W (r i)) (dfb.project W (r j)))
+    (by intro i j; exact dfb.meet W l _ _) xs
+  rw [dfb.test,a]; constructor
+  · intro h; obtain ⟨x,u⟩ := h
+    cases xs with g h1 k i xs ih g h1 k
+    · exact ⟨0,W,by decide,l,by ring,by trivial⟩
+    · rw [mx.common,list.all_iff] at k
+      have b := k i (by rw [mem_cons]; left; rfl)
+      refine ⟨x,W-x,b.1,by linarith [b.2.1],by ring,?_⟩
+      rw [dfb.satisfies,list.all_iff]; intro j m; exact (dfb.at W (r j) x).mp (k j m).2.2
+  · intro h; obtain ⟨x,y,u,v,e,s⟩ := h; refine ⟨x,?_⟩
+    rw [dfb.satisfies,list.all_iff] at s; rw [mx.common,list.all_iff]; intro i m
+    refine ⟨u,by linarith,?_⟩; rw [dfb.at]
+    have g : W-x = y := by linarith
+    rw [g]; exact s i m

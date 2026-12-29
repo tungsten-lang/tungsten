@@ -1,0 +1,66 @@
+import rectangle_difference
+-> xrc.r : tf.Rect := tf.Rect.mk 0 1 0 1
+-> xrc.x : fq.Form := fq_eq [[0,1]]
+-> xrc.y : fq.Form := fq_eq [[],[1]]
+-> xrc.diag : fq.Form := fq_eq [[0,-1],[1]]
+-> xrc.rev : fq.Form := fq_eq [[0,1,0],[-1,0],[]]
+-> xrc.lt : fq.Form := fq_pos [[0,-1],[1]]
+-> xrc.gt : fq.Form := fq_pos [[0,1],[-1]]
+-> xrc.le : fq.Form := fq_or xrc.lt xrc.diag
+-> xrc.origin : fq.Form := fq_and xrc.x xrc.y
+
++ xrc.trim : pg.dnf (fq_and xrc.diag xrc.rev) = [xrc.diag]
+  decide
+
++ xrc.conflict : pg.dnf (fq_and xrc.lt xrc.rev) = []
+  decide
+
++ xrc.nested : pg.dnf (fq_and (fq_or xrc.lt xrc.rev) (fq_and xrc.gt xrc.x)) = []
+  decide
+
++ xrc.idem : pg.dnf (fq_and xrc.lt xrc.lt) = [xrc.lt]
+  decide
+
++ xrc.pad : pg.dnf (fq_or (fq_pos [[],[0]]) (fq_eq [[0],[]])) = [fq_eq []]
+  decide
+
++ xrc.split : tf.split_dim xrc.r (fq_and xrc.le (fq_or xrc.gt xrc.rev)) = pg_curve
+  decide
+
++ xrc.empty : tf.split_dim xrc.r (fq_and xrc.le xrc.gt) = pg_empty
+  decide
+
++ xrc.same : tf.distance xrc.r xrc.rev xrc.diag = pg_empty
+  decide
+
++ xrc.point : tf.distance xrc.r xrc.origin (fq_pos []) = pg_finite
+  decide
+
++ xrc.change : tf.distance xrc.r xrc.lt xrc.le = pg_curve
+  decide
+
++ xrc.both : tf.distance xrc.r xrc.lt xrc.gt = pg_open
+  decide
+
++ xrc.witness : pg.except_on (tf.pairs xrc.r xrc.lt) (tf.pairs xrc.r xrc.le)
+    (tf.exception xrc.r xrc.lt xrc.le)
+  refine (tf.exception_iff xrc.r xrc.lt xrc.le).mp ?_
+  rw [xrc.change]; decide
+
+-- A shared vertical line is still just one column.
++ xrc.overlap : qf.count 0 1 (pg.columns (tf.wide_formula xrc.r) (fq_or xrc.x xrc.x)) = fc_exact 1
+  decide
+
++ xrc.collapsed : tf.split_dim (tf.Rect.mk 0 0 0 1) xrc.le = pg_curve
+  decide
+
++ xrc.reversed : tf.split_dim (tf.Rect.mk 1 0 0 1) xrc.le = pg_empty
+  decide
+
+#axioms pg.meet_at
+#axioms pg.dnf_at
+#axioms tf.split_eq
+#axioms tf.split_count
+#axioms tf.or_interior
+#axioms tf.exception_iff
+#axioms xrc.witness

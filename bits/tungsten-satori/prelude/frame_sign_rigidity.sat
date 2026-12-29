@@ -1,0 +1,44 @@
+-- The mixed tests force diagonal sign correction to symmetrize
+-- the entire pairing matrix. No sign or symmetry hypotheses.
+import mixed_frame_exchange
+import symmetric_frame_ratio
+
++ mxf.sign (a b u v g h t : ℝ) (p : a^2 = b^2) (q : u^2 = v^2)
+    (l : 0 < g) (r : 0 < h) (s : g*v = t*a) (w : h*u = t*b) :
+    a*u = b*v
+  have x : g*(b*v) = h*(a*u) := by linear_combination b*s-a*w
+  have z : (a*u-b*v)*(a*u+b*v) = 0 := by linear_combination (u^2)*p+(b^2)*q
+  obtain e | e := (mul_eq_zero.real _ _).mp z
+  · linarith
+  · have b1 : (g+h)*(a*u) = 0 := by linear_combination g*e-x
+    obtain y | y := (mul_eq_zero.real _ _).mp b1 <;> linarith
+
+-> mxf.correct (k : ℕ) (A B : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ :=
+  finite_l2.dot k (A i) (B i)*A i j
+
++ mxf.entry (k : ℕ) (A B : ℕ → ℕ → ℝ) (i j : ℕ) :
+    finite_l2.dot k (mxf.correct k A B i) (B j) =
+    finite_l2.dot k (A i) (B i)*finite_l2.dot k (A i) (B j)
+  unfold finite_l2.dot; unfold mxf.correct; rw [←sum_const_mul.real]
+  apply sum_below.congr; intro l hl; unfold finite_l2.dot; ring
+
++ sqf.signs (k n : ℕ) (y : 2*n = k*(k+1)) (A B : ℕ → ℕ → ℝ)
+    (d e c : ℝ) (pd : 0 < d) (pe : 0 < e) (pc : 0 < c)
+    (p : sqf.frame k n A B d e) (r : c*e = d+(n:ℝ)*e) :
+    sqf.sym k n (mxf.correct k A B) B
+  have a := mul_pos.real _ _ pc pd
+  have m := mul_pos.real _ _ pc pe
+  have h := mxf.contract k n y A B d e c (c*d/2) p r (by linarith) (by ring)
+  have f := mxf.basis k n A B d e c (c*d/2) p h (by linarith) (by linarith) (by linarith)
+  obtain ⟨W,b⟩ := sqf.axes k n y A B d e c p r (by linarith)
+  intro i hi j hj; rw [mxf.entry,mxf.entry]
+  obtain ⟨u,q⟩ := fop.lift k n A W b (A i)
+  obtain ⟨v,z⟩ := fop.lift k n A W b (A j)
+  have s := mxf.exchange k n A B c (c*d/2) h f (by linarith) (A i) u (A j) v q z i hi
+  have w := mxf.exchange k n A B c (c*d/2) h f (by linarith) (A j) v (A i) u z q j hj
+  rw [mxf.symmetric k n A B (c*d/2) (A i) u (A j) v q z] at w
+  refine mxf.sign _ _ _ _ _ _ _ ?_ ?_ ?_ ?_ s w
+  · rw [p i hi i hi,p j hj j hj]; unfold fp.unit; trivial
+  · rw [p i hi j hj,p j hj i hi,fp.sym n _ (fp.id n) i j hi hj]
+  · exact mxf.positive k n A B d e _ p (by linarith) (by linarith) i hi u q
+  · exact mxf.positive k n A B d e _ p (by linarith) (by linarith) j hj v z

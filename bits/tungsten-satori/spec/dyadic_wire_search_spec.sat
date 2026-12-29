@@ -1,0 +1,52 @@
+import dyadic_wire_search
+
+-- Even a strict violation in a narrow window is eventually detected.
+-- Only local information at x is needed, including at an endpoint.
++ search_test.window (l h x r : ℝ) (lo : l ≤ x) (hi : x ≤ h) (pos : 0 < r)
+    (hit : ℕ → ℝ → ℝ → Prop) (p : grid.Cover (fun y => |y-x| < r) hit) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → hit m l h
+  exact grid.eventual _ hit p l h x r lo hi pos (by intro y hy; exact hy)
+
++ search_test.bound (l h x : ℝ) (lo : l ≤ x) (hi : x ≤ h) (width : h-l ≤ 1)
+    (hit : ℕ → ℝ → ℝ → Prop) (p : grid.Cover (fun y => |y-x| < 1/100) hit) :
+    hit 7 l h
+  apply grid.resolution _ hit p x (1/100) (by intro y hy; exact hy) 7 l h lo hi
+  have e : (1:ℝ) < 2^7*(1/100) := by decide
+  linarith
+
+-> search_test.x : sc.Expr := sc_arg 7
+-> search_test.a : sc.Expr := sc_sum search_test.x (sc_sum search_test.x search_test.x)
+-> search_test.b : sc.Expr := sc_sum (sc_product search_test.x search_test.x) (sc_sum sc_one sc_one)
+
++ search_test.missed : ¬ic.counter search_test.a search_test.b 0 1 2
+  decide
+
++ search_test.forever (d : ℕ) (pd : 0 < d) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → db.wire_counter search_test.a search_test.b m d
+  apply db.eventual_counter
+  exact db.refute_interval d pd _ _ 1 (by decide)
+
++ search_test.zero (n : ℕ) : ¬db.wire_counter search_test.a search_test.b n 0
+  have p := (db.polynomial_at_two search_test.a search_test.b).mpr (by decide)
+  exact (db.wire_grid_order search_test.a search_test.b 0).mp p n
+
++ search_test.singleton :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ic.counter search_test.a search_test.b m (4/3) (4/3)
+  exact ic.eventual _ _ _ _ (4/3) (by decide) (by decide) (by decide)
+
++ search_test.all_depths (a b : sc.Expr) (n : ℕ) (p : ic.check a b n 1 2) (d m : ℕ) :
+    ¬db.wire_counter a b m d
+  exact (db.wire_grid_order a b d).mp (db.certify_interval d a b n p) m
+
+#axioms grid.resolution
+#axioms grid.depth
+#axioms grid.eventual
+#axioms grid.strict
+#axioms ic.continuous
+#axioms ic.cover
+#axioms ic.eventual
+#axioms ic.complete
+#axioms db.eventual_counter
+#axioms db.wire_counter_complete
+#axioms db.wire_grid_order
+#axioms search_test.forever

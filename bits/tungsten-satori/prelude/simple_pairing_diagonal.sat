@@ -1,0 +1,38 @@
+-- Prescribe the diagonal signs one row at a time. This uses
+-- only the two squared levels of the starting frame.
+import simple_pairing_sides
+
+-> spn.fills (k n : ℕ) (D : ℕ → ℝ) : Prop :=
+  ∃ A B, spn.frame k n A B ∧ ∀ i < n, finite_l2.dot k (A i) (B i) = D i
+
++ spn.assign (k n : ℕ) (A B : ℕ → ℕ → ℝ) (d e : ℝ) (p : sqf.frame k n A B d e)
+    (a : 0 < d) (b : 0 < e) (D : ℕ → ℝ) (g : ∀ i < n, (D i)^2*e = d+e) :
+    spn.fills k n D
+  let s := fun i => D i/finite_l2.dot k (A i) (B i)
+  have f : ∀ i < n, (finite_l2.dot k (A i) (B i))^2 = d+e
+    intro i hi; have t := p i hi i hi; unfold fp.unit at t; linarith
+  have u : ∀ i < n, s i*finite_l2.dot k (A i) (B i) = D i
+    intro i hi; rw [s_def]; apply mul_div_cancel.real
+    intro r; have w := f i hi; rw [r] at w; linarith
+  refine ⟨fwg.rows A s,B,?_,?_⟩
+  · intro i hi j hj; rw [fwg.rows,fdj.left]
+    constructor
+    · intro v r; rw [←r,u i hi] at v
+      have t := g i hi; rw [v] at t; linarith
+    · intro r
+      have w := p i hi j hj; unfold fp.unit at w; rw [if_neg (by omega)] at w
+      have t := congrArg (fun x : ℝ => x^2) (u i hi)
+      rw [mul_pow.real,f i hi] at t
+      have v : (s i)^2*e = 1
+        have o : ((s i)^2*e-1)*(d+e) = 0 := by linear_combination e*t + g i hi
+        obtain l | l := (mul_eq_zero.real _ _).mp o <;> linarith
+      rw [mul_pow.real,w]; linarith
+  · intro i hi; rw [fwg.rows,fdj.left,u i hi]
+
++ spn.seven (D : ℕ → ℝ) (g : ∀ i < 28, (D i)^2 = 9) : spn.fills 7 28 D
+  apply spn.assign 7 28 frs.left frs.right 32 4 frs.seven (by decide) (by decide) D
+  intro i hi; rw [g i hi]; decide
+
++ spn.twenty_three (D : ℕ → ℝ) (g : ∀ i < 276, (D i)^2 = 25) : spn.fills 23 276 D
+  apply spn.assign 23 276 fr23.a fr23.b 864 36 fr23.frame (by decide) (by decide) D
+  intro i hi; rw [g i hi]; decide

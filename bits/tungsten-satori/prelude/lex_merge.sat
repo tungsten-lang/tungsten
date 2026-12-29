@@ -1,0 +1,60 @@
+-- A step consumes one head or both heads on equality. The sum of
+-- the lengths suffices for all steps. Equal values keep the left
+-- certificate, regardless of how either root was represented.
+import lex_merge_step
+
+-> lx.interleave (lt : tf.Point → tf.Point → Prop) : ℕ → list tf.Point → list tf.Point → list tf.Point
+  | 0, cs, ds => cs ++ ds
+  | n+1, [], ds => ds
+  | n+1, c :: cs, [] => c :: cs
+  | n+1, c :: cs, d :: ds =>
+    if lt c d then c :: lx.interleave lt n cs (d :: ds)
+    else if lt d c then d :: lx.interleave lt n (c :: cs) ds
+    else c :: lx.interleave lt n cs ds
+
++ lx.interleave_ok (V : tf.Point → Prop) (n : ℕ) :
+    ∀ cs ds P Q, lx.items V cs P → lx.items V ds Q → length cs + length ds ≤ n →
+      lx.items V (lx.interleave tf.lex n cs ds) (fun t => P t ∨ Q t)
+  induction n with cs ds P Q u w len n ih cs ds P Q u w len
+  · cases cs with c cs
+    · simp only [lx.items] at u
+      exact lx.change V ds Q (fun t => P t ∨ Q t) (by intro t; have b := u t; tauto) w
+    · simp only [length] at len; omega
+  · rw [succ_eq_add_one.nat] at len ⊢
+    cases cs with c cs
+    · simp only [lx.items] at u
+      exact lx.change V ds Q (fun t => P t ∨ Q t) (by intro t; have b := u t; tauto) w
+    · cases ds with d ds
+      · simp only [lx.items] at w
+        exact lx.change V (c :: cs) P (fun t => P t ∨ Q t) (by intro t; have b := w t; tauto) u
+      · have uc := u; have wd := w
+        simp only [lx.items] at uc wd
+        obtain ⟨v,z,a,p,g,h⟩ := uc
+        obtain ⟨b,t,e,q,j,k⟩ := wd
+        simp only [length] at len
+        simp only [lx.interleave,tf.lex_iff c d z t a e,tf.lex_iff d c t z e a]
+        obtain i | i := lx.trichotomy z t
+        · rw [if_pos i]
+          have r := ih cs (d :: ds) (lx.tail P z) Q h w (by simp only [length]; omega)
+          exact lx.merge_left V P Q c z v a p g (lx.strict_head z t Q i j) _ r
+        · obtain eq | l := i
+          · rw [eq] at a p g h ⊢
+            rw [if_neg (lx.irrefl t),if_neg (lx.irrefl t)]
+            have r := ih cs ds (lx.tail P t) (lx.tail Q t) h k (by omega)
+            exact lx.merge_tie V P Q c t v a p g j _ r
+          · rw [if_neg (lx.asymm t z l),if_pos l]
+            have r := ih (c :: cs) ds P (lx.tail Q t) u k (by simp only [length]; omega)
+            exact lx.flip V _ Q P (lx.merge_left V Q P d t b e q j (lx.strict_head t z P l g) _
+              (lx.flip V _ P (lx.tail Q t) r))
+
+-> lx.merge (cs ds : list tf.Point) : list tf.Point :=
+  lx.interleave tf.lex (length cs + length ds) cs ds
+
++ lx.merge_ok (V W T : tf.Point → Prop) (left : ∀ c, V c → T c) (right : ∀ c, W c → T c)
+    (cs ds : list tf.Point) (P Q R : ℝ × ℝ → Prop)
+    (u : lx.items V cs P) (w : lx.items W ds Q) (e : ∀ z, R z ↔ P z ∨ Q z) :
+    lx.items T (lx.merge cs ds) R
+  have a := lx.weaken V T left cs P u
+  have b := lx.weaken W T right ds Q w
+  have k := lx.interleave_ok T (length cs + length ds) cs ds P Q a b (by omega)
+  unfold lx.merge; exact lx.change T _ _ R (by intro t; exact (e t).symm) k

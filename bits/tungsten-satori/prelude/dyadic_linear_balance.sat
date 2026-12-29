@@ -1,0 +1,62 @@
+-- Two weighted means with the same centre. Multiply each
+-- identity by twice the centre and sum its square bounds.
+import dyadic_linear_labels
+
+-> dli.cost (f : ℕ → ℕ) (r : ℕ) : ℕ :=
+  dbr.sq (f 0)+dbr.sq (f 1)+r*dbr.sq (f 2)+(2+r)*dbr.sq (f 3)
+-> dli.charge (f : ℕ → ℕ) (r : ℕ) : ℕ := (4+2*r)*dbr.sq (f 4)
+-> dli.mean (f : ℕ → ℕ) (r : ℕ) : Prop :=
+  f 0+f 1+r*f 2+(2+r)*f 3 = (4+2*r)*f 4
+
++ dli.mean_cost (f : ℕ → ℕ) (r : ℕ) (hr : 0 < r) (m : dli.mean f r) :
+    dli.charge f r ≤ dli.cost f r ∧ (dli.charge f r = dli.cost f r → ∀ i < 5, f i = f 4)
+  obtain ⟨a,a1⟩ := dbr.ineq (f 0) (f 4)
+  obtain ⟨b,b1⟩ := dbr.ineq (f 1) (f 4)
+  obtain ⟨c,c1⟩ := dbr.ineq (f 2) (f 4)
+  obtain ⟨d,d1⟩ := dbr.ineq (f 3) (f 4)
+  have p := mul_le_mul_left.nat r _ _ c
+  have q := mul_le_mul_left.nat (2+r) _ _ d
+  have e : 2*(f 0*f 4)+2*(f 1*f 4)+r*(2*(f 2*f 4))+(2+r)*(2*(f 3*f 4)) =
+      2*((4+2*r)*(f 4*f 4))
+    have z : 2*(f 4*(f 0+f 1+r*f 2+(2+r)*f 3)) = 2*(f 4*((4+2*r)*f 4)) := by unfold dli.mean at m; rw [m]
+    nlinarith
+  have t : f 0*f 0+f 4*f 4+(f 1*f 1+f 4*f 4)+r*(f 2*f 2+f 4*f 4)+(2+r)*(f 3*f 3+f 4*f 4) =
+      dli.cost f r + dli.charge f r := by simp only [dli.cost,dli.charge,dbr.sq]; ring
+  have l : (4+2*r)*(f 4*f 4) = dli.charge f r := by rfl
+  constructor
+  · omega
+  · intro h i hi
+    have g : f 2 = f 4
+      apply c1; by_contra ne
+      have y := mul_lt_mul_of_pos_left.nat (2*(f 2*f 4)) (f 2*f 2+f 4*f 4) r (by omega) hr
+      omega
+    have w : f 3 = f 4
+      apply d1; by_contra ne
+      have y := mul_lt_mul_of_pos_left.nat (2*(f 3*f 4)) (f 3*f 3+f 4*f 4) (2+r) (by omega) (by omega)
+      omega
+    by_cases j : i = 0
+    · rw [j]; apply a1; omega
+    by_cases k : i = 1
+    · rw [k]; apply b1; omega
+    by_cases s : i = 2
+    · rw [s]; exact g
+    by_cases u : i = 3
+    · rw [u]; exact w
+    have v : i = 4 := by omega
+    rw [v]
+
+-> dli.total (a : ℕ → ℕ) : ℕ := a 0+a 1+a 2+a 3
+-> dli.good (a : ℕ → ℕ) : Prop := a 4 ≤ dli.total a
+-> dli.face (a : ℕ → ℕ) : Prop := a 4 = dli.total a
+
++ dli.rule : dwf.Rule 5 dli.good dli.face
+  refine ⟨⟨by decide,rfl⟩,?_,?_⟩
+  · intro a b p q
+    simp only [dli.good,dli.face,dli.total,dwf.plus] at p q ⊢
+    constructor
+    · omega
+    · constructor
+      · intro h; exact ⟨by omega,by omega⟩
+      · intro h; obtain ⟨x,y⟩ := h; omega
+  · intro a b f h; simp only [dli.face,dli.total] at h ⊢
+    rw [←f 0 (by decide),←f 1 (by decide),←f 2 (by decide),←f 3 (by decide),←f 4 (by decide)]; exact h

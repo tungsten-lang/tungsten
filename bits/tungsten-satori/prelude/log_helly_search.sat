@@ -1,0 +1,39 @@
+-- Search triples by source index. A certificate contains the
+-- selected positions and a contradiction trace local to the triple.
+import log_helly_indices
+
+-> phx.pick (rs : list fme.Row) (xs : list ℕ) : phx.Triple :=
+  frc.seek (phx.Triple.mk 0 0 0) (fun t => phx.feasible (phx.rows rs t)) (phx.cube xs)
+
++ phx.pick_ok (rs ys : list fme.Row) (xs : list ℕ) (v : ℕ → Prop)
+    (a : frc.covers xs v) (b : frc.table ys v (frc.read rs)) (k : ¬phx.feasible ys) :
+    phx.valid v (phx.pick rs xs) ∧ ¬phx.feasible (phx.rows rs (phx.pick rs xs))
+  rw [phx.table rs ys v b] at k; unfold phx.pick
+  exact frc.hit _ _ (phx.cube_at xs v a) (phx.Triple.mk 0 0 0) (fun t => phx.feasible (phx.rows rs t)) k
+
+structure phx.Cert := (idx : phx.Triple) (trace : frc.Step (frc.Step ℕ))
+
+-> phx.check (rs : list fme.Row) (w : phx.Cert) : Prop :=
+  phx.valid (frc.inside rs) w.idx ∧ frc.check (phx.rows rs w.idx) False False w.trace
+
+-> phx.seal (rs : list fme.Row) (t : phx.Triple) : phx.Cert :=
+  phx.Cert.mk t (frc.find (phx.rows rs t) False False)
+
++ phx.seal_ok (rs : list fme.Row) (t : phx.Triple)
+    (k : phx.valid (frc.inside rs) t) (h : ¬phx.feasible (phx.rows rs t)) :
+    phx.check rs (phx.seal rs t)
+  unfold phx.feasible at h
+  exact ⟨k,frc.complete (phx.rows rs t) False False h⟩
+
++ phx.sound (rs : list fme.Row) (w : phx.Cert) (h : phx.check rs w) : ¬phx.feasible rs
+  intro k; exact frc.sound _ False False w.trace h.2 ((phx.indexed rs).mp k w.idx h.1)
+
+-> phx.search (rs : list fme.Row) : phx.Cert := phx.seal rs (phx.pick rs (frc.keys rs))
+
++ phx.complete (rs : list fme.Row) (k : ¬phx.feasible rs) : phx.check rs (phx.search rs)
+  have j := phx.pick_ok rs rs (frc.keys rs) (frc.inside rs) (frc.keys_at rs) (frc.original rs) k
+  unfold phx.search; exact phx.seal_ok _ _ j.1 j.2
+
++ phx.search_iff (rs : list fme.Row) :
+    phx.check rs (phx.search rs) ↔ ¬∃ x y, all (fme.holds x y) rs
+  rw [←phx.exists]; exact ⟨phx.sound rs _,phx.complete rs⟩

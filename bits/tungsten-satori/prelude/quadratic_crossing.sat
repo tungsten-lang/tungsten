@@ -1,0 +1,68 @@
+-- Decide whether a quadratic gets below zero, optionally allowing
+-- contact. The same vertex test handles strict and weak comparisons.
+import quadratic_interval_sign
+
+-> nx.hit (weak : Prop) (z : ℝ) : Prop := if weak then z ≤ 0 else z < 0
+
++ nx.down (weak : Prop) (s t : ℝ) (le : s ≤ t) (h : nx.hit weak t) : nx.hit weak s
+  unfold nx.hit at h ⊢; by_cases w : weak
+  · rw [if_pos w] at h ⊢; linarith
+  · rw [if_neg w] at h ⊢; linarith
+
++ nx.factor (weak : Prop) (k z : ℝ) (i : 0 < k) :
+    nx.hit weak (k*z) ↔ nx.hit weak z
+  unfold nx.hit; by_cases w : weak
+  · rw [if_pos w,if_pos w]; constructor
+    · intro h; by_contra v; linarith [mul_pos.real k z i (by linarith)]
+    · intro h; nlinarith [mul_nonneg.real k (0-z) (by linarith) (by linarith)]
+  · rw [if_neg w,if_neg w]; constructor
+    · intro h; by_contra v; linarith [mul_nonneg.real k z (by linarith) (by linarith)]
+    · intro h; nlinarith [mul_pos.real k (0-z) i (by linarith)]
+
+-> nx.turn (a b l h : ℝ) : Prop := a*(l+l)+b < 0 ∧ 0 < a*(h+h)+b
+
++ nx.bowl (a b l h : ℝ) (i : l ≤ h) (k : nx.turn a b l h) : 0 < a
+  by_contra z
+  have w := mul_nonneg.real (0-a) (h-l) (by linarith) (by linarith)
+  nlinarith [k.1,k.2]
+
++ nx.pivot (weak : Prop) (a b c : ℝ) (p : 0 < a) :
+    nx.hit weak (qm.value a b c ((0-b)/(2*a))) ↔ nx.hit weak (qm.det a b c)
+  have e : 2*a*((0-b)/(2*a))+b = 0
+    have v := mul_div_cancel.real (0-b) (2*a) (by linarith); nlinarith
+  have t := qm.square a b c ((0-b)/(2*a))
+  rw [e] at t
+  have u : 4*a*qm.value a b c ((0-b)/(2*a)) = qm.det a b c := by linarith
+  rw [←nx.factor weak (4*a) _ (by linarith),u]
+
++ nx.where_min (a b l h : ℝ) :
+    qm.argmin a b l h = l ∨ qm.argmin a b l h = h ∨
+      nx.turn a b l h ∧ qm.argmin a b l h = (0-b)/(2*a)
+  unfold qm.argmin; by_cases p : 0 < a
+  · rw [if_pos p]; by_cases u : 0 ≤ a*(l+l)+b
+    · rw [if_pos u]; left; rfl
+    · rw [if_neg u]; right; by_cases v : a*(h+h)+b ≤ 0
+      · rw [if_pos v]; left; rfl
+      · rw [if_neg v]; right; exact ⟨⟨by linarith,by linarith⟩,rfl⟩
+  · rw [if_neg p]; by_cases u : 0 ≤ a*(l+h)+b
+    · rw [if_pos u]; left; rfl
+    · rw [if_neg u]; right; left; rfl
+
++ nx.below (weak : Prop) (a b c l h : ℝ) (i : l ≤ h) :
+    (∃ y, l ≤ y ∧ y ≤ h ∧ nx.hit weak (qm.value a b c y)) ↔
+    nx.hit weak (qm.value a b c l) ∨ nx.hit weak (qm.value a b c h) ∨
+      nx.turn a b l h ∧ nx.hit weak (qm.det a b c)
+  constructor
+  · intro k; obtain ⟨y,u,v,w⟩ := k
+    have z := nx.down weak _ _ ((qm.minimum a b c l h i).2.2 y u v) w
+    obtain j | j | j := nx.where_min a b l h
+    · rw [j] at z; left; exact z
+    · rw [j] at z; right; left; exact z
+    · rw [j.2] at z; right; right
+      exact ⟨j.1,(nx.pivot weak a b c (nx.bowl a b l h i j.1)).mp z⟩
+  · intro k; obtain u | u | u := k
+    · exact ⟨l,by linarith,i,u⟩
+    · exact ⟨h,i,by linarith,u⟩
+    · have p := nx.bowl a b l h i u.1
+      have z := qm.vertex a b c l h p u.1.1 u.1.2
+      exact ⟨(0-b)/(2*a),z.1,z.2.1,(nx.pivot weak a b c p).mpr u.2⟩

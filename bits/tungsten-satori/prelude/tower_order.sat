@@ -1,0 +1,64 @@
+-- Exact order even for overlapping brackets and multiple roots.
+-- Inside the second bracket y precedes its isolated root iff no
+-- root occurs on the closed subinterval through y.
+import tower_endpoint_index
+import root_order
+import lex_listing
+
++ te.left (d : alg.Root) (t y q : ℝ) (v : alg.Value d t)
+    (free : d.lo < y → (q = 0 ↔ ∀ z, d.lo < z → z < y → ic.eval z d.poly ≠ 0)) :
+    (¬0 ≤ y-d.lo ∨ (¬0 ≤ y-d.hi ∧ ¬ic.eval d.lo d.poly = 0 ∧
+      ¬ic.eval y d.poly = 0 ∧ (¬0 < y-d.lo ∨ q = 0))) ↔ y < t
+  constructor
+  · intro w; obtain a | b := w
+    · linarith [v.low]
+    · obtain ⟨h,i,j,k⟩ := b
+      have l : d.lo < t
+        by_contra bad; apply i; have eq : d.lo = t := by linarith [v.low]
+        rw [eq]; exact v.zero
+      by_contra bad
+      have r : t < y
+        by_contra no; apply j; have eq : y = t := by linarith
+        rw [eq]; exact v.zero
+      obtain u | u := k
+      · linarith
+      · exact (free (by linarith)).mp u t l r v.zero
+  · intro lt; by_cases e : y < d.lo
+    · left; linarith
+    · right
+      have no : ∀ z, d.lo ≤ z → z ≤ y → ic.eval z d.poly ≠ 0
+        intro z i j w; linarith [v.only z i (by linarith [v.high]) w]
+      refine ⟨by linarith [v.high],no _ (by linarith) (by linarith),no _ (by linarith) (by linarith),?_⟩
+      by_cases s : d.lo < y
+      · right; exact (free s).mpr (by intro z i j; exact no z (by linarith) (by linarith))
+      · left; linarith
+
+-> te.ylt (a : alg.Root) (b d : tf.Root) : Prop :=
+  ¬0 ≤ tf.sign2 a b (fq.lin d.lo) ∨
+    (¬0 ≤ tf.sign2 a b (fq.lin d.hi) ∧ ¬tf.root a d.lo d.rows ∧
+     ¬tf.sign2 a b d.rows = 0 ∧ (¬0 < tf.sign2 a b (fq.lin d.lo) ∨ te.query a b d.lo d.rows [[1]] = 0))
+
++ te.ylt_iff (a : alg.Root) (b d : tf.Root) (x y t : ℝ)
+    (v : tf.Value a b x y) (w : alg.Value (tf.at x d) t) :
+    te.ylt a b d ↔ y < t
+  unfold te.ylt
+  simp only [tf.sign2_at a b x y v,tf.nonneg,tf.pos,tf.zero,tf.root_at a x v.first,←bp.eval,fq.lin_at,cq.lin_eval]
+  have free : d.lo < y → (te.query a b d.lo d.rows [[1]] = 0 ↔
+      ∀ z, d.lo < z → z < y → ic.eval z (bp.at x d.rows) ≠ 0)
+    intro i
+    have e : bp.at x [[1]] = [1] := by simp only [bp.at,fx.one]
+    rw [te.query_at a b x y v d.lo i d.rows _ w.live,e]
+    exact cq.free d.lo y (bp.at x d.rows) i w.live
+  exact te.left (tf.at x d) t y (te.query a b d.lo d.rows [[1]]) w free
+
+-> tf.lex (c d : tf.Point) : Prop :=
+  alg.lt c.a d.a ∨ (alg.same c.a d.a ∧ te.ylt c.a c.b d.b)
+
++ tf.lex_iff (c d : tf.Point) (z t : ℝ × ℝ) (v : lx.names c z) (w : lx.names d t) :
+    tf.lex c d ↔ lx.lt z t
+  unfold lx.names at v w; unfold tf.lex; unfold lx.lt
+  rw [alg.lt_iff _ _ _ _ v.first w.first,alg.same_iff _ _ _ _ v.first w.first]
+  by_cases e : fst z = fst t
+  · have h := w.second; rw [←e] at h
+    rw [te.ylt_iff c.a c.b d.b _ _ _ v h]
+  · tauto

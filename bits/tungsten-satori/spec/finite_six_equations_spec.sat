@@ -1,0 +1,73 @@
+import finite_six_equations
+
+-- The six unordered edges of four vertices, plus one common diagonal.
+-> xtt.slot (i j : ℕ) : ℕ :=
+  if i = j then 6 else if i*j = 0 then i+j-1 else i+j
+
+-> xtt.M (c i j : ℕ) : ℝ := fp.unit (xtt.slot i j) c
+-> xtt.L (i : ℕ) : (ℕ → ℝ) → ℕ → ℝ := fbt.B 4 xtt.M (fp.unit i)
+
++ xtt.sym (c : ℕ) : smq.sym (xtt.M c)
+  intro i j; unfold xtt.M; unfold xtt.slot; rw [mul_comm.nat i j,add_comm.nat i j]
+  by_cases e : i = j
+  · rw [e]
+  rw [if_neg e,if_neg (by omega)]
+
++ xtt.cross : fbt.cross 4 7 xtt.M
+  decide
+
++ xtt.tests : fhn.tests 7 4 xtt.L fp.unit
+  unfold xtt.L
+  apply fxt.tests 4 7 4 xtt.M (by intro i hi; exact xtt.sym i) xtt.cross
+  · intro z h i hi; rw [←fp.read 4 i z hi,finite_l2.dot_comm]; exact h i hi
+  decide
+
++ xtt.normal (i c : ℕ) (g : ∀ j < 4, finite_l2.dot 7 (fp.unit c) (xtt.L i (fp.unit j)) = 0) :
+    fpl.normal 7 (xtt.L i) (fp.unit c)
+  intro x; rw [xtt.L,fbt.pair]; apply flr.zero
+  intro j hj; rw [←fp.read 4 j _ hj,finite_l2.dot_comm,←fbt.pair]; exact g j hj
+
++ xtt.edge (i j m l c : ℕ)
+    (a : ∀ x < 4, finite_l2.dot 7 (fp.unit c) (xtt.L i (fp.unit x)) = 0)
+    (b : ∀ x < 4, finite_l2.dot 7 (fp.unit c) (xtt.L j (fp.unit x)) = 0)
+    (h : finite_l2.dot 7 (fp.unit c) (xtt.L m (fp.unit l)) ≠ 0) :
+    fxt.edge 7 xtt.L fp.unit i j m l (fp.unit c)
+  exact ⟨xtt.normal i c a,xtt.normal j c b,h⟩
+
++ xtt.tetra : fxt.tetra 7 4 xtt.L fp.unit
+  refine ⟨0,by decide,1,by decide,2,by decide,3,by decide,fp.unit 5,fp.unit 4,fp.unit 2,fp.unit 3,fp.unit 1,fp.unit 0,?_,?_,?_,?_,?_,?_⟩
+  · apply xtt.edge 0 1 2 3 5 <;> decide
+  · apply xtt.edge 0 2 1 3 4 <;> decide
+  · apply xtt.edge 1 2 0 3 2 <;> decide
+  · apply xtt.edge 0 3 1 2 3 <;> decide
+  · apply xtt.edge 1 3 0 2 1 <;> decide
+  apply xtt.edge 2 3 0 1 0 <;> decide
+
++ xtt.shared : ∀ i < 4, ∀ j < 4, ∃ c < 6,
+    (∀ x < 4, finite_l2.dot 7 (fp.unit c) (xtt.L i (fp.unit x)) = 0) ∧
+    (∀ x < 4, finite_l2.dot 7 (fp.unit c) (xtt.L j (fp.unit x)) = 0)
+  decide
+
++ xtt.net : fxt.net 4 7 4 xtt.L fp.unit
+  refine ⟨xtt.tests,?_,?_,?_⟩
+  · have t : ∀ i < 4, smq.tr 4 (sqf.form 7 (fbt.rows 4 xtt.M (fp.unit i))) = 4 ∧
+        smq.inner 4 (sqf.form 7 (fbt.rows 4 xtt.M (fp.unit i))) (sqf.form 7 (fbt.rows 4 xtt.M (fp.unit i))) = 4
+      decide
+    intro i hi; apply fxt.test; unfold xtt.L; unfold fbt.B
+    apply fcm.trace 4 7 3 (fbt.rows 4 xtt.M (fp.unit i))
+    · rw [(t i hi).1]; decide
+    rw [(t i hi).1,(t i hi).2]; decide
+  · intro i hi j hj
+    obtain ⟨c,hc,a,b⟩ := xtt.shared i hi j hj
+    exact ⟨fp.unit c,by rw [fp.read 7 c _ (by omega),fp.unit,if_pos (by rfl)],xtt.normal i c a,xtt.normal j c b⟩
+  intro i hi; exact ⟨fbt.rows 4 xtt.M (fp.unit i),by rw [xtt.L,fbt.B]⟩
+
++ xtt.six : fxt.narrow 7 4 xtt.L
+  exact fxt.six 4 7 4 xtt.L fp.unit xtt.net xtt.tetra
+
++ xtt.missing : ¬fpl.span 7 (xtt.L 0) (xtt.L 1)
+  intro p
+  obtain ⟨u,h,f,g⟩ := xtt.net.2.2.1 0 (by decide) 1 (by decide)
+  obtain ⟨x,y,b⟩ := p u
+  have l := fpl.right 7 (xtt.L 0) (xtt.L 1) u x y b u
+  rw [h,f x,g y] at l; linarith

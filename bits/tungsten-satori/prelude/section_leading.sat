@@ -1,0 +1,85 @@
+-- The leading coefficient must be nonzero as a polynomial.
+-- It can vanish at individual parameters.
+import section_coefficients
+import polynomial_exceptional_set
+
+-> bp.zeros (p : list (list ℝ)) : Prop := all ic.zeros p
+
++ bp.zeros_at (p : list (list ℝ)) (z : bp.zeros p) (x : ℝ) : ic.zeros (bp.at x p)
+  induction p with z a p ih z
+  · decide
+  · change ic.zeros a ∧ bp.zeros p at z
+    change ic.eval x a = 0 ∧ ic.zeros (bp.at x p)
+    exact ⟨ic.zeros_eval _ z.1 x,ih z.2⟩
+
++ bp.zeros_of (p : list (list ℝ)) (z : ∀ x, ic.zeros (bp.at x p)) : bp.zeros p
+  induction p with z a p ih z
+  · decide
+  · have e : ∀ x, ic.eval x a = 0 ∧ ic.zeros (bp.at x p) := by intro x; exact z x
+    change ic.zeros a ∧ bp.zeros p
+    constructor
+    · by_contra bad; obtain ⟨x,v⟩ := ic.nonzero_value a bad; exact v (e x).1
+    · exact ih (by intro x; exact (e x).2)
+
+-> bp.trim : list (list ℝ) → list (list ℝ)
+  | [] => []
+  | a :: p => if bp.zeros (a :: p) then [] else ic.trim a :: bp.trim p
+
++ bp.cut (a : list ℝ) (p : list (list ℝ)) (nz : ¬bp.zeros (a :: p)) :
+    bp.trim (a :: p) = ic.trim a :: bp.trim p
+  simp only [bp.trim,if_neg nz]
+
++ bp.trim_zero (p : list (list ℝ)) (z : bp.zeros p) : bp.trim p = []
+  cases p with a p
+  · rfl
+  · simp only [bp.trim,if_pos z]
+
++ bp.trim_eval (x y : ℝ) (p : list (list ℝ)) :
+    ic.eval y (bp.at x (bp.trim p)) = ic.eval y (bp.at x p)
+  induction p with a p ih
+  · rfl
+  · by_cases z : bp.zeros (a :: p)
+    · rw [bp.trim_zero _ z,ic.zeros_eval _ (bp.zeros_at _ z x) y]; rfl
+    · rw [bp.cut _ _ z]; simp only [bp.at,ic.eval,ih,ic.trim_eval]
+
++ bp.trim_length (p : list (list ℝ)) : length (bp.trim p) ≤ length p
+  induction p with a p ih
+  · decide
+  · by_cases z : bp.zeros (a :: p)
+    · rw [bp.trim_zero _ z]; change 0 ≤ length p+1; omega
+    · rw [bp.cut _ _ z]; change length (bp.trim p)+1 ≤ length p+1; omega
+
+-> bp.lead (p : list (list ℝ)) : list ℝ := list.getD [] p (length p-1)
+
++ bp.leading (p : list (list ℝ)) (nz : ¬bp.zeros p) :
+    0 < length (bp.trim p) ∧ ¬ic.zeros (bp.lead (bp.trim p))
+  induction p with nz a p ih nz
+  · exfalso; apply nz; decide
+  · rw [bp.cut _ _ nz]
+    constructor
+    · change 0 < length (bp.trim p)+1; omega
+    · by_cases z : bp.zeros p
+      · rw [bp.trim_zero _ z]; change ¬ic.zeros (ic.trim a)
+        apply ic.trim_nz; intro v; apply nz
+        change ic.zeros a ∧ bp.zeros p; exact ⟨v,z⟩
+      · obtain ⟨i,j⟩ := ih z
+        have e : length (bp.trim p)+1-1 = length (bp.trim p)-1+1 := by omega
+        change ¬ic.zeros (list.getD [] (ic.trim a :: bp.trim p) (length (bp.trim p)+1-1))
+        rw [e,list.getD_succ]; exact j
+
++ bp.drop (p : list (list ℝ)) : ∀ k : ℕ, length p ≤ k+1 →
+    (∀ x, list.getD 0 (bp.at x p) k = 0) → length (bp.trim p) ≤ k
+  induction p with k h f a p ih k h f
+  · change 0 ≤ k; omega
+  · change length p+1 ≤ k+1 at h
+    by_cases z : bp.zeros (a :: p)
+    · rw [bp.trim_zero _ z]; change 0 ≤ k; omega
+    · rw [bp.cut _ _ z]
+      cases k with j
+      · exfalso; apply z
+        cases p with b q
+        · apply bp.zeros_of; intro x; change ic.eval x a = 0 ∧ ic.zeros []
+          exact ⟨f x,by decide⟩
+        · change length q+1+1 ≤ 0+1 at h; omega
+      · have y := ih j (by omega) (by intro x; exact f x)
+        change length (bp.trim p)+1 ≤ j+1; omega

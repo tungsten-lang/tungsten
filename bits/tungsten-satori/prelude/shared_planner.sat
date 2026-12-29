@@ -1,0 +1,68 @@
+-- Project each disjunct separately. On the nonnegative half-line
+-- a clause of power bounds can be solved by interval intersection.
+-- Retain the general planner for all other inputs.
+import shared_clauses
+import sign_enclosure
+import rectangle_branches
+
+-> mx.joint : fq.Form → Prop
+  | fq_pos p => False
+  | fq_eq p => False
+  | fq_or a b => False
+  | fq_and a b => True
+
+-> mx.branch (r : tf.Rect) (f : fq.Form) : qf.Form :=
+  if mx.joint f ∧ 0 ≤ r.u ∧ r.u ≤ r.w ∧ mx.ready f then
+    mx.and (mx.keep f) (mx.shrink r.l r.h (mx.solve r.u r.w (mx.rows mx.bounds f)))
+  else nx.project r f
+
++ mx.branch_at (r : tf.Rect) (f : fq.Form) : tf.Projects r f (mx.branch r f)
+  unfold mx.branch; by_cases z : mx.joint f ∧ 0 ≤ r.u ∧ r.u ≤ r.w ∧ mx.ready f
+  · rw [if_pos z]; intro x i j
+    rw [mx.and_at,mx.shrink_at r.l r.h x i j,mx.solve_at x r.u r.w z.2.1 z.2.2.1,nx.column]
+    constructor
+    · intro k; obtain ⟨g,y,s,t,a⟩ := k
+      exact ⟨y,s,t,(mx.rows_at x y f z.2.2.2).mp ⟨g,a⟩⟩
+    · intro k; obtain ⟨y,s,t,a⟩ := k; have u := (mx.rows_at x y f z.2.2.2).mpr a
+      exact ⟨u.1,y,s,t,u.2⟩
+  · rw [if_neg z]; exact nx.project_at r f
+
+-> mx.pool (project : fq.Form → qf.Form) : list fq.Form → qf.Form
+  | [] => qf_pos []
+  | f :: fs => mx.or (project f) (mx.pool project fs)
+
++ mx.pool_at (r : tf.Rect) (project : fq.Form → qf.Form) (ok : ∀ f, tf.Projects r f (project f))
+    (x : ℝ) (i : r.l ≤ x) (j : x ≤ r.h) (fs : list fq.Form) :
+    qf.at x (mx.pool project fs) ↔ ∃ y, r.u ≤ y ∧ y ≤ r.w ∧ pg.any (fq.at x y) fs
+  induction fs with a fs ih
+  · simp only [mx.pool,mx.false_at,pg.any]
+    tauto
+  · simp only [mx.pool,mx.or_at,ok a x i j,nx.column,ih,pg.any]; constructor
+    · intro k; obtain u | u := k
+      · obtain ⟨y,s,t,p⟩ := u; exact ⟨y,s,t,by left; exact p⟩
+      · obtain ⟨y,s,t,p⟩ := u; exact ⟨y,s,t,by right; exact p⟩
+    · intro k; obtain ⟨y,s,t,p⟩ := k; obtain u | u := p
+      · left; exact ⟨y,s,t,u⟩
+      · right; exact ⟨y,s,t,u⟩
+
+-> mx.project (r : tf.Rect) (f : fq.Form) : qf.Form :=
+  mx.pool (mx.branch r) (pg.dnf f)
+
++ mx.project_at (r : tf.Rect) (f : fq.Form) : tf.Projects r f (mx.project r f)
+  intro x i j; rw [mx.project,mx.pool_at r _ (mx.branch_at r) x i j,nx.column]
+  simp only [pg.dnf_at]
+
+-- If the projection already forces an equation, sample just its roots.
+-- qf.restrict falls back to qf.sat on the zero polynomial.
+-> mx.possible (l h : ℝ) (g : qf.Form) : Prop := qf.restrict l h (qf.equation g) g
+
++ mx.possible_iff (l h : ℝ) (g : qf.Form) : mx.possible l h g ↔ qf.sat l h g
+  unfold mx.possible; rw [qf.restrict_iff,qf.sat_iff]; constructor
+  · intro u; obtain ⟨x,i,j,z,v⟩ := u; exact ⟨x,i,j,v⟩
+  · intro u; obtain ⟨x,i,j,v⟩ := u; exact ⟨x,i,j,qf.required g x v,v⟩
+
+-> mx.sat (r : tf.Rect) (f : fq.Form) : Prop := mx.possible r.l r.h (mx.project r f)
+
++ mx.sat_iff (r : tf.Rect) (f : fq.Form) : mx.sat r f ↔ tf.holds r f
+  unfold mx.sat; rw [mx.possible_iff]
+  exact tf.project_iff r f _ (mx.project_at r f)

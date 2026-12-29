@@ -1,0 +1,46 @@
+-- Distinct roots, with one-sided evaluation at both ends.
+import coefficient_exact
+
+-> cq.twice (l h : ℝ) (p : list ℝ) : ℝ := cq.net (cq.query p [1]) l h
+
++ cq.root_jump (p : list ℝ) (nz : ¬ic.zeros p) (t : ℝ) :
+    cq.jump (cq.query p [1]) t = (if ic.eval t p = 0 then 2 else 0)
+  rw [cq.query_jump p _ nz t]
+  have e : ic.eval t [1] = 1 := by simp only [ic.eval]; ring
+  have f : 2*cq.sign 1 = 2 := by decide
+  rw [e,f]
+
++ cq.free (l h : ℝ) (p : list ℝ) (ord : l < h) (nz : ¬ic.zeros p) :
+    cq.twice l h p = 0 ↔ ∀ x, l < x → x < h → ic.eval x p ≠ 0
+  have r : cq.rises (cq.query p [1]) l h
+    intro x i j
+    have e := cq.root_jump p nz x; unfold cq.jump at e
+    by_cases z : ic.eval x p = 0
+    · rw [if_pos z] at e; linarith
+    · rw [if_neg z] at e; linarith
+  unfold cq.twice; rw [cq.flat _ (cq.query_germs p [1]) l h ord r]
+  constructor
+  · intro f x i j z; have e := cq.root_jump p nz x; rw [if_pos z] at e; linarith [f x i j]
+  · intro f x i j; rw [cq.root_jump p nz x,if_neg (f x i j)]
+
+-> cq.strict (l h : ℝ) (p : list ℝ) : Prop :=
+  0 < ic.eval l p ∧ 0 < ic.eval h p ∧ (l = h ∨ cq.twice l h p = 0)
+
++ cq.strict_iff (l h : ℝ) (p : list ℝ) (ord : l ≤ h) :
+    cq.strict l h p ↔ ∀ x, l ≤ x → x ≤ h → 0 < ic.eval x p
+  constructor
+  · intro v; obtain ⟨a,b,w⟩ := v
+    apply mesh.positive (fun x => ic.eval x p) l h a (by intro x i j; exact ic.eval_cont p x)
+    intro x i j z
+    have u : l < x := by by_contra bad; have e : l = x := by linarith; rw [e] at a; linarith
+    have v : x < h := by by_contra bad; have e : h = x := by linarith; rw [e] at b; linarith
+    obtain s | t := w
+    · linarith
+    · exact (cq.free l h p (by linarith) (ic.eval_nz p l (by linarith))).mp t x u v z
+  · intro f
+    have a := f l (by linarith) ord
+    refine ⟨a,f h ord (by linarith),?_⟩
+    by_cases z : l = h
+    · left; exact z
+    · right; apply (cq.free l h p (by linarith) (ic.eval_nz p l (by linarith))).mpr
+      intro x i j; linarith [f x (by linarith) (by linarith)]

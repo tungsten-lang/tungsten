@@ -1,0 +1,52 @@
+-- Three of the four modes reduce to feasibility of a family of
+-- half-planes obtained by tightening nonconstant bounds.
+import log_helly_tighten
+import log_helly_search
+
++ phx.scalar (r : fme.Row) : fme.holds 0 0 (phx.tight False False r) ↔ fme.ground r
+  rw [←fme.ground_at]
+  change mx.cmp (r.weak ∧ (False → r.p = r.q) ∧ (False → r.a = r.b)) 1 (fme.pos r.c) ↔ mx.cmp r.weak 1 (fme.pos r.c)
+  simp only []
+
++ phx.last (rs : list fme.Row) (b : Prop) :
+    all fme.ground (fme.project b rs) ↔
+      ∃ x, all (fun r => fme.holds 0 x (phx.tight False b r)) rs
+  have k := phx.project rs False b (by tauto) 0
+  have e : ∀ xs, all (fun r => fme.holds 0 0 (phx.tight False False r)) xs ↔ all fme.ground xs
+    intro xs; induction xs with a xs ih
+    · simp only [all]
+    · simp only [all,ih]; rw [phx.scalar]
+  rw [e,fme.eliminate] at k
+  simp only [fme.ask,list.all_map] at k; exact k.symm
+
++ phx.modes (rs : list fme.Row) (b c : Prop) (k : b → c) :
+    phx.feasible (map (phx.tight b c) rs) ↔ fme.query rs b c
+  have e : ∀ ys, phx.feasible ys ↔ ∃ x, all (fme.holds 0 x) (fme.project False ys)
+    intro ys; rw [phx.exists]; constructor
+    · intro h; obtain ⟨x,u⟩ := h; exact ⟨x,(fme.eliminate False ys x).mpr u⟩
+    · intro h; obtain ⟨x,u⟩ := h; exact ⟨x,(fme.eliminate False ys x).mp u⟩
+  rw [e,fme.query,phx.last]; simp only [phx.project rs b c k]
+
++ phx.mode_triples (rs : list fme.Row) (b c : Prop) (k : b → c) :
+    fme.query rs b c ↔ ∀ i ∈ rs, ∀ j ∈ rs, ∀ l ∈ rs, fme.query [i,j,l] b c
+  have g : frc.table (map (phx.tight b c) rs) (fun r => r ∈ rs) (phx.tight b c)
+    intro p; rw [list.all_map,list.all_iff]
+  have e : ∀ i j l, phx.feasible [phx.tight b c i,phx.tight b c j,phx.tight b c l] ↔ fme.query [i,j,l] b c
+    intro i j l; have z := phx.modes [i,j,l] b c k; simp only [map] at z; exact z
+  rw [←phx.modes rs b c k,phx.helly_rows]
+  simp only [frc.at_rows _ _ _ g,e]
+
+-- Mode-specific replay still checks the original positions.
+-> phx.mode_check (rs : list fme.Row) (b c : Prop) (w : phx.Cert) : Prop :=
+  phx.check (map (phx.tight b c) rs) w
+
+-> phx.mode_search (rs : list fme.Row) (b c : Prop) : phx.Cert :=
+  phx.search (map (phx.tight b c) rs)
+
++ phx.mode_sound (rs : list fme.Row) (b c : Prop) (k : b → c) (w : phx.Cert)
+    (h : phx.mode_check rs b c w) : ¬fme.query rs b c
+  rw [←phx.modes rs b c k]; exact phx.sound _ w h
+
++ phx.mode_iff (rs : list fme.Row) (b c : Prop) (k : b → c) :
+    phx.mode_check rs b c (phx.mode_search rs b c) ↔ ¬fme.query rs b c
+  rw [←phx.modes rs b c k,phx.mode_check,phx.mode_search,phx.search_iff,phx.exists]

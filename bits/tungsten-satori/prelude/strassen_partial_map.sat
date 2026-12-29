@@ -1,0 +1,67 @@
+-- A relation defined only on a subsemiring is enough to transport
+-- a valuation on an entire family. No choice of images outside the
+-- relation and no syntactic equality of tensors are required.
+import spectral_comparison
+import strassen_duality
+
+prop_structure sc.PartialMap (A : seg.Ops α) (R : α → α → Prop) (B : seg.Ops β) (S : β → β → Prop) (F : α → β → Prop) :=
+  one : F A.one B.one
+  mul : ∀ x y u v, F x u → F y v → F (A.mul x y) (B.mul u v)
+  add : ∀ x y u v, F x u → F y v → F (A.add x y) (B.add u v)
+  mono : ∀ x y u v, F x u → F y v → R x y → S u v
+
+-> sc.image_price (F : α → β → Prop) (V : β → ℝ) (x : α) (a : ℝ) : Prop :=
+  ∃ u, F x u ∧ V u = a
+
++ sc.partial_price (A : seg.Ops α) (R : α → α → Prop) (B : seg.Ops β) (S : β → β → Prop)
+    (F : α → β → Prop) (f : sc.PartialMap A R B S F) (V : β → ℝ) (v : sc.Val B S V) (s : ℝ) :
+    spectral.Partial (db.system A R s) s (sc.image_price F V)
+  have ops := db.fixed A R s
+  refine ⟨?_,⟨A.one,ops.unit,B.one,f.one,v.one⟩,?_,?_,?_⟩
+  · intro x a p; obtain ⟨u,h,e⟩ := p; rw [←e]; exact v.positive u
+  · intro x y a b p q; obtain ⟨u,l,e⟩ := p; obtain ⟨w,r,t⟩ := q
+    exact ⟨A.mul x y,ops.tensor x y,B.mul u w,f.mul x y u w l r,by rw [v.mul,e,t]⟩
+  · intro x y a b p q; obtain ⟨u,l,e⟩ := p; obtain ⟨w,r,t⟩ := q
+    exact ⟨A.add x y,ops.sum x y,B.add u w,f.add x y u w l r,by rw [v.add,e,t]⟩
+  · intro x y a b p q h; obtain ⟨u,l,e⟩ := p; obtain ⟨w,r,t⟩ := q
+    rw [←e,←t]; exact v.mono _ _ (f.mono x y u w l r h)
+
++ sc.transport_family (A : seg.Ops α) (R : α → α → Prop) (B : seg.Ops β) (S : β → β → Prop)
+    (F : α → β → Prop) (f : sc.PartialMap A R B S F) (s : ℝ) (hs : 0 < s)
+    (rank : spectral.ranked (db.system A R s)) (cmp : seg.comparison (db.system A R s) s)
+    (G : β → ℝ) (g : spectral.Point (db.system B S s) G)
+    (X : γ → α) (Y : γ → β) (matches : ∀ i, F (X i) (Y i)) :
+    ∃ H, spectral.Point (db.system A R s) H ∧ ∀ i, H (X i) = G (Y i)
+  have v := sc.evaluate B S s hs G g
+  have p := sc.partial_price A R B S F f _ v s
+  have t : spectral.detects (db.system A R s) s (sc.image_price F (fun y => spectral.value s (G y)))
+    intro x y a b u w h; exact cmp x y h
+  exact spectral.extend_partial _ rank s hs _ p t X (fun i => G (Y i)) (by intro i; exact ⟨Y i,matches i,rfl⟩)
+
+-- Index the whole graph at once, sending unused indices to the unit.
++ sc.transport_all (A : seg.Ops α) (R : α → α → Prop) (B : seg.Ops β) (S : β → β → Prop)
+    (F : α → β → Prop) (f : sc.PartialMap A R B S F) (s : ℝ) (hs : 0 < s)
+    (rank : spectral.ranked (db.system A R s)) (cmp : seg.comparison (db.system A R s) s)
+    (G : β → ℝ) (g : spectral.Point (db.system B S s) G) :
+    ∃ H, spectral.Point (db.system A R s) H ∧ ∀ x y, F x y → H x = G y
+  set X := fun z : α × β => if F (fst z) (snd z) then fst z else A.one with ex
+  set Y := fun z : α × β => if F (fst z) (snd z) then snd z else B.one with ey
+  have p : ∀ z, F (X z) (Y z)
+    intro z; rw [ex,ey]
+    by_cases h : F (fst z) (snd z)
+    · rw [if_pos h,if_pos h]; exact h
+    · rw [if_neg h,if_neg h]; exact f.one
+  obtain ⟨H,h,t⟩ := sc.transport_family A R B S F f s hs rank cmp G g X Y p
+  refine ⟨H,h,?_⟩; intro x y m
+  have e := t (x,y); rw [ex,ey] at e
+  simp only [fst,snd,if_pos m] at e; exact e
+
++ sc.transport_values (A : seg.Ops α) (R : α → α → Prop) (B : seg.Ops β) (S : β → β → Prop)
+    (F : α → β → Prop) (f : sc.PartialMap A R B S F)
+    (rank : spectral.ranked (db.system A R 1)) (cmp : seg.comparison (db.system A R 1) 1)
+    (V : β → ℝ) (v : sc.Val B S V) :
+    ∃ W, sc.Val A R W ∧ ∀ x y, F x y → W x = V y
+  have g := sc.point B S 1 (by decide) V v
+  obtain ⟨H,h,t⟩ := sc.transport_all A R B S F f 1 (by decide) rank cmp _ g
+  refine ⟨fun x => spectral.value 1 (H x),sc.evaluate A R 1 (by decide) H h,?_⟩
+  intro x y m; rw [t x y m,spectral.value_log 1 _ (by decide) (v.positive y)]

@@ -1,0 +1,31 @@
+-- Rigidity for arbitrary real triangular sign pairings. The sign
+-- of each reciprocal gap is unrestricted.
+import simple_mixed_uniform
+import simple_mixed_exclusion
+import simple_pairing_criterion
+
++ spn.unrestricted (k n : ℕ) (a : 4 < k) (tri : 2*n = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (p : spn.frame k n A B) :
+    sqf.frame k n A B ((k:ℝ)+1) 1
+  let w := fun i => 1/spn.gap k A B i
+  have h : fsw.data k n A B w
+    refine ⟨p,?_⟩; intro i hi
+    rw [w_def,mul_comm.real]; exact mul_div_cancel.real 1 _ (spn.nonzero k n A B p i hi)
+  obtain ⟨U,V,b⟩ := flm.lift k n tri A B w h
+  obtain ⟨L,R,c,f⟩ := sfm.grid k k
+  have g : flm.grid k (k*k) L R := ⟨by rfl,c,f⟩
+  obtain ⟨d,l,T,C,s⟩ := flr.dimension k (flr.diff (flm.prod U V))
+  obtain e | e := flm.dichotomy k n (k*k) d l (by omega) tri L R g A B w U V b T C s
+  · exfalso; exact flm.exclusion k n (k*k) d l a tri L R g A B w h U V b T C s e
+  · have t := s.1; have r : l = 0 := by omega
+    rw [e,r] at s
+    have q := flm.uniform k n (k*k) (by omega) tri L R g A B w h U V b T C s
+    apply spn.uniform k n (by omega) tri A B p
+    intro i hi; unfold spn.gap; rw [q i hi,q 0 (by omega)]
+
++ spn.constant_square (k n : ℕ) (a : 4 < k) (tri : 2*n = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (p : spn.frame k n A B) :
+    ∀ i < n, (finite_l2.dot k (A i) (B i))^2 = (k:ℝ)+2
+  intro i hi
+  have l := spn.unrestricted k n a tri A B p i hi i hi
+  unfold fp.unit at l; linarith

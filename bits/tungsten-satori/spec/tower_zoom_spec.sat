@@ -1,0 +1,34 @@
+import tower_zoom
+
+-> tz.a : alg.Root := alg.Root.mk [-2,0,1] 1 2
+-> tz.p : list (list ℝ) := [[0,-1],[],[1]]
+-> tz.b : tf.Root := tf.Root.mk tz.p 1 2
+-> tz.c : tf.Point := tf.Point.mk tz.a tz.b
+-> tz.r : tf.Rect := tf.Rect.mk 1 2 1 2
+-> tz.z : tf.Point := tf.zoom tz.c 6 4
+
++ tz.first : tz.z.a.lo = 45/32 ∧ tz.z.a.hi = 91/64
+  decide
+
++ tz.second : tz.z.b.lo = 19/16 ∧ tz.z.b.hi = 5/4
+  decide
+
++ tz.both : tf.verify tz.r (fq_eq tz.p) tz.z ∧ tf.same tz.a tz.b tz.z.a tz.z.b
+  decide
+
++ tz.any (n m : ℕ) : tf.verify tz.r (fq_eq tz.p) (tf.zoom tz.c n m)
+  have ok : tf.verify tz.r (fq_eq tz.p) tz.c := by decide
+  exact (tf.zoom_verify tz.r (fq_eq tz.p) tz.c ok n m).1
+
++ tz.zero : tf.same tz.a tz.b (tf.zoom tz.c 0 0).a (tf.zoom tz.c 0 0).b
+  decide
+
++ tz.exact : (alg.zoom (alg.Root.mk [-1,2] 0 1) 5).hi = 1/2
+  decide
+
++ tz.repeat : tf.same tz.a tz.b (tf.zoom tz.z 2 1).a (tf.zoom tz.z 2 1).b
+  decide
+
+#axioms alg.zoom_at
+#axioms tf.zoom_at
+#axioms tf.zoom_verify

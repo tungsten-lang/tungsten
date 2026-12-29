@@ -1,0 +1,26 @@
+-- The same certificate also pays for all the earlier ternary
+-- families. The mask for each site has only two buckets.
+import six_dual_prices
+
++ cw6.ternary (q n a b c k : ℕ) (p : 0 < k) (e : a+b+c = n)
+    (g : ∃ f h, trw.Family n a b c k f h) (U L : ℝ) (l : 0 ≤ L) (w : cw6.dual q U L) :
+    trw.accepts q n a b c k U U U L
+  obtain ⟨X,Y,Z,T,i,j,mz,s,v,t,o⟩ := w
+  obtain ⟨f,h,r⟩ := g
+  have A : ∀ m < k, trw.size 0 n (f m) = a := by intro m u; exact (r.member m u).2.1
+  have B : ∀ m < k, trw.size 1 n (f m) = b := by intro m u; exact (r.member m u).2.2.1
+  have C : ∀ m < k, trw.size 2 n (f m) = c := by intro m u; exact (r.member m u).2.2.2
+  have x := trw.log_capacity k X Y n a p i j (trw.capacity n a b c k f h r 0 a X Y (by decide) A)
+  have y := trw.log_capacity k X Y n b p i j (trw.capacity n a b c k f h r 1 b X Y (by decide) B)
+  have z := trw.log_capacity k X Y n c p i j (trw.capacity n a b c k f h r 2 c X Y (by decide) C)
+  rw [cast_sub.real n a (by omega)] at x
+  rw [cast_sub.real n b (by omega)] at y
+  rw [cast_sub.real n c (by omega)] at z
+  have u := (log_le_log _ _ ((cast_pos.real (X+Y)).mpr (by omega)) ((cast_pos.real (X+Y+Z)).mpr (by omega))).mpr ((cast_le.real _ _).mpr (by omega))
+  rw [v,cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr s) ((cast_pos.real (q+2)).mpr (by omega))] at u
+  have r1 : 3*log (k:ℝ)+(n:ℝ)*(log (X:ℝ)+2*log (Y:ℝ)) ≤ 3*(n:ℝ)*(log (T:ℝ)+log ((q+2:ℕ):ℝ))
+    have r2 := mul_le_mul_of_nonneg_left.real _ _ _ u (cast_nonneg.real n)
+    rw [←e,cast_add.real,cast_add.real] at x y z r2 ⊢; linarith
+  have w1 := mul_le_mul_of_nonneg_left.real _ _ _ r1 l
+  have w2 := mul_le_mul_of_nonneg_left.real _ _ _ t (cast_nonneg.real n)
+  unfold trw.accepts; rw [←e,cast_add.real,cast_add.real] at w1 w2 ⊢; linarith

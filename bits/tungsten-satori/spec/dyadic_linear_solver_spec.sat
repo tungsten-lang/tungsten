@@ -1,0 +1,109 @@
+-- Regression at the old unknown, independent cut failures,
+-- structural controls on the signed maps and both public imports.
+import dyadic_linear_minimum
+import sum_support
+
++ tlin.pivot : db.book_refine 3 1 0 2 1 = dnet_unknown ∧ db.linear_decide 3 1 0 2 1 = dnet_yes
+  decide
+
++ tlin.overflow : db.linear_decide 3 1 0 2 2 = dnet_no ∧ db.linear_decide 3 1 0 3 0 = dnet_no
+  decide
+
++ tlin.zero : db.linear_decide 3 0 0 0 0 = dnet_yes ∧ db.linear_decide 3 0 4 1 0 = dnet_no
+  decide
+
++ tlin.spine : db.linear_decide 3 0 7 0 7 = dnet_yes ∧ db.linear_decide 3 0 7 0 8 = dnet_no
+  decide
+
++ tlin.frontier : db.linear_decide 3 6 0 11 6 = dnet_yes ∧ db.linear_decide 3 6 0 11 7 = dnet_yes
+  decide
+
++ tlin.open : db.linear_decide 4 1 0 2 2 = dnet_unknown
+  decide
+
++ tlin.other : db.linear_decide 0 0 2 1 1 = dnet_yes ∧ db.linear_decide 2 3 1 5 3 = dnet_no
+  decide
+
++ tlin.previous (k b q t : ℕ) (e : db.book_refine 3 k b q t = dnet_unknown) :
+    db.linear_decide 3 k b q t = dnet_yes
+  obtain ⟨a,c,w⟩ := (db.bridge_unknown k b q t).mp e
+  have y : dbr.cuts k b q t := ⟨a,c⟩
+  change (if dbr.cuts k b q t then dnet_yes else dnet_no) = dnet_yes
+  rw [if_pos y]
+
++ tlin.negative (K : ℕ) (h : 0 < K) (P : ℕ → ℝ) (p : dli.pick K P) :
+    ∃ i < 10*K+1, P i < 0
+  by_contra bad
+  have a : ∀ i < 10*K+1, 0 ≤ P i
+    intro i hi; by_contra g; exact bad ⟨i,hi,by linarith⟩
+  have z := p 0 (by omega)
+  have y := p (5*K) (by omega)
+  have w : db.bit (0 = 5*K) = 0 := by unfold db.bit; rw [if_neg (by omega)]
+  have o : db.bit (5*K = 5*K) = 1 := by unfold db.bit; trivial
+  rw [w] at z; rw [o] at y
+  simp only [mul_zero.nat,pow_zero.real,mul_one.real] at z
+  have t := (sum_below.eq_zero_iff.real P _ a).mp z
+  have j : (∑ i < 10*K+1, P i*2^(i*(5*K))) = 0
+    apply sum_below.eq_zero.real; intro i hi; rw [t i hi,zero_mul.real]
+  linarith
+
++ tlin.label (K s a b : ℕ) (p : a < K*K) (q : b < K) (h : s < 3 → b = 0) :
+    dli.valid K s (db.pair a b)
+  simp only [dli.valid,(db.pair_spec a b).1,(db.pair_spec a b).2]
+  exact ⟨p,q,h⟩
+
+-> tlin.x (i : ℕ) : ℕ := if i = 0 then db.pair 2 0 else db.pair 0 0
+
++ tlin.box : dli.box 2 tlin.x
+  intro s hs; unfold tlin.x; by_cases a : s = 0
+  · rw [if_pos a]; apply tlin.label <;> decide
+  · rw [if_neg a]; apply tlin.label <;> decide
+
++ tlin.failed : dli.lin 2 tlin.x ∧ dli.t 2 tlin.x = 11 ∧ dli.r 2 tlin.x = 10
+  have a : tlin.x 0 = db.pair 2 0 := by rfl
+  have b : ∀ i, i ≠ 0 → tlin.x i = db.pair 0 0 := by intro i hi; unfold tlin.x; rw [if_neg hi]
+  simp only [dli.lin,dli.t,dli.r,dli.a,dli.b,dli.c,dli.d,dli.X,dli.Y,a,b 1 (by decide),b 2 (by decide),b 3 (by decide),b 4 (by decide),(db.pair_spec _ _).1,(db.pair_spec _ _).2]
+
++ tlin.cancel (P : ℕ → ℝ) (p : dli.pick 2 P) :
+    da.act 5 (dbr.source 64) (dli.W 2 P) tlin.x = 0
+  have y : ¬dli.pass 2 tlin.x := by intro h; have a := h.2.1; have b := tlin.failed.2.1; omega
+  rw [dli.mask,dli.contract 2 64 (by decide) P p tlin.x tlin.box]
+  unfold db.bit; rw [if_neg y,zero_mul.real,mul_zero.real]
+
+-- At K = 3 this off-diagonal entry survives the interpolation
+-- with coefficient one. The square inequality discards it.
+-> tlin.y (i : ℕ) : ℕ :=
+  if i = 0 then db.pair 0 0 else if i = 1 then db.pair 6 0 else if i = 3 then db.pair 3 1 else db.pair 3 0
+
++ tlin.box_y : dli.box 3 tlin.y
+  intro s hs; unfold tlin.y; by_cases a : s = 0
+  · rw [if_pos a]; apply tlin.label <;> decide
+  rw [if_neg a]; by_cases b : s = 1
+  · rw [if_pos b]; apply tlin.label <;> decide
+  rw [if_neg b]; by_cases c : s = 3
+  · rw [if_pos c]; apply tlin.label
+    · decide
+    · decide
+    · intro e; omega
+  · rw [if_neg c]; apply tlin.label <;> decide
+
++ tlin.passed : dli.pass 3 tlin.y ∧ dli.rest 3 tlin.y = dli.norm 3 (tlin.y 4) ∧
+    dli.total (dli.grade 3 tlin.y) = dli.grade 3 tlin.y 4 + 2
+  have a0 : tlin.y 0 = db.pair 0 0 := by rfl
+  have a1 : tlin.y 1 = db.pair 6 0 := by rfl
+  have a2 : tlin.y 2 = db.pair 3 0 := by rfl
+  have a3 : tlin.y 3 = db.pair 3 1 := by rfl
+  have a4 : tlin.y 4 = db.pair 3 0 := by rfl
+  simp only [dli.pass,dli.lin,dli.t,dli.r,dli.rest,dli.norm,dli.a,dli.b,dli.c,dli.d,dli.grade,dli.total,dwf.read,dli.weight,dli.X,dli.Y,dbr.sq,a0,a1,a2,a3,a4,(db.pair_spec _ _).1,(db.pair_spec _ _).2]
+
++ tlin.filtered (P : ℕ → ℝ) (p : dli.pick 3 P) :
+    da.act 5 (dbr.source 96) (dli.W 3 P) tlin.y = 1 ∧ da.value 5 (dli.target 3) tlin.y = 0
+  obtain ⟨u,a,g⟩ := tlin.passed
+  have b := tlin.box_y
+  have o : ¬dli.out 3 tlin.y
+    intro h; have e := (dli.keep 3 tlin.y h).1; unfold dli.face at e; omega
+  rw [dli.mask,dli.contract 3 96 (by decide) P p tlin.y b,dli.value]
+  unfold dli.scale; unfold db.bit
+  rw [if_pos b,if_pos u,if_neg o,a,one_mul.real,one_mul.real]
+  have e := pow_pos.real 2 (dli.norm 3 (tlin.y 4)) (by decide)
+  exact ⟨div_self.real _ (by linarith),rfl⟩

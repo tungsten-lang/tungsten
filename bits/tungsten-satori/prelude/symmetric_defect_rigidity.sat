@@ -1,0 +1,66 @@
+-- Kill both factors of one column. Every skew contraction
+-- using that vector vanishes at the chosen pivot, hence everywhere.
+-- Some first factor detects the vector and gives a symmetric column.
+import symmetric_defect_support
+
++ sdl.probe (k : ℕ) (l : 2 < k) (u v : ℕ → ℝ) :
+    ∃ w i, i < k ∧ w i ≠ 0 ∧ finite_l2.dot k u w = 0 ∧ finite_l2.dot k v w = 0
+  obtain ⟨w,i,h,a,b⟩ := fbi.kernel k 2 l (fun j => if j = 0 then u else v)
+  have y := h 0 (by decide); have z := h 1 (by decide)
+  rw [if_pos (by decide)] at y; rw [if_neg (by decide)] at z
+  exact ⟨w,i,a,b,y,z⟩
+
++ sdl.unique (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) (l : 2 < k) (A B C D : ℕ → ℕ → ℝ)
+    (g : alt.split k r X A B) (e : alt.split k r Y C D) (q : sdl.sym k r Y)
+    (s : ℕ) (b : s < r) (v : ℕ → ℝ) (p : alt.null k (r+1) Y v) (z : v s = 0) :
+    ∀ j < r+1, v j = 0
+  obtain ⟨w,a,f⟩ := sdl.pivot k r x X Y h l A B C D g e q s b
+  intro j hj; rw [sdl.line k r x X Y h w v a p s (by omega) f j hj,z]; simp
+
++ sdl.propagate (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) (l : 2 < k) (A B C D : ℕ → ℕ → ℝ)
+    (g : alt.split k r X A B) (e : alt.split k r Y C D) (q : sdl.sym k r Y) :
+    sdl.sym k r X
+  have b : 0 < r
+    have y := h.2.1; have v := mul_le_mul_left.nat k 1 (k+1) (by omega); linarith
+  obtain ⟨w,i,u,f,a,d⟩ := sdl.probe k l (A 0) (B 0)
+  have v : ∀ z, ∀ t < r, finite_l2.dot k (A t) w*finite_l2.dot k (B t) z =
+      finite_l2.dot k (A t) z*finite_l2.dot k (B t) w
+    intro z t ht
+    let Z := fun s => alt.eval k X w z s-1*alt.eval k X z w s
+    have m : alt.null k (r+1) Y Z
+      intro j hj o ho
+      rw [Z_def,fp.subtract,sfm.contract _ _ _ _ _ _ h.2.2 w z j o hj ho,sfm.contract _ _ _ _ _ _ h.2.2 z w j o hj ho]; ring
+    have n : Z 0 = 0
+      rw [Z_def,alt.entry k r X A B g w z 0 b,alt.entry k r X A B g z w 0 b,a,d]; ring
+    have y := sdl.unique k r x X Y h l A B C D g e q 0 b Z m n t (by omega)
+    rw [Z_def,alt.entry k r X A B g w z t ht,alt.entry k r X A B g z w t ht] at y; linarith
+  have z : ∃ t, t < r ∧ finite_l2.dot k (A t) w ≠ 0
+    by_contra bad
+    have m : ∀ t < r, t ≠ 0 → finite_l2.dot k (A t) w = 0
+      intro t ht ne; by_contra p; exact bad ⟨t,ht,p⟩
+    exact f (sdl.erase k r x X Y h l A B g 0 w m i u)
+  obtain ⟨t,ht,p⟩ := z
+  intro j hj o ho s hs
+  have c := v (fp.unit j) t ht; have y := v (fp.unit o) t ht
+  rw [fp.read k j _ hj,fp.read k j _ hj] at c
+  rw [fp.read k o _ ho,fp.read k o _ ho] at y
+  have r1 : finite_l2.dot k (A t) w*(A t j*B t o-A t o*B t j) = 0
+    linear_combination (A t j)*y-(A t o)*c
+  have r2 : sdl.diff X j o t = 0
+    unfold sdl.diff; rw [g t ht j hj o ho,g t ht o ho j hj]
+    obtain m | m := (mul_eq_zero.real _ _).mp r1
+    · exfalso; exact p m
+    · linarith
+  have r3 := sdl.unique k r x X Y h l A B C D g e q t ht _ (sdl.skew k r x X Y h j o hj ho).1 r2 s hs
+  unfold sdl.diff at r3; linarith
+
++ sdl.rigid (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) (l : 2 < k) (A B C D : ℕ → ℕ → ℝ)
+    (g : alt.split k r X A B) (e : alt.split k r Y C D) : sdl.sym k r X
+  intro i hi j hj s hs
+  by_contra bad
+  have p : sdl.diff X i j s ≠ 0 := by unfold sdl.diff; intro t; exact bad (by linarith)
+  have q := sdl.other k r x X Y h _ (sdl.skew k r x X Y h i j hi hj) s hs p
+  exact bad (sdl.propagate k r x X Y h l A B C D g e q i hi j hj s hs)

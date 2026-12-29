@@ -1,0 +1,37 @@
+-- Express positivity of a sign sum as a formula in the original
+-- polynomial signs. Constant terms shift the threshold without
+-- adding any tests. No assumption on the weight is required.
+import sign_decision
+
+-> qe.shift : list (list ℝ) → ℝ → qf.Form
+  | [], k => qf_pos [k]
+  | p :: ps, k =>
+    if ic.zeros (ic.slope p) then qe.shift ps (k+cq.sign (ic.eval 0 p))
+    else qf_or (qf_and (qf_pos p) (qe.shift ps (k+1)))
+      (qf_or (qf_and (qf_eq p) (qe.shift ps k))
+        (qf_and (qf_pos (qf.opposite p)) (qe.shift ps (k-1))))
+
++ qe.shift_at (x : ℝ) (ps : list (list ℝ)) : ∀ k : ℝ,
+    qf.at x (qe.shift ps k) ↔ 0 < k+cq.sum x ps
+  induction ps with k p ps ih k
+  · simp only [qe.shift,qf.at,ic.eval,cq.sum]; constructor <;> intro u <;> linarith
+  · by_cases c : ic.zeros (ic.slope p)
+    · simp only [qe.shift,if_pos c,ih,cq.sum,ic.constant_of_flat p c x 0]
+      constructor <;> intro u <;> linarith
+    · simp only [qe.shift,if_neg c,qf.at,ih,cq.sum,qf.opposite,ic.eval_scale]
+      constructor
+      · intro u; obtain a | b := u
+        · rw [cq.pos _ a.1]; linarith [a.2]
+        · obtain v | w := b
+          · rw [v.1,cq.zero]; linarith [v.2]
+          · rw [cq.neg _ (by linarith [w.1])]; linarith [w.2]
+      · intro u; by_cases z : 0 < ic.eval x p
+        · left; rw [cq.pos _ z] at u; exact ⟨z,by linarith⟩
+        · right; by_cases h : ic.eval x p = 0
+          · left; rw [h,cq.zero] at u; exact ⟨h,by linarith⟩
+          · right; rw [cq.neg _ (by linarith)] at u; constructor <;> linarith
+
+-> qe.positive (ps : list (list ℝ)) : qf.Form := qe.shift ps 0
+
++ qe.positive_at (x : ℝ) (ps : list (list ℝ)) : qf.at x (qe.positive ps) ↔ 0 < cq.sum x ps
+  unfold qe.positive; rw [qe.shift_at]; constructor <;> intro u <;> linarith

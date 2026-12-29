@@ -1,0 +1,163 @@
+import dyadic_presentation
+
+-- A 1 x 1 x 2 array with entries 3/4 and -5/4. At d=1 its last
+-- axis belongs to an old site. At d=0 it can be the new p axis.
+-> dtest.T : db.Array :=
+  db.Array.mk 1 1 (fun _ => 2) 2 (fun a b q => if q 0 = 0 then 3 else -5)
+
+-> dtest.X : db.Tensor := db.Tensor.mk (fun _ => dtest.T)
+
++ dtest.signed : db.entry 1 dtest.T 0 0 (fun _ => 1) = -(5/4)
+  decide
+
++ dtest.live : db.checked 1 dtest.T =
+    db.Array.mk 1 1 (fun _ => 2) 2 (fun i j q => dtest.T.num i j (db.limit 1 q))
+  have ok : ∃ i < dtest.T.rows, ∃ j < dtest.T.cols, ∃ q : ℕ → ℕ,
+      (∀ s < 1, q s < dtest.T.dim s) ∧ dtest.T.num i j (db.limit 1 q) ≠ 0
+    exact ⟨0,by decide,0,by decide,fun _ => 1,by intro s hs; change 1 < 2; decide,by decide⟩
+  unfold db.checked; rw [if_pos ok]; rfl
+
++ dtest.extra : (db.Cell.mk [dtest.X] [] 0 0).extra ≠ []
+  intro e; change [dtest.X] = [] at e
+  have bad : length [dtest.X] = 0 := by rw [e]; rfl
+  change 1 = 0 at bad; omega
+
++ dtest.p_axis : db.degree 0 (db.Cell.mk [dtest.X] [] 0 0) = 2
+  unfold db.degree; rw [if_neg dtest.extra]
+  change 1 * ((db.checked 1 dtest.T).dim 0 * 1) = 2
+  rw [dtest.live]; decide
+
++ dtest.p_slice : db.entry 0 (db.face 0 (db.Cell.mk [dtest.X] [] 0 0) 1) 0 0 (fun _ => 0) = -(5/4)
+  unfold db.face; rw [if_neg dtest.extra]
+  change db.entry 0 (db.section 0 (db.times ((db.identity 1).get 0) (db.times (db.checked 1 dtest.T) ((db.identity 1).get 1))) 1) 0 0 (fun _ => 0) = -(5/4)
+  rw [dtest.live]; decide
+
+-- Two independent choices of the last local map give different answers.
++ dtest.difference (r z : ℕ) :
+    db.coeff 1 dtest.T (fun s x w i => if i = 0 then 1 else -1) r z 0 0 = 2
+  change (0 + (3/4)*(1*1) + (-(5/4))*(1*(-1)) : ℝ) = 2
+  decide
+
++ dtest.total (r z : ℕ) : db.coeff 1 dtest.T (fun s x w i => 1) r z 0 0 = -(1/2)
+  change (0 + (3/4)*(1*1) + (-(5/4))*(1*1) : ℝ) = -(1/2)
+  decide
+
++ dtest.kron : db.entry 1 (db.times dtest.T dtest.T) 0 0 (fun _ => 2) = -(15/16)
+  decide
+
+-- The old direct sum stays in a single block when p is added.
++ dtest.lifted (X Y : db.Old) :
+    length (db.newBlocks (db.lift (db.old.add X Y))) = 1 := by rfl
+
++ dtest.full_sum (X Y : db.Old) :
+    length (db.newBlocks (db.new.add (db.lift X) (db.lift Y))) = 2 := by rfl
+
++ dtest.off_block (d : ℕ) (q : ℕ → ℕ) (xs : list db.Cell) (n z i j : ℕ) :
+    db.p_entry d xs n (db.row d (db.pair 0 0) (db.pair 1 0) q) z i j = 0
+  have row := db.row_spec d (db.pair 0 0) (db.pair 1 0) q
+  have no : ¬db.active d xs n (db.row d (db.pair 0 0) (db.pair 1 0) q)
+    intro h; have eq := h.1
+    unfold db.za at eq; unfold db.zb at eq
+    rw [row.1,row.2.1,(db.pair_spec 0 0).1,(db.pair_spec 1 0).1] at eq; omega
+  unfold db.p_entry; simp [no]
+
++ dtest.compose : db.compose (fun _ => 1) (fun r z a i => if i = 0 then 3/4 else -(5/4))
+    (fun z i k => if i = 0 then 1 else -1) 0 0 0 0 = 2 := by decide
+
+-- Run the entire transfer on 1 below ap * bp. All powers, all
+-- arities, one copy, zero height and both errors identically zero.
+-> dtest.supply : seg.Term db.Old := seg.Term.mk 1 [] 1 1
+-> dtest.tag (w x y l : ℕ) : Prop := w = 0 ∧ x = 0 ∧ y = 0 ∧ l = 0
+
+-> dtest.P (w x y l z k i j : ℕ) : ℝ :=
+  db.bit ((dtest.tag w x y l ∧ i = 0) ∧ j = 0)
+
++ dtest.one (n : ℕ) (x : db.Cell) : (length [x])^n = 1
+  change (1 : ℕ)^n = 1; induction n with n ih
+  · rfl
+  · rw [succ_eq_add_one.nat,pow_succ.nat,ih]; rfl
+
++ dtest.output (d n r w x y l : ℕ) :
+    db.output d [db.unit] n r w x y l = db.ab_entry d [db.unit] n r * db.bit (dtest.tag w x y l)
+  by_cases zero : l = 0
+  · rw [zero,db.output_zero d _ n r w x y (by rw [db.at_unit]; rfl)]
+    have mul : ∀ (p : Prop) (x : ℝ), (if p then x else 0) = x * db.bit p
+      intro p x; by_cases h : p
+      · simp [h,db.bit]
+      · simp [h,db.bit]
+    simp only [db.p_entry,db.ab_entry,mul]; rw [mul_assoc.real,db.bit_mul]
+    congr 1; congr 1
+    by_cases ok : db.active d [db.unit] n r
+    · have z := ok.2.1; rw [dtest.one] at z
+      have a := ok.2.2.1; have b := ok.2.2.2.1
+      rw [db.at_unit] at a b
+      change db.ka r < 1 at a; change db.kb r < 1 at b
+      have ez : db.za r = 0 := by omega
+      have ea : db.ka r = 0 := by omega
+      have eb : db.kb r = 0 := by omega
+      rw [ez,ea,eb]; simp [ok,dtest.tag]
+    · simp [ok]
+  · have no : ¬(l < db.degree d (db.at [db.unit] n (db.za r)))
+      rw [db.at_unit]; change ¬(l < 1); omega
+    unfold db.output; rw [if_neg no]; simp [db.bit,dtest.tag,zero]
+
++ dtest.pair_sum (n : ℕ) (v : ℝ) (tag : Prop) :
+    (∑ i < 2^n, ∑ j < 2^n, v * db.bit ((tag ∧ i = 0) ∧ j = 0)) = v * db.bit tag
+  have p := pow_pos.nat 2 n (by decide)
+  have e : ∀ i, (∑ j < 2^n, v * db.bit ((tag ∧ i = 0) ∧ j = 0)) = v * db.bit (tag ∧ i = 0)
+    intro i; simp only [←db.bit_mul (tag ∧ i = 0),←mul_assoc.real]
+    exact sum_below.single.real (fun _ => v * db.bit (tag ∧ i = 0)) _ 0 p
+  simp only [e,←db.bit_mul tag,←mul_assoc.real]
+  exact sum_below.single.real (fun _ => v * db.bit tag) _ 0 p
+
++ dtest.action (d n r w x y l : ℕ) :
+    db.action d (db.at [db.binary] n) 1 db.keep db.keepA db.keepA (dtest.P w x y l) r =
+      db.output d [db.unit] n r w x y l
+  have pure : ∀ z, (db.at [db.binary] n z).extra = [] := by intro z; rw [db.at_binary]; rfl
+  rw [db.action_singleton _ _ _ _ _ _ _ _ pure,dtest.output,db.unit_entry]
+  unfold db.open_eval
+  have core : db.core d (db.Cell.mk [] [] n n) = (db.identity 1).get d := by rfl
+  have row : ((db.identity 1).get d).rows = 1 := by rfl
+  have col : ((db.identity 1).get d).cols = 1 := by rfl
+  have u : (db.Cell.mk [] [] n n).u = n := by rfl
+  have v : (db.Cell.mk [] [] n n).v = n := by rfl
+  simp only [db.at_binary,core,row,col,u,v]
+  have one : ∀ f : ℕ → ℝ, (∑ i < 1, f i) = f 0 := by intro f; simp [sum_below]
+  rw [one,one,one,db.keep_coeff]
+  unfold db.keepA; unfold dtest.P; rw [dtest.pair_sum,db.bit_mul,db.bit_mul]
+
++ dtest.open (d : ℕ) :
+    db.newBelow d (db.up [db.origin]) (db.up [dtest.supply])
+  unfold db.newBelow
+  rw [db.up_blocks [db.origin] (seg.singleton db.origin (by decide)),db.up_blocks [dtest.supply] (seg.singleton dtest.supply (by decide))]
+  change db.open_order d [db.unit] [db.binary]
+  intro eps pe c pc; refine ⟨0,0,0,?_⟩; intro n hn
+  refine ⟨1,by decide,?_,db.keep,db.keepA,db.keepA,dtest.P,?_,?_,?_,?_⟩
+  · rw [cast_one.real]; apply (one_le_exp_iff _).mpr
+    exact mul_nonneg.real _ _ (mul_nonneg.real eps (n : ℝ) (by linarith) (cast_nonneg.real n)) (log_nonneg 2 (by linarith))
+  · intro s r z a; exact db.bit_height _ _
+  · intro r z a i; exact ⟨db.bit_height _ _,db.bit_height _ _⟩
+  · intro w x y l z k i j; exact db.bit_height _ _
+  · intro r w x y l
+    rw [dtest.one,one_mul.nat,dtest.action]; use (0 : ℤ)
+    have p := one_div_pos.real _ (pow_pos.real 2 (c*n) (by linarith))
+    rw [int_cast_zero.real,mul_zero.real,abs_le.real]; constructor <;> linarith
+
++ dtest.transfer (d : ℕ) (rho : ℝ) (lo : 0 ≤ rho) (hi : rho ≤ 1) :
+    db.oldBelow d (db.down (seg.wires rho) [db.origin]) (db.down (seg.wires rho) [dtest.supply])
+  exact db.transfer d rho lo hi db.origin [dtest.supply] (by decide) rfl (seg.singleton dtest.supply (by decide)) (dtest.open d)
+
+#axioms db.row_spec
+#axioms db.diagonal
+#axioms db.frame_of_maps
+#axioms db.expose
+#axioms db.heights
+#axioms db.evaluate
+#axioms db.interpret
+#axioms db.presentation
+#axioms db.transfer
+#axioms db.unit_wire
+#axioms db.insertion
+#axioms dtest.p_slice
+#axioms dtest.off_block
+#axioms dtest.transfer

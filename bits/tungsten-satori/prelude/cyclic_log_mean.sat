@@ -1,0 +1,35 @@
+-- The geometric mean dominates t iff every rescaling with
+-- product one has arithmetic mean at least t. The right side
+-- passes through sums, the left through products.
+import exp_order
+import realx
+
++ clm.tangent (x t : ℝ) (p : 0 < t) : t*(1+(x-log t)) ≤ exp x
+  have h := mul_le_mul_of_nonneg_left.real _ _ t (exp_ge_one_add (x-log t)) (by linarith)
+  rw [exp_sub,exp_log t p,mul_comm.real t (exp x / t),mul_div_cancel.real _ _ (by linarith)] at h
+  exact h
+
++ clm.rescale (a b c t : ℝ) (i : 0 < a) (j : 0 < b) (k : 0 < c) (p : 0 < t) :
+    3*log t ≤ log a + log b + log c ↔
+    ∀ u v w : ℝ, u+v+w = 0 → 3*t ≤ a*exp u+b*exp v+c*exp w
+  constructor
+  · intro h u v w e
+    have r := mul_le_mul_of_nonneg_left.real _ _ t h (by linarith)
+    have s : t*(u+v+w) = 0 := by rw [e,mul_zero.real]
+    have x := clm.tangent (log a+u) t p
+    have y := clm.tangent (log b+v) t p
+    have z := clm.tangent (log c+w) t p
+    rw [exp_add,exp_log a i] at x
+    rw [exp_add,exp_log b j] at y
+    rw [exp_add,exp_log c k] at z
+    linarith
+  · intro h
+    let m := (log a+log b+log c)/3
+    have e : 3*m = log a+log b+log c := by linarith
+    have r := h (m-log a) (m-log b) (m-log c) (by linarith)
+    have f : ∀ x : ℝ, 0 < x → x*exp (m-log x) = exp m
+      intro x hx
+      rw [exp_sub,exp_log x hx,mul_comm.real,mul_div_cancel.real _ _ (by linarith)]
+    rw [f a i,f b j,f c k] at r
+    have q := (exp_le_exp (log t) m).mp (by rw [exp_log t p]; linarith)
+    linarith

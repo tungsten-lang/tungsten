@@ -1,0 +1,121 @@
+-- Horner pseudo-division in y. Multiply by the pivot just once
+-- per eliminated digit. If the count is odd, add one final factor
+-- so the total multiplier is strictly positive off the pivot zeros.
+import section_leading
+
+-> bp.digit (b w : list (list ℝ)) : list ℝ := list.getD [] w (length b-1)
+
+-> bp.reduce (b w : list (list ℝ)) : list (list ℝ) :=
+  bp.trim (br.add (br.scale (bp.lead b) w) (br.scale (ic.scale (-1) (bp.digit b w)) b))
+
++ bp.reduce_short (b w : list (list ℝ)) (len : length w ≤ length b) (pos : 0 < length b) :
+    length (bp.reduce b w) < length b
+  have e : length (bp.reduce b w) ≤ length b-1
+    unfold bp.reduce; apply bp.drop
+    · rw [←bp.length_at 0,bp.add,bp.scale,bp.scale]
+      apply ic.add_length <;> rw [ic.scale_length,bp.length_at] <;> omega
+    · intro x; rw [bp.add,bp.scale,bp.scale,ic.at_add,ic.at_scale,ic.at_scale,bp.get,bp.get]
+      unfold bp.digit; unfold bp.lead
+      rw [ic.eval_scale]; ring
+  omega
+
++ bp.reduce_at (b w : list (list ℝ)) (x y : ℝ) :
+    ic.eval y (bp.at x (bp.reduce b w)) =
+      ic.eval x (bp.lead b)*ic.eval y (bp.at x w) - ic.eval x (bp.digit b w)*ic.eval y (bp.at x b)
+  unfold bp.reduce
+  rw [bp.trim_eval,bp.add,bp.scale,bp.scale,ic.eval_add,ic.eval_scale,ic.eval_scale,ic.eval_scale]; ring
+
+structure bp.Div := (odd : Prop) (factor : list ℝ) (rows : list (list ℝ))
+
+-> bp.step (b : list (list ℝ)) (a : list ℝ) (v : bp.Div) : bp.Div :=
+  bp.Div.mk (¬v.odd) (ic.trim (ic.mul (bp.lead b) v.factor)) (bp.reduce b (ic.mul a v.factor :: v.rows))
+
+-> bp.raw (b : list (list ℝ)) : list (list ℝ) → bp.Div
+  | [] => bp.Div.mk False [1] []
+  | a :: p => if length p+1 < length b then bp.Div.mk False [1] (a :: p)
+      else bp.step b a (bp.raw b p)
+
++ bp.raw_short (b : list (list ℝ)) (pos : 0 < length b) (p : list (list ℝ)) :
+    length (bp.raw b p).rows < length b
+  induction p with a p ih
+  · exact pos
+  · by_cases k : length p+1 < length b
+    · simp only [bp.raw,if_pos k]; exact k
+    · simp only [bp.raw,if_neg k]
+      exact bp.reduce_short b (ic.mul a (bp.raw b p).factor :: (bp.raw b p).rows) (by change length (bp.raw b p).rows+1 ≤ length b; omega) pos
+
+prop_structure bp.RawSpec (x : ℝ) (b p : list (list ℝ)) (v : bp.Div) :=
+  pos : if v.odd then 0 < ic.eval x (bp.lead b)*ic.eval x v.factor else 0 < ic.eval x v.factor
+  rem : ∃ u, ∀ y, ic.eval y (bp.at x v.rows) = ic.eval x v.factor*ic.eval y (bp.at x p)-ic.eval y (bp.at x b)*ic.eval y u
+
++ bp.step_ok (x : ℝ) (b p : list (list ℝ)) (a : list ℝ) (v : bp.Div)
+    (nz : ic.eval x (bp.lead b) ≠ 0) (h : bp.RawSpec x b p v) : bp.RawSpec x b (a :: p) (bp.step b a v)
+  obtain ⟨u,f⟩ := h.rem
+  constructor
+  · change if ¬v.odd then 0 < ic.eval x (bp.lead b)*ic.eval x (ic.trim (ic.mul (bp.lead b) v.factor))
+      else 0 < ic.eval x (ic.trim (ic.mul (bp.lead b) v.factor))
+    have e := h.pos; rw [ic.trim_eval,ic.eval_mul]
+    by_cases m : v.odd
+    · rw [if_pos m] at e; rw [if_neg (by intro bad; exact bad m)]; exact e
+    · rw [if_neg m] at e; rw [if_pos m]
+      have i : 0 < ic.eval x (bp.lead b)*ic.eval x (bp.lead b) := by nlinarith
+      nlinarith [mul_pos.real _ _ i e]
+  · refine ⟨ic.eval x (bp.digit b (ic.mul a v.factor :: v.rows)) :: ic.scale (ic.eval x (bp.lead b)) u,?_⟩
+    intro y
+    change ic.eval y (bp.at x (bp.reduce b (ic.mul a v.factor :: v.rows))) =
+      ic.eval x (ic.trim (ic.mul (bp.lead b) v.factor))*ic.eval y (bp.at x (a :: p)) -
+      ic.eval y (bp.at x b)*ic.eval y (ic.eval x (bp.digit b (ic.mul a v.factor :: v.rows)) :: ic.scale (ic.eval x (bp.lead b)) u)
+    rw [bp.reduce_at,ic.trim_eval,ic.eval_mul]
+    simp only [bp.at,ic.eval,ic.eval_mul,ic.eval_scale,f y]; ring
+
++ bp.initial (x : ℝ) (b p : list (list ℝ)) : bp.RawSpec x b p (bp.Div.mk False [1] p)
+  constructor
+  · change if False then 0 < ic.eval x (bp.lead b)*ic.eval x [1] else 0 < ic.eval x [1]
+    rw [if_neg (by intro bad; exact bad)]; simp only [ic.eval]; linarith
+  · refine ⟨[],?_⟩; intro y
+    change ic.eval y (bp.at x p) = ic.eval x [1]*ic.eval y (bp.at x p)-ic.eval y (bp.at x b)*ic.eval y []
+    simp only [ic.eval]; ring
+
++ bp.raw_ok (x : ℝ) (b : list (list ℝ)) (nz : ic.eval x (bp.lead b) ≠ 0) (p : list (list ℝ)) :
+    bp.RawSpec x b p (bp.raw b p)
+  induction p with a p ih
+  · exact bp.initial x b []
+  · by_cases k : length p+1 < length b
+    · simp only [bp.raw,if_pos k]; exact bp.initial x b (a :: p)
+    · simp only [bp.raw,if_neg k]; exact bp.step_ok x b p a _ nz ih
+
+-> bp.finish (b : list (list ℝ)) (v : bp.Div) : bp.Div :=
+  if v.odd then bp.Div.mk False (ic.mul (bp.lead b) v.factor) (br.scale (bp.lead b) v.rows) else v
+
+-> bp.divide (b p : list (list ℝ)) : bp.Div := bp.finish b (bp.raw b p)
+
++ bp.finish_short (b : list (list ℝ)) (v : bp.Div) : length (bp.finish b v).rows = length v.rows
+  unfold bp.finish; by_cases m : v.odd
+  · rw [if_pos m]; change length (br.scale (bp.lead b) v.rows) = length v.rows
+    rw [←bp.length_at 0,bp.scale,ic.scale_length,bp.length_at]
+  · rw [if_neg m]
+
++ bp.short (b : list (list ℝ)) (pos : 0 < length b) (p : list (list ℝ)) :
+    length (bp.divide b p).rows < length b
+  unfold bp.divide; rw [bp.finish_short]; exact bp.raw_short b pos p
+
+prop_structure bp.DivSpec (x : ℝ) (b p : list (list ℝ)) (v : bp.Div) :=
+  pos : 0 < ic.eval x v.factor
+  rem : ∃ u, ∀ y, ic.eval y (bp.at x v.rows) = ic.eval x v.factor*ic.eval y (bp.at x p)-ic.eval y (bp.at x b)*ic.eval y u
+
++ bp.finish_ok (x : ℝ) (b p : list (list ℝ)) (v : bp.Div) (h : bp.RawSpec x b p v) :
+    bp.DivSpec x b p (bp.finish b v)
+  have e := h.pos; unfold bp.finish; by_cases m : v.odd
+  · rw [if_pos m] at e ⊢
+    obtain ⟨u,f⟩ := h.rem
+    constructor
+    · change 0 < ic.eval x (ic.mul (bp.lead b) v.factor); rw [ic.eval_mul]; exact e
+    · refine ⟨ic.scale (ic.eval x (bp.lead b)) u,?_⟩; intro y
+      change ic.eval y (bp.at x (br.scale (bp.lead b) v.rows)) =
+        ic.eval x (ic.mul (bp.lead b) v.factor)*ic.eval y (bp.at x p) - ic.eval y (bp.at x b)*ic.eval y (ic.scale (ic.eval x (bp.lead b)) u)
+      rw [bp.scale,ic.eval_scale,ic.eval_mul,ic.eval_scale,f y]; ring
+  · rw [if_neg m] at e ⊢; exact ⟨e,h.rem⟩
+
++ bp.division (x : ℝ) (b : list (list ℝ)) (nz : ic.eval x (bp.lead b) ≠ 0) (p : list (list ℝ)) :
+    bp.DivSpec x b p (bp.divide b p)
+  exact bp.finish_ok x b p _ (bp.raw_ok x b nz p)

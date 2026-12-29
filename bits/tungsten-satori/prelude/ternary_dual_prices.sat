@@ -1,0 +1,29 @@
+-- A bound using any pair of masks. The count of the omitted
+-- letter is the remaining one. All orientations use the same split.
+import ternary_mask_prices
+
++ trw.pair_price (q n a b c k : ℕ) (f h : ℕ → ℕ) (g : trw.Family n a b c k f h)
+    (p : 0 < k) (U V L : ℝ) (l : 0 ≤ L) (w : trw.dual q U V L)
+    (i j s t : ℕ) (u : i < 3) (v : j < 3) (r : s ≤ n) (d : t ≤ n)
+    (x : ∀ m < k, trw.size i n (f m) = s) (y : ∀ m < k, trw.size j n (f m) = t) :
+    ((n:ℝ)*V+((s:ℝ)+(t:ℝ))*(U-V))*log (q:ℝ)+L*log (k:ℝ) ≤ L*(n:ℝ)*log ((q+2:ℕ):ℝ)
+  have A := trw.mask_price q n k s p r U V L l w (fun X Y => trw.capacity n a b c k f h g i s X Y u x)
+  have B := trw.mask_price q n k t p d U V L l w (fun X Y => trw.capacity n a b c k f h g j t X Y v y)
+  linarith
+
+-> trw.accepts (q n a b c k : ℕ) (x y z L : ℝ) : Prop :=
+  ((c:ℝ)*x+(b:ℝ)*y+(a:ℝ)*z)*log (q:ℝ)+L*log (k:ℝ) ≤ L*(n:ℝ)*log ((q+2:ℕ):ℝ)
+
++ trw.all_prices (q n a b c k : ℕ) (p : 0 < k) (e : a+b+c = n)
+    (g : ∃ f h, trw.Family n a b c k f h) (U V L : ℝ) (l : 0 ≤ L) (w : trw.dual q U V L) :
+    trw.accepts q n a b c k U U V L ∧ trw.accepts q n a b c k U V U L ∧ trw.accepts q n a b c k V U U L
+  obtain ⟨f,h,r⟩ := g
+  have A : ∀ m < k, trw.size 0 n (f m) = a := by intro m u; exact (r.member m u).2.1
+  have B : ∀ m < k, trw.size 1 n (f m) = b := by intro m u; exact (r.member m u).2.2.1
+  have C : ∀ m < k, trw.size 2 n (f m) = c := by intro m u; exact (r.member m u).2.2.2
+  have t := trw.pair_price q n a b c k f h r p U V L l w
+  have x := t 0 1 a b (by decide) (by decide) (by omega) (by omega) A B
+  have y := t 0 2 a c (by decide) (by decide) (by omega) (by omega) A C
+  have z := t 1 2 b c (by decide) (by decide) (by omega) (by omega) B C
+  unfold trw.accepts; rw [←e,cast_add.real,cast_add.real] at x y z ⊢
+  refine ⟨?_,?_,?_⟩ <;> linarith

@@ -1,0 +1,39 @@
+-- The pair correction now needs just one unit. The second row
+-- correction needs one binary 01 diagonal regardless of the alphabet.
+import dyadic_four_map
+import dyadic_double_fold
+import dyadic_matching_exchange
+
++ xz.left (i t : ℕ) : dsa.int (xw.L i t) := by exact dsa.bit _
++ xz.right (i t : ℕ) : dsa.int (xw.R i t) := by exact dsa.bit _
+
+-> xz.pair (n i j : ℕ) (x : ℕ → ℕ) : ℝ :=
+  xz.line (xw.A n x) (xw.B x) i j*xz.line (xw.C x) (xw.D x) i j
+
++ xz.pair_map (d : ℕ) (p : 2 ≤ d) (i j : ℕ) : xw.from d db.old.one (xz.pair (d+2) i j)
+  have a : ∀ t, dsa.int (xw.L i t+xw.L j t)
+    intro t; exact dsa.add _ _ (xz.left i t) (xz.left j t)
+  have b : ∀ t, dsa.int (xw.R j t-xw.R i t)
+    intro t
+    have y : xw.R j t-xw.R i t = xw.R j t+(-xw.R i t) := by ring
+    rw [y]; exact dsa.add _ _ (xz.right j t) (dsa.neg _ (xz.right i t))
+  have z := xz.unit d p (fun t => xw.L i t+xw.L j t) (fun t => xw.R j t-xw.R i t) (fun t => xw.L i t+xw.L j t) (fun t => xw.R j t-xw.R i t) a b a b
+  obtain ⟨W,w,f⟩ := z; refine ⟨W,w,?_⟩; intro x; rw [f]
+  simp only [xz.pair,xz.line,xw.A,xw.B,xw.C,xw.D]; ring
+
+-> xz.adjust (k i t : ℕ) : ℝ := (∑ j < k, xw.L j t)+(k:ℝ)*xw.L i t
+
++ xz.integral (k i t : ℕ) : dsa.int (xz.adjust k i t)
+  unfold xz.adjust; rw [←sum_const.real (xw.L i t) k]
+  exact dsa.add _ _ (dsa.sum (fun j => xw.L j t) (by intro j; exact xz.left j t) k) (dsa.sum (fun j => xw.L i t) (by intro j; exact xz.left i t) k)
+
+-> xz.row (n k i : ℕ) (x : ℕ → ℕ) : ℝ :=
+  xz.rest k (xw.A n x) (xw.B x) i*(xw.C x i*xw.D x i)
+
++ xz.row_map (d : ℕ) (p : 2 ≤ d) (k i : ℕ) : xw.from d (dal.edge 0 1 2) (xz.row (d+2) k i)
+  have r : ∀ t, dsa.int (∑ j < k, xw.R j t)
+    intro t; exact dsa.sum (fun j => xw.R j t) (by intro j; exact xz.right j t) k
+  have z := xz.front d p (xw.L i) (fun t => ∑ j < k, xw.R j t) (xz.adjust k i) (xw.R i) (xw.L i) (xw.R i) (xz.left i) r (xz.integral k i) (xz.right i) (xz.left i) (xz.right i)
+  obtain ⟨W,w,f⟩ := z; refine ⟨W,w,?_⟩; intro x; rw [f]
+  simp only [xz.row,xz.rest,xw.A,xw.B,xw.C,xw.D,xz.adjust]
+  rw [sum_mul_const.real]; ring

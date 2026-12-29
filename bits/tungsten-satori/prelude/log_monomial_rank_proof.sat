@@ -1,0 +1,52 @@
+-- Exact dimension needs at most two adjacent tests. The endpoints
+-- use just one. No rank calculation appears in the checker.
+import log_monomial_verdict
+
+inductive frc.Class
+  | frc_void (ws : list frc.No)
+  | frc_few (w : fw.Cert) (ws : list frc.No)
+  | frc_thin (w : fw.Cert) (ws : list frc.No)
+  | frc_rich (w : fw.Cert)
+
+-> frc.grade : frc.Class → pg.Dimension
+  | frc_void ws => pg_empty
+  | frc_few w ws => pg_finite
+  | frc_thin w ws => pg_curve
+  | frc_rich w => pg_open
+
+-> frc.bounds (pos : pg.Test → fw.Cert → Prop) (neg : pg.Test → list frc.No → Prop) : frc.Class → Prop
+  | frc_void ws => neg pg_some ws
+  | frc_few w ws => pos pg_some w ∧ neg pg_many ws
+  | frc_thin w ws => pos pg_many w ∧ neg pg_area ws
+  | frc_rich w => pos pg_area w
+
+-> frc.issue (pos : pg.Test → fw.Cert) (neg : pg.Test → list frc.No) : pg.Dimension → frc.Class
+  | pg_empty => frc_void (neg pg_some)
+  | pg_finite => frc_few (pos pg_some) (neg pg_many)
+  | pg_curve => frc_thin (pos pg_many) (neg pg_area)
+  | pg_open => frc_rich (pos pg_area)
+
++ frc.grade_at (pos : pg.Test → fw.Cert) (neg : pg.Test → list frc.No) (k : pg.Dimension) :
+    frc.grade (frc.issue pos neg k) = k
+  cases k <;> simp only [frc.issue,frc.grade]
+
++ frc.bounds_sound (pos : pg.Test → fw.Cert → Prop) (neg : pg.Test → list frc.No → Prop)
+    (k : pg.Dimension) (p : ∀ t w, pos t w → pg.flag k t) (n : ∀ t ws, neg t ws → ¬pg.flag k t)
+    (a : frc.Class) (h : frc.bounds pos neg a) : k = frc.grade a
+  cases a with ws h w ws h w ws h w h <;> simp only [frc.grade,frc.bounds] at h ⊢
+  · have u := n pg_some ws h; simp only [pg.flag] at u; tauto
+  · have u := p pg_some w h.1; have v := n pg_many ws h.2
+    cases k <;> simp only [pg.flag] at u v <;> rfl
+  · have u := p pg_many w h.1; have v := n pg_area ws h.2
+    simp only [pg.flag] at u v; tauto
+  · exact p pg_area w h
+
++ frc.bounds_complete (pos : pg.Test → fw.Cert → Prop) (neg : pg.Test → list frc.No → Prop)
+    (yes : pg.Test → fw.Cert) (no : pg.Test → list frc.No) (k : pg.Dimension)
+    (p : ∀ t, pg.flag k t → pos t (yes t)) (n : ∀ t, ¬pg.flag k t → neg t (no t)) :
+    frc.bounds pos neg (frc.issue yes no k)
+  cases k with p n p n p n p n <;> simp only [frc.issue,frc.bounds]
+  · exact n pg_some (by decide)
+  · exact ⟨p pg_some (by decide),n pg_many (by decide)⟩
+  · exact ⟨p pg_many (by decide),n pg_area (by decide)⟩
+  · exact p pg_area (by decide)

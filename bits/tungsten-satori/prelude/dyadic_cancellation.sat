@@ -1,0 +1,27 @@
+-- All tensors in these price systems have positive value. Thus no
+-- extra nonzero, rank or invertibility condition on T is necessary.
+import dyadic_duality
+
++ db.cancel_sum_old (d : ℕ) (X Y T : db.Old) :
+    db.oldBelow d (db.old.add X T) (db.old.add Y T) ↔ db.oldBelow d X Y
+  exact sc.cancel_sum db.old _ (db.order_old d) (db.bounded_old d) (db.closed_old d) X Y T
+
++ db.cancel_product_old (d : ℕ) (X Y T : db.Old) :
+    db.oldBelow d (db.old.mul X T) (db.old.mul Y T) ↔ db.oldBelow d X Y
+  exact sc.cancel_product db.old _ (db.order_old d) (db.bounded_old d) (db.closed_old d) X Y T
+
++ db.cancel_power_old (d : ℕ) (X Y : db.Old) (n : ℕ) (pn : 0 < n) :
+    db.oldBelow d (seg.power db.old X n) (seg.power db.old Y n) ↔ db.oldBelow d X Y
+  exact sc.cancel_power db.old _ (db.order_old d) (db.bounded_old d) (db.closed_old d) X Y n pn
+
++ db.cancel_sum_new (d : ℕ) (X Y T : db.New) :
+    db.newBelow d (db.new.add X T) (db.new.add Y T) ↔ db.newBelow d X Y
+  exact sc.cancel_sum db.new _ (db.order_new d) (db.bounded_new d) (db.closed_new d) X Y T
+
++ db.cancel_product_new (d : ℕ) (X Y T : db.New) :
+    db.newBelow d (db.new.mul X T) (db.new.mul Y T) ↔ db.newBelow d X Y
+  exact sc.cancel_product db.new _ (db.order_new d) (db.bounded_new d) (db.closed_new d) X Y T
+
++ db.cancel_power_new (d : ℕ) (X Y : db.New) (n : ℕ) (pn : 0 < n) :
+    db.newBelow d (seg.power db.new X n) (seg.power db.new Y n) ↔ db.newBelow d X Y
+  exact sc.cancel_power db.new _ (db.order_new d) (db.bounded_new d) (db.closed_new d) X Y n pn

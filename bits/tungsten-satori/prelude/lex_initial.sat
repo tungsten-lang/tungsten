@@ -1,0 +1,40 @@
+-- Stop at the first failing sample. Later passing samples cannot
+-- re-enter this initial segment.
+import lex_finite_rank
+
+-> lp.initial (S B : ℝ × ℝ → Prop) (z : ℝ × ℝ) : Prop :=
+  S z ∧ B z ∧ ∀ t, lx.before S z t → B t
+
+-> lp.take (test : tf.Point → Prop) : list tf.Point → list tf.Point
+  | [] => []
+  | c :: cs => if test c then c :: lp.take test cs else []
+
++ lp.tail (S B : ℝ × ℝ → Prop) (z : ℝ × ℝ) (h : B z) (t : ℝ × ℝ) :
+    lp.initial (lx.tail S z) B t ↔ lx.tail (lp.initial S B) z t
+  constructor
+  · intro u; refine ⟨⟨u.1.1,u.2.1,?_⟩,u.1.2⟩
+    intro w a; by_cases i : w = z
+    · rw [i]; exact h
+    · exact u.2.2 w ⟨⟨a.1,i⟩,a.2⟩
+  · intro u; refine ⟨⟨u.1.1,u.2⟩,u.1.2.1,?_⟩
+    intro w a; exact u.1.2.2 w ⟨a.1.1,a.2⟩
+
++ lp.take_ok (V test : tf.Point → Prop) (B : ℝ × ℝ → Prop)
+    (eval : ∀ c z, lx.names c z → (test c ↔ B z)) (cs : list tf.Point) :
+    ∀ S, lx.items V cs S → lx.items V (lp.take test cs) (lp.initial S B)
+  induction cs with S h c cs ih S h
+  · simp only [lx.items,lp.take] at h ⊢; intro z v; exact h z v.1
+  · simp only [lx.items] at h; obtain ⟨v,z,a,b,g,k⟩ := h
+    simp only [lp.take]; by_cases i : test c
+    · rw [if_pos i]; simp only [lx.items]
+      have p := (eval c z a).mp i
+      refine ⟨v,z,a,⟨b,p,?_⟩,?_,?_⟩
+      · intro t u; by_cases j : t = z
+        · rw [j]; exact p
+        · exfalso; exact lx.asymm z t (g t ⟨u.1,j⟩) u.2
+      · intro t w; exact g t ⟨w.1.1,w.2⟩
+      · exact lx.change _ _ _ _ (lp.tail S B z p) (ih (lx.tail S z) k)
+    · rw [if_neg i]; simp only [lx.items]; intro t u
+      apply i; apply (eval c z a).mpr; by_cases j : t = z
+      · rw [j] at u; exact u.2.1
+      · exact u.2.2 z ⟨b,g t ⟨u.1,j⟩⟩

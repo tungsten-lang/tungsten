@@ -1,0 +1,28 @@
+-- Order n against a sum of two nonnegative cube roots when
+-- the product of the roots is also known. On n >= 0 the
+-- quadratic cofactor is positive except at the all-zero tie.
+import arith
+
++ cro.factor (n u v : ℝ) (i : 0 ≤ n) (j : 0 ≤ u) (k : 0 ≤ v) (h : n ≠ u+v) :
+    0 < n^2+n*(u+v)+u^2-u*v+v^2
+  have s : 0 < (n+u+v)*(n+u+v)
+    have p : 0 < n+u+v
+      by_contra bad; apply h; linarith
+    exact mul_pos.real _ _ p p
+  have a := mul_nonneg.real n (u+v) i (by linarith)
+  linarith [sq_nonneg.real n,sq_nonneg.real (u-v)]
+
++ cro.compare (n u v : ℝ) (i : 0 ≤ n) (j : 0 ≤ u) (k : 0 ≤ v) :
+    (n^3 ≤ u^3+v^3+3*u*v*n ↔ n ≤ u+v) ∧ (n^3 < u^3+v^3+3*u*v*n ↔ n < u+v)
+  by_cases h : n = u+v
+  · have f : n^3 = u^3+v^3+3*u*v*n := by rw [h]; ring
+    constructor <;> constructor <;> intro p <;> linarith
+  · have p := cro.factor n u v i j k h
+    by_cases l : n < u+v
+    · have s : 0 < u+v-n := by linarith
+      have f := mul_pos.real _ _ s p
+      constructor <;> constructor <;> intro r <;> linarith
+    · have r : 0 < n-(u+v)
+        by_contra bad; apply h; linarith
+      have f := mul_pos.real _ _ r p
+      constructor <;> constructor <;> intro t <;> linarith

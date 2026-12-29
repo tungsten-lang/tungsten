@@ -1,0 +1,31 @@
+-- Four arbitrary environments with a coordinatewise geometric
+-- mean bound. The same bound holds after any positive expression.
+import cyclic_log_mean
+import expression_fractions
+
++ sc.log_mean (A B C T : ℕ → ℝ) (i : ∀ n, 0 < A n) (j : ∀ n, 0 < B n)
+    (k : ∀ n, 0 < C n) (p : ∀ n, 0 < T n)
+    (h : ∀ n, 3*log (T n) ≤ log (A n)+log (B n)+log (C n)) (e : sc.Expr) :
+    3*log (sc.eval T e) ≤ log (sc.eval A e)+log (sc.eval B e)+log (sc.eval C e)
+  induction e with n f g x y f g x y
+  · simp only [sc.eval,log_one]
+  · exact h n
+  · apply (clm.rescale _ _ _ _ (frx.positive A i (sc_sum f g)) (frx.positive B j (sc_sum f g)) (frx.positive C k (sc_sum f g)) (frx.positive T p (sc_sum f g))).mpr
+    intro u v w r
+    have l := (clm.rescale _ _ _ _ (frx.positive A i f) (frx.positive B j f) (frx.positive C k f) (frx.positive T p f)).mp x u v w r
+    have m := (clm.rescale _ _ _ _ (frx.positive A i g) (frx.positive B j g) (frx.positive C k g) (frx.positive T p g)).mp y u v w r
+    simp only [sc.eval]; linarith
+  · simp only [sc.eval]
+    rw [log_mul _ _ (frx.positive A i f) (frx.positive A i g),
+      log_mul _ _ (frx.positive B j f) (frx.positive B j g),
+      log_mul _ _ (frx.positive C k f) (frx.positive C k g),
+      log_mul _ _ (frx.positive T p f) (frx.positive T p g)]
+    linarith
+
++ sc.mean (A B C T : ℕ → ℝ) (i : ∀ n, 0 < A n) (j : ∀ n, 0 < B n)
+    (k : ∀ n, 0 < C n) (p : ∀ n, 0 < T n)
+    (h : ∀ n, 3*log (T n) ≤ log (A n)+log (B n)+log (C n)) (e : sc.Expr) :
+    3*sc.eval T e ≤ sc.eval A e + sc.eval B e + sc.eval C e
+  have f := sc.log_mean A B C T i j k p h e
+  have g := (clm.rescale _ _ _ _ (frx.positive A i e) (frx.positive B j e) (frx.positive C k e) (frx.positive T p e)).mp f 0 0 0 (by decide)
+  rw [exp_zero] at g; linarith

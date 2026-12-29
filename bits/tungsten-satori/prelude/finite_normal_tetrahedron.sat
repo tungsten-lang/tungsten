@@ -1,0 +1,37 @@
+-- Six common normals paired with the six complementary edges.
+import finite_transverse_triangle
+
+-> fxt.tetra (d n : ℕ) (L : ℕ → α → ℕ → ℝ) (A : ℕ → α) : Prop :=
+  ∃ i < n, ∃ j < n, ∃ m < n, ∃ l < n, ∃ p q r u v w,
+    fxt.edge d L A i j m l p ∧ fxt.edge d L A i m j l q ∧ fxt.edge d L A j m i l r ∧
+    fxt.edge d L A i l j m u ∧ fxt.edge d L A j l i m v ∧ fxt.edge d L A m l i j w
+
++ fxt.build (k d n : ℕ) (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (A : ℕ → ℕ → ℝ) (t : fxt.net k d n L A)
+    (i j m : ℕ) (hi : i < n) (hj : j < n) (hm : m < n)
+    (g : fxt.thin d (L i) (L j)) (p y : ℕ → ℝ) (P : fxt.common d (L i) (L j) p)
+    (a : fhn.active d p (L m)) (b : fpl.normal d (L i) y) (c : finite_l2.dot d y (L j (A m)) ≠ 0) :
+    fxt.tetra d n L A
+  obtain ⟨q,Q,_⟩ := fxt.unit d _ _ (t.2.2.1 i hi m hm)
+  obtain ⟨r,R,_⟩ := fxt.unit d _ _ (t.2.2.1 j hj m hm)
+  have h := fxt.out d _ _ _ g p P.2.1 P.2.2 a q Q
+  have h0 := fxt.out d _ _ _ (fxt.other d _ _ g) p P.2.2 P.2.1 a r R
+  -- The fourth test activates r. The switch transfers this
+  -- measurement to p and q. The other three edges then pivot.
+  obtain ⟨l,hl,h1⟩ := t.1.2.2 i hi r h0
+  have D : fxt.edge d L A j m i l r := ⟨R.2.1,R.2.2,h1⟩
+  have E := fxt.rise k d n L A t i j m l hi hj hm hl p q y r P Q.2.1 Q.2.2 b h c D
+  have B := fxt.rise k d n L A t i m j l hi hm hj hl q p y r Q P.2.1 P.2.2 b a (by rw [t.1.2.1 m hm j hj y]; exact c) (fxt.flip d L A _ _ _ _ _ D)
+  have x : ¬fpl.inside d (L i) (L j (A m))
+    intro z; exact c (fpl.inside_zero d _ _ z y b)
+  have z : ¬fpl.inside d (L j) (L i (A m))
+    intro w; exact x (fpl.transfer d _ _ (t.1.1 j hj i hi) (A m) w)
+  have o : ¬fpl.inside d (L m) (L i (A j))
+    intro w; have M := fpl.transfer d _ _ (t.1.1 m hm i hi) (A j) w
+    apply c; rw [t.1.2.1 j hj m hm y]; exact fpl.inside_zero d _ _ M y b
+  obtain ⟨u,U,_⟩ := fxt.unit d _ _ (t.2.2.1 i hi l hl)
+  obtain ⟨v,V,_⟩ := fxt.unit d _ _ (t.2.2.1 j hj l hl)
+  obtain ⟨w,W,_⟩ := fxt.unit d _ _ (t.2.2.1 m hm l hl)
+  refine ⟨i,hi,j,hj,m,hm,l,hl,p,q,r,u,v,w,B,E,D,?_,?_,?_⟩
+  · exact fxt.pivot k d n L A t i j m l hi hj hm hl p q u B E U x
+  · exact fxt.pivot k d n L A t j i m l hj hi hm hl p r v (fxt.flip d L A _ _ _ _ _ B) D V z
+  exact fxt.pivot k d n L A t m i j l hm hi hj hl q r w (fxt.flip d L A _ _ _ _ _ E) (fxt.flip d L A _ _ _ _ _ D) W o

@@ -1,0 +1,101 @@
+-- At a live output the decoded labels obey v+a=b+u. The
+-- difference of the two sides in the weight test is (a-u)^2.
+import dyadic_path_labels
+
++ dpath.only (d i K : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q)
+    (x : ℕ → ℕ) (u v w a b c : ℕ) (p : dpath.hit d i K P Q x u v w) (q : dpath.hit d i K P Q x a b c) :
+    u = a ∧ v = b ∧ w = c
+  have o := (dpath.left d i K P Q h x a b c q).1
+  rw [(dpath.left d i K P Q h x u v w p).1] at o
+  have e := db.injective _ _ _ _ o
+  obtain ⟨r,l,k⟩ := dpath.right d i K P Q h x u v w p
+  obtain ⟨t,m,z⟩ := dpath.right d i K P Q h x a b c q
+  rw [l] at m; have f := db.injective _ _ _ _ m
+  exact ⟨e.1,e.2,by rw [k,z,f.1,f.2]⟩
+
++ dpath.recover (d i K : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q)
+    (x : ℕ → ℕ) (u v : ℕ) (t : dpath.hit d i K P Q x u v (v+u)) :
+    dpath.matching d Q x u v
+  intro s hs
+  obtain ⟨a,ha,b,hb,f,g⟩ := t s hs
+  simp only [dpath.src,da.pair,da.pairs] at g
+  rw [f]; unfold dpath.dst; unfold da.pair; rw [da.pairs]
+  have p : P s → u = a
+    intro r; have e := g.1; simp only [dj.label,if_pos r] at e; exact e
+  have l : dj.ends i (d+1) s → v = b
+    intro r; have e := g.2.1; simp only [dj.label,if_pos r] at e; exact e
+  have r : dj.ends d i s → v+u = b+a
+    intro z; have e := g.2.2; simp only [dj.label,if_pos z] at e; exact e
+  constructor
+  · unfold dj.label; by_cases q : Q s
+    · rw [if_pos q,if_pos q]; obtain a | b := (h.2.2.2 s hs).mp q
+      · exact (p a).symm
+      · have y := l (by left; exact b); have z := r (by right; exact b); omega
+    · rw [if_neg q,if_neg q]
+  · unfold dj.label; by_cases q : dj.ends d (d+1) s
+    · rw [if_pos q,if_pos q]; obtain a | b := q
+      · have y := p (by rw [a]; exact h.2.2.1); have z := r (by left; exact a); omega
+      · exact (l (by right; exact b)).symm
+    · rw [if_neg q,if_neg q]
+
++ dpath.square (a b u v : ℕ) (eq : v+a = b+u) :
+    u*u+2*(u*b) ≤ a*a+2*(u*v) ∧ (a*a+2*(u*v) = u*u+2*(u*b) → a = u)
+  have e : (v:ℝ)+(a:ℝ) = (b:ℝ)+(u:ℝ)
+    have z : (((v+a):ℕ):ℝ) = (((b+u):ℕ):ℝ) := by rw [eq]
+    rw [cast_add.real,cast_add.real] at z; exact z
+  have k : ((2:ℕ):ℝ) = 2 := by decide
+  have t : (u:ℝ)*((v:ℝ)+(a:ℝ)) = (u:ℝ)*((b:ℝ)+(u:ℝ)) := by rw [e]
+  constructor
+  · apply (cast_le.real _ _).mp
+    simp only [cast_add.real,cast_mul.real,k]
+    nlinarith [sq_nonneg.real ((a:ℝ)-(u:ℝ))]
+  · intro g
+    have y : (((a*a+2*(u*v)):ℕ):ℝ) = (((u*u+2*(u*b)):ℕ):ℝ) := by rw [g]
+    simp only [cast_add.real,cast_mul.real,k] at y
+    have f : (a:ℝ) = (u:ℝ)
+      by_contra bad
+      have n : (a:ℝ)-(u:ℝ) ≠ 0 := by linarith
+      apply mul_ne_zero.real _ _ n n; nlinarith
+    have l := (cast_le.real a u).mp (by linarith)
+    have r := (cast_le.real u a).mp (by linarith)
+    omega
+
+-> dpath.weight (t z : ℕ) : ℕ :=
+  if t = 0 then db.fst z * db.fst z else if t = 1 then 2*(db.fst z * db.snd z)
+  else db.fst z * db.fst z + 2*(db.fst z * db.snd z)
+
+-> dpath.balance (d i : ℕ) (x : ℕ → ℕ) : Prop :=
+  dpath.weight 0 (x i) + dpath.weight 1 (x (d+1)) = dpath.weight 2 (x d)
+
++ dpath.test (d i K : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q)
+    (x : ℕ → ℕ) (u v w : ℕ) (p : dpath.hit d i K P Q x u v w) :
+    dpath.weight 2 (x d) ≤ dpath.weight 0 (x i) + dpath.weight 1 (x (d+1)) ∧
+    (dpath.balance d i x → w = v+u)
+  obtain ⟨a,l,r⟩ := dpath.middle d i K P Q h x u v w p
+  obtain ⟨b,e,t⟩ := dpath.right d i K P Q h x u v w p
+  have f := (dpath.left d i K P Q h x u v w p).1
+  have g := dpath.square a b u v (by omega)
+  simp only [dpath.balance,l,e,f,dpath.weight,(db.pair_spec _ _).1,(db.pair_spec _ _).2]
+  exact ⟨g.1,by intro q; rw [r,g.2 q]⟩
+
++ dpath.start (d i : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q)
+    (x : ℕ → ℕ) (u v : ℕ) (t : dpath.matching d Q x u v) :
+    x (d+1) = db.pair u v ∧ x d = db.pair u v ∧ x i = db.pair u 0
+  have hi := h.1
+  have qa := (h.2.2.2 (d+1) (by omega)).mpr (by left; exact h.2.1)
+  have qb := (h.2.2.2 d (by omega)).mpr (by left; exact h.2.2.1)
+  have qc := (h.2.2.2 i (by omega)).mpr (by right; rfl)
+  have a : dj.ends d (d+1) (d+1) := by right; rfl
+  have b : dj.ends d (d+1) d := by left; rfl
+  have c : ¬dj.ends d (d+1) i := by unfold dj.ends; omega
+  rw [t (d+1) (by omega),t d (by omega),t i (by omega)]
+  simp only [dpath.dst,da.pair,dj.label,if_pos qa,if_pos qb,if_pos qc,if_pos a,if_pos b,if_neg c]
+
++ dpath.bounds (d i K : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q)
+    (x : ℕ → ℕ) (u v : ℕ) (hu : u < K) (hv : v < K) (t : dpath.matching d Q x u v) :
+    dpath.balance d i x ∧ dpath.weight 0 (x i) ≤ 2*(K*K) ∧ dpath.weight 1 (x (d+1)) ≤ 2*(K*K)
+  obtain ⟨a,b,c⟩ := dpath.start d i P Q h x u v t
+  have p := mul_le_mul.nat u K u K (by omega) (by omega) (by omega) (by omega)
+  have q := mul_le_mul.nat u K v K (by omega) (by omega) (by omega) (by omega)
+  simp only [dpath.balance,a,b,c,dpath.weight,(db.pair_spec _ _).1,(db.pair_spec _ _).2]
+  constructor <;> omega

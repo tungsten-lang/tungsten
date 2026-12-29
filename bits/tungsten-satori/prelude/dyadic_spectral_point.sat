@@ -1,0 +1,67 @@
+-- Existence for the concrete old support, with no feasibility
+-- premise. One valuation works simultaneously at all positive scales.
+import strassen_existence
+import dyadic_diagonal_growth
+import dyadic_old_laws
+
++ db.unbounded_old (d : ℕ) : sc.unbounded_diagonals db.old (db.oldBelow d)
+  intro k pk; exact ⟨4*k,by omega,db.no_four_old d k pk⟩
+
++ db.safe_old (d : ℕ) : sc.safe db.old (db.oldBelow d)
+  exact (sc.safe_iff db.old _ (db.order_old d) (db.bounded_old d)).mpr (db.unbounded_old d)
+
++ db.diagonals_old (d m k : ℕ) (pm : 0 < m) (pk : 0 < k) :
+    db.oldBelow d (sc.num db.old m) (sc.num db.old k) ↔ m ≤ k
+  exact ⟨sc.num_reflect db.old _ (db.order_old d) (db.safe_old d) m k pk,
+    sc.num_mono db.old _ (db.order_old d) m k pm⟩
+
++ db.valuation_old (d : ℕ) : ∃ V, sc.Val db.old (db.oldBelow d) V
+  exact (sc.val_iff db.old _ (db.order_old d) (db.bounded_old d)).mpr (db.safe_old d)
+
++ db.all_scales (d : ℕ) :
+    ∃ V, sc.Val db.old (db.oldBelow d) V ∧
+      ∀ s : ℝ, 0 < s → spectral.Point (db.Odata d s) (fun X => s*log (V X))
+  obtain ⟨V,v⟩ := db.valuation_old d
+  refine ⟨V,v,?_⟩; intro s hs; exact sc.point db.old _ s hs V v
+
++ db.point_old (d : ℕ) (s : ℝ) (hs : 0 < s) : ∃ H, spectral.Point (db.Odata d s) H
+  obtain ⟨V,v,p⟩ := db.all_scales d
+  exact ⟨fun X => s*log (V X),p s hs⟩
+
+-- Fix the old point before choosing the split, including both endpoints.
++ db.segment (d : ℕ) (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧
+      ∀ rho : ℝ, 0 ≤ rho → rho ≤ 1 →
+        ∃ G, spectral.Point (db.Ndata d s) G ∧ (∀ X, G (db.lift X) = H X) ∧
+          G db.ap = rho*H db.wire ∧ G db.bp = (1-rho)*H db.wire
+  obtain ⟨H,p⟩ := db.point_old d s hs
+  exact ⟨H,p,db.insert d s hs H p⟩
+
++ db.point_new (d : ℕ) (s : ℝ) (hs : 0 < s) : ∃ G, spectral.Point (db.Ndata d s) G
+  obtain ⟨H,p,f⟩ := db.segment d s hs
+  obtain ⟨G,q,e⟩ := f 0 (by decide) (by decide)
+  exact ⟨G,q⟩
+
++ db.point_old_iff (d : ℕ) (s : ℝ) : (∃ H, spectral.Point (db.Odata d s) H) ↔ 0 ≤ s
+  constructor
+  · intro t; obtain ⟨H,p⟩ := t
+    exact sc.scale_nonneg db.old (db.oldBelow d) (db.unit_old d) s H p
+  · intro h; by_cases e : s = 0
+    · rw [e]; exact ⟨fun _ => 0,sc.zero_point db.old (db.oldBelow d)⟩
+    · exact db.point_old d s (by linarith)
+
++ db.point_new_iff (d : ℕ) (s : ℝ) : (∃ G, spectral.Point (db.Ndata d s) G) ↔ 0 ≤ s
+  constructor
+  · intro t; obtain ⟨G,p⟩ := t
+    exact sc.scale_nonneg db.new (db.newBelow d) (db.unit_new d) s G p
+  · intro h; by_cases e : s = 0
+    · rw [e]; exact ⟨fun _ => 0,sc.zero_point db.new (db.newBelow d)⟩
+    · exact db.point_new d s (by linarith)
+
++ db.finite_old_iff (d : ℕ) (s : ℝ) :
+    spectral.finite (spectral.test (db.Odata d s)) ↔ 0 ≤ s
+  rw [←db.existence_old,db.point_old_iff]
+
++ db.finite_new_iff (d : ℕ) (s : ℝ) :
+    spectral.finite (spectral.test (db.Ndata d s)) ↔ 0 ≤ s
+  rw [←db.existence,db.point_new_iff]

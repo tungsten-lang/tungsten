@@ -1,0 +1,52 @@
+-- Each possible head owns a consecutive block as long as the
+-- suffix product. Skip whole blocks without generating their rows.
+import core_lookup
+
+-> mri.block (width : ℕ) (get : ℕ → list (list α)) : list α → ℕ → list (list α)
+  | [], i => []
+  | a :: xs, i => if i < width then map (fun v => a :: v) (get i)
+    else mri.block width get xs (i-width)
+
+-> mri.seek : list (list α) → ℕ → list (list α)
+  | [] => fun i => if i = 0 then [[]] else []
+  | xs :: xss => mri.block (mco.ways xss) (mri.seek xss) xs
+
++ mri.step (xs : list α) (xss : list (list α)) (i : ℕ) :
+    mri.seek (xs :: xss) i = mri.block (mco.ways xss) (mri.seek xss) xs i
+  rfl
+
++ mri.block_ok (ys : list (list α)) (get : ℕ → list (list α))
+    (h : ∀ i, get i = mri.lookup ys i) (xs : list α) :
+    ∀ i, mri.block (length ys) get xs i = mri.lookup (mco.mix ys xs) i
+  induction xs with i a xs ih i
+  · rfl
+  · simp only [mri.block,mco.mix,mri.append,mco.length,mri.map,h,ih]
+
++ mri.seek_ok (xss : list (list α)) :
+    ∀ i, mri.seek xss i = mri.lookup (mco.grid xss) i
+  induction xss with i xs xss ih i
+  · cases i with j
+    · rfl
+    · have h : ¬j+1 = 0 := by omega
+      simp only [mri.seek,succ_eq_add_one.nat,if_neg h]; rfl
+  · rw [mri.step]
+    rw [←mco.grid_size xss]
+    exact mri.block_ok (mco.grid xss) (mri.seek xss) ih xs i
+
++ mri.miss (xss : list (list α)) (i : ℕ) :
+    mri.seek xss i = [] ↔ mco.ways xss ≤ i
+  rw [mri.seek_ok,mri.empty_iff,mco.grid_size]
+
++ mri.hit (xss : list (list α)) (i : ℕ) (h : i < mco.ways xss) :
+    ∃ v, v ∈ mco.grid xss ∧ mri.seek xss i = [v]
+  rw [mri.seek_ok]; rw [←mco.grid_size] at h; exact mri.in_range _ i h
+
++ mri.read (xss : list (list α)) (i : ℕ) (v : list α) (e : mri.seek xss i = [v]) :
+    i < mco.ways xss ∧ v ∈ mco.grid xss ∧ ∀ d, list.getD d (mco.grid xss) i = v
+  rw [mri.seek_ok] at e; rw [←mco.grid_size]
+  exact mri.lookup_ok _ v i e
+
++ mri.only (xss : list (list α)) (h : all mco.unique xss) (v : list α)
+    (i j : ℕ) (a : mri.seek xss i = [v]) (b : mri.seek xss j = [v]) : i = j
+  rw [mri.seek_ok] at a b
+  exact mri.unique_index _ v (mco.grid_once xss h) i j a b

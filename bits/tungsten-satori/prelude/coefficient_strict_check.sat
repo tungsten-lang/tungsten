@@ -1,0 +1,52 @@
+-- Strict positivity for a signed coefficient list on any closed
+-- interval. Translate the interval to make both parts monotone.
+import coefficient_decision
+import mesh_budget
+
+-> ic.open_cell (xs : list ℝ) (l h : ℝ) : Prop :=
+  ic.eval h (ic.minus_part xs) < ic.eval l (ic.plus_part xs)
+
++ ic.open_local (xs : list ℝ) (l h : ℝ)
+    (p : ∀ x, l ≤ x → x ≤ h → 0 < ic.eval x xs) : mesh.local (ic.open_cell xs) l h
+  intro x lo hi
+  have e := p x lo hi; rw [ic.signed_eval] at e
+  set y := (ic.eval x (ic.plus_part xs)+ic.eval x (ic.minus_part xs))/2 with eq
+  obtain ⟨r,u,f⟩ := mesh.above (fun t => ic.eval t (ic.plus_part xs)) x y (ic.eval_cont _ x) (by linarith)
+  have c := continuous_at.sub (fun _ => 0) (fun t => ic.eval t (ic.minus_part xs)) x (continuous_at.const 0 x) (ic.eval_cont _ x)
+  obtain ⟨s,v,g⟩ := mesh.above (fun t => 0-ic.eval t (ic.minus_part xs)) x (0-y) c (by linarith)
+  refine ⟨min r s,lt_min.real _ _ _ u v,?_⟩
+  intro a b low ord high left right
+  have w := f a (by linarith [min_le_left.real r s])
+  have z := g b (by linarith [min_le_right.real r s])
+  unfold ic.open_cell; linarith
+
++ ic.open_leaf (xs : list ℝ) (l h : ℝ) (p : ic.open_cell xs l h) :
+    ∀ x, l ≤ x → x ≤ h → 0 ≤ l → 0 < ic.eval x xs
+  intro x a b lo
+  have u := ic.eval_mono _ (ic.parts_nn xs).1 l x lo a
+  have v := ic.eval_mono _ (ic.parts_nn xs).2 x h (by linarith) b
+  unfold ic.open_cell at p; rw [ic.signed_eval]; linarith
+
+-> ic.above_zero (l h : ℝ) (n : ℕ) (xs : list ℝ) : Prop :=
+  mesh.cut (fun _ a b => 0 ≤ a ∧ ic.open_cell (ic.shift l xs) a b) n n 0 (h-l)
+
++ ic.above_sound (l h : ℝ) (n : ℕ) (xs : list ℝ) (p : ic.above_zero l h n xs) :
+    ∀ x, l ≤ x → x ≤ h → 0 < ic.eval x xs
+  intro x lo hi
+  have leaf : ∀ k : ℕ, ∀ a b, a ≤ b → (0 ≤ a ∧ ic.open_cell (ic.shift l xs) a b) →
+      ∀ t, a ≤ t → t ≤ b → 0 < ic.eval t (ic.shift l xs)
+    intro k a b ord q t i j; exact ic.open_leaf (ic.shift l xs) a b q.2 t i j q.1
+  have e := mesh.cut_ok (fun _ a b => 0 ≤ a ∧ ic.open_cell (ic.shift l xs) a b) (fun t => 0 < ic.eval t (ic.shift l xs)) leaf n n 0 (h-l) (by linarith) p (x-l) (by linarith) (by linarith)
+  have z : l+(x-l) = x := by ring
+  rw [ic.shift_eval,z] at e; exact e
+
++ ic.above_eventual (l h : ℝ) (ord : l ≤ h) (xs : list ℝ)
+    (p : ∀ x, l ≤ x → x ≤ h → 0 < ic.eval x xs) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ic.above_zero l h m xs
+  have w : ∀ x, 0 ≤ x → x ≤ h-l → 0 < ic.eval x (ic.shift l xs)
+    intro x lo hi; rw [ic.shift_eval]; exact p (l+x) (by linarith) (by linarith)
+  have s := ic.open_local _ 0 (h-l) w
+  have near : mesh.local (fun a b => 0 ≤ a ∧ ic.open_cell (ic.shift l xs) a b) 0 (h-l)
+    intro x lo hi; obtain ⟨r,pos,f⟩ := s x lo hi
+    refine ⟨r,pos,?_⟩; intro a b i j k u v; exact ⟨i,f a b i j k u v⟩
+  exact mesh.diagonal (fun _ a b => 0 ≤ a ∧ ic.open_cell (ic.shift l xs) a b) (fun a b => 0 ≤ a ∧ ic.open_cell (ic.shift l xs) a b) (by intro a b q; use 0; intro m le; exact q) 0 (h-l) (by linarith) near

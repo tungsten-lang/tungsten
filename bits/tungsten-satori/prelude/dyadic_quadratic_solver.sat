@@ -1,0 +1,61 @@
+-- Check either orientation of the gap. Only a proved comparison
+-- short-circuits the existing solver. Its witnesses are unchanged.
+import dyadic_quadratic_chart
+
+-> bq.test (d : ℕ) (a b : sc.Expr) (n : ℕ) : Prop :=
+  bq.low (bq.gap a b) ∧ bq.verify (bq.chart d (bq.gap a b)) 1 2 n
+
++ bq.test_ok (d : ℕ) (a b : sc.Expr) (n : ℕ) (p : bq.test d a b n) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  exact (db.quadratic_chart d a b p.1).mpr (bq.sound _ 1 2 (by decide) n p.2)
+
++ bq.test_eventual (d : ℕ) (a b : sc.Expr) (deg : bq.low (bq.gap a b))
+    (p : db.newBelow d (db.pair_expr a) (db.pair_expr b)) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → bq.test d a b m
+  have h := (db.quadratic_chart d a b deg).mp p
+  obtain ⟨n,f⟩ := bq.eventual _ 1 2 (by decide) (bq.chart_low d _ deg) h
+  use n; intro m le; exact ⟨deg,f m le⟩
+
+-> bq.applies (a b : sc.Expr) : Prop :=
+  bq.low (bq.gap a b) ∨ bq.low (bq.gap (bi.turn a) (bi.turn b))
+
+-> bq.accept (d : ℕ) (a b : sc.Expr) (n : ℕ) : Prop :=
+  bq.test d a b n ∨ bq.test d (bi.turn a) (bi.turn b) n
+
++ bq.accept_ok (d : ℕ) (a b : sc.Expr) (n : ℕ) (p : bq.accept d a b n) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  obtain u | u := p
+  · exact bq.test_ok d a b n u
+  · exact (db.pair_transpose d a b).mp (bq.test_ok d _ _ n u)
+
+-> db.quadratic_solve (d : ℕ) (a b : sc.Expr) (n : ℕ) : bi.Answer :=
+  if bq.accept d a b n then bi_yes else db.region_solve d a b n
+
++ db.quadratic_sound (d : ℕ) (a b : sc.Expr) (n : ℕ) : sw.correct d a b (db.quadratic_solve d a b n)
+  unfold db.quadratic_solve
+  by_cases q : bq.accept d a b n
+  · rw [if_pos q]; exact bq.accept_ok d a b n q
+  · rw [if_neg q]; exact db.region_sound d a b n
+
++ db.quadratic_yes (d : ℕ) (a b : sc.Expr) (n : ℕ) (p : db.quadratic_solve d a b n = bi_yes) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  have h := db.quadratic_sound d a b n; rw [p] at h; exact h
+
++ db.quadratic_no_iff (d : ℕ) (a b : sc.Expr) (n : ℕ) (x y : ℝ) :
+    db.quadratic_solve d a b n = bi_no x y ↔ db.region_solve d a b n = bi_no x y
+  unfold db.quadratic_solve
+  by_cases q : bq.accept d a b n
+  · rw [if_pos q]; constructor
+    · intro v; contradiction
+    · intro v; exfalso; exact db.region_no d a b n x y v (bq.accept_ok d a b n q)
+  · rw [if_neg q]
+
++ db.quadratic_no (d : ℕ) (a b : sc.Expr) (n : ℕ) (x y : ℝ) (p : db.quadratic_solve d a b n = bi_no x y) :
+    ¬db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  exact db.region_no d a b n x y ((db.quadratic_no_iff d a b n x y).mp p)
+
++ db.quadratic_preserves (d : ℕ) (a b : sc.Expr) (n : ℕ) (p : db.region_solve d a b n = bi_yes) :
+    db.quadratic_solve d a b n = bi_yes
+  unfold db.quadratic_solve; rw [p]; by_cases q : bq.accept d a b n
+  · rw [if_pos q]
+  · rw [if_neg q]

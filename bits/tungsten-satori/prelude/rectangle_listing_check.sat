@@ -1,0 +1,31 @@
+-- Validate a proposed complete list without running enumeration.
+-- Brackets and defining polynomials may differ from those generated.
+import lex_validation
+import rectangle_listing
+
+-> tf.accept_list (r : tf.Rect) (f : fq.Form) (n : ℕ) (cs : list tf.Point) : Prop :=
+  lx.accept (tf.verify r f) (tf.card r f n) cs
+
++ tf.accept_list_iff (r : tf.Rect) (f : fq.Form) (n : ℕ) (cs : list tf.Point) :
+    tf.accept_list r f n cs ↔ fc.done (tf.card r f n) ∧ lx.items (tf.verify r f) cs (tf.pairs r f)
+  exact lx.accept_iff _ _ (lx.verify_sound r f) _ (tf.card_ok r f n) cs
+
++ tf.accept_list_eventual (r : tf.Rect) (f : fq.Form) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → ∀ cs, tf.accept_list r f n cs ↔ lx.items (tf.verify r f) cs (tf.pairs r f)
+  unfold tf.accept_list
+  exact lx.accept_eventual _ _ (lx.verify_sound r f) (tf.card r f) (tf.card_ok r f) (tf.card_eventual r f)
+
++ tf.replay_list (r : tf.Rect) (f : fq.Form) (n m k : ℕ) (cs : list tf.Point)
+    (w : tf.enumerate r f n m = lx_list cs) (h : fc.done (tf.card r f k)) :
+    tf.accept_list r f k cs
+  have s := (tf.enumeration r f).sound n m; rw [w] at s
+  exact (tf.accept_list_iff r f k cs).mpr ⟨h,s⟩
+
++ tf.accept_list_finite (r : tf.Rect) (f : fq.Form) :
+    (∃ n cs, tf.accept_list r f n cs) ↔ set.finite (tf.pairs r f)
+  constructor
+  · intro t; obtain ⟨n,cs,w⟩ := t
+    exact fc.finite _ _ (lx.size _ _ _ ((tf.accept_list_iff r f n cs).mp w).2)
+  · intro t; obtain ⟨n,m,cs,w⟩ := (tf.enumerate_iff r f).mpr t
+    obtain ⟨k,j⟩ := tf.card_eventual r f
+    exact ⟨k,cs,tf.replay_list r f n m k cs w (j k (by omega))⟩

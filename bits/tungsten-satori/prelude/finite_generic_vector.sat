@@ -1,0 +1,40 @@
+-- Avoid finitely many proper hyperplanes inside a given kernel.
+import finite_test_dimension
+
++ flr.above (a : ℕ → ℝ) : ∀ n : ℕ, ∃ c : ℝ, ∀ i < n, a i < c
+  induction n with n ih
+  · exact ⟨0,by intro i hi; omega⟩
+  · obtain ⟨c,p⟩ := ih
+    by_cases g : a n < c
+    · refine ⟨c,?_⟩; intro i hi; by_cases b : i = n
+      · rw [b]; exact g
+      · exact p i (by omega)
+    · refine ⟨a n+1,?_⟩; intro i hi; by_cases b : i = n
+      · rw [b]; linarith
+      · linarith [p i (by omega)]
+
++ flr.support (k d : ℕ) (D A : ℕ → ℕ → ℝ) :
+    ∀ n : ℕ, ∃ x, fbi.orth k d D x ∧ ∀ i < n, finite_l2.dot k (A i) x = 0 →
+      ∀ y, fbi.orth k d D y → finite_l2.dot k (A i) y = 0
+  induction n with n ih
+  · refine ⟨fun j => 0,?_,?_⟩
+    · intro i hi; exact fdj.zero k _
+    · intro i hi; omega
+  · obtain ⟨x,p,r⟩ := ih
+    by_cases h : ∃ w, fbi.orth k d D w ∧ finite_l2.dot k (A n) w ≠ 0
+    · obtain ⟨w,q,t⟩ := h
+      obtain ⟨c,b⟩ := flr.above (fun i => finite_l2.dot k (A i) x/finite_l2.dot k (A i) w) (n+1)
+      refine ⟨fun j => x j-c*w j,?_,?_⟩
+      · intro i hi; rw [finite_l2.dot_comm,fp.subtract,finite_l2.dot_comm k x,finite_l2.dot_comm k w,p i hi,q i hi]; ring
+      · intro i hi l
+        rw [finite_l2.dot_comm,fp.subtract,finite_l2.dot_comm k x,finite_l2.dot_comm k w] at l
+        have z : finite_l2.dot k (A i) w = 0
+          by_contra g
+          have e := (div_eq_iff.real (finite_l2.dot k (A i) x) c (finite_l2.dot k (A i) w) g).mpr (by linarith)
+          linarith [b i (by omega)]
+        have f : i ≠ n := by intro e; rw [e] at z; exact t z
+        rw [z] at l; exact r i (by omega) (by linarith)
+    · refine ⟨x,p,?_⟩; intro i hi l y u
+      by_cases e : i = n
+      · rw [e]; by_contra v; exact h ⟨y,u,v⟩
+      · exact r i (by omega) l y u

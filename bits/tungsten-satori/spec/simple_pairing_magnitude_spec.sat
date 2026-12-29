@@ -1,0 +1,21 @@
+import simple_mixed_window
+import simple_pairing_magnitude
+
++ twm.seven : spn.fills 7 28 (fun i => if i = 12 then -3 else 3)
+  apply spn.seven; decide
+
++ twm.signed : spn.fills 23 276 (fun i => if i < 135 then -5 else 5)
+  apply spn.twenty_three; decide
+
++ twm.varied : ¬spn.fills 23 276 (fun i => if i = 275 then -7 else 5)
+  intro h
+  have b := (spn.outer 23 276 (by decide) (by decide) (by decide)
+    (fun i => if i = 275 then -7 else 5) (by decide)).mp h
+  have a := b.2 275 (by decide)
+  simp at a; linarith
+
++ twm.small : ¬fwg.test_diagonal 7 28 (fun i => 1/3)
+  decide
+
++ twm.boundary : fwg.test_diagonal 47 1128 (fun i => 7)
+  decide

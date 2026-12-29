@@ -1,0 +1,37 @@
+-- If the trace inequality rules out a two-dimensional kernel,
+-- adding a multiple of a single null direction restores full rank.
+import finite_normal_pair
+
++ fhn.margin (m t s : ℝ) (p : 0 < t) (q : 0 ≤ s) (h : (m-2)*s < t^2) :
+    (m-1)*(s+(s/t)*(s/t)) < (t+s/t)^2
+  have a : (s/t)*t = s := by rw [mul_div_cancel.real _ _ (by linarith)]
+  have b := mul_pos.real (t^2+s) (t^2-(m-2)*s) (by nlinarith) (by linarith)
+  by_contra bad
+  have z := mul_nonneg.real (t*t) ((m-1)*(s+(s/t)*(s/t))-(t+s/t)^2) (by nlinarith) (by linarith)
+  have e : t*t*((m-1)*(s+(s/t)*(s/t))-(t+s/t)^2) + (t^2+s)*(t^2-(m-2)*s) = 0
+    linear_combination ((m-2)*(s/t*t+s)-2*t*t)*a
+  linarith
+
++ fhn.repair (d : ℕ) (G : ℕ → ℕ → ℝ) (w : ℕ → ℝ)
+    (p : 0 < smq.tr d G) (h : ((d:ℝ)-2)*smq.inner d G G < (smq.tr d G)^2)
+    (u : finite_l2.dot d w w = 1) (v : fbi.orth d d G w) :
+    ∃ c, fsq.faithful d (stq.mix 1 c G (smq.dyad w))
+  have a : smq.inner d G (smq.dyad w) = 0
+    rw [stq.quadratic]; unfold finite_l2.dot; apply sum_below.eq_zero.real; intro i hi; rw [fp.apply,v i hi]; ring
+  have q : 0 ≤ smq.inner d G G := by unfold smq.inner; apply sum_nonneg.real; intro i hi; exact fp.norm _ _
+  refine ⟨smq.inner d G G/smq.tr d G,?_⟩; apply ftr.faithful
+  rw [stq.trace,stq.bilinear,stq.dyad,smq.dyad_inner,a,u]
+  linarith [fhn.margin (d:ℝ) _ _ p q h]
+
++ fhn.unit_null (d : ℕ) (G : ℕ → ℕ → ℝ) (p : ¬fsq.faithful d G) :
+    ∃ w, finite_l2.dot d w w = 1 ∧ fbi.orth d d G w
+  have g : ∃ y, fbi.orth d d G y ∧ finite_l2.dot d y y ≠ 0
+    by_contra q; apply p; intro y t; apply fsq.norm_zero
+    by_contra r; exact q ⟨y,t,r⟩
+  obtain ⟨y,b,z⟩ := g
+  have v : 0 < finite_l2.dot d y y := by linarith [fp.norm d y]
+  let c := sqrt (1/finite_l2.dot d y y)
+  have a : c*c = 1/finite_l2.dot d y y
+    rw [c_def]; exact (sqrt_spec _ (by linarith [div_pos.real 1 _ (by linarith) v])).2
+  refine ⟨fdj.scale c y,by rw [fdj.mul,a,mul_div_cancel.real _ _ z],?_⟩
+  intro i hi; rw [finite_l2.dot_comm,fdj.left,finite_l2.dot_comm d y,b i hi]; ring

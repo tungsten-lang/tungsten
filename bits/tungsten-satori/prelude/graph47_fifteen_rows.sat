@@ -1,0 +1,33 @@
+-- At 945 rows the associated frame has 1,113 prescribed lines.
+-- One new fitting row reaches the previous certified threshold.
+import graph47_cutoff_run
+import finite_fifteen_completion
+
++ g47.cut945 : g47.cutoff 945
+  have t : g47.cutoff (945+1)
+    have z : 945+1 = 946 := by decide
+    rw [z]; exact ⟨by decide,by decide,by intro F B C h u; exact g47.finish_fourteen 946 F B C h u (by decide) (by decide)⟩
+  apply g47.lower 945 (by decide) t
+  intro F B C h u
+  obtain ⟨X,p⟩ := g47.model_exists F h
+  have a := g47.arrange F X h.1 p 945 B C u
+  have l : 168+945 = 1113 := by decide
+  rw [l] at a
+  obtain ⟨A,g,v,_⟩ := fov.fifteen _ a
+  have y : 168+945+15 = 1128 := by decide
+  rw [←y] at g; rw [←l] at v
+  exact g47.from_extension 945 15 (by decide) (by decide) F X B C h p u A g v
+
++ g47.fifteen_short : sqf.exists_at 47 ↔ ∃ B, g47.table 945 B g47.band
+  exact g47.ordered_iff 945 945 g47.cut945 (by decide) (by decide)
+
++ g47.choices33 (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (u : g47.family 912 F B C) :
+    g47.completable 912 F B C ↔
+      ∀ n D E, 912 ≤ n → g47.prefix 912 B C D E → g47.end_at 945 n F D E → n = 945
+  exact g47.every 945 912 g47.cut945 F B C h (by decide) (by decide) u
+
++ g47.need33 (m : ℕ) (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (u : g47.family m F B C) (l : 912 ≤ m) (r : m ≤ 945) :
+    g47.completable m F B C ↔ g47.supply m (945-m) F B C ∧ g47.consistent m F B C
+  exact g47.require 945 m g47.cut945 F B C h u l r

@@ -1,0 +1,53 @@
+-- Solve the alternatives separately and combine their results.
+-- Both branches use the same rectangle, with no separation condition.
+import lex_union
+import rectangle_listing_check
+
++ tf.verify_or (r : tf.Rect) (f g : fq.Form) (c : tf.Point) :
+    tf.verify r (fq_or f g) c ↔ tf.verify r f c ∨ tf.verify r g c
+  simp only [tf.verify,tf.accept,tf.test]; tauto
+
++ tf.pairs_or (r : tf.Rect) (f g : fq.Form) (z : ℝ × ℝ) :
+    tf.pairs r (fq_or f g) z ↔ tf.pairs r f z ∨ tf.pairs r g z
+  simp only [tf.pairs,fq.at]; tauto
+
++ tf.or_left (r : tf.Rect) (f g : fq.Form) (c : tf.Point) (a : tf.verify r f c) :
+    tf.verify r (fq_or f g) c
+  apply (tf.verify_or r f g c).mpr; left; exact a
+
++ tf.or_right (r : tf.Rect) (f g : fq.Form) (c : tf.Point) (a : tf.verify r g c) :
+    tf.verify r (fq_or f g) c
+  apply (tf.verify_or r f g c).mpr; right; exact a
+
++ tf.union_works (r : tf.Rect) (f g : fq.Form) (F G : ℕ → ℕ → lx.Result)
+    (u : lx.Enumeration (tf.verify r f) (tf.pairs r f) F)
+    (v : lx.Enumeration (tf.verify r g) (tf.pairs r g) G) :
+    lx.Enumeration (tf.verify r (fq_or f g)) (tf.pairs r (fq_or f g)) (fun n m => lx.union (F n m) (G n m))
+  exact lx.union_enumeration _ _ _ (tf.or_left r f g) (tf.or_right r f g) _ _ _ (tf.pairs_or r f g) F G u v
+
++ tf.accept_merge (r : tf.Rect) (f g : fq.Form) (n m k : ℕ) (cs ds : list tf.Point)
+    (u : tf.accept_list r f n cs) (v : tf.accept_list r g m ds) (h : fc.done (tf.card r (fq_or f g) k)) :
+    tf.accept_list r (fq_or f g) k (lx.merge cs ds)
+  have a := ((tf.accept_list_iff r f n cs).mp u).2
+  have b := ((tf.accept_list_iff r g m ds).mp v).2
+  apply (tf.accept_list_iff r (fq_or f g) k _).mpr; refine ⟨h,?_⟩
+  exact lx.merge_ok _ _ _ (tf.or_left r f g) (tf.or_right r f g) cs ds _ _ _ a b (tf.pairs_or r f g)
+
+-> tf.alternatives (solve : fq.Form → ℕ → ℕ → lx.Result) (merge : lx.Result → lx.Result → lx.Result) :
+    fq.Form → ℕ → ℕ → lx.Result
+  | fq_eq p => solve (fq_eq p)
+  | fq_pos p => solve (fq_pos p)
+  | fq_or f g => fun n m => merge (tf.alternatives solve merge f n m) (tf.alternatives solve merge g n m)
+  | fq_and f g => solve (fq_and f g)
+
+-> tf.branches (r : tf.Rect) (f : fq.Form) : ℕ → ℕ → lx.Result :=
+  tf.alternatives (tf.enumerate r) lx.union f
+
++ tf.branches_ok (r : tf.Rect) (f : fq.Form) :
+    lx.Enumeration (tf.verify r f) (tf.pairs r f) (tf.branches r f)
+  unfold tf.branches
+  induction f with p p f g i j f g i j
+  · simp only [tf.alternatives]; exact tf.enumeration r (fq_pos p)
+  · simp only [tf.alternatives]; exact tf.enumeration r (fq_eq p)
+  · simp only [tf.alternatives]; exact tf.union_works r f g _ _ i j
+  · simp only [tf.alternatives]; exact tf.enumeration r (fq_and f g)

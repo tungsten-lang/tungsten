@@ -1,0 +1,41 @@
+import dyadic_wire_select
+-> oi.x : sc.Expr := sc_arg 0
+-> oi.two : sc.Expr := sc_sum sc_one sc_one
+-> oi.square : sc.Expr := sc_product oi.x oi.x
+-> oi.f : qw.Rule := qw_or (qw_eq oi.x sc_one) (qw_eq oi.square oi.two)
+-> oi.a : alg.Root := alg.Root.mk [2,-2,-1,1] (5/4) (3/2)
+-> oi.b : alg.Root := alg.Root.mk [2,-2,-1,1] 1 (5/4)
+
++ oi.pending : qw.select 1 oi.f 1 1 = alg_more
+  decide
+
++ oi.second : qw.select 1 oi.f 1 2 = alg_hit oi.a
+  decide
+
++ oi.first : qw.select 1 oi.f 0 2 = alg_hit oi.b
+  decide
+
++ oi.missing : qw.select 1 oi.f 2 2 = alg_none
+  decide
+
++ oi.only : qw.select 0 (qw_eq sc_one sc_one) 0 0 = alg_hit (alg.Root.mk [4,-4,1] 2 2)
+  decide
+
++ oi.open : qw.select 1 (qw_lt sc_one oi.x) 0 1 = alg_none
+  decide
+
++ oi.no_minimum (s : ℝ) (hs : 0 < s) :
+    ¬∃ x, fc.ranked (qw.attained 1 s (qw_lt sc_one oi.x)) 0 x
+  exact qw.select_none 1 s hs (qw_lt sc_one oi.x) 0 1 oi.open
+
++ oi.uniform : ∃ V, sc.Val db.old (db.oldBelow 1) V ∧ alg.Value oi.a (V db.wire) ∧
+    ∀ s : ℝ, 0 < s → qw.points 1 s oi.f (fun X => s*log (V X)) ∧
+      fc.ranked (qw.attained 1 s oi.f) 1 (V db.wire)
+  exact qw.selected 1 oi.f 1 2 oi.a oi.second
+
+#axioms qw.select_eventual
+#axioms qw.select_iff
+#axioms qw.select_finite
+#axioms qw.selected
+#axioms oi.no_minimum
+#axioms oi.uniform

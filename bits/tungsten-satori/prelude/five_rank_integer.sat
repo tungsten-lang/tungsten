@@ -1,0 +1,69 @@
+-- At a fixed 2+3 split only the smallest of the nine margins
+-- matters. Skip exponentiation for a nonpositive excess.
+import five_rank_witness
+import omega_bounds
+
+-> fr.check (R b0 b1 b2 b3 b4 b5 b6 b7 b8 : ℕ) : Prop :=
+  R = 0 ∨ fr.pay R (min b0 (min b1 (min b2 (min b3 (min b4 (min b5 (min b6 (min b7 b8))))))))
+
++ fr.le (R b c : ℕ) (l : b ≤ c) (t : fr.pay R b) : fr.pay R c
+  exact (fr.pay_iff _ _).mpr (fr.more _ _ _ ((cast_le.real _ _).mpr l) ((fr.pay_iff _ _).mp t))
+
++ fr.min (R b c : ℕ) : fr.pay R (min b c) ↔ fr.pay R b ∧ fr.pay R c
+  constructor
+  · intro h; exact ⟨fr.le _ _ _ (min_le_left.nat b c) h,fr.le _ _ _ (min_le_right.nat b c) h⟩
+  · intro h; obtain a | u := min_cases.nat b c
+    · rw [a.1]; exact h.1
+    · rw [u.1]; exact h.2
+
++ fr.free (R b : ℝ) (r : R ≤ 0) (s : 0 ≤ b) : fr.allowed R b
+  apply fr.more R 0 b s; unfold fr.allowed
+  linarith [mul_nonneg.real (0-R) (log 7-2*log 2) (by linarith)
+    (by linarith [fr.le_seven])]
+
++ fr.nothing (b : ℕ) : fr.pay 0 b
+  rw [fr.pay_iff,cast_zero.real]; exact fr.free _ _ (by decide) (cast_nonneg.real b)
+
++ fr.unpack (R b0 b1 b2 b3 b4 b5 b6 b7 b8 : ℕ) :
+    fr.check R b0 b1 b2 b3 b4 b5 b6 b7 b8 ↔ fr.pay R b0 ∧ fr.pay R b1 ∧ fr.pay R b2 ∧ fr.pay R b3 ∧ fr.pay R b4 ∧ fr.pay R b5 ∧ fr.pay R b6 ∧ fr.pay R b7 ∧ fr.pay R b8
+  unfold fr.check; simp only [fr.min]
+  constructor
+  · intro h; obtain a | b := h
+    · rw [a]; exact ⟨fr.nothing _,fr.nothing _,fr.nothing _,fr.nothing _,fr.nothing _,fr.nothing _,fr.nothing _,fr.nothing _,fr.nothing _⟩
+    · exact b
+  · intro h; right; exact h
+
++ fr.delta (A B u v : ℕ) (ok : v ≤ u) :
+    fr.pay (A-B) (u-v) ↔ fr.allowed ((A:ℝ)-(B:ℝ)) ((u:ℝ)-(v:ℝ))
+  by_cases z : B ≤ A
+  · rw [fr.pay_iff,cast_sub.real _ _ z,cast_sub.real _ _ ok]
+  · have a := (cast_le.real A B).mpr (by omega)
+    have b := (cast_le.real _ _).mpr ok
+    constructor
+    · intro h; exact fr.free _ _ (by linarith) (by linarith)
+    · intro h; have e : A-B = 0 := by omega; rw [e]; exact fr.nothing _
+
++ fr.check_iff (A B u0 v0 u1 v1 u2 v2 u3 v3 u4 v4 u5 v5 u6 v6 u7 v7 u8 v8 : ℕ)
+    (h0 : v0 ≤ u0) (h1 : v1 ≤ u1) (h2 : v2 ≤ u2) (h3 : v3 ≤ u3) (h4 : v4 ≤ u4) (h5 : v5 ≤ u5) (h6 : v6 ≤ u6) (h7 : v7 ≤ u7) (h8 : v8 ≤ u8)
+    (R b0 b1 b2 b3 b4 b5 b6 b7 b8 : ℝ) (e : (A:ℝ)-(B:ℝ) = R)
+    (e0 : (u0:ℝ)-(v0:ℝ) = b0)
+    (e1 : (u1:ℝ)-(v1:ℝ) = b1)
+    (e2 : (u2:ℝ)-(v2:ℝ) = b2)
+    (e3 : (u3:ℝ)-(v3:ℝ) = b3)
+    (e4 : (u4:ℝ)-(v4:ℝ) = b4)
+    (e5 : (u5:ℝ)-(v5:ℝ) = b5)
+    (e6 : (u6:ℝ)-(v6:ℝ) = b6)
+    (e7 : (u7:ℝ)-(v7:ℝ) = b7)
+    (e8 : (u8:ℝ)-(v8:ℝ) = b8) :
+    fr.check (A-B) (u0-v0) (u1-v1) (u2-v2) (u3-v3) (u4-v4) (u5-v5) (u6-v6) (u7-v7) (u8-v8) ↔ fr.Group R b0 b1 b2 b3 b4 b5 b6 b7 b8
+  unfold fr.Group
+  rw [fr.unpack,
+    fr.delta A B _ _ h0,
+    fr.delta A B _ _ h1,
+    fr.delta A B _ _ h2,
+    fr.delta A B _ _ h3,
+    fr.delta A B _ _ h4,
+    fr.delta A B _ _ h5,
+    fr.delta A B _ _ h6,
+    fr.delta A B _ _ h7,
+    fr.delta A B _ _ h8,e,e0,e1,e2,e3,e4,e5,e6,e7,e8]

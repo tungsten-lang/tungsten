@@ -1,0 +1,51 @@
+import tower_count
+
+-> ct.a : alg.Root := alg.Root.mk [-2,0,1] 1 2
+-> ct.alt : alg.Root := alg.Root.mk [4,0,-4,0,1] (7/5) (3/2)
+-> ct.second : fq.Form := fq_eq [[0,-1],[],[1]]
+-> ct.pos : fq.Form := fq_pos [[],[1]]
+-> ct.fourth : fq.Form := fq_eq [[-2],[],[],[],[1]]
+-> ct.flat : fq.Form := fq_eq [[],[-2,0,1]]
+-> ct.drop : fq.Form := fq_eq [[-1],[1],[-2,0,1]]
+
++ ct.two : tf.count ct.a (-2) 2 ct.second = fc_exact 2
+  decide
+
++ ct.one : tf.count ct.a (-2) 2 (fq_and ct.second ct.pos) = fc_exact 1
+  decide
+
++ ct.other : tf.count ct.alt 1 2 ct.second = fc_exact 1
+  decide
+
++ ct.agree : tf.count ct.a 1 2 (fq_and ct.second ct.fourth) = fc_exact 1
+  decide
+
++ ct.empty : tf.count ct.a 0 1 ct.second = fc_exact 0
+  decide
+
++ ct.zero : tf.count ct.a 0 1 ct.flat = fc_infinite
+  decide
+
++ ct.degree : tf.count ct.a 0 1 ct.drop = fc_exact 1
+  decide
+
++ ct.single : tf.count ct.a 1 1 ct.drop = fc_exact 1
+  decide
+
++ ct.back : tf.count ct.a 2 1 ct.flat = fc_exact 0
+  decide
+
++ ct.special : tf.count ct.a 0 2 (fq_and ct.flat ct.pos) = fc_infinite
+  decide
+
++ ct.invariant (a b : alg.Root) (x : ℝ) (u : alg.Value a x) (v : alg.Value b x) (f : fq.Form) :
+    tf.count a 1 2 f = tf.count b 1 2 f
+  rw [tf.count_at a x u,tf.count_at b x v]
+
+#axioms tf.fold_at
+#axioms tf.fast_at
+#axioms tf.bulk_at
+#axioms tf.count_at
+#axioms tf.count_iff
+#axioms tf.infinite_iff
+#axioms ct.invariant

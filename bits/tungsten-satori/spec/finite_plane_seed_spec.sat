@@ -1,0 +1,7 @@
+import finite_plane_seed
+
++ pxt.seed (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T) (p : fpl.parallel d F G T) (a : fpl.small d F) (b : fpl.small d G) (l : fpl.wide d F) :
+    ∃ x, finite_l2.dot d (F x) (F x) ≠ 0 ∧ ∀ i j w, T x (T i (T j w)) = T x (T j (T i w))
+  obtain ⟨x,q,t,r⟩ := fpl.find d F G T h p a b l
+  refine ⟨x,q,?_⟩; intro i j w
+  rw [t i (T j w),t j w,r i j w,t j (T i w),t i w]

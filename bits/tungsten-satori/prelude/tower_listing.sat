@@ -1,0 +1,81 @@
+-- Enumerate the second coordinates over a specified algebraic x.
+-- A nonzero specialized equation suffices. Otherwise include both
+-- endpoints and every nonzero specialized atom in the polynomial.
+import lex_root
+
+-> lx.ycuts (a : alg.Root) (l h : ℝ) (f : fq.Form) : list (list ℝ) :=
+  if tf.zeros a (tf.equation a f) then tf.base a l h f else tf.equation a f
+
++ lx.ycuts_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (f : fq.Form) :
+    bp.at x (lx.ycuts a l h f) = fc.hull l h (fq.fiber x f)
+  unfold lx.ycuts; unfold fc.hull; rw [tf.zeros_at a x v,tf.equation_at a x v]
+  by_cases z : ic.zeros (qf.equation (fq.fiber x f))
+  · rw [if_pos z,if_pos z]; unfold tf.base
+    rw [bp.mul,bp.mul,fq.lin_at,fq.lin_at,tf.guard_at a x v]; rfl
+  · rw [if_neg z,if_neg z]; exact tf.equation_at a x v f
+
++ lx.ylive (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (f : fq.Form) :
+    ¬ic.zeros (bp.at x (lx.ycuts a l h f))
+  rw [lx.ycuts_at a x v]; exact fc.hull_live _ _ _
+
+-> lx.row (r : tf.Rect) (f : fq.Form) (x : ℝ) (z : ℝ × ℝ) : Prop :=
+  tf.pairs r f z ∧ fst z = x
+
++ lx.row_axis (r : tf.Rect) (f : fq.Form) (x : ℝ) : lx.axis (lx.row r f x) snd
+  intro z t u v k; right; exact ⟨by rw [u.2,v.2],k⟩
+
++ lx.row_bounds (r : tf.Rect) (f : fq.Form) (x : ℝ) (z : ℝ × ℝ) (w : lx.row r f x z) :
+    r.u ≤ snd z ∧ snd z ≤ r.w
+  exact w.1.1.2.2
+
++ lx.row_zero (r : tf.Rect) (f : fq.Form) (a : alg.Root) (x : ℝ) (v : alg.Value a x)
+    (small : ¬tf.bulk a r.u r.w f) (z : ℝ × ℝ) (w : lx.row r f x z) :
+    ic.eval (snd z) (bp.at x (lx.ycuts a r.u r.w f)) = 0
+  have no : ¬fc.bulk r.u r.w (fq.fiber x f)
+    intro k; exact small ((tf.bulk_at a x v r.u r.w f).mpr k)
+  rw [lx.ycuts_at a x v]
+  have t := w.1.2; rw [w.2] at t
+  exact fc.hull_zero _ _ _ no (snd z) ⟨w.1.1.2.2.1,w.1.1.2.2.2,(fq.fiber_at x _ f).mpr t⟩
+
+-> lx.emit_y (a : alg.Root) (f : fq.Form) (p : list (list ℝ)) (l h : ℝ) (left : Prop) : lx.Result :=
+  if lx.yowned a p l h left ∧ tf.test a (tf.Root.mk p l h) f then
+    lx_list [tf.Point.mk a (tf.Root.mk p l h)] else lx_list []
+
++ lx.emit_y_done (a : alg.Root) (f : fq.Form) (p : list (list ℝ)) (l h : ℝ) (left : Prop) :
+    lx.done (lx.emit_y a f p l h left)
+  unfold lx.emit_y; by_cases k : lx.yowned a p l h left ∧ tf.test a (tf.Root.mk p l h) f
+  · rw [if_pos k]; trivial
+  · rw [if_neg k]; trivial
+
++ lx.only_y (r : tf.Rect) (f : fq.Form) (x : ℝ) (p : list (list ℝ))
+    (all : ∀ z, lx.row r f x z → ic.eval (snd z) (bp.at x p) = 0)
+    (l h : ℝ) (left : Prop) (y : ℝ) (v : alg.Value (alg.Root.mk (bp.at x p) l h) y)
+    (z : ℝ × ℝ) (t : lx.slice (lx.row r f x) snd l h left z) : z = (x,y)
+  have eq := v.only (snd z) t.2.1 t.2.2.1 (all z t.1)
+  rw [fc.eta z,t.1.2,eq]
+
++ lx.emit_y_ok (r : tf.Rect) (f : fq.Form) (a : alg.Root) (x : ℝ) (v : alg.Value a x)
+    (i : r.l ≤ a.lo) (j : a.hi ≤ r.h) (p : list (list ℝ)) (nz : ¬ic.zeros (bp.at x p))
+    (all : ∀ z, lx.row r f x z → ic.eval (snd z) (bp.at x p) = 0) :
+    lx.leaf (tf.verify r f) (lx.row r f x) snd r.u r.w (lx.ystop a p) (lx.emit_y a f p)
+  intro l h left lo hi stop
+  have s := (lx.ystop_at a x v p nz l h).mp stop
+  unfold lx.emit_y; by_cases ok : lx.yowned a p l h left ∧ tf.test a (tf.Root.mk p l h) f
+  · rw [if_pos ok]
+    obtain ⟨y,u,w⟩ := lx.owned_root _ _ _ _ s ((lx.yowned_at a x v p nz l h left).mp ok.1)
+    have value : tf.Value a (tf.Root.mk p l h) x y := ⟨v,u⟩
+    have t := (tf.test_at a (tf.Root.mk p l h) x y value f).mp ok.2
+    have check : tf.verify r f (tf.Point.mk a (tf.Root.mk p l h))
+      have pair := (tf.pair_iff a (tf.Root.mk p l h)).mpr ⟨x,y,value⟩
+      exact ⟨i,j,pair.1,lo,hi,pair.2,ok.2⟩
+    have inside : tf.inside r x y
+      exact ⟨by linarith [v.low],by linarith [v.high],by linarith [w.1],by linarith [w.2.1]⟩
+    simp only [lx.ok]
+    exact lx.single (tf.verify r f) (tf.Point.mk a (tf.Root.mk p l h)) (lx.slice (lx.row r f x) snd l h left) (x,y) check value ⟨⟨⟨inside,t⟩,rfl⟩,w⟩ (lx.only_y r f x p all l h left y u)
+  · rw [if_neg ok]; apply lx.empty; intro z t; apply ok
+    have b := all z t.1
+    have owned := lx.owns _ _ _ _ s (snd z) t.2 b
+    obtain ⟨y,u,w⟩ := lx.owned_root _ _ _ _ s owned
+    have hit := t.1.1.2
+    rw [lx.only_y r f x p all l h left y u z t,fc.first,fc.second] at hit
+    exact ⟨(lx.yowned_at a x v p nz l h left).mpr owned,(tf.test_at a (tf.Root.mk p l h) x y ⟨v,u⟩ f).mpr hit⟩

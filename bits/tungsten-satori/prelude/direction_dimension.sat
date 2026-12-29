@@ -1,0 +1,55 @@
+-- A single ray gives infinitely many rate pairs unless the
+-- arity-zero product bound forces it to one of the two corners.
+import direction_geometry
+
++ ray.infinite_image (P : α → Prop) (f : α → ℝ) (a b : ℝ) (i : a < b)
+    (k : ∀ r, a < r → r < b → ∃ z, P z ∧ f z = r) : ¬set.finite P
+  intro h
+  have j : set.finite (fun r => a < r ∧ r < b)
+    refine fc.project P _ f h ?_; intro r u; exact k r u.1 u.2
+  exact fc.interval_infinite (fun r => a < r ∧ r < b) ⟨a,b,i,by intro x u v; exact ⟨u,v⟩⟩ j
+
++ ray.unbounded_count (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) (t : ℝ) (k : ray.good D t) (v : ray.thick d t) :
+    ¬set.finite P
+  obtain ⟨l,b,i,w⟩ := ray.length d t k.1 v
+  refine ray.infinite_image P (fun z => log (fst z)+log (snd z)) l b i ?_
+  intro r a c; obtain ⟨j,g,u,m⟩ := w r a c
+  refine ⟨(exp (t*r),exp ((1-t)*r)),ray.ray d P O D h t r k j g u m,?_⟩
+  change log (exp (t*r))+log (exp ((1-t)*r)) = r
+  rw [log_exp,log_exp]; ring
+
++ ray.corner (d : ℕ) (u v : ℝ) (b : ray.box d u v) (p : 0 < u+v)
+    (a : ¬ray.thick d (ray.angle u v)) :
+    (u = 0 ∧ v = ray.w) ∨ (u = ray.w ∧ v = 0)
+  have z : d = 0 := by by_contra m; apply a; left; exact m
+  have m := b.2.2.2.2 z
+  have k := ray.inside u v b.1 b.2.2.1 p
+  have g := ray.split u v p
+  by_cases t : ray.angle u v = 0
+  · left; rw [t] at g; constructor <;> linarith [g.1,b.2.2.2.1]
+  · have f : ray.angle u v = 1
+      by_contra n; apply a; right; constructor <;> linarith [k.1,k.2]
+    right; rw [f] at g; constructor <;> linarith [g.2,b.2.1]
+
++ ray.small (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) (k : ¬∃ t, ray.good D t ∧ ray.thick d t)
+    (x y : ℝ) (w : P (x,y)) : (x,y) = (1,1) ∨ (x,y) = (1,2) ∨ (x,y) = (2,1)
+  obtain a | a := ray.at_rate d P O D h x y w
+  · left; rw [a.1,a.2.1]
+  · right; have z := ((h x y).mp w).1
+    have i := exp_log x (by linarith [z.1.1]); have j := exp_log y (by linarith [z.2.1.1])
+    have c := ray.corner d _ _ a.1 a.2.1 (by intro b; exact k ⟨ray.angle (log x) (log y),a.2.2,b⟩)
+    have e : exp ray.w = 2 := exp_log 2 (by linarith)
+    obtain u | u := c
+    · left; rw [u.1,exp_zero] at i; rw [u.2,e] at j; rw [←i,←j]
+    · right; rw [u.1,e] at i; rw [u.2,exp_zero] at j; rw [←i,←j]
+
++ ray.many (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) : ¬set.finite P ↔ ∃ t, ray.good D t ∧ ray.thick d t
+  constructor
+  · intro k; by_contra z; apply k
+    have a := set.finite_or _ _ (set.finite_eq ((1,1) : ℝ × ℝ)) (set.finite_or _ _ (set.finite_eq ((1,2) : ℝ × ℝ)) (set.finite_eq ((2,1) : ℝ × ℝ)))
+    refine set.finite_mono P _ ?_ a; intro t v; rw [fc.eta t] at v ⊢
+    exact ray.small d P O D h z _ _ v
+  · intro k; obtain ⟨t,a,b⟩ := k; exact ray.unbounded_count d P O D h t a b

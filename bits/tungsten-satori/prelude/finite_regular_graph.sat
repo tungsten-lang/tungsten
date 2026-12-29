@@ -1,0 +1,49 @@
+-- A simple graph is represented by its symmetric zero-one adjacency
+-- matrix. Row sums are degrees. Row products count common neighbors.
+import finite_sign_border
+
+-> srg.graph (n : ℕ) (E : ℕ → ℕ → ℝ) : Prop :=
+  (∀ i < n, E i i = 0) ∧ (∀ i < n, ∀ j < n, E i j = 0 ∨ E i j = 1) ∧
+  ∀ i < n, ∀ j < n, E i j = E j i
+
+-> srg.regular (n : ℕ) (d l u : ℝ) (E : ℕ → ℕ → ℝ) : Prop :=
+  srg.graph n E ∧ (∀ i < n, (∑ j < n, E i j) = d) ∧
+  ∀ i < n, ∀ j < n, finite_l2.dot n (E i) (E j) = u+(l-u)*E i j+(d-u)*fp.unit i j
+
+-> srg.params (n : ℕ) (a c d l u : ℝ) : Prop :=
+  0 < c ∧ (n:ℝ)+a*a = c*a ∧ (n:ℝ)+(a-1)-2*d+a = c ∧
+  (n:ℝ)+1+2*(a-1)-4*d+4*u = c ∧ 4*(l-u)-4*(a-1) = -2*c ∧
+  (a-1)^2+4*(d-u) = c*(a-1)
+
+-> srg.rep (n : ℕ) (a : ℝ) (Q E : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < n, ∀ j < n, Q i j = 1+(a-1)*fp.unit i j-2*E i j
+
++ srg.read (n : ℕ) (a c : ℝ) (Q : ℕ → ℕ → ℝ) (h : fpr.block n a c Q) :
+    ∃ E, srg.graph n E ∧ srg.rep n a Q E
+  let E := fun i j => (1+(a-1)*fp.unit i j-Q i j)/2
+  have b : ∀ i < n, E i i = 0
+    intro i hi; rw [E_def,h.1 i hi,fp.unit,if_pos (by rfl)]; ring
+  refine ⟨E,⟨b,?_,?_⟩,?_⟩
+  · intro i hi j hj; by_cases e : i = j
+    · left; rw [e,b j hj]
+    rw [E_def,fp.unit,if_neg (by omega)]
+    obtain f | f := h.2.1 i hi j hj e
+    · left; rw [f]; ring
+    · right; rw [f]; ring
+  · intro i hi j hj; rw [E_def,fp.sym n _ (fp.id n) i j hi hj,h.2.2.1 i hi j hj]
+  · intro i hi j hj; rw [E_def]; ring
+
++ srg.dot (n : ℕ) (a : ℝ) (Q E : ℕ → ℕ → ℝ) (h : srg.rep n a Q E)
+    (i : ℕ) (hi : i < n) (x : ℕ → ℝ) :
+    finite_l2.dot n (Q i) x = (∑ j < n, x j)+(a-1)*x i-2*finite_l2.dot n (E i) x
+  have b : (a-1)*x i = (a-1)*finite_l2.dot n x (fp.unit i) := by rw [fp.read n i x hi]
+  rw [b]; unfold finite_l2.dot
+  rw [←sum_const_mul.real,←sum_const_mul.real,←sum_add.real,←sum_sub.real]
+  apply sum_below.congr; intro j hj; rw [h i hi j hj]; ring
+
++ srg.sum (n : ℕ) (a : ℝ) (Q E : ℕ → ℕ → ℝ) (h : srg.rep n a Q E) (i : ℕ) (hi : i < n) :
+    (∑ j < n, Q i j) = (n:ℝ)+(a-1)-2*(∑ j < n, E i j)
+  have b : ∀ v : ℕ → ℝ, finite_l2.dot n v (fun j => 1) = ∑ j < n, v j
+    intro v; apply sum_below.congr; intro j hj; ring
+  have t := srg.dot n a Q E h i hi (fun j => 1)
+  rw [b,b,sum_const.real] at t; linarith

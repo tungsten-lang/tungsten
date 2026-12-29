@@ -1,0 +1,30 @@
+import finite_anchor_rank
+
++ cmt.pass : fcm.test 3 3 fp.unit 0 1
+  intro Q s f p q x y
+  have t : ∀ i < 3, ∀ j < 3, fcm.eval 3 Q (fp.unit i) (fp.unit j) = 0
+    intro i hi j hj; by_cases a : i = 0
+    · rw [a,p]
+    by_cases b : i = 1
+    · rw [b,q]
+    by_cases c : j = 0
+    · rw [c,fcm.flip 3 Q s,p]
+    by_cases e : j = 1
+    · rw [e,fcm.flip 3 Q s,q]
+    have g : i = j := by omega
+    rw [g,f j hj]
+  rw [fcm.flip 3 Q s]
+  apply (fcm.axes 3 Q s y).mp
+  intro i hi; rw [fcm.flip 3 Q s]; exact (fcm.axes 3 Q s (fp.unit i)).mp (t i hi) y
+
++ cmt.fail : ¬fcm.test 4 4 fp.unit 0 1
+  let Q := fun i j => if i+j = 5 then (1:ℝ) else 0
+  have s : smq.sym Q := by intro i j; rw [Q_def,add_comm.nat i j]
+  have p : ∀ i < 4, fcm.eval 4 Q (fp.unit i) (fp.unit i) = 0 := by rw [Q_def]; decide
+  have u : ∀ i < 2, ∀ y, fcm.eval 4 Q (fp.unit i) y = 0
+    intro i hi; apply (fcm.axes 4 Q s _).mp
+    have a : ∀ i < 2, ∀ j < 4, fcm.eval 4 Q (fp.unit i) (fp.unit j) = 0 := by rw [Q_def]; decide
+    exact a i hi
+  intro h; have z := h Q s p (u 0 (by decide)) (u 1 (by decide)) (fp.unit 2) (fp.unit 3)
+  have e : fcm.eval 4 Q (fp.unit 2) (fp.unit 3) = 1 := by rw [Q_def]; decide
+  linarith

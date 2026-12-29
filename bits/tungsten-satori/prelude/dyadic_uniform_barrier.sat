@@ -1,0 +1,53 @@
+-- The search uses four restriction formulas. This lower bound
+-- applies to all their exponents, including arbitrary root rounding.
+import dyadic_exchange_limits
+
+-> mkc.accepted (z N : ℕ) : Prop :=
+  (∃ w : xy.Plan, xy.test w ∧ xz.fits w.A 1 1 ∧ xz.fits w.B 1 1 ∧ w.z = z ∧ w.N = N) ∨
+  (∃ w : xz.Plan, mkc.uniform_plan w ∧ w.z = z ∧ w.N = N)
+
++ db.uniform_barrier (z N : ℕ) (h : mkc.accepted z N) : (z:ℝ)*mkc.opt < (N:ℝ)
+  obtain t | t := h
+  · obtain ⟨w,c,a,b,u,v⟩ := t
+    rw [←u,←v]; exact mkc.shifted w c a b
+  · obtain ⟨w,c,u,v⟩ := t
+    rw [←u,←v]; exact mkc.previous w c
+
++ db.uniform_unreachable (z N : ℕ) (h : mkc.accepted z N) :
+    (z:ℝ)*(1+21/25) < (N:ℝ)
+  have u := db.uniform_barrier z N h
+  have v := mul_le_mul_of_nonneg_left.real (46/25) mkc.opt (z:ℝ) (by linarith [mkc.above]) (cast_nonneg.real z)
+  linarith
+
+-- 571/310 and 35/19 are adjacent in the Farey sequence of
+-- order 328. Their mediant is certified at order 329.
++ mkc.near : 571/310 < mkc.opt
+  exact (mxp.lower 27 433 571 310 (by decide) (by decide) (by decide)).mpr (by decide)
+
++ db.uniform_short (z N : ℕ) (h : mkc.accepted z N) (p : z ≤ 328) : 35*z ≤ 19*N
+  have t := db.uniform_barrier z N h
+  have y := mul_le_mul_of_nonneg_left.real (571/310) mkc.opt (z:ℝ) (by linarith [mkc.near]) (cast_nonneg.real z)
+  have r : 571*z < 310*N
+    rw [←cast_lt.real,cast_mul.real,cast_mul.real]
+    have a : ((571:ℕ):ℝ) = 571 := by decide
+    have b : ((310:ℕ):ℝ) = 310 := by decide
+    rw [a,b]; linarith
+  omega
+
++ db.uniform_rungs : mkc.accepted 19 35 ∧ mkc.accepted 329 606 ∧ 19*606 < 35*329
+  have u : xy.test (xy.Plan.mk 27 xy.whole xy.whole 433 329 606) := by decide
+  refine ⟨?_,?_,by decide⟩
+  · left; exact ⟨xy.square,xy.balanced,by decide,by decide,by decide,by decide⟩
+  · left; exact ⟨xy.Plan.mk 27 xy.whole xy.whole 433 329 606,u,by decide,by decide,by decide,by decide⟩
+
++ db.uniform_next (d : ℕ) (p : 2 ≤ d) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (v : ℕ → ℕ) (q : ∀ i < 4, v i < d+2) (f : five.Distinct 4 v)
+    (a : dhx.edge H (v 0) (v 3)+dhx.edge H (v 1) (v 2) ≤ s*log 2)
+    (b : dhx.edge H (v 2) (v 3)+dhx.edge H (v 0) (v 1) ≤ s*log 2)
+    (u : dhx.edge H (v 0) (v 2) = s*log 2) :
+    dhx.edge H (v 1) (v 3) < (277/329)*(s*log 2)
+  have t := db.uniform_partner d p s hs H h v q f a b u
+  have m : mkc.opt < 606/329 := (mxp.upper 27 433 606 329 (by decide) (by decide) (by decide)).mpr (by decide)
+  have c := mul_lt_mul_of_pos_right.real _ _ _ m (mul_pos.real _ _ hs (log_pos 2 (by decide)))
+  unfold mkc.opt at c; unfold mxp.score at c; linarith

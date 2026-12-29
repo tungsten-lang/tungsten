@@ -1,0 +1,16 @@
+-- Coordinatewise comparison at different scales for every
+-- weighted grid. Clearing denominators avoids any division by L.
+import dyadic_weighted_grid
+
++ dwg.transfer (g : dwg.Grid) (h : dwg.valid g) (x y z L u v w M : ℝ)
+    (l : 0 < L) (m : 0 ≤ M) (i : L*u ≤ M*x) (j : L*v ≤ M*y) (k : L*w ≤ M*z)
+    (b : dwg.holds g x y z L) : dwg.holds g u v w M
+  have a : 1 ≤ ((g.m+1:ℕ):ℝ) := by rw [←cast_one.real]; exact (cast_le.real _ _).mpr (by omega)
+  have c : 1 ≤ ((g.n+1:ℕ):ℝ) := by rw [←cast_one.real]; exact (cast_le.real _ _).mpr (by omega)
+  have d : 1 ≤ (g.k:ℝ) := by rw [←cast_one.real]; exact (cast_le.real _ _).mpr (by have s := h.1; omega)
+  have e := mul_nonneg.real _ _ (cast_nonneg.real g.p) (log_nonneg _ a)
+  have f := mul_nonneg.real _ _ (cast_nonneg.real g.p) (log_nonneg _ c)
+  have r := mul_nonneg.real _ _ (cast_nonneg.real g.q) (log_nonneg _ d)
+  unfold dwg.holds at b ⊢; by_contra bad
+  have t : (g.bits:ℝ)*(M*log 2) < (g.p:ℝ)*(u*log ((g.m+1:ℕ):ℝ)+v*log ((g.n+1:ℕ):ℝ))+(g.q:ℝ)*(w*log (g.k:ℝ)) := by linarith
+  linarith [mul_lt_mul_of_pos_left.real _ _ _ t l,mul_le_mul_of_nonneg_left.real _ _ _ b m,mul_le_mul_of_nonneg_left.real _ _ _ i e,mul_le_mul_of_nonneg_left.real _ _ _ j f,mul_le_mul_of_nonneg_left.real _ _ _ k r]

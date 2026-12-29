@@ -1,0 +1,26 @@
+import simple_pairing_bases
+import frame_small_examples
+
+-> sbt.B (i j : ℕ) : ℝ := frs.right i j/2
+
++ sbt.seven : spn.frame 7 28 frs.left sbt.B
+  decide
+
++ sbt.bases (i : ℕ) :
+    ∃ T S P Q, fbi.pair 7 7 P (fsb.pick frs.left T) ∧ fbi.pair 7 7 Q (fsb.pick sbt.B S) ∧
+      (∀ j < 7, T j < 28 ∧ T j ≠ i) ∧ (∀ j < 7, S j < 28 ∧ S j ≠ i) ∧
+      ∀ j < 7, ∀ t < 7, T j ≠ S t
+  exact spn.bases 7 28 (by decide) (by decide) _ _ sbt.seven i
+
++ sbt.edge (A B : ℕ → ℕ → ℝ) (p : spn.frame 4 10 A B) :
+    fsb.good 4 10 9 A B
+  obtain ⟨b,c⟩ := spn.support 4 10 (by decide) (by decide) A B p
+  have a := (spn.support 4 10 (by decide) (by decide) B A (spn.reverse 4 10 A B p)).1
+  exact fsb.find 4 10 9 A B a b c
+
++ sbt.detect (w : ℕ → ℝ) (i : ℕ) (p : i < 7) (q : w i ≠ 0) :
+    ∃ j, (j < 28 ∧ j ≠ 0 ∧ j ≠ 27) ∧ finite_l2.dot 7 (sbt.B j) w ≠ 0
+  exact (spn.support 7 28 (by decide) (by decide) _ _ sbt.seven).1 0 27 w i p q
+
++ sbt.exchange : fsb.change (fun i => i) 2 5 2 = 5 ∧ fsb.change (fun i => i) 2 5 3 = 3
+  decide

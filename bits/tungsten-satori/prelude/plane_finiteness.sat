@@ -1,0 +1,63 @@
+-- A finite first projection and finite fibers suffice even when no
+-- bound on their sizes is supplied to the decision procedure.
+import fiber_projection
+import finite_count_embed
+
+-> pg.starts (P : ℝ × ℝ → Prop) (x : ℝ) : Prop := ∃ y, P (x,y)
+
++ pg.finite_iff (P : ℝ × ℝ → Prop) :
+    set.finite P ↔ set.finite (pg.starts P) ∧ ¬∃ x, pg.wide P x
+  constructor
+  · intro k; constructor
+    · apply fc.project P (pg.starts P) (fun z => fst z) k
+      intro x h; obtain ⟨y,w⟩ := h; exact ⟨(x,y),w,rfl⟩
+    · intro h; obtain ⟨x,w⟩ := h; apply w
+      apply fc.project P (pg.section P x) (fun z => snd z) k
+      intro y i; exact ⟨(x,y),i,rfl⟩
+  · intro k; obtain ⟨i,j⟩ := k
+    have h : ∀ x, pg.starts P x → set.finite (fun z : ℝ × ℝ => fst z = x ∧ P (x,snd z))
+      intro x w
+      have u : set.finite (pg.section P x) := by by_contra bad; exact j ⟨x,bad⟩
+      apply fc.project (pg.section P x) _ (fun y => (x,y)) u
+      intro z t; refine ⟨snd z,t.2,?_⟩; rw [←t.1]; exact (fc.eta z).symm
+    have g := set.finite_bind_on (pg.starts P) (fun x z => fst z = x ∧ P (x,snd z)) i h
+    refine set.finite_mono P _ ?_ g; intro z w
+    have t : P (fst z,snd z) := by rw [←fc.eta]; exact w
+    exact ⟨fst z,⟨snd z,t⟩,rfl,t⟩
+
++ pg.finite_change (P Q : α → Prop) (e : ∀ x, P x ↔ Q x) : set.finite P ↔ set.finite Q
+  constructor
+  · intro k; exact set.finite_mono Q P (by intro x h; exact (e x).mpr h) k
+  · intro k; exact set.finite_mono P Q (by intro x h; exact (e x).mp h) k
+
++ pg.first_at (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g) (x : ℝ) :
+    fc.sol r.l r.h g x ↔ pg.starts (tf.pairs r f) x
+  constructor
+  · intro h; obtain ⟨i,j,k⟩ := h; exact (tf.column r f x i j).mp ((pr x i j).mp k)
+  · intro h; obtain ⟨y,u⟩ := h
+    have w : tf.inside r x y ∧ fq.at x y f := u
+    exact ⟨w.1.1,w.1.2.1,(pr x w.1.1 w.1.2.1).mpr ((tf.column r f x w.1.1 w.1.2.1).mpr ⟨y,w⟩)⟩
+
+-> pg.many (r : tf.Rect) (f : fq.Form) (g : qf.Form) : Prop :=
+  fc.bulk r.l r.h g ∨ qf.sat r.l r.h (tf.wide_formula r f)
+
++ pg.many_iff (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g) :
+    pg.many r f g ↔ ¬set.finite (tf.pairs r f)
+  have h : qf.sat r.l r.h (tf.wide_formula r f) ↔ ∃ x, pg.wide (tf.pairs r f) x
+    rw [qf.sat_iff]; constructor
+    · intro t; obtain ⟨x,w⟩ := t; exact ⟨x,(tf.wide_at r f x).mp w⟩
+    · intro t; obtain ⟨x,w⟩ := t; exact ⟨x,(tf.wide_at r f x).mpr w⟩
+  unfold pg.many
+  rw [h,fc.bulk_iff,fc.wide_iff,pg.finite_iff,pg.finite_change _ _ (pg.first_at r f g pr)]
+  tauto
+
++ pg.many_interval (r : tf.Rect) (f : fq.Form) (h : ¬set.finite (tf.pairs r f)) :
+    fc.interval (pg.starts (tf.pairs r f)) ∨ ∃ x, fc.interval (pg.section (tf.pairs r f) x)
+  by_cases w : ∃ x, pg.wide (tf.pairs r f) x
+  · right; obtain ⟨x,i⟩ := w; exact ⟨x,pg.fiber_interval r f x ((pg.fiber_iff r f x).mpr i)⟩
+  · left
+    have k : ¬set.finite (fc.sol r.l r.h (pg.project r f))
+      rw [pg.finite_change _ _ (pg.first_at r f _ (pg.project_at r f))]
+      intro i; exact h ((pg.finite_iff _).mpr ⟨i,w⟩)
+    obtain ⟨a,b,i,t⟩ := fc.wide_interval _ _ _ ((fc.wide_iff _ _ _).mpr k)
+    exact ⟨a,b,i,by intro x u v; exact (pg.first_at r f _ (pg.project_at r f) x).mp (t x u v)⟩

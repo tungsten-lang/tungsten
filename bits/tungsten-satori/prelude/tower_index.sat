@@ -1,0 +1,66 @@
+-- Cauchy indices over a root extension. The dividend and divisor
+-- remain polynomials in x and y. Use the actual specialized degree
+-- at every step and clear denominators by positive pseudo-division.
+import tower_faces
+
++ tf.stop (l h : ℝ) (p q : list ℝ) (z : ic.zeros q) :
+    cq.net (cq.index p q) l h = 0
+  unfold cq.net; unfold cq.index; rw [cq.stop _ _ _ z,cq.stop _ _ _ z]; ring
+
++ tf.replace (l h : ℝ) (lt : l < h) (p q r : list ℝ) (nz : ¬ic.zeros p)
+    (e : ∀ y, ic.eval y r = ic.eval y q) :
+    cq.net (cq.index p q) l h = cq.net (cq.index p r) l h
+  by_cases z : ic.zeros q
+  · have w : ic.zeros r
+      by_contra bad; obtain ⟨t,f⟩ := ic.nonzero_value _ bad
+      exact f (by rw [e,ic.zeros_eval _ z t])
+    rw [tf.stop _ _ _ _ z,tf.stop _ _ _ _ w]
+  · have i := cq.reciprocity q p r [] 1 (by decide) z (by intro y; rw [e]; simp only [ic.eval]; ring) l h lt
+    have j := cq.reciprocity p q p [] 1 (by decide) nz (by intro y; simp only [ic.eval]; ring) l h lt
+    have k : cq.net (cq.pair p q) l h = cq.net (cq.pair q p) l h
+      unfold cq.net; unfold cq.pair; ring
+    linarith
+
+-> tf.chain (a : alg.Root) (l h : ℝ) : ℕ → list (list ℝ) → list (list ℝ) → ℝ
+  | 0, p, q => 0
+  | n+1, p, q =>
+    if tf.sign a (bp.lead q) = 0 then tf.chain a l h n p (fx.pop q)
+    else tf.edge a l h p q - tf.chain a l h n q (fx.next p q)
+
++ tf.step (x l h : ℝ) (lt : l < h) (p q : list (list ℝ)) (nz : ¬ic.zeros (bp.at x p))
+    (len : 0 < length q) (pivot : ic.eval x (bp.lead q) ≠ 0) :
+    cq.net (cq.index (bp.at x p) (bp.at x q)) l h =
+      cq.net (cq.pair (bp.at x p) (bp.at x q)) l h - cq.net (cq.index (bp.at x q) (bp.at x (fx.next p q))) l h
+  have d := bp.division x q pivot p
+  obtain ⟨u,w⟩ := d.rem
+  have e := cq.reciprocity _ _ _ u _ d.pos nz w l h lt
+  unfold fx.next; by_cases z : length q ≤ 1
+  · have s := bp.short q len p
+    have emp := fx.empty (bp.divide q p).rows (by omega)
+    rw [if_pos z,tf.stop _ _ _ _ (by decide : ic.zeros (bp.at x []))]
+    rw [tf.stop _ _ _ _ (bp.zeros_at _ emp x)] at e; exact e
+  · rw [if_neg z]; exact e
+
++ tf.chain_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (lt : l < h) (n : ℕ) :
+    ∀ p q, ¬ic.zeros (bp.at x p) → length q ≤ n →
+      tf.chain a l h n p q = cq.net (cq.index (bp.at x p) (bp.at x q)) l h
+  induction n with p q nz len n ih p q nz len
+  · rw [tf.stop l h (bp.at x p) _ (bp.zeros_at q (fx.empty q (by omega)) x)]; rfl
+  · rw [succ_eq_add_one.nat] at len ⊢
+    by_cases z : ic.eval x (bp.lead q) = 0
+    · simp only [tf.chain,tf.sign_at a x v,tf.zero,if_pos z]
+      rw [ih p (fx.pop q) nz (by rw [fx.pop_length]; omega)]
+      exact (tf.replace l h lt (bp.at x p) (bp.at x q) (bp.at x (fx.pop q)) nz (by intro y; exact fx.pop_eval x y q z)).symm
+    · have pos : 0 < length q
+        by_contra bad; exact fx.pivot x q z (bp.zeros_at q (fx.empty q (by omega)) x)
+      have s := fx.next_short p q pos
+      simp only [tf.chain,tf.sign_at a x v,tf.zero,if_neg z]
+      rw [tf.edge_at a x v,ih q (fx.next p q) (fx.pivot x q z) (by omega)]
+      exact (tf.step x l h lt p q nz pos z).symm
+
+-> tf.index (a : alg.Root) (l h : ℝ) (p q : list (list ℝ)) : ℝ := tf.chain a l h (length q) p q
+
++ tf.index_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (lt : l < h)
+    (p q : list (list ℝ)) (nz : ¬ic.zeros (bp.at x p)) :
+    tf.index a l h p q = cq.net (cq.index (bp.at x p) (bp.at x q)) l h
+  exact tf.chain_at a x v l h lt (length q) p q nz (by omega)

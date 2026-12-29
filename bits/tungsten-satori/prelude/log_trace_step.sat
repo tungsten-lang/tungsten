@@ -1,0 +1,51 @@
+-- A step keeps a flat row or cancels the last variable between
+-- a lower and an upper bound. No multiplier or strictness flag
+-- supplied by the producer is trusted.
+import log_polygon
+
+inductive frc.Step (α) | frc_keep (i : α) | frc_cross (i j : α)
+
+-> frc.flat (r : fme.Row) : Prop := r.p = r.q
+
+-> frc.ok (valid : α → Prop) (row : α → fme.Row) : frc.Step α → Prop
+  | frc_keep i => valid i ∧ frc.flat (row i)
+  | frc_cross i j => valid i ∧ valid j ∧ fme.lower (row i) ∧ fme.upper (row j)
+
+-> frc.eval (b : Prop) (row : α → fme.Row) : frc.Step α → fme.Row
+  | frc_keep i => fme.shift (row i)
+  | frc_cross i j => fme.cross b (row i) (row j)
+
+-> frc.moves (row : α → fme.Row) (xs : list α) : list (frc.Step α) :=
+  fme.collect (fun i => fme.keep (frc.flat (row i)) (frc_keep i)) xs ++
+  fme.collect (fun i => if fme.lower (row i) then
+    fme.collect (fun j => fme.keep (fme.upper (row j)) (frc_cross i j)) xs else []) xs
+
+-> frc.covers (xs : list α) (v : α → Prop) : Prop :=
+  ∀ p : α → Prop, all p xs ↔ ∀ i, v i → p i
+
++ frc.collect (v : α → Prop) (xs : list α) (h : frc.covers xs v) (f : α → list β) (p : β → Prop) :
+    all p (fme.collect f xs) ↔ ∀ i, v i → all p (f i)
+  rw [fme.collect_all,←list.all_iff]; exact h (fun i => all p (f i))
+
++ frc.guard (p : α → Prop) (a : Prop) (xs : list α) :
+    all p (if a then xs else []) ↔ (a → all p xs)
+  by_cases h : a
+  · rw [if_pos h]; tauto
+  · rw [if_neg h]; simp only [all,h]
+
++ frc.both (v : α → Prop) (row : α → fme.Row) (p : frc.Step α → Prop) :
+    (∀ t, frc.ok v row t → p t) ↔
+      (∀ i, v i → frc.flat (row i) → p (frc_keep i)) ∧
+      (∀ i, v i → fme.lower (row i) → ∀ j, v j → fme.upper (row j) → p (frc_cross i j))
+  constructor
+  · intro h; constructor
+    · intro i m a; exact h (frc_keep i) (by change v i ∧ frc.flat (row i); exact ⟨m,a⟩)
+    · intro i m a j n b; exact h (frc_cross i j) (by change v i ∧ v j ∧ fme.lower (row i) ∧ fme.upper (row j); exact ⟨m,n,a,b⟩)
+  · intro h t u; cases t with i u i j u <;> simp only [frc.ok] at u
+    · exact h.1 i u.1 u.2
+    · exact h.2 i u.1 u.2.2.1 j u.2.1 u.2.2.2
+
++ frc.moves_ok (xs : list α) (v : α → Prop) (row : α → fme.Row) (h : frc.covers xs v) :
+    frc.covers (frc.moves row xs) (frc.ok v row)
+  intro p; rw [frc.both]
+  simp only [frc.moves,list.all_append,frc.collect v xs h,frc.guard,fme.keep_all]

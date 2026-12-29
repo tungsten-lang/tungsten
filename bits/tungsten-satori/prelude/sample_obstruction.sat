@@ -1,0 +1,48 @@
+-- A predecessor off the x boundary forces an earlier sampled
+-- column. Otherwise search its own fiber, cutting at the target y
+-- only when the two x coordinates coincide.
+import sample_boundary
+
++ lp.off_x (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : lp.Projects r f g)
+    (z t : ℝ × ℝ) (p : tf.pairs r f z) (k : lp.good r f g z)
+    (w : lx.before (tf.pairs r f) z t) (b : ¬lp.edge r.l r.h g (fst t)) :
+    ∃ u, lx.before (lp.samples r f g) z u ∧ ¬lp.good r f g u
+  have le : fst t ≤ fst z
+    obtain a | a := w.2
+    · linarith
+    · linarith [a.1]
+  obtain ⟨x,v,i,j,h⟩ := lp.detect r.l r.h g (fst z) p.1.2.1 (by right; exact k.1) (fst t) (pr.cover t w.1) le b
+  have e := pr.realize x v h
+  have ok := (e x v.1 v.2.1).mp v.2.2
+  have sel := (qf.support_iff _ _ _).mp ok
+  obtain ⟨y,l,d,a,c⟩ := (qf.restrict_iff _ _ _ _).mp sel
+  have u := lp.lift r f g x y v ⟨l,d,c⟩
+  exact ⟨(x,y),⟨⟨u,j,a⟩,by left; exact i⟩,by intro yes; exact h yes.1⟩
+
++ lp.off_y (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : lp.Projects r f g)
+    (z t : ℝ × ℝ) (p : tf.pairs r f z) (k : lp.good r f g z)
+    (w : lx.before (tf.pairs r f) z t) (a : lp.edge r.l r.h g (fst t))
+    (b : ¬lp.good r f g t) : ∃ u, lx.before (lp.samples r f g) z u ∧ ¬lp.good r f g u
+  have no : ¬lp.edge r.u r.w (fq.fiber (fst t) f) (snd t) := by intro h; exact b ⟨a,h⟩
+  have v := lp.vertical r f t w.1
+  have next : ∃ y, fc.sol r.u r.w (fq.fiber (fst t) f) y ∧ lx.lt (fst t,y) z ∧
+      lp.node r.u r.w (fq.fiber (fst t) f) y ∧ ¬lp.edge r.u r.w (fq.fiber (fst t) f) y
+    obtain u | u := w.2
+    · obtain ⟨y,d,i,j,h⟩ := lp.detect r.u r.w (fq.fiber (fst t) f) r.w (by linarith) (by left; rfl) (snd t) v v.2.1 no
+      exact ⟨y,d,by left; exact u,j,h⟩
+    · have cut : lp.edge r.u r.w (fq.fiber (fst t) f) (snd z) := by rw [u.1]; exact k.2
+      obtain ⟨y,d,i,j,h⟩ := lp.detect r.u r.w (fq.fiber (fst t) f) (snd z) p.1.2.2.2 (by right; exact cut) (snd t) v (by linarith [u.2]) no
+      exact ⟨y,d,by right; exact ⟨u.1,i⟩,j,h⟩
+  obtain ⟨y,d,i,j,h⟩ := next
+  have u := lp.lift r f g (fst t) y (pr.cover t w.1) d
+  exact ⟨(fst t,y),⟨⟨u,lp.edge_node _ _ _ _ a,j⟩,i⟩,by intro yes; exact h yes.2⟩
+
++ lp.exact (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : lp.Projects r f g) (z : ℝ × ℝ) :
+    lp.initial (lp.samples r f g) (lp.good r f g) z ↔ lp.domain (tf.pairs r f) z
+  have sub : ∀ t, lp.samples r f g t → tf.pairs r f t := by intro t h; exact h.1
+  have detect : ∀ x t, tf.pairs r f x → lp.good r f g x → lx.before (tf.pairs r f) x t →
+      ¬lp.good r f g t → ∃ u, lx.before (lp.samples r f g) x u ∧ ¬lp.good r f g u
+    intro x t p k w b; by_cases a : lp.edge r.l r.h g (fst t)
+    · exact lp.off_y r f g pr x t p k w a b
+    · exact lp.off_x r f g pr x t p k w a
+  exact lp.sufficient _ _ _ (lp.finite r f g) sub (lp.boundary r f g pr) (lp.good_node r f g) detect z

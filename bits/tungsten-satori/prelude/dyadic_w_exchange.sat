@@ -1,0 +1,38 @@
+-- One W tensor per row replaces the two binary diagonals in the
+-- scalar exchange. Only its valuation bound is asymptotic.
+import dyadic_w_derivative
+import dyadic_scalar_exchange
+
+-> xt.source (k : ℕ) : db.Old := xz.bundle (xz.matchings k) db.old.one db.w_four k
+
++ xt.realize (d k : ℕ) (p : 2 ≤ d) (a : 0 < k) :
+    xw.from d (xt.source k) (da.value (d+2) (xw.form k 2 3))
+  have s := xw.add d _ _ _ _ (xw.reverse d k p a) (xz.third_map d k p a)
+  have t : ∀ j, xw.from d db.w_four (fun x => xw.row (d+2) k j x+xz.row (d+2) k j x)
+    intro j; exact xt.row_map d p k j
+  have r := xz.attach d _ db.old.one db.w_four _ (xz.pair (d+2)) (fun j x => xw.row (d+2) k j x+xz.row (d+2) k j x) s (xz.pair_map d p) t k
+  obtain ⟨W,w,f⟩ := r; refine ⟨W,w,?_⟩; intro x
+  unfold xt.source; unfold xz.matchings; rw [f,xw.target (d+2) k (by omega) x]
+  symm; exact xz.identity k (xw.A (d+2) x) (xw.B x) (xw.C x) (xw.D x)
+
++ db.w_exchange (d k : ℕ) (p : 2 ≤ d) (a : 0 < k) :
+    db.oldBelow d (xw.lines k 2 3) (xt.source k)
+  exact xz.restrict d k p a _ (xt.realize d k p a)
+
++ db.w_four_cap (d : ℕ) (p : 2 ≤ d) (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow d) V) :
+    V db.w_four ≤ 2
+  have e : V (sc.num db.old 2) = 2
+    unfold sc.num; rw [sc.diagonal db.old _ V v]; decide
+  have t := v.mono _ _ (db.w_four_below d p); rw [e] at t; exact t
+
++ db.w_bound (d k : ℕ) (p : 2 ≤ d) (a : 0 < k)
+    (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow d) V) :
+    V (dal.edge 0 2 k)*V (dal.edge 1 3 k) ≤
+    V (dal.edge 0 3 k)*V (dal.edge 1 2 k)+V (dal.edge 2 3 k)*V (dal.edge 0 1 k) +
+    (k:ℝ)*((k:ℝ)+3)/2
+  have h := v.mono _ _ (db.w_exchange d k p a)
+  unfold xt.source at h; rw [xz.bundle_price d V v,v.one,mul_one.real] at h
+  unfold xz.matchings at h; unfold xz.third at h; unfold xw.lines at h
+  rw [v.add,v.mul,v.mul,v.mul] at h
+  have z := mul_le_mul_of_nonneg_left.real _ _ _ (db.w_four_cap d p V v) (cast_nonneg.real k)
+  linarith

@@ -1,0 +1,48 @@
+-- Trilinear tests against a three-index real array. Each direction
+-- can be removed separately even when other directions are large.
+import finite_annihilator
+
+structure sl.Box := (a : ℕ) (b : ℕ) (p : ℕ) (u : ℝ) (v : ℝ)
+
+-> sl.test (D : sl.Box) (K : ℕ → ℕ → ℕ → ℝ) (x y z : ℕ → ℝ) : ℝ :=
+  ∑ k < D.p, z k * (∑ i < D.a, x i * (∑ j < D.b, y j * K i j k))
+
+-> sl.atom (X Y Z : ℕ → ℝ) (i j k : ℕ) : ℝ := X i * Y j * Z k
+
++ sl.atom_test (D : sl.Box) (X Y Z x y z : ℕ → ℝ) :
+    sl.test D (sl.atom X Y Z) x y z =
+      finite_l2.dot D.a x X * finite_l2.dot D.b y Y * finite_l2.dot D.p z Z
+  have a : ∀ i k, (∑ j < D.b, y j * sl.atom X Y Z i j k) =
+      finite_l2.dot D.b y Y * (X i * Z k)
+    intro i k; unfold finite_l2.dot; rw [←sum_mul_const.real]
+    apply sum_below.congr; intro j hj; unfold sl.atom; ring
+  have b : ∀ k, (∑ i < D.a, x i * (finite_l2.dot D.b y Y * (X i * Z k))) =
+      finite_l2.dot D.a x X * (finite_l2.dot D.b y Y * Z k)
+    intro k; unfold finite_l2.dot; rw [←sum_mul_const.real]
+    apply sum_below.congr; intro i hi; ring
+  unfold sl.test; simp only [a,b]
+  apply sum_below.scale.real; intro k hk; ring
+
++ sl.test_add (D : sl.Box) (K L : ℕ → ℕ → ℕ → ℝ) (x y z : ℕ → ℝ) :
+    sl.test D (fun i j k => K i j k + L i j k) x y z = sl.test D K x y z + sl.test D L x y z
+  unfold sl.test; simp only [left_distrib.real,sum_add.real]
+
++ sl.test_sum (D : sl.Box) (m : ℕ) (K : ℕ → ℕ → ℕ → ℕ → ℝ) (x y z : ℕ → ℝ) :
+    sl.test D (fun i j k => ∑ r < m, K r i j k) x y z = ∑ r < m, sl.test D (K r) x y z
+  induction m with m ih
+  · simp [sl.test,sum_below.zero.real]
+  · rw [succ_eq_add_one.nat]; simp only [sum_below_succ]
+    rw [sl.test_add D (fun i j k => ∑ r < m, K r i j k) (K m) x y z,ih]
+
+-> sl.target (A B : ℕ → ℕ) (i j k : ℕ) : ℝ := fp.unit (A k) i * fp.unit (B k) j
+
++ sl.target_test (D : sl.Box) (A B : ℕ → ℕ) (a : ∀ k < D.p, A k < D.a)
+    (b : ∀ k < D.p, B k < D.b) (x y z : ℕ → ℝ) :
+    sl.test D (sl.target A B) x y z = finite_l2.dot D.p z (fun k => x (A k)*y (B k))
+  unfold sl.test; apply sum_below.congr; intro k hk
+  have f : ∀ i, (∑ j < D.b, y j * sl.target A B i j k) = fp.unit (A k) i * y (B k)
+    intro i; rw [←fp.read D.b (B k) y (b k hk)]
+    apply sum_below.scale.real; intro j hj; unfold sl.target; ring
+  change z k * (∑ i < D.a, x i * (∑ j < D.b, y j * sl.target A B i j k)) = z k * (x (A k) * y (B k))
+  simp only [f]; rw [←fp.read D.a (A k) x (a k hk)]
+  congr 1; unfold finite_l2.dot; rw [←sum_mul_const.real]; apply sum_below.congr; intro i hi; ring

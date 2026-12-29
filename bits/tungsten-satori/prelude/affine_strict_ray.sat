@@ -1,0 +1,62 @@
+-- Feasibility of strict affine inequalities on a half-line.
+-- Every obstruction uses one non-increasing function at the origin,
+-- or one function of each strict sign.
+import finite_separation
+import realx
+
+-> ray.hit (xs : list α) (s b : α → ℝ) : Prop :=
+  ∃ x : ℝ, 0 ≤ x ∧ ∀ i ∈ xs, b i < s i*x
+
+-> ray.clear (xs : list α) (s b : α → ℝ) : Prop :=
+  (∀ j ∈ xs, s j ≤ 0 → b j < 0) ∧
+  ∀ i ∈ xs, 0 < s i → ∀ j ∈ xs, s j < 0 → s i*b j < s j*b i
+
++ ray.necessary (xs : list α) (s b : α → ℝ) (h : ray.hit xs s b) :
+    ray.clear xs s b
+  obtain ⟨x,p,t⟩ := h; constructor
+  · intro j m u
+    linarith [t j m,mul_le_mul_of_nonneg_right.real _ _ x u p]
+  · intro i m u j n v
+    have a : 0 < -s j := by linarith
+    linarith [mul_lt_mul_of_pos_left.real _ _ _ (t j n) u,mul_lt_mul_of_pos_left.real _ _ _ (t i m) a]
+
++ ray.root (s b : α → ℝ) (i : α) (p : s i ≠ 0) :
+    b i/s i*s i = b i
+  exact mul_div_cancel.real _ _ p
+
++ ray.separate (xs : list α) (s b : α → ℝ) (t : ray.clear xs s b) :
+    ∃ x : ℝ, 0 ≤ x ∧ ∀ i ∈ xs, (0 < s i → b i/s i < x) ∧ (s i < 0 → x < b i/s i)
+  have h : ∀ i ∈ xs, 0 < s i → ∀ j ∈ xs, s j < 0 → b i/s i < b j/s j
+    intro i m u j n v
+    apply (div_lt_iff.real _ _ _ u).mpr
+    have e : b j/s j*s j = b j := ray.root s b j (by linarith)
+    by_contra bad
+    have l : b j/s j*s i ≤ b i := by linarith
+    have q : 0 ≤ -s j := by linarith
+    linarith [mul_le_mul_of_nonneg_right.real _ _ _ l q,congrArg (fun x => x*s i) e,t.2 i m u j n v]
+  obtain ⟨l,r,e,p,q⟩ := fme.gap xs (fun i => 0 < s i) (fun i => s i < 0) (fun i => b i/s i) h
+  have a : ∀ j ∈ xs, s j < 0 → 0 < b j/s j
+    intro j n v; by_contra bad
+    have u : b j/s j ≤ 0 := by linarith
+    have w : 0 ≤ -s j := by linarith
+    linarith [mul_le_mul_of_nonneg_right.real _ _ _ u w,ray.root s b j (by linarith),t.1 j n (by linarith)]
+  by_cases k : l < 0
+  · refine ⟨0,by decide,?_⟩; intro i m; constructor
+    · intro u; linarith [p i m u]
+    · exact a i m
+  · refine ⟨(l+r)/2,by linarith,?_⟩; intro i m; constructor
+    · intro u; linarith [p i m u]
+    · intro v; linarith [q i m v]
+
++ ray.iff (xs : list α) (s b : α → ℝ) : ray.hit xs s b ↔ ray.clear xs s b
+  constructor
+  · exact ray.necessary xs s b
+  · intro t; obtain ⟨x,p,f⟩ := ray.separate xs s b t
+    refine ⟨x,p,?_⟩; intro i m
+    by_cases a : 0 < s i
+    · linarith [(div_lt_iff.real _ _ _ a).mp ((f i m).1 a)]
+    · by_cases k : s i < 0
+      · have q : 0 < -s i := by linarith
+        linarith [mul_lt_mul_of_pos_right.real _ _ _ ((f i m).2 k) q,ray.root s b i (by linarith)]
+      · have u : s i = 0 := by linarith
+        rw [u,zero_mul.real]; exact t.1 i m (by linarith)

@@ -1,0 +1,13 @@
+import graph47_table
+
++ tgr.eigenspace (F : ℕ → ℕ → ℝ) (h : srg.regular 165 36 3 9 F) (b : ℕ → ℝ)
+    (v : g47.set b) (w : finite_l2.dot 165 b (fp.apply 165 F b) = 594) (p : b 0 = 1) :
+    finite_l2.dot 165 (F 0) b = 9
+  rw [(g47.scalar_test F h b v w).2.2 0 (by decide),p]; decide
+
++ tgr.infer (B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : g47.table 960 B C) :
+    g47.block (g47.infer 960 B C) (B 959)
+  exact ((g47.validate 960 B C h).1 959 (by decide)).2
+
++ tgr.seed_size (B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : g47.table 960 B C) : g47.count 960 C 0 = 320
+  exact g47.seed_size 960 B C h

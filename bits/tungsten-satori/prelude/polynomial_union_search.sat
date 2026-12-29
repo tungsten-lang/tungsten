@@ -1,0 +1,51 @@
+-- Deciding the pointwise disjunction is useful for eliminating a
+-- quadratic variable. The two polynomials may share arbitrary roots.
+import polynomial_disjunction
+import mesh_budget
+
+-> ic.union_test (f g : list ℝ) (n : ℕ) (l h : ℝ) : Prop :=
+  ic.solve l h n f = ic_yes ∨ ic.solve l h n g = ic_yes ∨ ic.solve l h n (ic.opposed f g) = ic_yes
+
+-> ic.prove_either (f g : list ℝ) (n : ℕ) (l h : ℝ) : Prop :=
+  mesh.cut (ic.union_test f g) n n l h
+
++ ic.union_test_ok (f g : list ℝ) (m : ℕ) (a b : ℝ) (le : a ≤ b) (q : ic.union_test f g m a b) :
+    ic.either f g a b
+  apply ic.union_cell_ok; refine ⟨le,?_⟩
+  obtain u | u := q
+  · left; exact ic.yes_sound a b le m f u
+  · right; obtain v | v := u
+    · left; exact ic.yes_sound a b le m g v
+    · right; exact ic.yes_sound a b le m _ v
+
++ ic.either_sound (f g : list ℝ) (n : ℕ) (l h : ℝ) (ord : l ≤ h) (p : ic.prove_either f g n l h) :
+    ic.either f g l h
+  exact mesh.cut_ok (ic.union_test f g) (fun x => 0 ≤ ic.eval x f ∨ 0 ≤ ic.eval x g) (ic.union_test_ok f g) n n l h ord p
+
++ ic.yes_eventual (f : list ℝ) (l h : ℝ) (ord : l ≤ h) (p : ic.on_interval l h f) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ic.solve l h m f = ic_yes
+  obtain ⟨n,g⟩ := ic.solve_eventual l h ord f
+  use n; intro m le
+  exact (ic.finish_iff _ _ _ _ (ic.solve_ok l h ord m f) (g m le)).1.mp p
+
++ ic.union_eventual (f g : list ℝ) (l h : ℝ) (p : ic.union_cell f g l h) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ic.union_test f g m l h
+  obtain u | u := p.2
+  · obtain ⟨n,k⟩ := ic.yes_eventual _ _ _ p.1 u
+    use n; intro m le; left; exact k m le
+  · obtain v | v := u
+    · obtain ⟨n,k⟩ := ic.yes_eventual _ _ _ p.1 v
+      use n; intro m le; right; left; exact k m le
+    · obtain ⟨n,k⟩ := ic.yes_eventual _ _ _ p.1 v
+      use n; intro m le; right; right; exact k m le
+
++ ic.either_eventual (f g : list ℝ) (l h : ℝ) (ord : l ≤ h) (p : ic.either f g l h) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ic.prove_either f g m l h
+  exact mesh.diagonal (ic.union_test f g) _ (ic.union_eventual f g) l h ord (ic.union_cell_local f g l h p)
+
++ ic.either_iff (f g : list ℝ) (l h : ℝ) (ord : l ≤ h) :
+    ic.either f g l h ↔ ∃ n, ic.prove_either f g n l h
+  constructor
+  · intro p; obtain ⟨n,k⟩ := ic.either_eventual f g l h ord p
+    exact ⟨n,k n (by omega)⟩
+  · intro p; obtain ⟨n,k⟩ := p; exact ic.either_sound f g n l h ord k

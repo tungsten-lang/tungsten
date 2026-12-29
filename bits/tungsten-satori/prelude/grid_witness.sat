@@ -1,0 +1,91 @@
+-- Return an actual grid point, even if no predicate succeeds.
+-- An outer search may vary its predicate with the accuracy of an
+-- inner search. Eventual success at a point suffices.
+import grid_detection
+
+-> grid.pick (P : ℝ → Prop) : ℕ → ℝ → ℝ → ℝ
+  | 0, l, h => if P l then l else h
+  | n+1, l, h => if P (grid.pick P n l ((l+h)/2)) then grid.pick P n l ((l+h)/2)
+    else grid.pick P n ((l+h)/2) h
+
+-> grid.hit (P : ℝ → Prop) (n : ℕ) (l h : ℝ) : Prop := P (grid.pick P n l h)
+
++ grid.pick_mem (P : ℝ → Prop) (n : ℕ) :
+    ∀ l h, l ≤ h → l ≤ grid.pick P n l h ∧ grid.pick P n l h ≤ h
+  induction n with l h ord n ih l h ord
+  · simp only [grid.pick]
+    by_cases e : P l
+    · rw [if_pos e]; constructor <;> linarith
+    · rw [if_neg e]; constructor <;> linarith
+  · rw [succ_eq_add_one.nat]; simp only [grid.pick]
+    by_cases e : P (grid.pick P n l ((l+h)/2))
+    · obtain ⟨u,v⟩ := ih l ((l+h)/2) (by linarith)
+      rw [if_pos e]; constructor <;> linarith
+    · obtain ⟨u,v⟩ := ih ((l+h)/2) h (by linarith)
+      rw [if_neg e]; constructor <;> linarith
+
++ grid.hit_zero (P : ℝ → Prop) (l h : ℝ) :
+    grid.hit P 0 l h ↔ P l ∨ P h
+  unfold grid.hit; simp only [grid.pick]
+  by_cases p : P l
+  · rw [if_pos p]; exact ⟨by intro u; left; exact u,by intro u; exact p⟩
+  · rw [if_neg p]; constructor
+    · intro u; right; exact u
+    · intro t; obtain u | v := t; exact False.elim (p u); exact v
+
++ grid.hit_next (P : ℝ → Prop) (n : ℕ) (l h : ℝ) :
+    grid.hit P (n+1) l h ↔ grid.hit P n l ((l+h)/2) ∨ grid.hit P n ((l+h)/2) h
+  unfold grid.hit; simp only [grid.pick]
+  by_cases p : P (grid.pick P n l ((l+h)/2))
+  · rw [if_pos p]; exact ⟨by intro u; left; exact u,by intro u; exact p⟩
+  · rw [if_neg p]; constructor
+    · intro u; right; exact u
+    · intro t; obtain u | v := t; exact False.elim (p u); exact v
+
++ grid.endpoints (P : ℝ → Prop) (m : ℕ) :
+    ∀ l h, P l ∨ P h → grid.hit P m l h
+  induction m with l h p m ih l h p
+  · exact (grid.hit_zero P l h).mpr p
+  · rw [succ_eq_add_one.nat,grid.hit_next]
+    obtain a | b := p
+    · left; exact ih l ((l+h)/2) (by left; exact a)
+    · right; exact ih ((l+h)/2) h (by right; exact b)
+
++ grid.deeper (P : ℝ → Prop) (n : ℕ) :
+    ∀ m l h, n ≤ m → grid.hit P n l h → grid.hit P m l h
+  induction n with m l h le p n ih m l h le p
+  · exact grid.endpoints P m l h ((grid.hit_zero P l h).mp p)
+  · cases m with j
+    · omega
+    · rw [succ_eq_add_one.nat,grid.hit_next] at p ⊢
+      obtain a | b := p
+      · left; exact ih j _ _ (by omega) a
+      · right; exact ih j _ _ (by omega) b
+
+-> grid.later (P : ℕ → ℝ → Prop) (n : ℕ) (l h : ℝ) : Prop :=
+  ∃ k : ℕ, ∀ m : ℕ, k ≤ m → grid.hit (P m) n l h
+
++ grid.nested (Q : ℝ → Prop) (P : ℕ → ℝ → Prop)
+    (good : ∀ x, Q x → ∃ n : ℕ, ∀ m : ℕ, n ≤ m → P m x) :
+    grid.Cover Q (grid.later P)
+  constructor
+  · intro l h t; obtain a | b := t
+    · obtain ⟨n,f⟩ := good l a
+      use n; intro m le; exact grid.endpoints (P m) 0 l h (by left; exact f m le)
+    · obtain ⟨n,f⟩ := good h b
+      use n; intro m le; exact grid.endpoints (P m) 0 l h (by right; exact f m le)
+  · intro n l h t; obtain a | b := t
+    · obtain ⟨k,f⟩ := a
+      use k; intro m le; rw [grid.hit_next]; left; exact f m le
+    · obtain ⟨k,f⟩ := b
+      use k; intro m le; rw [grid.hit_next]; right; exact f m le
+
++ grid.diagonal_search (f g : ℝ → ℝ) (P : ℕ → ℝ → Prop)
+    (good : ∀ x, f x < g x → ∃ n : ℕ, ∀ m : ℕ, n ≤ m → P m x)
+    (l h x : ℝ) (lo : l ≤ x) (hi : x ≤ h)
+    (cf : continuous_at f x) (cg : continuous_at g x) (gap : f x < g x) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → P m (grid.pick (P m) m l h)
+  have cover := grid.nested (fun z => f z < g z) P good
+  obtain ⟨k,t⟩ := grid.strict f g _ cover l h x lo hi cf cg gap
+  obtain ⟨j,s⟩ := t k (by omega)
+  use j+k; intro m le; exact grid.deeper (P m) k m l h (by omega) (s m (by omega))

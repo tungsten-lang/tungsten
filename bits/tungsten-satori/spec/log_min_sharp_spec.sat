@@ -1,0 +1,55 @@
+-- Each half of an equality is counted separately. A corner
+-- witness can need all three rows even when every point is lost.
+import log_min_sharp
+
+-> mct4.point : qp.Rule := mlp.worst pg_many
+-> mct4.twice : qp.Rule := qp_or mct4.point mct4.point
+-> mct4.mixed : qp.Rule := qp_or mct4.point (mlp.worst pg_some)
+-> mct4.charge (d : ℕ) (f : qp.Rule) (t : pg.Test) (n : ℕ) : Prop :=
+  mlp.min_check d f t (mlp.minimize d f t) ∧ mnc.cost (mlp.minimize d f t) = n
+
++ mct4.pair : mct4.charge 0 mct4.point pg_many 4
+  decide
+
++ mct4.exists : mlp.rule 0 mct4.point pg_some
+  decide
+
++ mct4.area : mct4.charge 1 mct4.point pg_area 2
+  decide
+
++ mct4.empty : mct4.charge 5 (mlp.worst pg_some) pg_some 3
+  decide
+
++ mct4.face : mct4.charge 0 (mlp.worst pg_area) pg_area 3
+  decide
+
++ mct4.nonempty : mlp.rule 0 (mlp.worst pg_area) pg_some
+  decide
+
++ mct4.double : mct4.charge 1 mct4.twice pg_many 8
+  decide
+
++ mct4.seven : mct4.charge 0 mct4.mixed pg_many 7
+  decide
+
++ mct4.fewer : ¬mlp.min_check 0 mct4.twice pg_many (mlp.minimize 0 mct4.point pg_many)
+  decide
+
++ mct4.possible (d : ℕ) :
+    ∀ f ws, length (mlp.clauses f False) = 17 → mlp.min_check d f pg_many ws → mnc.cost ws ≤ 68
+  exact (mlp.bound_iff d 16 pg_many 68).mpr (by decide)
+
++ mct4.impossible (d : ℕ) :
+    ¬(∀ f ws, length (mlp.clauses f False) = 17 → mlp.min_check d f pg_many ws → mnc.cost ws ≤ 67)
+  intro h
+  have v : ¬(mnc.bound pg_many * (16+1) ≤ 67) := by decide
+  exact v ((mlp.bound_iff d 16 pg_many 67).mp h)
+
+#axioms mlp.tight_all
+#axioms mnc.replay_append
+#axioms mlp.min_or
+#axioms mlp.min_add
+#axioms mlp.attains_max
+#axioms mlp.bound_iff
+#axioms mlp.sharp
+#axioms mct4.impossible

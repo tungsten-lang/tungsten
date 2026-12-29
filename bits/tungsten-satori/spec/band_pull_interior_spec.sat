@@ -1,0 +1,65 @@
+import band_fast_dimension
+-> xbh.w : rb.Band := rb.Band.mk 1 2 [2] [0,2] [0,1]
+-> xbh.flat : rb.Band := rb.Band.mk 1 2 [2] [2] [0,1]
+-> xbh.all : fq.Form := fq_eq []
+-> xbh.order : fq.Form := fq_pos [[0,1,0],[-1],[]]
+-> xbh.edge : tf.Point := tf.Point.mk (alg.Root.mk [-1,1] 1 2) (tf.Root.mk [[0],[1]] 0 1)
+
++ xbh.ok : rb.admissible xbh.w
+  refine ⟨by decide,?_⟩; intro x i j; change 1 ≤ x at i
+  change 0 < ic.eval x [0,1] ∧ ic.eval x [2] ≤ ic.eval x [0,2]
+  simp only [ic.eval]; constructor <;> linarith
+
++ xbh.parameter_box : tf.interior (rb.frame xbh.flat) (fq.pull xbh.flat xbh.all)
+  decide
+
++ xbh.collapsed : ¬rb.has_room xbh.flat xbh.all
+  decide
+
++ xbh.pinched : rb.has_room xbh.w xbh.all
+  decide
+
++ xbh.image : rb.quick xbh.flat xbh.all = pg_curve
+  decide
+
++ xbh.point : rb.quick xbh.w (fq_eq [[-1,1]]) = pg_finite
+  decide
+
++ xbh.curve : rb.quick xbh.w (fq_eq [[-2],[0,1]]) = pg_curve
+  decide
+
++ xbh.trim : pg.normalize xbh.order = fq_pos [[0,1],[-1]]
+  decide
+
++ xbh.above : rb.quick xbh.w xbh.order = pg_open
+  decide
+
++ xbh.below : rb.quick xbh.w (fq_pos [[0,-1],[1]]) = pg_open
+  decide
+
++ xbh.off : rb.quick xbh.w (fq_pos [[2],[0,-1]]) = pg_empty
+  decide
+
++ xbh.agree : rb.dimension xbh.w xbh.order = pg_open
+  rw [←rb.quick_eq xbh.w xbh.ok]; exact xbh.above
+
++ xbh.edge_ok : tf.verify (rb.frame xbh.w) (pg.core (fq.pull xbh.w xbh.all)) xbh.edge
+  decide
+
+-- A core witness at the pinch itself is sufficient. The surrounding
+-- columns contain infinitely many distinct image points.
++ xbh.certificate : pg.box (rb.pairs xbh.w xbh.all)
+  exact (rb.room_cert xbh.w xbh.ok xbh.all).mpr ⟨by decide,by decide,xbh.edge,xbh.edge_ok⟩
+
++ xbh.find :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n →
+      tf.verify (rb.frame xbh.w) (pg.core (fq.pull xbh.w xbh.all))
+        (tf.find (rb.frame xbh.w) (pg.core (fq.pull xbh.w xbh.all)) n n)
+  exact rb.room_find xbh.w xbh.ok xbh.all xbh.certificate
+
+#axioms rb.wide_pull_iff
+#axioms rb.rich_pull_iff
+#axioms rb.room_cert
+#axioms rb.quick_eq
+#axioms xbh.agree
+#axioms xbh.find

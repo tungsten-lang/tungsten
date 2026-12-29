@@ -1,0 +1,54 @@
+-- Tight support bounds for all nested modes and all size tests.
+import log_many_core
+import log_helly_modes
+import log_helly_sharp
+
+-> mnc.limit (b c : Prop) : ℕ := if b → c then 3 else 4
+
+-> mnc.bound : pg.Test → ℕ
+  | pg_some => 3
+  | pg_many => 4
+  | pg_area => 3
+
++ mnc.three (rs : list fme.Row) (b c : Prop) (e : b → c) (k : ¬fme.query rs b c) :
+    ∃ ys, length ys ≤ 3 ∧ (∀ r ∈ ys, r ∈ rs) ∧ ¬fme.query ys b c
+  by_contra h; apply k; rw [phx.mode_triples rs b c e]
+  intro i u j v l w; by_contra n
+  apply h; refine ⟨[i,j,l],by decide,?_,n⟩
+  rw [←list.all_iff]; simp only [all]; exact ⟨u,v,w⟩
+
++ mnc.query_bound (rs : list fme.Row) (b c : Prop) (k : ¬fme.query rs b c) :
+    ∃ ys, length ys ≤ mnc.limit b c ∧ (∀ r ∈ ys, r ∈ rs) ∧ ¬fme.query ys b c
+  unfold mnc.limit; by_cases h : b → c
+  · rw [if_pos h]; exact mnc.three _ _ _ h k
+  · rw [if_neg h]; exact frc.small rs b c k
+
++ mnc.test_bound (rs : list fme.Row) (t : pg.Test) (k : ¬fme.test rs t) :
+    ∃ ys, length ys ≤ mnc.bound t ∧ (∀ r ∈ ys, r ∈ rs) ∧ ¬fme.test ys t
+  cases t with k k k
+  · exact mnc.three rs False False (by tauto) k
+  · exact mnc.many _ k
+  · exact mnc.three rs True True (by tauto) k
+
++ mnc.sharp_many : ¬fme.test phx.diagonals pg_many ∧
+    ∀ ys, length ys ≤ 3 → (∀ a ∈ ys, a ∈ phx.diagonals) → fme.test ys pg_many
+  refine ⟨by decide,?_⟩; intro ys m h
+  simp only [fme.test,fme.mode]; left; exact phx.four_needed.2 ys m h
+
++ mnc.sharp_area : ¬fme.test phx.triangle pg_area ∧
+    ∀ ys, length ys ≤ 2 → (∀ a ∈ ys, a ∈ phx.triangle) → fme.test ys pg_area
+  rw [←phx.local_ok phx.triangle 2 (fun ys => fme.test ys pg_area)]; decide
+
++ mnc.sharp_fiber : ¬fme.query phx.triangle False True ∧
+    ∀ ys, length ys ≤ 2 → (∀ a ∈ ys, a ∈ phx.triangle) → fme.query ys False True
+  rw [←phx.local_ok phx.triangle 2 (fun ys => fme.query ys False True)]; decide
+
++ mnc.sharp (t : pg.Test) :
+    ∃ rs, ¬fme.test rs t ∧ ∀ ys, length ys < mnc.bound t → (∀ a ∈ ys, a ∈ rs) → fme.test ys t
+  cases t
+  · refine ⟨phx.triangle,phx.sharp.1,?_⟩
+    intro ys m h; simp only [mnc.bound] at m; exact phx.sharp.2 ys (by omega) h
+  · refine ⟨phx.diagonals,mnc.sharp_many.1,?_⟩
+    intro ys m h; simp only [mnc.bound] at m; exact mnc.sharp_many.2 ys (by omega) h
+  · refine ⟨phx.triangle,mnc.sharp_area.1,?_⟩
+    intro ys m h; simp only [mnc.bound] at m; exact mnc.sharp_area.2 ys (by omega) h

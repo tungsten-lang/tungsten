@@ -1,0 +1,48 @@
+import band_formula
+
+-- On the band x² ≤ y ≤ x, both edges collapse when x=0 or 1.
+-> fb.w : rb.Band := rb.Band.mk 0 1 [0,0,1] [0,1] [1]
+-> fb.flat : rb.Band := rb.Band.mk 0 1 [0,1] [0,1] [1]
+-> fb.pole : rb.Band := rb.Band.mk 0 1 [] [1] [1,-4,4]
+-> fb.cross : rb.Band := rb.Band.mk 0 1 [] [3,-16,16] [1]
+-> fb.p : list (list ℝ) := [[0,1],[-1]]
+-> fb.top : fq.Form := fq_eq fb.p
+-> fb.middle : fq.Form := fq_and fb.top (fq_eq [[-1,2]])
+
++ fb.touch : rb.exact fb.w fb.p ∧ ¬rb.strict fb.w fb.p
+  decide
+
++ fb.witness : ∃ x y, rb.inside fb.w x y ∧ br.value x y fb.p = 0
+  exact (rb.contact_iff fb.w fb.p fb.touch.1).mp fb.touch.2
+
++ fb.raised : rb.strict fb.w [[1,1],[-1]]
+  decide
+
++ fb.single : rb.sat fb.w fb.middle
+  decide
+
++ fb.actual : ∃ x y, rb.inside fb.w x y ∧ fq.at x y fb.middle
+  exact ((rb.sat_iff fb.w fb.middle).mp fb.single).2
+
++ fb.boundary : rb.sat fb.w fb.top ∧ ¬rb.all fb.w fb.top
+  decide
+
++ fb.collapse : rb.all fb.flat fb.top ∧ ¬rb.strict fb.flat fb.p
+  decide
+
++ fb.always : ∀ x y, rb.inside fb.flat x y → fq.at x y fb.top
+  exact ((rb.all_iff fb.flat fb.top).mp fb.collapse.1).2
+
++ fb.invalid : ¬rb.strict fb.pole [[1]] ∧ ¬rb.all fb.pole (fq_pos [[1]]) ∧ ¬rb.sat fb.cross fb.top
+  decide
+
+#axioms rb.pull_positive
+#axioms rb.strict_iff
+#axioms rb.contact_iff
+#axioms rb.pull_zero
+#axioms fq.band_iff
+#axioms rb.sat_iff
+#axioms rb.all_iff
+#axioms fb.witness
+#axioms fb.actual
+#axioms fb.always

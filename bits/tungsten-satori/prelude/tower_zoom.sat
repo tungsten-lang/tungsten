@@ -1,0 +1,51 @@
+-- Refine arbitrary validated input. No new search or projection,
+-- and no lower bound on either requested depth.
+import tower_certificate
+
+-> alg.zoom (a : alg.Root) (n : ℕ) : alg.Root :=
+  alg.bisect a.poly (qf_eq []) n a.lo a.hi
+
++ alg.zoom_box (a : alg.Root) (x : ℝ) (v : alg.Value a x) (n : ℕ) :
+    alg.Box a.poly a.lo a.hi x n (alg.zoom a n)
+  unfold alg.zoom; apply alg.bisect_box
+  refine ⟨v.low,v.high,v.zero,by change (0 : ℝ) = 0; rfl,?_⟩
+  intro y l h z w; rw [v.only y l h z]; linarith
+
++ alg.zoom_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (n : ℕ) :
+    alg.Value (alg.zoom a n) x
+  have b := alg.zoom_box a x v n
+  refine ⟨b.low,b.high,?_,?_,?_⟩
+  · rw [b.poly]; exact v.zero
+  · intro t l h z; rw [b.poly] at z
+    exact v.only t (by linarith [b.lower]) (by linarith [b.upper]) z
+  · rw [b.poly]; exact v.live
+
+-> tf.window (c : tf.Point) : tf.Rect := tf.Rect.mk c.a.lo c.a.hi c.b.lo c.b.hi
+-> tf.zoom (c : tf.Point) (n m : ℕ) : tf.Point :=
+  tf.Point.mk (alg.zoom c.a n) (tf.bisect c.a c.b.rows (fq_eq []) m c.b.lo c.b.hi)
+
++ tf.zoom_second (c : tf.Point) (x y : ℝ) (v : tf.Value c.a c.b x y) (n m : ℕ) :
+    tf.at x (tf.zoom c n m).b = alg.zoom (tf.at x c.b) m
+  change tf.at x (tf.bisect c.a c.b.rows (fq_eq []) m c.b.lo c.b.hi) = alg.zoom (tf.at x c.b) m
+  rw [tf.bisect_at c.a x v.first c.b.rows v.second.live]; rfl
+
++ tf.zoom_at (c : tf.Point) (x y : ℝ) (v : tf.Value c.a c.b x y) (n m : ℕ) :
+    tf.Encloses (tf.window c) (tf.zoom c n m) x y n m
+  have a := alg.zoom_box c.a x v.first n
+  have b := alg.zoom_box (tf.at x c.b) y v.second m
+  have u := alg.zoom_at (tf.at x c.b) y v.second m
+  rw [←tf.zoom_second c x y v n m] at b u
+  exact ⟨⟨alg.zoom_at c.a x v.first n,u⟩,a.lower,a.upper,b.lower,b.upper,a.width,b.width⟩
+
++ tf.zoom_verify (r : tf.Rect) (f : fq.Form) (c : tf.Point) (ok : tf.verify r f c) (n m : ℕ) :
+    tf.verify r f (tf.zoom c n m) ∧ tf.same c.a c.b (tf.zoom c n m).a (tf.zoom c n m).b
+  obtain ⟨x,y,k,v,w⟩ := tf.sound r f c ok
+  have z := tf.zoom_at c x y v n m
+  have t := tf.verify_of (tf.window c) f _ x y n m z w
+  refine ⟨?_,(tf.same_iff _ _ _ _ x y x y v z.value).mpr ⟨rfl,rfl⟩⟩
+  obtain ⟨i,j,a,l,h,q,s⟩ := ok
+  have left : c.a.lo ≤ ((tf.zoom c n m).a).lo := z.left
+  have right : ((tf.zoom c n m).a).hi ≤ c.a.hi := z.right
+  have bottom : c.b.lo ≤ ((tf.zoom c n m).b).lo := z.bottom
+  have top : ((tf.zoom c n m).b).hi ≤ c.b.hi := z.top
+  exact ⟨by linarith,by linarith,t.2.2.1,by linarith,by linarith,t.2.2.2.2.2⟩

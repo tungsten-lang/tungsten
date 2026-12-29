@@ -1,0 +1,27 @@
+-- Recover a k-dimensional Euclidean Gram representation from the
+-- trace and the projection equation, including the zero projection.
+import finite_projection_pivot
+
++ fpr.gram (n : ℕ) (c : ℝ) (p : 0 < c) :
+    ∀ k : ℕ, ∀ M, fpr.law n c M → (∑ i < n, M i i) = (k:ℝ)*c →
+      ∃ A, ∀ i < n, ∀ j < n, finite_l2.dot k (A i) (A j) = M i j
+  induction k with M h t k ih M h t
+  · rw [cast_zero.real,zero_mul.real] at t
+    have z := (sum_below.eq_zero_iff.real (fun i => M i i) n (fpr.diagonal n c p M h)).mp t
+    refine ⟨fun i j => 0,?_⟩
+    intro i hi j hj; rw [fdj.zero]
+    have b := h i hi i hi; rw [z i hi,mul_zero.real] at b
+    exact (fsq.norm_zero n (M i) b j hj).symm
+  · rw [succ_eq_add_one.nat] at t ⊢
+    rw [cast_add.real,cast_one.real] at t
+    have a : 0 < ∑ i < n, M i i := by rw [t]; exact mul_pos.real _ _ (by linarith [cast_nonneg.real k]) p
+    obtain ⟨v,u,e⟩ := fpr.pivot n c p M h a
+    obtain ⟨B,b⟩ := ih (fpr.residual M v) (fpr.step n c M h v u e) (by rw [fpr.trace,t,u]; ring)
+    refine ⟨fun i => fdj.join k (B i) (fun j => v i),?_⟩
+    intro i hi j hj
+    rw [fdj.append,b i hi j hj,fpr.residual]; ring
+
++ fpr.rescale (n : ℕ) (M : ℕ → ℕ → ℝ) (a b c : ℝ)
+    (h : fpr.law n b M) (q : a*b = c) :
+    fpr.law n c (fun i => fdj.scale a (M i))
+  intro i hi j hj; rw [fdj.mul,h i hi j hj,fdj.scale,←q]; ring

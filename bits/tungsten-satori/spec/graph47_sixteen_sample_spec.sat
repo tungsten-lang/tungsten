@@ -1,0 +1,16 @@
+import graph47_sixteen_sample
+
+import simple_pairing_sixteen
+
++ xtt.table : fqm.near 47 1112 ↔ ∃ B, g47.table 944 B g47.band
+  rw [←fxt.short,g47.sixteen_short]
+
++ xtt.sample : (∃ d R S Y, g47.sample944 d R S Y) ↔
+    ∃ d R S Y, g47.store 912 d R S Y ∧ g47.screen32 (g47.unpack d R S Y)
+  rw [←g47.sample944_iff,g47.sample32_iff]
+
++ xtt.screen (B : ℕ → ℕ → ℝ) : g47.screen32 B ↔ g47.screen33 B
+  rw [←g47.fewer32,←g47.fewer33]
+
++ xtt.bits : 46860+44 = 46904 ∧ 912+32 = 944 ∧ 168+944 = 1112
+  decide

@@ -1,0 +1,163 @@
+-- Exact description of what the triangle inequalities, the
+-- two-path lower term in the book inequality, and the rank-seven
+-- upper bound can prove together. The separating matrices in
+-- this argument are test prices, with no spectrality assumption.
+import five_rank_witness
+
++ fr.cuts (x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) (h : fr.All x01 x02 x03 x04 x12 x13 x14 x23 x24 x34) :
+    five.Cuts x01 x02 x03 x04 x12 x13 x14 x23 x24 x34
+  have c := fr.cut_test x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 h
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · linarith [c 1 1 1 1 0 0 0 0 0 0 (by decide)]
+  · linarith [c 1 0 0 0 1 1 1 0 0 0 (by decide)]
+  · linarith [c 0 1 0 0 1 0 0 1 1 0 (by decide)]
+  · linarith [c 0 0 1 0 0 1 0 1 0 1 (by decide)]
+  · linarith [c 0 0 0 1 0 0 1 0 1 1 (by decide)]
+  · linarith [c 0 1 1 1 1 1 1 0 0 0 (by decide)]
+  · linarith [c 1 0 1 1 1 0 0 1 1 0 (by decide)]
+  · linarith [c 1 1 0 1 0 1 0 1 0 1 (by decide)]
+  · linarith [c 1 1 1 0 0 0 1 0 1 1 (by decide)]
+  · linarith [c 1 1 0 0 0 1 1 1 1 0 (by decide)]
+  · linarith [c 1 0 1 0 1 0 1 1 0 1 (by decide)]
+  · linarith [c 1 0 0 1 1 1 0 0 1 1 (by decide)]
+  · linarith [c 0 1 1 0 1 1 0 0 1 1 (by decide)]
+  · linarith [c 0 1 0 1 1 0 1 1 0 1 (by decide)]
+  · linarith [c 0 0 1 1 0 1 1 1 1 0 (by decide)]
+
++ fr.rules (x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) (h : fr.All x01 x02 x03 x04 x12 x13 x14 x23 x24 x34) :
+    fr.Rules x01 x02 x03 x04 x12 x13 x14 x23 x24 x34
+  have t := fr.mix_test x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 h
+  have c0 : fr.Fits 1 2 1 1 1 1 0 0 0 0 0 0 := by decide
+  have c1 : fr.Fits 1 2 1 0 0 0 1 1 1 0 0 0 := by decide
+  have c2 : fr.Fits 1 2 0 1 0 0 1 0 0 1 1 0 := by decide
+  have c3 : fr.Fits 1 2 0 0 1 0 0 1 0 1 0 1 := by decide
+  have c4 : fr.Fits 1 2 0 0 0 1 0 0 1 0 1 1 := by decide
+  have c01 : fr.Fits 1 2 0 1 1 1 1 1 1 0 0 0 := by decide
+  have c02 : fr.Fits 1 2 1 0 1 1 1 0 0 1 1 0 := by decide
+  have c03 : fr.Fits 1 2 1 1 0 1 0 1 0 1 0 1 := by decide
+  have c04 : fr.Fits 1 2 1 1 1 0 0 0 1 0 1 1 := by decide
+  have c12 : fr.Fits 1 2 1 1 0 0 0 1 1 1 1 0 := by decide
+  have c13 : fr.Fits 1 2 1 0 1 0 1 0 1 1 0 1 := by decide
+  have c14 : fr.Fits 1 2 1 0 0 1 1 1 0 0 1 1 := by decide
+  have c23 : fr.Fits 1 2 0 1 1 0 1 1 0 0 1 1 := by decide
+  have c24 : fr.Fits 1 2 0 1 0 1 1 0 1 1 0 1 := by decide
+  have c34 : fr.Fits 1 2 0 0 1 1 0 1 1 1 1 0 := by decide
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · have u := t 2 1 1 1 1 1 1 2 2 2 (by decide)
+    refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    · have v := u _ _ _ _ _ _ _ _ _ _ c2; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c3; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c4; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c02; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c03; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c04; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c12; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c13; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c14; unfold fr.allowed at v ⊢; linarith
+  · have u := t 1 2 1 1 1 2 2 1 1 2 (by decide)
+    refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    · have v := u _ _ _ _ _ _ _ _ _ _ c1; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c3; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c4; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c01; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c03; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c04; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c12; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c23; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c24; unfold fr.allowed at v ⊢; linarith
+  · have u := t 1 1 2 1 2 1 2 1 2 1 (by decide)
+    refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    · have v := u _ _ _ _ _ _ _ _ _ _ c1; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c2; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c4; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c01; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c02; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c04; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c13; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c23; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c34; unfold fr.allowed at v ⊢; linarith
+  · have u := t 1 1 1 2 2 2 1 2 1 1 (by decide)
+    refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    · have v := u _ _ _ _ _ _ _ _ _ _ c1; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c2; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c3; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c01; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c02; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c03; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c14; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c24; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c34; unfold fr.allowed at v ⊢; linarith
+  · have u := t 1 1 2 2 2 1 1 1 1 2 (by decide)
+    refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    · have v := u _ _ _ _ _ _ _ _ _ _ c0; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c3; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c4; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c01; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c13; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c14; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c02; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c23; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c24; unfold fr.allowed at v ⊢; linarith
+  · have u := t 1 2 1 2 1 2 1 1 2 1 (by decide)
+    refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    · have v := u _ _ _ _ _ _ _ _ _ _ c0; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c2; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c4; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c01; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c12; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c14; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c03; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c23; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c34; unfold fr.allowed at v ⊢; linarith
+  · have u := t 1 2 2 1 1 1 2 2 1 1 (by decide)
+    refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    · have v := u _ _ _ _ _ _ _ _ _ _ c0; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c2; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c3; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c01; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c12; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c13; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c04; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c24; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c34; unfold fr.allowed at v ⊢; linarith
+  · have u := t 2 1 1 2 1 1 2 2 1 1 (by decide)
+    refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    · have v := u _ _ _ _ _ _ _ _ _ _ c0; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c1; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c4; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c02; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c12; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c24; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c03; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c13; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c34; unfold fr.allowed at v ⊢; linarith
+  · have u := t 2 1 2 1 1 2 1 1 2 1 (by decide)
+    refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    · have v := u _ _ _ _ _ _ _ _ _ _ c0; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c1; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c3; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c02; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c12; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c23; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c04; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c14; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c34; unfold fr.allowed at v ⊢; linarith
+  · have u := t 2 2 1 1 2 1 1 1 1 2 (by decide)
+    refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    · have v := u _ _ _ _ _ _ _ _ _ _ c0; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c1; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c2; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c03; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c13; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c23; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c04; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c14; unfold fr.allowed at v ⊢; linarith
+    · have v := u _ _ _ _ _ _ _ _ _ _ c24; unfold fr.allowed at v ⊢; linarith
+
++ fr.complete (x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ) :
+    fr.All x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 ↔
+      five.Cuts x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 ∧ fr.Rules x01 x02 x03 x04 x12 x13 x14 x23 x24 x34
+  constructor
+  · intro h; exact ⟨fr.cuts _ _ _ _ _ _ _ _ _ _ h,fr.rules _ _ _ _ _ _ _ _ _ _ h⟩
+  · intro h d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 m
+    exact fr.compare x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 h.1 h.2 d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 m.1 m.2

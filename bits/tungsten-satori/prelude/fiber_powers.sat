@@ -1,0 +1,73 @@
+-- All atoms must use the same substitution y ↦ yⁿ. Check all
+-- supports first, then compress the whole formula or leave it alone.
+import rectangle_powers
+import fiber_quantifiers
+
+-> fq.spaced (k : ℕ) : fq.Form → Prop
+  | fq_pos p => bp.spaced k p 0
+  | fq_eq p => bp.spaced k p 0
+  | fq_or a b => fq.spaced k a ∧ fq.spaced k b
+  | fq_and a b => fq.spaced k a ∧ fq.spaced k b
+
+-> fq.select (k : ℕ) : fq.Form → fq.Form
+  | fq_pos p => fq_pos (bp.select k p 0)
+  | fq_eq p => fq_eq (bp.select k p 0)
+  | fq_or a b => fq_or (fq.select k a) (fq.select k b)
+  | fq_and a b => fq_and (fq.select k a) (fq.select k b)
+
++ fq.select_at (k : ℕ) (f : fq.Form) (x y : ℝ) (ok : fq.spaced k f) :
+    fq.at x y f ↔ fq.at x (y^(k+1)) (fq.select k f)
+  induction f with p ok p ok a b i j ok a b i j ok
+  · simp only [fq.at,fq.select,bp.select_eval k x y p 0 ok,pow_zero.real,one_mul.real]
+  · simp only [fq.at,fq.select,bp.select_eval k x y p 0 ok,pow_zero.real,one_mul.real]
+  · change fq.spaced k a ∧ fq.spaced k b at ok
+    simp only [fq.at,fq.select,i ok.1,j ok.2]
+  · change fq.spaced k a ∧ fq.spaced k b at ok
+    simp only [fq.at,fq.select,i ok.1,j ok.2]
+
+-> fq.compress (n : ℕ) (f : fq.Form) : fq.Form :=
+  if n ≠ 0 ∧ fq.spaced (n-1) f then fq.select (n-1) f else f
+
++ fq.compress_has (n : ℕ) (f : fq.Form) (x : ℝ) :
+    qe.has (fq.compress n f) x ↔ qe.has f x
+  unfold fq.compress; by_cases z : n ≠ 0 ∧ fq.spaced (n-1) f
+  · rw [if_pos z]; have a : n-1+1 = n := by have r := z.1; omega
+    constructor
+    · intro u; obtain ⟨t,i,j,v⟩ := u
+      obtain ⟨y,r,s,w⟩ := bp.unit_root n z.1 t i j
+      refine ⟨y,r,s,?_⟩; rw [fq.select_at (n-1) f x y z.2,a,w]; exact v
+    · intro u; obtain ⟨y,i,j,v⟩ := u
+      have h := (fq.select_at (n-1) f x y z.2).mp v; rw [a] at h
+      exact ⟨y^n,pow_nonneg.real y n i,pow_le_one.real y n i j,h⟩
+  · rw [if_neg z]
+
++ fq.compress_all (n : ℕ) (f : fq.Form) (x : ℝ) :
+    (∀ t, 0 ≤ t → t ≤ 1 → fq.at x t (fq.compress n f)) ↔ ∀ y, 0 ≤ y → y ≤ 1 → fq.at x y f
+  unfold fq.compress; by_cases z : n ≠ 0 ∧ fq.spaced (n-1) f
+  · rw [if_pos z]; have a : n-1+1 = n := by have r := z.1; omega
+    constructor
+    · intro v y i j; rw [fq.select_at (n-1) f x y z.2,a]
+      exact v _ (pow_nonneg.real y n i) (pow_le_one.real y n i j)
+    · intro v t i j; obtain ⟨y,r,s,w⟩ := bp.unit_root n z.1 t i j
+      have h := (fq.select_at (n-1) f x y z.2).mp (v y r s); rw [a,w] at h; exact h
+  · rw [if_neg z]
+
++ fq.via_power (n : ℕ) (l h : ℝ) (f : fq.Form) : fq.sat l h (fq.compress n f) ↔ fq.sat l h f
+  rw [fq.sat_iff,fq.sat_iff]; constructor
+  · intro v; obtain ⟨x,t,i,j,a,b,k⟩ := v
+    obtain ⟨y,r,s,u⟩ := (fq.compress_has n f x).mp ⟨t,a,b,k⟩
+    exact ⟨x,y,i,j,r,s,u⟩
+  · intro v; obtain ⟨x,y,i,j,a,b,k⟩ := v
+    obtain ⟨t,r,s,u⟩ := (fq.compress_has n f x).mpr ⟨y,a,b,k⟩
+    exact ⟨x,t,i,j,r,s,u⟩
+
++ fq.valid_power (n : ℕ) (l h : ℝ) (f : fq.Form) : fq.valid l h (fq.compress n f) ↔ fq.valid l h f
+  rw [fq.valid_iff,fq.valid_iff]; constructor
+  · intro v x y i j; exact (fq.compress_all n f x).mp (by intro t; exact v x t i j) y
+  · intro v x t i j; exact (fq.compress_all n f x).mpr (by intro y; exact v x y i j) t
+
++ qe.cover_power (n : ℕ) (l h : ℝ) (f : fq.Form) : qe.cover l h (fq.compress n f) ↔ qe.cover l h f
+  unfold qe.cover; rw [qf.valid_iff,qf.valid_iff]; simp only [qe.some_at,fq.compress_has]
+
++ qe.column_power (n : ℕ) (l h : ℝ) (f : fq.Form) : qe.column l h (fq.compress n f) ↔ qe.column l h f
+  rw [qe.column_iff,qe.column_iff]; simp only [fq.compress_all]

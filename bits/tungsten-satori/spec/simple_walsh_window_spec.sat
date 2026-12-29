@@ -1,0 +1,33 @@
+import simple_walsh_window
+
++ wst.twenty_six (A B : ℕ → ℕ → ℝ) (h : spn.frame 26 351 A B) :
+    338 ≤ sel.count 351 (fun i => fpar.unit (finite_l2.dot 26 (A i) (B i)))
+  have t := spn.odd_count 26 351 12 (by decide) (by decide) A B h (by decide)
+  omega
+
++ wst.cut : sws.gate 26 351 12 ∧ ¬sws.gate 26 351 13
+  decide
+
++ wst.power : 335 ≤ (2:ℕ)^11 ∧ ¬sws.test 26 335 11 64
+  decide
+
++ wst.thirty (A B : ℕ → ℕ → ℝ) (h : spn.frame 30 465 A B) :
+    449 ≤ sel.count 465 (fun i => fpar.unit (finite_l2.dot 30 (A i) (B i)))
+  have t := spn.odd_count 30 465 13 (by decide) (by decide) A B h (by decide)
+  omega
+
++ wst.seven (A B : ℕ → ℕ → ℝ) (h : spn.frame 7 28 A B) :
+    sel.count 28 (sws.bad 7 A B) = 0
+  have t := spn.limit 7 28 6 (by decide) (by decide) A B h (by decide); omega
+
++ wst.four (A B : ℕ → ℕ → ℝ) (h : spn.frame 4 10 A B) :
+    sel.count 10 (sws.bad 4 A B) ≤ 2
+  have t := spn.limit 4 10 1 (by decide) (by decide) A B h (by decide); omega
+
++ wst.partial (A B : ℕ → ℕ → ℝ) (h : spn.frame 26 351 A B) :
+    ¬∀ i < 14, finite_l2.dot 26 (A (2*i)) (B (2*i)) = 0
+  intro p
+  have e : ∀ i < 14, 2*i < 351 ∧ fpar.exception (finite_l2.dot 26 (A (2*i)) (B (2*i)))
+    intro i hi; rw [p i hi]; exact ⟨by omega,1,0-1,by decide⟩
+  have b := spn.partial 26 351 12 14 (by decide) (by decide) A B h (by decide) (fun i => 2*i) e (by decide)
+  omega

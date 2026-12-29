@@ -1,0 +1,36 @@
+import lex_filter
+
+-> jl.a : tf.Point := tf.Point.mk (alg.Root.mk [0,1] 0 0) (tf.Root.mk [[],[1]] 0 0)
+-> jl.b : tf.Point := tf.Point.mk jl.a.a (tf.Root.mk [[-1],[1]] 1 1)
+-> jl.c : tf.Point := tf.Point.mk (alg.Root.mk [-1,1] 1 1) jl.a.b
+
++ jl.less : lx.lt (0,1) (1,0) ∧ lx.lt (0,0) (0,1)
+  decide
+
++ jl.concatenate : lx.join (lx_list [jl.a,jl.b]) (lx_list [jl.c]) = lx_list [jl.a,jl.b,jl.c]
+  decide
+
++ jl.partial : lx.join (lx_list [jl.a]) lx_more = lx_more
+  decide
+
++ jl.absorb : lx.join lx_more lx_infinite = lx_infinite ∧ lx.join lx_infinite lx_more = lx_infinite
+  decide
+
++ jl.middle : lx.nth [jl.a,jl.b,jl.c] 1 = lx_hit jl.b
+  decide
+
++ jl.none : lx.nth [jl.a,jl.b,jl.c] 3 = lx_end
+  decide
+
++ jl.restrict : tf.filter (fq_eq [[],[1]]) [jl.a,jl.b,jl.c] = [jl.a,jl.c]
+  decide
+
+#axioms lx.rank_order
+#axioms lx.rank_unique
+#axioms lx.index_unique
+#axioms lx.cover
+#axioms lx.size
+#axioms lx.nth_ok
+#axioms lx.join_ok
+#axioms lx.filter_ok
+#axioms lx.agree

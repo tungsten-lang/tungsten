@@ -1,0 +1,27 @@
+-- A mixed entry that survives all three local size tests belongs
+-- to the same layer. Outside competitors can therefore be ignored.
+import ternary_conflicts
+
++ trw.weighted (n a b c k m x y z : ℕ) (q : 0 < m) (g : a+b+c = n)
+    (room : trw.room n a b c x y z m) (cap : trw.test_size n a b c k m) :
+    ∃ f h, trw.Family n a b c k f h
+  have e := trw.enough n a b c k m g cap
+  have d : ∀ i < 3^n, trw.layer n a b c i → 2*sel.count (3^n) (trw.conflict n a b c i) ≤ m
+    intro i hi; exact trw.sparse n a b c x y z m room i
+  obtain ⟨w,v,f,hw,r,u⟩ := linw.isolate 3 m n k (trw.layer n a b c) (trw.conflict n a b c) (by decide) q d e
+  refine ⟨f,fun i => trw.load 2 m n (f i) w,?_,?_⟩
+  · intro i hi; exact ⟨(r i hi).1,(r i hi).2.1⟩
+  · intro i hi j hj l hl t ht p
+    obtain ⟨a0,b0,c0,d0⟩ := r i hi
+    obtain ⟨a1,b1,c1,d1⟩ := r j hj
+    obtain ⟨a2,b2,c2,d2⟩ := r l hl
+    obtain ⟨prog,coincide⟩ := trw.progression m n _ _ _ _ w v c0 c1 p
+    refine ⟨prog,?_⟩; intro eq; have hit := coincide eq
+    have layer : trw.layer n a b c t
+      unfold trw.layer
+      rw [←trw.same_size _ _ _ _ p.1,←trw.same_size _ _ _ _ p.2.1,←trw.same_size _ _ _ _ p.2.2]
+      exact ⟨b0.1,b1.2.1,b2.2.2⟩
+    have s := d0 t ht (by refine ⟨layer,?_⟩; left; exact p.1) (by rw [hit,c0])
+    have g := d1 t ht (by refine ⟨layer,?_⟩; right; left; exact p.2.1) (by rw [hit,c1])
+    have b := d2 t ht (by refine ⟨layer,?_⟩; right; right; exact p.2.2) (by rw [hit,c2])
+    exact ⟨u i hi j hj (by rw [s,g]),u j hj l hl (by rw [g,b]),s⟩

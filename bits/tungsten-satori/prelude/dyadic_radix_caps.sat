@@ -1,0 +1,18 @@
+-- Three alphabets for symmetric, half-premium and double-power prices.
+import dyadic_radix_planes
+import dyadic_laser_planes
+
++ dlx.q8 : dwg.sound (dwg.Cap.mk 37 0 89)
+  apply dwg.shrink 37 0 89 519 (by decide)
+  exact db.radix_cap (dlx.Plan.mk 8 19203 6401 6401 6401 (2^17600) (2^12805) 1 1 1 46191) 19203 0 (by decide)
+
++ dlx.q9 : dwg.sound (dwg.Cap.mk 54 27 155)
+  apply dwg.shrink 54 27 155 166 (by decide)
+  exact db.radix_cap (dlx.Plan.mk 9 9898 4242 2828 2828 (2^8512) (2^6867) 3 2 2 25730) 8964 4482 (by decide)
+
++ dlx.q10 : dwg.sound (dwg.Cap.mk 38 38 127)
+  apply dwg.shrink 38 38 127 403 (by decide)
+  exact db.radix_cap (dlx.Plan.mk 10 18440 9220 4610 4610 (2^14926) (2^12703) 2 1 1 51181) 15314 15314 (by decide)
+
++ db.triangle_89 : dal.batch 37 89
+  exact db.laser_batch 37 89 dlx.q8

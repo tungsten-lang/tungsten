@@ -1,0 +1,84 @@
+-- Merge independent contradictions, including invalid, redundant
+-- and incomparable inputs. Recheck the union on both arities.
+import log_monomial_merge
+
+-> lcu.a : fme.Row := fme.Row.mk 0 1 0 1 2 False
+-> lcu.b : fme.Row := fme.Row.mk 1 0 1 0 (1/2) True
+-> lcu.c : fme.Row := fme.Row.mk 0 1 0 1 1 False
+-> lcu.x : fme.Row := fme.Row.mk 1 0 0 0 1 True
+-> lcu.y : fme.Row := fme.Row.mk 0 0 1 0 1 True
+-> lcu.wide : lcf.Cut := lcf.Cut.mk [lcu.a,lcu.a,lcu.b] (frc_keep (frc_cross 2 0))
+-> lcu.narrow : lcf.Cut := lcf.Cut.mk [lcu.c,lcu.c,lcu.b] (frc_keep (frc_cross 2 0))
+-> lcu.box : lcf.Cut := lcf.Cut.mk [lcu.c,lcu.x,lcu.y] (frc_cross (frc_keep 1) (frc_cross 2 0))
+-> lcu.fake : lcf.Cut := lcf.Cut.mk [lcu.b,lcu.b,lcu.b] (frc_keep (frc_cross 2 0))
+-> lcu.left : list lcf.Cut := [lcu.narrow,lcu.fake,lcu.narrow]
+-> lcu.right : list lcf.Cut := [lcu.wide,lcu.box,lcu.wide]
+-> lcu.both : list lcf.Cut := lcf.merge lcu.left lcu.right
+
++ lcu.valid : all lcf.check [lcu.wide,lcu.narrow,lcu.box]
+  decide
+
++ lcu.redundancy : ¬lcf.reduced [lcu.wide,lcu.narrow]
+  decide
+
++ lcu.incomparable : lcf.reduced [lcu.wide,lcu.box]
+  decide
+
++ lcu.duplicate : ¬lcf.reduced [lcu.box,lcu.box]
+  decide
+
++ lcu.bad : lcf.merge [lcu.fake] [lcu.fake] = []
+  decide
+
++ lcu.compact : length lcu.both = 2 ∧ all lcf.check lcu.both ∧ lcf.reduced lcu.both
+  decide
+
++ lcu.remain : lcu.box ∈ lcu.both ∧ lcu.wide ∈ lcu.both
+  decide
+
++ lcu.reject : lcf.reject lcu.both [lcu.b,lcu.c] ∧ lcf.reject lcu.both [lcu.y,lcu.c,lcu.x]
+  decide
+
++ lcu.negative : ¬lcf.reject lcu.both [lcu.a,lcu.x,lcu.y]
+  decide
+
++ lcu.stronger : lcf.reduce [lcu.narrow,lcu.wide] = [lcu.wide]
+  decide
+
++ lcu.reverse : lcf.reduce [lcu.wide,lcu.narrow] = [lcu.wide]
+  decide
+
++ lcu.comm : lcf.equiv lcu.both (lcf.merge lcu.right lcu.left)
+  exact lcf.comm lcu.left lcu.right
+
+-> lcu.low : qp.Rule := qp_lt mlp.xy mlp.two
+-> lcu.tiny : qp.Rule := qp_lt mlp.xy sc_one
+-> lcu.rule : qp.Rule := qp_or lcu.low lcu.tiny
+-> lcu.shared : list lcf.Cut := lcf.merge (mlp.cache 0 lcu.low []) (mlp.cache 1 lcu.tiny [])
+
++ lcu.two : length lcu.shared = 2
+  decide
+
++ lcu.all_hits : ((mlp.learn 0 lcu.rule lcu.shared).book).tests = 0
+  decide
+
++ lcu.partial : ((mlp.learn 1 lcu.rule lcu.shared).book).tests = 1
+  decide
+
++ lcu.count : mlp.cached_count 0 lcu.rule lcu.shared 0 = fc_exact 0
+  decide
+
++ lcu.area : mlp.cached 1 lcu.rule lcu.shared pg_area
+  decide
+
++ lcu.propagate (d : ℕ) (f : qp.Rule) : lcf.reject (mlp.cache d f lcu.both) [lcu.b,lcu.c]
+  exact mlp.persists d f lcu.left lcu.right [lcu.b,lcu.c] (by left; decide)
+
+#axioms lcf.reduce_ok
+#axioms lcf.reduce_equiv
+#axioms lcf.merge_at
+#axioms lcf.assoc
+#axioms lcf.plan_preserves
+#axioms mlp.merged_reduced
+#axioms mlp.persists
+#axioms lcu.propagate

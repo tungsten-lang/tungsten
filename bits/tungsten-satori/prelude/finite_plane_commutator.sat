@@ -1,0 +1,67 @@
+-- A pair of spanning contractions supplies two copies of the
+-- parameter space. On each copy all mixed products are symmetric.
+import finite_plane_action
+
+-> fpl.laws (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) : Prop :=
+  fpl.span d F G ∧
+  (∀ x w, fpl.bound d (T x w)) ∧
+  (∀ x u v, finite_l2.dot d (T x u) v = finite_l2.dot d u (T x v)) ∧
+  (∀ x y, T x (F y) = T y (F x)) ∧
+  (∀ x y, T x (G y) = T y (G x)) ∧
+  (∀ i j x y, finite_l2.dot d (T i (F x)) (T j (F y)) = finite_l2.dot d (T j (F x)) (T i (F y))) ∧
+  (∀ i j x y, finite_l2.dot d (T i (G x)) (T j (G y)) = finite_l2.dot d (T i (F x)) (T j (F y))) ∧
+  ∀ i j x y, finite_l2.dot d (T i (G x)) (T j (F y)) = finite_l2.dot d (T i (F x)) (T j (G y))
+
+-> fpl.com (T : α → (ℕ → ℝ) → ℕ → ℝ) (i j : α) (u : ℕ → ℝ) (l : ℕ) : ℝ :=
+  T i (T j u) l - T j (T i u) l
+
++ fpl.adj (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (x : α) (u v : ℕ → ℝ) : finite_l2.dot d (T x u) v = finite_l2.dot d u (T x v)
+  exact h.2.2.1 x u v
+
++ fpl.cf (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (x y : α) : T x (F y) = T y (F x)
+  exact h.2.2.2.1 x y
+
++ fpl.cg (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (x y : α) : T x (G y) = T y (G x)
+  exact h.2.2.2.2.1 x y
+
++ fpl.sub (d : ℕ) (u v w : ℕ → ℝ) :
+    finite_l2.dot d (fun i => u i-v i) w = finite_l2.dot d u w-finite_l2.dot d v w
+  have r := fp.subtract d u v w 1
+  simp only [one_mul.real] at r; exact r
+
++ fpl.expand (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (i j : α) (u v : ℕ → ℝ) :
+    finite_l2.dot d (fpl.com T i j u) v = finite_l2.dot d (T j u) (T i v) - finite_l2.dot d (T i u) (T j v)
+  rw [fpl.com,fpl.sub,fpl.adj d F G T h i,fpl.adj d F G T h j (T i u)]
+
++ fpl.skew (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (i j : α) (u v : ℕ → ℝ) :
+    finite_l2.dot d (fpl.com T i j u) v = -finite_l2.dot d (fpl.com T i j v) u
+  rw [fpl.expand d F G T h,fpl.expand d F G T h i j v,
+    finite_l2.dot_comm d (T j v),finite_l2.dot_comm d (T i v)]; ring
+
++ fpl.ff (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (i j x y : α) : finite_l2.dot d (fpl.com T i j (F x)) (F y) = 0
+  rw [fpl.expand d F G T h,h.2.2.2.2.2.1 j i x y]; ring
+
++ fpl.gg (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (i j x y : α) : finite_l2.dot d (fpl.com T i j (G x)) (G y) = 0
+  rw [fpl.expand d F G T h,h.2.2.2.2.2.2.1 j i x y,h.2.2.2.2.2.2.1 i j x y,h.2.2.2.2.2.1 j i x y]; ring
+
++ fpl.switch (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (i j x y : α) : finite_l2.dot d (fpl.com T i j (G x)) (F y) = finite_l2.dot d (fpl.com T i j (F x)) (G y)
+  rw [fpl.expand d F G T h,fpl.expand d F G T h i j (F x),
+    h.2.2.2.2.2.2.2 j i x y,h.2.2.2.2.2.2.2 i j x y]
+
++ fpl.alternate (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (i j x y : α) : finite_l2.dot d (fpl.com T i j (F x)) (G y) = -finite_l2.dot d (fpl.com T i j (F y)) (G x)
+  rw [fpl.skew d F G T h,fpl.switch d F G T h]
+
++ fpl.cross (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (i j x y : α) : finite_l2.dot d (fpl.com T i j (F x)) (G y) = finite_l2.dot d (fpl.com T x y (F i)) (G j)
+  rw [fpl.expand d F G T h,fpl.expand d F G T h x y,fpl.cf d F G T h j x,
+    fpl.cg d F G T h i y,fpl.cf d F G T h i x,fpl.cg d F G T h j y,
+    finite_l2.dot_comm d (T x (F j)),h.2.2.2.2.2.2.2 y x i j]

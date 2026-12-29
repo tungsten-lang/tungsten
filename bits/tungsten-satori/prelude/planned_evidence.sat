@@ -1,0 +1,77 @@
+-- Most certificates have no use for an elimination formula. Pass
+-- the real projection to the goal only for an x-interval witness.
+import planned_dimension
+
+-> nx.goal (r : tf.Rect) (f : fq.Form) (m : ev.Mode) : fq.Form :=
+  if m = ev_x then ev.across f (nx.project r f) else ev.goal f (qf_eq []) m
+
++ nx.goal_eq (r : tf.Rect) (f : fq.Form) (m : ev.Mode) :
+    nx.goal r f m = ev.goal f (nx.project r f) m
+  cases m <;> rfl
+
+-> nx.check (r : tf.Rect) (f : fq.Form) (t : pg.Test) (c : ev.Proof) : Prop :=
+  ev.test c.mode = t ∧ ev.room r c.mode ∧ tf.verify r (nx.goal r f c.mode) c.point
+
++ nx.check_iff (r : tf.Rect) (f : fq.Form) (t : pg.Test) (c : ev.Proof) :
+    nx.check r f t c ↔ ev.check r f (nx.project r f) t c
+  unfold nx.check; rw [nx.goal_eq]; rfl
+
++ nx.same (r : tf.Rect) (f : fq.Form) (g : qf.Form) (t : pg.Test) (c : ev.Proof)
+    (k : c.mode ≠ ev_x) : nx.check r f t c ↔ ev.check r f g t c
+  have e : ∀ m, m ≠ ev_x → ev.goal f (qf_eq []) m = ev.goal f g m
+    intro m; cases m with z z z z
+    · rfl
+    · exfalso; exact z rfl
+    · rfl
+    · rfl
+  unfold nx.check; unfold nx.goal; rw [if_neg k,e c.mode k]; rfl
+
++ nx.sound (r : tf.Rect) (f : fq.Form) (t : pg.Test) (c : ev.Proof) (k : nx.check r f t c) :
+    pg.large (tf.pairs r f) t ∧ tf.verify r f c.point ∧
+      ∃ x y, tf.Value c.point.a c.point.b x y ∧ tf.inside r x y ∧ fq.at x y f ∧ ev.local r f x y c.mode
+  have u := (nx.check_iff r f t c).mp k
+  have v := ev.sound r f _ (nx.project_at r f) t c u
+  exact ⟨v.1,ev.replay r f _ (nx.project_at r f) t c u,v.2⟩
+
+-- For a guarded x-interval keep the original projection with a
+-- nonvanishing constraint. Other modes project their own target.
+-> nx.plan (r : tf.Rect) (f : fq.Form) (m : ev.Mode) : qf.Form :=
+  if m = ev_x then fc.free (nx.project r f) else nx.project r (nx.goal r f m)
+
++ nx.plan_at (r : tf.Rect) (f : fq.Form) (m : ev.Mode) :
+    tf.Projects r (nx.goal r f m) (nx.plan r f m)
+  unfold nx.plan; by_cases k : m = ev_x
+  · rw [if_pos k,k,nx.goal_eq]; exact ev.project r f _ (nx.project_at r f)
+  · rw [if_neg k]; exact nx.project_at r (nx.goal r f m)
+
+-> nx.search (r : tf.Rect) (f : fq.Form) (m : ev.Mode) (n : ℕ) : ev.Proof :=
+  ev.Proof.mk m (tf.search r (nx.goal r f m) (nx.plan r f m) n n)
+
+-> nx.find (r : tf.Rect) (f : fq.Form) (t : pg.Test) (zs : list (ℝ × ℝ)) (n : ℕ) : ev.Proof :=
+  ev.probe r (nx.goal r f (nx.choose r f t)) (nx.choose r f t) (fun _ => nx.search r f (nx.choose r f t) n) zs
+
++ nx.eventual (r : tf.Rect) (f : fq.Form) (t : pg.Test) (m : ev.Mode)
+    (e : ev.test m = t) (u : ev.supports r f (nx.project r f) m) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → nx.check r f t (nx.search r f m n)
+  have w : tf.holds r (nx.goal r f m) := by rw [nx.goal_eq]; exact u.2
+  obtain ⟨k,p⟩ := tf.complete _ _ _ (nx.plan_at r f m) w
+  refine ⟨k,?_⟩; intro n j
+  unfold nx.search; exact ⟨e,u.1,p n j⟩
+
++ nx.complete (r : tf.Rect) (f : fq.Form) (t : pg.Test) (h : pg.large (tf.pairs r f) t) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → ∀ zs, nx.check r f t (nx.find r f t zs n)
+  have w := (ev.choose_iff _ _ _ (nx.project_at r f) t).mpr h
+  have e := ev.chosen r f t
+  rw [←nx.choose_eq] at w e
+  obtain ⟨k,p⟩ := nx.eventual r f t _ e w
+  refine ⟨k,?_⟩; intro n j zs
+  have v := (nx.check_iff r f t _).mp (p n j)
+  rw [nx.check_iff]; unfold nx.find; rw [nx.goal_eq]
+  exact ev.probe_ok r f _ t _ e w.1 (fun _ => nx.search r f (nx.choose r f t) n) v zs
+
++ nx.exists_iff (r : tf.Rect) (f : fq.Form) (t : pg.Test) :
+    nx.flag r f t ↔ ∃ c, nx.check r f t c
+  rw [nx.flag_iff]; constructor
+  · intro h; obtain ⟨k,p⟩ := nx.complete r f t h
+    exact ⟨nx.find r f t [] k,p k (by omega) []⟩
+  · intro h; obtain ⟨c,v⟩ := h; exact (nx.sound r f t c v).1

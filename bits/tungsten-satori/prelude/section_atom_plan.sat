@@ -1,0 +1,63 @@
+-- For an affine equation the endpoint product is a single polynomial.
+-- If it cannot be positive anywhere on the base, every fiber has a
+-- solution. Dropping the guard then permits simpler certificates.
+import power_projection
+
+-> nx.cover (r : tf.Rect) (p : list ℝ) : qf.Form :=
+  if qf.sat r.l r.h (qf_pos p) then qf.neg (qf_pos p) else qf_eq []
+
++ nx.cover_at (r : tf.Rect) (p : list ℝ) (x : ℝ) (i : r.l ≤ x) (j : x ≤ r.h) :
+    qf.at x (nx.cover r p) ↔ qf.at x (qf.neg (qf_pos p))
+  unfold nx.cover; by_cases w : qf.sat r.l r.h (qf_pos p)
+  · rw [if_pos w]
+  · rw [if_neg w,qf.neg_at]
+    constructor
+    · intro h k; exact w ((qf.sat_iff r.l r.h (qf_pos p)).mpr ⟨x,i,j,k⟩)
+    · intro h; change (0 : ℝ) = 0; rfl
+
+-> nx.compact (r : tf.Rect) (l h : ℝ) (eq : Prop) (p : list (list ℝ)) : qf.Form :=
+  if eq ∧ ic.zeros (bq.a p) then nx.cover r (ic.mul (nx.end p l) (nx.end p h))
+  else nx.small l h eq p
+
++ nx.compact_at (r : tf.Rect) (l h : ℝ) (eq : Prop) (p : list (list ℝ))
+    (x : ℝ) (i : r.l ≤ x) (j : x ≤ r.h) :
+    qf.at x (nx.compact r l h eq p) ↔ qf.at x (nx.small l h eq p)
+  unfold nx.compact; by_cases w : eq ∧ ic.zeros (bq.a p)
+  · rw [if_pos w,nx.cover_at r _ x i j]
+    unfold nx.small; rw [if_pos w.2]; unfold nx.affine; rw [if_pos w.1]
+  · rw [if_neg w]
+
+-> nx.lift (r : tf.Rect) (eq : Prop) (p : list (list ℝ)) (k : ℕ) : qf.Form :=
+  nx.compact r (r.u^(k+1)) (r.w^(k+1)) eq (bp.select k p 0)
+
+-> nx.single (r : tf.Rect) (eq : Prop) (p : list (list ℝ)) : qf.Form :=
+  if r.w < r.u then qf_pos [] else
+  if pg.fixed (nx.atom eq p) then fq.line r.u (nx.atom eq p) else
+  if 0 ≤ r.u ∧ nx.sparse p then nx.lift r eq p (nx.step p) else
+  if bq.low p then nx.compact r r.u r.w eq p else tf.shadow r (nx.atom eq p)
+
++ nx.column (r : tf.Rect) (x : ℝ) (f : fq.Form) :
+    qf.sat r.u r.w (fq.fiber x f) ↔ ∃ y, r.u ≤ y ∧ y ≤ r.w ∧ fq.at x y f
+  rw [qf.sat_iff]; simp only [fq.fiber_at]
+
++ nx.single_at (r : tf.Rect) (eq : Prop) (p : list (list ℝ)) :
+    tf.Projects r (nx.atom eq p) (nx.single r eq p)
+  unfold nx.single; by_cases z : r.w < r.u
+  · rw [if_pos z]; intro x i j; rw [tf.column _ _ _ i j]
+    constructor
+    · intro k; have w : (0 : ℝ) < 0 := k; exfalso; linarith
+    · intro k; obtain ⟨y,h,v⟩ := k; exfalso; linarith [h.2.2.1,h.2.2.2]
+  · rw [if_neg z]; have a : r.u ≤ r.w := by linarith
+    by_cases b : pg.fixed (nx.atom eq p)
+    · rw [if_pos b]; have w := pg.atom_at r (nx.atom eq p)
+      have h : r.u ≤ r.w ∧ pg.fixed (nx.atom eq p) := ⟨a,b⟩
+      unfold pg.atom at w; rw [if_pos h] at w; exact w
+    · rw [if_neg b]; by_cases t : 0 ≤ r.u ∧ nx.sparse p
+      · rw [if_pos t]; intro x i j
+        unfold nx.lift; rw [nx.compact_at _ _ _ _ _ x i j,nx.column r x (nx.atom eq p)]
+        exact nx.power_at r.u r.w t.1 a eq p (nx.step p) t.2.1 t.2.2 x
+      · rw [if_neg t]; by_cases k : bq.low p
+        · rw [if_pos k]; intro x i j
+          rw [nx.compact_at _ _ _ _ _ x i j,nx.column r x (nx.atom eq p)]
+          exact nx.small_at r.u r.w a eq p k x
+        · rw [if_neg k]; exact tf.shadow_at r (nx.atom eq p)

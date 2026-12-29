@@ -1,0 +1,27 @@
+-- Expand a possibly indefinite diagonal form in arbitrary coordinates.
+import finite_schur_energy
+
+-> fse.diagonal (n : ℕ) (w x : ℕ → ℝ) : ℝ := ∑ i < n, w i*x i*x i
+
++ fse.cross (n : ℕ) (P Q : ℕ → ℕ → ℝ) (v : ℕ → ℝ) :
+    fse.value n v (fun i j => finite_l2.dot n (P i) (Q j)) =
+      finite_l2.dot n (finite_l2.transform n P v) (finite_l2.transform n Q v)
+  rw [finite_l2.dot_comm n (finite_l2.transform n P v),fbi.adjoint]; unfold fse.value; unfold finite_l2.dot
+  apply sum_below.congr; intro i hi
+  have t := fbi.adjoint n n Q (P i) v
+  unfold fbi.map; rw [t]; unfold finite_l2.dot; congr 1
+  apply sum_below.congr; intro j hj; unfold fbi.map; rw [finite_l2.dot_comm n (Q j)]; rfl
+
++ fse.weighted (n : ℕ) (w : ℕ → ℝ) (P : ℕ → ℕ → ℝ) (v : ℕ → ℝ) :
+    fse.value n v (fun i j => ∑ t < n, w t*P i t*P j t) =
+      fse.diagonal n w (finite_l2.transform n P v)
+  change fse.value n v (fun i j => finite_l2.dot n (fun t => w t*P i t) (P j)) = fse.diagonal n w (finite_l2.transform n P v)
+  rw [fse.cross n (fun i t => w t*P i t) P v]
+  unfold fse.diagonal; unfold finite_l2.dot; apply sum_below.congr; intro t ht
+  congr 1; unfold finite_l2.transform; rw [←sum_const_mul.real]
+  apply sum_below.congr; intro i hi; ring
+
++ fse.rename (n : ℕ) (M N : ℕ → ℕ → ℝ) (h : ∀ i < n, ∀ j < n, M i j = N i j)
+    (v : ℕ → ℝ) : fse.value n v M = fse.value n v N
+  unfold fse.value; apply sum_below.congr; intro i hi; congr 1
+  apply sum_below.congr; intro j hj; rw [h i hi j hj]

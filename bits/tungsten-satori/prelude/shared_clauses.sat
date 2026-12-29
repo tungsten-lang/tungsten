@@ -1,0 +1,65 @@
+-- Split a clause into a first-coordinate guard and power bounds.
+-- Keep each equation independent of y as one equality on the base.
+import shared_projection
+
+-> mx.thin (p : list (list ℝ)) : list (list ℝ) := bp.select (nx.step p) p 0
+
+-> mx.binomial (p : list (list ℝ)) : Prop :=
+  nx.sparse p ∧ ic.zeros (bq.a (mx.thin p))
+
++ mx.value (x y : ℝ) (p : list (list ℝ)) (k : mx.binomial p) :
+    br.value x y p = ic.eval x (bq.c (mx.thin p)) + ic.eval x (bq.b (mx.thin p)) * y^(nx.step p+1)
+  rw [bp.select_eval (nx.step p) x y p 0 k.1.1,pow_zero.real,one_mul.real,bq.truncate _ _ _ k.1.2]
+  unfold qm.value; have z := ic.zeros_eval _ k.2 x
+  unfold mx.thin at z ⊢; rw [z]; ring
+
+-> mx.bounds (eq : Prop) (p : list (list ℝ)) : list mx.Row :=
+  if eq then
+    [mx.Row.mk (qf.opposite (bq.b (mx.thin p))) (bq.c (mx.thin p)) (nx.step p) True,
+     mx.Row.mk (bq.b (mx.thin p)) (qf.opposite (bq.c (mx.thin p))) (nx.step p) True]
+  else [mx.Row.mk (qf.opposite (bq.b (mx.thin p))) (bq.c (mx.thin p)) (nx.step p) False]
+
++ mx.mk_at (x y : ℝ) (a b : list ℝ) (k : ℕ) (w : Prop) :
+    mx.ok (mx.at x (mx.Row.mk a b k w)) y ↔ mx.cmp w (ic.eval x a*y^(k+1)) (ic.eval x b)
+  rfl
+
++ mx.bounds_at (x y : ℝ) (eq : Prop) (p : list (list ℝ)) (k : mx.binomial p) :
+    all (fun a => mx.ok (mx.at x a) y) (mx.bounds eq p) ↔ fq.at x y (nx.atom eq p)
+  unfold mx.bounds; unfold nx.atom; by_cases e : eq
+  · rw [if_pos e,if_pos e]; simp only [fq.at,mx.value x y p k,all,mx.mk_at,mx.weak,mx.opp]
+    constructor
+    · intro h; nlinarith [h.1,h.2]
+    · intro h; constructor <;> nlinarith
+  · rw [if_neg e,if_neg e]; simp only [fq.at,mx.value x y p k,all,mx.mk_at,mx.cmp,mx.opp]
+    constructor <;> intro h <;> nlinarith
+
+-> mx.ready : fq.Form → Prop
+  | fq_pos p => pg.fixed (fq_pos p) ∨ mx.binomial p
+  | fq_eq p => pg.fixed (fq_eq p) ∨ mx.binomial p
+  | fq_or a b => False
+  | fq_and a b => mx.ready a ∧ mx.ready b
+
+-> mx.keep : fq.Form → qf.Form
+  | fq_pos p => if pg.fixed (fq_pos p) then fq.line 0 (fq_pos p) else qf_eq []
+  | fq_eq p => if pg.fixed (fq_eq p) then fq.line 0 (fq_eq p) else qf_eq []
+  | fq_or a b => qf_pos []
+  | fq_and a b => mx.and (mx.keep a) (mx.keep b)
+
+-> mx.rows (leaf : Prop → list (list ℝ) → list mx.Row) : fq.Form → list mx.Row
+  | fq_pos p => if pg.fixed (fq_pos p) then [] else leaf False p
+  | fq_eq p => if pg.fixed (fq_eq p) then [] else leaf True p
+  | fq_or a b => []
+  | fq_and a b => mx.rows leaf a ++ mx.rows leaf b
+
++ mx.rows_at (x y : ℝ) (f : fq.Form) (k : mx.ready f) :
+    qf.at x (mx.keep f) ∧ all (fun a => mx.ok (mx.at x a) y) (mx.rows mx.bounds f) ↔ fq.at x y f
+  induction f with p k p k a b i j k a b i j k <;> simp only [mx.ready] at k
+  · simp only [mx.keep,mx.rows]; by_cases e : pg.fixed (fq_pos p)
+    · simp only [if_pos e,fq.line_at,pg.fixed_at x 0 y _ e,all]
+    · have h : mx.binomial p := by tauto
+      simp only [if_neg e,mx.true_at]; exact mx.bounds_at x y False p h
+  · simp only [mx.keep,mx.rows]; by_cases e : pg.fixed (fq_eq p)
+    · simp only [if_pos e,fq.line_at,pg.fixed_at x 0 y _ e,all]
+    · have h : mx.binomial p := by tauto
+      simp only [if_neg e,mx.true_at]; exact mx.bounds_at x y True p h
+  · simp only [mx.keep,mx.rows,list.all_append,mx.and_at,fq.at,←i k.1,←j k.2]; tauto

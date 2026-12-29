@@ -1,0 +1,61 @@
+-- Sample a sign-invariant decomposition without sorting the roots.
+-- Cut an open interval only at an interior root. Each cut is tested
+-- separately when isolated points count.
+import sign_branches
+
+-> sweep.inside (a b x : ℝ) : Prop := a < x ∧ x < b
+
+-> sweep.stable (D : ℝ → Prop) (xs : list ℝ) (l h : ℝ) : Prop :=
+  ∀ a b, l ≤ a → b ≤ h → ¬pg.any (sweep.inside a b) xs →
+    ∀ x y, sweep.inside a b x → sweep.inside a b y → (D x ↔ D y)
+
+-> sweep.scan (D : ℝ → Prop) (points : Prop) : list ℝ → ℝ → ℝ → Prop
+  | [], l, h => D ((l+h)/2)
+  | t :: xs, l, h =>
+    if sweep.inside l h t then
+      (points ∧ D t) ∨ sweep.scan D points xs l t ∨ sweep.scan D points xs t h
+    else sweep.scan D points xs l h
+
++ sweep.narrow (D : ℝ → Prop) (t : ℝ) (xs : list ℝ) (l h : ℝ)
+    (s : sweep.stable D (t :: xs) l h) (a b : ℝ) (i : l ≤ a) (j : b ≤ h)
+    (k : ¬sweep.inside a b t) : sweep.stable D xs a b
+  intro u v m n z
+  have e : ¬sweep.inside u v t
+    intro w; exact k ⟨by linarith [w.1],by linarith [w.2]⟩
+  exact s u v (by linarith) (by linarith) (by simp only [pg.any,e,z])
+
++ sweep.halves (D : ℝ → Prop) (t : ℝ) (xs : list ℝ) (l h : ℝ)
+    (s : sweep.stable D (t :: xs) l h) (w : sweep.inside l h t) :
+    sweep.stable D xs l t ∧ sweep.stable D xs t h
+  constructor
+  · exact sweep.narrow D t xs l h s l t (by linarith) (by linarith [w.2]) (by intro k; linarith [k.2])
+  · exact sweep.narrow D t xs l h s t h (by linarith [w.1]) (by linarith) (by intro k; linarith [k.1])
+
++ sweep.rest (D : ℝ → Prop) (t : ℝ) (xs : list ℝ) (l h : ℝ)
+    (s : sweep.stable D (t :: xs) l h) (w : ¬sweep.inside l h t) : sweep.stable D xs l h
+  exact sweep.narrow D t xs l h s l h (by linarith) (by linarith) w
+
++ sweep.mid (l h : ℝ) (i : l < h) : sweep.inside l h ((l+h)/2)
+  constructor <;> linarith
+
++ sweep.exists (D : ℝ → Prop) (xs : list ℝ) :
+    ∀ l h, l < h → sweep.stable D xs l h →
+      (sweep.scan D True xs l h ↔ ∃ t, sweep.inside l h t ∧ D t)
+  induction xs with l h i s t xs ih l h i s
+  · simp only [sweep.scan]; constructor
+    · intro a; exact ⟨(l+h)/2,sweep.mid l h i,a⟩
+    · intro a; obtain ⟨x,u,v⟩ := a
+      exact (s l h (by linarith) (by linarith) (by decide) x _ u (sweep.mid l h i)).mp v
+  · simp only [sweep.scan]; by_cases k : sweep.inside l h t
+    · have u := sweep.halves D t xs l h s k
+      rw [if_pos k,ih l t k.1 u.1,ih t h k.2 u.2]; constructor
+      · intro a; obtain b | b | b := a
+        · exact ⟨t,k,b⟩
+        · obtain ⟨x,v,w⟩ := b; exact ⟨x,⟨v.1,by linarith [v.2,k.2]⟩,w⟩
+        · obtain ⟨x,v,w⟩ := b; exact ⟨x,⟨by linarith [k.1,v.1],v.2⟩,w⟩
+      · intro a; obtain ⟨x,v,w⟩ := a; by_cases e : x = t
+        · left; rw [←e]; exact w
+        · right; by_cases f : x < t
+          · left; exact ⟨x,⟨v.1,f⟩,w⟩
+          · right; exact ⟨x,⟨by linarith,v.2⟩,w⟩
+    · rw [if_neg k]; exact ih l h i (sweep.rest D t xs l h s k)

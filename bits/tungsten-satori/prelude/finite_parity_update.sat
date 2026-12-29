@@ -1,0 +1,44 @@
+-- A parity update is a single binary outer product.
+import finite_parity_phase
+
++ wph.reduce (a b c d : ℝ) (p : fpar.rem a 1) (q : wph.whole b)
+    (r : wph.whole c) (s : fpar.rem d 0) : fpar.rem (a*b-c*d) b
+  obtain ⟨i,e⟩ := p; obtain ⟨j,f⟩ := q; obtain ⟨k,g⟩ := r; obtain ⟨l,h⟩ := s
+  refine ⟨i*j-k*l,?_⟩
+  rw [e,f,g,h,int_cast_sub.real,int_cast_mul.real,int_cast_mul.real]; ring
+
++ wph.carry (a b c d : ℝ) (p : fpar.rem a 1) (q : wph.whole b)
+    (r : wph.whole c) (s : fpar.rem d 1) : fpar.rem (a*b-c*d) (b-c)
+  obtain ⟨i,e⟩ := p; obtain ⟨j,f⟩ := q; obtain ⟨k,g⟩ := r; obtain ⟨l,h⟩ := s
+  refine ⟨i*j-k*l,?_⟩
+  rw [e,f,g,h,int_cast_sub.real,int_cast_mul.real,int_cast_mul.real]; ring
+
++ wph.sub (b c : ℝ) (q : wph.whole b) (r : wph.whole c) :
+    wph.sign c*wph.sign (b-c) = wph.sign b
+  obtain a | a := wph.cases c r
+  · rw [wph.even _ a,one_mul.real]; apply wph.retain _ _ _ q
+    obtain ⟨i,e⟩ := a
+    refine ⟨0-i,?_⟩; rw [int_cast_sub.real,int_cast_zero.real]; linarith
+  · rw [wph.odd _ a]; obtain ⟨i,e⟩ := a
+    obtain g | g := wph.cases b q
+    · rw [wph.even b g]
+      obtain ⟨j,f⟩ := g
+      have s : fpar.rem (b-c) 1
+        refine ⟨j-i-1,?_⟩; rw [int_cast_sub.real,int_cast_sub.real,int_cast_one.real]; linarith
+      rw [wph.odd _ s]; ring
+    · rw [wph.odd b g]
+      obtain ⟨j,f⟩ := g
+      have s : fpar.rem (b-c) 0
+        refine ⟨j-i,?_⟩; rw [int_cast_sub.real]; linarith
+      rw [wph.even _ s]; ring
+
++ wph.update (a b c d : ℝ) (p : fpar.rem a 1) (q : wph.whole b)
+    (r : wph.whole c) (s : wph.whole d) :
+    (if fpar.rem d 0 then 1 else wph.sign c)*wph.sign (a*b-c*d) = wph.sign b
+  by_cases g : fpar.rem d 0
+  · rw [if_pos g,one_mul.real]; exact wph.retain _ _ (wph.reduce a b c d p q r g) q
+  · obtain t | t := wph.cases d s
+    · exfalso; exact g t
+    · have l : wph.whole (b-c)
+        obtain ⟨i,h⟩ := q; obtain ⟨j,f⟩ := r; exact ⟨i-j,by rw [h,f,int_cast_sub.real]⟩
+      rw [if_neg g,wph.retain _ _ (wph.carry a b c d p q r t) l,wph.sub b c q r]

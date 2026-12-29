@@ -1,0 +1,109 @@
+-- Exchange two lists of factors by adjacent swaps. Keep the trailing
+-- list arbitrary so the exchange works inside a fused word.
+import dyadic_routing
+
++ ds.dense (d : ℕ) (xs : list db.Tensor) :
+    ds.Match d ((db.dense xs).get d) ((db.dense xs).get d) ds.id
+  induction xs with x xs ih
+  · exact ds.one d
+  · have step : (db.dense (x :: xs)).get d = db.times (db.checked d (x.get d)) ((db.dense xs).get d) := by rfl
+    rw [step]
+    have keep : ∀ A B : db.Array, ds.Match d A A ds.id → ds.Match d B B ds.id →
+        ds.Match d (db.times A B) (db.times A B) ds.id
+      intro A B a b
+      refine ⟨ds.same _,ds.same _,?_,rfl,?_⟩
+      · intro s hs; exact ds.same _
+      · intro i j q v hi hj hq e; simp [db.times,ds.id] at hi hj hq e ⊢
+        have l := ds.split _ _ _ hi; have r := ds.split _ _ _ hj
+        have u := a.entry _ _ (fun s => q s / B.dim s) (fun s => v s / B.dim s) l.1 r.1
+          (by intro s hs; exact (ds.split _ _ _ (hq s hs)).1) (by intro s hs; rw [e s hs]; rfl)
+        have w := b.entry _ _ (fun s => q s % B.dim s) (fun s => v s % B.dim s) l.2 r.2
+          (by intro s hs; exact (ds.split _ _ _ (hq s hs)).2) (by intro s hs; rw [e s hs]; rfl)
+        simp [ds.id] at u w; rw [u,w]
+    exact keep _ _ (ds.checked d (x.get d)) ih
+
+-> ds.dense_le (d : ℕ) (xs ys : list db.Tensor) : Prop :=
+  ds.arr d ((db.dense xs).get d) ((db.dense ys).get d)
+
++ ds.refl (d : ℕ) (xs : list db.Tensor) : ds.dense_le d xs xs
+  exact ⟨ds.id,ds.dense d xs⟩
+
++ ds.compose (d : ℕ) (xs ys zs : list db.Tensor) (p : ds.dense_le d xs ys) (q : ds.dense_le d ys zs) :
+    ds.dense_le d xs zs
+  exact ds.trans d _ _ _ p q
+
++ ds.cons (d : ℕ) (x : db.Tensor) (ys zs : list db.Tensor) (h : ds.dense_le d ys zs) :
+    ds.dense_le d (x :: ys) (x :: zs)
+  have e : ds.arr d (db.checked d (x.get d)) (db.checked d (x.get d)) := by exact ⟨ds.id,ds.checked d _⟩
+  exact ds.product d _ _ _ _ e h
+
++ ds.prefix (d : ℕ) (xs ys zs : list db.Tensor) (h : ds.dense_le d ys zs) :
+    ds.dense_le d (xs ++ ys) (xs ++ zs)
+  induction xs with x xs ih
+  · exact h
+  · exact ds.cons d x _ _ ih
+
++ ds.slide (d : ℕ) (x : db.Tensor) (ys zs : list db.Tensor) :
+    ds.dense_le d (x :: (ys ++ zs)) (ys ++ (x :: zs))
+  induction ys with y ys ih
+  · exact ds.refl d (x :: zs)
+  · have t : ds.dense_le d (x :: y :: (ys ++ zs)) (y :: x :: (ys ++ zs))
+      exact ds.adjacent d _ _ _ (ds.checked d (x.get d)) (ds.checked d (y.get d)) (ds.dense d (ys ++ zs))
+    exact ds.compose d _ _ _ t (ds.cons d y _ _ ih)
+
+-> ds.moves (xs ys : list db.Tensor) : Prop := ∀ d zs, ds.dense_le d (xs ++ zs) (ys ++ zs)
+
++ ds.swap (xs ys : list db.Tensor) : ds.moves (xs ++ ys) (ys ++ xs)
+  intro d zs; rw [dc.join,dc.join]
+  induction xs with x xs ih
+  · simp only [append]; exact ds.refl d _
+  · simp only [append]
+    exact ds.compose d _ _ _ (ds.cons d x _ _ ih) (ds.slide d x ys (xs ++ zs))
+
++ ds.both (xs ys us vs : list db.Tensor) (p : ds.moves xs ys) (q : ds.moves us vs) :
+    ds.moves (xs ++ us) (ys ++ vs)
+  intro d zs; rw [dc.join,dc.join]
+  exact ds.compose d _ _ _ (p d (us ++ zs)) (ds.prefix d ys _ _ (q d zs))
+
++ ds.end (xs ys : list db.Tensor) (p : ds.moves xs ys) (d : ℕ) :
+    ds.arr d ((db.dense xs).get d) ((db.dense ys).get d)
+  have h := p d []; rw [db.end_nil,db.end_nil] at h; exact h
+
+-- Exchange the ordinary and unrestricted lists separately. Each
+-- bundle consists of binary identities, so its total width suffices.
+-> ds.cells (X Y : db.Cell) : Prop :=
+  X.u = Y.u ∧ X.v = Y.v ∧ (X.extra = [] ↔ Y.extra = []) ∧
+    ds.moves X.extra Y.extra ∧ ds.moves X.base Y.base
+
++ ds.nil (xs ys : list α) : xs ++ ys = [] ↔ xs = [] ∧ ys = []
+  induction xs with x xs ih
+  · simp [append]
+  · have no : ∀ zs : list α, x :: zs ≠ []
+      intro zs h; have t : length (x :: zs) = 0 := by rw [h]; rfl
+      change length zs+1 = 0 at t; omega
+    constructor
+    · intro p; exact False.elim (no (xs ++ ys) p)
+    · intro p; exact False.elim (no xs p.1)
+
++ ds.exchange (X Y : db.Cell) : ds.cells (db.cell_mul X Y) (db.cell_mul Y X)
+  unfold ds.cells
+  refine ⟨?_,?_,?_,ds.swap X.extra Y.extra,ds.swap X.base Y.base⟩
+  · exact add_comm.nat X.u Y.u
+  · exact add_comm.nat X.v Y.v
+  · change X.extra ++ Y.extra = [] ↔ Y.extra ++ X.extra = []
+    rw [ds.nil,ds.nil]; constructor
+    · intro h; exact ⟨h.2,h.1⟩
+    · intro h; exact ⟨h.2,h.1⟩
+
++ ds.fuse (X Y U V : db.Cell) (p : ds.cells X Y) (q : ds.cells U V) :
+    ds.cells (db.cell_mul X U) (db.cell_mul Y V)
+  obtain ⟨a,b,e,l,r⟩ := p; obtain ⟨c,f,g,t,w⟩ := q
+  refine ⟨?_,?_,?_,ds.both _ _ _ _ l t,ds.both _ _ _ _ r w⟩
+  · change X.u+U.u = Y.u+V.u; rw [a,c]
+  · change X.v+U.v = Y.v+V.v; rw [b,f]
+  · change X.extra ++ U.extra = [] ↔ Y.extra ++ V.extra = []
+    rw [ds.nil,ds.nil,e,g]
+
++ ds.unit : ds.cells db.unit db.unit
+  have m : ds.moves [] [] := by intro d zs; exact ds.refl d _
+  exact ⟨rfl,rfl,by simp,m,m⟩

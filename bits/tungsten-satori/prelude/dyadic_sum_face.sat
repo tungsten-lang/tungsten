@@ -1,0 +1,53 @@
+-- Rectangular path plus a disjoint summand on its two leaves.
+-- All three sites carry the block tag, including the isolated
+-- site in the second summand.
+import dyadic_sum_tags
+import dyadic_diagonal_powers
+
+-> dsa.target (m n k : ℕ) : da.Form :=
+  da.cat (da.product (dj.diag (m+1) (dj.ends 0 1)) (dj.diag (n+1) (dj.ends 0 2)))
+    (dj.diag k (dj.ends 1 2))
+-> dsa.source (m n : ℕ) : da.Form := dj.diag ((m+1)*(n+1)+1) (fun _ => True)
+
++ dsa.finite (m n k : ℕ) : da.Finite (dsa.target m n k)
+  exact da.finite_cat _ _ (da.finite_product _ _ (dj.finite (m+1) (dj.ends 0 1)) (dj.finite (n+1) (dj.ends 0 2))) (dj.finite k (dj.ends 1 2))
+
++ dsa.three (x y : ℕ → ℕ) :
+    db.bit (∀ s < 3, x s = y s) = db.bit (x 0 = y 0)*db.bit (x 1 = y 1)*db.bit (x 2 = y 2)
+  rw [←da.prod_bit]; simp [da.prod]
+
++ dsa.value (m n k : ℕ) (x : ℕ → ℕ) :
+    da.value 3 (dsa.target m n k) x =
+    dsa.path m n (x 0) (x 1) (x 2)+dsa.T (x 0)*dsa.side k (x 1) (x 2)
+  change (∑ i < m+1, ∑ j < n+1, db.bit (∀ s < 3, x s = da.tag 0 (da.pair (dj.label (dj.ends 0 1) i) (dj.label (dj.ends 0 2) j)) s)) +
+      (∑ j < k, db.bit (∀ s < 3, x s = da.tag 1 (dj.label (dj.ends 1 2) j) s)) =
+    dsa.path m n (x 0) (x 1) (x 2)+dsa.T (x 0)*dsa.side k (x 1) (x 2)
+  unfold dsa.path; unfold dsa.mix; unfold dsa.side
+  congr 1
+  · apply sum_below.congr; intro i hi; apply sum_below.congr; intro j hj
+    rw [dsa.three]; simp [da.tag,da.pair,dj.label,dj.ends,dsa.X,dsa.Y,dsa.Z]
+  · rw [←sum_const_mul.real]; apply sum_below.congr; intro j hj
+    rw [dsa.three]; simp [da.tag,dj.label,dj.ends,dsa.T]; ring
+
++ dsa.action (m n k : ℕ) (h : k ≤ m*n) (x : ℕ → ℕ) :
+    da.act 3 (dsa.source m n) (dsa.W m n k) x =
+    dsa.expanded m n k (x 0) (x 1) (x 2)+dsa.T (x 0)*dsa.side k (x 1) (x 2)
+  have t := dsa.contract m n (dsa.X (x 0)) (dsa.T (x 0)) (dsa.Y (x 1)) (dsa.Z (x 2)) (dsa.tile n k (x 1)) (dsa.tile n k (x 2))
+  rw [dsa.pad m n k (x 1) (x 2) h] at t
+  change (∑ j < (m+1)*(n+1)+1, 1*dsa.A m n (x 0) j*dsa.B m n k (x 1) j*dsa.C m n k (x 2) j) =
+    dsa.expanded m n k (x 0) (x 1) (x 2)+dsa.T (x 0)*dsa.side k (x 1) (x 2)
+  simp only [one_mul.real]; exact t
+
++ dsa.map (m n k : ℕ) (h : k ≤ m*n) :
+    dwf.map 3 (fun i => i) dsa.good dsa.face (fun _ => dsa.tag)
+      (dsa.target m n k) (dsa.source m n) (dsa.W m n k)
+  intro x; rw [dsa.action m n k h,dsa.value]
+  have e := dsa.filter m n k (x 0) (x 1) (x 2)
+  unfold dwf.term at e ⊢; unfold dsa.good at e ⊢; unfold dsa.face at e ⊢
+  exact e
+
++ dsa.order (m n k : ℕ) (h : k ≤ m*n) :
+    da.Order 3 (dsa.target m n k) (dsa.source m n)
+  apply dwf.pointwise 2 3 (fun i => i) (by intro i hi; omega) _ _ dsa.rule (fun _ => dsa.tag) _ _ (dsa.finite m n k) (dj.finite ((m+1)*(n+1)+1) (fun _ => True)) (dsa.W m n k)
+  · intro s hs x t; exact dsa.dyadic _ (dsa.integral m n k s x t)
+  · exact dsa.map m n k h

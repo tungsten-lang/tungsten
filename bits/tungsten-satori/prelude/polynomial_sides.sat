@@ -1,0 +1,88 @@
+-- Around a root the signs on the two open sides can differ.
+-- Repeated division by X-t reduces this to continuity at a nonroot.
+import coefficient_decision
+
+-> ic.same_side (t y z : ℝ) : Prop := (y < t ∧ z < t) ∨ (t < y ∧ t < z)
+
++ ic.same_positive (t y z : ℝ) (p : ic.same_side t y z) : 0 < (y-t)*(z-t)
+  obtain a | b := p
+  · have u := mul_pos.real (t-y) (t-z) (by linarith [a.1]) (by linarith [a.2])
+    nlinarith
+  · exact mul_pos.real _ _ (by linarith [b.1]) (by linarith [b.2])
+
+-> ic.steady (xs : list ℝ) (t r : ℝ) : Prop :=
+  ∀ y z, |y-t| < r → |z-t| < r → (ic.same_side t y z ∨ ic.eval t xs ≠ 0) →
+    ic.eval y xs ≠ 0 → 0 < ic.eval y xs*ic.eval z xs
+
++ ic.nonroot_steady (xs : list ℝ) (t : ℝ) (nz : ic.eval t xs ≠ 0) :
+    ∃ r, 0 < r ∧ ic.steady xs t r
+  by_cases p : 0 < ic.eval t xs
+  · obtain ⟨r,pos,g⟩ := mesh.above _ t 0 (ic.eval_cont xs t) p
+    refine ⟨r,pos,?_⟩; intro y z u v side w
+    exact mul_pos.real _ _ (g y u) (g z v)
+  · have c := continuous_at.sub (fun _ => 0) (fun x => ic.eval x xs) t (continuous_at.const 0 t) (ic.eval_cont xs t)
+    obtain ⟨r,pos,g⟩ := mesh.above _ t 0 c (by linarith)
+    refine ⟨r,pos,?_⟩; intro y z u v side w
+    have f := mul_pos.real _ _ (g y u) (g z v); nlinarith
+
++ ic.root_steady (xs : list ℝ) (t r : ℝ) (p : ic.eval t xs = 0)
+    (ih : ic.steady (ic.deflate t xs) t r) : ic.steady xs t r
+  intro y z u v cond w
+  have side : ic.same_side t y z
+    obtain a | b := cond
+    · exact a
+    · exfalso; exact b p
+  have hy : ic.eval y xs = (y-t)*ic.eval y (ic.deflate t xs) := by linarith [ic.horner_div t y xs]
+  have hz : ic.eval z xs = (z-t)*ic.eval z (ic.deflate t xs) := by linarith [ic.horner_div t z xs]
+  have nz : ic.eval y (ic.deflate t xs) ≠ 0
+    intro bad; rw [bad] at hy; apply w; linarith
+  have a := mul_pos.real _ _ (ic.same_positive t y z side) (ih y z u v (by left; exact side) nz)
+  rw [hy,hz]; nlinarith
+
++ ic.steady_length (t : ℝ) (n : ℕ) :
+    ∀ xs, length xs ≤ n → ∃ r, 0 < r ∧ ic.steady xs t r
+  induction n with xs len n ih xs len
+  · refine ⟨1,by decide,?_⟩; intro y z u v side w
+    have f := ic.nz_length xs (ic.eval_nz xs y w); omega
+  · by_cases p : ic.eval t xs = 0
+    · obtain ⟨r,pos,f⟩ := ih _ (ic.shorter t xs n len)
+      exact ⟨r,pos,ic.root_steady xs t r p f⟩
+    · exact ic.nonroot_steady xs t p
+
++ ic.crossing (xs : list ℝ) (t r y w : ℝ) (s : ic.steady xs t r)
+    (u : |y-t| < r) (v : |w-t| < r) (neg : ic.eval y xs < 0) (pos : 0 < ic.eval w xs) :
+    (y < t ∧ t < w) ∨ (w < t ∧ t < y)
+  have opposite : ¬(ic.same_side t y w ∨ ic.eval t xs ≠ 0)
+    intro c
+    have a := s y w u v c (by linarith)
+    have b := mul_pos.real (0-ic.eval y xs) _ (by linarith) pos
+    nlinarith
+  have zero : ic.eval t xs = 0 := by by_contra bad; apply opposite; right; exact bad
+  have a : y ≠ t := by intro e; rw [e] at neg; linarith
+  have b : w ≠ t := by intro e; rw [e] at pos; linarith
+  by_cases l : y < t
+  · by_cases h : t < w
+    · left; exact ⟨l,h⟩
+    · exfalso; apply opposite; left; left; exact ⟨l,by linarith⟩
+  · by_cases h : w < t
+    · right; exact ⟨h,by linarith⟩
+    · exfalso; apply opposite; left; right; exact ⟨by linarith,by linarith⟩
+
++ ic.forbidden (f g : list ℝ) (t r s y z w : ℝ)
+    (a : ic.steady f t r) (b : ic.steady g t s)
+    (u : |y-t| < r) (v : |z-t| < r) (v' : |z-t| < s) (i : |w-t| < r) (j : |w-t| < s)
+    (fy : ic.eval y f < 0) (gz : ic.eval z g < 0) (fz : 0 ≤ ic.eval z f)
+    (fw : 0 < ic.eval w f) (gw : 0 < ic.eval w g) : False
+  have left := ic.crossing f t r y w a u i fy fw
+  have right := ic.crossing g t s z w b v' j gz gw
+  have side : ic.same_side t y z
+    obtain c | c := left
+    · obtain d | d := right
+      · left; exact ⟨c.1,d.1⟩
+      · exfalso; linarith [c.2,d.1]
+    · obtain d | d := right
+      · exfalso; linarith [c.1,d.2]
+      · right; exact ⟨c.2,d.2⟩
+  have p := a y z u v (by left; exact side) (by linarith)
+  have q := mul_nonneg.real (0-ic.eval y f) _ (by linarith) fz
+  nlinarith

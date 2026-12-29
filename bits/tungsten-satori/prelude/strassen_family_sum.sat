@@ -1,0 +1,44 @@
+-- Evaluate a nonempty sum of realizations at a common valuation.
+-- The number of summands m must be positive in all theorems.
+import expression_finite_mean
+
+-> sc.through (B : seg.Ops α) (X : ℕ → α) : ℕ → α
+  | 0 => X 0
+  | i+1 => B.add (sc.through B X i) (X (i+1))
+
++ sc.through_eval (B : seg.Ops α) (R : α → α → Prop) (V : α → ℝ) (h : sc.Val B R V)
+    (X : ℕ → α) (n : ℕ) :
+    V (sc.through B X n) = ∑ i < n+1, V (X i)
+  induction n with n ih
+  · change V (X 0) = 0+V (X 0); ring
+  · rw [succ_eq_add_one.nat,sum_below_succ (n+1)]
+    change V (B.add (sc.through B X n) (X (n+1))) = (∑ i < n+1, V (X i))+V (X (n+1))
+    rw [h.add,ih]
+
+-> sc.family_sum (B : seg.Ops α) (m : ℕ) (X : ℕ → ℕ → α) (e : sc.Expr) : α :=
+  sc.through B (fun i => sc.realize B (X i) e) (m-1)
+
++ sc.family_eval (B : seg.Ops α) (R : α → α → Prop) (V : α → ℝ) (h : sc.Val B R V)
+    (m : ℕ) (a : 0 < m) (X : ℕ → ℕ → α) (e : sc.Expr) :
+    V (sc.family_sum B m X e) = ∑ i < m, sc.eval (fun j => V (X i j)) e
+  have p : m-1+1 = m := by omega
+  rw [sc.family_sum,sc.through_eval B R V h,p]
+  apply sum_below.congr; intro i hi
+  exact sc.evaluate_expr B R V h _ _ (by intro k; rfl) e
+
++ sc.family_floor (B : seg.Ops α) (R : α → α → Prop) (V : α → ℝ) (h : sc.Val B R V)
+    (m : ℕ) (a : 0 < m) (X : ℕ → ℕ → α) (e : sc.Expr) (t : ℕ → ℝ)
+    (u : ∀ k, 0 < t k) (p : ∀ k, (m:ℝ)*log (t k) ≤ ∑ i < m, log (V (X i k))) :
+    (m:ℝ)*sc.eval t e ≤ V (sc.family_sum B m X e)
+  rw [sc.family_eval B R V h m a]
+  exact sc.finite_mean m a (fun i k => V (X i k)) t (by intro i hi k; exact h.positive _) u p e
+
++ sc.family_attains (B : seg.Ops α) (R : α → α → Prop) (V : α → ℝ) (h : sc.Val B R V)
+    (m : ℕ) (a : 0 < m) (X : ℕ → ℕ → α) (e : sc.Expr) (t : ℕ → ℝ)
+    (p : ∀ i < m, ∀ k, V (X i k) = t k) :
+    V (sc.family_sum B m X e) = (m:ℝ)*sc.eval t e
+  rw [sc.family_sum,sc.through_eval B R V h]
+  have b : m-1+1 = m := by omega
+  rw [b]
+  apply sum_below.eq_const.real; intro i hi
+  exact sc.evaluate_expr B R V h (X i) t (p i hi) e

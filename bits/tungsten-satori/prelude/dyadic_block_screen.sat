@@ -1,0 +1,41 @@
+-- A block with at least 2q terms gives no additional price
+-- constraint, even before imposing any grid inequalities.
+import dyadic_block_exact
+
++ dlx.box (B : dlx.Block) (i : 0 < B.q) (m : 2*B.q ≤ B.r) (n a b c k : ℕ)
+    (e : a+b+c = n) (p : 0 < k) (w : k ≤ 2^n)
+    (x y z L : ℝ) (u : x ≤ L) (v : y ≤ L) (t : z ≤ L) (l : 0 ≤ L) :
+    dlx.accepts B n a b c k x y z L
+  have h : (c:ℝ)*x+(b:ℝ)*y+(a:ℝ)*z ≤ L*(n:ℝ)
+    rw [←e,cast_add.real,cast_add.real]
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ u (cast_nonneg.real c),mul_le_mul_of_nonneg_left.real _ _ _ v (cast_nonneg.real b),mul_le_mul_of_nonneg_left.real _ _ _ t (cast_nonneg.real a)]
+  have g : (1:ℝ) ≤ (B.q:ℝ)
+    have s := (cast_le.real 1 B.q).mpr (by omega)
+    rw [cast_one.real] at s; exact s
+  have q := (log_le_log _ _ (dnet.positive _ p) (dnet.positive _ (pow_pos.nat 2 n (by decide)))).mpr ((cast_le.real _ _).mpr w)
+  have j : 0 < 2*B.q := by omega
+  have r := (log_le_log _ _ (dnet.positive _ j) (dnet.positive B.r (by omega))).mpr ((cast_le.real _ _).mpr m)
+  have two : ((2:ℕ):ℝ) = 2 := by decide
+  rw [cast_pow.real,two,log_pow 2 n (by decide)] at q
+  rw [cast_mul.real,two,log_mul 2 _ (by decide) (dnet.positive B.q i)] at r
+  unfold dlx.accepts
+  linarith [mul_le_mul_of_nonneg_right.real _ _ _ h (log_nonneg _ g),mul_le_mul_of_nonneg_left.real _ _ _ q l,mul_le_mul_of_nonneg_left.real _ _ _ r (mul_nonneg.real _ _ l (cast_nonneg.real n))]
+
++ dlx.unsigned_box (B : dlx.Block) (h : dlx.realizes B) (g : dlx.unsigned B)
+    (n a b c k : ℕ) (e : a+b+c = n) (p : 0 < k) (w : ∃ f h, trw.Family n a b c k f h)
+    (x y z L : ℝ) (u : x ≤ L) (v : y ≤ L) (t : z ≤ L) (l : 0 ≤ L) :
+    dlx.accepts B n a b c k x y z L
+  unfold dlx.realizes at h
+  have r := dlb.nonnegative_bound B.r B.q _ _ _ h g.1 g.2.1 g.2.2
+  exact dlx.box B h.width (by omega) n a b c k e p (trw.tags n a b c k w) x y z L u v t l
+
++ dlx.useful (B : dlx.Block) (h : dlx.realizes B)
+    (n a b c k : ℕ) (e : a+b+c = n) (p : 0 < k) (w : ∃ f h, trw.Family n a b c k f h)
+    (x y z L : ℝ) (u : x ≤ L) (v : y ≤ L) (t : z ≤ L) (l : 0 ≤ L)
+    (f : ¬dlx.accepts B n a b c k x y z L) :
+    3 ≤ B.q ∧ B.q+2 ≤ B.r ∧ B.r < 2*B.q ∧ ¬dlx.unsigned B
+  have r := dlb.lower B.r B.q _ _ _ h
+  have m : ¬2*B.q ≤ B.r
+    intro s; unfold dlx.realizes at h
+    exact f (dlx.box B h.width s n a b c k e p (trw.tags n a b c k w) x y z L u v t l)
+  exact ⟨by omega,r,by omega,by intro g; exact f (dlx.unsigned_box B h g n a b c k e p w x y z L u v t l)⟩

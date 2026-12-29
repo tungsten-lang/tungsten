@@ -1,0 +1,37 @@
+-- Characterize when the triangle tests eventually succeed. This
+-- condition on the transformed rows is sufficient for square order.
+import bivariate_triangle
+
+-> br.cover (a b : sc.Expr) : Prop :=
+  ic.on_interval 1 2 (bi.gap (bi.turn a) (bi.turn b) 2 2) ∧
+  all (ic.on_interval 1 2) (br.gap a b)
+
++ br.rows (n : ℕ) (rs : list (list ℝ)) (p : br.check n rs) :
+    all (ic.on_interval 1 2) rs
+  unfold br.check at p
+  induction rs with p r rs ih p
+  · trivial
+  · simp only [all] at p ⊢
+    exact ⟨ic.yes_sound 1 2 (by decide) n r p.1,ih p.2⟩
+
++ br.covers (a b : sc.Expr) (n : ℕ) (p : br.upper a b n) : br.cover a b
+  exact ⟨ic.yes_sound 1 2 (by decide) n (bi.gap (bi.turn a) (bi.turn b) 2 2) p.1,br.rows n (br.gap a b) p.2⟩
+
++ br.upper_eventual (a b : sc.Expr) (p : br.cover a b) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → br.upper a b m
+  obtain ⟨i,f⟩ := bi.stable_test (bi.gap (bi.turn a) (bi.turn b) 2 2) p.1
+  obtain ⟨j,g⟩ := br.eventual (br.gap a b) p.2
+  use i+j; intro m le; exact ⟨f m (by omega),g m (by omega)⟩
+
++ br.split_eventual (a b : sc.Expr) (p : br.cover a b ∧ br.cover (bi.turn a) (bi.turn b)) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → br.split a b m
+  obtain ⟨i,f⟩ := br.upper_eventual a b p.1
+  obtain ⟨j,g⟩ := br.upper_eventual (bi.turn a) (bi.turn b) p.2
+  use i+j; intro m le; exact ⟨f m (by omega),g m (by omega)⟩
+
++ br.split_iff (a b : sc.Expr) :
+    (∃ n, br.split a b n) ↔ br.cover a b ∧ br.cover (bi.turn a) (bi.turn b)
+  constructor
+  · intro h; obtain ⟨n,p⟩ := h
+    exact ⟨br.covers a b n p.1,br.covers (bi.turn a) (bi.turn b) n p.2⟩
+  · intro h; obtain ⟨n,f⟩ := br.split_eventual a b h; exact ⟨n,f n (by omega)⟩

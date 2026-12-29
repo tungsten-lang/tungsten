@@ -1,0 +1,10 @@
+import finite_sixteen_restore
+
++ xtt.gap (r : ℝ) (h : r ≤ 6) : 1112*(95*r-192) < 72480*r
+  linarith
+
++ xtt.codim : 12*15 < 4*49 ∧ ¬13*16 < 4*49
+  decide
+
++ xtt.boundary : 1112*(95*6-192) < 72480*6 ∧ 72480*7 ≤ 1112*(95*7-192)
+  decide

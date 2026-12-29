@@ -1,0 +1,64 @@
+import dyadic_inverse_rank
+-> odp.x : sc.Expr := sc_arg 0
+-> odp.y : sc.Expr := sc_arg 1
+-> odp.two : sc.Expr := sc_sum sc_one sc_one
+-> odp.ends (z : sc.Expr) : qp.Rule := qp_or (qp_eq z sc_one) (qp_eq z odp.two)
+-> odp.both : qp.Rule := qp_and (odp.ends odp.x) (odp.ends odp.y)
+-> odp.rows : qp.Rule := odp.ends odp.x
+-> odp.up : qp.Rule := qp_and (qp_eq odp.x sc_one) (qp_lt sc_one odp.y)
+-- xy + 2 = x + 2y forces y = 1 in the first column and leaves the second free.
+-> odp.mixed : qp.Rule := qp_and odp.rows
+  (qp_eq (sc_sum (sc_product odp.x odp.y) odp.two) (sc_sum odp.x (sc_sum odp.y odp.y)))
+-> odp.c (x y : ℝ) : tf.Point :=
+  tf.Point.mk (alg.Root.mk [-x,1] 1 2) (tf.Root.mk [[-y],[1]] 1 2)
+-> odp.second : tf.Point := tf.Point.mk (alg.Root.mk [2,-3,1] (3/2) 2)
+  (tf.Root.mk [[12,-24,12],[-26,52,-26],[18,-36,18],[-4,8,-4]] 1 (5/4))
+
++ odp.hit : qp.ordinal 1 odp.mixed 1 1 2 = lx_hit odp.second
+  decide
+
++ odp.back : qp.position 1 odp.mixed odp.second 1 2 = lp_valid (fc_exact 1)
+  exact qp.roundtrip 1 odp.mixed 1 1 2 odp.second odp.hit
+
++ odp.uniform :
+    ∃ V, sc.Val db.new (db.newBelow 1) V ∧ tf.Value odp.second.a odp.second.b (V db.ap) (V db.bp) ∧
+      ∀ s : ℝ, 0 < s → qp.points 1 s odp.mixed (fun X => s*log (V X)) ∧
+        lx.rank (qp.attained 1 s odp.mixed) 1 (V db.ap,V db.bp) ∧
+        ∀ g, qp.test odp.second g ↔ qp.holds (fun X => s*log (V X)) g
+  exact qp.ordinal_selected 1 odp.mixed 1 1 2 odp.second odp.hit
+
++ odp.later : qp.position 1 odp.mixed (odp.c 2 2) 1 2 = lp_valid fc_infinite
+  decide
+
++ odp.no_third : qp.ordinal 1 odp.mixed 2 1 2 = lx_end
+  decide
+
++ odp.open : qp.prefix 1 odp.up 0 3 = lx_list []
+  decide
+
++ odp.pending : qp.position 1 odp.mixed (odp.c 1 1) 0 0 = lp_valid fc_more
+  decide
+
++ odp.invalid : qp.position 0 odp.both (odp.c 1 1) 0 0 = lp_invalid
+  decide
+
++ odp.arity_zero : qp.position 0 odp.both (odp.c 2 1) 1 1 = lp_valid (fc_exact 1)
+  decide
+
++ odp.positive : qp.position 1 odp.both (odp.c 2 1) 1 1 = lp_valid (fc_exact 2)
+  decide
+
++ odp.infinite (s : ℝ) (hs : 0 < s) :
+    ∃ z, lx.names (odp.c 2 2) z ∧ qp.attained 1 s odp.mixed z ∧ ¬set.finite (lx.before (qp.attained 1 s odp.mixed) z)
+  have h := (qp.position_iff 1 s hs odp.mixed (odp.c 2 2) 1 2 fc_infinite (by trivial)).mp odp.later
+  obtain ⟨a,b,z,w,p,u⟩ := h
+  simp only [fc.correct] at u; exact ⟨z,w,p,u⟩
+
+#axioms qp.prefix_ok
+#axioms qp.prefix_eventual
+#axioms qp.ordinal_iff
+#axioms qp.ordinal_end
+#axioms qp.position_iff
+#axioms qp.roundtrip
+#axioms odp.infinite
+#axioms odp.uniform

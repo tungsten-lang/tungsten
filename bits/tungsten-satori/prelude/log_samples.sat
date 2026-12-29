@@ -1,0 +1,50 @@
+-- Use two interior trisection points in a genuine interval, and
+-- repeat a single endpoint in the degenerate case.
+import log_window
+
+-> fw.near (x y : fw.Root) : fw.Root :=
+  fw.fix (fw.over (fw.add (fw.times x 2) y) 3)
+
++ fw.near_ok (x y : fw.Root) : fw.ok (fw.near x y) ∧
+    fw.val (fw.near x y)*3 = 2*fw.val x + fw.val y
+  unfold fw.near; constructor
+  · exact (fw.fixed _).1
+  · rw [(fw.fixed _).2]
+    have k := fw.over_at (fw.add (fw.times x 2) y) 3 (by decide)
+    rw [fw.add_at,fw.times_at] at k; exact k
+
+-> fw.sample (w : fw.Pair) : fw.Pair :=
+  if fw.cmp False w.lo w.hi then fw.Pair.mk (fw.near w.lo w.hi) (fw.near w.hi w.lo)
+  else fw.Pair.mk (fw.fix w.lo) (fw.fix w.lo)
+
+-> fw.good (b : Prop) (P : ℝ → Prop) (z : fw.Pair) : Prop :=
+  fw.ok z.lo ∧ fw.ok z.hi ∧ P (fw.val z.lo) ∧
+    P (fw.val z.hi) ∧ (b → fw.val z.lo < fw.val z.hi)
+
++ fw.inner (x : ℝ) (rs : list fme.Row) (b : Prop) (a c : ℝ) (h : fw.safe x rs b a c)
+    (f : fme.fixed x rs) (t : ℝ) (i : a < t) (j : t < c) : all (fme.holds x t) rs
+  apply (fme.split rs x t).mpr; refine ⟨f,?_⟩; intro r m; constructor
+  · intro u; left; linarith [h.1 r m u]
+  · intro v; left; linarith [h.2.1 r m v]
+
++ fw.sample_ok (w : fw.Pair) (x : ℝ) (rs : list fme.Row) (b : Prop) (f : fme.fixed x rs)
+    (h : fw.safe x rs b (fw.val w.lo) (fw.val w.hi)) :
+    fw.good b (fun t => all (fme.holds x t) rs) (fw.sample w)
+  unfold fw.sample; rw [fw.lt]; by_cases k : fw.val w.lo < fw.val w.hi
+  · rw [if_pos k]
+    have u := fw.near_ok w.lo w.hi; have v := fw.near_ok w.hi w.lo
+    have e := fw.inner x rs b _ _ h f
+    change fw.ok (fw.near w.lo w.hi) ∧ fw.ok (fw.near w.hi w.lo) ∧
+      all (fme.holds x (fw.val (fw.near w.lo w.hi))) rs ∧
+      all (fme.holds x (fw.val (fw.near w.hi w.lo))) rs ∧
+      (b → fw.val (fw.near w.lo w.hi) < fw.val (fw.near w.hi w.lo))
+    refine ⟨u.1,v.1,?_,?_⟩
+    · exact e _ (by linarith [u.2]) (by linarith [u.2])
+    · exact ⟨e _ (by linarith [v.2]) (by linarith [v.2]),by intro m; linarith [u.2,v.2]⟩
+  · rw [if_neg k]
+    obtain p | p := h.2.2
+    · exfalso; exact k p
+    · have g := fw.fixed w.lo
+      have a := (fme.split rs x (fw.val w.lo)).mpr ⟨f,p.2.2⟩
+      rw [←g.2] at a
+      unfold fw.good; exact ⟨g.1,g.1,a,a,by intro m; exfalso; exact p.1 m⟩

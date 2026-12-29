@@ -1,0 +1,18 @@
+import simple_mixed_dimension
+
++ trk.correction (A B : ℕ → ℕ → ℝ) (p : spn.frame 7 28 A B) :
+    ∃ U V, flm.law 7 28 A B (fun i => 1/spn.gap 7 A B i) U V
+  apply flm.lift 7 28 (by decide)
+  refine ⟨p,?_⟩; intro i hi; rw [mul_comm.real]; exact mul_div_cancel.real 1 _ (spn.nonzero 7 28 A B p i hi)
+
++ trk.diagonal : flm.tr 5 (fun i => i) (fun i => i) 4 = 1
+  decide
+
++ trk.cross : flm.tr 5 (fun i => i) (fun i => i+1) 3 = 0
+  decide
+
++ trk.dimension (A B : ℕ → ℕ → ℝ) (w : ℕ → ℝ) (U V : (ℕ → ℝ) → ℕ → ℝ)
+    (p : flm.law 26 351 A B w U V) (d h : ℕ) (T C : ℕ → ℕ → ℝ)
+    (s : flr.split 26 d h (flr.diff (flm.prod U V)) T C) : d ≤ 1 ∨ d = 26
+  obtain ⟨L,R,g⟩ := sfm.grid 26 26
+  exact flm.dichotomy 26 351 (26*26) d h (by decide) (by decide) L R ⟨by rfl,g⟩ A B w U V p T C s

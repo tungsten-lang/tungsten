@@ -1,0 +1,87 @@
+-- Count solutions strictly below an algebraic threshold.
+-- Lift the original formula to the y coordinate and compare
+-- y to the certified x in the same fiber.
+import tower_count
+import finite_count_order
+
+-> fc.row : list ℝ → list (list ℝ)
+  | [] => []
+  | t :: ts => [t] :: fc.row ts
+
++ fc.row_at (p : list ℝ) (x : ℝ) : bp.at x (fc.row p) = p
+  induction p with t ts ih
+  · rfl
+  · simp only [bp.at,fc.row,ih,ic.eval,mul_zero.real,add_zero.real]
+
+-> fc.vertical : qf.Form → fq.Form
+  | qf_eq p => fq_eq (fc.row p)
+  | qf_pos p => fq_pos (fc.row p)
+  | qf_and f g => fq_and (fc.vertical f) (fc.vertical g)
+  | qf_or f g => fq_or (fc.vertical f) (fc.vertical g)
+
++ fc.vertical_at (f : qf.Form) (x : ℝ) : fq.fiber x (fc.vertical f) = f
+  induction f with p p f g i j f g i j
+  · simp only [fc.vertical,fq.fiber,fc.row_at]
+  · simp only [fc.vertical,fq.fiber,fc.row_at]
+  · simp only [fc.vertical,fq.fiber,i,j]
+  · simp only [fc.vertical,fq.fiber,i,j]
+
+-> fc.earlier (f : qf.Form) : fq.Form := fq_and (fc.vertical f) (fq_pos [[0,1],[-1]])
+
++ fc.earlier_at (l h : ℝ) (f : qf.Form) (x y : ℝ) :
+    tf.section l h (fc.earlier f) x y ↔ fc.before (fc.sol l h f) x y
+  have e : fq.at x y (fc.vertical f) ↔ qf.at y f
+    rw [←fq.fiber_at,fc.vertical_at]
+  have k : 0 < br.value x y [[0,1],[-1]] ↔ y < x
+    simp only [br.value,ic.eval]; constructor <;> intro t <;> linarith
+  simp only [tf.section,fc.earlier,fq.at,e,k,fc.before,fc.sol]; tauto
+
+-> qf.prefix (l h : ℝ) (f : qf.Form) (a : alg.Root) : fc.Answer :=
+  tf.count a l h (fc.earlier f)
+
++ qf.prefix_ok (l h : ℝ) (f : qf.Form) (a : alg.Root) (x : ℝ) (v : alg.Value a x) :
+    fc.correct (fc.before (fc.sol l h f) x) (qf.prefix l h f a)
+  exact fc.transfer _ _ _ (fc.earlier_at l h f x) (tf.count_ok a x v l h (fc.earlier f))
+
++ qf.prefix_iff (l h : ℝ) (f : qf.Form) (a : alg.Root) (x : ℝ) (v : alg.Value a x) (n : ℝ) :
+    qf.prefix l h f a = fc_exact n ↔ fc.size (fc.before (fc.sol l h f) x) n
+  exact fc.exact_iff _ _ (qf.prefix_ok l h f a x v) (tf.count_done a l h (fc.earlier f)) n
+
++ qf.prefix_infinite (l h : ℝ) (f : qf.Form) (a : alg.Root) (x : ℝ) (v : alg.Value a x) :
+    qf.prefix l h f a = fc_infinite ↔ ¬set.finite (fc.before (fc.sol l h f) x)
+  exact fc.infinite_iff _ _ (qf.prefix_ok l h f a x v) (tf.count_done a l h (fc.earlier f))
+
+-- If the bracket isolates the very equation required of all
+-- solutions, every earlier match lies strictly below its left end.
+-> qf.cut_left (f : qf.Form) (t : ℝ) : qf.Form := qf_and f (qf_pos [t,-1])
+
++ qf.left_at (l h : ℝ) (f : qf.Form) (a : alg.Root) (x : ℝ) (v : alg.Value a x)
+    (endpt : a.hi ≤ h) (p : a.poly = qf.equation f) (y : ℝ) :
+    fc.sol l a.lo (qf.cut_left f a.lo) y ↔ fc.before (fc.sol l h f) x y
+  have e : qf.at y (qf.cut_left f a.lo) ↔ qf.at y f ∧ y < a.lo
+    simp only [qf.cut_left,qf.at,ic.eval]; constructor
+    · intro u; exact ⟨u.1,by linarith [u.2]⟩
+    · intro u; exact ⟨u.1,by linarith [u.2]⟩
+  unfold fc.sol; rw [e]; constructor
+  · intro z; obtain ⟨i,j,b,k⟩ := z
+    exact ⟨⟨i,by linarith [v.low,v.high],b⟩,by linarith [v.low]⟩
+  · intro z; obtain ⟨⟨i,j,b⟩,k⟩ := z
+    have t : y < a.lo
+      by_contra no
+      have zero : ic.eval y a.poly = 0 := by rw [p]; exact qf.required f y b
+      have r := v.only y (by linarith) (by linarith [v.high]) zero
+      linarith
+    exact ⟨i,by linarith,b,t⟩
+
+-> qf.before_count (l h : ℝ) (f : qf.Form) (a : alg.Root) : fc.Answer :=
+  if a.hi ≤ h ∧ a.poly = qf.equation f then qf.count l a.lo (qf.cut_left f a.lo)
+  else qf.prefix l h f a
+
++ qf.before_iff (l h : ℝ) (f : qf.Form) (a : alg.Root) (x : ℝ) (v : alg.Value a x) (n : ℝ) :
+    qf.before_count l h f a = fc_exact n ↔ fc.size (fc.before (fc.sol l h f) x) n
+  unfold qf.before_count; by_cases e : a.hi ≤ h ∧ a.poly = qf.equation f
+  · rw [if_pos e,qf.count_iff]; constructor
+    · intro w; exact fc.change _ _ _ (qf.left_at l h f a x v e.1 e.2) w
+    · intro w
+      exact fc.change _ _ _ (by intro y; exact (qf.left_at l h f a x v e.1 e.2 y).symm) w
+  · rw [if_neg e]; exact qf.prefix_iff l h f a x v n

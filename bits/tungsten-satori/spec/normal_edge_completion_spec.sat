@@ -1,0 +1,29 @@
+import normal_edge_completion
+import finite_six_equations_spec
+
+-- Reuse the seven-dimensional model of the six edge equations.
++ xtt.edge_signs : ∃ v, (∀ i < 4, (finite_l2.dot 4 (fp.unit i) v)^2 = 1) ∧
+    ∀ x, (∀ i < 4, ∀ w, finite_l2.dot 7 w (xtt.L i x) = 0) → finite_l2.dot 4 x v = 0
+  apply nef.signs 4 7 4 xtt.L fp.unit xtt.net xtt.tetra
+  have e : ∀ i < 4, ∀ j < 7, xtt.L i (fp.unit i) j = fp.unit 6 j
+    decide
+  intro i hi j hj w; unfold finite_l2.dot; apply sum_below.congr
+  intro a ha; rw [e i hi a ha,e j hj a ha]
+
++ xtt.thresholds : nef.room 47 16 ∧ ¬nef.room 47 17 ∧ nef.room 79 20 ∧ ¬nef.room 79 21 ∧
+    nef.room 119 24 ∧ ¬nef.room 119 25 ∧ nef.room 167 28 ∧ ¬nef.room 167 29
+  decide
+
++ xtt.edge47 : fxt.cutoff 47 1128 1112 7
+  have e := nef.threshold 47 1112 16 (by decide) (by decide) (by decide) 7 (by decide) (by decide)
+  have h : 1112+16 = 1128 := by decide
+  rw [h] at e; exact e
+
++ xtt.edge79 : sqf.exists_at 79 ↔ fqm.near 79 3140
+  exact nef.short 79 3140 20 (by decide) (by decide) (by decide)
+
++ xtt.edge119 : sqf.exists_at 119 ↔ fqm.near 119 7116
+  exact nef.short 119 7116 24 (by decide) (by decide) (by decide)
+
++ xtt.edge167 : sqf.exists_at 167 ↔ fqm.near 167 14000
+  exact nef.short 167 14000 28 (by decide) (by decide) (by decide)

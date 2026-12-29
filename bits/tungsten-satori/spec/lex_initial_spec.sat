@@ -1,0 +1,28 @@
+import lex_truncate
+import lex_rank_query
+
+-> oli.a : tf.Point := tf.Point.mk (alg.Root.mk [0,1] 0 1) (tf.Root.mk [[],[1]] 0 1)
+-> oli.b : tf.Point := tf.Point.mk (alg.Root.mk [-1,1] 0 1) (tf.Root.mk [[],[1]] 0 1)
+
++ oli.stop : lp.take (fun c => c.a.poly = [0,1]) [oli.a,oli.b,oli.a] = [oli.a]
+  decide
+
++ oli.pending : lp.truncate (fun c => False) lx_more = lx_more
+  decide
+
++ oli.zero (P : ℝ × ℝ → Prop) (z : ℝ × ℝ) (p : P z)
+    (low : ∀ t, lx.tail P z t → lx.lt z t) : lp.domain P z
+  exact (lp.domain_iff P z).mpr ⟨0,lx.head P z p low⟩
+
++ oli.nothing (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (e : lx.items V [] (lp.domain P))
+    (i : ℕ) : ¬∃ z, lx.rank P i z
+  rw [lp.limit V P [] e i]; simp only [length]; omega
+
+#axioms lp.take_ok
+#axioms lp.sufficient
+#axioms lp.truncation
+#axioms lp.rank_iff
+#axioms lp.remainder
+#axioms lp.limit
+#axioms lp.resolved
+#axioms lp.end_iff

@@ -1,0 +1,85 @@
+-- The same floor works whichever split has positive excess.
+-- When none does, the unbounded metric comparison suffices.
+import five_price_floor
+
++ fp.compare (u v t x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ)
+    (ht : 0 ≤ t) (c : fp.Floor t x01 x02 x03 x04 x12 x13 x14 x23 x24 x34)
+    (p : fp.Roof u v t x01 x02 x03 x04 x12 x13 x14 x23 x24 x34) :
+    fp.All u v x01 x02 x03 x04 x12 x13 x14 x23 x24 x34
+  intro d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 fit; obtain ⟨m,s⟩ := fit
+  obtain ⟨e0,e1,e2,e3,e4,e01,e02,e03,e04,e12,e13,e14,e23,e24,e34⟩ := c
+  have cut : five.Cuts x01 x02 x03 x04 x12 x13 x14 x23 x24 x34
+    refine ⟨le_trans.real _ _ _ ht e0,le_trans.real _ _ _ ht e1,le_trans.real _ _ _ ht e2,le_trans.real _ _ _ ht e3,le_trans.real _ _ _ ht e4,le_trans.real _ _ _ ht e01,le_trans.real _ _ _ ht e02,le_trans.real _ _ _ ht e03,le_trans.real _ _ _ ht e04,le_trans.real _ _ _ ht e12,le_trans.real _ _ _ ht e13,le_trans.real _ _ _ ht e14,le_trans.real _ _ _ ht e23,le_trans.real _ _ _ ht e24,le_trans.real _ _ _ ht e34⟩
+  have fast := five.compare x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 cut
+  obtain ⟨s01,s02,s03,s04,s12,s13,s14,s23,s24,s34⟩ := s
+  obtain ⟨p01,p02,p03,p04,p12,p13,p14,p23,p24,p34⟩ := p
+  have metric := m
+  obtain ⟨m0,m1,m2,m3,m4⟩ := m
+  obtain ⟨t034,t024,t023,t014,t013,t012⟩ := m0
+  obtain ⟨t134,t124,t123,t104,t103,t102⟩ := m1
+  obtain ⟨t234,t214,t213,t204,t203,t201⟩ := m2
+  obtain ⟨t324,t314,t312,t304,t302,t301⟩ := m3
+  obtain ⟨t423,t413,t412,t403,t402,t401⟩ := m4
+  by_cases h01 : 0 < (x02+x03+x04+x12+x13+x14)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := fp.resolve u v t x01 x02 x03 x04 x12 x13 x14 x23 x24 x34
+      d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 ((x02+x03+x04+x12+x13+x14)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) h01 (by ring) s01 ht p01
+      (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+      t201 t301 t401 t034 t024 t023 t134 t124 t123
+    linarith
+  by_cases h02 : 0 < (x01+x03+x04+x12+x23+x24)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := fp.resolve u v t x02 x01 x03 x04 x12 x23 x24 x13 x14 x34
+      d02 d01 d03 d04 d12 d23 d24 d13 d14 d34 ((x01+x03+x04+x12+x23+x24)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) h02 (by ring) s02 ht p02
+      (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+      t102 t302 t402 t034 t014 t013 t234 t214 t213
+    linarith
+  by_cases h03 : 0 < (x01+x02+x04+x13+x23+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := fp.resolve u v t x03 x01 x02 x04 x13 x23 x34 x12 x14 x24
+      d03 d01 d02 d04 d13 d23 d34 d12 d14 d24 ((x01+x02+x04+x13+x23+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) h03 (by ring) s03 ht p03
+      (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+      t103 t203 t403 t024 t014 t012 t324 t314 t312
+    linarith
+  by_cases h04 : 0 < (x01+x02+x03+x14+x24+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := fp.resolve u v t x04 x01 x02 x03 x14 x24 x34 x12 x13 x23
+      d04 d01 d02 d03 d14 d24 d34 d12 d13 d23 ((x01+x02+x03+x14+x24+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) h04 (by ring) s04 ht p04
+      (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+      t104 t204 t304 t023 t013 t012 t423 t413 t412
+    linarith
+  by_cases h12 : 0 < (x01+x02+x13+x14+x23+x24)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := fp.resolve u v t x12 x01 x13 x14 x02 x23 x24 x03 x04 x34
+      d12 d01 d13 d14 d02 d23 d24 d03 d04 d34 ((x01+x02+x13+x14+x23+x24)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) h12 (by ring) s12 ht p12
+      (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+      t012 t312 t412 t134 t104 t103 t234 t204 t203
+    linarith
+  by_cases h13 : 0 < (x01+x03+x12+x14+x23+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := fp.resolve u v t x13 x01 x12 x14 x03 x23 x34 x02 x04 x24
+      d13 d01 d12 d14 d03 d23 d34 d02 d04 d24 ((x01+x03+x12+x14+x23+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) h13 (by ring) s13 ht p13
+      (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+      t013 t213 t413 t124 t104 t102 t324 t304 t302
+    linarith
+  by_cases h14 : 0 < (x01+x04+x12+x13+x24+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := fp.resolve u v t x14 x01 x12 x13 x04 x24 x34 x02 x03 x23
+      d14 d01 d12 d13 d04 d24 d34 d02 d03 d23 ((x01+x04+x12+x13+x24+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) h14 (by ring) s14 ht p14
+      (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+      t014 t214 t314 t123 t103 t102 t423 t403 t402
+    linarith
+  by_cases h23 : 0 < (x02+x03+x12+x13+x24+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := fp.resolve u v t x23 x02 x12 x24 x03 x13 x34 x01 x04 x14
+      d23 d02 d12 d24 d03 d13 d34 d01 d04 d14 ((x02+x03+x12+x13+x24+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) h23 (by ring) s23 ht p23
+      (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+      t023 t123 t423 t214 t204 t201 t314 t304 t301
+    linarith
+  by_cases h24 : 0 < (x02+x04+x12+x14+x23+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := fp.resolve u v t x24 x02 x12 x23 x04 x14 x34 x01 x03 x13
+      d24 d02 d12 d23 d04 d14 d34 d01 d03 d13 ((x02+x04+x12+x14+x23+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) h24 (by ring) s24 ht p24
+      (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+      t024 t124 t324 t213 t203 t201 t413 t403 t401
+    linarith
+  by_cases h34 : 0 < (x03+x04+x13+x14+x23+x24)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := fp.resolve u v t x34 x03 x13 x23 x04 x14 x24 x01 x02 x12
+      d34 d03 d13 d23 d04 d14 d24 d01 d02 d12 ((x03+x04+x13+x14+x23+x24)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)) h34 (by ring) s34 ht p34
+      (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith)
+      t034 t134 t234 t312 t302 t301 t412 t402 t401
+    linarith
+  have k : five.Extra x01 x02 x03 x04 x12 x13 x14 x23 x24 x34
+    refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩ <;> linarith
+  exact fast k d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 metric

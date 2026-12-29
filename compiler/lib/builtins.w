@@ -568,6 +568,8 @@ use builtin_arity
     total = 0
     if args.size() > 0
       total = args[0]
+    if block != nil && recv.size() > 0
+      interp.raise_typed("TypeError", "cannot add Closure and " + interp.w_type_name(recv[0]))
     recv.each -> (elem)
       total = total + elem
     total

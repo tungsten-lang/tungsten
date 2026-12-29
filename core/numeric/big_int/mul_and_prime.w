@@ -17,10 +17,20 @@ fn __bigint_times_general_raw(a, b, an, bn) (i64 i64 i64 i64) i64
   total = am + bm ## i64
   result = ccall_nobox("w_bigint_alloc_hot", total) ## i64
   rp = (result & mask) + 16 ## i64
+  # The product is negative when the two signed limb counts differ
+  # in their sign bit. Keep this test in raw integers through sealing.
+  sign = ((an ^ bn) >> 63) ## i64
+  signed_total = ((total ^ sign) - sign) ## i64
+  # Native profile from benchmarks/blood/crossover.csv. The four-limb
+  # kernel accepts either order and writes the entire product.
+  on macos && arm64 with apple_m3_max
+    if am == 4 || bm == 4
+      ccall_nobox("w_rt_bigint_mul_schoolbook_into", rp, pa, am, pb, bm)
+      return ccall_nobox("w_bigint_seal_raw", result, signed_total)
+    if am == bm && am >= 16
+      ccall_nobox("w_rt_bigint_mul_split_small", rp, pa, pb, am)
+      return ccall_nobox("w_bigint_seal_raw", result, signed_total)
   asm_mulbase(rp, 0, pa, 0, pb, 0, am, bm)
-  signed_total = total ## i64
-  if (an < 0) != (bn < 0)
-    signed_total = 0 - total
   ccall_nobox("w_bigint_seal_raw", result, signed_total)
 
 on macos && arm64
@@ -151,16 +161,10 @@ on macos && arm64
       "w_bigint_mul1_1_finish_raw", low ## i64, high ## i64
     )
 
-  # Exact pointer-identical positive two-limb square. The runtime gate has
-  # already matched C's raw positive-header identity shape. Reproduce its exact
-  # hot capacity-4 allocation, fixed kernel, and unconditional +3/+4 header.
+  # The square leaf fills the capacity-four result and returns it tagged.
   fn __bigint_sqr2_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64
-    mask = 281474976710654 ## i64
-    rp = (result & mask) + 16 ## i64
-    ap = (a & mask) + 16 ## i64
-    size = __bigint_sqr2_exact(rp ## i64, ap ## i64) ## i64
-    ccall_nobox("w_bigint_sqr2_finish_raw", result, size)
+    __bigint_sqr2_exact(result, a)
 
   # Exact pointer-identical positive three-limb square. The runtime gate has
   # already matched C's raw positive-header identity shape. Reproduce its exact
@@ -173,16 +177,10 @@ on macos && arm64
     size = __bigint_sqr3_exact(rp ## i64, ap ## i64) ## i64
     ccall_nobox("w_bigint_sqr3_finish_raw", result, size)
 
-  # Exact pointer-identical positive four-limb square. The runtime gate has
-  # already matched C's raw positive-header identity shape. Reproduce its exact
-  # hot capacity-8 allocation, fixed kernel, and unconditional +7/+8 header.
+  # The square leaf returns the tagged value with its size set.
   fn __bigint_sqr4_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 281474976710654 ## i64
-    rp = (result & mask) + 16 ## i64
-    ap = (a & mask) + 16 ## i64
-    size = __bigint_sqr4_exact(rp ## i64, ap ## i64) ## i64
-    ccall_nobox("w_bigint_sqr4_finish_raw", result, size)
+    __bigint_sqr4_exact(result, a)
 
   # Exact pointer-identical positive five-limb square. The runtime gate has
   # already matched C's raw positive-header identity shape. Reproduce its exact
@@ -239,18 +237,12 @@ fn __bigint_sqr16_raw(a, b) (i64 i64) i64
   ccall_nobox("w_bigint_sqr16_kernel_raw", rp, ap)
   ccall_nobox("w_bigint_sqr16_finish_raw", result)
 
-# Exact distinct positive two-by-two-limb multiplication. The runtime gate
-# has already matched C's raw-positive-header shape and excluded identity.
-# Reproduce its capacity-4 allocation, fixed kernel, and +3/+4 publication.
 on macos && arm64
+  # Both signs agree. The leaf masks off negated view bits and publishes
+  # the three- or four-limb product directly in the fresh allocation.
   fn __bigint_mul2_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64
-    mask = 281474976710654 ## i64
-    rp = (result & mask) + 16 ## i64
-    ap = (a & mask) + 16 ## i64
-    bp = (b & mask) + 16 ## i64
-    size = __bigint_mul2_exact(rp ## i64, ap ## i64, bp ## i64) ## i64
-    ccall_nobox("w_bigint_mul2_finish_raw", result, size)
+    __bigint_mul2_exact(result, a, b)
 
   # Exact distinct positive three-by-three-limb multiplication. The runtime gate
   # has already matched C's raw-positive-header shape and excluded identity.
@@ -263,20 +255,11 @@ on macos && arm64
     size = __bigint_mul3_exact(rp ## i64, ap ## i64, bp ## i64) ## i64
     ccall_nobox("w_bigint_mul3_finish_raw", result, size)
 
-  # Exact distinct positive four-by-four-limb multiplication. Preserve C's
-  # tuned general mul_1 call for row zero, then execute its literal inlined
-  # addmul remainder from native Tungsten.
+  # The product of two normalized four-limb magnitudes has seven or
+  # eight limbs. Like the two-limb case it can never demote to an Integer.
   fn __bigint_mul4_raw(a, b) (i64 i64) i64
     result = ccall_nobox("w_bigint_alloc_hot8_raw") ## i64
-    mask = 281474976710654 ## i64
-    rp = (result & mask) + 16 ## i64
-    ap = (a & mask) + 16 ## i64
-    bp = (b & mask) + 16 ## i64
-    row0_carry = ccall_nobox("w_bigint_mul4_first_row_raw", rp, bp, ap) ## i64
-    size = __bigint_mul4_addrows_exact(
-      rp ## i64, ap ## i64, bp ## i64, row0_carry
-    ) ## i64
-    ccall_nobox("w_bigint_mul4_finish_raw", result, size)
+    __bigint_mul4_exact(result, a, b)
 
 # Equal positive 5..8-limb products use a 16-limb result. The ARM64
 # kernel keeps the tail in registers across all rows. Other targets
@@ -557,125 +540,25 @@ on macos && arm64
     size = __bigint_mul1_8_exact(rp ## i64, ap ## i64, word) ## i64
     ccall_nobox("w_bigint_mul1_8_finish_raw", result, size)
 
-# Exact positive sixteen-limb-by-one-limb fixed scalar-word arm. Preserve
-# C's cap-32 allocation, unchanged bn_mul_1_f16 kernel, carry store, and
-# exact +16/+17 publication while moving the outer leaf into Tungsten.
+# Keep the fixed-width native entry points for existing callers.
+# They share the same carry store and publication as the general word arm.
 fn __bigint_mul1_16_raw(a, b) (i64 i64) i64
-  mask = 281474976710654 ## i64
-  abase = a & mask
-  bbase = b & mask
-  asize = raw_load_u32(abase, 4) ## i64
-  wide = abase ## i64
-  word_box = bbase ## i64
-  if asize != 16
-    wide = bbase ## i64
-    word_box = abase ## i64
-  result = ccall_nobox("w_bigint_alloc_hot32_raw") ## i64
-  rp = (result & mask) + 16 ## i64
-  ap = wide + 16 ## i64
-  word = raw_load_u64(word_box, 16) ## i64
-  carry = ccall_nobox("w_bigint_mul1_16_kernel_raw", rp, ap, word) ## i64
-  ccall_nobox("w_bigint_mul1_16_finish_raw", result, carry)
+  ccall_nobox("w_bigint_mul1_wide_raw", a, b, 16)
 
-# Exact positive twenty-four-limb-by-one-limb fixed scalar-word arm. Keep
-# C's cap-32 allocation, unchanged bn_mul_1_f24 kernel, carry store, and
-# exact +24/+25 publication while moving only the outer leaf to Tungsten.
 fn __bigint_mul1_24_raw(a, b) (i64 i64) i64
-  mask = 281474976710654 ## i64
-  abase = a & mask
-  bbase = b & mask
-  asize = raw_load_u32(abase, 4) ## i64
-  wide = abase ## i64
-  word_box = bbase ## i64
-  if asize != 24
-    wide = bbase ## i64
-    word_box = abase ## i64
-  result = ccall_nobox("w_bigint_alloc_hot32_raw") ## i64
-  rp = (result & mask) + 16 ## i64
-  ap = wide + 16 ## i64
-  word = raw_load_u64(word_box, 16) ## i64
-  carry = ccall_nobox("w_bigint_mul1_24_kernel_raw", rp, ap, word) ## i64
-  ccall_nobox("w_bigint_mul1_24_finish_raw", result, carry)
+  ccall_nobox("w_bigint_mul1_wide_raw", a, b, 24)
 
-# Exact positive thirty-two-limb-by-one-limb fixed scalar-word arm. Keep
-# C's cap-64 allocation, unchanged bn_mul_1_f32 kernel, carry store, and
-# exact +32/+33 publication while moving only the outer leaf to Tungsten.
 fn __bigint_mul1_32_raw(a, b) (i64 i64) i64
-  mask = 281474976710654 ## i64
-  abase = a & mask
-  bbase = b & mask
-  asize = raw_load_u32(abase, 4) ## i64
-  wide = abase ## i64
-  word_box = bbase ## i64
-  if asize != 32
-    wide = bbase ## i64
-    word_box = abase ## i64
-  result = ccall_nobox("w_bigint_alloc_hot64_raw") ## i64
-  rp = (result & mask) + 16 ## i64
-  ap = wide + 16 ## i64
-  word = raw_load_u64(word_box, 16) ## i64
-  carry = ccall_nobox("w_bigint_mul1_32_kernel_raw", rp, ap, word) ## i64
-  ccall_nobox("w_bigint_mul1_32_finish_raw", result, carry)
+  ccall_nobox("w_bigint_mul1_wide_raw", a, b, 32)
 
-# Exact positive forty-limb-by-one-limb fixed scalar-word arm. Keep C's
-# cap-64 allocation, unchanged bn_mul_1_f40 kernel, carry store, and exact
-# +40/+41 publication while moving only the outer leaf to Tungsten.
 fn __bigint_mul1_40_raw(a, b) (i64 i64) i64
-  mask = 281474976710654 ## i64
-  abase = a & mask
-  bbase = b & mask
-  asize = raw_load_u32(abase, 4) ## i64
-  wide = abase ## i64
-  word_box = bbase ## i64
-  if asize != 40
-    wide = bbase ## i64
-    word_box = abase ## i64
-  result = ccall_nobox("w_bigint_alloc_hot64_raw") ## i64
-  rp = (result & mask) + 16 ## i64
-  ap = wide + 16 ## i64
-  word = raw_load_u64(word_box, 16) ## i64
-  carry = ccall_nobox("w_bigint_mul1_40_kernel_raw", rp, ap, word) ## i64
-  ccall_nobox("w_bigint_mul1_40_finish_raw", result, carry)
+  ccall_nobox("w_bigint_mul1_wide_raw", a, b, 40)
 
-# Exact positive forty-eight-limb-by-one-limb fixed scalar-word arm. Keep C's
-# cap-64 allocation, unchanged bn_mul_1_f48 kernel, carry store, and exact
-# +48/+49 publication while moving only the outer leaf to Tungsten.
 fn __bigint_mul1_48_raw(a, b) (i64 i64) i64
-  mask = 281474976710654 ## i64
-  abase = a & mask
-  bbase = b & mask
-  asize = raw_load_u32(abase, 4) ## i64
-  wide = abase ## i64
-  word_box = bbase ## i64
-  if asize != 48
-    wide = bbase ## i64
-    word_box = abase ## i64
-  result = ccall_nobox("w_bigint_alloc_hot64_raw") ## i64
-  rp = (result & mask) + 16 ## i64
-  ap = wide + 16 ## i64
-  word = raw_load_u64(word_box, 16) ## i64
-  carry = ccall_nobox("w_bigint_mul1_48_kernel_raw", rp, ap, word) ## i64
-  ccall_nobox("w_bigint_mul1_48_finish_raw", result, carry)
+  ccall_nobox("w_bigint_mul1_wide_raw", a, b, 48)
 
-# Exact positive sixty-four-limb-by-one-limb fixed scalar-word arm. Keep C's
-# cap-128 allocation, unchanged bn_mul_1_f64 kernel, carry store, and exact
-# +64/+65 publication while moving only the outer leaf to Tungsten.
 fn __bigint_mul1_64_raw(a, b) (i64 i64) i64
-  mask = 281474976710654 ## i64
-  abase = a & mask
-  bbase = b & mask
-  asize = raw_load_u32(abase, 4) ## i64
-  wide = abase ## i64
-  word_box = bbase ## i64
-  if asize != 64
-    wide = bbase ## i64
-    word_box = abase ## i64
-  result = ccall_nobox("w_bigint_alloc_hot128_raw") ## i64
-  rp = (result & mask) + 16 ## i64
-  ap = wide + 16 ## i64
-  word = raw_load_u64(word_box, 16) ## i64
-  carry = ccall_nobox("w_bigint_mul1_64_kernel_raw", rp, ap, word) ## i64
-  ccall_nobox("w_bigint_mul1_64_finish_raw", result, carry)
+  ccall_nobox("w_bigint_mul1_wide_raw", a, b, 64)
 
 # Exact positive two-limb minus positive one-limb C arm.  Allocation, the
 # fixed AArch64 schedule, top-limb shrink, and possible i48 demotion remain

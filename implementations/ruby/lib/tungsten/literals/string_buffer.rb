@@ -18,17 +18,23 @@ module Tungsten
       @str.dup.freeze
     end
 
+    # The native buffer header stores the number of UTF-8 bytes.
     def length
-      @str.length
-    end
-    alias size length
-
-    def byte_size
       @str.bytesize
     end
+    alias size length
+    alias byte_size length
 
     def [](index)
       @str[index]
+    end
+
+    def include?(value)
+      @str.include?(value)
+    end
+
+    def start_with?(*values)
+      @str.start_with?(*values)
     end
 
     def clear

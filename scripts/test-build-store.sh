@@ -69,10 +69,12 @@ make_cache() {
   : >"$dir/linkbin-1.bin"
   : >"$dir/irshard-v1-1.o"
   : >"$dir/irshard-cinder-v1-1.bin"
+  : >"$dir/irshard-cinder-functions-v1-1.bin"
   : >"$dir/loader-parse-1.twc"
   : >"$dir/loader-parse-1-manifest.twc"
   : >"$dir/core-wire-1-2.twc"
   : >"$dir/library-wire-v1-1-2.twc"
+  : >"$dir/library-wire-index-v1-1-2.twc"
   : >"$dir/core-render-v1-1-2.twc"
   : >"$dir/target-probe-v1-1.twc"
   : >"$dir/native-arm-cpu-v1-1.twc"
@@ -95,14 +97,14 @@ SHARED="$TMP/shared-store"
 make_cache "$SHARED/compile"
 out="$(clean_env HOME="$TMP/nohome" TUNGSTEN_BUILD_STORE="$SHARED" bash "$STORE_SH" clear-cache /roots/mine)"
 case "$out" in
-  "Cleared 18 cache files ("*) ;;
+  "Cleared 20 cache files ("*) ;;
   *) fail "shared clear-cache reported: $out" ;;
 esac
 c="$SHARED/compile"
 # this root's incremental and run binaries are gone ...
 for gone in irbin-aaaa.manifest irbin-aaaa.bin irbin-aaaa.sidemap run/1111.wc run/1111.wc.id \
-            linkbin-1.bin irshard-v1-1.o irshard-cinder-v1-1.bin loader-parse-1.twc loader-parse-1-manifest.twc core-wire-1-2.twc \
-            library-wire-v1-1-2.twc core-render-v1-1-2.twc target-probe-v1-1.twc \
+            linkbin-1.bin irshard-v1-1.o irshard-cinder-v1-1.bin irshard-cinder-functions-v1-1.bin loader-parse-1.twc loader-parse-1-manifest.twc core-wire-1-2.twc \
+            library-wire-v1-1-2.twc library-wire-index-v1-1-2.twc core-render-v1-1-2.twc target-probe-v1-1.twc \
             native-arm-cpu-v1-1.twc cinder-link-v3-1.txt loader-ast-1.memo thinlto-cache; do
   [ ! -e "$c/$gone" ] || fail "shared clear-cache left $gone"
 done
@@ -116,7 +118,7 @@ done
 ISOLATED="$TMP/isolated"
 make_cache "$ISOLATED"
 clean_env HOME="$TMP/nohome" TUNGSTEN_CACHE_DIR="$ISOLATED" bash "$STORE_SH" clear-cache /roots/mine >/dev/null
-for gone in irbin-aaaa.bin irbin-bbbb.bin irbin-bbbb.manifest run/1111.wc run/2222.wc run/2222.wc.id linkbin-1.bin irshard-cinder-v1-1.bin; do
+for gone in irbin-aaaa.bin irbin-bbbb.bin irbin-bbbb.manifest run/1111.wc run/2222.wc run/2222.wc.id linkbin-1.bin irshard-cinder-v1-1.bin irshard-cinder-functions-v1-1.bin; do
   [ ! -e "$ISOLATED/$gone" ] || fail "isolated clear-cache left $gone"
 done
 [ -e "$ISOLATED/runtime-native-1.a" ] || fail "isolated clear-cache removed a runtime archive"

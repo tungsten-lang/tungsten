@@ -535,6 +535,21 @@ fn w_ivar_set(self_v, name_cstr, val) (i64, i64, i64) i64
 
 # ---- WClosure & Destructuring Helpers ----
 
+# Compiler-proven frame-local, capture-free descriptor. The low gc_flags
+# bit keeps release and late GC adoption from taking ownership.
+fn w_closure_borrow(storage, code, arity) (i64 i64 i64) i64
+  Tungsten.export!("w_closure_borrow")
+  Tungsten.alwaysinline!
+  cp = (storage + 15) & -16
+  cv = WClosureMetaView.at(cp)
+  cv$gc_flags = 1
+  cv$fn_ptr = code ## u64
+  cv$captures = 0
+  cv$capture_count = 0
+  cv$arity = (arity < 0 ? 0 : arity) ## i32
+  cv$param_count = (arity < 0 ? -arity : arity) ## i32
+  cp | 6
+
 fn w_closure_new_a(fn_ptr, caps_in, cap_cnt, arity) (i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_new_a", "i64(ptr,ptr,i32,i32)")
   __rt_allocprof(5, 32)
@@ -994,7 +1009,18 @@ fn __ic_strbuf_to_s_fn(r, a, c) (i64, i64, i64) i64
 fn __ic_strbuf_append_fn(r, a, c) (i64, i64, i64) i64
   w_strbuf_append(r, w_to_s(ptr_load_u64(a) ## i64))
 
-fn __ic_strbuf_clear_fn(r, a, c) (i64, i64, i64) i64
+# Direct typed calls can still see a different receiver at a join.
+# Guard before decoding the header and preserve normal lookup on a miss.
+fn w_strbuf_size(r) (i64) i64
+  Tungsten.export!("w_strbuf_size")
+  if !__wv_is_strbuf?(r)
+    return w_method_call_0(r, wvalue_bits(:size))
+  w_int(WStrBufView.at(r & -16)$size ## i64)
+
+fn w_strbuf_clear(r) (i64) i64
+  Tungsten.export!("w_strbuf_clear")
+  if !__wv_is_strbuf?(r)
+    return w_method_call_0(r, wvalue_bits(:clear))
   sv = WStrBufView.at(r & -16)
   sv$flags = 64
   sv$size = 0
@@ -1894,7 +1920,7 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
     if (sym == __wv_sso_sym2(60, 60) || sym == __wv_sso_sym1(43) || sym == w_str_to_sym(w_rt_string_n_cstr_6(0x646E65707061))) && __argc_in?(argc, 1, 1)
       return w_strbuf_append(recv, w_to_s(ptr_load_u64(slots) ## i64))
     if sym == ((0xFFF9_0000_0000_000B | (0x7261656C63 << 4)) ## i64) && __argc_in?(argc, 0, 0) # :clear
-      return __ic_strbuf_clear_fn(recv, 0, 0)
+      return w_strbuf_clear(recv)
     if __sym_eq_ascii(sym, 0x3F6564756C636E69, 0, 8) && __argc_in?(argc, 1, 1) # :include?
       sv0 = WStrBufView.at(recv & -16)
       sc0 = stack_alloc(16)
@@ -2270,18 +2296,34 @@ fn __mcall_0_poly(recv, name, cache) (i64, i64, i64) i64
           return __invoke_spread_fn(fp, recv, 0, 0, car)
   __mcall_slow(recv, name, 0, 0, cache, key)
 
-fn w_method_call_cached_0(recv, name, cache) (i64, i64, i64) i64
-  Tungsten.export!("w_method_call_cached_0", "i64(i64,i64,ptr)")
+# Each generated scalar site has two consecutive WInlineCache ways.
+# Keep the first receiver hot and use the second for other instance
+# classes. Misses use that way's existing four-way overflow cache.
+# Static paired flags keep callers with a single 24-byte slot safe.
+fn __mcall_0_inline(recv, name, cache, paired) (i64, i64, i64, i64) i64
   Tungsten.alwaysinline!
   if cache != 0 && ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
     key = 0x1_0000_0000 | (ptr_load_u16(recv & -16) ## u64)
     tk = raw_atomic_load_u64(cache)
+    if paired != 0 && tk != key && tk != 0
+      cache += 24
+      tk = raw_atomic_load_u64(cache)
     if tk == key
-      car = ((ptr_load_u32(cache, 8) ## i64) << 32) >> 32
-      fp = ptr_load_u64(cache, 16) ## i64
+      car = raw_atomic_load_u32(cache + 8) ## i64
+      fp = raw_atomic_load_u64(cache + 16) ## i64
       if car == 0 && fp != 0 && raw_atomic_load_u64(cache) == key
         return ccall_nobox("__rt_call_fn1", fp, recv)
   __mcall_0_poly(recv, name, cache)
+
+fn w_method_call_cached_0(recv, name, cache) (i64, i64, i64) i64
+  Tungsten.export!("w_method_call_cached_0", "i64(i64,i64,ptr)")
+  Tungsten.alwaysinline!
+  __mcall_0_inline(recv, name, cache, 0)
+
+fn w_method_call_pic_0(recv, name, cache) (i64, i64, i64) i64
+  Tungsten.export!("w_method_call_pic_0", "i64(i64,i64,ptr)")
+  Tungsten.alwaysinline!
+  __mcall_0_inline(recv, name, cache, 1)
 
 fn __mcall_1_poly(recv, name, arg0, cache) (i64, i64, i64, i64) i64
   Tungsten.export!("__mcall_1_poly", "i64(i64,i64,i64,ptr)")
@@ -2310,31 +2352,42 @@ fn __mcall_1_poly(recv, name, arg0, cache) (i64, i64, i64, i64) i64
   ptr_store_u64(__addr_a0, a0 ## u64)
   __mcall_slow(recv, name, __addr_a0, 1, cache, key)
 
-fn w_method_call_cached_1(recv, name, arg0, cache) (i64, i64, i64, i64) i64
-  Tungsten.export!("w_method_call_cached_1", "i64(i64,i64,i64,ptr)")
+fn __mcall_1_inline(recv, name, arg0, cache, paired) (i64, i64, i64, i64, i64) i64
   Tungsten.alwaysinline!
   if cache != 0 && ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
     key = 0x1_0000_0000 | (ptr_load_u16(recv & -16) ## u64)
     tk = raw_atomic_load_u64(cache)
-    if tk == key
-      car = ((ptr_load_u32(cache, 8) ## i64) << 32) >> 32
-      fp = ptr_load_u64(cache, 16) ## i64
-      if car == 1 && fp != 0 && raw_atomic_load_u64(cache) == key
-        return ccall_nobox("__rt_call_fn2", fp, recv, arg0)
+    if tk != key
+      if paired == 0 || tk == 0
+        return __mcall_1_poly(recv, name, arg0, cache)
+      cache += 24
+      if raw_atomic_load_u64(cache) != key
+        return __mcall_1_poly(recv, name, arg0, cache)
+    car = raw_atomic_load_u32(cache + 8) ## i64
+    fp = raw_atomic_load_u64(cache + 16) ## i64
+    if car == 1 && fp != 0 && raw_atomic_load_u64(cache) == key
+      return ccall_nobox("__rt_call_fn2", fp, recv, arg0)
   __mcall_1_poly(recv, name, arg0, cache)
+
+fn w_method_call_cached_1(recv, name, arg0, cache) (i64, i64, i64, i64) i64
+  Tungsten.export!("w_method_call_cached_1", "i64(i64,i64,i64,ptr)")
+  Tungsten.alwaysinline!
+  __mcall_1_inline(recv, name, arg0, cache, 0)
 
 fn w_method_call_cached_1_any(recv, name, arg0, cache) (i64, i64, i64, i64) i64
   Tungsten.export!("w_method_call_cached_1_any", "i64(i64,i64,i64,ptr)")
   Tungsten.alwaysinline!
-  if cache != 0 && ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
-    key = 0x1_0000_0000 | (ptr_load_u16(recv & -16) ## u64)
-    tk = raw_atomic_load_u64(cache)
-    if tk == key
-      car = ((ptr_load_u32(cache, 8) ## i64) << 32) >> 32
-      fp = ptr_load_u64(cache, 16) ## i64
-      if car == 1 && fp != 0 && raw_atomic_load_u64(cache) == key
-        return ccall_nobox("__rt_call_fn2", fp, recv, arg0)
-  __mcall_1_poly(recv, name, arg0, cache)
+  __mcall_1_inline(recv, name, arg0, cache, 0)
+
+fn w_method_call_pic_1(recv, name, arg0, cache) (i64, i64, i64, i64) i64
+  Tungsten.export!("w_method_call_pic_1", "i64(i64,i64,i64,ptr)")
+  Tungsten.alwaysinline!
+  __mcall_1_inline(recv, name, arg0, cache, 1)
+
+fn w_method_call_pic_1_any(recv, name, arg0, cache) (i64, i64, i64, i64) i64
+  Tungsten.export!("w_method_call_pic_1_any", "i64(i64,i64,i64,ptr)")
+  Tungsten.alwaysinline!
+  __mcall_1_inline(recv, name, arg0, cache, 1)
 
 fn __mcall_2_poly(recv, name, arg0, arg1, cache) (i64, i64, i64, i64, i64) i64
   Tungsten.export!("__mcall_2_poly", "i64(i64,i64,i64,i64,ptr)")
@@ -2346,31 +2399,40 @@ fn __mcall_2_poly(recv, name, arg0, arg1, cache) (i64, i64, i64, i64, i64) i64
   ptr_store_u64(buf, 8, arg1 ## u64)
   w_method_call_cached(recv, name, buf, 2, cache)
 
-fn w_method_call_cached_2(recv, name, arg0, arg1, cache) (i64, i64, i64, i64, i64) i64
-  Tungsten.export!("w_method_call_cached_2", "i64(i64,i64,i64,i64,ptr)")
+fn __mcall_2_inline(recv, name, arg0, arg1, cache, paired) (i64, i64, i64, i64, i64, i64) i64
   Tungsten.alwaysinline!
   if cache != 0 && ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
     key = 0x1_0000_0000 | (ptr_load_u16(recv & -16) ## u64)
     tk = raw_atomic_load_u64(cache)
+    if paired != 0 && tk != key && tk != 0
+      cache += 24
+      tk = raw_atomic_load_u64(cache)
     if tk == key
-      car = ((ptr_load_u32(cache, 8) ## i64) << 32) >> 32
-      fp = ptr_load_u64(cache, 16) ## i64
+      car = raw_atomic_load_u32(cache + 8) ## i64
+      fp = raw_atomic_load_u64(cache + 16) ## i64
       if car == 2 && fp != 0 && raw_atomic_load_u64(cache) == key
         return ccall_nobox("__rt_call_fn3", fp, recv, arg0, arg1)
   __mcall_2_poly(recv, name, arg0, arg1, cache)
 
+fn w_method_call_cached_2(recv, name, arg0, arg1, cache) (i64, i64, i64, i64, i64) i64
+  Tungsten.export!("w_method_call_cached_2", "i64(i64,i64,i64,i64,ptr)")
+  Tungsten.alwaysinline!
+  __mcall_2_inline(recv, name, arg0, arg1, cache, 0)
+
 fn w_method_call_cached_2_any(recv, name, arg0, arg1, cache) (i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_method_call_cached_2_any", "i64(i64,i64,i64,i64,ptr)")
   Tungsten.alwaysinline!
-  if cache != 0 && ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
-    key = 0x1_0000_0000 | (ptr_load_u16(recv & -16) ## u64)
-    tk = raw_atomic_load_u64(cache)
-    if tk == key
-      car = ((ptr_load_u32(cache, 8) ## i64) << 32) >> 32
-      fp = ptr_load_u64(cache, 16) ## i64
-      if car == 2 && fp != 0 && raw_atomic_load_u64(cache) == key
-        return ccall_nobox("__rt_call_fn3", fp, recv, arg0, arg1)
-  __mcall_2_poly(recv, name, arg0, arg1, cache)
+  __mcall_2_inline(recv, name, arg0, arg1, cache, 0)
+
+fn w_method_call_pic_2(recv, name, arg0, arg1, cache) (i64, i64, i64, i64, i64) i64
+  Tungsten.export!("w_method_call_pic_2", "i64(i64,i64,i64,i64,ptr)")
+  Tungsten.alwaysinline!
+  __mcall_2_inline(recv, name, arg0, arg1, cache, 1)
+
+fn w_method_call_pic_2_any(recv, name, arg0, arg1, cache) (i64, i64, i64, i64, i64) i64
+  Tungsten.export!("w_method_call_pic_2_any", "i64(i64,i64,i64,i64,ptr)")
+  Tungsten.alwaysinline!
+  __mcall_2_inline(recv, name, arg0, arg1, cache, 1)
 
 fn __mcall_3_poly(recv, name, arg0, arg1, arg2, cache) (i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("__mcall_3_poly", "i64(i64,i64,i64,i64,i64,ptr)")
@@ -2383,18 +2445,30 @@ fn __mcall_3_poly(recv, name, arg0, arg1, arg2, cache) (i64, i64, i64, i64, i64,
   ptr_store_u64(buf, 16, arg2 ## u64)
   w_method_call_cached(recv, name, buf, 3, cache)
 
-fn w_method_call_cached_3_any(recv, name, arg0, arg1, arg2, cache) (i64, i64, i64, i64, i64, i64) i64
-  Tungsten.export!("w_method_call_cached_3_any", "i64(i64,i64,i64,i64,i64,ptr)")
+fn __mcall_3_inline(recv, name, arg0, arg1, arg2, cache, paired) (i64, i64, i64, i64, i64, i64, i64) i64
   Tungsten.alwaysinline!
   if cache != 0 && ((recv ## u64) & 0xFFFF_0000_0000_000F) == 4 && (recv ## u64) >= 16
     key = 0x1_0000_0000 | (ptr_load_u16(recv & -16) ## u64)
     tk = raw_atomic_load_u64(cache)
+    if paired != 0 && tk != key && tk != 0
+      cache += 24
+      tk = raw_atomic_load_u64(cache)
     if tk == key
-      car = ((ptr_load_u32(cache, 8) ## i64) << 32) >> 32
-      fp = ptr_load_u64(cache, 16) ## i64
+      car = raw_atomic_load_u32(cache + 8) ## i64
+      fp = raw_atomic_load_u64(cache + 16) ## i64
       if car == 3 && fp != 0 && raw_atomic_load_u64(cache) == key
         return ccall_nobox("__rt_call_fn4", fp, recv, arg0, arg1, arg2)
   __mcall_3_poly(recv, name, arg0, arg1, arg2, cache)
+
+fn w_method_call_cached_3_any(recv, name, arg0, arg1, arg2, cache) (i64, i64, i64, i64, i64, i64) i64
+  Tungsten.export!("w_method_call_cached_3_any", "i64(i64,i64,i64,i64,i64,ptr)")
+  Tungsten.alwaysinline!
+  __mcall_3_inline(recv, name, arg0, arg1, arg2, cache, 0)
+
+fn w_method_call_pic_3_any(recv, name, arg0, arg1, arg2, cache) (i64, i64, i64, i64, i64, i64) i64
+  Tungsten.export!("w_method_call_pic_3_any", "i64(i64,i64,i64,i64,i64,ptr)")
+  Tungsten.alwaysinline!
+  __mcall_3_inline(recv, name, arg0, arg1, arg2, cache, 1)
 
 fn w_method_call_fast(recv, name, args_ptr, argc) (i64, i64, i64, i64) i64
   Tungsten.export!("w_method_call_fast", "i64(i64,i64,ptr,i32)")
@@ -2729,33 +2803,55 @@ fn w_fast_ends_with(recv, suffix, cache) (i64, i64, i64) i64
     return memcmp(sd + sl - pl, pd, pl) == 0 ? 2 : 1
   w_method_call_cached_1_any(recv, w_str_to_sym(w_rt_string_from_u64x2(0x7469775F73646E65, 0x3F68, 10)), suffix, cache)
 
+# A successful read cannot call user code, resize the string or fail
+# halfway through the range. Leave empty and reversed ranges untouched.
+fn w_string_byte_sum(recv, first, last) (i64 i64 i64) i64
+  Tungsten.export!("w_string_byte_sum")
+  if first < 0 || first >= last || !__wv_is_string?(recv)
+    return -1
+  addr = stack_alloc(8)
+  mode = ((recv ## u64) >> 1) & 7
+  len = __str_ptr_len_fast(recv, mode, stack_alloc(8), addr)
+  if last > len
+    return -1
+  ptr = raw_load_u64(addr, 0) + first
+  n = last - first
+  sum = 0
+  i = 0
+  while i < n
+    sum += raw_load_u8(ptr, i)
+    i += 1
+  sum
+
 fn w_fast_byte_at(recv, idx_v, cache) (i64, i64, i64) i64
   Tungsten.export!("w_fast_byte_at", "i64(i64,i64,ptr)")
   Tungsten.inline!
-  __addr_s = stack_alloc(8)
-  __addr_sb = stack_alloc(8)
   if __wv_is_string?(recv) && __wv_is_int?(idx_v)
-    mode = ((recv ## u64) >> 1) & 7
-    i = __wv_as_int(idx_v)
-    if mode <= 5
-      if i < 0
-        i += (mode ## i64)
-      if (i ## u64) >= mode
-        return 0
-      return (0xFFFA_0000_0000_0000 | (((recv ## u64) >> (4 + ((i ## u64) << 3))) & 0xFF)) ## i64
-    sb = 0 ## u64
-    s = 0
-    ptr_store_u64(__addr_sb, sb ## u64)
-    ptr_store_u64(__addr_s, s ## u64)
-    slen = __str_ptr_len_fast(recv, mode, __addr_sb, __addr_s)
-    sb = ptr_load_u64(__addr_sb)
-    s = ptr_load_u64(__addr_s) ## i64
-    if i < 0
-      i += slen
-    if i < 0 || i >= slen
-      return 0
-    return __wv_box_int(raw_load_u8(s, i))
+    return w_string_byte_at_raw(recv, __wv_as_int(idx_v))
   w_method_call_cached_1_any(recv, w_str_to_sym(w_rt_string_from_u64x2(0x74615F65747962, 0, 7)), idx_v, cache)
+
+# Raw index intrinsic. Keep nil and negative indexing in the boxed result.
+# A receiver narrowed speculatively can still require normal dispatch.
+fn w_string_byte_at_raw(recv, index) (i64 i64) i64
+  Tungsten.export!("w_string_byte_at_raw")
+  Tungsten.alwaysinline!
+  if !__wv_is_string?(recv)
+    return w_fast_byte_at(recv, w_int(index), 0)
+  mode = ((recv ## u64) >> 1) & 7
+  i = index
+  if mode <= 5
+    if i < 0
+      i += mode ## i64
+    if (i ## u64) >= mode
+      return 0
+    return __wv_box_int(((recv ## u64) >> (4 + (i << 3))) & 255)
+  ptr = stack_alloc(8)
+  len = __str_ptr_len_fast(recv, mode, 0, ptr)
+  if i < 0
+    i += len
+  if i < 0 || i >= len
+    return 0
+  __wv_box_int(raw_load_u8(raw_load_u64(ptr, 0), i))
 
 fn w_fast_strip(recv, cache) (i64, i64) i64
   Tungsten.export!("w_fast_strip", "i64(i64,ptr)")
@@ -2768,6 +2864,51 @@ fn w_fast_index(recv, arg, cache) (i64, i64, i64) i64
   if (__wv_is_string?(recv) || __wv_is_rope?(recv)) && (__wv_is_string?(arg) || __wv_is_rope?(arg))
     return w_string_index(recv, arg, 0)
   w_method_call_cached_1_any(recv, (0xFFF9_0000_0000_000B | (0x7865646E69 << 4)) ## i64, arg, cache)
+
+# Binary composition of a masked affine map. For a low-bit mask the
+# intermediate products may wrap modulo 2^64. The distance can exceed
+# INT64_MAX, so use a logical shift even for a signed induction variable.
+fn w_iterate_affine_i64(x, first, limit, a, b, mask) (i64 i64 i64 i64 i64 i64) i64
+  Tungsten.export!("w_iterate_affine_i64")
+  if first >= limit
+    return x
+  count = limit - first
+  while count != 0
+    if (count & 1) != 0
+      x = (a * x + b) & mask
+    count = ((count ## u64) >> 1) ## i64
+    b = ((a + 1) * b) & mask
+    a = (a * a) & mask
+  x
+
+# Compose (x, i) -> (a*x + i, i+1) modulo m. The signed remainder
+# agrees only while the dividend is nonnegative and cannot overflow.
+# With 31-bit factors, two products plus one residue fit in signed i64.
+# Out-of-domain inputs return -1 and execute the original signed loop.
+fn w_try_iterate_indexed_mod(x, first, limit, scale, m) (i64 i64 i64 i64 i64) i64
+  Tungsten.export!("w_try_iterate_indexed_mod")
+  if first < 0 || first >= limit || limit > 4611686018427387904
+    return -1
+  if x < 0 || x > 2147483647 || scale < 0 || scale > 2147483647 || m < 2 || m > 2147483647
+    return -1
+  # A block of k steps is (a*x + b*i + c, i+k). Squaring this
+  # transformation accounts for the index advance in the second block.
+  count = limit - first
+  i = first % m
+  a = scale % m
+  b = 1
+  c = 0
+  k = 1
+  while count > 0
+    if (count & 1) != 0
+      x = (a * x + b * i + c) % m
+      i = (i + k) % m
+    count = count >> 1
+    c = ((a + 1) * c + b * k) % m
+    b = ((a + 1) * b) % m
+    a = (a * a) % m
+    k = (k + k) % m
+  x
 
 fn w_fast_abs(recv, cache) (i64, i64) i64
   Tungsten.export!("w_fast_abs", "i64(i64,ptr)")

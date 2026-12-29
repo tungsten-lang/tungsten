@@ -330,7 +330,7 @@
   nil
 
 # Every reference to var_name in the scope must be either its single defining
-# assignment or the receiver of a frozen-safe call ([], []=, size, length).
+# assignment or the receiver of a scalar read/write, size or length.
 -> typed_array_var_stack_safe?(scope_body, var_name, top_level = false)
   st = {ok: true, assigns: 0, any_recv_call: false}
   # A top-level local is a global that functions and methods read too (`TA =
@@ -344,8 +344,8 @@
 
 # Does `var_name` escape anywhere inside this expression? Used by the
 # SmallArray.new pass to vet a call argument / assigned value, where a bare
-# mention leaks the pointer but a receiver-position mention (`s.size`) does
-# not — WSmallArray is frozen and no runtime entry point retains its receiver.
+# mention leaks the pointer. A call like `s.size` is safe, but a range
+# subscript retains the receiver as a view's backing storage.
 -> expr_escapes_var?(node, var_name)
   st = {ok: true, assigns: 0, any_recv_call: true}
   walk_escape_uses(node, var_name, st)
@@ -355,9 +355,8 @@
 #
 #   st[:ok]            — cleared the instant an escaping mention is seen
 #   st[:assigns]       — number of assignments whose target IS the var
-#   st[:any_recv_call] — true: ANY method with the var as RECEIVER is safe;
-#                        false: only [] / []= / size / length are (push, <<,
-#                        concat, … would resize past a fixed stack buffer)
+#   st[:any_recv_call] — true allows other receiver calls on frozen SmallArray.
+#                        Both passes reject range subscripts.
 #
 # EVERY other appearance of the var is treated as an escape: a bare mention
 # (statement position, implicit return, `return e`), a call ARGUMENT, an
@@ -2244,6 +2243,30 @@
   validated[template.name] = true
   nil
 
+# A bare reopening adds members to every instantiation. Keep the original
+# class for unparameterized sends and run its startup expressions once.
+# Match after substitution so an override replaces just its overload.
+-> merge_specialized_members(items)
+  members = {}
+  result = []
+  i = 0
+  while i < items.size()
+    item = items[i]
+    pos = nil
+    if ast_kind(item) == :method_def
+      key = typed_call_signature_key(item.name, item.param_types) + "/" + item.params.size().to_s()
+      if item.is_class_method == true
+        key = "static " + key
+      pos = members[key]
+      if pos == nil
+        members[key] = result.size()
+    if pos != nil
+      result[pos] = item
+    else
+      result.push(item)
+    i += 1
+  result
+
 -> specialize_generic_class(template_name, type_args, mod)
   template = mod[:generic_class_templates][template_name]
   if template == nil
@@ -2296,6 +2319,9 @@
       int_map[type_params[i]] = type_args[i].to_i()
     i += 1
   cloned_body = ast_deep_clone(template.body)
+  extra = mod[:generic_reopenings] == nil ? nil : mod[:generic_reopenings][template_name]
+  if extra != nil
+    cloned_body = cloned_body + ast_deep_clone(extra)
   has_int_params = int_map.keys().size() > 0
   ci = 0
   while ci < cloned_body.size()
@@ -2321,6 +2347,8 @@
           fj += 1
         ast_set(stmt, :count, {struct_name: layout[:struct_name], fields: new_fields})
     ci += 1
+  if extra != nil
+    cloned_body = merge_specialized_members(cloned_body)
   spec_super = template.superclass
   parent_type_args = template.parent_type_args
   if parent_type_args != nil && template.superclass != nil
@@ -2477,6 +2505,22 @@
 
   if mod[:generic_class_templates].keys().size() == 0
     return nil
+  reopenings = {}
+  i = 0
+  while i < ast.expressions.size()
+    expr = ast.expressions[i]
+    if ast_kind(expr) == :class_def && expr.type_params == nil && mod[:generic_class_templates][expr.name] != nil
+      body = expand_on_guards(expr.body, detect_target())
+      j = 0
+      while j < body.size()
+        member = body[j]
+        if ast_kind(member) == :method_def || (ast_kind(member) == :call && member.name in ("ro" "rw"))
+          if reopenings[expr.name] == nil
+            reopenings[expr.name] = []
+          reopenings[expr.name].push(member)
+        j += 1
+    i += 1
+  mod[:generic_reopenings] = reopenings
   instantiations = {}
   collect_generic_instantiations(ast.expressions, instantiations, mod)
   if instantiations.keys().size() == 0

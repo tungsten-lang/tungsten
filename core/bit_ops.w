@@ -32,3 +32,25 @@
 
   -> .trailing_zeros_u32(value) (u32) i64
     ccall_nobox("__w_bit_cttz_u32", value)
+
+  # Unsigned 64-bit limb pairs, low word first. Call mulhi, addcarry
+  # or subborrow directly when only the high word or flag is needed.
+  -> .mul_wide_u64(a, b) (u64 u64)
+    lo = (a * b) ## u64
+    hi = mulhi(a, b) ## u64
+    [lo, hi]
+
+  # Any nonzero incoming carry or borrow denotes one bit.
+  -> .add_carry_u64(a, b, carry) (u64 u64 u64)
+    bit = (carry == 0 ? 0 : 1) ## u64
+    sum = (a + b) ## u64
+    lo = (sum + bit) ## u64
+    flag = (addcarry(a, b) | addcarry(sum, bit)) ## u64
+    [lo, flag]
+
+  -> .sub_borrow_u64(a, b, borrow) (u64 u64 u64)
+    bit = (borrow == 0 ? 0 : 1) ## u64
+    diff = (a - b) ## u64
+    lo = (diff - bit) ## u64
+    flag = (subborrow(a, b) | subborrow(diff, bit)) ## u64
+    [lo, flag]

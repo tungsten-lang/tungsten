@@ -22,6 +22,9 @@
   prepare_class_set_analysis(ctx, statements)
   prev_stmts = ctx[:enclosing_stmts]
   ctx[:enclosing_stmts] = statements
+  # The loader flattens imported initializers into main. Keep the file of
+  # the enclosing top-level statement for decisions inside its subexpressions.
+  track_source = prev_stmts == nil && ctx[:func][:source_kind] == :entry && ctx[:mod][:elementwise_decisions] != nil
   library_cache_target = ctx[:incremental_library_cache_statements]
   library_cache_active = library_cache_target != nil && wvalue_bits(library_cache_target) == wvalue_bits(statements)
   i = 0
@@ -32,6 +35,8 @@
       ctx[:enclosing_stmts] = prev_stmts
       return nil
     ctx[:enclosing_stmt_idx] = i
+    if track_source
+      ctx[:optimization_source] = ast_get(statements[i], :source_path)
     if i + 1 < statements.size() && try_lower_bigint_modular_pair(ctx, statements[i], statements[i + 1])
       i += 2
     else
@@ -738,8 +743,8 @@ runtime_calls_without_site = {
   v
 
 # Tag the instruction just emitted (a typed-array subscript get/set/compound
-# op or an array_load/store_u64) with the alias-scope slot of the receiver
-# param, when the receiver is a bare slotted param of the current fn (see
+# op or an array_load/store_u64) with the payload scope of a stable
+# receiver (borrowed parameter, fresh local or a direct alias, see
 # alias_scope_slots in definitions.w). No-op otherwise.
 -> stamp_alias_scope(ctx, wfn, recv_node)
   slots = ctx[:alias_slots]

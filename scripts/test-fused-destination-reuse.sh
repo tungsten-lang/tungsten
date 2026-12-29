@@ -71,4 +71,18 @@ if ! grep -Fq '@w_array_new_uninit_sized' <<<"$alias_body"; then
   exit 1
 fi
 
+# The runtime also checks for views, so value checks alone cannot tell us
+# if lowering incorrectly claimed the sliced destination was unique.
+"$TUNGSTEN" --wire "$ROOT/spec/parity/elementwise_slice_overlap_spec.w" > "$TMP/overlap.wire"
+overlap_body="$(sed -n '/^function __w_automatic_overlap__/,/^function /p' "$TMP/overlap.wire")"
+if [[ "$(grep -Fc '@w_fused_should_mt ' <<<"$overlap_body")" -ne 2 ]] ||
+   grep -Fq '@w_fused_out_reuse_value_or_new' <<<"$overlap_body"; then
+  echo "FAIL: the sliced destination should keep both fused loops with fresh outputs" >&2
+  exit 1
+fi
+if ! grep -Fq 'call_fused_out_reuse ' "$TMP/overlap.wire"; then
+  echo "FAIL: the overlapping-input fixture did not exercise explicit fused reuse" >&2
+  exit 1
+fi
+
 echo "fused destination reuse correctness + IR: ok"

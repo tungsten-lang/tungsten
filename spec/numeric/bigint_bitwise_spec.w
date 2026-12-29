@@ -99,4 +99,22 @@ check("xor_explicit_send", a.^(b), xor_uneq_want)
 # Involution: (x ^ y) ^ y == x across the family
 check("xor_involution", (a ^ b) ^ b, a)
 
+# Distinct data in each limb exposes skipped or repeated vector blocks.
+# XOR with an all-ones mask is subtraction, even when the high limbs
+# cancel. Keep both inputs live to exercise immutable bitwise results.
+pattern = 0
+limbs = 1
+while limbs <= 65
+  pattern = (pattern << 64) + 257 * limbs
+  if limbs in (8 9 15 16 17 24 31 32 33 47 48 49 63 64 65)
+    mask = (1 << (64 * limbs)) - 1
+    expected = mask - pattern
+    raise "wide xor [limbs]" if (pattern ^ mask) != expected
+    raise "swapped xor [limbs]" if (mask ^ pattern) != expected
+    raise "wide and [limbs]" if (pattern & mask) != pattern
+    raise "wide or [limbs]" if (pattern | mask) != mask
+    other = pattern - 257 * limbs
+    raise "trim xor [limbs]" if (pattern ^ other) != 257 * limbs
+  limbs += 1
+
 << "bigint_bitwise_spec: all checks passed"

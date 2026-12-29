@@ -120,6 +120,14 @@
   receiver = node.receiver
   args = node.args
 
+  if ctx[:specialized_callback] != nil && ctx[:specialized_callback][:sites][node] == true
+    return lower_callback_invocation(ctx, node, ctx[:specialized_callback])
+  if ctx[:callback_sites] != nil && ctx[:callback_sites][node] != nil
+    cb = ctx[:callback_sites][node]
+    if cb[:callee] != nil
+      return lower_callback_consumer(ctx, node, cb)
+    return lower_callback_invocation(ctx, node, cb)
+
   # `f(1, _)` — explicit partial application (see placeholder_lambda_for_call).
   placeholder_lambda = placeholder_lambda_for_call(ctx, node)
   if placeholder_lambda != nil
@@ -1606,6 +1614,15 @@
       math_lowered = lower_math_intrinsic_call(ctx, name, math_runtime, args)
       if math_lowered != nil
         return math_lowered
+
+  if receiver == nil && ctx[:mod][:known_fn_defs][name] != nil
+    literal = node.block
+    if literal == nil && args.size() > 0 && is_ast_node?(args[args.size() - 1]) && ast_kind(args[args.size() - 1]) == :block
+      literal = args[args.size() - 1]
+    if literal != nil
+      plan = callback_consumer(ctx, node, literal)
+      if plan != nil
+        return lower_callback_consumer(ctx, node, plan)
 
   # Known function → direct call. A `*rest` parameter is one physical
   # Array slot in the callee ABI, so collect the source call's middle args

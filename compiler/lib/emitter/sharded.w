@@ -48,8 +48,7 @@
   text.slice(0, idx) + replacement + text.slice(idx + nlen, text.size() - idx - nlen)
 
 -> shard_rewrite_shared_decls(decls_out)
-  out = shard_replace_first(decls_out, "define i64 @__w_bigint_sqr4_locked_exact(", "define linkonce_odr hidden i64 @__w_bigint_sqr4_locked_exact(")
-  shard_replace_first(out, "define i64 @__w_bigint_sqr5_locked_exact(", "define linkonce_odr hidden i64 @__w_bigint_sqr5_locked_exact(")
+  shard_replace_first(decls_out, "define i64 @__w_bigint_sqr5_locked_exact(", "define linkonce_odr hidden i64 @__w_bigint_sqr5_locked_exact(")
 
 -> shard_extract_seams_decls(seams_str)
   if seams_str == nil || seams_str == ""

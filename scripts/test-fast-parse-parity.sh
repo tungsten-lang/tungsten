@@ -153,7 +153,7 @@ CANON_LL="$WORK/stage1-canonical.ll"
 
 # ── 5. Byte-compare ─────────────────────────────────────────────
 normalize() {
-  sed 's/%t[0-9]*/%T/g; s/@__wy_[a-f0-9]*/@FN/g; s/cs\.[0-9]*/CS/g; s/@.ic, i64 [0-9]*/@IC/g; s/@.str.[0-9]*/@STR/g; s/@.wfm.[0-9]*/@WFM/g; s/\[[0-9]* x/[N x/g' "$1"
+  sed 's/%t[0-9]*/%T/g; s/@__wy_[a-f0-9]*/@FN/g; s/cs\.[0-9]*/CS/g; s/%T\.tls, i64 [0-9]*/@IC/g; s/@.str.[0-9]*/@STR/g; s/@.wfm.[0-9]*/@WFM/g; s/\[[0-9]* x/[N x/g' "$1"
 }
 
 if cmp -s "$FAST_LL" "$CANON_LL"; then

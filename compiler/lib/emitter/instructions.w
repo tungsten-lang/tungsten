@@ -46,10 +46,7 @@
   ic_id = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_METHOD_I64_IC_ID).to_s()
   name_val = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_METHOD_I64_METHOD_NAME_VAL)
   recv = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_METHOD_I64_RECEIVER)
-  out << t
-  out << ".ic = getelementptr inbounds \[24 x i8], ptr @.ic, i64 "
-  out << ic_id
-  out << "\n  "
+  append_method_cache_address(out, t, ic_id)
   dv_temp = t
   site = call_site_suffix(inst, emit_blockaddress_sites)
   devirt_fn = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_METHOD_I64_DEVIRT_FN)
@@ -156,7 +153,7 @@
     out << dv_temp
     out << " = "
     out << call_keyword
-    out << " i64 @w_method_call_cached_0(i64 "
+    out << " i64 @w_method_call_pic_0(i64 "
     out << recv
     out << ", i64 "
     out << name_val
@@ -191,7 +188,7 @@
     out << dv_temp
     out << " = "
     out << call_keyword
-    out << " i64 @w_method_call_cached_1(i64 "
+    out << " i64 @w_method_call_pic_1(i64 "
     out << recv
     out << ", i64 "
     out << name_val
@@ -204,7 +201,7 @@
     out << dv_temp
     out << " = "
     out << call_keyword
-    out << " i64 @w_method_call_cached_2(i64 "
+    out << " i64 @w_method_call_pic_2(i64 "
     out << recv
     out << ", i64 "
     out << name_val
@@ -219,7 +216,7 @@
     out << dv_temp
     out << " = "
     out << call_keyword
-    out << " i64 @w_method_call_cached_1_any(i64 "
+    out << " i64 @w_method_call_pic_1_any(i64 "
     out << recv
     out << ", i64 "
     out << name_val
@@ -232,7 +229,7 @@
     out << dv_temp
     out << " = "
     out << call_keyword
-    out << " i64 @w_method_call_cached_2_any(i64 "
+    out << " i64 @w_method_call_pic_2_any(i64 "
     out << recv
     out << ", i64 "
     out << name_val
@@ -247,7 +244,7 @@
     out << dv_temp
     out << " = "
     out << call_keyword
-    out << " i64 @w_method_call_cached_3_any(i64 "
+    out << " i64 @w_method_call_pic_3_any(i64 "
     out << recv
     out << ", i64 "
     out << name_val

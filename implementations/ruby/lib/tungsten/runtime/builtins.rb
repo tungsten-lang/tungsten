@@ -655,7 +655,7 @@ module Tungsten
         interpreter.define_builtin("write_file_bytes") do |_recv, args, _block|
           data = args[1]
           data = data.bytes if data.is_a?(Tungsten::ByteArray)
-          data = data.pack("C*") if data.is_a?(Array)
+          data = data.pack("C*") if data.is_a?(::Array)
           File.binwrite(path_string(args[0]), data)
         end
 
@@ -1067,11 +1067,11 @@ module Tungsten
           when Tungsten::CharValue then "Char"
           when Tungsten::StringBuffer then "StringBuffer"
           when Tungsten::PathValue then "Path"
-          when Integer then value.abs > 140_737_488_355_327 ? "BigInt" : "Int"
+          when Integer then Interpreter.integer_class_name(value)
           when Float     then "Float"
           when String    then "String"
           when Tungsten::SmallArrayValue then "SmallArray"
-          when Array     then "Array"
+          when Array then "Array"
           when Hash      then "Hash"
           when Symbol    then "Symbol"
           when TrueClass, FalseClass then "Boolean"
@@ -1286,6 +1286,19 @@ module Tungsten
           Tungsten::Key.from_legacy(args[0])
         end
 
+        %w[mulhi addcarry subborrow].each do |name|
+          interpreter.define_builtin(name) do |_recv, args, _block|
+            raise ArgumentError, "#{name} expects two arguments" unless args.size == 2
+
+            a, b = args.map { |word| word.to_i & 0xffffffffffffffff }
+            case name
+            when "mulhi" then (a * b) >> 64
+            when "addcarry" then (a + b) >> 64
+            when "subborrow" then a < b ? 1 : 0
+            end
+          end
+        end
+
         interpreter.define_builtin("popcount") do |_recv, args, _block|
           w = args[0].to_i & 0xffffffffffffffff
           w.to_s(2).count("1")
@@ -1362,11 +1375,11 @@ module Tungsten
           when Tungsten::CharValue then "Char"
           when Tungsten::StringBuffer then "StringBuffer"
           when Tungsten::PathValue then "Path"
-          when Integer then recv.abs > 140_737_488_355_327 ? "BigInt" : "Int"
+          when Integer then Interpreter.integer_class_name(recv)
           when Float     then "Float"
           when String    then "String"
           when Tungsten::SmallArrayValue then "SmallArray"
-          when Array     then "Array"
+          when Array then "Array"
           when Hash      then "Hash"
           when Symbol    then "Symbol"
           when TrueClass, FalseClass then "Boolean"
@@ -1781,9 +1794,16 @@ module Tungsten
           args.empty? ? recv.split : recv.split(args[0])
         end
 
+        interpreter.define_method_builtin("slice_view") do |recv, args, _block|
+          interpreter.check_arity!("slice_view", args, 2)
+          Runtime::SharedArray.view(recv, *args)
+        end
+
         interpreter.define_method_builtin("slice") do |recv, args, _block|
           if recv.is_a?(String) && args.length == 2
             recv.byteslice(args[0], args[1])
+          elsif recv.is_a?(::Array) && args.length == 2
+            Runtime::SharedArray.view(recv, *args)
           else
             recv.slice(*args)
           end
@@ -1845,8 +1865,12 @@ module Tungsten
           end
         end
 
-        interpreter.define_method_builtin("to_i") do |recv, _args, _block|
-          Builtins.stable_to_i(recv)
+        interpreter.define_method_builtin("to_i") do |recv, args, _block|
+          if recv.is_a?(String) && args.first.is_a?(Integer) && args.first.between?(2, 36)
+            recv.to_i(args.first)
+          else
+            Builtins.stable_to_i(recv)
+          end
         end
 
         interpreter.define_method_builtin("to_f") do |recv, _args, _block|
@@ -1928,7 +1952,7 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("sort") do |recv, _args, block|
-          if recv.is_a?(Array)
+          if recv.is_a?(::Array)
             array_mergesort_copy(recv, block)
           elsif block
             recv.sort { |a, b| block.call(a, b) }
@@ -1942,7 +1966,7 @@ module Tungsten
         # parity with the compiled/interpreter engines, where blockless `sort`
         # may use unstable kernels on mixed polymorphic arrays.
         interpreter.define_method_builtin("stable_sort") do |recv, _args, block|
-          if recv.is_a?(Array)
+          if recv.is_a?(::Array)
             array_mergesort_copy(recv, block)
           elsif block
             recv.sort { |a, b| block.call(a, b) }
@@ -1952,7 +1976,7 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("sort!") do |recv, _args, block|
-          if recv.is_a?(Array)
+          if recv.is_a?(::Array)
             array_mergesort_in_place!(recv, block)
           elsif block
             recv.sort! { |a, b| block.call(a, b) }
@@ -2122,17 +2146,11 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("has_key?") do |recv, args, _block|
-          key = args[0]
-          recv.key?(key) ||
-            (key.is_a?(::Symbol) && recv.key?(key.name)) ||
-            (key.is_a?(String) && recv.key?(key.to_sym))
+          recv.key?(interpreter.send(:canonical_hash_key, args[0]))
         end
 
         interpreter.define_method_builtin("key?") do |recv, args, _block|
-          key = args[0]
-          recv.key?(key) ||
-            (key.is_a?(::Symbol) && recv.key?(key.name)) ||
-            (key.is_a?(String) && recv.key?(key.to_sym))
+          recv.key?(interpreter.send(:canonical_hash_key, args[0]))
         end
 
         interpreter.define_method_builtin("merge") do |recv, args, _block|
@@ -2147,23 +2165,9 @@ module Tungsten
           end
         end
 
-        # Hash delete matches the indifferent read path ([] / fetch via
-        # hash_indifferent_get): canonicalize exact-numeric keys, then try
-        # the alternate symbol ↔ string form before giving up.
         interpreter.define_method_builtin("delete") do |recv, args, _block|
-          if recv.is_a?(::Hash)
-            key = interpreter.send(:canonical_hash_key, args[0])
-            unless recv.key?(key)
-              if key.is_a?(::Symbol) && recv.key?(key.name)
-                key = key.name
-              elsif key.is_a?(String) && recv.key?(key.to_sym)
-                key = key.to_sym
-              end
-            end
-            recv.delete(key)
-          else
-            recv.delete(args[0])
-          end
+          key = recv.is_a?(::Hash) ? interpreter.send(:canonical_hash_key, args[0]) : args[0]
+          recv.delete(key)
         end
 
         # ── Integer/Float builtins ───────────────────────────────────────

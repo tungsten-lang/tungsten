@@ -365,6 +365,7 @@ RSpec.shared_examples "a Tungsten lexer" do
     - -= -@ --
     ~ =~ ~@ ~~ !~
     * *= ** **=
+    ⊙ ⊗
     / /= // //=
     % %= %% %%=
     ^ ^=

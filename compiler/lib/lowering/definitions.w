@@ -610,6 +610,10 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
       return false
     rt = infer_type(node.value, var_types, fn_return_types, lowering_infer_maps)
     return int_compatible_return_type?(rt)
+  # A tail conditional without an else returns nil on fallthrough.
+  # Even if every explicit return is an integer, that path needs a box.
+  if is_tail && nt == :if && (node.else_body == nil || node.else_body.empty?())
+    return false
   if is_tail && nt != :if && nt != :case && nt != :case_value && nt != :while
     rt = infer_type(node, var_types, fn_return_types, lowering_infer_maps)
     if rt == nil
@@ -765,11 +769,13 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
 #   `## reuse` and no stack promotion) are freshly allocated after function
 #   entry, so each is provably disjoint from every parameter and from every
 #   other such local allocation.
+# Methods may receive overlapping arrays, so their parameters share one
+# scope. A direct local alias always inherits its source allocation’s scope.
 # Payload accesses through distinct slotted names carry disjoint LLVM
 # !alias.scope / !noalias metadata so loads can hoist and vectorize across
 # stores. Fewer than two slotted arrays means nothing to separate.
 # TUNGSTEN_NO_ALIAS_SCOPES=1 disables the whole feature.
--> alias_scope_slots(node, var_types, assign_counts = nil)
+-> alias_scope_slots(node, var_types, assign_counts = nil, separate_params = false)
   if env("TUNGSTEN_NO_ALIAS_SCOPES") == "1"
     return nil
   slots = {}
@@ -787,8 +793,8 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
       ptv = var_types[pname]
       reassigned = assign_counts != nil ? (assign_counts[pname] != nil && assign_counts[pname] > 0) : alias_name_reassigned?(node.body, pname)
       if ptv != nil && ptv.to_s().starts_with?("typed_array_") && !reassigned
-        slots[pname] = nslots
-        nslots += 1
+        slots[pname] = separate_params ? nslots : 0
+        nslots = separate_params ? nslots + 1 : 1
       pti += 1
   if node.body != nil && assign_counts != nil && nslots < 32
     si = 0
@@ -797,11 +803,14 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
       if is_ast_node?(stmt) && ast_kind(stmt) == :assign
         target = stmt.target
         rhs = stmt.value
-        if target != nil && is_ast_node?(target) && ast_kind(target) == :var && rhs != nil && is_ast_node?(rhs) && ast_kind(rhs) in (:typed_array :typed_array_new)
+        if target != nil && is_ast_node?(target) && ast_kind(target) == :var && rhs != nil && is_ast_node?(rhs)
           vname = target.name
-          if param_names[vname] != true && slots[vname] == nil && assign_counts[vname] == 1 && ast_get(rhs, :reuse_safe) != true && !typed_array_new_stack_promoted?(rhs)
-            slots[vname] = nslots
-            nslots += 1
+          if param_names[vname] != true && slots[vname] == nil && assign_counts[vname] == 1
+            if ast_kind(rhs) == :var && slots[rhs.name] != nil
+              slots[vname] = slots[rhs.name]
+            elsif ast_kind(rhs) in (:typed_array :typed_array_new) && ast_get(rhs, :reuse_safe) != true && !typed_array_new_stack_promoted?(rhs)
+              slots[vname] = nslots
+              nslots += 1
       si += 1
   if nslots < 2
     return nil
@@ -1293,13 +1302,13 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     i += 1
   nil
 
--> lower_method_def(ctx, node)
+-> lower_method_def(ctx, node, callback = nil)
   mod = ctx[:mod]
   name = node.name
   definition_path = ast_get(node, :source_path)
   if definition_path == nil
     definition_path = ctx[:source_path]
-  if incremental_core_cache_skip_definition?(mod, definition_path) || incremental_library_cache_skip_definition?(mod, definition_path)
+  if callback == nil && (incremental_core_cache_skip_definition?(mod, definition_path) || incremental_library_cache_skip_definition?(mod, definition_path))
     return nil
   if ctx[:verbose]
     <- "."
@@ -1325,12 +1334,27 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   fn_name = function_name_for_def(node)
   call_key = method_call_key_for_def(node)
 
-  # Register as known call with param count for nil-padding at call sites
-  mod[:known_calls][call_key] = fn_name
-  mod[:known_fn_param_counts][call_key] = param_names.size()
-  mod[:known_fn_defs][call_key] = node
-  if node.param_types != nil
-    mod[:known_fn_overloads][name] = true
+  if callback != nil
+    # The private entry point has no closure slot. Only actual captures
+    # become additional raw arguments. Never change the public call key.
+    fn_name = callback[:target]
+    param_names.pop()
+    if yield_block_name != "__block"
+      params = []
+      i = 0
+      while i < node.params.size() - 1
+        params.push(node.params[i])
+        i += 1
+    i = 0
+    while i < callback[:hidden].size()
+      param_names.push(callback[:hidden][i])
+      i += 1
+  else
+    mod[:known_calls][call_key] = fn_name
+    mod[:known_fn_param_counts][call_key] = param_names.size()
+    mod[:known_fn_defs][call_key] = node
+    if node.param_types != nil
+      mod[:known_fn_overloads][name] = true
 
   # Infer return type
   rt = nil
@@ -1338,7 +1362,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     rt = normalize_type_symbol(node.return_type)
   else
     rt = infer_fn_return_type(node, lowering_infer_maps)
-  if rt != nil
+  if rt != nil && callback == nil
     mod[:fn_return_types][call_key] = normalize_type_symbol(rt)
 
   # Build new function
@@ -1360,7 +1384,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     new_fn[:alwaysinline] = true
   if lead_dirs[4]
     new_fn[:cold] = true
-  if lead_dirs[5] != nil
+  if callback == nil && lead_dirs[5] != nil
     new_fn[:export_symbol] = lead_dirs[5]
     new_fn[:export_abi] = lead_dirs[6]
     if lead_dirs[7]
@@ -1400,7 +1424,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
       return nil
 
   body = unroll_small_loops(mod, body, param_names)
-  mark_fused_reuse_assignments(body)
+  reuse_proofs = mark_fused_reuse_assignments(body, mod[:elementwise_decisions] != nil)
 
   needs_block_return = analysis[:needs_block_return]
   if needs_block_return
@@ -1425,6 +1449,8 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     bindings: {},
     unboxed_vars: {},
     fn_body: body,
+    reuse_proofs: reuse_proofs,
+    specialized_callback: callback,
     local_assignment_counts: local_assignment_counts(body, new_fn),
     straight_line_local_assignments: straight_line_local_assignments(body),
     verbose: ctx[:verbose],
@@ -1459,14 +1485,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   # module-wide raw-ABI prepass.
   populate_definition_var_types(node, child_var_types, mod)
 
-  # Per-array alias scopes (see alias_scope_slots): subscript gets/sets and
-  # the array_load/store_u64 intrinsics on a slotted param carry its slot
-  # (stamp_alias_scope), and the emitter tags their payload accesses with
-  # !alias.scope / !noalias (alias_scope_suffix).
-  alias_slots = alias_scope_slots(node, child_var_types, child_ctx[:local_assignment_counts])
-  if alias_slots != nil
-    child_ctx[:alias_slots] = alias_slots
-    new_fn[:alias_nslots] = alias_slots.size()
+  child_ctx[:alias_slots] = alias_scope_slots(node, child_var_types, child_ctx[:local_assignment_counts], true)
 
   # Detect raw-i64 ABI: when every param is ## i64:-annotated and there's
   # no block param or default, the fn takes raw int64_t directly. Callers
@@ -1507,7 +1526,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   # Decided after the raw ABI: a raw-i64 fn returns its value unboxed, so a
   # returned local is not an escape and may stay in a raw slot.
   raw_int_return = (raw_i64_sig && rt != :bool) || (raw_float_sig && rt in (:i64 :u64))
-  child_ctx[:raw_int_candidates] = raw_int_candidate_map(body, child_var_types, mod, raw_int_return)
+  child_ctx[:raw_int_candidates] = raw_int_candidate_map(body, child_var_types, mod, raw_int_return, false, child_ctx[:local_assignment_counts])
   child_ctx[:mut_accumulators] = mut_accumulator_candidates(body, child_ctx[:raw_int_candidates], child_var_types, child_ctx[:local_assignment_counts])
   if raw_float_sig
     new_fn[:raw_i64_signature] = true
@@ -1664,7 +1683,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
       child_ctx[:bindings][pname] = nil
     pi += 1
 
-  if alias_slots != nil && mod[:bounds_checks] == true
+  if child_ctx[:alias_slots] != nil && mod[:bounds_checks] == true
     emit_array_params_check(child_ctx, node, body)
 
   # Lower body with implicit return for last expression
@@ -2673,7 +2692,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   inlinehint_body = class_lead_dirs[2]
   alwaysinline_body = class_lead_dirs[3]
   cold_body = class_lead_dirs[4]
-  mark_fused_reuse_assignments(body)
+  reuse_proofs = mark_fused_reuse_assignments(body, mod[:elementwise_decisions] != nil)
   # Monomorphization override — uses a mangled fn name and pre-types
   # __self so dispatch in the body picks up the variant (e.g. typed_array_u8
   # → :typed_array_get_inline instead of method_call_dispatch).
@@ -2781,6 +2800,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     bindings: {},
     unboxed_vars: {},
     fn_body: body,
+    reuse_proofs: reuse_proofs,
     local_assignment_counts: local_assignment_counts(body, new_fn),
     straight_line_local_assignments: straight_line_local_assignments(body),
     verbose: ctx[:verbose],
@@ -2820,7 +2840,8 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
         child_var_types[pname] = normalize_type_symbol(pt[pti])
       pti += 1
 
-  child_ctx[:raw_int_candidates] = raw_int_candidate_map(body, child_var_types, mod)
+  child_ctx[:alias_slots] = alias_scope_slots(node, child_var_types, child_ctx[:local_assignment_counts])
+  child_ctx[:raw_int_candidates] = raw_int_candidate_map(body, child_var_types, mod, false, false, child_ctx[:local_assignment_counts])
 
   # Tag facts: seed the side map with what this body's ENTRY
   # CONDITIONS prove, never with what annotations claim.
@@ -3217,6 +3238,8 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
 # -- Yield --
 
 -> lower_yield(ctx, node)
+  if ctx[:specialized_callback] != nil && ctx[:specialized_callback][:sites][node] == true
+    return lower_callback_invocation(ctx, node, ctx[:specialized_callback])
   wfn = ctx[:func]
   args = node.args
 

@@ -330,6 +330,7 @@
       return machine_to_i_receiver?(recv_t) ? :i64 : :int
     # `a[from..to]` is a view of the array, not one of its elements.
     if node.name in ("\[]" "[]") && node.args != nil && node.args.size() == 1 && range_index?(node.args[0])
+      return recv_t if recv_t == :bool_array || is_array_type?(recv_t)
       return nil
     # bool_array is its own legacy type and not in is_array_type?, so name it
      # explicitly: arr[i] returns :bool, lining up with `id_bool(x) (bool) bool`

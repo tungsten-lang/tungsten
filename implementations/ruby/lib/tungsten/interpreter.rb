@@ -351,6 +351,9 @@ module Tungsten
       init_compiler_intrinsics
       Runtime::Builtins.setup(self, sandbox: sandbox)
       BUILTIN_TYPES.each { |name| @classes[name] ||= Runtime::WClass.new(name, nil) }
+      # Ruby has one Integer representation. Give the heap continuation
+      # its own method table while retaining inherited Int methods.
+      @classes["BigInt"] = Runtime::WClass.new("BigInt", @classes.fetch("Int"))
     end
 
     # When sandbox is true, dangerous builtins are stubbed or blocked.
@@ -872,6 +875,10 @@ module Tungsten
     I48_MIN = -(2**47)
     I48_MAX = (2**47) - 1
 
+    def self.integer_class_name(value)
+      value < I48_MIN || value > I48_MAX ? "BigInt" : "Int"
+    end
+
     # Numeric-tower ancestry hardcoded so specificity ordering works even
     # when the core class files are not loaded (mirrors interpreter.w's
     # class_name_subtype? Number fallback philosophy).
@@ -1228,7 +1235,7 @@ module Tungsten
     def visit_hash_literal(node)
       result = {}
       node.entries.each do |key_node, value_node|
-        hash_indifferent_set(result, key_node.eval_in(self), value_node.eval_in(self))
+        result[canonical_hash_key(key_node.eval_in(self))] = value_node.eval_in(self)
       end
       result
     end
@@ -1272,11 +1279,11 @@ module Tungsten
       when "u8"
         U8Array.new(size, 0)
       when "bool"
-        Array.new(size, false)
+        TypedArrayValue.new(size, false)
       when "f32", "f64", "f8_e4m3", "f8_e5m2"
-        Array.new(size, 0.0)
+        TypedArrayValue.new(size, 0.0)
       else
-        Array.new(size, 0)
+        TypedArrayValue.new(size, 0)
       end
     end
 
@@ -1553,7 +1560,7 @@ module Tungsten
     end
 
     WOBJECT_BINARY_OP_NAMES = {
-      :+ => "+", :- => "-", :* => "*", :/ => "/", :** => "**", :% => "%",
+      :+ => "+", :- => "-", :* => "*", :/ => "/", :** => "**", :% => "%", :⊙ => "⊙", :⊗ => "⊗",
       :| => "|", :& => "&", :^ => "^", :== => "==", :!= => "==",
       :<=> => "<=>", :< => "<", :<= => "<=", :> => ">", :>= => ">="
     }.freeze
@@ -1605,8 +1612,12 @@ module Tungsten
       # primitive arithmetic directly to Runtime::WObject.
       if left.is_a?(Runtime::WObject)
         operator_name = WOBJECT_BINARY_OP_NAMES[op]
-        if operator_name && (method = left.w_class.lookup_method(operator_name))
-          result = call_w_method(left, method, [right], call_node: node)
+        if operator_name && (method = left.w_class.lookup_method(operator_name, argc: 1))
+          args = [right]
+          if (overloads = typed_overload_group(left.w_class, operator_name))
+            method = select_typed_overload(overloads, 1, args) || method
+          end
+          result = call_w_method(left, method, args, call_node: node)
           return op == :!= ? !truthy?(result) : result
         end
       end
@@ -1710,8 +1721,8 @@ module Tungsten
                  when :".<<" then ->(a, b) { a.to_i << b.to_i }
                  when :".>>" then ->(a, b) { a.to_i >> b.to_i }
                  end
-        runtime_error("dot-prefix operator requires array on the left", node: node) unless left.is_a?(Array)
-        if right.is_a?(Array)
+        runtime_error("dot-prefix operator requires array on the left", node: node) unless left.is_a?(::Array)
+        if right.is_a?(::Array)
           runtime_error("elementwise op: lhs.size != rhs.size", node: node) unless left.size == right.size
           left.each_with_index.map { |v, i| scalar.call(v, right[i]) }
         else
@@ -1863,7 +1874,7 @@ module Tungsten
       return value unless hint
 
       text = hint.to_s
-      if value.is_a?(Array) && text.match?(/\A(?:f32|f64)\[[^\]]*\]\z/)
+      if value.is_a?(::Array) && text.match?(/\A(?:f32|f64)\[[^\]]*\]\z/)
         return value.map { |element| element.is_a?(Numeric) ? element.to_f : element }
       end
       return value.to_f if %w[f32 f64].include?(text) && value.is_a?(Numeric)
@@ -2250,6 +2261,9 @@ module Tungsten
       end
       node.closure_env = @env
       node.closure_self = @self_stack.last
+      # Anonymous arrows use Def syntax but share the lexical yield
+      # binding of a trailing Block, even after the method returns.
+      node.closure_block = @current_block if node.name.nil?
       @env.set(node.name.to_s, node) if node.name
       node
     end
@@ -2450,6 +2464,13 @@ module Tungsten
 
     def visit_call(node)
       if node.obj
+        # Match the Tungsten tree walker. Code generation directives do
+        # not resolve a receiver or evaluate arguments at run time.
+        if node.obj.is_a?(AST::Var) && node.obj.name == "Tungsten" &&
+           %w[noinline! inline! alwaysinline! cold! export!].include?(node.name)
+          return nil
+        end
+
         recv = node.obj.eval_in(self)
         return interpreted_value_bits(recv) if node.name == "$value"
 
@@ -3239,7 +3260,7 @@ module Tungsten
       else
         # Ruby-style destructuring: a multi-param block receiving a single
         # Array element spreads it across the params (missing -> nil).
-        args = args[0] if params.length > 1 && args.length == 1 && args[0].is_a?(Array)
+        args = args[0] if params.length > 1 && args.length == 1 && args[0].is_a?(::Array)
         block_env = new_param_env(closure_env, params, block)
         params.each_index do |i|
           block_env.set_slot(i, args[i])
@@ -4026,7 +4047,7 @@ module Tungsten
 
     def try_autoload_core(name)
       key = name.to_s
-      return (@classes["BigInt"] ||= (@classes["Integer"] || try_autoload_core("Integer"))) if key == "BigInt"
+      return @classes.fetch(key) if key == "BigInt"
 
       base_dir = @current_file ? ((@dirname_cache ||= {})[@current_file] ||= File.dirname(@current_file)) : Dir.pwd
       root = find_core_root(base_dir)
@@ -5141,8 +5162,14 @@ module Tungsten
         return builtin_constant
       end
 
-      # Implicit self dispatch for bare names (no parens) inside class/instance methods
+      # Bare class.new builds the concrete receiver, including inherited methods.
       self_obj = @self_stack.last
+      if name == "class"
+        return self_obj.w_class if self_obj.is_a?(Runtime::WObject)
+        return self_obj if self_obj.is_a?(Runtime::WClass)
+      end
+
+      # Implicit self dispatch for bare names (no parens) inside class/instance methods
       if self_obj.is_a?(Runtime::WClass)
         method = self_obj.lookup_class_method(name.to_s, argc: 0) || resolve_w_method(node, self_obj, name)
         if method
@@ -5657,7 +5684,7 @@ module Tungsten
         key = arg.eval_in(self)
         case recv
         when ::Hash
-          hash_indifferent_get(recv, key)
+          recv[canonical_hash_key(key)]
         when Runtime::WireRecord
           recv.load(key)
         when ::Array
@@ -5675,7 +5702,7 @@ module Tungsten
         value = arg_nodes[1].eval_in(self)
         case recv
         when ::Hash
-          hash_indifferent_set(recv, key, value)
+          recv[canonical_hash_key(key)] = value
         when Runtime::WireRecord
           recv.store(key, value)
         when Runtime::WireSequence, ::Array, Tungsten::ByteArray
@@ -5809,7 +5836,7 @@ module Tungsten
         return NO_DIRECT_CALL unless recv.is_a?(::Hash)
 
         arg = one_call_arg_node(arg_nodes)
-        arg ? hash_indifferent_key?(recv, arg.eval_in(self)) : NO_DIRECT_CALL
+        arg ? recv.key?(canonical_hash_key(arg.eval_in(self))) : NO_DIRECT_CALL
       when 29
         return NO_DIRECT_CALL unless recv.is_a?(::String)
 
@@ -6406,6 +6433,9 @@ module Tungsten
       return compiler_result unless compiler_result.equal?(COMPILER_CCALL_MISS)
 
       case cname
+      when "w_array_view"
+        runtime_error("w_array_view expects array, start, count", node: node) unless args.size == 4
+        Runtime::SharedArray.view(args[1], args[2], args[3])
       when "w_value_free_w"
         runtime_error("w_value_free_w expects one value", node: node) unless args.size == 2
         # Native disposal is a lifetime hint. Ruby environments and containers
@@ -6755,7 +6785,7 @@ module Tungsten
       # Arguments are evaluated on the caller. The body resolves bare
       # methods and instance variables on its lexical receiver.
       @self_stack.push(func.closure_self)
-      execute_bound_callable(func, env, block)
+      execute_bound_callable(func, env, block || func.closure_block)
     ensure
       @self_stack.pop
     end
@@ -6930,28 +6960,8 @@ module Tungsten
       key
     end
 
-    def hash_indifferent_set(hash, key, value)
-      key = canonical_hash_key(key)
-      if key.is_a?(::Symbol)
-        return hash[key.name] = value if !hash.key?(key) && hash.key?(key.name)
-      elsif key.is_a?(String)
-        return hash[key.to_sym] = value if !hash.key?(key) && hash.key?(key.to_sym)
-      end
-      hash[key] = value
-    end
-
-    def hash_indifferent_key?(hash, key)
-      key = canonical_hash_key(key)
-      return true if hash.key?(key)
-      if key.is_a?(::Symbol)
-        hash.key?(key.name)
-      elsif key.is_a?(String)
-        hash.key?(key.to_sym)
-      else
-        false
-      end
-    end
-
+    # Host compiler records and error payloads arrive in either spelling.
+    # Language-level Hash access keeps String and Symbol keys distinct.
     def hash_indifferent_get(hash, key)
       key = canonical_hash_key(key)
       val = hash.fetch(key, HASH_MISS)
@@ -7085,7 +7095,9 @@ module Tungsten
     def primitive_runtime_class(recv)
       case recv
       when ::Integer
-        packed_token_int?(recv) ? (@classes["Token"] || try_autoload_core("Token")) : @classes["Int"]
+        return @classes["Token"] || try_autoload_core("Token") if packed_token_int?(recv)
+
+        @classes[Interpreter.integer_class_name(recv)]
       when ::Array then @classes["Array"]
       when ::String then @classes["String"]
       when ::Hash then @classes["Hash"]

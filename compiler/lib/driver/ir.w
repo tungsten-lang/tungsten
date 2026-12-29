@@ -693,6 +693,9 @@ program_ast_hook = {fn: nil}
   if env("TUNGSTEN_RUNTIME_SLICE") == "1" || env("TUNGSTEN_NO_STATIC_SLAB") == "1"
     no_static_slab = true
   configure_target_probe_cache()
+  wire_target[:arm64] = detect_target()[:arch] == "arm64"
+  wire_target[:cinder_arm64] = cinder_backend_selected?() && wire_target[:arm64]
+  wire_target[:llvm_apple_m3_max] = !wire_target[:cinder_arm64] && detect_target()[:features].include?("apple_m3_max")
   configure_persistent_core_cache()
   loader = Loader.new(verbose)
   load_started_at = clock
@@ -746,7 +749,7 @@ program_ast_hook = {fn: nil}
 
   if emit_wire
     wire_started_at = clock
-    mod = compile_to_wire(ast, display_source_path(file_path), verbose, fast_mode, math_mode, loader.manifest_files())
+    mod = compile_to_wire(ast, display_source_path(file_path), verbose, fast_mode, math_mode, loader.manifest_files(), optimizations_mode)
 
     if verbose
       << fmt_elapsed(phase_elapsed(wire_started_at)) + " lower to wire"

@@ -1213,7 +1213,7 @@ fn w_array_reuse_or_new_empty(slot_ptr) (i64) i64
   v = ptr_load_u64(slot_ptr) ## i64
   if v != 0 && __wv_is_array?(v)
     am = WArrayMetaView.at(__wv_arr_ptr(v))
-    if (am$flags & 36) == 0
+    if (am$flags & 36) == 0 && w_rt_array_has_views(v) == 0
       am$start = 0
       am$size = 0
       return v
@@ -1227,7 +1227,7 @@ fn w_array_reuse_or_new(slot_ptr, element_bits, cap) (i64, i64, i64) i64
   v = ptr_load_u64(slot_ptr) ## i64
   if v != 0 && __wv_is_array?(v)
     am = WArrayMetaView.at(__wv_arr_ptr(v))
-    if (am$ebits ## i64) == element_bits && (am$flags & 100) == 0
+    if (am$ebits ## i64) == element_bits && (am$flags & 100) == 0 && w_rt_array_has_views(v) == 0
       if (am$cap ## i64) < cap
         bytes = __array_byte_size(element_bits, cap)
         am$slots = __gc_buffer_resize(__gc_array_owner(__wv_arr_ptr(v)), am$slots ## i64, bytes > 0 ? bytes : 8) ## u64
@@ -1804,6 +1804,134 @@ fn w_array_unshift(arr, val) (i64, i64) i64
   am$size = (sz + 1) ## i32
   arr
 
+# A forward element loop can propagate a value through overlapping
+# ranges. Even memmove would change that result. Compare live payload
+# addresses, including both view offsets, before making the first store.
+fn w_array_try_copy_disjoint(dest, src, first, limit, to, from, width) (i64 i64 i64 i64 i64 i64 i64) i64
+  Tungsten.export!("w_array_try_copy_disjoint")
+  if first < 0 || first >= limit || limit > 2147483647
+    return 0
+  if !__wv_is_array?(dest) || !__wv_is_array?(src)
+    return 0
+  d = WArrayMetaView.at(__wv_arr_ptr(dest))
+  s = WArrayMetaView.at(__wv_arr_ptr(src))
+  eb = d$ebits ## i64
+  if eb != s$ebits || eb <= 0 || eb == 65 || width < 1 || width > 8 || __ebits_storage_bits(eb) != width * 8
+    return 0
+  if to < 0 - first || from < 0 - first || to > (d$size ## i64) - limit || from > (s$size ## i64) - limit
+    return 0
+  dp = (d$slots ## i64) + ((d$start ## i64) + first + to) * width
+  sp = (s$slots ## i64) + ((s$start ## i64) + first + from) * width
+  bytes = (limit - first) * width
+  # Compare distances without forming a possibly wrapping end pointer.
+  if ((dp ## u64) - (sp ## u64)) < (bytes ## u64) || ((sp ## u64) - (dp ## u64)) < (bytes ## u64)
+    return 0
+  memcpy(dp, sp, bytes)
+  1
+
+# A byte view may point into a string or have a nonzero logical start.
+# Returning -1 requests the ordinary loop, including its bounds behavior.
+fn w_array_byte_sum(arr, first, last) (i64 i64 i64) i64
+  Tungsten.export!("w_array_byte_sum")
+  if first < 0 || first >= last || !__wv_is_array?(arr)
+    return -1
+  am = WArrayMetaView.at(__wv_arr_ptr(arr))
+  if am$ebits != 8 || last > am$size
+    return -1
+  ptr = (am$slots ## i64) + (am$start ## i64) + first
+  n = last - first
+  sum = 0
+  i = 0
+  while i < n
+    sum += raw_load_u8(ptr, i)
+    i += 1
+  sum
+
+# Sum x OP i for a read-only signed word range and consecutive masks i.
+# Split the masks into aligned power-of-two intervals. In each interval
+# all upper bits of i are constant and every low bit is set half the
+# time. XOR therefore contributes half the low mask per term, AND half
+# the low bits of x, and OR the sum of the two contributions. All sums
+# wrap like raw i64 addition. Failure leaves both indices untouched.
+fn w_array_range_bit_sum(arr, first, last, start, stop, mode) (i64 i64 i64 i64 i64 i64) i64
+  Tungsten.export!("w_array_range_bit_sum")
+  if first < 0 || first >= last || start < 0 || stop <= start || stop - start < 8 || !__wv_is_array?(arr)
+    return -1
+  am = WArrayMetaView.at(__wv_arr_ptr(arr))
+  if am$ebits != 66 || last > am$size
+    return -1
+  ptr = (am$slots ## i64) + (((am$start ## i64) + first) << 3)
+  n = last - first
+  cursor = start
+  total = 0
+  while cursor != stop
+    forward = cursor < stop
+    left = forward ? stop - cursor : cursor - stop
+    width = 1
+    while width <= (left >> 1) && (cursor & width) == 0
+      width = width << 1
+    # Fold a run of at least three leading ones into a single scan
+    # of the next aligned interval, then subtract the excess. Each
+    # step strictly shortens the remaining range. Keep both endpoints
+    # representable, including when stop is close to INT64_MAX.
+    if width >= 4 && (cursor & width) == 0 && left - width >= (width >> 1) + (width >> 2)
+      room = forward ? 9223372036854775807 - cursor : cursor
+      width = width << 1 if width <= (room >> 1)
+    base = forward ? cursor : cursor - width
+    mask = width - 1
+    high = 0
+    low = 0
+    j = 0
+    if mode == 0
+      while j < n
+        x = ptr_load_u64(ptr, j << 3) ## i64
+        high += (x ^ base) & (0 - width)
+        j += 1
+      low = mask * n
+    elsif mode == 1
+      while j < n
+        x = ptr_load_u64(ptr, j << 3) ## i64
+        high += x & base
+        low += x & mask
+        j += 1
+    else
+      while j < n
+        x = ptr_load_u64(ptr, j << 3) ## i64
+        high += (x | base) & (0 - width)
+        low += x & mask
+        j += 1
+      low += mask * n
+    part = high * width + low * (width >> 1)
+    if forward
+      total += part
+      cursor += width
+    else
+      total -= part
+      cursor -= width
+  total
+
+# Cache only a complete cycle of boxed integers. No calls to [] or to
+# user conversion code may take place on a failed guard. A partial
+# decode is harmless since the caller reads scratch only on success.
+fn w_array_try_decode_period(arr, first, limit, period, scratch) (i64 i64 i64 i64 i64) i64
+  Tungsten.export!("w_array_try_decode_period")
+  if first >= limit || period < 1 || period > 32 || ((limit ## u64) - (first ## u64)) < (period ## u64)
+    return 0
+  if !__wv_is_array?(arr)
+    return 0
+  am = WArrayMetaView.at(__wv_arr_ptr(arr))
+  if am$ebits != 65 || (am$size ## i64) < period
+    return 0
+  src = (am$slots ## i64) + (am$start ## i64) * 8
+  i = 0 ## i64
+  while i < period
+    v = ptr_load_u64(src, i * 8) ## i64
+    if !__wv_is_int?(v) && !__wv_is_bigint?(v)
+      return 0
+    ptr_store_u64(scratch, i * 8, w_to_u64(v))
+    i += 1
+  1
+
 fn w_array_get_i64(arr, idx_in) (i64, i64) i64
   Tungsten.export!("w_array_get_i64")
   if !__wv_is_array?(arr)
@@ -1899,6 +2027,16 @@ fn w_array_get_unchecked_raw(arr, i) (i64, i64) i64
 
 fn w_index_raw_i64(recv, idx_v) (i64, i64) i64
   Tungsten.export!("w_index_raw_i64")
+  if __wv_is_hash?(recv)
+    # Mirror Cinder's speculative dense hit. An exact key check is
+    # essential: the sparse index remains authoritative on a miss.
+    if __wv_is_int?(idx_v)
+      hv = WHashMetaView.at(recv & -16)
+      j = __wv_as_int(idx_v)
+      if (j ## u64) < (hv$used ## u64) && (ptr_load_u64(hv$keys ## i64, j << 3) ## i64) == idx_v
+        return w_to_i64(ptr_load_u64(hv$values ## i64, j << 3) ## i64)
+    value = w_hash_get(recv, idx_v)
+    return __wv_is_int?(value) ? __wv_as_int(value) : w_to_i64(value)
   if __wv_is_array?(recv) && __wv_is_int?(idx_v)
     am = WArrayMetaView.at(__wv_arr_ptr(recv))
     sz = am$size ## i64
@@ -2453,21 +2591,13 @@ fn w_elementwise_size_check(lhs, rhs) (i64, i64) i64
 
 fn w_fused_out_reuse_or_new(slot_ptr, element_bits, n) (i64, i64, i64) i64
   Tungsten.export!("w_fused_out_reuse_or_new", "i64(ptr,i64,i64)")
-  sz = n < 0 ? 0 : n
+  # A previous output can back several overlapping inputs. Use the same
+  # ownership and live-view guard as automatic reuse before resizing or writing.
   v = ptr_load_u64(slot_ptr) ## i64
-  if v != 0 && __wv_is_array?(v)
-    am = WArrayMetaView.at(__wv_arr_ptr(v))
-    if (am$ebits ## i64) == element_bits && (am$flags & 100) == 0
-      if (am$cap ## i64) < sz
-        bytes = __array_byte_size(element_bits, sz)
-        am$slots = __gc_buffer_resize(__gc_array_owner(__wv_arr_ptr(v)), am$slots ## i64, bytes > 0 ? bytes : 8) ## u64
-        am$cap = sz ## i32
-      am$start = 0
-      am$size = sz ## i32
-      return v
-  nv = w_array_new_uninit_sized(element_bits, sz)
-  ptr_store_u64(slot_ptr, nv ## u64)
-  w_gc_register_reuse_slot(slot_ptr)
+  nv = w_fused_out_reuse_value_or_new(v, element_bits, n)
+  if nv != v
+    ptr_store_u64(slot_ptr, nv ## u64)
+    w_gc_register_reuse_slot(slot_ptr)
   nv
 
 fn w_fused_out_reuse_value_or_new(old_v, element_bits, n) (i64, i64, i64) i64
@@ -2936,6 +3066,89 @@ fn w_array_sumsq_float(arr) (i64) i64
     acc += v * v
     i += 1
   w_float(acc)
+
+# Same proof as Cinder's emit_exact_groups. The seed is an integer in
+# [0, 2^52), excluding negative zero. At most 2^20 rounded products of
+# magnitude < 2^30 add at most 2^50 in absolute value. Every grouping is
+# therefore exact if every product is integral. -1 encodes a NaN and can
+# never be a successful result. No writes precede a failed check.
+on arm64
+  fn __asm_array_exact_dot(lhs, rhs, count, seed) (i64 i64 i64 i64) i64
+    asm <<~ASM
+      lsr x4, x3, #52
+      cmp x4, #1075
+      b.hs 2f
+      fmov d0, x3
+      frintn d1, d0
+      fcmp d0, d1
+      b.ne 2f
+      mov x4, #0x41d0000000000000
+      dup.2d v1, x4
+      eor.16b v2, v2, v2
+      eor.16b v3, v3, v3
+    1:
+      ldp q4, q5, [x0], #64
+      ldp q16, q17, [x1], #64
+      fmul.2d v4, v4, v16
+      fmul.2d v5, v5, v17
+      ldp q6, q7, [x0, #-32]
+      ldp q18, q19, [x1, #-32]
+      fmul.2d v6, v6, v18
+      fmul.2d v7, v7, v19
+      frintn.2d v16, v4
+      frintn.2d v17, v5
+      frintn.2d v18, v6
+      frintn.2d v19, v7
+      facgt.2d v20, v1, v4
+      facgt.2d v21, v1, v5
+      facgt.2d v22, v1, v6
+      facgt.2d v23, v1, v7
+      fcmeq.2d v16, v16, v4
+      fcmeq.2d v17, v17, v5
+      fcmeq.2d v18, v18, v6
+      fcmeq.2d v19, v19, v7
+      and.16b v20, v20, v21
+      and.16b v22, v22, v23
+      and.16b v16, v16, v17
+      and.16b v18, v18, v19
+      and.16b v20, v20, v22
+      and.16b v16, v16, v18
+      and.16b v16, v16, v20
+      uminv.16b b16, v16
+      fmov w4, s16
+      cbz w4, 2f
+      fadd.2d v4, v4, v6
+      fadd.2d v5, v5, v7
+      fadd.2d v2, v2, v4
+      fadd.2d v3, v3, v5
+      subs x2, x2, #8
+      b.ne 1b
+      fadd.2d v2, v2, v3
+      faddp.2d d2, v2
+      fadd d0, d0, d2
+      fmov x0, d0
+      ret
+    2:
+      mov x0, #-1
+      ret
+    ASM
+
+fn w_array_try_exact_dot(lhs, rhs, first, last, seed) (i64 i64 i64 i64 i64) i64
+  Tungsten.export!("w_array_try_exact_dot")
+  on arm64
+    if first < 0 || first >= last || !__wv_is_array?(lhs) || !__wv_is_array?(rhs)
+      return -1
+    count = last - first
+    if count < 32 || count > 1048576 || (count & 7) != 0
+      return -1
+    a = WArrayMetaView.at(__wv_arr_ptr(lhs))
+    b = WArrayMetaView.at(__wv_arr_ptr(rhs))
+    if a$ebits != -64 || b$ebits != -64 || last > a$size || last > b$size
+      return -1
+    ap = (a$slots ## i64) + (((a$start ## i64) + first) << 3)
+    bp = (b$slots ## i64) + (((b$start ## i64) + first) << 3)
+    return __asm_array_exact_dot(ap ## i64, bp ## i64, count ## i64, seed)
+  -1
 
 fn w_array_dot_float(lhs, rhs) (i64, i64) i64
   Tungsten.export!("w_array_dot_float")

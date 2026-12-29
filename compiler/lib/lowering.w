@@ -1066,11 +1066,13 @@ use lowering/definitions
   mod[:require_bigint_mul1_8_src] = true
   nil
 
--> lower_ast(ast, source_path, verbose = false, fast_mode = false, build_defines = nil, math_mode = :precise, no_static_slab = false, source_manifest = nil, release_mode = false, auto_closed_world = false)
+-> lower_ast(ast, source_path, verbose = false, fast_mode = false, build_defines = nil, math_mode = :precise, no_static_slab = false, source_manifest = nil, release_mode = false, auto_closed_world = false, explain = false)
   ranges_passed = mark_range_indices(ast.expressions)
   freezes = program_freezes?(ast.expressions)
   cache_probe = incremental_core_cache_prepare(ast, source_manifest, fast_mode, build_defines, math_mode, no_static_slab, release_mode, freezes, auto_closed_world)
   mod = init_lowering_module(source_path, fast_mode, math_mode, no_static_slab, build_defines, cache_probe[:retain_mark])
+  if explain
+    mod[:elementwise_decisions] = []
   mod[:incremental_core_cache_probe] = cache_probe
   # Inline typed-array element accesses are bounds-checked in every build
   # but --release (TUNGSTEN_BOUNDS_CHECKS=1 forces them on, =0 off).
@@ -1282,7 +1284,7 @@ use lowering/definitions
     lower_program(ctx, core_expressions)
     incremental_core_cache_finish_core_partition(mod, main_fn)
     incremental_library_cache_begin(mod)
-    skip_lib_paths = mod[:incremental_library_cache_hit] == true ? mod[:incremental_library_cache_paths] : nil
+    skip_lib_paths = mod[:library_restored_paths]
     mark_stackable_typed_arrays(user_expressions, true, skip_lib_paths)
     if mod[:incremental_library_cache_status] in (:hit :miss)
       ctx[:incremental_library_cache_statements] = user_expressions

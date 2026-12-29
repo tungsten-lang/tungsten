@@ -80,4 +80,45 @@ check_orbit_module(7,5,2,6,128)
 check_orbit_module(8,5,1,7,128)
 check_orbit_module(6,2,1,0,27)
 check_orbit_module(7,2,1,5,56)
-<< "Fundamental lowering paths, Cartan actions and dual pairings passed"
+# Nonfundamental labels, including a weight space whose two coordinates
+# require linear combinations of raising rows.
+a2 = [[2,-1],[-1,2]]
+adj = HighestCertificate.new(a2,[1,1],8)
+if adj.model.minuscule || adj.model.weights.size != 8 || adj.model.weights.select(-> (w) w == [0,0]).size != 2
+  raise "wrong adjoint multiplicities"
+if adj.recovery[3][0][2] != [-1,3] || adj.recovery[3][1][1] != [2,3]
+  raise "wrong raising inverse on the zero weight"
+mixed = HighestCertificate.new(a2,[2,1]).model
+if mixed.weights.size != 15 || mixed.weights.select(-> (w) w == [1,0]).size != 2
+  raise "wrong mixed highest weight"
+quartic = HighestCertificate.new([[2]],[4]).model
+if quartic.weights != [[4],[2],[0],[-2],[-4]]
+  raise "missed long simple string"
+[[1],[-1,0],[1,0.5],[0,0]].each -> (weight)
+  msg = ""
+  begin
+    HighestCertificate.new(a2,weight)
+  rescue e
+    msg = e.to_s
+  expected = weight == [0,0] ? "trivial module" : "dominant integral"
+  if !msg.include?(expected)
+    raise "wrong rejection for weight "+weight.to_s+" "+msg
+
+# A capped minuscule trial must stop before the orbit is materialized.
+msg = ""
+begin
+  HighestCertificate.new(highest_cartan("A9",9),4,8)
+rescue e
+  msg = e.to_s
+if !msg.include?("dimension exceeds 8")
+  raise "missing minuscule limit"
+if highest_cartan("F4",4) != [[2,-1,0,0],[-1,2,-1,0],[0,-2,2,-1],[0,0,-1,2]]
+  raise "wrong F4 bond"
+if highest_cartan("E6",6)[5] != [0,0,-1,0,0,2] || highest_cartan("D5",5)[4] != [0,0,-1,0,2]
+  raise "wrong branch"
+proof = []
+adj.emit(proof,"adjoint",true)
+adj.spectrum(proof,"adjoint")
+if !proof.include?("-- weight 0,0 multiplicity 2") || !proof.include?("+ adjoint.table : hw.table 2 adjoint.a 1 8")
+  raise "missing adjoint certificate"
+<< "Fundamental paths, highest weights, recovery and dual pairings passed"

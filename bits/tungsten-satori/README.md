@@ -637,8 +637,13 @@ a self-dual module and pairs the other modules with their duals.
 For the reconstructed C₄ and A₄ brackets, `--classified` also
 [builds every fundamental representation](lib/fundamental_module.w).
 The proofs check the action, highest weight, irreducibility and invariant
-pairing of each module. For arbitrary competitors, `rootBound` still
-requires [compatible numbering, exceptional root tables and full quotient actions](benchmarks/discovery/EXCEPTIONAL.md#killing-form-and-root-spaces).
+pairing of each module. For arbitrary competitors below complex
+dimension 36, `torus.recognition` now takes compatible numbering,
+exceptional root inventories and coordinates for the real carrier.
+Satori constructs the required actions and forms from
+[12 checked models](prelude/algebra/highest_tables.sat). These
+[remaining assumptions](benchmarks/discovery/EXCEPTIONAL.md#killing-form-and-root-spaces)
+still make the sharp lower bounds conditional.
 
 Satori derives the [Chevalley–Serre relations](prelude/algebra/chevalley_serre.sat)
 and [triangular decomposition](prelude/algebra/triangular_decomposition.sat)
@@ -648,6 +653,18 @@ proves that commutator expressions for the same quotient element
 give the same operators. This constructs the action and its dual
 on every quotient basis with matching numbered Cartan entries.
 Both actions are faithful and preserve the pairing together.
+
+`satori discover-highest A2 1,1` builds the eight-dimensional adjoint
+module from the two Dynkin labels. The [generator](lib/highest_certificate.w)
+finds a basis of lowering paths, the raising matrices and the multiplicity
+of every weight. The two zero-weight coordinates require rational
+combinations of raising rows. [Highest-weight descent](prelude/algebra/highest_descent.sat)
+proves path independence with these recovery identities. The
+[spectrum theorem](prelude/algebra/highest_simple.sat) gives a faithful,
+irreducible action and the exact dimensions of its joint eigenspaces
+on every matching numbered quotient. See the
+[discovery benchmark](benchmarks/discovery/README.md#highest-weight-discovery)
+for input conventions and replay commands.
 
 The small real representation hypothesis fails for some competitors.
 Satori [constructs unitary examples](lib/unitary_certificate.w) with

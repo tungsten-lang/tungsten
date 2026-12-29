@@ -1336,21 +1336,51 @@ nontrivially on the highest edge, so the kernel is a proper ideal.
 Maximality forces it to equal P. For the dual module with negated
 labels, the opposite generator witnesses nontriviality.
 
+**Highest-weight descent.** A [local table](../../prelude/algebra/highest_matrix.sat)
+gives the simple raising and lowering matrices Eᵢ and Fᵢ and a list of
+Cartan labels. Several coordinates may carry the same label. Each basis
+vector after the first has a lowering predecessor. A second certificate
+recovers coordinate b of any vector from coordinates j < b of its
+images under the Eᵢ. For the A₂ adjoint, the two zero-weight coordinates
+use coefficients −1/3 and 2/3 in opposite orders.
+
+The [triangular reduction](../../prelude/algebra/triangular_letters.sat)
+works with arbitrary simple arrows. A linear combination of fundamental
+projections [reads the highest coefficient](../../prelude/algebra/highest_words.sat).
+For words over the zero class, all highest columns form a set closed
+under raising with first coordinate zero. Induction using recovery
+annihilates that set. [Cyclic lowering](../../prelude/algebra/highest_descent.sat)
+then annihilates every column. The resulting quotient action is
+independent of all bracket paths. A nonzero label makes it faithful.
+Skew adjointness on the generators propagates to the whole action.
+
+[Irreducibility](../../prelude/algebra/highest_simple.sat) uses strict
+upper triangularity of raising in the discovered order. A nonzero
+invariant subspace contains a nonzero vector killed by every Eᵢ.
+Recovery forces this vector onto the highest line. Lowering and
+linear combinations give the entire block. For any joint weight w,
+the eigenspace consists of vectors supported on coordinates labelled w.
+Exactly those coordinates give pivots, so the multiplicity plus the
+codimension of the eigenspace equals the model dimension.
+
 **Classification boundary.** For an arbitrary quotient, `rootBound`
 uses [`torus.recognition`](../../prelude/algebra/sl2_diagram.sat)
-only below complex dimension 36. The input now includes
-[`diagram.Structure`](../../prelude/algebra/quotient_structure.sat).
-For any enumeration the quotient supplies the ordered arms, admissible
-family, rank equations and a check for proposed root and weight tables.
-Recognition still supplies a compatible numbering. `dyn.census` derives
-the classical counts from this ordering using intervals in A and signed
-vectors in B, C and D. Only exceptional families need root tables.
-For certified minuscule tables the quotient action and its invariant
-pairing now follow from the matching labels. Recognition still requires
-the dimension and form data for the relevant small representations.
-The descent argument uses one-dimensional weight lines and short
-strings. It does not cover general fundamental modules with weight
-multiplicities. The sharp lower bounds remain conditional.
+only below complex dimension 36. Given [`diagram.Structure`](../../prelude/algebra/quotient_structure.sat),
+recognition supplies a compatible numbering, root inventories for
+exceptional cases and [coordinates on the chosen carrier](../../prelude/algebra/highest_carrier.sat).
+The coordinate chart identifies the pointed real type with the padded
+complex block and transports multiplication by i. It is independent
+of the Lie bracket. The caller supplies no action, weight table,
+simple matrices or invariant pairing.
+
+The classical root counts constrain A to ranks 1–5, B and C to
+ranks 2–3 and D to rank 4. [`dyn.realize`](../../prelude/algebra/sl2_diagram.sat)
+uses [checked finite models](../../prelude/algebra/highest_small.sat)
+in these ranges and handles either orientation of G₂. The remaining
+exceptional inventories already exceed the dimension threshold.
+`torus.read` builds the actions and required forms on the chosen
+carrier. The sharp lower bounds still depend on the remaining
+recognition data.
 
 **Concrete upper bounds.** On the discovered C₄ and A₄ brackets the
 [solver](../../lib/exceptional_discovery.w) searches in simple coroot

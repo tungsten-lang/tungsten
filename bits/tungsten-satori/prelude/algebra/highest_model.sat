@@ -1,0 +1,100 @@
+import algebra.highest_descent
+import algebra.quotient_structure
+
+-- The input form is tested only on the simple arrows.
+-> hw.skew (Q : ((ℕ → ℂ) → (ℕ → ℂ) → ℂ)) (X : ((ℕ → ℂ) → (ℕ → ℂ))) : Prop :=
+  ∀ u v, Q (X u) v = complex.neg (Q u (X v))
+
+prop_structure hw.Form (s d : ℕ) (Q : ((ℕ → ℂ) → (ℕ → ℂ) → ℂ)) :=
+  left : ∀ y, cx.Linear (fun x => Q x y)
+  right : ∀ x, cx.Linear (fun y => Q x y)
+  detect : ∀ x, cx.block d x → x ≠ cx.zero → ∃ y, cx.block d y ∧ Q y x ≠ complex.zero
+  kind : (s = 1 ∧ ∀ x y, Q x y = Q y x) ∨ (s = 2 ∧ ∀ x y, Q x y = complex.neg (Q y x))
+
+-> hw.polar (l d s : ℕ) (E F : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (Q : ((ℕ → ℂ) → (ℕ → ℂ) → ℂ)) : Prop :=
+  hw.Form s d Q ∧ ∀ i < l, hw.skew Q (E i) ∧ hw.skew Q (F i)
+
++ hw.preserve (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (y w : ℕ → (ℕ → ℂ)) (l d s : ℕ)
+    (E F : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (Q : ((ℕ → ℂ) → (ℕ → ℂ) → ℂ)) (A : hw.polar l d s E F Q)
+    (b : (ℕ → ℂ)) (X Y : ((ℕ → ℂ) → (ℕ → ℂ))) (path : walk.word B P (hw.source l y w E F) b X Y) : hw.skew Q X
+  have J := A.1
+  apply path (fun b X Y => hw.skew Q X)
+  · intro t h u v
+    have z : cx.mul complex.zero cx.zero = cx.zero := by funext i; rw [cx.mul,complex.zero_mul,cx.zero]
+    have left := (J.left v).times complex.zero cx.zero
+    have right := (J.right u).times complex.zero cx.zero
+    rw [z,complex.zero_mul] at left right
+    rw [walk.empty,left,right]; ring
+  · intro t Z W g
+    obtain up | down := g.1
+    · obtain ⟨i,hi,eq,m⟩ := up; rw [m]; exact (A.2 i hi).1
+    obtain ⟨i,hi,eq,m⟩ := down; rw [m]; exact (A.2 i hi).2
+  · intro t a Z W U V f g c x y
+    rw [lift.mix,(J.left y).plus,(J.left y).times,(J.right x).plus,(J.right x).times,f x y,g x y]; ring
+  intro t a Z W U V f g x y
+  rw [lift.commute,(J.left y).plus,(J.left y).times,(J.right x).plus,(J.right x).times,f (U x) y,g x (Z y),g (Z x) y,f x (U y)]; ring
+
+-- The local certificate depends on the numbered Cartan matrix alone.
+-- There are no quotient operators or ambient bracket rows in it.
+-> hw.table (l : ℕ) (a : ℕ → ℕ → ℝ) (s d : ℕ) : Prop :=
+  ∃ v H E F, hw.Local l d a v H E F ∧ 0 < d ∧ (∃ j < l, v j ≠ 0) ∧
+    (s = 0 ∨ ∃ Q, hw.polar l d s E F Q)
+
+-> hw.result (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (s d : ℕ) : Prop :=
+  ∃ U, lift.Representation n B P U ∧ cs.Faithful n P U ∧ (∀ b, hw.matrix d (U b)) ∧
+    (s = 0 ∨ ∃ Q, hw.Form s d Q ∧ ∀ b, hw.skew Q (U b))
+
++ hw.build (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l m : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x z : ℕ → (ℕ → ℂ)) (D : diagram.Nodes n B P K T r l m e x z) (a : ℕ → ℕ → ℝ) (labels : ∀ i < l, ∀ k < l, a i k = 0-complex.re (e k (x i)))
+    (s d : ℕ) (v : ℕ → ℝ) (H E F : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (L : hw.Local l d a v H E F)
+    (nz : ∃ j < l, v j ≠ 0) (form : s = 0 ∨ ∃ Q, hw.polar l d s E F Q) :
+    ∃ U, lift.Representation n B P U ∧ cs.Faithful n P U ∧ (∀ i < l, U (x i) = H i) ∧
+      (∀ i < l, ∃ b c, cx.block n b ∧ cx.block n c ∧ U b = E i ∧ U c = F i) ∧
+      (∀ b, hw.matrix d (U b)) ∧ (s = 0 ∨ ∃ Q, hw.Form s d Q ∧ ∀ b, hw.skew Q (U b))
+  obtain ⟨S,sep,k,t,f,frame⟩ := D.frame
+  obtain ⟨y,w,J⟩ := D.generators
+  have C := D.serre y w J
+  have lab : ∀ i < l, ∀ b < l, e b (x i) = complex.of_real (0-a i b) := by
+    intro i hi b hb
+    apply complex.ext
+    · rw [labels i hi b hb,complex.of_real_re]; ring
+    by_cases eq : i = b
+    · rw [← eq,(D.axes i hi).1.unit,rs.num,complex.of_real_im,complex.of_real_im]
+    obtain ⟨u,h,p,q⟩ := C.serre i hi b hb eq
+    rw [h,complex.sub_im,complex.zero_im,rs.num,complex.of_real_im,complex.of_real_im]; ring
+  obtain ⟨M,sol,paths⟩ := hw.descend n B P T r l e x y w a d v H E F S C L lab k t f frame
+  have generators : ∀ i < l, lift.act k f M (y i) = E i ∧ lift.act k f M (w i) = F i := by
+    intro i hi
+    have up := walk.seed B P (hw.source l y w E F) (y i) (E i) (E i) (by refine ⟨?_,rfl⟩; left; exact ⟨i,hi,rfl,rfl⟩)
+    have down := walk.seed B P (hw.source l y w E F) (w i) (F i) (F i) (by refine ⟨?_,rfl⟩; right; exact ⟨i,hi,rfl,rfl⟩)
+    exact ⟨(sol.paths _ _ _ up).1,(sol.paths _ _ _ down).1⟩
+  have axis : ∀ i < l, lift.act k f M (x i) = H i := by
+    intro i hi
+    obtain ⟨up,down⟩ := generators i hi
+    rw [walk.equal P _ sol.left.linear _ _ (J.axes i hi)]
+    funext u; funext b
+    rw [sol.left.bracket _ _ (J.inside i hi).2.1 (J.inside i hi).2.2 u b,up,down,← L.axis i hi,lift.commute,cx.add,cx.mul]; ring
+  obtain ⟨j,hj,live⟩ := nz
+  have active : lift.act k f M (x j) ≠ walk.empty := by
+    intro eq
+    rw [axis j hj] at eq
+    have bad := (L.highest j hj).2.2
+    rw [eq,walk.empty,cx.zero] at bad
+    have hit := congrArg complex.re bad
+    rw [complex.zero_re,complex.of_real_re] at hit
+    exact live hit.symm
+  refine ⟨lift.act k f M,sol.left,cs.faithful n B P S _ sol.left _ (J.inside j hj).1 active,axis,?_,?_,?_⟩
+  · intro i hi
+    exact ⟨y i,w i,(J.inside i hi).2.1,(J.inside i hi).2.2,generators i hi⟩
+  · intro b; obtain ⟨u,h⟩ := paths b
+    exact (hw.finite B P y w l d a v H E F L _ _ _ h).1
+  obtain plain | ⟨Q,A⟩ := form
+  · left; exact plain
+  right; refine ⟨Q,A.1,?_⟩
+  intro b; obtain ⟨u,h⟩ := paths b
+  exact hw.preserve B P y w l d s E F Q A _ _ _ h
+
++ hw.realize (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l m : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x z : ℕ → (ℕ → ℂ)) (D : diagram.Nodes n B P K T r l m e x z) (a : ℕ → ℕ → ℝ) (labels : ∀ i < l, ∀ k < l, a i k = 0-complex.re (e k (x i)))
+    (s d : ℕ) (data : hw.table l a s d) : hw.result n B P s d
+  obtain ⟨v,H,E,F,L,pos,active,form⟩ := data
+  obtain ⟨U,A,Y,axis,gens,mat,pair⟩ := hw.build n B P K T r l m e x z D a labels s d v H E F L active form
+  exact ⟨U,A,Y,mat,pair⟩

@@ -1,13 +1,21 @@
 # Generate the irreducible highest-weight module of a fundamental
-# weight. Input is a finite Cartan matrix, with coroots indexing rows.
+# weight or a supplied dominant integral weight. Input is a finite
+# Cartan matrix, with coroots indexing rows.
 # No weight multiplicities, root lengths or model dimensions are inputs.
 + FundamentalModule
   ro :weights, :up, :down, :action, :parents, :minuscule
 
-  -> new(@cartan, node)
+  -> new(@cartan, node, @limit = nil)
     @rank = @cartan.size
-    head = Array.new(@rank,0)
-    head[node] = 1
+    if type(node) == "Array"
+      if node.size != @rank || !node.all?(-> (x) x.is_a?(Integer) && x >= 0)
+        raise "roots: expected a dominant integral highest weight"
+      head = node.dup()
+    else
+      if !node.is_a?(Integer) || node < 0 || node >= @rank
+        raise "roots: invalid fundamental node"
+      head = Array.new(@rank,0)
+      head[node] = 1
     @weights = [head]
     @parents = [nil]
     @up = []
@@ -16,6 +24,12 @@
       @up.push([{}])
       @down.push([])
     @spaces = {}
+
+  # Check before publishing a new independent column. Dependent paths
+  # at the dimension limit are still valid.
+  -> check_size(k)
+    if @limit != nil && k >= @limit
+      raise "roots: dimension exceeds "+@limit.to_s
 
   # All E_j F_i v are known one level earlier, by
   # E_j F_i v = F_i E_j v + delta_ij H_i v. At a nonhighest weight
@@ -43,6 +57,7 @@
     size = space.samples.size
     space.eliminate(column.dup(),id)
     if space.samples.size > size
+      check_size(id)
       @weights.push(weight)
       @parents.push([k,i])
       @rank.times -> (j) @up[j].push({})
@@ -83,6 +98,7 @@
         id = seen[key]
         if id == nil
           id = orbit.size
+          check_size(id)
           seen[key] = id
           orbit.push(image)
           parents.push([k,i])
@@ -108,7 +124,7 @@
     true
 
   -> build()
-    @minuscule = try_minuscule()
+    @minuscule = @weights[0].all?(-> (x) x <= 1) && try_minuscule()
     if @minuscule
       return self
     k = 0

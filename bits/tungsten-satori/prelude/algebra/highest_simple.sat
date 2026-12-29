@@ -1,0 +1,117 @@
+import algebra.highest_matrix
+
+-- The separation criterion also identifies the entire common
+-- kernel of the raising operators, including on repeated weights.
++ hw.primitive (l d : ℕ) (E : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (pos : 0 < d)
+    (sep : hw.separates l d E) (linear : ∀ i < l, walk.linearOp (E i))
+    (top : ∀ i < l, E i (cs.unit 0) = cx.zero)
+    (x : ℕ → ℂ) (inside : cx.block d x) (dead : ∀ i < l, E i x = cx.zero) :
+    x = cx.mul (x 0) (cs.unit 0)
+  set I := (fun y => cx.block d y ∧ y 0 = complex.zero ∧ ∀ i < l, E i y = cx.zero) with di
+  have closed : ∀ i < l, ∀ y, I y → I (E i y) := by
+    intro i hi y h
+    rw [di] at h ⊢
+    rw [h.2.2 i hi]
+    exact ⟨by intro j hj; rfl,rfl,by intro k hk; exact cs.zero _ (linear k hk)⟩
+  have base : cx.block d (cs.unit 0) := by intro j hj; rw [cs.unit,if_neg (by omega)]
+  have mem : I (cx.add x (cx.mul (complex.neg (x 0)) (cs.unit 0))) := by
+    rw [di]
+    refine ⟨cx.plus d _ _ inside (cx.scale d (complex.neg (x 0)) (cs.unit 0) base),?_,?_⟩
+    · rw [cx.add,cx.mul,cs.unit,if_pos (by rfl)]; ring
+    intro i hi; funext b
+    rw [(linear i hi b).plus,(linear i hi b).times,dead i hi,top i hi,cx.zero]; ring
+  have eq := sep I (by intro y h; rw [di] at h; exact ⟨h.1,h.2.1⟩) closed _ mem
+  funext b
+  have h := congrArg (fun y => y b) eq
+  rw [cx.add,cx.mul,cx.zero] at h
+  rw [cx.mul]
+  calc
+    x b = complex.add (complex.add (x b) (complex.mul (complex.neg (x 0)) (cs.unit 0 b))) (complex.mul (x 0) (cs.unit 0 b)) := by ring
+    _ = complex.mul (x 0) (cs.unit 0 b) := by rw [h,complex.zero_add]
+
++ hw.span (d : ℕ) (I : (ℕ → ℂ) → Prop) (S : cx.Subspace I)
+    (basis : ∀ b < d, I (cs.unit b)) : ∀ x, cx.block d x → I x
+  induction d with basis x X d ih basis x X
+  · have eq : x = cx.zero := by funext b; exact X b (by omega)
+    rw [eq]; exact S.zero
+  rw [succ_eq_add_one.nat] at X basis
+  have inside : cx.block (d+1) (cs.unit d) := by intro j hj; rw [cs.unit,if_neg (by omega)]
+  have live : cs.unit d d ≠ complex.zero := by rw [cs.unit,if_pos (by rfl)]; exact complex.one_ne_zero
+  obtain ⟨a,y,Y,dy,dx⟩ := cx.reduce d x (cs.unit d) X inside live
+  rw [dx]
+  exact S.plus _ _ (ih (by intro b hb; exact basis b (by omega)) y Y) (S.times a _ (basis d (by omega)))
+
+-- Strictly upper triangular raising lowers the support bound. A
+-- nonzero stable subspace therefore contains a primitive vector.
++ hw.simple (l d : ℕ) (a v : (ℕ → ℕ → ℝ)) (E F R : (ℕ → ℕ → ℕ → ℝ)) (ok : hw.check l d a v E F R)
+    (I : (ℕ → ℂ) → Prop) (S : cx.Subspace I)
+    (up : ∀ i < l, ∀ y, I y → I (hw.mv d (E i) y)) (down : ∀ i < l, ∀ y, I y → I (hw.mv d (F i) y))
+    (live : ∃ y, cx.block d y ∧ I y ∧ y ≠ cx.zero) : ∀ x, cx.block d x → I x
+  have L := hw.verify l d a v E F R ok
+  apply hw.span d I S
+  by_cases absent : I (cs.unit 0)
+  · exact L.cyclic I S absent down
+  have zero : ∀ m ≤ d, ∀ y, cx.block m y → I y → y = cx.zero := by
+    intro m
+    induction m with hm y Y h m ih hm y Y h
+    · funext b; exact Y b (by omega)
+    rw [succ_eq_add_one.nat] at hm Y
+    have dead : ∀ i < l, hw.mv d (E i) y = cx.zero := by
+      intro i hi
+      refine ih (by omega) (hw.mv d (E i) y) ?_ (up i hi y h)
+      intro b hb; rw [hw.mv]
+      by_cases inb : b < d
+      · rw [if_pos inb]; apply polar.zero
+        intro j hj
+        by_cases small : j < b+1
+        · rw [((ok.2.2.2.2 i hi).1 b inb).1 j small,complex.of_real_zero,complex.zero_mul]
+        rw [Y j (by omega),complex.mul_zero]
+      rw [if_neg inb]
+    have eq := hw.primitive l d (fun i => hw.mv d (E i)) ok.1 L.separates (by intro i hi; exact (L.raising i hi).1) (by intro i hi; exact (L.highest i hi).1) y (by intro b hb; exact Y b (by omega)) dead
+    by_cases z : y 0 = complex.zero
+    · funext b; rw [eq,cx.mul,z,complex.zero_mul,cx.zero]
+    have unit : cx.mul (complex.inv (y 0)) y = cs.unit 0 := by
+      funext b
+      have col := congrArg (fun t => t b) eq
+      rw [cx.mul,col,cx.mul,← complex.mul_assoc,complex.inv_mul_cancel _ z,complex.one_mul]
+    exact False.elim (absent (by rw [← unit]; exact S.times _ _ h))
+  obtain ⟨y,Y,h,nz⟩ := live
+  exact False.elim (nz (zero d (by omega) y Y h))
+
+-> hw.Irreducible (n d : ℕ) (U : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) : Prop :=
+  ∀ I, cx.Subspace I → (∀ b, cx.block n b → ∀ x, I x → I (U b x)) →
+    (∃ y, cx.block d y ∧ I y ∧ y ≠ cx.zero) → ∀ x, cx.block d x → I x
+
+-> hw.Spectrum (l d : ℕ) (a v : (ℕ → ℕ → ℝ)) : Prop :=
+  ∀ n B P K T r m e x z, diagram.Nodes n B P K T r l m e x z →
+    (∀ i < l, ∀ k < l, a i k = 0-complex.re (e k (x i))) →
+    ∃ U, lift.Representation n B P U ∧ cs.Faithful n P U ∧ (∀ b, hw.matrix d (U b)) ∧ hw.Irreducible n d U ∧
+      ∀ w, (∀ y, hw.Eigenspace l d x U w y ↔ cx.block d y ∧ (∀ b < d, y b ≠ complex.zero → ∀ i < l, v b i = w i)) ∧
+        cx.Subspace (hw.Eigenspace l d x U w) ∧ cx.codim (hw.Eigenspace l d x U w) d + hw.multiplicity l d v w = d
+
++ hw.spectrum (l d : ℕ) (a v : (ℕ → ℕ → ℝ)) (E F R : (ℕ → ℕ → ℕ → ℝ)) (ok : hw.check l d a v E F R) :
+    hw.Spectrum l d a v
+  intro n B P K T r m e x z D labels
+  have L := hw.verify l d a v E F R ok
+  obtain ⟨U,A,Y,axis,gens,mat,pair⟩ := hw.build n B P K T r l m e x z D a labels 0 d (v 0) (fun i => hw.mv d (hw.diag v i)) (fun i => hw.mv d (E i)) (fun i => hw.mv d (F i)) L ok.2.1 (by left; rfl)
+  refine ⟨U,A,Y,mat,?_,?_⟩
+  · intro I sub stable live
+    apply hw.simple l d a v E F R ok I sub
+    · intro i hi
+      obtain ⟨b,c,hb,hc,up,down⟩ := gens i hi
+      rw [← up]; exact stable b hb
+    · intro i hi
+      obtain ⟨b,c,hb,hc,up,down⟩ := gens i hi
+      rw [← down]; exact stable c hc
+    exact live
+  intro w
+  have space : ∀ y, hw.Eigenspace l d x U w y ↔ cx.block d y ∧ (∀ b < d, y b ≠ complex.zero → ∀ i < l, v b i = w i) := by
+    intro y; constructor
+    · intro h; obtain ⟨block,eig⟩ := h
+      refine ⟨block,?_⟩
+      apply (hw.fibre l d v w y block).mp
+      intro i hi; rw [← axis i hi]; exact eig i hi
+    intro h; obtain ⟨block,support⟩ := h
+    refine ⟨block,?_⟩
+    intro i hi; rw [axis i hi]; exact (hw.fibre l d v w y block).mpr support i hi
+  exact ⟨space,hw.dimension l d v w (hw.Eigenspace l d x U w) space⟩

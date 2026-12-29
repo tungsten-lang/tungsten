@@ -1,0 +1,141 @@
+import algebra.highest_words
+
++ hw.finite (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (y w : ℕ → (ℕ → ℂ)) (l d : ℕ) (a : ℕ → ℕ → ℝ) (v : ℕ → ℝ) (H E F : ℕ → ((ℕ → ℂ) → (ℕ → ℂ)))
+    (L : hw.Local l d a v H E F) (b : (ℕ → ℂ)) (X Y : ((ℕ → ℂ) → (ℕ → ℂ))) (path : walk.word B P (hw.source l y w E F) b X Y) : hw.matrix d X ∧ X = Y
+  apply path (fun t Z W => hw.matrix d Z ∧ Z = W)
+  · intro t h
+    refine ⟨⟨triword.empty,?_,?_⟩,rfl⟩
+    · intro a b eq i hi; rfl
+    intro u i hi; rfl
+  · intro t Z W g
+    refine ⟨?_,g.2⟩
+    obtain up | down := g.1
+    · obtain ⟨i,hi,eq,m⟩ := up; rw [m]; exact L.raising i hi
+    obtain ⟨i,hi,eq,m⟩ := down; rw [m]; exact L.lowering i hi
+  · intro b c Z W U V h g s
+    rw [← h.2,← g.2]
+    refine ⟨⟨(walk.combine Z U h.1.1 g.1.1 s).1,lift.mix_finite d Z U h.1.2.1 g.1.2.1 s,?_⟩,rfl⟩
+    intro t; exact cx.plus d _ _ (h.1.2.2 t) (cx.scale d s _ (g.1.2.2 t))
+  intro b c Z W U V h g
+  rw [← h.2,← g.2]
+  refine ⟨⟨(walk.combine Z U h.1.1 g.1.1 complex.one).2,lift.commute_finite d Z U h.1.2.1 g.1.2.1,?_⟩,rfl⟩
+  intro t; exact cx.plus d _ _ (h.1.2.2 (U t)) (cx.scale d (complex.neg complex.one) _ (g.1.2.2 (Z t)))
+
+-> hw.kernel (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (l : ℕ) (y w : ℕ → (ℕ → ℂ)) (E F : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (X : ((ℕ → ℂ) → (ℕ → ℂ))) : Prop :=
+  ∃ b Y, P b ∧ walk.word B P (hw.source l y w E F) b X Y
+
+-- This argument does not assume a unique predecessor or even a
+-- monomial arrow. Raising separates vectors, lowering spans columns.
++ hw.null (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → ℝ) (H E F : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (S : cx.Simple n B P) (C : cs.System n B P T r l e x y w) (L : hw.Local l d a v H E F) (lab : ∀ i < l, ∀ k < l, e k (x i) = complex.of_real (0-a i k)) (b : (ℕ → ℂ)) (X Y : ((ℕ → ℂ) → (ℕ → ℂ))) (path : walk.word B P (hw.source l y w E F) b X Y) (dead : P b) : X = walk.empty
+  have stable : ∀ t Z, cx.block n t → hw.source l y w E F t Z Z →
+      ∀ W, hw.kernel B P l y w E F W → hw.kernel B P l y w E F (lift.commute Z W) := by
+    intro t Z A g W k
+    obtain ⟨u,V,h,q⟩ := k
+    have seed := walk.seed B P (hw.source l y w E F) t Z Z g
+    exact ⟨B t u,lift.commute Z V,S.ideal.stable _ _ A h,walk.bracket B P _ _ _ _ _ _ _ seed q⟩
+  have first : ∀ Z, hw.kernel B P l y w E F Z → Z (cs.unit 0) = cx.zero := by
+    set I := (fun t => ∃ W, hw.kernel B P l y w E F W ∧ t = W (cs.unit 0)) with di
+    have zero : ∀ t, I t → cx.block d t ∧ t 0 = complex.zero := by
+      intro t h; rw [di] at h
+      obtain ⟨W,⟨u,V,hp,q⟩,eq⟩ := h
+      rw [eq]
+      exact ⟨(hw.finite B P y w l d a v H E F L u W V q).1.2.2 _,hw.head n B P T r l e x y w a d v H E F S C L lab u W V q hp⟩
+    have closed : ∀ i < l, ∀ t, I t → I (E i t) := by
+      intro i hi t h; rw [di] at h ⊢
+      obtain ⟨W,k,eq⟩ := h
+      have g : hw.source l y w E F (y i) (E i) (E i) := by
+        refine ⟨?_,rfl⟩; left; exact ⟨i,hi,rfl,rfl⟩
+      refine ⟨lift.commute (E i) W,stable _ _ (C.generators.inside i hi).2.1 g W k,?_⟩
+      obtain ⟨u,V,hp,q⟩ := k
+      have lin := (hw.finite B P y w l d a v H E F L u W V q).1.1
+      funext j; rw [eq,lift.commute,cx.add,cx.mul,(L.highest i hi).1,cs.zero W lin,cx.zero]; ring
+    intro Z k; apply L.separates I zero closed
+    rw [di]; exact ⟨Z,k,rfl⟩
+  set J := (fun t => ∀ Z, hw.kernel B P l y w E F Z → Z t = cx.zero) with dj
+  have sub : cx.Subspace J := by
+    rw [dj]
+    refine ⟨?_,?_,?_⟩
+    · intro Z k; obtain ⟨u,V,hp,q⟩ := k
+      exact cs.zero Z (hw.finite B P y w l d a v H E F L u Z V q).1.1
+    · intro t u A D Z k
+      have kill := A Z k
+      have kill2 := D Z k
+      obtain ⟨b0,V,hp,q⟩ := k
+      have lin := (hw.finite B P y w l d a v H E F L b0 Z V q).1.1
+      funext i; rw [(lin i).plus,kill,kill2,cx.zero]; ring
+    intro s t A Z k
+    have kill := A Z k
+    obtain ⟨b0,V,hp,q⟩ := k
+    have lin := (hw.finite B P y w l d a v H E F L b0 Z V q).1.1
+    funext i; rw [(lin i).times,kill,cx.zero]; ring
+  have closed : ∀ i < l, ∀ t, J t → J (F i t) := by
+    intro i hi t h; rw [dj] at h ⊢
+    intro Z k
+    have g : hw.source l y w E F (w i) (F i) (F i) := by
+      refine ⟨?_,rfl⟩; right; exact ⟨i,hi,rfl,rfl⟩
+    have zero := h _ (stable _ _ (C.generators.inside i hi).2.2 g Z k)
+    funext j
+    have z := congrArg (fun v => v j) zero
+    rw [lift.commute,cx.add,cx.mul,h Z k,cs.zero _ (L.lowering i hi).1,cx.zero] at z
+    exact (roots.cancel _ _ z).symm
+  have cols := L.cyclic J sub (by rw [dj]; exact first) closed
+  rw [dj] at cols
+  have mat := (hw.finite B P y w l d a v H E F L b X Y path).1
+  have hit : hw.kernel B P l y w E F X := by exact ⟨b,Y,dead,path⟩
+  have all : ∀ i < d, ∀ k < d, X (cs.unit i) k = complex.zero := by
+    intro i hi k hk; rw [cols i hi X hit,cx.zero]
+  funext u; funext j
+  by_cases hj : j < d
+  · exact cs.vanish d X mat.1 mat.2.1 all u j hj
+  exact mat.2.2 u j (by omega)
+
++ hw.independent (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → ℝ) (H E F : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (S : cx.Simple n B P) (C : cs.System n B P T r l e x y w) (L : hw.Local l d a v H E F) (lab : ∀ i < l, ∀ k < l, e k (x i) = complex.of_real (0-a i k)) :
+    walk.independent B P (hw.source l y w E F)
+  intro b t X Y Z W h g same
+  have eq := (hw.finite B P y w l d a v H E F L b X Y h).2
+  have eq2 := (hw.finite B P y w l d a v H E F L t Z W g).2
+  have diff := walk.add B P (hw.source l y w E F) b t X Y Z W h g (complex.neg complex.one)
+  have zero := hw.null n B P T r l e x y w a d v H E F S C L lab (cx.add b (cx.mul (complex.neg complex.one) t)) (lift.mix X Z (complex.neg complex.one)) (lift.mix Y W (complex.neg complex.one)) diff same
+  rw [← eq,← eq2]
+  exact ⟨cs.cancel _ _ zero,cs.cancel _ _ zero⟩
+
+-- Interpolation at any ambient vector is a combination of words,
+-- even if that vector is outside the source's finite block.
++ hw.image (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (G : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)
+    (u : (ℕ → ℂ)) (t : ℕ → (ℕ → ℂ)) (z : ℕ → ((ℕ → ℂ) → ℂ)) (M W : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (m : ℕ)
+    (paths : ∀ i < m, walk.word B P G (t i) (M i) (W i)) :
+    ∃ b, walk.word B P G b (lift.act m z M u) (lift.act m z W u)
+  induction m with paths m ih paths
+  · rw [walk.begin,walk.begin]; exact ⟨cx.zero,walk.start B P G _ S.ideal.sub.zero⟩
+  rw [succ_eq_add_one.nat] at paths ⊢
+  obtain ⟨b,h⟩ := ih (by intro i hi; exact paths i (by omega))
+  rw [walk.next,walk.next]
+  exact ⟨cx.add b (cx.mul (z m u) (t m)),walk.add B P G _ _ _ _ _ _ h (paths m (by omega)) (z m u)⟩
+
++ hw.descend (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → ℝ) (H E F : ℕ → ((ℕ → ℂ) → (ℕ → ℂ))) (S : cx.Simple n B P) (C : cs.System n B P T r l e x y w) (L : hw.Local l d a v H E F) (lab : ∀ i < l, ∀ k < l, e k (x i) = complex.of_real (0-a i k))
+    (m : ℕ) (t : ℕ → (ℕ → ℂ)) (z : ℕ → ((ℕ → ℂ) → ℂ)) (frame : cx.Frame n P m t z) :
+    ∃ M, walk.Solution n B P (hw.source l y w E F) (lift.act m z M) (lift.act m z M) ∧
+      ∀ u, ∃ b, walk.word B P (hw.source l y w E F) b (lift.act m z M u) (lift.act m z M u)
+  have total : walk.total n B P (hw.source l y w E F) := by
+    apply walk.span n B P T l e x y w S C.generators (hw.source l y w E F)
+    intro i hi
+    refine ⟨E i,E i,F i,F i,⟨?_,rfl⟩,⟨?_,rfl⟩⟩
+    · left; exact ⟨i,hi,rfl,rfl⟩
+    right; exact ⟨i,hi,rfl,rfl⟩
+  have inside : ∀ b X Y, hw.source l y w E F b X Y → cx.block n b := by
+    intro b X Y g
+    obtain up | down := g.1
+    · obtain ⟨i,hi,eq,o⟩ := up; rw [eq]; exact (C.generators.inside i hi).2.1
+    obtain ⟨i,hi,eq,o⟩ := down; rw [eq]; exact (C.generators.inside i hi).2.2
+  have pick : ∀ i, ∃ X, i < m → walk.word B P (hw.source l y w E F) (t i) X X := by
+    intro i
+    by_cases hi : i < m
+    · obtain ⟨X,Y,h⟩ := total _ (frame.inside i hi)
+      have eq := (hw.finite B P y w l d a v H E F L _ _ _ h).2
+      rw [← eq] at h; exact ⟨X,by intro _; exact h⟩
+    exact ⟨walk.empty,by intro _; omega⟩
+  choose M paths using pick
+  have linear := lift.interpolate P m z frame.dual M (by intro i hi; exact (hw.finite B P y w l d a v H E F L _ _ _ (paths i hi)).1.1)
+  have test := (walk.criterion n B P S _ inside total m t z frame M M paths linear linear).mpr (hw.independent n B P T r l e x y w a d v H E F S C L lab)
+  refine ⟨M,walk.propagate n B P S _ inside total m t z frame _ _ linear linear test,?_⟩
+  intro u; exact hw.image n B P S _ u t z M M m paths

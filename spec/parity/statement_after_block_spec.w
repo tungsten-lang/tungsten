@@ -220,11 +220,11 @@
   if n > 1
     n + 1
   .to_s
--> doubled(n)
+-> halved(n)
   if n > 1
     n + 1
-  * 2
-<< "goes on [goes_on(7)] [doubled(7)]"
+  / 2
+<< "goes on [goes_on(7)] [halved(7)]"
 -> swapped(c)
   a, b = 1, 2
   a, b = b, a if c

@@ -181,18 +181,18 @@ use preprocess
         names = i32[@nv+1]
         size = wassat_pack_search(art,@nv,names)
       solver = Wassat.new(size,[],WASSAT_PROOF_DRAT,0,true)
-      solver.want_kissat_search if staged || (art["config"].kissat_search_pre_mask & 2) != 0
-      solver.load_flat(art)
+      if staged
+        solver.want_kissat_search
+        solver.load_flat(art)
+      else
+        solver.load_preprocessed_drat(art,true)
       if names != nil
         stride = wassat_shift_stride(f["flat_lits"],f["flat_offs"],f["flat_lens"],f["flat_ncl"],@nv)
         solver.enable_shifted_clauses(names,stride)
         wassat_prof_note("closure packed vars=[size] clauses=[art["fncl"]] stride=[stride]") if env("WASSAT_PROFILE") == "1"
-      unless staged
-        solver.enable_shrink; solver.enable_target_stable_only
       pre.release_arenas
     else
       solver = Wassat.from_flat(@nv,wassat_raw_artifact(core,@nv),0,WASSAT_PROOF_DRAT)
-    solver.enable_fixed_caps unless large || staged
     translate = names != nil || @out.compressed
     solver.stream_proofs(nil,translate ? @out.segment : @out.path)
     begin

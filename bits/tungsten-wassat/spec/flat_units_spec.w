@@ -36,6 +36,33 @@ FLAT_DUPLICATE_UNSAT = "p cnf 1 7\n1 0\n1 0\n1 0\n1 0\n1 0\n1 0\n-1 0\n"
   f = flat_units_formula(text)
   wassat_raw_artifact(f, f["nvars"])
 
++ TightDratFixture < Wassat
+  ro :ccap
+
+  # Leave just the two spare slots at which a fixed worker would retire.
+  -> constrain_clause_table
+    @ccap = @ncl + 2
+    0
+
+describe "Serial DRAT search" ->
+  it "grows past the worker limit and keeps the proof across slices" ->
+    text = "p cnf 3 8\n1 2 3 0\n1 2 -3 0\n1 -2 3 0\n1 -2 -3 0\n-1 2 3 0\n-1 2 -3 0\n-1 -2 3 0\n-1 -2 -3 0\n"
+    [false, true].each -> (heavy)
+      s = TightDratFixture.new(3, [], WASSAT_PROOF_DRAT, 0, true)
+      s.load_preprocessed_drat(flat_units_artifact(text), heavy)
+      s.constrain_clause_table
+      cap = s.ccap
+      partial = s.solve_budget(1)
+      expect(partial["status"]).to eq(0)
+      expect(partial["drat"].size).to eq(0)
+      r = s.solve
+      expect(r["status"]).to eq(-1)
+      expect(s.ccap > cap).to eq(true)
+      reference = Wassat.new(3, [], WASSAT_PROOF_DRAT, 0, true)
+      reference.load_preprocessed_drat(flat_units_artifact(text), heavy)
+      expect(wassat_drat_text(r)).to eq(wassat_drat_text(reference.solve))
+      expect(wassat_drat_text(r).ends_with?("0\n")).to eq(true)
+
 describe "Gate resolution" ->
   it "skips unrelated binary clauses while scanning an intact gate" ->
     f = flat_units_formula("p cnf 6 6\n-5 6 0\n4 1 -2 0\n-4 2 1 0\n4 -3 -1 0\n-4 -1 3 0\n5 -6 0\n")

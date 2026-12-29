@@ -5356,6 +5356,19 @@ WASSAT_MAX_VARIABLE_INDEX = 2147483647
     s.load_flat(art)
     s
 
+  # Light and heavy DRAT searches run serially in their own process.
+  # Leave the tables growable. Fixed worker capacities would retire the
+  # search when reduction cannot free space for another learned clause.
+  -> load_preprocessed_drat(art, heavy)
+    kmask = art["config"].kissat_search_pre_mask
+    self.want_kissat_search if ((kmask >> (heavy ? 1 : 0)) & 1) == 1
+    self.load_flat(art)
+    if heavy
+      self.enable_chrono
+      self.enable_shrink
+      self.enable_target_stable_only
+    0
+
   # The same, on Kissat's search schedule (enable_kissat_search) whatever the
   # formula's policy says: the race gives it to some arms and not others.
   -> .from_flat_kissat(nvars, art)

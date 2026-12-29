@@ -55,8 +55,15 @@ module Tungsten
       by_layout[layout_shape] ||= next_shape
     end
 
+    # The scope of a function or a method: assignments do not reach past it.
     def barrier?
-      @barrier
+      @barrier == true
+    end
+
+    # The scope of a lambda. Assignments reach the variables around it, and
+    # what they do not find there belongs to the lambda.
+    def lambda?
+      @barrier == :lambda
     end
 
     def lookup_shape
@@ -113,20 +120,33 @@ module Tungsten
       return @slot_values[idx] = value if idx
 
       env = self
+      home = nil
       while env
         idx = env.slot_index(name)
-        return env.set_slot(idx, value) if idx
+        return env.set_slot(idx, value) if idx && !(home && env.get_slot(idx).equal?(UNDEFINED))
 
-        if env.barrier?
-          env.define(name, value)
-          return value
-        end
+        home ||= env if env.lambda?
+        break if env.barrier?
 
         env = env.parent
       end
 
-      define(name, value)
+      (home || env || self).define(name, value)
       value
+    end
+
+    # Whether an assignment to this name would change a variable that has a
+    # value already.
+    def assigned?(name)
+      env = self
+      while env
+        idx = env.slot_index(name)
+        return true if idx && !env.get_slot(idx).equal?(UNDEFINED)
+        break if env.barrier?
+
+        env = env.parent
+      end
+      false
     end
 
     def define(name, value)

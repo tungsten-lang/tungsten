@@ -342,6 +342,7 @@ module Tungsten::AST
       :@cached_name_sym => true,
       :@runtime_symbol => true,
       :@slot_names_template => true,
+      :@captured_slot_names => true,
       :@simple_method_plan => true,
       :@simple_block_plan => true,
       :@free_var_cache => true,

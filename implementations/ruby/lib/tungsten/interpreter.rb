@@ -1483,7 +1483,8 @@ module Tungsten
     # Exactness-gated literal adaptation (matches the native w_eq_lit):
     # an int/decimal LITERAL operand adapts to a Float operand iff its
     # value is exactly representable as a double — `~x == 0`, `~x == 0.5`,
-    # `case ~x when 2` hit; `~x == 0.3` stays false; variables never adapt.
+    # `case ~x when 2` hit; `~x == 0.3` stays false; variables never adapt,
+    # and neither does an int beyond the machine integers.
     def numeric_lit_node?(n)
       n.is_a?(Tungsten::AST::Int) || n.is_a?(Tungsten::AST::Decimal)
     end
@@ -2326,11 +2327,13 @@ module Tungsten
     end
 
     def visit_def(node)
-      if !@env.equal?(@root_env)
+      if node.name.nil? || !@env.equal?(@root_env)
         cached_param_slot_names(node, node.args || EMPTY_ARGS) unless node.slot_names_template
         cached_simple_method_plan(node) unless node.simple_method_plan
         node.has_return = Interpreter.body_has_return?(node.body) if node.has_return.nil?
+        slot_names = lambda_slot_names(node) if node.name.nil?
         node = node.dup
+        node.slot_names_template = slot_names if slot_names
       end
       node.closure_env = @env
       node.closure_self = @self_stack.last
@@ -2339,6 +2342,18 @@ module Tungsten
       node.closure_block = @current_block if node.name.nil?
       @env.set(node.name.to_s, node) if node.name
       node
+    end
+
+    # A lambda writes the variables of the scope around it. Its own are its
+    # parameters and the names that this scope does not have yet.
+    def lambda_slot_names(node)
+      names = node.slot_names_template
+      count = (node.args || EMPTY_ARGS).size
+      captured = names.keys.drop(count).select { |name| @env.assigned?(name) }
+      return names if captured.empty?
+
+      # The same template for the same names: inline caches go by its identity.
+      (node.captured_slot_names ||= {})[captured] ||= (names.keys - captured).each_with_index.to_h.freeze
     end
 
     # The function that a bare name stands for: not a variable, not even one
@@ -2633,8 +2648,9 @@ module Tungsten
         # Anonymous arrows are represented as nameless Def nodes by the Ruby
         # reference parser. They retain their defining environment and expose
         # the same call surface as compiled Block values.
-        if recv.is_a?(Tungsten::AST::Def) && node.name == "call"
-          return call_method(recv, node.args, block)
+        if node.name == "call"
+          return call_method(recv, node.args, block) if recv.is_a?(Tungsten::AST::Def)
+          return invoke_block_from_nodes(recv, node.args) if recv.is_a?(Tungsten::AST::Block)
         end
 
         if recv.is_a?(Runtime::WObject)
@@ -2883,6 +2899,8 @@ module Tungsten
           end
         end
 
+        return node.args[0].eval_in(self) if name == "&" # `&block` as an argument
+
         if node.constant_name && !method_hides_class?(node, name)
           # Class constructor call: Dog("Rex") → Dog.new("Rex")
           if (w_class = @classes[name])
@@ -3104,7 +3122,7 @@ module Tungsten
 
       closure_env = func.closure_env || @env
       params = func.args || EMPTY_ARGS
-      method_env = new_param_env(closure_env, params, func, barrier: true)
+      method_env = new_param_env(closure_env, params, func, barrier: func.name ? true : :lambda)
 
       if func.param_types.nil? && !func.block &&
          bind_exact_small_args_from_nodes(method_env, params, arg_nodes, func.splat_index, func.memo_cache)
@@ -3397,6 +3415,7 @@ module Tungsten
 
     def visit_yield(node)
       missing_block(node) unless @current_block
+      return call_method(@current_block, node.args) if @current_block.is_a?(AST::Def)
 
       invoke_block_from_nodes(@current_block, node.args)
     end
@@ -5295,7 +5314,8 @@ module Tungsten
       name ||= node.name
       value = resolve_cached_local(node, name)
       unless value.equal?(Environment::UNDEFINED)
-        if value.is_a?(Tungsten::AST::Def) && (value.args.nil? || value.args.all? { |a| a.default })
+        # A bare name calls a function. A lambda is a value, also without parameters.
+        if value.is_a?(Tungsten::AST::Def) && value.name && (value.args.nil? || value.args.all? { |a| a.default })
           return call_method(value, [])
         end
         return value
@@ -5541,6 +5561,7 @@ module Tungsten
     def evaluate_args(arg_nodes)
       return EMPTY_ARGS unless arg_nodes
       len = arg_nodes.size
+      len -= 1 if missing_block_argument?(arg_nodes)
       return EMPTY_ARGS if len == 0
       args = Array.new(len)
       i = 0
@@ -6476,6 +6497,7 @@ module Tungsten
     def call_ruby_method_from_nodes(recv, name, arg_nodes, block)
       return NO_DIRECT_CALL if hidden_ruby_object_method?(name)
 
+      arg_nodes = arg_nodes[0...-1] if missing_block_argument?(arg_nodes)
       len = small_arg_length_without_splat(arg_nodes)
       return NO_DIRECT_CALL unless len
 
@@ -6486,7 +6508,7 @@ module Tungsten
         without_enumerator(recv.public_send(name))
       when 1
         arg0 = arg_nodes[0].eval_in(self)
-        return send_with_lambda(recv, name, [], arg0) if !block && arg0.is_a?(Tungsten::AST::Def)
+        return send_with_lambda(recv, name, [], arg0) if !block && block_value?(arg0)
 
         return recv.public_send(name, arg0) { |*bargs| invoke_block(block, bargs) } if block
 
@@ -6496,7 +6518,7 @@ module Tungsten
         arg1 = arg_nodes[1].eval_in(self)
         if block
           recv.public_send(name, arg0, arg1) { |*bargs| invoke_block(block, bargs) }
-        elsif arg1.is_a?(Tungsten::AST::Def)
+        elsif block_value?(arg1)
           send_with_lambda(recv, name, [ arg0 ], arg1)
         else
           without_enumerator(recv.public_send(name, arg0, arg1))
@@ -6507,7 +6529,7 @@ module Tungsten
         arg2 = arg_nodes[2].eval_in(self)
         if block
           recv.public_send(name, arg0, arg1, arg2) { |*bargs| invoke_block(block, bargs) }
-        elsif arg2.is_a?(Tungsten::AST::Def)
+        elsif block_value?(arg2)
           send_with_lambda(recv, name, [ arg0, arg1 ], arg2)
         else
           without_enumerator(recv.public_send(name, arg0, arg1, arg2))
@@ -6515,9 +6537,24 @@ module Tungsten
       end
     end
 
-    # `list.group_by(-> (x) x % 2)`: a lambda in last place is the block.
+    # `list.group_by(-> (x) x % 2)`: a lambda in last place is the block, and
+    # so is the block that `list.map(&block)` hands on.
     def send_with_lambda(recv, name, args, lambda)
-      recv.public_send(name, *args) { |*values| call_lambda_with_values(lambda, values) }
+      recv.public_send(name, *args) { |*values| call_block_value(lambda, values) }
+    end
+
+    def block_value?(value)
+      value.is_a?(AST::Def) || value.is_a?(AST::Block)
+    end
+
+    def call_block_value(block, values)
+      block.is_a?(AST::Def) ? call_lambda_with_values(block, values) : invoke_block(block, values)
+    end
+
+    # `list.map(&block)` where `block` is nil is `list.map`.
+    def missing_block_argument?(arg_nodes)
+      passed = arg_nodes&.last
+      passed.is_a?(AST::Call) && passed.name == "&" && passed.obj.nil? && passed.args[0].eval_in(self).nil?
     end
 
     def hidden_ruby_object_method?(name)
@@ -7061,7 +7098,7 @@ module Tungsten
       if !block && args.size > params.size && (splat_index.nil? || args.last.is_a?(AST::Def))
         value = args.last
         args = args[0...-1]
-        block = value if value.is_a?(AST::Def) || value.is_a?(AST::Block)
+        block = value if block_value?(value)
       end
       env.set(block_param.name.to_s, value) unless block_param.name.to_s == "&"
       [args, block]
@@ -7081,6 +7118,7 @@ module Tungsten
           else
             val = args[args.size - len + i]
           end
+          val = default_argument(env, param, receiver) if val.nil? && param.default
           val = coerce_machine_param_value(val, param_types[i].to_s) if param_types && i < param_types.size
           env.set_slot(i, val)
           i += 1
@@ -7089,21 +7127,10 @@ module Tungsten
         i = 0
         while i < len
           param = params[i]
-          if i < args.size
-            val = args[i]
-          elsif param.default
-            # Defaults share the body's receiver and previously bound
-            # parameters. Explicit arguments were evaluated on the caller.
-            old_env = @env
-            @self_stack.push(receiver)
-            begin
-              @env = env
-              val = param.default.eval_in(self)
-            ensure
-              @self_stack.pop
-              @env = old_env
-            end
-          else
+          val = args[i]
+          if val.nil? && param.default # nil stands for the default
+            val = default_argument(env, param, receiver)
+          elsif i >= args.size
             raise Tungsten::Error, "missing argument: #{param.name}"
           end
           val = coerce_machine_param_value(val, param_types[i].to_s) if param_types && i < param_types.size
@@ -7113,22 +7140,26 @@ module Tungsten
       end
     end
 
+    # Defaults share the body's receiver and previously bound parameters.
+    # Explicit arguments were evaluated on the caller.
+    def default_argument(env, param, receiver)
+      old_env = @env
+      @self_stack.push(receiver)
+      @env = env
+      param.default.eval_in(self)
+    ensure
+      @self_stack.pop
+      @env = old_env
+    end
+
     def invoke_method_builtin(method_builtin, recv, args, block)
       invoke_builtin(method_builtin, recv, args, block)
     end
 
     def invoke_builtin(builtin, recv, args, block)
       # Auto-convert a lambda argument to a block if no block is given
-      if !block && args.last.is_a?(Tungsten::AST::Def)
-        block = args.pop
-      end
-
-      blk =
-        if block.is_a?(Tungsten::AST::Def)
-          proc { |*bargs| call_lambda_with_values(block, bargs) }
-        elsif block
-          proc { |*bargs| invoke_block(block, bargs) }
-        end
+      block = args.pop if !block && block_value?(args.last)
+      blk = proc { |*bargs| call_block_value(block, bargs) } if block
       without_enumerator(builtin.call(recv, args, blk))
     rescue ::NoMethodError => error
       raise if blk || !error.receiver.nil? || error.name != :call
@@ -7155,7 +7186,7 @@ module Tungsten
       params = func.args || EMPTY_ARGS
       # One array for several parameters is spread over them, as in invoke_block.
       values = values[0] if params.size > 1 && values.size == 1 && values[0].is_a?(Array)
-      method_env = new_param_env(closure_env, params, func, barrier: true)
+      method_env = new_param_env(closure_env, params, func, barrier: func.name ? true : :lambda)
       params.each_index do |i|
         method_env.set_slot(i, i < values.size ? values[i] : nil)
       end

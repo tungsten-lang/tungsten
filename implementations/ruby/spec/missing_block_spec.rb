@@ -85,3 +85,41 @@ RSpec.describe "a method that calls its block" do
       .to raise_error(/too many arguments for 'two' \(3 for 1\)/)
   end
 end
+
+RSpec.describe "a block that a method hands on" do
+  def run(code)
+    Tungsten::Interpreter.new.run(code)
+  end
+
+  {
+    "map" => [ "[1, 2].map(&block)", "(x) x + 1", [ 2, 3 ] ],
+    "sort_by" => [ "[3, 1, 2].sort_by(&block)", "(x) 0 - x", [ 3, 2, 1 ] ],
+    "find" => [ "[1, 5, 9].find(&block)", "(x) x > 3", 5 ],
+    "reduce" => [ "[1, 2].reduce(0, &block)", "(a, b) a + b", 3 ],
+    "map of a hash" => [ "{a: 1}.map(&block)", "(k, v) [k, v]", [ [ :a, 1 ] ] ],
+    "map of a range" => [ "(1..3).map(&block)", "(x) x + 1", [ 2, 3, 4 ] ],
+    "a function" => [ "two(5, &block)", "(x) x + 1", 6 ],
+    "call" => [ "block.call(5)", "(x) x + 1", 6 ]
+  }.each do |name, (call, block, value)|
+    it "runs in #{name}" do
+      code = "-> two(n, &block)\n  block(n)\n-> hand(&block)\n  #{call}\n"
+      expect(run("#{code}hand() -> #{block}")).to eq(value)
+      expect(run("#{code}f = -> #{block}\nhand(f)")).to eq(value)
+    end
+  end
+
+  it "runs in the methods of a class and keeps its own variables" do
+    code = "+ Box\n  -> new(@xs)\n  -> each(&block)\n    @xs.each(&block)\n  -> all(&block)\n    each(&block)\n"
+    expect(run("#{code}t = 0\nBox.new([1, 2]).all -> (x)\n  t += x\nt")).to eq(3)
+  end
+
+  it "is a missing block if there is none" do
+    code = "-> hand(&block)\n  [1, 2].map(&block)\nbegin\n  hand()\nrescue e\n  \"[e]\""
+    expect(run(code)).to eq("no block given")
+  end
+
+  it "runs for yield and by its name" do
+    code = "-> both(&block)\n  block(1) + yield(2)\nf = -> (x) x * 10\n"
+    expect(run("#{code}[both(f), both(&f)]")).to eq([ 30, 30 ])
+  end
+end

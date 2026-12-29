@@ -165,10 +165,13 @@ assert body.count('@w_fused_gpu_run ') == reasons.count('runtime_dispatch')
 assert body.count('@w_fused_out_reuse_value_or_new ') == reasons.count('unique_destination')
 assert body.count('call_fused_out_reuse ') == reasons.count('explicit_reuse')
 assert not sentinel.exists()
+# Compare the same source tree and keep cache warmth from changing the
+# order of declarations or which library functions reach the emitter.
+compare_env = {**os.environ, 'TUNGSTEN_ROOT': str(ROOT), 'TUNGSTEN_INCREMENTAL': '0'}
 for label, compiler in [('before', ROOT / 'build/reports/compiler-baseline'),
                         ('after', ROOT / 'bin/tungsten-compiler')]:
     run(compiler, 'compile', source, '--out', OUT / label, '--emit-ll', '--no-lto',
-        env={**os.environ, 'TUNGSTEN_LL_PATH': str(OUT / (label + '.ll'))})
+        env={**compare_env, 'TUNGSTEN_LL_PATH': str(OUT / (label + '.ll'))})
 assert (OUT / 'before.ll').read_bytes() == (OUT / 'after.ll').read_bytes()
 assert (OUT / 'before.sidemap').read_bytes() == (OUT / 'after.sidemap').read_bytes()
 assert not sentinel.exists()

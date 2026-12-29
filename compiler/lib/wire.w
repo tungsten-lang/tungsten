@@ -1231,6 +1231,10 @@ wire_call_kind_table = init_wire_call_kind_table()
     dead_store_elim(f[:blocks][i], fn_escaped, fn_has_setjmp)
     i += 1
 
+  # Prune unused slots before checking whether the boxed read is live.
+  # Forwarding can leave a store whose only load became the raw cast.
+  prune_dead_allocas(f)
+
   if !fn_has_setjmp && !wire_target[:cinder_arm64]
     i = 1
     original_count = f[:blocks].size()
@@ -1238,9 +1242,6 @@ wire_call_kind_table = init_wire_call_kind_table()
       if f[:blocks][i][:label].starts_with?("while.cond.")
         wire_cache_period(f, i, fn_escaped)
       i += 1
-
-  # Pass 3: Dead alloca pruning (function-wide)
-  prune_dead_allocas(f)
 
 # Follow substitution chains to a fixpoint: if a → b and b → c, map a → c.
 # The forwarding map can chain when a load's forwarded value is itself a

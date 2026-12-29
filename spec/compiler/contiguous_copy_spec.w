@@ -1,10 +1,3 @@
--> copy_offset(dst, src, first, limit) (u32[] u32[] i64 i64) i64
-  i = first ## i64
-  while i < limit
-    dst[i + 1] = src[i - 1]
-    i += 1
-  i
-
 -> copy_signed(dst, src, n) (i16[] i16[] i64)
   i = 0 ## i64
   while i < n
@@ -28,7 +21,7 @@ i = 0
 while i < 10
   src[i] = i + 1
   i += 1
-raise "offset index" if copy_offset(dst, src, 1, 9) != 9
+raise "offset index" if copy.copy_offset(dst, src, 1, 9) != 9
 raise "offset endpoints" if dst[1] != 0 || dst[2] != 1 || dst[9] != 8
 raise "self index" if copy.copy_offset(src, src, 1, 9) != 9
 raise "forward alias" if src[8] != 1 || src[9] != 2
@@ -43,7 +36,7 @@ j = 0
 while j < 64
   large[j] = j + 1
   j += 1
-raise "wide offset" if copy_offset(other, large, 1, 63) != 63
+raise "wide offset" if copy.copy_offset(other, large, 1, 63) != 63
 raise "wide endpoints" if other[2] != 1 || other[63] != 62
 raise "long overlap" if copy.copy_offset(large, large, 1, 63) != 63
 raise "long propagation" if large[62] != 1 || large[63] != 2

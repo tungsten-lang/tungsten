@@ -1,0 +1,11 @@
+import finite_eighteen_rank
+
++ jtq.dimensions : 3+3+(1+1) = 8 ∧ 2*(8+5)+3+5 < 2*18 ∧ 18-8 = 10
+  decide
+
++ jtq.probes (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1110 A A 48 1)
+    (bad : ¬∃ B, fqm.data 47 1128 7 B ∧ ∀ i < 1110, B i = A i) :
+    ∃ T i j w a, i < 1110 ∧ j < 1110 ∧ i ≠ j ∧ fvc.minor 18 1110 6 A (fbt.B 47 (fbt.tail 1110 T)) (A i) (A j) a w
+  obtain ⟨T,N,_,_,_,r⟩ := fvc.six A h bad
+  obtain ⟨i,hi,j,hj,g,_,_,w,a,_,_,_,_,_,_,_,m⟩ := r
+  exact ⟨T,i,j,w,-a,hi,hj,g,m⟩

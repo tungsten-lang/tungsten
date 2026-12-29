@@ -1,0 +1,19 @@
+import finite_normal_pencil
+
++ vat.gram : smq.inner 18 (fva.simplex 48) (fva.simplex 48) = 43524
+  rw [fva.gram]; decide
+
+-> vat.V (i : ℕ) : ℕ → ℕ → ℝ := smq.dyad (fp.unit i)
+-> vat.weight (i : ℕ) : ℝ := if i = 0 then 2 else 1
+
++ vat.weighted :
+    smq.inner 2 (fov.combo 2 vat.V vat.weight) (fov.combo 2 vat.V vat.weight) = 5
+  decide
+
++ vat.upper :
+    smq.inner 2 (fov.combo 2 vat.V vat.weight) (fov.combo 2 vat.V vat.weight) ≤ 3*3*1
+  exact fva.upper 2 2 vat.weight (by decide) 3 (by decide) vat.V 1 (by decide)
+
++ vat.lower :
+    3*3*1 ≤ smq.inner 2 (fov.combo 2 (fun i => vat.V 0) vat.weight) (fov.combo 2 (fun i => vat.V 0) vat.weight)
+  exact fva.lower 2 2 vat.weight (by decide) 3 (by decide) (fun i => vat.V 0) 1 (by decide)

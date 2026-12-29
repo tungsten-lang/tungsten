@@ -1,0 +1,21 @@
+import finite_reflection_completion
+
++ jpx.endpoints : fjp.room 47 23 ∧ ¬fjp.room 47 24 ∧ fjp.room 79 30 ∧ ¬fjp.room 79 31 ∧
+    fjp.room 119 36 ∧ ¬fjp.room 119 37 ∧ fjp.room 167 43 ∧ ¬fjp.room 167 44
+  decide
+
++ jpx.strict : 33*32 = 11*(95+1) ∧ fjp.room 95 32 ∧ ¬fjp.room 95 33
+  decide
+
++ jpx.short79 : sqf.exists_at 79 ↔ fqm.near 79 3130
+  exact fjp.short 79 3130 30 (by decide) (by decide) (by decide)
+
++ jpx.short119 : sqf.exists_at 119 ↔ fqm.near 119 7104
+  exact fjp.short 119 7104 36 (by decide) (by decide) (by decide)
+
++ jpx.short167 : sqf.exists_at 167 ↔ fqm.near 167 13985
+  exact fjp.short 167 13985 43 (by decide) (by decide) (by decide)
+
++ jpx.samples (m : ℕ) (S : ℕ → ℕ) (D : ℕ → ℝ) (h : sws.listing m 3160 S) :
+    spn.sample 79 3160 m S D ↔ fqm.near 79 3130 ∧ spn.pattern 79 m D
+  exact spn.sample_reflection 79 3130 30 m (by decide) (by decide) (by decide) S D h

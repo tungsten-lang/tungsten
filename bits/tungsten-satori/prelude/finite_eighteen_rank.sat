@@ -1,0 +1,44 @@
+-- In a failed extension the quiet sign has width exactly one.
+-- The opposite sign contains a subspace of dimension at least ten
+-- and the shared normal has a six by six identity minor there.
+import finite_signed_rank
+import finite_signed_factor
+
+-> fvc.unbalanced (k n d : ℕ) (A : ℕ → ℕ → ℝ) (M N : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  ∃ i < n, ∃ j < n, i ≠ j ∧ 2*smq.inner d (N i) (N j) < 3 ∧
+    fxt.thin d (fbt.B k M (A i)) (fbt.B k M (A j)) ∧
+    ∃ w a, fxt.common d (fbt.B k M (A i)) (fbt.B k M (A j)) w ∧
+      finite_l2.dot d w w = 1 ∧ a*a = 1 ∧ fva.restricted k d (fbt.B k M) (A i) (A j) w a ∧
+      fvc.width d 1 (fbt.B k M (A i)) (fbt.B k M (A j)) a ∧
+      fvc.large d 8 (fbt.B k M (A i)) (fbt.B k M (A j)) (-a) ∧
+      fvc.detect d 5 (fbt.B k M) (A i) (A j) (-a) w ∧
+      fvc.minor d n 6 A (fbt.B k M) (A i) (A j) (-a) w
+
++ fvc.imbalance (k n d : ℕ) (nz : 0 < k) (dim : 18 ≤ d)
+    (A : ℕ → ℕ → ℝ) (r : flr.detect k n A) (M N : ℕ → ℕ → ℕ → ℝ)
+    (p : ∀ j < d, smq.sym (M j)) (c : fbt.cross k d M)
+    (e : fva.blocked k n d A M 48 4 N) (t : fvc.block k n d A M N)
+    (bad : ∀ i < n, ¬fvc.signs d n A (fbt.B k M) (A i)) : fvc.unbalanced k n d A M N
+  obtain ⟨i,hi,j,hj,diff,ov,b,w,a,S,T,q,h,s,l,g,_⟩ := t
+  have U := e.1.2.1 4 (by omega) (by decide)
+  have H := e.2.2.2.1.1 i hi
+  have y := fvc.bound d n 3 1 (by decide) A _ _ _ a S T g (H j hj) s (U i hi) w h q.2.1 q.2.2 (bad i hi)
+  have z := fvc.opposite k d 3 1 (fbt.rows k M (A i)) (fbt.B k M (A i)) (fbt.B k M (A j))
+    (by rw [fbt.B]) a S g.1 (H j hj) s g.2.1 (U i hi) (U j hj) w h q.2.1 q.2.2 y
+  have sp := fva.span k d nz (fbt.rows k M (A i)) (fbt.rows k M (A j)) b w q.2.1 q.2.2 h
+  have v := fvc.residual k n d 3 8 5 (by omega) A M p c (A i) (A j) w q.2.1 q.2.2 h
+    (H j hj) H b sp (-a) (by linarith) z (U i hi) (bad i hi)
+  exact ⟨i,hi,j,hj,diff,ov,b,w,a,q,h,s,l,y,z,v,fvc.rank k n d 5 A r M p (A i) (A j) w (-a) H v⟩
+
++ fvc.six (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1110 A A 48 1)
+    (bad : ¬∃ B, fqm.data 47 1128 7 B ∧ ∀ i < 1110, B i = A i) :
+    ∃ T N, smq.data 47 (1110+18) T 48 168 ∧ (∀ i < 1110, T i = smq.dyad (A i)) ∧
+      fva.exception 47 1110 18 A (fbt.tail 1110 T) N ∧ fvc.unbalanced 47 1110 18 A (fbt.tail 1110 T) N
+  obtain ⟨T,N,e,b,f,t⟩ := fvc.obstruction A h bad
+  have r : ((47:ℕ):ℝ)+1 = 48 := by decide
+  have det := fqr.span 47 1110 18 (by decide) (by decide) (by decide) 7 A (by decide) (by decide) (by rw [r]; exact h)
+  refine ⟨T,N,e,b,f,?_⟩
+  refine (fvc.imbalance 47 1110 18 (by decide) (by decide) A det (fbt.tail 1110 T) N
+    (by intro j hj; rw [fbt.tail]; exact e.2.2.2.1 (1110+j) (by omega))
+    (fbt.remainder 47 1110 18 T 48 168 e A b) f.1 t ?_)
+  intro i hi q; exact bad (fvc.finish A h T e b i hi q)

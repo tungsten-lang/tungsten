@@ -1,0 +1,89 @@
+-- Up to d = 23 use r ≥ 48. From d = 24 the pencil alone
+-- gives the required energy bound for each codimension.
+import finite_reflection_threshold
+
++ fjp.six_early (d : ℕ) (r a h : ℝ) (g : 22 ≤ d) (p : 49 ≤ a*a)
+    (c : (d:ℝ)-h = 6) (f : d ≤ 23) (pr : 48 ≤ r) :
+    fjp.ready d r a h
+  have y : 22 ≤ (d:ℝ)
+    have z : ((22:ℕ):ℝ) = 22 := by decide
+    linarith [(cast_le.real _ _).mpr g]
+  have j : ((4:ℕ):ℝ) = 4 := by decide
+  have m : ((4+(0+2:ℕ):ℕ):ℝ) = 6 := by decide
+  refine ⟨4,2,((d:ℝ)-14)^2-4,(d:ℝ)-14,13/5,6,11,by decide,by omega,by linarith,by decide,
+    by nlinarith,by linarith,by linarith,by linarith,?_,?_⟩
+  · apply fjp.scale _ _ _ p (by linarith)
+    have m0 : h = (d:ℝ)-6 := by linarith
+    rw [m0]; nlinarith [sq_nonneg.real ((d:ℝ)-22)]
+  rw [c]
+  have e : (d:ℝ) ≤ 23
+    have x : ((23:ℕ):ℝ) = 23 := by decide
+    linarith [(cast_le.real _ _).mpr f]
+  nlinarith [mul_nonneg.real (23-(d:ℝ)) (d:ℝ) (by linarith) (by linarith)]
+
++ fjp.six (d : ℕ) (r a h : ℝ) (g : 24 ≤ d) (p : 49 ≤ a*a)
+    (c : (d:ℝ)-h = 6) (b : (d:ℝ)*((d:ℝ)-1) < 11*r) :
+    fjp.ready d r a h
+  have y : 24 ≤ (d:ℝ)
+    have z : ((24:ℕ):ℝ) = 24 := by decide
+    linarith [(cast_le.real _ _).mpr g]
+  have j : ((4:ℕ):ℝ) = 4 := by decide
+  have m : ((4+(0+2:ℕ):ℕ):ℝ) = 6 := by decide
+  refine ⟨4,2,((d:ℝ)-14)^2-4,(d:ℝ)-14,30/11,6,11,by decide,by omega,by linarith,by decide,
+    by nlinarith,by linarith,by linarith,by linarith,?_,?_⟩
+  · apply fjp.scale _ _ _ p (by linarith)
+    have m0 : h = (d:ℝ)-6 := by linarith
+    rw [m0]; nlinarith [sq_nonneg.real ((d:ℝ)-24)]
+  rw [c]
+  linarith
+
++ fjp.seven_early (d : ℕ) (r a h : ℝ) (g : 23 ≤ d) (p : 49 ≤ a*a)
+    (c : (d:ℝ)-h = 7) (f : d ≤ 23) (pr : 48 ≤ r) :
+    fjp.ready d r a h
+  have y : 23 ≤ (d:ℝ)
+    have z : ((23:ℕ):ℝ) = 23 := by decide
+    linarith [(cast_le.real _ _).mpr g]
+  have j : ((5:ℕ):ℝ) = 5 := by decide
+  have m : ((5+(0+2:ℕ):ℕ):ℝ) = 7 := by decide
+  refine ⟨5,2,((d:ℝ)-16)^2-5,(d:ℝ)-16,12/5,2,3,by decide,by omega,by linarith,by decide,
+    by nlinarith,by linarith,by linarith,by linarith,?_,?_⟩
+  · apply fjp.scale _ _ _ p (by linarith)
+    have m0 : h = (d:ℝ)-7 := by linarith
+    rw [m0]; nlinarith [sq_nonneg.real ((d:ℝ)-23)]
+  rw [c]
+  have e : (d:ℝ) ≤ 23
+    have x : ((23:ℕ):ℝ) = 23 := by decide
+    linarith [(cast_le.real _ _).mpr f]
+  nlinarith [mul_nonneg.real (23-(d:ℝ)) (d:ℝ) (by linarith) (by linarith)]
+
++ fjp.seven (d : ℕ) (r a h : ℝ) (g : 24 ≤ d) (p : 49 ≤ a*a)
+    (c : (d:ℝ)-h = 7) (b : (d:ℝ)*((d:ℝ)-1) < 11*r) :
+    fjp.ready d r a h
+  have y : 24 ≤ (d:ℝ)
+    have z : ((24:ℕ):ℝ) = 24 := by decide
+    linarith [(cast_le.real _ _).mpr g]
+  have j : ((5:ℕ):ℝ) = 5 := by decide
+  have m : ((5+(0+2:ℕ):ℕ):ℝ) = 7 := by decide
+  refine ⟨5,2,((d:ℝ)-16)^2-5,(d:ℝ)-16,23/9,2,3,by decide,by omega,by linarith,by decide,
+    by nlinarith,by linarith,by linarith,by linarith,?_,?_⟩
+  · apply fjp.scale _ _ _ p (by linarith)
+    have m0 : h = (d:ℝ)-7 := by linarith
+    rw [m0]; nlinarith [sq_nonneg.real ((d:ℝ)-24)]
+  rw [c]
+  linarith
+
++ fjp.eight (d : ℕ) (r a h : ℝ) (g : 31 ≤ d) (p : 49 ≤ a*a)
+    (pr : 48 ≤ r) (c : (d:ℝ)-h = 8) (b : (d:ℝ)*((d:ℝ)-1) < 11*r) :
+    fjp.ready d r a h
+  have y : 31 ≤ (d:ℝ)
+    have z : ((31:ℕ):ℝ) = 31 := by decide
+    linarith [(cast_le.real _ _).mpr g]
+  have j : ((6:ℕ):ℝ) = 6 := by decide
+  have m : ((6+(0+3:ℕ):ℕ):ℝ) = 9 := by decide
+  refine ⟨6,3,((d:ℝ)-20)^2-6,(d:ℝ)-20,9/4,3,4,by decide,by omega,by linarith,by decide,
+    by nlinarith,by linarith,by linarith,by linarith,?_,?_⟩
+  · apply fjp.scale _ _ _ p (by linarith)
+    have m0 : h = (d:ℝ)-8 := by linarith
+    rw [m0]; nlinarith [sq_nonneg.real ((d:ℝ)-31)]
+  rw [c]
+  linarith

@@ -1,0 +1,14 @@
+import finite_eighteen_obstruction
+
++ vat.eighteen (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1110 A A 48 1)
+    (no : ∀ T N, smq.data 47 (1110+18) T 48 168 → (∀ i < 1110, T i = smq.dyad (A i)) →
+      ¬fva.exception 47 1110 18 A (fbt.tail 1110 T) N) :
+    ∃ B, fqm.data 47 1128 7 B ∧ ∀ i < 1110, B i = A i
+  by_contra bad
+  obtain ⟨T,N,v,f,e⟩ := fva.obstruction A h bad
+  exact no T N v f e
+
++ vat.range (n : ℕ) (A : ℕ → ℕ → ℝ) (M N : ℕ → ℕ → ℕ → ℝ)
+    (p : fva.exception 47 n 18 A M N) :
+    ∀ i < n, fcm.range 18 4 (fbt.B 47 M (A i))
+  exact p.1.1.2.1 4 (by decide) (by decide)

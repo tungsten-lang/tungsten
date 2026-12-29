@@ -1,0 +1,12 @@
+import finite_signed_trace_width
+
++ jnx.narrow (k d : ℕ) (U V X : ℕ → ℕ → ℝ)
+    (p : fp.proj d (fsv.image k U X)) (pair : fhn.pair d (fbi.map k U) (fbi.map k V))
+    (cut : fjn.cut d 3 (fbi.map k U) (fbi.map k V) 1 (fvc.avg d (fbi.map k U) (fbi.map k V) 1))
+    (t : 15 < smq.tr d (fsv.image k U X)) (l : -7 < fjn.trace k d U V X) :
+    ¬fvc.width d 1 (fbi.map k U) (fbi.map k V) 1
+  intro h
+  have m := fjn.narrow k d 3 1 U V X p pair 1 (by decide)
+    (fvc.avg d (fbi.map k U) (fbi.map k V) 1) (by rfl) cut h
+  have b : ((3+1:ℕ):ℝ) = 4 := by decide
+  linarith

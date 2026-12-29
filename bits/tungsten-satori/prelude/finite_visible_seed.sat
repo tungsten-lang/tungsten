@@ -1,0 +1,29 @@
+-- Only the visible part of each central image needs to be covered.
+-- Width inside the central family replaces an ambient dimension bound.
+import finite_invariant_seed
+
++ fjn.seed (d c : ℕ) (S : α → ℕ → ℝ) (H : α → (ℕ → ℝ) → ℕ → ℝ)
+    (h : fjb.laws d S H) (E : α → Prop) (t : ∀ x, E x → fjb.center d H x)
+    (a : α) (U : ℕ → ℕ → ℝ)
+    (b : ∀ z, fbi.orth d c U z → ∃ y, E y ∧ ∀ i v, finite_l2.dot d (H i v) z = finite_l2.dot d (H i v) (S y))
+    (wide : ∀ m, m+m ≤ c → ∀ P, ∃ x, E x ∧ fbi.orth d m P (S x) ∧ finite_l2.dot d (S x) (S x) ≠ 0) :
+    ∃ x, E x ∧ finite_l2.dot d (S x) (S x) ≠ 0 ∧ ∀ v, fjb.quiet d H (H x v)
+  have p : fcm.mixed d S E H (fun _ => True)
+    constructor
+    · intro u r v; obtain ⟨w,f⟩ := h.2.2 u v
+      exact ⟨w,by intro x e; exact f x⟩
+    intro x e y f u q v r
+    rw [h.1 x,finite_l2.dot_comm,t x e y v,finite_l2.dot_comm,←h.1 y]
+  have j : ∀ x, E x → ∀ D, fjb.com H D → ∀ u, fcm.support d c U (H x (D u))
+    intro x e D r v z w
+    obtain ⟨i,k,q⟩ := r
+    obtain ⟨y,f,m⟩ := b z w
+    rw [m,q,fjb.move d H h.1 x (t x e)]
+    exact fjb.orth d H h.1 i k (H x v) _ (fjb.central d S H h y (t y f))
+  obtain ⟨m,y,P,k⟩ := fsk.compress d S E H (fjb.com H) p (fjb.skew d H h.1 E t)
+    (fpl.com H a a) (by exact ⟨a,a,rfl⟩) (S a) c U j
+  obtain ⟨x,e,r0,hx⟩ := wide m y P
+  refine ⟨x,e,hx,?_⟩
+  intro u i0 j0 w
+  have eq := k x e r0 (fpl.com H i0 j0) (by exact ⟨i0,j0,rfl⟩) u w
+  rw [fjb.move d H h.1 x (t x e),fpl.com,fpl.sub] at eq; linarith

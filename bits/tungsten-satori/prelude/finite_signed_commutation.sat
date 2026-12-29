@@ -1,0 +1,51 @@
+-- The signed kernel is central for the compressed action and
+-- belongs to the kernel of every commutator.
+import finite_signed_action
+
++ fvc.inside (k d : ℕ) (F G : (ℕ → ℝ) → ℕ → ℝ) (U V : ℕ → ℕ → ℝ)
+    (f : F = fbi.map k U) (g : G = fbi.map k V) (a : ℝ)
+    (z : ℕ → ℝ) (t : ∃ y, ∀ v, finite_l2.dot d z v =
+      finite_l2.dot d (F y) v+a*finite_l2.dot d (G y) v) :
+    fpl.inside d (fvc.avg d F G a) z
+  obtain ⟨y,q⟩ := t
+  let m := fun i => y i-(-1)*y i
+  refine ⟨m,?_⟩; intro u
+  rw [finite_l2.dot_comm,finite_l2.dot_comm d u,q,fvc.left,f,g,
+    finite_l2.dot_comm d (fbi.map k U m),finite_l2.dot_comm d (fbi.map k V m),
+    finite_l2.dot_comm d (fbi.map k U y),finite_l2.dot_comm d (fbi.map k V y),
+    m_def,fxt.subtract,fxt.subtract]; ring
+
+-> fvc.central (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (x : α) : Prop :=
+  ∀ i y z, fvc.dot d S (T x (T i y)) z = fvc.dot d S (T i (T x y)) z
+
+-> fvc.quiet (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (x : α) : Prop :=
+  ∀ i j z, fvc.dot d S (T i (T j x)) z = fvc.dot d S (T j (T i x)) z
+
++ fvc.equiv (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (h : fvc.action d S T) (x : α) :
+    fvc.central d S T x ↔ fvc.quiet d S T x
+  have t : ∀ i j z, fvc.dot d S (T i (T j x)) z = fvc.dot d S (T i (T x j)) z
+    intro i j z; rw [h.1,h.2 j x,←h.1 i]
+  constructor
+  · intro v i j z
+    rw [t,t j i,←v i,←v j,h.1 x,h.1 x (T j i),h.2 i j]
+  intro v i y z
+  have eq : fvc.dot d S (T x (T i y)) z = fvc.dot d S (T i (T z x)) y
+    rw [h.1,fvc.swap d S (T i y),h.2 x z,←h.1 i]
+  rw [eq,v i z,←t i y z,v i y,h.1 z,h.1 y (T i x),fvc.swap d S (T i x),h.2 z y,fvc.swap d S (T y z)]
+
++ fvc.center (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (p : ∀ i < d, smq.sym (M i))
+    (g : fbt.cross k d M) (S : (ℕ → ℝ) → ℕ → ℝ) (T : (ℕ → ℝ) → (ℕ → ℝ) → ℕ → ℝ)
+    (h : fvc.model d S (fbt.B k M) T) (t : fvc.action d S T)
+    (x : ℕ → ℝ) (u : ∀ z, fpl.inside d S (fbt.B k M z x)) :
+    fvc.quiet d S T x
+  intro i j y
+  rw [t.1,t.1 j (T i x),fvc.dot,
+    fvc.exact d S _ T h j x (u j),fvc.exact d S _ T h i x (u i)]
+  obtain ⟨a,f⟩ := u j
+  obtain ⟨b,l⟩ := u i
+  rw [finite_l2.dot_comm,finite_l2.dot_comm d (fbt.B k M i x),f,l]
+  have eq := h i y a
+  have eq0 := h j y b
+  rw [fvc.dot,←f (fbt.B k M i y),fbt.exchange k d M p g i y j x,l] at eq
+  rw [fvc.dot] at eq0
+  rw [eq,eq0]

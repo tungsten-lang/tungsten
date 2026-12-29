@@ -1,0 +1,17 @@
+import graph47_twenty_one_sample
+
+import simple_pairing_twenty_one
+import graph47_twenty_sample
+
++ jnx.table : fqm.near 47 1107 ↔ ∃ B, g47.table 939 B g47.band
+  rw [←fjn.short47,g47.twenty_one_short]
+
++ jnx.sample : (∃ d R S Y, g47.sample939 d R S Y) ↔
+    ∃ d R S Y, g47.store 912 d R S Y ∧ g47.screen27 (g47.unpack d R S Y)
+  rw [←g47.sample939_iff,g47.sample27_iff]
+
++ jnx.screen (B : ℕ → ℕ → ℝ) : g47.screen27 B ↔ g47.screen28 B
+  rw [←g47.fewer27,←g47.fewer28]
+
++ jnx.bits : 46640+44 = 46684 ∧ 912+27 = 939 ∧ 168+939 = 1107
+  decide

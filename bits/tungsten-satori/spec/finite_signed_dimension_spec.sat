@@ -1,0 +1,35 @@
+import finite_signed_dimension
+
+-- Reflection about the first coordinate, including its effect on
+-- an oblique vector. Equality holds in the weighted bound.
+-> jpx.axis (i : ℕ) : ℕ → ℝ := if i = 0 then fp.unit 0 else fp.unit 2
+
++ jpx.axis_proj : fp.proj 2 jpx.axis
+  intro i hi j hj
+  by_cases a : i = 0
+  · by_cases b : j = 0
+    · rw [a,b]; decide
+    have e : j = 1 := by omega
+    rw [a,e]; decide
+  have e : i = 1 := by omega
+  by_cases b : j = 0
+  · rw [e,b]; decide
+  have f : j = 1 := by omega
+  rw [e,f]; decide
+
++ jpx.normal : fjp.reflect 2 jpx.axis (fp.unit 1) 1 = -1
+  decide
+
++ jpx.fixed : fjp.reflect 2 jpx.axis (fp.unit 0) 0 = 1
+  decide
+
++ jpx.norm (v : ℕ → ℝ) : finite_l2.dot 2 (fjp.reflect 2 jpx.axis v) (fjp.reflect 2 jpx.axis v) =
+    finite_l2.dot 2 v v
+  exact fjp.iso 2 jpx.axis jpx.axis_proj v v
+
++ jpx.sharp : 3*60 = 60*((33:ℝ)/16)+(-15/2)^2
+  decide
+
++ jpx.cost (x y o : ℝ) (p : x+y ≤ -8) (t : y^2 ≤ 4*(o-2)) :
+    3*60 ≤ 60*o+x^2
+  exact fjp.weight x y 4 60 8 o (by decide) (by decide) (by decide) (by decide) p t

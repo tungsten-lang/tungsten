@@ -1,0 +1,30 @@
+-- Working modulo the radical, the range of multiplication by x
+-- is invariant. Commutation there propagates the square identities.
+import finite_signed_seed
+
++ fvc.orbit (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (h : fvc.action d S T)
+    (x : α) (e : fvc.central d S T x) (b : ∀ v, fvc.quiet d S T (T x v))
+    (i : α) (g : ∀ z, fvc.dot d S (T i (T i x)) z = fvc.dot d S x z) (v z : α) :
+    fvc.dot d S (T i (T i (T x v))) z = fvc.dot d S (T x v) z
+  have p : ∀ y, fvc.dot d S (T i (T x v)) y = fvc.dot d S (T v (T x i)) y
+    intro y; rw [←e i,h.1 x,h.2 i v,←h.1 x,e v]
+  have q : ∀ y, fvc.dot d S (T i (T x i)) y = fvc.dot d S x y
+    intro y; rw [h.1,h.2 x i,←h.1 i,g]
+  rw [h.1,p,←h.1 i,b i i v,h.1 v,q,←h.1 v,h.2 v x]
+
+-> fvc.eigen (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (i x : α) (a : ℝ) : Prop :=
+  ∀ z, fvc.dot d S x (T i z) = a*fvc.dot d S x z
+
++ fvc.pass (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (h : fvc.action d S T)
+    (x : α) (b : fvc.quiet d S T x) (i j : α) (a : ℝ) (g : fvc.eigen d S T j x a) :
+    fvc.eigen d S T j (T i x) a
+  intro z
+  rw [←h.1 j,b j i,h.1 i,h.1 j x,g (T i z),h.1 i]
+
++ fvc.split (d : ℕ) (S : α → ℕ → ℝ) (T : α → α → α) (h : fvc.action d S T)
+    (x : α) (e : fvc.central d S T x) (o : fvc.onto d S) (v i : α) (c : ℝ) :
+    ∃ u, ∀ z, fvc.dot d S (T x u) z =
+      fvc.dot d S (T x v) z-c*fvc.dot d S (T i (T x v)) z
+  obtain ⟨u,r⟩ := fvc.diff d S o v (T i v) c
+  refine ⟨u,?_⟩; intro z
+  rw [h.1,r,←h.1 x v,←h.1 x (T i v),e i]

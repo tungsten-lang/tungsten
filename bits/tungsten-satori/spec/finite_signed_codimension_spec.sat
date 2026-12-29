@@ -1,0 +1,8 @@
+import finite_signed_codimension
+
++ jpx.wide (F G : α → ℕ → ℝ)
+    (o : ∀ a, fvc.onto 23 (fvc.avg 23 F G a))
+    (c : ∀ a, a*a = 1 → fjn.cut 23 5 F G a (fvc.avg 23 F G a))
+    (t : ¬fxt.thin 23 F G) (h : fjn.full 23 F G) :
+    ∃ a, a*a = 1 ∧ ¬fvc.width 23 5 F G (-a)
+  exact fjp.wider 23 5 5 (by decide) F G o c t h

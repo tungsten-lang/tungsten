@@ -1,0 +1,32 @@
+-- The two signs need widths above six and five respectively.
+import finite_triad_extraction
+
++ fjr.triple (k n d c : ℕ) (size : c ≤ 4) (A : ℕ → ℕ → ℝ) (r : flr.detect k n A)
+    (M : ℕ → ℕ → ℕ → ℝ) (p : ∀ i < d, smq.sym (M i)) (g : fbt.cross k d M)
+    (u v : ℕ → ℝ) (pair : fhn.pair d (fbt.B k M u) (fbt.B k M v))
+    (s : ∀ i < n, fhn.pair d (fbt.B k M u) (fbt.B k M (A i)))
+    (t : ∀ i < n, fhn.pair d (fbt.B k M v) (fbt.B k M (A i)))
+    (tests : ∀ i < n, ∀ j < n, fhn.pair d (fbt.B k M (A i)) (fbt.B k M (A j)))
+    (same : ∀ i < n, ∀ y, finite_l2.dot d y (fbt.B k M (A i) (A i)) = finite_l2.dot d y (fbt.B k M u u))
+    (b : ¬fxt.thin d (fbt.B k M u) (fbt.B k M v)) (no : ¬fjn.full d (fbt.B k M u) (fbt.B k M v))
+    (full : fjr.full d (fbt.B k M u) (fbt.B k M v)) (a : ℝ) (e : a*a = 1) (wide : ¬fvc.width d (3+3) (fbt.B k M u) (fbt.B k M v) a)
+    (narrow : ¬fvc.width d (2+3) (fbt.B k M u) (fbt.B k M v) (-a))
+    (cut : ∀ z, z*z = 1 → fjn.cut d c (fbt.B k M u) (fbt.B k M v) z (fvc.avg d (fbt.B k M u) (fbt.B k M v) z)) :
+    fvc.signs d n A (fbt.B k M) u
+  by_contra bad
+  have neg : (-a)*(-a) = 1 := by linarith
+  have x0 : fjr.free d n 3 (fun i => fbt.B k M (A i)) (fbt.B k M u) (fbt.B k M v) a
+    intro z w y l P
+    exact fjr.escape k n d c 3 3 (by omega) A r M p g u v pair s full a e (cut a e) bad wide z w y l P
+  have y0 : fjr.free d n 2 (fun i => fbt.B k M (A i)) (fbt.B k M u) (fbt.B k M v) (-a)
+    intro z w y l P
+    exact fjr.escape k n d c 2 3 (by omega) A r M p g u v pair s full (-a) neg (cut (-a) neg) bad narrow z w y l P
+  have split := fjr.separate d n _ _ pair a e
+    (fjn.signed k d (fbt.rows k M u) (fbt.rows k M v) a)
+    (fjn.signed k d (fbt.rows k M u) (fbt.rows k M v) (-a)) b no full (fun i => fbt.B k M (A i))
+    s t tests (by intro i hi; exact fvc.pull k d (fbt.rows k M u) (fbt.rows k M (A i)) (s i hi)) y0 x0
+  obtain plus | minus := split
+  · have b0 : ¬fvc.width d (2+3) (fbt.B k M u) (fbt.B k M v) a
+      intro h; obtain ⟨j,hj,P,q⟩ := h; exact wide ⟨j,by omega,P,q⟩
+    exact bad (fjr.extract k n d c size A r M p g u v pair s same full a e (cut a e) b0 plus)
+  exact bad (fjr.extract k n d c size A r M p g u v pair s same full (-a) neg (cut (-a) neg) narrow minus)

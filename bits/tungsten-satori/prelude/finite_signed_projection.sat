@@ -1,0 +1,50 @@
+-- Work with representatives in the source of S = (F+aG)/2.
+-- The induced Gram form may be degenerate.
+import finite_signed_kernel
+
+-> fvc.avg (d : ℕ) (F G : α → ℕ → ℝ) (a : ℝ) (x : α) : ℕ → ℝ :=
+  fpl.add d (fdj.scale (1/2) (F x)) (fdj.scale (a/2) (G x))
+
++ fvc.left (d : ℕ) (F G : α → ℕ → ℝ) (a : ℝ) (x : α) (z : ℕ → ℝ) :
+    finite_l2.dot d (fvc.avg d F G a x) z =
+      (1/2)*finite_l2.dot d (F x) z+(a/2)*finite_l2.dot d (G x) z
+  rw [fvc.avg,fpl.sum,fdj.left,fdj.left]
+
++ fvc.right (d : ℕ) (F G : α → ℕ → ℝ) (a : ℝ) (x : α) (z : ℕ → ℝ) :
+    finite_l2.dot d z (fvc.avg d F G a x) =
+      (1/2)*finite_l2.dot d z (F x)+(a/2)*finite_l2.dot d z (G x)
+  rw [finite_l2.dot_comm,fvc.left,finite_l2.dot_comm d (F x),finite_l2.dot_comm d (G x)]
+
++ fvc.same (d : ℕ) (F G : α → ℕ → ℝ) (a : ℝ) (x : α)
+    (h : fva.side d F G a x) (z : ℕ → ℝ) :
+    finite_l2.dot d (fvc.avg d F G a x) z = finite_l2.dot d (F x) z
+  rw [fvc.left,h z]; ring
+
++ fvc.pair (d : ℕ) (F G : α → ℕ → ℝ) (a : ℝ) (h : fhn.pair d F G) (e : a*a = 1)
+    (x y : α) :
+    finite_l2.dot d (F x) (fvc.avg d F G a y) = finite_l2.dot d (fvc.avg d F G a x) (fvc.avg d F G a y) ∧
+    finite_l2.dot d (G x) (fvc.avg d F G a y) = a*finite_l2.dot d (fvc.avg d F G a x) (fvc.avg d F G a y)
+  have eq : finite_l2.dot d (G x) (fvc.avg d F G a y) = a*finite_l2.dot d (F x) (fvc.avg d F G a y)
+    rw [fvc.right,fvc.right,h.1 x y,h.2 x y]
+    linear_combination -((1/2)*finite_l2.dot d (G x) (F y))*e
+  have r : finite_l2.dot d (F x) (fvc.avg d F G a y) = finite_l2.dot d (fvc.avg d F G a x) (fvc.avg d F G a y)
+    rw [fvc.left,eq]
+    linear_combination -((1/2)*finite_l2.dot d (F x) (fvc.avg d F G a y))*e
+  exact ⟨r,by rw [←r,eq]⟩
+
+-> fvc.onto (d : ℕ) (S : α → ℕ → ℝ) : Prop :=
+  ∀ z, ∃ x, ∀ y, finite_l2.dot d z (S y) = finite_l2.dot d (S x) (S y)
+
++ fvc.project (k d : ℕ) (U : ℕ → ℕ → ℝ) (F G : (ℕ → ℝ) → ℕ → ℝ)
+    (f : F = fbi.map k U)
+    (w : ℕ → ℝ) (s : fva.split d F G w) (h : fhn.pair d F G)
+    (p : fpl.normal d F w) (q : fpl.normal d G w) (a : ℝ) (e : a*a = 1) :
+    fvc.onto d (fvc.avg d F G a)
+  intro z; obtain ⟨x,y,c,t⟩ := s z
+  let m := fun i => x i-(-a)*y i
+  have eq : ∀ v, finite_l2.dot d (F m) v = finite_l2.dot d (F x) v+a*finite_l2.dot d (F y) v
+    intro v; rw [m_def,finite_l2.dot_comm,finite_l2.dot_comm d (F x),finite_l2.dot_comm d (F y),f,fxt.subtract]; ring
+  refine ⟨m,?_⟩; intro l
+  have o : finite_l2.dot d w (fvc.avg d F G a l) = 0 := by rw [fvc.right,p l,q l]; ring
+  rw [t,o,←(fvc.pair d F G a h e m l).1,eq,
+    (fvc.pair d F G a h e y l).2,(fvc.pair d F G a h e y l).1]; ring

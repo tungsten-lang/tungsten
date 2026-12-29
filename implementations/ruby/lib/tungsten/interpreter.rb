@@ -3,6 +3,7 @@
 require "bigdecimal"
 require_relative "runtime/compiler_intrinsics"
 require_relative "runtime/udp_sockets"
+require_relative "runtime/operators"
 require_relative "near_match"
 
 module Tungsten
@@ -96,6 +97,7 @@ module Tungsten
     include Runtime::CompilerIntrinsics
     include Runtime::TextMethods
     include Runtime::UdpSockets
+    include Runtime::Operators
 
     W_NIL           = 0x0000_0000_0000_0000
     W_FALSE         = 0x0000_0000_0000_0001
@@ -138,7 +140,7 @@ module Tungsten
     W_DURATION_MONTHS_MAX = (1 << 14) - 1
     W_DURATION_MONTHS_MIN = -(1 << 14)
 
-    BUILTIN_METHODS = %w[to_s class class_name nil? is_a? respond_to? itself].freeze
+    BUILTIN_METHODS = %w[to_s class class_name nil? is_a? respond_to? itself hash].freeze
     MACHINE_INT_HINTS = %w[i8 i16 i32 i64 i128 u8 u16 u32 u64 u128].freeze
     HIDDEN_RUBY_OBJECT_METHODS = {
       "object_id" => true,
@@ -795,20 +797,6 @@ module Tungsten
         w_class = w_class.superclass
       end
       chain
-    end
-
-    # `left op right` failed inside Ruby: name the operands by their Tungsten types.
-    def operator_error(error, left, right, node)
-      return runtime_error_from_exception(error, node: node) unless node.operator == :+ && !error.is_a?(::ZeroDivisionError)
-
-      message = if left.is_a?(::String)
-                  "no implicit conversion of #{receiver_label(right)} into String"
-                elsif right.is_a?(::String)
-                  "String can't be coerced into #{receiver_label(left)}"
-                else
-                  "cannot add #{receiver_label(left)} and #{receiver_label(right)}"
-                end
-      typed_runtime_error("TypeError", message, node: node)
     end
 
     def source_for(file)
@@ -1540,23 +1528,33 @@ module Tungsten
     # the dividend). Ruby's `/` and `%` on Integer are floor-div. `**` of a
     # negative exponent is a Float on the native engines, not a Rational.
     def tungsten_div(left, right)
+      return left / right if left.is_a?(::Integer) && right.is_a?(::Integer) && left >= 0 && right.positive?
+
       if integer_value?(left) && integer_value?(right)
         a = left.to_i
         b = right.to_i
         q = a / b
         q += 1 if a.negative? != b.negative? && !a.modulo(b).zero?
         q
+      elsif left.is_a?(::Array)
+        each_element(left, :/, right)
+      elsif left.is_a?(::Range)
+        range_steps(left, right)
       else
         left / right
       end
     end
 
     def tungsten_mod(left, right)
+      return left % right if left.is_a?(::Integer) && right.is_a?(::Integer) && left >= 0 && right.positive?
+
       if integer_value?(left) && integer_value?(right)
         a = left.to_i
         b = right.to_i
         a - (tungsten_div(a, b) * b)
       else
+        raise ::TypeError if left.is_a?(::Range) # Range#% is a stepper of Ruby
+
         left % right
       end
     end
@@ -1599,6 +1597,8 @@ module Tungsten
       if base.is_a?(Tungsten::Quantity) || base.is_a?(Tungsten::Currency)
         return base * factor
       end
+      runtime_error("cannot apply percent to non-numeric") unless base.is_a?(Numeric)
+
       prod = base * factor
       prod = prod.to_i if prod.is_a?(Numeric) && prod == prod.to_i
       prod
@@ -1607,7 +1607,7 @@ module Tungsten
     WOBJECT_BINARY_OP_NAMES = {
       :+ => "+", :- => "-", :* => "*", :/ => "/", :** => "**", :% => "%", :⊙ => "⊙", :⊗ => "⊗",
       :| => "|", :& => "&", :^ => "^", :== => "==", :!= => "==",
-      :<=> => "<=>", :< => "<", :<= => "<=", :> => ">", :>= => ">="
+      :<=> => "<=>", :< => "<", :<= => "<=", :> => ">", :>= => ">=", :<< => "<<", :>> => ">>"
     }.freeze
 
     def visit_binary_op(node)
@@ -1661,14 +1661,15 @@ module Tungsten
       # primitive arithmetic directly to Runtime::WObject.
       if left.is_a?(Runtime::WObject)
         operator_name = WOBJECT_BINARY_OP_NAMES[op]
-        if operator_name && (method = left.w_class.lookup_method(operator_name, argc: 1))
+        if operator_name && (method = object_operator_method(left, operator_name))
           args = [right]
           if (overloads = typed_overload_group(left.w_class, operator_name))
             method = select_typed_overload(overloads, 1, args) || method
           end
           result = call_w_method(left, method, args, call_node: node)
-          return op == :!= ? !truthy?(result) : result
+          return op == :!= ? result != true : result
         end
+        raise undefined_operator(operator_name, left, node) if SIMPLE_WHILE_ARITH_OPS[op]
       end
 
       case op
@@ -1680,7 +1681,7 @@ module Tungsten
         end
         tungsten_eq(left, right)
       when :≈   then tungsten_approx_eq(left, right)
-      when :<   then left < right
+      when :<, :<=, :>, :>= then compare(left, op, right, node)
       when :!=
         return left != right if left.is_a?(Integer) && right.is_a?(Integer)
         return !left.equal?(right) if left.is_a?(::Symbol) || right.is_a?(::Symbol) || left.nil? || right.nil?
@@ -1702,13 +1703,6 @@ module Tungsten
         elsif percent_value?(left) && !percent_value?(right)
           return apply_percent_ruby(right, left, +1)
         end
-        # char + int → shift codepoint
-        if left.is_a?(String) && left.length == 1 && right.is_a?(Integer)
-          return [left.ord + right].pack("U")
-        end
-        if left.is_a?(Integer) && right.is_a?(String) && right.length == 1
-          return [left + right.ord].pack("U")
-        end
         plus(left, right)
       when :*
         return left * right if left.is_a?(Integer) && right.is_a?(Integer)
@@ -1717,7 +1711,7 @@ module Tungsten
         elsif percent_value?(left) && !percent_value?(right)
           return apply_percent_ruby(right, left, 0)
         end
-        left * right
+        times(left, right)
       when :<<  then shift_left(left, right)
       when :±
         # `5.0 ± 0.1` → Measurement(5.0, 0.1).
@@ -1731,25 +1725,13 @@ module Tungsten
         if percent_value?(right) && !percent_value?(left)
           return apply_percent_ruby(left, right, -1)
         end
-        # char - int → shift codepoint, char - char → int difference
-        if left.is_a?(String) && left.length == 1 && right.is_a?(Integer)
-          return [left.ord - right].pack("U")
-        end
-        if left.is_a?(String) && left.length == 1 && right.is_a?(String) && right.length == 1
-          return left.ord - right.ord
-        end
-        left - right
+        minus(left, right)
       when :/   then tungsten_div(left, right)
       when :%   then tungsten_mod(left, right)
       when :**  then tungsten_pow(left, right)
-      when :<=  then left <= right
-      when :>   then left > right
-      when :>=  then left >= right
       when :<=> then left <=> right
-      when :>>  then left >> right
-      when :&   then left & right
-      when :|   then left | right
-      when :^   then left ^ right
+      when :>>  then shift_right(left, right)
+      when :&, :|, :^ then bitwise(left, op, right)
       when :".+", :".-", :".*", :"./", :".|", :".&", :".^", :".<<", :".>>"
         # Dot-prefix elementwise operators. Mirrors the runtime
         # `w_array_*_elem` kernels — lhs is array, rhs is array (paired)
@@ -1779,9 +1761,9 @@ module Tungsten
     rescue ::NoMethodError, ::TypeError, ::ZeroDivisionError => e
       raise unless evaluated && !left.is_a?(Runtime::WObject)
 
-      raise operator_error(e, left, right, node)
+      raise operator_error(e, op, left, right, node)
     rescue DimensionError => e
-      raise place_error(e, node)
+      raise dimension_error(e, op, left, right, node)
     end
 
     def convert_quantity_pipe(qty, node)
@@ -2013,29 +1995,13 @@ module Tungsten
       current = core_reading(current) if current.is_a?(Tungsten::Measurement)
       right = core_reading(right) if right.is_a?(Tungsten::Measurement)
       if current.is_a?(Runtime::WObject)
-        method = current.w_class.lookup_method(node.operator.to_s, argc: 1)
-        return call_w_method(current, method, [right], call_node: node) if method
+        return object_operator(current, node.operator, right, node)
       end
-      case node.operator
-      when :+  then plus(current, right)
-      when :-  then current - right
-      when :*  then current * right
-      when :/  then tungsten_div(current, right)
-      when :%  then tungsten_mod(current, right)
-      when :** then tungsten_pow(current, right)
-      when :&  then current & right
-      when :|  then current | right
-      when :^  then current ^ right
-      when :<< then shift_left(current, right)
-      when :>> then current >> right
-      else runtime_error("unknown compound operator: #{node.operator}", node: node)
-      end
-    rescue ::NoMethodError, ::TypeError, ::ZeroDivisionError => e
-      raise if current.is_a?(Runtime::WObject)
+      runtime_error("unknown compound operator: #{node.operator}", node: node) unless SIMPLE_WHILE_ARITH_OPS[node.operator]
 
-      raise operator_error(e, current, right, node)
+      arithmetic(current, node.operator, right, node)
     rescue DimensionError => e
-      raise place_error(e, node)
+      raise dimension_error(e, node.operator, current, right, node)
     end
 
     def visit_assign_op(node)
@@ -2659,9 +2625,7 @@ module Tungsten
           return call_w_method(recv, unary, [], call_node: node) if unary
         end
         if cname == "-"
-          undefined_method(recv, node) if recv.is_a?(::String)
-
-          return -recv
+          return negate(recv, node)
         elsif cname == "+"
           return +recv
         end
@@ -3382,7 +3346,7 @@ module Tungsten
         right = simple_call_arg_value(node.right)
         return SIMPLE_METHOD_UNSUPPORTED unless left.is_a?(Numeric) && right.is_a?(Numeric)
 
-        simple_while_arithmetic(left, node.operator, right)
+        arithmetic(left, node.operator, right)
       else
         SIMPLE_METHOD_UNSUPPORTED
       end
@@ -3398,7 +3362,7 @@ module Tungsten
         left = simple_method_value(args, expr[2])
         right = simple_method_value(args, expr[3])
         if SIMPLE_WHILE_ARITH_OPS[expr[1]]
-          simple_while_arithmetic(left, expr[1], right)
+          arithmetic(left, expr[1], right)
         else
           simple_while_compare(left, expr[1], right)
         end
@@ -3419,7 +3383,7 @@ module Tungsten
         left = simple_method_value3(arg0, arg1, arg2, expr[2])
         right = simple_method_value3(arg0, arg1, arg2, expr[3])
         if SIMPLE_WHILE_ARITH_OPS[expr[1]]
-          simple_while_arithmetic(left, expr[1], right)
+          arithmetic(left, expr[1], right)
         else
           simple_while_compare(left, expr[1], right)
         end
@@ -3649,7 +3613,7 @@ module Tungsten
         return right if right.equal?(SIMPLE_BLOCK_UNSUPPORTED)
 
         if SIMPLE_WHILE_ARITH_OPS[expr[1]]
-          simple_while_arithmetic(left, expr[1], right)
+          arithmetic(left, expr[1], right)
         else
           simple_while_compare(left, expr[1], right)
         end
@@ -3701,7 +3665,7 @@ module Tungsten
     def simple_block_env_assign_op(env, name, op, right)
       while env
         if (idx = env.slot_index(name))
-          result = simple_while_arithmetic(env.get_slot(idx), op, right)
+          result = arithmetic(env.get_slot(idx), op, right)
           env.set_slot(idx, result)
           return result
         end
@@ -3989,7 +3953,7 @@ module Tungsten
         value = simple_w_method_value(ivars, plan[2], arg0, arg1, arg2)
         ivars[plan[1]] = value
       when :assign_ivar_op
-        value = simple_while_arithmetic(
+        value = arithmetic(
           ivars[plan[1]], plan[2], simple_w_method_value(ivars, plan[3], arg0, arg1, arg2)
         )
         ivars[plan[1]] = value
@@ -4027,7 +3991,7 @@ module Tungsten
         left = simple_w_method_value(ivars, expr[2], arg0, arg1, arg2)
         right = simple_w_method_value(ivars, expr[3], arg0, arg1, arg2)
         if SIMPLE_WHILE_ARITH_OPS[expr[1]]
-          simple_while_arithmetic(left, expr[1], right)
+          arithmetic(left, expr[1], right)
         else
           simple_while_compare(left, expr[1], right)
         end
@@ -5149,7 +5113,7 @@ module Tungsten
       when :binary
         left = simple_while_value(slots, expr[2])
         right = simple_while_value(slots, expr[3])
-        simple_while_arithmetic(left, expr[1], right)
+        arithmetic(left, expr[1], right)
       when :local_call
         plan = expr[1]
         args = expr[2]
@@ -5176,32 +5140,39 @@ module Tungsten
       end
     end
 
-    def simple_while_arithmetic(left, op, right)
+    def arithmetic(left, op, right, node = nil)
+      if left.is_a?(::Integer) && right.is_a?(::Integer)
+        case op
+        when :+ then return left + right
+        when :- then return left - right
+        when :* then return left * right
+        end
+      end
+
       case op
       when :+  then plus(left, right)
-      when :-  then left - right
-      when :*  then left * right
-      when :/  then left / right
-      when :%  then left % right
+      when :-  then minus(left, right)
+      when :*  then times(left, right)
+      when :/  then tungsten_div(left, right)
+      when :%  then tungsten_mod(left, right)
       when :** then tungsten_pow(left, right)
-      when :&  then left & right
-      when :|  then left | right
-      when :^  then left ^ right
+      when :&, :|, :^ then bitwise(left, op, right)
       when :<< then shift_left(left, right)
-      when :>> then left >> right
+      when :>> then shift_right(left, right)
       end
+    rescue ::NoMethodError, ::TypeError, ::ZeroDivisionError => e
+      raise operator_error(e, op, left, right, node)
     end
 
     def simple_while_compare(left, op, right)
+      return left.public_send(op, right) if left.is_a?(::Integer) && right.is_a?(::Integer)
+
       left = left.codepoint if left.is_a?(Tungsten::CharValue) && right.is_a?(Integer)
       right = right.codepoint if right.is_a?(Tungsten::CharValue) && left.is_a?(Integer)
       case op
       when :== then left == right
       when :!= then left != right
-      when :<  then left < right
-      when :>  then left > right
-      when :<= then left <= right
-      when :>= then left >= right
+      else compare(left, op, right)
       end
     end
 
@@ -6524,7 +6495,8 @@ module Tungsten
       "nil?" => 4,
       "itself" => 5,
       "is_a?" => 6,
-      "respond_to?" => 7
+      "respond_to?" => 7,
+      "hash" => 8
     }.freeze
 
     def call_builtin_from_nodes(recv, name, arg_nodes)
@@ -6557,6 +6529,8 @@ module Tungsten
           @method_builtins.key?(method_name) ||
           BUILTIN_METHODS.include?(method_name) ||
           TYPE_INFO_METHODS.key?(method_name)
+      when 8
+        len == 0 ? recv.hash : NO_DIRECT_CALL
       else
         NO_DIRECT_CALL
       end
@@ -7512,6 +7486,7 @@ module Tungsten
           @method_builtins.key?(method_name) ||
           BUILTIN_METHODS.include?(method_name) ||
           TYPE_INFO_METHODS.key?(method_name)
+      when 8 then recv.hash
       end
     end
 
@@ -7583,17 +7558,6 @@ module Tungsten
 
     def join_values(values, separator)
       values.map { |value| container_elem_s(value) }.join(separator)
-    end
-
-    # A character added to a text is text.
-    def plus(left, right)
-      right = right.to_s if right.is_a?(Tungsten::CharValue) && left.is_a?(::String)
-      left + right
-    end
-
-    # `text << value` appends to the text, other values shift or push.
-    def shift_left(left, right)
-      left.is_a?(::String) ? text_append(left, right) : left << right
     end
 
     def container_elem_s(value)
@@ -7676,8 +7640,8 @@ module Tungsten
           super
         end
 
-        def simple_while_arithmetic(left, op, right)
-          profile_dispatch_path("simple_while_arithmetic operator", op)
+        def arithmetic(left, op, right, node = nil)
+          profile_dispatch_path("arithmetic operator", op)
           super
         end
 

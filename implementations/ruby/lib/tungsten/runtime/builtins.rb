@@ -1993,10 +1993,14 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("select") do |recv, _args, block|
+          next recv.select { |key, value| block.call(key, value) }.to_a if recv.is_a?(::Hash)
+
           recv.select { |item| block.call(item) }
         end
 
         interpreter.define_method_builtin("reject") do |recv, _args, block|
+          next recv.reject { |key, value| block.call(key, value) }.to_a if recv.is_a?(::Hash)
+
           recv.reject { |item| block.call(item) }
         end
 

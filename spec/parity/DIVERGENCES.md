@@ -58,9 +58,7 @@ Since 2026-12-29 Ruby prints Decimals, Floats and nil as the other two do.
 | Numbers | `integer_i64_wrap_spec.w`, `integer_literal_i64_overflow_spec.w` | wrap at 64 bits: `max.i64.plus -9223372036854775808` | promotes: `9223372036854775808` | **Semantic**: Ruby has one unbounded Integer. |
 | Numbers | `decimal_arithmetic_spec.w` | `1/3` → 12 significant digits | 32 digits | Different default Decimal precision. |
 | Numbers | `currency_decimal_string_ops_spec.w` | `-5.5 % 2` → `-1.5` | `0.5` | **Semantic**: the remainder takes the sign of the divisor in Ruby and of the dividend in the native engines. |
-| Containers | `hash_insertion_order_spec.w` | `select`, `sort`, `to_s` | `error: undefined method '>'` | Block destructuring over a Hash. |
 | Types | `cidr_ipv4_spec.w` | `10.0.0.1:8080` interpolates | syntax error in the interpolation | |
-| Dates | `date_order_spec.w` | DateTimes compare | `comparison of DateTime with Tungsten::DateTime failed` | Two DateTime classes. |
 | Units | `duration_display_spec.w`, `units_printing_spec.w` | `1y2mo72h`, `210 d`, a full decimal expansion | `1y2mo3d`, `210 days`, `6.626×10⁻³⁴ J·s` | Duration normalization, unit pluralization and scientific notation. |
 | Blocks | `block_passthrough_spec.w` | a block handed on with `&` runs | it never runs: `0` | **Semantic.** |
 | Calls | `autoload_toplevel_fn_spec.w` | runs | `undefined method 'ccall'` | |

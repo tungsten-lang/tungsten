@@ -295,10 +295,12 @@ module Tungsten
     def <=>(other)
       mine = [year, month, day, hour, minute, second, tz]
       theirs =
-        if other.is_a?(Date)
+        case other
+        when Date, DateTime
           [other.year, other.month, other.day, other.hour, other.minute, other.second, other.tz]
-        else
+        when ::Date
           [other.year, other.month, other.day, 0, 0, 0, 0]
+        else return # no order
         end
       mine <=> theirs
     end

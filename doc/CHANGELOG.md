@@ -39,8 +39,12 @@
   Decimal were undefined (`12.divmod(5)`, `2.5.sign`), because the compiler
   did not load the class that defines them. `rake check:dispatch_contracts`
   compares its list with the classes.
+- **Jacobi symbols of large integers are right on ARM64** — with a modulus of
+  sixteen words or more `jacobi` and `kronecker` had the wrong sign for one
+  pair in ten: a shift in place overwrote a word it had yet to read.
 - **A method that calls its block, called without one, raises an error** —
-  `[1, 2].map` ended a compiled program with a memory fault.
+  `[1, 2].map` ended a compiled program with a memory fault, as did a value
+  that is no block, such as `"abc".each_byte("b")`.
   `spec/parity/missing_block_spec.w`.
 - **128-bit variables at the top level link with Cinder** —
   `spec/parity/i128_top_level_spec.w`.

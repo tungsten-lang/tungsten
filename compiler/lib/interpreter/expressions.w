@@ -1865,6 +1865,10 @@ INTERPRETER_I64_MAX = 9223372036854775807
     if @classes.has_key?(class_name)
       return instantiate(@classes[class_name], args, env)
 
+    # A local that holds no closure, such as the block parameter of a method
+    # that was given no block.
+    if env.defined?(name)
+      raise "no block given"
     if current_self() != nil
       raise_typed("NoMethodError", undefined_method_message(current_self(), name))
     if class_like_name?(name)

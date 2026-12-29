@@ -94,4 +94,11 @@ check("1180591620717411303424.prev_prime", 1180591620717411303424.prev_prime, 11
 check("1000000000000000000000000000000.next_prime", 1000000000000000000000000000000.next_prime, 1000000000000000000000000000057)
 check("1000000000000000000000000000000.prev_prime", 1000000000000000000000000000000.prev_prime, 999999999999999999999999999989)
 
+# Jacobi symbols with a modulus of eighteen words.
+signs = ""
+(1..60).each -> (i)
+  j = (11 ** 320 + i).jacobi(7 ** 400 + 2 * i)
+  signs += j == 1 ? "+" : (j == 0 ? "0" : "-")
+check("jacobi of eighteen words", signs, "--++-+-+-+-+++-+--++--+--++--+-+-++-+---++--++++-----+----++")
+
 << "integer known answers passed"

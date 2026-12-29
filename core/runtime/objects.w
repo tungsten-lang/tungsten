@@ -588,7 +588,8 @@ fn w_closure_cell_new() i64
     return cell
   calloc(1, 16) ## i64
 
-# A method that calls its block was called without one.
+# A method that calls its block was called without one, or with a value that
+# is none.
 fn __closure_no_block() i64
   Tungsten.cold!
   Tungsten.noinline!
@@ -601,7 +602,7 @@ fn __closure_missing_implicit() i64
 fn w_closure_call_0(cl_v) (i64) i64
   Tungsten.export!("w_closure_call_0")
   Tungsten.inline!
-  if cl_v == 0
+  if !__wv_is_closure?(cl_v)
     return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   caps = cv$captures ## i64
@@ -619,7 +620,7 @@ fn w_closure_call_0(cl_v) (i64) i64
 fn w_closure_call_1(cl_v, a0) (i64, i64) i64
   Tungsten.export!("w_closure_call_1")
   Tungsten.inline!
-  if cl_v == 0
+  if !__wv_is_closure?(cl_v)
     return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   caps = cv$captures ## i64
@@ -637,7 +638,7 @@ fn w_closure_call_1(cl_v, a0) (i64, i64) i64
 fn w_closure_call_2(cl_v, a0, a1) (i64, i64, i64) i64
   Tungsten.export!("w_closure_call_2")
   Tungsten.inline!
-  if cl_v == 0
+  if !__wv_is_closure?(cl_v)
     return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 2 && cv$arity == 0
@@ -646,7 +647,7 @@ fn w_closure_call_2(cl_v, a0, a1) (i64, i64, i64) i64
 
 fn w_closure_call_3(cl_v, a0, a1, a2) (i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_call_3")
-  if cl_v == 0
+  if !__wv_is_closure?(cl_v)
     return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 3 && cv$arity == 0
@@ -655,7 +656,7 @@ fn w_closure_call_3(cl_v, a0, a1, a2) (i64, i64, i64, i64) i64
 
 fn w_closure_call_4(cl_v, a0, a1, a2, a3) (i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_call_4")
-  if cl_v == 0
+  if !__wv_is_closure?(cl_v)
     return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 4 && cv$arity == 0
@@ -664,6 +665,8 @@ fn w_closure_call_4(cl_v, a0, a1, a2, a3) (i64, i64, i64, i64, i64) i64
 
 fn w_closure_call_5(cl_v, a0, a1, a2, a3, a4) (i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_call_5")
+  if !__wv_is_closure?(cl_v)
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 5 && cv$arity == 0
     return __closure_missing_implicit()
@@ -671,6 +674,8 @@ fn w_closure_call_5(cl_v, a0, a1, a2, a3, a4) (i64, i64, i64, i64, i64, i64) i64
 
 fn w_closure_call_6(cl_v, a0, a1, a2, a3, a4, a5) (i64, i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_call_6")
+  if !__wv_is_closure?(cl_v)
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 6 && cv$arity == 0
     return __closure_missing_implicit()
@@ -678,6 +683,8 @@ fn w_closure_call_6(cl_v, a0, a1, a2, a3, a4, a5) (i64, i64, i64, i64, i64, i64,
 
 fn w_closure_call_7(cl_v, a0, a1, a2, a3, a4, a5, a6) (i64, i64, i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_call_7")
+  if !__wv_is_closure?(cl_v)
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 7 && cv$arity == 0
     return __closure_missing_implicit()
@@ -685,6 +692,8 @@ fn w_closure_call_7(cl_v, a0, a1, a2, a3, a4, a5, a6) (i64, i64, i64, i64, i64, 
 
 fn w_closure_call_8(cl_v, a0, a1, a2, a3, a4, a5, a6, a7) (i64, i64, i64, i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_call_8")
+  if !__wv_is_closure?(cl_v)
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 8 && cv$arity == 0
     return __closure_missing_implicit()
@@ -692,6 +701,8 @@ fn w_closure_call_8(cl_v, a0, a1, a2, a3, a4, a5, a6, a7) (i64, i64, i64, i64, i
 
 fn w_closure_call_9(cl_v, a0, a1, a2, a3, a4, a5, a6, a7, a8) (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_call_9")
+  if !__wv_is_closure?(cl_v)
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   if cv$param_count > 9 && cv$arity == 0
     return __closure_missing_implicit()
@@ -699,6 +710,8 @@ fn w_closure_call_9(cl_v, a0, a1, a2, a3, a4, a5, a6, a7, a8) (i64, i64, i64, i6
 
 fn w_closure_call_10(cl_v, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9) (i64, i64, i64, i64, i64, i64, i64, i64, i64, i64, i64) i64
   Tungsten.export!("w_closure_call_10")
+  if !__wv_is_closure?(cl_v)
+    return __closure_no_block()
   cv = WClosureMetaView.at(cl_v & -16)
   ccall_nobox("__rt_call_fn11", cv$fn_ptr ## i64, cv$captures ## i64, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9)
 

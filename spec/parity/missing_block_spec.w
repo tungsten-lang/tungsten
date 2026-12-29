@@ -14,5 +14,17 @@ begin
   << "not reached"
 rescue e
   << "no block"
+-> apply(&block)
+  block(1) + block(2)
+
+# So does a method that was given something else in its place.
+["b", 5, [1, 2], nil].each -> (value)
+  begin
+    << apply(value)
+    << "not reached"
+  rescue e
+    << "[e]"
+<< apply() -> (x)
+  x * 3
 twice(4) -> (x)
   << x

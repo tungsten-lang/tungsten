@@ -463,22 +463,14 @@ module Tungsten
         "ruby #{RUBY_VERSION}p#{RUBY_PATCHLEVEL} #{runtime_stamp}"
       end
 
-      def self.stable_to_i(value)
-        return value.to_i unless value.is_a?(Float) && value.finite?
-
-        nearest = value.round
-        tolerance = Float::EPSILON * [value.abs, nearest.abs, 1.0].max * 8
-        (value - nearest).abs <= tolerance ? nearest : value.to_i
-      end
-
       # Method builtins that pass the call on to a method of the Ruby value.
       # A value without that method has no such builtin: 5.min(3) is Number#min
       # of core/number.w, not Array's.
       RUBY_METHOD_BEHIND = %w[
         abs all? any? ceil chars clamp compact count delete downcase drop each each_with_index empty? even? fetch find
-        first flat_map flatten floor join key? keys last map max merge min negative? none? odd? pop positive? push
+        first flat_map flatten floor infinite? join key? keys last map max merge min negative? none? nonzero? odd? pop positive? push
         include? index length reduce reject reverse rindex rotate rotate! round scan select shift shuffle shuffle! size
-        slice sort sort! split strip sum take times to_f to_i to_regex uniq unshift values zero? zip
+        slice sort sort! split strip sum take times to_f to_i to_regex truncate uniq unshift values zero? zip
       ].to_h { |name| [ name, name ] }.merge(
         "starts_with?" => "start_with?", "ends_with?" => "end_with?", "includes?" => "include?", "has_key?" => "key?",
         "map_with_index" => "each_with_index", "uniq_by" => "uniq", "stable_sort" => "sort", "mergesort!" => "sort!",
@@ -502,6 +494,10 @@ module Tungsten
         recv.is_a?(::String) || recv.is_a?(::Symbol)
       end
 
+      def self.fraction?(recv)
+        recv.is_a?(::Float) || recv.is_a?(::BigDecimal)
+      end
+
       def self.setup(interpreter, sandbox: false)
         register_free_functions(interpreter, sandbox: sandbox)
         register_method_builtins(interpreter)
@@ -509,12 +505,12 @@ module Tungsten
 
       def self.register_free_functions(interpreter, sandbox: false)
         interpreter.define_builtin("puts") do |_recv, args, _block|
-          args.each { |a| $stdout.puts(a.nil? ? "nil" : a.to_s) }
+          args.each { |a| $stdout.puts(interpreter.value_to_s(a)) }
           nil
         end
 
         interpreter.define_builtin("print") do |_recv, args, _block|
-          args.each { |a| $stdout.print(a.nil? ? "nil" : a.to_s) }
+          args.each { |a| $stdout.print(interpreter.value_to_s(a)) }
           nil
         end
 
@@ -1799,7 +1795,10 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("split") do |recv, args, _block|
-          text?(recv) ? interpreter.text_split(recv, *args) : recv.split(*args)
+          next recv.split(*args) unless text?(recv)
+
+          interpreter.check_arity!("split", args.size, 0..1)
+          interpreter.text_split(recv, *args)
         end
 
         interpreter.define_method_builtin("to_regex") do |recv, _args, _block|
@@ -1835,11 +1834,17 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("index") do |recv, args, _block|
-          text?(recv) ? interpreter.text_index(recv, *args) : recv.index(*args)
+          next recv.index(*args) unless text?(recv)
+
+          interpreter.check_arity!("index", args.size, 1..2)
+          interpreter.text_index(recv, *args)
         end
 
         interpreter.define_method_builtin("rindex") do |recv, args, _block|
-          text?(recv) ? interpreter.text_rindex(recv, *args) : recv.rindex(*args)
+          next recv.rindex(*args) unless text?(recv)
+
+          interpreter.check_arity!("rindex", args.size, 1..2)
+          interpreter.text_rindex(recv, *args)
         end
 
         interpreter.define_method_builtin("reverse") do |recv, _args, _block|
@@ -1875,7 +1880,7 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("to_i") do |recv, _args, _block|
-          Builtins.stable_to_i(recv)
+          fraction?(recv) ? Floats.to_i(recv) : recv.to_i
         end
 
         interpreter.define_method_builtin("to_f") do |recv, _args, _block|
@@ -1888,7 +1893,7 @@ module Tungsten
           elsif !args.empty?
             recv.to_s(*args)
           else
-            recv.to_s
+            interpreter.value_to_s(recv)
           end
         end
 
@@ -2030,7 +2035,7 @@ module Tungsten
           if recv.is_a?(Tungsten::PathValue)
             recv.join(*args)
           else
-            recv.join(args[0] || "")
+            interpreter.join_values(recv, args[0] || "")
           end
         end
 
@@ -2231,16 +2236,27 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("round") do |recv, args, _block|
-          args.empty? ? recv.round : recv.round(args[0])
+          fraction?(recv) ? Floats.round(recv, *args) : recv.round(*args)
         end
 
         interpreter.define_method_builtin("ceil") do |recv, _args, _block|
-          recv.ceil
+          fraction?(recv) ? Floats.finite!(recv).ceil : recv.ceil
         end
 
         interpreter.define_method_builtin("floor") do |recv, _args, _block|
-          recv.floor
+          fraction?(recv) ? Floats.finite!(recv).floor : recv.floor
         end
+
+        # A Float stays one: `(~1.0e20).truncate` is `~1.0e20`.
+        interpreter.define_method_builtin("truncate") do |recv, _args, _block|
+          next recv.truncate unless recv.is_a?(Float)
+
+          recv.finite? ? recv.truncate.to_f : recv
+        end
+
+        # Ruby answers these with a number or nil.
+        interpreter.define_method_builtin("infinite?") { |recv, _args, _block| !recv.infinite?.nil? }
+        interpreter.define_method_builtin("nonzero?") { |recv, _args, _block| !recv.zero? }
 
         interpreter.define_method_builtin("sqrt") do |recv, _args, _block|
           Math.sqrt(recv)
@@ -2260,6 +2276,7 @@ module Tungsten
           if block
             recv.count { |item| block.call(item) }
           elsif text?(recv)
+            interpreter.check_arity!("count", args.size, 1)
             interpreter.text_count(recv, *args)
           elsif !args.empty?
             recv.count(args[0])

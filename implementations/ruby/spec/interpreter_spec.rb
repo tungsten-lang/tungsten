@@ -330,7 +330,9 @@ RSpec.describe Tungsten::Interpreter do
 
   it "chains /method operators" do
     expect(run("[1, 2, 3]/sq/add(1)")).to eq([2, 5, 10])
-    expect(run("[1, 2, 3]/sqrt/sq/to_i")).to eq([1, 2, 3])
+    expect(run("[1, 2, 3]/sqrt/sq/round")).to eq([1, 2, 3])
+    # The square of the root of 3 is 2.9999999999999996.
+    expect(run("[1, 2, 3]/sqrt/sq/to_i")).to eq([1, 2, 2])
   end
 
   it "map-reduces with /method:op" do

@@ -101,6 +101,13 @@ RSpec.describe "the methods of a text" do
     end
   end
 
+  it "refuses arguments it has no use for" do
+    expect(error_of('"a,b,c".split(",", 2)')[1])
+      .to eq("'split' takes 0..1 arguments, got 2 — arguments are never silently dropped or padded")
+    expect(error_of('"abc".index')[1]).to start_with("'index' takes 1..2 arguments, got 0")
+    expect(error_of('"abc".count')[1]).to start_with("'count' takes 1 argument, got 0")
+  end
+
   it "replaces literally" do
     expect(answers('"a.b".gsub(".", "\\\\0")', '"a1".gsub(/\d/, "\\\\0")', '"abc".sub(:b, "x")', '"abc".replace("", "x")'))
       .to eq([ 'a\0b', 'a\0', "axc", "abc" ])

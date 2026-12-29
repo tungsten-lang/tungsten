@@ -2,7 +2,6 @@
 
 require "bigdecimal"
 require_relative "runtime/compiler_intrinsics"
-require_relative "runtime/text_methods"
 require_relative "runtime/udp_sockets"
 require_relative "near_match"
 
@@ -687,8 +686,9 @@ module Tungsten
 
     # The arity-contract failure every engine raises for a fixed-signature
     # method (compiler/lib/builtin_arity.w, runtime.c w_arity_contract_error).
+    # `expected` is a number or a range of numbers.
     def check_arity!(method_name, count, expected)
-      return if count == expected
+      return if expected === count
 
       noun = expected == 1 ? "argument" : "arguments"
       raise typed_runtime_error(
@@ -1894,7 +1894,7 @@ module Tungsten
       end
       return value.to_f if %w[f32 f64].include?(text) && value.is_a?(Numeric)
       # A machine-int hint converts a Float's value, truncating toward zero.
-      value = value.truncate if value.is_a?(Float) && MACHINE_INT_HINTS.include?(text)
+      return Runtime::Floats.to_machine_integer(value, text) if value.is_a?(Float) && MACHINE_INT_HINTS.include?(text)
       # A boolean converts to 1 / 0, as compiled code zero-extends a comparison.
       return value ? 1 : 0 if (value == true || value == false) && MACHINE_INT_HINTS.include?(text)
       return value unless value.is_a?(Integer)
@@ -5863,12 +5863,14 @@ module Tungsten
         if len == 1 && recv.is_a?(::Integer)
           recv.to_s(arg_nodes[0].eval_in(self).to_i)
         elsif len == 0
-          recv.to_s
+          recv.nil? ? "" : value_to_s(recv)
         else
           NO_DIRECT_CALL
         end
       when 11
-        no_call_args?(arg_nodes) ? Runtime::Builtins.stable_to_i(recv) : NO_DIRECT_CALL
+        return NO_DIRECT_CALL unless no_call_args?(arg_nodes)
+
+        Runtime::Builtins.fraction?(recv) ? Runtime::Floats.to_i(recv) : recv.to_i
       when 12
         recv.is_a?(::Integer) && no_call_args?(arg_nodes) ? recv.to_f : NO_DIRECT_CALL
       when 13
@@ -6030,7 +6032,7 @@ module Tungsten
         len = small_arg_length_without_splat(arg_nodes)
         return NO_DIRECT_CALL unless len == 0 || len == 1
 
-        recv.join(len == 0 ? "" : arg_nodes[0].eval_in(self))
+        join_values(recv, len == 0 ? "" : arg_nodes[0].eval_in(self))
       when 38
         if (recv.is_a?(::String) || recv.is_a?(Tungsten::CharValue)) && no_call_args?(arg_nodes)
           recv.ord
@@ -6565,7 +6567,17 @@ module Tungsten
       when "w_num_to_float"
         args[1].to_f
       when "w_decimal_round"
-        args[1].round(args[2])
+        Runtime::Floats.round(args[1], args[2])
+      when "w_float_to_int"
+        Runtime::Floats.to_i(args[1])
+      when "w_decimal_to_int"
+        number = Runtime::Floats.finite!(args[1])
+        case args[2]
+        when 0 then number.to_i
+        when -1 then number.floor
+        when 1 then number.ceil
+        else number.round
+        end
       when "w_bigint_gcd"
         args[1].gcd(args[2])
       when "w_bigint_lcm"
@@ -7373,10 +7385,7 @@ module Tungsten
         # plain form to match the compiled path (1.5, 0.3), with whole values as
         # integers (100.0 -> "100"). Guard non-finite so #to_i can't raise.
         value.finite? && value.frac.zero? ? value.to_i.to_s : value.to_s("F")
-      when Float
-        s = format("%.17g", value)
-        s = s.sub(/\.0+$/, "") if s.include?(".")
-        s
+      when Float then Runtime::Floats.text(value)
       when Array
         "[" + value.map { |v| container_elem_s(v) }.join(", ") + "]"
       when Hash
@@ -7389,6 +7398,18 @@ module Tungsten
       end
     end
 
+    # The text that `to_s`, `puts` and `print` make of a value.
+    def value_to_s(value)
+      case value
+      when nil, ::Float, ::BigDecimal, ::Array, ::Hash then w_to_s(value)
+      else value.to_s
+      end
+    end
+
+    def join_values(values, separator)
+      values.map { |value| value.nil? ? "" : container_elem_s(value) }.join(separator)
+    end
+
     def container_elem_s(value)
       case value
       when String then value
@@ -7398,12 +7419,7 @@ module Tungsten
     end
 
     def hash_pair_s(key, value)
-      ks = key.is_a?(Symbol) ? key.name : key.to_s
-      if ks.match?(/\A[A-Za-z_][A-Za-z0-9_]*\z/)
-        "#{ks}: #{container_elem_s(value)}"
-      else
-        "#{ks}: #{container_elem_s(value)}"
-      end
+      "#{key.nil? ? "" : container_elem_s(key)}: #{container_elem_s(value)}"
     end
 
     def resolve_builtin_constant(name)
@@ -7427,6 +7443,7 @@ module Tungsten
       end
     end
 
+    public :value_to_s, :join_values
     public :decode_w_value, :cached_symbol_value, :visit_alias, :visit_and, :visit_array_literal,
            :visit_assign, :visit_assign_op, :visit_begin, :visit_binary_op, :visit_boolean,
            :visit_break, :visit_byte_array_interpolation, :visit_byte_array_literal, :visit_call,

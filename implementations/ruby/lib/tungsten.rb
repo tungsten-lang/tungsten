@@ -115,9 +115,11 @@ module Tungsten
   module Runtime
     autoload :Builtins,          "tungsten/runtime/builtins"
     autoload :CompilerIntrinsics, "tungsten/runtime/compiler_intrinsics"
+    autoload :Floats,            "tungsten/runtime/floats"
     autoload :PackedNode,        "tungsten/runtime/compiler_intrinsics"
     autoload :RawWValue,         "tungsten/runtime/raw_w_value"
     autoload :SharedArray,       "tungsten/runtime/arrays"
+    autoload :TextMethods,       "tungsten/runtime/text_methods"
     autoload :WClass,            "tungsten/runtime/w_class"
     autoload :WireRecord,        "tungsten/runtime/compiler_intrinsics"
     autoload :WireSequence,      "tungsten/runtime/compiler_intrinsics"

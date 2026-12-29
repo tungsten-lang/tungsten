@@ -7,7 +7,7 @@ module Tungsten
     end
 
     def append(value)
-      str = value.to_s
+      str = value.is_a?(::Float) ? Runtime::Floats.text(value) : value.to_s
       str = str.encode(Encoding::UTF_8) unless str.encoding == Encoding::UTF_8
       @str << str
       self

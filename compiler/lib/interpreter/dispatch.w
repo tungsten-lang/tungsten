@@ -288,6 +288,9 @@
       if primitive_class[:name] == "BigInt" && name == "isqrt" && args.empty?() && block == nil && m != nil && m[:file] != nil && m[:file].ends_with?("core/numeric/big_int.w")
         return ccall("bigint_isqrt_any", recv)
       if primitive_class[:name] == "BigInt" && args.size() == 1 && block == nil && m != nil && m[:file] != nil && m[:file].ends_with?("core/numeric/big_int.w")
+        # Its two-limb kernel on ARM64 is assembly.
+        if name == "gcd"
+          return ccall("w_bigint_gcd", recv, args[0])
         if name == "<<"
           return ccall("w_bit_shl", recv, args[0])
         if name == ">>"

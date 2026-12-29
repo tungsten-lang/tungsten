@@ -800,7 +800,8 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     if name in ("addcarry" "subborrow") && node.receiver == nil && node.args != nil && node.args.size() == 2
       return true
     if name == "to_i" && node.args != nil && node.args.size() == 0
-      return true
+      ret_types = mod == nil ? nil : mod[:fn_return_types]
+      return machine_to_i_receiver?(infer_type(node.receiver, declared_types, ret_types || {}))
     if name in ("\[]" "[]") && node.receiver != nil && node.args != nil && node.args.size() == 1
       recv = node.receiver
       if ast_kind(recv) == :var && is_typed_array_type?(declared_types[recv.name])

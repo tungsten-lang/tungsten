@@ -14,11 +14,11 @@
 #   closed-form — the result type follows from the operand types by the
 #                 language's own rules (int ⊕ int, float ⊕ float, `.size`
 #                 of an array is a machine int, string ⊕ string is text).
-# Name-based guesses about an UNKNOWN receiver are not evidence. A receiver
-# known to be a String or a boxed integer can return a heap BigInt
-# from `to_i`. Preserve that magnitude and identity. `to_i` on any other
-# receiver, and `to_s`, still answer by name (see their comment) because
-# the compiler's own sources depend on them.
+# Name-based guesses about an UNKNOWN receiver are not evidence. `to_i` is a
+# machine integer only for a receiver that is one, or a float. Text, a boxed
+# integer or an unknown value can answer with a heap BigInt, so the result
+# stays a boxed `:int`. `to_s` still answers by name (see its comment)
+# because the compiler's own sources depend on it.
 #
 # TUNGSTEN_INFER=boxed is the reference oracle: every untyped decimal
 # integer literal answers :int and integer arithmetic never picks a machine
@@ -36,6 +36,11 @@
   if !is_ast_node?(index)
     return false
   ast_kind(index) == :range || (ast_kind(index) == :type_ascription && index.type_hint == "range")
+
+# Is `x.to_i` a machine integer for a receiver of this type? Floats convert
+# with fptosi, and a machine integer answers itself.
+-> machine_to_i_receiver?(t)
+  t in (:float :f64 :f32 :raw_int) || is_machine_int_type(t) || is_small_int_type(t)
 
 -> infer_type(node, var_types, fn_return_types, infer_maps = nil)
   if infer_maps == nil
@@ -318,13 +323,11 @@
       if node.name in ("zero?" "nonzero?" "one?" "even?" "odd?" "positive?" "negative?") && is_integer_like_type(recv_t)
         return :bool
     if node.name == "to_i" && node.args != nil && node.args.size() == 0
-      # String#to_i may produce a BigInt. Integer#to_i returns self,
-      # so a local holding the result must also keep the boxed value.
+      # The result may be a BigInt (`text.to_i` past 64 bits, or the
+      # receiver itself), so a local holding it must keep the boxed value.
       if recv_t == :bigint
         return :bigint
-      if recv_t == :string || recv_t == :int
-        return :int
-      return :i64
+      return machine_to_i_receiver?(recv_t) ? :i64 : :int
     # `a[from..to]` is a view of the array, not one of its elements.
     if node.name in ("\[]" "[]") && node.args != nil && node.args.size() == 1 && range_index?(node.args[0])
       return nil

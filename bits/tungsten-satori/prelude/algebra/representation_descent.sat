@@ -1,0 +1,134 @@
+import algebra.faithful_action
+
+-- The fibre over zero is stable under every simple commutator.
+-> cs.kernel (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (l : ℕ) (y w : ℕ → (ℕ → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (s : ℝ) (X : ((ℕ → ℂ) → (ℕ → ℂ))) : Prop :=
+  ∃ b Y, P b ∧ walk.word B P (walk.source l y w v p s) b X Y
+
++ cs.kills (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (a : ℕ → ℕ → ℝ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (j : ℕ) (S : cx.Simple n B P) (C : cs.System n B P T r l e x y w) (A : cs.Arrows l d v p j) (U : strings.Action n B P T l e a f d v p)
+    (node : j < l) (s : ℝ) (b : (ℕ → ℂ)) (X Y : ((ℕ → ℂ) → (ℕ → ℂ))) (path : walk.word B P (walk.source l y w v p s) b X Y) (dead : P b) :
+    ∀ u, ∀ i < d, X u i = complex.zero
+  have lin : ∀ Z, cs.kernel B P l y w v p s Z → walk.linearOp Z := by
+    intro Z h
+    obtain ⟨t,W,hp,g⟩ := h
+    exact (cs.normal n B P T r l e x y w a f d v p j S C A U s t Z W g).1.2
+  have top : ∀ Z, cs.kernel B P l y w v p s Z → Z (cs.unit 0) 0 = complex.zero := by
+    intro Z h
+    obtain ⟨t,W,hp,g⟩ := h
+    exact cs.head n B P T r l e x y w a f d v p j S C A U node s t Z W g hp
+  have stable : ∀ u L M, cx.block n u → walk.source l y w v p s u L M →
+      ∀ Z, cs.kernel B P l y w v p s Z → cs.kernel B P l y w v p s (lift.commute L Z) := by
+    intro u L M block seed Z h
+    obtain ⟨t,W,hp,g⟩ := h
+    have start := walk.seed B P (walk.source l y w v p s) u L M seed
+    exact ⟨B u t,lift.commute M W,S.ideal.stable u t block hp,walk.bracket B P _ u t L M Z W start g⟩
+  have gen := walk.generated B P y w l f v p s b X Y path
+  have finite := (lift.finite l f v p s d A.bound X Y gen).1
+  have hit : cs.kernel B P l y w v p s X := by exact ⟨b,Y,dead,path⟩
+  apply cs.vanish d X (lin X hit) finite
+  intro i hi
+  have up : ∀ k < l, ∀ Z, cs.kernel B P l y w v p s Z → cs.kernel B P l y w v p s (lift.commute (strings.op v p k 1) Z) := by
+    intro k hk
+    apply stable (y k) (strings.op v p k 1) (strings.op (polar.other s v) p k 1) (C.generators.inside k hk).2.1
+    exact ⟨k,hk,by left; exact ⟨rfl,rfl,rfl⟩⟩
+  have down : ∀ k < l, ∀ Z, cs.kernel B P l y w v p s Z → cs.kernel B P l y w v p s (lift.commute (strings.op v p k (-1)) Z) := by
+    intro k hk
+    apply stable (w k) (strings.op v p k (-1)) (strings.op (polar.other s v) p k (-1)) (C.generators.inside k hk).2.2
+    exact ⟨k,hk,by right; exact ⟨rfl,rfl,rfl⟩⟩
+  exact cs.columns l d v p j A (cs.kernel B P l y w v p s) lin top up down i hi X hit
+
+-> cs.padded (d : ℕ) (X : ((ℕ → ℂ) → (ℕ → ℂ))) : Prop := ∀ u i, d ≤ i → X u i = complex.zero
+
++ cs.padding (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (y w : ℕ → (ℕ → ℂ)) (l d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (j : ℕ) (A : cs.Arrows l d v p j) (s : ℝ) (b : (ℕ → ℂ)) (X Y : ((ℕ → ℂ) → (ℕ → ℂ))) (path : walk.word B P (walk.source l y w v p s) b X Y) :
+    cs.padded d X ∧ cs.padded d Y
+  have seed : ∀ k < l, ∀ z, z ≠ 0 →
+      cs.padded d (strings.op v p k z) ∧ cs.padded d (strings.op (polar.other s v) p k z) := by
+    intro k hk z nz
+    constructor
+    · intro u i h; rw [strings.op,A.tail i h k hk,if_neg (by linarith)]
+    intro u i h
+    unfold strings.op polar.other
+    by_cases eq : s = 0
+    · rw [if_pos eq,A.tail i h k hk,if_neg (by linarith)]
+    rw [if_neg eq,A.tail i h k hk,if_neg (by linarith)]
+  apply path (fun t Z W => cs.padded d Z ∧ cs.padded d W)
+  · intro t hp; constructor <;> intro u i h <;> rfl
+  · intro t Z W g
+    obtain ⟨k,hk,up | down⟩ := g
+    · rw [up.2.1,up.2.2]; exact seed k hk 1 (by linarith)
+    rw [down.2.1,down.2.2]; exact seed k hk (-1) (by linarith)
+  · intro t u L M Z W h g z
+    constructor
+    · intro a i hi; rw [lift.mix,cx.add,cx.mul,h.1 a i hi,g.1 a i hi]; ring
+    intro a i hi; rw [lift.mix,cx.add,cx.mul,h.2 a i hi,g.2 a i hi]; ring
+  intro t u L M Z W h g
+  constructor
+  · intro a i hi; rw [lift.commute,cx.add,cx.mul,h.1 _ i hi,g.1 _ i hi]; ring
+  intro a i hi; rw [lift.commute,cx.add,cx.mul,h.2 _ i hi,g.2 _ i hi]; ring
+
+-- Perfection of the pairing transfers vanishing to the second action,
+-- including paired non-self-dual modules.
++ cs.null (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (a : ℕ → ℕ → ℝ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (j : ℕ) (S : cx.Simple n B P) (C : cs.System n B P T r l e x y w) (A : cs.Arrows l d v p j) (U : strings.Action n B P T l e a f d v p)
+    (node : j < l) (q : ℕ → ℕ) (c : ℕ → ℝ) (s : ℝ) (H : polar.Invariant l f d v p q c s) (form : polar.Form d q c s)
+    (b : (ℕ → ℂ)) (X Y : ((ℕ → ℂ) → (ℕ → ℂ))) (path : walk.word B P (walk.source l y w v p s) b X Y) (dead : P b) : X = walk.empty ∧ Y = walk.empty
+  obtain ⟨left,right⟩ := cs.padding B P y w l d v p j A s b X Y path
+  have kill := cs.kills n B P T r l e x y w a f d v p j S C A U node s b X Y path dead
+  have first : X = walk.empty := by
+    funext u; funext i
+    by_cases test : i < d
+    · exact kill u i test
+    exact left u i (by omega)
+  refine ⟨first,?_⟩
+  funext t; funext i
+  by_cases hi : i < d
+  · have inv := lift.invariant l f v p s d q c H X Y (walk.generated B P y w l f v p s b X Y path)
+    obtain ⟨u,z,back,hit⟩ := form.perfect (Y t) i hi
+    have eq := inv z t
+    have clear : polar.pair d q c cx.zero t = complex.zero := by
+      apply polar.zero
+      intro k hk; rw [cx.zero]; ring
+    rw [first,walk.empty,clear,hit,complex.zero_add] at eq
+    exact eq
+  exact right t i (by omega)
+
++ cs.cancel (X Y : ((ℕ → ℂ) → (ℕ → ℂ))) (zero : lift.mix X Y (complex.neg complex.one) = walk.empty) : X = Y
+  funext u; funext i
+  apply roots.cancel
+  exact congrArg (fun M => M u i) zero
+
++ cs.independent (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (a : ℕ → ℕ → ℝ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (j : ℕ) (S : cx.Simple n B P) (C : cs.System n B P T r l e x y w) (A : cs.Arrows l d v p j) (U : strings.Action n B P T l e a f d v p)
+    (node : j < l) (q : ℕ → ℕ) (c : ℕ → ℝ) (s : ℝ) (H : polar.Invariant l f d v p q c s) (form : polar.Form d q c s) :
+    walk.independent B P (walk.source l y w v p s)
+  intro b t X Y Z W h g same
+  have diff := walk.add B P (walk.source l y w v p s) b t X Y Z W h g (complex.neg complex.one)
+  obtain ⟨left,right⟩ := cs.null n B P T r l e x y w a f d v p j S C A U node q c s H form (cx.add b (cx.mul (complex.neg complex.one) t)) (lift.mix X Z (complex.neg complex.one)) (lift.mix Y W (complex.neg complex.one)) diff same
+  exact ⟨cs.cancel X Z left,cs.cancel Y W right⟩
+
+-- Every quotient frame admits matrices. The resulting action is
+-- unique on the quotient for the chosen normalized generators.
+prop_structure cs.Descent (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (f : ℕ → ((ℕ → ℂ) → ℂ)) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (q : ℕ → ℕ) (c : ℕ → ℝ) (s : ℝ) :=
+  relations : cs.System n B P T r l e x y w
+  triangular : ∀ b X Y, walk.word B P (walk.source l y w v p s) b X Y → (triword.normal B P (cs.diag l x f v) (cs.letter l y v p 1) (cs.letter l w v p (-1))) b X
+  independent : walk.independent B P (walk.source l y w v p s)
+  action : ∀ m E z, cx.Frame n P m E z → ∃ M W,
+    lift.Extension n B P T l e f v p s d q c (lift.act m z M) (lift.act m z W) ∧
+    walk.Solution n B P (walk.source l y w v p s) (lift.act m z M) (lift.act m z W) ∧
+    cs.Faithful n P (lift.act m z M) ∧ cs.Faithful n P (lift.act m z W) ∧
+    ∀ U V, walk.Solution n B P (walk.source l y w v p s) U V →
+      ∀ b, cx.block n b → lift.act m z M b = U b ∧ lift.act m z W b = V b
+
++ cs.descend (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) (a : ℕ → ℕ → ℝ) (f : ℕ → ((ℕ → ℂ) → ℂ)) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (j : ℕ) (S : cx.Simple n B P) (C : cs.System n B P T r l e x y w) (A : cs.Arrows l d v p j) (U : strings.Action n B P T l e a f d v p)
+    (node : j < l) (q : ℕ → ℕ) (c : ℕ → ℝ) (s : ℝ) (H : polar.Invariant l f d v p q c s) (form : polar.Form d q c s)
+    (transport : walk.Transport n B P T l e x y w f v p s d q c) :
+    cs.Descent n B P T r l e x y w f d v p q c s
+  have independent := cs.independent n B P T r l e x y w a f d v p j S C A U node q c s H form
+  refine ⟨C,?_,independent,?_⟩
+  · intro b X Y path; exact (cs.normal n B P T r l e x y w a f d v p j S C A U s b X Y path).2
+  intro m E z frame
+  obtain ⟨M,W,plan,extend⟩ := transport m E z frame
+  have test := plan.test.mpr independent
+  obtain ⟨action,unique⟩ := extend test
+  have sol := (plan.finish test).2
+  have block : ∀ i < l, cx.block n (y i) ∧ cx.block n (w i) := by
+    intro i hi; exact (C.generators.inside i hi).2
+  obtain ⟨left,right⟩ := cs.both n B P S y w l d v p j A node s block _ _ sol
+  exact ⟨M,W,action,sol,left,right,unique⟩

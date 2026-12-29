@@ -1,0 +1,124 @@
+import algebra.quotient_generators
+
+-- Row i of the Cartan matrix evaluates each root on the ith
+-- normalized coroot. All bracket equalities are in the quotient.
+prop_structure cs.System (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ)) :=
+  generators : walk.Generators n B P T l e x y w
+  cartan : ∀ i < l, T (x i) ∧ ∀ k < l, P (B (x i) (x k))
+  weight : ∀ i < l, ∀ k < l,
+    P (cx.diff (B (x i) (y k)) (cx.mul (e k (x i)) (y k))) ∧
+    P (cx.diff (B (x i) (w k)) (cx.mul (complex.neg (e k (x i))) (w k)))
+  cross : ∀ i < l, ∀ k < l, i ≠ k → P (B (y i) (w k))
+  serre : ∀ i < l, ∀ k < l, i ≠ k → ∃ m,
+    e k (x i) = complex.sub complex.zero (rs.num m) ∧
+    P (function.iterate (B (y i)) (m+1) (y k)) ∧ P (function.iterate (B (w i)) (m+1) (w k))
+  positive : ∀ i < l, 0 < base.height r (e i)
+  shift : ∀ u v a b, roots.space n B P T u a → roots.space n B P T v b →
+    roots.space n B P T (fun t => complex.add (u t) (v t)) (B a b)
+  project : ∀ j < l, ∃ g, cx.Dual P g ∧ (∀ i < l, g (x i) = complex.of_real (mini.node j i)) ∧
+    ∀ u a, roots.space n B P T u a → base.height r u ≠ 0 → g a = complex.zero
+
++ cs.eigen (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (t a : (ℕ → ℂ)) (z : ℂ) (J : roots.eigen B P t a z) :
+    P (cx.diff (B t a) (cx.mul z a))
+  apply roots.vanish P S.ideal.sub n S.ideal.inside
+  intro f D; rw [cx.diff,D.lin.plus,D.lin.times,D.lin.times,J f D]; ring
+
+-- There is no backward step from a distinct simple root. The
+-- integral string length is therefore the negative Cartan entry.
++ cs.length (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r)
+    (u v : ((ℕ → ℂ) → ℂ)) (A : base.simple n B P T r u) (D : base.simple n B P T r v)
+    (neq : ¬ base.same T u v) (b h x y z t : (ℕ → ℂ)) (axis : base.Axis n B P K T u b)
+    (J : fund.Triple n B P T u h x y) (Z : roots.space n B P T v z) (W : roots.space n B P T (rs.neg v) t) :
+    ∃ m, v b = complex.sub complex.zero (rs.num m) ∧
+      P (function.iterate (B x) (m+1) z) ∧ P (function.iterate (B y) (m+1) t)
+  have X := J.plus
+  have Y := J.minus
+  have live : ¬ P x := by
+    intro h; apply J.live
+    rw [← J.comm,S.lie.skew x y X.1 Y.1]
+    exact S.ideal.sub.times _ _ (S.ideal.stable _ _ Y.1 h)
+  have nz : u (B x y) ≠ complex.zero := by
+    intro eq
+    have bad := congrArg complex.re eq
+    rw [J.comm,J.unit,rs.two,complex.add_re,complex.one_re,complex.zero_re] at bad; linarith
+  have inside : T (B x y) := by rw [J.comm]; exact J.torus
+  obtain ⟨m,k,up,down,rows,eq,last⟩ := rs.string n B P S K T R v u x y X Y inside A.1.1.2 live nz D.1.1.1
+  have bot : k = 0 := by
+    by_contra miss
+    have step := rows (m+1) (by omega)
+    have same : rs.move v (rs.neg u) 1 = (fun s => complex.sub (v s) (u s)) := by
+      funext s; simp only [rs.move,rs.neg,rs.num,sl2.num.real,complex.of_real_one] <;> ring
+    rw [rs.undo,same] at step
+    exact base.distinct n B P S K T R r reg u v A D neq step
+  refine ⟨m,?_,?_,?_⟩
+  · have val := stock.transfer n B P S K T R sys zero u u v b h x y axis J (by intro s hs; rfl) D.1.1
+    rw [J.comm,J.unit,bot,rs.zero,rs.two,val] at eq
+    apply rs.half; rw [eq,rs.twice]; ring
+  · by_contra bad
+    have upper := up (m+1) (by exact ⟨function.iterate (B x) (m+1) z,rs.iterate n B P S K T R u v x z X Z (m+1),bad⟩)
+    omega
+  by_contra bad
+  have rev := rs.iterate n B P S K T R _ _ y t Y W (m+1)
+  have neg : rs.move (rs.neg v) (rs.neg u) (m+1) = rs.neg (rs.move v u (m+1)) := by
+    funext s; simp only [rs.move,rs.neg] <;> ring
+  rw [neg] at rev
+  obtain ⟨o,J,hit⟩ := R.paired _ _ rev bad
+  have back : roots.space n B P T (rs.move v u (m+1)) o := by
+    have G : roots.space n B P T (rs.neg (rs.neg (rs.move v u (m+1)))) o := J
+    rw [rs.reverse] at G; exact G
+  have active : ¬ P o := by
+    intro dead; apply hit
+    rw [R.killing.sym _ _ rev.1 back.1,(R.killing.dual _ rev.1).kill _ dead]
+  have upper := up (m+1) (by exact ⟨o,back,active⟩); omega
+
++ cs.derive (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e) (x d y w : ℕ → (ℕ → ℂ))
+    (N : ∀ i < l, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i))
+    (H : walk.Generators n B P T l e x y w) : cs.System n B P T r l e x y w
+  have torus : ∀ i < l, T (x i) := by
+    intro i hi; have real := (N i hi).1.real
+    unfold rs.real at real; exact real.1
+  have diff : ∀ i < l, ∀ j < l, i ≠ j → ¬ base.same T (e i) (e j) := by
+    intro i hi j hj ne same
+    by_cases lt : j < i
+    · exact L.diff i hi j lt same
+    exact L.diff j hj i (by omega) (by intro t ht; exact (same t ht).symm)
+  refine ⟨H,?_,?_,?_,?_,?_,R.add,?_⟩
+  · intro i hi
+    refine ⟨torus i hi,?_⟩
+    intro j hj
+    exact ((zero _).mpr (torus j hj)).2 _ (torus i hi)
+  · intro i hi j hj
+    obtain ⟨b,C⟩ := H.triples j hj
+    exact ⟨cs.eigen n B P S _ _ _ (C.plus.2 _ (torus i hi)),cs.eigen n B P S _ _ _ (C.minus.2 _ (torus i hi))⟩
+  · intro i hi j hj ne
+    obtain ⟨b,C⟩ := H.triples i hi
+    obtain ⟨a,E⟩ := H.triples j hj
+    have sum := R.add _ _ _ _ C.plus E.minus
+    by_contra live
+    apply base.distinct n B P S K T R r D.regular _ _ (L.good j hj) (L.good i hi) (diff j hj i hi (by omega))
+    refine ⟨B (y i) (w j),⟨sum.1,?_⟩,live⟩
+    intro t ht
+    have eq : complex.sub (e i t) (e j t) = complex.add (e i t) (rs.neg (e j) t) := by rw [rs.neg]; ring
+    rw [eq]; exact sum.2 t ht
+  · intro i hi j hj ne
+    obtain ⟨b,C⟩ := H.triples i hi
+    obtain ⟨a,E⟩ := H.triples j hj
+    exact cs.length n B P S K T R sys zero r D.regular _ _ (L.good i hi) (L.good j hj) (diff i hi j hj ne) _ _ _ _ _ _ (N i hi).1 C E.plus E.minus
+  · intro i hi; exact (L.good i hi).1.2
+  intro j hj
+  obtain ⟨lin,pair⟩ := weight.units n B P K T R r l e L x d N
+  refine ⟨weight.dual K x d j,lin j hj,?_,?_⟩
+  · intro i hi; rw [pair i hi j hj,mini.node]
+    by_cases eq : i = j
+    · rw [if_pos (by omega),if_pos eq,complex.of_real_one]
+    rw [if_neg (by omega),if_neg eq,complex.of_real_zero]
+  intro u a A active
+  have zeroSpace := (roots.zero n B P S T _).mp ((zero _).mpr (N j hj).2.inside)
+  have orth : K a (d j) = complex.zero := by
+    by_contra hit
+    have real := D.regular.real
+    unfold rs.real at real
+    have eq := roots.opposite n B P S K R.killing T R.maximal.split.inside _ _ _ _ A zeroSpace hit r real.1
+    have bad := congrArg complex.re eq
+    simp at bad; apply active; unfold base.height; linarith
+  rw [weight.dual,orth,complex.zero_mul]

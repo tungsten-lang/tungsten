@@ -476,6 +476,13 @@ complete root list on any matching quotient for each diagram. Root
 subtraction and highest-root labels independently identify the same
 16 fundamental adjoints. Satori certifies each on the abstract quotient.
 
+For every ordered pair of distinct simple roots, the benchmark walks
+from αⱼ in direction αᵢ until it reaches the first missing root.
+It checks the resulting exponent against the Cartan entry. Each
+`diagram.Serre` proof gives the raising and lowering relations and
+the direct sum of the negative, Cartan and positive spaces modulo
+the ideal. Transposing the B₃ exponent table must fail.
+
 The [independent checks](classical_checks.rb) match all 1,284 classical
 roots against signed vectors paired with their coroots. Coverage includes
 B₂–B₈, C₃–C₈ and D₄–D₈, with the rank-two double bond counted once.
@@ -489,8 +496,11 @@ The benchmark recovers 55 minuscule orbits on 2,376 weight lines and
 checks both the coroot criterion and the Weyl dimension product.
 Satori derives the generator relations, highest line, irreducibility
 and matching Cartan weights for each. It certifies 14 symmetric forms,
-15 alternating forms and 26 pairings with dual modules under the Cartan
-and simple generators. Every A diagram exercises the arbitrary-rank
+15 alternating forms and 26 pairings with dual modules. For each of
+the 55 tables, `diagram.Descends` constructs actions preserving the
+pairing in every frame of a matching quotient. Tests damage the
+top coefficient, the zero padding and the path independence claim.
+Every A diagram exercises the arbitrary-rank
 natural module construction. Negative controls include truncated lists,
 repeated rows, a false reflection loop, a reversed bond, an incorrect
 opposite weight, a changed lowering parity and a false transpose sign.
@@ -503,6 +513,8 @@ traversal reverses their order, eliminates using the largest pivot
 first, and reconstructs every other matrix independently. It checks
 1,040 dependent paths across four C₄ modules and 704 across four A₄
 modules. The longest selected words have lengths seven and four.
+The mixed script also proves abstract descent for the 8-dimensional
+C₄ module and all four A₄ modules.
 
 The Tungsten specs cover [inventory and order](../../spec/dynkin_discovery_spec.w)
 and [fundamental modules](../../spec/fundamental_module_spec.w). Cases

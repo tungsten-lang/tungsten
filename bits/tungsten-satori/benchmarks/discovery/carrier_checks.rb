@@ -563,7 +563,48 @@ def check_simplicity(satori, path, only: nil, combined: false)
       "fundamental" => ["z h = complex.one", "z h = complex.zero"],
       "irreducible" => ["(live : ¬ P x)", "(live : P x)"]
     }],
+    "triangular_words" => ["triword", {
+      "reduce" => ["I (B a b) (lift.commute X Y)", "I (B a b) (lift.commute Y X)"],
+      "triangular" => ["G a X ∨ F a X", "G a X ∨ F a Y"]
+    }],
+    "chevalley_serre" => ["cs", {
+      "length" => ["(B x) (m+1) z", "(B x) m z"],
+      "derive" => ["cs.System n B P T r l e x y w", "cs.System n B P T r l e x w y"]
+    }],
+    "triangular_decomposition" => ["cs", {
+      "bracket" => ["h (a+b)", "h (a-b)"],
+      "split" => ["(fun t => t < 0)", "(fun t => 0 < t)"],
+      "support" => ["g (0-base.height r w)", "g (base.height r w)"],
+      "direct" => ["(dead : P (cx.add (cx.add a t) b))", "(dead : P (cx.add a t))"],
+      "decompose" => ["cs.Triangular n B P T r", "cs.Triangular n B P T cx.zero"]
+    }],
+    "minuscule_arrows" => ["cs", {
+      "high" => ["strings.op v p i 1", "strings.op v p i (-1)"],
+      "lower" => ["cs.unit (p t i)", "cs.unit t"],
+      "columns" => ["X (cs.unit 0) 0", "X (cs.unit 0) d"],
+      "vanish" => ["(F : lift.Finite d X)", "(F : lift.Finite (d+1) X)"]
+    }],
+    "minuscule_triangular" => ["cs", {
+      "positive" => ["0 < base.height r u", "base.height r u < 0"],
+      "negative" => ["base.height r u < 0", "0 < base.height r u"],
+      "head" => ["(dead : P b)", "(dead : cx.block n b)"]
+    }],
+    "faithful_action" => ["cs", {
+      "faithful" => ["(active : U x ≠ walk.empty)", "(active : U x = walk.empty)"],
+      "both" => ["cs.Faithful n P M", "cs.Faithful n P (fun a => walk.empty)"],
+      "iterate" => ["(lift.commute (U x)) k (U y)", "(lift.commute (U y)) k (U x)"],
+      "transfer" => ["(dead : P (function.iterate (B x) k y))", "(dead : P (function.iterate (B x) (k+1) y))"]
+    }],
+    "representation_descent" => ["cs", {
+      "kills" => ["(dead : P b)", "(dead : T b)"],
+      "padding" => ["cs.padded d X", "cs.padded 0 X"],
+      "null" => ["(form : polar.Form d q c s)", "(form : polar.Form 0 q c s)"],
+      "independent" => ["walk.independent B P", "walk.independent B T"],
+      "descend" => ["cs.Descent n B P T r l e x y w", "cs.Descent n B P T r l e x w y"]
+    }],
     "quotient_structure" => ["diagram", {
+      "serre" => ["diagram.Serre l a h", "diagram.Serre l a (fun i k => h k i)"],
+      "descend" => ["diagram.Descends l a d v p q c r j", "diagram.Descends l a d v p q c r (j+1)"],
       "analyze" => ["diagram.Structure n B P K T r l m", "diagram.Structure n B P K T r m l"],
       "derive" => ["base.Basis n B P K T r", "base.Basis n B P K P r"]
     }],
@@ -595,7 +636,7 @@ def check_simplicity(satori, path, only: nil, combined: false)
   tests = only.to_h { |file| [file, tests.fetch(file)] } if only
   broken = {}
   tests.each do |file, (prefix, changes)|
-    name = %w[base size tree diagram fund adj invt mini chain family stock weight signed strings polar lift walk].include?(prefix) || file.start_with?("complex_", "triangular_") ? file : "sl2_#{file}"
+    name = %w[base size tree diagram fund adj invt mini chain family stock weight signed strings polar lift walk cs triword].include?(prefix) || file.start_with?("complex_", "triangular_") ? file : "sl2_#{file}"
     prelude = File.expand_path("../../prelude/algebra/#{name}.sat", __dir__)
     src = File.read(prelude)
     abort "unexpected #{file} axiom" if src.match?(/^\s*(?:@\[[^\]]+\]\s*)?axiom\b/)
@@ -614,7 +655,7 @@ def check_simplicity(satori, path, only: nil, combined: false)
     out, ok, = run(satori, "--audit", "--no-cache", prelude)
     names = src.scan(/^\+ ([\w.]+)/).flatten
     abort out unless ok && out.scan(/^✓ ([\w.]+) :/).flatten == names
-    if %w[size tree diagram fund adj invt mini chain family stock weight signed strings polar lift walk].include?(prefix) || file == "diagram"
+    if %w[size tree diagram fund adj invt mini chain family stock weight signed strings polar lift walk cs triword].include?(prefix) || file == "diagram"
       check_quotient_mutations(satori, path, src, quotient_mutations(src, groups))
     else
       groups.each { |name, edits| check_ambient_failures(satori, path, src, name, edits) }
@@ -788,6 +829,7 @@ def run_cartan(satori, scope: :all)
                cartan_inventory quotient_weights quotient_labels signed_roots signed_count signed_inventory
                minuscule_action minuscule_form quotient_action
                quotient_generators commutator_paths operator_coroots minuscule_paths
+               triangular_words chevalley_serre triangular_decomposition minuscule_arrows minuscule_triangular faithful_action representation_descent
                fundamental_minuscule fundamental_path path_inventory quotient_fundamental
                fundamental_adjoint quotient_structure diagram]
     files.concat(%w[simple_roots root_axes simple_basis root_partition connected_dynkin]) unless scope == :topology

@@ -1269,6 +1269,27 @@ on positive roots and their negatives recovers every root space.
 The coroots determine the Cartan, so the generated subalgebra and P
 together span the ambient block.
 
+**Chevalley–Serre relations.** For distinct nodes i and j, the
+difference αⱼ − αᵢ cannot be a root. The
+[root-string argument](../../prelude/algebra/chevalley_serre.sat)
+therefore gives a zero backward length and a forward length of
+−αⱼ(hᵢ). One more step kills the vector modulo P, for both raising
+and lowering. The generator triples give the diagonal brackets.
+The off-diagonal mixed brackets vanish and the coroots act with
+the signed Cartan entries. The emitted `diagram.Serre` theorem
+ties the exponents to the recovered numbering. The
+[transport proof](../../prelude/algebra/faithful_action.sat) also
+gives the same vanishing identities for iterated commutators in
+every quotient representation.
+
+**Triangular decomposition.** The
+[three summands](../../prelude/algebra/triangular_decomposition.sat)
+span because the joint eigenspaces span. Regularity identifies height
+zero with the Cartan. Adding heights proves bracket closure for each
+sign. A nonzero class pairs under the Killing form with a joint
+eigenvector, and a nonzero pairing requires opposite heights. Thus a
+sum in P has all three components in P.
+
 **Operators on arbitrary bases.** For each minuscule table,
 [`walk.construct`](../../prelude/algebra/minuscule_paths.sat) supplies
 candidate operators for every quotient frame. An expression carries
@@ -1291,6 +1312,30 @@ global bracket preservation and invariant pairings. All successful
 choices of frame and expressions give the same action on the block
 for a fixed choice of normalized generators.
 
+**Descent for minuscule modules.** The
+[word reduction](../../prelude/algebra/triangular_words.sat) uses
+Jacobi to move opposite generators past pure words. It reduces the
+representative and the proposed operator together. On the
+[highest line](../../prelude/algebra/minuscule_triangular.sat),
+a positive word kills the highest vector and a negative word has
+zero top row. The remaining diagonal coefficient agrees with the
+fundamental weight, which kills P. Thus every word over the zero
+class has zero top coefficient.
+
+This family of operators is stable under simple commutators.
+[Induction on the lowering paths](../../prelude/algebra/minuscule_arrows.sat)
+first kills the entire highest column and then every column.
+Finiteness and zero padding give equality as operators. Perfection
+of the pairing forces the second operator to vanish as well.
+[Subtracting two paths](../../prelude/algebra/representation_descent.sat)
+now gives path independence. For a checked minuscule table with
+matching Cartan entries, `diagram.Descends` discharges the generator
+tests on every frame and proves uniqueness for fixed generators.
+Each action is faithful on the quotient. A simple generator acts
+nontrivially on the highest edge, so the kernel is a proper ideal.
+Maximality forces it to equal P. For the dual module with negated
+labels, the opposite generator witnesses nontriviality.
+
 **Classification boundary.** For an arbitrary quotient, `rootBound`
 uses [`torus.recognition`](../../prelude/algebra/sl2_diagram.sat)
 only below complex dimension 36. The input now includes
@@ -1300,10 +1345,12 @@ family, rank equations and a check for proposed root and weight tables.
 Recognition still supplies a compatible numbering. `dyn.census` derives
 the classical counts from this ordering using intervals in A and signed
 vectors in B, C and D. Only exceptional families need root tables.
-The construction gives candidate operators on every basis. Proving
-the generator tests always succeed for an arbitrary matching quotient
-remains open. Recognition still assumes the required full quotient
-representations and forms, so the sharp lower bounds remain conditional.
+For certified minuscule tables the quotient action and its invariant
+pairing now follow from the matching labels. Recognition still requires
+the dimension and form data for the relevant small representations.
+The descent argument uses one-dimensional weight lines and short
+strings. It does not cover general fundamental modules with weight
+multiplicities. The sharp lower bounds remain conditional.
 
 **Concrete upper bounds.** On the discovered C₄ and A₄ brackets the
 [solver](../../lib/exceptional_discovery.w) searches in simple coroot

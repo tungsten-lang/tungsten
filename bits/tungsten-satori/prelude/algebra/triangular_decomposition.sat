@@ -1,0 +1,213 @@
+import algebra.chevalley_serre
+
+-- Span of joint eigenspaces with the indicated heights, pulled back
+-- to representatives. No choice of root vectors or frame is required.
+-> cs.slice (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (g : ℝ → Prop) (x : (ℕ → ℂ)) : Prop :=
+  ∀ U, cx.Subspace U → (∀ a, P a → U a) →
+    (∀ w a, roots.space n B P T w a → g (base.height r w) → U a) → U x
+
++ cs.sub (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (g : ℝ → Prop) : cx.Subspace (cs.slice n B P T r g)
+  refine ⟨?_,?_,?_⟩
+  · intro U A dead root; exact A.zero
+  · intro a b X Y U A dead root; exact A.plus _ _ (X U A dead root) (Y U A dead root)
+  intro s a X U A dead root; exact A.times _ _ (X U A dead root)
+
++ cs.inside (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (g : ℝ → Prop) (x : (ℕ → ℂ)) (X : cs.slice n B P T r g x) : cx.block n x
+  apply X (cx.block n) _ S.ideal.inside
+  · exact ⟨S.ideal.inside _ S.ideal.sub.zero,cx.plus n,cx.scale n⟩
+  intro w a A h; exact A.1
+
++ cs.root (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (g : ℝ → Prop) (w : (ℕ → ℂ) → ℂ) (x : (ℕ → ℂ))
+    (X : roots.space n B P T w x) (h : g (base.height r w)) : cs.slice n B P T r g x
+  intro U A dead root; exact root w x X h
+
++ cs.bracket (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (r : (ℕ → ℂ)) (f g h : ℝ → Prop)
+    (add : ∀ a b, f a → g b → h (a+b))
+    (x y : (ℕ → ℂ)) (X : cs.slice n B P T r f x) (Y : cs.slice n B P T r g y) :
+    cs.slice n B P T r h (B x y)
+  intro U A dead root
+  have inside := cs.inside n B P S T r g y Y
+  have left : ∀ a, P a → U (B a y) := by
+    intro a d
+    rw [S.lie.skew a y (S.ideal.inside a d) inside]
+    exact A.times _ _ (dead _ (S.ideal.stable _ _ inside d))
+  apply X (fun a => U (B a y))
+  · refine ⟨left _ S.ideal.sub.zero,?_,?_⟩
+    · intro a b c d; rw [S.lie.plusL]; exact A.plus _ _ c d
+    intro s a c; rw [S.lie.timesL]; exact A.times _ _ c
+  · exact left
+  intro u a M ha
+  have right : ∀ b, P b → U (B a b) := by
+    intro b d; exact dead _ (S.ideal.stable _ _ M.1 d)
+  apply Y (fun b => U (B a b))
+  · refine ⟨right _ S.ideal.sub.zero,?_,?_⟩
+    · intro b c d e; rw [S.lie.plusR]; exact A.plus _ _ d e
+    intro s b c; rw [S.lie.timesR]; exact A.times _ _ c
+  · exact right
+  intro v b N hb
+  apply root _ _ (R.add u v a b M N)
+  unfold base.height; rw [complex.add_re]
+  exact add _ _ ha hb
+
++ cs.flat (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (w : ((ℕ → ℂ) → ℂ)) (x : (ℕ → ℂ))
+    (X : roots.space n B P T w x) (h : base.height r w = 0) : T x
+  apply (zero _).mp
+  refine ⟨X.1,?_⟩
+  intro t H
+  by_cases dead : P x
+  · exact S.ideal.stable _ _ (R.maximal.split.inside t H) dead
+  have eq : w t = complex.zero := by
+    by_contra ne
+    exact reg.strict w (by exact ⟨⟨x,X,dead⟩,t,H,ne⟩) h
+  have sub := cs.eigen n B P S t x _ (X.2 t H)
+  have same : cx.diff (B t x) (cx.mul (w t) x) = B t x := by
+    funext i; rw [eq]; simp only [cx.diff,cx.add,cx.mul] <;> ring
+  rw [same] at sub; exact sub
+
+-> cs.sum (L T U : (ℕ → ℂ) → Prop) (x : (ℕ → ℂ)) : Prop :=
+  ∃ a b c, L a ∧ T b ∧ U c ∧ x = cx.add (cx.add a b) c
+
++ cs.sum_sub (L T U : (ℕ → ℂ) → Prop) (A : cx.Subspace L) (D : cx.Subspace T) (C : cx.Subspace U) :
+    cx.Subspace (cs.sum L T U)
+  refine ⟨?_,?_,?_⟩
+  · refine ⟨cx.zero,cx.zero,cx.zero,A.zero,D.zero,C.zero,?_⟩
+    funext i; simp only [cx.add,cx.zero] <;> ring
+  · intro x y X Y
+    obtain ⟨a,b,c,I,J,H,e⟩ := X
+    obtain ⟨d,f,g,M,N,O,t⟩ := Y
+    refine ⟨cx.add a d,cx.add b f,cx.add c g,A.plus _ _ I M,D.plus _ _ J N,C.plus _ _ H O,?_⟩
+    rw [e,t]; funext i; simp only [cx.add] <;> ring
+  intro s x X
+  obtain ⟨a,b,c,I,J,H,e⟩ := X
+  refine ⟨cx.mul s a,cx.mul s b,cx.mul s c,A.times s _ I,D.times s _ J,C.times s _ H,?_⟩
+  rw [e]; funext i; simp only [cx.add,cx.mul] <;> ring
+
++ cs.split (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) :
+    ∀ x, cx.block n x → cs.sum (cs.slice n B P T r (fun t => t < 0)) T (cs.slice n B P T r (fun t => 0 < t)) x
+  have L := cs.sub n B P T r (fun t => t < 0)
+  have U := cs.sub n B P T r (fun t => 0 < t)
+  have M := R.maximal.split.sub
+  have middle : ∀ x, T x → cs.sum (cs.slice n B P T r (fun t => t < 0)) T (cs.slice n B P T r (fun t => 0 < t)) x := by
+    intro x X
+    refine ⟨cx.zero,x,cx.zero,L.zero,X,U.zero,?_⟩
+    funext i; simp only [cx.add,cx.zero] <;> ring
+  have gen := R.maximal.split.span
+  apply gen _ (cs.sum_sub _ _ _ L M U)
+  · intro x d
+    apply middle x
+    apply (zero x).mp
+    refine ⟨S.ideal.inside _ d,?_⟩
+    intro t H; exact S.ideal.stable _ _ (R.maximal.split.inside t H) d
+  intro x hx joint
+  obtain ⟨w,X⟩ := joint
+  by_cases low : base.height r w < 0
+  · refine ⟨x,cx.zero,cx.zero,cs.root n B P T r (fun t => t < 0) w x X low,M.zero,U.zero,?_⟩
+    funext i; simp only [cx.add,cx.zero] <;> ring
+  by_cases high : 0 < base.height r w
+  · refine ⟨cx.zero,cx.zero,x,L.zero,M.zero,cs.root n B P T r (fun t => 0 < t) w x X high,?_⟩
+    funext i; simp only [cx.add,cx.zero] <;> ring
+  exact middle x (cs.flat n B P S K T R zero r reg w x X (by linarith))
+
+-- A live vector pairs nontrivially with some joint eigenvector.
++ cs.detect (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (x : (ℕ → ℂ)) (X : cx.block n x) (live : ¬ P x) :
+    ∃ w y, roots.space n B P T w y ∧ K x y ≠ complex.zero
+  obtain ⟨y,Y,hit⟩ := R.killing.detect x X live
+  have D := R.killing.dual x X
+  have U : cx.Subspace (fun t => K t x = complex.zero) := by
+    refine ⟨D.kill _ S.ideal.sub.zero,?_,?_⟩
+    · intro a b A C; rw [D.lin.plus,A,C,complex.add_zero]
+    intro a b C; rw [D.lin.times,C,complex.mul_zero]
+  by_contra bad
+  apply hit
+  rw [R.killing.sym x y X Y]
+  have gen := R.maximal.split.span
+  have test : ∀ t, cx.block n t → roots.joint n B P T t → K t x = complex.zero := by
+    intro t H joint
+    obtain ⟨w,W⟩ := joint
+    rw [R.killing.sym t x H X]
+    by_contra nz; exact bad (by exact ⟨w,t,W,nz⟩)
+  exact gen (fun t => K t x = complex.zero) U D.kill test y Y
+
++ cs.support (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r)
+    (g : ℝ → Prop) (x : (ℕ → ℂ)) (X : cs.slice n B P T r g x)
+    (w : ((ℕ → ℂ) → ℂ)) (y : (ℕ → ℂ)) (Y : roots.space n B P T w y) (hit : K x y ≠ complex.zero) :
+    g (0-base.height r w)
+  by_contra bad
+  have D := R.killing.dual y Y.1
+  apply hit
+  apply X (fun t => K t y = complex.zero)
+  · refine ⟨D.kill _ S.ideal.sub.zero,?_,?_⟩
+    · intro a b A C; rw [D.lin.plus,A,C,complex.add_zero]
+    intro a b C; rw [D.lin.times,C,complex.mul_zero]
+  · exact D.kill
+  intro v a A h
+  by_contra nz
+  have real := reg.real
+  have eq := roots.opposite n B P S K R.killing T R.maximal.split.inside _ _ _ _ A Y nz r real.1
+  have same : 0-base.height r w = base.height r v := by
+    unfold base.height; rw [eq,complex.neg_re]; linarith
+  apply bad; rw [same]; exact h
+
++ cs.direct (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) (a t b : (ℕ → ℂ))
+    (A : (cs.slice n B P T r (fun t => t < 0)) a) (H : T t) (D : (cs.slice n B P T r (fun t => 0 < t)) b)
+    (dead : P (cx.add (cx.add a t) b)) : P a ∧ P t ∧ P b
+  have low := cs.inside n B P S T r _ a A
+  have high := cs.inside n B P S T r _ b D
+  have middle : cs.slice n B P T r (fun u => u = 0) t := by
+    apply cs.root n B P T r _ (fun _ => complex.zero) t ((roots.zero n B P S T t).mp ((zero t).mpr H))
+    exact complex.zero_re
+  have apart : ∀ w y, roots.space n B P T w y → K a y = complex.zero ∧ K t y = complex.zero ∧ K b y = complex.zero := by
+    intro w y Y
+    have F := R.killing.dual y Y.1
+    have eq := F.kill _ dead
+    rw [F.lin.plus,F.lin.plus] at eq
+    have neg := cs.support n B P S K T R r reg _ a A w y Y
+    have mid := cs.support n B P S K T R r reg _ t middle w y Y
+    have pos := cs.support n B P S K T R r reg _ b D w y Y
+    have first : K a y = complex.zero := by
+      by_contra hit
+      have h := neg hit
+      have m : K t y = complex.zero := by by_contra nz; have u := mid nz; linarith
+      have p : K b y = complex.zero := by by_contra nz; have u := pos nz; linarith
+      rw [m,p,complex.add_zero,complex.add_zero] at eq; exact hit eq
+    rw [first,complex.zero_add] at eq
+    have second : K t y = complex.zero := by
+      by_contra hit
+      have h := mid hit
+      have p : K b y = complex.zero := by by_contra nz; have u := pos nz; linarith
+      rw [p,complex.add_zero] at eq; exact hit eq
+    rw [second,complex.zero_add] at eq
+    exact ⟨first,second,eq⟩
+  refine ⟨?_,?_,?_⟩
+  · by_contra live
+    obtain ⟨w,y,Y,hit⟩ := cs.detect n B P S K T R a low live
+    exact hit (apart w y Y).1
+  · by_contra live
+    obtain ⟨w,y,Y,hit⟩ := cs.detect n B P S K T R t (R.maximal.split.inside t H) live
+    exact hit (apart w y Y).2.1
+  by_contra live
+  obtain ⟨w,y,Y,hit⟩ := cs.detect n B P S K T R b high live
+  exact hit (apart w y Y).2.2
+
+prop_structure cs.Triangular (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) :=
+  split : ∀ x, cx.block n x → cs.sum (cs.slice n B P T r (fun t => t < 0)) T (cs.slice n B P T r (fun t => 0 < t)) x
+  direct : ∀ a t b, (cs.slice n B P T r (fun t => t < 0)) a → T t → (cs.slice n B P T r (fun t => 0 < t)) b →
+    P (cx.add (cx.add a t) b) → P a ∧ P t ∧ P b
+  cartan : ∀ t u, T t → T u → P (B t u)
+  negative : ∀ a b, (cs.slice n B P T r (fun t => t < 0)) a → (cs.slice n B P T r (fun t => t < 0)) b → (cs.slice n B P T r (fun t => t < 0)) (B a b)
+  positive : ∀ a b, (cs.slice n B P T r (fun t => 0 < t)) a → (cs.slice n B P T r (fun t => 0 < t)) b → (cs.slice n B P T r (fun t => 0 < t)) (B a b)
+  stable : ∀ t, T t → ∀ g x, cs.slice n B P T r g x → cs.slice n B P T r g (B t x)
+
++ cs.decompose (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (reg : base.Regular n B P T r) : cs.Triangular n B P T r
+  refine ⟨cs.split n B P S K T R zero r reg,cs.direct n B P S K T R zero r reg,?_,?_,?_,?_⟩
+  · intro t u H J; exact ((zero u).mpr J).2 t H
+  · exact cs.bracket n B P S K T R r (fun t => t < 0) (fun t => t < 0) (fun t => t < 0) (by intro a b A D; linarith)
+  · exact cs.bracket n B P S K T R r (fun t => 0 < t) (fun t => 0 < t) (fun t => 0 < t) (by intro a b A D; linarith)
+  intro t H g x X
+  have mid : cs.slice n B P T r (fun u => u = 0) t := by
+    apply cs.root n B P T r _ (fun _ => complex.zero) t ((roots.zero n B P S T t).mp ((zero t).mpr H))
+    exact complex.zero_re
+  have add : ∀ u v, u = 0 → g v → g (u+v) := by
+    intro u v h k; have eq : u+v = v := by linarith
+    rw [eq]; exact k
+  exact cs.bracket n B P S K T R r (fun u => u = 0) g g add t x mid X

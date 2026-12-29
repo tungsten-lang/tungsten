@@ -1,0 +1,208 @@
+import algebra.triangular_words
+
+-- Extract the directed graph and the commuting squares from the
+-- weight labels. No order on the nonsimple roots is involved.
+prop_structure cs.Arrows (l d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (j : ℕ) :=
+  size : 0 < d
+  head : ∀ i < l, v 0 i = mini.node j i
+  tail : ∀ b, d ≤ b → ∀ i < l, v b i = 0
+  bound : ∀ b < d, ∀ i < l, p b i < d
+  back : ∀ b < d, ∀ i < l, p (p b i) i = b ∧ v (p b i) i = 0-v b i
+  parent : ∀ b < d, 0 < b → ∃ t < b, ∃ i < l, v t i = 1 ∧ p t i = b
+  cross : ∀ i < l, ∀ k < l, i ≠ k →
+    lift.commute (strings.op v p i 1) (strings.op v p k (-1)) = walk.empty
+
++ cs.index (l d : ℕ) (v : ℕ → (ℕ → ℝ))
+    (apart : ∀ b < d, ∀ c < b, ∃ i < l, v b i ≠ v c i)
+    (b c : ℕ) (hb : b < d) (hc : c < d) (eq : ∀ i < l, v b i = v c i) : b = c
+  by_cases lt : b < c
+  · obtain ⟨i,hi,ne⟩ := apart c hc b lt
+    exact False.elim (ne (eq i hi).symm)
+  by_cases gt : c < b
+  · obtain ⟨i,hi,ne⟩ := apart b hb c gt
+    exact False.elim (ne (eq i hi))
+  omega
+
++ cs.square (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ)
+    (paths : strings.paths l a d v p)
+    (apart : ∀ b < d, ∀ c < b, ∃ i < l, v b i ≠ v c i)
+    (i k : ℕ) (hi : i < l) (hk : k < l) (edge : (a i k = 0 ∧ a k i = 0) ∨ (0 < a i k ∧ 0 < a k i))
+    (x : (ℕ → ℂ)) (b : ℕ) (hb : b < d) :
+    strings.op v p i 1 (strings.op v p k (-1) x) b = strings.op v p k (-1) (strings.op v p i 1 x) b
+  obtain ⟨u,bu,si,ni,left⟩ := paths b hb i hi
+  obtain ⟨z,bz,sk,nk,right⟩ := paths b hb k hk
+  have t := left k hk
+  have r := right i hi
+  unfold strings.op
+  obtain ⟨h,g⟩ | ⟨h,g⟩ := edge
+  · have same : p (p b i) k = p (p b k) i := by
+      have X := paths _ u k hk
+      have Y := paths _ z i hi
+      apply cs.index l d v apart _ _ X.1 Y.1
+      intro j hj
+      rw [X.2.2.2.2 j hj,Y.2.2.2.2 j hj,t,r,left j hj,right j hj,h,g]; ring
+    have x1 : v (p b i) k = v b k := by rw [t,g]; ring
+    have x2 : v (p b k) i = v b i := by rw [r,h]; ring
+    rw [same,x1,x2]
+    by_cases s : v b i = 1
+    · rw [if_pos s,if_pos s]
+    rw [if_neg s,if_neg s]
+    by_cases o : v b k = -1
+    · rw [if_pos (by linarith)]
+    rw [if_neg (by linarith)]
+  have high : v b i ≤ 1 := by unfold mini.short at si; obtain q | q | q := si <;> linarith
+  have low : -1 ≤ v b k := by unfold mini.short at sk; obtain q | q | q := sk <;> linarith
+  by_cases s : v b i = 1
+  · rw [s] at t
+    rw [if_pos s,if_neg (by linarith)]
+    by_cases q : v b k = -1
+    · rw [q] at r; rw [if_pos (by linarith),if_neg (by linarith)]
+    rw [if_neg (by linarith)]
+  rw [if_neg s]
+  by_cases q : v b k = -1
+  · rw [q] at r; rw [if_pos (by linarith),if_neg (by linarith)]
+  rw [if_neg (by linarith)]
+
++ cs.arrows (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (j : ℕ) (cert : mini.check l a j d v)
+    (paths : strings.paths l a d v p) (bond : mini.bonds l a) (tail : ∀ b, d ≤ b → ∀ i < l, v b i = 0) :
+    cs.Arrows l d v p j
+  obtain ⟨node,pos,head,short,closed,apart,parent⟩ := cert
+  refine ⟨pos,head,tail,?_,?_,?_,?_⟩
+  · intro b hb i hi; exact (paths b hb i hi).1
+  · intro b hb i hi; exact ⟨(paths b hb i hi).2.1,(paths b hb i hi).2.2.2.1⟩
+  · intro b hb live
+    obtain ⟨t,ht,i,hi,one,step⟩ := parent b hb live
+    have H := paths t (by omega) i hi
+    refine ⟨t,ht,i,hi,one,?_⟩
+    apply cs.index l d v apart _ _ H.1 hb
+    intro k hk; rw [H.2.2.2.2 k hk,one,step k hk]; ring
+  intro i hi k hk ne
+  funext x; funext b
+  by_cases hb : b < d
+  · rw [lift.commute,cx.add,cx.mul,cs.square l a d v p paths apart i k hi hk (bond i hi k hk ne) x b hb,walk.empty,cx.zero]; ring
+  have off := tail b (by omega)
+  simp only [lift.commute,cx.add,cx.mul,strings.op,off i hi,off k hk,if_neg (by linarith),walk.empty,cx.zero] <;> ring
+
++ cs.trim_check (l : ℕ) (a : ℕ → ℕ → ℝ) (j d : ℕ) (v : ℕ → (ℕ → ℝ)) (C : mini.check l a j d v) :
+    mini.check l a j d (walk.trim d v)
+  obtain ⟨node,pos,head,short,closed,apart,parent⟩ := C
+  refine ⟨node,pos,?_,?_,?_,?_,?_⟩
+  · intro i hi; rw [walk.trim,if_pos pos,head i hi]
+  · intro b hb i hi; rw [walk.trim,if_pos hb]; exact short b hb i hi
+  · intro b hb i hi
+    obtain ⟨t,ht,step⟩ := closed b hb i hi
+    refine ⟨t,ht,?_⟩
+    intro k hk; simp only [walk.trim,if_pos ht,if_pos hb,step k hk]
+  · intro b hb c hc
+    obtain ⟨i,hi,ne⟩ := apart b hb c hc
+    refine ⟨i,hi,?_⟩
+    simp only [walk.trim,if_pos hb,if_pos (by omega)] <;> exact ne
+  intro b hb live
+  obtain ⟨c,hc,i,hi,one,eq⟩ := parent b hb live
+  refine ⟨c,hc,i,hi,?_,?_⟩
+  · rw [walk.trim,if_pos (by omega),one]
+  intro k hk; simp only [walk.trim,if_pos hb,if_pos (by omega),eq k hk]
+
+-> cs.unit (b i : ℕ) : ℂ := if i = b then complex.one else complex.zero
+
++ cs.zero (X : ((ℕ → ℂ) → (ℕ → ℂ))) (L : walk.linearOp X) : X cx.zero = cx.zero
+  have z : cx.mul complex.zero cx.zero = cx.zero := by funext i; simp only [cx.mul,cx.zero] <;> ring
+  have eq := (walk.map X L cx.zero cx.zero complex.zero).2
+  rw [z] at eq
+  rw [eq]; funext i; rw [cx.mul,cx.zero,complex.zero_mul]
+
++ cs.high (l d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (j : ℕ) (A : cs.Arrows l d v p j) (i : ℕ) (hi : i < l) :
+    strings.op v p i 1 (cs.unit 0) = cx.zero ∧ ∀ x, strings.op v p i (-1) x 0 = complex.zero
+  have head := A.head i hi
+  have nz : v 0 i ≠ -1 := by
+    rw [head,mini.node]
+    by_cases z : i = j
+    · rw [if_pos z]; linarith
+    rw [if_neg z]; linarith
+  constructor
+  · funext b
+    by_cases hit : v b i = 1
+    · have hb : b < d := by
+        by_contra bad
+        have q := A.tail b (by omega) i hi; linarith
+      have ne : p b i ≠ 0 := by
+        intro eq
+        have val := (A.back b hb i hi).2
+        rw [eq] at val; linarith
+      rw [strings.op,if_pos hit,cs.unit,if_neg ne,cx.zero]
+    rw [strings.op,if_neg hit,cx.zero]
+  intro x; rw [strings.op,if_neg (by linarith)]
+
++ cs.lower (l d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (j : ℕ) (A : cs.Arrows l d v p j) (t : ℕ) (ht : t < d) (i : ℕ) (hi : i < l) (hit : v t i = 1) :
+    strings.op v p i (-1) (cs.unit t) = cs.unit (p t i)
+  funext b
+  by_cases eq : b = p t i
+  · obtain ⟨back,lab⟩ := A.back t ht i hi
+    rw [eq,strings.op,if_pos (by linarith),back]; simp only [cs.unit,if_pos (by rfl)]
+  rw [cs.unit,if_neg eq,strings.op]
+  by_cases hb : b < d
+  · have ne : p b i ≠ t := by
+      intro z; apply eq; rw [← z,(A.back b hb i hi).1]
+    rw [if_neg ne]
+    by_cases s : v b i = -1
+    · rw [if_pos (by linarith)]
+    rw [if_neg (by linarith)]
+  rw [A.tail b (by omega) i hi,if_neg (by linarith)]
+
+-- An ideal of operators vanishing in the highest diagonal entry
+-- kills the entire highest column, then every column. The second
+-- induction uses the same lowering parents as the discovery pass.
++ cs.columns (l d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (j : ℕ) (A : cs.Arrows l d v p j) (K : ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)
+    (lin : ∀ X, K X → walk.linearOp X)
+    (top : ∀ X, K X → X (cs.unit 0) 0 = complex.zero)
+    (up : ∀ i < l, ∀ X, K X → K (lift.commute (strings.op v p i 1) X))
+    (down : ∀ i < l, ∀ X, K X → K (lift.commute (strings.op v p i (-1)) X)) :
+    ∀ b < d, ∀ X, K X → ∀ c < d, X (cs.unit b) c = complex.zero
+  have first : ∀ k ≤ d, ∀ c < k, ∀ X, K X → X (cs.unit 0) c = complex.zero := by
+    intro k
+    induction k with h c hc X H k ih h c hc X H
+    · omega
+    rw [succ_eq_add_one.nat] at h hc
+    by_cases z : c = 0
+    · rw [z]; exact top X H
+    obtain ⟨t,ht,i,hi,hit,eq⟩ := A.parent c (by omega) (by omega)
+    have row := ih (by omega) t (by omega) _ (up i hi X H)
+    rw [lift.commute,cx.add,cx.mul,(cs.high l d v p j A i hi).1,cs.zero X (lin X H),strings.op,if_pos hit,eq,cx.zero,complex.mul_zero,complex.add_zero] at row
+    exact row
+  have all : ∀ k ≤ d, ∀ b < k, ∀ X, K X → ∀ c < d, X (cs.unit b) c = complex.zero := by
+    intro k
+    induction k with h b hb X H c hc k ih h b hb X H c hc
+    · omega
+    rw [succ_eq_add_one.nat] at h hb
+    by_cases z : b = 0
+    · rw [z]; exact first d (by omega) c hc X H
+    obtain ⟨t,ht,i,hi,hit,eq⟩ := A.parent b (by omega) (by omega)
+    have row := ih (by omega) t (by omega) _ (down i hi X H) c hc
+    rw [lift.commute,cx.add,cx.mul,cs.lower l d v p j A t (by omega) i hi hit,eq] at row
+    have clear : strings.op v p i (-1) (X (cs.unit t)) c = complex.zero := by
+      rw [strings.op]
+      by_cases s : v c i = -1
+      · rw [if_pos (by linarith)]; exact ih (by omega) t (by omega) X H _ (A.bound c hc i hi)
+      rw [if_neg (by linarith)]
+    rw [clear] at row
+    exact (roots.cancel _ _ row).symm
+  exact all d (by omega)
+
++ cs.vanish (d : ℕ) (X : ((ℕ → ℂ) → (ℕ → ℂ))) (L : walk.linearOp X) (F : lift.Finite d X)
+    (columns : ∀ b < d, ∀ c < d, X (cs.unit b) c = complex.zero) :
+    ∀ x, ∀ c < d, X x c = complex.zero
+  intro x c hc
+  have span : ∀ k ≤ d, ∃ y, X y c = complex.zero ∧ ∀ b < k, y b = x b := by
+    intro k
+    induction k with h k ih h
+    · exact ⟨cx.zero,by rw [cs.zero X L,cx.zero],by intro b hb; omega⟩
+    rw [succ_eq_add_one.nat] at h ⊢
+    obtain ⟨y,dead,same⟩ := ih (by omega)
+    refine ⟨cx.add y (cx.mul (complex.sub (x k) (y k)) (cs.unit k)),?_,?_⟩
+    · rw [(L c).plus,(L c).times,dead,columns k (by omega) c hc]; ring
+    intro b hb
+    by_cases eq : b = k
+    · rw [eq,cx.add,cx.mul,cs.unit,if_pos (by rfl)]; ring
+    rw [cx.add,cx.mul,cs.unit,if_neg eq,same b (by omega)]; ring
+  obtain ⟨y,dead,same⟩ := span d (by omega)
+  rw [← F y x same c hc,dead]

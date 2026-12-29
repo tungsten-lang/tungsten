@@ -30,6 +30,22 @@ def inventory_rows(matrix, labels)
   [rows, edges]
 end
 
+# Infer each exponent independently of the Cartan entry by walking
+# from alpha_j in direction alpha_i to the first absent root.
+def serre_orders(rank, rows)
+  roots = rows.to_h { |row| [row, true] }
+  Array.new(rank) do |i|
+    Array.new(rank) do |j|
+      next 0 if i == j
+
+      row = Array.new(rank, 0)
+      row[j] = 1
+      row[i] += 1 while roots.key?(row)
+      row[i]
+    end
+  end
+end
+
 def inventory_proof(lines, name, matrix, labels, node)
   rank = matrix.size
   rows, edges = inventory_rows(matrix, labels)
@@ -48,6 +64,9 @@ def inventory_proof(lines, name, matrix, labels, node)
   end
   lines << "+ #{name}quotient : diagram.Count #{args}"
   lines << "  exact diagram.count #{args} #{next_row} #{name}stock"
+  diagram_matrix(lines, "#{name}orders", serre_orders(rank, rows), "ℕ")
+  lines << "+ #{name}serre : diagram.Serre #{rank} #{a} #{name}orders"
+  lines << "  apply diagram.serre" << "  unfold diagram.orders" << "  decide"
   return unless node
 
   lines << "+ #{name}adjoint : diagram.Action #{args} #{top} #{node}"
@@ -65,6 +84,8 @@ def check_inventory_proof(proof, name, matrix, labels)
   args = "#{matrix.size} #{name}.rootEntries #{rows.size} #{name}.rootCoordinates"
   lines << "+ #{name}.inventory : stock.check #{args} #{name}.rootNext"
   lines << "+ #{name}.rootCensus : diagram.Count #{args}"
+  diagram_matrix(lines, "#{name}.serreOrders", serre_orders(matrix.size, rows), "ℕ")
+  lines << "+ #{name}.serre : diagram.Serre #{matrix.size} #{name}.rootEntries #{name}.serreOrders"
   abort "wrong #{name} inventory" unless lines.all? { |line| proof.include?(line + "\n") }
   node = adjoint_node(matrix, labels)
   tag = proof[/^\+ #{name}\.fundamentalAdjoint : (.*)$/, 1]
@@ -85,7 +106,9 @@ def damaged_inventories(lines, broken)
   flipped = edges.map(&:dup)
   flipped[0][0] = 0
   diagram_matrix(lines, "control.loop", flipped, "ℕ")
+  diagram_matrix(lines, "control.reversed", serre_orders(3, rows).transpose, "ℕ")
   {
+    "exponent" => "diagram.orders 3 #{name}entries control.reversed",
     "truncated" => "stock.check 3 #{name}entries #{rows.size-1} #{name}coordinates #{name}next",
     "repeated" => "stock.check 3 #{name}entries #{rows.size} control.repeated #{name}next",
     "loop" => "stock.check #{args} control.loop",

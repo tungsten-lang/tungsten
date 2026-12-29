@@ -1,5 +1,6 @@
 import algebra.signed_inventory
-import algebra.minuscule_paths
+import algebra.representation_descent
+import algebra.triangular_decomposition
 import algebra.dynkin_family
 import algebra.path_inventory
 
@@ -14,6 +15,8 @@ prop_structure diagram.Nodes (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → 
     (family.chain l (fun i j => 0-complex.re (e j (x i))) c b ∨ family.branch l (fun i j => 0-complex.re (e j (x i))) c b)
   frame : cx.Simple n B P ∧ lift.Determined P T l x ∧ ∃ k E z, cx.Frame n P k E z
   generators : ∃ y w, walk.Generators n B P T l e x y w
+  triangular : cs.Triangular n B P T r
+  serre : ∀ y w, walk.Generators n B P T l e x y w → cs.System n B P T r l e x y w
   weights : ∀ a, (∀ i < l, ∀ j < l, a i j = 0-complex.re (e j (x i))) → weight.Realization n B P T l e a
   inventory : ∀ a, (∀ i < l, ∀ j < l, a i j = 0-complex.re (e j (x i))) →
     ∀ k v next, stock.check l a k v next →
@@ -59,6 +62,8 @@ prop_structure diagram.Structure (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) 
     have determined := lift.determine n B P S K T R sys zero r D l e L x d N
     refine ⟨x,d,N,G,tree.derive l _ _ G,⟨c,b,p,F,family.recognize l _ _ G c b p F⟩,
       ⟨S,determined,k,E,z,frame⟩,walk.generate n B P S K T R sys zero r D l e L x X determined,
+      cs.decompose n B P S K T R zero r D.regular,
+      (by intro y w H; exact cs.derive n B P S K T R sys zero r D l e L x d y w N H),
       weight.realize n B P S K T R sys zero r D l e L x d N,?_,
       invt.complete n B P S K T R sys zero r D l e L x X,?_,?_,?_,?_⟩
     · intro a labels k v next ok
@@ -184,3 +189,69 @@ prop_structure diagram.Structure (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) 
   refine ⟨M,f,A,V,I,⟨y,w,H,build⟩,k,E,Z,F,?_⟩
   intro X Y supplied
   exact lift.extend n B P T l e f v p r d q c x S sep a A V I k E Z F X Y supplied
+
+-- A checked minuscule table gives an actual action in every quotient
+-- frame. No choice of basis matrices or bracket tests is an input.
+-> diagram.Descends (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (q : ℕ → ℕ) (c : ℕ → ℝ) (r : ℝ) (j : ℕ) : Prop :=
+  ∀ n B P K T u m e x z, diagram.Nodes n B P K T u l m e x z →
+    (∀ i < l, ∀ b < l, a i b = 0-complex.re (e b (x i))) →
+    cs.Arrows l d (walk.trim d v) p j ∧ polar.Form d q c r ∧
+    ∃ y w f, cs.Descent n B P T u l e x y w f d (walk.trim d v) p q c r
+
++ diagram.descend (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) (q : ℕ → ℕ) (c : ℕ → ℝ) (r : ℝ) (j : ℕ)
+    (weights : diagram.Weights l a j d v) (short : mini.check l a j d v)
+    (cert : polar.check l a d v p q c r) (bond : mini.bonds l a) :
+    diagram.Descends l a d v p q c r j
+  intro n B P K T u m e x z D labels
+  obtain ⟨M,f,C⟩ := weights n B P K T u m e x z D labels
+  obtain ⟨S,sep,k,E,Z,F⟩ := D.frame
+  obtain ⟨y,w,H⟩ := D.generators
+  have check := walk.trimmed l a d v p q c r cert
+  have left := strings.build n B P T l e a f d _ p C check.1.2
+  have right := strings.build n B P T l e a f d _ p C (polar.dual l a d _ p q c r check)
+  have pair := polar.invariant l a d _ p q c r check f
+  have off : ∀ b, d ≤ b → ∀ i < l, walk.trim d v b i = 0 := by
+    intro b hb i hi; rw [walk.trim,if_neg (by omega)]
+  have transport := walk.transport n B P T l e x y w f _ p r d q c S sep H a left right pair off
+  have arrows := cs.arrows l a d _ p j (cs.trim_check l a j d v short) check.1.2 bond off
+  refine ⟨arrows,polar.form l a d v p q c r cert,y,w,f,?_⟩
+  exact cs.descend n B P T u l e x y w a f d (walk.trim d v) p j S (D.serre y w H) arrows left short.1 q c r pair (polar.form l a d v p q c r cert) transport
+
+-- h records the two Serre exponents for each ordered pair of nodes.
+-- The input matrix is the negative Cartan matrix.
+-> diagram.orders (l : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℕ → ℕ) : Prop :=
+  ∀ i < l, ∀ k < l, if i = k then h i k = 0 else sl2.num.real (h i k) = a i k + 1
+
+-> diagram.Serre (l : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℕ → ℕ) : Prop :=
+  diagram.orders l a h ∧
+  ∀ n B P K T u m e x z, diagram.Nodes n B P K T u l m e x z →
+    (∀ i < l, ∀ b < l, a i b = 0-complex.re (e b (x i))) →
+    cs.Triangular n B P T u ∧
+    ∃ y w, cs.System n B P T u l e x y w ∧ ∀ i < l, ∀ k < l, i ≠ k →
+      P (function.iterate (B (y i)) (h i k) (y k)) ∧ P (function.iterate (B (w i)) (h i k) (w k)) ∧
+      ∀ U, lift.Representation n B P U →
+        function.iterate (lift.commute (U (y i))) (h i k) (U (y k)) = walk.empty ∧
+        function.iterate (lift.commute (U (w i))) (h i k) (U (w k)) = walk.empty
+
++ diagram.serre (l : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℕ → ℕ) (orders : diagram.orders l a h) :
+    diagram.Serre l a h
+  refine ⟨orders,?_⟩
+  intro n B P K T u m e x z D labels
+  obtain ⟨y,w,H⟩ := D.generators
+  have C := D.serre y w H
+  refine ⟨D.triangular,y,w,C,?_⟩
+  intro i hi k hk ne
+  obtain ⟨b,entry,plus,minus⟩ := C.serre i hi k hk ne
+  have eq := orders i hi k hk
+  rw [if_neg ne,labels i hi k hk,entry,complex.sub_re,complex.zero_re,rs.num,complex.of_real_re] at eq
+  have count : h i k = b+1 := by
+    apply rs.inject
+    rw [rs.num,sl2.step.real,eq]
+    ring
+  rw [count]
+  refine ⟨plus,minus,?_⟩
+  intro U action
+  have S := D.frame.1
+  have I := H.inside i hi
+  have J := H.inside k hk
+  exact ⟨cs.transfer n B P S U action _ _ I.2.1 J.2.1 _ plus,cs.transfer n B P S U action _ _ I.2.2 J.2.2 _ minus⟩

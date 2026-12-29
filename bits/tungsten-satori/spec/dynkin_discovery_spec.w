@@ -92,6 +92,16 @@ use ../lib/satori
   script = lines.join("\n")
   if !script.contains?("+ probe.rootCensus : diagram.Count ") || script.contains?("+ probe.fundamentalAdjoint : diagram.Action ") != fundamental
     raise "missing quotient certificate " + label
+  if !script.contains?("+ probe.serre : diagram.Serre "+rank.to_s+" probe.rootEntries probe.serreOrders")
+    raise "missing ordered Serre exponents " + label
+  if label == "A2" || label == "C5" || label == "D6"
+    model = FundamentalModule.new(sys.cartan,0).build()
+    proof = []
+    census.minuscule(proof,"probe",0,model.weights)
+    census.pairing(proof,"probe",0,model)
+    text = proof.join("\n")
+    if !text.contains?("+ probe.rep1Descent : diagram.Descends ") || !text.contains?("probe.rep1Labels probe.rep1Short probe.rep1Form")
+      raise "missing minuscule descent " + label
   signed = label.starts_with?("B") || label.starts_with?("C") || label.starts_with?("D")
   if script.contains?("+ probe.signed : diagram.Signed ") != signed
     raise "wrong signed presentation " + label

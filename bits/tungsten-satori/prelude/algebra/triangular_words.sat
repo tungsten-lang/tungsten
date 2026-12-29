@@ -1,0 +1,245 @@
+import algebra.minuscule_paths
+
+-- A representative and its proposed operator are always reduced
+-- together. Every relation is modulo P in the first component.
+-> triword.valid (n : ℕ) (a : (ℕ → ℂ)) (X : ((ℕ → ℂ) → (ℕ → ℂ))) : Prop := cx.block n a ∧ walk.linearOp X
+
+prop_structure triword.Space (P : (ℕ → ℂ) → Prop) (I : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) :=
+  dead : ∀ a, P a → I a walk.empty
+  mix : ∀ a b X Y, I a X → I b Y → ∀ s, I (cx.add a (cx.mul s b)) (lift.mix X Y s)
+
++ triword.empty : walk.linearOp walk.empty
+  intro i; constructor
+  · intro a b; simp only [walk.empty,cx.zero] <;> ring
+  intro s b; simp only [walk.empty,cx.zero] <;> ring
+
++ triword.drop (P : (ℕ → ℂ) → Prop) (I : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) (J : triword.Space P I) (a b : (ℕ → ℂ)) (X : ((ℕ → ℂ) → (ℕ → ℂ)))
+    (eq : P (cx.diff a b)) (hit : I b X) : I a X
+  have h := J.mix _ _ _ _ (J.dead _ eq) hit complex.one
+  have x : cx.add (cx.diff a b) (cx.mul complex.one b) = a := by
+    funext i; simp only [cx.diff,cx.add,cx.mul] <;> ring
+  have y : lift.mix walk.empty X complex.one = X := by
+    funext u; funext i; simp only [lift.mix,walk.empty,cx.add,cx.mul,cx.zero] <;> ring
+  rw [x,y] at h; exact h
+
++ triword.flip (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (I : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) (J : triword.Space P I) (a b : (ℕ → ℂ)) (X Y : ((ℕ → ℂ) → (ℕ → ℂ)))
+    (A : cx.block n a) (D : cx.block n b) (hit : I (B a b) (lift.commute X Y)) :
+    I (B b a) (lift.commute Y X)
+  have h := J.mix _ _ _ _ (J.dead _ S.ideal.sub.zero) hit (complex.neg complex.one)
+  have x : cx.add cx.zero (cx.mul (complex.neg complex.one) (B a b)) = B b a := by
+    rw [S.lie.skew b a D A]; funext i; rw [cx.add,cx.zero,complex.zero_add]
+  have y : lift.mix walk.empty (lift.commute X Y) (complex.neg complex.one) = lift.commute Y X := by
+    funext u; funext i; simp only [lift.mix,lift.commute,walk.empty,cx.add,cx.mul,cx.zero] <;> ring
+  rw [x,y] at h; exact h
+
++ triword.pull (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (I : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) (J : triword.Space P I) (a : (ℕ → ℂ)) (X : ((ℕ → ℂ) → (ℕ → ℂ))) (A : triword.valid n a X) :
+    triword.Space P (fun b Y => I (B a b) (lift.commute X Y))
+  constructor
+  · intro b h
+    have eq : lift.commute X walk.empty = walk.empty := by
+      have zero : X cx.zero = cx.zero := by
+        have zz : cx.mul complex.zero a = cx.zero := by funext i; rw [cx.mul,cx.zero,complex.zero_mul]
+        funext i; rw [← zz,(A.2 i).times,cx.mul,complex.zero_mul,complex.zero_mul]
+      funext t; funext i; unfold lift.commute walk.empty
+      rw [zero]; simp only [cx.mul,cx.add,cx.zero] <;> ring
+    rw [eq]; exact J.dead _ (S.ideal.stable a b A.1 h)
+  intro b c Y Z H K s
+  have eq : lift.commute X (lift.mix Y Z s) = lift.mix (lift.commute X Y) (lift.commute X Z) s := by
+    funext t; funext i
+    unfold lift.commute lift.mix
+    simp only [cx.add,cx.mul,(A.2 i).plus,(A.2 i).times] <;> ring
+  rw [S.lie.plusR,S.lie.timesR,eq]
+  exact J.mix _ _ _ _ H K s
+
++ triword.jac (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (a b c : (ℕ → ℂ)) (X Y Z : ((ℕ → ℂ) → (ℕ → ℂ)))
+    (A : triword.valid n a X) (D : triword.valid n b Y) (C : triword.valid n c Z) :
+    lift.commute X (lift.commute Y Z) =
+      lift.mix (lift.commute (lift.commute X Y) Z) (lift.commute Y (lift.commute X Z)) complex.one
+  funext t; funext i
+  unfold lift.commute lift.mix
+  simp only [cx.add,cx.mul,(A.2 i).plus,(A.2 i).times,(D.2 i).plus,(D.2 i).times,(C.2 i).plus,(C.2 i).times] <;> ring
+
++ triword.cross (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (I : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) (J : triword.Space P I) (a b c : (ℕ → ℂ)) (X Y Z : ((ℕ → ℂ) → (ℕ → ℂ)))
+    (A : triword.valid n a X) (D : triword.valid n b Y) (C : triword.valid n c Z)
+    (one : I (B (B a b) c) (lift.commute (lift.commute X Y) Z))
+    (two : I (B b (B a c)) (lift.commute Y (lift.commute X Z))) :
+    I (B a (B b c)) (lift.commute X (lift.commute Y Z))
+  have eq : cx.mul complex.one (B b (B a c)) = B b (B a c) := by funext i; rw [cx.mul,complex.one_mul]
+  have h := J.mix _ _ _ _ one two complex.one
+  rw [eq,← S.lie.jac a b c A.1 D.1 C.1,← triword.jac n B P S a b c X Y Z A D C] at h; exact h
+
++ triword.push (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (I : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) (J : triword.Space P I) (a : (ℕ → ℂ)) (X : ((ℕ → ℂ) → (ℕ → ℂ))) (A : triword.valid n a X) :
+    triword.Space P (fun b Y => I (B b a) (lift.commute Y X))
+  constructor
+  · intro b h
+    apply triword.flip n B P S I J a b X walk.empty A.1 (S.ideal.inside b h)
+    exact (triword.pull n B P S I J a X A).dead _ h
+  intro b c Y Z H K s
+  have eq : lift.commute (lift.mix Y Z s) X = lift.mix (lift.commute Y X) (lift.commute Z X) s := by
+    funext t; funext i
+    simp only [lift.commute,lift.mix,cx.add,cx.mul,(A.2 i).plus,(A.2 i).times] <;> ring
+  rw [S.lie.plusL,S.lie.timesL,eq]
+  exact J.mix _ _ _ _ H K s
+
+-- A pure word is right nested and uses generators of only one sign.
+-> triword.pure (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (G : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) (a : (ℕ → ℂ)) (X : ((ℕ → ℂ) → (ℕ → ℂ))) : Prop :=
+  ∀ I : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop), (∀ b Y, G b Y → I b Y) →
+    (∀ b c Y Z, G b Y → I c Z → I (B b c) (lift.commute Y Z)) → I a X
+
+-> triword.contains (I G : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) : Prop := ∀ a X, G a X → I a X
+
++ triword.seed (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (G : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) : triword.contains (triword.pure B G) G
+  intro a X h I first step; exact first a X h
+
++ triword.step (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (G : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) (a b : (ℕ → ℂ)) (X Y : ((ℕ → ℂ) → (ℕ → ℂ)))
+    (h : G a X) (p : triword.pure B G b Y) : triword.pure B G (B a b) (lift.commute X Y)
+  intro I first step; exact step a b X Y h (p I first step)
+
++ triword.join (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (a b : (ℕ → ℂ)) (X Y : ((ℕ → ℂ) → (ℕ → ℂ))) (A : triword.valid n a X) (D : triword.valid n b Y) :
+    triword.valid n (B a b) (lift.commute X Y)
+  exact ⟨S.lie.closed _ _ A.1 D.1,(walk.combine X Y A.2 D.2 complex.one).2⟩
+
+-- Cartan elements preserve either sign. The bracket of opposite
+-- simple generators is Cartan, possibly zero modulo the ideal.
+prop_structure triword.Rules (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (H G F : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) :=
+  diagonal : triword.contains (triword.valid n) H
+  first : triword.contains (triword.valid n) G
+  second : triword.contains (triword.valid n) F
+  weight : ∀ a b X Y, H a X → G b Y → ∀ I, triword.Space P I → triword.contains I G → I (B a b) (lift.commute X Y)
+  opposite : ∀ a b X Y, F a X → G b Y → ∀ I, triword.Space P I → triword.contains I H → I (B a b) (lift.commute X Y)
+
+-- Commuting a diagonal element through a pure word stays in the
+-- span of pure words. Test this against an arbitrary linear subspace.
++ triword.preserve (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (H G F : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) (R : triword.Rules n B P H G F)
+    (b : (ℕ → ℂ)) (Y : ((ℕ → ℂ) → (ℕ → ℂ))) (h : triword.pure B G b Y) :
+    triword.valid n b Y ∧ ∀ a X, H a X → ∀ I, triword.Space P I → triword.contains I (triword.pure B G) →
+      I (B a b) (lift.commute X Y)
+  set Q := (fun c Z => ∀ a X, H a X → ∀ I, triword.Space P I → triword.contains I (triword.pure B G) →
+      I (B a c) (lift.commute X Z)) with dq
+  have prove : triword.pure B G b Y ∧ triword.valid n b Y ∧ Q b Y := by
+    apply h (fun c Z => triword.pure B G c Z ∧ triword.valid n c Z ∧ Q c Z)
+    · intro c Z J
+      refine ⟨triword.seed B G c Z J,R.first c Z J,?_⟩
+      rw [dq]; intro a X A I L W
+      exact R.weight a c X Z A J I L (by intro u V U; exact W u V (triword.seed B G u V U))
+    intro c d Z W J rest
+    obtain ⟨K,D,ih⟩ := rest
+    have C := R.first c Z J
+    refine ⟨triword.step B G c d Z W J K,triword.join n B P S c d Z W C D,?_⟩
+    rw [dq] at ih ⊢
+    intro a X A I L U
+    apply triword.cross n B P S I L a c d X Z W (R.diagonal _ _ A) C D
+    · apply R.weight a c X Z A J _ (triword.push n B P S I L d W D)
+      intro u V g; exact U _ _ (triword.step B G _ _ _ _ g K)
+    apply ih a X A _ (triword.pull n B P S I L c Z C)
+    intro u V g; exact U _ _ (triword.step B G _ _ _ _ J g)
+  rw [dq] at prove; exact prove.2
+
++ triword.reduce (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (H G F : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) (R : triword.Rules n B P H G F)
+    (b : (ℕ → ℂ)) (Y : ((ℕ → ℂ) → (ℕ → ℂ))) (h : triword.pure B G b Y) :
+    ∀ a X, F a X → ∀ I, triword.Space P I → triword.contains I H → triword.contains I (triword.pure B G) →
+      I (B a b) (lift.commute X Y)
+  set Q := (fun c Z => ∀ a X, F a X → ∀ I, triword.Space P I → triword.contains I H → triword.contains I (triword.pure B G) →
+    I (B a c) (lift.commute X Z)) with dq
+  have prove : triword.pure B G b Y ∧ Q b Y := by
+    apply h (fun c Z => triword.pure B G c Z ∧ Q c Z)
+    · intro c Z J
+      refine ⟨triword.seed B G c Z J,?_⟩
+      rw [dq]; intro a X A I L U V; exact R.opposite a c X Z A J I L U
+    intro c d Z W J rest
+    obtain ⟨K,ih⟩ := rest
+    have C := R.first c Z J
+    obtain ⟨D,stable⟩ := triword.preserve n B P S H G F R d W K
+    refine ⟨triword.step B G c d Z W J K,?_⟩
+    rw [dq] at ih ⊢
+    intro a X A I L U V
+    apply triword.cross n B P S I L a c d X Z W (R.second _ _ A) C D
+    · apply R.opposite a c X Z A J _ (triword.push n B P S I L d W D)
+      intro t M h; exact stable t M h I L V
+    apply ih a X A _ (triword.pull n B P S I L c Z C)
+    · intro t M k
+      apply triword.flip n B P S I L t c M Z (R.diagonal _ _ k).1 C.1
+      exact R.weight t c M Z k J I L (by intro u O g; exact V u O (triword.seed B G u O g))
+    intro u O g; exact V _ _ (triword.step B G _ _ _ _ J g)
+  rw [dq] at prove; exact prove.2
+
+-- Linear span of negative words, Cartan elements and positive words.
+-> triword.normal (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (H G F : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) (a : (ℕ → ℂ)) (X : ((ℕ → ℂ) → (ℕ → ℂ))) : Prop :=
+  ∀ I, triword.Space P I → triword.contains I H → triword.contains I (triword.pure B G) →
+    triword.contains I (triword.pure B F) → I a X
+
++ triword.span (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (H G F : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) :
+    triword.Space P (triword.normal B P H G F)
+  constructor
+  · intro a p I L h g f; exact L.dead _ p
+  intro a b X Y A D s I L h g f
+  exact L.mix _ _ _ _ (A I L h g f) (D I L h g f) s
+
++ triword.prefix (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (H G F : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) (R : triword.Rules n B P H G F) (Q : triword.Rules n B P H F G)
+    (a b : (ℕ → ℂ)) (X Y : ((ℕ → ℂ) → (ℕ → ℂ))) (A : G a X) (D : triword.normal B P H G F b Y) :
+    triword.normal B P H G F (B a b) (lift.commute X Y)
+  intro I L h g f
+  have C := R.first _ _ A
+  apply D _ (triword.pull n B P S I L a X C)
+  · intro t Z J
+    apply triword.flip n B P S I L t a Z X (R.diagonal _ _ J).1 C.1
+    exact R.weight t a Z X J A I L (by intro u V W; exact g u V (triword.seed B G u V W))
+  · intro c Z J; exact g _ _ (triword.step B G _ _ _ _ A J)
+  intro c Z J; exact triword.reduce n B P S H F G Q c Z J a X A I L h f
+
+-- Stabilizers are Lie subalgebras by Jacobi. This permits arbitrary
+-- binary trees in the source, even though one-sided words suffice.
+-> triword.stable (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (I : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) (a : (ℕ → ℂ)) (X : ((ℕ → ℂ) → (ℕ → ℂ))) : Prop :=
+  triword.valid n a X ∧ I a X ∧ ∀ b Y, triword.valid n b Y → I b Y → I (B a b) (lift.commute X Y)
+
++ triword.plus (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (I : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) (L : triword.Space P I) :
+    triword.Space P (triword.stable n B I)
+  constructor
+  · intro a h
+    refine ⟨⟨S.ideal.inside _ h,triword.empty⟩,L.dead _ h,?_⟩
+    intro b Y C hit; exact (triword.push n B P S I L b Y C).dead a h
+  intro a b X Y A D s
+  refine ⟨⟨cx.plus n _ _ A.1.1 (cx.scale n s b D.1.1),(walk.combine X Y A.1.2 D.1.2 s).1⟩,L.mix _ _ _ _ A.2.1 D.2.1 s,?_⟩
+  intro c Z C hit
+  exact (triword.push n B P S I L c Z C).mix a b X Y (A.2.2 c Z C hit) (D.2.2 c Z C hit) s
+
++ triword.close (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (I : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) (L : triword.Space P I) (a b : (ℕ → ℂ)) (X Y : ((ℕ → ℂ) → (ℕ → ℂ)))
+    (A : triword.stable n B I a X) (D : triword.stable n B I b Y) :
+    triword.stable n B I (B a b) (lift.commute X Y)
+  refine ⟨triword.join n B P S _ _ _ _ A.1 D.1,A.2.2 b Y D.1 D.2.1,?_⟩
+  intro c Z C hit
+  have u := A.2.2 _ _ (triword.join n B P S b c Y Z D.1 C) (D.2.2 c Z C hit)
+  have v := D.2.2 _ _ (triword.join n B P S a c X Z A.1 C) (A.2.2 c Z C hit)
+  have eq : cx.add (B a (B b c)) (cx.mul (complex.neg complex.one) (B b (B a c))) = B (B a b) c := by
+    rw [S.lie.jac a b c A.1.1 D.1.1 C.1]
+    funext i; simp only [cx.add,cx.mul] <;> ring
+  have op : lift.mix (lift.commute X (lift.commute Y Z)) (lift.commute Y (lift.commute X Z)) (complex.neg complex.one) =
+      lift.commute (lift.commute X Y) Z := by
+    rw [triword.jac n B P S a b c X Y Z A.1 D.1 C]
+    funext t; funext i; simp only [lift.mix,cx.add,cx.mul] <;> ring
+  have both := L.mix _ _ _ _ u v (complex.neg complex.one)
+  rw [eq,op] at both; exact both
+
++ triword.triangular (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (H G F : ((ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)) (R : triword.Rules n B P H G F) (Q : triword.Rules n B P H F G)
+    (J : (ℕ → ℂ) → ((ℕ → ℂ) → (ℕ → ℂ)) → ((ℕ → ℂ) → (ℕ → ℂ)) → Prop)
+    (seeds : ∀ a X Y, J a X Y → G a X ∨ F a X)
+    (a : (ℕ → ℂ)) (X Y : ((ℕ → ℂ) → (ℕ → ℂ))) (h : walk.word B P J a X Y) :
+    triword.valid n a X ∧ triword.normal B P H G F a X
+  have L := triword.span B P H G F
+  have sub := triword.plus n B P S _ L
+  have all : triword.stable n B (triword.normal B P H G F) a X := by
+    apply h (fun b U V => triword.stable n B (triword.normal B P H G F) b U)
+    · intro b p; exact sub.dead b p
+    · intro b U V s
+      obtain pos | neg := seeds b U V s
+      · refine ⟨R.first b U pos,?_,?_⟩
+        · intro I C t g f; exact g b U (triword.seed B G b U pos)
+        intro c Z D hit; exact triword.prefix n B P S H G F R Q b c U Z pos hit
+      refine ⟨Q.first b U neg,?_,?_⟩
+      · intro I C t g f; exact f b U (triword.seed B F b U neg)
+      intro c Z D hit I C t g f
+      have rev : triword.normal B P H F G c Z := by intro A M h v w; exact hit A M h w v
+      exact triword.prefix n B P S H F G Q R b c U Z neg rev I C t f g
+    · intro b c D E U V j k s; exact sub.mix b c D U j k s
+    intro b c D E U V j k; exact triword.close n B P S _ L b c D U j k
+  exact ⟨all.1,all.2.1⟩

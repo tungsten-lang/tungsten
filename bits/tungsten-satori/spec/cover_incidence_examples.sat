@@ -1,0 +1,16 @@
+import cover_incidence
+
++ incidence.test (n k h c d : ℝ)
+    (bound : 1 ≤ h*c+(n-h)*d)
+    (strict : k*c+(n-k)*d < 1)
+    (order : d ≤ c) : k ≤ h
+  have hit := incidence.large n k h c d bound strict order
+  linarith
+
++ incidence.same (a b c d x i n : ℝ)
+    (ia : a*n ≤ i) (ib : b*n ≤ i)
+    (ic : c*n ≤ i) (id : d*n ≤ i)
+    (small : a+b+c ≤ 3*d) (p : 0 ≤ n)
+    (budget : 4*i ≤ 4*x*n) :
+    (a+b+c)*n ≤ 3*x*n
+  exact incidence.strip a b c d x i i i i n ia ib ic id small p (by linarith)

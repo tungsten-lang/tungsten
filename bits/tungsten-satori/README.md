@@ -639,9 +639,13 @@ For the reconstructed C₄ and A₄ brackets, `--classified` also
 The proofs check the action, highest weight, irreducibility and invariant
 pairing of each module. For arbitrary competitors, `rootBound` still
 requires [compatible numbering, exceptional root tables and full quotient actions](benchmarks/discovery/EXCEPTIONAL.md#killing-form-and-root-spaces).
-The [extension theorem](prelude/algebra/quotient_action.sat) reduces the
-minuscule action and its invariance to checks on a quotient basis.
-Constructing compatible operators for that basis remains open.
+For each minuscule table, the [generation proof](prelude/algebra/quotient_generators.sat)
+and [operator construction](prelude/algebra/minuscule_paths.sat) give
+candidates on any quotient basis from the raising and lowering operators.
+Checking the generators against one basis is
+[equivalent to path independence](prelude/algebra/commutator_paths.sat).
+The solver checks these relations on concrete brackets. Proving they
+always hold for an arbitrary matching quotient remains open.
 
 The small real representation hypothesis fails for some competitors.
 Satori [constructs unitary examples](lib/unitary_certificate.w) with

@@ -1,0 +1,51 @@
+import algebra.commutator_paths
+
+-- Values outside the weight table are not part of the input. Give
+-- their arrows and diagonal operators the common zero extension.
+-> walk.trim (d : ℕ) (v : ℕ → (ℕ → ℝ)) (b : ℕ) : (ℕ → ℝ) :=
+  if b < d then v b else fun i => 0
+
++ walk.trimmed (l : ℕ) (a : ℕ → ℕ → ℝ) (d : ℕ) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ)
+    (q : ℕ → ℕ) (c : ℕ → ℝ) (r : ℝ) (C : polar.check l a d v p q c r) :
+    polar.check l a d (walk.trim d v) p q c r
+  have pos := C.1.1.1
+  refine ⟨⟨⟨pos,?_⟩,?_⟩,?_⟩
+  · obtain dual | plus | minus := C.1.1.2
+    · left
+      refine ⟨dual.1,?_⟩
+      intro b hb; simp only [walk.trim,if_pos hb,if_pos pos]; exact dual.2 b hb
+    · right; left; exact plus
+    right; right; exact minus
+  · intro b hb i hi
+    have step := C.1.2 b hb i hi
+    simp only [walk.trim,if_pos hb,if_pos step.1]
+  intro b hb
+  obtain ⟨bound,back,sign,sym,edges⟩ := C.2 b hb
+  refine ⟨bound,back,sign,sym,?_⟩
+  intro i hi
+  have hit := edges i hi
+  simp only [polar.other,walk.trim,if_pos bound,if_pos hb] at hit ⊢
+
+-> walk.axis (l : ℕ) (x : ℕ → (ℕ → ℂ)) (f : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ) : Prop :=
+  ∀ i < l, lift.commute (strings.op v p i 1) (strings.op v p i (-1)) = strings.cartan l f v (x i)
+
++ walk.coroot (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (T : (ℕ → ℂ) → Prop) (l : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x y w : ℕ → (ℕ → ℂ))
+    (f : ℕ → ((ℕ → ℂ) → ℂ)) (v : ℕ → (ℕ → ℝ)) (p : ℕ → ℕ → ℕ)
+    (d : ℕ) (a : ℕ → ℕ → ℝ) (H : walk.Generators n B P T l e x y w)
+    (A : strings.Action n B P T l e a f d v p) (tail : ∀ b, d ≤ b → ∀ j < l, v b j = 0) :
+    walk.axis l x f v p
+  intro i hi
+  obtain ⟨h,J⟩ := H.triples i hi
+  funext u; funext b
+  by_cases hb : b < d
+  · have eq := A.triple i hi _ _ _ _ J (by intro t ht; rfl) u b hb
+    have D := A.dual u b
+    have dead := D.kill _ (H.axes i hi)
+    rw [J.comm,cx.diff,D.lin.plus,D.lin.times] at dead
+    rw [roots.cancel _ _ dead,← eq,lift.commute,cx.add,cx.mul]; ring
+  have off := tail b (by omega)
+  have clear : stock.form l f (mini.pad l (v b)) (x i) = complex.zero := by
+    apply polar.zero
+    intro j hj
+    rw [mini.pad,if_pos hj,off j hj,complex.of_real_zero,complex.zero_mul]
+  simp only [lift.commute,cx.add,cx.mul,strings.op,off i hi,if_neg (by linarith),strings.cartan,clear] <;> ring

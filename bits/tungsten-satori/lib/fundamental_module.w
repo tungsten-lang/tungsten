@@ -119,10 +119,7 @@
 
   # Matrices are arrays of sparse columns in the generated basis.
   -> commutator(x,y,k)
-    out = {}
-    y[k].each -> (j,q) poly_add_scaled!(out,x[j],q)
-    x[k].each -> (j,q) poly_add_scaled!(out,y[j],q_neg(q))
-    out
+    operator_commutator(x,y,k)
 
   -> diagonal(coords,i)
     cols = []
@@ -134,40 +131,19 @@
       cols.push(q_zero?(value) ? {} : {k => value})
     cols
 
-  # Transport from Chevalley generators to the actual supplied bracket.
-  # Opposite vectors were rescaled when normalizing their coroots.
-  -> extend(lie,coords)
-    system = lie.roots
-    @action = Array.new(lie.n,nil)
-    system.diagonal.each_with_index -> (k,i) @action[k] = diagonal(coords,i)
-    seeds = []
-    system.simple.each_with_index -> (k,i)
-      j,scale = system.opposite[i]
-      @action[k] = @up[i]
-      @action[j] = @down[i].map(-> (col) poly_scale(col,q_div(Q_ONE,scale)))
-      seeds.push(k)
-      seeds.push(j)
-    queue = seeds.dup()
-    index = 0
-    while index < queue.size
-      i = queue[index]
-      index += 1
-      seeds.each -> (j)
-        row = lie.table[i][j]
-        if row == nil || row.size != 1
-          next
-        u = row.keys[0]
-        if @action[u] != nil
-          next
-        scale = q_div(Q_ONE,row[u])
-        cols = []
-        @weights.size.times -> (k)
-          cols.push(poly_scale(commutator(@action[i],@action[j],k),scale))
-        @action[u] = cols
-        queue.push(u)
-    if @action.include?(nil)
-      raise "roots: simple generators do not span the algebra"
-    verify(lie.table)
+  # Generate the Cartan too, then compare it with the independently
+  # discovered coroot coordinates. No basis vector is a required seed.
+  -> extend(lie,coords,paths = nil)
+    if paths == nil
+      paths = fundamental_paths(lie)
+    ops = []
+    @rank.times -> (i)
+      ops.push(@up[i])
+      ops.push(@down[i])
+    @action = paths.evaluate(ops)
+    lie.roots.diagonal.each_with_index -> (k,i)
+      if @action[k] != diagonal(coords,i)
+        raise "roots: commutator disagrees with Cartan action"
     self
 
   # Pair a highest vector with a lowest vector of the dual, then
@@ -406,8 +382,10 @@
     census = CartanInventory.new(system)
     census.emit(@lines,@name)
     modules = []
+    paths = fundamental_paths(@lie)
+    @lines.push("-- [@name] operator paths generators "+paths.letters.size.to_s+" rank "+paths.rank.to_s+" depth "+paths.depth.to_s+" checks "+paths.checks.size.to_s)
     system.simple.each_with_index -> (root,i)
-      model = FundamentalModule.new(system.cartan,i).build().extend(@lie,coords)
+      model = FundamentalModule.new(system.cartan,i).build().extend(@lie,coords,paths)
       modules.push(model)
       if model.minuscule
         census.minuscule(@lines,@name,i,model.weights)

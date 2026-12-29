@@ -463,6 +463,36 @@ def check_simplicity(satori, path, only: nil, combined: false)
       "edge" => ["(e i t)", "(e i x)"],
       "build" => ["strings.Action n B P T", "strings.Action n B T T"]
     }],
+    "quotient_generators" => ["walk", {
+      "recover" => ["(live : ¬ P u)", "(live : P u)"],
+      "step" => ["complex.add (u t) (v t)", "complex.sub (u t) (v t)"],
+      "spaces" => ["U (y i) ∧ U (w i)", "U (y i) ∧ U (y i)"],
+      "generate" => ["lift.Determined P T l x", "lift.Determined P T 0 x"]
+    }],
+    "commutator_paths" => ["walk", {
+      "jacobi" => ["(J : walk.row n B U b)", "(J : walk.row n B U a)"],
+      "mix" => ["(H : walk.row n B U a)", "(H : walk.row n B U b)"],
+      "kill" => ["(h : P a)", "(h : ¬ P a)"],
+      "propagate" => ["walk.check B G m E U V", "walk.check B G 0 E U V"],
+      "equal" => ["P (cx.diff a b)", "P (cx.diff b b)"],
+      "unique" => ["walk.independent B P G", "walk.independent B (cx.block n) G"],
+      "replay" => ["(E i) (M i) (W i)", "(E i) (M i) (W (i+1))"],
+      "force" => ["(same : walk.independent B P G)", "(same : walk.independent B P (fun a X Y => P a))"],
+      "criterion" => ["walk.check B G m E", "walk.check B G 0 E"]
+    }],
+    "operator_coroots" => ["walk", {
+      "trimmed" => ["walk.trim d v", "walk.trim 0 v"],
+      "coroot" => ["d ≤ b → ∀ j", "d < b → ∀ j"]
+    }],
+    "minuscule_paths" => ["walk", {
+      "cover" => ["walk.source l y w v p r", "walk.source 0 y w v p r"],
+      "generated" => ["lift.Generated l f v p r A D", "lift.Generated l f v p r D A"],
+      "operators" => ["r ≠ 0 → A = D", "r = 0 → A = D"],
+      "plan" => ["walk.axis l x f v p", "walk.axis l x f (polar.other r v) p"],
+      "construct" => ["m E z M W", "m E z M M"],
+      "change" => ["U a = X a ∧ V a = Y a", "U a = Y a ∧ V a = X a"],
+      "transport" => ["walk.Transport n B P T l e x y w", "walk.Transport n B P T l e x w y"]
+    }],
     "quotient_action" => ["lift", {
       "interpolate" => ["cx.Dual P (p i)", "cx.Dual P (p (i+1))"],
       "bracket" => ["lift.law B U (E i) (E j)", "lift.law B U (E i) (E i)"],
@@ -565,7 +595,7 @@ def check_simplicity(satori, path, only: nil, combined: false)
   tests = only.to_h { |file| [file, tests.fetch(file)] } if only
   broken = {}
   tests.each do |file, (prefix, changes)|
-    name = %w[base size tree diagram fund adj invt mini chain family stock weight signed strings polar lift].include?(prefix) || file.start_with?("complex_", "triangular_") ? file : "sl2_#{file}"
+    name = %w[base size tree diagram fund adj invt mini chain family stock weight signed strings polar lift walk].include?(prefix) || file.start_with?("complex_", "triangular_") ? file : "sl2_#{file}"
     prelude = File.expand_path("../../prelude/algebra/#{name}.sat", __dir__)
     src = File.read(prelude)
     abort "unexpected #{file} axiom" if src.match?(/^\s*(?:@\[[^\]]+\]\s*)?axiom\b/)
@@ -584,7 +614,7 @@ def check_simplicity(satori, path, only: nil, combined: false)
     out, ok, = run(satori, "--audit", "--no-cache", prelude)
     names = src.scan(/^\+ ([\w.]+)/).flatten
     abort out unless ok && out.scan(/^✓ ([\w.]+) :/).flatten == names
-    if %w[size tree diagram fund adj invt mini chain family stock weight signed strings polar lift].include?(prefix) || file == "diagram"
+    if %w[size tree diagram fund adj invt mini chain family stock weight signed strings polar lift walk].include?(prefix) || file == "diagram"
       check_quotient_mutations(satori, path, src, quotient_mutations(src, groups))
     else
       groups.each { |name, edits| check_ambient_failures(satori, path, src, name, edits) }
@@ -757,6 +787,7 @@ def run_cartan(satori, scope: :all)
     files = %w[quotient_rank quotient_dimension cartan_heights dynkin_topology dynkin_order dynkin_family dynkin_rank root_inventory
                cartan_inventory quotient_weights quotient_labels signed_roots signed_count signed_inventory
                minuscule_action minuscule_form quotient_action
+               quotient_generators commutator_paths operator_coroots minuscule_paths
                fundamental_minuscule fundamental_path path_inventory quotient_fundamental
                fundamental_adjoint quotient_structure diagram]
     files.concat(%w[simple_roots root_axes simple_basis root_partition connected_dynkin]) unless scope == :topology

@@ -4315,16 +4315,8 @@ use proof_portfolio
       s = Wassat.new(formula["nvars"], [], proof_mode, 0, true)
       s.load_flat(art,false,true)
     elsif drat_arm != nil && drat_arm != "staged" && art["raw"] != true
-      heavy = drat_arm == "heavy"
       s = Wassat.new(formula["nvars"], [], proof_mode, 0, true)
-      kmask = art["config"].kissat_search_pre_mask
-      s.want_kissat_search if ((kmask >> (heavy ? 1 : 0)) & 1) == 1
-      s.load_flat(art)
-      if heavy
-        s.enable_chrono
-        s.enable_shrink
-        s.enable_target_stable_only
-      s.enable_fixed_caps
+      s.load_preprocessed_drat(art, drat_arm == "heavy")
       wassat_free_art_flat(pre, art)
       pre = nil
     elsif long_staged

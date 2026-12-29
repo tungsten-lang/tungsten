@@ -81,12 +81,17 @@ run on all non-timing counters. The other 17 inputs await a retry.
 | `Dodecahedron-k7` | 1845.075 | 6,682,773 | 356,842 | 356,844 |
 | `ctl_4291_567_2_unsat-sc2013` | 3866.219 | 18,645,575 | 280,239 | 280,241 |
 
-All four runs stopped with two clause slots left, well before 5,000
-seconds. This matches the [fixed-capacity check](../lib/solver.w#L4904)
-in the [sequential DRAT worker](../lib/wassat.w#L4327). If reduction
-still leaves at most two slots, the solver retires that search. The
-profiles record the final counts without an explicit retirement reason.
-These runs used the unchanged candidate executable and configuration.
+All four candidate runs stopped with two clause slots left, well before
+5,000 seconds. The profiles recorded the final counts without an explicit
+retirement reason. On that release the sequential DRAT search used the
+[fixed-capacity check](../lib/solver.w#L4904) for worker threads. It
+retired a search if reduction still left at most two slots.
+
+The [serial light and heavy searches](../lib/solver.w#L5359) now allow
+clause tables to grow. The [regression test](../spec/flat_units_spec.w#L39)
+starts with two spare slots and checks that resuming after one conflict
+produces the same DRAT proof as an uninterrupted search with room to spare.
+The candidate measurements above predate this change.
 
 ## Four additional proofs on a separate release
 

@@ -681,7 +681,7 @@ RSpec.describe Tungsten::Interpreter do
   end
 
   it "raises error on yield without block" do
-    expect { run("-> bad\n  yield\nbad") }.to raise_error(Tungsten::Error, /without a block/)
+    expect { run("-> bad\n  yield\nbad") }.to raise_error(Tungsten::Error, /no block given/)
   end
 
   # Arrays, ranges, chars, receiver dispatch

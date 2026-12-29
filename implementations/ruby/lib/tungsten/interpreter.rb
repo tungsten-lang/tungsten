@@ -3003,6 +3003,8 @@ module Tungsten
 
           undefined_name(name, node)
         elsif node.has_parens
+          # A variable that holds no block, such as a `&block` that got none.
+          missing_block(node) unless func.equal?(Environment::UNDEFINED)
           undefined_method(self_obj, node) if self_obj
 
           unknown_function(name, node)
@@ -3088,7 +3090,8 @@ module Tungsten
       params = func.args || EMPTY_ARGS
       method_env = new_param_env(closure_env, params, func, barrier: true)
 
-      if func.param_types.nil? && bind_exact_small_args_from_nodes(method_env, params, arg_nodes, func.splat_index, func.memo_cache)
+      if func.param_types.nil? && !func.block &&
+         bind_exact_small_args_from_nodes(method_env, params, arg_nodes, func.splat_index, func.memo_cache)
         return execute_callable_body(func, method_env, block)
       end
 
@@ -3104,10 +3107,12 @@ module Tungsten
         return memo[args]
       end
 
+      count = args.size
+      args, block = bind_block_param(method_env, func.block, params, args, func.splat_index, block) if func.block
       bind_params(method_env, params, args, func.splat_index, func.param_types, func.closure_self)
 
       if func.splat_index.nil? && args.size > params.size
-        raise Tungsten::Error, "too many arguments for '#{func.name}' (#{args.size} for #{params.size})"
+        raise Tungsten::Error, "too many arguments for '#{func.name}' (#{count} for #{params.size})"
       end
 
       result = execute_callable_body(func, method_env, block)
@@ -3375,7 +3380,7 @@ module Tungsten
     end
 
     def visit_yield(node)
-      runtime_error("yield called without a block", node: node) unless @current_block
+      missing_block(node) unless @current_block
 
       invoke_block_from_nodes(@current_block, node.args)
     end
@@ -3707,15 +3712,11 @@ module Tungsten
       parent_env = method.defining_env || method.defining_class&.defining_env || @root_env
       method_env = new_param_env(parent_env, params, method, barrier: true)
 
-      if method.block_param && !block && args.size > params.size && args.last.is_a?(Tungsten::AST::Def)
-        args = args.dup
-        block = args.pop
+      if method.block_param
+        args, block = bind_block_param(method_env, method.block_param, params, args, method.splat_index, block)
       end
 
       bind_params(method_env, params, args, method.splat_index, method.param_types, recv)
-      if method.block_param && method.block_param.name.to_s != "&"
-        method_env.set(method.block_param.name.to_s, block)
-      end
 
       execute_bound_w_method(recv, method, method_env, block, call_node)
     end
@@ -3741,14 +3742,10 @@ module Tungsten
       end
 
       args = evaluate_args(arg_nodes)
-      if method.block_param && !block && args.size > params.size && args.last.is_a?(Tungsten::AST::Def)
-        args = args.dup
-        block = args.pop
+      if method.block_param
+        args, block = bind_block_param(method_env, method.block_param, params, args, method.splat_index, block)
       end
       bind_params(method_env, params, args, method.splat_index, method.param_types, recv)
-      if method.block_param && method.block_param.name.to_s != "&"
-        method_env.set(method.block_param.name.to_s, block)
-      end
 
       execute_bound_w_method(recv, method, method_env, block, call_node)
     end
@@ -7040,6 +7037,20 @@ module Tungsten
       end
     end
 
+    # Binds `&block`, and answers the arguments that are left and the block that
+    # `yield` runs. One argument more than the parameters takes the block's
+    # place. If it is no block, only calling it is an error.
+    def bind_block_param(env, block_param, params, args, splat_index, block)
+      value = block
+      if !block && args.size > params.size && (splat_index.nil? || args.last.is_a?(AST::Def))
+        value = args.last
+        args = args[0...-1]
+        block = value if value.is_a?(AST::Def) || value.is_a?(AST::Block)
+      end
+      env.set(block_param.name.to_s, value) unless block_param.name.to_s == "&"
+      [args, block]
+    end
+
     def bind_params(env, params, args, splat_index, param_types, receiver)
       len = params.size
       if splat_index
@@ -7119,8 +7130,8 @@ module Tungsten
       end
     end
 
-    def missing_block
-      runtime_error("no block given")
+    def missing_block(node = nil)
+      runtime_error("no block given", node: node)
     end
 
     def call_lambda_with_values(func, values)

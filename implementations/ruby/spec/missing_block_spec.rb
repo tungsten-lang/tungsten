@@ -54,4 +54,34 @@ RSpec.describe "a method that calls its block" do
       out
     W
   end
+
+  it "is an error for yield" do
+    expect(run("-> once(x)\n  yield x\nbegin\n  once(3)\nrescue e\n  \"[e]\"")).to eq("no block given")
+  end
+
+  {
+    "a function" => [ "-> apply(n, &block)\n  block(n) + block(2)\n", "apply" ],
+    "a method" => [ "+ Box\n  -> apply(n, &block)\n    block(n) + block(2)\nbox = Box.new\n", "box.apply" ]
+  }.each do |kind, (definition, name)|
+    it "is called by its name in #{kind}" do
+      expect(run("#{definition}#{name}(1) -> (x)\n  x * 3")).to eq(9)
+      expect(run("#{definition}f = -> (x) x * 10\n#{name}(1, f)")).to eq(30)
+    end
+
+    it "is an error in #{kind} that got none, or something else in its place" do
+      [ "#{name}(1)", "#{name}(1, \"b\")", "#{name}(1, 5)", "#{name}(1, [1, 2])", "#{name}(1, nil)" ].each do |call|
+        expect(run("#{definition}begin\n  #{call}\nrescue e\n  \"[e]\"")).to eq("no block given")
+      end
+    end
+  end
+
+  it "is nil in a function that got none" do
+    definition = "-> has(&block)\n  block == nil ? \"none\" : \"some\"\n"
+    expect(run("#{definition}[has(), has(5)]")).to eq(%w[none some])
+  end
+
+  it "does not hide an argument too many" do
+    expect { run("-> two(n, &block)\n  block(n)\ntwo(3, 4, 5)") }
+      .to raise_error(/too many arguments for 'two' \(3 for 1\)/)
+  end
 end

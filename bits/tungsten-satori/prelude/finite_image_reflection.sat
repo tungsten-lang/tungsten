@@ -1,0 +1,32 @@
+-- Reflection in the image of the signed average interchanges
+-- the two isometric maps and takes normals to normals.
+import finite_double_completion
+
+-> fjp.reflect (d : ℕ) (R : ℕ → ℕ → ℝ) (v : ℕ → ℝ) : ℕ → ℝ :=
+  fun i => 2*fp.apply d R v i-v i
+
++ fjp.dot (d : ℕ) (R : ℕ → ℕ → ℝ) (v w : ℕ → ℝ) :
+    finite_l2.dot d (fjp.reflect d R v) w =
+      2*finite_l2.dot d (fp.apply d R v) w-finite_l2.dot d v w
+  rw [fjp.reflect,fpl.sub]
+  change finite_l2.dot d (fdj.scale 2 (fp.apply d R v)) w-finite_l2.dot d v w =
+    2*finite_l2.dot d (fp.apply d R v) w-finite_l2.dot d v w
+  rw [fdj.left]
+
++ fjp.iso (d : ℕ) (R : ℕ → ℕ → ℝ) (r : fp.proj d R) (v w : ℕ → ℝ) :
+    finite_l2.dot d (fjp.reflect d R v) (fjp.reflect d R w) = finite_l2.dot d v w
+  rw [fjp.dot,finite_l2.dot_comm,fjp.dot,finite_l2.dot_comm d v,fjp.dot,
+    ←fp.pair d R r w v,fp.adjoint d R r v w,finite_l2.dot_comm d v (fp.apply d R w),finite_l2.dot_comm d w v]; ring
+
++ fjp.swap (d : ℕ) (F G : α → ℕ → ℝ) (h : fhn.pair d F G) (a : ℝ) (e : a*a = 1)
+    (S : α → ℕ → ℝ) (f : S = fvc.avg d F G a)
+    (R : ℕ → ℕ → ℝ) (b : ∀ i < d, ∃ x, R i = S x)
+    (t : ∀ i < d, ∀ x, finite_l2.dot d (R i) (S x) = S x i) (x : α) :
+    ∀ i < d, fjp.reflect d R (G x) i = a*F x i
+  intro i hi
+  have m : finite_l2.dot d (R i) (G x) = a*S x i
+    rw [←t i hi]
+    obtain ⟨y,v⟩ := b i hi
+    rw [v,f,finite_l2.dot_comm,(fvc.pair d F G a h e x y).2,finite_l2.dot_comm]
+  rw [fjp.reflect,fp.apply,m,f,fvc.avg,fpl.add,if_pos hi,fdj.scale]
+  linear_combination (G x i)*e

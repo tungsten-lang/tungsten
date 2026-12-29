@@ -4364,6 +4364,14 @@ Optional:
 * `import finite_twenty_one_completion` [preserves any prefix of 1,107 through 1,128 lines in dimension 47 at absolute cosine 1/7](prelude/finite_twenty_one_completion.sat). [Tests](spec/finite_twenty_one_completion_spec.sat)
 * `import simple_pairing_twenty_one` [reduces the dimension-47 list criterion to 1,107 lines](prelude/simple_pairing_twenty_one.sat). [Tests](spec/simple_pairing_twenty_one_spec.sat)
 * `import graph47_twenty_one_sample` [uses 939 ordered rows or 27 successful choices from a valid 912-row prefix](prelude/graph47_twenty_one_sample.sat). [Tests](spec/graph47_twenty_one_sample_spec.sat)
+* `import finite_signed_dimension` [bounds a reflected trace by projector overlap after removing two common normals](prelude/finite_signed_dimension.sat). [Tests](spec/finite_signed_dimension_spec.sat)
+* `import finite_signed_codimension` [counts scalar tests for opposite signs and forces one kernel to have large image](prelude/finite_signed_codimension.sat). [Tests](spec/finite_signed_codimension_spec.sat)
+* `import finite_reflection_selection` [extracts a sign functional from one normal or a separated normal plane](prelude/finite_reflection_selection.sat). [Tests](spec/finite_reflection_selection_spec.sat)
+* `import finite_reflection_cases` [balances the squared trace and overlap for each possible codimension](prelude/finite_reflection_cases.sat). [Tests](spec/finite_reflection_cases_spec.sat)
+* `import finite_reflection_completion` [completes and recognizes missing lines for k ≥ 47, d < k and d(d−1) < 11(k+1)](prelude/finite_reflection_completion.sat). [Tests](spec/finite_reflection_completion_spec.sat)
+* `import finite_twenty_three_completion` [preserves prefixes of 1,105 through 1,128 lines in dimension 47 at absolute cosine 1/7](prelude/finite_twenty_three_completion.sat). [Tests](spec/finite_twenty_three_completion_spec.sat)
+* `import simple_pairing_twenty_three` [reduces the dimension-47 diagonal criterion to 1,105 lines](prelude/simple_pairing_twenty_three.sat). [Tests](spec/simple_pairing_twenty_three_spec.sat)
+* `import graph47_twenty_three_sample` [uses 937 ordered rows or 25 successful choices from a valid 912-row prefix](prelude/graph47_twenty_three_sample.sat). [Tests](spec/graph47_twenty_three_sample_spec.sat)
 * `import dyadic_projective_maps` proves asymptotic restriction from
   an integral map realizing a nonzero multiple of a finite target.
   `xw.projective` also allows pointwise dyadic maps and an arbitrary

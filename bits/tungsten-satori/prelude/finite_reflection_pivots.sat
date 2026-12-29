@@ -1,0 +1,58 @@
+-- Either a single common normal or a separated plane gives
+-- a one-coordinate defect. The number of image tests is free.
+import finite_signed_codimension
+
++ fjp.signs (k n d c j m0 : ℕ) (nz : 0 < k) (size : c ≤ j+j+1) (three : 3 ≤ m0)
+    (A : ℕ → ℕ → ℝ) (M : ℕ → ℕ → ℕ → ℝ) (p : ∀ i < d, smq.sym (M i))
+    (g : fbt.cross k d M) (u v w : ℕ → ℝ)
+    (f : fpl.normal d (fbt.B k M u) w) (q : fpl.normal d (fbt.B k M v) w)
+    (h : finite_l2.dot d w w = 1) (pair : fhn.pair d (fbt.B k M u) (fbt.B k M v))
+    (a : ℝ) (e : a*a = 1)
+    (r : ∀ x, fva.side d (fbt.B k M u) (fbt.B k M v) a x → ∀ i, finite_l2.dot d w (fbt.B k M i x) = 0)
+    (type0 : fxt.thin d (fbt.B k M u) (fbt.B k M v) ∨ ∃ z0, fjn.plane d (fbt.B k M u) (fbt.B k M v) z0 w ∧
+      fjn.full d (fbt.B k M u) (fbt.B k M v) ∧ ∀ x, fva.side d (fbt.B k M u) (fbt.B k M v) (-a) x → ∀ i, finite_l2.dot d z0 (fbt.B k M i x) = 0)
+    (cut : fjn.cut d c (fbt.B k M u) (fbt.B k M v) (-a) (fvc.avg d (fbt.B k M u) (fbt.B k M v) (-a)))
+    (b : ¬fvc.width d (2+(j+1)) (fbt.B k M u) (fbt.B k M v) (-a))
+    (minor : fvc.minor d n m0 A (fbt.B k M) u v (-a) w)
+    (same : ∀ i < n, ∀ y, finite_l2.dot d y (fbt.B k M (A i) (A i)) = finite_l2.dot d y (fbt.B k M u u)) :
+    fvc.signs d n A (fbt.B k M) u
+  let S := fvc.avg d (fbt.B k M u) (fbt.B k M v) (-a)
+  have a0 : (-a)*(-a) = 1 := by linarith
+  have o : fvc.onto d S
+    rw [S_def]; exact fjn.signed k d (fbt.rows k M u) (fbt.rows k M v) (-a)
+  obtain ⟨T,m⟩ := fvc.choose d S (fbt.B k M) o
+  have t := fvc.act k d M p g u v (-a) S S_def T m
+  let W := fun i x => finite_l2.dot d w (fbt.B k M i x)
+  have y : ∀ i x, W i x = finite_l2.dot d w (fbt.B k M i x) := by rw [W_def]; intro i x; rfl
+  obtain ⟨R,row⟩ := fjn.rows k d M u v w a r S S_def o W y
+  have z : ∀ i j, W i j = W j i := by intro i j; rw [y,y j i,fbt.flip k d M p]
+  have j0 : fpl.normal d S w := by intro x; rw [S_def,fvc.right,f x,q x]; ring
+  rw [←S_def] at cut
+  have wide : ∀ m, m+m ≤ c+1 → ∀ P, ∃ x, fva.side d (fbt.B k M u) (fbt.B k M v) (-a) x ∧
+      fbi.orth d m P (S x) ∧ finite_l2.dot d (S x) (S x) ≠ 0
+    intro m0 l0 P; by_contra no; apply b
+    refine ⟨m0,by omega,P,?_⟩; intro x hx h0; by_contra bad
+    apply no; refine ⟨x,hx,?_,?_⟩
+    · intro j hj; rw [finite_l2.dot_comm,S_def,fvc.same d _ _ (-a) x hx,finite_l2.dot_comm]; exact h0 j hj
+    rw [S_def,fvc.same d _ _ (-a) x hx,finite_l2.dot_comm,fvc.same d _ _ (-a) x hx]; exact bad
+  have curve : ∀ i, fva.side d (fbt.B k M u) (fbt.B k M v) (-a) i → ∀ z, fja.curve d S T W i z
+    intro i0 h0 z1
+    obtain thin | pl := type0
+    · have span := fva.span k d nz (fbt.rows k M u) (fbt.rows k M v) thin w f q h
+      exact fja.curvature k d M p g u v w f q h pair thin span (-a) a0 S S_def T m W y i0 h0 z1
+    obtain ⟨z0,plane,full,quiet⟩ := pl
+    exact fjn.curvature k d M p g u v w f q h pair z0 plane full (-a) a0 S S_def o quiet T m W y i0 h0 z1
+  obtain ⟨X,J,x,_,dual⟩ := minor
+  have val : ∀ i < m0, ∀ j < m0, W (X i) (A (J j)) = if i = j then 1 else 0
+    intro i hi j hj; rw [z,y,dual i hi j hj]
+  have id := fvc.anchor d S T _ m u v (-a) S_def pair a0
+  exact (fjn.extend_signs d n c A (fbt.B k M) S T o t m w j0 h W y z R row
+    (fva.side d (fbt.B k M u) (fbt.B k M v) (-a)) cut wide curve (X 0) (X 1) (X 2)
+    (A (J 0)) (A (J 1)) (A (J 2)) (x 0 (by omega)) (x 1 (by omega)) (x 2 (by omega))
+    (by rw [val 0 (by omega) 0 (by omega)]; decide)
+    (by rw [val 1 (by omega) 0 (by omega)]; decide)
+    (by rw [val 2 (by omega) 0 (by omega)]; decide)
+    (by rw [val 1 (by omega) 1 (by omega)]; decide)
+    (by rw [val 2 (by omega) 1 (by omega)]; decide)
+    (by rw [val 2 (by omega) 2 (by omega)]; decide)
+    (by rw [val 0 (by omega) 1 (by omega)]; decide) u id f same)

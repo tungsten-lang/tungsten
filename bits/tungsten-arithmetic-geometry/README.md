@@ -4005,6 +4005,25 @@ then turns it into a compatible vector. This argument also recovers
 the dimension-47 result independently of the projected energy
 estimates. The hypotheses still require a starting family.
 
+#### Completion with seventeen missing lines
+
+In dimension 47 at absolute cosine 1/7,
+[1,111 lines suffice](../tungsten-satori/prelude/finite_seventeen_completion.sat).
+The extension to 1,128 lines preserves the input and recognizes every
+omitted line up to sign. Existence of a starting family remains open.
+
+The [support inverse](../tungsten-satori/prelude/finite_supported_inverse.sat)
+gives explicit image projectors. In rank 13, a
+[weighted comparison](../tungsten-satori/prelude/finite_seventeen_rank.sat)
+of these projectors forces a spanning pair. Higher ranks leave at
+most three normal directions, so the earlier edge argument applies.
+
+The [list](../tungsten-satori/prelude/simple_pairing_seventeen.sat)
+and [ordered table](../tungsten-satori/prelude/graph47_seventeen_sample.sat)
+criteria use the same threshold. The latter needs 943 rows and
+at most 46,816 incidence bits plus 44 pivot pairs. Starting with
+912 valid rows in class order, 31 successful greedy choices suffice.
+
 #### Rational local maps
 
 [The denominator lemma](../tungsten-satori/prelude/dyadic_common_denominator.sat)
@@ -4672,6 +4691,18 @@ SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-sator
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_cross_recovery_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_cross_count_spec.sat
 SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/graph47_sparse_table_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_supported_inverse_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_image_projector_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_centered_bessel_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_crossed_energy_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_prefix_weights_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_quadratic_trace_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_overlap_kernel_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_projector_obstruction_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_seventeen_restore_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/finite_seventeen_completion_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/simple_pairing_seventeen_spec.sat
+SATORI_GC=1 bits/tungsten-satori/bin/satori check --no-cache bits/tungsten-satori/spec/graph47_seventeen_sample_spec.sat
 ruby bits/tungsten-arithmetic-geometry/spec/wire_order_spec.rb
 bits/tungsten-satori/bin/satori check bits/tungsten-satori/examples/finite_certificates.sat
 bits/tungsten-satori/bin/satori check bits/tungsten-satori/examples/release_algebra.sat

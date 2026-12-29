@@ -1,0 +1,10 @@
+import finite_image_projector
+
++ svt.same_rank (k d e : ℕ) (U V H P X : ℕ → ℕ → ℝ) (h : fsv.inv k H P X)
+    (a : fsv.gram k d U H) (b : fsv.gram k e V H) :
+    smq.tr d (fsv.image k U X) = smq.tr e (fsv.image k V X)
+  rw [(fsv.project k d U H P X a h).2,(fsv.project k e V H P X b h).2]
+
++ svt.codimension (k : ℕ) (U H P X : ℕ → ℕ → ℝ) (h : fsv.inv k H P X)
+    (a : fsv.gram k 17 U H) (r : smq.tr k P = 14) : fcm.range 17 3 (fbi.map k U)
+  exact fsv.cover k 17 3 U H P X a h (by rw [r]; decide) (by rw [r]; decide)

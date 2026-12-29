@@ -1,0 +1,40 @@
+-- A row and its Gram operator have the same support.
+import finite_supported_inverse
+
+-> fsv.gram (k d : ℕ) (U H : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < k, ∀ j < k, sqf.form d U i j = H i j
+
++ fsv.form (k d : ℕ) (U H : ℕ → ℕ → ℝ) (u : fsv.gram k d U H) (x y : ℕ → ℝ) :
+    finite_l2.dot d (fbi.map k U x) (fbi.map k U y) = finite_l2.dot k (fp.apply k H x) y
+  change fop.form k d U x y = finite_l2.dot k (fp.apply k H x) y
+  rw [←fop.left]; apply fci.replace; intro i hi
+  rw [←fop.entry,fp.apply,fci.replace k (sqf.form d U i) (H i) (u i hi)]
+
++ fsv.rows (k d : ℕ) (U H P : ℕ → ℕ → ℝ) (u : fsv.gram k d U H)
+    (h : ∀ i < k, fov.fix k P (H i)) : ∀ t < d, fov.fix k P (U t)
+  intro t ht i hi
+  let v := fun j => fp.unit i j-1*P i j
+  have a : fp.null k H v
+    intro j hj; rw [v_def,fp.apply,finite_l2.dot_comm,fp.subtract,finite_l2.dot_comm,fp.read k i _ hi]
+    have b : finite_l2.dot k (P i) (H j) = H j i := h j hj i hi
+    rw [b]; ring
+  have b : finite_l2.dot d (fbi.map k U v) (fbi.map k U v) = 0
+    rw [fsv.form k d U H u,finite_l2.dot_comm]; exact flr.zero k v _ a
+  have c : finite_l2.dot k (U t) v = 0 := fsq.norm_zero d _ b t ht
+  rw [v_def,finite_l2.dot_comm,fp.subtract,finite_l2.dot_comm,fp.read k i _ hi] at c
+  rw [fp.apply]; linarith
+
++ fsv.support (k n d : ℕ) (A : ℕ → ℕ → ℝ) (a : flr.detect k n A)
+    (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ t < d, smq.sym (M t))
+    (P : ℕ → ℕ → ℝ) (h : ∀ i < n, ∀ t < d, fov.fix k P (fbt.rows k M (A i) t)) :
+    ∀ t < d, ∀ j < k, fov.fix k P (M t j)
+  intro t ht j hj i hi
+  have b : ∀ l < n, finite_l2.dot k (A l) (fp.apply k (M t) (P i)) = finite_l2.dot k (A l) (M t i)
+    intro l hl
+    rw [←fsv.adj k (M t) (by intro e he f hf; exact s t ht e f),finite_l2.dot_comm,finite_l2.dot_comm k (A l)]
+    exact h l hl t ht i hi
+  have z : fbi.orth k n A (fun l => fp.apply k (M t) (P i) l-1*M t i l)
+    intro l hl; rw [finite_l2.dot_comm,fp.subtract,finite_l2.dot_comm,finite_l2.dot_comm k (M t i),b l hl]; ring
+  have e := a _ z j hj
+  rw [fp.apply,s t ht i j] at e
+  rw [fp.apply,finite_l2.dot_comm]; linarith

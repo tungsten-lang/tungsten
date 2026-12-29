@@ -4325,6 +4325,18 @@ Optional:
 * `import normal_edge_completion` [completes d missing lines in dimension k ≥ 32 when d < k and (d−4)(d−1) < 4(k+2)](prelude/normal_edge_completion.sat).
   [Edge factorization](prelude/normal_edge_factor.sat) [Sign extraction](prelude/normal_edge_signs.sat)
   [Length](prelude/normal_edge_length.sat) [Insertion](prelude/normal_edge_insert.sat) [Tests](spec/normal_edge_completion_spec.sat)
+* `import finite_supported_inverse` gives an inverse on the image of a symmetric matrix and an integer rank. [Tests](spec/finite_supported_inverse_spec.sat)
+* `import finite_image_projector` constructs the projector onto the image of a rectangular matrix and bounds its codimension. [Tests](spec/finite_image_projector_spec.sat)
+* `import finite_centered_bessel` bounds variation of the inverse measurements on a matrix simplex. [Tests](spec/finite_centered_bessel_spec.sat)
+* `import finite_crossed_energy` evaluates the squared norm of a matrix contraction by crossing. [Tests](spec/finite_crossed_energy_spec.sat)
+* `import finite_prefix_weights` recovers symmetric matrices from measurements on a prefix with constant tail. [Tests](spec/finite_prefix_weights_spec.sat)
+* `import finite_quadratic_trace` computes the squared norm of the matrix reproducing projected quadratic measurements. [Tests](spec/finite_quadratic_trace_spec.sat)
+* `import finite_overlap_kernel` turns a shared normal into a lower bound on the overlap of two image projectors. [Tests](spec/finite_overlap_kernel_spec.sat)
+* `import finite_projector_obstruction` rules out a nonnegative kernel using weighted sums. [Tests](spec/finite_projector_obstruction_spec.sat)
+* `import finite_seventeen_restore` rules out the rank-13 obstruction and inserts a line with seventeen missing. [Tests](spec/finite_seventeen_restore_spec.sat)
+* `import finite_seventeen_completion` extends any 1,111–1,128 lines in dimension 47 at absolute cosine 1/7 and recognizes all omitted lines up to sign. [Tests](spec/finite_seventeen_completion_spec.sat)
+* `import simple_pairing_seventeen` reduces the list criterion to 1,111 lines. [Tests](spec/simple_pairing_seventeen_spec.sat)
+* `import graph47_seventeen_sample` uses 943 rows or 31 more choices from a valid 912-row prefix. [Tests](spec/graph47_seventeen_sample_spec.sat)
 * `import dyadic_projective_maps` proves asymptotic restriction from
   an integral map realizing a nonzero multiple of a finite target.
   `xw.projective` also allows pointwise dyadic maps and an arbitrary

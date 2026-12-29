@@ -11018,12 +11018,15 @@ fn __bdiv_exact_short(np, dp, n, shift) (i64 i64 i64 i64) i64
 
 # The vector funnel normally overlaps its first two blocks for a
 # partial group. An in-place shift must consume each input word once.
+# Shift n words right in place. A longer funnel starts at the high end and
+# would overwrite the word its next group still needs, so go up in groups of
+# at most eight: each reads all of its words before it writes one.
 fn __bgmp_jacobi_shift(p, n, left) (i64 i64 i64) i64
-  groups = n & -8
-  if groups != 0
-    __bi_funnel(p, p, groups, left)
-  tail = p + groups * 8
-  __bi_funnel(tail, tail, n - groups, left)
+  i = 0 ## i64
+  while i + 8 <= n
+    __bi_funnel(p + i * 8, p + i * 8, 8, left)
+    i += 8
+  __bi_funnel(p + i * 8, p + i * 8, n - i, left)
 
 # The rows have opposite sign patterns. Swapping the input columns
 # after an odd number of exchanges restores the GCD kernel's order

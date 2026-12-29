@@ -1823,6 +1823,7 @@ on arm64
   # For 9+ pairs, walk backwards by eight until the first eight pairs
   # cover what remains. At label 2, x2 is the signed offset from eight
   # (-3..0), so x2 + 4 locates the last four pairs in this window.
+  # The buffers may overlap when n <= 8 or when rp is above ap.
   fn __asm_bn_funnel(rp, ap, n, left) (i64 i64 i64 i64) i64
     asm <<~ASM
       sub x4, x3, #64

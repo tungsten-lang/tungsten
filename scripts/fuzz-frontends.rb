@@ -53,7 +53,11 @@ def parse_options
   options
 end
 
-def run(env, *command, timeout: 30)
+# A command that takes this long hangs. CI runs the check beside other suites on
+# two processors, where a few seconds are not enough.
+COMMAND_LIMIT = 60
+
+def run(env, *command, timeout: COMMAND_LIMIT)
   stdout = nil
   stderr = nil
   status = nil
@@ -95,7 +99,7 @@ def ruby_lexer_disagreement(source)
 end
 
 def command_result(*command, env: {})
-  status, stdout, stderr = run(env, *command, timeout: 5)
+  status, stdout, stderr = run(env, *command)
   [status, stdout, stderr]
 end
 
@@ -608,6 +612,7 @@ def persist_failure(label, seed, source, detail)
   File.write(source_path, source)
   File.write(detail_path, "seed=#{seed}\n#{detail}\n")
   warn "FAIL #{label}: #{source_path}"
+  detail.each_line.first(4).each { |line| warn "     #{line.chomp[0, 400]}" }
   warn "     promote with: cp #{source_path} compiler/test/fixtures/frontend_fuzz_#{digest}.w"
 end
 
@@ -627,7 +632,7 @@ def write_case(kind, index, source)
 end
 
 def lex_parity_disagreement(path)
-  status, stdout, stderr = run({"TUNGSTEN_ROOT" => ROOT}, LEX_PARITY, path, timeout: 5)
+  status, stdout, stderr = run({"TUNGSTEN_ROOT" => ROOT}, LEX_PARITY, path)
   return nil if status.zero?
 
   "self-hosted regex/packed mismatch\n#{stdout}#{stderr}"

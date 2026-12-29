@@ -1,5 +1,6 @@
 # spec: compiled -- the stream is the media bridge's AVAudioEngine source node, linked only into compiled programs
 # spec: interpreter-rejects -- media is compiled-only
+# spec: macos
 # core/audio_stream: a 48 kHz stereo stream at volume 0 (nothing is heard)
 # takes 1 s of float PCM; the clock (the frame being heard) advances in real
 # time while it plays, holds while paused, never passes the frames written,

@@ -1658,9 +1658,12 @@ module Tungsten
         end
         !tungsten_eq(left, right)
       when :"=~"
-        regex, subject = left.is_a?(Regex) ? [ left, right ] : [ right, left ]
-        runtime_error("=~ requires a regex operand", node: node) unless regex.is_a?(Regex)
-        regex_matches?(regex, subject)
+        return regex_matches?(left, right) if left.is_a?(Regex)
+
+        unless right.is_a?(Regex) || left.is_a?(::String) || left.is_a?(Tungsten::CharValue)
+          runtime_error("=~ requires a regex operand", node: node)
+        end
+        regex_matches?(pattern_argument(right), left)
       when :+
         return left + right if left.is_a?(Integer) && right.is_a?(Integer)
         if percent_value?(right) && !percent_value?(left)
@@ -1675,7 +1678,7 @@ module Tungsten
         if left.is_a?(Integer) && right.is_a?(String) && right.length == 1
           return [left + right.ord].pack("U")
         end
-        left + right
+        plus(left, right)
       when :*
         return left * right if left.is_a?(Integer) && right.is_a?(Integer)
         if percent_value?(right) && !percent_value?(left)
@@ -1684,7 +1687,7 @@ module Tungsten
           return apply_percent_ruby(right, left, 0)
         end
         left * right
-      when :<<  then left << right
+      when :<<  then shift_left(left, right)
       when :±
         # `5.0 ± 0.1` → Measurement(5.0, 0.1).
         # If either side already carries uncertainty, that's a layered situation
@@ -1977,7 +1980,7 @@ module Tungsten
         return call_w_method(current, method, [right], call_node: node) if method
       end
       case node.operator
-      when :+  then current + right
+      when :+  then plus(current, right)
       when :-  then current - right
       when :*  then current * right
       when :/  then tungsten_div(current, right)
@@ -1986,7 +1989,7 @@ module Tungsten
       when :&  then current & right
       when :|  then current | right
       when :^  then current ^ right
-      when :<< then current << right
+      when :<< then shift_left(current, right)
       when :>> then current >> right
       else runtime_error("unknown compound operator: #{node.operator}", node: node)
       end
@@ -2570,11 +2573,11 @@ module Tungsten
           return call_w_method(recv, unary, [], call_node: node) if unary
         end
         if cname == "-"
+          undefined_method(recv, node) if recv.is_a?(::String)
+
           return -recv
         elsif cname == "+"
           return +recv
-          undefined_method(recv, node) if recv.is_a?(::String)
-
         end
 
         # nil? is a universal identity predicate, including nil and class values.
@@ -2627,7 +2630,7 @@ module Tungsten
               end
             end
             call_w_method_from_nodes(recv, method, node.args, block, call_node: node)
-          elsif (method_builtin = @method_builtins[node.name])
+          elsif (method_builtin = @method_builtins[node.name]) && Runtime::Builtins.applies?(recv, node.name)
             args = evaluate_args(node.args)
             invoke_method_builtin(method_builtin, recv, args, block)
           else
@@ -2810,7 +2813,7 @@ module Tungsten
             if block
               recv.public_send(node.name, *args) { |*bargs| invoke_block(block, bargs) }
             else
-              recv.public_send(node.name, *args)
+              without_enumerator(recv.public_send(node.name, *args))
             end
           end
         end
@@ -2903,6 +2906,8 @@ module Tungsten
             block = bind_closure_block(block) if block
             return call_method(func, node.args, block)
           end
+          # `block(x)` where the method takes `&block`.
+          return invoke_block_from_nodes(func, node.args) if func.is_a?(Tungsten::AST::Block)
         end
 
         # Implicit self dispatch: bare method call inside a class or instance method
@@ -5048,7 +5053,7 @@ module Tungsten
 
     def simple_while_arithmetic(left, op, right)
       case op
-      when :+  then left + right
+      when :+  then plus(left, right)
       when :-  then left - right
       when :*  then left * right
       when :/  then left / right
@@ -5057,7 +5062,7 @@ module Tungsten
       when :&  then left & right
       when :|  then left | right
       when :^  then left ^ right
-      when :<< then left << right
+      when :<< then shift_left(left, right)
       when :>> then left >> right
       end
     end
@@ -6432,12 +6437,16 @@ module Tungsten
 
       case len
       when 0
-        block ? recv.public_send(name) { |*bargs| invoke_block(block, bargs) } : recv.public_send(name)
+        return recv.public_send(name) { |*bargs| invoke_block(block, bargs) } if block
+
+        without_enumerator(recv.public_send(name))
       when 1
         arg0 = arg_nodes[0].eval_in(self)
         return send_with_lambda(recv, name, [], arg0) if !block && arg0.is_a?(Tungsten::AST::Def)
 
-        block ? recv.public_send(name, arg0) { |*bargs| invoke_block(block, bargs) } : recv.public_send(name, arg0)
+        return recv.public_send(name, arg0) { |*bargs| invoke_block(block, bargs) } if block
+
+        without_enumerator(recv.public_send(name, arg0))
       when 2
         arg0 = arg_nodes[0].eval_in(self)
         arg1 = arg_nodes[1].eval_in(self)
@@ -6446,7 +6455,7 @@ module Tungsten
         elsif arg1.is_a?(Tungsten::AST::Def)
           send_with_lambda(recv, name, [ arg0 ], arg1)
         else
-          recv.public_send(name, arg0, arg1)
+          without_enumerator(recv.public_send(name, arg0, arg1))
         end
       when 3
         arg0 = arg_nodes[0].eval_in(self)
@@ -6457,7 +6466,7 @@ module Tungsten
         elsif arg2.is_a?(Tungsten::AST::Def)
           send_with_lambda(recv, name, [ arg0, arg1 ], arg2)
         else
-          recv.public_send(name, arg0, arg1, arg2)
+          without_enumerator(recv.public_send(name, arg0, arg1, arg2))
         end
       end
     end
@@ -6568,6 +6577,8 @@ module Tungsten
         Date.today
       when "w_num_to_float"
         args[1].to_f
+      when "w_text_argument"
+        text_argument(args[1])
       when "w_decimal_round"
         Runtime::Floats.round(args[1], args[2])
       when "w_float_to_int"
@@ -7057,7 +7068,25 @@ module Tungsten
         elsif block
           proc { |*bargs| invoke_block(block, bargs) }
         end
-      builtin.call(recv, args, blk)
+      without_enumerator(builtin.call(recv, args, blk))
+    rescue ::NoMethodError => error
+      raise if blk || !error.receiver.nil? || error.name != :call
+
+      missing_block
+    end
+
+    # An iterator of Ruby that gets no block answers an Enumerator, which no
+    # program can use. It runs instead, up to the first call of the block.
+    def without_enumerator(result)
+      case result
+      when ::Enumerator::ArithmeticSequence then result.to_a # (1..10).step(3)
+      when ::Enumerator then result.each { missing_block }
+      else result
+      end
+    end
+
+    def missing_block
+      runtime_error("no block given")
     end
 
     def call_lambda_with_values(func, values)
@@ -7409,7 +7438,18 @@ module Tungsten
     end
 
     def join_values(values, separator)
-      values.map { |value| value.nil? ? "" : container_elem_s(value) }.join(separator)
+      values.map { |value| container_elem_s(value) }.join(separator)
+    end
+
+    # A character added to a text is text.
+    def plus(left, right)
+      right = right.to_s if right.is_a?(Tungsten::CharValue) && left.is_a?(::String)
+      left + right
+    end
+
+    # `text << value` appends to the text, other values shift or push.
+    def shift_left(left, right)
+      left.is_a?(::String) ? text_append(left, right) : left << right
     end
 
     def container_elem_s(value)
@@ -7421,7 +7461,7 @@ module Tungsten
     end
 
     def hash_pair_s(key, value)
-      "#{key.nil? ? "" : container_elem_s(key)}: #{container_elem_s(value)}"
+      "#{container_elem_s(key)}: #{container_elem_s(value)}"
     end
 
     def resolve_builtin_constant(name)

@@ -59,16 +59,18 @@ module Tungsten
       # The replacement is literal on every engine: Ruby's gsub with two
       # arguments would read \', \1, ... in it as references.
       def text_replace_all(text, wanted, replacement)
-        return wanted.gsub(text.to_s, replacement) if wanted.is_a?(Regex)
+        return wanted.gsub(text.to_s, container_elem_s(replacement)) if wanted.is_a?(Regex)
 
         wanted = text_argument(wanted)
-        wanted.empty? ? text.to_s : text.to_s.gsub(wanted) { replacement.to_s }
+        replacement = container_elem_s(replacement)
+        wanted.empty? ? text.to_s : text.to_s.gsub(wanted) { replacement }
       end
 
       def text_replace_first(text, wanted, replacement)
+        replacement = container_elem_s(replacement)
         return wanted.sub(text.to_s, replacement) if wanted.is_a?(Regex)
 
-        text.to_s.sub(text_argument(wanted)) { replacement.to_s }
+        text.to_s.sub(text_argument(wanted)) { replacement }
       end
 
       # `text[x]` and `text.slice(x)`: a character, a range of characters, the
@@ -97,6 +99,85 @@ module Tungsten
         separator = text_argument(separator || " ")
         # To Ruby one space means any run of white space.
         text.to_s.split(separator == " " ? / / : separator, separator.empty? ? 0 : -1)
+      end
+
+      # The text before the first place, the separator and the text after it.
+      def text_partition(text, separator)
+        text.to_s.partition(separator.is_a?(Regex) ? separator : text_argument(separator))
+      end
+
+      # The same for the last place.
+      def text_rpartition(text, separator)
+        text.to_s.rpartition(separator.is_a?(Regex) ? separator : text_argument(separator))
+      end
+
+      def text_split_once(text, separator)
+        before, _, after = text_partition(text, separator)
+        [ before, after ] if text_include?(text, separator)
+      end
+
+      def text_rsplit_once(text, separator)
+        before, _, after = text_rpartition(text, separator)
+        [ before, after ] if text_include?(text, separator)
+      end
+
+      # `set` and `from` are lists of characters: "a-c" is an a, a dash and a c.
+      def text_delete(text, set)
+        set = text_argument(set)
+        text.to_s.each_char.with_object(+"") { |char, rest| rest << char unless set.include?(char) }
+      end
+
+      def text_squeeze(text, set = text.to_s)
+        set = text_argument(set)
+        last = nil
+        text.to_s.each_char.with_object(+"") do |char, rest|
+          rest << char unless char == last && set.include?(char)
+          last = char
+        end
+      end
+
+      # A shorter `to` goes on with its last character, an empty one deletes.
+      def text_tr(text, from, to)
+        from = text_argument(from).each_char
+        to = text_argument(to).chars
+        places = {}
+        from.with_index { |char, i| places[char] ||= to[i] || to.last || "" }
+        text.to_s.each_char.with_object(+"") { |char, result| result << places.fetch(char, char) }
+      end
+
+      def text_delete_prefix(text, prefix)
+        text.to_s.delete_prefix(text_argument(prefix))
+      end
+
+      def text_delete_suffix(text, suffix)
+        text.to_s.delete_suffix(text_argument(suffix))
+      end
+
+      # Without an ending it takes one line break away, with "" all of them.
+      def text_chomp(text, ending = nil)
+        return text.to_s.chomp if ending.nil?
+
+        ending = text_argument(ending)
+        ending.empty? ? text.to_s.chomp("") : text.to_s.delete_suffix(ending)
+      end
+
+      def text_prepend(text, start)
+        text.to_s.prepend(text_argument(start))
+      end
+
+      # `text << 5` appends what `<< 5` prints.
+      def text_append(text, value)
+        text.to_s << container_elem_s(value)
+      end
+
+      def text_match?(text, pattern)
+        pattern_argument(pattern).match?(text.to_s)
+      end
+
+      def pattern_argument(value)
+        return value if value.is_a?(Regex)
+
+        raise ::TypeError, "no implicit conversion of #{type_label(value)} into Regex"
       end
 
       def text_argument(value)

@@ -101,6 +101,70 @@ RSpec.describe "the methods of a text" do
     end
   end
 
+  it "takes a text apart at the first or last separator" do
+    expect(answers('"a,b,c".partition(",")', '"a,b,c".rpartition(",")')).to eq([ %w[a , b,c], %w[a,b , c] ])
+    expect(answers('"éa1b22é".partition(/\d+/)', '"éa1b22é".rpartition(/\d+/)'))
+      .to eq([ %w[éa 1 b22é], %w[éa1b2 2 é] ])
+    expect(answers('"abc".partition("x")', '"abc".rpartition(/x/)')).to eq([ [ "abc", "", "" ], [ "", "", "abc" ] ])
+    expect(answers('"a,b,c".split_once(",")', '"a,b,c".rsplit_once(",")')).to eq([ %w[a b,c], %w[a,b c] ])
+    expect(answers('"a1b2c".split_once(/\d/)', '"a1b2c".rsplit_once(/\d/)')).to eq([ %w[a b2c], %w[a1b c] ])
+    expect(answers('"abc".split_once("x")', '"abc".rsplit_once(/x/)')).to eq([ nil, nil ])
+    expect(answers('"abc".split_once("")', '"abc".split_once(/$/)')).to eq([ [ "", "abc" ], [ "abc", "" ] ])
+  end
+
+  it "reads a set of characters letter by letter" do
+    expect(answers('"hello".delete("lo")', '"hel-lo".delete("a-z")', '"he^llo".delete("^l")')).to eq(%w[he hello heo])
+    expect(answers('"aabbcc".squeeze', '"aabbcc".squeeze("b")', '"aabbcc".squeeze("a-c")')).to eq(%w[abc aabcc abbc])
+    expect(answers('"hello".tr("el", "ip")', '"hello".tr("el", "i")', '"hello".tr("l", "")', '"hello".tr("a-y", "b-z")'))
+      .to eq(%w[hippo hiiio heo hello])
+    expect(answers('"hello".tr("ll", "ab")', '"héllo".tr("é", "e")', '"".delete("a")')).to eq([ "heaao", "hello", "" ])
+  end
+
+  it "takes a beginning or an end away" do
+    expect(answers('"abc".delete_prefix("ab")', '"abc".remove_prefix(:a)', '"abc".strip_prefix("x")')).to eq(%w[c bc abc])
+    expect(answers('"abc".delete_suffix("bc")', '"abc".remove_suffix(:c)', '"abc".strip_suffix("x")')).to eq(%w[a ab abc])
+    expect(answers('"a\\r\\n".chomp', '"a\\n\\n".chomp("")', '"a\\r\\n".chomp("\\n")', '"abcbc".chomp("bc")', '"ab".chomp(nil)'))
+      .to eq([ "a", "a", "a\r", "abc", "ab" ])
+  end
+
+  it "appends the text of any value" do
+    expect(answers('"ab1b".concat(5)', '"ab1b".concat(nil)', '"ab1b".concat(["b"])', '"ab1b".append(~2.0)', '"a" << {b: 1.50}'))
+      .to eq([ "ab1b5", "ab1b", "ab1b[b]", "ab1b2", "a{b: 1.5}" ])
+    expect(run("s = \"a\"\ni = 0\nwhile i < 3\n  s << i\n  i += 1\ns")).to eq("a012")
+    expect(run('"bc".prepend("a")')).to eq("abc")
+    expect(answers('"aXbX".gsub("X", ["b"])', '"aXbX".sub(/X/, ~2.0)', '"aXbX".replace("X", nil)')).to eq(%w[a[b]b[b] a2bX ab])
+  end
+
+  it "takes a character for a text" do
+    expect(answers('"abc" + U+0062', "U+0061 + \"bc\"", '"a" + U+0062', "U+0061 + 1").map(&:to_s)).to eq(%w[abcb abc ab b])
+    expect(run("s = \"a\"\ns += U+0062\ni = 0\nwhile i < 2\n  s = s + U+0063\n  i += 1\ns")).to eq("abcc")
+    expect(answers('"ab1b".index(U+0062)', '"ab1b".count(U+0062)', '"ab1b".delete(U+0062)', '"ab1b".partition(U+0031)'))
+      .to eq([ 1, 2, "a1", %w[ab 1 b] ])
+    expect(error_of("U+0061 + U+0062")).to eq([ "TypeError", "cannot add Char and Char" ])
+    expect(answers('"b" == U+0062', '["b"].include?(U+0062)')).to eq([ false, false ])
+  end
+
+  it "refuses other arguments with the Tungsten name of the class" do
+    names = { "5" => "Int", "nil" => "Nil", '["b"]' => "Array", "~1.5" => "Float", "/b/" => "Regex" }
+    %w[delete squeeze delete_prefix strip_suffix prepend].product(names.to_a).each do |method, (value, name)|
+      expect(error_of("\"ab1b\".#{method}(#{value})"))
+        .to eq([ "TypeError", "no implicit conversion of #{name} into String" ])
+    end
+    calls = [ "gsub(5, \"-\")", "sub(5, \"-\")", "scan(5)", "partition(5)", "rpartition(5)", "split_once(5)",
+             "rsplit_once(5)", "split(5)", "tr(5, \"x\")", "tr(\"b\", 5)", "chomp(5)" ]
+    calls.each do |call|
+      expect(error_of("\"ab1b\".#{call}")).to eq([ "TypeError", "no implicit conversion of Int into String" ])
+    end
+    expect(error_of('"abc" + (10 ** 20)')[0]).to eq("TypeError")
+  end
+
+  it "matches patterns only" do
+    expect(answers('"abc".match?(/b/)', '"abc" =~ /b/', '/b/ =~ "abc"')).to eq([ true, true, true ])
+    [ '"abc".match?("b")', '"abc" =~ "b"' ].each do |expression|
+      expect(error_of(expression)).to eq([ "TypeError", "no implicit conversion of String into Regex" ])
+    end
+  end
+
   it "refuses arguments it has no use for" do
     expect(error_of('"a,b,c".split(",", 2)')[1])
       .to eq("'split' takes 0..1 arguments, got 2 — arguments are never silently dropped or padded")

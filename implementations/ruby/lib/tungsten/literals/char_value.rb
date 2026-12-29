@@ -140,8 +140,12 @@ module Tungsten
       @codepoint.hash
     end
 
-    def +(offset)
-      self.class.new(self.class.shift_codepoint(@codepoint, offset.to_i))
+    def +(other)
+      case other
+      when ::Integer then self.class.new(self.class.shift_codepoint(@codepoint, other))
+      when ::String then to_s + other
+      else raise ::TypeError, "cannot add Char and #{other.class}"
+      end
     end
 
     def -(other)

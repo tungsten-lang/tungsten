@@ -479,11 +479,31 @@ module Tungsten
 
       # The builtins that take a Symbol as the text of its name.
       TEXT_METHODS = %w[
-        count gsub include? includes? index rindex scan split sub to_regex
+        count delete gsub include? includes? index rindex scan split sub to_regex
       ].to_h { |name| [ name, true ] }.freeze
+
+      # The builtins that only a text has, with the numbers of their arguments
+      # and the method of TextMethods behind them.
+      TEXT_ONLY_METHODS = {
+        "split_once" => [ 1, :text_split_once ], "rsplit_once" => [ 1, :text_rsplit_once ],
+        "partition" => [ 1, :text_partition ], "rpartition" => [ 1, :text_rpartition ],
+        "squeeze" => [ 0..1, :text_squeeze ], "tr" => [ 2, :text_tr ], "chomp" => [ 0..1, :text_chomp ],
+        "delete_prefix" => [ 1, :text_delete_prefix ], "delete_suffix" => [ 1, :text_delete_suffix ],
+        "remove_prefix" => [ 1, :text_delete_prefix ], "remove_suffix" => [ 1, :text_delete_suffix ],
+        "strip_prefix" => [ 1, :text_delete_prefix ], "strip_suffix" => [ 1, :text_delete_suffix ],
+        "prepend" => [ 1, :text_prepend ], "concat" => [ 1, :text_append ], "append" => [ 1, :text_append ],
+        "match?" => [ 1, :text_match? ]
+      }.freeze
+
+      # The iterators of a text and Ruby's name for them.
+      TEXT_ITERATORS = {
+        "each_byte" => :each_byte, "each_codepoint" => :each_codepoint, "each_character" => :each_char,
+        "each_grapheme" => :each_grapheme_cluster, "each_line" => :each_line
+      }.freeze
 
       def self.applies?(recv, name)
         return false if recv.is_a?(Regex)
+        return text?(recv) if TEXT_ONLY_METHODS.key?(name) || TEXT_ITERATORS.key?(name)
         return true if text?(recv) && TEXT_METHODS.key?(name)
 
         behind = RUBY_METHOD_BEHIND[name]
@@ -1614,14 +1634,25 @@ module Tungsten
           end
         end
 
-        interpreter.define_method_builtin("each_grapheme") do |recv, args, block|
-          clusters = if args.empty?
-            recv.to_s.each_grapheme_cluster.to_a
-          else
-            call_string_w_method.call("graphemes", recv, args, nil)
+        # Without a block they answer a lazy view, core/string_enumerators.w.
+        TEXT_ITERATORS.each do |name, iterator|
+          interpreter.define_method_builtin(name) do |recv, args, block|
+            interpreter.check_arity!(name, args.size, 0)
+            next call_string_w_method.call(name, recv.to_s, args, nil) unless block
+
+            catch(Tungsten::BREAK_SIGNAL) { recv.to_s.public_send(iterator, &block) }
+            recv
           end
-          clusters.each { |g| block.call(g) } if block
-          recv
+        end
+
+        # StringBytes#to_a; core's source reads the native layout of a String.
+        interpreter.define_method_builtin("__bytes_array") { |recv, _args, _block| recv.bytes }
+
+        TEXT_ONLY_METHODS.each do |name, (count, text_method)|
+          interpreter.define_method_builtin(name) do |recv, args, _block|
+            interpreter.check_arity!(name, args.size, count)
+            interpreter.public_send(text_method, recv, *args)
+          end
         end
 
         interpreter.define_method_builtin("nfc") do |recv, args, block|
@@ -1931,14 +1962,10 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("each") do |recv, _args, block|
-          if block
-            catch(Tungsten::BREAK_SIGNAL) do
-              recv.each { |item| block.call(item) }
-            end
-            recv
-          else
-            recv.each
+          catch(Tungsten::BREAK_SIGNAL) do
+            recv.each { |item| block.call(item) }
           end
+          recv
         end
 
         interpreter.define_method_builtin("map") do |recv, _args, block|
@@ -2185,6 +2212,11 @@ module Tungsten
         # hash_indifferent_get): canonicalize exact-numeric keys, then try
         # the alternate symbol ↔ string form before giving up.
         interpreter.define_method_builtin("delete") do |recv, args, _block|
+          if text?(recv)
+            interpreter.check_arity!("delete", args.size, 1)
+            next interpreter.text_delete(recv, args[0])
+          end
+
           if recv.is_a?(::Hash)
             key = interpreter.send(:canonical_hash_key, args[0])
             unless recv.key?(key)
@@ -2254,6 +2286,8 @@ module Tungsten
           recv.finite? ? recv.truncate.to_f : recv
         end
 
+        interpreter.define_method_builtin("negate") { |recv, _args, _block| -recv }
+
         # Ruby answers these with a number or nil.
         interpreter.define_method_builtin("infinite?") { |recv, _args, _block| !recv.infinite?.nil? }
         interpreter.define_method_builtin("nonzero?") { |recv, _args, _block| !recv.zero? }
@@ -2286,8 +2320,6 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("flat_map") do |recv, _args, block|
-        interpreter.define_method_builtin("negate") { |recv, _args, _block| -recv }
-
           recv.flat_map { |item| block.call(item) }
         end
 

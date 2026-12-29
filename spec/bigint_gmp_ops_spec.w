@@ -110,6 +110,21 @@ while j < 160
   check("wide exact after short", wide_a.divexact(wide_d), top_word - 1)
   check("word after exact", word_a.tmod(word_d), word_d - 1)
 
+# Rotate four-limb prefixes across the top bit of the ten-bit
+# index. A changed upper word with the same low ten bits must
+# still produce the right quotient on both sides of a multiple.
+j = 0
+while j < 96
+  k = (j % 16) * 67
+  high = (1 << 63) + k + (((j >> 4) % 3) << 54)
+  divisor4 = (high << 192) + (k << 128) + 19
+  quotient4 = (1 << 255) + (j << 71) + 7
+  side = j < 48 ? 1 : -1
+  dividend4 = divisor4 * quotient4 + side
+  check("rotating wide quotient [j]", dividend4.tdiv(divisor4), side > 0 ? quotient4 : quotient4 - 1)
+  check("rotating wide remainder [j]", dividend4.tmod(divisor4), side > 0 ? 1 : divisor4 - 1)
+  j += 1
+
 # At the last quotient digit, exercise both sides of the high-word
 # tie in the 8-by-4 estimate. The low comparison can reject, match
 # or exceed the divisor. A larger high word needs no low comparison.

@@ -1,0 +1,64 @@
+-- One sign uses only one normal coordinate. Its opposite vanishes
+-- on that coordinate. The active side need not be the wider one.
+import finite_triad_plane
+
+-> fjr.split (d n : ℕ) (L : ℕ → α → ℕ → ℝ) (F G : α → ℕ → ℝ) (a : ℝ) : Prop :=
+  ∃ p w z, fjr.triad d F G p w z ∧
+    (∀ x, fva.side d F G a x → fjn.values d n L x p ∧ fjn.values d n L x z) ∧
+    ∀ y, fva.side d F G (-a) y → fjn.values d n L y w
+
++ fjr.separate (d n : ℕ) (F G : α → ℕ → ℝ) (pair : fhn.pair d F G)
+    (a : ℝ) (aa : a*a = 1) (o : fvc.onto d (fvc.avg d F G a))
+    (o0 : fvc.onto d (fvc.avg d F G (-a))) (b : ¬fxt.thin d F G) (no : ¬fjn.full d F G) (h : fjr.full d F G)
+    (L : ℕ → α → ℕ → ℝ) (r : ∀ i < n, fhn.pair d F (L i)) (s : ∀ i < n, fhn.pair d G (L i))
+    (t : ∀ i < n, ∀ j < n, fhn.pair d (L i) (L j))
+    (pull : ∀ i < n, ∀ w, ∃ z, ∀ x, finite_l2.dot d w (L i x) = finite_l2.dot d z (F x))
+    (small : fjr.free d n 2 L F G (-a)) (big : fjr.free d n 3 L F G a) :
+    fjr.split d n L F G a ∨ fjr.split d n L F G (-a)
+  have neg : (-a)*(-a) = 1 := by linarith
+  have active : fjn.live d n L F G (-a)
+    obtain ⟨p,w,z,g⟩ := fjr.basis d F G no
+    obtain ⟨x,q,k,n0⟩ := small p w z g fp.unit
+    by_contra none; apply n0; constructor
+    · intro i hi; by_contra bad; exact none ⟨x,i,q,hi,p,g.1.2.1,bad⟩
+    constructor
+    · intro i hi; by_contra bad; exact none ⟨x,i,q,hi,w,g.1.2.2.2.1,bad⟩
+    intro i hi; by_contra bad; exact none ⟨x,i,q,hi,z,g.2.2.1,bad⟩
+  obtain ⟨y,i,u,hi,q,hq,rq⟩ := active
+  obtain ⟨D,t0,g0⟩ := fjr.project d F G pair (-a) neg o0 (L i y)
+    (by intro j; exact fva.move d F G _ (r i hi) (s i hi) (-a) y u j)
+  obtain ⟨p,hp,sp,m,c⟩ := fjr.pivot d F G D _ t0 g0 q hq rq
+  by_cases live : ∃ v j, fva.side d F G (-a) v ∧ j < n ∧
+      ∃ z, fjn.shared d F G z ∧ finite_l2.dot d p z = 0 ∧ finite_l2.dot d z (L j v) ≠ 0
+  · left
+    obtain ⟨v,j,f,hj,z0,s0,orth,act⟩ := live
+    obtain ⟨E,t1,g1⟩ := fjr.project d F G pair (-a) neg o0 (L j v)
+      (by intro l; exact fva.move d F G _ (r j hj) (s j hj) (-a) v f l)
+    obtain ⟨w,l,g,e⟩ := fjr.pivot_next d F G E _ t1 g1 p hp sp z0 s0 orth act
+    obtain ⟨z,k⟩ := fjr.complete_pair d F G h no p w l
+    have link := fjr.linked d n F G pair a aa o p w z k h L r s
+    have wi := c w l.2.2.2.1 l.2.2.2.2
+    have zi := c z k.2.2.1 k.2.2.2.1
+    have quiet := fjr.third d n F G a L t pull p w z k link y u i hi m wi zi v f j hj g (e z k) big
+    have first := fjr.plane d n F G a L t pull p w z k link y u i hi m wi zi small quiet
+    refine ⟨p,z,w,⟨⟨hp,sp,k.2.1,k.2.2.1,k.2.2.2.1⟩,l.2.2.1,l.2.2.2.1,l.2.2.2.2,by rw [finite_l2.dot_comm,k.2.2.2.2]⟩,?_,quiet⟩
+    intro x hx; have a0 := link x v hx f
+    have red := fjr.reduce d n L x v p w z a0.1 (quiet v f)
+    refine ⟨first x hx,?_⟩
+    apply fjn.second_row d n L t x v p w j hj red g (first x hx)
+    have diag := a0.2 j hj
+    rw [red j hj j hj,first x hx j hj] at diag
+    by_contra bad; exact mul_ne_zero.real _ _ bad g (by linarith)
+  right
+  obtain ⟨w,hw,sw,j⟩ := fjn.perpendicular d F G b p
+  have l : fjn.plane d F G p w := ⟨hp,sp,hw,sw,by rw [finite_l2.dot_comm,j]⟩
+  obtain ⟨z,k⟩ := fjr.complete_pair d F G h no p w l
+  have w0 : ∀ v, fva.side d F G (-a) v → fjn.values d n L v w
+    intro v f j0 hj; by_contra bad; exact live ⟨v,j0,f,hj,w,sw,l.2.2.2.2,bad⟩
+  have z1 : ∀ v, fva.side d F G (-a) v → fjn.values d n L v z
+    intro v f j0 hj; by_contra bad; exact live ⟨v,j0,f,hj,z,k.2.2.1,k.2.2.2.1,bad⟩
+  refine ⟨w,p,z,⟨⟨hw,sw,hp,sp,j⟩,k.2.1,k.2.2.1,k.2.2.2.2,k.2.2.2.1⟩,by intro v f; exact ⟨w0 v f,z1 v f⟩,?_⟩
+  have nn : -(-a) = a := by ring
+  rw [nn]
+  exact (fjr.plane d n F G a L t pull p w z k (fjr.linked d n F G pair a aa o p w z k h L r s)
+    y u i hi m (w0 y u i hi) (z1 y u i hi) small z1)

@@ -1,0 +1,80 @@
+-- Long division from the highest coefficient down. At each Horner
+-- step cancel the leading digit of the shifted remainder.
+import coefficient_trim
+
+structure ic.Division := (quo : list ℝ) (rem : list ℝ)
+
+-> ic.digit (w b : list ℝ) : ℝ := list.getD 0 w (length b-1) / ic.lead b
+-> ic.residue (w b : list ℝ) : list ℝ :=
+  ic.trim (ic.add w (ic.scale (0-ic.digit w b) b))
+
++ ic.residue_short (w b : list ℝ) (p : 0 < length b) (nz : ic.lead b ≠ 0)
+    (len : length w ≤ length b) : length (ic.residue w b) < length b
+  have u : length (ic.residue w b) ≤ length b-1
+    unfold ic.residue
+    apply ic.trim_drop
+    · apply ic.add_length
+      · omega
+      · rw [ic.scale_length]; omega
+    · rw [ic.at_add,ic.at_scale]
+      change list.getD 0 w (length b-1)+(0-ic.digit w b)*ic.lead b = 0
+      unfold ic.digit
+      have e := mul_div_cancel.real (list.getD 0 w (length b-1)) (ic.lead b) nz
+      nlinarith
+  omega
+
++ ic.residue_eval (w b : list ℝ) (t : ℝ) :
+    ic.eval t (ic.residue w b) = ic.eval t w - ic.digit w b * ic.eval t b
+  unfold ic.residue
+  rw [ic.trim_eval,ic.eval_add,ic.eval_scale]; ring
+
+-> ic.div_step (b : list ℝ) (a : ℝ) (v : ic.Division) : ic.Division :=
+  ic.Division.mk (ic.digit (a :: v.rem) b :: v.quo) (ic.residue (a :: v.rem) b)
+
+-> ic.divide (b : list ℝ) : list ℝ → ic.Division
+  | [] => ic.Division.mk [] []
+  | a :: xs => if length xs+1 < length b then ic.Division.mk [] (a :: xs)
+    else ic.div_step b a (ic.divide b xs)
+
+prop_structure ic.DivSpec (xs b : list ℝ) (v : ic.Division) :=
+  bound : length v.quo ≤ length xs+1-length b
+  small : length v.rem < length b
+  val : ∀ t, ic.eval t xs = ic.eval t b*ic.eval t v.quo+ic.eval t v.rem
+
++ ic.div_step_ok (a : ℝ) (xs b : list ℝ) (p : 0 < length b) (nz : ic.lead b ≠ 0)
+    (v : ic.Division) (u : ic.DivSpec xs b v) (big : length b ≤ length xs+1) :
+    ic.DivSpec (a :: xs) b (ic.div_step b a v)
+  have w := u.bound; have s := u.small
+  refine ⟨?_,?_,?_⟩
+  · change length v.quo+1 ≤ length xs+1+1-length b; omega
+  · exact ic.residue_short (a :: v.rem) b p nz (by change length v.rem+1 ≤ length b; omega)
+  · intro t
+    change a+t*ic.eval t xs = ic.eval t b*(ic.digit (a :: v.rem) b+t*ic.eval t v.quo)+ic.eval t (ic.residue (a :: v.rem) b)
+    rw [ic.residue_eval,u.val t]
+    simp only [ic.eval]; ring
+
++ ic.division (xs b : list ℝ) (p : 0 < length b) (nz : ic.lead b ≠ 0) :
+    ic.DivSpec xs b (ic.divide b xs)
+  induction xs with a xs ih
+  · refine ⟨?_,?_,?_⟩
+    · change 0 ≤ 0+1-length b; omega
+    · exact p
+    · intro t; change 0 = ic.eval t b*0+0; ring
+  · by_cases low : length xs+1 < length b
+    · simp only [ic.divide,if_pos low]
+      refine ⟨?_,?_,?_⟩
+      · change 0 ≤ length xs+1+1-length b; omega
+      · exact low
+      · intro t; change ic.eval t (a :: xs) = ic.eval t b*0+ic.eval t (a :: xs); ring
+    · simp only [ic.divide,if_neg low]
+      exact ic.div_step_ok a xs b p nz _ ih (by omega)
+
++ ic.rem_length (xs b : list ℝ) (p : 0 < length b) (nz : ic.lead b ≠ 0) :
+    length (ic.divide b xs).rem ≤ length xs
+  by_cases low : length xs < length b
+  · cases xs with a xs
+    · change 0 ≤ 0; decide
+    · change length xs+1 < length b at low
+      simp only [ic.divide,if_pos low]
+      change length xs+1 ≤ length xs+1; omega
+  · have e := (ic.division xs b p nz).small; omega

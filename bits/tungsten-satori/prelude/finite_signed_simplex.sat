@@ -1,0 +1,51 @@
+-- A single negative atom balances all the positive ones.
+-- It is their barycenter in every active coordinate.
+import finite_signed_distance
+import sum_support
+
++ dlb.negative (n q : ℕ) (w : ℕ → ℝ) (X : ℕ → ℕ → ℝ)
+    (h : dlb.centered n q w X) (p : dlb.moments n q w X) (m : n ≤ q+2)
+    (b : 0 < n) (e : ∀ i < n, w i ≠ 0) :
+    ∃ i < n, w i < 0 ∧ ∀ j < n, j ≠ i → 0 < w j
+  have a : ∃ i < n, w i < 0
+    by_contra bad
+    have g : ∀ i < n, 0 ≤ w i
+      intro i hi; by_contra r; exact bad ⟨i,hi,by linarith⟩
+    exact e 0 b ((sum_below.eq_zero_iff.real w n g).mp h.1 0 b)
+  obtain ⟨i,hi,r⟩ := a
+  refine ⟨i,hi,r,?_⟩; intro j hj d; by_contra bad
+  have c : w j < 0 := by have z := e j hj; linarith
+  have y := dlb.distance n q w X h p m j i hj hi d (e j hj) (e i hi)
+  have z : 0 ≤ (∑ k < q, (X (k+1) j - X (k+1) i)^2)
+    apply sum_nonneg.real; intro k hk; nlinarith
+  linarith [one_div_neg.real _ c,one_div_neg.real _ r]
+
+-> dlb.remove_at (w : ℕ → ℝ) (i t : ℕ) : ℝ := if t = i then 0 else w t
+
++ dlb.barycenter (n : ℕ) (w x : ℕ → ℝ) (h : finite_l2.dot n w x = 0)
+    (i : ℕ) (hi : i < n) : finite_l2.dot n (dlb.remove_at w i) x = (-w i)*x i
+  have u : finite_l2.dot n (dlb.remove_at w i) x = finite_l2.dot n (fun t => w t - w i*fp.unit i t) x
+    unfold finite_l2.dot; apply sum_below.congr; intro t ht
+    by_cases d : t = i <;> simp [dlb.remove_at,fp.unit,d] <;> ring
+  rw [u,fp.subtract,h,finite_l2.dot_comm,fp.read n i x hi]; ring
+
++ dlb.balance (n q : ℕ) (w : ℕ → ℝ) (X : ℕ → ℕ → ℝ) (h : dlb.centered n q w X)
+    (i : ℕ) (hi : i < n) :
+    (∑ t < n, dlb.remove_at w i t) = -w i ∧
+    ∀ k < q+1, finite_l2.dot n (dlb.remove_at w i) (X k) = (-w i)*X k i
+  constructor
+  · have u : finite_l2.dot n w dlb.ones = 0
+      rw [←h.1]; unfold finite_l2.dot; apply sum_below.congr; intro t ht; rw [dlb.ones,mul_one.real]
+    have e := dlb.barycenter n w dlb.ones u i hi
+    rw [dlb.ones,mul_one.real] at e
+    rw [←e]; unfold finite_l2.dot; apply sum_below.congr; intro t ht; rw [mul_one.real]
+  · intro k hk; exact dlb.barycenter n w (X k) (h.2 k hk) i hi
+
++ dlb.signs (n q : ℕ) (A B C : ℕ → ℕ → ℝ) (s : dlb.Slices n q A B C)
+    (p : 2 ≤ q) (m : n ≤ q+2) :
+    ∃ i < n, dlb.mass A B C i < 0 ∧ ∀ j < n, j ≠ i → 0 < dlb.mass A B C j
+  have u := dlb.normalize n q A B C s p m
+  have l := dlb.lower n q A B C s
+  apply dlb.negative n q _ _ u.center u.gram m (by omega)
+  intro i hi; obtain ⟨a,b,c⟩ := u.dense i hi
+  exact mul_ne_zero.real _ _ (mul_ne_zero.real _ _ a b) c

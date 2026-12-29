@@ -1,0 +1,25 @@
+-- Contract the centroid and frame operator against any vectors,
+-- including vectors outside the list.
+import finite_two_distance_bound
+
++ ftd.first (k m : ℕ) (X : ℕ → ℕ → ℝ) (p : ∀ i < k, fbi.total m X i = 0)
+    (v : ℕ → ℝ) : (∑ t < m, finite_l2.dot k v (X t)) = 0
+  unfold finite_l2.dot; rw [sum_below.swap.real]
+  apply sum_below.eq_zero.real; intro i hi; rw [sum_const_mul.real]
+  have t := p i hi; unfold fbi.total at t; rw [t]; ring
+
++ ftd.second (k m : ℕ) (X : ℕ → ℕ → ℝ) (r : ℝ)
+    (p : ∀ i < k, ∀ j < k, sqf.form m X i j = r*fp.unit i j)
+    (v w : ℕ → ℝ) :
+    (∑ t < m, finite_l2.dot k v (X t)*finite_l2.dot k w (X t)) = r*finite_l2.dot k v w
+  have q : (∑ t < m, finite_l2.dot k v (X t)*finite_l2.dot k w (X t)) = fop.form k m X v w
+    unfold fop.form; unfold finite_l2.dot; apply sum_below.congr; intro t ht
+    unfold fbi.map; rw [finite_l2.dot_comm k (X t) v,finite_l2.dot_comm k (X t) w]; rfl
+  have y : ∀ i < k, fop.act k m X v i = r*v i
+    intro i hi; rw [←fop.entry]
+    have z : finite_l2.dot k (sqf.form m X i) v = r*finite_l2.dot k v (fp.unit i)
+      unfold finite_l2.dot; rw [←sum_const_mul.real]
+      apply sum_below.congr; intro j hj; rw [p i hi j hj]; ring
+    rw [z,fp.read k i v hi]
+  rw [q,←fop.left]; unfold finite_l2.dot; rw [←sum_const_mul.real]
+  apply sum_below.congr; intro i hi; rw [y i hi]; ring

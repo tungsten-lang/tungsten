@@ -1,0 +1,62 @@
+-- A spanning cross of known pairings fixes a missing entry
+-- in every other factorization of the same width.
+import finite_missing_pairing
+import finite_square_solve
+
++ fsl.span (k : ℕ) (A B : ℕ → ℕ → ℝ) (T : ℕ → ℕ) (G : ℕ → Prop)
+    (s : fsb.sees k (fsl.cross k A B T) G) (w : ℕ → ℝ) :
+    ∃ u, ∀ i < k, finite_l2.transform k (fsb.pick A T) u i = w i
+  let M := fun i j => A (T j) i
+  have e : ∀ u i, finite_l2.transform k (fsb.pick A T) u i = finite_l2.dot k (M i) u
+    intro u i; unfold finite_l2.transform; unfold finite_l2.dot
+    apply sum_below.congr; intro j hj; unfold fsb.pick; rw [M_def]; ring
+  have h : fsq.faithful k M
+    intro u f i hi; by_contra bad
+    obtain ⟨j,b,p⟩ := s u i hi bad; apply p
+    have y : finite_l2.dot k (fsl.cross k A B T j) u =
+        finite_l2.dot k (B j) (finite_l2.transform k (fsb.pick A T) u)
+      rw [finite_l2.dot_comm,fbi.adjoint]
+      unfold finite_l2.dot; apply sum_below.congr; intro o ho
+      unfold fsl.cross; unfold fbi.map; unfold fsb.pick; trivial
+    rw [y]; unfold finite_l2.dot; apply sum_below.eq_zero.real
+    intro t ht; rw [e u t,f t ht]; ring
+  obtain ⟨u,p⟩ := fsq.solve k M h w
+  refine ⟨u,?_⟩; intro i hi; rw [e,p i hi]
+
++ fsl.represent (k : ℕ) (A : ℕ → ℕ → ℝ) (T : ℕ → ℕ) (u w : ℕ → ℝ)
+    (p : ∀ i < k, finite_l2.transform k (fsb.pick A T) u i = w i) (z : ℕ → ℝ) :
+    finite_l2.dot k w z = ∑ i < k, u i*finite_l2.dot k (A (T i)) z
+  have e : finite_l2.dot k w z = finite_l2.dot k z (finite_l2.transform k (fsb.pick A T) u)
+    rw [finite_l2.dot_comm]; unfold finite_l2.dot
+    apply sum_below.congr; intro i hi; rw [p i hi]
+  rw [e,fbi.adjoint]; unfold finite_l2.dot; apply sum_below.congr
+  intro i hi; unfold fbi.map; unfold fsb.pick; trivial
+
++ fsl.transfer (k : ℕ) (A B C D P : ℕ → ℕ → ℝ) (T : ℕ → ℕ) (G : ℕ → Prop)
+    (h : fbi.pair k k P (fsb.pick A T)) (s : fsb.sees k B G) (w z v y : ℕ → ℝ)
+    (a : ∀ j, G j → ∀ t < k, finite_l2.dot k (A (T t)) (B j) = finite_l2.dot k (C (T t)) (D j))
+    (b : ∀ j, G j → finite_l2.dot k w (B j) = finite_l2.dot k v (D j))
+    (c : ∀ t < k, finite_l2.dot k (A (T t)) z = finite_l2.dot k (C (T t)) y) :
+    finite_l2.dot k w z = finite_l2.dot k v y
+  have e : ∀ j, G j → ∀ u, finite_l2.dot k (fsl.cross k A B T j) u = finite_l2.dot k (fsl.cross k C D T j) u
+    intro j hj u; unfold finite_l2.dot; apply sum_below.congr
+    intro t ht; unfold fsl.cross; rw [a j hj t ht]
+  have r := fsl.detect k A B P T G h s
+  have g : fsb.sees k (fsl.cross k C D T) G
+    intro u i hi p; obtain ⟨j,hj,f⟩ := r u i hi p
+    exact ⟨j,hj,by rw [←e j hj u]; exact f⟩
+  obtain ⟨u,d⟩ := fsl.span k C D T G g v
+  have l : ∀ i < k, finite_l2.dot k (P i) w = u i
+    intro i hi; by_contra bad
+    obtain ⟨j,hj,f⟩ := r (fun t => finite_l2.dot k (P t) w-1*u t) i hi (by intro o; exact bad (by linarith))
+    apply f
+    have q := b j hj
+    rw [fsb.recover k A P T h w (B j),fsl.represent k C T u v d (D j)] at q
+    have o : finite_l2.dot k (fsl.cross k A B T j) (fun t => finite_l2.dot k (P t) w-1*u t) =
+        (∑ t < k, finite_l2.dot k (P t) w*finite_l2.dot k (A (T t)) (B j))-(∑ t < k, u t*finite_l2.dot k (C (T t)) (D j))
+      rw [←sum_sub.real]; unfold finite_l2.dot
+      apply sum_below.congr; intro t ht; unfold fsl.cross; unfold finite_l2.dot
+      have m := a j hj t ht; unfold finite_l2.dot at m; rw [m]; ring
+    rw [o,q]; ring
+  rw [fsb.recover k A P T h w z,fsl.represent k C T u v d y]
+  apply sum_below.congr; intro i hi; rw [l i hi,c i hi]

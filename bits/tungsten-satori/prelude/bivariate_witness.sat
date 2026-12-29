@@ -1,0 +1,38 @@
+-- A false inequality is witnessed at a rational grid point. The
+-- outer and inner searches use the same depth. Both coordinates
+-- are retained for exact replay.
+import grid_witness
+import bivariate_expressions
+
+-> bi.row (a b : sc.Expr) (n : ℕ) (x : ℝ) : ℝ := ic.sample (bi.gap a b x x) n 1 2
+
+-> bi.fail (a b : sc.Expr) (n : ℕ) (x : ℝ) : Prop :=
+  bi.at b x (bi.row a b n x) < bi.at a x (bi.row a b n x)
+
+-> bi.column (a b : sc.Expr) (n : ℕ) : ℝ :=
+  grid.pick (bi.fail a b n) n 1 2
+
++ bi.row_eventual (a b : sc.Expr) (x y : ℝ) (lo : 1 ≤ y) (hi : y ≤ 2)
+    (gap : bi.at b x y < bi.at a x y) :
+    ∃ k : ℕ, ∀ m : ℕ, k ≤ m → bi.fail a b m x
+  have no : ¬ic.on_interval 1 2 (bi.gap a b x x)
+    intro p; have t := p y lo hi; rw [bi.gap_eval] at t; linarith
+  obtain ⟨k,f⟩ := ic.sample_eventual 1 2 _ no
+  use k; intro m le; have e := f m le
+  rw [bi.gap_eval] at e; unfold bi.fail; unfold bi.row; linarith
+
++ bi.fail_eventual (a b : sc.Expr) (no : ¬bi.on_box a b 1 2) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → bi.fail a b m (bi.column a b m)
+  by_contra never; apply no; intro x y u v lo hi
+  by_contra bad; apply never
+  have cb := bi.cont b (fun t => t) (fun _ => y) x (continuous_at.id x) (continuous_at.const y x)
+  have ca := bi.cont a (fun t => t) (fun _ => y) x (continuous_at.id x) (continuous_at.const y x)
+  have good : ∀ z, bi.at b z y < bi.at a z y → ∃ n : ℕ, ∀ m : ℕ, n ≤ m → bi.fail a b m z
+    intro z gap; exact bi.row_eventual a b z y lo hi gap
+  unfold bi.column
+  exact grid.diagonal_search (fun z => bi.at b z y) (fun z => bi.at a z y) (bi.fail a b) good 1 2 x u v cb ca (by linarith)
+
++ bi.bounds (a b : sc.Expr) (n : ℕ) :
+    (1 ≤ bi.column a b n ∧ bi.column a b n ≤ 2) ∧
+    (1 ≤ bi.row a b n (bi.column a b n) ∧ bi.row a b n (bi.column a b n) ≤ 2)
+  exact ⟨grid.pick_mem (bi.fail a b n) n 1 2 (by decide),ic.sample_mem (bi.gap a b (bi.column a b n) (bi.column a b n)) n 1 2 (by decide)⟩

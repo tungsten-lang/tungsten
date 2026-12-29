@@ -3028,9 +3028,15 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
   if lt != nil && rt != nil
     check_type_algebra(lt, rt, op, node)
 
-  # Fallback: call runtime
+  # Lowering may know more than inference, e.g. a guarded machine
+  # integer conversion. Preserve the already evaluated order and the
+  # separate operations of the dynamic path (no extra contraction).
   lhs = lower_expression(ctx, node.left)
   rhs = lower_expression(ctx, node.right)
+  if lhs[:type] == :raw_f64 && rhs[:type] == :raw_f64 && lowering_float_op_map[op] != nil && core_operator_untouched?(ctx[:mod], "Float", binary_op_selector_name(op))
+    temp = next_temp(wfn)
+    emit_wire_float_binop(wfn, lowering_float_op_map[op], float_inst_flags(ctx), lhs[:value], rhs[:value], temp)
+    return typed_value(:raw_f64, temp)
   lhs_reg = ensure_i64_value(wfn, lhs)
   rhs_reg = ensure_i64_value(wfn, rhs)
 
@@ -3080,7 +3086,11 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
   # Both the full dispatcher (including a * a) and the one-limb
   # fallback call mul1_1_src. Use the same target gate that registers
   # that family of fixed leaves. Other targets keep ordinary dispatch.
-  can_lock_mul = op == :STAR && !bidir_mut && lt == :BigInt && rt == :BigInt && ctx[:mod][:protect_core] == true && (ctx[:mod][:method_tables_locked] == true || ctx[:mod][:auto_closed_world_devirt] == true) && ctx[:mod][:require_bigint_mul1_1_src] == true
+  # A local inferred as big may still hold an immediate integer. The
+  # square route below guards that one value before reading its size.
+  # Keep distinct inferred operands on the normal multiplication path.
+  locked_pair = (lt == :BigInt && rt == :BigInt) || (closed_mul1_square && is_bigint_type(lt) && is_bigint_type(rt))
+  can_lock_mul = op == :STAR && !bidir_mut && locked_pair && ctx[:mod][:protect_core] == true && (ctx[:mod][:method_tables_locked] == true || ctx[:mod][:auto_closed_world_devirt] == true) && ctx[:mod][:require_bigint_mul1_1_src] == true
   closed_bigint_mul = can_lock_mul && env("TUNGSTEN_BIGINT_MUL_LOCKED_DIRECT") != "0"
   if op in (:PLUS :MINUS :STAR :AMPERSAND :PIPE :CARET :SLASH :PERCENT)
     bidir_report = :polymorphic
@@ -3108,10 +3118,17 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
   if closed_sqr2_direct
     cs_entry = overload_exact_tag_entry("BigInt")
     cs_shape_label = next_label(wfn, "sqr_locked.shape")
-    cs_two_check_label = next_label(wfn, "sqr_locked.two_check")
-    cs_one_label = next_label(wfn, "sqr_locked.one")
-    cs_two_label = next_label(wfn, "sqr_locked.two")
-    cs_three_label = next_label(wfn, "sqr_locked.three")
+    cs_workers = ["__w_bigint_mul1_1_src", "__w_bigint_sqr2_src"]
+    cs_cases = [
+      {value: 1, label: next_label(wfn, "sqr_locked.one")},
+      {value: 2, label: next_label(wfn, "sqr_locked.two")}
+    ]
+    if closed_sqr3_direct
+      cs_cases.push({value: 3, label: next_label(wfn, "sqr_locked.three")})
+      cs_workers.push("__w_bigint_sqr3_src")
+    if closed_sqr4_direct
+      cs_cases.push({value: 4, label: next_label(wfn, "sqr_locked.four")})
+      cs_workers.push("__w_bigint_sqr4_src")
     cs_exact_label = next_label(wfn, "sqr_locked.exact")
     cs_slow_label = next_label(wfn, "sqr_locked.slow")
     cs_done_label = next_label(wfn, "sqr_locked.done")
@@ -3128,34 +3145,18 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     emit_wire_and_i64(wfn, lhs_reg, "281474976710654", cs_ptr)
     cs_size = next_temp(wfn)
     emit_wire_load_u32_ptr(wfn, "4", cs_ptr, cs_size)
-    if closed_sqr3_direct
-      cs_cases = [
-        {value: 1, label: cs_one_label},
-        {value: 2, label: cs_two_label},
-        {value: 3, label: cs_three_label}
-      ]
-      emit_wire_switch_i64(wfn, cs_cases, cs_exact_label, false, cs_size)
-    else
-      cs_one = next_temp(wfn)
-      emit_wire_icmp_i64(wfn, cs_size, "eq", "1", cs_one)
-      emit_wire_cond_br(wfn, cs_one, cs_two_check_label, nil, cs_one_label)
+    emit_wire_switch_i64(wfn, cs_cases, cs_exact_label, false, cs_size)
 
-      start_block(wfn, cs_two_check_label)
-      cs_two = next_temp(wfn)
-      emit_wire_icmp_i64(wfn, cs_size, "eq", "2", cs_two)
-      emit_wire_cond_br(wfn, cs_two, cs_exact_label, nil, cs_two_label)
-
-    start_block(wfn, cs_one_label)
-    cs_one_result = next_temp(wfn)
-    emit_wire_call_direct_i64(wfn, nil, [lhs_reg, rhs_reg], nil, nil, "__w_bigint_mul1_1_src", nil, nil, cs_one_result)
-    emit_wire_store_i64(wfn, cs_slot, cs_one_result)
-    emit_wire_br(wfn, cs_done_label, nil, nil)
-
-    start_block(wfn, cs_two_label)
-    cs_two_result = next_temp(wfn)
-    emit_wire_call_direct_i64(wfn, nil, [lhs_reg, rhs_reg], nil, nil, "__w_bigint_sqr2_src", nil, nil, cs_two_result)
-    emit_wire_store_i64(wfn, cs_slot, cs_two_result)
-    emit_wire_br(wfn, cs_done_label, nil, nil)
+    # The four-limb square now ends in a compact assembly leaf. Call it
+    # from the size switch directly, like the smaller fixed kernels.
+    cs_i = 0
+    while cs_i < cs_cases.size()
+      start_block(wfn, cs_cases[cs_i][:label])
+      cs_product = next_temp(wfn)
+      emit_wire_call_direct_i64(wfn, nil, [lhs_reg, rhs_reg], nil, nil, cs_workers[cs_i], nil, nil, cs_product)
+      emit_wire_store_i64(wfn, cs_slot, cs_product)
+      emit_wire_br(wfn, cs_done_label, nil, nil)
+      cs_i += 1
 
     start_block(wfn, cs_exact_label)
     cs_exact = next_temp(wfn)
@@ -3164,12 +3165,6 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     if closed_sqr5_direct
       # Keep larger leaves behind the outlined default path.
       cs_exact_name = "__w_bigint_sqr5_locked_exact"
-      cs_exact_args.push(cs_size)
-    elsif closed_sqr4_direct
-      # Keep the proven 1..3 switch CFG unchanged. A noinline default-path
-      # dispatcher selects sqr@4 without making LLVM rebalance the hot small
-      # cases or clone the large four-limb worker into this caller.
-      cs_exact_name = "__w_bigint_sqr4_locked_exact"
       cs_exact_args.push(cs_size)
     emit_wire_call_direct_i64(wfn, nil, cs_exact_args, nil, nil, cs_exact_name, nil, nil, cs_exact)
     emit_wire_store_i64(wfn, cs_slot, cs_exact)
@@ -3180,13 +3175,6 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     emit_wire_call_direct_i64(wfn, nil, [lhs_reg, rhs_reg], nil, nil, "w_mul", nil, nil, cs_slow)
     emit_wire_store_i64(wfn, cs_slot, cs_slow)
     emit_wire_br(wfn, cs_done_label, nil, nil)
-
-    if closed_sqr3_direct
-      start_block(wfn, cs_three_label)
-      cs_three_result = next_temp(wfn)
-      emit_wire_call_direct_i64(wfn, nil, [lhs_reg, rhs_reg], nil, nil, "__w_bigint_sqr3_src", nil, nil, cs_three_result)
-      emit_wire_store_i64(wfn, cs_slot, cs_three_result)
-      emit_wire_br(wfn, cs_done_label, nil, nil)
 
     start_block(wfn, cs_done_label)
     cs_result = next_temp(wfn)
@@ -3400,7 +3388,10 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
   # count straight to the limb kernels (falling back to w_bit_shl/shr on a
   # demoted int or non-int count). Skipped when the program reopened BigInt#<< / #>>.
   if op in (:LSHIFT :RSHIFT) && !bidir_mut && (lt == :BigInt || is_bigint_type(lt)) && env("TUNGSTEN_BIGINT_TYPED_SHIFT") != "0" && core_operator_untouched?(ctx[:mod], "BigInt", op == :LSHIFT ? "<<" : ">>")
-    rt_name = op == :LSHIFT ? "w_bigint_shl" : "w_bigint_shr"
+    shift_count = nil
+    if node.right != nil && is_ast_node?(node.right) && ast_kind(node.right) == :int
+      shift_count = node.right.value
+    rt_name = bigint_shift_entry(op, shift_count)
 
   if op in (:PLUS :MINUS :STAR :AMPERSAND :PIPE :CARET :SLASH :PERCENT) && !bidir_mut && ((is_bigint_type(lt) && is_bigint_type(rt)) || declared_bigint_add)
     # Seam symbol per op (strong = the compiled typed worker, weak = the C
@@ -3441,16 +3432,8 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     # seam for `*` (its locked route is separate) and are measured for the
     # rest by the TUNGSTEN_BIGINT_DECLARED_C_DIRECT A/B knob.
     if lt == :BigInt && rt == :BigInt && env("TUNGSTEN_BIGINT_DECLARED_C_DIRECT") == "1"
-      c_direct = nil
-      if op == :PLUS
-        c_direct = "w_bigint_add"
-      elsif op == :MINUS
-        c_direct = "w_bigint_sub"
-      elsif op == :SLASH
-        c_direct = "w_bigint_div"
-      elsif op == :PERCENT
-        c_direct = "w_bigint_mod"
-      elsif op == :AMPERSAND
+      c_direct = integer_direct_entries[op]
+      if op == :AMPERSAND
         c_direct = "w_bigint_and_c"
       elsif op == :PIPE
         c_direct = "w_bigint_or_c"
@@ -4199,6 +4182,71 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
 # beats a scalar kernel loop) or ≥2 elementwise ops (temporaries saved).
 # A single bare DOT op keeps the already-SIMD runtime kernel.
 
+-> fuse_ew_operator(op)
+  case op
+  when :DOT_PLUS then ".+"
+  when :DOT_MINUS then ".-"
+  when :DOT_STAR then ".*"
+  when :DOT_SLASH then "./"
+  when :DOT_PIPE then ".|"
+  when :DOT_AMP then ".&"
+  when :DOT_CARET then ".^"
+  when :DOT_LSHIFT then ".<<"
+  when :DOT_RSHIFT then ".>>"
+
+# One record per actual fusion attempt, including a nested tree lowered after
+# its parent declined. Do not retain the AST, context or WIRE in the report.
+-> fuse_ew_decision(ctx, node)
+  path = ctx[:optimization_source]
+  if path == nil
+    path = ctx[:source_path]
+  source = ctx[:mod][:source_path]
+  if path == nil || (path != source && file_expand_path(path) != file_expand_path(source))
+    return nil
+  f = ctx[:func]
+  site = {file: path, method: f[:source_method], class_name: f[:source_class],
+          block: current_block(f)[:label], line: node.line, column: node.col,
+          location_kind: "operator", target: nil}
+  if ast_kind(node) == :call
+    site[:location_kind] = "call"
+    site[:target] = node.name
+  else
+    site[:target] = fuse_ew_operator(node.op)
+  if site[:line] == nil
+    site[:line] = f[:source_line]
+    site[:location_kind] = "function"
+  assignment = ctx[:optimization_assignment]
+  if assignment != nil && wvalue_bits(assignment.value) == wvalue_bits(node) && ast_kind(assignment.target) == :var
+    site[:destination] = assignment.target.name
+  ctx[:mod][:elementwise_decisions].push(site)
+  site
+
+-> fuse_ew_reject(site, reason, operand_type = nil)
+  if site != nil
+    site[:rejection] = reason
+    site[:operand_type] = operand_type
+  nil
+
+-> fuse_ew_reuse_rejection(ctx, node, site)
+  name = site[:destination]
+  if name == nil
+    return :no_destination
+  if ctx[:func][:source_kind] == :entry
+    return :top_level
+  if ast_get(node, :auto_reuse_target) == true
+    return :no_previous_buffer
+  proofs = ctx[:reuse_proofs]
+  if proofs == nil || proofs[name] == nil
+    return :no_fresh_seed
+  proof = proofs[name]
+  if proof[:rejection] == :no_fresh_seed
+    return :no_fresh_seed
+  if wvalue_bits(proof[:seed]) == wvalue_bits(ctx[:optimization_assignment])
+    return :first_assignment
+  if proof[:rejection] != nil
+    return proof[:rejection]
+  :no_previous_buffer
+
 # Classify `node` into a fusion spec tree, or nil if not fusable.
 #   {cls: :dot,    op:, left:, right:, odt:, ops:, libm:}
 #   {cls: :libm,   name:, recv:, odt:, ops:, libm:}
@@ -4210,41 +4258,47 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
 # regardless of input). Leaves may mix f32/f64 — kernels read either into
 # doubles — so computation is f64 throughout; only loads and the final
 # store are dtype-specific.
--> fuse_ew_analyze(ctx, node)
+-> fuse_ew_analyze(ctx, node, site)
   k = ast_kind(node)
   if k == :binary_op && node.op in (:DOT_PLUS :DOT_MINUS :DOT_STAR :DOT_SLASH :DOT_PIPE :DOT_AMP :DOT_CARET :DOT_LSHIFT :DOT_RSHIFT)
-    l = fuse_ew_analyze(ctx, node.left)
+    l = fuse_ew_analyze(ctx, node.left, site)
     # Kernel semantics: the lhs of a DOT op must be array-valued.
-    if l == nil || l[:cls] == :scalar
+    if l == nil
       return nil
-    r = fuse_ew_analyze(ctx, node.right)
+    if l[:cls] == :scalar
+      return fuse_ew_reject(site, :scalar_lhs)
+    r = fuse_ew_analyze(ctx, node.right, site)
     if r == nil
       return nil
     mode = l[:mode]
     if mode == :float
       if !(node.op in (:DOT_PLUS :DOT_MINUS :DOT_STAR :DOT_SLASH))
-        return nil
+        return fuse_ew_reject(site, :float_bitwise)
       if r[:cls] != :scalar && r[:mode] != :float
-        return nil
+        return fuse_ew_reject(site, :mixed_arrays)
     elsif mode == :int
       if r[:cls] == :scalar
         if r[:smode] != :int
-          return nil
+          return fuse_ew_reject(site, :integer_float_scalar)
       elsif r[:mode] != :int
-        return nil
+        return fuse_ew_reject(site, :mixed_arrays)
     else
-      return nil
+      return fuse_ew_reject(site, :unknown_type)
     return {cls: :dot, op: node.op, left: l, right: r, odt: l[:odt], mode: mode, ops: l[:ops] + r[:ops] + 1, libm: l[:libm] + r[:libm]}
   if k == :call && node.receiver != nil && node.name != nil && node.name in ("sin" "cos" "sqrt" "exp" "log" "tan")
     argc = 0
     if node.args != nil
       argc = node.args.size()
     if argc == 0
-      rcv = fuse_ew_analyze(ctx, node.receiver)
+      rcv = fuse_ew_analyze(ctx, node.receiver, site)
+      if rcv == nil
+        return nil
       # Scalar receivers (Float#sin etc.) keep normal dispatch.
-      if rcv != nil && rcv[:cls] != :scalar && rcv[:mode] == :float
+      if rcv[:cls] != :scalar && rcv[:mode] == :float
+        if site != nil
+          site[:math_method] = node.name
         return {cls: :libm, name: node.name, recv: rcv, odt: :f64, mode: :float, ops: rcv[:ops], libm: rcv[:libm] + 1}
-    return nil
+    return fuse_ew_reject(site, :unsupported_math)
   t = infer_type(node, ctx[:var_types], ctx[:mod][:fn_return_types], lowering_infer_maps)
   if t == :typed_array_f64
     return {cls: :arr, node: node, etype: :f64, odt: :f64, mode: :float, ops: 0, libm: 0}
@@ -4257,6 +4311,8 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     return {cls: :scalar, node: node, stype: t, smode: :float, ops: 0, libm: 0}
   if is_integer_like_type(t)
     return {cls: :scalar, node: node, stype: t, smode: :int, ops: 0, libm: 0}
+  if site != nil
+    return fuse_ew_reject(site, is_typed_array_type?(t) ? :unsupported_dtype : :unknown_type, t)
   nil
 
 # Per-element-type op/constant tables.
@@ -4518,17 +4574,17 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
 # runtime (w_fused_gpu_run in metal.m) compiles it once per site, keeps
 # cached buffers, and only fires above TUNGSTEN_FUSED_GPU_MIN elements.
 
--> fuse_ew_gpu_eligible?(spec, arrs)
-  if spec[:odt] != :f32
-    return false
+-> fuse_ew_gpu_rejection(spec, arrs)
   if spec[:libm] != 0
-    return false
+    return :libm_promotes_f64
+  if spec[:odt] != :f32
+    return :non_f32_output
   ai = 0
   while ai < arrs.size()
     if arrs[ai][:etype] != :f32
-      return false
+      return :non_f32_input
     ai += 1
-  true
+  nil
 
 -> fuse_ew_msl_expr(spec)
   cls = spec[:cls]
@@ -4636,22 +4692,25 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
 # Entry point: fuse `node` if it is a worthwhile elementwise tree.
 # Returns the result typed_value, or nil to fall back to the kernel path.
 -> try_fuse_elementwise(ctx, node)
-  spec = fuse_ew_analyze(ctx, node)
+  site = nil
+  if ctx[:mod][:elementwise_decisions] != nil
+    site = fuse_ew_decision(ctx, node)
+  spec = fuse_ew_analyze(ctx, node, site)
   if spec == nil
     return nil
   if spec[:cls] != :dot && spec[:cls] != :libm
-    return nil
+    return fuse_ew_reject(site, :not_elementwise)
   if spec[:libm] == 0 && spec[:ops] < 2
-    return nil
+    return fuse_ew_reject(site, :single_operator)
   odt = spec[:odt]
   if odt == nil
-    return nil
+    return fuse_ew_reject(site, :unknown_type)
   wfn = ctx[:func]
   arrs = []
   scls = []
   fuse_ew_lower_leaves(ctx, spec, arrs, scls, spec[:mode])
   if arrs.size() == 0
-    return nil
+    return fuse_ew_reject(site, :no_array_input)
   arr0 = arrs[0]
   size_reg = next_temp(wfn)
   emit_wire_ta_size_raw(wfn, size_reg, arr0[:reg])
@@ -4670,14 +4729,20 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
   # user-assertion contract as `f64[n] ## reuse`). A stable output base
   # also lets the GPU tier cache its zero-copy wrap across executions.
   if ast_get(node, :reuse_safe) == true
+    if site != nil
+      site[:reuse] = :explicit_reuse
     rs_id = ctx[:mod][:next_reuse_site]
     ctx[:mod][:next_reuse_site] = rs_id + 1
     rs_name = "reuse.site." + rs_id.to_s()
     ctx[:mod][:reuse_sites].push(rs_name)
     emit_wire_call_fused_out_reuse(wfn, fuse_ew_alloc_bits(odt), size_reg, rs_name, out_reg)
   elsif auto_reuse
+    if site != nil
+      site[:reuse] = :unique_destination
     emit_wire_call_direct_i64(wfn, nil, [ctx[:fused_reuse_value], fuse_ew_alloc_bits(odt), size_reg], nil, nil, "w_fused_out_reuse_value_or_new", nil, nil, out_reg)
   else
+    if site != nil
+      site[:reuse] = fuse_ew_reuse_rejection(ctx, node, site)
     emit_wire_call_direct_i64(wfn, nil, [fuse_ew_alloc_bits(odt), size_reg], nil, nil, "w_array_new_uninit_sized", nil, nil, out_reg)
 
   sid = ctx[:mod][:next_fuse_site]
@@ -4730,7 +4795,11 @@ lowering_infer_maps = build_infer_maps(lowering_int_op_map, lowering_cmp_op_map,
     sj += 1
   blk_addr = next_temp(wfn)
   emit_wire_ptr_to_i64(wfn, blk_addr, blk_ptr)
-  if fuse_ew_gpu_eligible?(spec, arrs)
+  gpu_rejection = fuse_ew_gpu_rejection(spec, arrs)
+  if site != nil
+    site[:output_type] = odt
+    site[:gpu_rejection] = gpu_rejection
+  if gpu_rejection == nil
     mtcpu_label = next_label(wfn, "fuse.mtcpu")
     msl_tv = lower_string(ctx, Tungsten:AST:String.new(fuse_ew_msl_kernel(spec, arrs.size())))
     msl_reg = ensure_i64_value(wfn, msl_tv)

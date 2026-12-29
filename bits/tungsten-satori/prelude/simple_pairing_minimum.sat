@@ -1,0 +1,45 @@
+-- Optimal uniform charge with four independent factors and a
+-- free correction product. The first multiplier must be nonzero.
+import simple_pairing_classification
+import simple_pairing_window
+
++ sfm.triangular_frame (k n : ℕ) (l : 4 ≤ k) (y : 2*n = k*(k+1)) (x z : ℝ) (p : x ≠ 0) :
+    sfm.realizes k n x z ↔ x = z ∧ sqf.exists_at k
+  rw [sfm.triangular_iff k n l y x z p,spn.equivalent k n l y]
+
++ sfm.classify (k n : ℕ) (l : 4 ≤ k) (u : k < 47) (y : 2*n = k*(k+1)) (x z : ℝ) (p : x ≠ 0) :
+    sfm.realizes k n x z ↔ x = z ∧ (k = 7 ∨ k = 23)
+  rw [sfm.triangular_frame k n l y x z p,sqf.small k (by omega) u]
+  constructor
+  · intro h; have v := h.2; exact ⟨h.1,by omega⟩
+  · intro h; refine ⟨h.1,?_⟩; right; right; exact h.2
+
++ sfm.attain (x : ℝ) (p : x ≠ 0) : sfm.realizes 23 276 x x
+  apply (sfm.classify 23 276 (by decide) (by decide) (by decide) x x p).mpr
+  exact ⟨by rfl,by right; rfl⟩
+
++ sfm.unique (k n : ℕ) (a : 1 < k) (x z : ℝ) (p : x ≠ 0)
+    (f : sfm.realizes k n x z) (b : mxp.score (k:ℝ) (mfl.charge k n) < mkc.opt) :
+    k = 23 ∧ n = 276 ∧ x = z
+  obtain ⟨U,V,A,B,C,D,h⟩ := f
+  obtain ⟨l,u,y,e⟩ := (sfm.improvement x z p k n a U V A B C D h).mp b
+  have t := (sfm.classify k n (by omega) (by omega) y.symm x z p).mp ⟨U,V,A,B,C,D,h⟩
+  have r : k = 23 := by have v := t.2; omega
+  rw [r] at y; exact ⟨r,by omega,e⟩
+
++ sfm.minimum (k n : ℕ) (a : 1 < k) (x z : ℝ) (p : x ≠ 0) (f : sfm.realizes k n x z) :
+    mxp.score 23 322 ≤ mxp.score (k:ℝ) (mfl.charge k n) ∧
+      (mxp.score (k:ℝ) (mfl.charge k n) = mxp.score 23 322 ↔ k = 23 ∧ n = 276 ∧ x = z)
+  have g : k = 23 ∧ n = 276 ∧ x = z → mxp.score (k:ℝ) (mfl.charge k n) = mxp.score 23 322
+    intro t; rw [t.1,t.2.1]; have e : ((23:ℕ):ℝ) = 23 := by decide
+    have d : mfl.charge 23 276 = 322 := by decide
+    rw [e,d]
+  have h : mxp.score 23 322 < mkc.opt := fr23.improves
+  by_cases q : mxp.score (k:ℝ) (mfl.charge k n) < mkc.opt
+  · have t := sfm.unique k n a x z p f q
+    exact ⟨by linarith [g t],⟨by intro r; exact t,g⟩⟩
+  · exact ⟨by linarith,⟨by intro v; exfalso; linarith,g⟩⟩
+
++ spn.no_improvement : ¬∃ k n x z, 1 < k ∧ x ≠ 0 ∧ spn.beats k n x z
+  intro h; obtain ⟨k,n,x,z,a,p,f,t⟩ := h
+  linarith [(sfm.minimum k n a x z p f).1]

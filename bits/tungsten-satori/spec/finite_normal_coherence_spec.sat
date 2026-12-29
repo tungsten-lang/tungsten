@@ -1,0 +1,15 @@
+import finite_normal_coherence
+
++ nqt.coincident (d : ℕ) (F G : α → ℕ → ℝ) (v : ℕ → ℝ)
+    (a : fhn.normal d F v) (b : fhn.normal d G v) : fhn.link d F G v (fdj.scale (-1) v)
+  intro x; rw [fdj.left,a.2.1 x,b.2.1 x]; ring
+
++ nqt.tilt (d : ℕ) (F G H : α → ℕ → ℝ) (v w : ℕ → ℝ)
+    (b : fhn.normal d H w) (h : fhn.active d v G) (e : fhn.normal d F v)
+    (g : ∀ x, finite_l2.dot d v (H x) = finite_l2.dot d v (F x)) : fhn.active d w G
+  apply fhn.apart d G H v w b h
+  intro t; obtain ⟨x,u⟩ := t; apply u; rw [g x,e.2.1 x]
+
++ nqt.inactive (d : ℕ) (F : α → ℕ → ℝ) (v : ℕ → ℝ) (a : fhn.normal d F v) :
+    ¬fhn.active d v F
+  intro t; obtain ⟨x,u⟩ := t; exact u (a.2.1 x)

@@ -1,0 +1,18 @@
+import finite_crossing_cubic
+
+-- The nonzero squared row lengths are 4, 10, 10, then nine
+-- copies of 9. The second and third rows are orthogonal.
+-> ovt.U (i j : ℕ) : ℝ :=
+  if i = 0 then 2*fp.unit i j else if i = 1 then fp.unit 1 j+3*fp.unit 2 j else
+  if i = 2 then fp.unit 2 j-3*fp.unit 1 j else 3*fp.unit i j
+-> ovt.P (i j : ℕ) : ℝ := if i < 12 then 0 else fp.unit i j
+
++ ovt.stats : fov.stats 15 (fhn.gram 12 ovt.U) ∧ fp.proj 15 ovt.P ∧ smq.tr 15 ovt.P = 3
+  decide
+
++ ovt.deviation : smq.inner 15 (fov.shift 9 (fhn.gram 12 ovt.U) ovt.P) (fov.shift 9 (fhn.gram 12 ovt.U) ovt.P) = 27 ∧
+    smq.inner 15 (fov.shift 10 (fhn.gram 12 ovt.U) ovt.P) (fov.shift 10 (fhn.gram 12 ovt.U) ovt.P) = 30
+  decide
+
++ ovt.cubic : (∑ i < 15, finite_l2.dot 12 (fov.err 12 15 ovt.U (ovt.U i)) (fov.err 12 15 ovt.U (ovt.U i))) = 120
+  decide

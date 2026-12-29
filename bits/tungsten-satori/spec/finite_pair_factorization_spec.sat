@@ -1,0 +1,19 @@
+import finite_pair_factorization
+
+-> tjq.P : ℕ → ℕ → ℝ := smq.dyad (fun i => if i = 0 then 1 else 2)
+-> tjq.Q : ℕ → ℕ → ℝ := smq.dyad (fun i => if i = 0 then 1 else -2)
+
++ tjq.cross : stq.cross 2 tjq.P tjq.Q
+  decide
+
++ tjq.combined : stq.gap 2 tjq.P = 0 ∧ stq.gap 2 (stq.mix 1 1 tjq.P tjq.Q) = 32
+  decide
+
++ tjq.degenerate : stq.gap 2 (stq.mix 1 1 tjq.P tjq.P) = 0
+  decide
+
++ tjq.common : (∀ i < 2, ∀ j < 2, tjq.P i j = fp.apply 2 tjq.P (fp.unit 0) i*fp.apply 2 tjq.P (fp.unit 0) j) ∧
+    (∀ i < 2, ∀ j < 2, tjq.Q i j = fp.apply 2 tjq.Q (fp.unit 0) i*fp.apply 2 tjq.Q (fp.unit 0) j)
+  refine stq.factor 2 tjq.P tjq.Q (fp.unit 0) tjq.cross ?_ ?_ (by decide) (by decide) (by decide) (by decide)
+  · intro i j; rw [tjq.P,smq.dyad]; ring
+  · intro i j; rw [tjq.Q,smq.dyad]; ring

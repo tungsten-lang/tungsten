@@ -1,0 +1,45 @@
+-- Read all three variable alphabets directly, including those
+-- whose sizes are not powers of two. The tag uses the active sites.
+import dyadic_block_face
+import dyadic_laser_order
+import dyadic_grid_prices
+
+-> dlx.request (k a b c : ℕ) : db.Old :=
+  db.old.mul (dit.local k) (db.old.mul (dal.edge 1 2 a)
+    (db.old.mul (dal.edge 0 2 b) (dal.edge 0 1 c)))
+
++ dlx.edge (i j m : ℕ) (p : i < 3) (q : j < 3) (r : 0 < m) :
+    da.Iso (dp.form 1 (dal.edge i j m)) (dj.diag m (dj.ends i j))
+  apply dal.active 1 m (dj.ends i j) r
+  intro t h; unfold dj.ends at h; obtain u | v := h <;> omega
+
++ dlx.represent (k a b c : ℕ) (p : 0 < k) (u : 0 < a) (v : 0 < b) (w : 0 < c) :
+    da.Iso (dp.form 1 (dlx.request k a b c)) (lzr.target k a b c)
+  have i := dlx.edge 1 2 a (by decide) (by decide) u
+  have j := dlx.edge 0 2 b (by decide) (by decide) v
+  have l := dlx.edge 0 1 c (by decide) (by decide) w
+  have q := da.trans _ _ _ (dp.mul 1 (dal.edge 0 2 b) (dal.edge 0 1 c)) (da.congr _ _ _ _ j l)
+  have r := da.trans _ _ _ (dp.mul 1 (dal.edge 1 2 a) (db.old.mul (dal.edge 0 2 b) (dal.edge 0 1 c))) (da.congr _ _ _ _ i q)
+  exact da.trans _ _ _ (dp.mul 1 (dit.local k) (db.old.mul (dal.edge 1 2 a) (db.old.mul (dal.edge 0 2 b) (dal.edge 0 1 c)))) (da.congr _ _ _ _ (lzr.local k p) r)
+
++ dlx.stable (k a b c : ℕ) (p : 0 < k) (u : 0 < a) (v : 0 < b) (w : 0 < c) :
+    idle.stable 1 (dlx.request k a b c)
+  have t : idle.stable 1 (dit.local k) := idle.alphabet 1 _ lzr.full p (by intro i h; exact h)
+  have i := dit.edge 1 2 a (by decide) (by decide) u
+  have j := dit.edge 0 2 b (by decide) (by decide) v
+  have l := dit.edge 0 1 c (by decide) (by decide) w
+  exact idle.product 1 _ _ t (idle.product 1 _ _ i (idle.product 1 _ _ j l))
+
++ db.block_order (B : dlx.Block) (H : dlx.Valid B)
+    (n a b c k : ℕ) (e : a+b+c = n) (p : 0 < k) (t : ∃ f h, trw.Family n a b c k f h)
+    (d : ℕ) (hd : 1 ≤ d) :
+    db.oldBelow d (dlx.request k (B.q^a) (B.q^b) (B.q^c)) (dit.local (B.r^n))
+  obtain ⟨f,h,F⟩ := t
+  have u := pow_pos.nat B.q a H.width
+  have v := pow_pos.nat B.q b H.width
+  have w := pow_pos.nat B.q c H.width
+  have q := pow_pos.nat B.r n H.length
+  have r : idle.stable 1 (dit.local (B.r^n)) := idle.alphabet 1 _ lzr.full q (by intro i g; exact g)
+  apply (db.idle_order 1 d _ _ (dlx.stable _ _ _ _ p u v w) r hd).mpr
+  apply dp.below
+  exact da.change 3 _ _ _ _ (dlx.represent _ _ _ _ p u v w) (lzr.local (B.r^n) q) (lzr.finite k (B.q^a) (B.q^b) (B.q^c)) (dp.finite 1 (dit.local (B.r^n))) (dlx.order B H n a b c k f h F e)

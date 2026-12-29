@@ -1,0 +1,91 @@
+-- A single copy count, precision and height bound for all subwords
+-- of the same ambient length, including the empty subword.
+import dyadic_short_power
+
++ da.pad (n m k h g c b : ℕ) (hn : 0 < n) (M N : da.Form) (p : da.Finite N)
+    (w : da.Cert n m h c M N) (mk : m ≤ k) (hg : h ≤ g) (bc : b ≤ c) :
+    da.Cert n k g b M N
+  obtain ⟨W,u,t⟩ := w
+  refine ⟨fun j s i l => db.bit (j < m)*W j s i l,?_,?_⟩
+  · intro j s i l; exact dr.mask _ _ _ (dt.pad _ _ _ (u j s i l) hg)
+  · intro x
+    have sub : k = m+(k-m) := by omega
+    rw [sub,sum_below.split.real]
+    have tail : (∑ i < k-m, da.act n N (fun s a l => db.bit (m+i < m)*W (m+i) s a l) x) = 0
+      apply sum_below.eq_zero.real; intro i hi
+      have no : ¬(∀ s < n, m+i < m) := by intro h; have a := h 0 hn; omega
+      rw [da.mask n N p (W (m+i)) (fun _ _ => m+i < m) x]; unfold db.bit; rw [if_neg no,zero_mul.real]
+    rw [tail,add_zero.real]
+    have e : (∑ j < m, da.act n N (fun s a l => db.bit (j < m)*W j s a l) x) =
+        ∑ j < m, da.act n N (W j) x
+      apply sum_below.congr; intro j hj
+      simp [da.act,db.bit,hj]
+    rw [e]; exact dt.weaken _ _ _ _ (t x) bc
+
++ da.max_copies (eps : ℝ) (pe : 0 < eps) (r : ℕ) :
+    ∃ m : ℕ, dt.budget eps r m ∧ (∀ k : ℕ, (k:ℝ) ≤ exp (eps*(r:ℝ)*log 2) → k ≤ m)
+  have p := dr.budget eps pe r; rw [cast_one.real] at p
+  obtain ⟨k,l,u⟩ := seg.ceiling (exp (eps*(r:ℝ)*log 2)) (by linarith)
+  by_cases e : (k:ℝ) ≤ exp (eps*(r:ℝ)*log 2)
+  · refine ⟨k,⟨?_,e⟩,?_⟩
+    · apply (cast_lt.real 0 k).mp; rw [cast_zero.real]; linarith
+    · intro j h; exact (cast_le.real j k).mp (by linarith)
+  · have a : 1 < k := by apply (cast_lt.real 1 k).mp; rw [cast_one.real]; linarith
+    have eq : k-1+1 = k := by omega
+    have f := cast_succ.real (k-1); rw [eq] at f
+    refine ⟨k-1,⟨by omega,by linarith⟩,?_⟩
+    intro j h; have z : j < k := by apply (cast_lt.real j k).mp; linarith
+    omega
+
++ da.cut (eps : ℝ) (pe : 0 < eps) (R : ℕ) :
+    ∃ T : ℕ, 0 < T ∧ ∀ k r : ℕ, T*k ≤ r → (2:ℝ)^(R*k) ≤ exp (eps*(r:ℝ)*log 2)
+  obtain ⟨t,e⟩ := exists_nat_gt.real ((R:ℝ)/eps)
+  have a := (div_lt_iff.real _ _ _ pe).mp e
+  refine ⟨t+1,by omega,?_⟩; intro k r le
+  have b := (cast_le.real _ _).mpr le; rw [cast_mul.real,cast_succ.real] at b
+  have l := mul_le_mul_of_nonneg_right.real (R:ℝ) (eps*((t:ℝ)+1)) (k:ℝ) (by linarith) (cast_nonneg.real k)
+  have v := mul_le_mul_of_nonneg_left.real _ _ eps b (by linarith)
+  rw [←exp_log (2:ℝ) (by linarith),←exp_nat_mul]
+  apply (exp_le_exp _ _).mpr; rw [exp_log 2 (by linarith),cast_mul.real]
+  exact mul_le_mul_of_nonneg_right.real _ _ _ (by linarith) (log_nonneg 2 (by linarith))
+
+-> da.Order (n : ℕ) (X Y : da.Form) : Prop :=
+  ∀ eps : ℝ, 0 < eps → ∀ c : ℕ, 0 < c → ∃ h N : ℕ, ∀ r : ℕ, N ≤ r →
+    ∃ m : ℕ, dt.budget eps r m ∧ da.Cert n m (h*r) (c*r) (da.pow X r) (da.pow Y r)
+
+-- Choose T with R ≤ eps*T. When T*k ≤ r the atom count fits the
+-- ambient budget. Otherwise c*T*k suffices and k is past the given
+-- threshold L as soon as r ≥ T*L+1. Both heights are linear in r.
++ da.uniform (n : ℕ) (hn : 0 < n) (X Y : da.Form) (p : da.Finite X) (q : da.Finite Y)
+    (live : da.Live n Y) (xy : da.Order n X Y) (eps : ℝ) (pe : 0 < eps) (c : ℕ) (hc : 0 < c) :
+    ∃ h N : ℕ, ∀ r : ℕ, N ≤ r → ∃ m, dt.budget eps r m ∧
+      (∀ k, k ≤ r → da.Cert n m (h*r) (c*r) (da.pow X k) (da.pow Y k))
+  obtain ⟨R,H,small⟩ := da.small n hn X Y p q live
+  obtain ⟨T,pos,cut⟩ := da.cut eps pe R
+  obtain ⟨g,L,large⟩ := xy eps pe (c*T) (mul_pos.nat c T hc pos)
+  refine ⟨H+c+g,T*L+1,?_⟩; intro r hr
+  obtain ⟨m,pay,cap⟩ := da.max_copies eps pe r
+  refine ⟨m,pay,?_⟩; intro k le
+  have low := mul_le_mul_left.nat H k r le
+  have high := mul_le_mul_left.nat g k r le
+  by_cases e : T*k ≤ r
+  · obtain ⟨j,hj,t⟩ := small k (c*r) (mul_pos.nat _ _ hc (by omega))
+    exact da.pad n j m _ _ _ _ hn _ _ (da.finite_pow _ q k) t (cap j (le_trans.real _ _ _ hj (cut k r e))) (by rw [right_distrib.nat,right_distrib.nat]; omega) (by omega)
+  · have lk : L ≤ k
+      by_contra lt; have a := mul_le_mul_left.nat T k L (by omega); omega
+    obtain ⟨j,hj,t⟩ := large k lk
+    have eq : exp (eps*(k:ℝ)*log 2) ≤ exp (eps*(r:ℝ)*log 2)
+      apply (exp_le_exp _ _).mpr
+      exact mul_le_mul_of_nonneg_right.real _ _ _ (mul_le_mul_of_nonneg_left.real _ _ eps ((cast_le.real k r).mpr le) (by linarith)) (log_nonneg 2 (by linarith))
+    have need : c*r ≤ c*T*k := by rw [mul_assoc.nat]; exact mul_le_mul_left.nat _ _ _ (by omega)
+    exact da.pad n j m _ _ _ _ hn _ _ (da.finite_pow _ q k) t (cap j (le_trans.real _ _ _ hj.2 eq)) (by rw [right_distrib.nat]; omega) need
+
++ da.add (n : ℕ) (hn : 0 < n) (X Y Z : da.Form) (p : da.Finite X) (q : da.Finite Y) (z : da.Finite Z)
+    (live : da.Live n Y) (xy : da.Order n X Y) : da.Order n (da.cat X Z) (da.cat Y Z)
+  intro eps pe c hc
+  obtain ⟨b,hb⟩ := da.bound n Z z
+  obtain ⟨h,N,ok⟩ := da.uniform n hn X Y p q live xy eps pe (c+b) (by omega)
+  refine ⟨h,N,?_⟩; intro r hr
+  obtain ⟨m,pay,t⟩ := ok r hr
+  rw [right_distrib.nat] at t
+  exact ⟨m,pay,da.binomial n m (h*r) b (c*r) r hn X Y Z p q z hb t⟩

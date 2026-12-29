@@ -1,0 +1,70 @@
+-- One-dimensional Helly theorem for a finite family of intervals.
+-- No closedness, boundedness or choice of endpoints is required.
+import arith
+
+-> mx.convex (P : ℝ → Prop) : Prop :=
+  ∀ a b c, P a → P c → a ≤ b → b ≤ c → P b
+
++ mx.three (P Q R : ℝ → Prop) (p : mx.convex P) (q : mx.convex Q) (r : mx.convex R)
+    (u : ∃ y, P y ∧ Q y) (v : ∃ y, P y ∧ R y) (w : ∃ y, Q y ∧ R y) :
+    ∃ y, P y ∧ Q y ∧ R y
+  obtain ⟨a,A,B⟩ := u; obtain ⟨b,C,D⟩ := v; obtain ⟨c,E,F⟩ := w
+  by_cases i : a ≤ b
+  · by_cases j : b ≤ c
+    · exact ⟨b,C,q a b c B E i j,D⟩
+    · by_cases k : a ≤ c
+      · exact ⟨c,p a c b A C k (by linarith),E,F⟩
+      · exact ⟨a,A,B,r c a b F D (by linarith) i⟩
+  · by_cases j : a ≤ c
+    · exact ⟨a,A,B,r b a c D F (by linarith) j⟩
+    · by_cases k : b ≤ c
+      · exact ⟨c,p b c a C A k (by linarith),E,F⟩
+      · exact ⟨b,C,q c b a E B (by linarith) (by linarith),D⟩
+
+-> mx.common (P : α → ℝ → Prop) (xs : list α) (y : ℝ) : Prop := all (fun a => P a y) xs
+
++ mx.common_convex (P : α → ℝ → Prop) (h : ∀ a, mx.convex (P a)) (xs : list α) :
+    mx.convex (mx.common P xs)
+  unfold mx.convex; unfold mx.common
+  induction xs with a b c i j u v x xs ih a b c i j u v
+  · simp only [all]
+  · simp only [all] at i j ⊢
+    exact ⟨h x a b c i.1 j.1 u v,ih a b c i.2 j.2 u v⟩
+
++ mx.extend (P : α → ℝ → Prop) (h : ∀ a, mx.convex (P a)) (Q : ℝ → Prop)
+    (q : mx.convex Q) (k : ∃ y, Q y) (xs : list α)
+    (u : ∃ y, mx.common P xs y) (v : all (fun a => ∃ y, P a y ∧ Q y) xs) :
+    ∃ y, Q y ∧ mx.common P xs y
+  induction xs with u v x xs ih u v
+  · obtain ⟨y,w⟩ := k; exact ⟨y,w,by simp only [mx.common,all]⟩
+  · obtain ⟨y,b⟩ := u
+    have c : P x y ∧ mx.common P xs y := b
+    simp only [all] at v
+    have w := ih ⟨y,c.2⟩ v.2
+    obtain ⟨t,i,j,s⟩ := mx.three Q (P x) (mx.common P xs) q (h x) (mx.common_convex P h xs) (by obtain ⟨z,m,n⟩ := v.1; exact ⟨z,n,m⟩) w ⟨y,c⟩
+    refine ⟨t,i,?_⟩; simp only [mx.common,all]; exact ⟨j,s⟩
+
+-> mx.pairs (P : α → ℝ → Prop) : list α → Prop
+  | [] => True
+  | x :: xs => (∃ y, P x y) ∧ all (fun a => ∃ y, P a y ∧ P x y) xs ∧ mx.pairs P xs
+
++ mx.links (P : α → ℝ → Prop) (x : α) (y : ℝ) (v : P x y) (xs : list α)
+    (k : mx.common P xs y) : all (fun a => ∃ t, P a t ∧ P x t) xs
+  unfold mx.common at k
+  induction xs with k a xs ih k
+  · simp only [all]
+  · simp only [all] at k ⊢; exact ⟨⟨y,k.1,v⟩,ih k.2⟩
+
++ mx.helly (P : α → ℝ → Prop) (h : ∀ a, mx.convex (P a)) (xs : list α) :
+    mx.pairs P xs ↔ ∃ y, mx.common P xs y
+  induction xs with x xs ih
+  · constructor
+    · intro k; exact ⟨0,by simp only [mx.common,all]⟩
+    · intro k; decide
+  · simp only [mx.pairs,ih]; constructor
+    · intro w; obtain ⟨y,u,v⟩ := mx.extend P h (P x) (h x) w.1 xs w.2.2 w.2.1
+      refine ⟨y,?_⟩; simp only [mx.common,all]; exact ⟨u,v⟩
+    · intro w; obtain ⟨y,u⟩ := w
+      have v : P x y ∧ mx.common P xs y := u
+      refine ⟨⟨y,v.1⟩,?_,⟨y,v.2⟩⟩
+      exact mx.links P x y v.1 xs v.2

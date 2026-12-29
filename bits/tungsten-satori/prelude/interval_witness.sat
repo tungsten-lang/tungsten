@@ -1,0 +1,77 @@
+-- Extract an isolated point or a root-free open interval from a
+-- successful scan. A caller can check the result without searching.
+import interval_sweep_size
+
+-> sweep.pick (D : ℝ → Prop) (points : Prop) : list ℝ → ℝ → ℝ → ℝ × ℝ
+  | [], l, h => (l,h)
+  | t :: xs, l, h =>
+    if sweep.inside l h t then
+      if points ∧ D t then (t,t) else
+      if sweep.scan D points xs l t then sweep.pick D points xs l t else sweep.pick D points xs t h
+    else sweep.pick D points xs l h
+
+-> sweep.proof (D : ℝ → Prop) (points : Prop) (xs : list ℝ) (l h : ℝ) (z : ℝ × ℝ) : Prop :=
+  (points ∧ fst z = snd z ∧ sweep.inside l h (fst z) ∧ D (fst z)) ∨
+  (l ≤ fst z ∧ fst z < snd z ∧ snd z ≤ h ∧
+    ¬pg.any (sweep.inside (fst z) (snd z)) xs ∧ D ((fst z+snd z)/2))
+
++ sweep.lift (D : ℝ → Prop) (points : Prop) (xs : list ℝ) (l h a b t : ℝ)
+    (i : l ≤ a) (j : b ≤ h) (k : ¬sweep.inside a b t)
+    (z : ℝ × ℝ) (u : sweep.proof D points xs a b z) : sweep.proof D points (t :: xs) l h z
+  obtain v | v := u
+  · left; exact ⟨v.1,v.2.1,⟨by linarith [v.2.2.1.1],by linarith [v.2.2.1.2]⟩,v.2.2.2⟩
+  · right; obtain ⟨p,q,r,s,w⟩ := v
+    have e : ¬sweep.inside (fst z) (snd z) t
+      intro m; exact k ⟨by linarith [m.1],by linarith [m.2]⟩
+    exact ⟨by linarith,q,by linarith,by simp only [pg.any,e,s],w⟩
+
++ sweep.complete (D : ℝ → Prop) (points : Prop) (xs : list ℝ) :
+    ∀ l h, l < h → sweep.scan D points xs l h →
+      sweep.proof D points xs l h (sweep.pick D points xs l h)
+  induction xs with l h i k t xs ih l h i k
+  · simp only [sweep.scan] at k
+    change sweep.proof D points [] l h (l,h)
+    right; change l ≤ l ∧ l < h ∧ h ≤ h ∧ ¬pg.any (sweep.inside l h) [] ∧ D ((l+h)/2)
+    exact ⟨by linarith,i,by linarith,by decide,k⟩
+  · simp only [sweep.scan] at k; simp only [sweep.pick]
+    by_cases z : sweep.inside l h t
+    · rw [if_pos z] at k ⊢; by_cases a : points ∧ D t
+      · rw [if_pos a]; left; exact ⟨a.1,rfl,z,a.2⟩
+      · rw [if_neg a]; by_cases b : sweep.scan D points xs l t
+        · rw [if_pos b]
+          exact sweep.lift D points xs l h l t t (by linarith) (by linarith [z.2]) (by intro m; linarith [m.2]) _ (ih l t z.1 b)
+        · rw [if_neg b]
+          have c : sweep.scan D points xs t h := by tauto
+          exact sweep.lift D points xs l h t h t (by linarith [z.1]) (by linarith) (by intro m; linarith [m.1]) _ (ih t h z.2 c)
+    · rw [if_neg z] at k ⊢
+      exact sweep.lift D points xs l h l h t (by linarith) (by linarith) z _ (ih l h i k)
+
++ sweep.point (D : ℝ → Prop) (points : Prop) (xs : list ℝ) (l h : ℝ) (z : ℝ × ℝ)
+    (k : sweep.proof D points xs l h z) :
+    sweep.inside l h ((fst z+snd z)/2) ∧ D ((fst z+snd z)/2)
+  obtain v | v := k
+  · have e : (fst z+snd z)/2 = fst z := by linarith [v.2.1]
+    rw [e]; exact v.2.2
+  · obtain ⟨a,b,c,d,u⟩ := v; exact ⟨⟨by linarith,by linarith⟩,u⟩
+
++ sweep.interval (D : ℝ → Prop) (xs : list ℝ) (l h : ℝ) (s : sweep.stable D xs l h)
+    (z : ℝ × ℝ) (k : sweep.proof D False xs l h z) :
+    l ≤ fst z ∧ fst z < snd z ∧ snd z ≤ h ∧ ∀ t, fst z < t → t < snd z → D t
+  obtain v | v := k
+  · exfalso; exact v.1
+  · obtain ⟨a,b,c,d,u⟩ := v
+    refine ⟨a,b,c,?_⟩; intro t i j
+    exact (s _ _ a c d _ t (sweep.mid _ _ b) ⟨i,j⟩).mp u
+
++ sweep.replay (D : ℝ → Prop) (points : Prop) (xs : list ℝ) (l h : ℝ)
+    (i : l < h) (s : sweep.stable D xs l h) (z : ℝ × ℝ)
+    (k : sweep.proof D points xs l h z) : sweep.scan D points xs l h
+  by_cases a : points
+  · have p := sweep.point D points xs l h z k
+    rw [a,sweep.exists D xs l h i s]; exact ⟨(fst z+snd z)/2,p⟩
+  · have b : points ↔ False := by tauto
+    rw [b] at k ⊢
+    obtain ⟨u,v,w,e⟩ := sweep.interval D xs l h s z k
+    rw [sweep.infinite D xs l h i s]; apply fc.interval_infinite
+    refine ⟨fst z,snd z,v,?_⟩
+    intro t m n; exact ⟨⟨by linarith,by linarith⟩,e t m n⟩

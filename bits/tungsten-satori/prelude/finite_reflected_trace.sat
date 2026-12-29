@@ -1,0 +1,32 @@
+-- Compare the trace on a subspace with the overlap of its
+-- projector and a projector containing the reflected subspace.
+import finite_image_reflection
+
++ fjp.normal (d : ℕ) (F G : α → ℕ → ℝ) (h : fhn.pair d F G) (a : ℝ) (e : a*a = 1)
+    (S : α → ℕ → ℝ) (f : S = fvc.avg d F G a)
+    (R : ℕ → ℕ → ℝ) (r : fp.proj d R) (b : ∀ i < d, ∃ x, R i = S x)
+    (t : ∀ i < d, ∀ x, finite_l2.dot d (R i) (S x) = S x i)
+    (v : ℕ → ℝ) (p : fpl.normal d F v) : fpl.normal d G (fjp.reflect d R v)
+  intro x
+  have m := fjp.swap d F G h a e S f R b t x
+  have n : finite_l2.dot d (fjp.reflect d R (G x)) v = 0
+    have s : ∀ i < d, fjp.reflect d R (G x) i = fdj.scale a (F x) i := by intro i hi; rw [fdj.scale]; exact m i hi
+    rw [fci.replace d _ _ s,fdj.left,finite_l2.dot_comm,p x]; ring
+  rw [fjp.dot,finite_l2.dot_comm,fp.adjoint d R r] at n
+  rw [fjp.dot,finite_l2.dot_comm,finite_l2.dot_comm d v]; exact n
+
++ fjp.trace (d : ℕ) (P Q R : ℕ → ℕ → ℝ)
+    (p : fp.proj d P) (q : fp.proj d Q) (r : fp.proj d R)
+    (h : ∀ i < d, fov.fix d Q (fjp.reflect d R (P i))) :
+    (2*smq.inner d R P-smq.tr d P)^2 ≤ smq.tr d P*smq.inner d P Q
+  let U := fun i => fjp.reflect d R (P i)
+  let V := fun i => fp.apply d Q (P i)
+  have t : smq.inner d U U = smq.tr d P
+    rw [←fov.tr d P p,U_def,smq.inner]; apply sum_below.congr; intro i hi; rw [fjp.iso d R r]
+  have m : smq.inner d V V = smq.inner d P Q
+    rw [smq.swap d P Q,fov.cross d Q P q p,V_def,smq.inner]
+  have s : smq.inner d U V = 2*smq.inner d R P-smq.tr d P
+    rw [fov.cross d R P r p,←fov.tr d P p,smq.inner,←sum_const_mul.real,←sum_sub.real]
+    apply sum_below.congr; intro i hi
+    rw [U_def,V_def,fp.adjoint d Q q,finite_l2.dot_comm,fci.replace d (fp.apply d Q (fjp.reflect d R (P i))) (fjp.reflect d R (P i)) (h i hi),fjp.dot,fp.pair d R r]
+  rw [←s,←m,←t]; exact ftr.cauchy d U V

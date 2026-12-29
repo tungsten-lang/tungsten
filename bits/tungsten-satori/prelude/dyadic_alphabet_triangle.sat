@@ -1,0 +1,42 @@
+-- Propagate a comparison on three sites to all placements.
+-- At this stage only products of supported diagonals remain.
+import dyadic_alphabet_weights
+
+-> dal.batch (L U : ℕ) : Prop :=
+  db.oldBelow 1 (seg.power db.old dsa.triangle L) (seg.power db.old dsa.full U)
+
++ dal.lift (L U : ℕ) (f : dal.batch L U) (d : ℕ) (hd : 1 ≤ d) :
+    db.oldBelow d (seg.power db.old dsa.triangle L) (seg.power db.old dsa.full U)
+  have x : idle.stable 1 dsa.triangle
+    unfold dsa.triangle; apply idle.product
+    · apply idle.product
+      · apply idle.diagonal; intro s h; unfold dj.ends at h; obtain a | b := h <;> omega
+      · apply idle.diagonal; intro s h; unfold dj.ends at h; obtain a | b := h <;> omega
+    · apply idle.diagonal; intro s h; unfold dj.ends at h; obtain a | b := h <;> omega
+  have y : idle.stable 1 dsa.full := by exact idle.diagonal 1 (fun s => s < 3) (by intro s h; omega)
+  exact (db.idle_order 1 d _ _ (idle.power 1 _ x L) (idle.power 1 _ y U) hd).mpr f
+
++ dal.local (L U : ℕ) (f : dal.batch L U) (d : ℕ) (hd : 1 ≤ d) (s : ℝ)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    (L:ℝ)*(dhx.edge H 0 1+dhx.edge H 0 2+dhx.edge H 1 2) ≤ (U:ℝ)*H dsa.full
+  have t := h.monotone (seg.power db.old dsa.triangle L) (seg.power db.old dsa.full U) (dal.lift L U f d hd)
+  have op := db.fixed db.old (db.oldBelow d) s
+  have pow := seg.power_price (db.Odata d s) s db.old op H h
+  have mul : ∀ A B, H (db.old.mul A B) = H A+H B
+    intro A B; exact h.additive A B (db.old.mul A B) (op.tensor A B)
+  rw [pow,pow] at t; unfold dsa.triangle at t; rw [mul,mul] at t; exact t
+
++ db.triangle_rate (L U : ℕ) (f : dal.batch L U) (d : ℕ) (hd : 1 ≤ d)
+    (v : ℕ → ℕ) (a : ∀ i < 3, v i < d+2) (p : five.Distinct 3 v)
+    (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    (L:ℝ)*(dhx.edge H (v 0) (v 1)+dhx.edge H (v 0) (v 2)+dhx.edge H (v 1) (v 2)) ≤ (U:ℝ)*(s*log 2)
+  obtain ⟨G,g,t⟩ := db.transport_prices d 3 (fun i => i) v (by intro i hi; omega) a (by decide) p s H h
+  rw [←t 0 (by decide) 1 (by decide),←t 0 (by decide) 2 (by decide),←t 1 (by decide) 2 (by decide)]
+  have u : G dsa.full ≤ s*log 2 := dhx.full d s G g (fun i => i < 3)
+  exact le_trans.real _ _ _ (dal.local L U f d hd s G g) (mul_le_mul_of_nonneg_left.real _ _ (U:ℝ) u (cast_nonneg.real U))
+
++ db.triangle_fifty_one : dal.batch 20 51
+  exact dal.base 3 9 2 19 6 20 51 (by decide)
+
++ db.triangle_seventy_nine : dal.batch 31 79
+  exact dal.base 3 9 2 168 53 31 79 (by decide)

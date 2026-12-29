@@ -1,0 +1,16 @@
+import finite_residual_selection
+
+-> rqt.shifted (i j : ℕ) : ℝ := if i = 0 then 0 else fp.unit (i-1) j
+
++ rqt.select :
+    ∃ T, range_embedding 4 4 T ∧ flr.detect 3 3 (fun i => rqt.shifted (T (1+i)))
+  apply fqr.arrange 3 1 rqt.shifted
+  intro x p i hi
+  have h := p (1+i) (by omega)
+  have u : 1+i-1 = i := by omega
+  rw [rqt.shifted,if_neg (by omega),u,finite_l2.dot_comm,fp.read 3 i x hi] at h; exact h
+
++ rqt.pick23 (A : ℕ → ℕ → ℝ) (g : fqm.data 23 276 5 A) :
+    ∃ T P, range_embedding 276 276 T ∧ fqr.test 23 253 0 5 (fun i => A (T i)) P
+  have t : 276 = 253+23 := by decide
+  rw [t] at g ⊢; exact fqr.pick 23 253 23 0 (by decide) (by decide) 5 A g

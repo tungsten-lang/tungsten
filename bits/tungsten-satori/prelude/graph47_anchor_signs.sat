@@ -1,0 +1,65 @@
+-- Choose a common orientation so exactly one of the three
+-- anchor signs is positive. This identifies the class.
+import graph47_probe
+
++ g47.probe_add (w : ℕ → ℝ) :
+    finite_l2.dot 47 g47.probe w = finite_l2.dot 47 (g47.top 0) w+
+      finite_l2.dot 47 (g47.top 1) w+finite_l2.dot 47 (g47.top 2) w
+  have h : ∀ i < 3, fp.unit 0 i+fp.unit 1 i+fp.unit 2 i = 1 := by decide
+  unfold finite_l2.dot; rw [←sum_add.real,←sum_add.real]
+  apply sum_below.congr; intro i hi; rw [g47.top,g47.probe,fdj.join]
+  by_cases t : i < 3
+  · simp only [if_pos t]; rw [g47.pole,g47.axis]
+    linear_combination -(sqrt 8)*w i*(h i t)
+  · simp only [if_neg t]; ring
+
++ g47.sign_cases (a : ℝ) (h : a^2 = 1) : a = 1 ∨ a = -1
+  have p : (a-1)*(a+1) = 0 := by linarith
+  obtain f | f := (mul_eq_zero.real _ _).mp p
+  · left; linarith
+  · right; linarith
+
++ g47.orient (w : ℕ → ℝ) (h : ∀ i < 3, (finite_l2.dot 47 (g47.top i) w)^2 = 1)
+    (e : (finite_l2.dot 47 g47.probe w)^2 ≤ 2) :
+    ∃ v, finite_l2.dot 47 g47.probe v = -1 ∧
+      ∀ x, (finite_l2.dot 47 x v)^2 = (finite_l2.dot 47 x w)^2
+  have g : (finite_l2.dot 47 g47.probe w)^2 = 1
+    have u := g47.probe_add w
+    obtain a | a := g47.sign_cases _ (h 0 (by decide)) <;>
+      obtain b | b := g47.sign_cases _ (h 1 (by decide)) <;>
+      obtain c | c := g47.sign_cases _ (h 2 (by decide)) <;>
+      rw [a,b,c] at u <;> rw [u] at e ⊢ <;> linarith
+  obtain u | u := g47.sign_cases _ g
+  · refine ⟨fdj.scale (-1) w,?_,?_⟩
+    · rw [finite_l2.dot_comm,fdj.left,finite_l2.dot_comm,u]; ring
+    · intro x; rw [finite_l2.dot_comm,fdj.left,finite_l2.dot_comm]; ring
+  · exact ⟨w,u,by intro x; rfl⟩
+
++ g47.marked (v : ℕ → ℝ) (h : ∀ i < 3, (finite_l2.dot 47 (g47.top i) v)^2 = 1)
+    (e : finite_l2.dot 47 g47.probe v = -1) :
+    ∃ c < 3, ∀ i < 3, finite_l2.dot 47 (g47.top i) v = g47.sign_at i c
+  have u := g47.probe_add v
+  have q : ∃ c < 3, finite_l2.dot 47 (g47.top c) v = 1
+    by_contra bad
+    have l : ∀ c < 3, finite_l2.dot 47 (g47.top c) v = -1
+      intro c hc; obtain g | g := g47.sign_cases _ (h c hc)
+      · exfalso; exact bad ⟨c,hc,g⟩
+      · exact g
+    linarith [l 0 (by decide),l 1 (by decide),l 2 (by decide)]
+  obtain ⟨c,hc,p⟩ := q
+  refine ⟨c,hc,?_⟩; intro i hi
+  rw [g47.sign_at,fp.unit]; by_cases t : c = i
+  · rw [if_pos t,←t,p]; ring
+  rw [if_neg t]
+  have a : ∀ j < 3, -1 ≤ finite_l2.dot 47 (g47.top j) v := by intro j hj; nlinarith [h j hj]
+  have f : ∀ j < 3, finite_l2.dot 47 (g47.top j) v ≤ -1 ∨ j = c
+    intro j hj; by_cases d : j = c
+    · right; exact d
+    left
+    have b : c = 0 ∨ c = 1 ∨ c = 2 := by omega
+    have r : j = 0 ∨ j = 1 ∨ j = 2 := by omega
+    obtain s | s | s := b <;> obtain l | l | l := r <;> rw [s] at p <;> rw [l] <;>
+      (try omega) <;> linarith [a 0 (by decide),a 1 (by decide),a 2 (by decide)]
+  obtain l | l := f i hi
+  · linarith [a i hi]
+  · omega

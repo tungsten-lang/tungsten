@@ -1,0 +1,19 @@
+import graph47_sparse_table
+
++ tfm.fewer : (∃ d R S Y, g47.sparse d R S Y) ↔ fqm.near 47 1127
+  rw [←g47.compress,fqm.one_short 47 1127 (by decide) (by decide)]
+
++ tfm.signs : spn.sample 47 1128 2 (fun i => 1127*i) (fun i => if i = 0 then 7 else -7) ↔
+    ∃ d R S Y, g47.sparse d R S Y
+  rw [spn.sample_sparse 2 _ _ (by decide)]
+  constructor
+  · intro h; exact h.1
+  · intro h; exact ⟨h,by decide⟩
+
++ tfm.bits (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (p : g47.sparse d R S Y) :
+    fcx.size 959 165 d R S ≤ 47520
+  exact g47.sample_size d R S Y p.1
+
++ tfm.full (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (p : g47.sparse d R S Y) :
+    sfm.realizes 47 1128 (-3) (-3)
+  exact (sfm.sparse (-3) (-3) (by decide)).mpr ⟨by rfl,d,R,S,Y,p⟩

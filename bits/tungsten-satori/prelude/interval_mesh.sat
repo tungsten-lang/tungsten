@@ -1,0 +1,61 @@
+-- A Lebesgue number for tests on closed subintervals. The test need
+-- not be monotone under inclusion. Only local success is required.
+import interval_slope
+import grid_detection
+
+-> mesh.fine (test : ℝ → ℝ → Prop) (a b : ℝ) : Prop :=
+  ∃ d : ℝ, 0 < d ∧ ∀ l h, a ≤ l → l ≤ h → h ≤ b → h-l < d → test l h
+
+-> mesh.local (test : ℝ → ℝ → Prop) (a b : ℝ) : Prop :=
+  ∀ x, a ≤ x → x ≤ b → ∃ r : ℝ, 0 < r ∧
+    ∀ l h, a ≤ l → l ≤ h → h ≤ b → |l-x| < r → |h-x| < r → test l h
+
++ mesh.uniform (test : ℝ → ℝ → Prop) (a b : ℝ) (ord : a ≤ b)
+    (ok : mesh.local test a b) : mesh.fine test a b
+  unfold mesh.local at ok
+  have start : mesh.fine test a a
+    obtain ⟨r,p,f⟩ := ok a (by linarith) ord
+    refine ⟨r,p,?_⟩; intro l h lo u hi w
+    exact f l h lo u (by linarith) (by apply abs_lt_of.real <;> linarith) (by apply abs_lt_of.real <;> linarith)
+  apply interval.propagate (mesh.fine test a) a b ord start
+  intro x lo hi
+  obtain ⟨r,p,f⟩ := ok x lo hi
+  refine ⟨r/2,by linarith,?_⟩
+  intro u v au ux xv vb left right past
+  unfold mesh.fine at past
+  obtain ⟨d,pd,g⟩ := past
+  refine ⟨min d (r/2),lt_min.real _ _ _ pd (by linarith),?_⟩
+  intro l h low mid high short
+  by_cases old : h ≤ u
+  · exact g l h low mid old (by linarith [min_le_left.real d (r/2)])
+  · have w : h-l < r/2 := by linarith [min_le_right.real d (r/2)]
+    apply f l h low mid (by linarith)
+    · apply abs_lt_of.real <;> linarith
+    · apply abs_lt_of.real <;> linarith
+
+-- Only sufficient rules for success are needed. The checker may
+-- also stop early whenever a larger cell already passes.
+prop_structure mesh.Search (test : ℝ → ℝ → Prop) (run : ℕ → ℝ → ℝ → Prop) :=
+  leaf : ∀ l h, test l h → run 0 l h
+  join : ∀ n l h, run n l ((l+h)/2) → run n ((l+h)/2) h → run (n+1) l h
+
++ mesh.resolution (test : ℝ → ℝ → Prop) (run : ℕ → ℝ → ℝ → Prop) (s : mesh.Search test run)
+    (a b d : ℝ) (ok : ∀ l h, a ≤ l → l ≤ h → h ≤ b → h-l < d → test l h) (n : ℕ) :
+    ∀ l h, a ≤ l → l ≤ h → h ≤ b → h-l < 2^n*d → run n l h
+  induction n with l h lo ord hi w n ih l h lo ord hi w
+  · rw [pow_zero.real,one_mul.real] at w
+    exact s.leaf l h (ok l h lo ord hi w)
+  · have step : h-l < 2^(n+1)*d := by exact w
+    have e : 2^(n+1)*d = 2*(2^n*d) := by rw [pow_succ.real]; ring
+    rw [e] at step
+    apply s.join n l h
+    · exact ih l ((l+h)/2) lo (by linarith) (by linarith) (by linarith)
+    · exact ih ((l+h)/2) h (by linarith) (by linarith) hi (by linarith)
+
++ mesh.eventual (test : ℝ → ℝ → Prop) (run : ℕ → ℝ → ℝ → Prop) (s : mesh.Search test run)
+    (a b : ℝ) (ord : a ≤ b) (ok : mesh.local test a b) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → run m a b
+  obtain ⟨d,p,f⟩ := mesh.uniform test a b ord ok
+  obtain ⟨n,k⟩ := grid.depth a b d p
+  use n; intro m le
+  exact mesh.resolution test run s a b d f m a b (by linarith) ord (by linarith) (k m le)

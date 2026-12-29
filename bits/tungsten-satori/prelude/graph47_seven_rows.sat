@@ -1,0 +1,55 @@
+-- The 168 fixed vectors plus 953 rows leave seven free lines.
+-- Each insertion preserves the graph and the previous row labels.
+import finite_frame_probe
+import graph47_candidates
+
++ g47.free_row (m d : ℕ) (y : m+d = 960) (l : 0 < d) (r : d ≤ 7)
+    (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (u : g47.family m F B C) : ∃ c b, g47.fits m F B C c b
+  obtain ⟨X,p⟩ := g47.model_exists F h
+  have t : sqf.frame 47 (168+m) (g47.layout X B C) (g47.layout X B C) ((47:ℝ)+1) 1 :=
+    g47.arrange F X h.1 p m B C u
+  have f : (d-1)*(d-1) < 47+2
+    have z : d-1 ≤ 6 := by omega
+    nlinarith
+  obtain ⟨A,q,v⟩ := fqm.complete_many 47 (by decide) 7 (by decide) (by decide) d (168+m) (by omega) f _ t
+  have e : fqm.scale 47 7*finite_l2.dot 47 g47.probe g47.probe ≤
+      fop.form 47 (168+m) (g47.layout X B C) g47.probe g47.probe + (d:ℝ)*1
+    have a : (m:ℝ)+(d:ℝ) = 960
+      rw [←cast_add.real,y]; decide
+    have b : fqm.scale 47 7 = 168 := by decide
+    rw [b,g47.probe_sq,g47.energy m X B C (by intro i hi; exact (u.1 i hi).1)]; linarith
+  obtain ⟨w,_,a,b⟩ := fqm.probe 47 (168+m) d 7 (g47.layout X B C) A q v l g47.probe 1 e
+  exact g47.read_row F X B C h p m u w a (by linarith)
+
++ g47.finish_many (F : ℕ → ℕ → ℝ) (h : srg.regular 165 36 3 9 F) (d : ℕ) :
+    ∀ m, m+d = 960 → d ≤ 7 → ∀ B C, g47.family m F B C → g47.completable m F B C
+  induction d with m y r B C u d ih m y r B C u
+  · have t : m = 960 := by omega
+    rw [t] at u ⊢; exact ⟨B,C,u,by intro i hi; exact ⟨by rfl,by rfl⟩⟩
+  · obtain ⟨c,b,p⟩ := g47.free_row m (d+1) (by omega) (by omega) (by omega) F B C h u
+    have v := g47.add_row m F B C u c b p
+    have q := ih (m+1) (by omega) (by omega) _ _ v
+    obtain ⟨D,E,g,f⟩ := q
+    refine ⟨D,E,g,?_⟩; intro i hi
+    have l := f i (by omega); rw [fbi.more,if_neg (by omega),if_neg (by omega)] at l; exact l
+
++ g47.seven (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ)
+    (h : srg.regular 165 36 3 9 F) (u : g47.family 953 F B C) :
+    ∃ D E, g47.family 960 F D E ∧ g47.prefix 953 B C D E ∧
+      ∀ c b, g47.fits 953 F B C c b ↔ ∃ i < 960, 953 ≤ i ∧ c = E i ∧ ∀ j < 165, b j = D i j
+  obtain ⟨D,E,g,p⟩ := g47.finish_many F h 7 953 (by decide) (by decide) B C u
+  refine ⟨D,E,g,p,?_⟩; intro c b; constructor
+  · intro t; exact g47.forced 953 F D E h g (by decide) (by decide) c b (g47.fits_prefix 953 F B D C E p c b t)
+  intro t; obtain ⟨i,hi,l,v,f⟩ := t
+  have a := g47.available 953 F B D C E p g i hi l
+  rw [v]
+  refine ⟨a.1,⟨?_,?_,?_⟩,?_⟩
+  · intro j hj; rw [f j hj]; exact a.2.1.1 j hj
+  · rw [←a.2.1.2.1]; apply sum_below.congr; exact f
+  · intro j hj; rw [f j hj,←a.2.1.2.2 j hj]
+    unfold finite_l2.dot; apply sum_below.congr; intro s hs; rw [f s hs]
+  intro j hj
+  have z : finite_l2.dot 165 (B j) b = finite_l2.dot 165 (B j) (D i)
+    unfold finite_l2.dot; apply sum_below.congr; intro s hs; rw [f s hs]
+  rw [z]; exact a.2.2 j hj

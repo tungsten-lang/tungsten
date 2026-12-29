@@ -570,7 +570,7 @@ typedef struct {
     uint8_t flags;
     uint8_t iter_depth; /* active each traversals; additions are forbidden */
     uint8_t gc_flags;   /* W_GC_* flags (zero when GC is off) */
-    uint8_t pad;
+    uint8_t dir_shift;  /* low 6 bits: integer directory shift, bit 7: ambiguous slots */
     uint32_t used;      /* dense entries consumed: live + holes */
     WValue *keys;       /* dense, insertion-ordered; W_MEMO_MISS = hole */
     WValue *values;     /* dense, parallel to keys */
@@ -1048,6 +1048,7 @@ WValue w_bigint_mul1_5_finish_raw(WValue v, int64_t size);
 WValue w_bigint_mul1_6_finish_raw(WValue v, int64_t size);
 WValue w_bigint_mul1_7_finish_raw(WValue v, int64_t size);
 WValue w_bigint_mul1_8_finish_raw(WValue v, int64_t size);
+WValue w_bigint_mul1_wide_raw(int64_t a, int64_t b, int64_t n);
 uint64_t w_bigint_mul1_16_kernel_raw(int64_t rp, int64_t ap,
                                      uint64_t word);
 WValue w_bigint_mul1_16_finish_raw(WValue v, uint64_t carry);
@@ -1126,6 +1127,7 @@ WValue w_neg(WValue v);
 WValue w_bit_shl(WValue a, WValue b);
 WValue w_bit_shr(WValue a, WValue b);
 WValue w_bigint_shl(WValue a, WValue b);
+WValue w_bigint_shl_limb(WValue a, WValue b);
 WValue w_bigint_shr(WValue a, WValue b);
 
 /* ---- Comparison ---- */
@@ -1229,6 +1231,13 @@ WValue w_array_idx(WValue arr, WValue idx);          /* unchecked, WValue idx */
 WValue w_array_idxset(WValue arr, WValue idx, WValue val);
 void   w_array_set_unchecked(WValue arr, int64_t idx, int64_t raw_val);
 int64_t w_array_get_unchecked_raw(WValue arr, int64_t idx);
+int64_t w_array_try_exact_dot(WValue lhs, WValue rhs, int64_t first, int64_t last, int64_t seed);
+int64_t w_array_byte_sum(WValue arr, int64_t first, int64_t last);
+int64_t w_array_range_bit_sum(WValue arr, int64_t first, int64_t last, int64_t start, int64_t stop, int64_t mode);
+int64_t w_try_iterate_indexed_mod(int64_t x, int64_t first, int64_t limit, int64_t scale, int64_t m);
+int64_t w_iterate_affine_i64(int64_t x, int64_t first, int64_t limit, int64_t a, int64_t b, int64_t mask);
+int64_t w_array_try_decode_period(WValue arr, int64_t first, int64_t limit, int64_t period, int64_t scratch);
+int64_t w_array_try_copy_disjoint(WValue dest, WValue src, int64_t first, int64_t limit, int64_t to, int64_t from, int64_t width);
 WValue w_array_size(WValue arr);
 WValue w_array_shift(WValue arr);
 WValue w_array_unshift(WValue arr, WValue val);
@@ -1424,6 +1433,7 @@ typedef struct {
 
 void *w_closure_cell_new(void);
 WValue w_closure_new(void *fn, WValue *captures, int count);
+WValue w_closure_borrow(int64_t storage, int64_t code, int64_t arity);
 WValue w_closure_new_a(void *fn, WValue *captures, int count, int arity);
 WValue w_destructure_index(WValue v, int64_t i);
 WValue w_destructure_rest(WValue v, int64_t start, int64_t after);
@@ -1540,7 +1550,7 @@ typedef struct {
     _Atomic(void *)  fn_ptr;    /* cached function pointer */
 } WInlineCache;
 
-_Static_assert(sizeof(WInlineCache) == 24, "WInlineCache must match [24 x i8] stride");
+_Static_assert(sizeof(WInlineCache) == 24, "WInlineCache must match the size of one dispatch way");
 
 static inline void w_ic_publish(WInlineCache *cache, uint64_t key, void *fn, int32_t arity) {
     if (__builtin_expect(key == 0 || key == W_IC_WRITING, 0)) return;
@@ -1563,6 +1573,16 @@ WValue w_method_call_cached_2(WValue recv, WValue name, WValue arg0, WValue arg1
 WValue w_method_call_cached_1_any(WValue recv, WValue name, WValue arg0, WInlineCache *cache);
 WValue w_method_call_cached_2_any(WValue recv, WValue name, WValue arg0, WValue arg1, WInlineCache *cache);
 WValue w_method_call_cached_3_any(WValue recv, WValue name, WValue arg0, WValue arg1, WValue arg2, WInlineCache *cache);
+/* Generated sites hold two adjacent ways. Single-slot callers keep the
+ * w_method_call_cached_* ABI, including C code with a local WInlineCache. */
+typedef struct { WInlineCache ways[2]; } WMethodPIC;
+_Static_assert(sizeof(WMethodPIC) == 48, "WMethodPIC must occupy two dispatch ways");
+WValue w_method_call_pic_0(WValue recv, WValue name, WMethodPIC *cache);
+WValue w_method_call_pic_1(WValue recv, WValue name, WValue arg, WMethodPIC *cache);
+WValue w_method_call_pic_2(WValue recv, WValue name, WValue arg0, WValue arg1, WMethodPIC *cache);
+WValue w_method_call_pic_1_any(WValue recv, WValue name, WValue arg0, WMethodPIC *cache);
+WValue w_method_call_pic_2_any(WValue recv, WValue name, WValue arg0, WValue arg1, WMethodPIC *cache);
+WValue w_method_call_pic_3_any(WValue recv, WValue name, WValue arg0, WValue arg1, WValue arg2, WMethodPIC *cache);
 WValue w_fast_sym_get(WValue recv, WValue sym, WInlineCache *cache);
 WValue w_fast_sym_set(WValue recv, WValue sym, WValue val, WInlineCache *cache);
 WValue w_fast_idx_get(WValue recv, WValue key, WInlineCache *cache);
@@ -2775,7 +2795,11 @@ WValue w_strbuf_new(WValue cap);
 WValue w_strbuf_reuse_or_new(WValue *slot, int64_t cap);
 WValue w_strbuf_recycle_or_new(int64_t cap);
 void   w_strbuf_recycle(WValue v);
+WValue w_strbuf_clear(WValue buf);
+WValue w_strbuf_size(WValue buf);
 WValue w_strbuf_append(WValue buf, WValue str);
+int64_t w_strbuf_try_fill(WValue buf, WValue str, int64_t first, int64_t last);
+int64_t w_strbuf_try_fill_pair(WValue buf, WValue a, WValue b, int64_t first, int64_t last, int64_t alternating);
 WValue w_strbuf_append_any(WValue buf, WValue val);
 WValue w_strbuf_to_s(WValue buf);
 

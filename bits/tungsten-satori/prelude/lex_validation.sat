@@ -1,0 +1,39 @@
+-- The count can be supplied by any sound, possibly partial counter.
+-- An unresolved count cannot certify completeness.
+import lex_sorted
+
++ lx.lower (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (ok : lx.sound V P)
+    (cs : list tf.Point) (h : lx.sorted V cs) (n : ℝ) (size : fc.size P n) :
+    (length cs : ℝ) ≤ n
+  obtain ⟨Q,u,sub⟩ := lx.subset V P ok cs h
+  exact fc.mono _ _ _ _ size (lx.size V cs Q u) sub
+
++ lx.sorted_iff (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (ok : lx.sound V P) (cs : list tf.Point) :
+    lx.sorted V cs ∧ fc.size P (length cs : ℝ) ↔ lx.items V cs P
+  constructor
+  · intro w; obtain ⟨Q,u,sub⟩ := lx.subset V P ok cs w.1
+    have e := (fc.equal_iff _ _ _ _ w.2 (lx.size V cs Q u) sub).mp rfl
+    exact lx.change V cs Q P (by intro t; exact ⟨sub t,e t⟩) u
+  · intro w; exact ⟨lx.sorted_of V cs P w,lx.size V cs P w⟩
+
+-> lx.accept (V : tf.Point → Prop) (a : fc.Answer) (cs : list tf.Point) : Prop :=
+  a = fc_exact (length cs : ℝ) ∧ lx.sorted V cs
+
++ lx.accept_iff (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (ok : lx.sound V P)
+    (a : fc.Answer) (w : fc.correct P a) (cs : list tf.Point) :
+    lx.accept V a cs ↔ fc.done a ∧ lx.items V cs P
+  unfold lx.accept; rw [←lx.sorted_iff V P ok cs]; constructor
+  · intro h; have k := h.1; rw [k] at w ⊢; exact ⟨by trivial,h.2,w⟩
+  · intro h; exact ⟨(fc.exact_iff P a w h.1 _).mpr h.2.2,h.2.1⟩
+
++ lx.accept_eventual (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (ok : lx.sound V P)
+    (C : ℕ → fc.Answer) (w : ∀ n, fc.correct P (C n))
+    (term : ∃ k : ℕ, ∀ n : ℕ, k ≤ n → fc.done (C n)) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → ∀ cs, lx.accept V (C n) cs ↔ lx.items V cs P
+  obtain ⟨k,h⟩ := term; refine ⟨k,?_⟩; intro n le cs
+  rw [lx.accept_iff V P ok _ (w n)]; have u := h n le; tauto
+
++ lx.verify_sound (r : tf.Rect) (f : fq.Form) : lx.sound (tf.verify r f) (tf.pairs r f)
+  unfold lx.sound; intro c v
+  obtain ⟨x,y,i,w,u⟩ := tf.sound r f c v
+  exact ⟨(x,y),w,i,u⟩

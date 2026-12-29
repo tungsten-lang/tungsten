@@ -1,0 +1,44 @@
+import rectangle_strict
+import rectangle_decision
+
+-- 2(2x²−1)² + (2y−1)² has a single zero in the unit square.
+-> fr.p : list (list ℝ) := [[3,0,-8,0,8],[-4],[4]]
+-> fr.up : list (list ℝ) := [[5,0,-8,0,8],[-4],[4]]
+
++ fr.weak : bp.test 0 1 fr.p
+  decide
+
++ fr.strict : ¬bp.strict 0 1 fr.p
+  decide
+
++ fr.hit : ∃ x y, 0 ≤ x ∧ x ≤ 1 ∧ 0 ≤ y ∧ y ≤ 1 ∧ br.value x y fr.p = 0
+  obtain ⟨x,y,i,j,a,b,z⟩ := (bp.nonpositive_iff 0 1 fr.p).mp fr.strict
+  exact ⟨x,y,i,j,a,b,by linarith [(bp.test_iff 0 1 fr.p).mp fr.weak x i j y a b]⟩
+
++ fr.changed : bp.strict 0 1 fr.up ∧ bp.strict 1 2 fr.p
+  decide
+
++ fr.everywhere : bp.positive 0 1 fr.up
+  exact (bp.strict_iff 0 1 fr.up).mp fr.changed.1
+
++ fr.edge : ¬bp.strict 0 1 [[1],[-2],[1]] ∧ bp.no_roots 0 1 [[1],[-2],[1]]
+  decide
+
++ fr.vertical : bp.strict 0 0 [[1,-1],[1]] ∧ ¬bp.strict 1 1 [[1,-1],[1]]
+  decide
+
++ fr.flat : ¬bp.no_roots 0 1 [[0,1]] ∧ ¬bp.strict 0 1 [] ∧ bp.strict 1 0 []
+  decide
+
++ fr.empty : bp.strict 2 1 [[-2]] ∧ ¬bp.strict 1 2 [[-2]]
+  decide
+
++ fr.drop : bp.no_roots 0 1 [[2],[-1],[0,1]] ∧ ¬bp.no_roots 0 1 [[1],[-2],[0,1]]
+  decide
+
+#axioms fx.twice
+#axioms bp.no_roots_iff
+#axioms bp.strict_iff
+#axioms bp.nonpositive_iff
+#axioms fr.hit
+#axioms fr.everywhere

@@ -1,0 +1,57 @@
+-- Positive expressions on a square. Variable zero denotes x and
+-- the other variable indices denote y, so that x may be specialized
+-- before the full univariate solver handles y.
+import coefficient_decision
+import strassen_expressions
+
+-> bi.at (a : sc.Expr) (x y : ℝ) : ℝ := sc.eval (fun i => if i = 0 then x else y) a
+
+-> bi.section (x : ℝ) : sc.Expr → list ℝ
+  | sc_one => [1]
+  | sc_arg i => if i = 0 then [x] else [0,1]
+  | sc_sum a b => ic.add (bi.section x a) (bi.section x b)
+  | sc_product a b => ic.mul (bi.section x a) (bi.section x b)
+
++ bi.eval (a : sc.Expr) (x y : ℝ) : ic.eval y (bi.section x a) = bi.at a x y
+  unfold bi.at
+  induction a with i a b u v a b u v
+  · simp [bi.section,ic.eval,sc.eval]
+  · by_cases e : i = 0 <;> simp [bi.section,e,ic.eval,sc.eval]
+  · simp only [bi.section,ic.eval_add,u,v,sc.eval]
+  · simp only [bi.section,ic.eval_mul,u,v,sc.eval]
+
+-> bi.gap (a b : sc.Expr) (l h : ℝ) : list ℝ :=
+  ic.add (bi.section l b) (ic.scale (-1) (bi.section h a))
+
++ bi.gap_eval (a b : sc.Expr) (l h y : ℝ) :
+    ic.eval y (bi.gap a b l h) = bi.at b l y - bi.at a h y
+  unfold bi.gap; rw [ic.eval_add,ic.eval_scale,bi.eval,bi.eval]; ring
+
++ bi.cont (a : sc.Expr) (f g : ℝ → ℝ) (t : ℝ) (u : continuous_at f t) (v : continuous_at g t) :
+    continuous_at (fun z => bi.at a (f z) (g z)) t
+  induction a with i a b x y a b x y
+  · exact continuous_at.const 1 t
+  · by_cases e : i = 0
+    · simp [bi.at,sc.eval,e]; exact u
+    · simp [bi.at,sc.eval,e]; exact v
+  · exact continuous_at.add _ _ t x y
+  · exact continuous_at.mul _ _ t x y
+
++ bi.mono (a : sc.Expr) (x y u v : ℝ) (px : 0 ≤ x) (py : 0 ≤ y) (le : x ≤ u) (hi : y ≤ v) :
+    0 ≤ bi.at a x y ∧ bi.at a x y ≤ bi.at a u v
+  unfold bi.at; induction a with i a b p q a b p q
+  · simp [sc.eval]
+  · by_cases e : i = 0 <;> simp [sc.eval,e] <;> constructor <;> linarith
+  · simp only [sc.eval]; constructor <;> linarith [p.1,p.2,q.1,q.2]
+  · simp only [sc.eval]
+    constructor
+    · exact mul_nonneg.real _ _ p.1 q.1
+    · have f := mul_le_mul_of_nonneg_right.real _ _ _ p.2 q.1
+      have g := mul_le_mul_of_nonneg_left.real _ _ _ q.2 (le_trans.real _ _ _ p.1 p.2)
+      linarith
+
+-> bi.on_box (a b : sc.Expr) (l h : ℝ) : Prop :=
+  ∀ x y, l ≤ x → x ≤ h → 1 ≤ y → y ≤ 2 → bi.at a x y ≤ bi.at b x y
+
+-> bi.strict_box (a b : sc.Expr) (l h : ℝ) : Prop :=
+  ∀ x y, l ≤ x → x ≤ h → 1 ≤ y → y ≤ 2 → bi.at a x y < bi.at b x y

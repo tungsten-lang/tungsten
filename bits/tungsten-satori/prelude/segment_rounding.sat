@@ -1,0 +1,101 @@
+-- Eliminate p in a product by replacing u wires ap and v wires bp
+-- with ceil(rho*u + (1-rho)*v) wires ab.
+import segment_bundles
+
+-> seg.weight (rho : ℝ) (u v : ℕ) : ℝ :=
+  rho*(u : ℝ) + (1-rho)*(v : ℝ)
+
+-> seg.wires (rho : ℝ) (t : seg.Term α) : ℕ :=
+  choice (fun n : ℕ => seg.weight rho t.u t.v ≤ (n : ℝ) ∧ (n : ℝ) < seg.weight rho t.u t.v + 1)
+
++ seg.ceiling (x : ℝ) (h : 0 ≤ x) : ∃ n : ℕ, x ≤ (n : ℝ) ∧ (n : ℝ) < x+1
+  have ex : ∃ n : ℕ, x ≤ (n : ℝ)
+    obtain ⟨n,p⟩ := exists_nat_gt.real x; exact ⟨n,by linarith⟩
+  obtain ⟨n,lo,first⟩ := nat.exists_least (fun n => x ≤ (n : ℝ)) ex
+  refine ⟨n,lo,?_⟩
+  by_cases empty : n = 0
+  · rw [empty,cast_zero.real]; linarith
+  have prev := first (n-1) (by omega)
+  have eq : (n : ℝ) = ((n-1 : ℕ) : ℝ)+1
+    have e : n-1+1 = n := by omega
+    rw [←cast_succ.real,e]
+  linarith
+
++ seg.round (rho : ℝ) (lo : 0 ≤ rho) (hi : rho ≤ 1) (t : seg.Term α) :
+    seg.weight rho t.u t.v ≤ (seg.wires rho t : ℝ) ∧
+    (seg.wires rho t : ℝ) < seg.weight rho t.u t.v + 1
+  have p : 0 ≤ seg.weight rho t.u t.v
+    unfold seg.weight
+    linarith [mul_nonneg.real _ _ lo (cast_nonneg.real t.u),
+      mul_nonneg.real (1-rho) _ (by linarith) (cast_nonneg.real t.v)]
+  unfold seg.wires; exact choice.spec _ (seg.ceiling _ p)
+
++ seg.exact (rho : ℝ) (lo : 0 ≤ rho) (hi : rho ≤ 1) (t : seg.Term α) (equal : t.u = t.v) :
+    seg.wires rho t = t.u
+  have eq : seg.weight rho t.u t.v = (t.u : ℝ) := by unfold seg.weight; rw [equal]; ring
+  obtain ⟨a,b⟩ := seg.round rho lo hi t
+  rw [eq] at a b
+  have l := (cast_le.real _ _).mp a
+  rw [← cast_succ.real] at b
+  have r := (cast_lt.real _ _).mp b
+  omega
+
+-> seg.left (w : list (seg.Term α)) : ℕ := sum_list w (fun t : seg.Term α => t.u)
+-> seg.right (w : list (seg.Term α)) : ℕ := sum_list w (fun t : seg.Term α => t.v)
+-> seg.count (k : seg.Term α → ℕ) (w : list (seg.Term α)) : ℕ := sum_list w k
+
++ seg.word_bound (rho : ℝ) (lo : 0 ≤ rho) (hi : rho ≤ 1) (w : list (seg.Term α)) :
+    seg.weight rho (seg.left w) (seg.right w) ≤ (seg.count (seg.wires rho) w : ℝ)
+  unfold seg.left; unfold seg.right; unfold seg.count; unfold seg.weight
+  induction w with t ts ih
+  · simp [sum_list]
+  · have h := (seg.round rho lo hi t).1
+    unfold seg.weight at h
+    simp only [sum_list,cast_add.real]
+    nlinarith
+
+-- The choice of transmitting endpoint may depend on the entire word.
++ seg.capacity (rho : ℝ) (lo : 0 ≤ rho) (hi : rho ≤ 1) (w : list (seg.Term α)) :
+    seg.left w ≤ seg.count (seg.wires rho) w ∨ seg.right w ≤ seg.count (seg.wires rho) w
+  have h := seg.word_bound rho lo hi w
+  unfold seg.weight at h
+  by_cases c : seg.left w ≤ seg.right w
+  · left; apply (cast_le.real _ _).mp
+    have p := (cast_le.real _ _).mpr c
+    nlinarith [mul_le_mul_of_nonneg_left.real _ _ (1-rho) p (by linarith)]
+  · right; apply (cast_le.real _ _).mp
+    have p := (cast_le.real (seg.right w) (seg.left w)).mpr (by omega)
+    nlinarith [mul_le_mul_of_nonneg_left.real _ _ rho p lo]
+
+-> seg.primed (s : ℝ) (H : α → ℝ) (d : ℝ) (k : seg.Term α → ℕ) (t : seg.Term α) : ℝ :=
+  (t.n : ℝ) * spectral.value s (sum_list t.body H + (k t : ℝ)*d)
+
++ seg.target (s : ℝ) (H : α → ℝ) (d rho : ℝ) (lo : 0 ≤ rho) (hi : rho ≤ 1)
+    (t : seg.Term α) (equal : t.u = t.v) :
+    seg.primed s H d (seg.wires rho) t = seg.price s H (rho*d) ((1-rho)*d) t
+  unfold seg.primed; unfold seg.price; unfold seg.cost
+  rw [seg.exact rho lo hi t equal,equal]; congr 1; congr 1; ring
+
++ seg.supply_term (s : ℝ) (hs : 0 < s) (H : α → ℝ) (d rho : ℝ)
+    (hd : 0 ≤ d) (lo : 0 ≤ rho) (hi : rho ≤ 1) (t : seg.Term α) :
+    seg.primed s H d (seg.wires rho) t ≤ spectral.value s d * seg.price s H (rho*d) ((1-rho)*d) t
+  have h := (seg.round rho lo hi t).2
+  unfold seg.weight at h
+  have cost : sum_list t.body H + (seg.wires rho t : ℝ)*d ≤ d + seg.cost H (rho*d) ((1-rho)*d) t
+    unfold seg.cost
+    have weak : (seg.wires rho t : ℝ) ≤ rho*(t.u : ℝ) + (1-rho)*(t.v : ℝ)+1 := by linarith
+    nlinarith [mul_le_mul_of_nonneg_right.real _ _ _ weak hd]
+  have step := spectral.value_mono s _ _ hs cost
+  rw [spectral.value_add s d] at step
+  unfold seg.primed; unfold seg.price
+  have m := mul_le_mul_of_nonneg_left.real _ _ _ step (cast_nonneg.real t.n)
+  nlinarith
+
++ seg.supply (s : ℝ) (hs : 0 < s) (H : α → ℝ) (d rho : ℝ)
+    (hd : 0 ≤ d) (lo : 0 ≤ rho) (hi : rho ≤ 1) (ts : list (seg.Term α)) :
+    sum_list ts (seg.primed s H d (seg.wires rho)) ≤
+      spectral.value s d * seg.total s H (rho*d) ((1-rho)*d) ts
+  unfold seg.total
+  induction ts with t ts ih
+  · simp [sum_list]
+  · simp only [sum_list]; nlinarith [seg.supply_term s hs H d rho hd lo hi t]

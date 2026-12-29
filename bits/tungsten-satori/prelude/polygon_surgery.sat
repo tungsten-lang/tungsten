@@ -1,0 +1,93 @@
+-- Geometric information needed to reinsert a free site.
+import polygon_delete
+
+-> dhc.rim (n i j : ℕ) : Prop := i+1 = j ∨ (i = 0 ∧ j+1 = n)
+-> dhc.dist (L : ℝ) (x : ℕ → ℝ) (i j : ℕ) : ℝ :=
+  min (x j-x i) (2*L-(x j-x i))
+
++ dhc.near (L : ℝ) (x : ℕ → ℝ) (i j : ℕ) (h : x j-x i ≤ L) :
+    dhc.dist L x i j = x j-x i
+  exact min_eq_left.real _ _ (by linarith)
+
++ dhc.far (L : ℝ) (x : ℕ → ℝ) (i j : ℕ) (h : L ≤ x j-x i) :
+    dhc.dist L x i j = 2*L-(x j-x i)
+  exact min_eq_right.real _ _ (by linarith)
+
++ dhc.keep (n r i j : ℕ) (a : i < j) (b : j < n+1) (c : r < n+1)
+    (u : i ≠ r) (v : j ≠ r) (e : dhc.rim (n+1) i j) :
+    dhc.rim n (dhc.slot n r i) (dhc.slot n r j)
+  unfold dhc.rim at e ⊢; unfold dhc.slot; rw [if_neg u,if_neg v]
+  obtain E | E := e
+  · left; by_cases p : i < r <;> by_cases q : j < r <;> simp [p,q] <;> omega
+  · obtain ⟨u0,v0⟩ := E
+    right; rw [if_pos (by omega),if_neg (by omega)]; exact ⟨u0,by omega⟩
+
++ dhc.only (n r i j : ℕ) (C : ℕ → ℕ → Prop) (f : dhc.free n C r)
+    (a : i < j) (b : j < n) (c : i = r ∨ j = r) (e : dhc.rim n i j ∨ C i j) : dhc.rim n i j
+  obtain v | v := e
+  · exact v
+  · by_contra bad; unfold dhc.rim at bad
+    have l : i+1 ≠ j := by intro k; apply bad; left; exact k
+    have t : 0 < i ∨ j+1 < n
+      by_cases g : 0 < i
+      · left; exact g
+      · right; by_contra y; apply bad; right; exact ⟨by omega,by omega⟩
+    obtain ⟨m,o⟩ := f i j ⟨by omega,b,t,v⟩; omega
+
+-> dhc.cut (n : ℕ) (L : ℝ) (x : ℕ → ℝ) (r : ℕ) : Prop :=
+  ∃ a b : ℕ, ∃ y z : ℝ, a < b ∧ b < n+1 ∧ a ≠ r ∧ b ≠ r ∧
+    0 ≤ y ∧ 0 ≤ z ∧ y+z = dhc.dist L x a b ∧
+    dhc.rim n (dhc.slot n r a) (dhc.slot n r b) ∧
+    ∀ i j, i < j → j < n+1 → (i = r ∨ j = r) → dhc.rim (n+1) i j →
+      ((i = a ∨ j = a) ∧ dhc.dist L x i j = y) ∨ ((i = b ∨ j = b) ∧ dhc.dist L x i j = z)
+
++ dhc.surgery (n r : ℕ) (a : 3 ≤ n) (b : r < n+1) (L : ℝ) (x : ℕ → ℝ)
+    (p : dhc.shape (n+1) L x) (f : dhc.fits (n+1) L x r) : dhc.cut n L x r
+  have g : n+1-1 = n := by omega
+  have h : n+1-2 = n-1 := by omega
+  obtain ⟨s,u,v,w⟩ := p
+  obtain ⟨y,z,t⟩ := f
+  rw [g] at u v y; rw [h] at z
+  have m := dhc.far L x 0 n v
+  unfold dhc.cut
+  by_cases F : r = 0
+  · have l := dhc.near L x 0 1 (w 0 1 (by decide) (by omega))
+    refine ⟨1,n,x 1-x 0,2*L-(x n-x 0),by omega,by omega,by omega,by omega,?_,by linarith,?_,?_,?_⟩
+    · linarith [s 0 1 (by decide) (by omega)]
+    · rw [dhc.far L x 1 n (y F)]; ring
+    · unfold dhc.rim; unfold dhc.slot
+      rw [if_neg (by omega),if_neg (by omega),if_neg (by omega),if_neg (by omega)]; right; exact ⟨by omega,by omega⟩
+    · intro i j A B E D; unfold dhc.rim at D
+      have I : i = 0 := by omega
+      rw [I]; by_cases J : j = 1
+      · left; rw [J]; exact ⟨by omega,l⟩
+      · have K : j = n := by omega
+        right; rw [K]; exact ⟨by omega,m⟩
+  · by_cases G : r = n
+    · have l := dhc.near L x (n-1) n (w (n-1) n (by omega) (by omega))
+      refine ⟨0,n-1,2*L-(x n-x 0),x n-x (n-1),by omega,by omega,by omega,by omega,by linarith,?_,?_,?_,?_⟩
+      · linarith [s (n-1) n (by omega) (by omega)]
+      · rw [dhc.far L x 0 (n-1) (z (by omega))]; ring
+      · unfold dhc.rim; unfold dhc.slot
+        rw [if_neg (by omega),if_pos (by omega),if_neg (by omega),if_pos (by omega)]; right; exact ⟨by omega,by omega⟩
+      · intro i j A B E D; unfold dhc.rim at D
+        have J : j = n := by omega
+        rw [J]; by_cases I : i = 0
+        · left; rw [I]; exact ⟨by omega,m⟩
+        · have K : i = n-1 := by omega
+          right; rw [K]; exact ⟨by omega,l⟩
+    · have l := dhc.near L x (r-1) r (w (r-1) r (by omega) (by omega))
+      have o := dhc.near L x r (r+1) (w r (r+1) rfl (by omega))
+      refine ⟨r-1,r+1,x r-x (r-1),x (r+1)-x r,by omega,by omega,by omega,by omega,?_,?_,?_,?_,?_⟩
+      · linarith [s (r-1) r (by omega) (by omega)]
+      · linarith [s r (r+1) (by omega) (by omega)]
+      · rw [dhc.near L x (r-1) (r+1) (t (r-1) (r+1) (by omega) (by rfl) (by omega))]; ring
+      · unfold dhc.rim; unfold dhc.slot
+        rw [if_neg (by omega),if_pos (by omega),if_neg (by omega),if_neg (by omega)]; left; omega
+      · intro i j A B E D; unfold dhc.rim at D
+        by_cases I : i = r
+        · have K : j = r+1 := by omega
+          right; rw [I,K]; exact ⟨by omega,o⟩
+        · have J : j = r := by omega
+          have K : i = r-1 := by omega
+          left; rw [J,K]; exact ⟨by omega,l⟩

@@ -7,7 +7,7 @@ require "tmpdir"
 
 ENV["SATORI_ROOT"] = File.expand_path("../../../..", __dir__)
 ENV["SATORI_GC"] = "1"
-focus = ARGV.shift if %w[--cubic --inference --pivots --tensor --complements --simple --total --input --sl2 --carriers --minima --cartan --basis --topology --exceptional --compare-tensor --compare-open].include?(ARGV.first)
+focus = ARGV.shift if %w[--cubic --inference --pivots --tensor --complements --simple --total --input --sl2 --carriers --minima --highest --weyl --cartan --basis --topology --exceptional --compare-tensor --compare-open].include?(ARGV.first)
 if %w[--compare-tensor --compare-open].include?(focus)
   group = ARGV.shift if focus == "--compare-tensor" && %w[--higher --moments --complements --simple].include?(ARGV.first)
   group = ARGV.shift if focus == "--compare-open" && %w[--cyclic --contractions].include?(ARGV.first)
@@ -18,7 +18,7 @@ if %w[--compare-tensor --compare-open].include?(focus)
   end
 else
   satori = File.expand_path(ARGV.first || File.join(__dir__, "../../bin/satori"))
-  abort "usage: ruby run.rb [--cubic | --inference | --pivots | --tensor | --complements | --simple | --total | --input | --sl2 | --carriers | --minima | --cartan | --basis | --topology | --exceptional] [release-satori]" unless ARGV.size <= 1 && File.executable?(satori)
+  abort "usage: ruby run.rb [--cubic | --inference | --pivots | --tensor | --complements | --simple | --total | --input | --sl2 | --carriers | --minima | --highest | --weyl | --cartan | --basis | --topology | --exceptional] [release-satori]" unless ARGV.size <= 1 && File.executable?(satori)
 end
 
 def run(*args)
@@ -90,6 +90,7 @@ require_relative "simple_checks"
 require_relative "carrier_checks"
 require_relative "input_checks"
 require_relative "total_checks"
+require_relative "weyl_checks"
 if focus
   case focus
   when "--inference" then run_inference(satori)
@@ -99,6 +100,8 @@ if focus
   when "--basis" then run_cartan(satori, scope: :basis)
   when "--topology" then run_cartan(satori, scope: :topology)
   when "--minima" then run_minima(satori)
+  when "--highest" then run_highest(satori)
+  when "--weyl" then run_weyl(satori)
   when "--cartan" then run_cartan(satori)
   when "--carriers"
     Dir.mktmpdir("satori-carriers") do |dir|

@@ -1,0 +1,57 @@
+-- Move the four-site cycle inequality to any pair of distinct
+-- middle sites. The two endpoints remain fixed.
+import dyadic_submodular
+
+-> du.block (d i j k : ℕ) : Prop := k = i ∨ k = j ∨ dj.ends d (d+1) k
+-> du.cycle (d i j : ℕ) : Prop := ∀ s H, spectral.Point (db.Odata d s) H →
+  2*du.cost H (du.block d i j) ≤ dc4.path d H i + dc4.path d H j
+
++ du.base (d : ℕ) (hd : 2 ≤ d) : du.cycle d 0 1
+  intro s H h
+  have e := du.congr d s H h (du.block d 0 1) (dj.prefix d 2)
+    (by intro k hk; unfold du.block; unfold dj.prefix; unfold dj.ends; constructor <;> intro t <;> omega)
+  rw [e]; exact db.two_paths d hd s H h
+
++ du.eq (i j k r : ℕ) : dsym.swap i j k = r ↔ k = dsym.swap i j r
+  constructor
+  · intro e; rw [←e,dsym.reverse]
+  · intro e; rw [e,dsym.reverse]
+
++ du.path_swap (d i j r : ℕ) (a : i < d) (b : j < d) (v : r < d) (s : ℝ)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) :
+    dc4.path d (fun X => H (db.swap_old i j X)) r = dc4.path d H (dsym.swap i j r)
+  have y : dsym.swap i j d = d := by unfold dsym.swap; rw [if_neg (by omega),if_neg (by omega)]
+  have z : dsym.swap i j (d+1) = d+1 := by unfold dsym.swap; rw [if_neg (by omega),if_neg (by omega)]
+  have t := dsym.inside_swap d i j a b r v
+  have l : ∀ k < d+2, dj.ends r (d+1) (dsym.swap i j k) ↔ dj.ends (dsym.swap i j r) (d+1) k
+    intro k hk; unfold dj.ends; rw [du.eq i j k r,du.eq i j k (d+1),z]
+  have u : ∀ k < d+2, dj.ends d r (dsym.swap i j k) ↔ dj.ends d (dsym.swap i j r) k
+    intro k hk; unfold dj.ends; rw [du.eq i j k d,du.eq i j k r,y]
+  have f := du.swap d i j (by omega) (by omega) s H h _ _ _ (dj.rep_ac d r v) l
+  have g := du.swap d i j (by omega) (by omega) s H h _ _ _ (dj.rep_bc d r v) u
+  have x := dj.same d _ _ _ _ (dj.rep_ac d _ t) (dj.form d (dj.ends (dsym.swap i j r) (d+1))) (by intro k hk; rfl)
+  have w := dj.same d _ _ _ _ (dj.rep_bc d _ t) (dj.form d (dj.ends d (dsym.swap i j r))) (by intro k hk; rfl)
+  unfold dc4.path; rw [f,g,sc.same_price db.old (db.oldBelow d) s H h _ _ x,sc.same_price db.old (db.oldBelow d) s H h _ _ w]; rfl
+
++ du.exchange (d i j r u : ℕ) (a : i < d) (b : j < d) (v : r < d) (w : u < d) (t : du.cycle d r u) :
+    du.cycle d (dsym.swap i j r) (dsym.swap i j u)
+  intro s H h
+  have y : dsym.swap i j d = d := by unfold dsym.swap; rw [if_neg (by omega),if_neg (by omega)]
+  have z : dsym.swap i j (d+1) = d+1 := by unfold dsym.swap; rw [if_neg (by omega),if_neg (by omega)]
+  have e : ∀ k < d+2, du.block d r u (dsym.swap i j k) ↔ du.block d (dsym.swap i j r) (dsym.swap i j u) k
+    intro k hk; unfold du.block; unfold dj.ends
+    simp only [du.eq i j k r,du.eq i j k u,du.eq i j k d,du.eq i j k (d+1),y,z]
+  have f := du.swap d i j (by omega) (by omega) s H h _ _ _ (dj.form d (du.block d r u)) e
+  have g := t s _ (db.swap_old_point d i j (by omega) (by omega) s H h)
+  rw [du.path_swap d i j r a b v s H h,du.path_swap d i j u a b w s H h] at g
+  unfold du.cost at g; rw [f] at g; exact g
+
++ db.cycle_pair (d i j : ℕ) (a : i < j) (b : j < d) : du.cycle d i j
+  have h := du.exchange d 1 j 0 1 (by omega) b (by omega) (by omega) (du.base d (by omega))
+  have e : dsym.swap 1 j 0 = 0 := by unfold dsym.swap; simp [if_neg (by omega : ¬0 = j)]
+  have f : dsym.swap 1 j 1 = j := by simp [dsym.swap]
+  rw [e,f] at h
+  have r := du.exchange d 0 i 0 j (by omega) (by omega) (by omega) b h
+  have t : dsym.swap 0 i 0 = i := by simp [dsym.swap]
+  have w : dsym.swap 0 i j = j := by unfold dsym.swap; rw [if_neg (by omega),if_neg (by omega)]
+  rw [t,w] at r; exact r

@@ -1,0 +1,36 @@
+-- Independent probes in the common perpendicular of two vectors.
+import finite_anchor_rank
+import finite_coordinate_pivots
+
++ fcm.normals (k m : ℕ) (l : m+2 ≤ k) (x y : ℕ → ℝ) :
+    ∃ U V, fbi.pair k m U V ∧ ∀ i < m, finite_l2.dot k (U i) x = 0 ∧ finite_l2.dot k (U i) y = 0
+  let G := fun z => finite_l2.dot k z x = 0 ∧ finite_l2.dot k z y = 0
+  have g : fbi.linear G
+    intro u v c a b; rw [G_def] at a b ⊢
+    rw [fp.subtract,fp.subtract,a.1,a.2,b.1,b.2]; constructor <;> ring
+  have t : ∀ r < m, fbi.escape k r G
+    intro r hr f p
+    let W := fun i => fp.unit (f i)
+    obtain ⟨z,j,s,u,b⟩ := fbi.kernel k (r+1+1) (by omega) (fbi.more (r+1) (fbi.more r W x) y)
+    obtain ⟨a,a0⟩ := flr.more k (r+1) _ y z s
+    obtain ⟨e,e0⟩ := flr.more k r W x z a
+    refine ⟨z,j,?_,?_,u,b⟩
+    · rw [G_def,finite_l2.dot_comm,finite_l2.dot_comm k z y,e0,a0]; trivial
+    intro i hi; have w := e i hi
+    rw [W_def,finite_l2.dot_comm,fp.read k (f i) _ (p i hi)] at w; exact w
+  obtain ⟨U,V,f,c,p,u,_⟩ := fbi.pivots k k (by omega) G g m t
+  rw [G_def] at u; exact ⟨U,V,p,u⟩
+
++ fcm.isolate (k : ℕ) (x y : ℕ → ℝ) (a : ℝ)
+    (p : finite_l2.dot k x x = a) (q : finite_l2.dot k y y = a)
+    (e : (finite_l2.dot k x y)^2 = 1) (b : a^2 ≠ 1) :
+    ∃ u, 2*finite_l2.dot k u x = 1 ∧ finite_l2.dot k u y = 0
+  let v := fun i => a*x i-finite_l2.dot k x y*y i
+  have h : ∀ z, finite_l2.dot k v z = a*finite_l2.dot k x z-finite_l2.dot k x y*finite_l2.dot k y z
+    intro z; unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_const_mul.real,←sum_sub.real]
+    apply sum_below.congr; intro i hi; rw [v_def,finite_l2.dot]; ring
+  have t : 2*finite_l2.dot k v x ≠ 0
+    rw [h,p,finite_l2.dot_comm k y x]; intro f; apply b; linarith
+  refine ⟨fdj.scale (1/(2*finite_l2.dot k v x)) v,?_,?_⟩
+  · rw [fdj.left]; linarith [mul_div_cancel.real 1 _ t]
+  rw [fdj.left,h y,q]; ring

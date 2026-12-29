@@ -1,0 +1,59 @@
+-- A failed disjunction has a witness where both values are
+-- strictly negative. The witness can be found on the dyadic grid.
+import polynomial_union_search
+import grid_witness
+
+-> ic.negative_pair (f g : list ℝ) (x : ℝ) : Prop := ic.eval x f < 0 ∧ ic.eval x g < 0
+
++ ic.pair_eventual (f g : list ℝ) (l h : ℝ) (p : ¬ic.either f g l h) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → grid.hit (ic.negative_pair f g) m l h
+  by_contra miss; apply p
+  intro x lo hi; by_cases u : 0 ≤ ic.eval x f
+  · left; exact u
+  · right; by_contra v; apply miss
+    have cover : grid.Cover (fun t => max (ic.eval t f) (ic.eval t g) < 0) (grid.hit (ic.negative_pair f g))
+      constructor
+      · intro a b w; apply (grid.hit_zero _ a b).mpr
+        obtain e | e := w
+        · left; exact ⟨by linarith [le_max_left.real (ic.eval a f) (ic.eval a g)],by linarith [le_max_right.real (ic.eval a f) (ic.eval a g)]⟩
+        · right; exact ⟨by linarith [le_max_left.real (ic.eval b f) (ic.eval b g)],by linarith [le_max_right.real (ic.eval b f) (ic.eval b g)]⟩
+      · intro n a b w; exact (grid.hit_next _ n a b).mpr w
+    have c := continuous_at.max _ _ x (ic.eval_cont f x) (ic.eval_cont g x)
+    exact grid.strict _ (fun _ => 0) _ cover l h x lo hi c (continuous_at.const 0 x) (max_lt.real _ _ _ (by linarith) (by linarith))
+
+-> ic.solve_either (f g : list ℝ) (n : ℕ) (l h : ℝ) : ic.Answer :=
+  if ic.prove_either f g n l h then ic_yes else
+  if grid.hit (ic.negative_pair f g) n l h then ic_no (grid.pick (ic.negative_pair f g) n l h) else ic_more
+
+-> ic.union_correct (f g : list ℝ) (l h : ℝ) : ic.Answer → Prop
+  | ic_yes => ic.either f g l h
+  | ic_no x => l ≤ x ∧ x ≤ h ∧ ic.negative_pair f g x
+  | ic_more => True
+
++ ic.solve_either_ok (f g : list ℝ) (n : ℕ) (l h : ℝ) (ord : l ≤ h) :
+    ic.union_correct f g l h (ic.solve_either f g n l h)
+  unfold ic.solve_either
+  by_cases p : ic.prove_either f g n l h
+  · rw [if_pos p]; exact ic.either_sound f g n l h ord p
+  · rw [if_neg p]; by_cases q : grid.hit (ic.negative_pair f g) n l h
+    · rw [if_pos q]; have m := grid.pick_mem (ic.negative_pair f g) n l h ord
+      simp only [ic.union_correct]; exact ⟨m.1,m.2,q⟩
+    · rw [if_neg q]; trivial
+
++ ic.solve_either_complete (f g : list ℝ) (l h : ℝ) (ord : l ≤ h) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ic.finished (ic.solve_either f g m l h)
+  by_cases p : ic.either f g l h
+  · obtain ⟨n,k⟩ := ic.either_eventual f g l h ord p
+    use n; intro m le; unfold ic.solve_either; rw [if_pos (k m le)]; trivial
+  · obtain ⟨n,k⟩ := ic.pair_eventual f g l h p
+    use n; intro m le
+    have u : ¬ic.prove_either f g m l h := by intro v; exact p (ic.either_sound _ _ _ _ _ ord v)
+    unfold ic.solve_either; rw [if_neg u,if_pos (k m le)]; trivial
+
++ ic.either_no (f g : list ℝ) (n : ℕ) (l h : ℝ) (ord : l ≤ h) (x : ℝ)
+    (e : ic.solve_either f g n l h = ic_no x) : l ≤ x ∧ x ≤ h ∧ ic.eval x f < 0 ∧ ic.eval x g < 0
+  have u := ic.solve_either_ok f g n l h ord; rw [e] at u; exact u
+
++ ic.either_yes (f g : list ℝ) (n : ℕ) (l h : ℝ) (ord : l ≤ h)
+    (e : ic.solve_either f g n l h = ic_yes) : ic.either f g l h
+  have u := ic.solve_either_ok f g n l h ord; rw [e] at u; exact u

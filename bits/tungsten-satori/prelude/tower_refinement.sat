@@ -1,0 +1,49 @@
+-- Leftmost satisfying support root at a specified algebraic x.
+-- Specialization commutes with every bisection, including a split
+-- exactly at a root and a midpoint shared by both halves.
+import tower_support
+import tower_restriction
+
+-> tf.bisect (a : alg.Root) (p : list (list ℝ)) (f : fq.Form) : ℕ → ℝ → ℝ → tf.Root
+  | 0, l, h => tf.Root.mk p l h
+  | n+1, l, h => if tf.restrict a l ((l+h)/2) p f then tf.bisect a p f n l ((l+h)/2)
+      else tf.bisect a p f n ((l+h)/2) h
+
++ tf.bisect_at (a : alg.Root) (x : ℝ) (v : alg.Value a x)
+    (p : list (list ℝ)) (nz : ¬ic.zeros (bp.at x p)) (f : fq.Form) (n : ℕ) :
+    ∀ l h, tf.at x (tf.bisect a p f n l h) = alg.bisect (bp.at x p) (fq.fiber x f) n l h
+  induction n with l h n ih l h
+  · rfl
+  · rw [succ_eq_add_one.nat]
+    simp only [tf.bisect,alg.bisect,tf.restrict_at a x v l ((l+h)/2) p nz f]
+    by_cases k : qf.restrict l ((l+h)/2) (bp.at x p) (fq.fiber x f)
+    · rw [if_pos k,if_pos k]; exact ih _ _
+    · rw [if_neg k,if_neg k]; exact ih _ _
+
+-> tf.locate (a : alg.Root) (l h : ℝ) (f : fq.Form) (n : ℕ) : tf.Root :=
+  tf.bisect a (tf.support a l h f) f n l h
+
++ tf.locate_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (f : fq.Form) (n : ℕ) :
+    tf.at x (tf.locate a l h f n) = qf.locate l h (fq.fiber x f) n
+  have k : ¬ic.zeros (bp.at x (tf.support a l h f)) := by rw [tf.support_at a x v]; exact qf.support_live _ _ _
+  unfold tf.locate; rw [tf.bisect_at a x v _ k,tf.support_at a x v]; rfl
+
+-> tf.accept (a : alg.Root) (l h : ℝ) (f : fq.Form) (b : tf.Root) : Prop :=
+  l ≤ b.lo ∧ b.hi ≤ h ∧ tf.valid a b ∧ tf.test a b f
+
++ tf.accept_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (f : fq.Form) (b : tf.Root) :
+    tf.accept a l h f b ↔ qf.accept l h (fq.fiber x f) (tf.at x b)
+  unfold tf.accept; rw [tf.valid_at a x v]; constructor
+  · intro w; obtain ⟨y,u⟩ := (alg.valid_iff _).mp w.2.2.1
+    exact ⟨w.1,w.2.1,w.2.2.1,(alg.test_iff _ y u _).mpr ((fq.fiber_at x y f).mpr
+      ((tf.test_at a b x y ⟨v,u⟩ f).mp w.2.2.2))⟩
+  · intro w; obtain ⟨y,u⟩ := (alg.valid_iff _).mp w.2.2.1
+    exact ⟨w.1,w.2.1,w.2.2.1,(tf.test_at a b x y ⟨v,u⟩ f).mpr
+      ((fq.fiber_at x y f).mp ((alg.test_iff _ y u _).mp w.2.2.2))⟩
+
++ tf.eventual (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (f : fq.Form)
+    (ok : qf.sat l h (fq.fiber x f)) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → tf.accept a l h f (tf.locate a l h f n)
+  obtain ⟨k,g⟩ := qf.complete _ _ _ ok
+  refine ⟨k,?_⟩; intro n i
+  rw [tf.accept_at a x v,tf.locate_at a x v]; exact g n i

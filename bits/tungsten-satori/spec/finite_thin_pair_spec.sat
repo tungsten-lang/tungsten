@@ -1,0 +1,13 @@
+import finite_thin_pair
+
++ xtt.pivots : finite_l2.transform 4 (fxt.cols (fp.unit 0) (fp.unit 1) (fp.unit 2)
+    (fun j => 1)) (fun i => (i:ℝ)+1) 2 = 7
+  decide
+
++ xtt.thin : fxt.thin 1 (fun x : ℕ => fun i => 0) (fun x : ℕ => fun i => 0)
+  refine ⟨fp.unit 0,?_⟩
+  intro w g e
+  obtain ⟨⟨z,a⟩,_⟩ := g
+  apply a; rw [finite_l2.dot_comm]; apply flr.zero
+  intro i hi; have p : i = 0 := by omega
+  rw [p,←fp.read 1 0 w (by decide)]; exact e

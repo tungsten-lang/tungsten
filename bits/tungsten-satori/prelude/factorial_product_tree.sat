@@ -1,0 +1,35 @@
+-- Compute the same factorial using a product tree. With depth h
+-- the leaves multiply runs of length at most ceil(n/2^h).
+-- This keeps large prefix factorials out of the evaluation cache.
+import factorial
+import divmod
+
+-> fpt.run : ℕ → ℕ → ℕ
+  | 0, x => 1
+  | n+1, x => (x+n+1)*fpt.run n x
+
+-> fpt.tree : ℕ → ℕ → ℕ → ℕ
+  | 0, x, n => fpt.run n x
+  | h+1, x, n => if n ≤ 32 then fpt.run n x else fpt.tree h x (n/2) * fpt.tree h (x+n/2) (n-n/2)
+
++ fpt.leaf (x n : ℕ) : fact (x+n) = fact x * fpt.run n x
+  induction n with n ih
+  · simp [fpt.run]
+  · rw [succ_eq_add_one.nat,←add_assoc.nat,fact_succ,ih]
+    simp only [fpt.run]; ring
+
++ fpt.interval (h : ℕ) : ∀ x n, fact (x+n) = fact x * fpt.tree h x n
+  induction h with x n h ih x n
+  · exact fpt.leaf x n
+  · have a := ih x (n/2)
+    have b := ih (x+n/2) (n-n/2)
+    have e : x+n/2+(n-n/2) = x+n := by omega [div_le_self.nat n 2]
+    rw [e,a,mul_assoc.nat] at b
+    rw [succ_eq_add_one.nat]; simp only [fpt.tree]
+    by_cases t : n ≤ 32
+    · rw [if_pos t]; exact fpt.leaf x n
+    · rw [if_neg t]; exact b
+
++ fpt.factorial (h n : ℕ) : fact n = fpt.tree h 0 n
+  have a := fpt.interval h 0 n
+  rw [zero_add.nat,fact_zero,one_mul.nat] at a; exact a

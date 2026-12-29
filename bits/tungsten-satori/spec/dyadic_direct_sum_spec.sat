@@ -1,0 +1,88 @@
+import dyadic_direct_sum
+
+-- A word can cross a block boundary at every digit. Both wire
+-- digits are independent in the open order, even off the diagonal.
++ sum_test.tags :
+    da.side 3 0 (db.pair 2 7) = db.pair 0 (db.pair 2 7) ∧
+    da.side 3 0 (db.pair 3 7) = db.pair 1 (db.pair 0 7)
+  exact ⟨(da.left_side 3 2 (by decide) (fun _ => 7) 0).1,(da.right_side 3 0 (fun _ => 7) 0).1⟩
+
++ sum_test.wires :
+    da.gate 0 2 3 = 0 ∧ da.gate 1 2 3 = 1 ∧ da.gate 0 3 3 = 1
+  decide
+
+-- No summand contributes if different sites read different tags.
+-> sum_test.mixed (s : ℕ) : ℕ := db.pair s 0
+
++ sum_test.off_diagonal : da.value 2 (da.cat da.unit da.unit) sum_test.mixed = 0
+  have no : ∀ k, ¬da.at 2 k sum_test.mixed
+    intro k p; have a := p 0 (by decide); have b := p 1 (by decide)
+    unfold da.is at a b; unfold sum_test.mixed at a b
+    have l := (db.injective _ _ _ _ a).1; have r := (db.injective _ _ _ _ b).1; omega
+  simp [da.value,da.cat]
+  rw [da.tag_val 2 0 da.unit da.finite_unit,da.tag_val 2 1 da.unit da.finite_unit]
+  unfold db.bit; rw [if_neg (no 0),if_neg (no 1),zero_mul.real,zero_add.real]
+
+-- The leading slice vanishes. A later slice has a signed dyadic
+-- entry with nontrivial row, column and site coordinates.
+-> sum_test.A : db.Array :=
+  db.Array.mk 3 2 (fun _ => 2) 2 (fun i j q => if i = 2 ∧ j = 1 ∧ q 0 = 1 ∧ q 1 = 1 then -5 else 0)
+-> sum_test.T : db.Tensor := db.Tensor.mk (fun _ => sum_test.A)
+-> sum_test.X : db.New := db.new.mul db.ap (db.general sum_test.T)
+-> sum_test.Y : db.New := db.new.add sum_test.X db.bp
+-> sum_test.Z : db.New := db.new.add db.bp db.bp
+
++ sum_test.signed :
+    da.coeff 1 sum_test.A (da.idx 1 0 2 1 (fun _ => 1)) = 0 ∧
+    da.coeff 1 sum_test.A (da.idx 1 1 2 1 (fun _ => 1)) = -(5/4)
+  decide
+
++ sum_test.open (d : ℕ) :
+    db.newBelow d (db.new.add sum_test.X sum_test.Z) (db.new.add sum_test.Y sum_test.Z)
+  exact db.add_new d sum_test.X sum_test.Y sum_test.Z (db.project_new d sum_test.X db.bp)
+
++ sum_test.empty (d : ℕ) :
+    db.newBelow d (db.new.add (db.New.mk []) db.new.one) (db.new.add (db.New.mk []) sum_test.Y)
+  exact db.add_left_new d _ _ (db.New.mk []) (db.unit_new d sum_test.Y)
+
++ sum_test.both (d : ℕ) :
+    db.newBelow d (db.new.add sum_test.X db.new.one) (db.new.add sum_test.Y sum_test.Z)
+  exact db.add_mono_new d sum_test.X sum_test.Y _ _ (db.project_new d sum_test.X db.bp) (db.unit_new d sum_test.Z)
+
+-- Even k = 0 must receive precision proportional to the ambient n.
++ sum_test.uniform (eps : ℝ) (pe : 0 < eps) (c : ℕ) (hc : 0 < c) :
+    ∃ h N : ℕ, ∀ n : ℕ, N ≤ n → ∃ m, dt.budget eps n m ∧
+      (∀ k, k ≤ n → da.Cert 4 m (h*n) (c*n)
+        (da.pow (da.tensor 1 1 (db.newBlocks sum_test.X)) k) (da.pow (da.tensor 1 1 (db.newBlocks sum_test.Y)) k))
+  have p := dr.nonempty db.unit sum_test.Y.blocks
+  have rel : db.open_order 1 (db.newBlocks sum_test.X) (db.newBlocks sum_test.Y) := by exact db.project_new 1 sum_test.X db.bp
+  have a : ∀ xs, da.Good 1 xs := by intro xs; left; rfl
+  have t := (da.equivalent 1 1 (db.newBlocks sum_test.X) (db.newBlocks sum_test.Y) (a _) (a _) p).mp ((da.open_iff _ _ _).mp rel)
+  exact da.uniform 4 (by decide) _ _ (da.finite_tensor 1 1 (db.newBlocks sum_test.X)) (da.finite_tensor 1 1 (db.newBlocks sum_test.Y)) (da.live 1 1 (db.newBlocks sum_test.Y) p (a _)) t eps pe c hc
+
++ sum_test.old (d : ℕ) :
+    db.oldBelow d (db.old.add db.old.one (db.Old.mk [])) (db.old.add db.wire (db.Old.mk []))
+  exact db.add_old d db.old.one db.wire (db.Old.mk []) (db.unit_wire d)
+
++ sum_test.old_both (d : ℕ) :
+    db.oldBelow d (db.old.add db.old.one db.old.one) (db.old.add db.wire (db.single [sum_test.T]))
+  exact db.add_mono_old d _ _ _ _ (db.unit_wire d) (db.unit_old d (db.single [sum_test.T]))
+
+#axioms da.join
+#axioms da.fixed
+#axioms da.binomial
+#axioms da.short
+#axioms da.uniform
+#axioms da.add
+#axioms da.kron
+#axioms da.cell_mul
+#axioms da.power
+#axioms da.action
+#axioms da.equivalent
+#axioms db.add_new
+#axioms db.add_old
+#axioms db.add_mono_new
+#axioms db.add_mono_old
+#axioms db.contexts
+#axioms db.comparison_of_mul
+#axioms db.insertion_of_mul

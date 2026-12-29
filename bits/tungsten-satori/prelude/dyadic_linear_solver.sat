@@ -1,0 +1,70 @@
+-- Three paths now have a complete decision. Retain the
+-- existing test for every other arity.
+import dyadic_three_paths
+import dyadic_bridge_count
+
+-> db.linear_decide (d k b q t : ℕ) : dnet.Result :=
+  if d = 3 then (if dbr.cuts k b q t then dnet_yes else dnet_no)
+  else db.book_decide d k b q t
+
++ db.linear_yes (d k b q t : ℕ) (e : db.linear_decide d k b q t = dnet_yes) :
+    db.oldBelow d (db.diagonal_wire q t) (db.book d k b)
+  unfold db.linear_decide at e; by_cases a : d = 3
+  · rw [if_pos a] at e; rw [a,db.three_paths]
+    by_cases c : dbr.cuts k b q t
+    · exact c
+    · rw [if_neg c] at e; exfalso; have bad : dnet_no ≠ dnet_yes := by decide; exact bad e
+  · rw [if_neg a] at e; exact db.book_yes d k b q t e
+
++ db.linear_no_iff (d k b q t : ℕ) :
+    db.linear_decide d k b q t = dnet_no ↔ ¬dbook.cuts d k b q t
+  unfold db.linear_decide; by_cases a : d = 3
+  · rw [if_pos a,a,←dbr.cut_iff]
+    by_cases c : dbr.cuts k b q t
+    · rw [if_pos c]; constructor
+      · intro e; exfalso; have bad : dnet_yes ≠ dnet_no := by decide; exact bad e
+      · intro h; exfalso; exact h c
+    · rw [if_neg c]; exact ⟨by intro h; exact c,by intro h; rfl⟩
+  · rw [if_neg a]; exact db.book_no_iff d k b q t
+
++ db.linear_no (d k b q t : ℕ) (e : db.linear_decide d k b q t = dnet_no) :
+    ¬db.oldBelow d (db.diagonal_wire q t) (db.book d k b)
+  intro h; exact (db.linear_no_iff d k b q t).mp e (db.book_necessary d k b q t h)
+
++ db.linear_complete (d k b q t : ℕ) (h : d ≤ 3 ∨ q ≤ k ∨ t ≤ b) :
+    db.linear_decide d k b q t = dnet_yes ∨ db.linear_decide d k b q t = dnet_no
+  unfold db.linear_decide; by_cases a : d = 3
+  · rw [if_pos a]; by_cases c : dbr.cuts k b q t
+    · left; rw [if_pos c]
+    · right; rw [if_neg c]
+  · rw [if_neg a]; apply db.book_complete
+    obtain p | z := h
+    · left; omega
+    · right; exact z
+
++ db.linear_refines (d k b q t : ℕ) (e : db.book_refine d k b q t ≠ dnet_unknown) :
+    db.linear_decide d k b q t = db.book_refine d k b q t
+  unfold db.linear_decide; unfold db.book_refine at e ⊢; by_cases a : d = 3
+  · rw [if_pos a] at e; rw [if_pos a,if_pos a]; by_cases c : dbr.cuts k b q t
+    · rw [if_pos c] at e; rw [if_pos c,if_pos c]
+      by_cases u : dbr.room k b q t
+      · rw [if_pos u]
+      · exfalso; apply e; rw [if_neg u]
+    · rw [if_neg c,if_neg c]
+  · rw [if_neg a,if_neg a]
+
++ db.linear_escape (k b q t : ℕ) (e : db.book_refine 3 k b q t = dnet_unknown) :
+    db.oldBelow 3 (db.diagonal_wire q t) (db.book 3 k b) ∧ ¬dcode.possible k b q t
+  obtain ⟨a,c,u⟩ := (db.bridge_unknown k b q t).mp e
+  exact ⟨(db.three_paths k b q t).mpr ⟨a,c⟩,db.bridge_uncodable k b q t e⟩
+
++ db.linear_unknown (d k b q t : ℕ) :
+    db.linear_decide d k b q t = dnet_unknown ↔
+      dbook.cuts d k b q t ∧ 3 < d ∧ k < q ∧ (d-1)*(2*k)+b < (d-1)*q+t
+  unfold db.linear_decide; by_cases a : d = 3
+  · rw [if_pos a]; constructor
+    · intro e; by_cases c : dbr.cuts k b q t
+      · rw [if_pos c] at e; exfalso; have bad : dnet_yes ≠ dnet_unknown := by decide; exact bad e
+      · rw [if_neg c] at e; exfalso; have bad : dnet_no ≠ dnet_unknown := by decide; exact bad e
+    · intro e; have f := e.2.1; omega
+  · rw [if_neg a,db.book_unknown]; constructor <;> intro h <;> obtain ⟨x,y,z,w⟩ := h <;> exact ⟨x,by omega,z,w⟩

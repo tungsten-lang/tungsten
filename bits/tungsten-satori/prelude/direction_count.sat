@@ -1,0 +1,71 @@
+-- A finite set described by a direction model has at most two
+-- points. In arity zero only (1,2) and (2,1) can remain. In all
+-- other arities only (1,1) can remain.
+import direction_classifier
+
++ ray.left_at (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) : P (1,2) ↔ D 0
+  have k : db.rate_region d 1 2 := ⟨by decide,by decide,by intro z; linarith⟩
+  have p : 0 < 0 + log 2 := by linarith [log_pos 2 (by linarith)]
+  have a := ray.angle_of 0 (log 2) 0 p (by ring)
+  rw [h 1 2,log_one,if_pos p,a]; tauto
+
++ ray.right_at (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) : P (2,1) ↔ D 1
+  have k : db.rate_region d 2 1 := ⟨by decide,by decide,by intro z; linarith⟩
+  have p : 0 < log 2 + 0 := by linarith [log_pos 2 (by linarith)]
+  have a := ray.angle_of (log 2) 0 1 p (by ring)
+  rw [h 2 1,log_one,if_pos p,a]; tauto
+
++ ray.two (P : α → Prop) (a b : α) (i : a ≠ b) (k : ∀ x, P x → x = a ∨ x = b) :
+    fc.size P (fc.bit (P a)+fc.bit (P b))
+  have u := fc.single (fun x => P x ∧ x = a) a (by intro x h; exact h.2)
+  have v := fc.single (fun x => P x ∧ x = b) b (by intro x h; exact h.2)
+  simp only [] at u v
+  refine fc.union _ _ P _ _ u v ?_ ?_
+  · intro x; have z := k x; tauto
+  · intro x j h; apply i; rw [←j.2,←h.2]
+
++ ray.finite_zero (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model 0 P O D) (k : set.finite P) :
+    fc.size P (fc.bit (D 0)+fc.bit (D 1))
+  rw [←ray.left_at 0 P O D h,←ray.right_at 0 P O D h]
+  refine ray.two P (1,2) (2,1) (by decide) ?_
+  intro z v
+  have m : ¬∃ t, ray.good D t ∧ ray.thick 0 t
+    intro u; exact (ray.many 0 P O D h).mpr u k
+  rw [fc.eta z] at v ⊢
+  obtain a | a := ray.small 0 P O D h m _ _ v
+  · rw [a] at v; exfalso; exact ((ray.at_zero 0 P O D h).mp v).1 rfl
+  · exact a
+
++ ray.finite_pos (d : ℕ) (i : d ≠ 0) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) (k : set.finite P) :
+    fc.size P (fc.bit O)
+  have e : P (1,1) ↔ O := by rw [ray.at_zero d P O D h]; tauto
+  rw [←e]; apply fc.single; intro z v; rw [fc.eta z] at v ⊢
+  obtain a | a := ray.at_rate d P O D h _ _ v
+  · rw [a.1,a.2.1]
+  · exfalso; exact ray.unbounded_count d P O D h _ a.2.2 (by left; exact i) k
+
+-> ray.count (d : ℕ) (O : Prop) (D : ℝ → Prop) (xs : list ℝ) : fc.Answer :=
+  if ray.infinite d D xs then fc_infinite else
+  if d = 0 then fc_exact (fc.bit (D 0)+fc.bit (D 1)) else fc_exact (fc.bit O)
+
++ ray.count_done (d : ℕ) (O : Prop) (D : ℝ → Prop) (xs : list ℝ) : fc.done (ray.count d O D xs)
+  unfold ray.count; by_cases k : ray.infinite d D xs
+  · rw [if_pos k]; decide
+  · rw [if_neg k]; by_cases i : d = 0
+    · rw [if_pos i]; trivial
+    · rw [if_neg i]; trivial
+
++ ray.count_ok (d : ℕ) (P : ℝ × ℝ → Prop) (O : Prop) (D : ℝ → Prop)
+    (h : ray.model d P O D) (xs : list ℝ) (s : sweep.stable D xs 0 1) :
+    fc.correct P (ray.count d O D xs)
+  unfold ray.count; rw [ray.infinite_iff d P O D h xs s]
+  by_cases k : set.finite P
+  · have e : ¬¬set.finite P := by tauto
+    rw [if_neg e]; by_cases i : d = 0
+    · rw [if_pos i]; rw [i] at h; exact ray.finite_zero P O D h k
+    · rw [if_neg i]; exact ray.finite_pos d i P O D h k
+  · rw [if_pos k]; exact k

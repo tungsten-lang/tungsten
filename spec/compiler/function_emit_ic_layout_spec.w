@@ -19,8 +19,9 @@ use ../../compiler/lib/emitter
 bucket = {scope: :library, library_paths: {"fixture.w": true}, functions: {}}
 original = render_dispatch_fixture(bucket, dispatch_fixture(1, 2, 4))
 shifted = render_dispatch_fixture(bucket, dispatch_fixture(1, 3, 4))
-raise "stale dispatch slot reused" unless original.include?("ptr @.ic, i64 2\n") && shifted.include?("ptr @.ic, i64 3\n")
-raise "old slot remained in the rendered body" if shifted.include?("ptr @.ic, i64 2\n")
+raise "missing explicit thread-local address" unless original.include?("%r1.tls = call ptr @llvm.threadlocal.address.p0(ptr @.ic)")
+raise "stale dispatch slot reused" unless original.include?("ptr %r1.tls, i64 2\n") && shifted.include?("ptr %r1.tls, i64 3\n")
+raise "old slot remained in the rendered body" if shifted.include?("ptr %r1.tls, i64 2\n")
 hits = function_emit_cache_state[:hits]
 again = render_dispatch_fixture(bucket, dispatch_fixture(1, 3, 4))
 raise "unchanged layout missed the cache" unless again == shifted && function_emit_cache_state[:hits] == hits + 1

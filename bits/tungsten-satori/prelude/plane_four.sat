@@ -1,0 +1,25 @@
+-- Four convex sets with every triple meeting. At the Radon
+-- point each set can discard its one unknown input.
+import plane_radon
+
++ phx.four (P Q R S : ℝ → ℝ → Prop)
+    (p : phx.convex P) (q : phx.convex Q) (r : phx.convex R) (s : phx.convex S)
+    (A : ∃ x y, Q x y ∧ R x y ∧ S x y) (B : ∃ x y, P x y ∧ R x y ∧ S x y)
+    (C : ∃ x y, P x y ∧ Q x y ∧ S x y) (D : ∃ x y, P x y ∧ Q x y ∧ R x y) :
+    ∃ x y, P x y ∧ Q x y ∧ R x y ∧ S x y
+  obtain ⟨a,e,Aq,Ar,As⟩ := A; obtain ⟨b,f,Bp,Br,Bs⟩ := B
+  obtain ⟨c,g,Cp,Cq,Cs⟩ := C; obtain ⟨d,h,Dp,Dq,Dr⟩ := D
+  obtain ⟨x,y,i,j,k,l,_,_,u,v⟩ := phx.radon a b c d e f g h
+  refine ⟨x,y,?_,?_,?_,?_⟩
+  · by_cases m : 0 < i
+    · exact v P p (by intro z; exfalso; linarith) (by intro z; exact Bp) (by intro z; exact Cp) (by intro z; exact Dp)
+    · exact u P p (by intro z; exfalso; exact m z) (by intro z; exact Bp) (by intro z; exact Cp) (by intro z; exact Dp)
+  · by_cases m : 0 < j
+    · exact v Q q (by intro z; exact Aq) (by intro z; exfalso; linarith) (by intro z; exact Cq) (by intro z; exact Dq)
+    · exact u Q q (by intro z; exact Aq) (by intro z; exfalso; exact m z) (by intro z; exact Cq) (by intro z; exact Dq)
+  · by_cases m : 0 < k
+    · exact v R r (by intro z; exact Ar) (by intro z; exact Br) (by intro z; exfalso; linarith) (by intro z; exact Dr)
+    · exact u R r (by intro z; exact Ar) (by intro z; exact Br) (by intro z; exfalso; exact m z) (by intro z; exact Dr)
+  · by_cases m : 0 < l
+    · exact v S s (by intro z; exact As) (by intro z; exact Bs) (by intro z; exact Cs) (by intro z; exfalso; linarith)
+    · exact u S s (by intro z; exact As) (by intro z; exact Bs) (by intro z; exact Cs) (by intro z; exfalso; exact m z)

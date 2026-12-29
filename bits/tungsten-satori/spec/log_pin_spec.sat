@@ -1,0 +1,139 @@
+-- Pin original positions, even when rows coincide. All ranks here
+-- are zero-based within the surviving globally minimum explanations.
+import log_pin_split
+
+-> rf2.or : qp.Rule := qp_or mlp.twins mlp.twins
+-> rf2.at_one : qp.Rule := qp_and (qp_eq (sc_arg 0) sc_one) (qp_eq (sc_arg 1) sc_one)
+-> rf2.joint : qp.Rule := qp_or rf2.at_one mlp.twins
+-> rf2.bad : qp.Rule := qp_eq (sc_sum (sc_arg 0) (sc_arg 1)) mlp.two
+-> rf2.alias : qp.Rule := qp_and (qp_lt mlp.xy mlp.two) (qp_lt mlp.xy mlp.two)
+-> rf2.first : list mcf.Pin := [mcf.yes 0 1]
+-> rf2.last : list mcf.Pin := [mcf.no 1 0]
+-> rf2.mixed : list mcf.Pin := [mcf.no 1 0,mcf.yes 0 0]
+-> rf2.clash : list mcf.Pin := [mcf.yes 0 1,mcf.no 0 1]
+-> rf2.other : list mnc.Cert := mlp.rebuild 0 rf2.joint pg_some [[2,0],[1]]
+-> rf2.wrong : mnc.Cert := mnc.Cert.mk [0,2] (frc_one (frc_keep (frc_keep 0)))
+-> rf2.many : qp.Rule := mlp.copies mlp.twins 39
+-> rf2.mask : list mcf.Pin := [mcf.yes 0 1,mcf.no 39 0]
+-> rf2.zeros : ℕ → list (list ℕ)
+  | 0 => []
+  | n + 1 => [0] :: rf2.zeros n
+
++ rf2.whole : mcf.count 1 rf2.or pg_some [] = 4
+  decide
+
++ rf2.left : mcf.family 1 rf2.or pg_some rf2.first = [[[1],[0]],[[1],[1]]]
+  decide
+
++ rf2.right : mcf.family 1 rf2.or pg_some rf2.last = [[[0],[1]],[[1],[1]]]
+  decide
+
++ rf2.both : mcf.family 1 rf2.or pg_some rf2.mixed = [[[0],[1]]]
+  decide
+
++ rf2.repeat : mcf.count 1 rf2.or pg_some (rf2.first ++ rf2.first) = 2
+  decide
+
++ rf2.contradiction : mcf.count 1 rf2.or pg_some rf2.clash = 0
+  decide
+
++ rf2.legal : mcf.valid rf2.or rf2.clash
+  decide
+
++ rf2.branch : ¬mcf.valid rf2.or [mcf.no 2 0]
+  decide
+
++ rf2.row : ¬mcf.valid rf2.or [mcf.no 0 2]
+  decide
+
++ rf2.unknown : mcf.count 1 rf2.or pg_some [mcf.no 0 2] = 0
+  decide
+
++ rf2.off : mcf.seek 1 rf2.or pg_some [mcf.no 1 9] 0 = []
+  decide
+
++ rf2.bad_position : mcf.fetch 1 rf2.or pg_some [mcf.yes 9 0] 0 = []
+  decide
+
++ rf2.second : mcf.seek 1 rf2.or pg_some rf2.last 1 = [[[1],[1]]]
+  decide
+
++ rf2.past : mcf.fetch 1 rf2.or pg_some rf2.last 2 = []
+  decide
+
++ rf2.exhausted : mcf.fetch 1 rf2.or pg_some rf2.clash 0 = []
+  decide
+
++ rf2.unsupported : mcf.count 0 rf2.bad pg_area [] = 0
+  decide
+
++ rf2.live : mcf.fetch 1 rf2.at_one pg_some [] 0 = []
+  decide
+
++ rf2.permute : mcf.rank 0 rf2.joint pg_some rf2.mixed rf2.other = [0]
+  decide
+
++ rf2.original : mlp.rank 0 rf2.joint pg_some rf2.other = [1]
+  decide
+
++ rf2.rebuild : mcf.fetch 0 rf2.joint pg_some rf2.mixed 0 =
+    [mlp.rebuild 0 rf2.joint pg_some [[0,2],[1]]]
+  decide
+
++ rf2.block : mcf.rank 0 rf2.joint pg_some [mcf.no 0 2] rf2.other = []
+  decide
+
++ rf2.reject : mcf.rank 0 rf2.joint pg_some [mcf.no 0 9] rf2.other = []
+  decide
+
++ rf2.bad_trace : mcf.rank 0 rf2.at_one pg_some [mcf.yes 0 0] [rf2.wrong] = []
+  decide
+
++ rf2.no_change : mcf.rank 0 rf2.alias pg_some [mcf.yes 0 1] (mlp.rebuild 0 rf2.alias pg_some [[0,1]]) = []
+  decide
+
++ rf2.coincident : mcf.seek 0 rf2.alias pg_some [mcf.no 0 0] 0 = [[[1]]]
+  decide
+
++ rf2.optional : ¬mcf.forced 1 rf2.or pg_some [] 0 0
+  decide
+
++ rf2.implication : mcf.forced 1 rf2.or pg_some [mcf.no 0 1] 0 0
+  decide
+
++ rf2.not_vacuous : ¬mcf.forced 1 rf2.or pg_some rf2.clash 0 0
+  decide
+
++ rf2.not_missing : ¬mcf.forced 1 rf2.or pg_some [] 9 0
+  decide
+
++ rf2.test : mcf.count 1 rf2.at_one pg_many [mcf.yes 0 0,mcf.yes 0 2] = 1
+  decide
+
++ rf2.area : mcf.count 1 rf2.at_one pg_area [mcf.yes 0 0,mcf.yes 0 2] = 0
+  decide
+
++ rf2.large : mcf.count 1 rf2.many pg_some rf2.mask = 274877906944
+  decide
+
++ rf2.skip : mcf.seek 1 rf2.many pg_some rf2.mask 137438953472 =
+    [[1] :: [1] :: (rf2.zeros 37 ++ [[1]])]
+  decide
+
++ rf2.inverse : mcf.rank 1 rf2.many pg_some rf2.mask
+    (mlp.rebuild 1 rf2.many pg_some ([1] :: [1] :: (rf2.zeros 37 ++ [[1]]))) = [137438953472]
+  decide
+
++ rf2.end : mcf.fetch 1 rf2.many pg_some rf2.mask 274877906944 = []
+  decide
+
+#axioms mcf.stable
+#axioms mcf.complete
+#axioms mcf.positive
+#axioms mcf.rates
+#axioms mcf.seek_stable
+#axioms mcf.rank_iff
+#axioms mcf.rank_fetch
+#axioms mcf.fetch_rank
+#axioms mcf.split
+#axioms mcf.forced_iff

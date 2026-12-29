@@ -1,0 +1,43 @@
+-- A cover annihilates a tensor by extending any three given
+-- projections. The price is a bound on the extra weighted trace
+-- loss. This formulation composes across sums of unequal blocks.
+import slice_error
+
+-> sl.cost (D : sl.Box) (X Y Z : ℕ → ℕ → ℝ) : ℝ :=
+  D.u * fp.loss D.a X + D.v * fp.loss D.b Y + fp.loss D.p Z
+
+-> sl.cover (D : sl.Box) (K : ℕ → ℕ → ℕ → ℝ) (r : ℝ) : Prop :=
+  ∀ X Y Z, fp.proj D.a X → fp.proj D.b Y → fp.proj D.p Z →
+    ∃ U V W, fp.proj D.a U ∧ fp.proj D.b V ∧ fp.proj D.p W ∧
+      fp.refines D.a X U ∧ fp.refines D.b Y V ∧ fp.refines D.p Z W ∧
+      sl.cost D U V W ≤ sl.cost D X Y Z + r ∧
+      ∀ x y z, fp.allowed D.a U x → fp.allowed D.b V y → fp.allowed D.p W z → sl.test D K x y z = 0
+
++ sl.increase (D : sl.Box) (K : ℕ → ℕ → ℕ → ℝ) (r s : ℝ) (h : sl.cover D K r) (le : r ≤ s) :
+    sl.cover D K s
+  intro X Y Z a b c
+  obtain ⟨U,V,W,u,v,w,i,j,k,p,f⟩ := h X Y Z a b c
+  exact ⟨U,V,W,u,v,w,i,j,k,by linarith,f⟩
+
++ sl.empty (D : sl.Box) : sl.cover D (fun _ _ _ => 0) 0
+  intro X Y Z a b c
+  refine ⟨X,Y,Z,a,b,c,by intro u h; exact h,by intro u h; exact h,by intro u h; exact h,by linarith,?_⟩
+  intro x y z p q r; simp [sl.test,sum_below.zero.real]
+
++ sl.combine (D : sl.Box) (K L : ℕ → ℕ → ℕ → ℝ) (r s : ℝ) (g : sl.cover D K r) (h : sl.cover D L s) :
+    sl.cover D (fun i j k => K i j k + L i j k) (r+s)
+  intro X Y Z a b c
+  obtain ⟨U,V,W,u,v,w,i,j,k,p,f⟩ := g X Y Z a b c
+  obtain ⟨A,B,C,t,l,m,d,e,o,q,z⟩ := h U V W u v w
+  refine ⟨A,B,C,t,l,m,fp.chain _ _ _ _ i d,fp.chain _ _ _ _ j e,fp.chain _ _ _ _ k o,by linarith,?_⟩
+  intro x y r1 ax by1 cr
+  rw [sl.test_add D K L,z x y r1 ax by1 cr,f x y r1 (fp.keep _ _ _ d x ax) (fp.keep _ _ _ e y by1) (fp.keep _ _ _ o r1 cr)]
+  ring
+
++ sl.collect (D : sl.Box) (K : ℕ → ℕ → ℕ → ℕ → ℝ) (r : ℕ → ℝ) (m : ℕ)
+    (g : ∀ i < m, sl.cover D (K i) (r i)) :
+    sl.cover D (fun i j k => ∑ t < m, K t i j k) (∑ t < m, r t)
+  induction m with g m ih g
+  · simp only [sum_below_zero]; exact sl.empty D
+  · rw [succ_eq_add_one.nat]; simp only [sum_below_succ]
+    exact sl.combine D _ _ _ _ (ih (by intro i hi; exact g i (by omega))) (g m (by omega))

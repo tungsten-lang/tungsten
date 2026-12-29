@@ -1,0 +1,46 @@
+-- Shift the deficiency by 24, including the endpoint x = 0.
+import finite_triad_constants
+
++ fjr.six (d : ℕ) (r a h : ℝ) (g : 24 ≤ (d:ℝ)) (p : 49 ≤ a*a)
+    (pr : 48 ≤ r) (c : (d:ℝ)-h = 6) (b : 2*((d:ℝ)*((d:ℝ)-1)) ≤ 23*r) :
+    fjr.ready d r a h
+  let x := (d:ℝ)-24
+  let B := x^2+4*x+50
+  have pos : 0 ≤ x := by rw [x_def]; linarith
+  have t : 50 ≤ B := by rw [B_def]; nlinarith
+  have j : ((3:ℕ):ℝ) = 3 := by decide
+  have j1 : ((3+1:ℕ):ℝ) = 3+1 := by decide
+  have v : ((3+1+(0+2):ℕ):ℝ) = 6 := by decide
+  have w : ((3+(2+3):ℕ):ℝ) = 8 := by decide
+  have y := fjr.penalty B (x+10) (x+5) 3 21 2 t (by decide) (by rw [B_def]; linarith)
+    (by nlinarith) (by decide) (by decide)
+  refine ⟨3,B,x+10,x+5,3*B+21,72/25,1,2,by decide,by decide,by linarith,
+    by linarith,by linarith,by linarith,by linarith,by rw [x_def]; linarith,by rw [x_def]; linarith,
+    by rw [j1]; exact y.1,by rw [j]; exact y.2,by decide,?_,?_⟩
+  · have u : h = (d:ℝ)-6 := by linarith
+    have m := fjr.scale a h (3*B+21-B*(72/25)-(2*h-(d:ℝ)+3)) p (by linarith)
+      (by rw [B_def,x_def,u]; nlinarith [sq_nonneg.real ((d:ℝ)-29)])
+    linarith
+  rw [c]; linarith
+
++ fjr.seven (d : ℕ) (r a h : ℝ) (g : 24 ≤ (d:ℝ)) (p : 49 ≤ a*a)
+    (pr : 48 ≤ r) (c : (d:ℝ)-h = 7) (b : 2*((d:ℝ)*((d:ℝ)-1)) ≤ 23*r) :
+    fjr.ready d r a h
+  let x := (d:ℝ)-24
+  let B := x^2+4*x+50
+  have pos : 0 ≤ x := by rw [x_def]; linarith
+  have t : 50 ≤ B := by rw [B_def]; nlinarith
+  have j : ((4:ℕ):ℝ) = 4 := by decide
+  have j1 : ((4+1:ℕ):ℝ) = 4+1 := by decide
+  have v : ((4+1+(0+2):ℕ):ℝ) = 7 := by decide
+  have w : ((4+(2+3):ℕ):ℝ) = 9 := by decide
+  have y := fjr.penalty B (x+8) (x+3) 4 8 1 t (by decide) (by rw [B_def]; linarith)
+    (by nlinarith) (by decide) (by decide)
+  refine ⟨4,B,x+8,x+3,3*B+8,11/4,14,23,by decide,by decide,by linarith,
+    by linarith,by linarith,by linarith,by linarith,by rw [x_def]; linarith,by rw [x_def]; linarith,
+    by rw [j1]; exact y.1,by rw [j]; exact y.2,by decide,?_,?_⟩
+  · have u : h = (d:ℝ)-7 := by linarith
+    have m := fjr.scale a h (3*B+8-B*(11/4)-(2*h-(d:ℝ)+3)) p (by linarith)
+      (by rw [B_def,x_def,u]; nlinarith [sq_nonneg.real ((d:ℝ)-25)])
+    linarith
+  rw [c]; linarith

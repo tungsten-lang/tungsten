@@ -1,0 +1,90 @@
+-- Fix the entire old spectral point, including its wire value.
+-- Describe all coordinatewise upper budgets attainable by extensions.
+import dyadic_spectral_point
+import dyadic_triangle_inequality
+
+-> db.extension (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (G : db.New → ℝ) : Prop :=
+  spectral.Point (db.Ndata d s) G ∧ ∀ X, G (db.lift X) = H X
+
++ db.zero_old (d : ℕ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d 0) H) (X : db.Old) :
+    H X = 0
+  have a := p.monotone db.old.one X (db.unit_old d X)
+  rw [p.calibrated db.old.one 0 (db.fixed db.old (db.oldBelow d) 0).unit] at a
+  have b := p.monotone X (seg.more db.old db.old.one (db.oldRank d X-1)) (db.upper_old d X)
+  have k : db.units db.old 0 (seg.more db.old db.old.one (db.oldRank d X-1)) 0
+    unfold db.units; right; exact ⟨db.oldRank d X-1,rfl,by rw [zero_mul.real]⟩
+  rw [p.calibrated (seg.more db.old db.old.one (db.oldRank d X-1)) 0 k] at b; linarith
+
++ db.split_at (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H)
+    (r : ℝ) (lo : 0 ≤ r) (hi : r ≤ 1) :
+    ∃ G, db.extension d s H G ∧ G db.ap = r*H db.wire ∧ G db.bp = (1-r)*H db.wire
+  have u := (db.point_old_iff d s).mp ⟨H,p⟩
+  by_cases e : s = 0
+  · rw [e] at p ⊢
+    refine ⟨fun _ => 0,⟨sc.zero_point db.new (db.newBelow d),?_⟩,?_,?_⟩
+    · intro X; exact (db.zero_old d H p X).symm
+    · rw [db.zero_old d H p db.wire,mul_zero.real]
+    · rw [db.zero_old d H p db.wire,mul_zero.real]
+  · obtain ⟨G,g,h,a,b⟩ := db.insert d s (by linarith) H p r lo hi
+    exact ⟨G,⟨g,h⟩,a,b⟩
+
++ db.lower_pair (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (G : db.New → ℝ)
+    (h : db.extension d s H G) :
+    0 ≤ G db.ap ∧ 0 ≤ G db.bp ∧ H db.wire ≤ G db.ap + G db.bp
+  have e := h.1.calibrated db.new.one 0 (db.fixed db.new (db.newBelow d) s).unit
+  have a := h.1.monotone db.new.one db.ap (db.unit_new d db.ap)
+  have b := h.1.monotone db.new.one db.bp (db.unit_new d db.bp)
+  rw [e] at a b
+  have t : db.triangle d s (G db.ap) (G db.bp) (H db.wire) := ⟨G,h.1,rfl,rfl,h.2 db.wire⟩
+  exact ⟨a,b,(db.triangle_le d s _ _ _ t).1⟩
+
++ db.split_pair (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H)
+    (x y : ℝ) (a : 0 ≤ x) (b : 0 ≤ y) (e : x+y = H db.wire) :
+    ∃ G, db.extension d s H G ∧ G db.ap = x ∧ G db.bp = y
+  by_cases z : H db.wire = 0
+  · obtain ⟨G,g,u,v⟩ := db.split_at d s H p 0 (by decide) (by decide)
+    rw [z] at u v; exact ⟨G,g,by linarith,by linarith⟩
+  · have l : 0 < H db.wire := by linarith
+    obtain ⟨G,g,u,v⟩ := db.split_at d s H p (x/H db.wire)
+      (div_nonneg.real _ _ a (by linarith)) ((div_le_one.real _ _ l).mpr (by linarith))
+    rw [mul_div_cancel.real _ _ z] at u
+    have t : (1-x/H db.wire)*H db.wire = H db.wire - (x/H db.wire)*H db.wire := by ring
+    rw [t,mul_div_cancel.real _ _ z] at v
+    exact ⟨G,g,u,by linarith⟩
+
+-- The tight witness can be used for any pair of upper bounds.
++ db.under_pair (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H)
+    (x y : ℝ) (a : 0 ≤ x) (b : 0 ≤ y) (l : H db.wire ≤ x+y) :
+    ∃ G, db.extension d s H G ∧ G db.ap ≤ x ∧ G db.bp ≤ y ∧ G db.ap + G db.bp = H db.wire
+  have k := db.wire_nonneg d s H p
+  by_cases e : x ≤ H db.wire
+  · obtain ⟨G,g,u,v⟩ := db.split_pair d s H p x (H db.wire - x) a (by linarith) (by linarith)
+    exact ⟨G,g,by linarith,by linarith,by linarith⟩
+  · obtain ⟨G,g,u,v⟩ := db.split_pair d s H p (H db.wire) 0 k (by decide) (by linarith)
+    exact ⟨G,g,by linarith,by linarith,by linarith⟩
+
++ db.budget_iff (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H) (x y : ℝ) :
+    (∃ G, db.extension d s H G ∧ G db.ap ≤ x ∧ G db.bp ≤ y) ↔
+      0 ≤ x ∧ 0 ≤ y ∧ H db.wire ≤ x+y
+  constructor
+  · intro h; obtain ⟨G,g,u,v⟩ := h
+    obtain ⟨a,b,c⟩ := db.lower_pair d s H G g
+    exact ⟨by linarith,by linarith,by linarith⟩
+  · intro h; obtain ⟨G,g,u,v,e⟩ := db.under_pair d s H p x y h.1 h.2.1 h.2.2
+    exact ⟨G,g,u,v⟩
+
+-> db.pareto (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (G : db.New → ℝ) : Prop :=
+  db.extension d s H G ∧ ∀ F, db.extension d s H F → F db.ap ≤ G db.ap → F db.bp ≤ G db.bp →
+    F db.ap = G db.ap ∧ F db.bp = G db.bp
+
++ db.pareto_iff (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H)
+    (G : db.New → ℝ) :
+    db.pareto d s H G ↔ db.extension d s H G ∧ G db.ap + G db.bp = H db.wire
+  constructor
+  · intro h; obtain ⟨a,b,c⟩ := db.lower_pair d s H G h.1
+    obtain ⟨F,g,u,v,e⟩ := db.under_pair d s H p _ _ a b c
+    have k := h.2 F g u v
+    rw [k.1,k.2] at e; exact ⟨h.1,e⟩
+  · intro h; refine ⟨h.1,?_⟩; intro F g u v
+    have k := (db.lower_pair d s H F g).2.2
+    have e := h.2; exact ⟨by linarith,by linarith⟩

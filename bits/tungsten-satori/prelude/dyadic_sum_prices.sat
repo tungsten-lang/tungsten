@@ -1,0 +1,57 @@
+-- A weighted arithmetic-geometric mean inequality with weights
+-- 3 and 2. The coefficients let the two terms use every edge
+-- equally many times after raising the product to the sixth power.
+import dyadic_sum_algorithm
+
++ dsa.mean (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) :
+    3125*a^3*b^2 ≤ 108*(a+b)^5
+  have e : 108*(a+b)^5-3125*a^3*b^2 =
+      (2*a-3*b)^2*(27*a^3+216*a^2*b+76*a*b^2+12*b^3) := by ring
+  have p := pow_nonneg.real a 3 ha; have q := pow_nonneg.real b 3 hb
+  have u := mul_nonneg.real _ _ (pow_nonneg.real a 2 ha) hb
+  have v := mul_nonneg.real _ _ ha (pow_nonneg.real b 2 hb)
+  have t : 0 ≤ (2*a-3*b)^2*(27*a^3+216*a^2*b+76*a*b^2+12*b^3)
+    apply mul_nonneg.real
+    · nlinarith
+    · linarith
+  linarith
+
++ dsa.scalar (x y z : ℝ) (hx : 0 ≤ x) (hy : 0 ≤ y) (hz : 0 ≤ z)
+    (h : x^2*y^2+z^3 ≤ 17) : (x*y*z)^5 ≤ 2^13
+  have a := mul_nonneg.real _ _ (pow_nonneg.real x 2 hx) (pow_nonneg.real y 2 hy)
+  have b := pow_nonneg.real z 3 hz
+  have t := dsa.mean _ _ a b
+  have u := pow_le_pow_left.real (x^2*y^2+z^3) 17 5 (by linarith) h
+  have r : (x*y*z)^6 = (x^2*y^2)^3*(z^3)^2 := by ring
+  have c : (x*y*z)^6 ≤ 49071 := by rw [r]; linarith
+  have v := pow_le_pow_left.real _ _ 5 (pow_nonneg.real _ 6 (mul_nonneg.real _ _ (mul_nonneg.real _ _ hx hy) hz)) c
+  have g : (49071:ℝ)^5 ≤ (2^13)^6 := by decide
+  have w := le_trans.real _ _ _ v g
+  rw [←pow_mul.real,mul_comm.nat 6 5,pow_mul.real] at w
+  by_contra bad
+  have l := pow_lt_pow_left.real (2^13) ((x*y*z)^5) 6 (by decide) (by linarith) (by decide)
+  linarith
+
++ dsa.val_power (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow 1) V) (X : db.Old) (n : ℕ) :
+    V (seg.power db.old X n) = (V X)^n
+  induction n with n ih
+  · rw [pow_zero.real]; exact v.one
+  · rw [succ_eq_add_one.nat,pow_succ.real]; simp only [seg.power,v.mul,ih]
+
++ dsa.rates (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow 1) V)
+    (a b c m n : ℕ) (p : 2^a = m+1) (q : 2^b = n+1) (h : 2^c ≤ m*n) :
+    (V (dsa.edge 0 1))^a*(V (dsa.edge 0 2))^b+(V (dsa.edge 1 2))^c ≤ (((m+1)*(n+1)+1:ℕ):ℝ)
+  have t := v.mono _ _ (db.rectangular_sum a b c m n p q h)
+  unfold dsa.request at t
+  rw [v.add,v.mul,dsa.val_power V v,dsa.val_power V v,dsa.val_power V v,sc.more_num,sc.diagonal db.old _ V v] at t
+  exact t
+
+-> dsa.triangle : db.Old := db.old.mul (db.old.mul (dsa.edge 0 1) (dsa.edge 0 2)) (dsa.edge 1 2)
+-> dsa.full : db.Old := db.subset_diagonal (fun s => s < 3)
+
++ dsa.triangle_val (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow 1) V) :
+    (V dsa.triangle)^5 ≤ 2^13
+  have t := dsa.rates V v 2 2 3 3 3 (by decide) (by decide) (by decide)
+  have e : (((3+1)*(3+1)+1:ℕ):ℝ) = 17 := by decide
+  rw [e] at t; unfold dsa.triangle; rw [v.mul,v.mul]
+  exact dsa.scalar (V (dsa.edge 0 1)) (V (dsa.edge 0 2)) (V (dsa.edge 1 2)) (by linarith [v.positive (dsa.edge 0 1)]) (by linarith [v.positive (dsa.edge 0 2)]) (by linarith [v.positive (dsa.edge 1 2)]) t

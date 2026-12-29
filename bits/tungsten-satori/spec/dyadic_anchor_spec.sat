@@ -1,0 +1,97 @@
+-- A rectangular array with a signed coefficient and a permutation
+-- which is not its own inverse. Site 3 is the row and 2 the column.
+import dyadic_anchor
+
+-> tanchor.M : db.Array :=
+  db.Array.mk 5 4 (fun i => if i = 0 then 2 else 3) 3
+    (fun i j x => if i = 4 ∧ j = 2 ∧ x 0 = 1 ∧ x 1 = 2 ∧ x 2 = 0 then -11 else 5)
+
+-> tanchor.p (s : ℕ) : ℕ := if s = 0 then 1 else if s = 1 then 3 else if s = 3 then 0 else s
+-> tanchor.q (s : ℕ) : ℕ := if s = 0 then 3 else if s = 3 then 1 else if s = 1 then 0 else s
+-> tanchor.N : db.Array := dsym.array 2 tanchor.p tanchor.q tanchor.M
+-> tanchor.x (s : ℕ) : ℕ := if s = 0 then 2 else if s = 1 then 4 else 99
+
++ tanchor.shape :
+    tanchor.N.rows = 2 ∧ tanchor.N.cols = 4 ∧ tanchor.N.dim 0 = 3 ∧ tanchor.N.dim 1 = 5
+  decide
+
++ tanchor.signed : db.entry 2 tanchor.N 1 2 tanchor.x = -11/8
+  decide
+
++ tanchor.distinguish : db.entry 2 tanchor.N 0 2 tanchor.x = 5/8
+  decide
+
++ tanchor.cycle : da.Iso (dm.table 2 tanchor.N) (dsym.move tanchor.p (dm.table 2 tanchor.M))
+  apply dsym.table 2 tanchor.p tanchor.q
+  · intro s hs; unfold tanchor.p
+    by_cases a : s = 0 <;> by_cases b : s = 1 <;> by_cases c : s = 3 <;> simp [a,b,c] <;> omega
+  · intro s hs; unfold tanchor.q
+    by_cases a : s = 0 <;> by_cases b : s = 1 <;> by_cases c : s = 3 <;> simp [a,b,c] <;> omega
+  · intro s; by_cases a : s = 0 <;> by_cases b : s = 1 <;> by_cases c : s = 3 <;> simp [tanchor.p,tanchor.q,a,b,c]
+  · intro s; by_cases a : s = 0 <;> by_cases b : s = 1 <;> by_cases c : s = 3 <;> simp [tanchor.p,tanchor.q,a,b,c]
+
++ tanchor.inactive : dm.entry 2 (dj.array 2 (fun i => i = 4)) (fun _ => 0) = 2
+  rw [dj.coeff]
+  have a : ∀ k, dj.at 2 (fun i => i = 4) k (fun _ => 0)
+    intro k i hi; unfold dj.label; rw [if_neg (by omega)]
+  unfold db.bit; rw [if_pos (a 0),if_pos (a 1)]; decide
+
++ tanchor.overlap : dm.entry 2 (dj.array 2 (fun i => i = 0 ∨ i = 3)) (fun i => if i = 3 then 1 else 0) = 0
+  rw [dj.coeff]
+  have a : ¬dj.at 2 (fun i => i = 0 ∨ i = 3) 0 (fun i => if i = 3 then 1 else 0)
+    intro h; have t := h 3 (by decide); simp [dj.label] at t
+  have b : ¬dj.at 2 (fun i => i = 0 ∨ i = 3) 1 (fun i => if i = 3 then 1 else 0)
+    intro h; have t := h 0 (by decide); simp [dj.label] at t
+  unfold db.bit; rw [if_neg a,if_neg b]; decide
+
++ tanchor.swap_sum (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 2 s) H) (X Y : db.Old) :
+    H (db.swap_old 0 3 (db.old.add X Y)) = H (db.old.add (db.swap_old 0 3 X) (db.swap_old 0 3 Y))
+  exact sc.same_price db.old (db.oldBelow 2) s H h _ _ ((db.swap_old_hom 2 0 3 (by decide) (by decide)).add X Y)
+
++ tanchor.self_swap (X : db.Old) :
+    sc.same (db.oldBelow 0) (db.swap_old 1 1 (db.swap_old 1 1 X)) X
+  exact db.swap_old_back 0 1 1 (by decide) (by decide) X
+
++ tanchor.reverse (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 3 s) H) :
+    ∃ G, spectral.Point (db.Ndata 2 s) G ∧ ∀ X, G (db.rotate X) = H X
+  exact db.unrotate_point 2 s hs H h
+
++ tanchor.preserve (H : db.Old → ℝ) (h : spectral.Point (db.Odata 3 1) H) (X Y : db.Old) :
+    ∃ G, spectral.Point (db.Ndata 3 1) G ∧ G (db.cp 3 1) = 0 ∧
+      G db.ap = H (db.ac 3 1) ∧ G db.bp = H (db.bc 3 1) ∧
+      G (db.lift (db.old.mul (db.old.add X Y) Y)) = H (db.old.mul (db.old.add X Y) Y)
+  obtain ⟨G,g,z,l,r⟩ := db.anchor_pair 3 1 (by decide) 1 (by decide) H h
+  exact ⟨G,g.1,z,l,r,g.2 _⟩
+
++ tanchor.zero : db.pair_at 1 0 (fun _ => 0) 0 0
+  have h : spectral.Point (db.Odata 1 0) (fun _ => 0) := by exact sc.zero_point db.old (db.oldBelow 1)
+  exact (db.one_zero_pairs 0 _ h rfl 0 0).mpr ⟨rfl,by decide,by rw [zero_mul.real]; decide⟩
+
++ tanchor.zero_missing : ¬db.pair_at 1 0 (fun _ => 0) 1 1
+  intro no
+  have h : spectral.Point (db.Odata 1 0) (fun _ => 0) := by exact sc.zero_point db.old (db.oldBelow 1)
+  have t := (db.one_zero_pairs 0 _ h rfl 1 1).mp no
+  have u := t.2.2; rw [zero_mul.real] at u; linarith
+
++ tanchor.four (H : db.Old → ℝ) (h : spectral.Point (db.Odata 4 1) H) (w : H db.wire = 0) :
+    db.pair_at 4 1 H ((log 2)/4) ((log 2)/4)
+  have p := log_pos 2 (by decide)
+  have c : ((4:ℕ):ℝ) = 4 := by decide
+  apply db.zero_wire_interval 4 (by decide) 1 H h w
+  · linarith
+  · rw [c]; linarith
+
++ tanchor.limit (H : db.Old → ℝ) (h : spectral.Point (db.Odata 1 1) H) (w : H db.wire = 0) :
+    db.pair_at 1 1 H (log 2) (log 2) ∧ ¬db.pair_at 1 1 H (log 2) 0 ∧
+      ¬db.pair_at 1 1 H (2*log 2) (2*log 2)
+  have p := log_pos 2 (by decide)
+  have t := db.one_zero_pairs 1 H h w
+  refine ⟨(t (log 2) (log 2)).mpr ⟨rfl,by linarith,by linarith⟩,?_,?_⟩
+  · intro a; linarith [((t _ _).mp a).1]
+  · intro a; linarith [((t _ _).mp a).2.2]
+
++ tanchor.strict (H : db.Old → ℝ) (h : spectral.Point (db.Odata 1 1) H) (w : H db.wire = 0) :
+    ¬db.relative 1 1 H db.spokes db.ab (2*log 2) ∧ db.relative 1 1 H db.spokes db.ab (3*log 2)
+  have p := log_pos 2 (by decide)
+  have f := db.anchor_threshold 1 0 (by decide) 1 (by decide) H h w (db.one_zero_anchor 1 H h w)
+  rw [f,f]; constructor <;> linarith

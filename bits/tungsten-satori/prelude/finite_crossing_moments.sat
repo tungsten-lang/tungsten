@@ -1,0 +1,71 @@
+-- The Gram matrix after contracting with an anchor is the sum
+-- of the original matrices. Compute its first two spectral moments.
+import finite_crossing_factor
+
+-> fbt.total (d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (i j : ℕ) : ℝ := ∑ t < d, M t i j
+
++ fbt.sum (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ i < d, smq.sym (M i)) (h : fbt.cross k d M)
+    (x : ℕ → ℝ) (p : ∀ t < d, fbt.B k M x x t = 1)
+    (i j : ℕ) (hi : i < k) (hj : j < k) :
+    sqf.form d (fbt.rows k M x) i j = fbt.total d M i j
+  have a : sqf.form d (fbt.rows k M x) i j =
+      finite_l2.dot d (fbt.B k M x (fp.unit j)) (fbt.B k M x (fp.unit i))
+    unfold finite_l2.dot; unfold sqf.form; apply sum_below.congr; intro t ht
+    unfold fbt.B; unfold fbi.map; rw [fp.read k i _ hi,fp.read k j _ hj]; ring
+  rw [a,fbt.fold k d M s h]; unfold finite_l2.dot; unfold fbt.total
+  apply sum_below.congr; intro t ht; rw [p t ht,fbt.entry k M j i t hj hi]; ring
+
++ fbt.linear (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (U : ℕ → ℕ → ℝ) :
+    smq.inner k U (fbt.total d M) = ∑ i < d, smq.inner k U (M i)
+  unfold smq.inner; rw [sum_below.swap.real]
+  apply sum_below.congr; intro i hi; unfold finite_l2.dot; unfold fbt.total
+  rw [sum_below.swap.real]
+  apply sum_below.congr; intro j hj; rw [sum_const_mul.real]
+
++ fbt.moments (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (a r : ℝ)
+    (t : ∀ i < d, smq.tr k (M i) = a)
+    (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = r*fp.unit i j+1)
+    (H : ℕ → ℕ → ℝ) (b : ∀ i < k, ∀ j < k, H i j = fbt.total d M i j) :
+    smq.tr k H = (d:ℝ)*a ∧ smq.inner k H H = (d:ℝ)*(r+(d:ℝ))
+  constructor
+  · rw [←stq.identity,smq.swap,smq.replace k _ _ _ b,fbt.linear,←sum_const.real]
+    apply sum_below.congr; intro i hi; rw [smq.swap,stq.identity,t i hi]
+  rw [smq.replace k H _ _ b,fbt.linear,←sum_const.real]
+  apply sum_below.congr; intro i hi
+  rw [smq.swap,smq.replace k _ _ _ b,fbt.linear]
+  have u : (∑ j < d, smq.inner k (M i) (M j)) = ∑ j < d, r*fp.unit i j+1
+    apply sum_below.congr; exact g i hi
+  have v : (∑ j < d, fp.unit i j) = 1
+    have z := fp.read d i (fun j => 1) hi
+    unfold finite_l2.dot at z; simp only [one_mul.real] at z; exact z
+  rw [u,sum_add.real,sum_const_mul.real,v,sum_const.real]; ring
+
++ fbt.cover (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (a : ℝ)
+    (s : ∀ i < d, smq.sym (M i)) (h : fbt.cross k d M)
+    (t : ∀ i < d, smq.tr k (M i) = a)
+    (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = (a^2-1)*fp.unit i j+1)
+    (x : ℕ → ℝ) (p : ∀ i < d, fbt.B k M x x i = 1)
+    (u : 0 < d) (l : ((d:ℝ)-1)^2 < a^2) : fci.onto d (fbt.B k M x)
+  obtain ⟨r,b⟩ := fbt.moments k d M a _ t g (sqf.form d (fbt.rows k M x)) (by intro i hi j hj; exact fbt.sum k d M s h x p i j hi hj)
+  intro w; obtain ⟨y,f⟩ := ftr.cover k d (fbt.rows k M x) a u l r b w
+  refine ⟨y,?_⟩; intro i hi; rw [fbt.B,fbi.map,f i hi]
+
++ fbt.extract (k d n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (a : ℝ)
+    (s : ∀ i < d, smq.sym (M i)) (h : fbt.cross k d M)
+    (t : ∀ i < d, smq.tr k (M i) = a)
+    (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = (a^2-1)*fp.unit i j+1)
+    (A : ℕ → ℕ → ℝ) (r : flr.detect k n A) (o : 0 < n)
+    (p : ∀ i < n, ∀ j < d, smq.inner k (M j) (smq.dyad (A i)) = 1)
+    (u : 0 < d) (l : ((d:ℝ)-1)^2 < a^2) :
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+  have b : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1
+    intro i hi j hj; rw [fbt.test,p i hi j hj]
+  have e : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = fbt.B k M (A 0) (A 0) j
+    intro i hi j hj; rw [b i hi j hj,b 0 o j hj]
+  have z : finite_l2.dot d (fbt.B k M (A 0) (A 0)) (fbt.B k M (A 0) (A 0)) ≠ 0
+    intro m; have f := fsq.norm_zero d _ m 0 u; rw [b 0 o 0 u] at f; linarith
+  have y := fbt.cover k d M a s h t g (A 0) (b 0 o) u l
+  obtain ⟨w,v,q,f,c⟩ := fbt.factor k d n M s h A r (A 0) e y z
+  refine ⟨v,?_,c⟩
+  apply fbt.length k d M (A 0) w v a _ q f
+  intro j hj; rw [t j hj,b 0 o j hj]; ring

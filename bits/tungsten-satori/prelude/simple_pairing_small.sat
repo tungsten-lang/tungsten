@@ -1,0 +1,49 @@
+-- Classification of triangular sign pairings from dimension two
+-- through seven. Only the three witnesses use explicit coordinates.
+import simple_pairing_no_four
+import simple_pairing_no_five
+import simple_pairing_no_six
+import simple_pairing_six
+import frame_small_examples
+
++ spn.absent (k r : ℕ) (l : 4 ≤ k) (u : k ≤ 6) (y : 2*r = k*(k+1)) :
+    ¬spn.exists_at k r
+  intro t; obtain ⟨A,B,h⟩ := t
+  by_cases e : k = 4
+  · rw [e] at y h; have z : r = 10 := by omega
+    rw [z] at h; exact spn.no_four A B h
+  by_cases f : k = 5
+  · rw [f] at y h; have z : r = 15 := by omega
+    rw [z] at h; exact spn.no_five A B h
+  have g : k = 6 := by omega
+  rw [g] at y h; have z : r = 21 := by omega
+  rw [z] at h; exact spn.no_six A B h
+
++ spn.through_seven (k r : ℕ) (l : 2 ≤ k) (u : k ≤ 7) (y : 2*r = k*(k+1)) :
+    spn.exists_at k r ↔ k = 2 ∨ k = 3 ∨ k = 7
+  constructor
+  · intro t
+    by_cases b : k = 2
+    · left; exact b
+    right; by_cases c : k = 3
+    · left; exact c
+    right; by_contra f; exact spn.absent k r (by omega) (by omega) y t
+  · intro e; obtain a | e := e
+    · rw [a] at y ⊢; have z : r = 3 := by omega
+      rw [z]; exact ⟨frs.a,frs.b,by decide⟩
+    obtain a | a := e
+    · rw [a] at y ⊢; have z : r = 6 := by omega
+      rw [z]; exact ⟨sp6.A,sp6.B,sp6.frame⟩
+    · rw [a] at y ⊢; have z : r = 28 := by omega
+      rw [z]; exact ⟨frs.left,fun i j => frs.right i j/2,by decide⟩
+
++ sfm.through_seven (k r : ℕ) (l : 4 ≤ k) (u : k ≤ 7) (y : 2*r = k*(k+1))
+    (x z : ℝ) (p : x ≠ 0) :
+    sfm.realizes k r x z ↔ x = z ∧ k = 7
+  rw [sfm.triangular_iff k r l y x z p,spn.through_seven k r (by omega) u y]
+  constructor
+  · intro h; refine ⟨h.1,?_⟩
+    obtain a | f := h.2
+    · omega
+    obtain a | a := f <;> omega
+  · intro h; refine ⟨h.1,?_⟩; right; right; exact h.2

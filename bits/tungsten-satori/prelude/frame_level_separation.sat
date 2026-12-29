@@ -1,0 +1,58 @@
+-- Distinct squared levels already force positive off-diagonal
+-- values. From dimension three the diagonal is strictly larger.
+import frame_energy_rank
+import frame_odd_square
+
++ sqf.diagonal_rank (k n : ℕ) (A B : ℕ → ℕ → ℝ) (d : ℝ)
+    (v : d ≠ 0) (h : sqf.frame k n A B d 0) : n ≤ k
+  let s := fun i => finite_l2.dot k (A i) (B i)
+  apply rank.bound.real k n (fun i j => (1/s i)*A i j) B
+  intro i hi j hj
+  have u : (∑ t < k, 1/s i*A i t*B j t) = 1/s i*finite_l2.dot k (A i) (B j)
+    unfold finite_l2.dot; rw [←sum_const_mul.real]
+    apply sum_below.congr; intro t ht; ring
+  rw [u]
+  have t := h i hi j hj; unfold fp.unit at t
+  by_cases g : i = j
+  · rw [g,if_pos (by omega)] at t; rw [if_pos g,g]
+    have z : finite_l2.dot k (A j) (B j) ≠ 0 := by intro p; rw [p] at t; exact v (by linarith)
+    rw [s_def,mul_div_cancel.real _ _ z]
+  · rw [if_neg (by omega)] at t
+    have z : finite_l2.dot k (A i) (B j) = 0 := by nlinarith
+    rw [if_neg g,z]; ring
+
++ sqf.side_positive (k n : ℕ) (a : 1 < k) (y : 2*n = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (d e : ℝ) (v : d ≠ 0) (h : sqf.frame k n A B d e) :
+    0 < e
+  have b := fsg.large k n a y
+  have z := h 0 (by omega) 1 b
+  have l : fp.unit 0 1 = 0 := by decide
+  rw [l] at z
+  by_contra bad
+  have t : e = 0 := by nlinarith
+  rw [t] at h
+  have g := sqf.diagonal_rank k n A B d v h
+  have w := mul_le_mul_left.nat k 3 (k+1) (by omega)
+  linarith
+
++ sqf.separated (k n : ℕ) (a : 2 < k) (y : 2*n = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (d e : ℝ) (v : d ≠ 0) (h : sqf.frame k n A B d e) :
+    0 < d ∧ 0 < e
+  have l := sqf.side_positive k n (by omega) y A B d e v h
+  refine ⟨?_,l⟩
+  by_contra bad
+  have b := fsg.large k n (by omega) y
+  have z := h 0 (by omega) 0 (by omega)
+  have o : fp.unit 0 0 = 1 := by decide
+  rw [o] at z
+  have m : 1 < (n:ℝ) := by have f := (cast_lt.real _ _).mpr b; rw [cast_one.real] at f; exact f
+  have u : 0 < d+(n:ℝ)*e := by nlinarith [mul_pos.real ((n:ℝ)-1) e (by linarith) l]
+  let c := (d+(n:ℝ)*e)/e
+  have q : 0 < c := by rw [c_def]; exact div_pos.real _ _ u l
+  have g : c*e = d+(n:ℝ)*e := by rw [c_def]; exact mul_div_cancel.real _ _ (by linarith)
+  have f : c*d < 0 := by linarith [mul_pos.real c (-d) q (by linarith)]
+  obtain ⟨W,t⟩ := sqf.axes k n y A B d e c h g (by linarith)
+  have r := mxf.contract k n y A B d e c (c*d/2) h g (by linarith) (by ring)
+  have p := fmx.rank k n A B W c (c*d/2) r q (by linarith) t
+  have s := mul_le_mul_left.nat k 3 k (by omega)
+  linarith

@@ -1,0 +1,35 @@
+-- A single run on the reconstructed prefix decides its screen,
+-- provided an early stop certifies that no candidate fits.
+import graph47_short_sample
+
++ g47.prefix41 (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) :
+    g47.sampled_prefix d R S Y ↔ g47.store 912 d R S Y ∧ g47.screen41 (g47.unpack d R S Y)
+  rw [←g47.reduced]
+  constructor
+  · intro t; exact ⟨⟨t.1,t.2.1,t.2.2.1⟩,t.2.2.2⟩
+  intro t; exact ⟨t.1.1,t.1.2.1,t.1.2.2,t.2⟩
+
++ g47.run_iff (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (p : g47.store 912 d R S Y)
+    (u : g47.table 912 (g47.unpack d R S Y) g47.band)
+    (n : ℕ) (D : ℕ → ℕ → ℝ) (E : ℕ → ℕ) (a : 912 ≤ n)
+    (f : g47.prefix 912 (g47.unpack d R S Y) g47.band D E)
+    (t : g47.terminal n (g47.infer 912 (g47.unpack d R S Y) g47.band) D E) :
+    g47.sampled_prefix d R S Y ↔ n = 953
+  rw [g47.prefix41,←g47.reduced,g47.screen_run _ u n D E a f t]
+  constructor
+  · intro h; exact h.2
+  intro h; exact ⟨p,h⟩
+
++ g47.run (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (p : g47.store 912 d R S Y)
+    (u : g47.table 912 (g47.unpack d R S Y) g47.band) :
+    ∃ n D E, 912 ≤ n ∧ n ≤ 912+41 ∧ g47.prefix 912 (g47.unpack d R S Y) g47.band D E ∧
+      g47.terminal n (g47.infer 912 (g47.unpack d R S Y) g47.band) D E ∧
+      (g47.sampled_prefix d R S Y ↔ n = 953)
+  obtain ⟨n,D,E,a,f,t⟩ := g47.terminate _ 41 912 (by decide) _ _ (g47.validate 912 _ _ u)
+  have v := t.2.1
+  exact ⟨n,D,E,a,by omega,f,t,g47.run_iff d R S Y p u n D E a f t⟩
+
++ g47.sample41_iff : sqf.exists_at 47 ↔ ∃ d R S Y, g47.store 912 d R S Y ∧ g47.screen41 (g47.unpack d R S Y)
+  rw [g47.prefix_iff]; constructor
+  · intro h; obtain ⟨d,R,S,Y,p⟩ := h; exact ⟨d,R,S,Y,(g47.prefix41 d R S Y).mp p⟩
+  intro h; obtain ⟨d,R,S,Y,p⟩ := h; exact ⟨d,R,S,Y,(g47.prefix41 d R S Y).mpr p⟩

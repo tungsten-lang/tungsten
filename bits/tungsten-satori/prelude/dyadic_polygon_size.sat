@@ -1,0 +1,50 @@
+-- Search for the last successful integer demand. Neither the
+-- algebraic rate nor the tensor is evaluated during bisection.
+import dyadic_polygon_test
+import dyadic_bisection
+import expression_bit_bound
+
++ dpg.size_bound (d m : ℕ) (e : sc.Expr) :
+    0 ≤ db.polygon_min d m e ∧ db.polygon_min d m e < (((2^(m+sc.bits e)):ℕ):ℝ)
+  have c := dpg.bound (d+2) (by omega)
+  have i : ∀ j : ℕ, 0 < dpg.center (d+2) := by intro j; linarith [c.1]
+  have a := sc.bit_bound (fun _ => dpg.center (d+2)) i (by intro j; exact c.2) e
+  have b := frx.positive (fun _ => dpg.center (d+2)) i e
+  have r := (cast_lt.real _ _).mpr (lt_two_pow.nat m)
+  have y : ((2:ℕ):ℝ) = 2 := by decide
+  rw [cast_pow.real,y] at r
+  unfold db.polygon_min; unfold ic.at
+  rw [cast_pow.real,y,pow_add.real]
+  constructor
+  · exact mul_nonneg.real _ _ (cast_nonneg.real m) (by linarith)
+  · have f := mul_lt_mul_of_pos_right.real _ _ _ r b
+    have t := mul_le_mul_of_nonneg_left.real _ _ _ a (le_of_lt.real _ _ (pow_pos.real 2 m (by decide)))
+    linarith
+
+-> db.polygon_size (d m : ℕ) (e : sc.Expr) : ℕ :=
+  bis.last (fun k => db.polygon_test d m k e) (m+sc.bits e) 0
+
++ db.polygon_size_bounds (d m : ℕ) (e : sc.Expr) :
+    (db.polygon_size d m e:ℝ) ≤ db.polygon_min d m e ∧
+    db.polygon_min d m e < (db.polygon_size d m e:ℝ)+1
+  have a := dpg.size_bound d m e
+  have l : db.polygon_test d m 0 e
+    rw [(dpg.tests d m 0 e).1,cast_zero.real]; exact a.1
+  have h : ¬db.polygon_test d m (0+2^(m+sc.bits e)) e
+    rw [(dpg.tests d m _ e).1,zero_add.nat]; linarith [a.2]
+  have b := bis.bracket (fun k => db.polygon_test d m k e) (m+sc.bits e) 0 l h
+  change db.polygon_test d m (db.polygon_size d m e) e ∧ ¬db.polygon_test d m (db.polygon_size d m e+1) e at b
+  rw [(dpg.tests d m _ e).1,(dpg.tests d m _ e).1,cast_succ.real] at b
+  exact ⟨b.1,by linarith [b.2]⟩
+
++ db.polygon_size_iff (d : ℕ) (v : ℕ → ℕ) (p : dpg.perm (d+2) v)
+    (m : ℕ) (a : 0 < m) (R : ℕ → ℕ → ℕ) (b : dpg.balanced (d+2) m R)
+    (e : sc.Expr) (k : ℕ) (u : 0 < k) :
+    db.oldBelow d (sc.num db.old k) (db.polygon_sum d v m R e) ↔ k ≤ db.polygon_size d m e
+  rw [db.polygon_order d v p m a R b e k u]
+  obtain ⟨i,j⟩ := db.polygon_size_bounds d m e
+  constructor
+  · intro h; by_contra bad
+    have t := (cast_le.real (db.polygon_size d m e+1) k).mpr (by omega)
+    rw [cast_succ.real] at t; linarith
+  · intro h; linarith [(cast_le.real _ _).mpr h]

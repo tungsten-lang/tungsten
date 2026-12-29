@@ -1,0 +1,41 @@
+-- Ascending coefficient lists in the parameter x. The four lists
+-- in a family multiply u³, u²v, uv² and v³ respectively.
+import coefficient_decision
+import cubic_discriminant
+
+structure hc.Family := (a : list ℝ) (b : list ℝ) (c : list ℝ) (d : list ℝ)
+
+-> hc.at (s : hc.Family) (x u v : ℝ) : ℝ :=
+  hc.form (ic.eval x s.a) (ic.eval x s.b) (ic.eval x s.c) (ic.eval x s.d) u v
+
+-> hc.positive (s : hc.Family) (x : ℝ) : Prop :=
+  hc.ok (ic.eval x s.a) (ic.eval x s.b) (ic.eval x s.c) (ic.eval x s.d)
+
+-> hc.valid (s : hc.Family) (l h : ℝ) : Prop :=
+  ∀ x, l ≤ x → x ≤ h → hc.positive s x
+
+-> hc.minor (a b c : list ℝ) : list ℝ :=
+  ic.add (ic.scale 4 (ic.mul a c)) (ic.scale (-1) (ic.mul b b))
+
+-> hc.disc (s : hc.Family) : list ℝ :=
+  ic.add (ic.scale 4 (ic.add (ic.mul (ic.mul s.a s.c) (ic.mul s.c s.c))
+    (ic.mul (ic.mul s.b s.b) (ic.mul s.b s.d))))
+    (ic.add (ic.scale 27 (ic.mul (ic.mul s.a s.d) (ic.mul s.a s.d)))
+      (ic.mul (ic.mul s.b s.c) (ic.add (ic.scale (-1) (ic.mul s.b s.c)) (ic.scale (-18) (ic.mul s.a s.d)))))
+
++ hc.minor_eval (a b c : list ℝ) (x : ℝ) :
+    ic.eval x (hc.minor a b c) = hc.delta (ic.eval x a) (ic.eval x b) (ic.eval x c)
+  simp only [hc.minor,ic.eval_add,ic.eval_scale,ic.eval_mul,hc.delta]; ring
+
++ hc.disc_eval (s : hc.Family) (x : ℝ) :
+    ic.eval x (hc.disc s) = hc.det (ic.eval x s.a) (ic.eval x s.b) (ic.eval x s.c) (ic.eval x s.d)
+  simp only [hc.disc,ic.eval_add,ic.eval_scale,ic.eval_mul,hc.det]; ring
+
++ hc.cont (s : hc.Family) (u v t : ℝ) : continuous_at (fun x => hc.at s x u v) t
+  have i := continuous_at.const u t
+  have j := continuous_at.const v t
+  have a := continuous_at.mul _ _ t (continuous_at.mul _ _ t (continuous_at.mul _ _ t (ic.eval_cont s.a t) i) i) i
+  have b := continuous_at.mul _ _ t (continuous_at.mul _ _ t (continuous_at.mul _ _ t (ic.eval_cont s.b t) i) i) j
+  have c := continuous_at.mul _ _ t (continuous_at.mul _ _ t (continuous_at.mul _ _ t (ic.eval_cont s.c t) i) j) j
+  have d := continuous_at.mul _ _ t (continuous_at.mul _ _ t (continuous_at.mul _ _ t (ic.eval_cont s.d t) j) j) j
+  exact continuous_at.add _ _ t (continuous_at.add _ _ t (continuous_at.add _ _ t a b) c) d

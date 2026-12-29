@@ -1,0 +1,47 @@
+-- Optimize P*z - Q*w on a finite family of constraints
+-- C*z ≤ D*L + A*w with w nonnegative. No sign restriction
+-- on the threshold is needed. The list may be empty.
+import affine_strict_ray
+
+structure envp.Row := (c : ℕ) (a : ℕ) (d : ℕ)
+
+-> envp.holds (L w z : ℝ) (r : envp.Row) : Prop :=
+  (r.c:ℝ)*z ≤ (r.d:ℝ)*L + (r.a:ℝ)*w
+
+-> envp.up (P Q : ℕ) (r : envp.Row) : ℝ :=
+  (P:ℝ)*(r.a:ℝ)-(Q:ℝ)*(r.c:ℝ)
+
+-> envp.need (P : ℕ) (L h : ℝ) (r : envp.Row) : ℝ :=
+  (r.c:ℝ)*h-(P:ℝ)*(r.d:ℝ)*L
+
+-> envp.limit (rs : list envp.Row) (P Q : ℕ) (L h : ℝ) : Prop :=
+  ∀ w z : ℝ, 0 ≤ w → all (envp.holds L w z) rs → (P:ℝ)*z-(Q:ℝ)*w ≤ h
+
++ envp.breach (rs : list envp.Row) (P Q : ℕ) (p : 0 < P) (L h : ℝ) (pos : ∀ r ∈ rs, 0 < r.c) :
+    ¬envp.limit rs P Q L h ↔ ray.hit rs (envp.up P Q) (envp.need P L h)
+  have f := (cast_pos.real _).mpr p
+  constructor
+  · intro t; by_contra bad; apply t; intro w z i j; by_contra k
+    apply bad; refine ⟨w,i,?_⟩; intro r m
+    have t := list.all_mem _ rs r m j
+    unfold envp.holds at t; unfold envp.need; unfold envp.up
+    have b : h < (P:ℝ)*z-(Q:ℝ)*w := by linarith
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ t (cast_nonneg.real P),mul_lt_mul_of_pos_left.real _ _ _ b ((cast_pos.real _).mpr (pos r m))]
+  · intro t; obtain ⟨w,i,j⟩ := t; intro u
+    let val := fun r : envp.Row => ((r.d:ℝ)*L+(r.a:ℝ)*w)/(r.c:ℝ)
+    obtain a | right := fme.top rs (fun r => 0 < r.c) (fun r => -val r)
+    · let z := (h+(Q:ℝ)*w+1)/(P:ℝ)
+      have v : all (envp.holds L w z) rs
+        apply list.all_of_mem; intro r m; exfalso; exact a r m (pos r m)
+      have l : z*(P:ℝ) = h+(Q:ℝ)*w+1 := by rw [z_def]; exact mul_div_cancel.real _ _ (by linarith)
+      linarith [u w z i v]
+    · obtain ⟨r,m,c,k⟩ := right
+      have e := (cast_pos.real _).mpr c
+      have v : all (envp.holds L w (val r)) rs
+        apply list.all_of_mem; intro b n; unfold envp.holds
+        have t : val r ≤ val b := by linarith [k b n (pos b n)]
+        rw [val_def] at t ⊢
+        linarith [(le_div_iff.real _ _ _ ((cast_pos.real _).mpr (pos b n))).mp t]
+      have t := j r m; unfold envp.up at t; unfold envp.need at t
+      have l : val r*(r.c:ℝ) = (r.d:ℝ)*L+(r.a:ℝ)*w := by rw [val_def]; exact mul_div_cancel.real _ _ (by linarith)
+      linarith [mul_le_mul_of_nonneg_right.real _ _ _ (u w (val r) i v) (cast_nonneg.real r.c),congrArg (fun x => x*(P:ℝ)) l]

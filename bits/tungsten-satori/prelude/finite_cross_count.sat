@@ -1,0 +1,61 @@
+-- Count the entries read by the interpolation, counting each
+-- intersection of a selected row and column only once.
+import finite_cross_pivots
+import finite_binary_listing
+
+-> fcx.size (m n d : ℕ) (R S : ℕ → ℕ) : ℝ :=
+  ∑ i < m, ∑ j < n, if fcx.selected d R S i j then (1:ℝ) else 0
+
++ fcx.total (m d : ℕ) (R : ℕ → ℕ) (h : ∀ t < d, R t < m) :
+    (∑ i < m, sel.multiplicity d R i) = (d:ℝ)
+  have g := sel.transfer m d R h (fun i => 1)
+  rw [sum_const.real,mul_one.real] at g
+  rw [←g]; apply sum_below.congr; intro i hi; ring
+
++ fcx.hit (d : ℕ) (R : ℕ → ℕ) (h : ∀ u < d, ∀ v < d, R u = R v → u = v)
+    (i : ℕ) : sel.multiplicity d R i = if ∃ t < d, R t = i then 1 else 0
+  by_cases w : ∃ t < d, R t = i
+  · rw [if_pos w]; obtain ⟨t,ht,g⟩ := w
+    rw [←sum_below.single.real (fun j => 1) d t ht]; unfold sel.multiplicity
+    apply sum_below.congr; intro j hj; unfold fp.unit; by_cases e : j = t
+    · rw [e,g]; simp
+    · have a : i ≠ R j := by intro b; apply e; exact h j hj t ht (by rw [g,b])
+      rw [if_neg a,if_neg e]; ring
+  · rw [if_neg w]; unfold sel.multiplicity; apply sum_below.eq_zero.real
+    intro t ht; rw [fp.unit,if_neg (by intro l; exact w ⟨t,ht,l.symm⟩)]
+
++ fcx.indicator (m n d : ℕ) (M : ℕ → ℕ → ℝ) (R S : ℕ → ℕ)
+    (p : fcx.plan m n d M R S) (i j : ℕ) :
+    (if fcx.selected d R S i j then (1:ℝ) else 0) =
+      sel.multiplicity d R i+sel.multiplicity d S j-sel.multiplicity d R i*sel.multiplicity d S j
+  have a : ∀ u < d, ∀ v < d, R u = R v → u = v
+    intro u hu v hv b; by_cases l : u < v
+    · exfalso; exact (fcx.fresh m n d M R S p u v l hv).1 b
+    by_contra z; exact (fcx.fresh m n d M R S p v u (by omega) hu).1 b.symm
+  have b : ∀ u < d, ∀ v < d, S u = S v → u = v
+    intro u hu v hv c; by_cases l : u < v
+    · exfalso; exact (fcx.fresh m n d M R S p u v l hv).2 c
+    by_contra z; exact (fcx.fresh m n d M R S p v u (by omega) hu).2 c.symm
+  rw [fcx.hit d R a i,fcx.hit d S b j]
+  by_cases e : ∃ t < d, R t = i
+  · have v : fcx.selected d R S i j := by obtain ⟨t,ht,l⟩ := e; exact ⟨t,ht,by left; exact l⟩
+    rw [if_pos v,if_pos e]; ring
+  rw [if_neg e]; by_cases f : ∃ t < d, S t = j
+  · have v : fcx.selected d R S i j := by obtain ⟨t,ht,l⟩ := f; exact ⟨t,ht,by right; exact l⟩
+    rw [if_pos v,if_pos f]; ring
+  have w : ¬fcx.selected d R S i j
+    intro x; obtain ⟨t,ht,z⟩ := x; obtain l | l := z
+    · exact e ⟨t,ht,l⟩
+    · exact f ⟨t,ht,l⟩
+  rw [if_neg w,if_neg f]; ring
+
++ fcx.count (m n d : ℕ) (M : ℕ → ℕ → ℝ) (R S : ℕ → ℕ) (p : fcx.plan m n d M R S) :
+    fcx.size m n d R S = (d:ℝ)*((m:ℝ)+(n:ℝ)-(d:ℝ))
+  have a := fcx.total m d R (by intro t ht; exact (p t ht).1)
+  have b := fcx.total n d S (by intro t ht; exact (p t ht).2.1)
+  have w : fcx.size m n d R S =
+      ∑ i < m, (n:ℝ)*sel.multiplicity d R i+(d:ℝ)-sel.multiplicity d R i*(d:ℝ)
+    unfold fcx.size; apply sum_below.congr; intro i hi
+    rw [←b,←sum_const.real,←sum_const_mul.real,←sum_add.real,←sum_sub.real]
+    apply sum_below.congr; intro j hj; exact fcx.indicator m n d M R S p i j
+  rw [w,sum_sub.real,sum_add.real,sum_const_mul.real,sum_const.real,sum_mul_const.real,a]; ring

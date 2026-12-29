@@ -333,11 +333,11 @@
       lines.push("  exact diagram.signed "+order+" "+@rows.size.to_s+" "+name+".ordered (by unfold signed.half; decide)")
     if @node != nil
       label = @top.to_s+" "+@node.to_s
-      lines.push("+ "+name+".marked : stock.mark "+args+" "+label)
+      lines.push("+ "+name+".adjointMark : stock.mark "+args+" "+label)
       lines.push("  unfold stock.mark")
       lines.push("  decide")
       lines.push("+ "+name+".fundamentalAdjoint : diagram.Action "+args+" "+label)
-      lines.push("  exact diagram.action "+checked+" "+name+".inventory "+label+" "+name+".marked")
+      lines.push("  exact diagram.action "+checked+" "+name+".inventory "+label+" "+name+".adjointMark")
 
   # The same lowering traversal supplies the abstract weight table
   # and the basis order used in the concrete action matrices.
@@ -413,18 +413,33 @@
     modules = []
     paths = fundamental_paths(@lie)
     @lines.push("-- [@name] operator paths generators "+paths.letters.size.to_s+" rank "+paths.rank.to_s+" depth "+paths.depth.to_s+" checks "+paths.checks.size.to_s)
+    # Recover the smallest action in the actual node order. For E6
+    # also take its dual, whose head is the negative lowest weight.
+    defining = nil
+    if system.kind == "F4"
+      defining = HighestSearch.new(system.cartan).find(26,nil,1).model
+    if system.kind == "E6"
+      defining = HighestSearch.new(system.cartan).find(27,nil,0).model
     system.simple.each_with_index -> (root,i)
-      model = FundamentalModule.new(system.cartan,i).build().extend(@lie,coords,paths)
-      modules.push(model)
+      model = defining
+      if defining != nil && defining.weights[0][i] == 0
+        if system.kind != "E6" || defining.weights.last[i] != -1
+          next
+        model = nil
+      model = model || FundamentalModule.new(system.cartan,i).build()
+      model.extend(@lie,coords,paths)
+      modules.push([i,model])
       if model.minuscule
         census.minuscule(@lines,@name,i,model.weights)
         census.pairing(@lines,@name,i,model)
       certificate(model,i,root)
       proof = FundamentalOrbit.new(model).discover()
       SimpleCertificate.new(@name+".rep"+(i+1).to_s,@ty,@lines,proof,@name).emit()
-    modules.each_with_index -> (model,i)
+    modules.each -> (entry)
+      i,model = entry
       found = false
-      modules.each_with_index -> (other,j)
+      modules.each -> (dual)
+        j,other = dual
         start = model.lowest(other)
         if start != nil
           if found

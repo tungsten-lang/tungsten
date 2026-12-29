@@ -1,0 +1,57 @@
+-- Split off the a endpoint of the old diagonal. All other sites
+-- read the column label j. This still works when there are no
+-- ordinary sites, and puts no height requirement on the column factor.
+import dyadic_strict_comparison
+import dyadic_subset_bound
+
+-> dx.row (d i j : ℕ) : ℕ :=
+  db.row d (da.end i 0 0) (da.end j 0 0) (fun _ => db.pair j 0)
+
++ dx.active (d k n i j : ℕ) (pk : 0 < k) (hi : i < k^n) :
+    db.ab_entry d (db.repeat db.unit k) n (dx.row d i j) = db.bit (i = j)
+  have t := db.row_spec d (da.end i 0 0) (da.end j 0 0) (fun _ => db.pair j 0)
+  have a : db.za (dx.row d i j) = i ∧ db.ia (dx.row d i j) = 0 ∧ db.ka (dx.row d i j) = 0
+    simp only [dx.row,db.za,db.ia,db.ka,t.1]; simp only [da.end,(db.pair_spec _ _).1,(db.pair_spec _ _).2]
+  have b : db.zb (dx.row d i j) = j ∧ db.ib (dx.row d i j) = 0 ∧ db.kb (dx.row d i j) = 0
+    simp only [dx.row,db.zb,db.ib,db.kb,t.2.1]; simp only [da.end,(db.pair_spec _ _).1,(db.pair_spec _ _).2]
+  have e : db.core d db.unit = (db.identity 1).get d := by rfl
+  unfold db.ab_entry; unfold db.active; unfold db.raw
+  rw [a.1,dr.at_diagonal k n i pk,e]
+  unfold db.test
+  rw [a.1,b.1,a.2.1,b.2.1,a.2.2,b.2.2,db.len_repeat,dr.at_diagonal k n i pk]
+  by_cases same : i = j
+  · have site : ∀ s < d, db.fst (db.out (dx.row d i j) s) = i ∧ db.snd (db.out (dx.row d i j) s) < 1
+      intro s hs; unfold dx.row; rw [t.2.2 s hs,(db.pair_spec j 0).1,(db.pair_spec j 0).2]
+      exact ⟨same.symm,by decide⟩
+    rw [if_pos (by exact ⟨⟨same,hi,by decide,by decide,by decide,by decide,site⟩,rfl⟩)]
+    unfold db.bit; rw [if_pos same]; simp [db.entry,db.identity,db.matrix]
+  · rw [if_neg (by intro bad; exact same bad.1.1)]; unfold db.bit; rw [if_neg same]
+
++ dx.local (d i j z : ℕ) (D : ℕ → ℕ → ℕ → ℕ → ℝ) (q : ℕ → ℕ) (r : ℕ) :
+    db.local_prod D (dx.row d i j) z q r = db.local_prod D (dx.row d 0 j) z q r
+  induction r with r ih
+  · rfl
+  · rw [succ_eq_add_one.nat]; simp only [db.local_prod,ih]
+    have a : db.out (dx.row d i j) r = db.out (dx.row d 0 j) r
+      simp only [db.out,dx.row,db.row,(db.pair_spec _ _).2]
+    rw [a]
+
+-> dx.left (A : ℕ → ℕ → ℕ → ℕ → ℝ) (i z : ℕ) : ℝ := A (da.end i 0 0) z 0 0
+-> dx.right (d : ℕ) (D B : ℕ → ℕ → ℕ → ℕ → ℝ) (j z : ℕ) : ℝ :=
+  db.coeff d ((db.identity 1).get d) D (dx.row d 0 j) z 0 0 * B (da.end j 0 0) z 0 0
+
++ dx.slice (d k n m i j : ℕ) (pk : 0 < k) (D A B : ℕ → ℕ → ℕ → ℕ → ℝ) :
+    db.closed_eval d (db.at (db.repeat db.unit k) n) m D A B (dx.row d i j) =
+      ∑ z < m, dx.left A i z * dx.right d D B j z
+  unfold db.closed_eval; apply sum_below.congr; intro z hz
+  rw [dr.at_diagonal k n z pk]
+  have core : db.core d db.unit = (db.identity 1).get d := by rfl
+  have row : ((db.identity 1).get d).rows = 1 := by rfl
+  have col : ((db.identity 1).get d).cols = 1 := by rfl
+  have u : (2 : ℕ)^db.unit.u = 1 := by rfl
+  rw [core,row,col,u,dr.one_sum,dr.one_sum,dr.one_sum]
+  have t := db.row_spec d (da.end i 0 0) (da.end j 0 0) (fun _ => db.pair j 0)
+  have v : db.coeff d ((db.identity 1).get d) D (dx.row d i j) z 0 0 =
+      db.coeff d ((db.identity 1).get d) D (dx.row d 0 j) z 0 0
+    unfold db.coeff; congr 1; funext q; rw [dx.local d i j z D q d]
+  rw [v]; unfold dx.row; rw [t.1,t.2.1]; unfold dx.left; unfold dx.right; unfold dx.row; ring

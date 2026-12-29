@@ -1,0 +1,52 @@
+-- The difference between the squared trace and the squared
+-- Frobenius norm detects a second independent direction.
+import finite_pair_contraction
+
+-> stq.gap (k : ℕ) (P : ℕ → ℕ → ℝ) : ℝ :=
+  (smq.tr k P)^2-smq.inner k P P
+
+-> stq.area (k : ℕ) (u v : ℕ → ℝ) : ℝ :=
+  finite_l2.dot k u u*finite_l2.dot k v v-(finite_l2.dot k u v)^2
+
++ stq.gap_congr (k : ℕ) (P Q : ℕ → ℕ → ℝ) (b : ∀ i < k, ∀ j < k, P i j = Q i j) :
+    stq.gap k P = stq.gap k Q
+  have x : smq.tr k P = smq.tr k Q
+    unfold smq.tr; apply sum_below.congr; intro i hi; rw [b i hi i hi]
+  rw [stq.gap,x,smq.replace k P P Q b,smq.swap k P Q,smq.replace k Q P Q b]
+
++ stq.area_formula (k : ℕ) (u v : ℕ → ℝ) (a b : ℝ) :
+    stq.gap k (stq.mix a b (smq.dyad u) (smq.dyad v)) = 2*a*b*stq.area k u v
+  rw [stq.gap,stq.trace,stq.dyad,stq.dyad,stq.bilinear,smq.dyad_inner,smq.dyad_inner,smq.dyad_inner,stq.area]; ring
+
++ stq.shear (k : ℕ) (u v : ℕ → ℝ) : stq.area k u (fun i => u i-v i) = stq.area k u v
+  let w := fun i => u i-v i
+  have f : ∀ x, finite_l2.dot k w x = finite_l2.dot k u x-finite_l2.dot k v x
+    intro x; rw [w_def]; unfold finite_l2.dot; rw [←sum_sub.real]
+    apply sum_below.congr; intro i hi; ring
+  rw [←w_def,stq.area,f w,finite_l2.dot_comm k u w,finite_l2.dot_comm k v w,f u,f v,finite_l2.dot_comm k v u]; ring
+
++ stq.pivot (k : ℕ) (u v : ℕ → ℝ) (p : stq.area k u v ≠ 0) :
+    ∃ i < k, u i-v i ≠ 0
+  by_contra bad
+  have t : ∀ i < k, u i = v i
+    intro i hi; by_contra no; exact bad ⟨i,hi,by intro q; apply no; linarith⟩
+  have e : ∀ w, finite_l2.dot k u w = finite_l2.dot k v w
+    intro w; unfold finite_l2.dot; apply sum_below.congr; intro i hi; rw [t i hi]
+  apply p; rw [stq.area,e u,e v,finite_l2.dot_comm k v u,e v]; ring
+
++ stq.proportional (k : ℕ) (R : ℕ → ℕ → ℝ) (s : smq.sym R) (w : ℕ → ℝ)
+    (p : ∃ i < k, w i ≠ 0)
+    (h : ∀ i < k, ∀ j < k, ∀ l < k, w i*R j l = w j*R i l) :
+    ∃ c, ∀ j < k, ∀ l < k, R j l = c*w j*w l
+  obtain ⟨i,hi,a⟩ := p
+  have z := mul_ne_zero.real _ _ a a
+  let c := R i i/(w i*w i)
+  have e : c*(w i*w i) = R i i := by rw [c_def]; exact mul_div_cancel.real _ _ z
+  refine ⟨c,?_⟩; intro j hj l hl
+  have f := h i hi l hl i hi
+  rw [s l i] at f
+  have d : w i*w i*(R j l-c*w j*w l) = 0
+    linear_combination w i*(h i hi j hj l hl)+w j*f-w j*w l*e
+  obtain q | q := (mul_eq_zero.real _ _).mp d
+  · exfalso; exact z q
+  · linarith

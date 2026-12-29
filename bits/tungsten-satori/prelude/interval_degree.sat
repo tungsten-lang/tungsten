@@ -1,0 +1,74 @@
+-- Normalize before checking degree. Trailing zeros, including whole
+-- high-degree terms that cancel between the two sides, do not matter.
+import coefficient_reflection
+import interval_substitution
+import quadratic_minimum
+
+-> ic.expand : sc.Expr → list ℝ
+  | sc_one => [1]
+  | sc_arg i => [0,1]
+  | sc_sum a b => ic.add (ic.expand a) (ic.expand b)
+  | sc_product a b => ic.mul (ic.expand a) (ic.expand b)
+
+-> ic.diff (a b : sc.Expr) : list ℝ := ic.add (ic.expand b) (ic.scale (-1) (ic.expand a))
+
++ ic.expand_eval (a : sc.Expr) (x : ℝ) : ic.eval x (ic.expand a) = ic.at a x
+  unfold ic.at
+  induction a with i a b p q a b p q
+  · simp [ic.expand,sc.eval,ic.eval]
+  · simp [ic.expand,sc.eval,ic.eval]
+  · simp only [ic.expand,ic.eval_add,p,q,sc.eval]
+  · simp only [ic.expand,ic.eval_mul,p,q,sc.eval]
+
++ ic.diff_eval (a b : sc.Expr) (x : ℝ) :
+    ic.eval x (ic.diff a b) = ic.at b x-ic.at a x
+  unfold ic.diff; rw [ic.eval_add,ic.eval_scale,ic.expand_eval,ic.expand_eval]; ring
+
+-> ic.zeros (xs : list ℝ) : Prop := all (fun x => x = 0) xs
+
++ ic.zeros_eval (xs : list ℝ) (p : ic.zeros xs) (x : ℝ) : ic.eval x xs = 0
+  unfold ic.zeros at p
+  induction xs with p a as ih p
+  · rfl
+  · simp only [all] at p; simp [ic.eval,p.1,ih p.2]
+
++ ic.zeros_of_agree (xs : list ℝ) (p : ic.agree xs []) : ic.zeros xs
+  unfold ic.zeros
+  induction xs with p a as ih p
+  · simp [all]
+  · simp only [all]
+    exact ⟨ic.constant _ _ p,ih (ic.strip _ _ p)⟩
+
+-> ic.degree_two (xs : list ℝ) : Prop := ic.zeros (list.tail (list.tail (list.tail xs)))
+-> ic.c0 (xs : list ℝ) : ℝ := list.getD 0 xs 0
+-> ic.c1 (xs : list ℝ) : ℝ := ic.c0 (list.tail xs)
+-> ic.c2 (xs : list ℝ) : ℝ := ic.c1 (list.tail xs)
+
++ ic.truncate (xs : list ℝ) (p : ic.degree_two xs) (x : ℝ) :
+    ic.eval x xs = qm.value (ic.c2 xs) (ic.c1 xs) (ic.c0 xs) x
+  unfold ic.degree_two at p
+  have a := ic.zeros_eval _ p x
+  unfold qm.value; unfold ic.c2; unfold ic.c1; unfold ic.c0
+  rw [←ic.head x xs,←ic.head x (list.tail xs),←ic.head x (list.tail (list.tail xs)),a]; ring
+
++ ic.degree_iff (xs : list ℝ) :
+    ic.degree_two xs ↔ ∃ a b c : ℝ, ∀ x, ic.eval x xs = qm.value a b c x
+  constructor
+  · intro p; exact ⟨ic.c2 xs,ic.c1 xs,ic.c0 xs,ic.truncate xs p⟩
+  · intro p; obtain ⟨a,b,c,h⟩ := p
+    have e : ic.agree xs [c,b,a]
+      intro t pos; rw [h t]; unfold qm.value; simp only [ic.eval]; ring
+    have r : ic.agree (list.tail (list.tail (list.tail xs))) [] := by exact ic.strip _ _ (ic.strip _ _ (ic.strip _ _ e))
+    exact ic.zeros_of_agree _ r
+
+-> ic.quadratic (a b : sc.Expr) : Prop := ic.degree_two (ic.diff a b)
+
++ ic.quadratic_iff (a b : sc.Expr) :
+    ic.quadratic a b ↔ ∃ u v w : ℝ, ∀ x, ic.at b x-ic.at a x = qm.value u v w x
+  unfold ic.quadratic
+  rw [ic.degree_iff]
+  constructor
+  · intro p; obtain ⟨u,v,w,h⟩ := p
+    exact ⟨u,v,w,by intro x; rw [←ic.diff_eval,h x]⟩
+  · intro p; obtain ⟨u,v,w,h⟩ := p
+    exact ⟨u,v,w,by intro x; rw [ic.diff_eval,h x]⟩

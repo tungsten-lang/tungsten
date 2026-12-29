@@ -1,0 +1,88 @@
+-- Build each side of the comparison from operations at a single
+-- support. Only positive numbers of copies and nonempty block sums
+-- are priced. Multiplicities apply after lifting old factors to p.
+import segment_rounding
+
+structure seg.Ops α := (one : α) (mul : α → α → α) (add : α → α → α)
+
+prop_structure seg.Fixed (D : spectral.Data α) (s : ℝ) (B : seg.Ops α) :=
+  unit : D.mark B.one 0
+  tensor : ∀ x y, D.product x y (B.mul x y)
+  sum : ∀ x y, D.block x y (B.add x y) s
+
+-> seg.power (B : seg.Ops α) (x : α) : ℕ → α
+  | 0 => B.one
+  | n+1 => B.mul (seg.power B x n) x
+
+-> seg.more (B : seg.Ops α) (x : α) : ℕ → α
+  | 0 => x
+  | n+1 => B.add (seg.more B x n) x
+
+-> seg.body (B : seg.Ops β) (emb : α → β) : list α → β
+  | [] => B.one
+  | x :: xs => B.mul (emb x) (seg.body B emb xs)
+
+-> seg.build (B : seg.Ops β) (emb : α → β) (a b : β) (U V : seg.Term α → ℕ) (t : seg.Term α) : β :=
+  seg.more B (B.mul (B.mul (seg.body B emb t.body) (seg.power B a (U t))) (seg.power B b (V t))) (t.n-1)
+
+-> seg.blocks (B : seg.Ops β) (f : α → β) : list α → β
+  | [] => B.one
+  | x :: xs => if xs = [] then f x else B.add (f x) (seg.blocks B f xs)
+
++ seg.power_price (D : spectral.Data α) (s : ℝ) (B : seg.Ops α) (ops : seg.Fixed D s B)
+    (H : α → ℝ) (point : spectral.Point D H) (x : α) (n : ℕ) :
+    H (seg.power B x n) = (n : ℝ)*H x
+  induction n with n ih
+  · rw [cast_zero.real,zero_mul.real]; exact point.calibrated _ _ ops.unit
+  · change H (B.mul (seg.power B x n) x) = ((n+1 : ℕ) : ℝ)*H x
+    rw [point.additive _ _ _ (ops.tensor (seg.power B x n) x),ih,cast_succ.real]; ring
+
++ seg.copies_price (D : spectral.Data α) (s : ℝ) (hs : 0 < s) (B : seg.Ops α) (ops : seg.Fixed D s B)
+    (H : α → ℝ) (point : spectral.Point D H) (x : α) (n : ℕ) (hn : 0 < n) :
+    spectral.value s (H (seg.more B x (n-1))) = (n : ℝ) * spectral.value s (H x)
+  have aux : ∀ k : ℕ, spectral.value s (H (seg.more B x k)) = ((k+1 : ℕ) : ℝ) * spectral.value s (H x)
+    intro k; induction k with k ih
+    · simp [seg.more]
+    · have add := point.direct _ _ _ _ (ops.sum (seg.more B x k) x) hs
+      rw [ih] at add
+      change spectral.value s (H (B.add (seg.more B x k) x)) = ((k+1+1 : ℕ) : ℝ) * spectral.value s (H x)
+      rw [add,cast_succ.real (k+1)]; ring
+  have eq : n-1+1 = n := by omega
+  have p := aux (n-1); rw [eq] at p; exact p
+
++ seg.body_price (D : spectral.Data β) (s : ℝ) (B : seg.Ops β) (ops : seg.Fixed D s B)
+    (G : β → ℝ) (point : spectral.Point D G) (emb : α → β) (xs : list α) :
+    G (seg.body B emb xs) = sum_list xs (fun x => G (emb x))
+  induction xs with x xs ih
+  · exact point.calibrated _ _ ops.unit
+  · change G (B.mul (emb x) (seg.body B emb xs)) = G (emb x) + sum_list xs (fun x => G (emb x))
+    rw [point.additive _ _ _ (ops.tensor (emb x) (seg.body B emb xs)),ih]
+
++ seg.build_price (D : spectral.Data β) (s : ℝ) (hs : 0 < s) (B : seg.Ops β) (ops : seg.Fixed D s B)
+    (G : β → ℝ) (point : spectral.Point D G) (emb : α → β) (a b : β)
+    (U V : seg.Term α → ℕ) (t : seg.Term α) (pos : 0 < t.n) :
+    spectral.value s (G (seg.build B emb a b U V t)) =
+      (t.n : ℝ)*spectral.value s (sum_list t.body (fun x => G (emb x)) + (U t : ℝ)*G a + (V t : ℝ)*G b)
+  have mult : ∀ x y, G (B.mul x y) = G x + G y := by intro x y; exact point.additive _ _ _ (ops.tensor x y)
+  unfold seg.build
+  rw [seg.copies_price D s hs B ops G point _ _ pos,mult,
+    mult,seg.body_price D s B ops G point,
+    seg.power_price D s B ops G point,seg.power_price D s B ops G point]
+
++ seg.blocks_price (D : spectral.Data β) (s : ℝ) (hs : 0 < s) (B : seg.Ops β) (ops : seg.Fixed D s B)
+    (G : β → ℝ) (point : spectral.Point D G) (f : seg.Term α → β) (p : seg.Term α → ℝ)
+    (each : ∀ t : seg.Term α, 0 < t.n → spectral.value s (G (f t)) = p t)
+    (ts : list (seg.Term α)) : seg.valid ts → spectral.value s (G (seg.blocks B f ts)) = sum_list ts p
+  induction ts with empty t ts ih ok
+  · obtain ⟨x,h⟩ := empty.1; simp at h
+  · have v := ok.2; simp only [all] at v
+    have split : seg.blocks B f (t :: ts) = (if ts = [] then f t else B.add (f t) (seg.blocks B f ts)) := by rfl
+    rw [split]
+    by_cases last : ts = []
+    · rw [if_pos last,each t v.1,last]; simp [sum_list]
+    · have nonempty : ∀ xs : list (seg.Term α), xs ≠ [] → ∃ w, w ∈ xs
+        intro xs; induction xs with bad y ys step neq
+        · exfalso; exact bad rfl
+        · exact ⟨y,by simp⟩
+      have tail : seg.valid ts := ⟨nonempty ts last,v.2⟩
+      rw [if_neg last,point.direct _ _ _ _ (ops.sum (f t) (seg.blocks B f ts)) hs,each t v.1,ih tail]; rfl

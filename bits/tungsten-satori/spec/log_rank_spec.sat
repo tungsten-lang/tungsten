@@ -1,0 +1,131 @@
+-- Zero-based access, evidence validation and ranking modulo row
+-- order. One branch may contain several copies of the same value.
+import log_min_rank
+
+-> ri2.both : qp.Rule := qp_or mlp.twins mlp.twins
+-> ri2.low : qp.Rule := qp_lt mlp.xy mlp.two
+-> ri2.pin : qp.Rule := qp_and (qp_eq (sc_arg 0) sc_one) (qp_eq (sc_arg 1) sc_one)
+-> ri2.joint : qp.Rule := qp_or ri2.pin mlp.twins
+-> ri2.alias : qp.Rule := qp_and ri2.low ri2.low
+-> ri2.bad : qp.Rule := qp_eq (sc_sum (sc_arg 0) (sc_arg 1)) mlp.two
+-> ri2.canon : list mnc.Cert := mlp.rebuild 0 ri2.joint pg_some [[0,2],[1]]
+-> ri2.other : list mnc.Cert := mlp.rebuild 0 ri2.joint pg_some [[2,0],[1]]
+-> ri2.wrong : mnc.Cert := mnc.Cert.mk [0,2] (frc_one (frc_keep (frc_keep 0)))
+-> ri2.many : qp.Rule := mlp.copies mlp.twins 19
+-> ri2.zeros : ℕ → list (list ℕ)
+  | 0 => []
+  | n + 1 => [0] :: ri2.zeros n
+
++ ri2.start : mlp.seek 1 ri2.both pg_some 0 = [[[0],[0]]]
+  decide
+
++ ri2.second : mlp.seek 1 ri2.both pg_some 1 = [[[0],[1]]]
+  decide
+
++ ri2.third : mlp.seek 1 ri2.both pg_some 2 = [[[1],[0]]]
+  decide
+
++ ri2.last : mlp.seek 1 ri2.both pg_some 3 = [[[1],[1]]]
+  decide
+
++ ri2.outside : mlp.seek 1 ri2.both pg_some 4 = []
+  decide
+
++ ri2.far : mlp.fetch 1 ri2.both pg_some 100 = []
+  decide
+
++ ri2.canonical : mlp.fetch 0 ri2.joint pg_some 1 = [ri2.canon]
+  decide
+
++ ri2.rank : mlp.rank 0 ri2.joint pg_some ri2.canon = [1]
+  decide
+
++ ri2.permuted : mlp.rank 0 ri2.joint pg_some ri2.other = [1]
+  decide
+
++ ri2.different : ¬ri2.canon = ri2.other
+  decide
+
++ ri2.other_test : mlp.rank 0 ri2.joint pg_many ri2.canon = []
+  decide
+
++ ri2.other_arity : mlp.rank 1 ri2.joint pg_some ri2.canon = []
+  decide
+
++ ri2.live : mlp.fetch 1 ri2.joint pg_some 0 = []
+  decide
+
++ ri2.unsupported : mlp.seek 0 ri2.bad pg_area 0 = []
+  decide
+
++ ri2.bad_rank : mlp.rank 0 ri2.bad pg_area (mlp.minimize 0 ri2.bad pg_area) = []
+  decide
+
++ ri2.bad_count : mlp.rank 0 ri2.joint pg_some (mlp.minimize 0 ri2.pin pg_some) = []
+  decide
+
++ ri2.empty : mlp.rank 0 ri2.joint pg_some [] = []
+  decide
+
++ ri2.bad_trace : mlp.rank 0 ri2.pin pg_some [ri2.wrong] = []
+  decide
+
++ ri2.position : mlp.rank 0 ri2.pin pg_some (mlp.rebuild 0 ri2.pin pg_some [[0,9]]) = []
+  decide
+
++ ri2.duplicate : mlp.rank 0 ri2.pin pg_some (mlp.rebuild 0 ri2.pin pg_some [[0,2,2]]) = []
+  decide
+
++ ri2.too_big : mlp.rank 0 ri2.alias pg_some (mlp.rebuild 0 ri2.alias pg_some [[0,1]]) = []
+  decide
+
++ ri2.left : mlp.rank 0 ri2.alias pg_some (mlp.rebuild 0 ri2.alias pg_some [[0]]) = [0]
+  decide
+
++ ri2.right : mlp.rank 0 ri2.alias pg_some (mlp.rebuild 0 ri2.alias pg_some [[1]]) = [1]
+  decide
+
++ ri2.change : mlp.seek 1 ri2.alias pg_some 0 = []
+  decide
+
++ ri2.pinned : mlp.seek 1 ri2.pin pg_many 0 = [[[0,2]]]
+  decide
+
++ ri2.thin : mlp.seek 1 ri2.pin pg_area 1 = [[[2]]]
+  decide
+
++ ri2.supported : mlp.rank 1 ri2.pin pg_area (mlp.rebuild 1 ri2.pin pg_area [[2]]) = [1]
+  decide
+
++ ri2.million : mlp.seek 1 ri2.many pg_some 524288 = [[1] :: ri2.zeros 19]
+  decide
+
++ ri2.limit : mlp.fetch 1 ri2.many pg_some 1048576 = []
+  decide
+
++ ri2.deep_rank :
+    mlp.rank 1 ri2.many pg_some (mlp.rebuild 1 ri2.many pg_some ([1] :: ri2.zeros 19)) = [524288]
+  decide
+
++ ri2.deep_fetch : mlp.fetch 1 ri2.many pg_some 524288 =
+    [mlp.rebuild 1 ri2.many pg_some ([1] :: ri2.zeros 19)]
+  decide
+
++ ri2.round (d i : ℕ) (t : pg.Test) (h : i < 2^20) :
+    ∃ ws, mlp.fetch d ri2.many t i = [ws] ∧ mlp.rank d ri2.many t ws = [i]
+  have e : mlp.ways d ri2.many t = 2^20
+    rw [←mlp.all_size]; exact mlp.exponential d 19 t
+  obtain ⟨ws,v,k⟩ := mlp.fetch_hit d ri2.many t i (by rw [e]; exact h)
+  exact ⟨ws,v,mlp.rank_fetch d ri2.many t i ws v⟩
+
+#axioms mnc.offset_eq
+#axioms mlp.seek_all
+#axioms mlp.fetch_miss
+#axioms mlp.fetch_rates
+#axioms mlp.rank_iff
+#axioms mlp.rank_fetch
+#axioms mlp.fetch_rank
+#axioms mlp.same_rank
+#axioms mlp.ranked_iff
+#axioms mlp.fetch_distinct
+#axioms ri2.round

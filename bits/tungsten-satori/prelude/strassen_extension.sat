@@ -1,0 +1,135 @@
+-- Adjoin b ≤ a. Failure to do this consistently gives a strict
+-- comparison after multiplication by a nonzero element t.
+import strassen_order
+
+-> sc.adjoin (B : seg.Ops α) (R : α → α → Prop) (a b x y : α) : Prop :=
+  R x y ∨ ∃ t, R (B.add x (B.mul t a)) (B.add y (B.mul t b))
+
++ sc.adjoin_sub (B : seg.Ops α) (R : α → α → Prop) (a b : α) :
+    sc.sub R (sc.adjoin B R a b)
+  intro x y xy; unfold sc.adjoin; left; exact xy
+
++ sc.adjoin_flip (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (a b : α) :
+    sc.adjoin B R a b b a
+  unfold sc.adjoin; right; use B.one
+  have l := sc.add_left B R h b _ _ (h.laws.unit a).1
+  have r := sc.add_left B R h a _ _ (h.laws.unit b).2
+  exact sc.chain B R h _ _ _ _ l (h.laws.plus b a) r
+
++ sc.adjoin_order (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (a b : α) :
+    sc.Order B (sc.adjoin B R a b)
+  have sub := sc.adjoin_sub B R a b
+  refine ⟨sc.push B R _ h.laws sub,?_,?_,?_,?_⟩
+  · intro x; exact sub _ _ (h.refl x)
+  · intro x y z xy yz; unfold sc.adjoin at xy yz ⊢
+    obtain l | l := xy
+    · obtain r | r := yz
+      · left; exact h.trans _ _ _ l r
+      · obtain ⟨t,u⟩ := r; right; use t
+        exact h.trans _ _ _ (h.add x y (B.mul t a) l) u
+    · obtain ⟨t,u⟩ := l; right
+      obtain r | r := yz
+      · use t; exact h.trans _ _ _ u (h.add y z (B.mul t b) r)
+      · obtain ⟨s,v⟩ := r; use B.add t s
+        have m := sc.paste B R h x y z _ _ _ _ u v
+        have p := sc.add_left B R h x _ _ (h.laws.dist t s a).1
+        have q := sc.add_left B R h z _ _ (h.laws.dist t s b).2
+        exact sc.chain B R h _ _ _ _ p m q
+  · intro x y z xy; unfold sc.adjoin at xy ⊢
+    obtain l | l := xy
+    · left; exact h.add _ _ _ l
+    · obtain ⟨t,u⟩ := l; right; use t
+      exact sc.chain B R h _ _ _ _ (sc.swap B R h x z (B.mul t a)) (h.add _ _ z u) (sc.swap B R h y (B.mul t b) z)
+  · intro x y z xy; unfold sc.adjoin at xy ⊢
+    obtain l | l := xy
+    · left; exact h.mul _ _ _ l
+    · obtain ⟨t,u⟩ := l; right; use B.mul t z
+      have m := sc.chain B R h _ _ _ _ (h.laws.dist x (B.mul t a) z).2 (h.mul _ _ z u) (h.laws.dist y (B.mul t b) z).1
+      have p := sc.add_left B R h (B.mul x z) _ _ (sc.cross B R h t z a)
+      have q := sc.add_left B R h (B.mul y z) _ _ (sc.cross B R h t b z)
+      exact sc.chain B R h _ _ _ _ p m q
+
++ sc.adjoin_cancel (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (can : sc.cancel B R)
+    (a b : α) : sc.cancel B (sc.adjoin B R a b)
+  intro x y z xy; unfold sc.adjoin at xy ⊢
+  obtain l | l := xy
+  · left; exact can x y z l
+  · obtain ⟨t,u⟩ := l; right; use t; apply can _ _ z
+    exact sc.chain B R h _ _ _ _ (sc.swap B R h x (B.mul t a) z) u (sc.swap B R h y z (B.mul t b))
+
++ sc.adjoin_safe (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (can : sc.cancel B R)
+    (safe : sc.safe B R) (a b : α) (no : ¬sc.gain B R a b) : sc.safe B (sc.adjoin B R a b)
+  intro x bad; unfold sc.adjoin at bad
+  obtain l | l := bad
+  · exact safe x l
+  · obtain ⟨t,u⟩ := l; apply no; use t; apply can _ _ x
+    have p := h.trans _ _ _ (h.laws.plus (B.add (B.mul t a) B.one) x) (h.laws.group x (B.mul t a) B.one).2
+    have q := h.trans _ _ _ p (sc.swap B R h x (B.mul t a) B.one)
+    exact sc.chain B R h _ _ _ _ q u (h.laws.plus x (B.mul t b))
+
++ sc.boost (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (x y u : α)
+    (p : R (B.add x B.one) y) : R (B.add (B.mul x u) B.one) (B.mul y u)
+  have w := h.trans _ _ _ (h.laws.bottom u) (h.laws.unit u).2
+  exact sc.chain B R h _ _ _ _ (sc.add_left B R h (B.mul x u) _ _ w) (h.laws.dist x B.one u).2 (h.mul _ _ u p)
+
++ sc.no_cycle (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (safe : sc.safe B R)
+    (a b : α) (p : sc.gain B R a b) (q : sc.gain B R b a) : False
+  obtain ⟨u,l⟩ := p; obtain ⟨v,r⟩ := q
+  have ab := sc.boost B R h _ _ v l
+  have ba := sc.boost B R h _ _ u r
+  have switch : ∀ x y z, R (B.mul (B.mul x y) z) (B.mul (B.mul z y) x)
+    intro x y z
+    exact sc.chain B R h _ _ _ _ (sc.cross B R h x y z) (h.mul _ _ y (h.laws.times x z)) (sc.cross B R h z x y)
+  have e := h.trans _ _ _ ab (switch u b v)
+  have f := h.trans _ _ _ (h.laws.project (B.mul (B.mul v b) u) B.one) ba
+  exact safe _ (sc.chain B R h _ _ _ _ e f (switch v a u))
+
+-> sc.total (R : α → α → Prop) : Prop := ∀ a b, R a b ∨ R b a
+
++ sc.maximal (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (can : sc.cancel B R)
+    (safe : sc.safe B R) :
+    ∃ S, sc.sub R S ∧ sc.Order B S ∧ sc.cancel B S ∧ sc.safe B S ∧ sc.total S
+  set P := fun S : α → α → Prop => sc.sub R S ∧ sc.Order B S ∧ sc.cancel B S ∧ sc.safe B S with hp
+  set U := fun (C : (α → α → Prop) → Prop) x y => ∃ S, C S ∧ S x y with hu
+  have bot : P R := by rw [hp]; exact ⟨by intro a b v; exact v,h,can,safe⟩
+  have least : ∀ S, P S → sc.sub R S := by intro S v; rw [hp] at v; exact v.1
+  have refl : ∀ S, P S → sc.sub S S := by intro S v x y u; exact u
+  have trans : ∀ F G H, P F → P G → P H → sc.sub F G → sc.sub G H → sc.sub F H
+    intro F G H f g k p q x y v; exact q x y (p x y v)
+  have anti : ∀ F G, P F → P G → sc.sub F G → sc.sub G F → F = G
+    intro F G f g p q; funext x; funext y; exact ⟨p x y,q x y⟩
+  have lub : ∀ C, (∃ S, C S) → (∀ S, C S → P S) → sernau.bw_is_chain sc.sub C →
+      P (U C) ∧ (∀ S, C S → sc.sub S (U C)) ∧ (∀ Z, P Z → (∀ S, C S → sc.sub S Z) → sc.sub (U C) Z)
+    intro C non good chain
+    obtain ⟨F,f⟩ := non
+    have incl : sc.sub R (U C)
+      intro x y v; rw [hu]; exact ⟨F,f,least F (good F f) x y v⟩
+    have info : ∀ S, C S → sc.Order B S ∧ sc.cancel B S ∧ sc.safe B S
+      intro S v; have g := good S v; rw [hp] at g; exact g.2
+    rw [hp]; refine ⟨⟨incl,⟨sc.push B R _ h.laws incl,?_,?_,?_,?_⟩,?_,?_⟩,?_,?_⟩
+    · intro x; exact incl x x (h.refl x)
+    · intro x y z a b; rw [hu] at a b ⊢
+      obtain ⟨S,u,p⟩ := a; obtain ⟨T,v,q⟩ := b
+      obtain l | l := chain S T u v
+      · exact ⟨T,v,(info T v).1.trans x y z (l x y p) q⟩
+      · exact ⟨S,u,(info S u).1.trans x y z p (l y z q)⟩
+    · intro x y z a; rw [hu] at a ⊢; obtain ⟨S,u,p⟩ := a; exact ⟨S,u,(info S u).1.add x y z p⟩
+    · intro x y z a; rw [hu] at a ⊢; obtain ⟨S,u,p⟩ := a; exact ⟨S,u,(info S u).1.mul x y z p⟩
+    · intro x y z a; rw [hu] at a ⊢; obtain ⟨S,u,p⟩ := a; exact ⟨S,u,(info S u).2.1 x y z p⟩
+    · intro x a; rw [hu] at a; obtain ⟨S,u,p⟩ := a; exact (info S u).2.2 x p
+    · intro S u x y p; rw [hu]; exact ⟨S,u,p⟩
+    · intro Z z up x y p; rw [hu] at p; obtain ⟨S,u,q⟩ := p; exact up S u x y q
+  obtain ⟨S,g,max⟩ := zorn.exists_maximal P sc.sub R U bot least refl trans anti lub
+  rw [hp] at g; obtain ⟨sub,ord,cancel,proper⟩ := g
+  refine ⟨S,sub,ord,cancel,proper,?_⟩
+  have step : ∀ x y, ¬S y x → sc.gain B S x y
+    intro x y no; by_contra bad
+    have ext := sc.adjoin_sub B S x y
+    have ok : P (sc.adjoin B S x y)
+      rw [hp]
+      exact ⟨by intro i j v; exact ext _ _ (sub _ _ v),sc.adjoin_order B S ord x y,sc.adjoin_cancel B S ord cancel x y,sc.adjoin_safe B S ord cancel proper x y bad⟩
+    have eq := max _ ok ext
+    have rev := sc.adjoin_flip B S ord x y; rw [eq] at rev; exact no rev
+  intro a b; by_cases e : S a b
+  · left; exact e
+  · right; by_contra ne; exact sc.no_cycle B S ord proper a b (step a b ne) (step b a e)

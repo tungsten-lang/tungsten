@@ -1,0 +1,26 @@
+-- Two identical projections, with multiplicity R each. The first
+-- site is free. Two affine majorants can then cover a whole tail.
+import six_joint_prices
+
++ sdp.cover (X Z T : ℕ) (i : 0 < X) (j : 0 < Z) (k : 0 < T) (t : T*T ≤ X*Z) :
+    2*log (T:ℝ) ≤ log (X:ℝ)+log (Z:ℝ)
+  have r := (cast_pos.real _).mpr k
+  have g := (log_le_log _ _ ((cast_pos.real _).mpr (mul_pos.nat _ _ k k)) ((cast_pos.real _).mpr (mul_pos.nat _ _ i j))).mpr ((cast_le.real _ _).mpr t)
+  rw [cast_mul.real,cast_mul.real,log_mul _ _ r r,log_mul _ _ ((cast_pos.real _).mpr i) ((cast_pos.real _).mpr j)] at g
+  linarith
+
++ sdp.pair (q R X Y Z T : ℕ) (U V L : ℝ) (h : 0 < q) (r : (R:ℝ)+(R:ℝ) = L)
+    (v : sdp.valid q (sdp.Row.mk R X Y Z T)) (s : T ≤ X) (t : T*T ≤ X*Z)
+    (a : (2*U-V)*log (q:ℝ)+L*log (T:ℝ) ≤ L*log (X:ℝ))
+    (b : V*log (q:ℝ)+L*log (T:ℝ) ≤ L*log (Y:ℝ)) :
+    sdp.dual q U U V L
+  have i : 0 < X := v.1
+  have j : 0 < Z := v.2.2.1
+  have k : 0 < T := v.2.2.2.1
+  have m := (log_le_log _ _ ((cast_pos.real _).mpr k) ((cast_pos.real _).mpr i)).mpr ((cast_le.real _ _).mpr s)
+  have g := mul_le_mul_of_nonneg_left.real _ _ _ (sdp.cover X Z T i j k t) (cast_nonneg.real R)
+  have u := mul_le_mul_of_nonneg_left.real _ _ _ m (cast_nonneg.real R)
+  have w : sdp.valid q (sdp.Row.mk 0 1 q 1 1) := by unfold sdp.valid; simp; omega
+  rw [←r] at a b
+  refine ⟨sdp.Row.mk 0 1 q 1 1,sdp.Row.mk R X Y Z T,sdp.Row.mk R X Y Z T,w,v,v,?_,?_,?_,?_,?_,?_,?_⟩ <;>
+    simp [sdp.rate] <;> linarith

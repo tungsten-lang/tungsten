@@ -1,0 +1,25 @@
+import finite_diagonal_optimum
+import simple_pairing_no_five
+
++ fpt.weak : forr.test 5 14 16
+  decide
+
++ fpt.balance : 14*(5*80+72*5-52*14)+3*224 = 14*16+896
+  decide
+
++ fpt.anchor : (14+4)^2+3*14^2 = 16+896
+  decide
+
++ fpt.even (v : ℕ → ℝ) (s : ∀ i < 14, (v i)^2 = 1) :
+    16 ≤ (fpc.total 14 v + 4*v 0)^2+3*(fpc.total 14 v)^2
+  exact fpc.lower _ _ (s 0 (by decide)) (fpc.discrete v s)
+
++ fpt.border : ¬wbr.fit 5 14 4
+  exact wbr.five
+
++ fpt.empty : ¬spn.exists_at 5 15
+  intro t; obtain ⟨A,B,h⟩ := t; exact spn.no_five A B h
+
++ fpt.cost (y : ℝ) : ¬sfm.realizes 5 15 1 y
+  intro t; obtain ⟨U,V,A,B,C,D,h⟩ := t
+  have b := sfm.five_rank 1 y (by decide) 15 U V A B C D h; omega

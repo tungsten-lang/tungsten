@@ -1,0 +1,29 @@
+-- An already resolved branch stays identical as
+-- both the outer and inner depths increase.
+import lex_mesh
+
+-> lx.follows (a b : lx.Result) : Prop := lx.done a → a = b
+
++ lx.refine (stop : ℝ → ℝ → Prop) (emit next : ℝ → ℝ → Prop → lx.Result)
+    (step : ∀ l h left, stop l h → lx.follows (emit l h left) (next l h left))
+    (n : ℕ) : ∀ m : ℕ, n ≤ m → ∀ l h left,
+      lx.follows (lx.run stop emit n l h left) (lx.run stop next m l h left)
+  unfold lx.follows at step ⊢
+  induction n with m u l h left k n ih m u l h left k
+  · by_cases z : stop l h
+    · cases m with t
+      · simp only [lx.run,if_pos z] at k ⊢; exact step l h left z k
+      · simp only [succ_eq_add_one.nat,lx.run,if_pos z] at k ⊢; exact step l h left z k
+    · simp only [lx.run,if_neg z] at k; exfalso; exact k
+  · cases m with t
+    · omega
+    · simp only [succ_eq_add_one.nat,lx.run] at k ⊢
+      by_cases z : stop l h
+      · rw [if_pos z] at k; rw [if_pos z,if_pos z]; exact step l h left z k
+      · rw [if_neg z] at k; rw [if_neg z,if_neg z]
+        exact lx.join_stable _ _ _ _ (ih t (by omega) l ((l+h)/2) left) (ih t (by omega) ((l+h)/2) h False) k
+
++ lx.fixed (stop : ℝ → ℝ → Prop) (emit : ℝ → ℝ → Prop → lx.Result)
+    (n m : ℕ) (u : n ≤ m) (l h : ℝ) (left : Prop) :
+    lx.follows (lx.run stop emit n l h left) (lx.run stop emit m l h left)
+  exact lx.refine stop emit emit (by intro a b e z; unfold lx.follows; trivial) n m u l h left

@@ -71,3 +71,13 @@ check_differs("registered method", wire_instruction({op: :class_add_method, clas
 check_differs("string without text", wire_instruction({op: :string_i64, temp: "%t0", string_id: 1}), :string_id, 2)
 check_differs("unknown branch target", wire_instruction({op: :br, label: "a"}), :label, "b")
 check_differs("field added after construction", wire_instruction({op: :load_memo_ptr, temp: "%t0", global: "@memo_a"}), :some_new_field, 1)
+
+# Inlining can leave a caller with exactly the body and ABI of the
+# required runtime helper. Synthetic wrappers still look it up by name.
+helper = {name: "__w___bigint_mul1_16_raw", source_class: nil, source_method: "__bigint_mul1_16_raw"}
+caller = {name: "__w_BigInt_product", source_class: "BigInt", source_method: "product"}
+other = {name: "__w_BigInt_copy", source_class: "BigInt", source_method: "copy"}
+body = "same body"
+key = content_hash_salted_content(helper, nil, body)
+raise "lost source identity" if key == content_hash_salted_content(caller, nil, body)
+check("ordinary duplicates still merge", content_hash_salted_content(caller, nil, body), content_hash_salted_content(other, nil, body))

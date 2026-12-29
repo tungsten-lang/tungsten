@@ -1,0 +1,44 @@
+-- Find an open piece using critical points of the guard with
+-- endpoint factors. Only its derivative is needed for the query.
+import sign_bulk
+import sign_sum_samples
+
++ fc.node_live (l h : ℝ) (f : qf.Form) : ¬ic.zeros (ic.slope (qf.base l h f))
+  have n := ic.nonzero_mul _ _ (ic.nonzero_mul _ _ (cq.lin_live l) (cq.lin_live h)) (qf.guard_live f)
+  obtain ⟨t,k⟩ := ic.nonzero_value (qf.base l h f) n
+  intro z; apply k; rw [ic.constant_of_flat _ z t l]; exact (qf.ends l h f).1
+
++ fc.away (l h : ℝ) (f : qf.Form) (t : ℝ) (u : ic.eval t (qf.base l h f) ≠ 0) :
+    qf.stable (fun y => qf.at y (fc.free f)) t
+  have w := (qf.factors _ _ t u).2
+  have k := ic.nonzero_mul _ _ (qf.guard_live f) (qf.guard_live f)
+  apply qf.off
+  simp only [fc.free,qf.guard,qf.keep,if_neg k,ic.eval_mul]
+  intro z; obtain a | b := (mul_eq_zero.real _ _).mp z
+  · exact w a
+  · obtain c | d := (mul_eq_zero.real _ _).mp b
+    · exact w c
+    · exact w d
+
++ fc.station (l h : ℝ) (f : qf.Form) (x : ℝ) (i : l < x) (j : x < h) (v : qf.at x (fc.free f)) :
+    ∃ t, l < t ∧ t < h ∧ ic.eval t (ic.slope (qf.base l h f)) = 0 ∧ qf.at t (fc.free f)
+  obtain ⟨t,a,b,z,u⟩ := qf.take_sample (fun y => qf.at y (fc.free f)) (qf.base l h f) l h
+    (fc.away l h f) (qf.ends l h f).1 (qf.ends l h f).2 x i j v
+  have live : ic.eval t (qf.base l h f) ≠ 0
+    simp only [qf.base,ic.eval_mul,cq.lin_eval]
+    intro g; obtain s | w := (mul_eq_zero.real _ _).mp g
+    · obtain m | n := (mul_eq_zero.real _ _).mp s <;> linarith
+    · exact ((fc.free_at f t).mp u).2 w
+  exact ⟨t,a,b,ss.stationary (qf.base l h f) t live z,u⟩
+
+-> fc.bulk (l h : ℝ) (f : qf.Form) : Prop :=
+  ic.zeros (qf.equation f) ∧ l < h ∧ qf.at_root l h (ic.slope (qf.base l h f)) (fc.free f)
+
++ fc.bulk_iff (l h : ℝ) (f : qf.Form) : fc.bulk l h f ↔ fc.wide l h f
+  unfold fc.bulk; unfold fc.wide; rw [qf.open_iff]; constructor
+  · intro s; obtain ⟨z,i,u⟩ := s
+    obtain ⟨t,a,b,g,k⟩ := (qf.at_root_iff _ _ _ _ i (fc.node_live l h f)).mp u
+    exact ⟨z,t,a,b,k⟩
+  · intro s; obtain ⟨z,t,i,j,v⟩ := s
+    have k : l < h := by linarith
+    exact ⟨z,k,(qf.at_root_iff _ _ _ _ k (fc.node_live l h f)).mpr (fc.station l h f t i j v)⟩

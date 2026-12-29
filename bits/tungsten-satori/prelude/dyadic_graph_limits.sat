@@ -1,0 +1,98 @@
+-- The price constraints in arity three, before relabelling.
+import dyadic_graph_solver
+import five_rank_network
+
++ fr.triangle (H : db.Old → ℝ) (h : spectral.Point (db.Odata 3 1) H) :
+    dhx.edge H 0 1 + dhx.edge H 0 2 + dhx.edge H 1 2 ≤ log 7
+  obtain ⟨G,g,t⟩ := db.transport_prices 3 3 (fun i => i+2) (fun i => i)
+    (by decide) (by decide) (by decide) (by decide) 1 H h
+  have r : db.triangle 2 1 (G db.wire) (G (db.ac 3 2)) (G (db.bc 3 2)) :=
+    db.old_triangle 2 1 (by decide) G g
+  have u := db.triangle_cap 2 1 _ _ _ r
+  have a : dhx.edge G 4 2 = G (db.ac 3 2) := dhx.armA 3 1 G g 2 (by decide)
+  have w : dhx.edge G 4 3 = G db.wire := dhx.wire 3 1 G g
+  have b := dhx.armB 3 1 G g 2 (by decide)
+  have l := t 1 (by decide) 0 (by decide)
+  have m := t 2 (by decide) 0 (by decide)
+  have n := t 2 (by decide) 1 (by decide)
+  simp at l m n
+  linarith [dhx.reverse 3 1 H h 0 1,dhx.reverse 3 1 H h 0 2,dhx.reverse 3 1 H h 1 2]
+
++ fr.book (H : db.Old → ℝ) (h : spectral.Point (db.Odata 3 1) H) :
+    2*log 2 + dhx.edge H 3 4 ≤
+      dhx.edge H 0 3 + dhx.edge H 0 4 + dhx.edge H 1 3 +
+      dhx.edge H 1 4 + dhx.edge H 2 3 + dhx.edge H 2 4
+  have t := db.all_path_prices 3 (by decide) 1 H h
+  simp [dpath.total,dc4.path,sum_below] at t
+  have a : ∀ i < 3, dhx.edge H 4 i = H (db.ac 3 i) := dhx.armA 3 1 H h
+  have b := dhx.armB 3 1 H h
+  have w : dhx.edge H 4 3 = H db.wire := dhx.wire 3 1 H h
+  have r := dhx.reverse 3 1 H h
+  rw [r 3 4,w,r 0 3,r 0 4,r 1 3,r 1 4,r 2 3,r 2 4]
+  rw [a 0 (by decide),a 1 (by decide),a 2 (by decide),b 0 (by decide),b 1 (by decide),b 2 (by decide)]
+  linarith
+
++ fr.placement (H : db.Old → ℝ) (h : spectral.Point (db.Odata 3 1) H)
+    (v : ℕ → ℕ) (a : five.Inside 3 v) (p : five.Distinct 5 v) :
+    2*log 2 + dhx.edge H (v 3) (v 4) ≤
+      dhx.edge H (v 0) (v 3) + dhx.edge H (v 0) (v 4) + dhx.edge H (v 1) (v 3) +
+      dhx.edge H (v 1) (v 4) + dhx.edge H (v 2) (v 3) + dhx.edge H (v 2) (v 4) ∧
+    dhx.edge H (v 0) (v 1) + dhx.edge H (v 0) (v 2) + dhx.edge H (v 1) (v 2) ≤ log 7
+  obtain ⟨G,g,t⟩ := db.transport_prices 3 5 (fun i => i) v (by decide) a (by decide) p 1 H h
+  rw [←t 0 (by decide) 1 (by decide),
+    ←t 0 (by decide) 2 (by decide),
+    ←t 0 (by decide) 3 (by decide),
+    ←t 0 (by decide) 4 (by decide),
+    ←t 1 (by decide) 2 (by decide),
+    ←t 1 (by decide) 3 (by decide),
+    ←t 1 (by decide) 4 (by decide),
+    ←t 2 (by decide) 3 (by decide),
+    ←t 2 (by decide) 4 (by decide),
+    ←t 3 (by decide) 4 (by decide)]
+  exact ⟨fr.book G g,fr.triangle G g⟩
+
++ fr.limits (H : db.Old → ℝ) (h : spectral.Point (db.Odata 3 1) H) :
+    fr.Limits (log 2) (log 7)
+      (dhx.edge H 0 1) (dhx.edge H 0 2) (dhx.edge H 0 3) (dhx.edge H 0 4) (dhx.edge H 1 2)
+      (dhx.edge H 1 3) (dhx.edge H 1 4) (dhx.edge H 2 3) (dhx.edge H 2 4) (dhx.edge H 3 4)
+  have z := fr.placement H h
+  have r01 := dhx.reverse 3 1 H h 0 1
+  have r02 := dhx.reverse 3 1 H h 0 2
+  have r03 := dhx.reverse 3 1 H h 0 3
+  have r04 := dhx.reverse 3 1 H h 0 4
+  have r12 := dhx.reverse 3 1 H h 1 2
+  have r13 := dhx.reverse 3 1 H h 1 3
+  have r14 := dhx.reverse 3 1 H h 1 4
+  have r23 := dhx.reverse 3 1 H h 2 3
+  have r24 := dhx.reverse 3 1 H h 2 4
+  have r34 := dhx.reverse 3 1 H h 3 4
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · obtain ⟨b,t⟩ := z (five.list 2 3 4 0 1) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+  · obtain ⟨b,t⟩ := z (five.list 1 3 4 0 2) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+  · obtain ⟨b,t⟩ := z (five.list 1 2 4 0 3) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+  · obtain ⟨b,t⟩ := z (five.list 1 2 3 0 4) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+  · obtain ⟨b,t⟩ := z (five.list 0 3 4 1 2) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+  · obtain ⟨b,t⟩ := z (five.list 0 2 4 1 3) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+  · obtain ⟨b,t⟩ := z (five.list 0 2 3 1 4) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+  · obtain ⟨b,t⟩ := z (five.list 0 1 4 2 3) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+  · obtain ⟨b,t⟩ := z (five.list 0 1 3 2 4) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+  · obtain ⟨b,t⟩ := z (five.list 0 1 2 3 4) (by decide) (by decide)
+    simp [five.list] at b t; unfold fr.window; constructor <;> linarith
+
++ fr.sound (f g : ℕ → ℕ → ℕ) (t : db.graph_rank_order f g) :
+    db.oldBelow 3 (db.graph5 (fun i => i) f) (db.graph5 (fun i => i) g)
+  apply (db.duality_old 3 1 (by decide) _ _).mpr; intro H h
+  have p := five.prices 3 1 H h (fun i => i) (by decide)
+  have z := t (dhx.edge H 0 1) (dhx.edge H 0 2) (dhx.edge H 0 3) (dhx.edge H 0 4) (dhx.edge H 1 2)
+      (dhx.edge H 1 3) (dhx.edge H 1 4) (dhx.edge H 2 3) (dhx.edge H 2 4) (dhx.edge H 3 4)
+    ⟨p,fr.limits H h⟩
+  rw [db.graph5_price 3 1 H h,db.graph5_price 3 1 H h (fun i => i) g]; linarith

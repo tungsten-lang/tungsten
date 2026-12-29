@@ -20,7 +20,7 @@ use cfg
 -> init_heap_producer_calls_map()
   m = {}
   names = [
-    "w_string", "w_hash_new", "w_array_new", "w_array_new_empty", "w_array_new_uninit_sized",
+    "w_string", "w_hash_new", "w_rt_hash_new_with_cap", "w_array_new", "w_array_new_empty", "w_array_new_uninit_sized",
     "w_array_zeros", "w_array_new_inline", "w_array_new_uninit", "w_array_new_filled",
     "w_array_new_aligned", "w_bytes_new", "w_bool_array_new",
     "w_hash_keys", "w_hash_values",
@@ -103,6 +103,8 @@ heap_producer_calls_map = init_heap_producer_calls_map()
     "w_array_get", "w_array_get_i64", "w_array_idx_i64", "__w_array_get_i64_fast", "__w_array_idx_i64_fast",
     "__w_ta_bounds_check", "__w_ta_bounds_check_boxed", "__w_ta_frozen", "__w_ta_frozen_or_nil",
     "w_array_params_check",
+    "w_array_try_copy_disjoint", "w_array_try_decode_period",
+    "w_array_byte_sum", "__w_array_byte_sum_fast", "w_array_range_bit_sum", "w_array_try_exact_dot",
     "w_array_size", "w_bool_array_size", "w_bool_array_get", "w_bytes_length", "w_bytes_get",
     "w_array_min_signed", "w_array_min_unsigned", "w_array_min_float",
     "w_array_max_signed", "w_array_max_unsigned", "w_array_max_float",
@@ -213,7 +215,7 @@ nonretaining_consumers_map = init_nonretaining_consumers_map()
     return :array
   if name in ("w_string" "w_str_concat" "w_str_concat_free_rhs" "w_str_concat_free_lhs" "w_str_concat_own" "w_int_to_s" "w_string_repeat")
     return :string
-  if name == "w_hash_new"
+  if name in ("w_hash_new" "w_rt_hash_new_with_cap")
     return :hash
   nil
 
@@ -512,11 +514,11 @@ nonretaining_consumers_map = init_nonretaining_consumers_map()
           has_int_arith = true
           if loop_release_arith?(cname)
             has_loop_arith = true
-        elsif cname == "w_bigint_from_dec_str" || (int_fresh != nil && int_fresh[cname] == true)
+        elsif parsed_int_source?(cname) || (int_fresh != nil && int_fresh[cname] == true)
           has_int_arith = true
         if !has_method_reg && cname != nil && cname.size() >= 10 && cname.index("method") != nil
           has_method_reg = true
-      elsif op == :bigint_literal_i64
+      elsif op == :bigint_literal_i64 || guarded_int_parse?(inst, op)
         has_int_arith = true
 
       if op == :load_class && wire_get(inst, :temp) != nil
@@ -895,9 +897,9 @@ nonretaining_consumers_map = init_nonretaining_consumers_map()
       if loop_rel
         if loop_plans != nil
           if loop_plans[fi] != nil
-            ignored = loop_carried_apply_plan(func, loop_plans[fi])
+            ignored = loop_carried_apply_plan(func, loop_plans[fi], mod[:integer_contract_intact])
         elsif func[:blocks].size() > 1 && (own == nil || (own[:has_store_i64] && own[:has_loop_arith]))
-          ignored = loop_carried_releases(func)
+          ignored = loop_carried_releases(func, mod[:integer_contract_intact])
     fi += 1
   if !has_work
     return nil
@@ -1414,10 +1416,127 @@ loop_release_compiled_runtime = runtime_identity() in ("compiled-runtime" "tungs
       t1 = extra >= 1 ? inter[0] : "0"
       t2 = extra >= 2 ? inter[1] : "0"
       plan = [] if plan == nil
-      plan.push({pre: pre, sb: sb, si: body_store[1], l: l, ptr: ptr, nxt: nxt, extra: extra, t1: t1, t2: t2})
+      # Releasing at the latch is weaker than overwriting at the add.
+      # Require a single read of the slot in the loop and its sole use
+      # in the same straight-line update. The other operand must be a
+      # positive literal, so no untracked input can become the result.
+      update = nil
+      if extra == 0 && sb == l && def_at[0] == sb && def_at[1] < body_store[1] && wire_get(def_inst, :name) == "__w_add_fast"
+        args = wire_get(def_inst, :args)
+        lhs = wire_sequence_get(args, 0)
+        rhs = wire_sequence_get(args, 1)
+        rd = defs[lhs]
+        lit = defs[rhs]
+        if rd != nil && lit != nil && rd[0] == sb && rd[1] < def_at[1] && uses[lhs].size() == 1 && members.size() == 2
+          load = blocks[sb][:instructions][rd[1]]
+          box = blocks[lit[0]][:instructions][lit[1]]
+          if wire_kind(load) == :load_i64 && wire_get(load, :ptr) == ptr && wire_kind(box) == :nanbox_int
+            raw = wire_get(box, :raw).to_s()
+            if raw.size() > 0 && raw.byte_at(0) >= 49 && raw.byte_at(0) <= 57
+              update = def_at[1]
+      batch = nil
+      if update == 3 && body_store[1] == 4 && !fn_has_sj && bkeys.size() == 2
+        batch = loop_counted_add(blocks, h, l, cfg, bad_slot, uses, ptr)
+        if batch != nil
+          batch[:owns_seed] = loop_owns_shift_seed?(blocks[pre][:instructions], ptr, uses)
+      plan.push({pre: pre, sb: sb, si: body_store[1], l: l, ptr: ptr, nxt: nxt, extra: extra, t1: t1, t2: t2, update: update, batch: batch})
   plan
 
--> loop_carried_apply_plan(func, plan)
+# An integer shift of two inline values can only produce another inline
+# value or a fresh allocation. Require a direct handoff into the private
+# slot immediately before the loop, with no other use of the result.
+-> loop_owns_shift_seed?(code, ptr, uses)
+  n = code.size()
+  return false if n < 5 || wire_kind(code[n - 1]) != :br
+  store = code[n - 2]
+  return false if wire_kind(store) != :store_i64 || wire_get(store, :ptr) != ptr
+  shift = code[n - 3]
+  return false if wire_kind(shift) != :call_direct_i64 || wire_get(shift, :name) != "__w_shl_fast"
+  value = wire_get(shift, :temp)
+  return false if value == nil || value != wire_get(store, :value) || uses[value] == nil || uses[value].size() != 1
+  args = wire_get(shift, :args)
+  return false if wire_kind(code[n - 5]) != :nanbox_int || wire_kind(code[n - 4]) != :nanbox_int
+  wire_get(code[n - 5], :temp) == wire_sequence_get(args, 0) && wire_get(code[n - 4], :temp) == wire_sequence_get(args, 1)
+
+# A counted add has no observable intermediate values when its only
+# other work is a raw unit induction. Require the entire two-block loop,
+# including the header. In particular, never skip a send in the bound.
+-> loop_counted_add(blocks, h, l, cfg, bad_slot, uses, ptr)
+  head = blocks[h][:instructions]
+  code = blocks[l][:instructions]
+  n = head.size()
+  return nil if !(n in (3 4)) || code.size() != 10 || cfg[:preds][l].size() != 1
+  test = head[n - 2]
+  edge = head[n - 1]
+  return nil if wire_kind(test) != :icmp_i64 || wire_get(test, :pred) != "slt"
+  return nil if wire_kind(edge) != :cond_br || wire_get(edge, :cond) != wire_get(test, :temp)
+  return nil if wire_get(edge, :then_label) != blocks[l][:label] || wire_get(edge, :else_label) == blocks[l][:label]
+  return nil if wire_kind(head[0]) != :load_i64 || wire_get(head[0], :temp) != wire_get(test, :lhs)
+  iv = wire_get(head[0], :ptr)
+  return nil if iv == ptr || !iv.starts_with?("%vs.") || bad_slot[iv]
+  # With just the induction load and the test, every other i64
+  # operand dominates the loop. Otherwise prove a stable bound.
+  limit = wire_get(test, :rhs)
+  return nil if limit == wire_get(test, :lhs)
+  bound = nil
+  if n == 4
+    read = head[1]
+    return nil if wire_get(read, :temp) != limit
+    if wire_kind(read) == :load_i64
+      slot = wire_get(read, :ptr)
+      return nil if !slot.starts_with?("%vs.") || slot == iv || slot == ptr || bad_slot[slot]
+    elsif wire_kind(read) == :call_direct_i64 && wire_get(read, :name) == "__w_to_i64_fast"
+      bound = wire_sequence_get(wire_get(read, :args), 0)
+      return nil unless bound.starts_with?("%.")
+    else
+      return nil
+  # The ownership proof already checks the state load, literal, add,
+  # store and unconditional backedge. Check the remaining operands.
+  return nil if wire_kind(code[0]) != :scope_push || wire_kind(code[8]) != :scope_pop
+  return nil if wire_kind(code[1]) != :load_i64 || wire_get(code[1], :ptr) != ptr
+  return nil if wire_kind(code[2]) != :nanbox_int || wire_get(code[2], :temp) != wire_sequence_get(wire_get(code[3], :args), 1)
+  return nil if wire_kind(code[5]) != :load_i64 || wire_get(code[5], :ptr) != iv
+  return nil if wire_kind(code[6]) != :add_i64 || wire_get(code[6], :lhs) != wire_get(code[5], :temp) || wire_get(code[6], :rhs) != "1"
+  return nil if wire_kind(code[7]) != :store_i64 || wire_get(code[7], :ptr) != iv || wire_get(code[7], :value) != wire_get(code[6], :temp)
+  return nil if uses[wire_get(code[2], :temp)].size() != 1 || uses[wire_get(code[6], :temp)].size() != 1
+  step = wire_get(code[2], :raw).to_s()
+  return nil if step.to_i().to_s() != step || step.to_i() < 1 || step.to_i() > 140737488355327
+  {first: wire_get(test, :lhs), limit: limit, bound: bound, step: step}
+
+# The body is entered only for first < limit, so the unsigned difference
+# is the exact trip count even across zero. Cap each batch at a positive
+# i48 delta. A noninteger receiver or a nontrivial bound must still run
+# once per iteration. Keep the original update, release and exit test.
+-> loop_batch_add(func, batch, code)
+  extra = []
+  tag = next_temp(func)
+  safe = next_temp(func)
+  extra.push(wire_make_lshr_i64(wire_get(code[1], :temp), "49", tag))
+  extra.push(wire_make_icmp_i64(tag, "eq", "32765", safe))  # FFFA or FFFB
+  if batch[:bound] != nil
+    bound_tag = next_temp(func)
+    plain = next_temp(func)
+    both = next_temp(func)
+    extra.push(wire_make_lshr_i64(batch[:bound], "48", bound_tag))
+    extra.push(wire_make_icmp_i64(bound_tag, "eq", "65530", plain))
+    extra.push(wire_make_and_i1(safe, plain, both))
+    safe = both
+  remaining = next_temp(func)
+  fits = next_temp(func)
+  bounded = next_temp(func)
+  count = next_temp(func)
+  delta = next_temp(func)
+  cap = (140737488355327 / batch[:step].to_i()).to_s()
+  extra.push(wire_make_sub_i64(batch[:limit], batch[:first], remaining))
+  extra.push(wire_make_icmp_i64(remaining, "ule", cap, fits))
+  extra.push(wire_make_select_i64(fits, cap, bounded, remaining))
+  extra.push(wire_make_select_i64(safe, "1", count, bounded))
+  extra.push(wire_make_mul_i64(count, batch[:step], delta))
+  code[2] = wire_make_nanbox_int(delta, wire_get(code[2], :temp), next_temp(func))
+  code[6] = wire_make_add_i64(wire_get(code[5], :temp), count, wire_get(code[6], :temp))
+  extra
+
+-> loop_carried_apply_plan(func, plan, reuse = false)
   return 0 if plan == nil || plan.size() == 0
   blocks = func[:blocks]
   before_inst = {}
@@ -1434,7 +1553,20 @@ loop_release_compiled_runtime = runtime_identity() in ("compiled-runtime" "tungs
     prev_tmp = next_temp(func)
     if before_term[pre] == nil
       before_term[pre] = []
-    before_term[pre].push(wire_make_load_i64(ptr, init_tmp))
+    if reuse == true && e[:batch] != nil && e[:batch][:owns_seed]
+      # There is no borrowed allocation to protect at the update or at
+      # the latch. Inline zero cannot alias a heap accumulator.
+      before_term[pre].push(wire_make_nanbox_int("0", init_tmp, next_temp(func)))
+    else
+      before_term[pre].push(wire_make_load_i64(ptr, init_tmp))
+    if reuse == true && e[:update] != nil
+      instrs = blocks[sb][:instructions]
+      if e[:batch] != nil
+        before_inst[(sb << 20) + 2] = loop_batch_add(func, e[:batch], instrs)
+      add = instrs[e[:update]]
+      args = wire_get(add, :args)
+      owned_args = [wire_sequence_get(args, 0), wire_sequence_get(args, 1), init_tmp]
+      instrs[e[:update]] = wire_make_call_direct_i64(nil, owned_args, nil, nil, "w_bigint_loop_add", nil, nil, e[:nxt])
     skey = (sb << 20) + e[:si]
     if before_inst[skey] == nil
       before_inst[skey] = []
@@ -1470,10 +1602,10 @@ loop_release_compiled_runtime = runtime_identity() in ("compiled-runtime" "tungs
     bi += 1
   plan.size()
 
--> loop_carried_releases(func)
+-> loop_carried_releases(func, reuse = false)
   plan = loop_carried_compute_plan(func)
   return 0 if plan == nil
-  loop_carried_apply_plan(func, plan)
+  loop_carried_apply_plan(func, plan, reuse)
 
 # ---------------------------------------------------------------------------
 # Dead integer temporaries.
@@ -1515,12 +1647,17 @@ loop_release_compiled_runtime = runtime_identity() in ("compiled-runtime" "tungs
 # through ccall (BigInt#bit_length's shift probes, ...): the same core
 # arithmetic, so the same fresh-or-marked contract.
 -> init_int_temp_arith_map()
-  m = init_loop_release_arith_map()
+  m = runtime_call_set(:result, :integer_temp, init_loop_release_arith_map())
   names = [
+    # Both arms of guarded BigInt arithmetic obey the same fresh-or-marked
+    # contract. Treating a source worker as a borrowed result adds a spurious
+    # share to every store in the join slot. Reopened operators disable this
+    # pass through integer_contract_intact.
+    "__w_bigint_plus_src", "__w_bigint_minus_src", "__w_bigint_times_src",
+    "__w_bigint_and_src", "__w_bigint_or_src", "__w_bigint_xor_src",
+    "__w_bigint_div_src", "__w_bigint_mod_src",
     "__w_band_fast", "__w_bor_fast", "__w_bxor_fast",
-    "w_bit_and", "w_bit_or", "w_bit_xor",
-    "w_bigint_shr", "w_bigint_shl", "w_bigint_add", "w_bigint_sub",
-    "w_bigint_div", "w_bigint_mod", "w_bigint_mul_builtin_exact"
+    "w_bit_and", "w_bit_or", "w_bit_xor"
   ]
   i = 0
   while i < names.size()
@@ -1541,7 +1678,7 @@ int_temp_arith_map = init_int_temp_arith_map()
     "__w_lt_fast", "__w_gt_fast", "__w_lte_fast", "__w_gte_fast",
     "__w_eq0_big_fast", "__w_lt0_big_fast", "__w_gt0_big_fast", "__w_lte0_big_fast", "__w_gte0_big_fast",
     "__w_streq_fast", "__w_streq2_fast",
-    "w_to_s", "w_int_to_s"
+    "w_to_s", "w_int_to_s", "__w_cast_i64_fast", "__w_to_i64_fast"
   ]
   i = 0
   while i < names.size()
@@ -1594,6 +1731,14 @@ int_temp_reader_map = init_int_temp_reader_map()
 -> int_temp_producer?(name, fresh)
   int_temp_arith?(name) || (fresh != nil && fresh[name] == true)
 
+# Keep the function prefilter and the release planner in agreement even
+# for functions containing a parse but no boxed arithmetic.
+-> parsed_int_source?(name)
+  name == "w_bigint_from_dec_str" || name == "w_string_to_i_direct"
+
+-> guarded_int_parse?(inst, kind)
+  kind == :call_method_i64 && wire_get(inst, :fast_builtin) == :to_i
+
 -> int_temp_compute_plan(func, strings, fresh, mod)
   blocks = func[:blocks]
   return nil if blocks.size() == 0
@@ -1615,12 +1760,12 @@ int_temp_reader_map = init_int_temp_reader_map()
       elsif k == :call_direct_i64
         cname = wire_get(inst, :name)
         t = wire_get(inst, :temp)
-        if t != nil && (int_temp_producer?(cname, fresh) || cname == "w_bigint_from_dec_str")
+        if t != nil && (int_temp_producer?(cname, fresh) || parsed_int_source?(cname))
           if arith_set == nil
             arith_set = {}
           arith_set[t] = true
           arith.push(t)
-      elsif k == :bigint_literal_i64
+      elsif k == :bigint_literal_i64 || guarded_int_parse?(inst, k)
         t = wire_get(inst, :temp)
         if t != nil
           if arith_set == nil
@@ -1663,7 +1808,7 @@ int_temp_reader_map = init_int_temp_reader_map()
             known_non_int[t] = true
         elsif k == :call_direct_i64
           dnm = wire_get(inst, :name)
-          if dnm in ("w_string" "w_str_concat" "w_str_concat_own" "w_str_concat_free_lhs" "w_str_concat_free_rhs" "w_str_add_rhs" "w_str_add_rhs_own" "w_str_concat_i64" "w_i64_concat_str" "w_str_concat_int_wv" "w_int_wv_concat_str" "w_str_concat_any" "w_int_to_s" "w_string_repeat" "w_strbuf_new" "w_strbuf_append" "w_strbuf_append_any" "w_array_new" "w_array_new_empty" "w_array_new_uninit_sized" "w_hash_new")
+          if dnm in ("w_string" "w_str_concat" "w_str_concat_own" "w_str_concat_free_lhs" "w_str_concat_free_rhs" "w_str_add_rhs" "w_str_add_rhs_own" "w_str_concat_i64" "w_i64_concat_str" "w_str_concat_int_wv" "w_int_wv_concat_str" "w_str_concat_any" "w_int_to_s" "w_string_repeat" "w_strbuf_new" "w_strbuf_append" "w_strbuf_append_any" "w_array_new" "w_array_new_empty" "w_array_new_uninit_sized" "w_hash_new" "w_rt_hash_new_with_cap")
             known_non_int[t] = true
       refs = loop_release_operands(inst)
       if refs == nil
@@ -1800,6 +1945,13 @@ int_temp_reader_map = init_int_temp_reader_map()
       if env("TUNGSTEN_INT_TEMP_RELEASE_DEBUG") == "1"
         ignored = ccall("w_eputs", "int-temp " + func[:name].to_s() + " " + t + ": " + checks.size().to_s() + " witnesses")
       next
+    if wire_kind(tinst) == :call_method_i64
+      # The receiver tag proves freshness only for String. Restrict
+      # this case to reads requiring no additional alias witnesses.
+      next if !checks.empty?()
+      plan = [] if plan == nil
+      plan.push([tb, (tb << 20) + last, [wire_get(tinst, :receiver), t], "__w_parsed_int_release"])
+      next
     args = [checks.size().to_s(), t]
     wi = 0
     while wi < 3
@@ -1821,7 +1973,8 @@ int_temp_reader_map = init_int_temp_reader_map()
     key = entry[1]
     if after[key] == nil
       after[key] = []
-    after[key].push(wire_make_call_direct_void(entry[2], "__w_int_temp_release"))
+    helper = entry.size() == 4 ? entry[3] : "__w_int_temp_release"
+    after[key].push(wire_make_call_direct_void(entry[2], helper))
     after[-(tb + 1)] = true
   bi = 0
   while bi < blocks.size()
@@ -1904,8 +2057,63 @@ int_temp_reader_map = init_int_temp_reader_map()
     return nil
   {func: func, name: func[:name], callees: callees, unknown: unknown}
 
+# A consumed add can return the receiver unchanged. Only transfer its
+# ownership when lowering proved a private counted accumulator and the
+# final store into that same local leads directly to the return. This
+# does not confer ownership on arbitrary calls of a mutating helper.
+-> int_fresh_counted_sum(func)
+  slots = func[:owned_counted_sums]
+  return nil if slots == nil || has_setjmp(func)
+  seals = []
+  blocks = func[:blocks]
+  bi = 0
+  while bi < blocks.size()
+    instrs = blocks[bi][:instructions]
+    bi += 1
+    n = instrs.size()
+    next if n == 0
+    term = instrs[n - 1]
+    k = wire_kind(term)
+    return nil if k == :ret_void || k == :ret_i32
+    next if k != :ret_i64
+    return nil if n < 3
+    value = wire_get(term, :value)
+    # Local load forwarding can already have replaced the return load.
+    reload = instrs[n - 2]
+    index = n - 3
+    if wire_kind(reload) == :load_i64 && wire_get(reload, :temp) == value
+      return nil if n < 4
+      index -= 1
+    store = instrs[index + 1]
+    return nil if wire_kind(store) != :store_i64
+    result = wire_get(store, :value)
+    slot = slots[result]
+    return nil if slot == nil || slot != wire_get(store, :ptr)
+    if index == n - 3
+      return nil if result != value
+    elsif wire_get(reload, :ptr) != slot
+      return nil
+    add = instrs[index]
+    return nil if wire_kind(add) != :call_direct_i64 || wire_get(add, :name) != "w_bigint_add_small_mut" || wire_get(add, :temp) != result
+    # Only the receiver is boxed. Never test the raw delta as a WValue.
+    receiver = wire_sequence_get(wire_get(add, :args), 0)
+    seals.push([bi - 1, index, result, receiver, receiver])
+  return nil if seals.size() == 0
+  {name: func[:name], func: func, callees: [], seals: seals}
+
 -> int_fresh_discover(mod)
   fresh = {}
+  # These reserved multiply and square workers receive checked operands
+  # and return either an immediate or a new magnitude. They have no WIRE
+  # bodies to discover here. The dispatchers' third argument is a raw
+  # width, so it must never be used as a boxed alias witness.
+  if mod[:require_bigint_mul1_1_src] == true
+    fresh["__w_bigint_mul1_1_src"] = true
+    fresh["__w_bigint_sqr2_src"] = true
+    fresh["__w_bigint_sqr3_src"] = true
+    fresh["__w_bigint_sqr4_src"] = true
+    fresh["__w_bigint_sqr5_locked_exact"] = true
+    fresh["__w_bigint_mul_locked_exact"] = true
   cands = []
   funcs = mod[:functions]
   fn_names = {}
@@ -1916,15 +2124,21 @@ int_temp_reader_map = init_int_temp_reader_map()
     if func[:blocks].size() > 0 && func[:incremental_core_frozen] != true
       fn_names[func[:name]] = true
   quick = []
+  reachable = {}
   fi = 0
   while fi < funcs.size()
     func = funcs[fi]
     fi += 1
     next if func[:blocks].size() == 0 || func[:incremental_core_frozen] == true
+    if func[:owned_counted_sums] != nil
+      owned = int_fresh_counted_sum(func)
+      if owned != nil
+        cands.push(owned)
+        reachable[func[:name]] = true
+        next
     q = int_fresh_quick_callees(func, fn_names)
     if q != nil
       quick.push(q)
-  reachable = {}
   qchanged = true
   while qchanged
     qchanged = false
@@ -2250,7 +2464,7 @@ int_temp_reader_map = init_int_temp_reader_map()
         has_producer = true
       elsif k == :call_direct_i64 && wire_get(inst, :temp) != nil
         cname = wire_get(inst, :name)
-        if int_temp_producer?(cname, fresh) || is_heap_producer(inst) || fresh_heap_call?(inst, mod) || cname == "w_bigint_from_dec_str"
+        if int_temp_producer?(cname, fresh) || is_heap_producer(inst) || fresh_heap_call?(inst, mod) || parsed_int_source?(cname)
           if producer_temps == nil
             producer_temps = {}
           producer_temps[wire_get(inst, :temp)] = true
@@ -2481,7 +2695,7 @@ int_temp_reader_map = init_int_temp_reader_map()
 -> int_fresh_source?(inst)
   k = wire_kind(inst)
   return true if k == :bigint_literal_i64
-  k == :call_direct_i64 && wire_get(inst, :name) == "w_bigint_from_dec_str"
+  k == :call_direct_i64 && parsed_int_source?(wire_get(inst, :name))
 
 # Is `inst` a store of a value into a global nothing ever loads?
 -> dead_global_store?(inst, wo)
@@ -2635,7 +2849,10 @@ int_temp_reader_map = init_int_temp_reader_map()
           bi3 += 1
         next if has_nonneg_mask
       vkind = :int
-      if int_temp_arith?(dname)
+      # The binary source workers are entered only on the two-BigInt
+      # branch. w_int_result_seal is a no-op for two integer operands.
+      # Preserve the seal on the dynamic sibling, which can call user code.
+      if int_temp_arith?(dname) && !(dname.starts_with?("__w_bigint_") && dname.ends_with?("_src"))
         args = wire_get(dinst, :args)
         a = wire_sequence_size(args) > 0 ? wire_sequence_get(args, 0) : v
         b = wire_sequence_size(args) > 1 ? wire_sequence_get(args, 1) : a

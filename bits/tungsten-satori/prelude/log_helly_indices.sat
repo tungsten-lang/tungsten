@@ -1,0 +1,39 @@
+-- A conflict uses three positions, possibly repeated. The index
+-- list can be the whole input or the support of an earlier trace.
+import log_helly
+import log_trace_core
+
+structure phx.Triple := (i : ℕ) (j : ℕ) (k : ℕ)
+
+-> phx.rows (rs : list fme.Row) (t : phx.Triple) : list fme.Row :=
+  [frc.read rs t.i,frc.read rs t.j,frc.read rs t.k]
+
+-> phx.valid (v : ℕ → Prop) (t : phx.Triple) : Prop := v t.i ∧ v t.j ∧ v t.k
+
+-> phx.cube (xs : list ℕ) : list phx.Triple :=
+  fme.collect (fun i => fme.collect (fun j => map (fun k => phx.Triple.mk i j k) xs) xs) xs
+
++ phx.cube_at (xs : list ℕ) (v : ℕ → Prop) (h : frc.covers xs v) :
+    frc.covers (phx.cube xs) (phx.valid v)
+  intro p; simp only [phx.cube,frc.collect v xs h,list.all_map]
+  constructor
+  · intro u t m; cases t with i j k m
+    have e : v i ∧ v j ∧ v k := m
+    exact (h (fun z => p (phx.Triple.mk i j z))).mp (u i e.1 j e.2.1) k e.2.2
+  · intro u i a j b
+    have z : ∀ k, v k → p (phx.Triple.mk i j k)
+      intro k c; exact u (phx.Triple.mk i j k) (by change v i ∧ v j ∧ v k; exact ⟨a,b,c⟩)
+    exact (h (fun k => p (phx.Triple.mk i j k))).mpr z
+
++ phx.table (rs ys : list fme.Row) (v : ℕ → Prop) (h : frc.table ys v (frc.read rs)) :
+    phx.feasible ys ↔ ∀ t, phx.valid v t → phx.feasible (phx.rows rs t)
+  rw [phx.helly_rows]
+  simp only [frc.at_rows ys v (frc.read rs) h]
+  constructor
+  · intro u t m; exact u t.i m.1 t.j m.2.1 t.k m.2.2
+  · intro u i a j b k c
+    exact u (phx.Triple.mk i j k) (by change v i ∧ v j ∧ v k; exact ⟨a,b,c⟩)
+
++ phx.indexed (rs : list fme.Row) :
+    phx.feasible rs ↔ ∀ t, phx.valid (frc.inside rs) t → phx.feasible (phx.rows rs t)
+  exact phx.table rs rs _ (frc.original rs)

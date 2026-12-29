@@ -1,0 +1,126 @@
+-- An additive capacity bound. Individual outputs can differ
+-- arbitrarily, including zero. No common minimum is needed.
+import six_mixed_prices
+
+-> mx.share (D : ℕ → ℕ) (A : ℕ → sdp.Row) (n w : ℕ) : ℝ :=
+  ((mx.mass D (mx.col A) n w):ℝ)/((mx.scale A n):ℝ)
+
++ mx.share_pos (Q D : ℕ → ℕ) (A : ℕ → sdp.Row) (a : mx.good Q A) (n w : ℕ) :
+    0 < mx.share D A n w
+  exact div_pos.real _ _ ((cast_pos.real _).mpr (mx.mass_pos Q D A a n w)) ((cast_pos.real _).mpr (mx.scale_pos Q A a n))
+
++ mx.shares (Q D : ℕ → ℕ) (r : ∀ j, D j ≤ 2) (A : ℕ → sdp.Row) (a : mx.good Q A)
+    (k n : ℕ) (f : ℕ → ℕ) (u : ∀ i < k, ∀ j < k, cw6.agree D n (f i) (f j) → i = j) :
+    (∑ i < k, mx.share D A n (f i)) ≤ ((mx.pool Q n):ℝ)
+  have t := mx.injective D r (mx.col A) k n f u
+  rw [mx.size Q A a] at t
+  have h := (cast_le.real _ _).mpr t
+  rw [cast_sum.real,cast_mul.real] at h
+  have p := (cast_pos.real _).mpr (mx.scale_pos Q A a n)
+  have g : ∀ i < k, mx.share D A n (f i)*((mx.scale A n):ℝ) = ((mx.mass D (mx.col A) n (f i)):ℝ)
+    intro i _; unfold mx.share; exact mul_div_cancel.real _ _ (by linarith)
+  have v := sum_below.congr _ _ k g
+  rw [sum_mul_const.real] at v
+  by_contra bad
+  have m : ((mx.pool Q n):ℝ) < (∑ i < k, mx.share D A n (f i)) := by linarith
+  linarith [mul_lt_mul_of_pos_right.real _ _ _ m p]
+
++ mx.tangent (Q D : ℕ → ℕ) (A : ℕ → sdp.Row) (a : mx.good Q A) (n w : ℕ) (d : ℝ) (h : 0 < d) :
+    (mx.score D A n w-log d)*d ≤ mx.share D A n w-d
+  have p := mx.share_pos Q D A a n w
+  have t := log_le_sub_one _ (div_pos.real _ _ p h)
+  rw [log_div _ _ p h] at t
+  have e : log (mx.share D A n w) = mx.score D A n w
+    exact log_div _ _ ((cast_pos.real _).mpr (mx.mass_pos Q D A a n w)) ((cast_pos.real _).mpr (mx.scale_pos Q A a n))
+  rw [e] at t
+  have r := mul_le_mul_of_nonneg_right.real _ _ _ t (le_of_lt.real _ _ h)
+  linarith [mul_div_cancel.real (mx.share D A n w) d (by linarith)]
+
++ mx.output (Q : ℕ → ℕ) (x y z P R S : ℕ) (A B C : ℕ → sdp.Row)
+    (t : mx.rule Q x y z P R S A B C) (n w : ℕ) (u : hist.size 7 5 n w = 0)
+    (d : ℝ) (g : 0 ≤ d) (v : 0 < d → ((P:ℝ)+(R:ℝ)+(S:ℝ))*log d ≤ mx.value Q x y z n w) :
+    ((P:ℝ)+(R:ℝ)+(S:ℝ))*d ≤ (P:ℝ)*mx.share cw6.A A n w+(R:ℝ)*mx.share cw6.B B n w+(S:ℝ)*mx.share cw6.C C n w
+  have a : mx.good Q A := by intro j; exact (t j).2.2.2.2.1
+  have b : mx.good Q B := by intro j; exact (t j).2.2.2.2.2.1
+  have c : mx.good Q C := by intro j; exact (t j).2.2.2.2.2.2.1
+  by_cases h : 0 < d
+  · have o := le_trans.real _ _ _ (v h) (mx.word Q _ _ _ _ _ _ _ _ _ t n w u)
+    have r := mul_le_mul_of_nonneg_right.real _ _ _ o g
+    have i := mul_le_mul_of_nonneg_left.real _ _ _ (mx.tangent Q cw6.A A a n w d h) (cast_nonneg.real P)
+    have j := mul_le_mul_of_nonneg_left.real _ _ _ (mx.tangent Q cw6.B B b n w d h) (cast_nonneg.real R)
+    have k := mul_le_mul_of_nonneg_left.real _ _ _ (mx.tangent Q cw6.C C c n w d h) (cast_nonneg.real S)
+    linarith
+  · have e : d = 0 := by linarith
+    rw [e,mul_zero.real]
+    have i := mul_nonneg.real _ _ (cast_nonneg.real P) (le_of_lt.real _ _ (mx.share_pos Q cw6.A A a n w))
+    have j := mul_nonneg.real _ _ (cast_nonneg.real R) (le_of_lt.real _ _ (mx.share_pos Q cw6.B B b n w))
+    have k := mul_nonneg.real _ _ (cast_nonneg.real S) (le_of_lt.real _ _ (mx.share_pos Q cw6.C C c n w))
+    linarith
+
++ mx.capacity (Q : ℕ → ℕ) (x y z P R S : ℕ) (A B C : ℕ → sdp.Row)
+    (t : mx.rule Q x y z P R S A B C) (l : 0 < (P:ℝ)+(R:ℝ)+(S:ℝ))
+    (n k : ℕ) (f : ℕ → ℕ) (u : mx.separated n k f)
+    (d : ℕ → ℝ) (g : ∀ i < k, 0 ≤ d i)
+    (v : ∀ i < k, 0 < d i → ((P:ℝ)+(R:ℝ)+(S:ℝ))*log (d i) ≤ mx.value Q x y z n (f i)) :
+    (∑ i < k, d i) ≤ ((mx.pool Q n):ℝ)
+  have a := mx.shares Q cw6.A cw6.range.1 A (by intro j; exact (t j).2.2.2.2.1) k n f
+      (by intro i b j c d; exact u.2 i b j c (by left; exact d))
+  have b := mx.shares Q cw6.B cw6.range.2.1 B (by intro j; exact (t j).2.2.2.2.2.1) k n f
+      (by intro i b j c d; exact u.2 i b j c (by right; left; exact d))
+  have c := mx.shares Q cw6.C cw6.range.2.2 C (by intro j; exact (t j).2.2.2.2.2.2.1) k n f
+      (by intro i b j c d; exact u.2 i b j c (by right; right; exact d))
+  have w : ∀ i < k, ((P:ℝ)+(R:ℝ)+(S:ℝ))*d i ≤ (P:ℝ)*mx.share cw6.A A n (f i)+(R:ℝ)*mx.share cw6.B B n (f i)+(S:ℝ)*mx.share cw6.C C n (f i)
+    intro i h; exact mx.output Q _ _ _ _ _ _ _ _ _ t n _ (u.1 i h) _ (g i h) (v i h)
+  have h := sum_le.real _ _ k w
+  rw [sum_add.real,sum_add.real,sum_const_mul.real,sum_const_mul.real,sum_const_mul.real,sum_const_mul.real] at h
+  have j := mul_le_mul_of_nonneg_left.real _ _ _ a (cast_nonneg.real P)
+  have m := mul_le_mul_of_nonneg_left.real _ _ _ b (cast_nonneg.real R)
+  have r := mul_le_mul_of_nonneg_left.real _ _ _ c (cast_nonneg.real S)
+  by_contra bad
+  have o : ((mx.pool Q n):ℝ) < (∑ i < k, d i) := by linarith
+  linarith [mul_lt_mul_of_pos_left.real _ _ _ o l]
+
+-- Exact integer tests for rational outputs with denominator r.
+-> mx.affords (Q : ℕ → ℕ) (n w x y z L r d : ℕ) : Prop :=
+  d^L ≤ (r^L*(mx.edge Q 3 n w)^x)*((mx.edge Q 4 n w)^y*(mx.edge Q 1 n w)^z)
+
++ mx.price (Q : ℕ → ℕ) (h : ∀ j, 0 < Q j) (n w x y z L r d : ℕ)
+    (a : 0 < r) (b : 0 < (d:ℝ)/(r:ℝ)) (u : mx.affords Q n w x y z L r d) :
+    (L:ℝ)*log ((d:ℝ)/(r:ℝ)) ≤ mx.value Q x y z n w
+  have p := (cast_pos.real _).mpr a
+  have f := mul_pos.real _ _ b p
+  rw [mul_div_cancel.real _ _ (by linarith)] at f
+  have i := mx.edge_pos Q h 3 n w
+  have j := mx.edge_pos Q h 4 n w
+  have k := mx.edge_pos Q h 1 n w
+  have m := mul_pos.nat _ _ (pow_pos.nat _ L a) (pow_pos.nat _ x i)
+  have t := mul_pos.nat _ _ (pow_pos.nat _ y j) (pow_pos.nat _ z k)
+  have o := (cast_le.real _ _).mpr u
+  rw [cast_pow.real] at o
+  have l := (log_le_log _ _ (pow_pos.real _ L f) ((cast_pos.real _).mpr (mul_pos.nat _ _ m t))).mpr o
+  rw [log_pow _ _ f,cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr m) ((cast_pos.real _).mpr t),wlp.log_pair _ _ _ _ a i,wlp.log_pair _ _ _ _ j k] at l
+  rw [log_div _ _ f p]; unfold mx.value; linarith
+
++ mx.budget (Q : ℕ → ℕ) (x y z P R S : ℕ) (A B C : ℕ → sdp.Row)
+    (t : mx.rule Q x y z P R S A B C) (l : 0 < P+R+S)
+    (n k : ℕ) (f : ℕ → ℕ) (u : mx.separated n k f)
+    (r : ℕ) (a : 0 < r) (d : ℕ → ℕ)
+    (v : ∀ i < k, mx.affords Q n (f i) x y z (P+R+S) r (d i)) :
+    (∑ i < k, d i) ≤ mx.pool Q n*r
+  have p := (cast_pos.real _).mpr a
+  have h : ∀ j, 0 < Q j := by intro j; exact (t j).1
+  have c := (cast_pos.real _).mpr l
+  rw [cast_add.real,cast_add.real] at c
+  have e : ∀ i < k, 0 ≤ (d i:ℝ)/(r:ℝ)
+    intro i _; exact div_nonneg.real _ _ (cast_nonneg.real (d i)) (cast_nonneg.real r)
+  have g : ∀ i < k, 0 < (d i:ℝ)/(r:ℝ) → ((P:ℝ)+(R:ℝ)+(S:ℝ))*log ((d i:ℝ)/(r:ℝ)) ≤ mx.value Q x y z n (f i)
+    intro i b m
+    have q := mx.price Q h n (f i) x y z (P+R+S) r (d i) a m (v i b)
+    rw [cast_add.real,cast_add.real] at q; exact q
+  have o := mx.capacity Q _ _ _ _ _ _ _ _ _ t c n k f u (fun i => (d i:ℝ)/(r:ℝ)) e g
+  have s := mul_le_mul_of_nonneg_right.real _ _ _ o (cast_nonneg.real r)
+  rw [←sum_mul_const.real] at s
+  have w : ∀ i < k, (d i:ℝ)/(r:ℝ)*(r:ℝ) = (d i:ℝ)
+    intro i _; exact mul_div_cancel.real _ _ (by linarith)
+  rw [sum_below.congr _ _ k w,←cast_sum.real,←cast_mul.real] at s
+  exact (cast_le.real _ _).mp s

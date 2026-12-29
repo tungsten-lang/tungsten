@@ -1,0 +1,25 @@
+-- Substitute y = (p t + q)/r, clearing r². All four inputs may
+-- depend polynomially on x. The map may be constant in t.
+import quadratic_rows
+
+-> bq.change (rs : list (list ℝ)) (p q r : list ℝ) : list (list ℝ) :=
+  [ic.add (ic.mul (bq.a rs) (ic.mul q q))
+      (ic.add (ic.mul (bq.b rs) (ic.mul q r)) (ic.mul (bq.c rs) (ic.mul r r))),
+   ic.mul p (ic.add (ic.scale 2 (ic.mul (bq.a rs) q)) (ic.mul (bq.b rs) r)),
+   ic.mul (bq.a rs) (ic.mul p p)]
+
++ bq.change_low (rs : list (list ℝ)) (p q r : list ℝ) : bq.low (bq.change rs p q r)
+  trivial
+
++ bq.clear (a b c p q r t y : ℝ) (e : y*r = p*t+q) :
+    (a*(q*q)+(b*(q*r)+c*(r*r))) + t*(p*(2*(a*q)+b*r) + t*(a*(p*p)+t*0)) =
+      r*r*qm.value a b c y
+  have h : r*r*qm.value a b c y = a*(y*r)*(y*r)+b*(y*r)*r+c*r*r := by unfold qm.value; ring
+  rw [h,e]; ring
+
++ bq.change_eval (rs : list (list ℝ)) (p q r : list ℝ) (x y t : ℝ)
+    (low : bq.low rs) (e : y*ic.eval x r = ic.eval x p*t+ic.eval x q) :
+    br.value x t (bq.change rs p q r) = ic.eval x r*ic.eval x r*br.value x y rs
+  rw [bq.truncate rs x y low]
+  simp only [bq.change,br.value,ic.eval_add,ic.eval_mul,ic.eval_scale]
+  exact bq.clear _ _ _ _ _ _ _ _ e

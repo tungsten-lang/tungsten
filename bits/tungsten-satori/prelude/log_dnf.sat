@@ -1,0 +1,60 @@
+-- Push negation down to the comparisons before distributing
+-- conjunction over disjunction. A disequality has two strict branches.
+import log_order
+import shared_rows
+
+-> mlp.clauses : qp.Rule → Prop → list (list fme.Row)
+  | qp_lt a b, n => if n then [[mlp.row b a True]] else [[mlp.row a b False]]
+  | qp_eq a b, n => if n then [[mlp.row a b False],[mlp.row b a False]]
+    else [[mlp.row a b True,mlp.row b a True]]
+  | qp_and f g, n => if n then mlp.clauses f n ++ mlp.clauses g n
+    else fme.meet (mlp.clauses f n) (mlp.clauses g n)
+  | qp_or f g, n => if n then fme.meet (mlp.clauses f n) (mlp.clauses g n)
+    else mlp.clauses f n ++ mlp.clauses g n
+  | qp_not f, n => mlp.clauses f (¬n)
+
++ mlp.atom (a b : sc.Expr) (w : Prop) (i : mr.mono a) (j : mr.mono b) (u v : ℝ) :
+    fme.region [mlp.row a b w] (u,v) ↔ mx.cmp w (bi.at a (exp u) (exp v)) (bi.at b (exp u) (exp v))
+  simp only [fme.region,all,fc.first,fc.second,mlp.row_at a b w i j]
+
++ mlp.polar_lt (a b : sc.Expr) (i : mr.mono a) (j : mr.mono b) (u v : ℝ) (n : Prop) :
+    fme.contains (mlp.clauses (qp_lt a b) n) (u,v) ↔
+      (if n then ¬fq.at (exp u) (exp v) (qp.form (qp_lt a b)) else fq.at (exp u) (exp v) (qp.form (qp_lt a b)))
+  by_cases h : n
+  · simp only [mlp.clauses,if_pos h,fme.contains,pg.any,mlp.atom b a True j i,mx.weak,qp.form,fq.at,bq.gap_eval]
+    constructor <;> intro k <;> linarith
+  · simp only [mlp.clauses,if_neg h,fme.contains,pg.any,mlp.atom a b False i j,mx.cmp,qp.form,fq.at,bq.gap_eval]
+    constructor <;> intro k <;> linarith
+
++ mlp.polar_eq (a b : sc.Expr) (i : mr.mono a) (j : mr.mono b) (u v : ℝ) (n : Prop) :
+    fme.contains (mlp.clauses (qp_eq a b) n) (u,v) ↔
+      (if n then ¬fq.at (exp u) (exp v) (qp.form (qp_eq a b)) else fq.at (exp u) (exp v) (qp.form (qp_eq a b)))
+  by_cases h : n
+  · simp only [mlp.clauses,if_pos h,fme.contains,pg.any,mlp.atom b a False j i,mlp.atom a b False i j,mx.cmp,qp.form,fq.at,bq.gap_eval]
+    constructor
+    · intro k; obtain t | t := k <;> linarith
+    · intro k; by_cases p : bi.at a (exp u) (exp v) < bi.at b (exp u) (exp v)
+      · left; exact p
+      · right; linarith
+  · simp only [mlp.clauses,if_neg h,fme.contains,pg.any,fme.region,all,fc.first,fc.second,mlp.row_at a b True i j,mlp.row_at b a True j i,mx.weak,qp.form,fq.at,bq.gap_eval]
+    constructor
+    · intro k; linarith [k.1,k.2]
+    · intro k; constructor <;> linarith
+
++ mlp.flip (n a : Prop) :
+    (if ¬n then ¬a else a) ↔ (if n then ¬¬a else ¬a)
+  by_cases h : n <;> simp only [h] <;> tauto
+
++ mlp.clauses_at (f : qp.Rule) (k : mlp.ready f) (u v : ℝ) :
+    ∀ n : Prop, fme.contains (mlp.clauses f n) (u,v) ↔
+      (if n then ¬fq.at (exp u) (exp v) (qp.form f) else fq.at (exp u) (exp v) (qp.form f))
+  induction f with a b k n a b k n f g p q k n f g p q k n f p k n <;> simp only [mlp.ready] at k
+  · exact mlp.polar_lt a b k.1 k.2 u v n
+  · exact mlp.polar_eq a b k.1 k.2 u v n
+  · by_cases h : n
+    · simp only [mlp.clauses,if_pos h,fme.or_at,p k.1 n,q k.2 n,qp.form,fq.at]; tauto
+    · simp only [mlp.clauses,if_neg h,fme.meet_at,p k.1 n,q k.2 n,qp.form,fq.at]
+  · by_cases h : n
+    · simp only [mlp.clauses,if_pos h,fme.meet_at,p k.1 n,q k.2 n,qp.form,fq.at]; tauto
+    · simp only [mlp.clauses,if_neg h,fme.or_at,p k.1 n,q k.2 n,qp.form,fq.at]
+  · simp only [mlp.clauses,p k (¬n),qp.form,fq.neg_at]; exact mlp.flip _ _

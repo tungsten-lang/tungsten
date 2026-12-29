@@ -1,0 +1,93 @@
+-- Retain every witness from the grid. On an inconclusive result
+-- also try affine interpolation in y and the two triangle tests.
+import bivariate_coverage
+
+-> bi.extra (a b : sc.Expr) (n : ℕ) : Prop :=
+  (bi.linear (bi.turn a) ∧ bi.linear (bi.turn b) ∧ bi.prove (bi.turn a) (bi.turn b) n) ∨ br.split a b n
+
++ bi.extra_ok (a b : sc.Expr) (n : ℕ) (p : bi.extra a b n) : bi.on_box a b 1 2
+  obtain h | h := p
+  · exact (bi.transpose a b).mp (bi.prove_ok _ _ n h.2.2)
+  · exact br.split_ok a b n h
+
+-> bi.enhance (a b : sc.Expr) (n : ℕ) : bi.Answer → bi.Answer
+  | bi_yes => bi_yes
+  | bi_no x y => bi_no x y
+  | bi_more => if bi.extra a b n then bi_yes else bi_more
+
+-> bi.decide_pair (a b : sc.Expr) (n : ℕ) : bi.Answer :=
+  bi.enhance a b n (bi.solve a b n)
+
++ bi.enhance_ok (a b : sc.Expr) (n : ℕ) (v : bi.Answer) (h : bi.correct a b v) :
+    bi.correct a b (bi.enhance a b n v)
+  cases v with x y
+  · exact h
+  · exact h
+  · simp only [bi.enhance]
+    by_cases u : bi.extra a b n
+    · rw [if_pos u]; exact bi.extra_ok a b n u
+    · rw [if_neg u]; trivial
+
++ bi.decide_ok (a b : sc.Expr) (n : ℕ) : bi.correct a b (bi.decide_pair a b n)
+  exact bi.enhance_ok a b n (bi.solve a b n) (bi.sound a b n)
+
++ bi.decide_yes (a b : sc.Expr) (n : ℕ) (p : bi.decide_pair a b n = bi_yes) : bi.on_box a b 1 2
+  have u := bi.decide_ok a b n; rw [p] at u; exact u
+
++ bi.no_extra (a b : sc.Expr) (n : ℕ) (v : bi.Answer) (p : ¬bi.extra a b n) :
+    bi.enhance a b n v = v
+  cases v with x y
+  · rfl
+  · rfl
+  · simp only [bi.enhance]; rw [if_neg p]
+
++ bi.decide_no (a b : sc.Expr) (n : ℕ) (x y : ℝ) :
+    bi.decide_pair a b n = bi_no x y ↔ bi.solve a b n = bi_no x y
+  constructor
+  · intro p
+    have h := bi.decide_ok a b n; rw [p] at h
+    change (1 ≤ x ∧ x ≤ 2) ∧ (1 ≤ y ∧ y ≤ 2) ∧ bi.at b x y < bi.at a x y at h
+    have miss : ¬bi.extra a b n
+      intro e; linarith [bi.extra_ok a b n e x y h.1.1 h.1.2 h.2.1.1 h.2.1.2,h.2.2]
+    unfold bi.decide_pair at p; rw [bi.no_extra a b n _ miss] at p; exact p
+  · intro p; unfold bi.decide_pair; rw [p]; rfl
+
++ bi.upgrade (a b : sc.Expr) (n : ℕ) (p : bi.extra a b n) (v : bi.Answer) (h : bi.correct a b v) :
+    bi.enhance a b n v = bi_yes
+  cases v with x y
+  · rfl
+  · change (1 ≤ x ∧ x ≤ 2) ∧ (1 ≤ y ∧ y ≤ 2) ∧ bi.at b x y < bi.at a x y at h
+    exfalso; linarith [bi.extra_ok a b n p x y h.1.1 h.1.2 h.2.1.1 h.2.1.2,h.2.2]
+  · simp only [bi.enhance]; rw [if_pos p]
+
+-> bi.covered (a b : sc.Expr) : Prop :=
+  ((bi.linear a ∧ bi.linear b) ∨ bi.strict_box a b 1 2) ∨
+  (bi.linear (bi.turn a) ∧ bi.linear (bi.turn b)) ∨
+  (br.cover a b ∧ br.cover (bi.turn a) (bi.turn b))
+
++ bi.accept_eventual (a b : sc.Expr) (p : bi.on_box a b 1 2) (ok : bi.covered a b) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → bi.decide_pair a b m = bi_yes
+  obtain first | more := ok
+  · obtain ⟨n,f⟩ := bi.yes_eventual a b p first
+    use n; intro m le; unfold bi.decide_pair; rw [f m le]; rfl
+  · obtain second | rows := more
+    · obtain ⟨n,f⟩ := bi.prove_eventual (bi.turn a) (bi.turn b) ((bi.transpose a b).mpr p) (by left; exact second)
+      use n; intro m le
+      have h : bi.extra a b m := by left; exact ⟨second.1,second.2,f m le⟩
+      exact bi.upgrade a b m h _ (bi.sound a b m)
+    · obtain ⟨n,f⟩ := br.split_eventual a b rows
+      use n; intro m le
+      have h : bi.extra a b m := by right; exact f m le
+      exact bi.upgrade a b m h _ (bi.sound a b m)
+
++ bi.reject_eventual (a b : sc.Expr) (no : ¬bi.on_box a b 1 2) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ∃ x y, bi.decide_pair a b m = bi_no x y
+  obtain ⟨n,f⟩ := bi.counter_eventual a b no
+  use n; intro m le; obtain ⟨x,y,e⟩ := f m le
+  exact ⟨x,y,(bi.decide_no a b m x y).mpr e⟩
+
++ bi.decide_iff (a b : sc.Expr) (ok : bi.covered a b) :
+    bi.on_box a b 1 2 ↔ ∃ n, bi.decide_pair a b n = bi_yes
+  constructor
+  · intro p; obtain ⟨n,f⟩ := bi.accept_eventual a b p ok; exact ⟨n,f n (by omega)⟩
+  · intro h; obtain ⟨n,p⟩ := h; exact bi.decide_yes a b n p

@@ -1,0 +1,49 @@
+-- Dimension three has two distinct diagonal completions
+-- with identical off-diagonal signs. Normalize the two conjugate
+-- icosahedral lists by the inverse of their quadratic parameter.
+import simple_pairing_frame
+import frame_small_examples
+
+-> spc.A (r : ℝ) : ℕ → ℕ → ℝ := fqc.list frs.u frs.v r
+-> spc.B (r : ℝ) (i t : ℕ) : ℝ := (r-1)*spc.A r i t
+-> spc.F (i j : ℕ) : ℝ := fqc.base 3 1 (frs.u i) (frs.v i) (frs.u j) (frs.v j)
+-> spc.G (i j : ℕ) : ℝ := fqc.linear 3 1 (frs.u i) (frs.v i) (frs.u j) (frs.v j)
+
++ spc.pattern : ∀ i < 6, ∀ j < 6, (spc.F i j = 2*fp.unit i j ∧
+    (spc.G i j)^2 = 1 ∧ (i = j → spc.G i j = 1))
+  decide
+
++ spc.dot (r : ℝ) (h : r^2 = 1+1*r) (i j : ℕ) :
+    finite_l2.dot 3 (spc.A r i) (spc.B r j) = (r-1)*(spc.F i j+r*spc.G i j)
+  have e : finite_l2.dot 3 (spc.A r i) (spc.B r j) = (r-1)*finite_l2.dot 3 (spc.A r i) (spc.A r j)
+    unfold finite_l2.dot; rw [←sum_const_mul.real]
+    apply sum_below.congr; intro t ht; unfold spc.B; ring
+  rw [e]; congr 1
+  exact fqc.dot 3 1 1 r h (frs.u i) (frs.v i) (frs.u j) (frs.v j)
+
++ spc.diag (r : ℝ) (h : r^2 = 1+1*r) (i : ℕ) (a : i < 6) :
+    finite_l2.dot 3 (spc.A r i) (spc.B r i) = 2*r-1
+  obtain ⟨f,_,g⟩ := spc.pattern i a i a
+  rw [spc.dot r h,f,g (by omega)]; unfold fp.unit; linarith
+
++ spc.side (r : ℝ) (h : r^2 = 1+1*r) (i j : ℕ) (a : i < 6) (b : j < 6) (p : i ≠ j) :
+    finite_l2.dot 3 (spc.A r i) (spc.B r j) = spc.G i j
+  rw [spc.dot r h,(spc.pattern i a j b).1]; unfold fp.unit; rw [if_neg (by omega)]
+  linear_combination (spc.G i j)*h
+
++ spc.frame (r : ℝ) (h : r^2 = 1+1*r) : spn.frame 3 6 (spc.A r) (spc.B r)
+  intro i hi j hj; constructor
+  · intro t e; rw [e,spc.diag r h j hj] at t; linarith
+  · intro p; rw [spc.side r h i j hi hj p]; exact (spc.pattern i hi j hj).2.1
+
++ spc.ambiguous :
+    ∃ A B C D, spn.frame 3 6 A B ∧ spn.frame 3 6 C D ∧
+      (∀ i < 6, ∀ j < 6, i ≠ j → finite_l2.dot 3 (A i) (B j) = finite_l2.dot 3 (C i) (D j)) ∧
+      ∀ i < 6, finite_l2.dot 3 (A i) (B i) ≠ finite_l2.dot 3 (C i) (D i)
+  have f := frs.relation
+  have g : (1-frs.phi)^2 = 1+1*(1-frs.phi) := by linarith
+  refine ⟨spc.A frs.phi,spc.B frs.phi,spc.A (1-frs.phi),spc.B (1-frs.phi),spc.frame _ f,spc.frame _ g,?_,?_⟩
+  · intro i hi j hj p; rw [spc.side _ f i j hi hj p,spc.side _ g i j hi hj p]
+  · intro i hi; rw [spc.diag _ f i hi,spc.diag _ g i hi]; intro u
+    have w : frs.phi = 1/2 := by linarith
+    rw [w] at f; linarith

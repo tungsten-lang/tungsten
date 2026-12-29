@@ -1,0 +1,52 @@
+-- Each row represents a(x) * y^(k+1) < b(x), with optional equality.
+-- Eliminate y using endpoint tests and pairwise polynomial comparisons.
+import projection_signs
+import section_projection_plan
+import band_substitution
+
+structure mx.Row := (a : list ℝ) (b : list ℝ) (k : ℕ) (weak : Prop)
+
+-> mx.at (x : ℝ) (p : mx.Row) : mx.Bound :=
+  mx.Bound.mk (ic.eval x p.a) (ic.eval x p.b) p.k p.weak
+
+-> mx.end (y : ℝ) (p : mx.Row) : qf.Form :=
+  mx.test p.weak (ic.scale (y^(p.k+1)) p.a) p.b
+
++ mx.end_at (x y : ℝ) (p : mx.Row) :
+    qf.at x (mx.end y p) ↔ mx.ok (mx.at x p) y
+  rw [mx.end,mx.test_at,ic.eval_scale,mul_comm.real]; rfl
+
+-> mx.solo (l h : ℝ) (p : mx.Row) : qf.Form := mx.or (mx.end l p) (mx.end h p)
+
++ mx.solo_at (x l h : ℝ) (L : 0 ≤ l) (i : l ≤ h) (p : mx.Row) :
+    qf.at x (mx.solo l h p) ↔ ∃ y, mx.in_box l h (mx.at x p) y
+  simp only [mx.solo,mx.or_at,mx.end_at,mx.single l h L i]
+
+-> mx.cross (p q : mx.Row) : qf.Form :=
+  mx.test (p.weak ∧ q.weak)
+    (ic.mul (rb.power (qf.opposite p.b) (q.k+1)) (rb.power q.a (p.k+1)))
+    (ic.mul (rb.power q.b (p.k+1)) (rb.power (qf.opposite p.a) (q.k+1)))
+
++ mx.opp (x : ℝ) (p : list ℝ) : ic.eval x (qf.opposite p) = -(ic.eval x p)
+  rw [qf.opposite,ic.eval_scale]; ring
+
++ mx.cross_at (x : ℝ) (p q : mx.Row) :
+    qf.at x (mx.cross p q) ↔ mx.gap (p.weak ∧ q.weak) (-(ic.eval x p.a)) (-(ic.eval x p.b)) (ic.eval x q.a) (ic.eval x q.b) (p.k+1) (q.k+1)
+  simp only [mx.cross,mx.test_at,ic.eval_mul,rb.power_at,mx.opp,mx.gap]
+
+-> mx.allow (p q : mx.Row) : qf.Form :=
+  mx.or (mx.sign True p.a) (mx.or (mx.sign True (qf.opposite q.a)) (mx.or (mx.sign False p.b) (mx.cross p q)))
+
++ mx.weak (a b : ℝ) : mx.cmp True a b ↔ a ≤ b
+  constructor
+  · exact mx.le True a b
+  · intro h; by_cases i : a < b
+    · left; exact i
+    · right; exact ⟨by decide,by linarith⟩
+
++ mx.allow_at (x : ℝ) (p q : mx.Row) :
+    qf.at x (mx.allow p q) ↔ mx.pass (mx.at x p) (mx.at x q)
+  have e : 0 ≤ -(ic.eval x q.a) ↔ ic.eval x q.a ≤ 0 := by constructor <;> intro k <;> linarith
+  have s : mx.cmp False 0 (ic.eval x p.b) ↔ 0 < ic.eval x p.b := by simp only [mx.cmp]
+  simp only [mx.allow,mx.or_at,mx.sign_at,mx.cross_at,mx.opp,mx.weak,s,e]
+  rfl

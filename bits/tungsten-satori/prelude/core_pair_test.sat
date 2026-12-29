@@ -1,0 +1,45 @@
+-- A binary incompatibility test gives a uniform two-key bound.
+-- Its semantics can be any interval system, including open endpoints.
+import core_weighted
+import interval_helly
+
+-> mpt.test (q : α → α → Prop) (xs : list α) : Prop :=
+  all (fun i => all (q i) xs) xs
+
++ mpt.iff (q : α → α → Prop) (xs : list α) :
+    mpt.test q xs ↔ ∀ i ∈ xs, ∀ j ∈ xs, q i j
+  simp only [mpt.test,list.all_iff]
+
++ mpt.down (q : α → α → Prop) : mco.down (mpt.test q)
+  intro xs ys m h; rw [mpt.iff] at h ⊢
+  intro i a j b; exact h i (m i a) j (m j b)
+
++ mpt.bound (q : α → α → Prop) (xs : list α) : mwt.bounded xs (mpt.test q) 2
+  intro ys m h; by_contra z; apply h; rw [mpt.iff]
+  intro i a j b; by_contra c; apply z
+  refine ⟨[i,j],by decide,?_,?_⟩
+  · intro x e; simp only [mem_cons,mem_nil] at e; obtain k | k := e
+    · rw [k]; exact a
+    · rw [k]; exact b
+  · intro k; rw [mpt.iff] at k
+    exact c (k i (by rw [mem_cons]; left; rfl) j (by rw [mem_cons]; right; rw [mem_cons]; left; rfl))
+
++ mpt.pairs (P : α → ℝ → Prop) (q : α → α → Prop)
+    (a : ∀ i j, q i j ↔ ∃ x, P i x ∧ P j x) (xs : list α) (h : mpt.test q xs) :
+    mx.pairs P xs
+  induction xs with h i xs ih h
+  · trivial
+  · have b := (mpt.iff q _).mp h
+    have m : i ∈ i :: xs := by rw [mem_cons]; left; rfl
+    obtain ⟨x,u,v⟩ := (a i i).mp (b i m i m)
+    simp only [mx.pairs]; refine ⟨⟨x,u⟩,?_,ih (mpt.down q _ _ (mco.tail i xs xs (mco.self xs)) h)⟩
+    rw [list.all_iff]; intro j k
+    exact (a j i).mp (b j (by rw [mem_cons]; right; exact k) i m)
+
++ mpt.helly (P : α → ℝ → Prop) (c : ∀ i, mx.convex (P i)) (q : α → α → Prop)
+    (a : ∀ i j, q i j ↔ ∃ x, P i x ∧ P j x) (xs : list α) :
+    mpt.test q xs ↔ ∃ x, mx.common P xs x
+  constructor
+  · intro h; exact (mx.helly P c xs).mp (mpt.pairs P q a xs h)
+  · intro h; obtain ⟨x,u⟩ := h; rw [mx.common,list.all_iff] at u
+    rw [mpt.iff]; intro i m j k; exact (a i j).mpr ⟨x,u i m,u j k⟩

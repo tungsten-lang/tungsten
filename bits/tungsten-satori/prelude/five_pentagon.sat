@@ -1,0 +1,203 @@
+-- The exceptional test singles out a 2+3 split. Twice the
+-- comparison is then one pentagonal inequality and nine
+-- triangle inequalities, with nonnegative coefficients.
+import five_metric_order
+
+-> five.Pentagons (d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 : ℝ) : Prop :=
+  0 ≤ (d02+d03+d04+d12+d13+d14)-(d01+d23+d24+d34) ∧
+  0 ≤ (d01+d03+d04+d12+d23+d24)-(d02+d13+d14+d34) ∧
+  0 ≤ (d01+d02+d04+d13+d23+d34)-(d03+d12+d14+d24) ∧
+  0 ≤ (d01+d02+d03+d14+d24+d34)-(d04+d12+d13+d23) ∧
+  0 ≤ (d01+d02+d13+d14+d23+d24)-(d03+d04+d12+d34) ∧
+  0 ≤ (d01+d03+d12+d14+d23+d34)-(d02+d04+d13+d24) ∧
+  0 ≤ (d01+d04+d12+d13+d24+d34)-(d02+d03+d14+d23) ∧
+  0 ≤ (d02+d03+d12+d13+d24+d34)-(d01+d04+d14+d23) ∧
+  0 ≤ (d02+d04+d12+d14+d23+d34)-(d01+d03+d13+d24) ∧
+  0 ≤ (d03+d04+d13+d14+d23+d24)-(d01+d02+d12+d34)
+
++ five.resolve (x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ)
+    (d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 : ℝ)
+    (gap : 0 ≤ (x02+x03+x04+x12+x13+x14)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34))
+    (pent : 0 ≤ (d02+d03+d04+d12+d13+d14)-(d01+d23+d24+d34))
+    (c0 : 0 ≤ (x02+x12+x23+x24)) (t0 : 0 ≤ (d02+d12-d01))
+    (c1 : 0 ≤ (x03+x13+x23+x34)) (t1 : 0 ≤ (d03+d13-d01))
+    (c2 : 0 ≤ (x04+x14+x24+x34)) (t2 : 0 ≤ (d04+d14-d01))
+    (c3 : 0 ≤ (x01+x03+x04+x12+x23+x24)) (t3 : 0 ≤ (d03+d04-d34))
+    (c4 : 0 ≤ (x01+x02+x04+x13+x23+x34)) (t4 : 0 ≤ (d02+d04-d24))
+    (c5 : 0 ≤ (x01+x02+x03+x14+x24+x34)) (t5 : 0 ≤ (d02+d03-d23))
+    (c6 : 0 ≤ (x01+x02+x13+x14+x23+x24)) (t6 : 0 ≤ (d13+d14-d34))
+    (c7 : 0 ≤ (x01+x03+x12+x14+x23+x34)) (t7 : 0 ≤ (d12+d14-d24))
+    (c8 : 0 ≤ (x01+x04+x12+x13+x24+x34)) (t8 : 0 ≤ (d12+d13-d23)) :
+    0 ≤ d01*x01+d02*x02+d03*x03+d04*x04+d12*x12+d13*x13+d14*x14+d23*x23+d24*x24+d34*x34
+  have a : 2*(d01*x01+d02*x02+d03*x03+d04*x04+d12*x12+d13*x13+d14*x14+d23*x23+d24*x24+d34*x34) =
+      ((x02+x03+x04+x12+x13+x14)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34))*
+      ((d02+d03+d04+d12+d13+d14)-(d01+d23+d24+d34)) +
+      (x02+x12+x23+x24)*(d02+d12-d01) +
+      (x03+x13+x23+x34)*(d03+d13-d01) +
+      (x04+x14+x24+x34)*(d04+d14-d01) +
+      (x01+x03+x04+x12+x23+x24)*(d03+d04-d34) +
+      (x01+x02+x04+x13+x23+x34)*(d02+d04-d24) +
+      (x01+x02+x03+x14+x24+x34)*(d02+d03-d23) +
+      (x01+x02+x13+x14+x23+x24)*(d13+d14-d34) +
+      (x01+x03+x12+x14+x23+x34)*(d12+d14-d24) +
+      (x01+x04+x12+x13+x24+x34)*(d12+d13-d23) := by ring
+  have b := mul_nonneg.real _ _ gap pent
+  have r0 := mul_nonneg.real _ _ c0 t0
+  have r1 := mul_nonneg.real _ _ c1 t1
+  have r2 := mul_nonneg.real _ _ c2 t2
+  have r3 := mul_nonneg.real _ _ c3 t3
+  have r4 := mul_nonneg.real _ _ c4 t4
+  have r5 := mul_nonneg.real _ _ c5 t5
+  have r6 := mul_nonneg.real _ _ c6 t6
+  have r7 := mul_nonneg.real _ _ c7 t7
+  have r8 := mul_nonneg.real _ _ c8 t8
+  linarith
+
++ five.with_pentagons (x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ)
+    (c : five.Cuts x01 x02 x03 x04 x12 x13 x14 x23 x24 x34) (d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 : ℝ)
+    (m : five.Metric d01 d02 d03 d04 d12 d13 d14 d23 d24 d34)
+    (p : five.Pentagons d01 d02 d03 d04 d12 d13 d14 d23 d24 d34) :
+    0 ≤ d01*x01+d02*x02+d03*x03+d04*x04+d12*x12+d13*x13+d14*x14+d23*x23+d24*x24+d34*x34
+  have fast := five.compare x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 c
+  obtain ⟨c0,c1,c2,c3,c4,c01,c02,c03,c04,c12,c13,c14,c23,c24,c34⟩ := c
+  obtain ⟨p01,p02,p03,p04,p12,p13,p14,p23,p24,p34⟩ := p
+  have metric := m
+  obtain ⟨m0,m1,m2,m3,m4⟩ := m
+  obtain ⟨t034,t024,t023,t014,t013,t012⟩ := m0
+  obtain ⟨t134,t124,t123,t104,t103,t102⟩ := m1
+  obtain ⟨t234,t214,t213,t204,t203,t201⟩ := m2
+  obtain ⟨t324,t314,t312,t304,t302,t301⟩ := m3
+  obtain ⟨t423,t413,t412,t403,t402,t401⟩ := m4
+  by_cases h01 : 0 < (x02+x03+x04+x12+x13+x14)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := five.resolve x01 x02 x03 x04 x12 x13 x14 x23 x24 x34
+      d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 (by linarith) (by linarith)
+      (by linarith) t201
+      (by linarith) t301
+      (by linarith) t401
+      (by linarith) t034
+      (by linarith) t024
+      (by linarith) t023
+      (by linarith) t134
+      (by linarith) t124
+      (by linarith) t123
+    linarith
+  by_cases h02 : 0 < (x01+x03+x04+x12+x23+x24)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := five.resolve x02 x01 x03 x04 x12 x23 x24 x13 x14 x34
+      d02 d01 d03 d04 d12 d23 d24 d13 d14 d34 (by linarith) (by linarith)
+      (by linarith) t102
+      (by linarith) t302
+      (by linarith) t402
+      (by linarith) t034
+      (by linarith) t014
+      (by linarith) t013
+      (by linarith) t234
+      (by linarith) t214
+      (by linarith) t213
+    linarith
+  by_cases h03 : 0 < (x01+x02+x04+x13+x23+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := five.resolve x03 x01 x02 x04 x13 x23 x34 x12 x14 x24
+      d03 d01 d02 d04 d13 d23 d34 d12 d14 d24 (by linarith) (by linarith)
+      (by linarith) t103
+      (by linarith) t203
+      (by linarith) t403
+      (by linarith) t024
+      (by linarith) t014
+      (by linarith) t012
+      (by linarith) t324
+      (by linarith) t314
+      (by linarith) t312
+    linarith
+  by_cases h04 : 0 < (x01+x02+x03+x14+x24+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := five.resolve x04 x01 x02 x03 x14 x24 x34 x12 x13 x23
+      d04 d01 d02 d03 d14 d24 d34 d12 d13 d23 (by linarith) (by linarith)
+      (by linarith) t104
+      (by linarith) t204
+      (by linarith) t304
+      (by linarith) t023
+      (by linarith) t013
+      (by linarith) t012
+      (by linarith) t423
+      (by linarith) t413
+      (by linarith) t412
+    linarith
+  by_cases h12 : 0 < (x01+x02+x13+x14+x23+x24)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := five.resolve x12 x01 x13 x14 x02 x23 x24 x03 x04 x34
+      d12 d01 d13 d14 d02 d23 d24 d03 d04 d34 (by linarith) (by linarith)
+      (by linarith) t012
+      (by linarith) t312
+      (by linarith) t412
+      (by linarith) t134
+      (by linarith) t104
+      (by linarith) t103
+      (by linarith) t234
+      (by linarith) t204
+      (by linarith) t203
+    linarith
+  by_cases h13 : 0 < (x01+x03+x12+x14+x23+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := five.resolve x13 x01 x12 x14 x03 x23 x34 x02 x04 x24
+      d13 d01 d12 d14 d03 d23 d34 d02 d04 d24 (by linarith) (by linarith)
+      (by linarith) t013
+      (by linarith) t213
+      (by linarith) t413
+      (by linarith) t124
+      (by linarith) t104
+      (by linarith) t102
+      (by linarith) t324
+      (by linarith) t304
+      (by linarith) t302
+    linarith
+  by_cases h14 : 0 < (x01+x04+x12+x13+x24+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := five.resolve x14 x01 x12 x13 x04 x24 x34 x02 x03 x23
+      d14 d01 d12 d13 d04 d24 d34 d02 d03 d23 (by linarith) (by linarith)
+      (by linarith) t014
+      (by linarith) t214
+      (by linarith) t314
+      (by linarith) t123
+      (by linarith) t103
+      (by linarith) t102
+      (by linarith) t423
+      (by linarith) t403
+      (by linarith) t402
+    linarith
+  by_cases h23 : 0 < (x02+x03+x12+x13+x24+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := five.resolve x23 x02 x12 x24 x03 x13 x34 x01 x04 x14
+      d23 d02 d12 d24 d03 d13 d34 d01 d04 d14 (by linarith) (by linarith)
+      (by linarith) t023
+      (by linarith) t123
+      (by linarith) t423
+      (by linarith) t214
+      (by linarith) t204
+      (by linarith) t201
+      (by linarith) t314
+      (by linarith) t304
+      (by linarith) t301
+    linarith
+  by_cases h24 : 0 < (x02+x04+x12+x14+x23+x34)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := five.resolve x24 x02 x12 x23 x04 x14 x34 x01 x03 x13
+      d24 d02 d12 d23 d04 d14 d34 d01 d03 d13 (by linarith) (by linarith)
+      (by linarith) t024
+      (by linarith) t124
+      (by linarith) t324
+      (by linarith) t213
+      (by linarith) t203
+      (by linarith) t201
+      (by linarith) t413
+      (by linarith) t403
+      (by linarith) t401
+    linarith
+  by_cases h34 : 0 < (x03+x04+x13+x14+x23+x24)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34)
+  · have a := five.resolve x34 x03 x13 x23 x04 x14 x24 x01 x02 x12
+      d34 d03 d13 d23 d04 d14 d24 d01 d02 d12 (by linarith) (by linarith)
+      (by linarith) t034
+      (by linarith) t134
+      (by linarith) t234
+      (by linarith) t312
+      (by linarith) t302
+      (by linarith) t301
+      (by linarith) t412
+      (by linarith) t402
+      (by linarith) t401
+    linarith
+  have k : five.Extra x01 x02 x03 x04 x12 x13 x14 x23 x24 x34
+    refine ⟨?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩ <;> linarith
+  exact fast k d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 metric

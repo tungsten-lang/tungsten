@@ -1,0 +1,103 @@
+-- A triangular certificate isolates x by a, then y by b at x.
+-- Testing atoms separately is sound here because both coordinates
+-- are fixed. This avoids products of all the Boolean sign weights.
+import tower_query
+import fiber_samples
+
+prop_structure tf.Value (a : alg.Root) (b : tf.Root) (x y : ℝ) :=
+  first : alg.Value a x
+  second : alg.Value (tf.at x b) y
+
+-> tf.pair (a : alg.Root) (b : tf.Root) : Prop := alg.valid a ∧ tf.valid a b
+
++ tf.pair_iff (a : alg.Root) (b : tf.Root) : tf.pair a b ↔ ∃ x y, tf.Value a b x y
+  constructor
+  · intro w; obtain ⟨x,v⟩ := (alg.valid_iff a).mp w.1
+    obtain ⟨y,u⟩ := (alg.valid_iff (tf.at x b)).mp ((tf.valid_at a x v b).mp w.2)
+    exact ⟨x,y,v,u⟩
+  · intro w; obtain ⟨x,y,v⟩ := w
+    exact ⟨(alg.valid_iff a).mpr ⟨x,v.first⟩,(tf.valid_at a x v.first b).mpr
+      ((alg.valid_iff (tf.at x b)).mpr ⟨y,v.second⟩)⟩
+
++ tf.unique (a : alg.Root) (b : tf.Root) (x y t u : ℝ)
+    (v : tf.Value a b x y) (w : tf.Value a b t u) : x = t ∧ y = u
+  have e := alg.unique a x t v.first w.first
+  rw [←e] at w; exact ⟨e,alg.unique _ _ _ v.second w.second⟩
+
+-> tf.sign2 (a : alg.Root) (b : tf.Root) (q : list (list ℝ)) : ℝ :=
+  if tf.root a b.lo b.rows then tf.sign a (bp.plug b.lo q)
+  else if tf.root a b.hi b.rows then tf.sign a (bp.plug b.hi q)
+  else tf.query a b.lo b.hi b.rows q / 2
+
++ tf.sign2_at (a : alg.Root) (b : tf.Root) (x y : ℝ) (v : tf.Value a b x y) (q : list (list ℝ)) :
+    tf.sign2 a b q = cq.sign (br.value x y q)
+  have lo : b.lo ≤ y := v.second.low
+  have hi : y ≤ b.hi := v.second.high
+  have z : ic.eval y (bp.at x b.rows) = 0 := v.second.zero
+  have one : ∀ t, b.lo ≤ t → t ≤ b.hi → ic.eval t (bp.at x b.rows) = 0 → t = y := v.second.only
+  unfold tf.sign2; rw [tf.root_at a x v.first,tf.root_at a x v.first,←bp.eval]
+  by_cases i : ic.eval b.lo (bp.at x b.rows) = 0
+  · rw [if_pos i,tf.sign_at a x v.first,bp.plug_at,one b.lo (by linarith) (by linarith) i]
+  · rw [if_neg i]; by_cases j : ic.eval b.hi (bp.at x b.rows) = 0
+    · rw [if_pos j,tf.sign_at a x v.first,bp.plug_at,one b.hi (by linarith) (by linarith) j]
+    · have r : b.lo < y := by by_contra bad; have e : b.lo = y := by linarith; apply i; rw [e]; exact z
+      have s : y < b.hi := by by_contra bad; have e : b.hi = y := by linarith; apply j; rw [e]; exact z
+      have k : cq.net (cq.query (bp.at x b.rows) (bp.at x q)) b.lo b.hi = 2*cq.sign (ic.eval y (bp.at x q)) :=
+        tf.single (tf.at x b) y v.second (bp.at x q) r s
+      rw [if_neg j,tf.query_at a x v.first b.lo b.hi (by linarith) b.rows q v.second.live,k]; ring
+
+-> tf.test (a : alg.Root) (b : tf.Root) : fq.Form → Prop
+  | fq_pos p => 0 < tf.sign2 a b p
+  | fq_eq p => tf.sign2 a b p = 0
+  | fq_or f g => tf.test a b f ∨ tf.test a b g
+  | fq_and f g => tf.test a b f ∧ tf.test a b g
+
++ tf.test_at (a : alg.Root) (b : tf.Root) (x y : ℝ) (v : tf.Value a b x y) (f : fq.Form) :
+    tf.test a b f ↔ fq.at x y f
+  induction f with p p f g i j f g i j
+  · simp only [tf.test,tf.sign2_at a b x y v,tf.pos,fq.at]
+  · simp only [tf.test,tf.sign2_at a b x y v,tf.zero,fq.at]
+  · simp only [tf.test,fq.at,i,j]
+  · simp only [tf.test,fq.at,i,j]
+
+-> tf.cert (a : alg.Root) (b : tf.Root) (f : fq.Form) : Prop := tf.pair a b ∧ tf.test a b f
+
++ tf.cert_iff (a : alg.Root) (b : tf.Root) (f : fq.Form) :
+    tf.cert a b f ↔ ∃ x y, tf.Value a b x y ∧ fq.at x y f
+  constructor
+  · intro h; obtain ⟨x,y,v⟩ := (tf.pair_iff a b).mp h.1
+    exact ⟨x,y,v,(tf.test_at a b x y v f).mp h.2⟩
+  · intro h; obtain ⟨x,y,v,k⟩ := h
+    exact ⟨(tf.pair_iff a b).mpr ⟨x,y,v⟩,(tf.test_at a b x y v f).mpr k⟩
+
+-- Equality works across different defining equations. The interval
+-- check distinguishes different roots of the same specialized equation.
+-> tf.member (a : alg.Root) (b c : tf.Root) : Prop :=
+  0 ≤ tf.sign2 a b (fq.lin c.lo) ∧ tf.sign2 a b (fq.lin c.hi) ≤ 0 ∧ tf.sign2 a b c.rows = 0
+
++ tf.nonneg (u : ℝ) : 0 ≤ cq.sign u ↔ 0 ≤ u
+  by_cases h : 0 < u
+  · rw [cq.pos u h]; constructor <;> intro v <;> linarith
+  · by_cases z : u = 0
+    · rw [z,cq.zero]
+    · rw [cq.neg u (by linarith)]; constructor <;> intro v <;> linarith
+
++ tf.member_at (a : alg.Root) (b c : tf.Root) (x y : ℝ) (v : tf.Value a b x y) :
+    tf.member a b c ↔ c.lo ≤ y ∧ y ≤ c.hi ∧ ic.eval y (bp.at x c.rows) = 0
+  have k : ∀ t, br.value x y (fq.lin t) = y-t
+    intro t; rw [←bp.eval,fq.lin_at,cq.lin_eval]
+  unfold tf.member; simp only [tf.sign2_at a b x y v,k,tf.zero,tf.nonneg,bp.eval]
+  have e := tf.pos (y-c.hi)
+  constructor
+  · intro h; exact ⟨by linarith [h.1],by by_contra bad; linarith [e.mpr (by linarith),h.2.1],h.2.2⟩
+  · intro h; exact ⟨by linarith [h.1],by by_contra bad; linarith [e.mp (by linarith),h.2.1],h.2.2⟩
+
+-> tf.same (a : alg.Root) (b : tf.Root) (c : alg.Root) (d : tf.Root) : Prop :=
+  alg.same a c ∧ tf.member a b d
+
++ tf.same_iff (a : alg.Root) (b : tf.Root) (c : alg.Root) (d : tf.Root) (x y t u : ℝ)
+    (v : tf.Value a b x y) (w : tf.Value c d t u) : tf.same a b c d ↔ x = t ∧ y = u
+  unfold tf.same; rw [alg.same_iff a c x t v.first w.first,tf.member_at a b d x y v]
+  constructor
+  · intro h; rw [←h.1] at w; exact ⟨h.1,w.second.only y h.2.1 h.2.2.1 h.2.2.2⟩
+  · intro h; rw [←h.1,←h.2] at w; exact ⟨h.1,w.second.low,w.second.high,w.second.zero⟩

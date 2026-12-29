@@ -1,0 +1,43 @@
+-- Any number of terms is allowed. If a centered identity
+-- improves on the shifted optimum it must use the 23-label
+-- parameters. The parameters are realized by the cyclic lists.
+import centered_frame_criterion
+import asymmetric_frame_minimum
+
++ fr23.centered : sqf.centered 23 276 fr23.a fr23.b 300 129600
+  intro i a j b l g m h; exact fr23.kernel i j l m a b g h
+
++ sqf.unique (k n : ℕ) (a : 1 < k) (A B : ℕ → ℕ → ℝ)
+    (c x : ℝ) (l : x ≠ 0) (p : sqf.centered k n A B c x)
+    (b : mxp.score (k:ℝ) (mfl.charge k n) < mkc.opt) :
+    k = 23 ∧ n = 276 ∧ c = 300 ∧ 0 < x ∧ sqf.frame k n A B (24*(x/3600)) (x/3600)
+  have t := (sqf.formula k n A B c x).mpr p
+  obtain ⟨a1,_,y,_⟩ := (sfm.improvement x x (by linarith) k n a _ _ _ _ _ _ t).mp b
+  obtain ⟨pos,w,e,g,u,v⟩ := (sqf.characterize k n (by omega) y.symm A B c x l).mp p
+  have r : 0 < ((k:ℝ)+1)*e := mul_pos.real _ _ (by linarith [cast_nonneg.real k]) g
+  have h := (sqf.best k n a y.symm A B _ _ r g v).2.1.mp b
+  rw [h] at y
+  have m : n = 276 := by omega
+  have z : ((23:ℕ):ℝ) = 23 := by decide
+  have f : ((276:ℕ):ℝ) = 276 := by decide
+  rw [h,m,z,f] at w
+  have j : c = 300 := by linarith
+  rw [h,z,j] at u
+  have q : x/3600 = e := by linarith
+  have i : 23+(1:ℝ) = 24 := by decide
+  rw [h,m,z,i] at v
+  rw [h,m,j,q]; exact ⟨by rfl,by rfl,by rfl,pos,v⟩
+
++ sqf.centered_minimum (k n : ℕ) (a : 1 < k) (A B : ℕ → ℕ → ℝ)
+    (c x : ℝ) (l : x ≠ 0) (p : sqf.centered k n A B c x) :
+    mxp.score 23 322 ≤ mxp.score (k:ℝ) (mfl.charge k n) ∧
+      (mxp.score (k:ℝ) (mfl.charge k n) = mxp.score 23 322 ↔ k = 23 ∧ n = 276)
+  have g : k = 23 ∧ n = 276 → mxp.score (k:ℝ) (mfl.charge k n) = mxp.score 23 322
+    intro v; obtain ⟨r,s⟩ := v; have t : ((23:ℕ):ℝ) = 23 := by decide
+    have u : mfl.charge 23 276 = 322 := by decide
+    rw [r,s,t,u]
+  have h : mxp.score 23 322 < mkc.opt := fr23.improves
+  by_cases q : mxp.score (k:ℝ) (mfl.charge k n) < mkc.opt
+  · obtain ⟨z,m,_,_,_⟩ := sqf.unique k n a A B c x l p q
+    exact ⟨by linarith [g ⟨z,m⟩],⟨by intro b; exact ⟨z,m⟩,g⟩⟩
+  · exact ⟨by linarith,⟨by intro v; exfalso; linarith,g⟩⟩

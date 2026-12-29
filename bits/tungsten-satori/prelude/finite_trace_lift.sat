@@ -1,0 +1,43 @@
+-- Repair a symmetric system by one null dyad. On right hand
+-- sides perpendicular to that direction the correction disappears.
+import finite_plane_moments
+import finite_common_image
+
++ fcm.repair (d : ℕ) (G : ℕ → ℕ → ℝ) (m : ℝ)
+    (p : 0 < smq.tr d G) (h : (m-2)*smq.inner d G G < (smq.tr d G)^2)
+    (w : ℕ → ℝ) (u : finite_l2.dot d w w = 1) (v : fbi.orth d d G w) :
+    ∃ c, 0 < smq.tr d (stq.mix 1 c G (smq.dyad w)) ∧
+      (m-1)*smq.inner d (stq.mix 1 c G (smq.dyad w)) (stq.mix 1 c G (smq.dyad w)) <
+        (smq.tr d (stq.mix 1 c G (smq.dyad w)))^2
+  have a : smq.inner d G (smq.dyad w) = 0
+    rw [stq.quadratic]; unfold finite_l2.dot; apply sum_below.eq_zero.real; intro i hi; rw [fp.apply,v i hi]; ring
+  have q : 0 ≤ smq.inner d G G := by unfold smq.inner; apply sum_nonneg.real; intro i hi; exact fp.norm _ _
+  have e : 0 ≤ smq.inner d G G/smq.tr d G
+    have c := mul_div_cancel.real (smq.inner d G G) (smq.tr d G) (by linarith)
+    nlinarith
+  refine ⟨smq.inner d G G/smq.tr d G,?_⟩
+  rw [stq.trace,stq.bilinear,stq.dyad,smq.dyad_inner,a,u]
+  constructor
+  · linarith
+  linarith [fhn.margin m _ _ p q h]
+
++ fcm.null (d : ℕ) (G : ℕ → ℕ → ℝ) (s : smq.sym G)
+    (w : ℕ → ℝ) (v : fbi.orth d d G w) (x : ℕ → ℝ) :
+    finite_l2.dot d w (fbi.map d G x) = 0
+  have e : ∀ i < d, finite_l2.transform d G w i = 0
+    intro i hi; rw [←v i hi,finite_l2.transform,finite_l2.dot]
+    apply sum_below.congr; intro j hj; rw [s j i]; ring
+  rw [←fbi.adjoint]; exact flr.zero d x _ e
+
++ fcm.lift (d : ℕ) (G : ℕ → ℕ → ℝ) (s : smq.sym G)
+    (w : ℕ → ℝ) (u : finite_l2.dot d w w = 1) (v : fbi.orth d d G w)
+    (c : ℝ) (z : ℕ → ℝ) (r : finite_l2.dot d w z = 0)
+    (x : ℕ → ℝ) (h : ∀ i < d, finite_l2.dot d (stq.mix 1 c G (smq.dyad w) i) x = z i) :
+    ∀ i < d, finite_l2.dot d (G i) x = z i
+  have e : finite_l2.dot d w z = finite_l2.dot d w (fbi.map d G x)+c*finite_l2.dot d w x*finite_l2.dot d w w
+    unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_add.real]
+    apply sum_below.congr; intro i hi
+    rw [←h i hi,fpl.update,fbi.map,finite_l2.dot]; ring
+  rw [r,fcm.null d G s w v x,u] at e
+  have g : c*finite_l2.dot d w x = 0 := by linarith
+  intro i hi; rw [←h i hi,fpl.update,g]; ring

@@ -1,0 +1,12 @@
+import finite_projected_welch
+
+-> tjq.drop (i j : ℕ) : ℝ := if i = 2 ∧ j = 2 then 1 else 0
+
++ tjq.proj : fp.proj 3 tjq.drop ∧ fp.loss 3 tjq.drop = 2
+  decide
+
++ tjq.tight : ((2:ℝ)*1)^2 = ftd.square 3 2 fp.unit*fp.loss 3 tjq.drop
+  decide
+
++ tjq.empty : ((0:ℝ)*7)^2 ≤ ftd.square 3 0 fp.unit*fp.loss 3 fp.unit
+  exact fqh.welch 3 0 fp.unit fp.unit 7 (fp.id 3) (by intro i hi; omega) (by intro i hi; omega)

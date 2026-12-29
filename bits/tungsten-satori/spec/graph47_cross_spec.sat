@@ -1,0 +1,14 @@
+import graph47_cross
+
++ tgr.degree (F A : ℕ → ℕ → ℝ) (u : srg.regular 165 36 3 9 F) (a : g47.class 320 F A) :
+    (∑ j < 320, g47.small A 319 j) = 99
+  exact (g47.row_graph F A u a).2.1 319 (by decide)
+
++ tgr.cross_count (F A : ℕ → ℕ → ℝ) (u : srg.regular 165 36 3 9 F) (a : g47.class 320 F A)
+    (x : ℕ → ℝ) (v : g47.cross A x) : (∑ i < 320, g47.short A x i) = 176
+  exact g47.short_count F A u a x v
+
++ tgr.overlap (F A : ℕ → ℕ → ℝ) (u : srg.regular 165 36 3 9 F) (a : g47.class 320 F A)
+    (x y : ℕ → ℝ) (b : g47.cross A x) (d : g47.cross A y) (p : finite_l2.dot 165 x y = 21) :
+    finite_l2.dot 320 (g47.short A x) (g47.short A y) = 86
+  rw [g47.overlap F A u a x y b d,p]; decide

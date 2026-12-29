@@ -1,0 +1,39 @@
+-- An interior negative stationary value contributes four.
+-- Flat sections need only their endpoint tests.
+import section_query
+
+-> bp.loss (s p : list (list ℝ)) : list (list ℝ) :=
+  bp.sub (bp.query s (br.mul p p)) (bp.query s p)
+
++ bp.loss_at (s p : list (list ℝ)) (nz : ¬bp.zeros s) :
+    bp.generic (fun x => cq.sum x (bp.loss s p) = cq.net (cq.loss (bp.at x s) (bp.at x p)) 0 1)
+  apply bp.lift _ _ (bp.both _ _ (bp.query_at s (br.mul p p) nz) (bp.query_at s p nz))
+  intro x u; unfold bp.loss; rw [bp.sub_at,u.1,u.2,bp.mul]
+  unfold cq.net; unfold cq.loss; ring
+
++ bp.weight (s p : list (list ℝ)) (nz : ¬bp.zeros s) :
+    bp.generic (fun x => 0 ≤ cq.sum x (bp.loss s p) ∧
+      (cq.sum x (bp.loss s p) = 0 ↔ cq.good (bp.at x s) (bp.at x p) 0 1))
+  apply bp.lift _ _ (bp.both _ _ (bp.live s nz) (bp.loss_at s p nz)); intro x u
+  rw [u.2]; constructor
+  · have w := cq.monotone _ (cq.loss_germs (bp.at x s) (bp.at x p)) 0 1 (by decide) (cq.loss_rises _ _ u.1 0 1)
+    unfold cq.net; linarith
+  · exact cq.no_loss _ _ u.1 0 1 (by decide)
+
+-> bp.critical (p : list (list ℝ)) : list (list ℝ) :=
+  if bp.zeros (bp.slope p) then [] else bp.loss (bp.slope p) p
+
++ bp.critical_at (p : list (list ℝ)) :
+    bp.generic (fun x => 0 ≤ cq.sum x (bp.critical p) ∧
+      (ic.on_interval 0 1 (bp.at x p) ↔
+        0 ≤ ic.eval x (bp.plug 0 p) ∧ 0 ≤ ic.eval x (bp.plug 1 p) ∧ cq.sum x (bp.critical p) = 0))
+  unfold bp.critical; by_cases z : bp.zeros (bp.slope p)
+  · rw [if_pos z]; apply bp.always; intro x
+    have i := bp.zeros_at (bp.slope p) z x; rw [bp.slope_at] at i
+    rw [bp.plug_at,bp.plug_at]
+    refine ⟨by decide,?_⟩; constructor
+    · intro h; exact ⟨h 0 (by decide) (by decide),h 1 (by decide) (by decide),rfl⟩
+    · intro h t a b; rw [ic.constant_of_flat _ i t 0]; exact h.1
+  · rw [if_neg z]; apply bp.lift _ _ (bp.weight (bp.slope p) p z)
+    intro x u; refine ⟨u.1,?_⟩
+    rw [bp.plug_at,bp.plug_at,u.2,bp.slope_at,cq.critical _ 0 1 (by decide)]

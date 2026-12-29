@@ -1,0 +1,20 @@
+-- The strict endpoint is twenty-one vacancies for k=47.
+import finite_double_completion
+
++ fjn.twenty_one_cut : fxt.cutoff 47 1128 1107 7
+  exact fjn.threshold 47 1107 21 (by decide) (by decide) (by decide) 7 (by decide) (by decide)
+
++ fjn.prefix (n : ℕ) (l : 1107 ≤ n) (u : n ≤ 1128)
+    (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 n A A 48 1) :
+    ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < n, B i = A i) ∧
+      ∀ x, finite_l2.dot 47 x x = 7 →
+        ((∀ i < n, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, n ≤ i ∧ fqh.line 47 x (B i))
+  have r : ((47:ℕ):ℝ)+1 = 48 := by decide
+  rw [←r] at h
+  exact fxt.recognize 47 1128 1107 7 fjn.twenty_one_cut n l u (by left; omega) A h
+
++ fjn.twenty_one (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1107 A A 48 1) :
+    ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1107, B i = A i) ∧
+      ∀ x, finite_l2.dot 47 x x = 7 →
+        ((∀ i < 1107, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, 1107 ≤ i ∧ fqh.line 47 x (B i))
+  exact fjn.prefix 1107 (by decide) (by decide) A h

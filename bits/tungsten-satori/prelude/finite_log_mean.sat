@@ -1,0 +1,39 @@
+-- A geometric mean bound for any nonempty finite family is
+-- equivalent to all arithmetic mean bounds after product-one
+-- rescaling. This works for real data without extracting roots.
+import cyclic_log_mean
+
++ flm.amgm (n : ℕ) (t : ℝ) (p : 0 < t) (x : ℕ → ℝ)
+    (h : (n:ℝ)*log t ≤ ∑ i < n, x i) :
+    (n:ℝ)*t ≤ ∑ i < n, exp (x i)
+  have f := sum_le.real (fun i => t*(1+(x i-log t))) (fun i => exp (x i)) n (by intro i hi; exact clm.tangent _ t p)
+  rw [sum_const_mul.real,sum_add.real,sum_const.real,sum_sub.real,sum_const.real] at f
+  linarith [mul_le_mul_of_nonneg_left.real _ _ _ h (le_of_lt.real _ _ p)]
+
++ flm.rescale (n : ℕ) (hn : 0 < n) (x : ℕ → ℝ) (a : ∀ i < n, 0 < x i) (t : ℝ) (p : 0 < t) :
+    (n:ℝ)*log t ≤ (∑ i < n, log (x i)) ↔ ∀ z : ℕ → ℝ, (∑ i < n, z i) = 0 →
+      (n:ℝ)*t ≤ ∑ i < n, x i*exp (z i)
+  constructor
+  · intro h z b
+    have f : (n:ℝ)*log t ≤ ∑ i < n, (log (x i)+z i)
+      rw [sum_add.real,b]; linarith
+    have u := flm.amgm n t p _ f
+    have e : (∑ i < n, exp (log (x i)+z i)) = ∑ i < n, x i*exp (z i)
+      apply sum_below.congr; intro i hi; rw [exp_add,exp_log _ (a i hi)]
+    rw [e] at u; exact u
+  · intro h
+    have u := (cast_lt.real 0 n).mpr hn; rw [cast_zero.real] at u
+    let m := (∑ i < n, log (x i))/(n:ℝ)
+    have e : (n:ℝ)*m = ∑ i < n, log (x i)
+      rw [m_def,mul_comm.real,mul_div_cancel.real _ _ (by linarith)]
+    have f : (∑ i < n, (m-log (x i))) = 0
+      rw [sum_sub.real,sum_const.real,e]; ring
+    have r := h (fun i => m-log (x i)) f
+    have v : (∑ i < n, x i*exp (m-log (x i))) = (n:ℝ)*exp m
+      apply sum_below.eq_const.real
+      intro i hi; rw [exp_sub,exp_log _ (a i hi),mul_comm.real,mul_div_cancel.real _ _ (by linarith [a i hi])]
+    rw [v] at r
+    have b : t ≤ exp m
+      by_contra bad; linarith [mul_lt_mul_of_pos_left.real (exp m) t _ (by linarith) u]
+    have k := (exp_le_exp (log t) m).mp (by rw [exp_log t p]; exact b)
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ k (le_of_lt.real _ _ u)]

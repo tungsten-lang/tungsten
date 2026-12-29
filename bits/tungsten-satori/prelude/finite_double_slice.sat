@@ -1,0 +1,53 @@
+-- Remove two independent normals from the equations defining F.
+import finite_signed_projection_map
+
++ fjn.slice (d c : ℕ) (F : α → ℕ → ℝ) (r : fcm.range d (c+1+1) F)
+    (v w : ℕ → ℝ) (a : finite_l2.dot d v v = 1) (p0 : fpl.normal d F v)
+    (e : finite_l2.dot d w w = 1) (p : fpl.normal d F w) (orth : finite_l2.dot d v w = 0) :
+    ∃ V, ∀ z, finite_l2.dot d v z = 0 → finite_l2.dot d w z = 0 → fbi.orth d c V z → fpl.inside d F z
+  obtain ⟨U,h⟩ := fvc.slice d (c+1) F r v a p0
+  have q : ∃ i < c+1, finite_l2.dot d (U i) w ≠ 0
+    by_contra bad
+    obtain ⟨x,t⟩ := h w orth (by intro i hi; by_contra m; exact bad ⟨i,hi,m⟩)
+    have l := t w; rw [p x,e] at l; linarith
+  obtain ⟨i,hi,a⟩ := q
+  let b := fun j => finite_l2.dot d (U j) w/finite_l2.dot d (U i) w
+  let V := fun j l => U j l-b j*U i l
+  refine ⟨fun j => V (rank.omit c i j),?_⟩
+  intro z g0 g t
+  let s := finite_l2.dot d (U i) z/finite_l2.dot d (U i) w
+  let y := fun l => z l-s*w l
+  have m : fbi.orth d (c+1) U y
+    intro j hj
+    have j0 : finite_l2.dot d (V j) z = 0
+      by_cases l : j = i
+      · rw [l,V_def,fp.subtract,b_def]; field_simp
+      by_cases u : j = c
+      · have v := t i (by omega); rw [rank.omit,if_pos (by rfl),←u] at v; exact v
+      have v := t j (by omega); rw [rank.omit,if_neg l] at v; exact v
+    rw [V_def,fp.subtract,b_def] at j0
+    rw [finite_l2.dot_comm,y_def,fp.subtract,finite_l2.dot_comm d z,finite_l2.dot_comm d w,s_def]
+    have z0 : finite_l2.dot d (U j) z = b j*finite_l2.dot d (U i) z := by rw [b_def]; linarith
+    rw [z0,b_def]; field_simp
+  obtain ⟨x,u⟩ := h y (by rw [finite_l2.dot_comm,y_def,fp.subtract,finite_l2.dot_comm d z,finite_l2.dot_comm d w,g0,orth]; ring) m
+  have v := u w
+  rw [p x,finite_l2.dot_comm,y_def,fp.subtract,e,finite_l2.dot_comm,g] at v
+  have s0 : s = 0 := by linarith
+  refine ⟨x,?_⟩; intro l
+  rw [←u,finite_l2.dot_comm d l y,y_def,fp.subtract,s0,finite_l2.dot_comm]; ring
+
++ fjn.two (d c : ℕ) (F G : α → ℕ → ℝ) (a : ℝ) (S : α → ℕ → ℝ)
+    (e : S = fvc.avg d F G a) (h : fhn.pair d F G) (b : a*a = 1) (o : fvc.onto d S)
+    (r : fcm.range d (c+1+1) F) (v w : ℕ → ℝ) (u0 : finite_l2.dot d v v = 1)
+    (p0 : fpl.normal d F v) (q0 : fpl.normal d G v) (u : finite_l2.dot d w w = 1)
+    (p : fpl.normal d F w) (q : fpl.normal d G w) (orth : finite_l2.dot d v w = 0) :
+    fjn.cut d c F G a S
+  obtain ⟨V,f⟩ := fjn.slice d c F r v w u0 p0 u p orth
+  obtain ⟨P,g⟩ := choice.function (fun z x => ∀ y, finite_l2.dot d z (S y) = finite_l2.dot d (S x) (S y)) o
+  refine ⟨fun j => S (P (V j)),?_⟩; intro z t
+  have m : fbi.orth d c V (S (P z))
+    intro i hi; rw [g,finite_l2.dot_comm,←g z,finite_l2.dot_comm]; exact t i hi
+  have n : finite_l2.dot d w (S (P z)) = 0 := by rw [e,fvc.right,p (P z),q (P z)]; ring
+  obtain ⟨x,s,l⟩ := fvc.section d F G a S e h b (P z) (f _ (fjn.normal d F G a S e v p0 q0 (P z)) n m)
+  refine ⟨x,s,?_⟩; intro v
+  rw [g z,finite_l2.dot_comm,l,finite_l2.dot_comm d (S v),fvc.dot,e,fvc.same d _ _ _ x s]

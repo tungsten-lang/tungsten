@@ -1,0 +1,114 @@
+-- Force a comparable pair a ≤ b to have equal value. Allow a witness
+-- comparing x*a^n and y*b^n for some n. The enlarged preorder is
+-- safe exactly when its diagonals still escape each fixed bound.
+import strassen_existence
+
+-> sc.rounds (B : seg.Ops α) (R : α → α → Prop) (a b : α) : ℕ → α → α → Prop
+  | 0, x, y => R x y
+  | n+1, x, y => sc.rounds B R a b n (B.mul x a) (B.mul y b)
+
+-> sc.tie (B : seg.Ops α) (R : α → α → Prop) (a b x y : α) : Prop :=
+  ∃ n, sc.rounds B R a b n x y
+
++ sc.tie_sub (B : seg.Ops α) (R : α → α → Prop) (a b : α) : sc.sub R (sc.tie B R a b)
+  intro x y r; exact ⟨0,r⟩
+
++ sc.rounds_eq (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (a b : α) (n : ℕ) :
+    ∀ x y, sc.rounds B R a b n x y ↔ R (B.mul x (seg.power B a n)) (B.mul y (seg.power B b n))
+  induction n with x y n ih x y
+  · simp only [sc.rounds,seg.power]
+    have u := h.laws.unit x; have v := h.laws.unit y
+    have l := h.trans _ _ _ (h.laws.times x B.one) u.1
+    have r := h.trans _ _ _ v.2 (h.laws.times B.one y)
+    have p := h.trans _ _ _ u.2 (h.laws.times B.one x)
+    have q := h.trans _ _ _ (h.laws.times y B.one) v.1
+    constructor
+    · intro e; exact sc.chain B R h _ x y _ l e r
+    · intro e; exact sc.chain B R h x _ _ y p e q
+  · have step : ∀ z w, sc.same R (B.mul (B.mul z w) (seg.power B w n)) (B.mul z (seg.power B w (n+1)))
+      intro z w
+      have t := h.laws.assoc z (seg.power B w n) w
+      exact ⟨h.trans _ _ _ (sc.cross B R h z w (seg.power B w n)) t.1,h.trans _ _ _ t.2 (sc.cross B R h z (seg.power B w n) w)⟩
+    rw [succ_eq_add_one.nat]; simp only [sc.rounds]; rw [ih]
+    constructor
+    · intro e; exact sc.chain B R h _ _ _ _ (step x a).2 e (step y b).1
+    · intro e; exact sc.chain B R h _ _ _ _ (step x a).1 e (step y b).2
+
++ sc.rounds_mono (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (a b : α)
+    (n : ℕ) (x y u v : α) (p : R x u) (q : sc.rounds B R a b n u v) (r : R v y) :
+    sc.rounds B R a b n x y
+  rw [sc.rounds_eq B R h] at q ⊢
+  exact sc.chain B R h _ _ _ _ (h.mul _ _ (seg.power B a n) p) q (h.mul _ _ (seg.power B b n) r)
+
++ sc.rounds_mul (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (a b : α)
+    (n : ℕ) (x y z : α) (p : sc.rounds B R a b n x y) :
+    sc.rounds B R a b n (B.mul x z) (B.mul y z)
+  rw [sc.rounds_eq B R h] at p ⊢
+  exact sc.chain B R h _ _ _ _ (sc.cross B R h x z (seg.power B a n)) (h.mul _ _ z p) (sc.cross B R h y (seg.power B b n) z)
+
++ sc.rounds_trans (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (a b : α) (n : ℕ) :
+    ∀ m x y z, sc.rounds B R a b n x y → sc.rounds B R a b m y z → sc.rounds B R a b (m+n) x z
+  induction n with m x y z p q n ih m x y z p q
+  · rw [add_zero.nat]; exact sc.rounds_mono B R h a b m x z y z p q (h.refl z)
+  · have t := sc.rounds_mul B R h a b m y z b q
+    rw [succ_eq_add_one.nat,←add_assoc.nat]
+    exact ih m (B.mul x a) (B.mul y b) (B.mul z b) p t
+
++ sc.rounds_add (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (a b : α) (ab : R a b) (n : ℕ) :
+    ∀ x y z, sc.rounds B R a b n x y → sc.rounds B R a b n (B.add x z) (B.add y z)
+  induction n with x y z p n ih x y z p
+  · exact h.add x y z p
+  · have t := ih (B.mul x a) (B.mul y b) (B.mul z a) p
+    have u := sc.add_left B R h (B.mul y b) _ _ (sc.mul_left B R h z a b ab)
+    have v := h.trans _ _ _ u (h.laws.dist y z b).2
+    exact sc.rounds_mono B R h a b n _ _ _ _ (h.laws.dist x z a).1 t v
+
++ sc.tie_order (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (a b : α) (ab : R a b) :
+    sc.Order B (sc.tie B R a b)
+  have inc := sc.tie_sub B R a b
+  refine ⟨sc.push B R _ h.laws inc,?_,?_,?_,?_⟩
+  · intro x; exact inc x x (h.refl x)
+  · intro x y z p q; obtain ⟨n,u⟩ := p; obtain ⟨m,v⟩ := q
+    exact ⟨m+n,sc.rounds_trans B R h a b n m x y z u v⟩
+  · intro x y z p; obtain ⟨n,u⟩ := p; exact ⟨n,sc.rounds_add B R h a b ab n x y z u⟩
+  · intro x y z p; obtain ⟨n,u⟩ := p; exact ⟨n,sc.rounds_mul B R h a b n x y z u⟩
+
+-- Precisely the valuations attaining equality survive tightening.
++ sc.tie_val (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (a b : α) (ab : R a b) (V : α → ℝ) :
+    sc.Val B (sc.tie B R a b) V ↔ sc.Val B R V ∧ V a = V b
+  constructor
+  · intro v; have inc := sc.tie_sub B R a b
+    have ba : sc.tie B R a b b a := by exact ⟨1,h.laws.times b a⟩
+    refine ⟨⟨v.one,v.positive,?_,v.add,v.mul⟩,le_antisymm.real _ _ (v.mono _ _ (inc a b ab)) (v.mono _ _ ba)⟩
+    intro x y r; exact v.mono _ _ (inc x y r)
+  · intro e; obtain ⟨v,eq⟩ := e
+    have step : ∀ n x y, sc.rounds B R a b n x y → V x ≤ V y
+      intro n; induction n with x y p n ih x y p
+      · exact v.mono x y p
+      · have r := ih (B.mul x a) (B.mul y b) p
+        rw [v.mul,v.mul,eq] at r
+        by_contra bad
+        have t := mul_lt_mul_of_pos_right.real (V y) (V x) (V b) (by linarith) (v.positive b)
+        linarith
+    refine ⟨v.one,v.positive,?_,v.add,v.mul⟩
+    intro x y p; obtain ⟨n,q⟩ := p; exact step n x y q
+
++ sc.tight_iff (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (cap : sc.bounded B R)
+    (a b : α) (ab : R a b) :
+    (∃ V, sc.Val B R V ∧ V a = V b) ↔ sc.unbounded_diagonals B (sc.tie B R a b)
+  have o := sc.tie_order B R h a b ab
+  have c := sc.lift_bound B R _ (sc.tie_sub B R a b) cap
+  rw [←sc.safe_iff B _ o c,←sc.val_iff B _ o c]
+  constructor
+  · intro p; obtain ⟨V,v⟩ := p; exact ⟨V,(sc.tie_val B R h a b ab V).mpr v⟩
+  · intro p; obtain ⟨V,v⟩ := p; exact ⟨V,(sc.tie_val B R h a b ab V).mp v⟩
+
++ sc.num_power (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (k n : ℕ) (pk : 0 < k) :
+    sc.same R (seg.power B (sc.num B k) n) (sc.num B (k^n))
+  induction n with n ih
+  · rw [pow_zero.nat]; exact ⟨h.refl B.one,h.refl B.one⟩
+  · rw [succ_eq_add_one.nat,pow_succ.nat]
+    have t := sc.num_mul B R h (k^n) k (pow_pos.nat k n pk) pk
+    exact ⟨h.trans _ _ _ (h.mul _ _ (sc.num B k) ih.1) t.1,h.trans _ _ _ t.2 (h.mul _ _ (sc.num B k) ih.2)⟩

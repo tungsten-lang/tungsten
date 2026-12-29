@@ -1,0 +1,55 @@
+-- Enlarge a diagonal P to Q while keeping a separate ab wire.
+-- The path edges carry v and v+u. At the middle vertex only
+-- their difference is visible in the output.
+import dyadic_additive_order
+import dyadic_cycle_order
+
+-> dpath.dst (d : ℕ) (Q : ℕ → Prop) (u v : ℕ) : ℕ → ℕ :=
+  da.pair (dj.label Q u) (dj.label (dj.ends d (d+1)) v)
+
+-> dpath.src (d i : ℕ) (P : ℕ → Prop) (u v w : ℕ) : ℕ → ℕ :=
+  da.pair (dj.label P u) (da.pair (dj.label (dj.ends i (d+1)) v) (dj.label (dj.ends d i) w))
+
+-> dpath.allow (d i K : ℕ) (P Q : ℕ → Prop) (s x y : ℕ) : Prop :=
+  ∃ a < K, ∃ b < K, x = dpath.dst d Q a b s ∧ y = dpath.src d i P a b (b+a) s
+
+-> dpath.matching (d : ℕ) (Q : ℕ → Prop) (x : ℕ → ℕ) (u v : ℕ) : Prop :=
+  ∀ s < d+2, x s = dpath.dst d Q u v s
+
+-> dpath.hit (d i K : ℕ) (P Q : ℕ → Prop) (x : ℕ → ℕ) (u v w : ℕ) : Prop :=
+  ∀ s < d+2, dpath.allow d i K P Q s (x s) (dpath.src d i P u v w s)
+
+-> dpath.sites (d i : ℕ) (P Q : ℕ → Prop) : Prop :=
+  i < d ∧ P (d+1) ∧ P d ∧ (∀ s < d+2, Q s ↔ P s ∨ s = i)
+
++ dpath.left (d i K : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q)
+    (x : ℕ → ℕ) (u v w : ℕ) (t : dpath.hit d i K P Q x u v w) :
+    x (d+1) = db.pair u v ∧ u < K ∧ v < K
+  obtain ⟨a,ha,b,hb,f,g⟩ := t (d+1) (by omega)
+  have l : dj.ends i (d+1) (d+1) := by right; rfl
+  have r : dj.ends d (d+1) (d+1) := by right; rfl
+  have q := (h.2.2.2 (d+1) (by omega)).mpr (by left; exact h.2.1)
+  simp only [dpath.dst,dpath.src,da.pair,da.pairs,dj.label,if_pos h.2.1,if_pos l,if_pos r,if_pos q] at f g
+  rw [g.1,g.2.1]; exact ⟨f,ha,hb⟩
+
++ dpath.right (d i K : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q)
+    (x : ℕ → ℕ) (u v w : ℕ) (t : dpath.hit d i K P Q x u v w) :
+    ∃ b, x d = db.pair u b ∧ w = b+u
+  obtain ⟨a,ha,b,hb,f,g⟩ := t d (by omega)
+  have l : dj.ends d i d := by left; rfl
+  have r : dj.ends d (d+1) d := by left; rfl
+  have q := (h.2.2.2 d (by omega)).mpr (by left; exact h.2.2.1)
+  simp only [dpath.dst,dpath.src,da.pair,da.pairs,dj.label,if_pos h.2.2.1,if_pos l,if_pos r,if_pos q] at f g
+  rw [g.1]; exact ⟨b,f,g.2.2⟩
+
++ dpath.middle (d i K : ℕ) (P Q : ℕ → Prop) (h : dpath.sites d i P Q)
+    (x : ℕ → ℕ) (u v w : ℕ) (t : dpath.hit d i K P Q x u v w) :
+    ∃ a, x i = db.pair a 0 ∧ w = v+a
+  have hi := h.1
+  obtain ⟨a,ha,b,hb,f,g⟩ := t i (by omega)
+  have l : dj.ends i (d+1) i := by left; rfl
+  have r : dj.ends d i i := by right; rfl
+  have z : ¬dj.ends d (d+1) i := by unfold dj.ends; omega
+  have q := (h.2.2.2 i (by omega)).mpr (by right; rfl)
+  simp only [dpath.dst,dpath.src,da.pair,da.pairs,dj.label,if_pos l,if_pos r,if_neg z,if_pos q] at f g
+  exact ⟨a,f,by rw [g.2.1,g.2.2]⟩

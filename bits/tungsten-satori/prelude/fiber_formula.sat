@@ -1,0 +1,57 @@
+-- Boolean sign conditions on a single pair of real numbers.
+-- Either variable can be fixed without changing the meaning.
+import fiber_query
+import sign_decision
+
+inductive fq.Form | fq_pos (p : list (list ℝ)) | fq_eq (p : list (list ℝ)) | fq_or (a : fq.Form) (b : fq.Form) | fq_and (a : fq.Form) (b : fq.Form)
+
+-> fq.at (x y : ℝ) : fq.Form → Prop
+  | fq_pos p => 0 < br.value x y p
+  | fq_eq p => br.value x y p = 0
+  | fq_or a b => fq.at x y a ∨ fq.at x y b
+  | fq_and a b => fq.at x y a ∧ fq.at x y b
+
+-> fq.fiber (x : ℝ) : fq.Form → qf.Form
+  | fq_pos p => qf_pos (bp.at x p)
+  | fq_eq p => qf_eq (bp.at x p)
+  | fq_or a b => qf_or (fq.fiber x a) (fq.fiber x b)
+  | fq_and a b => qf_and (fq.fiber x a) (fq.fiber x b)
+
+-> fq.line (y : ℝ) : fq.Form → qf.Form
+  | fq_pos p => qf_pos (bp.plug y p)
+  | fq_eq p => qf_eq (bp.plug y p)
+  | fq_or a b => qf_or (fq.line y a) (fq.line y b)
+  | fq_and a b => qf_and (fq.line y a) (fq.line y b)
+
++ fq.fiber_at (x y : ℝ) (f : fq.Form) : qf.at y (fq.fiber x f) ↔ fq.at x y f
+  induction f with p p a b i j a b i j
+  · simp only [fq.fiber,qf.at,fq.at,bp.eval]
+  · simp only [fq.fiber,qf.at,fq.at,bp.eval]
+  · simp only [fq.fiber,qf.at,fq.at,i,j]
+  · simp only [fq.fiber,qf.at,fq.at,i,j]
+
++ fq.line_at (x y : ℝ) (f : fq.Form) : qf.at x (fq.line y f) ↔ fq.at x y f
+  induction f with p p a b i j a b i j
+  · simp only [fq.line,qf.at,fq.at,bp.plug_at,bp.eval]
+  · simp only [fq.line,qf.at,fq.at,bp.plug_at,bp.eval]
+  · simp only [fq.line,qf.at,fq.at,i,j]
+  · simp only [fq.line,qf.at,fq.at,i,j]
+
+-> fq.neg : fq.Form → fq.Form
+  | fq_pos p => fq_or (fq_eq p) (fq_pos (br.scale bp.minus p))
+  | fq_eq p => fq_or (fq_pos p) (fq_pos (br.scale bp.minus p))
+  | fq_or a b => fq_and (fq.neg a) (fq.neg b)
+  | fq_and a b => fq_or (fq.neg a) (fq.neg b)
+
++ fq.minus (x : ℝ) : ic.eval x bp.minus = -1
+  unfold bp.minus; simp only [ic.eval]; ring
+
++ fq.neg_fiber (x : ℝ) (f : fq.Form) : fq.fiber x (fq.neg f) = qf.neg (fq.fiber x f)
+  induction f with p p a b i j a b i j
+  · simp only [fq.neg,fq.fiber,qf.neg,bp.scale,fq.minus,qf.opposite]
+  · simp only [fq.neg,fq.fiber,qf.neg,bp.scale,fq.minus,qf.opposite]
+  · simp only [fq.neg,fq.fiber,qf.neg,i,j]
+  · simp only [fq.neg,fq.fiber,qf.neg,i,j]
+
++ fq.neg_at (f : fq.Form) (x y : ℝ) : fq.at x y (fq.neg f) ↔ ¬fq.at x y f
+  rw [←fq.fiber_at,fq.neg_fiber,qf.neg_at,fq.fiber_at]

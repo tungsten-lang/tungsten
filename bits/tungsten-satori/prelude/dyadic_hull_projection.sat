@@ -1,0 +1,60 @@
+-- Put all the loss from the common upper price on a cheapest
+-- edge. The other two attain the upper price simultaneously.
+import dyadic_price_hull
+
+-> dwg.least (a b c : ℕ) : ℕ := min a (min b c)
+
+-> dwg.limits (cs : list dwg.Cap) (a b c : ℕ) (L h : ℝ) : Prop :=
+  ∀ x y z, dwg.hull cs L x y z → (a:ℝ)*x+(b:ℝ)*y+(c:ℝ)*z ≤ h
+
++ dwg.cheapest (a b c : ℕ) (x y z u : ℝ) (i : x ≤ u) (j : y ≤ u) (k : z ≤ u) :
+    (a:ℝ)*x+(b:ℝ)*y+(c:ℝ)*z ≤ ((a+b+c:ℕ):ℝ)*u-((dwg.least a b c):ℝ)*(3*u-(x+y+z))
+  let m := dwg.least a b c
+  have l : m ≤ a ∧ m ≤ b ∧ m ≤ c
+    rw [m_def]; unfold dwg.least; rw [←le_min_iff.nat,←le_min_iff.nat]; omega
+  have w : ∀ r : ℕ, m ≤ r → ∀ v : ℝ, v ≤ u → (m:ℝ)*(u-v) ≤ (r:ℝ)*(u-v)
+    intro r p v t; exact mul_le_mul_of_nonneg_right.real _ _ _ ((cast_le.real _ _).mpr p) (by linarith)
+  have f := w a l.1 x i; have g := w b l.2.1 y j; have t := w c l.2.2 z k
+  rw [m_def] at f g t; rw [cast_add.real,cast_add.real]; linarith
+
++ dwg.attain (cs : list dwg.Cap) (a b c : ℕ) (L h : ℝ) (j : dwg.limits cs a b c L h)
+    (u w : ℝ) (v : u ≤ L) (i : 0 ≤ w) (l : w ≤ u)
+    (r : ∀ t ∈ cs, dwg.bound t (3*u-w) u L) :
+    ((a+b+c:ℕ):ℝ)*u-((dwg.least a b c):ℝ)*w ≤ h
+  have p : ∀ x y z : ℝ, 0 ≤ x → x ≤ u → 0 ≤ y → y ≤ u → 0 ≤ z → z ≤ u → x+y+z = 3*u-w →
+      (a:ℝ)*x+(b:ℝ)*y+(c:ℝ)*z ≤ h
+    intro x y z f g k m n q e; apply j x y z
+    refine ⟨u,v,f,g,k,m,n,q,?_⟩; rw [e]; exact r
+  rw [cast_add.real,cast_add.real]; unfold dwg.least
+  obtain s | t := min_cases.nat a (min b c)
+  · rw [s.1]; linarith [p (u-w) u u (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by ring)]
+  · rw [t.1]; obtain f | g := min_cases.nat b c
+    · rw [f.1]; linarith [p u (u-w) u (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by ring)]
+    · rw [g.1]; linarith [p u u (u-w) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by linarith) (by ring)]
+
++ dwg.project (cs : list dwg.Cap) (ok : all dwg.legal cs) (a b c : ℕ) (L h : ℝ) (pos : 0 ≤ L) :
+    dwg.limits cs a b c L h ↔
+      envp.limit (envp.ceiling :: map dwg.line cs) (a+b+c) (dwg.least a b c) L h
+  constructor
+  · intro t w u p q
+    obtain ⟨j,r⟩ := (dwg.region cs L w u).mp q
+    by_cases i : w ≤ u
+    · exact dwg.attain cs a b c L h t u w j p i r
+    · have f : ∀ v : ℝ, 0 ≤ v → v ≤ L → ((a+b+c:ℕ):ℝ)*v-((dwg.least a b c):ℝ)*v ≤ h
+        intro v e l; apply dwg.attain cs a b c L h t v v l e (by linarith)
+        intro k m; have g := (list.all_mem _ _ k m ok).2
+        have bnd := (cast_le.real _ _).mpr g
+        have n : ((2:ℕ):ℝ) = 2 := by decide
+        rw [cast_add.real,cast_mul.real,n] at bnd
+        unfold dwg.bound
+        linarith [mul_le_mul_of_nonneg_right.real _ _ _ bnd e,mul_le_mul_of_nonneg_left.real _ _ _ l (cast_nonneg.real k.d)]
+      by_cases x : 0 ≤ u
+      · have y : u ≤ w := by linarith
+        linarith [f u x j,mul_le_mul_of_nonneg_left.real _ _ _ y (cast_nonneg.real (dwg.least a b c))]
+      · have y : u ≤ 0 := by linarith
+        linarith [f 0 (by decide) pos,mul_le_mul_of_nonneg_left.real _ _ _ y (cast_nonneg.real (a+b+c)),mul_nonneg.real _ _ (cast_nonneg.real (dwg.least a b c)) p]
+  · intro t x y z v; obtain ⟨u,j,f,g,k,m,n,q,r⟩ := v
+    apply le_trans.real _ _ _ (dwg.cheapest a b c x y z u g m q)
+    apply t (3*u-(x+y+z)) u (by linarith)
+    rw [dwg.region]; have e : 3*u-(3*u-(x+y+z)) = x+y+z := by ring
+    rw [e]; exact ⟨j,r⟩

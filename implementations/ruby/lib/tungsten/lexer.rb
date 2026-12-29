@@ -686,7 +686,15 @@ module Tungsten
       elsif (text = scan(%r[(?<=^|\s)((?://|\|\||&&|\*\*|%%|~~|<<|>>)=)(?=\s|$)]))
         token text.to_sym
 
-      elsif (text = scan(/↑↑|[∘∈∉∪∩⊆]/))
+      elsif (text = scan(/↑↑|[∘∈∉∪∩⊆⊙⊗]/))
+        token text.to_sym
+
+      # Operator definitions such as -> */1(Number), -> //1(Vector).
+      # Leave <( to the grouping rule. The parser also accepts that
+      # fused token for a less-than method with named parameters.
+      elsif (text = scan(%r{(?:<=>|==|!=|<=|>=|<<|>>|//|[>+*/%-])(?=\(|/\d)|<(?=/\d)|/(?=\d)}))
+        token text.to_sym
+      elsif %i[NAME TYPE CONSTANT ID INT].include?(@prev_token_type) && (text = scan(/<(?=[a-zA-Z0-9_])|>/))
         token text.to_sym
 
       # math operators

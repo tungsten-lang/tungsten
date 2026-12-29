@@ -1,0 +1,96 @@
+-- On [l,h] compare a(h,y) against b(l,y). A stronger test on a
+-- wide strip can be replaced by the same test on its two halves.
+-- Keep subdivision depth and univariate search depth independent.
+import bivariate_affine
+import bivariate_strips
+
+-> bi.test (a b : sc.Expr) (n : ℕ) (l h : ℝ) : Prop :=
+  ic.solve 1 2 n (bi.gap a b l h) = ic_yes
+
+-> bi.check (a b : sc.Expr) (n : ℕ) : ℕ → ℝ → ℝ → Prop
+  | 0, l, h => bi.test a b n l h
+  | k+1, l, h => bi.test a b n l h ∨ (bi.check a b n k l ((l+h)/2) ∧ bi.check a b n k ((l+h)/2) h)
+
++ bi.check_ok (a b : sc.Expr) (n k : ℕ) :
+    ∀ l h, 1 ≤ l → bi.check a b n k l h → bi.on_box a b l h
+  have leaf : ∀ l h, 1 ≤ l → bi.test a b n l h → bi.on_box a b l h
+    intro l h lo p x y u v r s
+    have e := ic.yes_sound 1 2 (by decide) n (bi.gap a b l h) p y r s
+    rw [bi.gap_eval] at e
+    have a1 := (bi.mono a x y h y (by linarith) (by linarith) v (by linarith)).2
+    have b1 := (bi.mono b l y x y (by linarith) (by linarith) u (by linarith)).2
+    linarith
+  induction k with l h lo p k ih l h lo p
+  · exact leaf l h lo p
+  · change bi.test a b n l h ∨ (bi.check a b n k l ((l+h)/2) ∧ bi.check a b n k ((l+h)/2) h) at p
+    obtain t | t := p
+    · exact leaf l h lo t
+    · intro x y u v r s
+      by_cases e : x ≤ (l+h)/2
+      · exact ih l _ lo t.1 x y u e r s
+      · exact ih ((l+h)/2) h (by linarith) t.2 x y (by linarith) v r s
+
++ bi.deepen (a b : sc.Expr) (n k : ℕ) :
+    ∀ m l h, k ≤ m → bi.check a b n k l h → bi.check a b n m l h
+  induction k with m l h le p k ih m l h le p
+  · cases m with j
+    · exact p
+    · rw [succ_eq_add_one.nat]; simp only [bi.check]; left; exact p
+  · cases m with j
+    · omega
+    · rw [succ_eq_add_one.nat] at p ⊢; simp only [bi.check] at p ⊢
+      obtain t | t := p
+      · left; exact t
+      · right; exact ⟨ih j l _ (by omega) t.1,ih j _ h (by omega) t.2⟩
+
+-> bi.stable (a b : sc.Expr) (k : ℕ) (l h : ℝ) : Prop :=
+  ∃ n : ℕ, ∀ m : ℕ, n ≤ m → bi.check a b m k l h
+
++ bi.stable_test (xs : list ℝ) (p : ic.on_interval 1 2 xs) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ic.solve 1 2 m xs = ic_yes
+  obtain ⟨n,f⟩ := ic.solve_eventual 1 2 (by decide) xs
+  use n; intro m le
+  exact (ic.finish_iff _ _ _ _ (ic.solve_ok 1 2 (by decide) m xs) (f m le)).1.mp p
+
++ bi.mesh (a b : sc.Expr) :
+    mesh.Search (fun l h => ic.on_interval 1 2 (bi.gap a b l h)) (bi.stable a b)
+  constructor
+  · intro l h p; unfold bi.stable; simp only [bi.check]; unfold bi.test
+    exact bi.stable_test (bi.gap a b l h) p
+  · intro k l h p q; obtain ⟨i,f⟩ := p; obtain ⟨j,g⟩ := q
+    use i+j; intro m le; simp only [bi.check]; right
+    exact ⟨f m (by omega),g m (by omega)⟩
+
++ bi.strict_eventual (a b : sc.Expr) (p : bi.strict_box a b 1 2) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → bi.check a b m m 1 2
+  have ok : mesh.local (fun l h => ic.on_interval 1 2 (bi.gap a b l h)) 1 2
+    intro x lo hi; obtain ⟨r,pos,f⟩ := bi.strip a b p x lo hi
+    refine ⟨r,pos,?_⟩; intro l h u v w left right; exact f l h left right
+  obtain ⟨k,g⟩ := mesh.eventual _ _ (bi.mesh a b) 1 2 (by decide) ok
+  obtain ⟨n,f⟩ := g k (by omega)
+  use k+n; intro m le; exact bi.deepen a b m k m 1 2 (by omega) (f m (by omega))
+
+-> bi.prove (a b : sc.Expr) (n : ℕ) : Prop :=
+  if bi.linear a ∧ bi.linear b then bi.test a b n 1 1 ∧ bi.test a b n 2 2
+  else bi.check a b n n 1 2
+
++ bi.prove_ok (a b : sc.Expr) (n : ℕ) (p : bi.prove a b n) : bi.on_box a b 1 2
+  unfold bi.prove at p
+  by_cases t : bi.linear a ∧ bi.linear b
+  · rw [if_pos t] at p; apply (bi.affine_order a b t.1 t.2).mpr
+    exact ⟨ic.yes_sound 1 2 (by decide) n (bi.gap a b 1 1) p.1,ic.yes_sound 1 2 (by decide) n (bi.gap a b 2 2) p.2⟩
+  · rw [if_neg t] at p; exact bi.check_ok a b n n 1 2 (by decide) p
+
++ bi.prove_eventual (a b : sc.Expr) (p : bi.on_box a b 1 2)
+    (ok : (bi.linear a ∧ bi.linear b) ∨ bi.strict_box a b 1 2) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → bi.prove a b m
+  by_cases t : bi.linear a ∧ bi.linear b
+  · obtain ⟨u,v⟩ := (bi.affine_order a b t.1 t.2).mp p
+    obtain ⟨i,f⟩ := bi.stable_test _ u
+    obtain ⟨j,g⟩ := bi.stable_test _ v
+    use i+j; intro m le; unfold bi.prove; rw [if_pos t]
+    exact ⟨f m (by omega),g m (by omega)⟩
+  · obtain u | u := ok
+    · exfalso; exact t u
+    · obtain ⟨n,f⟩ := bi.strict_eventual a b u
+      use n; intro m le; unfold bi.prove; rw [if_neg t]; exact f m le

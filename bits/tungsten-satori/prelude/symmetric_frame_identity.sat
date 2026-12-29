@@ -1,0 +1,82 @@
+-- Recover the full four-index identity from the triangular entries.
+import symmetric_frame
+
+-> sqf.value (n : ℕ) (A B : ℕ → ℕ → ℝ) (c : ℝ) (i j l m : ℕ) : ℝ :=
+  c*sqf.sum n A B i j l m-sqf.form n A i j*sqf.form n B l m
+
++ sqf.ordered (k n : ℕ) (a b : ℕ → ℕ) (h : symc.basis k n a b)
+    (A B : ℕ → ℕ → ℝ) (d e c x : ℝ) (p : sqf.frame k n A B d e)
+    (u : c*e = d+(n:ℝ)*e) (v : c*d ≠ 0) (q : c*d = 2*x)
+    (i j l m : ℕ) (hi : i < k) (hj : j < k) (hl : l < k) (hm : m < k)
+    (g : i ≤ j) (f : l ≤ m) :
+    sqf.value n A B c i j l m = sfm.kernel x x i j l m
+  obtain ⟨s,r,y,z⟩ := h.2.1 i hi j hj g
+  obtain ⟨t,w,o,b1⟩ := h.2.1 l hl m hm f
+  have val := sqf.column k n a b h A B d e c p u v s t r w
+  rw [y,z,o,b1,q] at val
+  unfold symc.mult at val; unfold sqf.value; unfold sfm.kernel
+  by_cases same : i = l ∧ j = m
+  · have eq : s = t := h.1.2 s r t w (by omega) (by omega)
+    rw [if_pos eq] at val; rw [if_pos same]
+    by_cases diag : i = j
+    · rw [if_pos diag] at val; rw [if_pos (by omega)]; linarith
+    · have no : ¬(i = m ∧ j = l) := by intro e; apply diag; omega
+      rw [if_neg diag] at val; rw [if_neg no]; linarith
+  · have diff : s ≠ t := by intro bad; apply same; rw [bad] at y z; omega
+    have no : ¬(i = m ∧ j = l) := by intro gg; apply same; omega
+    rw [if_neg diff] at val; rw [if_neg same,if_neg no]
+    by_cases diag : i = j
+    · rw [if_pos diag] at val; linarith
+    · rw [if_neg diag] at val; linarith
+
++ sqf.swap (n : ℕ) (A B : ℕ → ℕ → ℝ) (c : ℝ) (i j l m : ℕ) :
+    sqf.value n A B c i j l m = sqf.value n A B c j i l m
+  have a : sqf.form n A i j = sqf.form n A j i
+    apply sum_below.congr; intro s hs; ring
+  have b : sqf.sum n A B i j l m = sqf.sum n A B j i l m
+    apply sum_below.congr; intro s hs; ring
+  unfold sqf.value; rw [a,b]
+
++ sqf.turn (n : ℕ) (A B : ℕ → ℕ → ℝ) (c : ℝ) (i j l m : ℕ) :
+    sqf.value n A B c i j l m = sqf.value n A B c i j m l
+  have a : sqf.form n B l m = sqf.form n B m l
+    apply sum_below.congr; intro s hs; ring
+  have b : sqf.sum n A B i j l m = sqf.sum n A B i j m l
+    apply sum_below.congr; intro s hs; ring
+  unfold sqf.value; rw [a,b]
+
++ sqf.turn_kernel (x : ℝ) (i j l m : ℕ) :
+    sfm.kernel x x i j l m = sfm.kernel x x i j m l
+  unfold sfm.kernel; ring
+
++ sqf.flip_kernel (x : ℝ) (i j l m : ℕ) :
+    sfm.kernel x x i j l m = sfm.kernel x x j i l m
+  unfold sfm.kernel
+  have a : (if i = l ∧ j = m then x else 0) = (if j = m ∧ i = l then x else 0)
+    by_cases h : i = l ∧ j = m
+    · rw [if_pos h,if_pos (by omega)]
+    · have z : ¬(j = m ∧ i = l) := by intro t; apply h; omega
+      rw [if_neg h,if_neg z]
+  have b : (if i = m ∧ j = l then x else 0) = (if j = l ∧ i = m then x else 0)
+    by_cases h : i = m ∧ j = l
+    · rw [if_pos h,if_pos (by omega)]
+    · have z : ¬(j = l ∧ i = m) := by intro t; apply h; omega
+      rw [if_neg h,if_neg z]
+  rw [a,b]; ring
+
++ sqf.identity (k n : ℕ) (y : 2*n = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (d e c x : ℝ) (p : sqf.frame k n A B d e)
+    (u : c*e = d+(n:ℝ)*e) (v : c*d ≠ 0) (q : c*d = 2*x)
+    (i j l m : ℕ) (hi : i < k) (hj : j < k) (hl : l < k) (hm : m < k) :
+    sqf.value n A B c i j l m = sfm.kernel x x i j l m
+  obtain ⟨s,a,b,z,t⟩ := symc.exists k
+  have w : s = n := by omega
+  rw [w] at t
+  have f : ∀ i < k, ∀ j < k, i ≤ j → sqf.value n A B c i j l m = sfm.kernel x x i j l m
+    intro r hr g hg b1; by_cases h : l ≤ m
+    · exact sqf.ordered k n a b t A B d e c x p u v q r g l m hr hg hl hm b1 h
+    · rw [sqf.turn,sqf.turn_kernel]
+      exact sqf.ordered k n a b t A B d e c x p u v q r g m l hr hg hm hl b1 (by omega)
+  by_cases h : i ≤ j
+  · exact f i hi j hj h
+  · rw [sqf.swap,sqf.flip_kernel]; exact f j hj i hi (by omega)

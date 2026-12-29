@@ -1,0 +1,64 @@
+-- Infinitely many solutions in a rational band. The gap condition
+-- matters even when the whole formula is independent of y.
+import plane_finiteness
+
+-> rb.pairs (w : rb.Band) (f : fq.Form) (z : ℝ × ℝ) : Prop :=
+  rb.inside w (fst z) (snd z) ∧ fq.at (fst z) (snd z) f
+
+-> rb.slice (w : rb.Band) (x : ℝ) : tf.Rect :=
+  tf.Rect.mk w.l w.h (ic.eval x w.q / ic.eval x w.r) (ic.eval x w.p / ic.eval x w.r)
+
++ rb.slice_at (w : rb.Band) (ok : rb.admissible w) (x y : ℝ) :
+    tf.inside (rb.slice w x) x y ↔ rb.inside w x y
+  constructor
+  · intro h; obtain ⟨i,j,k,l⟩ := h
+    have p := (ok.2 x i j).1
+    exact ⟨i,j,(div_le_iff.real (ic.eval x w.q) y (ic.eval x w.r) p).mp k,(le_div_iff.real y (ic.eval x w.p) (ic.eval x w.r) p).mp l⟩
+  · intro h; obtain ⟨i,j,k,l⟩ := h
+    have p := (ok.2 x i j).1
+    exact ⟨i,j,(div_le_iff.real (ic.eval x w.q) y (ic.eval x w.r) p).mpr k,(le_div_iff.real y (ic.eval x w.p) (ic.eval x w.r) p).mpr l⟩
+
+-> rb.positive_width (w : rb.Band) : qf.Form := qf_pos (ic.add w.p (ic.scale (-1) w.q))
+
++ rb.positive_width_at (w : rb.Band) (ok : rb.admissible w) (x : ℝ) (i : w.l ≤ x) (j : x ≤ w.h) :
+    qf.at x (rb.positive_width w) ↔ (rb.slice w x).u < (rb.slice w x).w
+  have p := (ok.2 x i j).1
+  simp only [rb.positive_width,qf.at,ic.eval_add,ic.eval_scale]
+  change (0 < ic.eval x w.p + (-1)*ic.eval x w.q) ↔ ic.eval x w.q / ic.eval x w.r < ic.eval x w.p / ic.eval x w.r
+  constructor
+  · intro h; exact div_lt_div_of_pos_right.real _ _ _ (by linarith) p
+  · intro h; by_contra b
+    have k := (div_le_iff.real (ic.eval x w.p) (ic.eval x w.q / ic.eval x w.r) _ p).mpr (by rw [mul_div_cancel.real _ _ (by linarith)]; linarith)
+    linarith
+
+-> rb.reduced (w : rb.Band) (f : fq.Form) : qf.Form :=
+  if pg.fixed f then fq.line 0 f else rb.some w f
+
++ rb.reduced_at (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) (x : ℝ)
+    (i : w.l ≤ x) (j : x ≤ w.h) :
+    qf.at x (rb.reduced w f) ↔ ∃ y, rb.inside w x y ∧ fq.at x y f
+  unfold rb.reduced; by_cases k : pg.fixed f
+  · rw [if_pos k,fq.line_at]; constructor
+    · intro h; exact ⟨rb.y w x 0,rb.decode w ok x 0 i j (by decide) (by decide),(pg.fixed_at x 0 _ f k).mp h⟩
+    · intro h; obtain ⟨y,u,v⟩ := h; exact (pg.fixed_at x y 0 f k).mp v
+  · rw [if_neg k]; exact rb.some_at w f ok x i j
+
+-> rb.wide_formula (w : rb.Band) (f : fq.Form) : qf.Form :=
+  qf_and (rb.positive_width w) (rb.reduced w (pg.column_core f))
+
++ rb.wide_at (w : rb.Band) (ok : rb.admissible w) (f : fq.Form) (x : ℝ) :
+    fc.sol w.l w.h (rb.wide_formula w f) x ↔ pg.wide (rb.pairs w f) x
+  have e : ∀ y, pg.section (tf.pairs (rb.slice w x) f) x y ↔ pg.section (rb.pairs w f) x y
+    intro y
+    change (tf.inside (rb.slice w x) x y ∧ fq.at x y f) ↔ rb.inside w x y ∧ fq.at x y f
+    rw [rb.slice_at w ok]
+  have g : pg.wide (tf.pairs (rb.slice w x) f) x ↔ pg.wide (rb.pairs w f) x
+    unfold pg.wide; rw [pg.finite_change _ _ e]
+  rw [←g,←pg.fiber_iff]
+  simp only [fc.sol,rb.wide_formula,qf.at]
+  constructor
+  · intro h; obtain ⟨i,j,u,v⟩ := h
+    obtain ⟨y,k,t⟩ := (rb.reduced_at w ok (pg.column_core f) x i j).mp v
+    exact ⟨(rb.positive_width_at w ok x i j).mp u,y,(rb.slice_at w ok x y).mpr k,(pg.column_at x y f).mp t⟩
+  · intro h; obtain ⟨k,y,u,v⟩ := h; have b := (rb.slice_at w ok x y).mp u
+    exact ⟨b.1,b.2.1,(rb.positive_width_at w ok x b.1 b.2.1).mpr k,(rb.reduced_at w ok (pg.column_core f) x b.1 b.2.1).mpr ⟨y,b,(pg.column_at x y f).mpr v⟩⟩

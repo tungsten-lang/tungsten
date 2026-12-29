@@ -1,0 +1,46 @@
+-- Check the domain and the inequality separately. Invalid bands
+-- fail the combined test, even when the polynomial is positive.
+import band_substitution
+import rational_band_complete
+
+-> rb.domain (w : rb.Band) : Prop :=
+  w.l ≤ w.h ∧ cq.strict w.l w.h w.r ∧ cq.test w.l w.h (rb.width w)
+
++ rb.domain_iff (w : rb.Band) : rb.domain w ↔ rb.admissible w
+  constructor
+  · intro v; obtain ⟨ord,a,b⟩ := v
+    refine ⟨ord,?_⟩; intro x i j
+    have h := (cq.exact _ _ _ ord).mp b x i j
+    rw [rb.width_eval] at h
+    exact ⟨(cq.strict_iff _ _ _ ord).mp a x i j,by linarith⟩
+  · intro ok
+    refine ⟨ok.1,?_,?_⟩
+    · apply (cq.strict_iff _ _ _ ok.1).mpr; intro x i j; exact (ok.2 x i j).1
+    · apply (cq.exact _ _ _ ok.1).mpr; intro x i j
+      rw [rb.width_eval]; linarith [(ok.2 x i j).2]
+
+-> rb.exact (w : rb.Band) (rs : list (list ℝ)) : Prop :=
+  rb.domain w ∧ bp.test w.l w.h (rb.pull w rs)
+
++ rb.exact_iff (w : rb.Band) (rs : list (list ℝ)) :
+    rb.exact w rs ↔ rb.admissible w ∧ rb.valid w rs
+  unfold rb.exact; rw [rb.domain_iff,bp.test_iff]
+  constructor
+  · intro u; exact ⟨u.1,(rb.pull_iff w rs u.1).mp u.2⟩
+  · intro u; exact ⟨u.1,(rb.pull_iff w rs u.1).mpr u.2⟩
+
++ rb.exact_no (w : rb.Band) (rs : list (list ℝ)) (ok : rb.admissible w) :
+    ¬rb.exact w rs ↔ ∃ n, ∃ x y, rb.solve w rs n = bi_no x y
+  rw [←rb.no_iff,rb.exact_iff]
+  constructor
+  · intro h; exact ⟨ok,by intro v; exact h ⟨ok,v⟩⟩
+  · intro h v; exact h.2 v.2
+
++ rb.exact_counterexample (w : rb.Band) (rs : list (list ℝ)) (ok : rb.admissible w) :
+    ¬rb.exact w rs ↔ ∃ x y, rb.inside w x y ∧ br.value x y rs < 0
+  constructor
+  · intro no; obtain ⟨n,x,y,e⟩ := (rb.exact_no w rs ok).mp no
+    exact ⟨x,y,(rb.gap w rs n x y e).2⟩
+  · intro ex u; obtain ⟨x,y,v,z⟩ := ex; obtain ⟨i,j,a,b⟩ := v
+    have h := (rb.exact_iff w rs).mp u
+    linarith [h.2 x y i j a b]

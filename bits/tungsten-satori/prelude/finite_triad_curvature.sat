@@ -1,0 +1,29 @@
+-- Delete the only active direction before computing the defect.
+import finite_triad_separation
+
++ fjr.curvature (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (p : ∀ i < d, smq.sym (M i))
+    (g : fbt.cross k d M) (u v w : ℕ → ℝ)
+    (f : fpl.normal d (fbt.B k M u) w) (l : fpl.normal d (fbt.B k M v) w)
+    (h : finite_l2.dot d w w = 1) (pair : fhn.pair d (fbt.B k M u) (fbt.B k M v))
+    (z0 z1 : ℕ → ℝ) (plane : fjr.triad d (fbt.B k M u) (fbt.B k M v) z0 w z1) (full : fjr.full d (fbt.B k M u) (fbt.B k M v))
+    (a : ℝ) (e : a*a = 1)
+    (S : (ℕ → ℝ) → ℕ → ℝ) (eq : S = fvc.avg d (fbt.B k M u) (fbt.B k M v) a)
+    (o : fvc.onto d S) (quiet : ∀ i, fva.side d (fbt.B k M u) (fbt.B k M v) a i → ∀ x, finite_l2.dot d z0 (fbt.B k M x i) = 0)
+    (silent : ∀ i, fva.side d (fbt.B k M u) (fbt.B k M v) a i → ∀ x, finite_l2.dot d z1 (fbt.B k M x i) = 0)
+    (T : (ℕ → ℝ) → (ℕ → ℝ) → ℕ → ℝ) (m : fvc.model d S (fbt.B k M) T)
+    (W : (ℕ → ℝ) → (ℕ → ℝ) → ℝ) (y : ∀ i x, W i x = finite_l2.dot d w (fbt.B k M i x))
+    (i : ℕ → ℝ) (r : fva.side d (fbt.B k M u) (fbt.B k M v) a i) (j : ℕ → ℝ) :
+    fja.curve d S T W i j
+  have n : fpl.normal d S w := by intro x; rw [eq,fvc.right,f x,l x]; ring
+  have c : ∀ x, fpl.inside d S (fun t => fbt.B k M i x t-W i x*w t)
+    intro x; rw [y i x]
+    apply fjr.delete d _ _ pair a e S eq o z0 w z1 plane full (fbt.B k M i x)
+    · intro y0
+      rw [finite_l2.dot_comm,fbt.flip k d M p _ i x,finite_l2.dot_comm d (fbt.B k M i x),
+        fbt.flip k d M p _ i x,finite_l2.dot_comm,finite_l2.dot_comm d (fbt.B k M v y0)]
+      exact fjn.align k d M p g u v a i r x y0
+    · rw [fbt.flip k d M p]; exact quiet i r x
+    rw [fbt.flip k d M p]; exact silent i r x
+  have j0 := fja.defect d S (fbt.B k M) T m w n W y i c j
+  intro x z
+  rw [fvc.swap d S (T j x),j0 x z,j0 z x,fvc.cross k d M p g i x z j]; ring

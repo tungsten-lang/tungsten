@@ -1,0 +1,55 @@
+-- The signed maps isolate the desired entries on a single
+-- additive face. The finite window and last-site rounding then
+-- produce certificates in the original dyadic modular order.
+import dyadic_linear_contraction
+
++ dli.finite (m : ℕ) : da.Finite (dbr.source m)
+  have f : ∀ i, da.Finite (dbr.strip m i)
+    intro i; exact da.finite_product _ _ (dj.finite m (dj.ends i 4)) (dj.finite m (dj.ends 3 i))
+  exact da.finite_product _ _ (f 0) (da.finite_product _ _ (f 1) (f 2))
+
++ dli.target_finite (K : ℕ) : da.Finite (dli.target K)
+  exact da.finite_product _ _ (dj.finite (K*K) dbr.full) (dj.finite K (dj.ends 3 4))
+
++ dli.mask (K m : ℕ) (P : ℕ → ℝ) (x : ℕ → ℕ) :
+    da.act 5 (dbr.source m) (dli.W K P) x =
+      db.bit (dli.box K x)*da.act 5 (dbr.source m) (dli.raw K P) x
+  exact da.mask 5 _ (dli.finite m) (dli.raw K P) (dli.valid K) x
+
++ dli.image (K m : ℕ) (big : 32*K ≤ m) (P : ℕ → ℝ) (p : dli.pick K P)
+    (x : ℕ → ℕ) (o : dli.out K x) : da.act 5 (dbr.source m) (dli.W K P) x = 1
+  have y := (dli.intended K x o).1
+  obtain ⟨a,b,c⟩ := dli.keep K x o
+  rw [dli.mask K m P x,dli.contract K m big P p x y]
+  unfold dli.scale; unfold db.bit
+  rw [if_pos y,if_pos b,c,one_mul.real,one_mul.real]
+  apply div_self.real; have t := pow_pos.real 2 (dli.norm K (x 4)) (by decide); linarith
+
++ dli.live (K m : ℕ) (big : 32*K ≤ m) (P : ℕ → ℝ) (p : dli.pick K P)
+    (x : ℕ → ℕ) (e : da.act 5 (dbr.source m) (dli.W K P) x ≠ 0) :
+    dli.good (dli.grade K x) ∧ (dli.face (dli.grade K x) → dli.out K x)
+  rw [dli.mask K m P x] at e
+  have h : dli.box K x
+    by_contra bad; apply e; unfold db.bit; rw [if_neg bad,zero_mul.real]
+  apply dli.test K x h
+  by_contra bad; apply e; rw [dli.contract K m big P p x h]
+  unfold db.bit; rw [if_neg bad,zero_mul.real,mul_zero.real]
+
++ dli.filter (K m : ℕ) (big : 32*K ≤ m) (P : ℕ → ℝ) (p : dli.pick K P) :
+    dwf.map 5 (fun i => i) dli.good dli.face (dli.weight K) (dli.target K) (dbr.source m) (dli.W K P)
+  intro x; rw [dli.value K x]
+  by_cases o : dli.out K x
+  · rw [dli.image K m big P p x o]
+    have f := (dli.keep K x o).1
+    have g : dli.good (dli.grade K x) := by unfold dli.good; unfold dli.face at f; omega
+    unfold db.bit; rw [if_pos o]; exact ⟨by intro y; exact g,by intro y; rfl,by intro y; exact f⟩
+  · unfold db.bit; rw [if_neg o]
+    refine ⟨?_,?_,?_⟩
+    · intro e; exact (dli.live K m big P p x e).1
+    · intro f; symm; by_contra e; exact o ((dli.live K m big P p x e).2 f)
+    · intro e; exfalso; exact e rfl
+
++ dli.order (K m : ℕ) (big : 32*K ≤ m) :
+    da.Order 5 (dli.target K) (dbr.source m)
+  obtain ⟨P,p⟩ := dli.selector (10*K) (5*K)
+  exact dwf.pointwise 4 5 (fun i => i) (by intro i hi; omega) _ _ dli.rule (dli.weight K) _ _ (dli.target_finite K) (dli.finite m) (dli.W K P) (dli.height K P) (dli.filter K m big P p)

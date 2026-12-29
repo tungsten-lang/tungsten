@@ -1,0 +1,30 @@
+-- Convert a restriction on an additive face into a modular
+-- order comparison for arbitrary finite forms.
+import dyadic_weight_grid
+
++ dwf.cert (n k B h c : ℕ) (hn : 0 < n) (site : ℕ → ℕ) (hi : ∀ i < k, site i < n)
+    (good face : (ℕ → ℕ) → Prop) (rule : dwf.Rule k good face)
+    (a : ℕ → ℕ → ℕ) (M N : da.Form) (r : da.Finite N) (W : ℕ → ℕ → ℕ → ℝ)
+    (w : ∀ s i j, seg.dyadic h (W s i j)) (f : dwf.map n site good face a M N W)
+    (bound : dwf.bound n k B site a M) : da.Cert n ((B+1)^k) h c M N
+  refine ⟨fun t s u v => db.bit (dwf.keep k site face a (dwf.digit (B+1) k t) s u)*W s u v,?_,?_⟩
+  · intro t s u v; exact dr.mask _ _ _ (w s u v)
+  · intro x
+    have e : ∀ q, da.act n N (fun s u v => db.bit (dwf.keep k site face a q s u)*W s u v) x =
+        db.bit (face q ∧ ∀ i < k, dwf.read site a x i = q i)*da.act n N W x
+      intro q; rw [da.mask n N r W (dwf.keep k site face a q) x,dwf.mask n k hn site hi face a q x]
+    simp only [e]
+    have g := dwf.grid (B+1) k (fun q => db.bit (face q ∧ ∀ i < k, dwf.read site a x i = q i)*da.act n N W x)
+    rw [g,dwf.select k B good face rule _ _ _ (f x) (bound x)]; exact dr.exact _ _
+
++ dwf.order (n k h : ℕ) (hn : 0 < n) (site : ℕ → ℕ) (hi : ∀ i < k, site i < n)
+    (good face : (ℕ → ℕ) → Prop) (rule : dwf.Rule k good face)
+    (a : ℕ → ℕ → ℕ) (M N : da.Form) (m : da.Finite M) (r : da.Finite N)
+    (W : ℕ → ℕ → ℕ → ℝ) (w : ∀ s i j, seg.dyadic h (W s i j))
+    (f : dwf.map n site good face a M N W) : da.Order n M N
+  obtain ⟨B,b⟩ := dwf.finite n k site hi a M m
+  intro eps he c hc
+  obtain ⟨L,l⟩ := dwf.budget k B eps he
+  refine ⟨h,L,?_⟩; intro p hp
+  obtain ⟨u,V,y,g,j⟩ := dwf.power n k B h site good face rule a M N m r W w f b p
+  exact ⟨(B*p+1)^k,l p hp,dwf.cert n k (B*p) (h*p) (c*p) hn site hi good face rule u _ _ (da.finite_pow N r p) V y g j⟩

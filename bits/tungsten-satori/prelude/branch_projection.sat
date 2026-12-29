@@ -1,0 +1,49 @@
+-- The union of the projections for infinite fibers gives an exact
+-- formula for all qualifying first coordinates. Count their union
+-- once so a shared column contributes only once.
+import rectangle_branches
+
+-> pg.pool (select : fq.Form → qf.Form) : list fq.Form → qf.Form
+  | [] => qf_pos []
+  | f :: fs => qf_or (select f) (pg.pool select fs)
+
++ pg.pool_at (l h : ℝ) (select : fq.Form → qf.Form) (Q : fq.Form → ℝ × ℝ → Prop)
+    (ok : ∀ a x, fc.sol l h (select a) x ↔ pg.wide (Q a) x)
+    (x : ℝ) (fs : list fq.Form) :
+    fc.sol l h (pg.pool select fs) x ↔ pg.wide (fun z => pg.any (fun a => Q a z) fs) x
+  induction fs with f fs i
+  · constructor
+    · intro k; have b : (0 : ℝ) < 0 := k.2.2; exfalso; linarith
+    · intro k; exfalso; apply k; refine ⟨[],?_⟩; intro y t; exfalso; exact t
+  · simp only [pg.pool,pg.any,pg.wide_or,←ok f x,←i]
+    simp only [fc.sol,qf.at]; tauto
+
+-> pg.columns (select : fq.Form → qf.Form) (f : fq.Form) : qf.Form :=
+  pg.pool select (pg.dnf f)
+
++ pg.columns_at (l h : ℝ) (D : ℝ × ℝ → Prop) (select : fq.Form → qf.Form)
+    (ok : ∀ a x, fc.sol l h (select a) x ↔ pg.wide (pg.region D a) x)
+    (f : fq.Form) (x : ℝ) :
+    fc.sol l h (pg.columns select f) x ↔ pg.wide (pg.region D f) x
+  unfold pg.columns; rw [pg.pool_at l h select (pg.region D) ok]
+  unfold pg.wide
+  have e : ∀ y, pg.section (fun z => pg.any (fun a => pg.region D a z) (pg.dnf f)) x y ↔ pg.section (pg.region D f) x y
+    intro y; exact pg.dnf_region D f (x,y)
+  rw [pg.finite_change _ _ e]
+
++ pg.wide_change (P Q : ℝ × ℝ → Prop) (e : ∀ z, P z ↔ Q z) (x : ℝ) :
+    pg.wide P x ↔ pg.wide Q x
+  have k : ∀ y, pg.section P x y ↔ pg.section Q x y := by intro y; exact e (x,y)
+  unfold pg.wide; rw [pg.finite_change _ _ k]
+
++ tf.split_wide (r : tf.Rect) (f : fq.Form) (x : ℝ) :
+    fc.sol r.l r.h (pg.columns (tf.wide_formula r) f) x ↔ pg.wide (tf.pairs r f) x
+  have k : ∀ a u, fc.sol r.l r.h (tf.wide_formula r a) u ↔ pg.wide (pg.region (fun z => tf.inside r (fst z) (snd z)) a) u
+    intro a u; rw [tf.wide_at]; apply pg.wide_change; intro z; rfl
+  rw [pg.columns_at r.l r.h (fun z => tf.inside r (fst z) (snd z)) (tf.wide_formula r) k f x]
+  apply pg.wide_change; intro z; rfl
+
++ tf.split_count (r : tf.Rect) (f : fq.Form) :
+    qf.count r.l r.h (pg.columns (tf.wide_formula r) f) = tf.wide_count r f
+  have k := fc.transfer _ _ _ (tf.split_wide r f) (fc.count_ok r.l r.h (pg.columns (tf.wide_formula r) f))
+  exact fc.same _ _ _ k (tf.wide_ok r f) (fc.count_done r.l r.h (pg.columns (tf.wide_formula r) f)) (tf.wide_done r f)

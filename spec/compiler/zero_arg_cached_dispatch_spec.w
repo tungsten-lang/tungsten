@@ -85,7 +85,7 @@ zero_inst = wire_instruction({
   src_col: nil
 })
 zero_ir = render_instruction(zero_inst, nil, {}, nil, "")
-check("zero call emitter helper", zero_ir.include?("@w_method_call_cached_0("), true)
+check("zero call emitter helper", zero_ir.include?("@w_method_call_pic_0("), true)
 check("zero call omits generic ABI", zero_ir.include?("@w_method_call_cached("), false)
 
 one_inst = wire_instruction({
@@ -100,7 +100,7 @@ one_inst = wire_instruction({
   src_col: nil
 })
 one_ir = render_instruction(one_inst, nil, {}, nil, "")
-check("unproven one-argument call uses the dynamic helper", one_ir.include?("@w_method_call_cached_1_any("), true)
-check("nonzero call omits zero helper", one_ir.include?("@w_method_call_cached_0("), false)
+check("unproven one-argument call uses the dynamic helper", one_ir.include?("@w_method_call_pic_1_any("), true)
+check("nonzero call omits zero helper", one_ir.include?("@w_method_call_pic_0("), false)
 
 << "PASS zero-argument cached dispatch"

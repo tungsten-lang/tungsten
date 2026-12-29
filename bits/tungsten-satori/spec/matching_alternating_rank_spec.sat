@@ -1,0 +1,46 @@
+import matching_all_signs
+
+-- Use one unrestricted product for the 01 minor. The 02 and 12
+-- minors each expand into four signed simple terms.
+-> satr.minor (i j : ℕ) : ℝ :=
+  if i = 0 ∧ j = 1 then 1 else if i = 1 ∧ j = 0 then -1 else 0
+-> satr.s (t : ℕ) : ℕ := if t < 4 then 0 else 1
+-> satr.bit (u i : ℕ) : ℝ := if i = u then 1 else 0
+-> satr.A (i t : ℕ) : ℝ := if t % 4 < 2 then satr.bit (satr.s t) i else -satr.bit 2 i
+-> satr.B (i t : ℕ) : ℝ := if t % 4 < 2 then satr.bit 2 i else satr.bit (satr.s t) i
+-> satr.C (i t : ℕ) : ℝ := if t % 2 = 0 then satr.bit (satr.s t) i else -satr.bit 2 i
+-> satr.D (i t : ℕ) : ℝ := if t % 2 = 0 then satr.bit 2 i else satr.bit (satr.s t) i
+
++ satr.three : sfm.simple 1 (-1) 3 8 satr.minor satr.minor satr.A satr.B satr.C satr.D
+  decide
+
++ satr.pair : alt.rep 3 9 1 (sfm.pad 8 satr.minor satr.A satr.B) (sfm.pad 8 satr.minor satr.C satr.D)
+  exact sfm.view 1 3 8 _ _ _ _ _ _ satr.three
+
++ satr.zero : sfm.simple 1 (-1) 2 0 satr.minor satr.minor satr.A satr.B satr.C satr.D
+  decide
+
++ satr.two : ((2:ℕ):ℝ)^46 < (2*((2:ℕ):ℝ)+((0:ℕ):ℝ))^25
+  exact sfm.pay 1 (-1) (by decide) 2 0 (by decide) _ _ _ _ _ _ satr.zero
+
++ satr.five (U V A B C D : ℕ → ℕ → ℝ) : ¬sfm.simple 1 (-1) 3 5 U V A B C D
+  intro h
+  have q := sfm.alternating 1 (by decide) 3 5 (by decide) U V A B C D h
+  omega
+
++ satr.lower (r : ℕ) (U V A B C D : ℕ → ℕ → ℝ) (t : sfm.simple 1 (-1) 25 r U V A B C D) :
+    347 ≤ r
+  have q := sfm.alternating 1 (by decide) 25 r (by decide) U V A B C D t
+  omega
+
++ satr.every (y : ℝ) (U V A B C D : ℕ → ℕ → ℝ) : ¬sfm.simple 1 y 25 323 U V A B C D
+  intro t
+  have q := sfm.all_signs 1 y (by decide) 25 323 (by decide) U V A B C D t
+  omega
+
++ satr.scale (k r : ℕ) (a : 1 < k) (U V A B C D : ℕ → ℕ → ℝ)
+    (t : sfm.simple (-7) 7 k r U V A B C D) (T : ℝ) (u : 2*(k:ℝ)+(r:ℝ) ≤ T) :
+    ¬T^25 < (k:ℝ)^46
+  intro h
+  have q := sfm.rounding (-7) 7 (by decide) k r a U V A B C D t T u 25 46 h
+  omega

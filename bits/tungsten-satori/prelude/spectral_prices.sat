@@ -1,0 +1,277 @@
+-- Prices of NONZERO tensors on all finite placements at once.
+-- Use both directions of 'below' for insertion of trivial factors.
+-- 'mark' includes simple tensors, binary wires and prescribed diagonals.
+-- Each block sum is on its own support with s = width / log 2 > 0.
+-- Natural log here, so exp(H/s) is the paper's 2^(H/width).
+import spectral_compactness
+
+structure spectral.Data α :=
+  (mark : α → ℝ → Prop)
+  (below : α → α → Prop)
+  (product : α → α → α → Prop)
+  (block : α → α → α → ℝ → Prop)
+
+-> spectral.value (s a : ℝ) : ℝ := exp (a / s)
+
+-> spectral.join (s a b : ℝ) : ℝ :=
+  s * log (spectral.value s a + spectral.value s b)
+
++ spectral.value_log (s r : ℝ) (p : 0 < s) (q : 0 < r) :
+    spectral.value s (s * log r) = r
+  unfold spectral.value; rw [mul_div_cancel_left.real _ _ (by linarith),exp_log r q]
+
++ spectral.log_value (s a : ℝ) (p : 0 < s) :
+    s * log (spectral.value s a) = a
+  unfold spectral.value; rw [log_exp,mul_comm.real]; exact mul_div_cancel.real a s (by linarith)
+
++ spectral.value_pos (s a : ℝ) : 0 < spectral.value s a := by exact exp_pos _
+
++ spectral.value_add (s a b : ℝ) :
+    spectral.value s (a+b) = spectral.value s a * spectral.value s b
+  unfold spectral.value; rw [add_div.real,exp_add]
+
++ spectral.value_mono (s a b : ℝ) (p : 0 < s) (h : a ≤ b) :
+    spectral.value s a ≤ spectral.value s b
+  exact (exp_le_exp _ _).mpr (div_le_div_of_nonneg_right.real a b s h (by linarith))
+
++ spectral.value_join (s a b : ℝ) (p : 0 < s) :
+    spectral.value s (spectral.join s a b) = spectral.value s a + spectral.value s b
+  apply spectral.value_log _ _ p
+  linarith [spectral.value_pos s a,spectral.value_pos s b]
+
++ spectral.join_mono (s a b c d : ℝ) (p : 0 < s) (ac : a ≤ c) (bd : b ≤ d) :
+    spectral.join s a b ≤ spectral.join s c d
+  unfold spectral.join
+  apply mul_le_mul_of_nonneg_left.real _ _ s _ (by linarith)
+  apply (log_le_log _ _ (by linarith [spectral.value_pos s a,spectral.value_pos s b])
+    (by linarith [spectral.value_pos s c,spectral.value_pos s d])).mpr
+  linarith [spectral.value_mono s a c p ac,spectral.value_mono s b d p bd]
+
++ spectral.join_shift (s a b e : ℝ) (p : 0 < s) :
+    spectral.join s (a+e) (b+e) = spectral.join s a b + e
+  have pos : 0 < spectral.value s a + spectral.value s b :=
+    by linarith [spectral.value_pos s a,spectral.value_pos s b]
+  unfold spectral.join
+  have dist : ∀ x y z : ℝ, x*z + y*z = (x+y)*z := by intro x y z; ring
+  have split : ∀ x y z : ℝ, x*(y+z) = x*y+x*z := by intro x y z; ring
+  rw [spectral.value_add,spectral.value_add,dist,
+    log_mul _ _ pos (spectral.value_pos s e),split,spectral.log_value s e p]
+
+-- Uniform even at arbitrarily small positive widths.
++ spectral.join_stable (s a b c d e : ℝ) (p : 0 < s)
+    (ac : |a-c| < e) (bd : |b-d| < e) :
+    |spectral.join s a b - spectral.join s c d| ≤ e
+  rw [abs_lt.real] at ac bd
+  have lo := spectral.join_mono s c d (a+e) (b+e) p (by linarith [ac.1]) (by linarith [bd.1])
+  have hi := spectral.join_mono s a b (c+e) (d+e) p (by linarith [ac.2]) (by linarith [bd.2])
+  rw [spectral.join_shift _ _ _ _ p] at lo hi
+  rw [abs_le.real]; constructor <;> linarith
+
+prop_structure spectral.Point (D : spectral.Data α) (H : α → ℝ) :=
+  calibrated : ∀ x a, D.mark x a → H x = a
+  monotone : ∀ x y, D.below x y → H x ≤ H y
+  additive : ∀ x y z, D.product x y z → H z = H x + H y
+  direct : ∀ x y z s, D.block x y z s → 0 < s →
+    spectral.value s (H z) = spectral.value s (H x) + spectral.value s (H y)
+
+-- The lower comparison is with a unit and the upper one with a rank
+-- diagonal. Neither the rank nor the support size is uniformly bounded.
+-> spectral.ranked (D : spectral.Data α) : Prop :=
+  ∀ x, ∃ l u b, D.mark l 0 ∧ D.below l x ∧ D.below x u ∧ D.mark u b
+
+-> spectral.test (D : spectral.Data α) (t : (α → ℝ) → ℝ) : Prop :=
+  (∃ x a, D.mark x a ∧ t = (fun g => |g x - a|)) ∨
+  (∃ x y, D.below x y ∧ t = (fun g => g x - g y)) ∨
+  (∃ x y z, D.product x y z ∧ t = (fun g => |g z - (g x + g y)|)) ∨
+  (∃ x y z s, D.block x y z s ∧ 0 < s ∧ t = (fun g => |g z - spectral.join s (g x) (g y)|))
+
++ spectral.rank_control (D : spectral.Data α) (r : spectral.ranked D) :
+    spectral.control (spectral.test D)
+  intro x
+  obtain ⟨l,u,b,hl,lx,xu,hu⟩ := r x
+  set A := fun g : α → ℝ => |g l - 0| with ha
+  set B := fun g : α → ℝ => g l - g x with hb
+  set C := fun g : α → ℝ => g x - g u with hc
+  set E := fun g : α → ℝ => |g u - b| with he
+  refine ⟨[A,B,C,E],-2,b+2,?_⟩
+  intro g pass
+  have get := list.all_mem (fun t => spectral.test D t → t g ≤ 1) [A,B,C,E]
+  have va := get A (by simp) pass (by left; exact ⟨l,0,hl,ha⟩)
+  have vb := get B (by simp) pass (by right; left; exact ⟨l,x,lx,hb⟩)
+  have vc := get C (by simp) pass (by right; left; exact ⟨x,u,xu,hc⟩)
+  have ve := get E (by simp) pass (by left; exact ⟨u,b,hu,he⟩)
+  rw [ha,abs_le.real] at va; rw [he,abs_le.real] at ve
+  rw [hb] at vb; rw [hc] at vc
+  constructor <;> linarith [va.1,ve.2]
+
++ spectral.close_eq (a b : ℝ) (h : ∀ e : ℝ, 0 < e → 0 - 4*e ≤ a-b ∧ a-b ≤ 4*e) :
+    a = b
+  by_cases le : a ≤ b
+  · by_contra ne
+    have p : 0 < (b-a)/8 := by linarith
+    linarith [(h _ p).1]
+  · have p : 0 < (a-b)/8 := by linarith
+    linarith [(h _ p).2]
+
++ spectral.closed (D : spectral.Data α) (H : α → ℝ) (h : spectral.cluster (spectral.test D) H) :
+    spectral.Point D H
+  refine ⟨?_,?_,?_,?_⟩
+  · intro x a mark
+    apply spectral.close_eq; intro e p
+    obtain ⟨g,v,i,j,k⟩ := spectral.sample (spectral.test D) H h (fun g => |g x - a|)
+      (by left; exact ⟨x,a,mark,rfl⟩) x x x e p
+    rw [abs_le.real] at v; rw [abs_lt.real] at i
+    constructor <;> linarith [i.1,i.2,v.1,v.2]
+  · intro x y le
+    by_contra bad
+    have p : 0 < (H x - H y)/4 := by linarith
+    obtain ⟨g,v,i,j,k⟩ := spectral.sample (spectral.test D) H h (fun g => g x - g y)
+      (by right; left; exact ⟨x,y,le,rfl⟩) x y y _ p
+    rw [abs_lt.real] at i j; linarith [i.1,j.2]
+  · intro x y z mul
+    apply spectral.close_eq; intro e p
+    obtain ⟨g,v,i,j,k⟩ := spectral.sample (spectral.test D) H h (fun g => |g z - (g x + g y)|)
+      (by right; right; left; exact ⟨x,y,z,mul,rfl⟩) x y z e p
+    rw [abs_le.real] at v; rw [abs_lt.real] at i j k
+    constructor <;> linarith [i.1,i.2,j.1,j.2,k.1,k.2,v.1,v.2]
+  · intro x y z s sum pos
+    have eq : H z = spectral.join s (H x) (H y)
+      apply spectral.close_eq; intro e p
+      obtain ⟨g,v,i,j,k⟩ := spectral.sample (spectral.test D) H h
+        (fun g => |g z - spectral.join s (g x) (g y)|)
+        (by right; right; right; exact ⟨x,y,z,s,sum,pos,rfl⟩) x y z e p
+      have w := spectral.join_stable s (g x) (g y) (H x) (H y) e pos i j
+      rw [abs_le.real] at v w; rw [abs_lt.real] at k
+      constructor <;> linarith [v.1,v.2,w.1,w.2,k.1,k.2]
+    rw [eq,spectral.value_join s _ _ pos]
+
++ spectral.realizes (D : spectral.Data α) (H : α → ℝ) (h : spectral.Point D H)
+    (t : (α → ℝ) → ℝ) (ht : spectral.test D t) : t H ≤ 0
+  obtain mark | rest := ht
+  · obtain ⟨x,a,m,eq⟩ := mark
+    rw [eq,h.calibrated x a m]; rw [abs_le.real]; constructor <;> linarith
+  obtain ord | rest2 := rest
+  · obtain ⟨x,y,o,eq⟩ := ord
+    rw [eq]; linarith [h.monotone x y o]
+  obtain mul | sum := rest2
+  · obtain ⟨x,y,z,m,eq⟩ := mul
+    rw [eq,h.additive x y z m]; rw [abs_le.real]; constructor <;> linarith
+  · obtain ⟨x,y,z,s,d,p,eq⟩ := sum
+    have lift := spectral.log_value s (H z) p
+    rw [h.direct x y z s d p] at lift
+    rw [eq]; unfold spectral.join; rw [lift]; rw [abs_le.real]; constructor <;> linarith
+
++ spectral.existence (D : spectral.Data α) (r : spectral.ranked D) :
+    (∃ H, spectral.Point D H) ↔ spectral.finite (spectral.test D)
+  constructor
+  · intro existsH xs e p; obtain ⟨H,h⟩ := existsH
+    use H; unfold spectral.passes; apply list.all_of_mem
+    intro t ht valid; linarith [spectral.realizes D H h t valid]
+  · intro fin
+    obtain ⟨H,h⟩ := spectral.compact (spectral.test D) (spectral.rank_control D r) fin
+    exact ⟨H,spectral.closed D H h⟩
+
++ spectral.obstruction (D : spectral.Data α) (r : spectral.ranked D)
+    (no : ¬ ∃ H, spectral.Point D H) :
+    ∃ xs : list ((α → ℝ) → ℝ), ∃ e : ℝ, 0 < e ∧
+      ∀ g, ∃ t ∈ xs, spectral.test D t ∧ e < t g
+  by_contra none
+  apply no; apply (spectral.existence D r).mpr
+  intro xs e pos
+  by_contra bad
+  apply none; refine ⟨xs,e,pos,?_⟩; intro g
+  by_contra ok
+  apply bad; use g; unfold spectral.passes; apply list.all_of_mem
+  intro t ht valid
+  by_contra fail
+  exact ok ⟨t,ht,valid,by linarith⟩
+
++ spectral.compatible (D : spectral.Data α) (H : α → ℝ) (h : spectral.Point D H)
+    (x y : α) (xy : D.below x y) (yx : D.below y x) : H x = H y
+  linarith [h.monotone x y xy,h.monotone y x yx]
+
++ spectral.multiplicative (D : spectral.Data α) (H : α → ℝ) (h : spectral.Point D H)
+    (x y z : α) (s : ℝ) (m : D.product x y z) :
+    spectral.value s (H z) = spectral.value s (H x) * spectral.value s (H y)
+  rw [h.additive x y z m,spectral.value_add]
+
+-- A rank (for example a nontrivial flattening rank at fixed support)
+-- gives an unconditional witness once its four algebraic laws are checked.
++ spectral.rank_point (D : spectral.Data α) (s : ℝ) (hs : 0 < s) (r : α → ℕ)
+    (pos : ∀ x, 0 < r x)
+    (mark : ∀ x a, D.mark x a → a = s * log (r x : ℝ))
+    (mono : ∀ x y, D.below x y → r x ≤ r y)
+    (mul : ∀ x y z, D.product x y z → r z = r x * r y)
+    (add : ∀ x y z t, D.block x y z t → t = s ∧ r z = r x + r y) :
+    spectral.Point D (fun x => s * log (r x : ℝ))
+  have p : ∀ x, 0 < (r x : ℝ) := by intro x; exact (cast_pos.real _).mpr (pos x)
+  refine ⟨?_,?_,?_,?_⟩
+  · intro x a h; exact (mark x a h).symm
+  · intro x y h
+    apply mul_le_mul_of_nonneg_left.real _ _ s _ (by linarith)
+    exact (log_le_log _ _ (p x) (p y)).mpr ((cast_le.real _ _).mpr (mono x y h))
+  · intro x y z h
+    rw [mul x y z h,cast_mul.real,log_mul _ _ (p x) (p y)]; ring
+  · intro x y z t h ht
+    obtain ⟨eq,sum⟩ := add x y z t h
+    rw [eq,spectral.value_log s _ hs (p z),spectral.value_log s _ hs (p x),
+      spectral.value_log s _ hs (p y),sum,cast_add.real]
+
+-- Restrict to a collection of placed tensors, for example those whose
+-- support is inside one finite set of sites. Keep each sum's own scale.
+-> spectral.restrict (D : spectral.Data α) (P : α → Prop) : spectral.Data α :=
+  spectral.Data.mk (fun x a => P x ∧ D.mark x a)
+    (fun x y => P x ∧ P y ∧ D.below x y)
+    (fun x y z => P x ∧ P y ∧ P z ∧ D.product x y z)
+    (fun x y z s => P x ∧ P y ∧ P z ∧ D.block x y z s)
+
++ spectral.support (D : spectral.Data α) (t : (α → ℝ) → ℝ) (ht : spectral.test D t) :
+    ∃ xs : list α, ∀ P, all P xs → spectral.test (spectral.restrict D P) t
+  obtain mark | rest := ht
+  · obtain ⟨x,a,m,eq⟩ := mark
+    use [x]; intro P h; simp [all] at h
+    left; refine ⟨x,a,?_,eq⟩; simp [spectral.restrict]; exact ⟨h,m⟩
+  obtain ord | rest2 := rest
+  · obtain ⟨x,y,o,eq⟩ := ord
+    use [x,y]; intro P h; simp [all] at h
+    right; left; refine ⟨x,y,?_,eq⟩; simp [spectral.restrict]; exact ⟨h.1,h.2,o⟩
+  obtain mul | sum := rest2
+  · obtain ⟨x,y,z,m,eq⟩ := mul
+    use [x,y,z]; intro P h; simp [all] at h
+    right; right; left; refine ⟨x,y,z,?_,eq⟩
+    simp [spectral.restrict]; exact ⟨h.1,h.2.1,h.2.2,m⟩
+  · obtain ⟨x,y,z,s,d,p,eq⟩ := sum
+    use [x,y,z]; intro P h; simp [all] at h
+    right; right; right; refine ⟨x,y,z,s,?_,p,eq⟩
+    simp [spectral.restrict]; exact ⟨h.1,h.2.1,h.2.2,d⟩
+
++ spectral.supports (D : spectral.Data α) (ts : list ((α → ℝ) → ℝ)) :
+    ∃ xs : list α, ∀ P, all P xs →
+      all (fun t => spectral.test D t → spectral.test (spectral.restrict D P) t) ts
+  induction ts with t ts ih
+  · use []; intro P h; exact list.all_nil _
+  · obtain ⟨xs,tail⟩ := ih
+    by_cases ht : spectral.test D t
+    · obtain ⟨ys,head⟩ := spectral.support D t ht
+      use xs ++ ys; intro P h
+      obtain ⟨l,r⟩ := (list.all_append P xs ys).mp h
+      apply list.all_cons
+      · intro valid; exact head P r
+      · exact tail P l
+    · use xs; intro P h; apply list.all_cons
+      · intro valid; exfalso; exact ht valid
+      · exact tail P h
+
+-- Finite placements can be solved independently. A witness on a larger
+-- patch is allowed and no agreement on overlaps is assumed.
++ spectral.glue (D : spectral.Data α) (r : spectral.ranked D)
+    (local : ∀ xs : list α, ∃ P H, all P xs ∧ spectral.Point (spectral.restrict D P) H) :
+    ∃ H, spectral.Point D H
+  apply (spectral.existence D r).mpr
+  intro ts e p
+  obtain ⟨xs,include⟩ := spectral.supports D ts
+  obtain ⟨P,H,members,h⟩ := local xs
+  use H; unfold spectral.passes
+  apply list.all_imp _ _ ts _ (include P members)
+  intro t member lift valid
+  linarith [spectral.realizes _ H h t (lift valid)]

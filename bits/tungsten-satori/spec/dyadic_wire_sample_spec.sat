@@ -1,0 +1,56 @@
+import dyadic_wire_sample
+import dyadic_wire_limit
+
+-> wl.x : sc.Expr := sc_arg 0
+-> wl.two : sc.Expr := ic.integer 1
+-> wl.eq : qw.Rule := qw_eq (sc_product wl.x wl.x) wl.two
+-> wl.high : qw.Rule := qw_lt (ic.integer 6) (ic.copies wl.x 5)
+-> wl.rule : qw.Rule := qw_and wl.eq wl.high
+-> wl.a : alg.Root := qw.locate 1 wl.eq 8
+-> wl.b : alg.Root := qw.locate 1 wl.rule 4
+-> wl.alt : alg.Root := alg.Root.mk [4,0,-4,0,1] (7/5) (3/2)
+
++ wl.interval : wl.a.lo = 181/128 ∧ wl.a.hi = 363/256
+  decide
+
++ wl.accept : qw.accept 1 wl.eq wl.a ∧ qw.accept 1 wl.rule wl.b
+  decide
+
++ wl.repeated : qw.accept 1 wl.rule wl.alt ∧ alg.same wl.alt wl.a ∧ alg.same wl.a wl.b
+  decide
+
++ wl.more : alg.test wl.a (qw.form wl.high) ∧ ¬alg.test wl.a (qw.form (qw_not wl.high))
+  decide
+
++ wl.other : ¬qw.accept 0 wl.rule wl.a ∧ ¬qw.accept 1 (qw_not wl.eq) wl.a
+  decide
+
++ wl.range : ¬qw.accept 1 wl.eq (alg.Root.mk [-2,0,1] 0 2) ∧
+    ¬qw.accept 1 wl.eq (alg.Root.mk [-2,0,1] 1 3)
+  decide
+
++ wl.fixed : qw.accept 0 (qw_eq wl.x wl.two) (qw.locate 0 (qw_eq wl.x wl.two) 2)
+  decide
+
++ wl.unsat : ¬∃ a, qw.accept 0 wl.eq a
+  intro ex; have no : ¬qw.sat 0 wl.eq := by decide
+  exact no ((qw.accept_iff 0 wl.eq).mpr ex)
+
++ wl.simultaneous :
+    ∃ V, sc.Val db.old (db.oldBelow 1) V ∧ 181/128 ≤ V db.wire ∧ V db.wire ≤ 363/256 ∧
+      ∀ s : ℝ, 0 < s → spectral.Point (db.Odata 1 s) (fun X => s*log (V X)) ∧
+        qw.holds (fun X => s*log (V X)) wl.eq ∧ qw.holds (fun X => s*log (V X)) wl.high
+  obtain ⟨V,v,u,g⟩ := qw.checked 1 wl.eq wl.a wl.accept.1
+  have i := u.low; have j := u.high
+  rw [wl.interval.1] at i; rw [wl.interval.2] at j
+  refine ⟨V,v,i,j,?_⟩; intro s hs
+  exact ⟨(g s hs).1,(g s hs).2,(qw.recheck 1 wl.a V v u s hs wl.high).mp wl.more.1⟩
+
+#axioms qw.realize
+#axioms qw.checked
+#axioms qw.accept_iff
+#axioms qw.eventual
+#axioms qw.track
+#axioms qw.recheck
+#axioms wl.unsat
+#axioms wl.simultaneous

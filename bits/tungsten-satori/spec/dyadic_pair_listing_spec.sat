@@ -1,0 +1,59 @@
+import dyadic_listing_rule
+-> je.x : sc.Expr := sc_arg 0
+-> je.y : sc.Expr := sc_arg 1
+-> je.two : sc.Expr := sc_sum sc_one sc_one
+-> je.ends (z : sc.Expr) : qp.Rule := qp_or (qp_eq z sc_one) (qp_eq z je.two)
+-> je.f : qp.Rule := qp_and (je.ends je.x) (je.ends je.y)
+-> je.diag : qp.Rule := qp_eq je.x je.y
+-> je.nested : qp.Rule := qp_and (qp_eq (sc_product je.x je.x) je.two) (qp_eq (sc_product je.y je.y) je.x)
+-> je.a : alg.Root := alg.Root.mk [2,-3,1] 1 (3/2)
+-> je.b : alg.Root := alg.Root.mk [2,-3,1] (3/2) 2
+-> je.c : tf.Root := tf.Root.mk [[2],[-3],[1]] 1 (3/2)
+-> je.d : tf.Root := tf.Root.mk [[2],[-3],[1]] (3/2) 2
+-> je.ac : tf.Point := tf.Point.mk je.a je.c
+-> je.ad : tf.Point := tf.Point.mk je.a je.d
+-> je.bc : tf.Point := tf.Point.mk je.b je.c
+-> je.bd : tf.Point := tf.Point.mk je.b je.d
+
++ je.zero : qp.enumerate 0 je.f 1 1 = lx_list [je.ad,je.bc,je.bd]
+  decide
+
++ je.positive : qp.enumerate 1 je.f 1 1 = lx_list [je.ac,je.ad,je.bc,je.bd]
+  decide
+
++ je.second : qp.select 0 je.f 1 1 1 = lx_hit je.bc
+  decide
+
++ je.rank : ∃ V, sc.Val db.new (db.newBelow 0) V ∧ tf.Value je.bc.a je.bc.b (V db.ap) (V db.bp) ∧
+    ∀ s : ℝ, 0 < s → qp.points 0 s je.f (fun X => s*log (V X)) ∧
+      lx.rank (qp.attained 0 s je.f) 1 (V db.ap,V db.bp) ∧
+      ∀ g, qp.test je.bc g ↔ qp.holds (fun X => s*log (V X)) g
+  exact qp.selected 0 je.f 1 1 1 je.bc je.second
+
++ je.once : lx.count (qp.enumerate 1 je.nested 0 0) = fc_exact 1
+  decide
+
++ je.none : qp.enumerate 0 je.nested 0 0 = lx_list []
+  decide
+
++ je.many : qp.select 1 je.diag 0 0 0 = lx_many
+  decide
+
++ je.filtered : qp.filter je.diag [je.ad,je.bc,je.bd] = [je.bd]
+  decide
+
++ je.only (s : ℝ) (hs : 0 < s) :
+    qp.listed 0 s (qp_and je.f je.diag) [je.bd]
+  have w := qp.listed_of 0 s hs je.f 1 1 _ je.zero
+  rw [←je.filtered]; exact qp.filter_ok 0 s hs je.f je.diag _ w
+
+#axioms qp.enumerate_iff
+#axioms qp.enumerate_infinite
+#axioms qp.enumerate_stable
+#axioms qp.enumerate_count
+#axioms qp.select_iff
+#axioms qp.select_end
+#axioms qp.filter_all
+#axioms qp.filter_hit
+#axioms je.rank
+#axioms je.only

@@ -1,0 +1,37 @@
+-- Weighted sums of the given rows are exact matrix identities.
+import finite_simplex_resolution
+
+-> fsv.synth (k n : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (z : ℕ → ℝ) (D : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < k, ∀ j < k, (∑ t < n, z t*T t i j) = D i j
+
++ fsv.pair (k n : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (z : ℕ → ℝ) (D : ℕ → ℕ → ℝ)
+    (h : fsv.synth k n T z D) (Y : ℕ → ℕ → ℝ) :
+    (∑ i < n, z i*smq.inner k Y (T i)) = smq.inner k Y D
+  rw [←fov.combine]; apply smq.replace; intro i hi j hj
+  rw [fov.combo,finite_l2.transform,h i hi j hj]
+
++ fsv.mass (k n : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (t : ∀ i < n, smq.tr k (T i) = 7)
+    (z : ℕ → ℝ) (D : ℕ → ℕ → ℝ) (h : fsv.synth k n T z D) :
+    (∑ i < n, z i)*7 = smq.tr k D
+  rw [←stq.identity,smq.swap,←fsv.pair k n T z D h,←sum_mul_const.real]
+  apply sum_below.congr; intro i hi; rw [smq.swap,stq.identity,t i hi]
+
++ fsv.weights (k n d : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (h : smq.data k (n+d) T 48 168)
+    (t : ∀ i < n, smq.tr k (T i) = 7) (l : (k:ℝ) = 47)
+    (Q : ℕ → ℕ → ℝ) (q : fp.proj k Q) (r : smq.tr k Q = 34)
+    (u : ∀ j < d, smq.inner k Q (T (n+j)) = 0)
+    (w : ℕ → ℝ) (a : ∀ i < n, w i = smq.inner k Q (T i)) :
+    fsv.synth k n T w (stq.mix 48 816 Q fp.unit) ∧ (∑ i < n, w i) = 5712 ∧ (∑ i < n, w i*w i) = 29376
+  have e : fsv.sym k Q := by intro i hi j hj; exact fp.sym k Q q i j hi hj
+  have b : fsv.synth k n T w (stq.mix 48 816 Q fp.unit)
+    intro i hi j hj
+    have v := fsv.prefix k n d T h Q e 0 u i j hi hj
+    have m : ∀ y < n, w y*T y i j = (smq.inner k Q (T y)-0)*T y i j
+      intro y hy; rw [a y hy]; ring
+    rw [sum_below.congr _ _ n m,v,r,stq.mix]; ring
+  refine ⟨b,?_,?_⟩
+  · have x := fsv.mass k n T t w _ b
+    rw [stq.trace,fov.id,l,r] at x; linarith
+  have v : ∀ i < n, w i*w i = w i*smq.inner k Q (T i)
+    intro i hi; rw [a i hi]
+  rw [sum_below.congr _ _ n v,fsv.pair k n T w _ b,stq.linear,fov.tr k Q q,stq.identity,r]; ring

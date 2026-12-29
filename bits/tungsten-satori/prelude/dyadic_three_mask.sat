@@ -1,0 +1,50 @@
+-- A purely local mask checks all ranges and the gaps in nested
+-- pairing codes. Only four equality tests then remain across sites.
+import dyadic_three_target
+
+-> lzr.a (x : ℕ) : ℕ := db.fst (db.snd x)
+-> lzr.b (x : ℕ) : ℕ := db.fst (db.snd (db.snd x))
+-> lzr.c (x : ℕ) : ℕ := db.snd (db.snd (db.snd x))
+
+-> lzr.valid (k A B C s x : ℕ) : Prop :=
+  da.ok s x ∧ da.ok s (db.snd x) ∧ da.ok s (db.snd (db.snd x)) ∧
+  db.fst x < k ∧ lzr.a x < A ∧ lzr.b x < B ∧ lzr.c x < C ∧
+  (s = 0 → lzr.a x = 0) ∧ (s = 1 → lzr.b x = 0) ∧ (s = 2 → lzr.c x = 0)
+
+-> lzr.tie (x : ℕ → ℕ) : Prop :=
+  db.fst (x 0) = db.fst (x 1) ∧ db.fst (x 1) = db.fst (x 2)
+
+-> lzr.join (x : ℕ → ℕ) : Prop :=
+  lzr.a (x 1) = lzr.a (x 2) ∧ lzr.b (x 0) = lzr.b (x 2) ∧ lzr.c (x 0) = lzr.c (x 1)
+
++ lzr.iff (P Q : Prop) (e : P ↔ Q) : db.bit P = db.bit Q
+  unfold db.bit; rw [e]
+
++ lzr.eval (k A B C : ℕ) (x : ℕ → ℕ) :
+    da.value 3 (lzr.target k A B C) x =
+    db.bit (∀ s < 3, lzr.valid k A B C s (x s)) * (db.bit (lzr.tie x)*db.bit (lzr.join x))
+  have p := dj.finite A (dj.ends 1 2)
+  have q := dj.finite B (dj.ends 0 2)
+  have r := dj.finite C (dj.ends 0 1)
+  have u := da.finite_product _ _ q r
+  unfold lzr.target
+  rw [da.val_mul 3 _ _ (dj.finite k lzr.full) (da.finite_product _ _ p u),
+    da.val_mul 3 _ _ p u,da.val_mul 3 _ _ q r,lzr.tag,lzr.axis0,lzr.axis1,lzr.axis2]
+  simp only [da.low,da.tail,db.bit_mul]
+  unfold lzr.tie; unfold lzr.join; unfold lzr.valid; unfold lzr.a; unfold lzr.b; unfold lzr.c
+  have e : ∀ P : ℕ → Prop, (∀ s < 3, P s) ↔ P 0 ∧ P 1 ∧ P 2
+    intro P; constructor
+    · intro h; exact ⟨h 0 (by decide),h 1 (by decide),h 2 (by decide)⟩
+    · intro h s hs; have a : s = 0 ∨ s = 1 ∨ s = 2 := by omega
+      obtain i | i | i := a
+      · rw [i]; exact h.1
+      · rw [i]; exact h.2.1
+      · rw [i]; exact h.2.2
+  simp only [e]
+  apply lzr.iff; constructor
+  · intro h
+    obtain ⟨⟨o0,o1,o2⟩,⟨i,p,q⟩,⟨u0,u1,u2⟩,⟨a0,a1,a2⟩,⟨v0,v1,v2⟩,⟨b1,b0,b2⟩,c2,c0,c1⟩ := h
+    exact ⟨⟨⟨o0,u0,v0,i,by omega,b0,c0,a0⟩,⟨o1,u1,v1,by omega,a1,by omega,by omega,b1⟩,o2,u2,v2,by omega,by omega,by omega,by omega,c2⟩,⟨p,q⟩,a2,b2,c1⟩
+  · intro h
+    obtain ⟨⟨⟨o0,u0,v0,i,_,b0,c0,a0⟩,⟨o1,u1,v1,_,a1,_,_,b1⟩,o2,u2,v2,_,_,_,_,c2⟩,⟨p,q⟩,a2,b2,c1⟩ := h
+    exact ⟨⟨o0,o1,o2⟩,⟨i,p,q⟩,⟨u0,u1,u2⟩,⟨a0,a1,a2⟩,⟨v0,v1,v2⟩,⟨b1,b0,b2⟩,c2,c0,c1⟩

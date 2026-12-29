@@ -1,0 +1,20 @@
+import simple_signed_positive
+
++ tws.null (A : ℕ → ℕ → ℝ) :
+    ∃ P, ∀ i < 3, ∀ j < 3, finite_l2.dot 3 (P i) (P j) = 0
+  have e : fpd.form (fun x y => 0)
+    refine ⟨?_,?_,?_⟩
+    · intro x y; rfl
+    · intro x; decide
+    · intro x y z c; ring
+  exact fpd.gram _ e 3 A
+
++ tws.avoid (A : ℕ → ℕ → ℝ) (a : ℕ → ℝ) :
+    ∃ x i, i < 4 ∧ x i ≠ 0 ∧ finite_l2.dot 4 a x = 0 ∧
+      ∀ j < 6, (j = 1 ∨ j = 5) → finite_l2.dot 4 (A j) x = 0
+  exact sel.orthogonal 4 6 (fun j => j = 1 ∨ j = 5) (by decide) A a
+
++ tws.zero_total (A B : ℕ → ℕ → ℝ) (w : ℕ → ℝ) (h : fsw.data 7 28 A B w)
+    (t : 1+(∑ i < 28, w i) = 0) : 6 ≤ sel.count 28 (fun i => w i < 0)
+  by_contra f
+  have b := (fsw.positive 7 28 (by decide) A B w h (by omega) 0 t).1; linarith

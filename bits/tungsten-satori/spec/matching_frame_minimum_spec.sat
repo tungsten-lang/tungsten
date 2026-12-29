@@ -1,0 +1,31 @@
+import matching_frame_minimum
+
+-- A second exact frame. Its two lists of vectors are different.
+-> sft.A (t i : ℕ) : ℝ := if t = 2 ∨ t = i then 1 else 0
+-> sft.B (t i : ℕ) : ℝ := if t = 2 then 1 else if t = i then 2 else -1
+
++ sft.plane : sqf.regular 2 3 sft.A sft.B 3 1 2
+  exact ⟨by decide,by decide,by decide,by decide,by decide,by decide,2,1,by decide,by decide⟩
+
++ sft.scale : sqf.regular 2 3 sft.A (fun t i => 3*sft.B t i) 27 9 6
+  exact ⟨by decide,by decide,by decide,by decide,by decide,by decide,2,1,by decide,by decide⟩
+
++ sft.center (A B : ℕ → ℕ → ℝ) (d e R : ℝ) : ¬sqf.regular 26 351 A B d e R
+  intro h; obtain u | u := sqf.forbidden 26 351 A B d e R h <;> omega
+
++ sft.small (A B : ℕ → ℕ → ℝ) (d e R : ℝ) : ¬sqf.regular 6 21 A B d e R
+  intro h; exact sqf.obstruction 6 21 (by decide) A B d e R h 2 (by decide) (by decide)
+
++ sft.large (A B : ℕ → ℕ → ℝ) (d e R : ℝ) : ¬sqf.regular 100 5050 A B d e R
+  intro h; exact sqf.obstruction 100 5050 (by decide) A B d e R h 10 (by decide) (by decide)
+
++ sft.rigid (k n : ℕ) (a : 1 < k) (A B : ℕ → ℕ → ℝ) (d e R : ℝ)
+    (t : sqf.regular k n A B d e R) (g : mxp.score (k:ℝ) (mfl.charge k n) ≤ mxp.score 23 322) :
+    k = 23 ∧ n = 276 ∧ R^2 = 25*e
+  obtain ⟨l,b⟩ := sqf.minimum k n a A B d e R t
+  have q := b.mp (by linarith)
+  obtain ⟨y,f,l1,p,s,r,_⟩ := t
+  have u := sqf.ratio k n a y A B d e R f l1 p s r
+  have z : ((23:ℕ):ℝ)+2 = 25 := by decide
+  rw [q,z] at u; rw [q] at y
+  exact ⟨q,by omega,u⟩

@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-from direct_drat_test import local, obligation, paired_cover
+from direct_drat_test import color, local, obligation, paired_cover
 
 
 def units(opened):
@@ -19,7 +19,7 @@ def check(binary, checker):
         directory = Path(tmp)
         # The path is opaque to both the solver and the worker redirection.
         cnf = directory / "input '$HOME; echo' .cnf"
-        for fixture in (units, paired_cover, obligation, local):
+        for fixture in (units, paired_cover, obligation, local, color):
             for opened in (False, True):
                 rows = fixture(opened)
                 n = max(abs(x) for row in rows for x in row)
@@ -40,6 +40,8 @@ def check(binary, checker):
                 else:
                     assert r.returncode == 20 and statuses == ["s UNSATISFIABLE"], r
                     trace, = traces
+                    if fixture is color:
+                        assert lines[0] == "c portfolio: color-drat" and trace.suffix == ".gz", r
                     proof = directory / "replay.drat"
                     data = trace.read_bytes()
                     proof.write_bytes(gzip.decompress(data) if trace.suffix == ".gz" else data)
@@ -48,7 +50,7 @@ def check(binary, checker):
                     stale = subprocess.run(args, env=env, text=True, capture_output=True, timeout=20)
                     assert stale.returncode == 1 and "s UNSATISFIABLE" not in stale.stdout, stale
                     assert trace.read_bytes() == data
-    print("4 verified DRAT proofs, 4 checked models and 4 stale-directory rejections")
+    print("5 verified DRAT proofs, 5 checked models and 5 stale-directory rejections")
 
 
 if __name__ == "__main__":

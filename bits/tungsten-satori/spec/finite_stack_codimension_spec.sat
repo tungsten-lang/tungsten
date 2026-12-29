@@ -1,0 +1,14 @@
+import finite_stack_codimension
+
++ cmt.extra (k d : ℕ) (U : ℕ → ℕ → ℝ) (h : d = k+5) (f : flr.detect k d U) :
+    fcm.range d 5 (fbi.map k U)
+  apply fcm.stack 5 k d 0 (by omega) U fp.unit
+  intro x _; exact f x
+
++ cmt.square (k : ℕ) (U : ℕ → ℕ → ℝ) (p : fsq.faithful k U) :
+    fcm.range k 0 (fbi.map k U)
+  apply fcm.stack 0 k k 0 (by omega) U fp.unit
+  intro x _; exact p x
+
++ cmt.empty : fcm.range 0 0 (fbi.map 0 fp.unit)
+  apply cmt.square; intro x p i hi; omega

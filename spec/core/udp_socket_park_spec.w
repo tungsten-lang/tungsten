@@ -2,11 +2,8 @@
 # process: a goroutine waits in recv while a later goroutine sends it the
 # datagram, and a second waiter times out on its deadline while parked.
 #
-# A goroutine runs when main blocks or in the end-of-main drain, and the
-# scheduler polls the event loop only when no goroutine is runnable (a main-
-# thread Channel#receive runs runnable goroutines but polls no fds, and a
-# goroutine spinning in Channel#receive keeps the run queue busy), so the
-# goroutines record into a shared array and the last one checks it.
+# The last goroutine checks the order without depending on how often
+# the scheduler polls for readiness between runnable tasks.
 # If recv blocked the process, the sender could not run until the receiver's
 # 3 s deadline passed and the receiver would see nil.
 #

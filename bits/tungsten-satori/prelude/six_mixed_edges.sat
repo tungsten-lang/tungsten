@@ -1,0 +1,64 @@
+-- Record each of the three actual edge sizes as an integer.
+-- Local inequalities use the same integer verifier as the
+-- single-alphabet dual, retaining its particular three rows.
+import six_integer_prices
+import six_mixed_mean
+
+-> mx.factor (q i x : ℕ) : ℕ := if x = i then q else 1
+-> mx.edge (Q : ℕ → ℕ) (i : ℕ) : ℕ → ℕ → ℕ
+  | 0, w => 1
+  | n+1, w => mx.factor (Q n) i (w%7)*mx.edge Q i n (w/7)
+
++ mx.factor_pos (q i x : ℕ) (h : 0 < q) : 0 < mx.factor q i x
+  unfold mx.factor; by_cases t : x = i <;> simp [t] <;> omega
+
++ mx.edge_pos (Q : ℕ → ℕ) (h : ∀ j, 0 < Q j) (i n : ℕ) : ∀ w, 0 < mx.edge Q i n w
+  induction n with w n ih w
+  · decide
+  · rw [succ_eq_add_one.nat]; exact mul_pos.nat _ _ (mx.factor_pos (Q n) i (w%7) (h n)) (ih (w/7))
+
++ mx.edge_step (Q : ℕ → ℕ) (h : ∀ j, 0 < Q j) (i n w : ℕ) :
+    log ((mx.edge Q i (n+1) w):ℝ) =
+      log ((mx.factor (Q n) i (w%7)):ℝ)+log ((mx.edge Q i n (w/7)):ℝ)
+  simp only [mx.edge]
+  rw [cast_mul.real, log_mul _ _ ((cast_pos.real _).mpr (mx.factor_pos (Q n) i (w%7) (h n))) ((cast_pos.real _).mpr (mx.edge_pos Q h i n (w/7)))]
+
++ mx.score_step (Q D : ℕ → ℕ) (A : ℕ → sdp.Row) (a : mx.good Q A)
+    (P n w : ℕ) (r : (A n).p = P) :
+    (P:ℝ)*mx.score D A (n+1) w =
+      sdp.rate (A n) (mx.col A n (D (w%7)))+(P:ℝ)*mx.score D A n (w/7)
+  have e : mx.scale A (n+1) = (A n).T*mx.scale A n := by rfl
+  simp only [mx.score,mx.mass,e]
+  rw [cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr (mx.col_pos Q A a n (D (w%7)))) ((cast_pos.real _).mpr (mx.mass_pos Q D A a n (w/7)))]
+  rw [cast_mul.real,log_mul _ _ ((cast_pos.real _).mpr (a n).2.2.2.1) ((cast_pos.real _).mpr (mx.scale_pos Q A a n))]
+  unfold sdp.rate; rw [r]; ring
+
++ mx.digit (q x y z L : ℕ) (A B C : sdp.Row) (h : 0 < q)
+    (t : sdp.test q x y z L A B C) (i : ℕ) (j : i < 7) (k : i ≠ 5) :
+    (x:ℝ)*log ((mx.factor q 3 i):ℝ)+(y:ℝ)*log ((mx.factor q 4 i):ℝ)+(z:ℝ)*log ((mx.factor q 1 i):ℝ) ≤
+      sdp.rate A (cw6.split A.X A.Y A.Z (cw6.A i))+
+      sdp.rate B (cw6.split B.X B.Y B.Z (cw6.B i))+
+      sdp.rate C (cw6.split C.X C.Y C.Z (cw6.C i))
+  obtain ⟨u,v,w,r,ha,hb,hc,hd,he,hf⟩ := t
+  obtain a | a | a | a | a | a := cw6.cases i j k <;> rw [a]
+  · change (x:ℝ)*log ((1:ℕ):ℝ)+(y:ℝ)*log ((1:ℕ):ℝ)+(z:ℝ)*log ((1:ℕ):ℝ) ≤ sdp.rate A A.X+sdp.rate B B.Z+sdp.rate C C.X
+    simp only [cast_one.real,log_one,mul_zero.real,add_zero.real]
+    have g := sdp.local q 0 h A B C u.2.2.2.1 v.2.2.2.1 w.2.2.2.1 _ _ _ u.1 v.2.2.1 w.1 (by rw [pow_zero.nat,one_mul.nat]; exact he)
+    rw [cast_zero.real,zero_mul.real] at g; exact g
+  · change (x:ℝ)*log ((1:ℕ):ℝ)+(y:ℝ)*log ((1:ℕ):ℝ)+(z:ℝ)*log (q:ℝ) ≤ sdp.rate A A.X+sdp.rate B B.Y+sdp.rate C C.Y
+    simp only [cast_one.real,log_one,mul_zero.real,add_zero.real,zero_add.real]
+    exact sdp.local q z h A B C u.2.2.2.1 v.2.2.2.1 w.2.2.2.1 _ _ _ u.1 v.2.1 w.2.1 ha
+  · change (x:ℝ)*log ((1:ℕ):ℝ)+(y:ℝ)*log ((1:ℕ):ℝ)+(z:ℝ)*log ((1:ℕ):ℝ) ≤ sdp.rate A A.X+sdp.rate B B.X+sdp.rate C C.Z
+    simp only [cast_one.real,log_one,mul_zero.real,add_zero.real]
+    have g := sdp.local q 0 h A B C u.2.2.2.1 v.2.2.2.1 w.2.2.2.1 _ _ _ u.1 v.1 w.2.2.1 (by rw [pow_zero.nat,one_mul.nat]; exact hf)
+    rw [cast_zero.real,zero_mul.real] at g; exact g
+  · change (x:ℝ)*log (q:ℝ)+(y:ℝ)*log ((1:ℕ):ℝ)+(z:ℝ)*log ((1:ℕ):ℝ) ≤ sdp.rate A A.Y+sdp.rate B B.Y+sdp.rate C C.X
+    simp only [cast_one.real,log_one,mul_zero.real,add_zero.real]
+    exact sdp.local q x h A B C u.2.2.2.1 v.2.2.2.1 w.2.2.2.1 _ _ _ u.2.1 v.2.1 w.1 hc
+  · change (x:ℝ)*log ((1:ℕ):ℝ)+(y:ℝ)*log (q:ℝ)+(z:ℝ)*log ((1:ℕ):ℝ) ≤ sdp.rate A A.Y+sdp.rate B B.X+sdp.rate C C.Y
+    simp only [cast_one.real,log_one,mul_zero.real,add_zero.real,zero_add.real]
+    exact sdp.local q y h A B C u.2.2.2.1 v.2.2.2.1 w.2.2.2.1 _ _ _ u.2.1 v.1 w.2.1 hb
+  · change (x:ℝ)*log ((1:ℕ):ℝ)+(y:ℝ)*log ((1:ℕ):ℝ)+(z:ℝ)*log ((1:ℕ):ℝ) ≤ sdp.rate A A.Z+sdp.rate B B.X+sdp.rate C C.X
+    simp only [cast_one.real,log_one,mul_zero.real,add_zero.real]
+    have g := sdp.local q 0 h A B C u.2.2.2.1 v.2.2.2.1 w.2.2.2.1 _ _ _ u.2.2.1 v.1 w.1 (by rw [pow_zero.nat,one_mul.nat]; exact hd)
+    rw [cast_zero.real,zero_mul.real] at g; exact g

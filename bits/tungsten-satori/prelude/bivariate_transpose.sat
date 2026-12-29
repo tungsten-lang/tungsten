@@ -1,0 +1,29 @@
+-- Interchanging the coordinates reuses any proof on the square.
+import bivariate_solver
+
+-> bi.turn : sc.Expr → sc.Expr
+  | sc_one => sc_one
+  | sc_arg i => if i = 0 then sc_arg 1 else sc_arg 0
+  | sc_sum a b => sc_sum (bi.turn a) (bi.turn b)
+  | sc_product a b => sc_product (bi.turn a) (bi.turn b)
+
++ bi.turn_eval (a : sc.Expr) (x y : ℝ) : bi.at (bi.turn a) x y = bi.at a y x
+  unfold bi.at
+  induction a with i a b p q a b p q
+  · rfl
+  · by_cases e : i = 0 <;> simp [bi.turn,sc.eval,e]
+  · simp only [bi.turn,sc.eval,p,q]
+  · simp only [bi.turn,sc.eval,p,q]
+
++ bi.transpose (a b : sc.Expr) :
+    bi.on_box (bi.turn a) (bi.turn b) 1 2 ↔ bi.on_box a b 1 2
+  constructor
+  · intro f x y u v l h
+    have p := f y x l h u v
+    rw [bi.turn_eval,bi.turn_eval] at p; exact p
+  · intro f x y u v l h; rw [bi.turn_eval,bi.turn_eval]; exact f y x l h u v
+
++ bi.second_affine (a b : sc.Expr) (u : bi.linear (bi.turn a)) (v : bi.linear (bi.turn b))
+    (p : bi.on_box a b 1 2) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → bi.solve (bi.turn a) (bi.turn b) m = bi_yes
+  exact bi.yes_eventual _ _ ((bi.transpose a b).mpr p) (by left; exact ⟨u,v⟩)

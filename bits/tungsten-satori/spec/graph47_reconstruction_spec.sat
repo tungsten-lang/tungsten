@@ -1,0 +1,14 @@
+import graph47_reconstruction
+
+-> tgr.cycle (i j : ℕ) : ℝ := if i+1 = j ∨ j+1 = i ∨ i+4 = j ∨ j+4 = i then 1 else 0
+
++ tgr.project : ∃ X, ∀ i < 5, ∀ j < 5, finite_l2.dot 4 (X i) (X j) = srg.op 5 (-1) 0 tgr.cycle i j
+  exact srg.gram 5 4 2 0 1 tgr.cycle (by decide) 5 (-1) 0 5 (by decide) (by decide) (by decide) (by decide) (by decide)
+
++ tgr.no_blocks (F : ℕ → ℕ → ℝ) (h : srg.regular 165 36 3 9 F) :
+    ∃ A, sqf.frame 47 168 A A 48 1
+  exact g47.rebuild F h 0 fp.unit (fun i => i) (by constructor <;> intro i hi <;> omega)
+
++ tgr.full (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F) (v : g47.family 960 F B C) :
+    ∃ A, sqf.frame 47 1128 A A 48 1
+  exact g47.rebuild F h 960 B C v

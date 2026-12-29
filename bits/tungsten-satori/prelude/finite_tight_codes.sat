@@ -1,0 +1,29 @@
+-- Decode sums and row products when scores against a centered
+-- tight frame are stored as a constant minus twice an entry.
+import finite_tight_moments
+
+-> ftd.design (k m : ℕ) (X : ℕ → ℕ → ℝ) (r : ℝ) : Prop :=
+  (∀ i < k, fbi.total m X i = 0) ∧
+  ∀ i < k, ∀ j < k, sqf.form m X i j = r*fp.unit i j
+
+-> ftd.code (k m : ℕ) (X : ℕ → ℕ → ℝ) (v : ℕ → ℝ) (a : ℝ) (p : ℕ → ℝ) : Prop :=
+  ∀ j < m, finite_l2.dot k v (X j) = a-2*p j
+
++ ftd.mean (k m : ℕ) (X : ℕ → ℕ → ℝ) (r : ℝ) (h : ftd.design k m X r)
+    (v : ℕ → ℝ) (a : ℝ) (p : ℕ → ℝ) (e : ftd.code k m X v a p) :
+    2*(∑ j < m, p j) = (m:ℝ)*a
+  have b : (∑ j < m, a-2*p j) = 0
+    rw [←ftd.first k m X h.1 v]; apply sum_below.congr; intro j hj; rw [e j hj]
+  rw [sum_sub.real,sum_const.real,sum_const_mul.real] at b; linarith
+
++ ftd.shared (k m : ℕ) (X : ℕ → ℕ → ℝ) (r : ℝ) (h : ftd.design k m X r)
+    (v w : ℕ → ℝ) (a b : ℝ) (p q : ℕ → ℝ)
+    (e : ftd.code k m X v a p) (f : ftd.code k m X w b q) :
+    4*finite_l2.dot m p q = r*finite_l2.dot k v w+(m:ℝ)*a*b
+  have t : (∑ j < m, a*b-2*b*p j-2*a*q j+4*(p j*q j)) = r*finite_l2.dot k v w
+    rw [←ftd.second k m X r h.2 v w]; apply sum_below.congr; intro j hj; rw [e j hj,f j hj]; ring
+  rw [sum_add.real,sum_sub.real,sum_sub.real,sum_const.real,sum_const_mul.real,sum_const_mul.real,sum_const_mul.real] at t
+  have x := ftd.mean k m X r h v a p e
+  have y := ftd.mean k m X r h w b q f
+  change 4*(∑ j < m, p j*q j) = r*finite_l2.dot k v w+(m:ℝ)*a*b
+  linear_combination t+b*x+a*y

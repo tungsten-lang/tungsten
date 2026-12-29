@@ -1,0 +1,26 @@
+-- A rational strictly between determinant-one neighbors needs
+-- at least the sum of their denominators. No reduction required.
+import arith
+
++ farey.gap (a b c d n z : ℕ) (u : c*b = a*d+1)
+    (l : a*z < b*n) (r : d*n < c*z) : b+d ≤ z
+  have x := mul_le_mul_left.nat d (a*z+1) (b*n) (by omega)
+  have y := mul_le_mul_left.nat b (d*n+1) (c*z) (by omega)
+  have w := congrArg (fun t => t*z) u
+  linarith
+
++ farey.best (a b c d n z : ℕ) (u : c*b = a*d+1)
+    (l : a*z < b*n) (v : z < b+d) : c*z ≤ d*n
+  by_contra h
+  have w := farey.gap a b c d n z u l (by omega)
+  omega
+
++ farey.ceiling (a b c d n z : ℕ) (x : ℝ) (u : c*b = a*d+1)
+    (p : 0 < b) (l : (a:ℝ)/(b:ℝ) ≤ x) (h : (z:ℝ)*x < (n:ℝ)) (v : z < b+d) :
+    c*z ≤ d*n
+  have t : 0 < (b:ℝ) := by rw [←cast_zero.real,cast_lt.real]; exact p
+  rw [div_le_iff.real _ _ _ t] at l
+  have y := mul_le_mul_of_nonneg_left.real _ _ _ l (cast_nonneg.real z)
+  have r := mul_lt_mul_of_pos_left.real _ _ _ h t
+  apply farey.best a b c d n z u _ v
+  rw [←cast_lt.real,cast_mul.real,cast_mul.real]; linarith

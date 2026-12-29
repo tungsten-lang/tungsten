@@ -1,0 +1,58 @@
+-- Reuse the planner in each size test, including the projections
+-- of the column core and strict core. A single test need not compute
+-- a full dimension.
+import section_projection_plan
+import rectangle_pruning
+
+-> nx.columns (r : tf.Rect) (f : fq.Form) : Prop :=
+  r.u < r.w ∧ nx.sat r (pg.column_core f)
+
++ nx.columns_iff (r : tf.Rect) (f : fq.Form) : nx.columns r f ↔ ev.columns r f
+  unfold nx.columns; rw [nx.sat_iff]
+  exact ev.vertical_iff r f (qf_eq [])
+
+-> nx.many (r : tf.Rect) (f : fq.Form) : Prop :=
+  nx.columns r f ∨ fc.bulk r.l r.h (nx.project r f)
+
++ nx.many_iff (r : tf.Rect) (f : fq.Form) :
+    nx.many r f ↔ ¬set.finite (tf.pairs r f)
+  unfold nx.many; rw [nx.columns_iff,←pg.many_iff _ _ _ (nx.project_at r f)]
+  unfold pg.many; unfold ev.columns; tauto
+
+-> nx.area (r : tf.Rect) (f : fq.Form) : Prop :=
+  r.l < r.h ∧ r.u < r.w ∧ nx.sat r (pg.core f)
+
++ nx.area_iff (r : tf.Rect) (f : fq.Form) :
+    nx.area r f ↔ pg.rich (tf.pairs r f)
+  unfold nx.area; rw [nx.sat_iff,←tf.interior_rich,tf.interior_possible]; rfl
+
+-> nx.flag (r : tf.Rect) (f : fq.Form) (t : pg.Test) : Prop :=
+  if t = pg_some then nx.sat r f else if t = pg_many then nx.many r f else nx.area r f
+
++ nx.flag_iff (r : tf.Rect) (f : fq.Form) (t : pg.Test) :
+    nx.flag r f t ↔ pg.large (tf.pairs r f) t
+  cases t
+  · change nx.sat r f ↔ ∃ z, tf.pairs r f z
+    rw [nx.sat_iff,tf.pairs_iff]
+  · exact nx.many_iff r f
+  · exact nx.area_iff r f
+
+-> nx.dimension (r : tf.Rect) (f : fq.Form) : pg.Dimension :=
+  pg.result (nx.area r f) (nx.many r f) (nx.sat r f)
+
++ nx.dimension_eq (r : tf.Rect) (f : fq.Form) :
+    nx.dimension r f = tf.dimension r f
+  unfold nx.dimension
+  rw [nx.area_iff,nx.many_iff,nx.sat_iff,←tf.pairs_iff,tf.rank_eq]
+  unfold pg.rank; unfold pg.pack; simp only [pg.large]
+
++ nx.dimension_iff (r : tf.Rect) (f : fq.Form) (d : pg.Dimension) :
+    nx.dimension r f = d ↔ pg.kind (tf.pairs r f) d
+  rw [nx.dimension_eq,tf.dimension_iff]
+
+-> nx.choose (r : tf.Rect) (f : fq.Form) (t : pg.Test) : ev.Mode :=
+  if t = pg_many then ev.axis (nx.columns r f) else ev.pick False t
+
++ nx.choose_eq (r : tf.Rect) (f : fq.Form) (t : pg.Test) :
+    nx.choose r f t = ev.choose r f t
+  unfold nx.choose; rw [nx.columns_iff]; cases t <;> rfl

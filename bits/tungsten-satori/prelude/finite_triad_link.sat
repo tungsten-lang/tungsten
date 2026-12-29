@@ -1,0 +1,26 @@
+-- Opposite signed kernels give orthogonal measurements at each test.
+import finite_triad_product
+
+-> fjr.link (d n : ℕ) (L : ℕ → α → ℕ → ℝ) (x y : α) (p w r0 : ℕ → ℝ) : Prop :=
+  ∀ i < n, ∀ j < n, finite_l2.dot d (L i x) (L j y) =
+    finite_l2.dot d p (L i x)*finite_l2.dot d p (L j y)+finite_l2.dot d w (L i x)*finite_l2.dot d w (L j y)+
+    finite_l2.dot d r0 (L i x)*finite_l2.dot d r0 (L j y)
+
++ fjr.linked (d n : ℕ) (F G : α → ℕ → ℝ) (pair : fhn.pair d F G)
+    (a : ℝ) (aa : a*a = 1) (o : fvc.onto d (fvc.avg d F G a))
+    (p w r0 : ℕ → ℝ) (b : fjr.triad d F G p w r0) (h : fjr.full d F G)
+    (L : ℕ → α → ℕ → ℝ) (r : ∀ i < n, fhn.pair d F (L i)) (s : ∀ i < n, fhn.pair d G (L i))
+    (x y : α) (u : fva.side d F G a x) (l : fva.side d F G (-a) y) :
+    fjr.link d n L x y p w r0 ∧ ∀ i < n, finite_l2.dot d (L i x) (L i y) = 0
+  constructor
+  · intro i hi j hj
+    exact (fjr.product d F G pair a aa o p w r0 b h (L i x) (L j y)
+      (by intro z; exact fva.move d F G _ (r i hi) (s i hi) a x u z)
+      (by intro z; exact fva.move d F G _ (r j hj) (s j hj) (-a) y l z))
+  intro i hi
+  have v := l (G x); rw [finite_l2.dot_comm,finite_l2.dot_comm d (G y)] at v
+  have g := u (F y)
+  rw [←(r i hi).1 x y]
+  have j : a*finite_l2.dot d (G x) (F y) = -finite_l2.dot d (G x) (G y)
+    linear_combination a*v-(finite_l2.dot d (G x) (G y))*aa
+  linarith [pair.1 x y]

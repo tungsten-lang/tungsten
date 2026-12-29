@@ -1,0 +1,49 @@
+-- Exact price, direction symmetry, strict solver gains and the
+-- distinction between failure of a budget and a negative answer.
+import dyadic_joint_solver
+import dyadic_joint_excess
+import dyadic_graph_joint_solver
+import six_uniform_prices
+
++ jps.small : sdp.test 7 392 392 517 556 (sdp.Row.mk 80 474480 424944 576 100000)
+    (sdp.Row.mk 238 237949 637150 24901 100000) (sdp.Row.mk 238 237949 637150 24901 100000)
+  decide
+
++ jps.short : ¬sdp.test 7 392 392 518 556 (sdp.Row.mk 80 474480 424944 576 100000)
+    (sdp.Row.mk 238 237949 637150 24901 100000) (sdp.Row.mk 238 237949 637150 24901 100000)
+  decide
+
++ jps.tail : sdp.sufficient 10 392 517 278 (sdp.Tail.mk 18 129 82 38 33 100) ∧
+    ¬sdp.sufficient 9 392 517 278 (sdp.Tail.mk 18 129 82 38 33 100)
+  decide
+
++ jps.price : db.hull_rate db.joint_bounds 2 2 4 = envp.Rate.mk 3342 511 ∧
+    db.hull_rate db.joint_bounds 4 2 2 = envp.Rate.mk 3342 511 ∧
+    db.hull_rate db.joint_bounds 1 1 1 = envp.Rate.mk 191 80
+  decide
+
++ jps.gap : ¬envp.fits 1 93 (envp.Rate.mk 3636 556) ∧
+    envp.fits 16 1489 (envp.Rate.mk 3342 511) ∧ ¬envp.fits 17 1582 (envp.Rate.mk 3342 511)
+  decide
+
++ jps.gain : db.six_decide 0 (dnet.Word.mk 16 2 2 4) (dnet.unit 1489) = dnet_unknown ∧
+    db.joint_decide 0 (dnet.Word.mk 16 2 2 4) (dnet.unit 1489) = dnet_yes
+  decide
+
++ jps.open : db.joint_decide 0 (dnet.Word.mk 1 2 2 4) (dnet.unit 93) = dnet_unknown ∧
+    db.joint_decide 0 (dnet.Word.mk 16 2 2 4) (dnet.unit 1488) = dnet_unknown
+  decide
+
++ jps.no : db.joint_decide 1 (dnet.unit 5) (dnet.Word.mk 1 1 1 1) = dnet_no ∧
+    db.joint_decide 0 (dnet.unit 0) (dnet.unit 5) = dnet_unknown
+  decide
+
++ jps.cancel : db.joint_decide 1 (dnet.Word.mk 16 3 5 6) (dnet.Word.mk 1489 1 3 2) = dnet_yes
+  decide
+
++ jps.limit : db.excess_limit 10220 9709 db.joint_bounds = 4293
+  decide
+
++ jps.word (d : ℕ) :
+    db.newBelow d (dnet.tensor (dnet.Word.mk 16 2 2 4)) (dnet.tensor (dnet.unit 1489))
+  exact db.joint_yes d _ _ (by decide)

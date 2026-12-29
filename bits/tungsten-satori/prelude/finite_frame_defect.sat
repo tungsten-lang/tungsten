@@ -1,0 +1,44 @@
+-- Insert a matrix in the missing slot of a nearly maximal
+-- equiangular frame. The frame operator fixes every entry.
+import finite_symmetric_border
+import finite_frame_quadrature
+
++ smq.dyad_inner (k : ℕ) (x y : ℕ → ℝ) :
+    smq.inner k (smq.dyad x) (smq.dyad y) = (finite_l2.dot k x y)^2
+  unfold smq.inner; unfold finite_l2.dot; rw [pow_two.real,←sum_mul_const.real]
+  apply sum_below.congr; intro i hi; rw [←sum_const_mul.real]
+  apply sum_below.congr; intro j hj; rw [smq.dyad]; ring
+
++ smq.replace (k : ℕ) (U V W : ℕ → ℕ → ℝ) (h : ∀ i < k, ∀ j < k, V i j = W i j) :
+    smq.inner k U V = smq.inner k U W
+  unfold smq.inner; unfold finite_l2.dot; apply sum_below.congr; intro i hi
+  apply sum_below.congr; intro j hj; rw [h i hi j hj]
+
+-> fqm.dyads (A : ℕ → ℕ → ℝ) (t : ℕ) : ℕ → ℕ → ℝ := smq.dyad (A t)
+
+-> fqm.scale (k : ℕ) (a : ℝ) : ℝ := ((k:ℝ)+1)*a/2
+
++ fqm.diagonal (k n : ℕ) (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a)
+    (z : a^2 = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1)
+    (i : ℕ) (hi : i < n) : finite_l2.dot k (A i) (A i) = a
+  have g := h i hi i hi; rw [fp.unit,if_pos (by rfl)] at g
+  have w := fp.norm k (A i); nlinarith
+
++ fqm.parameters (k n : ℕ) (y : 2*n = k*(k+1)) (a : ℝ) (z : a^2 = (k:ℝ)+2) :
+    a*fqm.scale k a = fpr.value k n ∧ 2*(fqm.scale k a)^2 = fpr.value k n*((k:ℝ)+1)
+  have v := fqm.value k n y
+  have b : a*fqm.scale k a = fpr.value k n
+    rw [fqm.scale]; linear_combination (((k:ℝ)+1)/2)*z-(1/2)*v
+  refine ⟨b,?_⟩
+  rw [←b,fqm.scale]; ring
+
++ fqm.border (k n : ℕ) (y : 2*(n+1) = k*(k+1)) (a : ℝ) (A : ℕ → ℕ → ℝ)
+    (p : 0 < a) (z : a^2 = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
+    smq.data k (n+1) (smq.fill n (fqm.dyads A) (fqm.scale k a)) ((k:ℝ)+1) (fqm.scale k a)
+  obtain ⟨u,v⟩ := fqm.parameters k (n+1) y a z
+  have b := (fpr.balance k (n+1) y a _ p z u).2
+  apply smq.border k n (fqm.dyads A) a ((k:ℝ)+1) (fqm.scale k a) y (by linarith [cast_nonneg.real k]) v _ _ _ u b
+  · intro t ht i j; rw [fqm.dyads,smq.dyad]; ring
+  · intro t ht; rw [←fqm.diagonal k n a A p z h t ht]
+    unfold smq.tr; unfold finite_l2.dot; apply sum_below.congr; intro i hi; rw [fqm.dyads,smq.dyad]
+  · intro i hi j hj; rw [fqm.dyads,smq.dyad_inner,h i hi j hj]

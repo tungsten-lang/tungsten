@@ -1,0 +1,69 @@
+-- Relate executable lookup to indices and the independent count.
+import lex_complete
+
++ lx.hit (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (a : lx.Result) (u : lx.ok V P a)
+    (i : ℕ) (c : tf.Point) (h : lx.select i a = lx_hit c) :
+    V c ∧ ∃ z, lx.names c z ∧ lx.rank P i z
+  have w := lx.select_ok V P a u i; rw [h] at w; exact w
+
++ lx.end (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (a : lx.Result) (u : lx.ok V P a)
+    (i : ℕ) (h : lx.select i a = lx_end) : ∃ k : ℕ, k ≤ i ∧ fc.size P (k : ℝ)
+  have w := lx.select_ok V P a u i; rw [h] at w; exact w
+
++ lx.hit_iff (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (e : lx.Enumeration V P E) (s : ℝ) (p : fc.size P s) (i : ℕ) :
+    (∃ n m c, lx.select i (E n m) = lx_hit c) ↔ (i : ℝ) < s
+  constructor
+  · intro h; obtain ⟨n,m,c,k⟩ := h
+    obtain ⟨v,z,w,r⟩ := lx.hit _ _ _ (e.sound n m) i c k
+    exact lx.rank_bound P s p i z r
+  · intro t
+    obtain ⟨n,m,cs,k⟩ := (lx.finite_iff V P E e).mpr (fc.finite P s p)
+    have u := e.sound n m; rw [k] at u
+    have h := fc.unique _ _ _ p (lx.size V cs P u); rw [h] at t
+    obtain ⟨c,w⟩ := lx.nth_hit cs i ((cast_lt.real _ _).mp t)
+    exact ⟨n,m,c,by rw [k]; exact w⟩
+
++ lx.end_iff (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (e : lx.Enumeration V P E) (s : ℝ) (p : fc.size P s) (i : ℕ) :
+    (∃ n m, lx.select i (E n m) = lx_end) ↔ s ≤ (i : ℝ)
+  constructor
+  · intro h; obtain ⟨n,m,k⟩ := h
+    obtain ⟨j,w,r⟩ := lx.end _ _ _ (e.sound n m) i k
+    rw [fc.unique _ _ _ p r]; exact (cast_le.real j i).mpr w
+  · intro t
+    obtain ⟨n,m,cs,k⟩ := (lx.finite_iff V P E e).mpr (fc.finite P s p)
+    have u := e.sound n m; rw [k] at u
+    have h := fc.unique _ _ _ p (lx.size V cs P u); rw [h] at t
+    exact ⟨n,m,by rw [k]; exact lx.nth_end cs i ((cast_le.real _ _).mp t)⟩
+
++ lx.named_iff (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (e : lx.Enumeration V P E) (p : set.finite P) (i : ℕ) (z : ℝ × ℝ) :
+    (∃ n m c, lx.select i (E n m) = lx_hit c ∧ lx.names c z) ↔ lx.rank P i z
+  constructor
+  · intro h; obtain ⟨n,m,c,k,b⟩ := h
+    obtain ⟨v,t,w,r⟩ := lx.hit _ _ _ (e.sound n m) i c k
+    rw [lx.unique c z t b w]; exact r
+  · intro t; obtain ⟨s,w⟩ := (fc.finite_iff P).mp p
+    obtain ⟨n,m,c,k⟩ := (lx.hit_iff V P E e s w i).mpr (lx.rank_bound P s w i z t)
+    obtain ⟨v,u,b,r⟩ := lx.hit _ _ _ (e.sound n m) i c k
+    exact ⟨n,m,c,k,by rw [lx.rank_unique P i z u t r]; exact b⟩
+
++ lx.compare (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (a : lx.Result) (b : fc.Answer)
+    (h : lx.ok V P a) (u : fc.correct P b) (i : lx.done a) (j : fc.done b) : lx.count a = b
+  exact fc.same P _ _ (lx.count_ok V P a h) u (lx.count_done a i) j
+
++ lx.plan_enumeration (r : tf.Rect) (f : fq.Form) (g : ℕ → qf.Form) (pr : tf.Projects r f (g 0)) :
+    lx.Enumeration (tf.verify r f) (tf.pairs r f) (lx.plan r f g)
+  have w : ∀ n m : ℕ, lx.ok (tf.verify r f) (tf.pairs r f) (lx.plan r f g n m)
+    intro n m; exact lx.plan_ok r f g pr n m
+  have bound := lx.plan_eventual r f g
+  have s : ∀ n m k j : ℕ, n ≤ k → m ≤ j → lx.follows (lx.plan r f g n m) (lx.plan r f g k j)
+    intro n m k j i u; exact lx.plan_stable r f g n m k j i u
+  exact ⟨w,bound,s⟩
+
++ lx.transport (V : tf.Point → Prop) (P Q : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (h : ∀ z, P z ↔ Q z) (e : lx.Enumeration V P E) : lx.Enumeration V Q E
+  have a : ∀ n m : ℕ, lx.ok V Q (E n m)
+    intro n m; exact lx.transfer V P Q (E n m) h (e.sound n m)
+  exact ⟨a,e.eventual,e.stable⟩

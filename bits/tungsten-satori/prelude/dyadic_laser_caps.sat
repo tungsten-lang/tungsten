@@ -1,0 +1,33 @@
+-- Small coefficients after divisibility and upward rounding.
+import dyadic_laser_planes
+
++ lzr.symmetric : dwg.sound (dwg.Cap.mk 25 0 61)
+  apply dwg.shrink 25 0 61 1200 (by decide)
+  exact db.laser_cap 22500 7500 0 (2^20627) (2^15003) 1 1 73200 (by decide)
+
++ lzr.half : dwg.sound (dwg.Cap.mk 10 5 29)
+  apply dwg.shrink 10 5 29 560 (by decide)
+  exact db.laser_cap 4900 1400 700 (2^4199) (2^3401) 3 2 16240 (by decide)
+
++ lzr.twice : dwg.sound (dwg.Cap.mk 11 11 37)
+  apply dwg.shrink 11 11 37 600 (by decide)
+  exact db.laser_cap 6600 1650 1650 (2^5324) (2^4548) 2 1 22200 (by decide)
+
++ db.triangle_61 : dal.batch 25 61
+  exact db.laser_batch 25 61 lzr.symmetric
+
++ db.triangle_106 (d : ℕ) :
+    db.newBelow d (dnet.tensor (dnet.Word.mk 1 2 2 4)) (dnet.tensor (dnet.unit 106))
+  apply (dnet.order d _ _ (by decide) (by decide)).mpr
+  intro x y z h
+  have j := lzr.twice d 1 x y z (by decide) h
+  change ((11:ℕ):ℝ)*(x+y+z)+((11:ℕ):ℝ)*z ≤ ((37:ℕ):ℝ)*(1*log 2) at j
+  have a : ((11:ℕ):ℝ) = 11 := by decide
+  have b : ((37:ℕ):ℝ) = 37 := by decide
+  have l := (logw.compare 2 106 74 11 (by decide) (by decide)).mp (by decide)
+  have t : ((74:ℕ):ℝ) = 74 := by decide
+  have u : ((2:ℕ):ℝ) = 2 := by decide
+  rw [a,b] at j; rw [a,t,u] at l
+  change log ((1:ℕ):ℝ)-log ((106:ℕ):ℝ) ≤ (((0:ℕ):ℝ)-((2:ℕ):ℝ))*x+(((0:ℕ):ℝ)-((2:ℕ):ℝ))*y+(((0:ℕ):ℝ)-((4:ℕ):ℝ))*z
+  have f : ((4:ℕ):ℝ) = 4 := by decide
+  rw [cast_zero.real,cast_one.real,log_one,u,f]; linarith

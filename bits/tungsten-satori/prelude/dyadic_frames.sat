@@ -1,0 +1,120 @@
+-- Finite sums of weighted evaluations admit frames. Concatenation
+-- never changes the block number supplied to the map at p.
+import dyadic_order
+
+-> db.Flat (W : ℕ → list (seg.Term db.Old)) (f : (ℕ → ℕ → ℕ → ℝ) → ℕ → ℝ) : Prop :=
+  ∃ F : seg.Frame db.Old, F.word = W ∧ seg.in_range F ∧ ∀ P r, seg.apply_row F P r = f P r
+
++ db.flat_single (W : ℕ → list (seg.Term db.Old)) (z i j : ℕ) (C : ℕ → ℝ)
+    (hi : i < 2^(seg.left (W z))) (hj : j < 2^(seg.right (W z))) :
+    db.Flat W (fun P r => C r * P z i j)
+  refine ⟨seg.Frame.mk 1 W (fun _ => z) (fun _ => i) (fun _ => j) (fun r _ => C r),rfl,?_,?_⟩
+  · intro k hk; exact ⟨hi,hj⟩
+  · intro P r; simp [seg.apply_row,sum_below]
+
+-> db.cat (F G : seg.Frame db.Old) : seg.Frame db.Old :=
+  seg.Frame.mk (F.slots+G.slots) F.word
+    (fun k => if k < F.slots then F.block k else G.block (k-F.slots))
+    (fun k => if k < F.slots then F.i k else G.i (k-F.slots))
+    (fun k => if k < F.slots then F.j k else G.j (k-F.slots))
+    (fun r k => if k < F.slots then F.coeff r k else G.coeff r (k-F.slots))
+
++ db.cat_range (F G : seg.Frame db.Old) (w : F.word = G.word)
+    (hf : seg.in_range F) (hg : seg.in_range G) : seg.in_range (db.cat F G)
+  intro k hk; change k < F.slots+G.slots at hk
+  by_cases left : k < F.slots
+  · simpa [db.cat,left] using hf k left
+  · simpa [db.cat,left,w] using hg (k-F.slots) (by omega)
+
++ db.cat_apply (F G : seg.Frame db.Old) (P : ℕ → ℕ → ℕ → ℝ) (r : ℕ) :
+    seg.apply_row (db.cat F G) P r = seg.apply_row F P r + seg.apply_row G P r
+  unfold seg.apply_row
+  have num : (db.cat F G).slots = F.slots+G.slots := by rfl
+  rw [num,sum_below.split.real]
+  congr 1
+  · apply sum_below.congr; intro k hk; simp [db.cat,hk]; rfl
+  · apply sum_below.congr; intro k hk
+    have no : ¬(F.slots+k < F.slots) := by omega
+    have eq : F.slots+k-F.slots = k := by omega
+    simp [db.cat,no,eq]; rfl
+
++ db.flat_add (W : ℕ → list (seg.Term db.Old)) (f g : (ℕ → ℕ → ℕ → ℝ) → ℕ → ℝ)
+    (a : db.Flat W f) (b : db.Flat W g) : db.Flat W (fun P r => f P r + g P r)
+  obtain ⟨F,wf,hf,ef⟩ := a
+  obtain ⟨G,wg,hg,eg⟩ := b
+  refine ⟨db.cat F G,wf,db.cat_range F G (by rw [wf,wg]) hf hg,?_⟩
+  intro P r; rw [db.cat_apply,ef,eg]
+
++ db.flat_sum (W : ℕ → list (seg.Term db.Old)) (n : ℕ)
+    (f : ℕ → (ℕ → ℕ → ℕ → ℝ) → ℕ → ℝ)
+    (h : ∀ k < n, db.Flat W (f k)) : db.Flat W (fun P r => ∑ k < n, f k P r)
+  induction n with n ih
+  · refine ⟨seg.Frame.mk 0 W (fun _ => 0) (fun _ => 0) (fun _ => 0) (fun _ _ => 0),rfl,?_,?_⟩
+    · intro k hk; change k < 0 at hk; omega
+    · intro P r; rfl
+  · rw [succ_eq_add_one.nat]; simp only [sum_below_succ]
+    exact db.flat_add W _ _ (ih (by intro k hk; exact h k (by omega))) (h n (by omega))
+
+-> db.weight (d : ℕ) (Z : ℕ → db.Cell) (D A B : ℕ → ℕ → ℕ → ℕ → ℝ) (z a b i j : ℕ)
+    (P : ℕ → ℕ → ℕ → ℝ) (r : ℕ) : ℝ :=
+  (db.coeff d (db.core d (Z z)) D r z a b * A (db.outA r) z a i * B (db.outB r) z b j) * P z i j
+
+-> db.bundle (d : ℕ) (Z : ℕ → db.Cell) (D A B : ℕ → ℕ → ℕ → ℕ → ℝ) (z a b : ℕ)
+    (P : ℕ → ℕ → ℕ → ℝ) (r : ℕ) : ℝ :=
+  ∑ i < 2^(Z z).u, ∑ j < 2^(Z z).v, db.weight d Z D A B z a b i j P r
+
++ db.frame_of_maps (d : ℕ) (W : ℕ → list (seg.Term db.Old)) (Z : ℕ → db.Cell)
+    (m : ℕ) (D A B : ℕ → ℕ → ℕ → ℕ → ℝ)
+    (size : ∀ z, (Z z).u = seg.left (W z) ∧ (Z z).v = seg.right (W z)) :
+    db.Flat W (fun P r => db.open_eval d Z m D A B P r)
+  apply db.flat_sum W m (fun z P r => ∑ a < (db.core d (Z z)).rows, ∑ b < (db.core d (Z z)).cols, db.bundle d Z D A B z a b P r)
+  intro z hz
+  apply db.flat_sum W (db.core d (Z z)).rows (fun a P r => ∑ b < (db.core d (Z z)).cols, db.bundle d Z D A B z a b P r)
+  intro a ha
+  apply db.flat_sum W (db.core d (Z z)).cols (db.bundle d Z D A B z a)
+  intro b hb
+  apply db.flat_sum W (2^(Z z).u) (fun i P r => ∑ j < 2^(Z z).v, db.weight d Z D A B z a b i j P r)
+  intro i hi
+  apply db.flat_sum W (2^(Z z).v) (db.weight d Z D A B z a b i)
+  intro j hj
+  rw [(size z).1] at hi; rw [(size z).2] at hj
+  exact db.flat_single W z i j (fun r => db.coeff d (db.core d (Z z)) D r z a b * A (db.outA r) z a i * B (db.outB r) z b j) hi hj
+
+-- Admit exactly the linear functionals induced by height-bounded
+-- local matrices. Equality on every test array lets us reuse the same
+-- matrices after eliminating p.
+-> db.supply (ts : list (seg.Term db.Old)) : list db.Cell := map db.opened (db.expand ts)
+
+-> db.allowed (d : ℕ) (ts : list (seg.Term db.Old)) (n h copies : ℕ) (F : seg.Frame db.Old) : Prop :=
+  F.word = db.sub (db.expand ts) n ∧ ∃ D A B : ℕ → ℕ → ℕ → ℕ → ℝ, db.bounded h D ∧ db.maps h A B ∧
+    ∀ P r, seg.apply_row F P r =
+      db.open_eval d (db.at (db.supply ts) n) (copies*(length (db.supply ts))^n) D A B P r
+
+-> db.chart (d : ℕ) (t : seg.Term db.Old) (ts : list (seg.Term db.Old)) : seg.Chart db.Old :=
+  seg.Chart.mk (db.ab_entry d (db.xs t)) (db.pick d t) (db.allowed d ts)
+
++ db.expose (d : ℕ) (t : seg.Term db.Old) (ts : list (seg.Term db.Old))
+    (p : 0 < t.n) (valid : seg.valid ts) (cmp : db.newBelow d (db.up [t]) (db.up ts)) :
+    seg.full (db.chart d t ts) t
+  unfold db.newBelow at cmp
+  have top := db.pure [t] (seg.singleton t p)
+  rw [db.single_expand,db.map_repeat] at top
+  rw [db.up_blocks [t] (seg.singleton t p),db.single_expand,db.map_repeat,db.up_blocks ts valid] at cmp
+  intro eps pe c pc
+  obtain ⟨g,h,N,run⟩ := cmp eps pe c pc
+  refine ⟨g,h,N,?_⟩; intro n hn
+  obtain ⟨copies,pos,budget,D,A,B,P,bd,ab,dp,err⟩ := run n hn
+  have size : ∀ z, (db.at (db.supply ts) n z).u = seg.left (db.sub (db.expand ts) n z) ∧ (db.at (db.supply ts) n z).v = seg.right (db.sub (db.expand ts) n z)
+    intro z; have q := db.supply_at ts valid (fun _ => 0) n z
+    exact ⟨q.1,q.2.1⟩
+  obtain ⟨F,w,bounds,eq⟩ := db.frame_of_maps d _ _ (copies*(length (db.supply ts))^n) D A B size
+  have allowed : db.allowed d ts n (g*n) copies F := by exact ⟨w,D,A,B,bd,ab,eq⟩
+  refine ⟨F,⟨bounds,copies,pos,budget,allowed⟩,fun l z => P (l/db.radix t n) (l%db.radix t n) (l%db.radix t n) 0 z 0,?_,?_⟩
+  · intro l z i j; exact dp _ _ _ 0 z 0 i j
+  · intro r l hl
+    have e := err r (l/db.radix t n) (l%db.radix t n) (l%db.radix t n)
+    have e0 := e 0
+    rw [db.output_zero d _ n r _ _ _ (top n (db.za r)),db.action_singleton d _ _ D A B _ r (db.pure ts valid n)] at e0
+    rw [eq]
+    have diag : seg.slice (db.chart d t ts) n r l = db.p_entry d (db.xs t) n r (l/db.radix t n) (l%db.radix t n) (l%db.radix t n) := by exact (db.diagonal d t p n r l).symm
+    rw [diag]; exact e0

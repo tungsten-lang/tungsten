@@ -1,0 +1,26 @@
+-- A common sign functional from two spanning contractions with
+-- codimension at most two and rank at least five.
+import finite_plane_signs
+
++ fpl.signs (d : ℕ) (B : α → α → ℕ → ℝ) (o r : α) (s : fpl.span d (B o) (B r))
+    (p : fhn.pair d (B o) (B r))
+    (e : ∀ i j z, finite_l2.dot d (B i j) z = finite_l2.dot d (B j i) z)
+    (m : ∀ i j x y, finite_l2.dot d (B i x) (B j y) = finite_l2.dot d (B j x) (B i y))
+    (a : fpl.small d (B o)) (b : fpl.small d (B r)) (v : fpl.wide d (B o))
+    (n : ℕ) (A : ℕ → α) (l : ∀ i < n, ∀ z, finite_l2.dot d (B (A i) (A i)) z = finite_l2.dot d (B o o) z) :
+    ∃ w, finite_l2.dot d w (B o o) = 1 ∧ ∀ i < n, ∃ u, u*u = 1 ∧ fci.sign d (B o) (B (A i)) w u
+  obtain ⟨T,h,g,f⟩ := fpl.model d B o r s p e m
+  have q := fpl.paired d (B o) (B r) T h p o (f o) g
+  obtain ⟨x,t⟩ := fpl.find d (B o) (B r) T h q a b v
+  have j := fpl.id d (B o) (B r) T h o (f o) g
+  have y := fpl.start d (B o) (B r) T h o j x t
+  have k : ∀ i < n, ∀ w z, finite_l2.dot d (T (A i) (T (A i) (T x w))) z = finite_l2.dot d (T x w) z
+    intro i hi
+    have c := fpl.same d (B o) (B r) T h o (f o) g (A i) (by intro z; rw [f,f o,l i hi])
+    exact fpl.square d (B o) (B r) T h x t o (A i) j c
+  obtain ⟨w,u,z⟩ := fpl.common d (B o) (B r) T h x t n A (B o o) (B o x) y k n (by omega)
+  refine ⟨fdj.scale (1/finite_l2.dot d (T x w) (B o o)) (T x w),by rw [fdj.left,mul_div_cancel.real _ _ u],?_⟩
+  intro i hi; obtain ⟨c,m0,h0⟩ := z i hi
+  refine ⟨c,m0,?_⟩
+  intro j0; rw [fdj.left,fdj.left,finite_l2.dot_comm d (T x w) (B (A i) j0),←f (A i) j0,
+    finite_l2.dot_comm d (T (A i) (B o j0)),h0 (B o j0)]; ring

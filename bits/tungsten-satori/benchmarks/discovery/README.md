@@ -405,11 +405,25 @@ Negative tests change the intertwining identities, the embedding
 hypotheses and the dimension lower bound.
 
 Use `ruby "$D/run.rb" --minima /tmp/satori` to test the sharp bounds
-with plain `--prove-input`. A single run combines the rational quintic
-and real octic. The harness requires `rootBound` to use exactly the
-premises of `abstractBound`, checks the recovered generators and simple
-witnesses, then audits the full script. Raising either claimed minimum
-by one must fail.
+with plain `--prove-input`. The first session combines the rational
+quintic and real octic. The second combines [degree 12 over ℚ](tensor_dodecic.sat)
+and [degree 14 over ℝ](tensor_tetradecic.sat). The third takes a
+[degree-22 form over ℚ](tensor_degree22.sat) to F₄. The benchmark requires
+`rootBound` to have the same hypotheses as `abstractBound`. It verifies
+the source generators, simple witnesses, Cartan data and adjoint
+characters, then audits each script. Raising any minimum by one must fail.
+For degree 22 the equality theorem also has to construct a symmetric
+26-dimensional representation. Replacing its form by an alternating
+one must fail.
+
+The degree-12 and degree-14 cases check 126 and 95 classical characters respectively.
+The independent weighted diagram enumeration covers 921 and 516 diagrams.
+For degree 12 one B₄ candidate passes the adjoint test but fails the
+defining character test. For degree 14 no smaller candidate passes the
+adjoint test. Both B₄ and C₄ admit the degree-14 string at dimension 36.
+For degree 22 the independent checks cover 126 classical characters
+and 1,650 weighted diagrams below the F₄ endpoint. The reference F₄
+calculation uses the long and short roots in four Euclidean coordinates.
 
 Both suites also run ten [dimension tests](carrier_checks.rb) on the
 [binary quintic and octic](EXCEPTIONAL.md#binary-quintic-and-octic).
@@ -474,8 +488,8 @@ separates all the roots. The search receives only the invariant polynomials.
 
 Use `ruby "$D/run.rb" --topology /tmp/satori` for the abstract
 quotient and diagram checks alone. The [Dynkin checks](dynkin_checks.rb)
-start from 29 Cartan matrices through E₈ and A₉, close the simple roots
-under reflections and check 186,172 ordered root pairs. They hide the
+start from 30 Cartan matrices through E₈ and A₉, close the simple roots
+under reflections and check 187,936 ordered root pairs. They hide the
 node order and change coordinates by a signed shear. After recovering
 the simple roots and Cartan entries they reconstruct the paths or forks
 and send the arm heights, shapes and dimensions to Satori for audit.
@@ -504,7 +518,7 @@ It checks the resulting exponent against the Cartan entry. Each
 the direct sum of the negative, Cartan and positive spaces modulo
 the ideal. Transposing the B₃ exponent table must fail.
 
-The [independent checks](classical_checks.rb) match all 1,284 classical
+The [independent checks](classical_checks.rb) match all 1,326 classical
 roots against signed vectors paired with their coroots. Coverage includes
 B₂–B₈, C₃–C₈ and D₄–D₈, with the rank-two double bond counted once.
 The [signed inventory checks](signed_checks.rb) apply the arbitrary-rank
@@ -513,12 +527,12 @@ theorem to these 18 diagrams and to each of B, C and D at ranks 9, 12,
 with independent ambient root lists. They skip the full root-pair and
 module searches.
 
-The benchmark recovers 55 minuscule orbits on 2,376 weight lines and
+The benchmark recovers 61 minuscule orbits on 2,502 weight lines and
 checks both the coroot criterion and the Weyl dimension product.
 Satori derives the generator relations, highest line, irreducibility
 and matching Cartan weights for each. It certifies 14 symmetric forms,
-15 alternating forms and 26 pairings with dual modules. For each of
-the 55 tables, `diagram.Descends` constructs actions preserving the
+15 alternating forms and 32 pairings with dual modules. For each of
+the 61 tables, `diagram.Descends` constructs actions preserving the
 pairing in every frame of a matching quotient. Tests damage the
 top coefficient, the zero padding and the path independence claim.
 Every A diagram exercises the arbitrary-rank
@@ -530,13 +544,17 @@ row, alter an ideal representative and swap the two transported actions.
 
 ### Highest-weight discovery
 
-Supply a finite Dynkin type and its comma-separated dominant integral
-labels. The following example has dimension 15 and a two-dimensional
-weight space at (1,0).
+Supply a finite Dynkin type. Omit the labels to search in increasing
+dimension, optionally fixing the exact dimension or the form. With
+explicit comma-separated labels the solver constructs that module.
+The first example has dimension 15 and a two-dimensional weight space
+at (1,0).
 
 ```sh
 /tmp/satori discover-highest A2 2,1 > /tmp/mixed-weight.sat &&
   /tmp/satori --audit --no-cache /tmp/mixed-weight.sat
+/tmp/satori discover-highest --dimension 14 --form alternating C3 > /tmp/alternating.sat &&
+  /tmp/satori --audit --no-cache /tmp/alternating.sat
 ruby "$D/run.rb" --topology /tmp/satori
 ```
 
@@ -548,15 +566,77 @@ from this faithful-action command. The default limit of 64 independent
 columns bounds the size of the emitted matrix checks. Set
 `--max-dimension N` before the type to change it.
 
-The [highest-weight benchmark](highest_checks.rb) runs the solver on
-two A₁ strings, A₂ at (1,1) and (2,1), the A₃ adjoint, the G₂ adjoint
-and the second fundamental C₃ module. It compares all 67 reported
+The [search](../../lib/highest_certificate.w) reflects simple coroots
+to generate the positive coroots. It visits each nonzero dominant
+weight once by adding nodes in nondecreasing order. The Weyl product
+increases on every branch, so a dimension above the cap rules out all
+descendants. The solver builds the module by lowering and checks the
+dimension again before testing its pairing. `--form` accepts `symmetric`,
+`alternating` or `none` (a non-self-dual module). A failed search or the
+order of the candidates is a solver result. The audit certifies the
+returned module and any exhibited pairing.
+
+The [highest-weight benchmark](highest_checks.rb) covers seven explicit
+weights and eight searches without labels. It distinguishes the two
+14-dimensional C₃ modules by symmetry, finds the A₂ adjoint and recovers
+the A₆, B₄, C₄, D₅ and G₂ defining weights. It compares all 142 reported
 multiplicities with the Weyl character formula by multiplying each
 character by the signed orbit sum of ρ. Satori audits the local matrices,
 invariant forms for self-dual cases, irreducibility, and eigenspace
 dimensions on matching quotients. The controls corrupt a recovery
 row, a repeated label, a multiplicity, a transpose sign and a Gram
-inverse. The same run tests the 12 models used in `torus.read`.
+inverse. The same run tests the 16 models used in `torus.read`.
+
+Use `ruby "$D/run.rb" --highest /tmp/satori` to check the dimension-52
+quotient and both F₄ orientations, including the two zero weights. The
+standalone command starts at the long end, while the quotient numbering
+starts at the short end. The benchmark also audits seven exclusions
+in A₂, B₃, C₃, G₂ and F₄. It then requests the degree-22 proof with
+`--classified`. Starting from eight simple generators in reverse order,
+the independent checker reconstructs all 52 action matrices, with 372
+dependent commutator paths through depth 11.
+
+```sh
+/tmp/satori discover-highest --prove-impossible --max-dimension 25 F4 > /tmp/f4-small.sat &&
+  /tmp/satori --audit --no-cache /tmp/f4-small.sat
+/tmp/satori discover-highest --prove-impossible --dimension 7 A2 > /tmp/a2-seven.sat &&
+  /tmp/satori --audit --no-cache /tmp/a2-seven.sat
+```
+
+The [gap checker](../../prelude/algebra/highest_gap.sat) verifies the
+coroot inventory against the transposed Cartan matrix. It multiplies
+the Weyl factors with denominators cleared. Each split fixes one label
+at its current lower bound or increments that bound. Monotonicity cuts
+off an entire branch when its smallest product exceeds the target.
+A low product closes a branch only after every label is fixed.
+
+The resulting theorem quantifies over all natural label vectors. It
+excludes solutions to the Weyl dimension equation and hence principal
+characters satisfying the specialized Weyl identity.
+The command rejects pairing constraints and reports a witness if a
+requested dimension is attained.
+
+Use `ruby "$D/run.rb" --weyl /tmp/satori` to audit the following cases.
+
+- Synthesize the E₆ 27, supply its dual labels and compare the two
+  minuscule orbits. Check the full principal character polynomials over
+  the integers for both modules and for A₂, C₃, G₂ and F₄. The
+  [independent check](weyl_checks.rb) recovers lowering depths by
+  inverting the Cartan matrix. It uses all polynomial coefficients.
+- Prove the E₆ dimension gaps 2–26 and 28. Reject an exclusion of 27,
+  a false dimension, a wrong diagram, a damaged depth or trace, and
+  two invalid generator support tables.
+- Starting from a [ternary contraction of a binary form](tensor_degree16.sat),
+  recover the 78-dimensional bracket, its six principal strings, both
+  27-dimensional actions and the invariant dual pairing. The lower and
+  upper bounds for the simple extension remain 52 and 78.
+
+```sh
+/tmp/satori discover-highest --weyl E6 > /tmp/e6.sat &&
+  /tmp/satori --audit --no-cache /tmp/e6.sat
+/tmp/satori discover-extension --prove-input --classified "$D/tensor_degree16.sat" > /tmp/degree16.sat &&
+  /tmp/satori --audit --no-cache /tmp/degree16.sat
+```
 
 To reproduce the prelude tables from the repository root, run
 
@@ -564,6 +644,12 @@ To reproduce the prelude tables from the repository root, run
 bin/tungsten -o /tmp/highest-models --release --no-lto "$D/highest_models.w"
 /tmp/highest-models > /tmp/highest-tables.sat
 cmp /tmp/highest-tables.sat "$D/../../prelude/algebra/highest_tables.sat"
+bin/tungsten -o /tmp/highest-f4 --release --no-lto "$D/highest_f4.w"
+/tmp/highest-f4 > /tmp/highest-f4.sat
+cmp /tmp/highest-f4.sat "$D/../../prelude/algebra/highest_f4.sat"
+bin/tungsten -o /tmp/highest-e6 --release --no-lto "$D/highest_e6.w"
+/tmp/highest-e6 > /tmp/highest-e6.sat
+cmp /tmp/highest-e6.sat "$D/../../prelude/algebra/highest_e6.sat"
 ```
 
 ### Concrete quotient actions

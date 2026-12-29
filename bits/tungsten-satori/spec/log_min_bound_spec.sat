@@ -1,0 +1,69 @@
+-- Exercise all three branches of mnc.joint. A single point is
+-- finite even when each triple leaves infinitely many points.
+import log_small_core
+
+-> mct.pin : list fme.Row :=
+  [fme.Row.mk 1 0 0 0 1 True,fme.Row.mk 0 1 0 0 1 True,
+   fme.Row.mk 0 0 1 0 1 True,fme.Row.mk 0 0 0 1 1 True]
+
+-> mct.x : frc.Step (frc.Step ℕ) := frc_cross (frc_keep 0) (frc_keep 1)
+-> mct.y : frc.Step (frc.Step ℕ) := frc_keep (frc_cross 2 3)
+
++ mct.both : frc.verify mct.pin pg_many (frc_two mct.x mct.y)
+  decide
+
++ mct.no_x : ¬frc.check mct.pin False True mct.x
+  decide
+
++ mct.no_y : ¬frc.check mct.pin True False mct.y
+  decide
+
++ mct.join : length (mnc.joint mct.pin mct.x mct.y) = 4
+  decide
+
++ mct.sharp : phx.local mct.pin 3 (fun ys => fme.test ys pg_many)
+  decide
+
+-> mct.d : frc.Step (frc.Step ℕ) := frc.find phx.diagonals True False
+
++ mct.four : length (frc.core phx.diagonals mct.d) = 4
+  decide
+
++ mct.dual : frc.verify phx.diagonals pg_many (frc_two mct.d mct.d)
+  decide
+
++ mct.first : length (mnc.joint phx.diagonals mct.d mct.d) = 4
+  decide
+
+-> mct.more : list fme.Row := mct.pin ++ phx.triangle
+-> mct.z : frc.Step (frc.Step ℕ) := frc_cross (frc_keep 4) (frc_cross 5 6)
+
++ mct.mixed : frc.verify mct.more pg_many (frc_two mct.x mct.z)
+  decide
+
++ mct.second : length (mnc.joint mct.more mct.x mct.z) = 3
+  decide
+
++ mct.no_points : ¬fme.test (mnc.joint mct.more mct.x mct.z) pg_some
+  decide
+
++ mct.some_points : fme.test (mnc.joint mct.pin mct.x mct.y) pg_some
+  decide
+
++ mct.finite : set.finite (fme.region (mnc.joint mct.pin mct.x mct.y))
+  have e := mnc.joint_ok mct.pin mct.x mct.y (by decide) (by decide)
+  by_contra k; exact e.2.2 ((fme.test_iff (mnc.joint mct.pin mct.x mct.y) pg_many).mpr k)
+
++ mct.fiber : mnc.limit False True = 3
+  decide
+
++ mct.projection : mnc.limit True False = 4
+  decide
+
+#axioms mnc.switch_x
+#axioms mnc.switch_y
+#axioms mnc.joint_ok
+#axioms mnc.query_bound
+#axioms mnc.test_bound
+#axioms mnc.sharp
+#axioms mct.finite

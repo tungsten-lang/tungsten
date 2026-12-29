@@ -1,0 +1,53 @@
+-- Explanations for rejected extensions are indexed by the two
+-- other positions. Always put the new constraint at position 0.
+import log_insertion
+
+-> hp.pairs (xs : list ℕ) : list phx.Triple :=
+  fme.collect (fun i => map (fun j => phx.Triple.mk 0 i j) xs) xs
+
+-> hp.first (v : ℕ → Prop) (t : phx.Triple) : Prop := t.i = 0 ∧ v t.j ∧ v t.k
+
++ hp.pairs_at (xs : list ℕ) (v : ℕ → Prop) (h : frc.covers xs v) :
+    frc.covers (hp.pairs xs) (hp.first v)
+  intro p; simp only [hp.pairs,frc.collect v xs h,list.all_map]
+  constructor
+  · intro u t m; cases t with i j k m
+    have e : i = 0 ∧ v j ∧ v k := m
+    rw [e.1]; exact (h (fun z => p (phx.Triple.mk 0 j z))).mp (u j e.2.1) k e.2.2
+  · intro u i a
+    have z : ∀ j, v j → p (phx.Triple.mk 0 i j)
+      intro j b; exact u (phx.Triple.mk 0 i j) (by change (0:ℕ) = 0 ∧ v i ∧ v j; exact ⟨rfl,a,b⟩)
+    exact (h (fun j => p (phx.Triple.mk 0 i j))).mpr z
+
++ hp.indexed (r : fme.Row) (rs : list fme.Row) :
+    hp.safe r rs ↔ ∀ t, hp.first (frc.inside (r :: rs)) t → phx.feasible (phx.rows (r :: rs) t)
+  simp only [hp.safe,list.all_iff,frc.at_rows _ _ _ (frc.original (r :: rs))]
+  constructor
+  · intro h t m
+    rw [phx.rows,m.1]
+    exact h _ m.2.1 _ m.2.2
+  · intro h i a j b
+    exact h (phx.Triple.mk 0 i j) (by change (0:ℕ) = 0 ∧ frc.inside (r :: rs) i ∧ frc.inside (r :: rs) j; exact ⟨rfl,a,b⟩)
+
+-> hp.locate (ys : list fme.Row) : phx.Triple :=
+  frc.seek (phx.Triple.mk 0 0 0) (fun t => phx.feasible (phx.rows ys t)) (hp.pairs (frc.keys ys))
+
+-> hp.explain (r : fme.Row) (rs : list fme.Row) : phx.Cert :=
+  phx.seal (r :: rs) (hp.locate (r :: rs))
+
++ hp.conflict (r : fme.Row) (rs : list fme.Row) (h : ¬hp.safe r rs) :
+    phx.check (r :: rs) (hp.explain r rs) ∧ ((hp.explain r rs).idx).i = 0
+  rw [hp.indexed] at h
+  have u := frc.hit _ _ (hp.pairs_at (frc.keys (r :: rs)) (frc.inside (r :: rs)) (frc.keys_at (r :: rs))) (phx.Triple.mk 0 0 0)
+    (fun t => phx.feasible (phx.rows (r :: rs) t)) h
+  have k : phx.valid (frc.inside (r :: rs)) (hp.locate (r :: rs))
+    refine ⟨?_,u.1.2⟩
+    have e : (hp.locate (r :: rs)).i = 0 := u.1.1
+    rw [e]; simp only [frc.inside,length]; omega
+  exact ⟨phx.seal_ok _ _ k u.2,u.1.1⟩
+
++ hp.reject_iff (r : fme.Row) (rs : list fme.Row) (k : phx.feasible rs) :
+    phx.check (r :: rs) (hp.explain r rs) ↔ ¬hp.safe r rs
+  constructor
+  · intro h a; exact phx.sound _ _ h ((hp.extend r rs).mpr ⟨k,a⟩)
+  · intro h; exact (hp.conflict r rs h).1

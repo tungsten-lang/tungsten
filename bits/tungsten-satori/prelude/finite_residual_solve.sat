@@ -1,0 +1,46 @@
+-- The known dyads and a single contraction of the remainder
+-- decompose the scalar frame operator. Adjoin exactly k-d tests.
+import finite_residual_energy
+
++ fqr.account (k n d : ℕ) (T : ℕ → ℕ → ℕ → ℝ) (r c : ℝ)
+    (h : smq.data k (n+d) T r c) (A : ℕ → ℕ → ℝ) (b : ∀ i < n, T i = smq.dyad (A i))
+    (x : ℕ → ℝ) :
+    fop.form k n A x x + (∑ i < d, fbt.B k (fbt.tail n T) x x i) = c*finite_l2.dot k x x
+  have t := smq.total k (n+d) T c h.2.2.2.2.1 (smq.dyad x)
+  rw [sum_below.split.real,stq.dyad] at t
+  rw [←t,fop.fold]; congr 1
+  · apply sum_below.congr; intro i hi; rw [b i hi,smq.dyad_inner,pow_two.real]
+  · apply sum_below.congr; intro i hi; rw [fbt.test,fbt.tail,smq.swap]
+
++ fqr.lift (k d r : ℕ) (l : d+r = k) (U P : ℕ → ℕ → ℝ)
+    (h : ∀ x, fbi.orth k r P x → fbi.orth k d U x → ∀ i < k, x i = 0) :
+    fci.onto d (fbi.map k U)
+  have z : fsq.faithful k (fbi.stack d U P)
+    intro x v
+    have b : fbi.orth k (d+r) (fbi.stack d U P) x := by rw [l]; exact v
+    obtain ⟨t,u⟩ := flr.stack k d r U P x b
+    exact h x u t
+  intro w; obtain ⟨y,f⟩ := fsq.solve k _ z w
+  refine ⟨y,?_⟩; intro i hi
+  rw [fbi.map,←fop.left_row d U P i hi]; exact f i (by omega)
+
++ fqr.onto (k n d r : ℕ) (l : d+r = k) (a : ℝ) (T : ℕ → ℕ → ℕ → ℝ)
+    (h : smq.data k (n+d) T ((k:ℝ)+1) (fqm.scale k a)) (A P : ℕ → ℕ → ℝ)
+    (b : ∀ i < n, T i = smq.dyad (A i)) (t : fqr.test k n r a A P)
+    (y : ℕ → ℝ) (v : ∀ j < d, fbt.B k (fbt.tail n T) y y j = 1) :
+    fci.onto d (fbt.B k (fbt.tail n T) y)
+  let M := fbt.tail n T
+  have s : ∀ i < d, smq.sym (M i)
+    intro i hi; rw [M_def,fbt.tail]; exact h.2.2.2.1 (n+i) (by omega)
+  have u : fbt.cross k d M := by rw [M_def]; exact fbt.remainder k n d T _ _ h A b
+  have g : ∀ x, fbi.orth k r P x → fbi.orth k d (fbt.rows k M y) x → ∀ i < k, x i = 0
+    intro x p z; apply t x p
+    have e := fqr.account k n d T _ _ h A b x
+    have q : finite_l2.dot d (fbt.B k M y x) (fbt.B k M y x) = 0
+      apply flr.zero; intro i hi; rw [fbt.B,fbi.map]; exact z i hi
+    rw [fbt.fold k d M s u] at q
+    have j : (∑ i < d, fbt.B k (fbt.tail n T) x x i) = 0
+      rw [←q,M_def,finite_l2.dot]; apply sum_below.congr; intro i hi; rw [v i hi]; ring
+    rw [j] at e; linarith
+  intro w; obtain ⟨x,f⟩ := fqr.lift k d r l _ P g w
+  refine ⟨x,?_⟩; intro i hi; rw [fbt.B]; rw [M_def] at f; exact f i hi

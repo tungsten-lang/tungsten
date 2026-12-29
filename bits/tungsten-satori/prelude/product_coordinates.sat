@@ -1,0 +1,59 @@
+-- Product coordinates (t,x) with t = xy. Each y multiplication
+-- contributes a denominator x. Clear it before dropping zero rows.
+import cubic_decision
+
+-> prd.lift : list ℝ → list (list ℝ)
+  | [] => []
+  | c :: cs => [c] :: prd.lift cs
+
+-> prd.pad (rs : list (list ℝ)) : list (list ℝ) → list (list ℝ)
+  | [] => rs
+  | h :: hs => [] :: prd.pad rs hs
+
+-> prd.pull : list (list ℝ) → list (list ℝ)
+  | [] => []
+  | r :: rs => br.add ([] :: prd.pad (prd.lift r) rs) (br.scale [0,1] (prd.pull rs))
+
++ prd.lift_eval (r : list ℝ) (t x : ℝ) : br.value t x (prd.lift r) = ic.eval x r
+  induction r with c cs ih
+  · rfl
+  · simp only [prd.lift,br.value,ic.eval,ih]; ring
+
++ prd.pad_eval (rs hs : list (list ℝ)) (t x : ℝ) :
+    br.value t x (prd.pad rs hs) = x^length hs * br.value t x rs
+  induction hs with h hs ih
+  · simp [prd.pad,length]
+  · simp only [prd.pad,br.value,ic.eval,ih,length,pow_succ_left.real]; ring
+
++ prd.pull_eval (rs : list (list ℝ)) (x y : ℝ) :
+    br.value (x*y) x (prd.pull rs) = x^length rs * br.value x y rs
+  induction rs with r rs ih
+  · simp [prd.pull,br.value]
+  · simp only [prd.pull,br.add_eval,br.scale_eval,br.value,ic.eval,prd.pad_eval,prd.lift_eval,ih,length,pow_succ_left.real]
+    ring
+
+-> prd.strip : list (list ℝ) → list (list ℝ)
+  | [] => []
+  | r :: rs => if ic.zeros r then prd.strip rs else r :: rs
+
++ prd.strip_sign (rs : list (list ℝ)) (t x : ℝ) (pos : 0 < x) :
+    0 ≤ br.value t x (prd.strip rs) ↔ 0 ≤ br.value t x rs
+  induction rs with r rs ih
+  · constructor <;> intro h <;> exact h
+  · simp only [prd.strip]
+    by_cases z : ic.zeros r
+    · rw [if_pos z,ih]; simp only [br.value,ic.zeros_eval r z]
+      constructor
+      · intro h; linarith [mul_nonneg.real x _ (by linarith) h]
+      · intro h; exact hc.unscale x _ pos (by linarith)
+    · rw [if_neg z]
+
+-> prd.rows (rs : list (list ℝ)) : list (list ℝ) := prd.strip (prd.pull rs)
+
++ prd.sign (rs : list (list ℝ)) (x y : ℝ) (pos : 0 < x) :
+    0 ≤ br.value (x*y) x (prd.rows rs) ↔ 0 ≤ br.value x y rs
+  unfold prd.rows; rw [prd.strip_sign _ _ x pos,prd.pull_eval]
+  have v := pow_pos.real x (length rs) pos
+  constructor
+  · intro h; exact hc.unscale _ _ v h
+  · intro h; exact mul_nonneg.real _ _ (by linarith) h

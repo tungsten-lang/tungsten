@@ -1,0 +1,292 @@
+-- Simultaneous comparison for a finite list of nonzero integral labels.
+-- At two sites these can be the nonzero Smith factors of a flattening.
+-- s is the local scale divided by the positive width. All logs are natural.
+import adelic
+import sum_support
+
+-> atg.mass (q : ℕ) (d : ℕ → ℕ) (p : ℕ) (s : ℝ) : ℝ :=
+  ∑ j < q, rpow (padic.abs p (d j)) s
+
+-> atg.loss (q : ℕ) (d : ℕ → ℕ) (p : ℕ) (s : ℝ) : ℝ :=
+  log (q : ℝ) - log (atg.mass q d p s)
+
++ atg.mass_pos (q : ℕ) (d : ℕ → ℕ) (p : ℕ) (s : ℝ) (hq : 0 < q) :
+    0 < atg.mass q d p s
+  unfold atg.mass
+  apply sum_below.pos.real _ q hq
+  intro j hj
+  exact rpow.pos (padic.abs p (d j)) s
+
+-- Apply log(x/y) ≤ x/y - 1 term by term at the arithmetic mean y.
++ atg.log_mean (q : ℕ) (f : ℕ → ℝ) (hq : 0 < q) (hf : ∀ j < q, 0 < f j) :
+    (∑ j < q, log (f j)) ≤ (q : ℝ) * (log (∑ j < q, f j) - log (q : ℝ))
+  have qp := (cast_pos.real q).mpr hq
+  have sp := sum_below.pos.real f q hq hf
+  rw [← log_div _ _ sp qp]
+  set y := (∑ j < q, f j) / (q : ℝ)
+  have yp : 0 < y := by rw [y_def]; exact div_pos.real _ _ sp qp
+  have hy : y * (q : ℝ) = (∑ j < q, f j) := by rw [y_def]; exact mul_div_cancel.real _ (q : ℝ) (by linarith)
+  have key : ∀ j < q, (log (f j) - log y) * y ≤ f j - y
+    intro j hj
+    have h := log_le_sub_one (f j / y) (div_pos.real _ _ (hf j hj) yp)
+    rw [log_div _ _ (hf j hj) yp] at h
+    have h1 := mul_le_mul_of_nonneg_right.real _ _ y h (by linarith)
+    have h2 := mul_div_cancel.real (f j) y (by linarith)
+    linarith
+  have total := sum_le.real (fun j => (log (f j) - log y) * y) (fun j => f j - y) q key
+  rw [sum_mul_const.real, sum_sub.real, sum_const.real, sum_sub.real, sum_const.real] at total
+  by_contra h
+  have h1 : 0 < (∑ j < q, log (f j)) - (q : ℝ) * log y := by linarith
+  linarith [mul_pos.real _ y h1 yp]
+
++ atg.local_bound (q : ℕ) (d : ℕ → ℕ) (p : ℕ) (s : ℝ) (hq : 0 < q) :
+    (q : ℝ) * atg.loss q d p s ≤ (0-s) * (∑ j < q, log (padic.abs p (d j)))
+  have h := atg.log_mean q (fun j => rpow (padic.abs p (d j)) s) hq
+    (by intro j hj; exact rpow.pos _ _)
+  unfold atg.loss
+  unfold atg.mass
+  have he : (∑ j < q, log (rpow (padic.abs p (d j)) s)) =
+      s * (∑ j < q, log (padic.abs p (d j)))
+    rw [← sum_const_mul.real]
+    apply sum_below.congr
+    intro j hj
+    unfold rpow
+    rw [log_exp]
+  rw [he] at h
+  linarith
+
++ atg.log_product (k : ℕ) (f : ℕ → ℝ) (hf : ∀ i < k, 0 < f i) :
+    log (real_prod k f) = (∑ i < k, log (f i))
+  induction k with hf m ih hf
+  · rw [real_prod.zero, log_one, sum_below_zero]
+  · rw [succ_eq_add_one.nat] at hf ⊢
+    have h : ∀ i < m, 0 < f i := by intro i hi; exact hf i (by omega)
+    rw [real_prod.succ, sum_below_succ, log_mul _ _ (real_prod.pos m f h) (hf m (by omega)), ih h]
+
++ atg.prime_budget (k n : ℕ) (p : ℕ → ℕ) (hn : 0 < n)
+    (hp : ∀ i < k, is_prime_full (p i))
+    (hd : ∀ i j, i < k → j < k → i ≠ j → p i ≠ p j) :
+    0 ≤ log (n : ℝ) + (∑ i < k, log (padic.abs (p i) n))
+  have h := log_nonneg _ (adelic.product_formula_ge_one k n p hn hp hd)
+  have hpos : ∀ i < k, 0 < padic.abs (p i) n := by intro i hi; exact padic.abs_pos _ _ hn
+  rw [log_mul _ _ ((cast_pos.real n).mpr hn) (real_prod.pos k _ hpos), atg.log_product k _ hpos] at h
+  exact h
+
+-- Sum the local deficits before applying the product formula to each
+-- label. No completeness hypothesis on the finite list of primes.
++ atg.comparison (q k : ℕ) (d p : ℕ → ℕ) (s : ℝ)
+    (hq : 0 < q) (hs : 0 ≤ s) (hd : ∀ j < q, 0 < d j)
+    (hp : ∀ i < k, is_prime_full (p i))
+    (hne : ∀ i j, i < k → j < k → i ≠ j → p i ≠ p j) :
+    (q : ℝ) * (∑ i < k, atg.loss q d (p i) s) ≤ s * (∑ j < q, log (d j : ℝ))
+  have loc := sum_le.real (fun i => (q : ℝ) * atg.loss q d (p i) s)
+    (fun i => (0-s) * (∑ j < q, log (padic.abs (p i) (d j)))) k
+    (by intro i hi; exact atg.local_bound q d (p i) s hq)
+  rw [sum_const_mul.real, sum_const_mul.real, sum_below.swap.real] at loc
+  have budget : ∀ j < q, 0 ≤ log (d j : ℝ) + (∑ i < k, log (padic.abs (p i) (d j)))
+    intro j hj
+    exact atg.prime_budget k (d j) p (hd j hj) hp hne
+  have h := sum_below.const_le.real (fun j => log (d j : ℝ) +
+    (∑ i < k, log (padic.abs (p i) (d j)))) 0 q budget
+  rw [sum_add.real] at h
+  linarith [mul_le_mul_of_nonneg_left.real _ _ s h hs]
+
+-- The integer test run by the matrix implementation is
+-- (product d)^2 q^q ≤ E^q, E = sum of squares of the matrix entries.
++ atg.volume (q E : ℕ) (d : ℕ → ℕ) (hq : 0 < q) (hE : 0 < E)
+    (hd : ∀ j < q, 0 < d j)
+    (hv : (nat_prod q d) ^ 2 * q ^ q ≤ E ^ q) :
+    2 * (∑ j < q, log (d j : ℝ)) ≤ (q : ℝ) * log ((E : ℝ) / (q : ℝ))
+  have h := (cast_le.real _ _).mpr hv
+  rw [cast_mul.real, cast_pow.real, cast_pow.real, cast_pow.real] at h
+  have qp := (cast_pos.real q).mpr hq
+  have ep := (cast_pos.real E).mpr hE
+  have dp := (cast_pos.real (nat_prod q d)).mpr (nat_prod.pos q d hd)
+  have hl := (log_le_log _ _ (mul_pos.real _ _ (pow_pos.real _ 2 dp) (pow_pos.real _ q qp))
+    (pow_pos.real _ q ep)).mpr h
+  rw [log_mul _ _ (pow_pos.real _ 2 dp) (pow_pos.real _ q qp), log_pow _ 2 dp,
+    log_pow _ q qp, log_pow _ q ep, real_prod.cast_nat_prod,
+    atg.log_product q _ (by intro j hj; exact (cast_pos.real _).mpr (hd j hj))] at hl
+  rw [log_div _ _ ep qp]
+  linarith
+
++ atg.height_bound (q k : ℕ) (d p : ℕ → ℕ) (s E : ℝ)
+    (hq : 0 < q) (hs : 0 ≤ s) (hd : ∀ j < q, 0 < d j)
+    (hp : ∀ i < k, is_prime_full (p i))
+    (hne : ∀ i j, i < k → j < k → i ≠ j → p i ≠ p j)
+    (hv : 2 * (∑ j < q, log (d j : ℝ)) ≤ (q : ℝ) * log (E / (q : ℝ))) :
+    2 * (∑ i < k, atg.loss q d (p i) s) ≤ s * log (E / (q : ℝ))
+  have hc := atg.comparison q k d p s hq hs hd hp hne
+  have hv1 := mul_le_mul_of_nonneg_left.real _ _ s hv hs
+  by_contra h
+  have ht : s * log (E / (q : ℝ)) < 2 * (∑ i < k, atg.loss q d (p i) s) := by linarith
+  linarith [mul_lt_mul_of_pos_left.real _ _ _ ht ((cast_pos.real q).mpr hq)]
+
++ atg.of_volume (q k E : ℕ) (d p : ℕ → ℕ) (s : ℝ)
+    (hq : 0 < q) (hE : 0 < E) (hs : 0 ≤ s) (hd : ∀ j < q, 0 < d j)
+    (hp : ∀ i < k, is_prime_full (p i))
+    (hne : ∀ i j, i < k → j < k → i ≠ j → p i ≠ p j)
+    (hv : (nat_prod q d) ^ 2 * q ^ q ≤ E ^ q) :
+    2 * (∑ i < k, atg.loss q d (p i) s) ≤ s * log ((E : ℝ) / (q : ℝ))
+  exact atg.height_bound q k d p s (E : ℝ) hq hs hd hp hne (atg.volume q E d hq hE hd hv)
+
+-- For a weighted diagonal we can prove the energy estimate directly.
+-> atg.energy (q : ℕ) (d : ℕ → ℕ) : ℝ := ∑ j < q, (d j : ℝ) * (d j : ℝ)
+
++ atg.diagonal (q k : ℕ) (d p : ℕ → ℕ) (s : ℝ)
+    (hq : 0 < q) (hs : 0 ≤ s) (hd : ∀ j < q, 0 < d j)
+    (hp : ∀ i < k, is_prime_full (p i))
+    (hne : ∀ i j, i < k → j < k → i ≠ j → p i ≠ p j) :
+    2 * (∑ i < k, atg.loss q d (p i) s) ≤ s * log (atg.energy q d / (q : ℝ))
+  apply atg.height_bound q k d p s (atg.energy q d) hq hs hd hp hne
+  have pos : ∀ j < q, 0 < (d j : ℝ) := by intro j hj; exact (cast_pos.real _).mpr (hd j hj)
+  have sq : ∀ j < q, 0 < (d j : ℝ) * (d j : ℝ)
+    intro j hj; exact mul_pos.real _ _ (pos j hj) (pos j hj)
+  have h := atg.log_mean q (fun j => (d j : ℝ) * (d j : ℝ)) hq sq
+  unfold atg.energy
+  rw [log_div _ _ (sum_below.pos.real _ q hq sq) ((cast_pos.real q).mpr hq)]
+  have he : (∑ j < q, log ((d j : ℝ) * (d j : ℝ))) = 2 * (∑ j < q, log (d j : ℝ))
+    rw [← sum_const_mul.real]
+    apply sum_below.congr
+    intro j hj
+    rw [log_mul _ _ (pos j hj) (pos j hj)]
+    ring
+  rw [he] at h
+  exact h
+
+-- At a set of width W, the direct-sum rule multiplies the log by W
+-- and divides the scale by W. Distinct sites give W > 0.
++ atg.placed_diagonal (q k : ℕ) (d p : ℕ → ℕ) (W scale : ℝ)
+    (hq : 0 < q) (hw : 0 < W) (hs : 0 < scale) (hd : ∀ j < q, 0 < d j)
+    (hp : ∀ i < k, is_prime_full (p i))
+    (hne : ∀ i j, i < k → j < k → i ≠ j → p i ≠ p j) :
+    2 * (∑ i < k, W * atg.loss q d (p i) (scale / W)) ≤
+      scale * log (atg.energy q d / (q : ℝ))
+  have h := atg.diagonal q k d p (scale / W) hq (by linarith [div_pos.real _ _ hs hw]) hd hp hne
+  have ht := mul_le_mul_of_nonneg_left.real _ _ W h (by linarith)
+  have he : W * (scale / W * log (atg.energy q d / (q : ℝ))) =
+      scale * log (atg.energy q d / (q : ℝ))
+    rw [← mul_assoc.real, mul_comm.real W (scale / W), mul_div_cancel.real _ _ (by linarith)]
+  rw [he] at ht
+  rw [sum_const_mul.real]
+  linarith
+
+-- The rational test for an integral normalized scale. The p-adic
+-- absolute values at nonzero integers are reciprocal prime powers.
+-> atg.ratio (q k : ℕ) (d p : ℕ → ℕ) (s : ℕ) : ℝ :=
+  real_prod k (fun i => (q : ℝ) / atg.mass q d (p i) (s : ℝ))
+
++ atg.exact_comparison (q k E s : ℕ) (d p : ℕ → ℕ)
+    (hq : 0 < q) (hE : 0 < E) (hd : ∀ j < q, 0 < d j)
+    (hp : ∀ i < k, is_prime_full (p i))
+    (hne : ∀ i j, i < k → j < k → i ≠ j → p i ≠ p j)
+    (hv : (nat_prod q d) ^ 2 * q ^ q ≤ E ^ q) :
+    (atg.ratio q k d p s) ^ 2 ≤ ((E : ℝ) / (q : ℝ)) ^ s
+  have qp := (cast_pos.real q).mpr hq
+  have ep := div_pos.real _ _ ((cast_pos.real E).mpr hE) qp
+  have pos : ∀ i < k, 0 < (q : ℝ) / atg.mass q d (p i) (s : ℝ)
+    intro i hi
+    exact div_pos.real _ _ qp (atg.mass_pos q d (p i) (s : ℝ) hq)
+  have rp : 0 < atg.ratio q k d p s := real_prod.pos k _ pos
+  have he : log (atg.ratio q k d p s) = (∑ i < k, atg.loss q d (p i) (s : ℝ))
+    unfold atg.ratio
+    rw [atg.log_product k _ pos]
+    apply sum_below.congr
+    intro i hi
+    exact log_div _ _ qp (atg.mass_pos q d (p i) (s : ℝ) hq)
+  apply (log_le_log _ _ (pow_pos.real _ 2 rp) (pow_pos.real _ s ep)).mp
+  rw [log_pow _ 2 rp, log_pow _ s ep, he]
+  have h := atg.of_volume q k E d p (s : ℝ) hq hE (cast_nonneg.real s) hd hp hne hv
+  linarith
+
++ atg.prime_power_mass (q p s : ℕ) (d : ℕ → ℕ) (hp : 0 < p)
+    (hd : ∀ j < q, 0 < d j) :
+    atg.mass q d p (s : ℝ) = (∑ j < q, 1 / ((p ^ (s * vp p (d j)) : ℕ) : ℝ))
+  unfold atg.mass
+  apply sum_below.congr
+  intro j hj
+  rw [padic.abs_pos_val _ _ (by omega [hd j hj]), ← rpow_nat_eq_pow_cast p _ hp]
+  unfold rpow
+  rw [log_exp, cast_mul.real]
+  have he : (s : ℝ) * (-((vp p (d j) : ℕ) : ℝ) * log (p : ℝ)) =
+      0 - ((s : ℝ) * ((vp p (d j) : ℕ) : ℝ)) * log (p : ℝ) := by ring
+  rw [he, exp_neg]
+
+-- Increasing the scale penalizes deeper divisibility more strongly.
++ atg.mass_mono (q p : ℕ) (d : ℕ → ℕ) (s t : ℝ)
+    (hp : 1 ≤ p) (hd : ∀ j < q, 0 < d j) (hst : s ≤ t) :
+    atg.mass q d p t ≤ atg.mass q d p s
+  unfold atg.mass
+  apply sum_le.real
+  intro j hj
+  rw [padic.abs_pos_val p (d j) (by omega [hd j hj])]
+  unfold rpow
+  rw [log_exp]
+  have pl : 0 ≤ log (p : ℝ)
+    apply log_nonneg
+    have h := (cast_le.real 1 p).mpr hp
+    rw [cast_one.real] at h
+    exact h
+  have n : 0 ≤ ((vp p (d j) : ℕ) : ℝ) := cast_nonneg.real _
+  have h0 : 0 ≤ ((vp p (d j) : ℕ) : ℝ) * log (p : ℝ) := mul_nonneg.real _ _ n pl
+  apply (exp_le_exp _ _).mpr
+  linarith [mul_le_mul_of_nonneg_right.real _ _ _ hst h0]
+
++ atg.loss_nonneg (q p : ℕ) (d : ℕ → ℕ) (s : ℝ) (hq : 0 < q)
+    (hp : 1 ≤ p) (hd : ∀ j < q, 0 < d j) (hs : 0 ≤ s) :
+    0 ≤ atg.loss q d p s
+  have m := atg.mass_mono q p d 0 s hp hd hs
+  have z : atg.mass q d p 0 = (q : ℝ)
+    unfold atg.mass
+    have h : ∀ j < q, rpow (padic.abs p (d j)) 0 = 1
+      intro j hj
+      unfold rpow
+      rw [zero_mul.real, exp_zero]
+    rw [sum_below.congr _ (fun j => (1 : ℝ)) q h, sum_const.real, mul_one.real]
+  rw [z] at m
+  unfold atg.loss
+  linarith [(log_le_log _ _ (atg.mass_pos q d p s hq) ((cast_pos.real q).mpr hq)).mpr m]
+
+-- For Y = Z + G + L, let M = 2^(b+q). A scaled residual r = 2^b L
+-- with -M ≤ 2r ≤ M minimizes the squared error over all choices of G.
++ atg.centered (M r k : ℤ) (hm : 0 < M) (lo : 0 - M ≤ 2*r) (hi : 2*r ≤ M) :
+    r^2 ≤ (r + k*M)^2
+  by_cases hz : k = 0
+  · rw [hz]; simp
+  by_cases hk : 0 < k
+  · have h1 : 1 ≤ k := by omega
+    have h2 : M ≤ k*M := by nlinarith
+    have h3 : 0 ≤ k*M * (2*r + k*M) := mul_nonneg.int _ _ (by linarith) (by linarith)
+    nlinarith
+  · have h1 : k ≤ 0-1 := by omega
+    have h2 : k*M ≤ 0-M := by nlinarith
+    have h3 : 0 ≤ (0 - k*M) * (0 - (2*r + k*M)) := mul_nonneg.int _ _ (by linarith) (by linarith)
+    nlinarith
+
++ atg.least_energy (n : ℕ) (M : ℤ) (r k : ℕ → ℤ) (hm : 0 < M)
+    (hr : ∀ i < n, 0-M ≤ 2*r i ∧ 2*r i ≤ M) :
+    (∑ i < n, (r i)^2) ≤ (∑ i < n, (r i + k i * M)^2)
+  apply sum_le.int
+  intro i hi
+  exact atg.centered M (r i) (k i) hm (hr i hi).1 (hr i hi).2
+
+-- Interval propagation for the planar two-error estimate. c = alpha + beta,
+-- A = diameter * log2(format size), B = width * log2(3). The last premise
+-- is the spectral inequality from the paper. Its existence is not assumed
+-- elsewhere in this module.
++ atg.two_error (w z c A B wlo u a b : ℝ)
+    (hc : 0 ≤ c) (ha : 0 ≤ A) (hb : 0 ≤ B) (hw : wlo ≤ w)
+    (hu : c ≤ u) (hu1 : u < 1) (hA : A ≤ a) (hB : B ≤ b)
+    (spectral : (1-c)*(w-z) ≤ c*A+B) :
+    wlo - (u*a+b)/(1-u) ≤ z
+  have h1 : c*A ≤ u*a := mul_le_mul.real c u A a hu hA ha (by linarith)
+  have h2 : 0 ≤ c*A := mul_nonneg.real _ _ hc ha
+  have h3 : (wlo-z)*(1-u) ≤ u*a+b
+    by_cases hz : wlo ≤ z
+    · have hn := mul_nonneg.real (z-wlo) (1-u) (by linarith) (by linarith)
+      linarith
+    · have hle := mul_le_mul.real (wlo-z) (w-z) (1-u) (1-c)
+        (by linarith) (by linarith) (by linarith) (by linarith)
+      linarith
+  have h4 := (le_div_iff.real (wlo-z) (u*a+b) (1-u) (by linarith)).mpr h3
+  linarith

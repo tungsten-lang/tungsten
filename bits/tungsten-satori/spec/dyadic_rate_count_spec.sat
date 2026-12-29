@@ -1,0 +1,92 @@
+import dyadic_rate_rigidity
+import dyadic_column_count
+import dyadic_wire_count
+
+-> cr.x : sc.Expr := sc_arg 0
+-> cr.y : sc.Expr := sc_arg 1
+-> cr.two : sc.Expr := sc_sum sc_one sc_one
+-> cr.xx : sc.Expr := sc_product cr.x cr.x
+-> cr.yy : sc.Expr := sc_product cr.y cr.y
+-> cr.first : qp.Rule := qp_eq cr.xx cr.two
+-> cr.second : qp.Rule := qp_eq cr.yy cr.x
+-> cr.tower : qp.Rule := qp_and cr.first cr.second
+-> cr.diag : qp.Rule := qp_eq cr.y cr.x
+-> cr.ends : qp.Rule := qp_or (qp_eq cr.x sc_one) (qp_eq cr.x cr.two)
+-> cr.cross : qp.Rule := qp_and cr.ends (qp_or (qp_eq cr.y sc_one) (qp_eq cr.y cr.two))
+-> cr.a : alg.Root := alg.Root.mk [-2,0,1] 1 2
+-> cr.b : alg.Root := alg.Root.mk [-1,1] 1 1
+-> cr.any : qp.Rule := qp_eq sc_one sc_one
+-> cr.c : tf.Point := qp.finish 1 cr.tower cr.a 0
+-> cr.fourth : qp.Rule := qp_eq (sc_product cr.yy cr.yy) cr.two
+
++ cr.old : qw.count 1 (qw_eq cr.xx cr.two) = fc_exact 1 ∧ qw.count 0 (qw_eq cr.xx cr.two) = fc_exact 0
+  decide
+
++ cr.old_ends : qw.count 1 (qw_or (qw_eq cr.x sc_one) (qw_eq cr.x cr.two)) = fc_exact 2
+  decide
+
++ cr.old_interval : qw.count 1 (qw_lt cr.x cr.two) = fc_infinite
+  decide
+
++ cr.old_unique (s : ℝ) (hs : 0 < s) :
+    ∃ x, qw.attained 1 s (qw_eq cr.xx cr.two) x ∧ ∀ y, qw.attained 1 s (qw_eq cr.xx cr.two) y → y = x
+  exact (qw.count_unique 1 s hs (qw_eq cr.xx cr.two)).mp cr.old.1
+
++ cr.nested : qp.count 1 cr.tower 0 = fc_exact 1
+  decide
+
++ cr.excluded : qp.count 0 cr.tower 0 = fc_exact 0
+  decide
+
++ cr.no_pair : ¬qp.sat 0 cr.tower
+  exact (qp.count_empty 0 cr.tower).mp ⟨0,cr.excluded⟩
+
++ cr.unresolved : qp.count 1 cr.cross 0 = fc_more
+  decide
+
++ cr.corners : qp.count 1 cr.cross 1 = fc_exact 4 ∧ qp.count 0 cr.cross 1 = fc_exact 3
+  decide
+
++ cr.three (s : ℝ) (hs : 0 < s) : fc.size (qp.attained 0 s cr.cross) 3
+  exact (qp.count_iff 0 s hs cr.cross 3).mp ⟨1,cr.corners.2⟩
+
++ cr.line : qp.count 1 cr.diag 0 = fc_infinite
+  decide
+
++ cr.vertical : qp.count 1 cr.first 0 = fc_infinite
+  decide
+
++ cr.many (s : ℝ) (hs : 0 < s) : ¬set.finite (qp.points 1 s cr.first)
+  exact qp.many_points 1 s hs cr.first 0 cr.vertical
+
++ cr.starts : qp.first_count 1 cr.diag = fc_infinite
+  decide
+
++ cr.extensions : qp.extensions 1 cr.a cr.tower = fc_exact 1 ∧ qp.extensions 0 cr.a cr.tower = fc_exact 0
+  decide
+
++ cr.boundary : qp.extensions 0 cr.b cr.any = fc_exact 1 ∧ qp.extensions 1 cr.b cr.any = fc_infinite
+  decide
+
++ cr.checked : qp.verify 1 cr.tower cr.c
+  decide
+
++ cr.quartic (s : ℝ) (hs : 0 < s) : ∀ H, qp.points 1 s cr.tower H → qp.holds H cr.fourth
+  apply (qp.forced_all 1 cr.tower 0 cr.nested cr.c cr.checked cr.fourth s hs).mp
+  decide
+
++ cr.off_diagonal : ¬qp.sat 1 (qp_and cr.tower cr.diag)
+  rw [←qp.forced 1 cr.tower 0 cr.nested cr.c cr.checked cr.diag]
+  decide
+
+#axioms db.old_points_infinite
+#axioms db.new_points_infinite
+#axioms qw.unrestricted
+#axioms qp.count_eventual
+#axioms qp.count_unique
+#axioms qp.first_count_iff
+#axioms qp.extensions_unique
+#axioms cr.three
+#axioms cr.many
+#axioms cr.quartic
+#axioms cr.off_diagonal

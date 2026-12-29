@@ -1,0 +1,36 @@
+-- The universal score bound is achieved as a numerical charge
+-- only at 26 labels with 351 simple terms.
+import matching_price_window
+
++ mfl.separate : mfl.best < mkc.opt
+  have h := (sfm.floor_window 26 (by decide)).mpr (by decide)
+  have q : ((26:ℕ):ℝ) = 26 := by decide
+  rw [q,mfl.center] at h; exact h
+
++ sfm.price_floor (x y : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 1 < k)
+    (U V A B C D : ℕ → ℕ → ℝ) (t : sfm.simple x y k r U V A B C D) :
+    mfl.best ≤ mxp.score (k:ℝ) (mfl.charge k r) ∧
+      (mxp.score (k:ℝ) (mfl.charge k r) = mfl.best ↔ k = 26 ∧ r = 351 ∧ x = y)
+  by_cases h : mxp.score (k:ℝ) (mfl.charge k r) < mkc.opt
+  · obtain ⟨l,u,b,q⟩ := (sfm.improvement x y p k r a U V A B C D t).mp h
+    rw [mfl.exact k r b]
+    obtain ⟨f,e⟩ := sfm.floor_minimum k a
+    refine ⟨f,?_⟩; constructor
+    · intro z; have v := e.mp z
+      rw [v] at b; exact ⟨v,by omega,q⟩
+    · intro z; exact e.mpr z.1
+  · have g := mfl.separate
+    refine ⟨by linarith,?_⟩; constructor
+    · intro z; exfalso; linarith
+    · intro z; obtain ⟨l,u,e⟩ := z
+      have b : k*(k+1) = 2*r := by rw [l,u]; decide
+      rw [mfl.exact k r b]
+      exact (sfm.floor_minimum k a).2.mpr l
+
++ sfm.price_bound (x y : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 1 < k)
+    (U V A B C D : ℕ → ℕ → ℝ) (t : sfm.simple x y k r U V A B C D)
+    (T : ℝ) (h : 2*(k:ℝ)+(r:ℝ) ≤ T) :
+    log 403/log 26 ≤ log T/log (k:ℝ)
+  have u := mkc.at k a
+  have g : 0 < mfl.charge k r := by unfold mfl.charge; linarith [cast_nonneg.real r]
+  exact le_trans.real _ _ _ (sfm.price_floor x y p k r a U V A B C D t).1 (mfl.mono k a _ T g h)

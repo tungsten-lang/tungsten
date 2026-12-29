@@ -1,0 +1,47 @@
+-- The smaller head precedes both remaining sets. This permits
+-- interleaving lists whose isolating intervals can overlap.
+import tower_order
+import lex_position
+
++ lx.weaken (V W : tf.Point → Prop) (h : ∀ c, V c → W c) (cs : list tf.Point) :
+    ∀ P, lx.items V cs P → lx.items W cs P
+  induction cs with P w c cs ih P w
+  · exact w
+  · simp only [lx.items] at w ⊢
+    obtain ⟨v,z,a,p,g,k⟩ := w; exact ⟨h c v,z,a,p,g,ih _ k⟩
+
++ lx.strict_head (z t : ℝ × ℝ) (Q : ℝ × ℝ → Prop) (lt : lx.lt z t)
+    (g : ∀ x, lx.tail Q t x → lx.lt t x) : ∀ x, Q x → lx.lt z x
+  intro x u; by_cases e : x = t
+  · rw [e]; exact lt
+  · exact lx.trans z t x lt (g x ⟨u,e⟩)
+
++ lx.merge_left (V : tf.Point → Prop) (P Q : ℝ × ℝ → Prop) (c : tf.Point) (z : ℝ × ℝ)
+    (v : V c) (a : lx.names c z) (p : P z) (g : ∀ t, lx.tail P z t → lx.lt z t)
+    (lt : ∀ t, Q t → lx.lt z t) (cs : list tf.Point)
+    (w : lx.items V cs (fun t => lx.tail P z t ∨ Q t)) :
+    lx.items V (c :: cs) (fun t => P t ∨ Q t)
+  simp only [lx.items]
+  refine ⟨v,z,a,by left; exact p,?_,?_⟩
+  · intro t u; obtain i | j := u.1
+    · exact g t ⟨i,u.2⟩
+    · exact lt t j
+  · refine lx.change _ _ _ _ ?_ w
+    intro t; have ne : Q t → t ≠ z
+      intro b e; rw [e] at b; exact lx.irrefl z (lt z b)
+    unfold lx.tail; tauto
+
++ lx.flip (V : tf.Point → Prop) (cs : list tf.Point) (P Q : ℝ × ℝ → Prop)
+    (w : lx.items V cs (fun t => P t ∨ Q t)) : lx.items V cs (fun t => Q t ∨ P t)
+  exact lx.change V cs _ _ (by intro t; tauto) w
+
++ lx.merge_tie (V : tf.Point → Prop) (P Q : ℝ × ℝ → Prop) (c : tf.Point) (z : ℝ × ℝ)
+    (v : V c) (a : lx.names c z) (p : P z) (g : ∀ t, lx.tail P z t → lx.lt z t)
+    (h : ∀ t, lx.tail Q z t → lx.lt z t) (cs : list tf.Point)
+    (w : lx.items V cs (fun t => lx.tail P z t ∨ lx.tail Q z t)) :
+    lx.items V (c :: cs) (fun t => P t ∨ Q t)
+  simp only [lx.items]; refine ⟨v,z,a,by left; exact p,?_,?_⟩
+  · intro t u; obtain i | j := u.1
+    · exact g t ⟨i,u.2⟩
+    · exact h t ⟨j,u.2⟩
+  · refine lx.change _ _ _ _ ?_ w; intro t; unfold lx.tail; tauto

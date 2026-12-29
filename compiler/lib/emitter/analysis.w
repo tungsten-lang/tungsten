@@ -1,6 +1,6 @@
 # Emitter analysis — declarations, metadata, call contracts, and cache policy.
 
-emitter_direct_export_state = {map: nil}
+emitter_direct_export_state = {map: nil, worker_tls: false}
 
 -> resolve_direct_export_callee(name, args, arg_types, ret_llvm_type = nil)
   m = emitter_direct_export_state[:map]
@@ -447,7 +447,8 @@ function_emit_cache_state = {
 
 -> function_emit_cache_module_key(mod, frame_pointers, host_fn_attrs, arm64_target, windows_target, preserve_debug_frames, fp_flags, emit_blockaddress_sites = false)
   out = StringBuffer(256)
-  out << "rendered-core-function-v6"
+  out << "rendered-core-function-v7"
+  out << "-worker-tls" if emitter_direct_export_state[:worker_tls]
   fields = [
     mod[:incremental_core_cache_key],
     mod[:llvm_datalayout],
@@ -749,7 +750,7 @@ function_emit_cache_state = {
 -> sym_idx_call?(inst)
   sym_idx_get_call?(inst) || sym_idx_set_call?(inst)
 
-fast_builtin_fn_table_0 = {size: "w_fast_size", to_s: "w_fast_to_s", keys: "w_fast_keys", empty: "w_fast_empty", strip: "w_fast_strip", abs: "w_fast_abs"}
+fast_builtin_fn_table_0 = {size: "w_fast_size", to_s: "w_fast_to_s", to_i: "__w_fast_to_i", keys: "w_fast_keys", empty: "w_fast_empty", strip: "w_fast_strip", abs: "w_fast_abs"}
 fast_builtin_fn_table_1 = {idx_get: "w_fast_idx_get", push: "w_fast_push", has_key: "w_fast_has_key", starts_with: "w_fast_starts_with", ends_with: "w_fast_ends_with", byte_at: "w_fast_byte_at", index: "w_fast_index"}
 fast_builtin_fn_table_2 = {idx_set: "w_fast_idx_set", slice2: "w_fast_slice2"}
 
@@ -916,21 +917,21 @@ fast_builtin_fn_table_2 = {idx_set: "w_fast_idx_set", slice2: "w_fast_slice2"}
     if fb_fn != nil
       runtime_fns.push(fb_fn)
     elsif argc == 0
-      runtime_fns.push("w_method_call_cached_0")
+      runtime_fns.push("w_method_call_pic_0")
     elsif sym_idx_get_call?(inst)
       runtime_fns.push("w_fast_sym_get")
     elsif sym_idx_set_call?(inst)
       runtime_fns.push("w_fast_sym_set")
     elsif scalar_source_one_call?(inst)
-      runtime_fns.push("w_method_call_cached_1")
+      runtime_fns.push("w_method_call_pic_1")
     elsif scalar_source_two_call?(inst)
-      runtime_fns.push("w_method_call_cached_2")
+      runtime_fns.push("w_method_call_pic_2")
     elsif argc == 1
-      runtime_fns.push("w_method_call_cached_1_any")
+      runtime_fns.push("w_method_call_pic_1_any")
     elsif argc == 2
-      runtime_fns.push("w_method_call_cached_2_any")
+      runtime_fns.push("w_method_call_pic_2_any")
     elsif argc == 3
-      runtime_fns.push("w_method_call_cached_3_any")
+      runtime_fns.push("w_method_call_pic_3_any")
     else
       runtime_fns.push("w_method_call_cached")
     if wire_get(inst, :devirt_fn) != nil
@@ -1011,7 +1012,7 @@ fast_builtin_fn_table_2 = {idx_set: "w_fast_idx_set", slice2: "w_fast_slice2"}
 # after) that block's first instruction, so the runtime can resolve
 # the exact dispatch that failed.
 
--> record_call_site_for_inst(inst, fn_name, fn_path, sites, files, file_list, emit_blockaddress_sites = true)
+-> record_call_site_for_inst(inst, fn_name, fn_path, sites, files, file_list, emit_blockaddress_sites = true, paired = false)
   op = wire_kind(inst)
   if op != :call_method_i64 && (!emit_blockaddress_sites || (op != :call_direct_i64 && op != :call_direct_void))
     return nil
@@ -1044,6 +1045,7 @@ fast_builtin_fn_table_2 = {idx_set: "w_fast_idx_set", slice2: "w_fast_slice2"}
     fn_name: fn_name,
     ret_label: ret_label,
     ic_id: site_ic_id,
+    paired: paired,
     file_id: file_id,
     line: src_line,
     col: col_val
@@ -1156,7 +1158,7 @@ fast_builtin_fn_table_2 = {idx_set: "w_fast_idx_set", slice2: "w_fast_slice2"}
   while si < nsites
     s_ic = sites[si][:ic_id]
     if s_ic != nil && s_ic > max_ic
-      max_ic = s_ic
+      max_ic = sites[si][:paired] ? s_ic + 1 : s_ic
     si += 1
   if max_ic >= 0
     rows = Array.new(max_ic + 1)
@@ -1166,6 +1168,10 @@ fast_builtin_fn_table_2 = {idx_set: "w_fast_idx_set", slice2: "w_fast_slice2"}
       s_ic = s[:ic_id]
       if s_ic != nil
         rows[s_ic] = s
+        # A failed lookup may have selected either physical way. The two
+        # sparse locations share one return address in the table above.
+        if s[:paired]
+          rows[s_ic + 1] = {ic_id: s_ic + 1, file_id: s[:file_id], line: s[:line], col: s[:col]}
       si += 1
     sparse_rows = []
     ri = 0
@@ -1501,6 +1507,7 @@ fast_builtin_fn_table_2 = {idx_set: "w_fast_idx_set", slice2: "w_fast_slice2"}
 
 -> address_taken_function_for_inst(inst)
   op = wire_kind(inst)
+  return wire_get(inst, :name) if op == :fn_addr_i64
   if op in (:class_add_method :class_add_static_method :closure_new)
     return wire_get(inst, :fn_name)
   if op in (:memo_call0_i64 :memo_call1_i64 :memo_call2_i64)
@@ -1712,6 +1719,13 @@ wire_void_call_contracts = ["void()", "void(i64)", "void(i64,i64)", "void(i64,i6
         origin_detail = "; origins " + origins.join(", ")
       return "WIRE call contract mismatch for @" + iname + " (" + target_detail + origin_detail + "): " + prior_contract + " in @" + prior_name + " vs " + contract + " in @" + current_name
   else
+    # Even a single call can have the wrong signature. Check the first
+    # use against the runtime, then compare later uses with that one.
+    spec = runtime_call_contract(iname)
+    if spec != nil
+      expected = wire_i64_call_contracts[spec[:arity]]
+      if contract != expected
+        return "WIRE call contract mismatch for @" + iname + " in @" + current_name + " expected " + expected + ", got " + contract
     contracts[iname] = {contract: contract, function: current_name}
   nil
 

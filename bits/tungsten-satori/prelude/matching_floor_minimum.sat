@@ -1,0 +1,64 @@
+-- Minimize the charge forced by the simple term count.
+-- At 26 and 27 labels the scores differ by less than 1.2e-8.
+import dyadic_matching_minimum
+
+-> mfl.cost (x : ℝ) : ℝ := x*(x+5)/2
+-> mfl.rate (x : ℝ) : ℝ := mxp.score x (mfl.cost x)
+-> mfl.best : ℝ := mxp.score 26 403
+-> mfl.split : ℝ := 19368/10519
+
++ mfl.curve : mxp.Curve mfl.cost
+  have t := mxp.scale _ 5 (mxp.nat 1) (by decide)
+  have u := mxp.scale _ (1/2) (mxp.add _ _ (mxp.nat 2) t) (by decide)
+  have e : mfl.cost = (fun x => 1/2*(x^2+5*x^1))
+    funext x; unfold mfl.cost; ring
+  rw [e]; exact u
+
++ mfl.pos (x : ℝ) (h : 1 < x) : 0 < mfl.cost x
+  unfold mfl.cost; nlinarith
+
++ mfl.center : mfl.rate 26 = mfl.best
+  unfold mfl.rate; unfold mfl.best
+  have e : mfl.cost 26 = 403 := by decide
+  rw [e]
+
++ mfl.above : 46/25 < mfl.best
+  have p := (mxp.lower 26 403 46 25 (by decide) (by decide) (by decide)).mpr (by decide)
+  have e : ((46:ℕ):ℝ)/((25:ℕ):ℝ) = 46/25 := by decide
+  rw [e] at p; exact p
+
++ mfl.below : mfl.best < mfl.split
+  have p := (mxp.upper 26 403 19368 10519 (by decide) (by decide) (by decide)).mpr (by decide)
+  have e : ((19368:ℕ):ℝ)/((10519:ℕ):ℝ) = mfl.split := by decide
+  rw [e] at p; exact p
+
++ mfl.left : mxp.Above mfl.cost mfl.split 25
+  have p := (mxp.lower 25 (mfl.cost 25) 19368 10519 (by decide) (by decide) (by decide)).mpr (by decide)
+  have e : ((19368:ℕ):ℝ)/((10519:ℕ):ℝ) = mfl.split := by decide
+  rw [e] at p; exact p
+
++ mfl.right : mxp.Above mfl.cost mfl.split 27
+  have p := (mxp.lower 27 (mfl.cost 27) 19368 10519 (by decide) (by decide) (by decide)).mpr (by decide)
+  have e : ((19368:ℕ):ℝ)/((10519:ℕ):ℝ) = mfl.split := by decide
+  rw [e] at p; exact p
+
++ mfl.apart (k : ℕ) (a : 1 < k) (e : k ≠ 26) : mfl.split < mfl.rate (k:ℝ)
+  have l : ((26:ℕ):ℝ) = 26 := by decide
+  have f : ((26:ℕ):ℝ)-1 = 25 := by decide
+  have g : ((26:ℕ):ℝ)+1 = 27 := by decide
+  have b : mxp.score ((26:ℕ):ℝ) (mfl.cost ((26:ℕ):ℝ)) < mfl.split
+    change mfl.rate ((26:ℕ):ℝ) < mfl.split
+    rw [l,mfl.center]; exact mfl.below
+  exact mxp.neighbors _ mfl.curve mfl.pos mfl.split 26 (by decide) (by rw [f]; exact mfl.left) b (by rw [g]; exact mfl.right) k a e
+
++ sfm.floor_minimum (k : ℕ) (a : 1 < k) :
+    mfl.best ≤ mfl.rate (k:ℝ) ∧ (mfl.rate (k:ℝ) = mfl.best ↔ k = 26)
+  by_cases e : k = 26
+  · have l : ((26:ℕ):ℝ) = 26 := by decide
+    rw [e,l,mfl.center]; constructor
+    · linarith
+    · constructor <;> intro q <;> rfl
+  · have f := mfl.apart k a e; have g := mfl.below
+    refine ⟨by linarith,?_⟩; constructor
+    · intro t; exfalso; linarith
+    · intro t; exfalso; exact e t

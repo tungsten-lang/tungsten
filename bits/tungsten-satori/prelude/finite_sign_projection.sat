@@ -1,0 +1,41 @@
+-- A finite certificate has only two choices per off-diagonal entry.
+-- The row product law enforces symmetry.
+import symmetric_frame_projection
+
+-> fpr.signs (n : ℕ) (a c : ℝ) (M : ℕ → ℕ → ℝ) : Prop :=
+  (∀ i < n, M i i = a) ∧ (∀ i < n, ∀ j < n, i ≠ j → M i j = 1 ∨ M i j = -1) ∧ fpr.law n c M
+
++ fpr.symmetric (n : ℕ) (c : ℝ) (p : 0 < c) (M : ℕ → ℕ → ℝ) (h : fpr.law n c M)
+    (i j : ℕ) (hi : i < n) (hj : j < n) : M i j = M j i
+  have b := h i hi j hj
+  rw [finite_l2.dot_comm,h j hj i hi] at b
+  by_contra t; exact mul_ne_zero.real c (M i j-M j i) (by linarith) (by linarith) (by linarith)
+
++ fpr.unit (a x : ℝ) (p : 0 < a) (b : x^2 = a^2) : (1/a)*x = 1 ∨ (1/a)*x = -1
+  have h : (x-a)*(x+a) = 0 := by linarith
+  have u := mul_div_cancel.real 1 a (by linarith)
+  obtain t | t := (mul_eq_zero.real _ _).mp h
+  · have e : x = a := by linarith
+    left; rw [e]; exact u
+  · have e : x = -a := by linarith
+    right; rw [e]; linarith
+
++ fpr.encode (k n : ℕ) (y : 2*n = k*(k+1)) (a c : ℝ) (p : 0 < a)
+    (z : a^2 = (k:ℝ)+2) (q : a*c = fpr.value k n)
+    (A B : ℕ → ℕ → ℝ) (h : sqf.frame k n A B ((k:ℝ)+1) 1) :
+    fpr.signs n a c (fun i => fdj.scale (1/a) (fpr.matrix k (mxf.correct k A B) B i))
+  have t := sqf.normalize k n y A B ((k:ℝ)+1) 1 (by linarith [cast_nonneg.real k]) (by decide) h
+  have b : (k:ℝ)+1+1 = a^2 := by linarith
+  rw [b,mul_one.real] at t
+  have r := t.2.2.2.1
+  have v := t.2.2.2.2.2
+  have u := mul_div_cancel.real 1 a (by linarith)
+  refine ⟨?_,?_,?_⟩
+  · intro i hi
+    rw [fdj.scale,fpr.matrix,fbi.map,finite_l2.dot_comm,v i hi,pow_two.real]
+    linear_combination a*u
+  · intro i hi j hj e
+    rw [fdj.scale,fpr.matrix,fbi.map,finite_l2.dot_comm]
+    apply fpr.unit a _ p
+    rw [r i hi j hj,fp.unit,if_neg (by omega)]; ring
+  · exact fpr.rescale n _ _ _ _ (fpr.projection k n _ B _ t) (by rw [←q,←mul_assoc.real,u]; ring)

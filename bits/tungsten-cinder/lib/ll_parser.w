@@ -1137,9 +1137,9 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
   rw :name, :is_internal, :is_preserve_most, :ret_ty, :inline_hint
   rw :param_tys, :n_params
   rw :val_map, :val_tys, :n_vals, :val_uses
-  rw :blocks, :blk_map
+  rw :blocks, :blk_map, :loop_headers
   rw :uses_ic, :ic_sym_id, :has_returns_twice
-  rw :val_slot, :slot_is_fp, :slot_uses, :fast_slots, :fast_fp_slots, :n_scalar_slots
+  rw :val_slot, :slot_is_fp, :slot_uses, :fast_slots, :fast_fp_slots, :n_scalar_slots, :block_weights
   rw :alloca_bytes, :frame_slots_bytes, :phi_stage_off, :vec_lanes, :vec_forward, :vec128
   rw :inline_inst_count, :inline_base_cost, :has_ret_memo   # inliner memos for a cached (never mutated) callee body
   rw :pristine   # true from `ll_parse_function` until the optimizer starts on the function
@@ -1159,6 +1159,8 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
     @val_slot = nil
     @slot_is_fp = nil
     @slot_uses = nil
+    @block_weights = nil
+    @loop_headers = nil
     @fast_slots = nil
     @fast_fp_slots = nil
     @n_scalar_slots = 0
@@ -1332,7 +1334,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
 
 # Pass 1: Scan top-level `.ll` module, emit all globals/constants/slabs/tables into `writer`
 # (`MachO64Writer` or `Elf64Writer`, selected by `is_macho`), and record function byte spans!
--> ll_scan_module_and_emit_globals(src, writer, is_macho)
+-> ll_scan_module_and_emit_globals(src, writer, is_macho, reuse = nil)
   mod = LLModuleInfo.new()
   mod.array_tbaa = src.index(LL_WARRAY_TBAA) != nil
   src = src + "                        " if cinder_blen(src) <= 16
@@ -1472,6 +1474,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
       body_end = ll_find_fn_end(src_ptr, pos, limit)
       mod.fn_span_by_sym_id[sid] = mod.fn_spans.size()
       mod.fn_spans.push([line, body_start, body_end])
+      reuse.definition(pos, body_end, sid, line, at, lp) if reuse != nil
       pos = body_end
       next
 
@@ -1516,6 +1519,7 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
         if at_t >= 0
           tgt_nm = ll_clean_sym(rhs.slice(at_t, cinder_blen(rhs) - at_t))
           mod.aliases.push([sym_nm, tgt_nm])
+          reuse.alias_line(pos, nl, sym_nm, tgt_nm) if reuse != nil
           mod.intern_sym(sym_nm, LLSYM_DEF_FN)
         pos = nl + 1
         next
@@ -3867,6 +3871,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             ai += 1
         fn_ir.val_tys[dst_id] = LLTY_I64 if dst_id >= 0
         ins = LLInst.new(:call_asm, dst_id, LLTY_I64)
+        ins.pred = rest.slice(q3 + 1, q4 - q3 - 1)
         ins.extra = [tmpl, asm_args]
         cur_blk.insts.push(ins)
       else
@@ -4275,6 +4280,79 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     i += 1
   -1
 
+# In a large CFG transpose the live sets. Each block records the homes
+# occupied there, separately for integers and floats. One predecessor walk
+# gives all conflicts, even when only a few blocks out of thousands are live.
+# Give the nested loop core (1024 * 16) first choice, then ordinary
+# loop values, then cold paths. A truncated walk, an
+# unknown incoming edge or a full bank always leaves a private slot.
+-> ll_large_colors(preds, pinned, slots, val_tys, def_blk, use_blks, w_uses)
+  nb = preds.size()
+  nv = pinned.size()
+  colors = Array.new(nv, -1)
+  seen = Array.new(nb, -1)
+  g = Array.new(nb, 0)
+  f = Array.new(nb, 0)
+  budget = (nb + nv) * 32
+  phase = 0
+  while phase < 3
+    id = -1
+    while id + 1 < nv
+      id += 1
+      next if !pinned[id] || slots[id] >= 0
+      score = w_uses[id]
+      next if (score >= 16384 ? 0 : (score >= 32 ? 1 : 2)) != phase
+      db = def_blk[id]
+      next if db < 0
+      vt = val_tys[id]
+      next if vt == LLTY_HFA4D || vt == LLTY_I128 || vt == LLTY_V2I64 || vt == LLTY_OV64 || vt == LLTY_HFA2D
+      fp = vt == LLTY_F64 || vt == LLTY_F32 || vt == LLTY_F16
+      bank = fp ? f : g
+      mask = bank[db]
+      next if mask == 0xffffffff
+      seen[db] = id
+      live = [db]
+      ub = use_blks[id]
+      if ub != nil
+        ui = 0
+        while ui < ub.size()
+          b = ub[ui]
+          if seen[b] != id
+            seen[b] = id
+            live.push(b)
+          ui += 1
+      i = 1
+      while i < live.size()
+        b = live[i]
+        mask = mask | bank[b]
+        ps = preds[b]
+        if ps.size() == 0 || mask == 0xffffffff
+          mask = 0xffffffff
+          break
+        budget -= ps.size()
+        return colors if budget < 0
+        j = 0
+        while j < ps.size()
+          p = ps[j]
+          if seen[p] != id
+            seen[p] = id
+            live.push(p)
+          j += 1
+        i += 1
+      next if mask == 0xffffffff
+      color = 0
+      while (mask & (1 << color)) != 0
+        color += 1
+      bit = 1 << color
+      colors[id] = fp ? color + 32 : color
+      i = 0
+      while i < live.size()
+        b = live[i]
+        bank[b] = bank[b] | bit
+        i += 1
+    phase += 1
+  colors
+
 # Compact linear-scan stack & virtual-slot allocator:
 #   - Allocates static `alloca` buffers at `[0 .. alloca_bytes)`.
 #   - Separates 64-bit integer/ptr vs 64-bit floating-point intra-block pool slots (`pool_slots_g` / `pool_slots_f`),
@@ -4331,7 +4409,12 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
           ci += 1
     bi += 1
 
-  loop_depth = Array.new(nb, 0)
+  # A loop may have several backedges (e.g. either side of a release
+  # guard). Count distinct headers, not latches, when ranking spills.
+  # Headers are positive block IDs. Zero means outside a loop, -1
+  # means nested. The cost model saturates at two levels.
+  loop_header = Array.new(nb, 0)
+  fn_ir.loop_headers = nil
   loop_core = nil
   dom_tin = nil
   dom_tout = nil
@@ -4377,7 +4460,12 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
           wl.push(p)
         pi += 1
     if !hit_entry
-      loop_depth[hdr] = loop_depth[hdr] + 1
+      # Keep the actual heads for layout. A numerically backward edge
+      # may just be the continuation of an inlined function.
+      fn_ir.loop_headers = {} if fn_ir.loop_headers == nil
+      fn_ir.loop_headers[hdr] = true
+      old = loop_header[hdr]
+      loop_header[hdr] = old == 0 || old == hdr ? hdr : -1
       # In larger loops, mutually exclusive inlined arms can share a
       # spill slot whose summed uses outweigh an induction variable.
       # Dominators of this latch run on every trip through it.
@@ -4390,7 +4478,8 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         member = wl[wi]
         if rank_core && dom_tin[member] <= dom_tin[tail] && dom_tout[tail] <= dom_tout[member]
           loop_core[member] = true
-        loop_depth[member] = loop_depth[member] + 1
+        old = loop_header[member]
+        loop_header[member] = old == 0 || old == hdr ? hdr : -1
         wi += 1
     bei += 1
 
@@ -4410,7 +4499,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   while bi < nb
     if blk_is_cold[bi]
       blk_w[bi] = 0
-    elsif loop_depth[bi] > 0
+    elsif loop_header[bi] != 0
       is_cold_arm = false
       if preds[bi].size() == 1
         p = preds[bi][0]
@@ -4421,7 +4510,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             other = pt.v1 == bi ? pt.v2 : pt.v1
             if other != bi && blocks[bi].has_call?()
               is_cold_arm = !blocks[other].has_call?()
-      blk_w[bi] = is_cold_arm ? 1 : (loop_depth[bi] == 1 ? 32 : 1024)
+      blk_w[bi] = is_cold_arm ? 1 : (loop_header[bi] > 0 ? 32 : 1024)
       if loop_core != nil && loop_core[bi] && !is_cold_arm
         # Keep the bonus below the 32x step for a nested loop.
         blk_w[bi] *= 16
@@ -4429,6 +4518,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
       blk_w[bi] = 1
     bi += 1
 
+  fn_ir.block_weights = back_edges.size() > 0 ? blk_w : nil
   i = 0
   while i < fn_ir.n_params
     def_blk[i] = 0
@@ -4438,12 +4528,9 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   # Never coalesce stack slots across implicit `setjmp`/`longjmp` exception edges:
   # error blocks ending in `w_raise` -> `unreachable` have no explicit CFG edge back to
   # the `setjmp`/`rescue` block, so backward-walk liveness would reuse slots live after rescue!
-  # Inlining can leave many dead value IDs. In large functions reserve
-  # exact liveness for loop values, keeping the small-function limits on
-  # both candidate count and total bitset storage (400 blocks = 13 words).
   large = nb > 400 || nv > 2000
-  hot_only = large && coalesce_latches && back_edges.size() > 0 && nb <= 1600 && nv <= 32000
-  do_coal = !fn_ir.has_returns_twice && (!large || hot_only)
+  do_coal = !fn_ir.has_returns_twice && (!large || coalesce_latches)
+  sparse = large && do_coal
   use_blks = do_coal ? Array.new(nv, nil) : nil
   # A load on the loop's common path can feed several inlined arms
   # without surviving a call. Track clobbers only where we already
@@ -4502,6 +4589,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
     insts = blk.insts
     n_in = insts.size()
     ii = 0
+    last_call = -1
     while ii < n_in
       ins = insts[ii]
       kills = track_loads && ins.clobbers_scratch_regs?()
@@ -4517,6 +4605,9 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         is_alloca = ins.op == :alloca
         no_fast[d] = true if track_loads && ins.op != :load
         def_blk[d] = bi
+        # Seed the interval at its definition. Even a value first read
+        # after a call can share a saved home with a disjoint CFG arm.
+        last_use[d] = ii if sparse
         w_uses[d] = w_uses[d] + uw if uw >= 32 && !is_alloca
         vt = val_tys[d]
         if vt == LLTY_I128 || vt == LLTY_V2I64 || vt == LLTY_OV64 || vt == LLTY_HFA2D || vt == LLTY_HFA4D || is_alloca
@@ -4540,8 +4631,14 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
               ub = []; use_blks[u] = ub
             ub.push(bi)
         else
+          # A call consumes its arguments before the clobber and
+          # produces its result afterwards. Only pin crossing values.
+          if last_call >= 0 && last_use[u] >= 0 && last_use[u] <= last_call && insts[last_call].dst != u
+            if val_tys[u] == LLTY_I64 || (sparse && val_tys[u] == LLTY_PTR)
+              pinned[u] = true
           last_use[u] = ii
         ui += 1
+      last_call = ii if ins.op == :call && coalesce_latches && do_coal && (sparse || uw >= 32)
       clobbers[bi] = true if kills
       ii += 1
     bi += 1
@@ -4589,12 +4686,23 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
   busy_g = do_coal ? Array.new(nb, 0) : nil
   busy_f = do_coal ? Array.new(nb, 0) : nil
   n_lw = (nb + 31) >> 5
-  word_cost = n_lw > 13 ? n_lw : 13
+  colors = sparse ? ll_large_colors(preds, pinned, slots, val_tys, def_blk, use_blks, w_uses) : nil
+  homes = colors == nil ? nil : Array.new(64, -1)
+  # Once interference is settled, balance loop frequency against the
+  # static loads and stores saved by promoting a shared home. In large
+  # inlined functions a single nested loop can otherwise displace
+  # hundreds of uses on separate paths. Count one definition plus its
+  # reads at half an ordinary loop weight. Keep this cost on the SSA value
+  # so a later latch coalesce transfers the entire score.
+  if sparse && fn_ir.block_weights != nil
+    vi = 0
+    while vi < nv
+      w_uses[vi] += (uses[vi] + 1) * 16 if uses[vi] > 0
+      vi += 1
   # Reserve at most x13 and x14, leaving x15 and x8 for local temps
   # even in blocks where both loads are live.
   fast_pool_g = []
   fast_live = track_loads ? [] : nil
-  remaining_words = 2000 * 13
   vi = 0
   while vi < nv
     if pinned[vi] && slots[vi] < 0
@@ -4608,8 +4716,12 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
         is_fp_v = (vt == LLTY_F64 || vt == LLTY_F32 || vt == LLTY_F16)
         reused = -1
         db = def_blk[vi]
-        if do_coal && db >= 0 && (!hot_only || (w_uses[vi] >= 32 && remaining_words >= word_cost))
-          remaining_words -= word_cost if hot_only
+        if colors != nil
+          color = colors[vi]
+          if color >= 0
+            reused = homes[color]
+            homes[color] = cur_off if reused < 0
+        elsif do_coal && db >= 0
           # Compute exact set of blocks where `vi` is live by backward walk from uses to `def_blk[vi]`.
           lbits = Array.new(n_lw, 0)
           # Touch only the live part of this bitset when comparing a
@@ -4663,7 +4775,7 @@ LL_ICMP_PRED_SYMS = [:eq, :ne, :ugt, :uge, :ult, :ule, :sgt, :sge, :slt, :sle]
             fast_slots[reused] = fast_pool_g.size()
             fast_pool_g.push(reused)
             fast_live.push(lbits)
-          elsif ok_walk && track_loads && fast_live.size() > 0 && loop_depth[db] > 0 && !no_fast[vi] && !clobbers[db]
+          elsif ok_walk && track_loads && fast_live.size() > 0 && loop_header[db] != 0 && !no_fast[vi] && !clobbers[db]
             if uses[vi] == 2 && ub != nil && ub.size() == 1
               reused = ll_checked_call_slot(blocks, preds, uses, vi, db, ub[0], fast_live, fast_pool_g)
           if ok_walk && reused < 0

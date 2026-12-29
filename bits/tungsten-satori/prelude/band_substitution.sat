@@ -1,0 +1,51 @@
+-- Pull a polynomial of arbitrary degree back to a fixed strip.
+-- The only denominator cleared is a power of r, never the band
+-- width, so a whole vertical section may collapse to one point.
+import rectangle_decision
+import rational_band_validation
+
+-> rb.power (r : list ℝ) : ℕ → list ℝ
+  | 0 => [1]
+  | n+1 => ic.mul r (rb.power r n)
+
++ rb.power_at (r : list ℝ) (x : ℝ) (n : ℕ) : ic.eval x (rb.power r n) = ic.eval x r ^ n
+  induction n with n ih
+  · simp only [rb.power,ic.eval,pow_zero.real]; ring
+  · rw [succ_eq_add_one.nat]; simp only [rb.power,ic.eval_mul,ih,pow_succ.real]; ring
+
+-> rb.linear (w : rb.Band) (rs : list (list ℝ)) : list (list ℝ) :=
+  br.add (br.scale w.q rs) ([] :: br.scale (rb.width w) rs)
+
++ rb.linear_at (w : rb.Band) (rs : list (list ℝ)) (x t : ℝ) (pos : 0 < ic.eval x w.r) :
+    br.value x t (rb.linear w rs) = rb.y w x t * ic.eval x w.r * br.value x t rs
+  unfold rb.linear; rw [br.add_eval,br.scale_eval,rb.clear w x t pos]
+  simp only [br.value,ic.eval,br.scale_eval,rb.width_eval]; ring
+
+-> rb.pull (w : rb.Band) : list (list ℝ) → list (list ℝ)
+  | [] => []
+  | a :: rs => br.add [ic.mul a (rb.power w.r (length rs+1))] (rb.linear w (rb.pull w rs))
+
++ rb.pull_eval (w : rb.Band) (rs : list (list ℝ)) (x t : ℝ) (pos : 0 < ic.eval x w.r) :
+    br.value x t (rb.pull w rs) = ic.eval x w.r ^ (length rs) * br.value x (rb.y w x t) rs
+  induction rs with a rs ih
+  · simp only [rb.pull,br.value]; ring
+  · simp only [rb.pull,br.add_eval,br.value,ic.eval_mul,rb.power_at,rb.linear_at w _ x t pos,ih,length,pow_succ.real]
+    ring
+
++ rb.pull_sign (w : rb.Band) (rs : list (list ℝ)) (x t : ℝ) (pos : 0 < ic.eval x w.r) :
+    0 ≤ br.value x t (rb.pull w rs) ↔ 0 ≤ br.value x (rb.y w x t) rs
+  rw [rb.pull_eval w rs x t pos]
+  have k := pow_pos.real _ (length rs) pos
+  constructor
+  · exact hc.unscale _ _ k
+  · intro v; exact mul_nonneg.real _ _ (by linarith) v
+
++ rb.pull_iff (w : rb.Band) (rs : list (list ℝ)) (ok : rb.admissible w) :
+    bp.box w.l w.h (rb.pull w rs) ↔ rb.valid w rs
+  constructor
+  · intro f x y i j a b
+    obtain ⟨t,u,v,e⟩ := rb.encode w ok x y ⟨i,j,a,b⟩
+    rw [←e]; exact (rb.pull_sign w rs x t (ok.2 x i j).1).mp (f x i j t u v)
+  · intro f x i j t u v
+    obtain ⟨k,r,a,b⟩ := rb.decode w ok x t i j u v
+    exact (rb.pull_sign w rs x t (ok.2 x i j).1).mpr (f x _ i j a b)

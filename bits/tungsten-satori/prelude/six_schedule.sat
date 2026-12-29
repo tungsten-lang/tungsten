@@ -1,0 +1,49 @@
+-- Degrees (A,B,C) sum to two. The code is 3*A+C.
+-- 0 = 020, 1 = 011, 2 = 002, 3 = 110, 4 = 101, 6 = 200.
+-- The spare digit 5 is excluded from every layer.
+import digit_multinomial
+
+-> cw6.A (i : ℕ) : ℕ := if i < 3 then 0 else if i < 6 then 1 else 2
+-> cw6.B (i : ℕ) : ℕ := if i = 0 then 2 else if i = 1 ∨ i = 3 then 1 else 0
+-> cw6.C (i : ℕ) : ℕ := if i = 2 then 2 else if i = 1 ∨ i = 4 then 1 else 0
+
++ cw6.cases (i : ℕ) (h : i < 7) (p : i ≠ 5) :
+    i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 6
+  omega
+
+-> cw6.agree (D : ℕ → ℕ) : ℕ → ℕ → ℕ → Prop
+  | 0, x, y => True
+  | n+1, x, y => D (x%7) = D (y%7) ∧ cw6.agree D n (x/7) (y/7)
+
+-> cw6.adj (n x y : ℕ) : Prop :=
+  cw6.agree cw6.A n x y ∨ cw6.agree cw6.B n x y ∨ cw6.agree cw6.C n x y
+
+-- a,b,c count the edges opposite A,B,C. The last three
+-- counts are the pure degrees at A,B,C in that order.
+-> cw6.layer (n a b c d e f x : ℕ) : Prop :=
+  hist.size 7 1 n x = a ∧ hist.size 7 4 n x = b ∧ hist.size 7 3 n x = c ∧
+  hist.size 7 6 n x = d ∧ hist.size 7 0 n x = e ∧ hist.size 7 2 n x = f ∧ hist.size 7 5 n x = 0
+
++ cw6.range : (∀ i, cw6.A i ≤ 2) ∧ (∀ i, cw6.B i ≤ 2) ∧ (∀ i, cw6.C i ≤ 2)
+  refine ⟨?_,?_,?_⟩
+  · intro i; unfold cw6.A; by_cases h : i < 3
+    · rw [if_pos h]; decide
+    · rw [if_neg h]; by_cases t : i < 6 <;> simp [t] <;> decide
+  · intro i; unfold cw6.B; by_cases h : i = 0
+    · rw [if_pos h]; decide
+    · rw [if_neg h]; by_cases t : i = 1 ∨ i = 3 <;> simp [t] <;> decide
+  · intro i; unfold cw6.C; by_cases h : i = 2
+    · rw [if_pos h]; decide
+    · rw [if_neg h]; by_cases t : i = 1 ∨ i = 4 <;> simp [t] <;> decide
+
++ cw6.test (D : ℕ → ℕ) (n x i j : ℕ) (p : j < 7) :
+    cw6.agree D (n+1) x (i*7+j) ↔ D (x%7) = D j ∧ cw6.agree D n (x/7) i
+  have h := div_mod_unique.nat (i*7+j) 7 i j (by ring) p
+  simp only [cw6.agree,←h.1,←h.2]
+
++ cw6.fresh (n w : ℕ) (h : hist.size 7 5 (n+1) w = 0) :
+    w%7 ≠ 5 ∧ hist.size 7 5 n (w/7) = 0
+  simp only [hist.size] at h; unfold sel.hit at h
+  by_cases t : w%7 = 5
+  · rw [if_pos t] at h; omega
+  · rw [if_neg t] at h; exact ⟨t,by omega⟩

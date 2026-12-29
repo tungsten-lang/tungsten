@@ -1,0 +1,46 @@
+-- A subset of 176 rows. Column frequencies 56 and 80 recover
+-- the outside row. The equations only use entries of the class.
+import graph47_cross
+
+-> g47.col (A : ℕ → ℕ → ℝ) (j i : ℕ) : ℝ := A i j
+
+-> g47.dual (A : ℕ → ℕ → ℝ) (y : ℕ → ℝ) : Prop :=
+  sel.bits 320 y ∧ (∑ t < 320, y t) = 176 ∧
+  ∀ j < 165, finite_l2.dot 320 y (g47.col A j) = 56 ∨ finite_l2.dot 320 y (g47.col A j) = 80
+
+-> g47.back (A : ℕ → ℕ → ℝ) (y : ℕ → ℝ) (j : ℕ) : ℝ :=
+  (80-finite_l2.dot 320 y (g47.col A j))/24
+
++ g47.short_column (F A : ℕ → ℕ → ℝ) (u : srg.regular 165 36 3 9 F) (h : g47.class 320 F A)
+    (x : ℕ → ℝ) (a : g47.cross A x) (j : ℕ) (hj : j < 165) :
+    finite_l2.dot 320 (g47.short A x) (g47.col A j) = 80-24*x j
+  obtain ⟨X,p⟩ := g47.model_exists F u
+  have d : ftd.design 44 320 (g47.vectors X A) 48 := by unfold ftd.design; exact g47.tight F A X p h
+  have v : ftd.code 44 320 (g47.vectors X A) (X j) (4/5) (g47.col A j)
+    intro i hi; rw [g47.vectors,g47.col,g47.incidence F X p _ (h.1 i hi) j hj]
+  have t := ftd.shared 44 320 _ 48 d _ _ _ _ _ _ (g47.external F A X u h p x a) v
+  have w : ((320:ℕ):ℝ) = 320 := by decide
+  rw [w,finite_l2.dot_comm 44,g47.incidence F X p x (g47.extension F A u h x a) j hj] at t
+  linarith
+
++ g47.encode (F A : ℕ → ℕ → ℝ) (u : srg.regular 165 36 3 9 F) (h : g47.class 320 F A)
+    (x : ℕ → ℝ) (a : g47.cross A x) :
+    g47.dual A (g47.short A x) ∧ ∀ j < 165, g47.back A (g47.short A x) j = x j
+  refine ⟨⟨?_,g47.short_count F A u h x a,?_⟩,?_⟩
+  · intro i hi; unfold g47.short; by_cases v : finite_l2.dot 165 x (A i) = 21 <;> simp [v]
+  · intro j hj; rw [g47.short_column F A u h x a j hj]
+    obtain b | b := a.1.1 j hj <;> rw [b] <;> decide
+  · intro j hj; rw [g47.back,g47.short_column F A u h x a j hj]; ring
+
++ g47.restore_set (F A : ℕ → ℕ → ℝ) (h : g47.class 320 F A) (y : ℕ → ℝ)
+    (v : g47.dual A y) : g47.set (g47.back A y)
+  constructor
+  · intro j hj; rw [g47.back]; obtain t | t := v.2.2 j hj <;> rw [t] <;> decide
+  have r : (∑ j < 165, finite_l2.dot 320 y (g47.col A j)) = 66*(∑ i < 320, y i)
+    unfold finite_l2.dot; rw [sum_below.swap.real,←sum_const_mul.real]
+    apply sum_below.congr; intro i hi; rw [sum_const_mul.real,g47.col,(h.1 i hi).2.1]; ring
+  have t : (∑ j < 165, g47.back A y j) =
+      ((165:ℕ):ℝ)*(80/24)-(1/24)*(∑ j < 165, finite_l2.dot 320 y (g47.col A j))
+    rw [←sum_const.real,←sum_const_mul.real,←sum_sub.real]
+    apply sum_below.congr; intro j hj; rw [g47.back]; ring
+  rw [t,r,v.2.1]; decide

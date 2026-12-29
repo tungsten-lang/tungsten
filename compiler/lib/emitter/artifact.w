@@ -95,6 +95,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   max_ewscope_sites = 0
   uses_g_ast_store = false
   uses_g_wire_arena = false
+  ic_count = 0
   nfns_pre = mod[:functions].size()
   function_emit_cache_enabled = !is_runtime_slice && env("TUNGSTEN_FUNCTION_EMIT_CACHE") != "0" && !emit_blockaddress_sites && mod[:preserve_debug_frames] != true && mod[:incremental_core_cache_key] != nil
   prescanned_layouts = Array.new(nfns_pre)
@@ -130,6 +131,16 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
         if kid > 0 && kid <= WIRE_KIND_MAX && emitter_prescan_skip_kinds[kid] == true
           ii += 1
           next
+        # Assign only live sites, after reachability pruning and before
+        # recording the exact bindings in the function emit cache. A
+        # guarded string parse retains the normal two-way object fallback.
+        if kid == WIRE_KIND_CALL_METHOD_I64
+          margs = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_METHOD_I64_ARGS)
+          margc = margs != nil ? wire_sequence_size(margs) : 0
+          fb_fn = fast_builtin_runtime_fn(inst, margc)
+          paired = margc <= 3 && (fb_fn == nil || fb_fn == "__w_fast_to_i") && !sym_idx_get_call?(inst) && !sym_idx_set_call?(inst)
+          wire_set(inst, :ic_id, ic_count)
+          ic_count += paired ? 2 : 1
         if function_emit_cache_enabled
           layout_buf = function_emit_cache_record(layout_buf, inst, kid)
         if kid == WIRE_KIND_CALL_DIRECT_I64
@@ -164,30 +175,27 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
           next
         if kid == WIRE_KIND_CALL_METHOD_I64
           if collect_sites
-            record_call_site_for_inst(inst, wfunc[:name], wfunc_path, cs_sites, cs_files, cs_file_list, emit_blockaddress_sites)
+            record_call_site_for_inst(inst, wfunc[:name], wfunc_path, cs_sites, cs_files, cs_file_list, emit_blockaddress_sites, paired)
           if !saw_lchs_mcall && ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_METHOD_I64_METHOD_NAME_VAL) == lchs_mcall_lit
             saw_lchs_mcall = true
-          margs = ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_METHOD_I64_ARGS)
-          margc = margs != nil ? wire_sequence_size(margs) : 0
-          fb_fn = fast_builtin_runtime_fn(inst, margc)
           if fb_fn != nil
             used_runtime_fns[fb_fn] = true
           elsif margc == 0
-            used_runtime_fns["w_method_call_cached_0"] = true
+            used_runtime_fns["w_method_call_pic_0"] = true
           elsif sym_idx_get_call?(inst)
             used_runtime_fns["w_fast_sym_get"] = true
           elsif sym_idx_set_call?(inst)
             used_runtime_fns["w_fast_sym_set"] = true
           elsif scalar_source_one_call?(inst)
-            used_runtime_fns["w_method_call_cached_1"] = true
+            used_runtime_fns["w_method_call_pic_1"] = true
           elsif scalar_source_two_call?(inst)
-            used_runtime_fns["w_method_call_cached_2"] = true
+            used_runtime_fns["w_method_call_pic_2"] = true
           elsif margc == 1
-            used_runtime_fns["w_method_call_cached_1_any"] = true
+            used_runtime_fns["w_method_call_pic_1_any"] = true
           elsif margc == 2
-            used_runtime_fns["w_method_call_cached_2_any"] = true
+            used_runtime_fns["w_method_call_pic_2_any"] = true
           elsif margc == 3
-            used_runtime_fns["w_method_call_cached_3_any"] = true
+            used_runtime_fns["w_method_call_pic_3_any"] = true
           else
             used_runtime_fns["w_method_call_cached"] = true
           if ccall_rawargs("w_wire_slot_load", inst, WIRE_SLOT_CALL_METHOD_I64_DEVIRT_FN) != nil
@@ -406,10 +414,16 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     globals_out << "\], align 8\n"
     globals_out << "@g_gc_program_slots = hidden global ptr @__w_program_slots, align 8\n"
 
-  # Inline cache: one 24-byte slot per method call site, thread-local so
+  # Each scalar method PIC has two adjacent 24-byte ways. Keep these thread-local so
   # multi-threaded polymorphic dispatch never suffers ABA or cache-line
   # contention across worker threads.
-  ic_count = mod[:next_ic]
+  # A go body can suspend indirectly through any callee. Keep the ordinary
+  # LICM path for programs without tasks. Include this choice in both
+  # function cache keys, including frozen library and Core functions.
+  worker_tls = used_runtime_fns["w_goroutine_spawn"] == true || used_runtime_fns["w_scheduler_start"] == true
+  emitter_direct_export_state[:worker_tls] = worker_tls
+  if ic_count > 0 || (worker_tls && mod[:reuse_sites] != nil && mod[:reuse_sites].size() > 0)
+    used_runtime_fns["llvm.threadlocal.address.p0"] = true
   if ic_count > 0
     globals_out << "@.ic = internal thread_local global \["
     globals_out << ic_count.to_s()
@@ -616,6 +630,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
         rendered_fn_texts[i] = emit_function(mod[:functions][i], mod[:string_wvalues], slab_info, used_ptr_ids, frame_pointers, mod[:llvm_fn_attrs], attr_groups, arm64_target, windows_target, mod[:preserve_debug_frames] == true, emit_blockaddress_sites)
         i += 1
   emitter_direct_export_state[:map] = nil
+  emitter_direct_export_state[:worker_tls] = false
   total_fn_bytes = 4096
   i = 0
   while i < nfns_emit
@@ -936,7 +951,27 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     uses_g_ast_store = true
   if !uses_g_wire_arena && embedded_ir_str != "" && embedded_ir_str.index("@g_wire_arena") != nil
     uses_g_wire_arena = true
+  if used_runtime_fns["__w_fast_to_i"] == true
+    used_runtime_fns["w_method_call_pic_0"] = true
+    used_runtime_fns["w_string_to_i_direct"] = true
   decls_out = filter_runtime_decls(declare_runtime(), used_runtime_fns, embedded_ir_str, exported_runtime_syms) + seam_decls.to_s()
+  if worker_tls
+    helpers = StringBuffer(512)
+    helpers << worker_tls_helper_ir(".ic") if ic_count > 0
+    if rsites != nil
+      rsites.each ->(slot)
+        helpers << worker_tls_helper_ir(slot)
+    decls_out = decls_out + helpers.to_s()
+  if used_runtime_fns["__w_array_byte_sum_fast"] == true
+    ccall_needed["w_array_byte_sum"] = 3
+    decls_out = decls_out + array_byte_sum_helper_ir() + "\n"
+  if used_runtime_fns["__w_fast_to_i"] == true
+    decls_out = decls_out + string_to_i_helper_ir() + "\n"
+  if used_runtime_fns["__w_int_temp_release"] == true || used_runtime_fns["__w_parsed_int_release"] == true || need_value_release_loop_fast
+    if !known_fns.has_key?("w_bigint_release_extern") && decls_out.index("@w_bigint_release_extern(") == nil
+      decls_out = decls_out + "declare void @w_bigint_release_extern(i64) nounwind\n"
+  if used_runtime_fns["__w_parsed_int_release"] == true
+    decls_out = decls_out + parsed_int_release_helper_ir() + "\n"
   if used_runtime_fns["__w_int_temp_release"] == true
     if !known_fns.has_key?("w_int_temp_release") && decls_out.index("@w_int_temp_release(") == nil
       decls_out = decls_out + "declare void @w_int_temp_release(i64, i64, i64, i64, i64) nounwind\n"
@@ -962,21 +997,16 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   if used_runtime_fns["__w_guard_class"] == true
     decls_out = decls_out + guard_class_helper_ir() + "\n"
   need_fixed_mul = ccall_needed.has_key?("__w_bigint_mul_locked_exact")
-  need_fixed_sqr = ccall_needed.has_key?("__w_bigint_sqr4_locked_exact") || ccall_needed.has_key?("__w_bigint_sqr5_locked_exact")
+  need_fixed_sqr = ccall_needed.has_key?("__w_bigint_sqr5_locked_exact")
   if need_fixed_mul || need_fixed_sqr
     if !known_fns.has_key?("w_bigint_mul_builtin_exact") && decls_out.index("@w_bigint_mul_builtin_exact(") == nil
-      decls_out = decls_out + "declare i64 @w_bigint_mul_builtin_exact(i64, i64) nounwind\n"
+      decls_out = decls_out + declare_boxed_call("w_bigint_mul_builtin_exact")
   if need_fixed_mul
     decls_out = decls_out + bigint_fixed_dispatch_ir("define private i64 @", "__w_bigint_mul_locked_exact", "mul", [2, 3, 4, 5, 6, 7, 8])
   if need_fixed_sqr
     sqr_def_kw = is_runtime_slice ? "define internal i64 @" : "define i64 @"
-    sqr_widths = (mod[:require_bigint_sqr8_src] == true && ccall_needed.has_key?("__w_bigint_sqr5_locked_exact")) ? [4, 6, 7, 8] : [4]
-    decls_out = decls_out + bigint_fixed_dispatch_ir(sqr_def_kw, "__w_bigint_sqr4_locked_exact", "sqr", sqr_widths)
-  if ccall_needed.has_key?("__w_bigint_sqr5_locked_exact")
-    # Test only the new size before tail-chaining to the retained sqr@4
-    # dispatcher, keeping the two outlined levels separate.
-    sqr5_def_kw = is_runtime_slice ? "define internal i64 @" : "define i64 @"
-    decls_out = decls_out + sqr5_def_kw + "__w_bigint_sqr5_locked_exact(i64 %a, i64 %b, i64 %size) nounwind noinline {\nentry:\n  %is5 = icmp eq i64 %size, 5\n  br i1 %is5, label %five, label %prior\nfive:\n  %s5 = tail call i64 @__w_bigint_sqr5_src(i64 %a, i64 %b)\n  ret i64 %s5\nprior:\n  %pr = tail call i64 @__w_bigint_sqr4_locked_exact(i64 %a, i64 %b, i64 %size)\n  ret i64 %pr\n}\n\n"
+    sqr_widths = mod[:require_bigint_sqr8_src] == true ? [5, 6, 7, 8] : [5]
+    decls_out = decls_out + bigint_fixed_dispatch_ir(sqr_def_kw, "__w_bigint_sqr5_locked_exact", "sqr", sqr_widths)
   # Slab-AST runtime globals: always emit as external declarations so
   # the inline-IR :slab_node_get_idx / :slab_node_set_idx ops can
   # reference them without per-emit-site duplication. `[` is escaped
@@ -1746,6 +1776,35 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
     bi += 1
   ok
 
+# LLVM folds one shift into EOR. On Apple M3 Max the shifted EOR
+# serializes two dependent shifts of a loop-carried value. Require
+# register inputs for the XOR so the shifts can execute in parallel.
+# Limit this to scalar feedback to leave vectorizable array maps alone.
+-> emit_parallel_shifts?(out, code, j)
+  return false if j < 3 || j + 1 >= code.size() || wire_kind(code[j]) != :xor_i64
+  a = code[j - 2]
+  b = code[j - 1]
+  return false if wire_kind(a) != :shl_i64 || !(wire_kind(b) in (:ashr_i64 :lshr_i64))
+  source = code[j - 3]
+  return false if wire_kind(source) != :load_i64 || wire_get(a, :lhs) != wire_get(source, :temp) || wire_get(b, :lhs) != wire_get(a, :lhs)
+  lhs = wire_get(a, :temp)
+  rhs = wire_get(b, :temp)
+  return false if wire_get(code[j], :lhs) != lhs || wire_get(code[j], :rhs) != rhs
+  result = wire_get(code[j], :temp)
+  current = result
+  i = j + 1
+  while i < code.size() && i <= j + 5
+    ins = code[i]
+    if wire_kind(ins) == :store_i64
+      return false if wire_get(ins, :ptr) != wire_get(source, :ptr) || wire_get(ins, :value) != current
+      out << result + " = call i64 asm \"eor ${0:x}, ${1:x}, ${2:x}\", \"=r,r,r\"(i64 " + lhs + ", i64 " + rhs + ")"
+      return true
+    if wire_kind(ins) != :load_i64
+      return false if !(wire_kind(ins) in (:and_i64 :xor_i64 :or_i64)) || wire_get(ins, :lhs) != current
+      current = wire_get(ins, :temp)
+    i += 1
+  false
+
 -> emit_function(f, string_wvs, slab_info, used_ptr_ids, frame_pointers = false, host_fn_attrs = "", attr_groups = nil, arm64_target = true, windows_target = false, preserve_debug_frames = false, emit_blockaddress_sites = true)
   if f[:embedded_ll] != nil
     hel_id = 0
@@ -1837,6 +1896,7 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   fp_flags = f[:fp_flags]
   if fp_flags == nil
     fp_flags = ""
+  parallel_shifts = arm64_target && wire_target[:llvm_apple_m3_max]
   direct_buffer_emit = env("TUNGSTEN_DIRECT_BUFFER_EMIT") != "0"
   if volatile_slots
     direct_buffer_emit = false
@@ -1948,6 +2008,10 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
         j += 1
         next
       out << "  "
+      if parallel_shifts && emit_parallel_shifts?(out, instrs, j)
+        out << "\n"
+        j += 1
+        next
       if !direct_buffer_emit || !append_instruction_direct(out, inst, fp_flags, windows_target, phi_label_redirects, string_wvs, used_ptr_ids, sites)
         out << render_instruction(inst, string_wvs, used_ptr_ids, phi_label_redirects, fp_flags, arm64_target, windows_target, volatile_slots, sites)
       out << "\n"

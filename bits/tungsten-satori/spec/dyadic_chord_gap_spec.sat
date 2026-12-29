@@ -1,0 +1,42 @@
+-- The distance table alone accepts each of these four-site problems.
+import dyadic_chord_gap
+
+-> xgs.half (i : ℕ) : ℝ := 1/2
+-> xgs.skew (i : ℕ) : ℝ := if i = 0 ∨ i = 2 then 1/5 else 4/5
+-> xgs.ask (t : ℝ) (i j : ℕ) : ℝ :=
+  if i = 0 ∧ j = 2 then 1 else if i = 1 ∧ j = 3 then t else 0
+
++ xgs.relaxation :
+    dcb.test 4 1 xgs.half (xgs.ask 1) ∧ dcb.test 4 1 xgs.skew (xgs.ask 1) ∧
+    dcb.test 4 1 xgs.half (xgs.ask (15/16)) ∧ dcb.peak 4 1 xgs.half (xgs.ask 0) 1 3 = 1
+  decide
+
++ xgs.square (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (hv : dpg.perm 4 v) :
+    ¬db.chord_possible 2 s v xgs.half (xgs.ask 1)
+  exact db.chord_conflict 2 s hs v hv xgs.half (xgs.ask 1) 0 1 2 3 (by decide) (by decide)
+
++ xgs.asymmetric (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (hv : dpg.perm 4 v) :
+    ¬db.chord_possible 2 s v xgs.skew (xgs.ask 1)
+  exact db.chord_conflict 2 s hs v hv xgs.skew (xgs.ask 1) 3 2 1 0 (by decide) (by decide)
+
++ xgs.close (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (hv : dpg.perm 4 v) :
+    ¬db.chord_possible 2 s v xgs.half (xgs.ask (15/16))
+  exact db.chord_gap_no 2 s hs v hv xgs.half (xgs.ask (15/16)) 0 1 2 3 (by decide) 4 4 2 1 4 31 (10/7) 211 (by decide)
+
++ xgs.strict (s : ℝ) (hs : 0 < s) (v : ℕ → ℕ) (hv : dpg.perm 4 v)
+    (H : db.Old → ℝ)
+    (h : db.chord_system 2 s v (dcb.caps (s*log 2) xgs.half) (dcb.floors (s*log 2) (xgs.ask 0)) H) :
+    dhx.edge H (v 1) (v 3) < s*log 2*(15/16)
+  exact db.chord_strict 2 s hs v hv xgs.half (xgs.ask 0) 1 0 3 2 (by decide) 4 4 2 1 4 31 (10/7) 211 (15/16) (by decide) H h
+
++ xgs.repeated : ¬xw.valid 2 0 1 2 2
+  decide
+
++ xgs.outside : ¬xw.valid 2 0 1 2 4
+  decide
+
++ xgs.false_gap : ¬xw.certificate 2 xgs.half (xgs.ask 0) 1 0 3 2 4 4 2 1 4 31 (10/7) 211 (7/8)
+  decide
+
++ xgs.survives : ¬xw.conflict 2 (fun i => 1) (xgs.ask 1) 0 1 2 3
+  decide

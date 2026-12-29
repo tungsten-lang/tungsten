@@ -159,8 +159,12 @@ prop_structure chart.Block (d : ℕ) (o : β) (p : β → (ℕ → ℂ)) (f : (�
 -> chart.z7 : (((((ℂ × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ := (chart.z6,complex.zero)
 -> chart.z8 : ((((((ℂ × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ := (chart.z7,complex.zero)
 
-+ chart.choices (d : ℕ) (lo : 2 ≤ d) (hi : d ≤ 8) :
-    hw.carrier d chart.z2 ∨ hw.carrier d chart.z3 ∨ hw.carrier d chart.z4 ∨ hw.carrier d chart.z5 ∨ hw.carrier d chart.z6 ∨ hw.carrier d chart.z7 ∨ hw.carrier d chart.z8
+-> chart.z9 : (((((((ℂ × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ := (chart.z8,complex.zero)
+
+-> chart.z10 : ((((((((ℂ × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ := (chart.z9,complex.zero)
+
++ chart.choices (d : ℕ) (lo : 2 ≤ d) (hi : d ≤ 10) :
+    hw.carrier d chart.z2 ∨ hw.carrier d chart.z3 ∨ hw.carrier d chart.z4 ∨ hw.carrier d chart.z5 ∨ hw.carrier d chart.z6 ∨ hw.carrier d chart.z7 ∨ hw.carrier d chart.z8 ∨ hw.carrier d chart.z9 ∨ hw.carrier d chart.z10
   have b2 : chart.exists 2 chart.z2 := chart.extend 1 complex.zero chart.one
   have b3 : chart.exists 3 chart.z3 := chart.extend 2 chart.z2 b2
   have b4 : chart.exists 4 chart.z4 := chart.extend 3 chart.z3 b3
@@ -168,12 +172,16 @@ prop_structure chart.Block (d : ℕ) (o : β) (p : β → (ℕ → ℂ)) (f : (�
   have b6 : chart.exists 6 chart.z6 := chart.extend 5 chart.z5 b5
   have b7 : chart.exists 7 chart.z7 := chart.extend 6 chart.z6 b6
   have b8 : chart.exists 8 chart.z8 := chart.extend 7 chart.z7 b7
-  have cases : d = 2 ∨ d = 3 ∨ d = 4 ∨ d = 5 ∨ d = 6 ∨ d = 7 ∨ d = 8 := by omega
-  obtain eq | eq | eq | eq | eq | eq | eq := cases
+  have b9 : chart.exists 9 chart.z9 := chart.extend 8 chart.z8 b8
+  have b10 : chart.exists 10 chart.z10 := chart.extend 9 chart.z9 b9
+  have cases : d = 2 ∨ d = 3 ∨ d = 4 ∨ d = 5 ∨ d = 6 ∨ d = 7 ∨ d = 8 ∨ d = 9 ∨ d = 10 := by omega
+  obtain eq | eq | eq | eq | eq | eq | eq | eq | eq := cases
   · rw [eq]; left; exact chart.carrier 2 chart.z2 b2
   · rw [eq]; right; left; exact chart.carrier 3 chart.z3 b3
   · rw [eq]; right; right; left; exact chart.carrier 4 chart.z4 b4
   · rw [eq]; right; right; right; left; exact chart.carrier 5 chart.z5 b5
   · rw [eq]; right; right; right; right; left; exact chart.carrier 6 chart.z6 b6
   · rw [eq]; right; right; right; right; right; left; exact chart.carrier 7 chart.z7 b7
-  · rw [eq]; right; right; right; right; right; right; exact chart.carrier 8 chart.z8 b8
+  · rw [eq]; right; right; right; right; right; right; left; exact chart.carrier 8 chart.z8 b8
+  · rw [eq]; right; right; right; right; right; right; right; left; exact chart.carrier 9 chart.z9 b9
+  · rw [eq]; right; right; right; right; right; right; right; right; exact chart.carrier 10 chart.z10 b10

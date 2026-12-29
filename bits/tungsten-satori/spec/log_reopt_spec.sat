@@ -1,0 +1,160 @@
+-- Removing row 0 destroys the original one-row contradiction.
+-- Rows 1 and 3 coincide, but each can pair with row 2.
+import log_reopt_rank
+
+-> ro2.dead : qp.Rule := qp_lt (sc_arg 0) sc_one
+-> ro2.lt : qp.Rule := qp_lt (sc_arg 0) (sc_arg 1)
+-> ro2.gt : qp.Rule := qp_lt (sc_arg 1) (sc_arg 0)
+-> ro2.rule : qp.Rule := qp_and ro2.dead (qp_and ro2.lt (qp_and ro2.gt ro2.lt))
+-> ro2.drop : list mcf.Pin := [mcf.no 0 0]
+-> ro2.pin : list mcf.Pin := [mcf.yes 0 3]
+-> ro2.both : list mcf.Pin := [mcf.no 0 0,mcf.yes 0 3]
+-> ro2.stop : list mcf.Pin := [mcf.no 0 0,mcf.no 0 2]
+-> ro2.clash : list mcf.Pin := [mcf.no 0 1,mcf.yes 0 1]
+-> ro2.pair : qp.Rule := qp_or ro2.rule ro2.rule
+-> ro2.left : list mnc.Cert := mlp.rebuild 1 ro2.rule pg_some [[1,2]]
+-> ro2.other : list mnc.Cert := mlp.rebuild 1 ro2.rule pg_some [[3,2]]
+-> ro2.forged : mnc.Cert := mnc.Cert.mk [1,2] (frc_one (frc_keep (frc_keep 0)))
+-> ro2.bad : qp.Rule := qp_eq (sc_sum (sc_arg 0) (sc_arg 1)) mlp.two
+-> ro2.five : qp.Rule := qp_and ro2.lt (qp_and ro2.lt (qp_and ro2.lt (qp_and ro2.lt ro2.gt)))
+-> ro2.four : list mcf.Pin := [mcf.yes 0 0,mcf.yes 0 1,mcf.yes 0 2,mcf.yes 0 3]
+
++ ro2.before : mpr.price 1 ro2.rule pg_some [] = [1]
+  decide
+
++ ro2.gone : mcf.count 1 ro2.rule pg_some ro2.drop = 0
+  decide
+
++ ro2.after : mpr.price 1 ro2.rule pg_some ro2.drop = [2]
+  decide
+
++ ro2.several : mpr.family 1 ro2.rule pg_some ro2.drop = [[[1,2]],[[2,3]]]
+  decide
+
++ ro2.original_keys : mpr.solve 1 ro2.rule pg_some ro2.drop = [ro2.left]
+  decide
+
++ ro2.require : mpr.price 1 ro2.rule pg_some ro2.pin = [2]
+  decide
+
++ ro2.first_required : mpr.family 1 ro2.rule pg_some ro2.pin = [[[3,0]],[[3,2]]]
+  decide
+
++ ro2.mix : mpr.family 1 ro2.rule pg_some ro2.both = [[[3,2]]]
+  decide
+
++ ro2.repeated : mpr.price 1 ro2.rule pg_some (ro2.both ++ ro2.both) = [2]
+  decide
+
++ ro2.blocked : mpr.price 1 ro2.rule pg_some ro2.stop = []
+  decide
+
++ ro2.conflict : mpr.solve 1 ro2.rule pg_some ro2.clash = []
+  decide
+
++ ro2.missing : mpr.count 1 ro2.rule pg_some [mcf.no 0 4] = 0
+  decide
+
++ ro2.branch : mpr.price 1 ro2.rule pg_some [mcf.yes 1 0] = []
+  decide
+
++ ro2.unsupported : mpr.price 1 ro2.bad pg_some [] = []
+  decide
+
++ ro2.live : mpr.price 1 ro2.lt pg_some [] = []
+  decide
+
++ ro2.excess : ¬mpr.accept 1 ro2.rule pg_some ro2.drop (mlp.rebuild 1 ro2.rule pg_some [[1,2,3]])
+  decide
+
++ ro2.duplicate : ¬mpr.accept 1 ro2.rule pg_some ro2.both (mlp.rebuild 1 ro2.rule pg_some [[3,2,3]])
+  decide
+
++ ro2.wrong : ¬mpr.accept 1 ro2.rule pg_some ro2.drop [ro2.forged]
+  decide
+
++ ro2.banned : ¬mpr.accept 1 ro2.rule pg_some ro2.drop (mlp.minimize 1 ro2.rule pg_some)
+  decide
+
++ ro2.must : ¬mpr.accept 1 ro2.rule pg_some ro2.pin ro2.left
+  decide
+
++ ro2.invalid : ¬mpr.accept 1 ro2.rule pg_some ro2.drop (mlp.rebuild 1 ro2.rule pg_some [[1,9]])
+  decide
+
++ ro2.alias : mpr.rank 1 ro2.rule pg_some ro2.drop ro2.other = [1]
+  decide
+
++ ro2.zero : mpr.rank 1 ro2.rule pg_some ro2.both ro2.other = [0]
+  decide
+
++ ro2.unique : mpr.rank 1 ro2.rule pg_some ro2.drop ro2.left = [0]
+  decide
+
++ ro2.end : mpr.fetch 1 ro2.rule pg_some ro2.drop 2 = []
+  decide
+
++ ro2.no_replay : mpr.rank 1 ro2.rule pg_some ro2.drop [ro2.forged] = []
+  decide
+
++ ro2.fetch : mpr.fetch 1 ro2.rule pg_some ro2.drop 1 = [mlp.rebuild 1 ro2.rule pg_some [[2,3]]]
+  decide
+
++ ro2.union : mpr.price 1 ro2.pair pg_some [mcf.no 0 0,mcf.yes 1 3] = [4]
+  decide
+
++ ro2.shared : mpr.count 1 ro2.pair pg_some [mcf.no 0 0,mcf.yes 1 3] = 4
+  decide
+
++ ro2.one_side : mpr.seek 1 ro2.pair pg_some ro2.drop 1 = [[[2,3],[0]]]
+  decide
+
++ ro2.impossible : mpr.price 1 ro2.pair pg_some [mcf.no 1 0,mcf.no 1 2] = []
+  decide
+
++ ro2.charge : mpr.price 1 ro2.five pg_some ro2.four = [5]
+  decide
+
++ ro2.many : mpr.price 0 ro2.five pg_many ro2.four = [5]
+  decide
+
++ ro2.area : mpr.price 0 ro2.five pg_area ro2.four = [5]
+  decide
+
++ ro2.all_required : mpr.price 1 ro2.rule pg_some ro2.four = [4]
+  decide
+
++ ro2.raised : mnc.cost (mlp.minimize 1 ro2.rule pg_some) < mnc.cost ro2.left
+  exact (mpr.increase 1 ro2.rule pg_some ro2.drop ro2.left (by decide)).mpr ro2.gone
+
+-- Forty binary factors. The first gains its second option only
+-- through re-optimization. The other 39 retain both original choices.
+-> ro2.large : qp.Rule := qp_or ro2.rule (mlp.copies mlp.twins 38)
+-> ro2.zeros : ℕ → list (list ℕ)
+  | 0 => []
+  | n + 1 => [0] :: ro2.zeros n
+
++ ro2.large_price : mpr.price 1 ro2.large pg_some ro2.drop = [41]
+  decide
+
++ ro2.large_count : mpr.count 1 ro2.large pg_some ro2.drop = 1099511627776
+  decide
+
++ ro2.skip : mpr.seek 1 ro2.large pg_some ro2.drop 549755813888 = [[2,3] :: ro2.zeros 39]
+  decide
+
++ ro2.back : mpr.rank 1 ro2.large pg_some ro2.drop
+    (mlp.rebuild 1 ro2.large pg_some ([3,2] :: ro2.zeros 39)) = [549755813888]
+  decide
+
+#axioms mpr.check_iff
+#axioms mpr.cost
+#axioms mpr.least
+#axioms mpr.price_iff
+#axioms mpr.miss
+#axioms mpr.rates
+#axioms mpr.increase
+#axioms mpr.positive
+#axioms mpr.family_complete
+#axioms mpr.fetch_rank
+#axioms mpr.same_rank

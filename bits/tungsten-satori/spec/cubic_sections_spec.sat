@@ -1,0 +1,87 @@
+import cubic_decision
+
+-- A repeated root on the positive ray, a sign-changing example,
+-- and three negative roots. The discriminant alone cannot decide.
++ cub.touch : hc.scalar 1 (-1) (-1) 1 ∧ hc.det 1 (-1) (-1) 1 = 0
+  decide
+
++ cub.dip : ¬hc.scalar 1 (-2) (-1) 1 ∧ hc.form 1 (-2) (-1) 1 1 1 < 0
+  decide
+
++ cub.outside : hc.scalar 1 6 11 6 ∧ hc.det 1 6 11 6 < 0
+  decide
+
++ cub.degenerate : hc.det 0 0 (-1) 1 = 0 ∧ ¬hc.scalar 0 0 (-1) 1 ∧ ¬hc.scalar 1 (-1) 0 0
+  decide
+
++ cub.axis : hc.ok 0 1 (-2) 1 ∧ hc.ok 1 (-2) 1 0 ∧ hc.ok 0 0 0 0
+  refine ⟨?_,?_,?_⟩
+  · exact (hc.scalar_iff _ _ _ _).mpr (by decide)
+  · exact (hc.scalar_iff _ _ _ _).mpr (by decide)
+  · exact (hc.scalar_iff _ _ _ _).mpr (by decide)
+
++ cub.axial_failure : ¬hc.ok 0 0 (-1) 1
+  intro p; have bad : ¬hc.scalar 0 0 (-1) 1 := by decide
+  exact bad ((hc.scalar_iff _ _ _ _).mp p)
+
+-- At x² = 2 all four coefficients vanish. There is no nontrivial
+-- interval on which any coefficient is identically zero.
+-> cub.r : list ℝ := [4,0,-4,0,1]
+-> cub.s : hc.Family := hc.Family.mk cub.r (ic.scale (-1) cub.r) (ic.scale (-1) cub.r) cub.r
+-> cub.t : list (list ℝ) := [[-18],[0,21],[0,0,-8],[0,0,0,1]]
+
++ cub.identity (x u v : ℝ) :
+    hc.at cub.s x u v = (x^2-2)^2*(u-v)^2*(u+v)
+  change hc.form (ic.eval x cub.r) (ic.eval x (ic.scale (-1) cub.r)) (ic.eval x (ic.scale (-1) cub.r)) (ic.eval x cub.r) u v =
+    (x^2-2)^2*(u-v)^2*(u+v)
+  simp only [ic.eval_scale,cub.r,ic.eval,hc.form]; ring
+
++ cub.common : hc.valid cub.s 1 2
+  exact hc.sound cub.s 1 2 (by decide) 0 (by decide)
+
++ cub.vanish (x : ℝ) (r : x^2 = 2) (u v : ℝ) : hc.at cub.s x u v = 0
+  rw [cub.identity,r]; ring
+
+-- On [2/x,2] the gap (xy-2)(xy-3)² vanishes along one boundary.
++ cub.curve (x y : ℝ) : br.value x y cub.t = (x*y-2)*(x*y-3)^2
+  simp only [cub.t,br.value,ic.eval]; ring
+
++ cub.boundary : ic.zeros (bc.change cub.t [0,2] [2] [0,1]).d
+  decide
+
++ cub.narrow : bc.band cub.t [0,2] [2] [0,1] 1 2
+  have ord : bc.ordered [0,2] [2] [0,1] 1 2
+    intro x lo hi; simp only [ic.eval]; constructor <;> linarith
+  exact bc.sound cub.t [0,2] [2] [0,1] 1 2 (by decide) ord 0 (by decide)
+
++ cub.wide : ¬bc.band cub.t [2] [1] [1] 1 2
+  intro p; have q := p 1 1 (by decide) (by decide) (by decide) (by decide)
+  rw [cub.curve] at q; nlinarith
+
++ cub.collapsed : bc.verify [[-2],[1]] [0,2] [2] [0,1] 1 1 0 ∧
+    ¬bc.verify [[-2],[1]] [0,2] [2] [0,1] 1 2 0
+  decide
+
++ cub.degree : bc.low [[1],[2],[3],[4],[0,0]] ∧ ¬bc.low [[1],[2],[3],[4],[0,1]]
+  decide
+
++ cub.reject_high : ¬bc.verify [[1],[],[],[],[1]] [2] [1] [1] 1 2 1
+  decide
+
+#axioms hc.qsign
+#axioms hc.strip
+#axioms hc.factor
+#axioms hc.det_factor
+#axioms hc.mixed
+#axioms hc.scalar_iff
+#axioms ic.off_pair
+#axioms sg.exact
+#axioms sg.specialize
+#axioms hc.eliminate
+#axioms bc.change_eval
+#axioms bc.section
+#axioms bc.sound
+#axioms bc.eventual
+#axioms bc.verify_iff
+#axioms cub.common
+#axioms cub.narrow

@@ -1,0 +1,62 @@
+-- Solve over source positions while measuring optimality against
+-- arbitrary lists of source values. The table can have aliases.
+import core_certificate
+
+-> mco.table (xs : list α) (ks : list β) (read : β → α) : Prop :=
+  ∀ p : α → Prop, all p xs ↔ all (fun i => p (read i)) ks
+
+-> mco.pull (read : β → α) (p : list α → Prop) (is : list β) : Prop := p (map read is)
+
++ mco.length (read : β → α) (is : list β) : length (map read is) = length is
+  induction is with a is ih
+  · rfl
+  · simp only [map,length,ih]
+
++ mco.map (read : β → α) (is js : list β) (h : mco.sub is js) :
+    mco.sub (map read is) (map read js)
+  unfold mco.sub; rw [←list.all_iff,list.all_map,list.all_iff]
+  have g : all (fun i => read i ∈ map read js) js
+    rw [←list.all_map (fun x => x ∈ map read js) read js,list.all_iff]; intro r v; exact v
+  intro i m; exact list.all_mem _ _ _ (h i m) g
+
++ mco.pull_down (read : β → α) (p : list α → Prop) (d : mco.down p) :
+    mco.down (mco.pull read p)
+  intro js is h v; exact d _ _ (mco.map read is js h) v
+
++ mco.image (xs : list α) (ks : list β) (read : β → α) (t : mco.table xs ks read)
+    (is : list β) (h : mco.sub is ks) : mco.sub (map read is) xs
+  have u := (t (fun x => x ∈ xs)).mp (by rw [list.all_iff]; intro x m; exact m)
+  unfold mco.sub; rw [←list.all_iff,list.all_map,list.all_iff]
+  intro i m; exact list.all_mem _ _ _ (h i m) u
+
++ mco.lift (xs : list α) (ks : list β) (read : β → α) (t : mco.table xs ks read)
+    (ys : list α) (h : mco.sub ys xs) : ∃ is, mco.sub is ks ∧ map read is = ys
+  have u : all (fun x => ∃ i, i ∈ ks ∧ read i = x) xs
+    have e := t (fun x => ∃ i, i ∈ ks ∧ read i = x)
+    rw [e,list.all_iff]; intro i m; exact ⟨i,m,rfl⟩
+  induction ys with h a ys ih h
+  · exact ⟨[],by intro i m; exact False.elim m,rfl⟩
+  · obtain ⟨i,m,e⟩ := list.all_mem _ _ _ (h a (by rw [mem_cons]; left; rfl)) u
+    obtain ⟨is,v,w⟩ := ih (by intro b j; exact h b (by rw [mem_cons]; right; exact j))
+    refine ⟨i :: is,?_,?_⟩
+    · intro j k; rw [mem_cons] at k; obtain l | l := k
+      · rw [l]; exact m
+      · exact v j l
+    · simp only [map,e,w]
+
++ mco.pull_found (xs : list α) (ks : list β) (read : β → α) (t : mco.table xs ks read)
+    (p : list α → Prop) (n : ℕ) (w : mco.found xs p n) : mco.found ks (mco.pull read p) n
+  obtain ⟨ys,m,h,k⟩ := w
+  obtain ⟨is,a,e⟩ := mco.lift xs ks read t ys h
+  refine ⟨is,?_,a,?_⟩
+  · have g := mco.length read is; rw [←g,e]; exact m
+  · rw [mco.pull,e]; exact k
+
++ mco.pull_optimal (xs : list α) (ks : list β) (read : β → α) (t : mco.table xs ks read)
+    (p : list α → Prop) (is : list β) (w : mco.optimal ks (mco.pull read p) is) :
+    mco.optimal xs p (map read is)
+  refine ⟨mco.image xs ks read t is w.1,w.2.1,?_⟩
+  intro ys h k
+  obtain ⟨js,a,e⟩ := mco.lift xs ks read t ys h
+  rw [←e,mco.length,mco.length]
+  exact w.2.2 js a (by rw [mco.pull,e]; exact k)

@@ -1,0 +1,60 @@
+-- Exact minimum of a real quadratic on a closed interval. Only the
+-- interior-vertex branch divides, and it requires a positive leading term.
+import arith
+
+-> qm.value (a b c x : ℝ) : ℝ := a*x*x+b*x+c
+
+-> qm.argmin (a b l h : ℝ) : ℝ :=
+  if 0 < a then
+    if 0 ≤ a*(l+l)+b then l else if a*(h+h)+b ≤ 0 then h else (0-b)/(2*a)
+  else if 0 ≤ a*(l+h)+b then l else h
+
++ qm.from_left (a b c l x : ℝ) (lo : l ≤ x) (s : 0 ≤ a*(x+l)+b) :
+    qm.value a b c l ≤ qm.value a b c x
+  have u := mul_nonneg.real (x-l) _ (by linarith) s
+  unfold qm.value; nlinarith
+
++ qm.from_right (a b c h x : ℝ) (hi : x ≤ h) (s : a*(x+h)+b ≤ 0) :
+    qm.value a b c h ≤ qm.value a b c x
+  have u := mul_nonneg.real (h-x) (0-(a*(x+h)+b)) (by linarith) (by linarith)
+  unfold qm.value; nlinarith
+
++ qm.vertex (a b c l h : ℝ) (p : 0 < a) (left : a*(l+l)+b < 0) (right : 0 < a*(h+h)+b) :
+    l ≤ (0-b)/(2*a) ∧ (0-b)/(2*a) ≤ h ∧
+      ∀ x : ℝ, qm.value a b c ((0-b)/(2*a)) ≤ qm.value a b c x
+  have pos : 0 < 2*a := by linarith
+  refine ⟨(le_div_iff.real _ _ _ pos).mpr (by nlinarith),(div_le_iff.real _ _ _ pos).mpr (by nlinarith),?_⟩
+  intro x
+  have e := mul_div_cancel.real (0-b) (2*a) (by linarith)
+  by_cases low : (0-b)/(2*a) ≤ x
+  · have u := mul_nonneg.real a (x-(0-b)/(2*a)) (by linarith) (by linarith)
+    exact qm.from_left _ _ _ _ _ low (by nlinarith)
+  · have u := mul_nonneg.real a ((0-b)/(2*a)-x) (by linarith) (by linarith)
+    exact qm.from_right a b c ((0-b)/(2*a)) x (by linarith) (by nlinarith)
+
++ qm.minimum (a b c l h : ℝ) (ord : l ≤ h) :
+    l ≤ qm.argmin a b l h ∧ qm.argmin a b l h ≤ h ∧
+      ∀ x, l ≤ x → x ≤ h → qm.value a b c (qm.argmin a b l h) ≤ qm.value a b c x
+  unfold qm.argmin
+  by_cases p : 0 < a
+  · rw [if_pos p]
+    by_cases low : 0 ≤ a*(l+l)+b
+    · rw [if_pos low]; refine ⟨by linarith,ord,?_⟩; intro x lo hi
+      have u := mul_nonneg.real a (x-l) (by linarith) (by linarith)
+      exact qm.from_left a b c l x lo (by nlinarith)
+    · rw [if_neg low]
+      by_cases high : a*(h+h)+b ≤ 0
+      · rw [if_pos high]; refine ⟨ord,by linarith,?_⟩; intro x lo hi
+        have u := mul_nonneg.real a (h-x) (by linarith) (by linarith)
+        exact qm.from_right a b c h x hi (by nlinarith)
+      · rw [if_neg high]
+        obtain ⟨lo,hi,min⟩ := qm.vertex a b c l h p (by linarith) (by linarith)
+        exact ⟨lo,hi,by intro x hx hy; exact min x⟩
+  · rw [if_neg p]
+    by_cases side : 0 ≤ a*(l+h)+b
+    · rw [if_pos side]; refine ⟨by linarith,ord,?_⟩; intro x lo hi
+      have u := mul_nonneg.real (0-a) (h-x) (by linarith) (by linarith)
+      exact qm.from_left a b c l x lo (by nlinarith)
+    · rw [if_neg side]; refine ⟨ord,by linarith,?_⟩; intro x lo hi
+      have u := mul_nonneg.real (0-a) (x-l) (by linarith) (by linarith)
+      exact qm.from_right a b c h x hi (by nlinarith)

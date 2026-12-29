@@ -1,0 +1,15 @@
+import finite_normal_orientation
+
++ nqt.empty (L : ℕ → ℝ → ℕ → ℝ) (A : ℕ → ℝ) :
+    ∃ U, (∀ k < 0, fhn.normal 2 (L k) (U k)) ∧ ∀ k < 0, ∀ l < 0, fhn.link 2 (L k) (L l) (U k) (U l)
+  apply fhn.family 2 0 L A
+  · exact ⟨by intro i hi; omega,by intro i hi; omega,by intro i hi; omega⟩
+  intro i hi; omega
+
++ nqt.synchronize (L : ℕ → α → ℕ → ℝ) (A : ℕ → α) (h : fhn.tests 4 3 L A)
+    (p : ∀ i < 3, ∃ w, fhn.normal 4 (L i) w) :
+    ∃ u v w, fhn.normal 4 (L 0) u ∧ fhn.normal 4 (L 1) v ∧ fhn.normal 4 (L 2) w ∧
+      fhn.link 4 (L 0) (L 1) u v ∧ fhn.link 4 (L 0) (L 2) u w ∧ fhn.link 4 (L 1) (L 2) v w
+  obtain ⟨V,t,q⟩ := fhn.family 4 3 L A h p
+  exact ⟨V 0,V 1,V 2,t 0 (by decide),t 1 (by decide),t 2 (by decide),
+    q 0 (by decide) 1 (by decide),q 0 (by decide) 2 (by decide),q 1 (by decide) 2 (by decide)⟩

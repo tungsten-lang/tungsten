@@ -1,0 +1,56 @@
+-- Translate both vectors by one. The base rows then suffice.
+import cyclic_frame_23
+
+-> fr23.next (t : ℕ) : ℕ := (t/23)*23+(t%23+1)%23
+-> fr23.prev (t : ℕ) : ℕ := (t/23)*23+(t%23+22)%23
+-> fr23.rot (i : ℕ) : ℕ := if i = 22 then 0 else i+1
+
++ fr23.inverse : ∀ t < 276, fr23.prev t < 276 ∧ fr23.next (fr23.prev t) = t ∧ fr23.prev (fr23.next t) = t
+  decide
+
++ fr23.rotate : ∀ t < 276, ∀ i < 23,
+    fr23.a (fr23.next t) (fr23.rot i) = fr23.a t i ∧ fr23.b (fr23.next t) (fr23.rot i) = fr23.b t i
+  decide
+
++ fr23.sum (f : ℕ → ℝ) : (∑ i < 23, f (fr23.rot i)) = ∑ i < 23, f i
+  have q : 23 = (22:ℕ)+1 := by decide
+  rw [q,sum_below_succ,sum_range_succ'.real f 22]
+  have l : fr23.rot 22 = 0 := by decide
+  rw [l]; congr 1
+  apply sum_below.congr; intro i hi; unfold fr23.rot; rw [if_neg (by omega)]
+
++ fr23.turn (t u : ℕ) (p : t < 276) (q : u < 276) :
+    finite_l2.dot 23 (fr23.a (fr23.next t)) (fr23.b (fr23.next u)) = finite_l2.dot 23 (fr23.a t) (fr23.b u)
+  unfold finite_l2.dot
+  rw [←fr23.sum (fun i => fr23.a (fr23.next t) i*fr23.b (fr23.next u) i)]
+  apply sum_below.congr; intro i hi
+  rw [(fr23.rotate t p i hi).1,(fr23.rotate u q i hi).2]
+
++ fr23.step : ∀ t < 12, ∀ i < 22, fr23.next (t*23+i) = t*23+(i+1)
+  decide
+
++ fr23.row (t : ℕ) (p : t < 12) (i : ℕ) (a : i < 23) :
+    ∀ j < 276, (finite_l2.dot 23 (fr23.a (t*23+i)) (fr23.b j))^2 = if t*23+i = j then 900 else 36
+  induction i with a j q i ih a j q
+  · have e : t*23+0 = t*23 := by omega
+    rw [e]; exact fr23.first t p j q
+  · obtain ⟨u,b,_⟩ := fr23.inverse j q
+    have w : t*23+i < 276 := by omega
+    have z := fr23.turn (t*23+i) (fr23.prev j) w u
+    have d := fr23.step t p i (by omega)
+    rw [d,b] at z
+    rw [succ_eq_add_one.nat,z,ih (by omega) _ u]
+    by_cases h : t*23+i = fr23.prev j
+    · have l := congrArg fr23.next h; rw [d,b] at l; rw [if_pos h,if_pos l]
+    · have l : t*23+(i+1) ≠ j
+        intro e; rw [←d] at e; have g := congrArg fr23.prev e
+        rw [(fr23.inverse _ w).2.2] at g; exact h g
+      rw [if_neg h,if_neg l]
+
++ fr23.index : ∀ t < 276, t/23 < 12 ∧ t%23 < 23 ∧ (t/23)*23+t%23 = t
+  decide
+
++ fr23.gram (t u : ℕ) (p : t < 276) (q : u < 276) :
+    (finite_l2.dot 23 (fr23.a t) (fr23.b u))^2 = if t = u then 900 else 36
+  obtain ⟨l,m,h⟩ := fr23.index t p
+  have f := fr23.row _ l _ m u q; rw [h] at f; exact f

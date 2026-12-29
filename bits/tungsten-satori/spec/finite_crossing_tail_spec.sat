@@ -1,0 +1,19 @@
+import finite_crossing_tail
+
+-- Three lines sharing a coordinate. Their squared norms are three.
+-> tvq.arm (i j : ℕ) : ℝ := if j = 0 ∨ j = 2*i+1 ∨ j = 2*i+2 then 1 else 0
+-> tvq.star (i : ℕ) : ℕ → ℕ → ℝ := smq.dyad (tvq.arm i)
+
++ tvq.crossing : fbt.cross 7 3 tvq.star
+  intro i hi j hj l hl m hm; unfold smq.product; apply sum_below.congr
+  intro t ht; rw [tvq.star,smq.dyad]; ring
+
++ tvq.gram : ∀ i < 3, ∀ j < 3, smq.inner 7 (tvq.star i) (tvq.star j) = (3^2-1)*fp.unit i j+1
+  decide
+
++ tvq.moments : smq.tr 7 (fbt.total 3 tvq.star) = 9 ∧ smq.inner 7 (fbt.total 3 tvq.star) (fbt.total 3 tvq.star) = 33
+  decide
+
++ tvq.solve : fci.onto 3 (fbt.B 7 tvq.star (fp.unit 0))
+  have v : ∀ i < 3, smq.sym (tvq.star i) := by intro i hi j l; rw [tvq.star,smq.dyad]; ring
+  exact fbt.cover 7 3 tvq.star 3 v tvq.crossing (by decide) tvq.gram (fp.unit 0) (by decide) (by decide) (by decide)

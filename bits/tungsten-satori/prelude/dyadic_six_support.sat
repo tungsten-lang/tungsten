@@ -1,0 +1,47 @@
+-- The total degree is at least 2n. Equality gives one of the
+-- six codes in each position and reconstructs a mixed schedule.
+import six_stream
+
++ cw6.code (a b c : ℕ) (h : a+b+c = 2) :
+    ∃ j < 7, j ≠ 5 ∧ a = cw6.A j ∧ b = cw6.B j ∧ c = cw6.C j
+  have t : a = 0 ∨ a = 1 ∨ a = 2 := by omega
+  obtain u | u | u := t
+  · have v : c = 0 ∨ c = 1 ∨ c = 2 := by omega
+    obtain w | w | w := v
+    · refine ⟨0,by decide,by decide,?_,?_,?_⟩ <;> simp [cw6.A,cw6.B,cw6.C] <;> omega
+    · refine ⟨1,by decide,by decide,?_,?_,?_⟩ <;> simp [cw6.A,cw6.B,cw6.C] <;> omega
+    · refine ⟨2,by decide,by decide,?_,?_,?_⟩ <;> simp [cw6.A,cw6.B,cw6.C] <;> omega
+  · by_cases w : c = 0
+    · refine ⟨3,by decide,by decide,?_,?_,?_⟩ <;> simp [cw6.A,cw6.B,cw6.C] <;> omega
+    · refine ⟨4,by decide,by decide,?_,?_,?_⟩ <;> simp [cw6.A,cw6.B,cw6.C] <;> omega
+  · refine ⟨6,by decide,by decide,?_,?_,?_⟩ <;> simp [cw6.A,cw6.B,cw6.C] <;> omega
+
++ cw6.step (q n x y z : ℕ) :
+    dlx.prod (cw6.block q) (n+1) x y z =
+      dlx.coeff (cw6.block q) (x%(q+2)) (y%(q+2)) (z%(q+2)) *
+      dlx.prod (cw6.block q) n (x/(q+2)) (y/(q+2)) (z/(q+2))
+  have e : (cw6.block q).q+1 = q+2 := by change q+1+1 = q+2; omega
+  simp only [dlx.prod,e]
+
++ cw6.support (q : ℕ) (p : 0 < q) (n : ℕ) : ∀ u v w x y z,
+    cw6.sees q cw6.A n u x → cw6.sees q cw6.B n v y → cw6.sees q cw6.C n w z →
+    dlx.prod (cw6.block q) n x y z ≠ 0 →
+    2*n ≤ cw6.sum cw6.A n u + cw6.sum cw6.B n v + cw6.sum cw6.C n w ∧
+    (cw6.sum cw6.A n u + cw6.sum cw6.B n v + cw6.sum cw6.C n w = 2*n →
+      ∃ t < 7^n, hist.size 7 5 n t = 0 ∧ cw6.mix n u v w t)
+  induction n with u v w x y z i j k e n ih u v w x y z i j k e
+  · exact ⟨by simp [cw6.sum],by intro t; exact ⟨0,by decide,rfl,by trivial,by trivial,by trivial⟩⟩
+  · rw [succ_eq_add_one.nat] at i j k e ⊢
+    simp only [cw6.sees] at i j k; rw [cw6.step] at e
+    obtain ⟨a,b⟩ := ih _ _ _ _ _ _ i.2 j.2 k.2 (by intro t; apply e; rw [t,mul_zero.real])
+    have r : 0 < q+2 := by omega
+    have d := cw6.nonzero q _ _ _ p (mod_lt.nat x _ r) (mod_lt.nat y _ r) (mod_lt.nat z _ r) (by intro t; apply e; rw [t,zero_mul.real])
+    rw [i.1,j.1,k.1] at d
+    simp only [cw6.sum]; refine ⟨by omega,?_⟩; intro l
+    obtain ⟨g,hg,s,A,B,C⟩ := cw6.code (cw6.A (u%7)) (cw6.B (v%7)) (cw6.C (w%7)) (by omega)
+    obtain ⟨t,ht,H,R,S,T⟩ := b (by omega)
+    refine ⟨t*7+g,by rw [pow_succ.nat]; omega,?_,?_,?_,?_⟩
+    · rw [hist.cons 7 n t g 5 hg,sel.hit,if_neg s,H]; decide
+    · exact (cw6.test cw6.A n u t g hg).mpr ⟨A,R⟩
+    · exact (cw6.test cw6.B n v t g hg).mpr ⟨B,S⟩
+    · exact (cw6.test cw6.C n w t g hg).mpr ⟨C,T⟩

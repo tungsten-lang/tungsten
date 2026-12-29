@@ -1,0 +1,28 @@
+-- Two copies of a constrained vector space and a third group
+-- of unknowns. Keep the equations on the three groups separate.
+import finite_coupled_kernel
+
++ flr.twin (m k l t n : ℕ) (D E F G H : ℕ → ℕ → ℝ) (a : l+(t+t)+n < m+(k+k)) :
+    ∃ z x y, fbi.orth m l D z ∧ fbi.orth k t E x ∧ fbi.orth k t E y ∧
+      (∀ j < n, finite_l2.dot m (F j) z = finite_l2.dot k (G j) x+finite_l2.dot k (H j) y) ∧
+      ((∀ i < m, z i = 0) → (∀ i < k, x i = 0) → (∀ i < k, y i = 0) → False)
+  let X := fun i => fdj.join k (E i) (fun j => 0)
+  let Y := fun i => fdj.join k (fun j => 0) (E i)
+  obtain ⟨z,x,b,s,q,p⟩ := flr.coupled m (k+k) l (t+t) n D (fbi.stack t X Y) F (fun i => fdj.join k (G i) (H i)) a
+  obtain ⟨u,v⟩ := flr.stack (k+k) t t X Y x s
+  let y := fun i => x (k+i)
+  have e : ∀ f g, finite_l2.dot (k+k) (fdj.join k f g) x = finite_l2.dot k f x+finite_l2.dot k g y
+    intro f g; unfold finite_l2.dot; rw [sum_below.split.real]; congr 1
+    · apply sum_below.congr; intro i hi; rw [fdj.join,if_pos hi]
+    · apply sum_below.congr; intro i hi; have r : k+i-k = i := by omega
+      rw [fdj.join,if_neg (by omega),r,y_def]
+  refine ⟨z,x,y,b,?_,?_,?_,?_⟩
+  · intro i hi; have r := u i hi
+    rw [X_def,e,finite_l2.dot_comm k (fun j => 0),fdj.zero] at r; linarith
+  · intro i hi; have r := v i hi
+    rw [Y_def,e,finite_l2.dot_comm k (fun j => 0),fdj.zero] at r; linarith
+  · intro i hi; rw [q i hi,e]
+  · intro f g h; apply p f; intro i hi; by_cases d : i < k
+    · exact g i d
+    · have r := h (i-k) (by omega); have c : k+(i-k) = i := by omega
+      rw [y_def,c] at r; exact r

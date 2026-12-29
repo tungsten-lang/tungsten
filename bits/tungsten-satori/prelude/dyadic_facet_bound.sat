@@ -1,0 +1,60 @@
+-- Any sum of triangle monomials dominating a two-spoke target
+-- pays at least a quarter of its price on the lower plane.
+import dyadic_facet_supply
+
++ tfc.read_bound (m u v n g r : ℕ) (pm : 0 < m) (pn : 2 ≤ n)
+    (x y z0 : ℝ) (ok : tfc.region x y z0)
+    (xs : list db.Cell) (p : all tfc.plain xs) (ne : 0 < length xs)
+    (M : dt.Layer) (e : dt.Height (g*n) M)
+    (err : ∀ i j k l t, seg.error ((2+(m+u+v)+(m+u+v)+(m+u+v))*n)
+      (db.output 0 (db.repeat (sw.cell u v) m) n i j k l t)
+      (dt.run 0 xs n (r*(length xs)^n) M i j k l t)) :
+    ((m:ℝ)*sw.rate x y (sw.cell u v))^n ≤
+      16*(bf.width (g*n) ((m+u+v)*n):ℝ)*((r:ℝ)*(tfc.mass x y z0 xs)^n)
+  set b := (m+u+v)*n with eb
+  set D := sl.rect (m^n) (2^(u*n)) (2^(v*n)) with ed
+  have sz : bf.size D b := by rw [ed,eb]; exact sw.size m u v n
+  have cl : bf.close D (sl.target (sl.first (2^(v*n))) (sl.last (2^(u*n)) (2^(v*n))))
+      (sw.output (2^(u*n)) (2^(v*n)) xs n (r*(length xs)^n) M) (2+b+b+b)
+    intro i hi j hj k hk
+    have t := err (sw.row (2^(u*n)) (2^(v*n)) i j) (k/2^(v*n)/2^(u*n)) (k/2^(v*n)%2^(u*n)) (k%2^(v*n)) 0
+    rw [sw.entry m u v n (2^(u*n)) (2^(v*n)) i j k pm (by rfl) (by rfl) (by rw [ed] at hi; exact hi) (by rw [ed] at hj; exact hj)] at t
+    have small : 2+b+b+b ≤ (2+(m+u+v)+(m+u+v)+(m+u+v))*n := by rw [eb]; simp only [right_distrib.nat]; omega
+    have test := dt.weaken (2+b+b+b) ((2+(m+u+v)+(m+u+v)+(m+u+v))*n) _ _ t small
+    exact test
+  rw [ed] at cl sz
+  have cov := tfc.cover (m^n) (u*n) (v*n) b (g*n) M e sz x y z0 ok xs p ne n r
+  have h := bf.robust _ _ _ (sl.rectangular (m^n) (2^(u*n)) (2^(v*n))) (bf.rect_order (m^n) (2^(u*n)) (2^(v*n)))
+    (cast_nonneg.real (2^(v*n))) (cast_nonneg.real (2^(u*n))) b sz _ _ cov cl
+  have z : ((sl.rect (m^n) (2^(u*n)) (2^(v*n))).p : ℝ) =
+      sw.offset x y (u*n) (v*n)*((m:ℝ)*sw.rate x y (sw.cell u v))^n
+    change ((m^n*2^(u*n)*2^(v*n):ℕ):ℝ) = sw.offset x y (u*n) (v*n)*((m:ℝ)*sw.rate x y (sw.cell u v))^n
+    rw [cast_mul.real,cast_mul.real,cast_pow.real,mul_assoc.real,sw.exact x y,sw.power_rate,mul_pow.real]; ring
+  rw [z] at h
+  by_contra bad
+  have pos : 0 < sw.offset x y (u*n) (v*n) := exp_pos _
+  have t := mul_lt_mul_of_pos_left.real (16*(bf.width (g*n) b:ℝ)*((r:ℝ)*(tfc.mass x y z0 xs)^n)) (((m:ℝ)*sw.rate x y (sw.cell u v))^n) _ (by linarith) pos
+  nlinarith
+
++ tfc.nonneg (x y z0 : ℝ) (xs : list db.Cell) : 0 ≤ tfc.mass x y z0 xs
+  unfold tfc.mass; induction xs with t ts ih
+  · simp [sum_list]
+  · have p : 0 < tfc.rate x y z0 t := exp_pos _
+    simp only [sum_list]; linarith
+
++ tfc.bound (m u v : ℕ) (pm : 0 < m) (x y z0 : ℝ) (ok : tfc.region x y z0)
+    (xs : list db.Cell) (p : all tfc.plain xs) (ne : 0 < length xs)
+    (cmp : db.open_order 0 (db.repeat (sw.cell u v) m) xs) :
+    (m:ℝ)*sw.rate x y (sw.cell u v) ≤ 4*tfc.mass x y z0 xs
+  obtain ⟨g,h,N,run⟩ := cmp 1 (by decide) (2+(m+u+v)+(m+u+v)+(m+u+v)) (by omega)
+  obtain ⟨n,hn,pn,w⟩ := sw.growth (m+u+v) (g+h) N
+  obtain ⟨r,pr,pay,D,A,B,P,d,a,c,t⟩ := run n hn
+  have height : dt.Height ((g+h)*n) (dt.Layer.mk D A B P)
+    refine ⟨?_,?_,?_⟩
+    · intro s i z j; exact dt.pad _ _ _ (d s i z j) (by rw [right_distrib.nat]; omega)
+    · intro i z j k; obtain ⟨l,f⟩ := a i z j k
+      exact ⟨dt.pad _ _ _ l (by rw [right_distrib.nat]; omega),dt.pad _ _ _ f (by rw [right_distrib.nat]; omega)⟩
+    · intro w1 i j k z o b e; exact dt.pad _ _ _ (c w1 i j k z o b e) (by rw [right_distrib.nat]; omega)
+  have b := tfc.read_bound m u v n (g+h) r pm pn x y z0 ok xs p ne (dt.Layer.mk D A B P) height t
+  rw [one_mul.real,exp_nat_mul,exp_log 2 (by decide)] at pay
+  exact sw.cancel n pn _ _ _ _ (tfc.nonneg x y z0 xs) (by have z := cast_nonneg.real (bf.width ((g+h)*n) ((m+u+v)*n)); linarith) (cast_nonneg.real r) w pay b

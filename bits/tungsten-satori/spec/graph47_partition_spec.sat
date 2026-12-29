@@ -1,0 +1,12 @@
+import graph47_partition
+
++ tgr.too_many (F B : ℕ → ℕ → ℝ) (h : srg.regular 165 36 3 9 F) : ¬g47.class 321 F B
+  intro g; have t := g47.bound 321 F B h g; omega
+
++ tgr.adjacent (F B : ℕ → ℕ → ℝ) (h : srg.regular 165 36 3 9 F) (g : g47.class 320 F B)
+    (v : F 0 1 = 1) : (∑ t < 320, B t 0*B t 1) = 32
+  rw [g47.pair_count F B h g 0 1 (by decide) (by decide),v]; decide
+
++ tgr.balanced (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (v : g47.family 960 F B C) : g47.count 960 C 2 = 320
+  exact (g47.limit 960 F B C h v).2.mp (by rfl) 2 (by decide)

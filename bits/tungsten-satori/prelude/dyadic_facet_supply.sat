@@ -1,0 +1,55 @@
+-- In the actual restriction, the old identity bundle selects
+-- precisely equal indices in the two end maps.
+import dyadic_facet_cost
+import modular_slice_triangle
+
+-> tfc.a (h z : ℕ) (M : dt.Layer) (w r i : ℕ) : ℝ := M.A (sw.end h i) z w r
+-> tfc.b (l z : ℕ) (M : dt.Layer) (w s j : ℕ) : ℝ := M.B (sw.end l j) z w s
+
+-> tfc.block (h l z : ℕ) (M : dt.Layer) (T : db.Cell) : ℕ → ℕ → ℕ → ℝ :=
+  sl.stack (2^T.u) (2^T.v) (2^(length T.base)) (tfc.a h z M) (tfc.b l z M) (sw.p h l z M)
+
++ tfc.identity (w : ℕ) (D : ℕ → ℕ → ℕ → ℕ → ℝ) (r z a b : ℕ) :
+    db.coeff 0 ((db.identity w).get 0) D r z a b = if a = b then 1 else 0
+  by_cases h : a = b <;> simp [db.identity,db.matrix,db.coeff,db.grid,db.entry,db.local_prod,h]
+
++ tfc.expand (h l : ℕ) (xs : list db.Cell) (n m : ℕ) (M : dt.Layer) (p : all tfc.plain xs) :
+    sw.output h l xs n m M = (fun i j k => ∑ z < m, tfc.block h l z M (db.at xs n z) i j k)
+  funext i; funext j; funext k
+  have a : ∀ z, (db.at xs n z).extra = [] := by intro z; exact (tfc.word xs p n z).1
+  unfold sw.output; unfold dt.run
+  rw [db.action_singleton 0 (db.at xs n) m M.D M.A M.B _ _ a]
+  unfold db.open_eval; apply sum_below.congr; intro z hz
+  have f : db.core 0 (db.at xs n z) = (db.identity (2^(length (db.at xs n z).base))).get 0
+    unfold db.core; exact (by rw [(tfc.word xs p n z).2,dt.binary,db.len_repeat])
+  have r := sw.read h l i j
+  rw [f,r.1,r.2]
+  have t : ∀ u, ((db.identity u).get 0).rows = u ∧ ((db.identity u).get 0).cols = u := by intro u; exact ⟨rfl,rfl⟩
+  rw [(t _).1,(t _).2]
+  unfold tfc.block; unfold sl.stack
+  apply sum_below.congr; intro w hw
+  apply dr.single _ w _ _ hw
+  · simp only [tfc.identity,if_pos,one_mul.real,sl.block,sl.atom,tfc.a,tfc.b,sw.p]
+  · intro j hj g
+    apply sum_below.eq_zero.real; intro x hx
+    apply sum_below.eq_zero.real; intro y hy
+    rw [tfc.identity,if_neg (by omega)]; ring
+
++ tfc.block_cover (m u v b g z : ℕ) (M : dt.Layer) (e : dt.Height g M) (T : db.Cell)
+    (sz : bf.size (sl.rect m (2^u) (2^v)) b) (x y c : ℝ) (ok : tfc.region x y c) :
+    bf.cover (sl.rect m (2^u) (2^v)) (tfc.block (2^u) (2^v) z M T)
+      ((bf.width g b:ℝ)*(sw.offset x y u v * tfc.rate x y c T))
+  apply bf.stack (sl.rect m (2^u) (2^v)) b g (2^T.u) (2^T.v) (2^(length T.base)) sz (tfc.a (2^u) z M) (tfc.b (2^v) z M) (sw.p (2^u) (2^v) z M)
+  · intro j r i; exact (e.ends (sw.end (2^u) i) z j r).1
+  · intro r s j; exact (e.ends (sw.end (2^v) j) z r s).2
+  · intro r s k; exact e.port _ _ _ _ _ _ _ _
+  · exact tfc.supply x y c ok u v T
+
++ tfc.cover (m u v b g : ℕ) (M : dt.Layer) (e : dt.Height g M)
+    (sz : bf.size (sl.rect m (2^u) (2^v)) b) (x y c : ℝ) (ok : tfc.region x y c)
+    (xs : list db.Cell) (p : all tfc.plain xs) (ne : 0 < length xs) (n r : ℕ) :
+    bf.cover (sl.rect m (2^u) (2^v)) (sw.output (2^u) (2^v) xs n (r*(length xs)^n) M)
+      ((bf.width g b:ℝ)*(sw.offset x y u v * ((r:ℝ)*(tfc.mass x y c xs)^n)))
+  rw [tfc.expand _ _ _ _ _ M p,←tfc.copies x y c xs ne n r,←sum_const_mul.real,←sum_const_mul.real]
+  apply bf.collect _ (fun z => tfc.block (2^u) (2^v) z M (db.at xs n z)) _ _
+  intro z hz; exact tfc.block_cover m u v b g z M e _ sz x y c ok

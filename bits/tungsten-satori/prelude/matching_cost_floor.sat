@@ -1,0 +1,46 @@
+-- The cost with two k-label matching blocks and as few as
+-- k(k+1)/2 - 1 scalar terms is still too high at exponent 46/25.
+import exponential_cost_score
+import log_convex
+
+-> sfm.cost (x : ℝ) : ℝ := x*(x+5)/2-1
+
++ sfm.constant : 0 < 21*log (25/42)+4*log (245/16)
+  have p : 1 < ((25:ℝ)/42)^21*(245/16)^4 := by decide
+  have t := log_pos _ p
+  rw [log_mul _ _ (by decide) (by decide),log_pow _ _ (by decide),log_pow _ _ (by decide)] at t
+  have a : ((21:ℕ):ℝ) = 21 := by decide
+  have b : ((4:ℕ):ℝ) = 4 := by decide
+  rw [a,b] at t; exact t
+
++ sfm.amgm (x : ℝ) (h : 0 < x) : 21*log x < 25*log (x/2+49/20)
+  have y := log_weighted_jensen (x*(25/42)) (245/16) (x/2+49/20) 21 4 (by linarith) (by decide) (by linarith) (by decide) (by decide) (by ring)
+  rw [log_mul x (25/42) h (by decide)] at y
+  linarith [sfm.constant]
+
++ sfm.large (x : ℝ) (t : 20 ≤ x) : 46/25 < mxp.score x (sfm.cost x)
+  have e : 0 < x := by linarith
+  have h : 0 < x/2+49/20 := by linarith
+  have u : x*(x/2+49/20) ≤ sfm.cost x := by unfold sfm.cost; linarith
+  have l := mul_pos.real _ _ e h
+  have p := (log_le_log _ (sfm.cost x) l (by linarith)).mpr u
+  rw [log_mul _ _ e h] at p
+  unfold mxp.score; rw [lt_div_iff.real _ _ _ (log_pos x (by linarith))]
+  linarith [sfm.amgm x e]
+
++ sfm.small : ∀ k < 20, 1 < k → (k:ℝ)^46 < (sfm.cost (k:ℝ))^25
+  decide
+
++ sfm.positive (k : ℕ) (a : 1 < k) : 0 < sfm.cost (k:ℝ)
+  have t : 1 < (k:ℝ) := by rw [←cast_one.real,cast_lt.real]; exact a
+  unfold sfm.cost; nlinarith
+
++ sfm.floor (k : ℕ) (a : 1 < k) : 46/25 < mxp.score (k:ℝ) (sfm.cost (k:ℝ))
+  have t : 1 < (k:ℝ) := by rw [←cast_one.real,cast_lt.real]; exact a
+  by_cases e : k < 20
+  · have r := (mxp.lower _ _ 46 25 t (sfm.positive k a) (by decide)).mpr (sfm.small k e a)
+    have l : ((46:ℕ):ℝ)/((25:ℕ):ℝ) = 46/25 := by decide
+    rw [l] at r; exact r
+  · have y : ((20:ℕ):ℝ) ≤ (k:ℝ) := by rw [cast_le.real]; omega
+    have z : ((20:ℕ):ℝ) = 20 := by decide
+    exact sfm.large _ (by linarith)

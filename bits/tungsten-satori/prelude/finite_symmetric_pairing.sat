@@ -1,0 +1,44 @@
+-- Symmetric matrices are tested in upper triangular coordinates.
+-- Weighting just the left factor recovers the Frobenius pairing.
+import symmetric_frame_identity
+
+-> smq.inner (k : ℕ) (U V : ℕ → ℕ → ℝ) : ℝ :=
+  ∑ i < k, finite_l2.dot k (U i) (V i)
+
+-> smq.tr (k : ℕ) (U : ℕ → ℕ → ℝ) : ℝ := ∑ i < k, U i i
+
+-> smq.sym (U : ℕ → ℕ → ℝ) : Prop := ∀ i j, U i j = U j i
+
+-> smq.product (n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (i j l m : ℕ) : ℝ :=
+  ∑ t < n, M t i j*M t l m
+
+-> smq.P (a b : ℕ → ℕ) (M : ℕ → ℕ → ℕ → ℝ) (i s : ℕ) : ℝ :=
+  symc.mult (a s) (b s)*M i (a s) (b s)
+
+-> smq.Q (a b : ℕ → ℕ) (M : ℕ → ℕ → ℕ → ℝ) (i s : ℕ) : ℝ :=
+  M i (a s) (b s)
+
++ smq.swap (k : ℕ) (U V : ℕ → ℕ → ℝ) : smq.inner k U V = smq.inner k V U
+  unfold smq.inner; apply sum_below.congr; intro i hi; rw [finite_l2.dot_comm]
+
++ smq.unit (i j : ℕ) : fp.unit i j = fp.unit j i
+  unfold fp.unit; by_cases h : i = j
+  · rw [h]
+  · rw [if_neg h,if_neg (by omega)]
+
++ smq.total (k n : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (c : ℝ)
+    (p : ∀ i < k, ∀ j < k, (∑ t < n, M t i j) = c*fp.unit i j) (U : ℕ → ℕ → ℝ) :
+    (∑ t < n, smq.inner k U (M t)) = c*smq.tr k U
+  unfold smq.inner; rw [sum_below.swap.real]; unfold smq.tr; rw [←sum_const_mul.real]
+  apply sum_below.congr; intro i hi; rw [←fp.read k i (U i) hi]
+  unfold finite_l2.dot; rw [sum_below.swap.real,←sum_const_mul.real]
+  apply sum_below.congr; intro j hj; rw [sum_const_mul.real,p i hi j hj]; ring
+
++ smq.flatten (k n : ℕ) (a b : ℕ → ℕ) (z : symc.basis k n a b)
+    (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ t < n, smq.sym (M t)) (i j : ℕ) (hi : i < n) (hj : j < n) :
+    finite_l2.dot n (smq.P a b M i) (smq.Q a b M j) = smq.inner k (M i) (M j)
+  let f := fun u v => M i u v*M j u v
+  have w : ∀ u v, f u v = f v u := by intro u v; rw [f_def,s i hi u v,s j hj u v]
+  have x := z.2.2 f w
+  unfold smq.inner; unfold finite_l2.dot; rw [f_def] at x
+  rw [←x]; apply sum_below.congr; intro t ht; rw [smq.P,smq.Q]; ring

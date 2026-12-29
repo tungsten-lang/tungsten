@@ -1,0 +1,63 @@
+-- A sum of positive Gram forms has no kernel if one summand
+-- detects every coefficient. Its square factor is then onto.
+import finite_schur_energy
+
+-> fse.balance (n : ℕ) (Y P Q : ℕ → ℕ → ℝ) (T : ℕ → ℝ) (c x : ℝ) : Prop :=
+  ∀ i < n, ∀ j < n, c*fse.gram n Y i j =
+    fse.gram n P i j*fse.gram n Q i j+x*(T i*T j+fse.gram n P i j*fse.gram n P i j)
+
++ fse.split (n : ℕ) (Y P Q : ℕ → ℕ → ℝ) (T : ℕ → ℝ) (c x : ℝ)
+    (h : fse.balance n Y P Q T c x) (w : ℕ → ℝ) :
+    c*fse.energy n Y w = fse.product n P Q w+
+      x*((finite_l2.dot n w T)^2+fse.product n P P w)
+  have a : (finite_l2.dot n w T)^2 = fse.value n w (fun i j => T i*T j)
+    unfold finite_l2.dot; unfold fse.value; rw [pow_two.real,←sum_mul_const.real]
+    apply sum_below.congr; intro i hi
+    rw [←sum_const_mul.real,←sum_const_mul.real]; apply sum_below.congr; intro j hj; ring
+  rw [←fse.expand,←fse.schur,←fse.schur,a]
+  unfold fse.value
+  rw [←sum_const_mul.real,←sum_add.real,←sum_const_mul.real,←sum_add.real]
+  apply sum_below.congr; intro i hi
+  simp only [←sum_const_mul.real,←sum_add.real]
+  apply sum_below.congr; intro j hj
+  linear_combination (w i*w j)*(h i hi j hj)
+
++ fse.detect (n : ℕ) (P : ℕ → ℕ → ℝ) (d e : ℝ)
+    (h : ∀ i < n, ∀ j < n, (P i j)^2 = d*fp.unit i j+e)
+    (a : d ≠ 0) (b : d+(n:ℝ)*e ≠ 0)
+    (w : ℕ → ℝ) (z : fse.product n P P w = 0) :
+    ∀ i < n, w i = 0
+  have g : ∀ j < n, d*w j+e*(∑ i < n, w i) = 0
+    intro j hj; rw [←fse.term n P w z j hj,←fp.read n j w hj]
+    unfold finite_l2.dot; rw [←sum_const_mul.real,←sum_const_mul.real,←sum_add.real]
+    apply sum_below.congr; intro i hi
+    have t : fp.unit i j = fp.unit j i := fp.sym n _ (fp.id n) i j hi hj
+    rw [h i hi j hj,t]; ring
+  have l : (∑ j < n, d*w j+e*(∑ i < n, w i)) = 0 := by apply sum_below.eq_zero.real; exact g
+  rw [sum_add.real,sum_const_mul.real,sum_const.real] at l
+  have r : (d+(n:ℝ)*e)*(∑ i < n, w i) = 0 := by linarith
+  obtain f | f := (mul_eq_zero.real _ _).mp r
+  · exfalso; exact b f
+  · intro i hi; have s := g i hi; rw [f] at s
+    obtain u | u := (mul_eq_zero.real d (w i)).mp (by linarith)
+    · exfalso; exact a u
+    · exact u
+
++ fse.span (n : ℕ) (Y P Q : ℕ → ℕ → ℝ) (T : ℕ → ℝ) (c x d e : ℝ)
+    (z : fse.balance n Y P Q T c x) (p : 0 < x)
+    (h : ∀ i < n, ∀ j < n, (P i j)^2 = d*fp.unit i j+e)
+    (a : d ≠ 0) (b : d+(n:ℝ)*e ≠ 0) : fsq.faithful n Y
+  apply fsq.transpose
+  intro w g
+  have v : ∀ i < n, finite_l2.transform n Y w i = 0
+    intro i hi; rw [←g i hi]; unfold finite_l2.transform; unfold finite_l2.dot
+    apply sum_below.congr; intro j hj; ring
+  have y : fse.energy n Y w = 0
+    unfold fse.energy; unfold finite_l2.dot; apply sum_below.eq_zero.real
+    intro i hi; rw [v i hi]; ring
+  apply fse.detect n P d e h a b w
+  have l := fse.split n Y P Q T c x z w; rw [y] at l
+  have r := fse.nonneg n P P w
+  by_contra bad
+  have q := mul_pos.real x ((finite_l2.dot n w T)^2+fse.product n P P w) p (by nlinarith)
+  linarith [fse.nonneg n P Q w]

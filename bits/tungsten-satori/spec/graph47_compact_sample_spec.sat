@@ -1,0 +1,16 @@
+import graph47_compact_sample
+
++ rqt.counts : 44*(895+165-44) = 44704 ∧ 44704+6+44*(10+8)+18*9 = 45664 ∧
+    45452+6+44*(10+8)-45664 = 586
+  decide
+
++ rqt.same_answer : (∃ d R S Y P Q, g47.sample895 d R S Y P Q) ↔ ∃ d R S Y, g47.sample913 d R S Y
+  rw [←g47.sample895_iff,g47.sample913_iff]
+
++ rqt.preserve_last (d : ℕ) (R S : ℕ → ℕ) (Y : ℕ → ℕ → ℝ) (P Q : ℕ → ℕ)
+    (h : g47.sample895 d R S Y P Q) (e : fcx.selected d R S 894 164) :
+    ∃ D E, g47.table 960 D E ∧ D 912 164 = Y 894 164
+  obtain ⟨D,E,t,_,v⟩ := g47.restore895 d R S Y P Q h
+  have f := v 894 (by decide) 164 (by decide) e
+  have g : g47.keep 894 = 912 := by decide
+  rw [g] at f; exact ⟨D,E,t,f⟩

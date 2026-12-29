@@ -10,11 +10,15 @@
     return @one if k <= 0
     k <= row.size ? row[k-1] : 0-@one
 
+  -> fresh
+    @last += 1
+    @last
+
   -> advance(old,x,limit)
     row = []; k = 1
     while k <= old.size+1 && k <= limit
       a = threshold(old,k); b = threshold(old,k-1)
-      @last += 1; z = @last
+      z = fresh
       @out.clause(z,-a); @out.clause(z,-b,-x)
       @out.clause(-z,a,b); @out.clause(-z,a,x)
       if k > 1

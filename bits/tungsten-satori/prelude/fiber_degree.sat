@@ -1,0 +1,62 @@
+-- Drop a leading row only on the locus where its coefficient vanishes.
+import section_query
+
+-> fx.pop : list (list ℝ) → list (list ℝ)
+  | [] => []
+  | a :: p => if length p = 0 then [] else a :: fx.pop p
+
++ fx.pop_length (p : list (list ℝ)) : length (fx.pop p) = length p-1
+  induction p with a p ih
+  · decide
+  · by_cases z : length p = 0
+    · simp only [fx.pop,length,if_pos z]; omega
+    · have e : fx.pop (a :: p) = a :: fx.pop p := by simp only [fx.pop,if_neg z]
+      rw [e]; simp only [length]; omega
+
++ fx.pop_eval (x y : ℝ) (p : list (list ℝ)) (z : ic.eval x (bp.lead p) = 0) :
+    ic.eval y (bp.at x (fx.pop p)) = ic.eval y (bp.at x p)
+  induction p with z a p ih z
+  · rfl
+  · by_cases e : length p = 0
+    · cases p with b q
+      · change ic.eval x a = 0 at z
+        change 0 = ic.eval x a + y*0; rw [z]; ring
+      · change length q+1 = 0 at e; omega
+    · have h : length p+1-1 = length p-1+1 := by omega
+      change ic.eval x (list.getD [] (a :: p) (length p+1-1)) = 0 at z
+      rw [h,list.getD_succ] at z
+      have f : fx.pop (a :: p) = a :: fx.pop p := by simp only [fx.pop,if_neg e]
+      rw [f]; simp only [bp.at,ic.eval,ih z]
+
++ fx.pivot (x : ℝ) (p : list (list ℝ)) (nz : ic.eval x (bp.lead p) ≠ 0) :
+    ¬ic.zeros (bp.at x p)
+  intro z; apply nz; unfold bp.lead; rw [←bp.get]
+  have f : ∀ q : list ℝ, ic.zeros q → ∀ i, list.getD 0 q i = 0
+    intro q; induction q with t i a q ih t i
+    · rfl
+    · change a = 0 ∧ ic.zeros q at t
+      cases i with n
+      · exact t.1
+      · exact ih t.2 n
+  exact f _ z _
+
++ fx.empty (p : list (list ℝ)) (len : length p = 0) : bp.zeros p
+  cases p with a p
+  · decide
+  · change length p+1 = 0 at len; omega
+
++ fx.index_zero (x : ℝ) (p q : list (list ℝ)) (z : ic.zeros (bp.at x q)) :
+    bp.index p q x = 0
+  unfold bp.index; unfold cq.net; unfold cq.index
+  rw [cq.stop _ _ _ z,cq.stop _ _ _ z]; ring
+
++ fx.index_pop (x : ℝ) (p q : list (list ℝ))
+    (nz : ¬ic.zeros (bp.at x p)) (z : ic.eval x (bp.lead q) = 0) :
+    bp.index p q x = bp.index p (fx.pop q) x
+  by_cases w : ic.zeros (bp.at x q)
+  · have e : ic.zeros (bp.at x (fx.pop q))
+      by_contra bad; obtain ⟨y,h⟩ := ic.nonzero_value _ bad
+      rw [fx.pop_eval x y q z,ic.zeros_eval _ w y] at h; exact h rfl
+    rw [fx.index_zero _ _ _ w,fx.index_zero _ _ _ e]
+  · apply cq.reduce_index (bp.at x p) (bp.at x q) (bp.at x (fx.pop q)) [] 1 (by decide) nz w
+    intro y; rw [fx.pop_eval x y q z]; simp only [ic.eval]; ring

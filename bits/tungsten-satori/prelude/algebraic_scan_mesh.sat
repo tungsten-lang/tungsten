@@ -1,0 +1,86 @@
+-- A local isolation radius at every point gives a uniform
+-- depth bound, independent of the predicate on isolated roots.
+import algebraic_scan
+
++ alg.join_done (a b : alg.Answer) (i : alg.done a) (j : alg.done b) :
+    alg.done (alg.join a b)
+  cases a with v
+  · exact j
+  · trivial
+  · exfalso; exact i
+
+-> alg.isolating_cell (p : list ℝ) (l h : ℝ) : Prop :=
+  ¬alg.has p l h ∨ alg.valid (alg.Root.mk p l h)
+
++ alg.local (p : list ℝ) (nz : ¬ic.zeros p) (a b : ℝ) :
+    mesh.local (alg.isolating_cell p) a b
+  intro t i j; obtain ⟨r,u,w⟩ := alg.radius p nz t
+  refine ⟨r,u,?_⟩; intro l h left ord right lo hi
+  have e : ∀ x, l ≤ x → x ≤ h → ic.eval x p = 0 → x = t
+    rw [abs_lt.real] at lo hi
+    intro x m n z; exact w x (by apply abs_lt_of.real <;> linarith) z
+  by_cases ok : alg.has p l h
+  · right; obtain ⟨x,v,k,z⟩ := (alg.has_iff p l h).mp ok
+    apply (alg.valid_iff _).mpr
+    refine ⟨x,v,k,z,?_,nz⟩
+    intro y s q g; rw [e y s q g,e x v k z]
+  · left; exact ok
+
++ alg.search (p : list ℝ) (test : alg.Root → Prop) :
+    mesh.Search (alg.isolating_cell p) (fun n l h => alg.done (alg.scan p test n l h))
+  constructor
+  · intro l h k; change alg.done (alg.inspect p test l h)
+    unfold alg.inspect
+    by_cases ok : alg.has p l h
+    · rw [if_pos ok]; obtain i | i := k
+      · exfalso; exact i ok
+      · rw [if_pos i]
+        by_cases z : test (alg.Root.mk p l h)
+        · rw [if_pos z]; trivial
+        · rw [if_neg z]; trivial
+    · rw [if_neg ok]; trivial
+  · intro n l h i j; change alg.done (alg.scan p test (n+1) l h)
+    simp only [alg.scan]
+    by_cases z : alg.done (alg.inspect p test l h)
+    · rw [if_pos z]; exact z
+    · rw [if_neg z]; exact alg.join_done _ _ i j
+
++ alg.scan_eventual (p : list ℝ) (nz : ¬ic.zeros p) (l h : ℝ) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ∀ test : alg.Root → Prop, alg.done (alg.scan p test m l h)
+  by_cases ord : l ≤ h
+  · obtain ⟨d,k,f⟩ := mesh.uniform (alg.isolating_cell p) l h ord (alg.local p nz l h)
+    obtain ⟨n,g⟩ := grid.depth l h d k
+    refine ⟨n,?_⟩; intro m i test
+    exact mesh.resolution _ _ (alg.search p test) l h d f m l h (by linarith) ord (by linarith) (g m i)
+  · have z : ¬alg.has p l h
+      intro ok; obtain ⟨x,a,b,v⟩ := (alg.has_iff p l h).mp ok; exact ord (by linarith)
+    refine ⟨0,?_⟩; intro m i test
+    have k : alg.done (alg.inspect p test l h) := by unfold alg.inspect; rw [if_neg z]; trivial
+    cases m with q
+    · exact k
+    · rw [succ_eq_add_one.nat]; simp only [alg.scan,if_pos k]
+
++ alg.join_stable (a b c d : alg.Answer)
+    (i : alg.done a → a = c) (j : alg.done b → b = d)
+    (k : alg.done (alg.join a b)) : alg.join a b = alg.join c d
+  cases a with v
+  · rw [←i (by trivial),←j k]
+  · rw [←i (by trivial)]; rfl
+  · exfalso; exact k
+
++ alg.stable (p : list ℝ) (test : alg.Root → Prop) (n : ℕ) :
+    ∀ m : ℕ, n ≤ m → ∀ l h, alg.done (alg.scan p test n l h) →
+      alg.scan p test n l h = alg.scan p test m l h
+  induction n with m u l h k n ih m u l h k
+  · cases m with t
+    · rfl
+    · rw [succ_eq_add_one.nat]
+      change alg.done (alg.inspect p test l h) at k
+      simp only [alg.scan,if_pos k]
+  · cases m with t
+    · omega
+    · simp only [succ_eq_add_one.nat,alg.scan] at k ⊢
+      by_cases z : alg.done (alg.inspect p test l h)
+      · rw [if_pos z,if_pos z]
+      · rw [if_neg z] at k; rw [if_neg z,if_neg z]
+        exact alg.join_stable _ _ _ _ (ih t (by omega) l ((l+h)/2)) (ih t (by omega) ((l+h)/2) h) k

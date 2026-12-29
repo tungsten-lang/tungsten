@@ -1,0 +1,103 @@
+-- An edge normal reduces every test to two linear measurements.
+-- This argument uses the incidence data alone, without frame moments.
+import finite_six_equations
+
++ nef.kernel (k d n : ℕ) (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (A : ℕ → ℕ → ℝ) (t : fxt.net k d n L A)
+    (i j m l : ℕ) (hi : i < n) (hj : j < n) (hm : m < n) (hl : l < n) (p q r u v w : ℕ → ℝ)
+    (P : fxt.edge d L A i j m l p) (Q : fxt.edge d L A i m j l q) (R : fxt.edge d L A j m i l r)
+    (U : fxt.edge d L A i l j m u) (V : fxt.edge d L A j l i m v) (W : fxt.edge d L A m l i j w)
+    (s : ℕ) (hs : s < n) (x : ℕ → ℝ)
+    (a : finite_l2.dot d p (L m x) = 0) (b : finite_l2.dot d p (L l x) = 0) :
+    finite_l2.dot d p (L s x) = 0
+  obtain ⟨I,e⟩ := t.2.2.2 i hi
+  obtain ⟨M,f⟩ := t.2.2.2 m hm
+  obtain ⟨D,g⟩ := t.2.2.2 l hl
+  obtain ⟨S,h⟩ := t.2.2.2 s hs
+  -- Remove the component on the opposite edge. Both given
+  -- measurements vanish on A j, so the subtraction preserves them.
+  let c := finite_l2.dot d w (L i x)/finite_l2.dot d w (L i (A j))
+  let y := fun z => x z-c*A j z
+  have a0 : finite_l2.dot d p (L m y) = 0
+    rw [y_def,f,fxt.subtract,←f,a,t.1.2.1 m hm j hj p,P.2.1 (A m)]; ring
+  have b0 : finite_l2.dot d p (L l y) = 0
+    rw [y_def,g,fxt.subtract,←g,b,t.1.2.1 l hl j hj p,P.2.1 (A l)]; ring
+  have w0 : finite_l2.dot d w (L i y) = 0
+    rw [y_def,e,fxt.subtract,←e,c_def,mul_div_cancel.real _ _ W.2.2]; ring
+  have r0 : finite_l2.dot d r (L i y) = 0
+    exact (fxt.switch k d I M _ _ e f (t.2.1 i hi) (t.1.1 i hi m hm) q p u r Q.1 Q.2.1 P.1 U.1 R.2.1
+      (L j (A l)) (A l) (A j) y Q.2.2 P.2.2 (by rw [t.1.2.1 m hm j hj p,P.2.1 (A m)])
+      (by rw [t.1.2.1 m hm j hj u]; exact U.2.2) (by rw [t.1.2.1 i hi j hj r,R.1 (A i)]) a0)
+  have v0 : finite_l2.dot d v (L i y) = 0
+    exact (fxt.switch k d I D _ _ e g (t.2.1 i hi) (t.1.1 i hi l hl) u p q v U.1 U.2.1 P.1 Q.1 V.2.1
+      (L j (A m)) (A m) (A j) y U.2.2 (by rw [t.1.2.1 l hl m hm p]; exact P.2.2)
+      (by rw [t.1.2.1 l hl j hj p,P.2.1 (A l)]) (by rw [t.1.2.1 l hl j hj q]; exact Q.2.2)
+      (by rw [t.1.2.1 i hi j hj v,V.1 (A i)]) b0)
+  have z : fpl.inside d (L s) (L i y)
+    apply fxt.capture k d n L A t i j m l hi hj hm hl p q r u v w P Q R U V W s hs
+    · exact ⟨y,by intro z; rfl⟩
+    · exact fxt.close k d n L A t j i m l hj hi hm hl p r v (fxt.flip d L A _ _ _ _ _ P) R V _ (P.1 y) r0 v0
+    · exact fxt.close k d n L A t m i j l hm hi hj hl q r w (fxt.flip d L A _ _ _ _ _ Q) (fxt.flip d L A _ _ _ _ _ R) W _ (Q.1 y) r0 w0
+    exact (fxt.close k d n L A t l i j m hl hi hj hm u v w (fxt.flip d L A _ _ _ _ _ U) (fxt.flip d L A _ _ _ _ _ V)
+      (fxt.flip d L A _ _ _ _ _ W) _ (U.1 y) v0 w0)
+  have o := fpl.inside_zero d _ _ (fpl.transfer d _ _ (t.1.1 s hs i hi) y z) p P.1
+  rw [y_def,h,fxt.subtract,←h,t.1.2.1 s hs j hj p,P.2.1 (A s)] at o
+  linarith
+
+-- A functional vanishing on the joint kernel of two tests.
+-- The two pivot vectors give the coefficients without a basis choice.
++ nef.split (k d : ℕ) (M D S : ℕ → ℕ → ℝ) (p a b : ℕ → ℝ)
+    (m : finite_l2.dot d p (fbi.map k M a) = 0)
+    (l : finite_l2.dot d p (fbi.map k D b) = 0)
+    (e : finite_l2.dot d p (fbi.map k M b) = finite_l2.dot d p (fbi.map k D a))
+    (h : finite_l2.dot d p (fbi.map k M b) ≠ 0)
+    (z : ∀ y, finite_l2.dot d p (fbi.map k M y) = 0 → finite_l2.dot d p (fbi.map k D y) = 0 →
+      finite_l2.dot d p (fbi.map k S y) = 0) (x : ℕ → ℝ) :
+    finite_l2.dot d p (fbi.map k M b)*finite_l2.dot d p (fbi.map k S x) =
+      finite_l2.dot d p (fbi.map k M x)*finite_l2.dot d p (fbi.map k S b) +
+      finite_l2.dot d p (fbi.map k D x)*finite_l2.dot d p (fbi.map k S a)
+  let c := finite_l2.dot d p (fbi.map k M x)/finite_l2.dot d p (fbi.map k M b)
+  let u := finite_l2.dot d p (fbi.map k D x)/finite_l2.dot d p (fbi.map k M b)
+  let y := fun i => (x i-c*b i)-u*a i
+  have C : c*finite_l2.dot d p (fbi.map k M b) = finite_l2.dot d p (fbi.map k M x)
+    rw [c_def,mul_div_cancel.real _ _ h]
+  have U : u*finite_l2.dot d p (fbi.map k M b) = finite_l2.dot d p (fbi.map k D x)
+    rw [u_def,mul_div_cancel.real _ _ h]
+  have V : finite_l2.dot d p (fbi.map k S y) = 0
+    apply z
+    · rw [y_def,fxt.subtract,fxt.subtract,m,C]; ring
+    rw [y_def,fxt.subtract,fxt.subtract,l,←e,U]; ring
+  rw [y_def,fxt.subtract,fxt.subtract] at V
+  rw [←C,←U]
+  linear_combination finite_l2.dot d p (fbi.map k M b)*V
+
++ nef.factor (k d n : ℕ) (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (A : ℕ → ℕ → ℝ) (t : fxt.net k d n L A)
+    (i j m l : ℕ) (hi : i < n) (hj : j < n) (hm : m < n) (hl : l < n) (p q r u v w : ℕ → ℝ)
+    (P : fxt.edge d L A i j m l p) (Q : fxt.edge d L A i m j l q) (R : fxt.edge d L A j m i l r)
+    (U : fxt.edge d L A i l j m u) (V : fxt.edge d L A j l i m v) (W : fxt.edge d L A m l i j w)
+    (s : ℕ) (hs : s < n)
+    (diag : ∀ a < n, finite_l2.dot d p (L a (A a)) = 0) (x : ℕ → ℝ) :
+    finite_l2.dot d p (L m (A l))*finite_l2.dot d p (L s x) =
+      finite_l2.dot d p (L m x)*finite_l2.dot d p (L l (A s)) +
+      finite_l2.dot d p (L l x)*finite_l2.dot d p (L m (A s))
+  obtain ⟨M,e⟩ := t.2.2.2 m hm
+  obtain ⟨D,f⟩ := t.2.2.2 l hl
+  obtain ⟨S,g⟩ := t.2.2.2 s hs
+  rw [t.1.2.1 l hl s hs p,t.1.2.1 m hm s hs p,e,f,g]
+  apply nef.split k d M D S p (A m) (A l)
+  · rw [←e]; exact diag m hm
+  · rw [←f]; exact diag l hl
+  · rw [←e,←f]; exact t.1.2.1 m hm l hl p
+  · rw [←e]; exact P.2.2
+  rw [←e,←f,←g]; exact nef.kernel k d n L A t i j m l hi hj hm hl p q r u v w P Q R U V W s hs
+
++ nef.disjoint (k d n : ℕ) (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (A : ℕ → ℕ → ℝ) (t : fxt.net k d n L A)
+    (i j m l : ℕ) (hi : i < n) (hj : j < n) (hm : m < n) (hl : l < n) (p q r u v w : ℕ → ℝ)
+    (P : fxt.edge d L A i j m l p) (Q : fxt.edge d L A i m j l q) (R : fxt.edge d L A j m i l r)
+    (U : fxt.edge d L A i l j m u) (V : fxt.edge d L A j l i m v) (W : fxt.edge d L A m l i j w)
+    (s : ℕ) (hs : s < n)
+    (diag : ∀ a < n, finite_l2.dot d p (L a (A a)) = 0) :
+    finite_l2.dot d p (L m (A s)) = 0 ∨ finite_l2.dot d p (L l (A s)) = 0
+  have f := nef.factor k d n L A t i j m l hi hj hm hl p q r u v w P Q R U V W s hs diag (A s)
+  rw [diag s hs] at f
+  rw [←mul_eq_zero.real]
+  linarith

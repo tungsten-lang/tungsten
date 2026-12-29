@@ -1,0 +1,50 @@
+-- Any old tensor can be moved to the enlarged presentation with one
+-- fewer ordinary site. The function itself is independent of arity.
+import dyadic_rotate_array
+
+-> db.rotate (X : db.Old) : db.New :=
+  db.general (db.Tensor.mk (fun n => rd.array (n-1) ((db.dense (db.group X)).get n)))
+
+-> rd.form (d : ℕ) (Y : db.New) : da.Form := da.tensor d 1 (db.newBlocks Y)
+-> rd.active (d : ℕ) (Y : db.New) : da.Form := dm.cut (d+3) (rd.form d Y)
+-> rd.match (d : ℕ) (X : db.Old) (Y : db.New) : Prop := da.Iso (dp.form (d+1) X) (rd.active d Y)
+
++ rd.single (d : ℕ) (T : db.Cell) : da.Iso (rd.form d (db.New.mk [T])) (da.cell d 1 T)
+  exact da.bundle_one (da.letter d 1 [T])
+
++ rd.general (d : ℕ) (T : db.Tensor) (p : dm.valid (d+1) (T.get (d+1))) :
+    da.Iso (rd.form d (db.general T)) (da.table d (T.get (d+1)))
+  set C := db.Cell.mk [T] [] 0 0 with e
+  have base : da.Iso (da.base d C) da.unit
+    rw [e]; change da.Iso (da.table d (dr.lift d ((db.identity 1).get d))) da.unit
+    rw [da.lift_one]; exact da.table_one d d
+  have extra : da.Iso (da.extra d C) (da.table d (T.get (d+1)))
+    rw [e]
+    have f := da.kron d (db.checked (d+1) (T.get (d+1))) ((db.identity 1).get (d+1))
+    have g := da.congr _ _ _ _ (rd.checked d _ p) (da.table_one d (d+1))
+    exact da.trans _ _ _ f (da.trans _ _ _ g (da.right _ (da.finite_table d (T.get (d+1)))))
+  have a := da.trans _ _ _ (da.factor d C) (da.congr _ _ _ _ base extra)
+  have b := da.trans _ _ _ a (da.neutral (da.table d (T.get (d+1))))
+  have c : da.Iso (da.cell d 1 C) (da.table d (T.get (d+1)))
+    have w : da.Iso (da.wire d 1 C.u C.v) da.unit := by rw [e]; exact da.wire_unit d 1
+    exact da.trans _ _ _ (da.congr _ _ _ _ b w) (da.right _ (da.finite_table d (T.get (d+1))))
+  rw [e] at c; exact da.trans _ _ _ (rd.single d (db.Cell.mk [T] [] 0 0)) c
+
++ rd.rotate (d : ℕ) (X : db.Old) : rd.match d X (db.rotate X)
+  set M := (db.dense (db.group X)).get (d+1) with m
+  set T := db.Tensor.mk (fun n => rd.array (n-1) ((db.dense (db.group X)).get n)) with t
+  have e : T.get (d+1) = rd.array d M
+    have a : d+1-1 = d := by omega
+    rw [t,m]
+    change rd.array (d+1-1) ((db.dense (db.group X)).get (d+1)) = rd.array d ((db.dense (db.group X)).get (d+1))
+    rw [a]
+  have v : dm.valid (d+1) (T.get (d+1))
+    rw [e,m]; exact rd.valid d _ (dm.valid_dense (d+1) (db.group X))
+  have u := rd.general d T v; rw [e] at u
+  have x : da.Iso (rd.form d (db.general T)) (dp.form (d+1) X)
+    have z := da.trans _ _ _ u (rd.table d M)
+    rw [m] at z; exact z
+  have z := dm.iso (d+3) _ _ x
+  have n : d+3 = d+1+2 := by omega
+  rw [n,t] at z
+  exact da.symm _ _ (da.trans _ _ _ z (dp.visible (d+1) X))

@@ -1,0 +1,31 @@
+-- The two signs for an isometric pair interact only through
+-- the common normal. Test both decompositions in opposite orders.
+import finite_thin_span
+
++ fva.opposite (d : ℕ) (F G : α → ℕ → ℝ) (w : ℕ → ℝ)
+    (s : fva.split d F G w) (h : fhn.pair d F G)
+    (p : fpl.normal d F w) (q : fpl.normal d G w) (e : finite_l2.dot d w w = 1)
+    (a b : ℕ → ℝ) (i : ∀ x, finite_l2.dot d a (F x) = finite_l2.dot d a (G x))
+    (j : ∀ x, finite_l2.dot d b (F x) = -finite_l2.dot d b (G x)) :
+    finite_l2.dot d a b = finite_l2.dot d w a*finite_l2.dot d w b
+  unfold fpl.normal at p q
+  obtain ⟨x,y,c,u⟩ := s a
+  obtain ⟨z,t,f,v⟩ := s b
+  have c0 : finite_l2.dot d w a = c
+    rw [finite_l2.dot_comm,u,finite_l2.dot_comm d (F x),finite_l2.dot_comm d (G y),p,q,e]; ring
+  have f0 : finite_l2.dot d w b = f
+    rw [finite_l2.dot_comm,v,finite_l2.dot_comm d (F z),finite_l2.dot_comm d (G t),p,q,e]; ring
+  have m := i z
+  have n := i t
+  have l := j x
+  have r := j y
+  rw [u,u (G z),p,q,h.1 x z,h.2 x z] at m
+  rw [u,u (G t),p,q,h.1 x t,h.2 x t] at n
+  rw [v,v (G x),p,q,finite_l2.dot_comm d (F z),finite_l2.dot_comm d (G t),
+    finite_l2.dot_comm d (F z),finite_l2.dot_comm d (G t),h.1 x z,h.2 x t] at l
+  rw [v,v (G y),p,q,finite_l2.dot_comm d (F z),finite_l2.dot_comm d (G t),
+    finite_l2.dot_comm d (F z),finite_l2.dot_comm d (G t),h.1 y z,h.2 y t] at r
+  rw [c0,f0,u,finite_l2.dot_comm d (F x),finite_l2.dot_comm d (G y),v,v (G y),
+    p,q,f0,finite_l2.dot_comm d (F z),finite_l2.dot_comm d (G t),finite_l2.dot_comm d (F z),
+    finite_l2.dot_comm d (G t),h.1 x z,h.2 x t]
+  linarith

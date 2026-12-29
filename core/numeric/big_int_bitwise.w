@@ -452,6 +452,7 @@ fn __bigint_bw_or4(rp, ap, bp) (i64 i64 i64) i64
 
 fn __bigint_bw_xor4(rp, ap, bp) (i64 i64 i64) i64
   ll <<~IR
+    ; tungsten:alwaysinline
     entry:
       %rq = inttoptr i64 %rp to ptr
       %aq = inttoptr i64 %ap to ptr
@@ -856,7 +857,6 @@ fn __bigint_bw_xor_eq(rp, ap, bp, n) (i64 i64 i64 i64) i64
       switch i64 %n, label %general [
         i64 1, label %one
         i64 2, label %two
-        i64 4, label %four
         i64 8, label %eight
       ]
     one:
@@ -872,20 +872,6 @@ fn __bigint_bw_xor_eq(rp, ap, bp, n) (i64 i64 i64 i64) i64
       store <2 x i64> %rv2, ptr %rq, align 8
       %top2 = extractelement <2 x i64> %rv2, i64 1
       ret i64 %top2
-    four:
-      %ap4.1 = getelementptr inbounds i64, ptr %aq, i64 2
-      %bp4.1 = getelementptr inbounds i64, ptr %bq, i64 2
-      %rp4.1 = getelementptr inbounds i64, ptr %rq, i64 2
-      %av4.0 = load <2 x i64>, ptr %aq, align 8
-      %bv4.0 = load <2 x i64>, ptr %bq, align 8
-      %av4.1 = load <2 x i64>, ptr %ap4.1, align 8
-      %bv4.1 = load <2 x i64>, ptr %bp4.1, align 8
-      %rv4.0 = xor <2 x i64> %av4.0, %bv4.0
-      %rv4.1 = xor <2 x i64> %av4.1, %bv4.1
-      store <2 x i64> %rv4.0, ptr %rq, align 8
-      store <2 x i64> %rv4.1, ptr %rp4.1, align 8
-      %top4 = extractelement <2 x i64> %rv4.1, i64 1
-      ret i64 %top4
     eight:
       %ap8.1 = getelementptr inbounds i64, ptr %aq, i64 2
       %bp8.1 = getelementptr inbounds i64, ptr %bq, i64 2
@@ -1141,7 +1127,122 @@ fn __bigint_xor_slow_raw(a, b) (i64 i64) i64
     signed_n = 0 - n
   ccall_nobox("w_bigint_seal_raw", result, signed_n)
 
+# Used by both the typed operator and the raw arithmetic entry. Both have
+# proved that the operands are positive four-limb magnitudes. Only a zero
+# high word can require trimming or conversion to an inline integer.
+fn __bigint_bw_xor4_result(ap, bp) (i64 i64) i64
+  Tungsten.alwaysinline!
+  result = ccall_nobox("w_bigint_alloc_hot4_raw") ## i64
+  rp = (result & 281474976710654) + 16 ## i64
+  top = __bigint_bw_xor4(rp, ap, bp) ## i64
+  if top != 0
+    return __bigint_bw_publish_size(result, 4)
+  ccall_nobox("w_bigint_seal_raw", result, 4)
+
+# All 9..16-limb positive pairs fit the same 16-limb allocation.
+# Read eight limbs at each end. Any overlapping stores agree since
+# the result is fresh. Return the high word for the cancellation test.
+on macos && arm64 with apple_m3_max
+  fn __bigint_bw_xor16(header, ap, bp, n) (i64 i64 i64 i64) i64
+    asm <<~ASM
+      ldp q0, q1, [x1, #0]
+      ldp q4, q5, [x2, #0]
+      ldp q2, q3, [x1, #32]
+      ldp q6, q7, [x2, #32]
+      str w3, [x0, #4]
+      sub x3, x3, #8
+      add x4, x1, x3, lsl #3
+      add x5, x2, x3, lsl #3
+      add x6, x0, x3, lsl #3
+      eor.16b v0, v0, v4
+      eor.16b v1, v1, v5
+      eor.16b v2, v2, v6
+      eor.16b v3, v3, v7
+      stp q0, q1, [x0, #16]
+      stp q2, q3, [x0, #48]
+      ldp q0, q1, [x4, #0]
+      ldp q4, q5, [x5, #0]
+      ldp q2, q3, [x4, #32]
+      ldp q6, q7, [x5, #32]
+      eor.16b v0, v0, v4
+      eor.16b v1, v1, v5
+      eor.16b v2, v2, v6
+      eor.16b v3, v3, v7
+      stp q0, q1, [x6, #16]
+      stp q2, q3, [x6, #48]
+      ext.16b v3, v3, v3, #8
+      fmov x0, d3
+      ret
+    ASM
+
+  fn __bigint_bw_xor16_result(ap, bp, n) (i64 i64 i64) i64
+    Tungsten.alwaysinline!
+    result = ccall_nobox("w_bigint_alloc_hot16_raw") ## i64
+    # Store the size in the same leaf as the vectors. The caller
+    # can drop the header address and the narrow size across the call.
+    header = result & 281474976710654 ## i64
+    top = __bigint_bw_xor16(header, ap, bp, n) ## i64
+    if top != 0
+      return result
+    ccall_nobox("w_bigint_seal_raw", result, n)
+
+  # The middle block touches words 8..15. The final eight start
+  # at n-8, overlapping it by at most seven words of identical data.
+  fn __bigint_bw_xor24(header, ap, bp, n) (i64 i64 i64 i64) i64
+    asm <<~ASM
+      ldp q0, q1, [x1, #0]
+      ldp q4, q5, [x2, #0]
+      ldp q2, q3, [x1, #32]
+      ldp q6, q7, [x2, #32]
+      str w3, [x0, #4]
+      sub x3, x3, #8
+      add x4, x1, x3, lsl #3
+      add x5, x2, x3, lsl #3
+      add x6, x0, x3, lsl #3
+      eor.16b v0, v0, v4
+      eor.16b v1, v1, v5
+      eor.16b v2, v2, v6
+      eor.16b v3, v3, v7
+      stp q0, q1, [x0, #16]
+      stp q2, q3, [x0, #48]
+      ldp q0, q1, [x1, #64]
+      ldp q4, q5, [x2, #64]
+      ldp q2, q3, [x1, #96]
+      ldp q6, q7, [x2, #96]
+      eor.16b v0, v0, v4
+      eor.16b v1, v1, v5
+      eor.16b v2, v2, v6
+      eor.16b v3, v3, v7
+      stp q0, q1, [x0, #80]
+      stp q2, q3, [x0, #112]
+      ldp q0, q1, [x4, #0]
+      ldp q4, q5, [x5, #0]
+      ldp q2, q3, [x4, #32]
+      ldp q6, q7, [x5, #32]
+      eor.16b v0, v0, v4
+      eor.16b v1, v1, v5
+      eor.16b v2, v2, v6
+      eor.16b v3, v3, v7
+      stp q0, q1, [x6, #16]
+      stp q2, q3, [x6, #48]
+      ext.16b v3, v3, v3, #8
+      fmov x0, d3
+      ret
+    ASM
+
+  fn __bigint_bw_xor24_result(ap, bp, n) (i64 i64 i64) i64
+    Tungsten.alwaysinline!
+    result = ccall_nobox("w_bigint_alloc_hot32_exact_raw") ## i64
+    # Store the size in the same leaf as the vectors. The caller
+    # can drop the header address and the narrow size across the call.
+    header = result & 281474976710654 ## i64
+    top = __bigint_bw_xor24(header, ap, bp, n) ## i64
+    if top != 0
+      return result
+    ccall_nobox("w_bigint_seal_raw", result, n)
+
 fn __bigint_xor_raw(a, b) (i64 i64) i64
+  Tungsten.alwaysinline!
   if a == b
     return -1688849860263936
   if (((a ^ -1407374883553280) | (b ^ -1407374883553280)) & -281474976710655) == 0
@@ -1151,25 +1252,35 @@ fn __bigint_xor_raw(a, b) (i64 i64) i64
     bs_raw = raw_load_u32(bptr, 4) ## i64
     as_pos = (as_raw << 32) >> 32 ## i64
     if as_raw == bs_raw && as_pos > 0
-      ap = aptr + 16 ## i64
-      bp = bptr + 16 ## i64
-      if as_pos == 1
-        r0 = __bigint_bw_load_xor1(ap, bp) ## i64
-        if r0 >= 0 && r0 <= 140737488355327
-          return -1688849860263936 | r0
-      result_eq = ccall_nobox("w_bigint_alloc_hot", as_pos) ## i64
-      rp_eq = (result_eq & 281474976710654) + 16 ## i64
+      if as_pos == 4
+        return __bigint_bw_xor4_result(aptr + 16, bptr + 16)
+      on macos && arm64 with apple_m3_max
+        if as_pos > 8 && as_pos <= 16
+          return __bigint_bw_xor16_result(aptr + 16, bptr + 16, as_pos)
+        if as_pos > 16 && as_pos <= 24
+          return __bigint_bw_xor24_result(aptr + 16, bptr + 16, as_pos)
       on arm64
         if as_pos > 8
-          high = ccall_nobox("w_bigint_bitwise_wide_raw", rp_eq, ap, bp, as_pos, 2) ## i64
-          if high == 0
-            return ccall_nobox("w_bigint_seal_raw", result_eq, as_pos)
-          return __bigint_bw_publish_size(result_eq, as_pos)
-      top_eq = __bigint_bw_xor_eq(rp_eq, ap, bp, as_pos) ## i64
-      if top_eq != 0
-        return __bigint_bw_publish_size(result_eq, as_pos)
-      return ccall_nobox("w_bigint_seal_raw", result_eq, as_pos)
+          return ccall_nobox("w_bigint_xor_wide_raw", aptr + 16, bptr + 16, as_pos)
+      return __bigint_xor_positive_equal(aptr, bptr, as_pos)
   __bigint_xor_slow_raw(a, b)
+
+# Keep the variable-sized allocation and vector loop out of the
+# four-limb path so it needs fewer callee-saved registers.
+fn __bigint_xor_positive_equal(aptr, bptr, as_pos) (i64 i64 i64) i64
+  Tungsten.noinline!
+  ap = aptr + 16 ## i64
+  bp = bptr + 16 ## i64
+  if as_pos == 1
+    r0 = __bigint_bw_load_xor1(ap, bp) ## i64
+    if r0 >= 0 && r0 <= 140737488355327
+      return -1688849860263936 | r0
+  result_eq = ccall_nobox("w_bigint_alloc_hot", as_pos) ## i64
+  rp_eq = (result_eq & 281474976710654) + 16 ## i64
+  top_eq = __bigint_bw_xor_eq(rp_eq, ap, bp, as_pos) ## i64
+  if top_eq != 0
+    return __bigint_bw_publish_size(result_eq, as_pos)
+  ccall_nobox("w_bigint_seal_raw", result_eq, as_pos)
 
 # The consumed ABI can be selected for an opaque local whose dynamic value is
 # not an integer.  Keep coercion and error policy at the public runtime entry;

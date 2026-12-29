@@ -1,0 +1,16 @@
+import finite_triad_pair
+
+-- At d=24, codimension seven leaves four constraints after slicing.
++ jrx.triple (k n : ℕ) (A : ℕ → ℕ → ℝ) (r : flr.detect k n A)
+    (M : ℕ → ℕ → ℕ → ℝ) (p : ∀ i < 24, smq.sym (M i)) (g : fbt.cross k 24 M)
+    (u v : ℕ → ℝ) (pair : fhn.pair 24 (fbt.B k M u) (fbt.B k M v))
+    (s : ∀ i < n, fhn.pair 24 (fbt.B k M u) (fbt.B k M (A i)))
+    (t : ∀ i < n, fhn.pair 24 (fbt.B k M v) (fbt.B k M (A i)))
+    (tests : ∀ i < n, ∀ j < n, fhn.pair 24 (fbt.B k M (A i)) (fbt.B k M (A j)))
+    (same : ∀ i < n, ∀ y, finite_l2.dot 24 y (fbt.B k M (A i) (A i)) = finite_l2.dot 24 y (fbt.B k M u u))
+    (b : ¬fxt.thin 24 (fbt.B k M u) (fbt.B k M v)) (no : ¬fjn.full 24 (fbt.B k M u) (fbt.B k M v))
+    (full : fjr.full 24 (fbt.B k M u) (fbt.B k M v)) (a : ℝ) (e : a*a = 1) (wide : ¬fvc.width 24 (3+3) (fbt.B k M u) (fbt.B k M v) a)
+    (narrow : ¬fvc.width 24 (2+3) (fbt.B k M u) (fbt.B k M v) (-a))
+    (cut : ∀ z, z*z = 1 → fjn.cut 24 4 (fbt.B k M u) (fbt.B k M v) z (fvc.avg 24 (fbt.B k M u) (fbt.B k M v) z)) :
+    fvc.signs 24 n A (fbt.B k M) u
+  exact fjr.triple k n 24 4 (by decide) A r M p g u v pair s t tests same b no full a e wide narrow cut

@@ -1,0 +1,109 @@
+import dyadic_strip_solver
+
+-> thin.x : sc.Expr := sc_arg 0
+-> thin.y : sc.Expr := sc_arg 1
+-> thin.sq (a : sc.Expr) : sc.Expr := sc_product a a
+-> thin.t : sc.Expr := sc_product thin.x thin.y
+-> thin.u : sc.Expr := thin.sq thin.t
+-> thin.v : sc.Expr := thin.sq thin.u
+-> thin.a : sc.Expr := ic.copies thin.u 6
+-> thin.b : sc.Expr := sc_sum thin.v (ic.integer 8)
+-> thin.c : sc.Expr := sc_sum (ic.copies (sc_product thin.u thin.t) 6) (ic.integer 35)
+-> thin.d : sc.Expr := sc_sum thin.v (sc_sum (ic.copies thin.u 5) (ic.copies thin.t 24))
+-> thin.x3 : sc.Expr := sc_product thin.x (thin.sq thin.x)
+-> thin.x4 : sc.Expr := thin.sq (thin.sq thin.x)
+-> thin.w (e : sc.Expr) : sc.Expr := sc_product (sc_sum thin.x3 sc_one) e
+-> thin.z (e : sc.Expr) : sc.Expr := sc_product (sc_sum thin.x4 sc_one) e
+-> thin.shift (e : sc.Expr) : sc.Expr := thin.z (sc_product (thin.sq (thin.sq thin.y)) e)
+-> thin.left : sc.Expr := thin.shift (ic.copies thin.y 12)
+-> thin.right : sc.Expr := thin.shift (sc_sum (ic.copies (thin.sq thin.y) 4) (ic.integer 8))
+
++ thin.square (x y : ℝ) : bi.at thin.b x y - bi.at thin.a x y = ((x*y)^2-3)^2
+  change (x*y*(x*y)*(x*y*(x*y))+bi.at (ic.integer 8) x y)-bi.at (ic.copies thin.u 6) x y = ((x*y)^2-3)^2
+  rw [bi.integer,bi.copies thin.u 6 (by decide)]
+  change (x*y*(x*y)*(x*y*(x*y))+9)-6*(x*y*(x*y)) = ((x*y)^2-3)^2
+  ring
+
++ thin.diagonal : ¬bc.applies thin.a thin.b ∧ ¬sw.both_ways prd.small thin.a thin.b ∧
+    bc.low (prd.gap thin.a thin.b)
+  decide
+
++ thin.before : db.cubic_solve 1 thin.a thin.b 0 = bi_more
+  decide
+
++ thin.after : db.strip_solve 1 thin.a thin.b 0 = bi_yes
+  decide
+
++ thin.order : db.newBelow 1 (db.pair_expr thin.a) (db.pair_expr thin.b)
+  exact db.strip_yes 1 thin.a thin.b 0 thin.after
+
++ thin.all (d : ℕ) : db.newBelow d (db.pair_expr thin.a) (db.pair_expr thin.b) ↔
+    ∃ n, db.strip_solve d thin.a thin.b n = bi_yes
+  exact db.strip_iff d thin.a thin.b (by decide)
+
++ thin.cut (x y : ℝ) : bi.at thin.d x y - bi.at thin.c x y = ((x*y)^2-4)*(x*y-3)^2
+  change x*y*(x*y)*(x*y*(x*y))+(bi.at (ic.copies thin.u 5) x y+bi.at (ic.copies thin.t 24) x y)-
+    (bi.at (ic.copies (sc_product thin.u thin.t) 6) x y+bi.at (ic.integer 35) x y) = ((x*y)^2-4)*(x*y-3)^2
+  rw [bi.copies thin.u 5 (by decide),bi.copies thin.t 24 (by decide),bi.copies (sc_product thin.u thin.t) 6 (by decide),bi.integer]
+  change x*y*(x*y)*(x*y*(x*y))+(5*(x*y*(x*y))+24*(x*y))-
+    (6*(x*y*(x*y)*(x*y))+36) = ((x*y)^2-4)*(x*y-3)^2
+  ring
+
++ thin.zero : db.strip_solve 0 thin.c thin.d 0 = bi_yes
+  decide
+
++ thin.one : db.strip_solve 1 thin.c thin.d 0 = bi_no 1 1
+  decide
+
++ thin.arity : db.newBelow 0 (db.pair_expr thin.c) (db.pair_expr thin.d) ∧
+    ¬db.newBelow 1 (db.pair_expr thin.c) (db.pair_expr thin.d)
+  exact ⟨db.strip_yes 0 thin.c thin.d 0 thin.zero,db.strip_no 1 thin.c thin.d 0 1 1 thin.one⟩
+
++ thin.separate (s : ℝ) (pos : 0 < s) :
+    ∃ G, spectral.Point (db.Ndata 1 s) G ∧ G db.ap = s*log 1 ∧ G db.bp = s*log 1 ∧
+      G (db.pair_expr thin.d) < G (db.pair_expr thin.c)
+  exact db.strip_separator 1 thin.c thin.d 0 1 1 thin.one s pos
+
+-- Extremal offsets 0 and 3 fit. Two occupied offsets at 0 and 4 do not.
++ thin.edge : ¬sw.both_ways prd.small (thin.w thin.a) (thin.w thin.b) ∧
+    bc.low (prd.gap (thin.w thin.a) (thin.w thin.b)) ∧
+    db.strip_solve 1 (thin.w thin.a) (thin.w thin.b) 0 = bi_yes
+  decide
+
++ thin.wide : ¬prd.applies (thin.z thin.a) (thin.z thin.b)
+  decide
+
++ thin.cancel : prd.applies (sc_sum (thin.z thin.b) thin.a) (sc_sum (thin.z thin.b) thin.b)
+  decide
+
+-- (1+x⁴)y⁴(2y−3)² has a short range of y exponents only.
++ thin.vertical : ¬bc.applies thin.left thin.right ∧ ¬bc.low (prd.gap thin.left thin.right) ∧
+    prd.small thin.left thin.right ∧ db.strip_solve 1 thin.left thin.right 0 = bi_yes
+  decide
+
++ thin.horizontal : ¬prd.small (bi.turn thin.left) (bi.turn thin.right) ∧
+    db.strip_solve 1 (bi.turn thin.left) (bi.turn thin.right) 0 = bi_yes
+  decide
+
++ thin.empty : prd.strip [[],[0,0],[],[0]] = [] ∧ db.strip_solve 0 thin.v thin.v 0 = bi_yes
+  decide
+
+#axioms prd.pull_eval
+#axioms prd.strip_sign
+#axioms prd.sign
+#axioms prd.cover
+#axioms prd.decode
+#axioms db.product_bands
+#axioms prd.extension
+#axioms sw.combine
+#axioms sw.complete
+#axioms prd.engine
+#axioms db.strip_no_iff
+#axioms db.strip_preserves
+#axioms db.strip_iff
+#axioms db.strip_refute_iff
+#axioms db.strip_complete
+#axioms db.strip_separator
+#axioms thin.order
+#axioms thin.arity
+#axioms thin.separate

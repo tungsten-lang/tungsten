@@ -1,0 +1,60 @@
+-- Symmetric products with diagonal pairings give a diagonal
+-- pairing already on their first factors. Thus at most k simple
+-- columns can occur in a minimal triangular factorization.
+import symmetric_simple_columns
+
++ sfm.annihilate (k : ℕ) (A B w z : ℕ → ℝ) (t : sfm.twin k A B)
+    (h : finite_l2.dot k w B = 0) (p : finite_l2.dot k z B ≠ 0) :
+    finite_l2.dot k w A = 0
+  have f : ∀ i < k, finite_l2.dot k w A*B i = 0
+    intro i hi
+    have e : finite_l2.dot k w A*B i = A i*finite_l2.dot k w B
+      unfold finite_l2.dot; rw [←sum_mul_const.real,←sum_const_mul.real]
+      apply sum_below.congr; intro j hj
+      have r := congrArg (fun v => w j*v) (t j hj i hi); linarith
+    rw [e,h]; ring
+  by_contra u
+  apply p
+  apply sum_below.eq_zero.real; intro i hi
+  obtain l | l := (mul_eq_zero.real _ _).mp (f i hi)
+  · exfalso; exact u l
+  · rw [l]; ring
+
++ sfm.diagonal (k r : ℕ) (x : ℝ) (p : x ≠ 0) (A B C D : ℕ → ℕ → ℝ)
+    (h : ∀ t < r, ∀ u < r, finite_l2.dot k (C u) (A t)*finite_l2.dot k (D u) (B t) = (2*x)*fp.unit t u)
+    (t : ℕ) (a : t < r) :
+    finite_l2.dot k (C t) (A t) ≠ 0 ∧ finite_l2.dot k (D t) (B t) ≠ 0
+  have e := h t a t a
+  unfold fp.unit at e
+  constructor <;> intro l <;> rw [l] at e <;> apply p <;> linarith
+
++ sfm.off (k r : ℕ) (x : ℝ) (p : x ≠ 0) (A B C D : ℕ → ℕ → ℝ)
+    (l : ∀ t < r, sfm.twin k (A t) (B t)) (v : ∀ u < r, sfm.twin k (C u) (D u))
+    (h : ∀ t < r, ∀ u < r, finite_l2.dot k (C u) (A t)*finite_l2.dot k (D u) (B t) = (2*x)*fp.unit t u)
+    (t u : ℕ) (a : t < r) (b : u < r) (q : t ≠ u) : finite_l2.dot k (C u) (A t) = 0
+  have e := h t a u b
+  unfold fp.unit at e; rw [if_neg (by omega),mul_zero.real] at e
+  obtain d | d := (mul_eq_zero.real _ _).mp e
+  · exact d
+  · have f := (sfm.diagonal k r x p A B C D h t a).2
+    have g := (sfm.diagonal k r x p A B C D h u b).2
+    have y := sfm.annihilate k _ _ _ _ (l t a) d f
+    rw [finite_l2.dot_comm] at y g ⊢
+    exact sfm.annihilate k _ _ _ _ (v u b) y g
+
++ sfm.saturation (k r : ℕ) (x : ℝ) (p : x ≠ 0)
+    (X Y : ℕ → ℕ → ℕ → ℝ) (h : sfm.matrix k (r+1) x x X Y)
+    (b : 2*(r+1) ≤ k*(k+1)) (A B C D : ℕ → ℕ → ℝ)
+    (g : alt.split k r X A B) (e : alt.split k r Y C D) : r ≤ k
+  have l := sfm.twins k r x p X Y h b A B g
+  have v := sfm.twins k r x p Y X (sfm.transpose _ _ _ _ _ _ h) b C D e
+  have t : ∀ i < r, ∀ j < r, finite_l2.dot k (C j) (A i)*finite_l2.dot k (D j) (B i) = (2*x)*fp.unit i j
+    intro i hi j hj; exact sfm.biorthogonal k r x p X Y h b A B C D g e i j hi hj
+  apply rank.bound.real k r (fun i u => (1/finite_l2.dot k (C i) (A i))*A i u) C
+  intro i hi j hj
+  have y : (∑ u < k, (1/finite_l2.dot k (C i) (A i))*A i u*C j u) =
+      (1/finite_l2.dot k (C i) (A i))*finite_l2.dot k (C j) (A i)
+    unfold finite_l2.dot; rw [←sum_const_mul.real]; apply sum_below.congr; intro u hu; ring
+  rw [y]; by_cases q : i = j
+  · rw [if_pos q,←q,mul_div_cancel.real _ _ (sfm.diagonal _ _ x p A B C D t i hi).1]
+  · rw [if_neg q,sfm.off _ _ x p A B C D l v t i j hi hj q]; ring

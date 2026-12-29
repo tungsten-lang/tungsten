@@ -1,0 +1,74 @@
+-- A continuous function on a closed, bounded, nonempty interval
+-- attains its minimum. If each point had a strict improvement,
+-- propagate a single improving witness across larger prefixes.
+import interval_slope
+import continuous_real
+
++ mesh.above (f : ℝ → ℝ) (x y : ℝ) (c : continuous_at f x) (gap : y < f x) :
+    ∃ r : ℝ, 0 < r ∧ ∀ t, |t-x| < r → y < f t
+  unfold continuous_at at c
+  obtain ⟨r,p,h⟩ := c (f x-y) (by linarith)
+  refine ⟨r,p,?_⟩; intro t ht
+  have q := ((abs_lt.real _ _).mp (h t ht)).1; linarith
+
+-> mesh.improves (f : ℝ → ℝ) (l h b : ℝ) : Prop :=
+  ∃ y, l ≤ y ∧ y ≤ h ∧ ∀ x, l ≤ x → x ≤ b → f y < f x
+
++ mesh.extend (f : ℝ → ℝ) (l h t y : ℝ) (c : continuous_at f t)
+    (lo : l ≤ y) (hi : y ≤ h) (gap : f y < f t) :
+    ∃ d : ℝ, 0 < d ∧ ∀ u v, l ≤ u → u ≤ t → t ≤ v → v ≤ h → t-u < d → v-t < d →
+      mesh.improves f l h u → mesh.improves f l h v
+  obtain ⟨r,p,g⟩ := mesh.above f t (f y) c gap
+  refine ⟨r,p,?_⟩; intro u v lu ut tv vh a b old
+  obtain ⟨z,lz,zh,w⟩ := old
+  by_cases small : f y ≤ f z
+  · refine ⟨y,lo,hi,?_⟩; intro x low high
+    by_cases left : x ≤ u
+    · have q := w x low left; linarith
+    · exact g x (by apply abs_lt_of.real <;> linarith)
+  · refine ⟨z,lz,zh,?_⟩; intro x low high
+    by_cases left : x ≤ u
+    · exact w x low left
+    · have q := g x (by apply abs_lt_of.real <;> linarith); linarith
+
++ mesh.minimum (f : ℝ → ℝ) (l h : ℝ) (ord : l ≤ h)
+    (cont : ∀ x, l ≤ x → x ≤ h → continuous_at f x) :
+    ∃ r, l ≤ r ∧ r ≤ h ∧ ∀ x, l ≤ x → x ≤ h → f r ≤ f x
+  by_contra bad
+  have step : ∀ x, l ≤ x → x ≤ h → ∃ y, l ≤ y ∧ y ≤ h ∧ f y < f x
+    intro x lo hi; by_contra no
+    apply bad; refine ⟨x,lo,hi,?_⟩; intro y a b
+    by_contra smaller; exact no ⟨y,a,b,by linarith⟩
+  obtain ⟨y,lo,hi,g⟩ := step l (by linarith) ord
+  have seed : mesh.improves f l h l
+    refine ⟨y,lo,hi,?_⟩; intro x a b
+    have e : x = l := by linarith
+    rw [e]; exact g
+  have full : mesh.improves f l h h
+    apply interval.propagate (mesh.improves f l h) l h ord seed
+    intro t a b
+    obtain ⟨z,u,v,w⟩ := step t a b
+    exact mesh.extend f l h t z (cont t a b) u v w
+  obtain ⟨z,u,v,w⟩ := full
+  have e := w z u v; linarith
+
++ mesh.left_sign (f : ℝ → ℝ) (l r : ℝ) (ord : l < r) (c : continuous_at f r)
+    (p : ∀ x, l ≤ x → x < r → f x ≤ 0) : f r ≤ 0
+  by_contra bad
+  obtain ⟨d,hd,g⟩ := mesh.above f r 0 c (by linarith)
+  have a := lt_min.real d (r-l) 0 hd (by linarith)
+  have b := min_le_left.real d (r-l); have e := min_le_right.real d (r-l)
+  have u := g (r-min d (r-l)/2) (by apply abs_lt_of.real <;> linarith)
+  have v := p (r-min d (r-l)/2) (by linarith) (by linarith)
+  linarith
+
++ mesh.right_sign (f : ℝ → ℝ) (r h : ℝ) (ord : r < h) (c : continuous_at f r)
+    (p : ∀ x, r < x → x ≤ h → 0 ≤ f x) : 0 ≤ f r
+  by_contra bad
+  unfold continuous_at at c
+  obtain ⟨d,hd,g⟩ := c (0-f r) (by linarith)
+  have a := lt_min.real d (h-r) 0 hd (by linarith)
+  have b := min_le_left.real d (h-r); have e := min_le_right.real d (h-r)
+  have u := ((abs_lt.real _ _).mp (g (r+min d (h-r)/2) (by apply abs_lt_of.real <;> linarith))).2
+  have v := p (r+min d (h-r)/2) (by linarith) (by linarith)
+  linarith

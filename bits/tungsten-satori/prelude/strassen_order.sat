@@ -1,0 +1,82 @@
+-- Strict comparison on the nonzero part of a commutative semiring.
+-- Identities hold up to mutual comparison. No quotient of tensors is
+-- needed. The total-extension argument follows Wigderson and Zuiddam,
+-- Asymptotic Spectra, section 3.2, using only a strict unit gap.
+import segment_insertion
+
+-> sc.same (R : α → α → Prop) (a b : α) : Prop := R a b ∧ R b a
+-> sc.sub (R S : α → α → Prop) : Prop := ∀ a b, R a b → S a b
+
+prop_structure sc.Laws (B : seg.Ops α) (R : α → α → Prop) :=
+  plus : ∀ x y, R (B.add x y) (B.add y x)
+  group : ∀ x y z, sc.same R (B.add (B.add x y) z) (B.add x (B.add y z))
+  times : ∀ x y, R (B.mul x y) (B.mul y x)
+  assoc : ∀ x y z, sc.same R (B.mul (B.mul x y) z) (B.mul x (B.mul y z))
+  dist : ∀ x y z, sc.same R (B.mul (B.add x y) z) (B.add (B.mul x z) (B.mul y z))
+  unit : ∀ x, sc.same R (B.mul B.one x) x
+  project : ∀ x y, R x (B.add x y)
+  bottom : ∀ x, R B.one x
+
+prop_structure sc.Order (B : seg.Ops α) (R : α → α → Prop) :=
+  laws : sc.Laws B R
+  refl : ∀ x, R x x
+  trans : ∀ x y z, R x y → R y z → R x z
+  add : ∀ x y z, R x y → R (B.add x z) (B.add y z)
+  mul : ∀ x y z, R x y → R (B.mul x z) (B.mul y z)
+
+-> sc.cancel (B : seg.Ops α) (R : α → α → Prop) : Prop :=
+  ∀ x y z, R (B.add x z) (B.add y z) → R x y
+
+-> sc.safe (B : seg.Ops α) (R : α → α → Prop) : Prop := ∀ x, ¬ R (B.add x B.one) x
+
+-> sc.gain (B : seg.Ops α) (R : α → α → Prop) (a b : α) : Prop :=
+  ∃ t, R (B.add (B.mul t a) B.one) (B.mul t b)
+
++ sc.push (B : seg.Ops α) (R S : α → α → Prop) (h : sc.Laws B R) (e : sc.sub R S) :
+    sc.Laws B S
+  have same : ∀ x y, sc.same R x y → sc.same S x y
+    intro x y s; exact ⟨e _ _ s.1,e _ _ s.2⟩
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · intro x y; exact e _ _ (h.plus x y)
+  · intro x y z; exact same _ _ (h.group x y z)
+  · intro x y; exact e _ _ (h.times x y)
+  · intro x y z; exact same _ _ (h.assoc x y z)
+  · intro x y z; exact same _ _ (h.dist x y z)
+  · intro x; exact same _ _ (h.unit x)
+  · intro x y; exact e _ _ (h.project x y)
+  · intro x; exact e _ _ (h.bottom x)
+
++ sc.chain (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (a b c d : α) (ab : R a b) (bc : R b c) (cd : R c d) : R a d
+  exact h.trans _ _ _ ab (h.trans _ _ _ bc cd)
+
++ sc.add_left (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (z x y : α) (xy : R x y) : R (B.add z x) (B.add z y)
+  exact sc.chain B R h _ _ _ _ (h.laws.plus z x) (h.add x y z xy) (h.laws.plus y z)
+
++ sc.mul_left (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (z x y : α) (xy : R x y) : R (B.mul z x) (B.mul z y)
+  exact sc.chain B R h _ _ _ _ (h.laws.times z x) (h.mul x y z xy) (h.laws.times y z)
+
++ sc.add_both (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (a b c d : α) (ab : R a b) (cd : R c d) : R (B.add a c) (B.add b d)
+  exact h.trans _ _ _ (h.add a b c ab) (sc.add_left B R h b c d cd)
+
++ sc.mul_both (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (a b c d : α) (ab : R a b) (cd : R c d) : R (B.mul a c) (B.mul b d)
+  exact h.trans _ _ _ (h.mul a b c ab) (sc.mul_left B R h b c d cd)
+
++ sc.swap (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (x y z : α) :
+    R (B.add (B.add x y) z) (B.add (B.add x z) y)
+  exact sc.chain B R h _ _ _ _ (h.laws.group x y z).1 (sc.add_left B R h x _ _ (h.laws.plus y z)) (h.laws.group x z y).2
+
++ sc.cross (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (x y z : α) :
+    R (B.mul (B.mul x y) z) (B.mul (B.mul x z) y)
+  exact sc.chain B R h _ _ _ _ (h.laws.assoc x y z).1 (sc.mul_left B R h x _ _ (h.laws.times y z)) (h.laws.assoc x z y).2
+
++ sc.paste (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (x y z a b c d : α)
+    (one : R (B.add x a) (B.add y b)) (two : R (B.add y c) (B.add z d)) :
+    R (B.add x (B.add a c)) (B.add z (B.add b d))
+  have l := h.trans _ _ _ (h.laws.group x a c).2 (h.add _ _ c one)
+  have r := h.trans _ _ _ (sc.swap B R h z d b) (h.laws.group z b d).1
+  exact sc.chain B R h _ _ _ _ l (sc.swap B R h y b c) (h.trans _ _ _ (h.add _ _ b two) r)

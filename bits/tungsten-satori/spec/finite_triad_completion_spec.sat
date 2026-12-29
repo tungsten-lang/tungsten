@@ -1,0 +1,21 @@
+import finite_triad_completion
+
++ jrx.endpoints : fjr.room 47 24 ∧ ¬fjr.room 47 25 ∧ fjr.room 79 30 ∧ ¬fjr.room 79 31 ∧
+    fjr.room 119 37 ∧ ¬fjr.room 119 38 ∧ fjr.room 167 44 ∧ ¬fjr.room 167 45
+  decide
+
++ jrx.equality : 2*(24*23) = 23*(47+1) ∧ fjr.room 47 24 ∧ ¬fjp.room 47 24
+  decide
+
++ jrx.short79 : sqf.exists_at 79 ↔ fqm.near 79 3130
+  exact fjr.short 79 3130 30 (by decide) (by decide) (by decide)
+
++ jrx.short119 : sqf.exists_at 119 ↔ fqm.near 119 7103
+  exact fjr.short 119 7103 37 (by decide) (by decide) (by decide)
+
++ jrx.short167 : sqf.exists_at 167 ↔ fqm.near 167 13984
+  exact fjr.short 167 13984 44 (by decide) (by decide) (by decide)
+
++ jrx.samples (m : ℕ) (S : ℕ → ℕ) (D : ℕ → ℝ) (h : sws.listing m 3160 S) :
+    spn.sample 79 3160 m S D ↔ fqm.near 79 3130 ∧ spn.pattern 79 m D
+  exact spn.sample_triad 79 3130 30 m (by decide) (by decide) (by decide) S D h

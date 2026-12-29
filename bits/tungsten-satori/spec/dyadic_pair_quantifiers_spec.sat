@@ -1,0 +1,78 @@
+import dyadic_pair_sample
+import dyadic_wire_limit
+
+-> mq.x : sc.Expr := sc_arg 0
+-> mq.y : sc.Expr := sc_arg 1
+-> mq.two : sc.Expr := ic.integer 1
+-> mq.diag : qp.Rule := qp_eq mq.y mq.x
+-> mq.top : qp.Rule := qp_eq mq.y mq.two
+-> mq.edge : qp.Rule := qp_eq (sc_product mq.x mq.y) mq.two
+
+-- At arity zero the diagonal is unavailable when x² < 2.
++ mq.diagonal : qp.cover 1 mq.diag ∧ ¬qp.cover 0 mq.diag
+  decide
+
++ mq.cut : ¬qf.at (7/5) (qp.some 0 mq.diag) ∧ qf.at (3/2) (qp.some 0 mq.diag)
+  decide
+
++ mq.extend : ∃ V, sc.Val db.new (db.newBelow 0) V ∧ V db.ap = 3/2 ∧ ∀ s : ℝ, 0 < s →
+    spectral.Point (db.Ndata 0 s) (fun X => s*log (V X)) ∧ qp.holds (fun X => s*log (V X)) mq.diag
+  exact qp.extend 0 mq.diag (3/2) (by decide) mq.cut.2
+
++ mq.choose : qp.cover 0 mq.edge ∧ qp.cover 1 mq.edge
+  decide
+
++ mq.realize (s : ℝ) (hs : 0 < s) : ∀ x, bi.in_range x →
+    ∃ H, spectral.Point (db.Ndata 0 s) H ∧ spectral.value s (H db.ap) = x ∧ qp.holds H mq.edge
+  exact (qp.cover_iff 0 s hs mq.edge).mp mq.choose.1
+
+-- At x=1, arity zero forces y=2. Positive arity never forces y.
++ mq.one : qf.at 1 (qp.each 0 mq.top) ∧ ¬qf.at 1 (qp.each 1 mq.top)
+  decide
+
++ mq.column : qp.column 0 mq.top ∧ ¬qp.column 1 mq.top
+  decide
+
++ mq.all_scales : ∃ x, bi.in_range x ∧ ∀ s : ℝ, 0 < s →
+    (∃ H, spectral.Point (db.Ndata 0 s) H ∧ spectral.value s (H db.ap) = x) ∧
+    ∀ H, spectral.Point (db.Ndata 0 s) H → spectral.value s (H db.ap) = x → qp.holds H mq.top
+  exact qp.force 0 mq.top mq.column.1
+
+-- At the positive root of x²=2 a diagonal extension exists
+-- at arity zero, but not every extension lies on the diagonal.
+-> mq.a : alg.Root := alg.Root.mk [-2,0,1] (7/5) (3/2)
+-> mq.square : qp.Rule := qp_eq (sc_product mq.x mq.x) mq.two
+
++ mq.cert : qp.accept 0 mq.diag mq.a ∧ qp.accept 1 mq.square mq.a
+  decide
+
++ mq.distinguish : alg.test mq.a (qp.some 0 mq.diag) ∧ ¬alg.test mq.a (qp.each 0 mq.diag)
+  decide
+
++ mq.checked : ∃ V, sc.Val db.new (db.newBelow 0) V ∧ alg.Value mq.a (V db.ap) ∧ ∀ s : ℝ, 0 < s →
+    spectral.Point (db.Ndata 0 s) (fun X => s*log (V X)) ∧ qp.holds (fun X => s*log (V X)) mq.diag
+  exact qp.checked 0 mq.diag mq.a mq.cert.1
+
++ mq.later : ∃ k : ℕ, ∀ n : ℕ, k ≤ n → qp.accept 0 mq.diag (qp.locate 0 mq.diag n)
+  exact qp.eventual 0 mq.diag ((qp.accept_iff 0 mq.diag).mpr ⟨mq.a,mq.cert.1⟩)
+
+#axioms qp.project_iff
+#axioms qp.checked
+#axioms qp.accept_iff
+#axioms qp.eventual
+#axioms qp.track
+#axioms qp.possible
+#axioms qp.necessary
+#axioms mq.checked
+#axioms mq.later
+#axioms qp.first
+#axioms qp.extend
+#axioms qp.some_at
+#axioms qp.each_at
+#axioms qp.nonempty
+#axioms qp.cover_iff
+#axioms qp.column_iff
+#axioms qp.force
+#axioms mq.extend
+#axioms mq.realize
+#axioms mq.all_scales

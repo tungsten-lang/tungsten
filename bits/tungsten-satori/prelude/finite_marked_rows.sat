@@ -1,0 +1,34 @@
+-- Distinct row labels remain necessary if a single index
+-- has no diagonal change. The opposite list must survive
+-- deletion of any two coordinates.
+import simple_walsh_distinct
+
++ fmr.see (k m : ℕ) (X Y : ℕ → ℕ → ℝ) (g : fsb.robust k m Y)
+    (i j : ℕ) (a : ∀ t < m, t ≠ i → t ≠ j →
+      finite_l2.dot k (X i) (Y t) = finite_l2.dot k (X j) (Y t)) (s : ℕ) :
+    finite_l2.dot k (X i) (Y s) = finite_l2.dot k (X j) (Y s)
+  let w := fun l => X i l-1*X j l
+  have e : ∀ t, finite_l2.dot k (Y t) w = finite_l2.dot k (X i) (Y t)-1*finite_l2.dot k (X j) (Y t)
+    intro t; rw [finite_l2.dot_comm,w_def,fp.subtract]
+  have z : finite_l2.dot k (Y s) w = 0
+    unfold finite_l2.dot; apply sum_below.eq_zero.real
+    intro l hl
+    have u : w l = 0
+      by_contra p; obtain ⟨o,r,v⟩ := g i j w l hl p
+      apply v; rw [e,a o r.1 r.2.1 r.2.2]; ring
+    rw [u]; ring
+  rw [e] at z; linarith
+
++ fmr.distinct (k m d : ℕ) (X Y : ℕ → ℕ → ℝ) (I : ℕ → ℕ)
+    (p : fsb.robust k (m+1) Y) (q : ∀ i < m+1, I i < d)
+    (s : ∀ i < m, (finite_l2.dot k (X i) (Y i))^2 ≠ 1)
+    (v : ∀ i < m+1, ∀ j < m+1, i ≠ j → (finite_l2.dot k (X i) (Y j))^2 = 1)
+    (t : ∀ i < m+1, ∀ j < m+1, I i = I j → ∀ o < m+1, o ≠ i → o ≠ j →
+      finite_l2.dot k (X i) (Y o) = finite_l2.dot k (X j) (Y o)) :
+    sws.listing (m+1) d I
+  refine ⟨q,?_⟩
+  intro i hi j hj e; by_contra bad
+  have u := fmr.see k (m+1) X Y p i j (t i hi j hj e)
+  by_cases a : i < m
+  · apply s i a; rw [u i]; exact v j hj i hi (by omega)
+  · apply s j (by omega); rw [←u j]; exact v i hi j hj bad

@@ -1,0 +1,51 @@
+-- The p map for a closed supply is the fixed diagonal, independent
+-- of its output. A single evaluation at p = 0 leaves it unchanged.
+import dyadic_wire_eval
+
+-> dt.closed_weights (M : dt.Layer) (r : ℕ) : dt.Weights :=
+  dt.Weights.mk (fun s => dt.site (M.D s (db.out r s))) (dt.end (M.A (db.outA r)))
+    (dt.end (M.B (db.outB r))) (fun i => db.bit (i = 0))
+
++ dt.closed_small (M : dt.Layer) (r h : ℕ) (p : dt.Height h M) :
+    dt.Small h (dt.closed_weights M r)
+  have u := dt.small M.D M.A M.B (M.P 0 0 0 0) r h p.site p.ends (p.port 0 0 0 0)
+  refine ⟨u.site,u.left,u.right,?_⟩; intro i; exact db.bit_height (i = 0) h
+
++ dt.evaluate_zero (b : ℕ) (a : ℝ) :
+    a = dt.dot (2^b) (fun i => db.bit (i = 0)) (fun _ => a)
+  symm; unfold dt.dot; apply dr.single _ 0 a _ (pow_pos.nat 2 b (by decide))
+  · simp [db.bit]
+  · intro i hi e; simp [db.bit,e]
+
++ dt.wire_recover (d : ℕ) (ys : list db.Cell) (hy : dt.clean ys) (n h : ℕ) (hn : 0 < n)
+    (M : dt.Layer) (r : ℕ) (u : dt.Height h M) :
+    dt.probe d (2^(dt.width (dr.rate d ys)*n)) (dt.closed_weights M r) (fun t => db.ab_entry d ys n t.r) =
+      dt.run d ys n ((length ys)^n) (dt.wire M) r 0 0 0 0
+  have e : (fun t : dt.Out => db.ab_entry d ys n t.r) =
+      dt.response d (db.at ys n) ((length ys)^n) (dt.flat (dt.wire dt.id_layer))
+    funext t; rw [←dt.closed_id d ys hy n t.r,←dt.glue d ys hy n _ dt.id_layer t.r]; rfl
+  rw [e]; unfold dt.run
+  have lin := dt.rule d (dt.width (dr.rate d ys)*n) h _ (dt.closed_small M r h u)
+  apply dt.substitute d _ _ _ (dt.wire M).D (dt.wire M).A (dt.wire M).B ((dt.wire M).P 0 0 0 0) r _ _ _ lin
+  intro z hz k hk
+  have v := dt.product_id d ys n hn M.D M.A M.B (M.P 0 0 0 0) r z k hz hk
+  refine ⟨v.site,v.left,v.right,?_⟩
+  intro i hi j hj; simp [dt.wire,dt.closed_weights,dt.flat]; exact dt.evaluate_zero (dt.width (dr.rate d ys)*n) (db.bit (j = i))
+
++ dt.closed_compose (d : ℕ) (ys zs : list db.Cell) (hy : dt.clean ys)
+    (n m h c : ℕ) (hn : 0 < n) (M N : dt.Layer) (u : dt.Height h M)
+    (ok : ∀ r, seg.error (c+(d+3)*(dt.width (dr.rate d ys)*n+h))
+      (db.ab_entry d ys n r) (dt.run d zs n m (dt.wire N) r 0 0 0 0)) (r : ℕ) :
+    seg.error c (dt.run d ys n ((length ys)^n) (dt.wire M) r 0 0 0 0)
+      (dt.run d zs n m (dt.wire (dt.merge (2^(dt.width (dr.rate d ys)*n)) M N)) r 0 0 0 0)
+  have lin := dt.rule d (dt.width (dr.rate d ys)*n) h _ (dt.closed_small M r h u)
+  have step := lin.error c (fun t => db.ab_entry d ys n t.r) (dt.response d (db.at zs n) m (dt.flat (dt.wire N)))
+    (by intro t; exact ok t.r)
+  set C := dt.wire (dt.merge (2^(dt.width (dr.rate d ys)*n)) M N) with eq
+  have last : ∀ z k i j, C.P 0 0 0 0 z k i j =
+      dt.dot (2^(dt.width (dr.rate d ys)*n)) (dt.closed_weights M r).P (fun x => (dt.flat (dt.wire N)).P x z k i j)
+    intro z k i j; rw [eq]; simp [dt.wire,dt.closed_weights,dt.flat]; exact dt.evaluate_zero (dt.width (dr.rate d ys)*n) (db.bit (j = i))
+  have p := dt.substitute d _ _ (dt.flat (dt.wire N)) C.D C.A C.B (C.P 0 0 0 0) r m (db.at zs n) _ lin
+    (by intro z hz k hk; refine ⟨?_,?_,?_,by intro i hi j hj; exact last z k i j⟩ <;> intro i hi j hj <;> rw [eq] <;> simp [dt.merge,dt.closed_weights,dt.wire,dt.flat])
+  rw [dt.wire_recover d ys hy n h hn M r u,p] at step
+  exact step

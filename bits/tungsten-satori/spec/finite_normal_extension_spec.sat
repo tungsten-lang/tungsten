@@ -1,0 +1,17 @@
+import finite_normal_extension
+
+-> nqt.zero (x : ℝ) : ℕ → ℝ := fun i => 0
+
++ nqt.null : fhn.normal 1 nqt.zero (fp.unit 0)
+  refine ⟨by decide,by intro x; exact fdj.zero 1 _,?_⟩
+  intro t; refine ⟨0,?_⟩; intro u
+  have a : ∀ v w, finite_l2.dot 1 v w = v 0*w 0
+    intro v w; have b : (1:ℕ) = 0+1 := by decide
+    rw [b,finite_l2.dot,sum_below_succ,sum_below_zero]; ring
+  rw [a,a,a,a,nqt.zero,fp.unit,if_pos (by rfl)]; ring
+
++ nqt.augmented : fci.onto 1 (fhn.aug nqt.zero (fp.unit 0))
+  exact fhn.onto 1 _ _ nqt.null
+
++ nqt.negative : fhn.aug nqt.zero (fp.unit 0) (0,3) 0 = -3
+  decide

@@ -1,0 +1,69 @@
+-- One distinguished split, 01 versus 234. The same amount
+-- fr.floor R of each of nine triangle inequalities pays for the
+-- possible deficit of the pentagonal inequality.
+import five_rank_test
+
+-> fr.Group (R b0 b1 b2 b3 b4 b5 b6 b7 b8 : ℝ) : Prop :=
+  fr.allowed R b0 ∧
+  fr.allowed R b1 ∧
+  fr.allowed R b2 ∧
+  fr.allowed R b3 ∧
+  fr.allowed R b4 ∧
+  fr.allowed R b5 ∧
+  fr.allowed R b6 ∧
+  fr.allowed R b7 ∧
+  fr.allowed R b8
+
+-> fr.Slab (A W Z : ℝ) : Prop := 2*log 2+W ≤ A ∧ Z ≤ log 7
+
++ fr.credit (R b t : ℝ) (e : fr.allowed R b) (u : 0 ≤ t) :
+    fr.floor R*t ≤ b*t
+  exact mul_le_mul_of_nonneg_right.real _ _ _ ((fr.charge R b).mp e) u
+
++ fr.resolve (x01 x02 x03 x04 x12 x13 x14 x23 x24 x34 : ℝ)
+    (d01 d02 d03 d04 d12 d13 d14 d23 d24 d34 : ℝ) (R : ℝ) (h : 0 < R)
+    (eq : R = (x02+x03+x04+x12+x13+x14)-2*(x01+x02+x03+x04+x12+x13+x14+x23+x24+x34))
+    (p : fr.Slab (d02+d03+d04+d12+d13+d14) d01 (d23+d24+d34))
+    (b : fr.Group R (x02+x12+x23+x24)
+      (x03+x13+x23+x34)
+      (x04+x14+x24+x34)
+      (x01+x03+x04+x12+x23+x24)
+      (x01+x02+x04+x13+x23+x34)
+      (x01+x02+x03+x14+x24+x34)
+      (x01+x02+x13+x14+x23+x24)
+      (x01+x03+x12+x14+x23+x34)
+      (x01+x04+x12+x13+x24+x34))
+    (t0 : 0 ≤ (d02+d12-d01))
+    (t1 : 0 ≤ (d03+d13-d01))
+    (t2 : 0 ≤ (d04+d14-d01))
+    (t3 : 0 ≤ (d03+d04-d34))
+    (t4 : 0 ≤ (d02+d04-d24))
+    (t5 : 0 ≤ (d02+d03-d23))
+    (t6 : 0 ≤ (d13+d14-d34))
+    (t7 : 0 ≤ (d12+d14-d24))
+    (t8 : 0 ≤ (d12+d13-d23)) :
+    0 ≤ d01*x01+d02*x02+d03*x03+d04*x04+d12*x12+d13*x13+d14*x14+d23*x23+d24*x24+d34*x34
+  have a : 2*(d01*x01+d02*x02+d03*x03+d04*x04+d12*x12+d13*x13+d14*x14+d23*x23+d24*x24+d34*x34) =
+      R*((d02+d03+d04+d12+d13+d14)-(d01+d23+d24+d34)) +
+      (x02+x12+x23+x24)*(d02+d12-d01) +
+      (x03+x13+x23+x34)*(d03+d13-d01) +
+      (x04+x14+x24+x34)*(d04+d14-d01) +
+      (x01+x03+x04+x12+x23+x24)*(d03+d04-d34) +
+      (x01+x02+x04+x13+x23+x34)*(d02+d04-d24) +
+      (x01+x02+x03+x14+x24+x34)*(d02+d03-d23) +
+      (x01+x02+x13+x14+x23+x24)*(d13+d14-d34) +
+      (x01+x03+x12+x14+x23+x34)*(d12+d14-d24) +
+      (x01+x04+x12+x13+x24+x34)*(d12+d13-d23)
+    rw [eq]; ring
+  have u := fr.reserve R _ _ _ (by linarith) p.1 p.2
+  obtain ⟨h0,h1,h2,h3,h4,h5,h6,h7,h8⟩ := b
+  have r0 := fr.credit _ _ _ h0 t0
+  have r1 := fr.credit _ _ _ h1 t1
+  have r2 := fr.credit _ _ _ h2 t2
+  have r3 := fr.credit _ _ _ h3 t3
+  have r4 := fr.credit _ _ _ h4 t4
+  have r5 := fr.credit _ _ _ h5 t5
+  have r6 := fr.credit _ _ _ h6 t6
+  have r7 := fr.credit _ _ _ h7 t7
+  have r8 := fr.credit _ _ _ h8 t8
+  linarith

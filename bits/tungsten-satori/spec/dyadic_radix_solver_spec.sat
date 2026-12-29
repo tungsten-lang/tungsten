@@ -1,0 +1,71 @@
+-- Radices, orientation, certificate failures and solver boundaries.
+import dyadic_radix_solver
+import dyadic_radix_excess
+import dyadic_graph_radix_solver
+import dyadic_radix_word
+import dyadic_radix_dual
+
++ rsp.one : dlx.coeff (dlx.radix 1) 0 1 1 = 1 ∧ dlx.coeff (dlx.radix 1) 0 0 1 = 0
+  decide
+
++ rsp.rows : dlx.coeff (dlx.radix 10) 4 0 4 = 1 ∧ dlx.coeff (dlx.radix 10) 10 9 0 = 0 ∧
+    dlx.coeff (dlx.radix 79) 0 79 79 = 1
+  decide
+
++ rsp.invalid : ¬ dlx.ready (dlx.Plan.mk 0 1 1 0 0 1 16 1 1 1 2) ∧
+    ¬ dlx.ready (dlx.Plan.mk 10 18440 9220 4610 4610 (2^14926) (2^12703) 2 1 1 51180)
+  decide
+
++ rsp.mask : trw.mask_mass 1 2 3 3 5 = 18
+  decide
+
++ rsp.affine : wlp.majorant 853 442 1000 101 5 ∧ wlp.majorant 147 1558 1000 51 55 ∧
+    ¬ wlp.majorant 853 400 1000 101 5
+  decide
+
+-> rsp.ten : dlx.Plan := dlx.Plan.mk 10 18440 9220 4610 4610 (2^14926) (2^12703) 2 1 1 51181
+
++ rsp.fit : dlx.fits rsp.ten 15314 15314 30628 ∧ ¬ dlx.fits rsp.ten 15315 15314 30628
+  decide
+
++ rsp.budget : dlx.budget rsp.ten 7657 1 2 2 4 103 ∧ ¬ dlx.budget rsp.ten 7657 1 2 2 4 102
+  decide
+
++ rsp.direct (d : ℕ) :
+    db.newBelow d (dnet.tensor (dnet.Word.mk 1 2 2 4)) (dnet.tensor (dnet.unit 103))
+  exact db.radix_word rsp.ten 7657 1 2 2 4 103 (by decide) d
+
++ rsp.rate : db.hull_rate db.radix_bounds 2 2 4 = envp.Rate.mk 127 19 ∧
+    db.hull_rate db.radix_bounds 4 2 2 = envp.Rate.mk 127 19
+  decide
+
++ rsp.sym : db.hull_rate db.radix_bounds 1 1 1 = envp.Rate.mk 89 37
+  decide
+
++ rsp.mix : db.hull_rate db.radix_bounds 4 4 7 = envp.Rate.mk 6374 513 ∧
+    db.hull_rate db.radix_bounds 4 4 5 = envp.Rate.mk 10541 999
+  decide
+
++ rsp.tail : db.hull_rate db.radix_bounds 1 1 32 = envp.Rate.mk 365 11
+  decide
+
++ rsp.gain : db.laser_decide 0 (dnet.Word.mk 1 2 2 4) (dnet.unit 105) = dnet_unknown ∧
+    db.radix_decide 0 (dnet.Word.mk 1 2 2 4) (dnet.unit 105) = dnet_yes
+  decide
+
++ rsp.open : db.radix_decide 0 (dnet.Word.mk 1 2 2 4) (dnet.unit 102) = dnet_unknown
+  decide
+
++ rsp.cancel : db.radix_decide 1 (dnet.Word.mk 2 5 4 7) (dnet.Word.mk 206 3 2 3) = dnet_yes
+  decide
+
++ rsp.no : db.radix_decide 0 (dnet.unit 5) (dnet.Word.mk 1 1 1 1) = dnet_no ∧
+    db.radix_decide 0 (dnet.unit 0) (dnet.unit 2) = dnet_unknown
+  decide
+
++ rsp.limit : db.excess_limit 370 333 db.radix_bounds = 224
+  decide
+
++ rsp.word (d : ℕ) :
+    db.newBelow d (dnet.tensor (dnet.Word.mk 1 2 2 4)) (dnet.tensor (dnet.unit 103))
+  exact db.radix_yes d _ _ (by decide)

@@ -1,0 +1,45 @@
+-- A singleton diagonal has zero price. Replace it by a zero
+-- multiplicity pinned page so the wide-support solver applies.
+import dyadic_hyperfan_refinement
+
+-> db.trim_supports (d : ℕ) (P : ℕ → ℕ → Prop) (j i : ℕ) : Prop :=
+  if dhx.wide d (P j) then P j i else dj.ends d (d+1) i
+-> db.trim_weights (d : ℕ) (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (j : ℕ) : ℕ :=
+  if dhx.wide d (P j) then c j else 0
+
++ db.trim_family (d n : ℕ) (P : ℕ → ℕ → Prop) : dhx.family d n (db.trim_supports d P)
+  intro j hj; unfold dhx.wide; unfold db.trim_supports; by_cases t : dhx.wide d (P j)
+  · simp only [if_pos t]
+  · simp only [if_neg t]; exact ⟨d,by omega,d+1,by omega,by left; rfl,by right; rfl,by omega⟩
+
++ dhx.singleton_free (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (P : ℕ → Prop)
+    (live : dhx.live d P) (thin : ¬dhx.wide d P) : du.cost H P = 0
+  obtain ⟨i,hi,p⟩ := live; apply dhx.free d i hi s H h P live; intro j hj q
+  have e : i = j := by by_contra t; exact thin ⟨i,hi,j,hj,p,q,t⟩
+  rw [←e]; exact dj.loop_price d i hi s H h
+
++ db.trim_price (d n : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) (live : ∀ j < n, 0 < c j → dhx.live d (P j)) :
+    dhx.bill n P c H = dhx.bill n (db.trim_supports d P) (db.trim_weights d P c) H
+  unfold dhx.bill; apply sum_below.congr; intro j hj; unfold db.trim_weights
+  by_cases t : dhx.wide d (P j)
+  · have e : ∀ i < d+2, db.trim_supports d P j i ↔ P j i
+      intro i hi; unfold db.trim_supports; rw [if_pos t]
+    rw [if_pos t,du.congr d s H h _ _ e]
+  · rw [if_neg t,cast_zero.real,zero_mul.real]; by_cases z : c j = 0
+    · rw [z,cast_zero.real,zero_mul.real]
+    · rw [dhx.singleton_free d s H h (P j) (live j hj (by omega)) t,mul_zero.real]
+
++ db.trim_hyperfan (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (live : ∀ j < n, 0 < c j → dhx.live d (P j)) :
+    db.oldBelow d (db.hyperfan d u v t n P c) (db.fan d a b k) ↔
+      db.oldBelow d (db.hyperfan d u v t n (db.trim_supports d P) (db.trim_weights d P c)) (db.fan d a b k)
+  rw [db.duality_old d 1 (by decide),db.duality_old d 1 (by decide)]
+  have e : ∀ H, spectral.Point (db.Odata d 1) H →
+      H (db.hyperfan d u v t n P c) = H (db.hyperfan d u v t n (db.trim_supports d P) (db.trim_weights d P c))
+    intro H h; rw [db.hyperfan_price d u v t n P c 1 H h,
+      db.hyperfan_price d u v t n (db.trim_supports d P) (db.trim_weights d P c) 1 H h,db.trim_price d n 1 H h P c live]
+  constructor
+  · intro g H h; rw [←e H h]; exact g H h
+  · intro g H h; rw [e H h]; exact g H h

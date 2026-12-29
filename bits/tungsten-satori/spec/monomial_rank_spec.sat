@@ -1,0 +1,176 @@
+import power_distance
+
+-> rxt.x : sc.Expr := sc_arg 0
+-> rxt.y : sc.Expr := sc_arg 1
+-> rxt.axis : qp.Rule := qp_eq rxt.x sc_one
+-> rxt.other : qp.Rule := qp_eq rxt.y sc_one
+-> rxt.axes : qp.Rule := qp_or rxt.axis rxt.other
+-> rxt.origin : qp.Rule := qp_and rxt.axis rxt.other
+-> rxt.no : qp.Rule := qp_lt sc_one sc_one
+-> rxt.all : qp.Rule := qp_eq sc_one sc_one
+-> rxt.band : qp.Rule := qp_and (qp_lt (dg.power rxt.y 2) rxt.x) (qp_lt rxt.x (dg.power rxt.y 3))
+-> rxt.closed : qp.Rule := qp_or rxt.band (qp_or (dg.graph 2) (dg.graph 3))
+-> rxt.canceled : qp.Rule := qp_eq (sc_sum rxt.x rxt.x) (sc_product (sc_sum sc_one sc_one) rxt.y)
+-> rxt.skew : qp.Rule := qp_eq (sc_sum rxt.x rxt.x) rxt.y
+-> rxt.mixed : qp.Rule := qp_eq (sc_sum rxt.x rxt.y) (sc_sum sc_one sc_one)
+-> rxt.sqrt : qp.Rule := qp_eq (sc_product rxt.x rxt.x) (sc_sum sc_one sc_one)
+-> rxt.cross : qp.Rule := qp_eq (sc_product (dg.power rxt.y 5) rxt.x) (dg.power rxt.x 4)
+-> rxt.cell : ray.Proof := ray_inner (2/3,3/4)
+-> rxt.dot : ray.Proof := ray_inner (2/3,2/3)
+
++ rxt.recognize : mr.ready rxt.band ∧ mr.ready rxt.canceled ∧ mr.ready rxt.cross
+  decide
+
++ rxt.unequal : ¬mr.ready rxt.skew
+  decide
+
++ rxt.sum : ¬mr.ready rxt.mixed
+  decide
+
++ rxt.fallback : ¬mr.ready rxt.sqrt ∧ mr.rule 1 rxt.sqrt pg_many
+  decide
+
++ rxt.cancel : mr.distance 0 rxt.canceled (dg.graph 1) = pg_empty
+  decide
+
++ rxt.normal : mr.cuts rxt.cross = [5/8]
+  decide
+
++ rxt.axes0 : mr.dimension 0 rxt.axes = pg_finite
+  decide
+
++ rxt.axes1 : mr.dimension 1 rxt.axes = pg_curve
+  decide
+
++ rxt.zero0 : mr.dimension 0 rxt.origin = pg_empty
+  decide
+
++ rxt.zero1 : mr.dimension 1 rxt.origin = pg_finite
+  decide
+
++ rxt.open0 : mr.dimension 0 rxt.band = pg_open
+  decide
+
++ rxt.open1 : mr.dimension 1 rxt.band = pg_open
+  decide
+
++ rxt.neg : mr.dimension 0 (qp_not rxt.axes) = pg_open
+  decide
+
++ rxt.transverse : mr.dimension 0 rxt.cross = pg_curve
+  decide
+
++ rxt.first : mr.dimension 0 (dg.meet 2 3) = pg_empty
+  decide
+
++ rxt.touch : mr.dimension 1 (dg.meet 2 3) = pg_finite
+  decide
+
++ rxt.self : mr.dimension 0 (dg.meet 7 7) = pg_curve
+  decide
+
++ rxt.axis_zero : mr.dimension 0 (dg.graph 0) = pg_finite
+  decide
+
++ rxt.axis_one : mr.dimension 1 (dg.graph 0) = pg_curve
+  decide
+
++ rxt.first0 : mr.dimension 0 (dg.meet 0 1) = pg_empty
+  decide
+
++ rxt.first1 : mr.dimension 1 (dg.meet 0 1) = pg_finite
+  decide
+
++ rxt.big : mr.rule 0 (dg.graph 32) pg_many
+  decide
+
++ rxt.axes_diff : mr.distance 0 rxt.axes rxt.no = pg_finite
+  decide
+
++ rxt.curves : mr.distance 0 (dg.graph 3) (dg.graph 11) = pg_curve
+  decide
+
++ rxt.boundary : mr.distance 0 rxt.closed rxt.band = pg_curve
+  decide
+
++ rxt.area : mr.agrees 0 rxt.closed rxt.band pg_area
+  decide
+
++ rxt.fewer : ¬mr.agrees 0 rxt.closed rxt.band pg_many
+  decide
+
++ rxt.all_ok : mr.valid 0 (qp_not rxt.origin) ∧ ¬mr.valid 1 (qp_not rxt.origin)
+  decide
+
++ rxt.identical : mr.valid 0 (qp_or rxt.band (qp_not rxt.band))
+  decide
+
++ rxt.origin_witness : mr.find 1 rxt.origin pg_some = ray_zero
+  decide
+
++ rxt.no_origin : ¬mr.check 0 rxt.all pg_some ray_zero
+  decide
+
++ rxt.axis_witness : mr.check 0 rxt.axis pg_some ray_left
+  decide
+
++ rxt.axis_thin : ¬mr.check 0 rxt.axis pg_many ray_left
+  decide
+
++ rxt.axis_thick : mr.check 1 rxt.axis pg_many ray_left
+  decide
+
++ rxt.other_witness : mr.check 0 rxt.other pg_some ray_right
+  decide
+
++ rxt.unsafe : ¬mr.check 0 rxt.skew pg_area rxt.cell
+  decide
+
++ rxt.cell_result : mr.find 0 rxt.band pg_area = rxt.cell
+  decide
+
++ rxt.cert : mr.check 0 rxt.band pg_area rxt.cell
+  decide
+
++ rxt.subcell : mr.check 0 rxt.band pg_area (ray_inner (7/10,11/15))
+  decide
+
++ rxt.cross_bad : ¬mr.check 0 rxt.band pg_area (ray_inner (3/5,4/5))
+  decide
+
++ rxt.dot_yes : mr.check 0 (dg.graph 2) pg_many rxt.dot
+  decide
+
++ rxt.dot_bad : ¬mr.check 0 (dg.graph 2) pg_area rxt.dot
+  decide
+
++ rxt.point_miss : ¬mr.check 0 rxt.band pg_some rxt.dot
+  decide
+
++ rxt.exact : mr.confirm 0 (dg.graph 2) (dg.graph 3) pg_many rxt.dot
+  decide
+
++ rxt.point_ok : mr.confirm 0 rxt.closed rxt.band pg_many rxt.dot
+  decide
+
++ rxt.open_difference : mr.confirm 0 rxt.band rxt.no pg_area (mr.find 0 (qp.changed rxt.band rxt.no) pg_area)
+  decide
+
++ rxt.attained : qp.simultaneous 0 rxt.band (ray.point rxt.cell)
+  exact mr.verified 0 rxt.band pg_area rxt.cell rxt.cert
+
++ rxt.not_substitutable : ¬qp.agrees 0 rxt.closed rxt.band pg_many
+  rw [←mr.agrees_iff]; exact rxt.fewer
+
++ rxt.dimension : qp.dimension 0 (dg.meet 2 3) = pg_empty
+  rw [←mr.dimension_eq]; exact rxt.first
+
++ rxt.nonempty (s : ℝ) (hs : 0 < s) : ∃ z, qp.attained 1 s (dg.meet 2 3) z
+  exact ⟨(1,1),(dg.intersection 1 2 3 (by decide) s hs 1 1).mpr ⟨by decide,rfl,rfl⟩⟩
+
+#axioms rxt.cert
+#axioms rxt.exact
+#axioms rxt.attained
+#axioms rxt.not_substitutable
+#axioms rxt.dimension
+#axioms rxt.nonempty

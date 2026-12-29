@@ -1,0 +1,86 @@
+-- Keep the original notion of substitutability. Run only the test
+-- asked for on each oriented difference and verify any returned pair.
+import planned_dyadic
+
+-> nx.fails (d : ℕ) (f g : qp.Rule) (t : pg.Test) (s : qp.Side) : Prop :=
+  nx.rule d (qp.isolate f g s) t
+
++ nx.fails_iff (d : ℕ) (f g : qp.Rule) (t : pg.Test) (s : qp.Side) :
+    nx.fails d f g t s ↔ qp.fails d f g t s
+  unfold nx.fails; unfold qp.fails; rw [nx.rule_iff,qp.split_eq]
+
+-> nx.agrees (d : ℕ) (f g : qp.Rule) (t : pg.Test) : Prop :=
+  ¬nx.fails d f g t qp_left ∧ ¬nx.fails d f g t qp_right
+
++ nx.agrees_iff (d : ℕ) (f g : qp.Rule) (t : pg.Test) :
+    nx.agrees d f g t ↔ qp.agrees d f g t
+  unfold nx.agrees; rw [nx.fails_iff,nx.fails_iff]; have h := qp.sides d f g t; tauto
+
++ nx.substitute_iff (d : ℕ) (f g : qp.Rule) (t : pg.Test) :
+    nx.agrees d f g t ↔ ∀ h, nx.rule d (qp_and h f) t ↔ nx.rule d (qp_and h g) t
+  rw [nx.agrees_iff,qp.substitute_iff]; simp only [nx.rule_iff]
+
+-> nx.direction (d : ℕ) (f g : qp.Rule) (t : pg.Test) : qp.Side :=
+  if nx.fails d f g t qp_left then qp_left else qp_right
+
++ nx.direction_eq (d : ℕ) (f g : qp.Rule) (t : pg.Test) :
+    nx.direction d f g t = qp.direction d f g t
+  unfold nx.direction; rw [nx.fails_iff]; rfl
+
++ nx.confirm_iff (d : ℕ) (f g : qp.Rule) (t : pg.Test) :
+    ¬qp.agrees d f g t ↔ ∃ c, nx.confirm d f g t c
+  constructor
+  · intro h; have k := (qp.direction_iff d f g t).mpr h
+    unfold qp.fails at k; rw [qp.split_eq,nx.evidence_iff] at k
+    obtain ⟨p,w⟩ := k; refine ⟨qp.Conflict.mk (qp.direction d f g t) p,?_⟩
+    unfold nx.confirm; exact w
+  · intro h; obtain ⟨c,w⟩ := h
+    have k := (nx.restriction d f g t c w).1
+    change pg.flag (qp.dimension d (qp.isolate f g c.side)) t at k
+    rw [←qp.split_eq] at k
+    obtain ⟨p,u⟩ := (qp.conflict_iff d f g t c.side).mp k
+    exact qp.refutes d f g t (qp.Conflict.mk c.side p) u
+
+-> nx.attempt (d : ℕ) (f g : qp.Rule) (t : pg.Test) (s : qp.Side) (n : ℕ) : qp.Conflict :=
+  qp.Conflict.mk s (nx.exhibit d (qp.isolate f g s) t n)
+
++ nx.assemble (d : ℕ) (f g : qp.Rule) (t : pg.Test) (s : qp.Side) (p : ev.Proof)
+    (h : nx.evidence d (qp.isolate f g s) t p) : nx.confirm d f g t (qp.Conflict.mk s p)
+  unfold nx.confirm; exact h
+
++ nx.attempt_complete (d : ℕ) (f g : qp.Rule) (t : pg.Test) (s : qp.Side) (h : qp.fails d f g t s) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → nx.confirm d f g t (nx.attempt d f g t s n)
+  unfold qp.fails at h; rw [qp.split_eq] at h
+  obtain ⟨k,p⟩ := nx.exhibit_complete d (qp.isolate f g s) t h
+  refine ⟨k,?_⟩; intro n j; unfold nx.attempt
+  exact nx.assemble d f g t s _ (p n j)
+
+-> nx.diagnose (d : ℕ) (f g : qp.Rule) (t : pg.Test) (n : ℕ) : qp.Diagnosis :=
+  if nx.agrees d f g t then qp_agree else
+    qp.report (nx.confirm d f g t) (nx.attempt d f g t (nx.direction d f g t) n)
+
++ nx.correct_at (d : ℕ) (f g : qp.Rule) (t : pg.Test) (n : ℕ) :
+    qp.correct (qp.agrees d f g t) (nx.confirm d f g t) (nx.diagnose d f g t n)
+  unfold nx.diagnose; rw [nx.agrees_iff]; by_cases k : qp.agrees d f g t
+  · rw [if_pos k]; exact k
+  · rw [if_neg k]; exact qp.report_ok _ _ _ k
+
++ nx.agree_iff (d : ℕ) (f g : qp.Rule) (t : pg.Test) (n : ℕ) :
+    nx.diagnose d f g t n = qp_agree ↔ qp.agrees d f g t
+  constructor
+  · intro h; have k := nx.correct_at d f g t n; rw [h] at k; exact k
+  · intro h; unfold nx.diagnose; rw [nx.agrees_iff,if_pos h]
+
++ nx.diagnose_sound (d : ℕ) (f g : qp.Rule) (t : pg.Test) (n : ℕ) (c : qp.Conflict)
+    (h : nx.diagnose d f g t n = qp_conflict c) : nx.confirm d f g t c
+  have k := nx.correct_at d f g t n; rw [h] at k; exact k
+
++ nx.diagnose_complete (d : ℕ) (f g : qp.Rule) (t : pg.Test) :
+    ¬qp.agrees d f g t ↔ ∃ k : ℕ, ∀ n : ℕ, k ≤ n → ∃ c, nx.diagnose d f g t n = qp_conflict c
+  constructor
+  · intro h; obtain ⟨k,p⟩ := nx.attempt_complete d f g t _ ((qp.direction_iff d f g t).mpr h)
+    refine ⟨k,?_⟩; intro n j
+    refine ⟨nx.attempt d f g t (qp.direction d f g t) n,?_⟩
+    unfold nx.diagnose; rw [nx.agrees_iff,if_neg h,nx.direction_eq]; unfold qp.report; rw [if_pos (p n j)]
+  · intro h; obtain ⟨k,p⟩ := h; obtain ⟨c,u⟩ := p k (by omega)
+    exact (nx.confirm_iff d f g t).mpr ⟨c,nx.diagnose_sound d f g t k c u⟩

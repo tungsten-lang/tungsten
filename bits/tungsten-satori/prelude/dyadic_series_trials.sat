@@ -1,0 +1,62 @@
+-- Each copy is translated independently. Its height is unchanged.
+import dyadic_form_maps
+
+-> da.Trial (d o : ℕ) (xs ys : list db.Cell) (n m h c : ℕ) : Prop :=
+  ∃ M, dt.Height h M ∧ ∀ r w x y l, seg.error c (da.raw d o xs n r w x y l)
+    (dt.run d ys n (m*(length ys)^n) (da.plug o M) r w x y l)
+
++ da.pack_plug (o k : ℕ) (F : ℕ → dt.Layer) :
+    da.plug o (dt.stack k F) = dt.stack k (fun j => da.plug o (F j))
+  unfold da.plug; by_cases h : o = 1
+  · simp only [if_pos h,dt.stack]
+  · simp only [if_neg h,dt.stack_wire]
+
++ da.shift_plug (o k : ℕ) (M : dt.Layer) :
+    dt.shift (da.plug o M) k = da.plug o (dt.shift M k)
+  unfold da.plug; by_cases h : o = 1
+  · rw [if_pos h,if_pos h]
+  · rw [if_neg h,if_neg h,dt.shift_wire]
+
++ da.to_trial (d o : ℕ) (xs ys : list db.Cell) (p : da.Good o xs) (q : 0 < length ys)
+    (n m h c : ℕ) (t : da.Cert (da.arity d o) m h c (da.series d o xs n) (da.series d o ys n)) :
+    da.Trial d o xs ys n m h c
+  obtain ⟨W,u,v⟩ := t
+  refine ⟨dt.stack ((length ys)^n) (fun j => da.pack d (W j)),?_,?_⟩
+  · apply dt.stack_height; intro j; exact da.pack_height d h (W j) (u j)
+  · intro r w x y l; have e := v (da.addr d r w x y l)
+    rw [da.address d o xs p n r w x y l] at e
+    rw [da.pack_plug]
+    have a := dt.pack d ys q n m 1 (fun j => da.plug o (da.pack d (W j))) r w x y l
+    rw [mul_one.nat,one_mul.nat] at a
+    rw [a]
+    have eq : ∀ j, da.act (da.arity d o) (da.series d o ys n) (W j) (da.addr d r w x y l) =
+        dt.run d ys n ((length ys)^n) (da.plug o (da.pack d (W j))) r w x y l
+      intro j; exact da.action d o n ys _ _ _ _ _ _ _ _ (da.packed d o ((length ys)^n) (W j) r w x y l)
+    simp only [eq] at e; exact e
+
++ da.valid_value (d o : ℕ) (xs : list db.Cell) (p : da.Good o xs) (n : ℕ) (x : ℕ → ℕ)
+    (v : ∀ s < da.arity d o, da.valid d s (x s)) :
+    da.value (da.arity d o) (da.series d o xs n) x =
+      da.raw d o xs n (da.row d x) (da.z (x (d+2))) (da.x (x (d+2))) (da.y (x (d+2))) (da.a (x (d+2)))
+  rw [←da.address d o xs p]
+  unfold da.value; congr 1; funext y; unfold db.bit; congr 1; apply da.check
+  intro s hs; rw [da.from_row d o x v s hs]
+
++ da.of_trial (d o : ℕ) (xs ys : list db.Cell) (p : da.Good o xs) (q : 0 < length ys)
+    (n m h c : ℕ) (t : da.Trial d o xs ys n m h c) :
+    da.Cert (da.arity d o) m h c (da.series d o xs n) (da.series d o ys n)
+  obtain ⟨M,u,v⟩ := t
+  refine ⟨fun j s i a => db.bit (da.valid d s i)*da.unpack d (dt.shift M (j*(length ys)^n)) s i a,?_,?_⟩
+  · intro j s i a; exact dr.mask _ _ _ (da.unpack_height d h _ (dt.shift_height M h (j*(length ys)^n) u) s i a)
+  · intro x
+    have eq : ∀ j, da.act (da.arity d o) (da.series d o ys n)
+        (fun s i a => db.bit (da.valid d s i)*da.unpack d (dt.shift M (j*(length ys)^n)) s i a) x =
+        db.bit (∀ s < da.arity d o, da.valid d s (x s))*
+          dt.run d ys n ((length ys)^n) (dt.shift (da.plug o M) (j*(length ys)^n))
+            (da.row d x) (da.z (x (d+2))) (da.x (x (d+2))) (da.y (x (d+2))) (da.a (x (d+2)))
+      intro j; rw [da.mask _ _ (da.finite_series d o ys n) (da.unpack d (dt.shift M (j*(length ys)^n))) (da.valid d) x,da.shift_plug]
+      rw [da.action d o n ys _ _ _ _ _ _ _ _ (da.unpacked d o ((length ys)^n) (dt.shift M (j*(length ys)^n)) x)]
+    simp only [eq,sum_const_mul.real]; rw [←dt.unpack d ys q]
+    by_cases e : ∀ s < da.arity d o, da.valid d s (x s)
+    · rw [da.valid_value d o xs p n x e]; unfold db.bit; rw [if_pos e,one_mul.real]; exact v _ _ _ _ _
+    · rw [da.invalid d o xs n x e]; unfold db.bit; rw [if_neg e,zero_mul.real]; exact dr.exact _ _

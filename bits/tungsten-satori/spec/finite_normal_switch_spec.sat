@@ -1,0 +1,7 @@
+import finite_normal_switch
+
++ xtt.cancel : finite_l2.dot 2 (fun i => 1) (fbi.map 2 fp.unit (fun i => (i:ℝ)+1-3*fp.unit 0 i)) = 0
+  decide
+
++ xtt.scale : finite_l2.dot 2 (fp.unit 0) (fbi.map 2 fp.unit (fun i => (fun j => 1) i-3*fp.unit 0 i)) = -2
+  rw [fxt.subtract]; decide

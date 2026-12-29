@@ -1,0 +1,65 @@
+-- Use the same support inverse for the normal projections, the
+-- second moment and both width tests.
+import finite_reflection_pair
+
++ fjp.build (k n d : ℕ) (o : 0 < n) (lt : d < k)
+    (T : ℕ → ℕ → ℕ → ℝ) (a r b : ℝ) (h : smq.data k (n+d) T r b)
+    (t : ∀ i < n, smq.tr k (T i) = a) (x : a^2 = (k:ℝ)+2) (pa : 0 < a)
+    (pr : 0 < r) (ar : a^2 = r+1)
+    (A : ℕ → ℕ → ℝ) (a0 : ∀ i < n, T i = smq.dyad (A i)) (detect : flr.detect k n A)
+    (M : ℕ → ℕ → ℕ → ℝ) (m0 : M = fbt.tail n T) (v : ∀ i < d, smq.sym (M i))
+    (e : fbt.cross k d M)
+    (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = r*fp.unit i j+1)
+    (t0 : ∀ i < d, smq.tr k (M i) = a)
+    (z : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1)
+    (l : 22 ≤ d) (pr0 : 48 ≤ r) (room : (d:ℝ)*((d:ℝ)-1) < 11*r)
+    (L : ℕ → (ℕ → ℝ) → ℕ → ℝ) (le : L = fun i => fbt.B k M (A i))
+    (tests : fhn.tests d n L A)
+    (eq : ∀ i < n, ∀ j < n, ∀ w, finite_l2.dot d w (L i (A i)) = finite_l2.dot d w (L j (A j)))
+    (active : ∀ w, finite_l2.dot d w w = 1 → ∃ i < n, fhn.active d w (L i)) :
+    ∃ i < n, fvc.signs d n A (fbt.B k M) (A i)
+  let H := fbt.total d M
+  have hs : fsv.sym k H
+    intro i hi j hj; rw [H_def,fbt.total]; apply sum_below.congr; intro u hu; rw [v u hu i j]
+  obtain ⟨rank,P,X,inv,y⟩ := fsv.inverse k H hs
+  let U := fun i => fbt.rows k M (A i)
+  have form : ∀ i < n, fsv.gram k d (U i) H
+    intro i hi j hj k0 hl; rw [U_def,H_def]; exact fbt.sum k d M v e _ (z i hi) j k0 hj hl
+  let N := fun i => fva.normal k (U i) X
+  have pj : ∀ i < n, fov.normal k d (U i) (N i) ∧ smq.tr d (N i) = (d:ℝ)-smq.tr k P
+    intro i hi; rw [N_def]; exact fva.project k d (U i) H P X (form i hi) inv
+  have nn := fov.positive d (N 0)
+  rw [fov.tr d _ (pj 0 o).1.1,(pj 0 o).2] at nn
+  have less : smq.tr k P < (k:ℝ) := by linarith [(cast_lt.real _ _).mpr lt]
+  have tr := fva.trace k d M a r ar pr g t0 H P X H_def inv
+  obtain ⟨j,m,cap,nz,size,span,fit,extra⟩ := fjp.budget d r _ l pr0 room tr
+  have cover : ∀ i < n, fcm.range d (j+1) (L i)
+    rw [le]; intro i hi
+    have h0 := fsv.cover k d (j+1) (U i) H P X (form i hi) inv (by linarith)
+      (by rw [cast_add.real,cast_one.real]; linarith)
+    rw [U_def] at h0; exact h0
+  apply fjp.select k n d j m (by omega) o size span fit extra A detect M v e L le tests eq active cover
+  intro thick; rw [le] at thick tests eq
+  have low : ∀ i < n, ∀ j < n, 2 ≤ smq.inner d (N i) (N j)
+    intro i hi j hj; rw [U_def] at pj
+    exact fjn.floor k d _ _ _ _ (pj i hi).1 (pj j hj).1 (thick i hi j hj)
+  have val := fva.bound k n d T a r b h t x pa pr ar A a0 detect M m0 v g t0 z H P X H_def inv less
+    U U_def form N _ 2 pj low 3 4
+  obtain ⟨c,j0,B,L0,l0,s0,u0,size0,large,cap0,pc,pb,pl,eq0,room0,small,energy⟩ :=
+    fjp.cases d rank r a (smq.tr k P) l pr0 (by linarith) (by linarith) y room tr (by linarith)
+  obtain ⟨i,hi,j1,hj,cost⟩ := fjp.choose k n d T a r b h t x pa pr ar A a0 detect M e m0 v g t0 z H P X
+    H_def inv less U U_def form N _ l0 B s0 u0 pj o pb small energy
+  have range : fcm.range d (c+1+1) (fbi.map k (U i))
+    apply fsv.cover k d (c+1+1) (U i) H P X (form i hi) inv
+    · linarith
+    rw [cast_add.real,cast_add.real,cast_one.real]; linarith
+  have first := pj i hi
+  have next := pj j1 hj
+  have cap1 : smq.tr d (N i) ≤ (c:ℝ)+2 := by rw [first.2]; exact cap0
+  rw [U_def] at first next range cost
+  obtain ⟨full,s,f,minor,big,cut⟩ := fjp.pair k d c j0 (fbt.rows k M (A i)) (fbt.rows k M (A j1)) X
+    (N i) (N j1) first.1 next.1 (by rw [N_def,U_def]) (tests.1 i hi j1 hj) (thick i hi j1 hj)
+    range B L0 pc pb pl eq0 room0 cap1 large cost
+  refine ⟨i,hi,?_⟩
+  exact (fjp.double k n d c j0 (by omega) size0 A detect M v e (A i) (A j1) (tests.1 i hi j1 hj) (tests.1 i hi)
+    (tests.1 j1 hj) tests.1 (by intro u hu; exact eq u hu i hi) (thick i hi j1 hj) full s f minor big cut)

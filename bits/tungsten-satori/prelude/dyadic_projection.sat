@@ -1,0 +1,154 @@
+-- Exact restrictions along an injection of the word blocks.
+-- Each independent local map checks its own tag. The selector at p
+-- also keeps both bundle indices and the unrestricted slice.
+import dyadic_ranked
+
++ dc.grid_vanish (dim : ℕ → ℕ) (d : ℕ) :
+    ∀ f : (ℕ → ℕ) → ℝ, (∀ q, (∀ s < d, q s < dim s) → f q = 0) → db.grid dim d f = 0
+  induction d with f h d ih f h
+  · exact h (fun _ => 0) (by intro s hs; omega)
+  · rw [succ_eq_add_one.nat]; simp only [db.grid]
+    apply sum_below.eq_zero.real; intro i hi; apply ih; intro v hv
+    apply h; intro s hs
+    by_cases e : s = d
+    · rw [if_pos e,e]; exact hi
+    · rw [if_neg e]; exact hv s (by omega)
+
+-> dc.D (g : ℕ → ℕ) (s r z i : ℕ) : ℝ := db.bit (db.fst r = g z ∧ i = db.snd r)
+-> dc.A (g : ℕ → ℕ) (r z a i : ℕ) : ℝ :=
+  db.bit (db.fst r = g z ∧ a = db.fst (db.snd r) ∧ i = db.snd (db.snd r))
+-> dc.P (m : ℕ) (f : ℕ → ℕ) (w x y l z k i j : ℕ) : ℝ := db.bit (w < m ∧ z = f w ∧ k = l ∧ x = i ∧ y = j)
+
++ dc.prod (g : ℕ → ℕ) (r z : ℕ) (q : ℕ → ℕ) (d : ℕ) :
+    db.local_prod (dc.D g) r z q d =
+      db.bit (∀ s < d, db.fst (db.out r s) = g z ∧ q s = db.snd (db.out r s))
+  induction d with d ih
+  · have t : ∀ s < 0, db.fst (db.out r s) = g z ∧ q s = db.snd (db.out r s) := by intro s hs; omega
+    simp only [db.local_prod,db.bit]; rw [if_pos t]
+  · have step : ∀ p : ℕ → Prop, ((∀ s < d, p s) ∧ p d) ↔ ∀ s < d+1, p s
+      intro p; constructor
+      · intro a s hs; by_cases e : s = d
+        · rw [e]; exact a.2
+        · exact a.1 s (by omega)
+      · intro a; exact ⟨by intro s hs; exact a s (by omega),a d (by omega)⟩
+    rw [succ_eq_add_one.nat]; simp only [db.local_prod,ih]; unfold dc.D
+    rw [db.bit_mul,step (fun s => db.fst (db.out r s) = g z ∧ q s = db.snd (db.out r s))]
+
+-> dc.sites (M : db.Array) (d r w : ℕ) : Prop :=
+  ∀ s < d, db.fst (db.out r s) = w ∧ db.snd (db.out r s) < M.dim s
+
++ dc.coeff (M : db.Array) (g : ℕ → ℕ) (d r z a b : ℕ) :
+    db.coeff d M (dc.D g) r z a b =
+      if dc.sites M d r (g z) then db.entry d M a b (fun s => db.snd (db.out r s)) else 0
+  unfold db.coeff; by_cases p : dc.sites M d r (g z)
+  · rw [if_pos p]
+    apply dr.grid_eval M.dim (fun s => db.snd (db.out r s)) d (by intro s hs; exact (p s hs).2)
+    · intro q hq
+      have t : ∀ s < d, db.fst (db.out r s) = g z ∧ q s = db.snd (db.out r s)
+        intro s hs; exact ⟨(p s hs).1,hq s hs⟩
+      rw [dc.prod]; unfold db.bit; rw [if_pos t,mul_one.real]
+      unfold db.entry; rw [dr.limits d (fun s => db.snd (db.out r s)) q hq]
+    · intro q hq
+      have t : ¬(∀ s < d, db.fst (db.out r s) = g z ∧ q s = db.snd (db.out r s))
+        intro v; apply hq; intro s hs; exact (v s hs).2
+      rw [dc.prod]; unfold db.bit; rw [if_neg t,mul_zero.real]
+  · rw [if_neg p]; apply dc.grid_vanish; intro q hq
+    have t : ¬(∀ s < d, db.fst (db.out r s) = g z ∧ q s = db.snd (db.out r s))
+      intro v; apply p; intro s hs
+      exact ⟨(v s hs).1,by rw [←(v s hs).2]; exact hq s hs⟩
+    rw [dc.prod]; unfold db.bit; rw [if_neg t,mul_zero.real]
+
++ dc.part (d : ℕ) (xs : list db.Cell) (n r w x y l : ℕ) (f g : ℕ → ℕ)
+    (hw : w < (length xs)^n) (inv : g (f w) = w) (M : db.Array) :
+    db.part d (db.at xs n w) M (dc.D g) (dc.A g) (dc.A g)
+      (dc.P ((length xs)^n) f w x y l (f w) l) r (f w) =
+      if db.test d M xs n r ∧ w = db.za r ∧ x = db.ka r ∧ y = db.kb r
+      then db.entry d M (db.ia r) (db.ib r) (fun s => db.snd (db.out r s)) else 0
+  unfold db.part
+  by_cases p : db.test d M xs n r ∧ w = db.za r ∧ x = db.ka r ∧ y = db.kb r
+  · rw [if_pos p]
+    obtain ⟨t,e,u,v⟩ := p
+    obtain ⟨ab,bound,hi,hj,ha,hb,good⟩ := t
+    have sites : dc.sites M d r w := by rw [e]; exact good
+    rw [←e] at hi hj
+    apply dr.single _ (db.ia r) _ _ ha
+    · apply dr.single _ (db.ib r) _ _ hb
+      · apply dr.single _ (db.ka r) _ _ hi
+        · apply dr.single _ (db.kb r) _ _ hj
+          · rw [dc.coeff,inv,if_pos sites]
+            have a : db.fst (db.outA r) = w := by exact e.symm
+            have b : db.fst (db.outB r) = w := by rw [e]; exact ab.symm
+            simp [dc.A,dc.P,db.bit,inv,a,b,hw,u,v,db.ia,db.ib,db.ka,db.kb]
+          · intro j hj ne; unfold db.kb at ne; simp [dc.A,ne,db.bit]
+        · intro i hi ne; apply sum_below.eq_zero.real; intro j hj
+          unfold db.ka at ne; simp [dc.A,ne,db.bit]
+      · intro b hb ne; apply sum_below.eq_zero.real; intro i hi
+        apply sum_below.eq_zero.real; intro j hj
+        unfold db.ib at ne; simp [dc.A,ne,db.bit]
+    · intro a ha ne; apply sum_below.eq_zero.real; intro b hb
+      apply sum_below.eq_zero.real; intro i hi; apply sum_below.eq_zero.real; intro j hj
+      unfold db.ia at ne; simp [dc.A,ne,db.bit]
+  · rw [if_neg p]; apply sum_below.eq_zero.real; intro a ha
+    apply sum_below.eq_zero.real; intro b hb
+    apply sum_below.eq_zero.real; intro i hi; apply sum_below.eq_zero.real; intro j hj
+    rw [dc.coeff]; unfold dc.A; unfold dc.P; rw [inv]
+    by_cases sites : dc.sites M d r w
+    · by_cases A : db.za r = w ∧ a = db.ia r ∧ i = db.ka r
+      · by_cases B : db.zb r = w ∧ b = db.ib r ∧ j = db.kb r
+        · have no : ¬((w < (length xs)^n) ∧ x = i ∧ y = j)
+            intro ok; apply p
+            unfold db.test; rw [A.1,B.1,←A.2.1,←B.2.1,←A.2.2,←B.2.2]
+            exact ⟨⟨rfl,hw,hi,hj,ha,hb,sites⟩,rfl,ok.2.1,ok.2.2⟩
+          unfold db.bit; rw [if_neg no,mul_zero.real]
+        · unfold db.zb at B; unfold db.ib at B; unfold db.kb at B
+          unfold db.bit; rw [if_neg B]; ring
+      · unfold db.za at A; unfold db.ia at A; unfold db.ka at A
+        unfold db.bit; rw [if_neg A]; ring
+    · rw [if_neg sites]; ring
+
++ dc.output (d : ℕ) (xs : list db.Cell) (n r w x y l : ℕ) :
+    db.output d xs n r w x y l =
+    if l < db.degree d (db.at xs n w) then
+      (if db.test d (db.face d (db.at xs n w) l) xs n r ∧ w = db.za r ∧ x = db.ka r ∧ y = db.kb r
+       then db.entry d (db.face d (db.at xs n w) l) (db.ia r) (db.ib r) (fun s => db.snd (db.out r s)) else 0)
+    else 0
+  unfold db.output
+  by_cases e : w = db.za r
+  · rw [e]
+  · simp [e]
+
++ dc.action (d : ℕ) (xs ys : list db.Cell) (n r w x y l : ℕ) (f g : ℕ → ℕ)
+    (ok : ∀ i < (length xs)^n, f i < (length ys)^n ∧ g (f i) = i ∧ db.at ys n (f i) = db.at xs n i) :
+    db.action d (db.at ys n) ((length ys)^n) (dc.D g) (dc.A g) (dc.A g)
+      (dc.P ((length xs)^n) f w x y l) r = db.output d xs n r w x y l
+  unfold db.action; rw [dc.output]
+  by_cases hw : w < (length xs)^n
+  · obtain ⟨hwf,inv,same⟩ := ok w hw
+    apply dr.single _ (f w) _ _ hwf
+    · rw [same]
+      by_cases hl : l < db.degree d (db.at xs n w)
+      · rw [if_pos hl]; apply dr.single _ l _ _ hl
+        · exact dc.part d xs n r w x y l f g hw inv _
+        · intro k hk ne; unfold db.part; simp [dc.P,ne,db.bit,sum_below.zero.real]
+      · rw [if_neg hl]; apply sum_below.eq_zero.real; intro k hk
+        have ne : k ≠ l := by omega
+        unfold db.part; simp [dc.P,ne,db.bit,sum_below.zero.real]
+    · intro z hz ne; unfold db.part; simp [dc.P,ne,db.bit,sum_below.zero.real]
+  · have no : ¬(db.test d (db.face d (db.at xs n w) l) xs n r ∧ w = db.za r ∧ x = db.ka r ∧ y = db.kb r)
+      intro t; apply hw; rw [t.2.1]; exact t.1.2.1
+    rw [if_neg no]; simp [db.part,dc.P,hw,db.bit,sum_below.zero.real]
+
+-> dc.into (xs ys : list db.Cell) : Prop :=
+  ∀ n : ℕ, ∃ f g : ℕ → ℕ, ∀ i < (length xs)^n,
+    f i < (length ys)^n ∧ g (f i) = i ∧ db.at ys n (f i) = db.at xs n i
+
++ dc.projection (d : ℕ) (xs ys : list db.Cell) (e : dc.into xs ys) : db.open_order d xs ys
+  intro eps pe c pc
+  refine ⟨0,0,0,?_⟩; intro n hn
+  obtain ⟨f,g,h⟩ := e n
+  refine ⟨1,by decide,dr.budget eps pe n,dc.D g,dc.A g,dc.A g,dc.P ((length xs)^n) f,?_,?_,?_,?_⟩
+  · intro s r z i; unfold dc.D; exact db.bit_height _ _
+  · intro r z a i; unfold dc.A; exact ⟨db.bit_height _ _,db.bit_height _ _⟩
+  · intro w x y l z k i j; unfold dc.P; exact db.bit_height _ _
+  · intro r w x y l; rw [one_mul.nat,dc.action d xs ys n r w x y l f g h]
+    exact dr.exact _ _

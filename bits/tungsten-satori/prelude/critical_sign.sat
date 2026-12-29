@@ -1,0 +1,56 @@
+-- Subtract the query for Q from the query for Q². The jump is
+-- four at a root of P where Q < 0 and zero everywhere else.
+import tarski_query
+
+-> cq.loss (p q : list ℝ) (x d : ℝ) : ℝ :=
+  cq.query p (ic.mul q q) x d - cq.query p q x d
+
++ cq.loss_germs (p q : list ℝ) : cq.germs (cq.loss p q)
+  exact cq.germ_sub _ _ (cq.query_germs p (ic.mul q q)) (cq.query_germs p q)
+
++ cq.sign_gap (x : ℝ) : 2*cq.sign (x*x)-2*cq.sign x = (if x < 0 then 4 else 0)
+  rw [cq.mul]
+  by_cases z : x < 0
+  · rw [if_pos z,cq.neg x z]; decide
+  · rw [if_neg z]
+    by_cases i : 0 < x
+    · rw [cq.pos x i]; decide
+    · have h : x = 0 := by linarith
+      rw [h,cq.zero]; decide
+
++ cq.loss_jump (p q : list ℝ) (live : ¬ic.zeros p) (t : ℝ) :
+    cq.jump (cq.loss p q) t = (if ic.eval t p = 0 ∧ ic.eval t q < 0 then 4 else 0)
+  have e : cq.jump (cq.loss p q) t =
+      cq.jump (cq.query p (ic.mul q q)) t-cq.jump (cq.query p q) t
+    unfold cq.jump; unfold cq.loss; ring
+  rw [e,cq.query_jump p _ live t,cq.query_jump p q live t,ic.eval_mul]
+  by_cases z : ic.eval t p = 0
+  · rw [if_pos z,if_pos z,cq.sign_gap]
+    by_cases u : ic.eval t q < 0
+    · rw [if_pos u,if_pos (by exact ⟨z,u⟩)]
+    · rw [if_neg u,if_neg (by intro w; exact u w.2)]
+  · rw [if_neg z,if_neg z,if_neg (by intro w; exact z w.1)]; decide
+
++ cq.loss_rises (p q : list ℝ) (live : ¬ic.zeros p) (l h : ℝ) : cq.rises (cq.loss p q) l h
+  intro t i j
+  have e := cq.loss_jump p q live t; unfold cq.jump at e
+  by_cases z : ic.eval t p = 0 ∧ ic.eval t q < 0
+  · rw [if_pos z] at e; linarith
+  · rw [if_neg z] at e; linarith
+
+-> cq.good (p q : list ℝ) (l h : ℝ) : Prop :=
+  ∀ t, l < t → t < h → ic.eval t p = 0 → 0 ≤ ic.eval t q
+
++ cq.no_loss (p q : list ℝ) (live : ¬ic.zeros p) (l h : ℝ) (lt : l < h) :
+    cq.net (cq.loss p q) l h = 0 ↔ cq.good p q l h
+  rw [cq.flat _ (cq.loss_germs p q) l h lt (cq.loss_rises p q live l h)]
+  constructor
+  · intro f t i j z
+    by_contra bad
+    have e := cq.loss_jump p q live t
+    have u : ic.eval t p = 0 ∧ ic.eval t q < 0 := ⟨z,by linarith⟩
+    rw [if_pos u] at e; linarith [f t i j]
+  · intro f t i j
+    have no : ¬(ic.eval t p = 0 ∧ ic.eval t q < 0)
+      intro w; linarith [w.2,f t i j w.1]
+    rw [cq.loss_jump p q live t,if_neg no]

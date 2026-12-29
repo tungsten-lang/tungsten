@@ -1,0 +1,50 @@
+import sign_branches
+
++ xpg.commute (a b : pg.Dimension) : pg.merge a b = pg.merge b a
+  cases a <;> cases b <;> decide
+
++ xpg.idempotent (a : pg.Dimension) : pg.merge a a = a
+  cases a <;> decide
+
++ xpg.associate (a b c : pg.Dimension) : pg.join (pg.join a b) c = pg.join a (pg.join b c)
+  apply pg.flag_ext; intro t
+  simp only [pg.flag_join]; tauto
+
++ xpg.monotone (P Q : ℝ × ℝ → Prop) :
+    pg.le (pg.rank (fun z => P z ∧ Q z)) (pg.rank P)
+  apply pg.rank_mono; intro z h; exact h.1
+
++ xpg.zero (P : ℝ × ℝ → Prop) : pg.distance P P = pg_empty
+  rw [pg.identical_iff]; intro z; rfl
+
++ xpg.complement (P Q : ℝ × ℝ → Prop) :
+    pg.distance (fun z => ¬P z) (fun z => ¬Q z) = pg.distance P Q
+  unfold pg.distance; apply pg.rank_change; intro z; simp only [pg.diff]; tauto
+
++ xpg.restrict (P Q R : ℝ × ℝ → Prop) :
+    pg.le (pg.distance (fun z => R z ∧ P z) (fun z => R z ∧ Q z)) (pg.distance P Q)
+  unfold pg.distance; apply pg.rank_mono; intro z; simp only [pg.diff]; tauto
+
++ xpg.context (P Q R : ℝ × ℝ → Prop) (t : pg.Test) (w : pg.agree t P Q) :
+    pg.agree t (fun z => R z ∨ ¬P z) (fun z => R z ∨ ¬Q z)
+  exact pg.context t P Q w (fun z a => R z ∨ ¬a) (by intro z a b k; tauto)
+
++ xpg.chain (P Q R : ℝ × ℝ → Prop) (t : pg.Test) (w : pg.agree t P Q) (u : pg.agree t R Q) :
+    pg.large P t ↔ pg.large R t
+  exact pg.preserve t P R (pg.agree_trans t P Q R w (pg.agree_symm t R Q u))
+
++ xpg.order : pg.le pg_empty pg_finite ∧ pg.le pg_finite pg_curve ∧ pg.le pg_curve pg_open ∧ ¬pg.le pg_open pg_curve
+  decide
+
++ xpg.fold : pg.combine_dims (fun d => d) [pg_empty,pg_curve,pg_finite,pg_curve] = pg_curve
+  decide
+
++ xpg.none : pg.combine_dims (fun d => d) [] = pg_empty
+  decide
+
+#axioms pg.rank_or
+#axioms pg.local_test
+#axioms pg.triangle
+#axioms pg.combine_correct
+#axioms xpg.context
+#axioms xpg.chain

@@ -1,0 +1,54 @@
+-- At a persistent endpoint root, read the first nonvanishing
+-- coefficient of the Taylor expansion from the requested side.
+import generic_polynomial
+
+-> bp.suffix (t : ℝ) : list (list ℝ) → list (list ℝ)
+  | [] => []
+  | a :: p => bp.plug t (a :: p) :: bp.suffix t p
+
+-> bp.deflate (t : ℝ) (p : list (list ℝ)) : list (list ℝ) := bp.suffix t (list.tail p)
+
++ bp.suffix_at (t x : ℝ) (p : list (list ℝ)) :
+    bp.at x (bp.suffix t p) = ic.suffix t (bp.at x p)
+  induction p with a p ih
+  · rfl
+  · simp only [bp.suffix,bp.at,bp.plug_at,ih,ic.suffix]
+
++ bp.deflate_at (t x : ℝ) (p : list (list ℝ)) :
+    bp.at x (bp.deflate t p) = ic.deflate t (bp.at x p)
+  unfold bp.deflate; unfold ic.deflate; rw [bp.suffix_at]; cases p with a p <;> rfl
+
+-> bp.read (t d : ℝ) : ℕ → list (list ℝ) → list ℝ
+  | 0, p => []
+  | n+1, p => if ic.zeros (bp.plug t p) then ic.scale d (bp.read t d n (bp.deflate t p))
+      else ic.trim (bp.plug t p)
+
++ bp.read_at (t d : ℝ) (dir : cq.dir d) (n : ℕ) :
+    ∀ p, bp.generic (fun x => cq.sign (ic.eval x (bp.read t d n p)) = cq.read t d n (bp.at x p))
+  induction n with p n ih p
+  · apply bp.always; intro x; exact cq.zero
+  · rw [succ_eq_add_one.nat]
+    by_cases z : ic.zeros (bp.plug t p)
+    · apply bp.lift _ _ (ih (bp.deflate t p)); intro x u
+      have e := ic.zeros_eval _ z x; rw [bp.plug_at] at e
+      have s : cq.sign d = d := by obtain i | i := dir <;> rw [i] <;> decide
+      rw [bp.deflate_at] at u
+      simp only [bp.read,if_pos z,ic.eval_scale,cq.mul,s,cq.read,if_pos e,u]
+    · apply bp.lift _ _ (bp.except _ z); intro x u
+      rw [bp.plug_at] at u
+      simp only [bp.read,if_neg z,ic.trim_eval,bp.plug_at,cq.read,if_neg u]
+
+-> bp.face (p : list (list ℝ)) (t d : ℝ) : list ℝ := bp.read t d (length p) p
+
++ bp.face_at (p : list (list ℝ)) (t d : ℝ) (dir : cq.dir d) :
+    bp.generic (fun x => cq.sign (ic.eval x (bp.face p t d)) = cq.face (bp.at x p) t d)
+  apply bp.lift _ _ (bp.read_at t d dir (length p) p)
+  intro x u; unfold cq.face; rw [bp.length_at]; exact u
+
+-> bp.pair (p q : list (list ℝ)) (t d : ℝ) : list ℝ :=
+  ic.trim (ic.mul (bp.face p t d) (bp.face q t d))
+
++ bp.pair_at (p q : list (list ℝ)) (t d : ℝ) (dir : cq.dir d) :
+    bp.generic (fun x => cq.sign (ic.eval x (bp.pair p q t d)) = cq.pair (bp.at x p) (bp.at x q) t d)
+  apply bp.lift _ _ (bp.both _ _ (bp.face_at p t d dir) (bp.face_at q t d dir))
+  intro x u; unfold bp.pair; rw [ic.trim_eval,ic.eval_mul,cq.mul,u.1,u.2]; rfl

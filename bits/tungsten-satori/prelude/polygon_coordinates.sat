@@ -1,0 +1,50 @@
+-- Convert between the ordered coordinates used for deleting
+-- sites and the usual cycle prices on the minimum face.
+import polygon_surgery
+import polygon_rotation
+
+-> dhc.prefix (w : ℕ → ℝ) (i : ℕ) : ℝ := ∑ k < i, w k
+-> dhc.gap (n : ℕ) (L : ℝ) (x : ℕ → ℝ) (i : ℕ) : ℝ :=
+  if i+1 < n then x (i+1)-x i else 2*L-(x i-x 0)
+
++ dhc.telescope (n : ℕ) (L : ℝ) (x : ℕ → ℝ) :
+    ∀ m, m < n → (∑ i < m, dhc.gap n L x i) = x m-x 0
+  induction m with h m ih h
+  · change 0 = x 0-x 0; ring
+  · rw [succ_eq_add_one.nat] at h ⊢
+    rw [sum_below_succ,ih (by omega),dhc.gap,if_pos h]; ring
+
++ dhc.total (n : ℕ) (a : 0 < n) (L : ℝ) (x : ℕ → ℝ) :
+    (∑ i < n, dhc.gap n L x i) = 2*L
+  have t := sum_below_succ (n-1) (dhc.gap n L x)
+  have e : n-1+1 = n := by omega
+  rw [e,dhc.telescope n L x (n-1) (by omega),dhc.gap,if_neg (by omega)] at t
+  unfold dhc.gap; linarith
+
++ dhc.face (n : ℕ) (a : 2 ≤ n) (L : ℝ) (x : ℕ → ℝ) (p : dhc.shape n L x) :
+    dpg.face n L (dhc.gap n L x)
+  refine ⟨?_,dhc.total n (by omega) L x⟩
+  intro i hi; unfold dhc.gap
+  by_cases b : i+1 < n
+  · rw [if_pos b]; exact ⟨by linarith [p.1 i (i+1) (by omega) b],p.2.2.2 i (i+1) (by rfl) b⟩
+  · have v : i = n-1 := by omega
+    rw [if_neg b,v]; constructor <;> linarith [p.2.1,p.2.2.1]
+
++ dhc.coordinates (n : ℕ) (a : 2 ≤ n) (L : ℝ) (w : ℕ → ℝ) (p : dpg.face n L w) :
+    dhc.shape n L (dhc.prefix w) ∧ ∀ i < n, dhc.gap n L (dhc.prefix w) i = w i
+  have z : dhc.prefix w 0 = 0 := by rfl
+  have e : n-1+1 = n := by omega
+  have l : dhc.prefix w (n-1)+w (n-1) = 2*L
+    have v := sum_below_succ (n-1) w
+    rw [e,p.2] at v; exact v.symm
+  have u := p.1 (n-1) (by omega)
+  have m : ∀ i, dhc.prefix w (i+1) = dhc.prefix w i+w i := by intro i; rfl
+  refine ⟨⟨?_,by linarith [u.1],by linarith [u.2],?_⟩,?_⟩
+  · intro i j b c
+    exact sum_below.mono.real w i j b (by intro k r f; exact (p.1 k (by omega)).1)
+  · intro i j t v; rw [←t,m i]; linarith [(p.1 i (by omega)).2]
+  · intro i hi; unfold dhc.gap
+    by_cases b : i+1 < n
+    · rw [if_pos b,m]; ring
+    · have v : i = n-1 := by omega
+      rw [if_neg b,v,z]; linarith

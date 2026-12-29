@@ -1,0 +1,65 @@
+import fiber_query
+import sign_sum_interval
+
+-- The quadratic drops to a line at x=0. At x=1 it has a double
+-- root exactly on the upper endpoint, outside the open interval.
+-> fc.p : list (list ℝ) := [[1],[-2],[0,1]]
+-> fc.q : list (list ℝ) := [[-1],[2]]
+-> fc.line : list (list ℝ) := [[0,-1],[1]]
+-> fc.flat : list (list ℝ) := [[],[0,-1],[0,2]]
+-> fc.delta : list (list ℝ) := [[1],[-1,0,4,0,-4]]
+
++ fc.degree : length (fx.pop fc.p) = 2 ∧ cq.sum 0 (fx.roots fc.p) = 2
+  decide
+
++ fc.boundary : cq.sum 1 (fx.roots fc.p) = 0 ∧ cq.sum 2 (fx.roots fc.p) = 0
+  decide
+
++ fc.germs : cq.sum 1 (fx.face fc.p 1 (-1)) = 1 ∧ cq.sum 0 (fx.face fc.p 1 (-1)) = -1
+  decide
+
++ fc.zeros : cq.sum 0 (fx.roots fc.flat) = 1 ∧ cq.sum 1 (fx.roots fc.flat) = 2 ∧
+    cq.sum 1 (fx.roots [[],[0],[0,0]]) = 1
+  decide
+
++ fc.signs : cq.sum (1/3) (fx.query fc.line fc.q) = -2 ∧
+    cq.sum (1/2) (fx.query fc.line fc.q) = 0 ∧ cq.sum (2/3) (fx.query fc.line fc.q) = 2
+  decide
+
++ fc.edge : cq.sum 0 (fx.query fc.line fc.q) = 0 ∧ cq.sum 1 (fx.query fc.line fc.q) = 0
+  decide
+
++ fc.reduced : fx.early fc.line (br.mul (bp.slope fc.line) fc.q) ∧ ¬fx.early fc.p fc.q
+  decide
+
++ fc.special : cq.sum 0 (fx.query fc.p fc.q) = 0 ∧ cq.sum 0 (fx.query fc.p [[-1],[3]]) = 2
+  decide
+
+-- This sum is supported on the two irrational points 2x²=1.
++ fc.isolated : ss.test 0 1 fc.delta ∧ ¬ss.interior 0 1 fc.delta ∧ ¬ss.closed 0 1 fc.delta
+  decide
+
++ fc.local : ss.closed 0 (7/10) fc.delta ∧ ss.closed (71/100) 1 fc.delta
+  decide
+
++ fc.point : ss.interior 0 1 [[1],[0,0,-1]] ∧ ¬ss.closed 0 1 [[1],[0,0,-1]] ∧
+    ss.closed 2 1 [[1]] ∧ ¬ss.closed 1 1 [[1]]
+  decide
+
++ fc.all : ∀ x, cq.sum x (fx.query fc.line fc.q) =
+    cq.net (cq.query (bp.at x fc.line) (bp.at x fc.q)) 0 1
+  intro x; apply fx.query_at
+  apply fx.fixed_live; decide
+
+#axioms fx.branch_at
+#axioms fx.section_at
+#axioms fx.pop_eval
+#axioms fx.index_pop
+#axioms fx.face_at
+#axioms fx.chain_at
+#axioms fx.compact_at
+#axioms fx.query_at
+#axioms fx.roots_at
+#axioms ss.interior_iff
+#axioms ss.closed_iff
+#axioms fc.all

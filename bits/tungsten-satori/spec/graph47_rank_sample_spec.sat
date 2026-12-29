@@ -1,0 +1,11 @@
+import graph47_rank_sample
+
++ rqt.saving : 47256-45496 = 44*40 ∧ 45496-45452 = 44
+  decide
+
++ rqt.samples : (∃ d R S Y, g47.sample913 d R S Y) ↔ ∃ d R S Y, g47.sample953 d R S Y
+  rw [←g47.sample913_iff,g47.sample953_iff]
+
++ rqt.zero_pivots (R S : ℕ → ℕ) : fcx.size 913 165 0 R S = 0
+  have h : fcx.plan 913 165 0 fp.unit R S := by intro i hi; omega
+  rw [fcx.count 913 165 0 _ R S h,cast_zero.real]; ring

@@ -1,0 +1,82 @@
+import arith
+import algebra.cartan_inventory
+
+-- A positive coroot table, checked together with its negatives under
+-- simple reflections. a is the negated Cartan matrix (coroot rows).
+-> weyl.signed (k : ℕ) (v : ℕ → ℕ → ℕ) (b j : ℕ) : ℝ :=
+  if b < k then sl2.num.real (v b j) else 0-sl2.num.real (v (b-k) j)
+
+-> weyl.inventory (l k : ℕ) (a : ℕ → ℕ → ℝ) (v next : ℕ → ℕ → ℕ) : Prop :=
+  (∀ b < k, ∃ j < l, 0 < v b j) ∧
+  stock.check l (fun i j => a j i) (k+k) (weyl.signed k v) next
+
+-- Weyl dimension equation with denominators cleared. The zero label
+-- vector evaluates to the product of the coroot heights.
+-> weyl.value (l k : ℕ) (v : ℕ → ℕ → ℕ) (w : ℕ → ℕ) : ℕ :=
+  ∏ b < k, (∑ j < l, v b j * (w j + 1))
+
++ weyl.row (l : ℕ) (v x y : ℕ → ℕ) (le : ∀ i < l, x i ≤ y i) :
+    (∑ j < l, v j * (x j + 1)) ≤ (∑ j < l, v j * (y j + 1))
+  induction l with l ih
+  · rw [sum_below_zero,sum_below_zero]; omega
+  rw [succ_eq_add_one.nat] at le ⊢
+  rw [sum_below_succ,sum_below_succ]
+  have prev := ih (by intro i hi; exact le i (by omega))
+  have last := mul_le_mul_left.nat (v l) (x l+1) (y l+1) (by have h := le l (by omega); omega)
+  omega
+
++ weyl.mono (l k : ℕ) (v : ℕ → ℕ → ℕ) (x y : ℕ → ℕ) (le : ∀ i < l, x i ≤ y i) :
+    weyl.value l k v x ≤ weyl.value l k v y
+  unfold weyl.value
+  induction k with k ih
+  · rw [prod_below_zero,prod_below_zero]; omega
+  rw [succ_eq_add_one.nat,prod_below_succ,prod_below_succ]
+  exact mul_le_mul.nat _ _ _ _ ih (weyl.row l (v k) x y le) (by omega) (by omega)
+
+-- Fix the first i labels at x, leaving all later labels unbounded above.
+-> weyl.gap (l k : ℕ) (v : ℕ → ℕ → ℕ) (lo hi i : ℕ) (x : ℕ → ℕ) : Prop :=
+  ∀ w, (∀ j < l, x j ≤ w j) → (∀ j < i, w j = x j) →
+    weyl.value l k v w < lo * weyl.value l k v (fun j => 0) ∨
+    hi * weyl.value l k v (fun j => 0) < weyl.value l k v w
+
++ weyl.above (l k : ℕ) (v : ℕ → ℕ → ℕ) (lo hi i : ℕ) (x : ℕ → ℕ)
+    (large : hi * weyl.value l k v (fun j => 0) < weyl.value l k v x) :
+    weyl.gap l k v lo hi i x
+  intro w le fix
+  have bound := weyl.mono l k v x w le
+  right; omega
+
++ weyl.below (l k : ℕ) (v : ℕ → ℕ → ℕ) (lo hi : ℕ) (x : ℕ → ℕ)
+    (small : weyl.value l k v x < lo * weyl.value l k v (fun j => 0)) :
+    weyl.gap l k v lo hi l x
+  intro w le fix
+  have bound := weyl.mono l k v w x (by intro j hj; rw [fix j hj]; omega)
+  left; omega
+
++ weyl.split (l k : ℕ) (v : ℕ → ℕ → ℕ) (lo hi i : ℕ) (x y : ℕ → ℕ)
+    (pos : i < l) (step : ∀ j < l, y j = if j = i then x j + 1 else x j)
+    (low : weyl.gap l k v lo hi (i+1) x) (high : weyl.gap l k v lo hi i y) :
+    weyl.gap l k v lo hi i x
+  intro w le fix
+  by_cases same : w i = x i
+  · apply low w le
+    intro j hj
+    by_cases eq : j = i
+    · rw [eq]; exact same
+    exact fix j (by omega)
+  apply high w
+  · intro j hj; rw [step j hj]
+    by_cases eq : j = i
+    · rw [if_pos eq,eq]; have h := le i pos; omega
+    rw [if_neg eq]; exact le j hj
+  intro j hj; rw [step j (by omega),if_neg (by omega)]; exact fix j hj
+
++ weyl.exclude (l k : ℕ) (v : ℕ → ℕ → ℕ) (lo hi : ℕ)
+    (gap : weyl.gap l k v lo hi 0 (fun j => 0)) (d : ℕ) (w : ℕ → ℕ)
+    (lower : lo ≤ d) (upper : d ≤ hi) :
+    weyl.value l k v w ≠ d * weyl.value l k v (fun j => 0)
+  intro eq
+  have ranges := gap w (by intro j hj; omega) (by intro j hj; omega)
+  have a := mul_le_mul_right.nat (weyl.value l k v (fun j => 0)) lo d lower
+  have b := mul_le_mul_right.nat (weyl.value l k v (fun j => 0)) d hi upper
+  omega

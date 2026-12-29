@@ -1,0 +1,47 @@
+-- A property holds generically if it holds off the zero set of
+-- one nonzero polynomial. Witnesses need not be computed.
+import section_leading
+import sign_projection
+
+-> bp.generic (P : ℝ → Prop) : Prop :=
+  ∃ g, ¬ic.zeros g ∧ ∀ x, ic.eval x g ≠ 0 → P x
+
++ bp.always (P : ℝ → Prop) (p : ∀ x, P x) : bp.generic P
+  exact ⟨[1],by decide,by intro x nx; exact p x⟩
+
++ bp.except (p : list ℝ) (nz : ¬ic.zeros p) : bp.generic (fun x => ic.eval x p ≠ 0)
+  exact ⟨p,nz,by intro x v; exact v⟩
+
++ bp.both (P Q : ℝ → Prop) (a : bp.generic P) (b : bp.generic Q) :
+    bp.generic (fun x => P x ∧ Q x)
+  obtain ⟨p,i,u⟩ := a; obtain ⟨q,j,v⟩ := b
+  refine ⟨ic.mul p q,ic.nonzero_mul p q i j,?_⟩
+  intro x nz; obtain ⟨r,s⟩ := qf.factors p q x nz; exact ⟨u x r,v x s⟩
+
++ bp.lift (P Q : ℝ → Prop) (a : bp.generic P) (f : ∀ x, P x → Q x) : bp.generic Q
+  obtain ⟨p,i,u⟩ := a
+  exact ⟨p,i,by intro x v; exact f x (u x v)⟩
+
++ bp.extend (f : ℝ → ℝ) (l h : ℝ) (ord : l < h) (c : ∀ x, continuous_at f x)
+    (ok : bp.generic (fun x => l ≤ x → x ≤ h → 0 ≤ f x)) :
+    ∀ x, l ≤ x → x ≤ h → 0 ≤ f x
+  obtain ⟨p,i,u⟩ := ok
+  exact ic.off_roots p i f l h ord c (by intro x a b v; exact u x v a b)
+
++ bp.live (p : list (list ℝ)) (nz : ¬bp.zeros p) : bp.generic (fun x => ¬ic.zeros (bp.at x p))
+  have ex : ∃ x, ¬ic.zeros (bp.at x p)
+    by_contra bad; apply nz; apply bp.zeros_of p; intro x; by_contra no; exact bad ⟨x,no⟩
+  obtain ⟨s,u⟩ := ex; obtain ⟨t,v⟩ := ic.nonzero_value _ u
+  rw [←bp.plug_at] at v
+  refine ⟨bp.plug t p,ic.eval_nz _ s v,?_⟩
+  intro x w; rw [bp.plug_at] at w; exact ic.eval_nz _ t w
+
+-> bp.minus : list ℝ := [-1]
+-> bp.sub (p q : list (list ℝ)) : list (list ℝ) := p ++ map (ic.mul bp.minus) q
+
++ bp.sub_at (p q : list (list ℝ)) (x : ℝ) :
+    cq.sum x (bp.sub p q) = cq.sum x p - cq.sum x q
+  unfold bp.sub; rw [cq.sum_add,cq.sum_scale]
+  have e : cq.sign (ic.eval x bp.minus) = -1
+    apply cq.neg; unfold bp.minus; simp only [ic.eval]; linarith
+  rw [e]; ring

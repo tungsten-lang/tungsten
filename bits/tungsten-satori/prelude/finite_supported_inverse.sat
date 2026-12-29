@@ -1,0 +1,68 @@
+-- Invert a symmetric operator on its image and keep its integral rank.
+import finite_image_forms
+
+-> fsv.inv (k : ℕ) (H P X : ℕ → ℕ → ℝ) : Prop :=
+  fsv.sym k H ∧ fp.proj k P ∧ (∀ i < k, fov.fix k P (H i)) ∧
+  fsv.sym k X ∧ (∀ i < k, fov.fix k P (X i)) ∧
+  ∀ i < k, ∀ j < k, finite_l2.dot k (H i) (X j) = P i j
+
++ fsv.inverse (k : ℕ) (H : ℕ → ℕ → ℝ) (s : fsv.sym k H) :
+    ∃ r : ℕ, ∃ P X, fsv.inv k H P X ∧ smq.tr k P = (r:ℝ)
+  obtain ⟨r,B,b,_⟩ := fov.parallel k 1 (fun i => H) (by decide) (by intro i hi x y; rfl) k
+  let Q := B 0
+  obtain ⟨⟨q,u,v⟩,l⟩ := b 0 (by decide)
+  rw [←Q_def] at q u v l
+  let P := stq.mix 1 (-1) fp.unit Q
+  obtain ⟨p,a⟩ := fxt.complement k Q q
+  rw [←P_def] at p a
+  have fix : ∀ i < k, fov.fix k P (H i)
+    intro i hi j hj
+    have h0 : fp.apply k fp.unit (H i) j = H i j := fov.unit k (H i) j hj
+    have h1 : fp.apply k Q (H i) j = 0 := u i hi j hj
+    rw [P_def,fsv.mx,h0,h1]; ring
+  let D := stq.mix 1 1 H Q
+  have E : ∀ x, ∀ i < k, fp.apply k Q (fp.apply k D x) i = fp.apply k Q x i
+    intro x i hi
+    have m : ∀ j < k, fp.apply k D (Q i) j = Q i j
+      intro j hj
+      have n : fp.apply k H (Q i) j = 0
+        rw [fp.apply,finite_l2.dot_comm]; exact u j hj i hi
+      have w : fp.apply k Q (Q i) j = Q i j := by rw [fp.apply,q j hj i hi,fp.sym k Q q j i hj hi]
+      rw [D_def,fsv.mx,n,w]; ring
+    have g : fsv.sym k D
+      intro j hj t ht; rw [D_def,stq.mix,s j hj t ht,fp.sym k Q q j t hj ht]
+    change finite_l2.dot k (Q i) (fp.apply k D x) = finite_l2.dot k (Q i) x
+    rw [←fsv.adj k D g,fci.replace k (fp.apply k D (Q i)) (Q i) m]
+  have F : fsq.faithful k D
+    intro x h
+    have c : fp.null k Q x
+      intro i hi; rw [←E x i hi]; exact flr.zero k (Q i) (fp.apply k D x) h
+    have m : fbi.orth k k H x
+      intro i hi
+      have t : fp.apply k D x i = 0 := h i hi
+      rw [D_def,fsv.mx,c i hi] at t; change fp.apply k H x i = 0; linarith
+    intro i hi; rw [←v x m i hi]; exact c i hi
+  obtain ⟨Y,g⟩ := choice.function (fun i y => ∀ j < k, fp.apply k D y j = fp.unit i j)
+    (by intro i; exact fsq.solve k D F (fp.unit i))
+  let X := fun i => fp.apply k P (Y i)
+  have U : ∀ i < k, fov.fix k P (X i)
+    intro i hi j hj; rw [X_def]; exact fp.reproduce k P p (Y i) j hj
+  have T : ∀ i < k, ∀ j < k, finite_l2.dot k (H i) (X j) = P i j
+    intro i hi j hj
+    have t := g j i hi
+    have z : fp.apply k Q (Y j) i = Q i j
+      rw [←E _ i hi]
+      change finite_l2.dot k (Q i) (fp.apply k D (Y j)) = Q i j
+      rw [fsv.same k (fp.apply k D (Y j)) (fp.unit j) (g j),fp.read k j _ hj]
+    rw [D_def,fsv.mx,z,smq.unit j i] at t
+    rw [X_def]
+    change fp.apply k H (fp.apply k P (Y j)) i = P i j
+    rw [fsv.inc k P H p fix (Y j) i hi,P_def,stq.mix]; linarith
+  refine ⟨r,P,X,⟨s,p,fix,?_,U,T⟩,by rw [a,l]⟩
+  intro i hi j hj
+  have R : ∀ i < k, ∀ j < k, finite_l2.dot k (fp.apply k H (X i)) (X j) = X j i
+    intro e he f hf
+    have d : ∀ a < k, fp.apply k H (X e) a = P e a
+      intro t ht; rw [fp.apply,T t ht e he,fp.sym k P p t e ht he]
+    rw [fci.replace k (fp.apply k H (X e)) (P e) d]; exact U f hf e he
+  rw [←R j hj i hi,←R i hi j hj,fsv.adj k H s,finite_l2.dot_comm]

@@ -1,0 +1,88 @@
+-- Four ways to certify three different size tests. Either interval
+-- suffices for infinity, including on a degenerate rectangle.
+import projection_evidence
+
+inductive ev.Mode | ev_point | ev_x | ev_y | ev_box
+
+-> ev.test : ev.Mode → pg.Test
+  | ev_point => pg_some
+  | ev_x => pg_many
+  | ev_y => pg_many
+  | ev_box => pg_area
+
+-> ev.room (r : tf.Rect) : ev.Mode → Prop
+  | ev_point => True
+  | ev_x => r.l < r.h
+  | ev_y => r.u < r.w
+  | ev_box => r.l < r.h ∧ r.u < r.w
+
+-> ev.goal (f : fq.Form) (g : qf.Form) : ev.Mode → fq.Form
+  | ev_point => f
+  | ev_x => ev.across f g
+  | ev_y => pg.column_core f
+  | ev_box => pg.core f
+
+-> ev.supports (r : tf.Rect) (f : fq.Form) (g : qf.Form) (m : ev.Mode) : Prop :=
+  ev.room r m ∧ tf.holds r (ev.goal f g m)
+
+-> ev.columns (r : tf.Rect) (f : fq.Form) : Prop :=
+  qf.sat r.l r.h (tf.wide_formula r f)
+
++ ev.vertical_iff (r : tf.Rect) (f : fq.Form) (g : qf.Form) :
+    ev.supports r f g ev_y ↔ ev.columns r f
+  unfold ev.columns; rw [qf.sat_iff]
+  constructor
+  · intro k; obtain ⟨s,x,y,i,w⟩ := k
+    exact ⟨x,(tf.wide_at r f x).mpr ((pg.fiber_iff r f x).mp ⟨s,y,i,(pg.column_at x y f).mp w⟩)⟩
+  · intro k; obtain ⟨x,u⟩ := k
+    obtain ⟨s,y,i,w⟩ := (pg.fiber_iff r f x).mpr ((tf.wide_at r f x).mp u)
+    exact ⟨s,x,y,i,(pg.column_at x y f).mpr w⟩
+
++ ev.infinite_iff (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g) :
+    pg.large (tf.pairs r f) pg_many ↔ ev.supports r f g ev_x ∨ ev.supports r f g ev_y
+  have h : ev.supports r f g ev_x ↔ fc.bulk r.l r.h g
+    rw [fc.bulk_iff,fc.wide_iff,pg.finite_change _ _ (pg.first_at r f g pr)]
+    exact ev.across_iff r f g pr
+  rw [h,ev.vertical_iff]; exact (pg.many_iff r f g pr).symm
+
++ ev.area_iff (r : tf.Rect) (f : fq.Form) (g : qf.Form) :
+    pg.large (tf.pairs r f) pg_area ↔ ev.supports r f g ev_box
+  change pg.rich (tf.pairs r f) ↔ (r.l < r.h ∧ r.u < r.w) ∧ tf.holds r (pg.core f)
+  rw [←tf.interior_rich,tf.interior_possible]; unfold pg.possible; tauto
+
++ ev.large (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g)
+    (m : ev.Mode) (u : ev.supports r f g m) : pg.large (tf.pairs r f) (ev.test m)
+  cases m
+  · exact (tf.pairs_iff r f).mpr u.2
+  · change pg.large (tf.pairs r f) pg_many; rw [ev.infinite_iff r f g pr]; left; exact u
+  · change pg.large (tf.pairs r f) pg_many; rw [ev.infinite_iff r f g pr]; right; exact u
+  · exact (ev.area_iff r f g).mpr u
+
+-> ev.axis (p : Prop) : ev.Mode := if p then ev_y else ev_x
+
+-> ev.pick (p : Prop) : pg.Test → ev.Mode
+  | pg_some => ev_point
+  | pg_many => ev.axis p
+  | pg_area => ev_box
+
+-> ev.choose (r : tf.Rect) (f : fq.Form) (t : pg.Test) : ev.Mode := ev.pick (ev.columns r f) t
+
++ ev.chosen (r : tf.Rect) (f : fq.Form) (t : pg.Test) : ev.test (ev.choose r f t) = t
+  cases t
+  · rfl
+  · change ev.test (ev.axis (ev.columns r f)) = pg_many; unfold ev.axis; by_cases u : ev.columns r f
+    · rw [if_pos u]; rfl
+    · rw [if_neg u]; rfl
+  · rfl
+
++ ev.choose_iff (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g)
+    (t : pg.Test) : ev.supports r f g (ev.choose r f t) ↔ pg.large (tf.pairs r f) t
+  constructor
+  · intro h; have k := ev.large r f g pr _ h; rw [ev.chosen] at k; exact k
+  · cases t with h h h
+    · exact ⟨by decide,(tf.pairs_iff r f).mp h⟩
+    · rw [ev.infinite_iff r f g pr] at h; simp only [ev.choose,ev.pick]; unfold ev.axis
+      by_cases u : ev.columns r f
+      · rw [if_pos u]; exact (ev.vertical_iff r f g).mpr u
+      · rw [if_neg u]; rw [ev.vertical_iff] at h; tauto
+    · exact (ev.area_iff r f g).mp h

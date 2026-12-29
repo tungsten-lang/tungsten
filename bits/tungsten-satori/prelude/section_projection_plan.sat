@@ -1,0 +1,52 @@
+-- Assemble verified projections. A disjunction permits independent
+-- witnesses. For a conjunction this is sound only with an additional
+-- condition, here independence of y for one of the conjuncts.
+import section_atom_plan
+
+-- pg.fold calls its base only on the two leaf constructors.
+-> nx.base (leaf : Prop → list (list ℝ) → qf.Form) : fq.Form → qf.Form
+  | fq_pos p => leaf False p
+  | fq_eq p => leaf True p
+  | fq_or a b => qf_pos []
+  | fq_and a b => qf_pos []
+
+-> nx.project (r : tf.Rect) (f : fq.Form) : qf.Form :=
+  pg.fold (nx.base (nx.single r)) (pg.intersection r) f
+
++ nx.union (r : tf.Rect) (a b : fq.Form) (g h : qf.Form)
+    (u : tf.Projects r a g) (v : tf.Projects r b h) :
+    tf.Projects r (fq_or a b) (qf_or g h)
+  intro x i j
+  simp only [qf.at,u x i j,v x i j,nx.column,fq.at]
+  constructor
+  · intro k; obtain w | w := k
+    · obtain ⟨y,s,t,p⟩ := w; exact ⟨y,s,t,by left; exact p⟩
+    · obtain ⟨y,s,t,p⟩ := w; exact ⟨y,s,t,by right; exact p⟩
+  · intro k; obtain ⟨y,s,t,p⟩ := k; obtain w | w := p
+    · left; exact ⟨y,s,t,w⟩
+    · right; exact ⟨y,s,t,w⟩
+
++ nx.inter (r : tf.Rect) (a b : fq.Form) (g h : qf.Form)
+    (u : tf.Projects r a g) (v : tf.Projects r b h) :
+    tf.Projects r (fq_and a b) (pg.intersection r a b g h)
+  unfold pg.intersection; by_cases z : pg.fixed a ∨ pg.fixed b
+  · rw [if_pos z]; intro x i j
+    simp only [qf.at,u x i j,v x i j,nx.column,fq.at]; constructor
+    · intro k; obtain ⟨⟨y,s,t,p⟩,w,l,m,q⟩ := k
+      obtain e | e := z
+      · exact ⟨w,l,m,(pg.fixed_at x y w a e).mp p,q⟩
+      · exact ⟨y,s,t,p,(pg.fixed_at x w y b e).mp q⟩
+    · intro k; obtain ⟨y,s,t,p,q⟩ := k; exact ⟨⟨y,s,t,p⟩,y,s,t,q⟩
+  · rw [if_neg z]; exact tf.shadow_at r (fq_and a b)
+
++ nx.project_at (r : tf.Rect) (f : fq.Form) : tf.Projects r f (nx.project r f)
+  unfold nx.project; induction f with p p a b i j a b i j <;> simp only [pg.fold,nx.base]
+  · exact nx.single_at r False p
+  · exact nx.single_at r True p
+  · exact nx.union r a b _ _ i j
+  · exact nx.inter r a b _ _ i j
+
+-> nx.sat (r : tf.Rect) (f : fq.Form) : Prop := qf.sat r.l r.h (nx.project r f)
+
++ nx.sat_iff (r : tf.Rect) (f : fq.Form) : nx.sat r f ↔ tf.holds r f
+  exact tf.project_iff r f _ (nx.project_at r f)

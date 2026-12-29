@@ -1,0 +1,51 @@
+-- The unrounded price of one complete rotation sum of a
+-- single wire is strictly between n+1 and n+2 for n >= 3.
+import polygon_center
+
++ dpg.log_four : 1 < 2*log 2
+  have a := exp_ge_one_add (log (3/4))
+  have b := exp_ge_one_add (log (2/3))
+  rw [exp_log _ (by decide)] at a
+  rw [exp_log _ (by decide)] at b
+  have e : (3/4:ℝ)*(2/3)*2 = 1 := by decide
+  have f : log (3/4)+log (2/3)+log 2 = 0
+    rw [←log_mul (3/4) (2/3) (by decide) (by decide),←log_mul _ 2 (by decide) (by decide),e,log_one]
+  linarith
+
++ dpg.quadratic (n : ℕ) (x : ℝ) (h : 0 ≤ x) :
+    2+2*(n:ℝ)*x+(n:ℝ)*((n:ℝ)-1)*x^2 ≤ 2*(1+x)^n
+  induction n with n ih
+  · rw [cast_zero.real,pow_zero.real]; linarith
+  · have a := mul_le_mul_of_nonneg_left.real _ _ (1+x) ih (by linarith)
+    have b : 0 ≤ (n:ℝ)*((n:ℝ)-1)
+      by_cases z : n = 0
+      · rw [z,cast_zero.real]; decide
+      · have u := (cast_le.real 1 n).mpr (by omega); rw [cast_one.real] at u
+        exact mul_nonneg.real _ _ (by linarith) (by linarith)
+    have c := mul_nonneg.real _ _ b (pow_nonneg.real x 3 h)
+    rw [succ_eq_add_one.nat,cast_succ.real,pow_succ_left.real]; linarith
+
++ dpg.upper (n : ℕ) (p : 3 ≤ n) (x : ℝ) (a : 0 ≤ x) (h : (1+x)^n = 4) :
+    (n:ℝ)*x < 2
+  by_contra bad
+  have f := (cast_le.real 3 n).mpr p
+  have e : ((3:ℕ):ℝ) = 3 := by decide
+  rw [e] at f
+  have g := mul_le_mul_of_nonneg_right.real _ _ _ f a
+  have l : 4 ≤ 3*(((n:ℝ)-1)*x) := by linarith
+  have i : 2 ≤ (n:ℝ)*x := by linarith
+  have r := mul_le_mul.real _ _ _ _ i l (by decide) (by linarith)
+  linarith [dpg.quadratic n x a]
+
++ dpg.linear (n : ℕ) (p : 3 ≤ n) :
+    (n:ℝ)+1 < (n:ℝ)*dpg.center n ∧ (n:ℝ)*dpg.center n < (n:ℝ)+2
+  have t := dpg.bound n (by omega)
+  have z := exp_ge_one_add (log (dpg.center n))
+  rw [exp_log _ (by linarith [t.1])] at z
+  have a := mul_le_mul_of_nonneg_left.real _ _ _ z (cast_nonneg.real n)
+  have e : (1+(dpg.center n-1))^n = 4
+    have f : 1+(dpg.center n-1) = dpg.center n := by ring
+    rw [f,dpg.power _ (by omega)]
+  constructor
+  · linarith [dpg.total n (by omega),dpg.log_four]
+  · linarith [dpg.upper n p (dpg.center n-1) (by linarith [t.1]) e]

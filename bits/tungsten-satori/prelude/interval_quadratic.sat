@@ -1,0 +1,33 @@
+-- One exact point decides both weak and strict comparison whenever
+-- the difference has degree at most two.
+import interval_degree
+
+-> ic.argmin (a b : sc.Expr) (l h : ℝ) : ℝ :=
+  qm.argmin (ic.c2 (ic.diff a b)) (ic.c1 (ic.diff a b)) l h
+
++ ic.minimum (a b : sc.Expr) (p : ic.quadratic a b) (l h : ℝ) (ord : l ≤ h) :
+    l ≤ ic.argmin a b l h ∧ ic.argmin a b l h ≤ h ∧
+      ∀ x, l ≤ x → x ≤ h → ic.at b (ic.argmin a b l h)-ic.at a (ic.argmin a b l h) ≤ ic.at b x-ic.at a x
+  unfold ic.quadratic at p
+  have r := qm.minimum (ic.c2 (ic.diff a b)) (ic.c1 (ic.diff a b)) (ic.c0 (ic.diff a b)) l h ord
+  unfold ic.argmin
+  refine ⟨r.1,r.2.1,?_⟩
+  intro x lo hi
+  rw [←ic.diff_eval,←ic.diff_eval,ic.truncate _ p,ic.truncate _ p]
+  exact r.2.2 x lo hi
+
++ ic.quadratic_order (a b : sc.Expr) (p : ic.quadratic a b) (l h : ℝ) (ord : l ≤ h) :
+    (∀ x, l ≤ x → x ≤ h → ic.at a x ≤ ic.at b x) ↔
+      ic.at a (ic.argmin a b l h) ≤ ic.at b (ic.argmin a b l h)
+  obtain ⟨lo,hi,f⟩ := ic.minimum a b p l h ord
+  constructor
+  · intro q; exact q _ lo hi
+  · intro q x u v; have t := f x u v; linarith
+
++ ic.quadratic_strict (a b : sc.Expr) (p : ic.quadratic a b) (l h : ℝ) (ord : l ≤ h) :
+    (∀ x, l ≤ x → x ≤ h → ic.at a x < ic.at b x) ↔
+      ic.at a (ic.argmin a b l h) < ic.at b (ic.argmin a b l h)
+  obtain ⟨lo,hi,f⟩ := ic.minimum a b p l h ord
+  constructor
+  · intro q; exact q _ lo hi
+  · intro q x u v; have t := f x u v; linarith

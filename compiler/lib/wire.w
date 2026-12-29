@@ -7,8 +7,13 @@
 # migration, so CFG/ownership/emission can move independently of lowerers.
 
 use runtime_types
+use runtime_calls
 use wire_schema
 use wire_constructors
+
+# The ARM64 Cinder backend can decode bounded cycles and reject sparse
+# switch misses during instruction selection, with its own loop registers.
+wire_target = {arm64: false, cinder_arm64: false}
 
 -> wire_kind_id(op)
   wire_schema_kind_id(op)
@@ -1022,6 +1027,167 @@ wire_call_kind_table = init_wire_call_kind_table()
   tm = f != nil ? next_temp(f) : (temp + ".m")
   wire_make_nanbox_int(a0, temp, tm)
 
+# One entry allocation per invocation, sized to the largest disjoint use.
+# Only for a complete write followed by synchronous consumption. No address
+# may survive a transfer to other source code in the same function. Nested
+# calls (including recursive ones) get a different frame.
+-> wire_transient_words(f, count)
+  slot = f[:transient_words]
+  if slot == nil
+    slot = wire_make_alloca_array(count, next_temp(f))
+    f[:blocks][0][:instructions].unshift(slot)
+    f[:transient_words] = slot
+  elsif wire_get(slot, :count) < count
+    wire_set(slot, :count, count)
+  wire_get(slot, :ptr)
+
+# After store forwarding, recognize a read of a small repeating prefix:
+# a[i & (period-1)] converted to i64 in a straight-line integer loop.
+# Restrict both the accesses and the induction proof to unescaped slots.
+# The only calls allowed in the body are the read and its sole conversion.
+-> wire_period_plan(head, body, escaped)
+  return nil if head.size() < 3 || head.size() > 4 || body.size() > 32
+  cmp = head[head.size() - 2]
+  edge = head[head.size() - 1]
+  return nil if wire_kind(cmp) != :icmp_i64 || wire_get(cmp, :pred) != "slt"
+  return nil if wire_kind(edge) != :cond_br || wire_get(edge, :cond) != wire_get(cmp, :temp)
+  loads = {}
+  i = 0
+  while i < head.size() - 2
+    ins = head[i]
+    return nil if wire_kind(ins) != :load_i64
+    slot = wire_get(ins, :ptr)
+    return nil if !slot.starts_with?("%vs.") || escaped[slot]
+    loads[wire_get(ins, :temp)] = slot
+    i += 1
+  iv = loads[wire_get(cmp, :lhs)]
+  bound = wire_get(cmp, :rhs)
+  return nil if iv == nil || loads[bound] == iv
+  defs = {}
+  stores = {}
+  getter = nil
+  cast = nil
+  i = 0
+  while i < body.size() - 1
+    ins = body[i]
+    op = wire_kind(ins)
+    if op == :load_i64 || op == :store_i64
+      slot = wire_get(ins, :ptr)
+      return nil if !slot.starts_with?("%vs.") || escaped[slot]
+      if op == :store_i64
+        return nil if stores[slot] != nil || slot == loads[bound]
+        stores[slot] = wire_get(ins, :value)
+      else
+        return nil if stores[slot] != nil
+        loads[wire_get(ins, :temp)] = slot
+    elsif op == :call_direct_i64
+      name = wire_get(ins, :name)
+      if name == "__w_array_get_i64_fast" && getter == nil
+        getter = ins
+      elsif name == "__w_cast_i64_fast" && getter != nil && cast == nil
+        return nil if wire_sequence_get(wire_get(ins, :args), 0) != wire_get(getter, :temp)
+        cast = ins
+      else
+        return nil
+    elsif !(op in (:scope_push :scope_pop :add_i64 :sub_i64 :mul_i64 :and_i64 :or_i64 :xor_i64))
+      return nil
+    temp = wire_get(ins, :temp)
+    defs[temp] = ins if temp != nil
+    i += 1
+  return nil if cast == nil
+  step = defs[stores[iv]]
+  return nil if step == nil || wire_kind(step) != :add_i64 || wire_get(step, :rhs) != "1" || loads[wire_get(step, :lhs)] != iv
+  args = wire_get(getter, :args)
+  arr = wire_sequence_get(args, 0)
+  index = wire_sequence_get(args, 1)
+  mask = defs[index]
+  return nil if mask == nil || wire_kind(mask) != :and_i64 || loads[wire_get(mask, :lhs)] != iv
+  value = wire_get(mask, :rhs)
+  return nil if !(value in ("1" "3" "7" "15" "31"))
+  return nil if loads[arr] == nil || stores[loads[arr]] != nil
+  # The cached word cannot replace a live boxed value. The fast path
+  # also bypasses the original header, so reject dependencies on it.
+  target = {}
+  target[wire_get(getter, :temp)] = true
+  i = 0
+  while i < head.size() - 1
+    target[wire_get(head[i], :temp)] = true
+    i += 1
+  live = {}
+  i = 0
+  while i < body.size() - 1
+    ins = body[i]
+    wire_mark_used_temps(ins, target, live) if wire_get(ins, :temp) != wire_get(cast, :temp)
+    i += 1
+  return nil if live.size() != 0
+  {iv: iv, bound: bound, bound_slot: loads[bound], array_slot: loads[arr], index: index, period: value.to_i() + 1, step: stores[iv]}
+
+# Keep the original loop as the fallback. The fast copy also exits through
+# the original test, so the same slots and header definitions reach users
+# after the loop, including the last index and any other loop-carried state.
+-> wire_cache_period(f, bi, escaped)
+  blocks = f[:blocks]
+  header = blocks[bi]
+  block = blocks[bi + 1]
+  body = block[:instructions]
+  pre = blocks[bi - 1][:instructions]
+  head = header[:instructions]
+  return nil if pre.size() == 0 || body.size() == 0 || head.size() == 0
+  entry = pre[pre.size() - 1]
+  back = body[body.size() - 1]
+  return nil if wire_kind(entry) != :br || wire_get(entry, :label) != header[:label]
+  return nil if wire_kind(back) != :br || wire_get(back, :label) != header[:label]
+  return nil if wire_get(head[head.size() - 1], :then_label) != block[:label]
+  plan = wire_period_plan(head, body, escaped)
+  return nil if plan == nil
+  fast = next_label(f, "period.body")
+  first = next_temp(f)
+  arr = next_temp(f)
+  # The fast body only loops to itself or exits through the original
+  # header. It cannot enter another decoder while the prefix is live.
+  scratch = wire_transient_words(f, plan[:period])
+  addr = next_temp(f)
+  decoded = next_temp(f)
+  ok = next_temp(f)
+  pre.pop()
+  pre.push(wire_make_load_i64(plan[:iv], first))
+  bound = plan[:bound]
+  if plan[:bound_slot] != nil
+    bound = next_temp(f)
+    pre.push(wire_make_load_i64(plan[:bound_slot], bound))
+  pre.push(wire_make_load_i64(plan[:array_slot], arr))
+  pre.push(wire_make_ptr_to_i64(addr, scratch))
+  args = [arr, first, bound, plan[:period].to_s(), addr]
+  pre.push(wire_make_call_direct_i64(nil, args, nil, nil, "w_array_try_decode_period", nil, nil, decoded))
+  pre.push(wire_make_icmp_i64(decoded, "ne", "0", ok))
+  pre.push(wire_make_cond_br(ok, header[:label], nil, fast))
+
+  start_block(f, fast)
+  subst = {}
+  i = 0
+  while i < body.size() - 1
+    ins = body[i]
+    op = wire_kind(ins)
+    i += 1
+    if op == :scope_push || op == :scope_pop
+      next
+    if op == :call_direct_i64
+      next if wire_get(ins, :name) == "__w_array_get_i64_fast"
+      word = next_temp(f)
+      emit_wire_load_i64_at(f, subst[plan[:index]], scratch, word)
+      subst[wire_get(ins, :temp)] = word
+    else
+      copy = clone_inst(apply_subst(ins, subst))
+      temp = wire_get(ins, :temp)
+      if temp != nil
+        subst[temp] = next_temp(f)
+        wire_set(copy, :temp, subst[temp])
+      emit_instruction(f, copy)
+  more = next_temp(f)
+  emit_wire_icmp_i64(f, subst[plan[:step]], "slt", bound, more)
+  emit_wire_cond_br(f, more, header[:label], nil, fast)
+  nil
+
 -> optimize_function(f)
   # Precompute function-wide address-escaped slots and setjmp presence so
   # block-local CSE can safely retain unescaped local `%v*` slots across
@@ -1065,8 +1231,17 @@ wire_call_kind_table = init_wire_call_kind_table()
     dead_store_elim(f[:blocks][i], fn_escaped, fn_has_setjmp)
     i += 1
 
-  # Pass 3: Dead alloca pruning (function-wide)
+  # Prune unused slots before checking whether the boxed read is live.
+  # Forwarding can leave a store whose only load became the raw cast.
   prune_dead_allocas(f)
+
+  if !fn_has_setjmp && !wire_target[:cinder_arm64]
+    i = 1
+    original_count = f[:blocks].size()
+    while i + 1 < original_count
+      if f[:blocks][i][:label].starts_with?("while.cond.")
+        wire_cache_period(f, i, fn_escaped)
+      i += 1
 
 # Follow substitution chains to a fixpoint: if a → b and b → c, map a → c.
 # The forwarding map can chain when a load's forwarded value is itself a

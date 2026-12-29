@@ -1,0 +1,38 @@
+-- Eighteen missing lines in dimension 47. No rank, sign or
+-- additional incidence hypotheses on the original family.
+import finite_eighteen_signs
+
++ fja.extend (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1110 A A 48 1) :
+    ∃ B, fqm.data 47 1128 7 B ∧ ∀ i < 1110, B i = A i
+  by_contra bad
+  obtain ⟨T,N,e,g,o,v⟩ := fvc.six A h bad
+  obtain ⟨i,hi,j,hj,_,_,b,w,a,f,y,u,r,_,l,_,m⟩ := v
+  have t := o.1.2.2.2.1.1 i hi j hj
+  apply bad
+  apply fvc.finish A h T e g i hi
+  refine (fja.signs 47 1110 18 8 6 (by decide) (by decide) (by decide) A (fbt.tail 1110 T)
+    (by intro z hz; rw [fbt.tail]; exact e.2.2.2.1 (1110+z) (by omega))
+    (fbt.remainder 47 1110 18 T 48 168 e A g) (A i) (A j) w f.2.1 f.2.2 y t b a u r l m ?_)
+  intro k hk z; exact o.1.2.2.2.2.2.2 k hk i hi z
+
++ fja.threshold : fxt.cutoff 47 1128 1110 7
+  intro n l u A h
+  by_cases e : n = 1110
+  · have r : ((47:ℕ):ℝ)+1 = 48 := by decide
+    rw [e,r] at h; rw [e]; exact fja.extend A h
+  exact fsv.threshold n (by omega) u A h
+
++ fja.complete (n : ℕ) (l : 1110 ≤ n) (u : n ≤ 1128)
+    (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 n A A 48 1) :
+    ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < n, B i = A i) ∧
+      ∀ x, finite_l2.dot 47 x x = 7 →
+        ((∀ i < n, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, n ≤ i ∧ fqh.line 47 x (B i))
+  have r : ((47:ℕ):ℝ)+1 = 48 := by decide
+  rw [←r] at h
+  exact fxt.recognize 47 1128 1110 7 fja.threshold n l u (by left; omega) A h
+
++ fja.eighteen (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1110 A A 48 1) :
+    ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1110, B i = A i) ∧
+      ∀ x, finite_l2.dot 47 x x = 7 →
+        ((∀ i < 1110, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, 1110 ≤ i ∧ fqh.line 47 x (B i))
+  exact fja.complete 1110 (by decide) (by decide) A h

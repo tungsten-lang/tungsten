@@ -1,0 +1,47 @@
+-- The mass on any common support of dimension at most six is
+-- incompatible with three-dimensional normal spaces.
+import finite_contraction_energy
+
++ fxt.impossible (k d n : ℕ) (h : (d:ℝ) = 16) (l : (n:ℝ) = 1112)
+    (U P : ℕ → ℕ → ℕ → ℝ)
+    (p : ∀ i < n, fov.normal k d (U i) (P i)) (r : ∀ i < n, smq.tr d (P i) = 3)
+    (s : ∀ i < n, fxt.stats d (fhn.gram k (U i)))
+    (f : fxt.narrow d n (fun i => fbi.map k (U i)))
+    (a : ∀ R, fp.proj d R → 7248*smq.tr d R ≤ ∑ i < n, smq.inner d R (fhn.gram k (U i))) :
+    False
+  obtain ⟨R,g,b,v⟩ := fxt.support d n _ f
+  have y : (∑ i < n, 10*smq.inner d R (fhn.gram k (U i))) ≤ ∑ i < n, 95*smq.tr d R-192
+    apply sum_le.real; intro i hi
+    have e : smq.inner d R (P i) = smq.tr d (P i)
+      apply fxt.inclusion; intro j hj; exact v i hi _ ((p i hi).2.1 j hj)
+    exact fxt.cost d h _ _ R (s i hi) (p i hi).1 (fov.perp k d _ _ (p i hi)) (r i hi) g e
+  rw [sum_const_mul.real,sum_const.real,l] at y
+  linarith [a R g]
+
++ fxt.select (k d n : ℕ) (m : 2 ≤ k) (o : 0 < n) (h : (d:ℝ) = 16) (l : (n:ℝ) = 1112)
+    (U : ℕ → ℕ → ℕ → ℝ) (A : ℕ → ℕ → ℝ)
+    (t : fhn.tests d n (fun i => fbi.map k (U i)) A)
+    (g : ∀ w, finite_l2.dot d w w = 1 → ∃ i < n, fhn.active d w (fbi.map k (U i)))
+    (s : ∀ i < n, fxt.stats d (fhn.gram k (U i)))
+    (b : (∀ i < n, ∀ j < n, fpl.joint d (fbi.map k (U i)) (fbi.map k (U j))) → fxt.narrow d n (fun i => fbi.map k (U i)))
+    (a : (∀ x, smq.inner d (fhn.gram k (U 0)) (smq.dyad x) ≤ 17*finite_l2.dot d x x) →
+      ∀ R, fp.proj d R → 7248*smq.tr d R ≤ ∑ i < n, smq.inner d R (fhn.gram k (U i))) :
+    ∃ i < n, ∃ j < n, fpl.span d (fbi.map k (U i)) (fbi.map k (U j))
+  by_cases y : ∀ i < n, fpl.fill d (fbi.map k (U i))
+  · exact fpl.select d n (fun i => fbi.map k (U i)) A t y (by intro i hi j hj; exact fpl.dichotomy k d (U i) (U j)) o g
+  by_contra bad
+  have f : ∀ i < n, ∀ j < n, fpl.joint d (fbi.map k (U i)) (fbi.map k (U j))
+    intro i hi j hj
+    obtain z | w := fpl.dichotomy k d (U i) (U j)
+    · exfalso; exact bad ⟨i,hi,j,hj,z⟩
+    exact w
+  obtain ⟨r,P,p⟩ := fov.project k d n U o (by intro i hi; exact (t.1 i hi 0 o).1)
+  have R : ∀ i < n, smq.tr d (P i) = 3
+    have z : ∃ j < n, ¬fpl.fill d (fbi.map k (U j))
+      by_contra w; apply y; intro i hi; by_contra no; exact w ⟨i,hi,no⟩
+    obtain ⟨j,hj,q⟩ := z
+    have u := fxt.rank k d m h (U j) (P j) (s j hj) (p j hj).1 r (p j hj).2 q
+    intro i hi; rw [(p i hi).2,←(p j hj).2,u]
+  apply fxt.impossible k d n h l U P (by intro i hi; exact (p i hi).1) R s (b f)
+  apply a; intro x
+  exact fxt.bound d h _ _ (s 0 o) (p 0 o).1.1 (fov.perp k d _ _ (p 0 o).1) (R 0 o) x

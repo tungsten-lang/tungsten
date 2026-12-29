@@ -1,0 +1,27 @@
+-- Complete classification of prescribed diagonals strictly outside
+-- the unit interval through dimension 46.
+import simple_pairing_diagonal
+
++ spn.outer (k n : ℕ) (s : 3 < k) (b : k < 47) (y : 2*n = k*(k+1))
+    (D : ℕ → ℝ) (a : ∀ i < n, 1 < (D i)^2) :
+    spn.fills k n D ↔ (k = 7 ∨ k = 23) ∧ ∀ i < n, (D i)^2 = (k:ℝ)+2
+  constructor
+  · intro h; obtain ⟨A,B,g,t⟩ := h
+    have p : ∀ i < n, 0 < spn.gap k A B i
+      intro i hi; unfold spn.gap; rw [t i hi]; linarith [a i hi]
+    have l : sqf.exists_at k
+      exact ⟨n,A,B,(k:ℝ)+1,1,y,by linarith [cast_nonneg.real k],by decide,spn.rigid k n s y A B g p⟩
+    constructor
+    · obtain e | e := (sqf.small k (by omega) b).mp l
+      · exfalso; omega
+      obtain f | f := e
+      · exfalso; omega
+      · exact f
+    · intro i hi; rw [←t i hi]; exact (spn.level k n s y A B g p).2 i hi
+  · intro h; obtain ⟨e,f⟩ := h; obtain t | t := e
+    · rw [t] at y f ⊢; have u : n = 28 := by omega
+      rw [u] at f ⊢; apply spn.seven
+      intro i hi; rw [f i hi]; decide
+    · rw [t] at y f ⊢; have u : n = 276 := by omega
+      rw [u] at f ⊢; apply spn.twenty_three
+      intro i hi; rw [f i hi]; decide

@@ -1,0 +1,30 @@
+-- Exchange, collapse, and the strict gap include idle coordinates.
+import dyadic_chord_gap
+
++ xws.binary : db.oldBelow 2 (xw.lines 2 2 3) (xw.source 2)
+  exact db.matching_exchange 2 2 (by decide) (by decide)
+
++ xws.idle : db.oldBelow 7 (xw.lines 5 2 3) (xw.source 5)
+  exact db.matching_exchange 7 5 (by decide) (by decide)
+
++ xws.alternating (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 2 s) H)
+    (a : dhx.edge H 0 2 = s*log 2) (b : dhx.edge H 1 3 = s*log 2)
+    (p : 0 < dhx.edge H 0 1) : dhx.edge H 0 3 = 0 ∧ dhx.edge H 2 3 = s*log 2
+  obtain l | r := db.full_matching 2 (by decide) s hs H h (fun i => i) (by decide) (by decide) a b
+  · have e := l.1; linarith
+  · exact ⟨r.1,r.2.2.2⟩
+
++ xws.sixteen (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata 2 s) H)
+    (a : dhx.edge H 0 3 + dhx.edge H 1 2 ≤ s*log 2)
+    (b : 2*dhx.edge H 2 3 ≤ s*log 2) :
+    16*(dhx.edge H 0 2 + dhx.edge H 1 3) < 31*(s*log 2)
+  exact db.matching_gap 2 (by decide) s hs H h (fun i => i) (by decide) (by decide) a b
+
++ xws.relaxed_root : ¬xw.test 4 4 2 1 4 31 (7/5) 211
+  decide
+
++ xws.cheap_sum : ¬xw.test 4 4 2 1 4 31 (10/7) 210
+  decide
+
++ xws.too_strong : ¬xw.test 4 4 2 1 4 30 (10/7) 211
+  decide

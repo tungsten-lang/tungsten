@@ -1,0 +1,61 @@
+-- A positive denominator on the closed base has a positive minimum.
+-- The numerator bounds may have either sign. The enclosure is needed
+-- only for the proof and never enters the executable band solver.
+import rectangle_union_dimension
+import band_fiber_projection
+import interval_deflation
+
++ rb.bounds (w : rb.Band) (ok : rb.admissible w) :
+    ∃ a b : ℝ, ∀ x y, rb.inside w x y → a ≤ y ∧ y ≤ b
+  obtain ⟨i,l,h,r⟩ := ic.argmin_exists w.r w.l w.h ok.1
+  obtain ⟨j,u,v,q⟩ := ic.argmin_exists w.q w.l w.h ok.1
+  obtain ⟨k,s,t,p⟩ := ic.argmin_exists (ic.scale (-1) w.p) w.l w.h ok.1
+  have pos := (ok.2 i l h).1
+  refine ⟨min 0 (ic.eval j w.q / ic.eval i w.r),max 0 (ic.eval k w.p / ic.eval i w.r),?_⟩
+  intro x y z; obtain ⟨A,B,C,D⟩ := z
+  have g := r x A B; have m := q x A B; have n := p x A B
+  rw [ic.eval_scale,ic.eval_scale] at n
+  constructor
+  · by_cases a : 0 ≤ y
+    · linarith [min_le_left.real 0 (ic.eval j w.q / ic.eval i w.r)]
+    · have b : ic.eval j w.q / ic.eval i w.r ≤ y
+        refine (div_le_iff.real _ _ _ pos).mpr ?_
+        nlinarith [mul_nonneg.real (-y) (ic.eval x w.r - ic.eval i w.r) (by linarith) (by linarith)]
+      linarith [min_le_right.real 0 (ic.eval j w.q / ic.eval i w.r)]
+  · by_cases a : y ≤ 0
+    · linarith [le_max_left.real 0 (ic.eval k w.p / ic.eval i w.r)]
+    · have b : y ≤ ic.eval k w.p / ic.eval i w.r
+        refine (le_div_iff.real _ _ _ pos).mpr ?_
+        nlinarith [mul_nonneg.real y (ic.eval x w.r - ic.eval i w.r) (by linarith) (by linarith)]
+      linarith [le_max_right.real 0 (ic.eval k w.p / ic.eval i w.r)]
+
+-> rb.nonnegative (p : list (list ℝ)) : fq.Form := fq_or (fq_eq p) (fq_pos p)
+
++ rb.nonnegative_at (p : list (list ℝ)) (x y : ℝ) :
+    fq.at x y (rb.nonnegative p) ↔ 0 ≤ br.value x y p
+  simp only [rb.nonnegative,fq.at]; constructor
+  · intro h; obtain u | v := h <;> linarith
+  · intro h; by_cases k : br.value x y p = 0
+    · left; exact k
+    · right; linarith
+
+-> rb.clip (w : rb.Band) (f : fq.Form) : fq.Form :=
+  fq_and (rb.nonnegative [ic.scale (-1) w.q,w.r]) (fq_and (rb.nonnegative [w.p,ic.scale (-1) w.r]) f)
+
++ rb.clip_at (w : rb.Band) (f : fq.Form) (x y : ℝ) :
+    fq.at x y (rb.clip w f) ↔
+    ic.eval x w.q ≤ y*ic.eval x w.r ∧ y*ic.eval x w.r ≤ ic.eval x w.p ∧ fq.at x y f
+  simp only [rb.clip,fq.at,rb.nonnegative_at,br.value,ic.eval_scale]
+  constructor
+  · intro h; obtain ⟨i,j,k⟩ := h; exact ⟨by linarith,by linarith,k⟩
+  · intro h; obtain ⟨i,j,k⟩ := h; exact ⟨by linarith,by linarith,k⟩
+
++ rb.enclosure (w : rb.Band) (ok : rb.admissible w) :
+    ∃ r : tf.Rect, ∀ f z, tf.pairs r (rb.clip w f) z ↔ rb.pairs w f z
+  obtain ⟨a,b,g⟩ := rb.bounds w ok
+  refine ⟨tf.Rect.mk w.l w.h a b,?_⟩; intro f z
+  cases z with x y
+  change (tf.inside (tf.Rect.mk w.l w.h a b) x y ∧ fq.at x y (rb.clip w f)) ↔ rb.inside w x y ∧ fq.at x y f
+  rw [rb.clip_at]; constructor
+  · intro h; obtain ⟨u,i,j,k⟩ := h; exact ⟨⟨u.1,u.2.1,i,j⟩,k⟩
+  · intro h; obtain ⟨u,k⟩ := h; exact ⟨⟨u.1,u.2.1,g x y u⟩,u.2.2.1,u.2.2.2,k⟩

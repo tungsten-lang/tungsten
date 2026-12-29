@@ -1,0 +1,49 @@
+-- At 958 rows the two missing vectors have total probe energy
+-- two, so either can be read as an incidence row.
+import graph47_read_row
+import finite_equiangular_pair
+
++ g47.energy (m : ℕ) (X B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (u : ∀ i < m, C i < 3) :
+    fop.form 47 (168+m) (g47.layout X B C) g47.probe g47.probe = 1560+(m:ℝ)
+  have a : fop.form 47 3 g47.top g47.probe g47.probe = 75
+    have b : fop.form 47 3 g47.top g47.probe g47.probe = ∑ i < 3, (25:ℝ)
+      rw [fop.fold]; apply sum_below.congr; intro i hi; rw [g47.probe_top i hi]; ring
+    rw [b,sum_const.real]; decide
+  have t : fop.form 47 165 (g47.mid X) g47.probe g47.probe = 1485
+    have b : fop.form 47 165 (g47.mid X) g47.probe g47.probe = ∑ i < 165, (9:ℝ)
+      rw [fop.fold]; apply sum_below.congr; intro i hi; rw [g47.probe_mid]; ring
+    rw [b,sum_const.real]; decide
+  have w : fop.form 47 m (g47.end X B C) g47.probe g47.probe = (m:ℝ)
+    rw [fop.fold]; apply sum_below.eq_one.real; intro i hi; rw [g47.probe_end X B C i (u i hi)]; ring
+  have b := fop.stack 47 3 165 g47.top (g47.mid X) g47.probe g47.probe
+  have f : 3+165 = 168 := by decide
+  rw [f,a,t] at b; rw [g47.layout,fop.stack,b,w]; ring
+
++ g47.room (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1126 A A 48 1)
+    (b : fop.form 47 1126 A g47.probe g47.probe = 2518) :
+    ∃ w, (∀ i < 1126, (finite_l2.dot 47 (A i) w)^2 = 1) ∧ (finite_l2.dot 47 g47.probe w)^2 ≤ 2
+  obtain ⟨w,v,g⟩ := fqm.complete_pair 47 1126 (by decide) 7 A (by decide) (by decide) h
+  have p : fqm.data 47 (1127+1) 7 (fbi.more 1127 (fbi.more 1126 A w) v) := g
+  refine ⟨w,?_,?_⟩
+  · intro i hi; have e := p.2.2.2.2 i (by omega) 1126 (by omega)
+    rw [fbi.more,if_neg (by omega),if_neg (by omega),if_neg (by decide),if_pos (by rfl),fp.unit,if_neg (by omega)] at e; linarith
+  have f := fqm.test 47 1127 7 _ v p g47.probe g47.probe
+  have q : fqm.scale 47 7 = 168 := by decide
+  have d : fop.form 47 1127 (fbi.more 1126 A w) g47.probe g47.probe = 2518+(finite_l2.dot 47 g47.probe w)^2
+    have e : 1127 = 1126+1 := by decide
+    rw [e,fop.fold,sum_below_succ,←b,fop.fold,pow_two.real]
+    congr 1
+    · apply sum_below.congr; intro i hi; rw [fbi.more,if_neg (by omega)]
+    · rw [fbi.more,if_pos (by rfl)]
+  rw [q,g47.probe_sq,d] at f; nlinarith
+
++ g47.next_row (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (u : g47.family 958 F B C) : ∃ c b, g47.fits 958 F B C c b
+  obtain ⟨X,p⟩ := g47.model_exists F h
+  have a := g47.arrange F X h.1 p 958 B C u
+  have f := g47.energy 958 X B C (by intro i hi; exact (u.1 i hi).1)
+  have e : 168+958 = 1126 := by decide
+  have t : ((958:ℕ):ℝ) = 958 := by decide
+  rw [e] at a f; rw [t] at f
+  obtain ⟨w,r,z⟩ := g47.room _ a (by linarith)
+  rw [←e] at r; exact g47.read_row F X B C h p 958 u w r z

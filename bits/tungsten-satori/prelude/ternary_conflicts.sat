@@ -1,0 +1,50 @@
+-- Count only competitors having all three prescribed sizes.
+import ternary_weighted_fibers
+
++ trw.volume_eq (x y z s n : ℕ) (p : s < 3) :
+    ∀ w, trw.volume x y z s n w =
+      (trw.letter x y z s)^(trw.size s n w)*(x+y+z-trw.letter x y z s)^(n-trw.size s n w)
+  induction n with w n ih w
+  · simp [trw.volume,sum_below,trw.agree,trw.weight,trw.size,sel.hit]
+  · rw [succ_eq_add_one.nat,trw.row _ _ _ _ _ _ p,ih]
+    have b : trw.size s n (w/3) ≤ n
+      have a := trw.sizes n (w/3)
+      have l : s = 0 ∨ s = 1 ∨ s = 2 := by omega
+      obtain t | t | t := l <;> rw [t] <;> omega
+    simp only [trw.size]; unfold sel.hit; by_cases d : w%3 = s
+    · have l : n+1-(1+trw.size s n (w/3)) = n-trw.size s n (w/3) := by omega
+      rw [if_pos d,if_pos d,l,pow_add.nat,pow_one.nat]; ring
+    · have l : n+1-(0+trw.size s n (w/3)) = n-trw.size s n (w/3)+1 := by omega
+      rw [if_neg d,if_neg d,l,zero_add.nat,pow_succ.nat]; ring
+
+-> trw.conflict (n a b c i j : ℕ) : Prop := trw.layer n a b c j ∧ trw.adj n i j
+
++ trw.volume_bound (n a b c x y z w : ℕ) :
+    sel.count (3^n) (trw.conflict n a b c w)*(x^a*y^b*z^c) ≤
+    trw.volume x y z 0 n w + trw.volume x y z 1 n w + trw.volume x y z 2 n w
+  unfold trw.volume; unfold sel.count; rw [←sum_mul_const.nat,←sum_add.nat,←sum_add.nat]
+  apply sum_le.nat; intro i hi; by_cases t : trw.conflict n a b c w i
+  · have e : sel.hit (trw.conflict n a b c w i) = 1 := by unfold sel.hit; rw [if_pos t]
+    obtain ⟨⟨l,r,u⟩,h⟩ := t
+    rw [e,one_mul.nat]; unfold trw.weight; rw [l,r,u]
+    obtain q | q | q := h <;> unfold sel.hit <;> rw [if_pos q,one_mul.nat] <;> omega
+  · unfold sel.hit; rw [if_neg t,zero_mul.nat]; omega
+
+-> trw.room (n a b c x y z m : ℕ) : Prop :=
+  0 < x ∧ 0 < y ∧ 0 < z ∧
+    2*(x^a*(y+z)^(n-a)+y^b*(x+z)^(n-b)+z^c*(x+y)^(n-c)) ≤ m*(x^a*y^b*z^c)
+
++ trw.sparse (n a b c x y z m : ℕ) (h : trw.room n a b c x y z m)
+    (w : ℕ) (e : trw.layer n a b c w) :
+    2*sel.count (3^n) (trw.conflict n a b c w) ≤ m
+  have l := trw.volume_bound n a b c x y z w
+  obtain ⟨i,j,k⟩ := e; obtain ⟨p,q,r,t⟩ := h
+  rw [trw.volume_eq _ _ _ 0 _ (by decide),trw.volume_eq _ _ _ 1 _ (by decide),trw.volume_eq _ _ _ 2 _ (by decide),i,j,k] at l
+  have g : x+y+z-x = y+z := by omega
+  have u : x+y+z-y = x+z := by omega
+  have v : x+y+z-z = x+y := by omega
+  simp [trw.letter,g,u,v] at l
+  have d := mul_pos.nat _ _ (mul_pos.nat _ _ (pow_pos.nat x a p) (pow_pos.nat y b q)) (pow_pos.nat z c r)
+  by_contra bad
+  have s : m < 2*sel.count (3^n) (trw.conflict n a b c w) := by omega
+  linarith [mul_lt_mul_of_pos_right.nat _ _ _ s d]

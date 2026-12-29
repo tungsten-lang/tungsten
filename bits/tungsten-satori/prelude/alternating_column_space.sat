@@ -1,0 +1,56 @@
+-- A matrix proportional to a nonzero wedge has every column
+-- in any common kernel containing the two factors.
+import finite_kernel_vectors
+import alternating_simple_columns
+
+-> alt.wedge (k : ℕ) (V : ℕ → ℕ → ℝ) (x : ℝ) (w z : ℕ → ℝ) : Prop :=
+  ∃ a : ℝ, a ≠ 0 ∧ ∀ c < k, ∀ d < k, a*V c d = x*(w c*z d-w d*z c)
+
++ alt.column (k : ℕ) (V : ℕ → ℕ → ℝ) (x : ℝ) (w z : ℕ → ℝ)
+    (h : alt.wedge k V x w z) (f : ℕ → ℝ) (p : finite_l2.dot k f w = 0)
+    (q : finite_l2.dot k f z = 0) (j : ℕ) (hj : j < k) :
+    finite_l2.dot k f (fun i => V i j) = 0
+  obtain ⟨a,b,e⟩ := h
+  have t : a*finite_l2.dot k f (fun i => V i j) =
+      x*(finite_l2.dot k f w*z j-w j*finite_l2.dot k f z)
+    unfold finite_l2.dot
+    rw [←sum_const_mul.real,←sum_mul_const.real,←sum_const_mul.real,←sum_sub.real,←sum_const_mul.real]
+    apply sum_below.congr; intro i hi
+    have s := congrArg (fun l => f i*l) (e i hi j hj)
+    linarith
+  rw [p,q] at t
+  have u : a*finite_l2.dot k f (fun i => V i j) = 0 := by linarith
+  obtain l | l := (mul_eq_zero.real _ _).mp u
+  · exfalso; exact b l
+  · exact l
+
+-> alt.cross (r : ℕ) (Y : ℕ → ℕ → ℕ → ℝ) (c d : ℕ) : ℝ := Y c d r
+
++ alt.plane (k r m : ℕ) (x : ℝ) (p : x ≠ 0) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (s : alt.rep k (r+1) x X Y) (A B : ℕ → ℕ → ℝ) (g : alt.split k r X A B)
+    (t : ℕ → ℕ) (q : ∀ i < m, t i < r) (h : alt.detect k r m X t)
+    (u : m+1 < k) (P : ℕ → ℕ → ℝ) (v : alt.choice m A B t P) :
+    ∃ w z i j, fbi.orth k m P w ∧ fbi.orth k m P z ∧ i < k ∧ j < k ∧
+      Y i j r ≠ 0 ∧ alt.wedge k (alt.cross r Y) x w z
+  obtain ⟨w,z,i,j,a,b,l,d,f⟩ := fbi.minor k m u P
+  have y := alt.erase k r m X A B g t q P v w w a a
+  have e := alt.erase k r m X A B g t q P v w z a b
+  obtain ⟨c,o⟩ := alt.last k r x X Y s w z (alt.propagate k r m X A B g t h w z y e)
+  have nz := mul_ne_zero.real _ _ p f
+  have ne : c*Y i j r ≠ 0 := by rw [o i l j d]; exact nz
+  refine ⟨w,z,i,j,a,b,l,d,?_,c,?_,o⟩
+  · intro bad; apply ne; rw [bad]; ring
+  · intro bad; apply ne; rw [bad]; ring
+
++ alt.common (k r m : ℕ) (x : ℝ) (p : x ≠ 0) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (s : alt.rep k (r+1) x X Y) (A B : ℕ → ℕ → ℝ) (g : alt.split k r X A B)
+    (t : ℕ → ℕ) (q : ∀ i < m, t i < r) (h : alt.detect k r m X t)
+    (u : m+1 < k) :
+    ∃ w i, i < k ∧ w i ≠ 0 ∧ ∀ l < m,
+      finite_l2.dot k (A (t l)) w = 0 ∧ finite_l2.dot k (B (t l)) w = 0
+  have va : alt.choice m A B t (fun i => A (t i)) := by intro i hi; left; rfl
+  have vb : alt.choice m A B t (fun i => B (t i)) := by intro i hi; right; rfl
+  obtain ⟨w,z,i,j,a,b,l,d,f,e⟩ := alt.plane k r m x p X Y s A B g t q h u _ va
+  obtain ⟨y,v,_,_,c,o,_,_,_,r1⟩ := alt.plane k r m x p X Y s A B g t q h u _ vb
+  refine ⟨fun t => Y t j r,i,l,f,?_⟩; intro t ht
+  exact ⟨alt.column k _ x w z e _ (a t ht) (b t ht) j d,alt.column k _ x y v r1 _ (c t ht) (o t ht) j d⟩

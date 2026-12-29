@@ -1,0 +1,114 @@
+-- Singletons and pair cuts are indexed by their smaller side.
+-- For each 2+3 split check the three singleton margins on the
+-- large side and the six pair margins crossing between sides.
+import five_rank_integer
+import five_network_tests
+import five_rank_characterization
+
+-> fr.load0 (f : ℕ → ℕ → ℕ) : ℕ := f 0 1+f 0 2+f 0 3+f 0 4
+-> fr.load1 (f : ℕ → ℕ → ℕ) : ℕ := f 0 1+f 1 2+f 1 3+f 1 4
+-> fr.load2 (f : ℕ → ℕ → ℕ) : ℕ := f 0 2+f 1 2+f 2 3+f 2 4
+-> fr.load3 (f : ℕ → ℕ → ℕ) : ℕ := f 0 3+f 1 3+f 2 3+f 3 4
+-> fr.load4 (f : ℕ → ℕ → ℕ) : ℕ := f 0 4+f 1 4+f 2 4+f 3 4
+-> fr.load01 (f : ℕ → ℕ → ℕ) : ℕ := f 0 2+f 0 3+f 0 4+f 1 2+f 1 3+f 1 4
+-> fr.load02 (f : ℕ → ℕ → ℕ) : ℕ := f 0 1+f 0 3+f 0 4+f 1 2+f 2 3+f 2 4
+-> fr.load03 (f : ℕ → ℕ → ℕ) : ℕ := f 0 1+f 0 2+f 0 4+f 1 3+f 2 3+f 3 4
+-> fr.load04 (f : ℕ → ℕ → ℕ) : ℕ := f 0 1+f 0 2+f 0 3+f 1 4+f 2 4+f 3 4
+-> fr.load12 (f : ℕ → ℕ → ℕ) : ℕ := f 0 1+f 0 2+f 1 3+f 1 4+f 2 3+f 2 4
+-> fr.load13 (f : ℕ → ℕ → ℕ) : ℕ := f 0 1+f 0 3+f 1 2+f 1 4+f 2 3+f 3 4
+-> fr.load14 (f : ℕ → ℕ → ℕ) : ℕ := f 0 1+f 0 4+f 1 2+f 1 3+f 2 4+f 3 4
+-> fr.load23 (f : ℕ → ℕ → ℕ) : ℕ := f 0 2+f 0 3+f 1 2+f 1 3+f 2 4+f 3 4
+-> fr.load24 (f : ℕ → ℕ → ℕ) : ℕ := f 0 2+f 0 4+f 1 2+f 1 4+f 2 3+f 3 4
+-> fr.load34 (f : ℕ → ℕ → ℕ) : ℕ := f 0 3+f 0 4+f 1 3+f 1 4+f 2 3+f 2 4
+
+-> db.graph_rank_tests (f g : ℕ → ℕ → ℕ) : Prop :=
+  fr.check ((fr.load01 g+2*five.size f)-(fr.load01 f+2*five.size g))
+      (fr.load2 g-fr.load2 f) (fr.load3 g-fr.load3 f) (fr.load4 g-fr.load4 f)
+      (fr.load02 g-fr.load02 f) (fr.load03 g-fr.load03 f) (fr.load04 g-fr.load04 f)
+      (fr.load12 g-fr.load12 f) (fr.load13 g-fr.load13 f) (fr.load14 g-fr.load14 f) ∧
+  fr.check ((fr.load02 g+2*five.size f)-(fr.load02 f+2*five.size g))
+      (fr.load1 g-fr.load1 f) (fr.load3 g-fr.load3 f) (fr.load4 g-fr.load4 f)
+      (fr.load01 g-fr.load01 f) (fr.load03 g-fr.load03 f) (fr.load04 g-fr.load04 f)
+      (fr.load12 g-fr.load12 f) (fr.load23 g-fr.load23 f) (fr.load24 g-fr.load24 f) ∧
+  fr.check ((fr.load03 g+2*five.size f)-(fr.load03 f+2*five.size g))
+      (fr.load1 g-fr.load1 f) (fr.load2 g-fr.load2 f) (fr.load4 g-fr.load4 f)
+      (fr.load01 g-fr.load01 f) (fr.load02 g-fr.load02 f) (fr.load04 g-fr.load04 f)
+      (fr.load13 g-fr.load13 f) (fr.load23 g-fr.load23 f) (fr.load34 g-fr.load34 f) ∧
+  fr.check ((fr.load04 g+2*five.size f)-(fr.load04 f+2*five.size g))
+      (fr.load1 g-fr.load1 f) (fr.load2 g-fr.load2 f) (fr.load3 g-fr.load3 f)
+      (fr.load01 g-fr.load01 f) (fr.load02 g-fr.load02 f) (fr.load03 g-fr.load03 f)
+      (fr.load14 g-fr.load14 f) (fr.load24 g-fr.load24 f) (fr.load34 g-fr.load34 f) ∧
+  fr.check ((fr.load12 g+2*five.size f)-(fr.load12 f+2*five.size g))
+      (fr.load0 g-fr.load0 f) (fr.load3 g-fr.load3 f) (fr.load4 g-fr.load4 f)
+      (fr.load01 g-fr.load01 f) (fr.load13 g-fr.load13 f) (fr.load14 g-fr.load14 f)
+      (fr.load02 g-fr.load02 f) (fr.load23 g-fr.load23 f) (fr.load24 g-fr.load24 f) ∧
+  fr.check ((fr.load13 g+2*five.size f)-(fr.load13 f+2*five.size g))
+      (fr.load0 g-fr.load0 f) (fr.load2 g-fr.load2 f) (fr.load4 g-fr.load4 f)
+      (fr.load01 g-fr.load01 f) (fr.load12 g-fr.load12 f) (fr.load14 g-fr.load14 f)
+      (fr.load03 g-fr.load03 f) (fr.load23 g-fr.load23 f) (fr.load34 g-fr.load34 f) ∧
+  fr.check ((fr.load14 g+2*five.size f)-(fr.load14 f+2*five.size g))
+      (fr.load0 g-fr.load0 f) (fr.load2 g-fr.load2 f) (fr.load3 g-fr.load3 f)
+      (fr.load01 g-fr.load01 f) (fr.load12 g-fr.load12 f) (fr.load13 g-fr.load13 f)
+      (fr.load04 g-fr.load04 f) (fr.load24 g-fr.load24 f) (fr.load34 g-fr.load34 f) ∧
+  fr.check ((fr.load23 g+2*five.size f)-(fr.load23 f+2*five.size g))
+      (fr.load0 g-fr.load0 f) (fr.load1 g-fr.load1 f) (fr.load4 g-fr.load4 f)
+      (fr.load02 g-fr.load02 f) (fr.load12 g-fr.load12 f) (fr.load24 g-fr.load24 f)
+      (fr.load03 g-fr.load03 f) (fr.load13 g-fr.load13 f) (fr.load34 g-fr.load34 f) ∧
+  fr.check ((fr.load24 g+2*five.size f)-(fr.load24 f+2*five.size g))
+      (fr.load0 g-fr.load0 f) (fr.load1 g-fr.load1 f) (fr.load3 g-fr.load3 f)
+      (fr.load02 g-fr.load02 f) (fr.load12 g-fr.load12 f) (fr.load23 g-fr.load23 f)
+      (fr.load04 g-fr.load04 f) (fr.load14 g-fr.load14 f) (fr.load34 g-fr.load34 f) ∧
+  fr.check ((fr.load34 g+2*five.size f)-(fr.load34 f+2*five.size g))
+      (fr.load0 g-fr.load0 f) (fr.load1 g-fr.load1 f) (fr.load2 g-fr.load2 f)
+      (fr.load03 g-fr.load03 f) (fr.load13 g-fr.load13 f) (fr.load23 g-fr.load23 f)
+      (fr.load04 g-fr.load04 f) (fr.load14 g-fr.load14 f) (fr.load24 g-fr.load24 f)
+
+-> db.graph_rank_order (f g : ℕ → ℕ → ℕ) : Prop :=
+  fr.All
+    ((g 0 1:ℝ)-(f 0 1:ℝ)) ((g 0 2:ℝ)-(f 0 2:ℝ)) ((g 0 3:ℝ)-(f 0 3:ℝ)) ((g 0 4:ℝ)-(f 0 4:ℝ)) ((g 1 2:ℝ)-(f 1 2:ℝ))
+      ((g 1 3:ℝ)-(f 1 3:ℝ)) ((g 1 4:ℝ)-(f 1 4:ℝ)) ((g 2 3:ℝ)-(f 2 3:ℝ)) ((g 2 4:ℝ)-(f 2 4:ℝ)) ((g 3 4:ℝ)-(f 3 4:ℝ))
+
++ fr.ten (p01 p02 p03 p04 p12 p13 p14 p23 p24 p34 q01 q02 q03 q04 q12 q13 q14 q23 q24 q34 : Prop)
+    (t01 : p01 ↔ q01)
+    (t02 : p02 ↔ q02)
+    (t03 : p03 ↔ q03)
+    (t04 : p04 ↔ q04)
+    (t12 : p12 ↔ q12)
+    (t13 : p13 ↔ q13)
+    (t14 : p14 ↔ q14)
+    (t23 : p23 ↔ q23)
+    (t24 : p24 ↔ q24)
+    (t34 : p34 ↔ q34) :
+    (p01 ∧ p02 ∧ p03 ∧ p04 ∧ p12 ∧ p13 ∧ p14 ∧ p23 ∧ p24 ∧ p34) ↔
+    (q01 ∧ q02 ∧ q03 ∧ q04 ∧ q12 ∧ q13 ∧ q14 ∧ q23 ∧ q24 ∧ q34)
+  rw [t01,t02,t03,t04,t12,t13,t14,t23,t24,t34]
+
++ fr.cast (f g : ℕ → ℕ → ℕ) (c : db.graph_cuts f g) :
+    db.graph_rank_tests f g ↔
+    fr.Rules
+      ((g 0 1:ℝ)-(f 0 1:ℝ)) ((g 0 2:ℝ)-(f 0 2:ℝ)) ((g 0 3:ℝ)-(f 0 3:ℝ)) ((g 0 4:ℝ)-(f 0 4:ℝ)) ((g 1 2:ℝ)-(f 1 2:ℝ))
+      ((g 1 3:ℝ)-(f 1 3:ℝ)) ((g 1 4:ℝ)-(f 1 4:ℝ)) ((g 2 3:ℝ)-(f 2 3:ℝ)) ((g 2 4:ℝ)-(f 2 4:ℝ)) ((g 3 4:ℝ)-(f 3 4:ℝ))
+  obtain ⟨p0,p1,p2,p3,p4,p01,p02,p03,p04,p12,p13,p14,p23,p24,p34⟩ := c
+  have w : ((2:ℕ):ℝ) = 2 := by decide
+  unfold db.graph_rank_tests; unfold fr.Rules; unfold fr.rule; unfold five.size
+  unfold fr.load0; unfold fr.load1; unfold fr.load2; unfold fr.load3; unfold fr.load4
+  unfold fr.load01; unfold fr.load02; unfold fr.load03; unfold fr.load04; unfold fr.load12
+  unfold fr.load13; unfold fr.load14; unfold fr.load23; unfold fr.load24; unfold fr.load34
+  apply fr.ten
+  · apply fr.check_iff _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ p2 p3 p4 p02 p03 p04 p12 p13 p14 <;> simp only [cast_add.real,cast_mul.real,w] <;> ring
+  · apply fr.check_iff _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ p1 p3 p4 p01 p03 p04 p12 p23 p24 <;> simp only [cast_add.real,cast_mul.real,w] <;> ring
+  · apply fr.check_iff _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ p1 p2 p4 p01 p02 p04 p13 p23 p34 <;> simp only [cast_add.real,cast_mul.real,w] <;> ring
+  · apply fr.check_iff _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ p1 p2 p3 p01 p02 p03 p14 p24 p34 <;> simp only [cast_add.real,cast_mul.real,w] <;> ring
+  · apply fr.check_iff _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ p0 p3 p4 p01 p13 p14 p02 p23 p24 <;> simp only [cast_add.real,cast_mul.real,w] <;> ring
+  · apply fr.check_iff _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ p0 p2 p4 p01 p12 p14 p03 p23 p34 <;> simp only [cast_add.real,cast_mul.real,w] <;> ring
+  · apply fr.check_iff _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ p0 p2 p3 p01 p12 p13 p04 p24 p34 <;> simp only [cast_add.real,cast_mul.real,w] <;> ring
+  · apply fr.check_iff _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ p0 p1 p4 p02 p12 p24 p03 p13 p34 <;> simp only [cast_add.real,cast_mul.real,w] <;> ring
+  · apply fr.check_iff _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ p0 p1 p3 p02 p12 p23 p04 p14 p34 <;> simp only [cast_add.real,cast_mul.real,w] <;> ring
+  · apply fr.check_iff _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ p0 p1 p2 p03 p13 p23 p04 p14 p24 <;> simp only [cast_add.real,cast_mul.real,w] <;> ring
+
++ db.graph_rank_iff (f g : ℕ → ℕ → ℕ) :
+    db.graph_rank_order f g ↔ db.graph_cuts f g ∧ db.graph_rank_tests f g
+  unfold db.graph_rank_order; rw [fr.complete,five.cuts_cast f g]
+  constructor
+  · intro h; exact ⟨h.1,(fr.cast f g h.1).mpr h.2⟩
+  · intro h; exact ⟨h.1,(fr.cast f g h.1).mp h.2⟩

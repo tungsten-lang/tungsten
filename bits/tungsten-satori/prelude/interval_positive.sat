@@ -1,0 +1,49 @@
+-- Completeness under strict separation on the entire closed interval.
+-- The algorithm is the original ic.check, including its early exit.
+import interval_mesh
+import interval_local
+
++ ic.local_gap (a b : sc.Expr) (x : ℝ) (gap : ic.at a x < ic.at b x) :
+    ∃ r : ℝ, 0 < r ∧ ∀ l h, |l-x| < r → |h-x| < r → ic.nonneg (ic.gap l h a b)
+  set k := (ic.at b x-ic.at a x)/2 with e
+  have pk : 0 < k := by linarith
+  obtain ⟨r,u,f⟩ := ic.local_bound x a k pk
+  obtain ⟨s,v,g⟩ := ic.local_bound x b k pk
+  refine ⟨min r s,lt_min.real _ _ _ u v,?_⟩
+  intro l h lo hi
+  have i := min_le_left.real r s; have j := min_le_right.real r s
+  have p := f l h (by linarith) (by linarith)
+  have q := g l h (by linarith) (by linarith)
+  have m := ic.near_order _ _ _ _ _ _ k (ic.weight a) (ic.weight b) p q (by linarith)
+  apply ic.read
+  apply ic.rename _ _ m
+  intro t; unfold ic.gap; unfold ic.N; unfold ic.D
+  rw [ic.eval_add,ic.eval_scale,ic.eval_mul,ic.eval_mul]; ring
+
++ ic.test_local (a b : sc.Expr) (l h : ℝ)
+    (gap : ∀ x, l ≤ x → x ≤ h → ic.at a x < ic.at b x) :
+    mesh.local (ic.test a b) l h
+  intro x lo hi
+  obtain ⟨r,p,f⟩ := ic.local_gap a b x (gap x lo hi)
+  refine ⟨r,p,?_⟩; intro u v low ord high left right
+  have w := gap v (by linarith) high
+  exact ⟨by linarith,f u v left right⟩
+
++ ic.search (a b : sc.Expr) : mesh.Search (ic.test a b) (ic.check a b)
+  constructor
+  · intro l h p; exact p
+  · intro n l h left right
+    have u : ic.test a b l h ∨ (ic.check a b n l ((l+h)/2) ∧ ic.check a b n ((l+h)/2) h)
+      right; exact ⟨left,right⟩
+    exact u
+
++ ic.eventual_check (a b : sc.Expr) (l h : ℝ) (ord : l ≤ h)
+    (gap : ∀ x, l ≤ x → x ≤ h → ic.at a x < ic.at b x) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ic.check a b m l h
+  exact mesh.eventual _ _ (ic.search a b) l h ord (ic.test_local a b l h gap)
+
++ ic.strict_complete (a b : sc.Expr) (l h : ℝ) (ord : l ≤ h)
+    (gap : ∀ x, l ≤ x → x ≤ h → ic.at a x < ic.at b x) :
+    ∃ n : ℕ, ic.check a b n l h
+  obtain ⟨n,p⟩ := ic.eventual_check a b l h ord gap
+  exact ⟨n,p n (by omega)⟩

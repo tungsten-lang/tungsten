@@ -1,0 +1,42 @@
+import algebra.sl2_diagram
+import algebra.highest_f4
+
+-- In dimension 52 the rank equations alone force the middle bond.
++ dyn.onlyF4 (l m t a b c : ℕ) (size : m+l = 52)
+    (shape : dyn.family t a b c) (ranks : dyn.ranks l t a b c)
+    (D : dyn.Inventory l m t a b c) : l = 4 ∧ t = 2 ∧ a = 2 ∧ b = 2
+  unfold dyn.family at shape
+  have norm : 2*l*l = 2*(l*l) := by ring
+  obtain ⟨simple,pos⟩ | ⟨pos,edge⟩ | ⟨branch,pos,arms⟩ := shape
+  · have count := D.chain simple
+    rw [dyn.linear] at count
+    have prod : l*(l+1) = l*l+l := by ring
+    by_cases low : l ≤ 6
+    · have sq := mul_le_mul_left.nat l l 6 low; omega
+    have sq := carrier.square l 7 (by omega); omega
+  · obtain ⟨two,one⟩ | ⟨two,x,y⟩ | ⟨three,x,y⟩ := edge
+    · have count := D.double two one
+      rw [dyn.signed] at count
+      by_cases low : l ≤ 4
+      · have sq := mul_le_mul_left.nat l l 4 low; omega
+      have sq := carrier.square l 5 (by omega); omega
+    · have count := D.middle two x y; omega
+    have count := D.triple three x y
+    have rank := ranks.2.2 (by omega); omega
+  obtain ⟨one,last⟩ | ⟨one,two,lo,hi⟩ := arms
+  · have count := D.fork branch one last
+    have price := dyn.even l
+    by_cases low : l ≤ 5
+    · have sq := mul_le_mul_left.nat l l 5 low; omega
+    have sq := carrier.square l 6 (by omega); omega
+  have count := D.exceptional branch one two lo hi; omega
+
++ torus.f4 (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t)
+    (r : (ℕ → ℂ)) (l m : ℕ) (D : diagram.Structure n B P K T r l m) (size : cx.codim P n = 52) :
+    hw.result n B P 1 26
+  obtain ⟨e,x,z,t,a,b,c,N,shape,sizes,layout,inventory,price⟩ := torus.catalog n B P S K T R sys zero r l m D
+  obtain ⟨rank,two,first,last⟩ := dyn.onlyF4 l m t a b c (by omega) shape sizes inventory
+  have labels := (layout.middle two first last).2
+  rw [rank] at labels N
+  have table : ∀ i < 4, ∀ j < 4, small.F4.a i j = number.line 1 1 2 i j := by decide
+  exact hw.realize n B P K T r 4 m e x z N small.F4.a (by intro i hi j hj; rw [table i hi j hj,labels i hi j hj]) 1 26 small.F4.table

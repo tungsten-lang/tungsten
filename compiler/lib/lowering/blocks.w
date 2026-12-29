@@ -681,6 +681,333 @@
   mod[:next_block] = id + n
   id
 
+
+# A closed expression can be substituted at a proven invocation without
+# creating a closure. Keep the original parameter boundary unless EVERY
+# read immediately converts the argument to a machine integer. In particular
+# an untyped argument must still get dynamic operations and BigInt promotion.
+-> callback_expression?(ctx, node, plan, cast = false)
+  if node == nil || !is_ast_node?(node)
+    return false
+  case ast_kind(node)
+  when :int, :bool, :boolean, :nil_lit, :string, :symbol, :float
+    return true
+  when :var
+    name = node.name
+    if plan[:params].include?(name)
+      if !cast
+        plan[:boxed][name] = true
+      return true
+    if !plan[:captures].include?(name)
+      return false
+    return true
+  when :type_ascription
+    return callback_expression?(ctx, node.expression, plan, node.type_hint in ("i64" "u64"))
+  when :binary_op
+    return callback_expression?(ctx, node.left, plan) && callback_expression?(ctx, node.right, plan)
+  when :unary_op
+    return callback_expression?(ctx, node.operand, plan)
+  when :call
+    # Calls resolved lexically in the caller must still denote the same
+    # function in the specialization. Never rebind an implicit receiver.
+    if node.receiver != nil || node.block != nil || (ctx[:mod][:raw_callable_fns][node.name] == nil && ctx[:mod][:known_fn_overloads][node.name] != true) || ctx[:class_name] != nil
+      return false
+    i = 0
+    while i < node.args.size()
+      if !callback_expression?(ctx, node.args[i], plan)
+        return false
+      i += 1
+    return true
+  else
+    return false
+
+-> known_callback_plan(ctx, block)
+  if block == nil || !is_ast_node?(block) || ast_kind(block) != :block || block.body.size() != 1 || block.params.size() > 4
+    return nil
+  if block.params.size() == 0 && lower_block_free_vars(block, ctx).size() != 0
+    return nil
+  captures = find_captures(block, ctx)
+  types = {}
+  i = 0
+  while i < captures.size()
+    name = captures[i]
+    # A shared cell can change through another alias. Only copy an immutable
+    # scalar local to a hidden parameter, never an inherited closure slot.
+    if ctx[:local_assignment_counts] == nil || ctx[:is_block] == true
+      return nil
+    writes = ctx[:local_assignment_counts][name]
+    param = ctx[:func][:params].include?(name)
+    if (param && writes != nil) || (!param && writes != 1)
+      return nil
+    # Do not move conversion of a conditionally assigned value onto the
+    # zero-trip path. Require a dominating assignment in this list or in
+    # the outer function prologue.
+    local = param || (ctx[:straight_line_local_assignments] != nil && ctx[:straight_line_local_assignments][name] == true)
+    j = 0
+    while !local && ctx[:enclosing_stmt_idx] != nil && j < ctx[:enclosing_stmt_idx]
+      prev = ctx[:enclosing_stmts][j]
+      local = ast_kind(prev) == :assign && ast_kind(prev.target) == :var && prev.target.name == name
+      j += 1
+    if !local
+      return nil
+    t = ctx[:var_types][name]
+    if t == nil && ctx[:boxed_machine_locals] != nil
+      t = ctx[:boxed_machine_locals][name]
+    if !(t in (:i64 :u64))
+      return nil
+    types[name] = t
+    i += 1
+  plan = {block: block, params: block.params, captures: captures, types: types, boxed: {}, sites: {}, overflow: ctx[:overflow_mode], math: ctx[:math_mode_override]}
+  if !callback_expression?(ctx, block.body[0], plan)
+    return nil
+  plan
+
+# Walk nested lists too (elsif, interpolation and hash entries). A reference
+# other than an exact invocation makes the value escape. In the assigning
+# scope allow just the named definition and the one argument being forwarded.
+-> callback_uses_safe?(nodes, name, plan, invoke, definition = nil, forwarded = nil)
+  i = 0
+  while i < nodes.size()
+    node = nodes[i]
+    i += 1
+    if node == nil || !is_ast_node?(node)
+      next
+    if (definition != nil && wvalue_bits(node) == wvalue_bits(definition)) || (forwarded != nil && wvalue_bits(node) == wvalue_bits(forwarded))
+      next
+    k = ast_kind(node)
+    if k in (:method_def :fn_def :class_def :module_def :trait_def)
+      next
+    if k == :var && (node.name == name || node.name == name + "!" || (plan[:yield] && node.name in ("block?" "block_given?")))
+      return false
+    match = k == :yield && plan[:yield] == true
+    if k == :call
+      if node.receiver == nil
+        if plan[:yield] && node.name in ("block?" "block_given?")
+          return false
+        match = node.name == name
+      elsif node.name == "call" && ast_kind(node.receiver) == :var && node.receiver.name == name
+        match = true
+    if match
+      if !invoke && plan[:sites] != nil && plan[:sites][node] == true
+        next
+      if !invoke || (k == :call && node.block != nil) || node.args == nil || node.args.size() != plan[:params].size()
+        return false
+      # A zero-argument bare parameter read is not an invocation in
+      # the generic consumer. Never turn it into one in the clone.
+      if k == :call && node.receiver == nil && node.args.size() == 0 && plan[:consumer] == true
+        return false
+      if call_args_has_kwargs?(node.args) || !callback_uses_safe?(node.args, name, plan, invoke)
+        return false
+      plan[:sites][node] = true
+    else
+      nested = k in (:block :go :with :parallel_with)
+      if !callback_uses_safe?(ast_children_nested(node), name, plan, invoke && !nested, definition, forwarded)
+        return false
+  true
+
+# Only clone small, ordinary top-level definitions. The generic function
+# keeps its public signature for every other caller. A block passed in the
+# last argument may be explicit, positional, or the implicit yield slot.
+-> callback_consumer(ctx, call, block)
+  mod = ctx[:mod]
+  if call.receiver != nil || ctx[:class_name] != nil || ctx[:specialized_callback] != nil || lowering_in_core_body?(ctx[:func])
+    return nil
+  if mod[:known_fn_splat_info][call.name] != nil || mod[:known_fn_overloads][call.name] == true
+    return nil
+  defn = mod[:known_fn_defs][call.name]
+  if defn == nil || ast_kind(defn) != :method_def || defn.param_types != nil || (defn.type_hints != nil && defn.type_hints.size() != 0) || definition_from_core?(defn)
+    return nil
+  if defn.body == nil || defn.body.size() > 32 || mod[:known_pure_calls][call.name] != nil || mod[:raw_callable_fns][call.name] != nil
+    return nil
+  argc = call.args.size()
+  if call.block != nil
+    argc += 1
+  if argc == 0 || argc != mod[:known_fn_param_counts][call.name] || call_args_has_kwargs?(call.args)
+    return nil
+  analysis = method_lowering_analysis(defn)
+  yield_name = analysis[:yield_block_name]
+  if analysis[:needs_block_return] || (call.block != nil && yield_name == nil)
+    return nil
+  i = 0
+  while i < defn.params.size()
+    p = defn.params[i]
+    if p.splat == true || p.keyword == true || p.default != nil || (p.block_param == true && i != argc - 1)
+      return nil
+    i += 1
+  if yield_name == nil
+    name = param_runtime_name(defn.params[argc - 1])
+  else
+    name = yield_name
+  plan = known_callback_plan(ctx, block)
+  if plan == nil
+    return nil
+  if mod[:known_calls][name] != nil || mod[:known_classes][name] != nil
+    return nil
+  plan[:consumer] = true
+  plan[:yield] = yield_name != nil
+  defn = ast_deep_clone(defn)
+  if !callback_uses_safe?(defn.body, name, plan, true) || plan[:sites].size() == 0
+    return nil
+  plan[:callee] = defn
+  plan
+
+# Use AST identity, never a name-only fact left over from another arm.
+# The binding must be a statement and its entire use must be dominated by
+# it. An invocation inside a dominated loop can execute many times.
+-> plan_local_callback?(ctx, assignment, name)
+  body = ctx[:fn_body]
+  list = ctx[:enclosing_stmts]
+  idx = ctx[:enclosing_stmt_idx]
+  if body == nil || idx == nil || list == nil || idx + 1 >= list.size() || list[idx] != assignment || ctx[:local_assignment_counts][name] != 1 || ctx[:func][:params].include?(name)
+    return false
+  call = list[idx + 1]
+  while ast_kind(call) in (:assign :return :type_ascription)
+    if ast_kind(call) == :type_ascription
+      call = call.expression
+    else
+      call = call.value
+    if call == nil || !is_ast_node?(call)
+      return false
+  if ast_kind(call) == :call && call.block == nil && call.receiver == nil && call.args.size() > 0
+    arg = call.args[call.args.size() - 1]
+    if is_ast_node?(arg) && ast_kind(arg) == :var && arg.name == name
+      plan = callback_consumer(ctx, call, assignment.value)
+      if plan == nil || !callback_uses_safe?(body, name, {}, false, assignment.target, arg)
+        return false
+      if ctx[:callback_sites] == nil
+        ctx[:callback_sites] = {}
+      ctx[:callback_sites][call] = plan
+      return true
+  if ctx[:mod][:known_calls][name] != nil || ctx[:mod][:known_classes][name] != nil
+    return false
+  plan = known_callback_plan(ctx, assignment.value)
+  if plan == nil
+    return false
+  # First collect all direct calls dominated by this statement. A
+  # second walk rejects any other use before it or after a branch join.
+  j = idx + 1
+  while j < list.size()
+    if !callback_uses_safe?([list[j]], name, plan, true)
+      return false
+    j += 1
+  if plan[:sites].size() == 0 || !callback_uses_safe?(body, name, plan, false, assignment.target)
+    return false
+  if ctx[:callback_sites] == nil
+    ctx[:callback_sites] = {}
+  sites = plan[:sites].keys()
+  i = 0
+  while i < sites.size()
+    ctx[:callback_sites][sites[i]] = plan
+    i += 1
+  true
+
+-> callback_capture(ctx, plan, name)
+  t = plan[:types][name]
+  val = lower_var(ctx, Tungsten:AST:Var.new(name))
+  ensure_raw_machine_int(ctx[:func], val, t, ctx[:var_types][name])
+
+-> lower_callback_consumer(ctx, call, plan)
+  wfn = ctx[:func]
+  defn = plan[:callee]
+  check_static_call_arity(ctx, call, defn, "'" + call.name + "'", call.args.size())
+  n = call.args.size()
+  if call.block == nil
+    n -= 1
+  regs = []
+  i = 0
+  while i < n
+    regs.push(ensure_i64_value(wfn, lower_expression(ctx, call.args[i])))
+    i += 1
+  id = lowering_next_block_id(ctx, 1)
+  plan[:target] = "__callback_" + id.to_s() + "_" + mangle_method_name(call.name)
+  plan[:hidden] = []
+  i = 0
+  while i < plan[:captures].size()
+    regs.push(callback_capture(ctx, plan, plan[:captures][i]))
+    plan[:hidden].push("__capture." + id.to_s() + "." + i.to_s())
+    i += 1
+  lower_method_def(ctx, defn, plan)
+  out = next_temp(wfn)
+  emit_wire_call_direct_i64(wfn, nil, regs, nil, nil, plan[:target], nil, nil, out)
+  typed_value(:i64, out)
+
+# Evaluate in source order even when a parameter is unused, duplicated,
+# or shares a name with the callee's locals. Read callback bindings before
+# consulting the containing function's slots.
+-> lower_callback_invocation(ctx, node, plan)
+  values = {}
+  types = {}
+  i = 0
+  while i < plan[:params].size()
+    name = plan[:params][i]
+    val = lower_expression(ctx, node.args[i])
+    if plan[:boxed][name] != true && val[:type] in (:raw_i64 :raw_u64 :raw_int)
+      types[name] = raw_value_machine_type(val[:type])
+      values[name] = val
+    else
+      values[name] = typed_value(:i64, ensure_i64_value(ctx[:func], val))
+    i += 1
+  i = 0
+  while i < plan[:captures].size()
+    name = plan[:captures][i]
+    types[name] = plan[:types][name]
+    if plan[:hidden] != nil
+      reg = llvm_param_reg(plan[:hidden][i])
+    else
+      reg = callback_capture(ctx, plan, name)
+    values[name] = typed_value(raw_machine_value_type(types[name]), reg)
+    i += 1
+  inner = {func: ctx[:func], mod: ctx[:mod], var_types: types, bindings: {}, unboxed_vars: {}, callback_values: values, source_path: ctx[:source_path], overflow_mode: plan[:overflow], math_mode_override: plan[:math]}
+  lower_expression(inner, plan[:block].body[0])
+
+# The receiver and the enclosing yield block are lexical state too. A
+# nested closure can need either one even if its parent never reads it
+# directly. Walk composite child lists, including interpolations and elsif.
+-> block_needs_implicit?(ctx, nodes, params, captures, checking_yield, statements = false)
+  locals = nil
+  i = 0
+  while i < nodes.size()
+    node = nodes[i]
+    i += 1
+    if !is_ast_node?(node)
+      next
+    k = ast_kind(node)
+    if k in (:method_def :fn_def :class_def :module_def :trait_def)
+      next
+    if checking_yield
+      if k == :yield || (k in (:var :call) && node.name in ("block?" "block_given?"))
+        return true
+    else
+      if k in (:ivar :self :self_ref :super :super_call :view_field :view_value :view_base :gvar)
+        return true
+      if statements && k == :assign && ast_kind(node.target) == :var
+        if block_needs_implicit?(ctx, [node.value], params, captures, false)
+          return true
+        # A block-local definition needs no surrounding receiver. Keep
+        # the new binding local to this statement list.
+        if locals == nil
+          locals = []
+          j = 0
+          while j < params.size()
+            locals.push(params[j])
+            j += 1
+          params = locals
+        params.push(node.target.name)
+        next
+      if k == :var || (k == :call && node.receiver == nil)
+        name = node.name
+        if name == "class" || name == "__self" || name.starts_with?("$")
+          return true
+        if k == :call && class_has_instance_method?(ctx[:mod], ctx[:class_name], name)
+          return true
+        if !(name in ("block?" "block_given?")) && !params.include?(name) && !captures.include?(name)
+          global = ctx[:mod][:known_calls][name] != nil || ctx[:mod][:known_fn_overloads][name] == true
+          if !global || class_has_instance_method?(ctx[:mod], ctx[:class_name], name) || ctx[:is_class_method] == true
+            return true
+    if block_needs_implicit?(ctx, ast_children_nested(node), params, captures, checking_yield)
+      return true
+  false
+
 -> lower_block_closure(ctx, block, expected_param_types = nil, escaping = false, break_frame = nil, array_iter = nil)
   mod = ctx[:mod]
   wfn = ctx[:func]
@@ -695,15 +1022,13 @@
     captures.push(break_frame)
   inherited_yield_block_name = ctx[:yield_block_name]
   if inherited_yield_block_name != nil && !captures.include?(inherited_yield_block_name)
-    captures.push(inherited_yield_block_name)
+    if block_needs_implicit?(ctx, block.body, block.params, captures, true)
+      captures.push(inherited_yield_block_name)
+    else
+      inherited_yield_block_name = nil
   uses_block_return = has_nonlocal_block_return_in_node(block.body, true)
   if uses_block_return && ctx[:block_return_frame] != nil && !captures.include?("__block_return_frame")
     captures.push("__block_return_frame")
-  if ctx[:class_name] != nil && !captures.include?("__self")
-    has_self = wfn[:var_slots]["__self"] != nil || wfn[:params].include?("__self")
-    if has_self
-      captures.push("__self")
-
   # Generate block function name. Blocks inside Core function bodies draw
   # from their own counter and namespace (see lowering_next_block_id).
   core_body = lowering_in_core_body?(wfn)
@@ -735,6 +1060,11 @@
         kept.push(captures[ci])
       ci += 1
     captures = kept
+
+  if ctx[:class_name] != nil && !captures.include?("__self")
+    has_self = wfn[:var_slots]["__self"] != nil || wfn[:params].include?("__self")
+    if has_self && block_needs_implicit?(ctx, block.body, block_params, captures, false, true)
+      captures.push("__self")
 
   # Build block function: ptr %__captures first, then i64 params
   captures_extra = [{type: "ptr", name: "%__captures"}]
@@ -820,7 +1150,7 @@
 
   # Pre-scan body for parameter reassignment
   body = block.body
-  child_ctx[:raw_int_candidates] = raw_int_candidate_map(body, child_var_types, mod)
+  child_ctx[:raw_int_candidates] = raw_int_candidate_map(body, child_var_types, mod, false, false, child_ctx[:local_assignment_counts])
   reassigned = find_reassigned_params(body, block_params)
   # A conditional nested closure must see this invocation's parameters even
   # when a later invocation skips constructing that closure.
@@ -862,11 +1192,14 @@
 
   # Back in caller context: create closure with captures
   if captures.size() > 0
-    # The runtime copies this scratch array into the closure. Reserve it once
-    # per function invocation: allocating at the creation site grows the stack
-    # on every iteration when a loop repeatedly creates a capturing block.
-    arr_ptr = next_temp(wfn)
-    wfn[:blocks][0][:instructions].unshift(wire_make_alloca_array(captures.size(), arr_ptr))
+    # Closure construction copies all slot addresses before returning.
+    # The guarded iterator instead borrows them across a loop, so keep
+    # its buffer private.
+    if array_iter == nil
+      arr_ptr = wire_transient_words(wfn, captures.size())
+    else
+      arr_ptr = next_temp(wfn)
+      wfn[:blocks][0][:instructions].unshift(wire_make_alloca_array(captures.size(), arr_ptr))
     # Store each captured variable's value into the array
     ci = 0
     while ci < captures.size()

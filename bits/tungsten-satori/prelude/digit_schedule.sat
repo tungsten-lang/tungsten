@@ -1,0 +1,51 @@
+-- For one site, insert zero at its missing positions. The other
+-- positions read successive digits of the two incident alphabets.
+import divmod
+import ternary_support
+
+-> dlx.next (Q : ℕ) (s w x : ℕ) : ℕ := if w%3 = s then x/Q else x
+
+-> dlx.head (Q : ℕ) (s a w x y : ℕ) : ℕ :=
+  if w%3 = s then 0 else if w%3 = a then x%Q+1 else y%Q+1
+
+-> dlx.stream (Q : ℕ) (s a b : ℕ) : ℕ → ℕ → ℕ → ℕ → ℕ
+  | 0, w, x, y => 0
+  | n+1, w, x, y =>
+    (Q+1)*dlx.stream Q s a b n (w/3) (dlx.next Q a w x) (dlx.next Q b w y) + dlx.head Q s a w x y
+
++ dlx.front (Q : ℕ) (P : 0 < Q) (s a b n w x y : ℕ) :
+    dlx.stream Q s a b (n+1) w x y%(Q+1) = dlx.head Q s a w x y ∧
+    dlx.stream Q s a b (n+1) w x y/(Q+1) =
+      dlx.stream Q s a b n (w/3) (dlx.next Q a w x) (dlx.next Q b w y)
+  have u : dlx.head Q s a w x y < (Q+1)
+    unfold dlx.head; have p := mod_lt.nat x Q P; have q := mod_lt.nat y Q P
+    by_cases t : w%3 = s
+    · rw [if_pos t]; omega
+    · rw [if_neg t]; by_cases h : w%3 = a <;> simp [h] <;> omega
+  have z := div_mod_unique.nat (dlx.stream Q s a b (n+1) w x y) (Q+1)
+    (dlx.stream Q s a b n (w/3) (dlx.next Q a w x) (dlx.next Q b w y)) (dlx.head Q s a w x y) rfl u
+  exact ⟨z.2.symm,z.1.symm⟩
+
+-> dlx.omits (Q : ℕ) (s : ℕ) : ℕ → ℕ → ℕ → Prop
+  | 0, w, z => True
+  | n+1, w, z => (w%3 = s ↔ z%(Q+1) = 0) ∧ dlx.omits Q s n (w/3) (z/(Q+1))
+
++ dlx.positions (Q : ℕ) (P : 0 < Q) (s a b n : ℕ) :
+    ∀ w x y, dlx.omits Q s n w (dlx.stream Q s a b n w x y)
+  induction n with w x y n ih w x y
+  · trivial
+  · rw [succ_eq_add_one.nat]; simp only [dlx.omits]
+    obtain ⟨u,v⟩ := dlx.front Q P s a b n w x y; rw [u,v]
+    refine ⟨?_,ih _ _ _⟩; unfold dlx.head; by_cases e : w%3 = s
+    · simp [e]
+    · rw [if_neg e]; by_cases h : w%3 = a
+      · rw [if_pos h]; constructor <;> intro h0 <;> omega
+      · rw [if_neg h]; constructor <;> intro h0 <;> omega
+
++ dlx.remaining (Q : ℕ) (P : 0 < Q) (s n w x : ℕ) (p : x < Q^trw.size s (n+1) w) :
+    dlx.next Q s w x < Q^trw.size s n (w/3)
+  simp only [trw.size] at p; unfold sel.hit at p; unfold dlx.next
+  by_cases u : w%3 = s
+  · rw [if_pos u,add_comm.nat,pow_succ.nat] at p; rw [if_pos u]
+    exact (div_lt_iff_lt_mul.nat _ _ _ P).mpr p
+  · rw [if_neg u,zero_add.nat] at p; rw [if_neg u]; exact p

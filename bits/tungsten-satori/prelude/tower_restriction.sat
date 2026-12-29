@@ -1,0 +1,40 @@
+-- Search a closed subinterval for a root meeting the entire
+-- formula. An isolated root admits atom-by-atom evaluation. With
+-- several roots a trace tests all the atoms at the same root.
+import tower_test
+
+-> tf.scan (a : alg.Root) (l h : ℝ) (p : list (list ℝ)) (f : fq.Form) : Prop :=
+  l ≤ h ∧ ((tf.root a l p ∧ alg.test a (fq.line l f)) ∨ (tf.root a h p ∧ alg.test a (fq.line h f)) ∨
+    (l < h ∧ tf.trace a l h p (fq.terms f) ≠ 0))
+
++ tf.scan_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ)
+    (p : list (list ℝ)) (nz : ¬ic.zeros (bp.at x p)) (f : fq.Form) :
+    tf.scan a l h p f ↔ qf.restrict l h (bp.at x p) (fq.fiber x f)
+  unfold tf.scan; unfold qf.restrict; rw [if_neg nz]
+  simp only [tf.root_at a x v,alg.test_iff a x v,fq.line_at,fq.fiber_at]
+  by_cases lt : l < h
+  · unfold qf.at_root; rw [tf.trace_at a x v l h lt p nz,fq.terms_at]
+  · constructor
+    · intro u; refine ⟨u.1,?_⟩; obtain b | c := u.2
+      · left; exact b
+      · right; obtain d | e := c
+        · left; exact d
+        · exfalso; exact lt e.1
+    · intro u; refine ⟨u.1,?_⟩; obtain b | c := u.2
+      · left; exact b
+      · right; obtain d | e := c
+        · left; exact d
+        · exfalso; exact lt e.1
+
+-> tf.restrict (a : alg.Root) (l h : ℝ) (p : list (list ℝ)) (f : fq.Form) : Prop :=
+  if tf.valid a (tf.Root.mk p l h) then tf.test a (tf.Root.mk p l h) f else tf.scan a l h p f
+
++ tf.restrict_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ)
+    (p : list (list ℝ)) (nz : ¬ic.zeros (bp.at x p)) (f : fq.Form) :
+    tf.restrict a l h p f ↔ qf.restrict l h (bp.at x p) (fq.fiber x f)
+  unfold tf.restrict; by_cases u : tf.valid a (tf.Root.mk p l h)
+  · rw [if_pos u]
+    obtain ⟨y,w⟩ := (alg.valid_iff _).mp ((tf.valid_at a x v _).mp u)
+    rw [tf.test_at a (tf.Root.mk p l h) x y ⟨v,w⟩,←fq.fiber_at]
+    exact (alg.test_iff _ y w (fq.fiber x f)).symm
+  · rw [if_neg u]; exact tf.scan_at a x v l h p nz f

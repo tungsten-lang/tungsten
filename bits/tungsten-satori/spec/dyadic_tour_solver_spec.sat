@@ -1,0 +1,57 @@
+import dyadic_tour_fast
+import dyadic_tour_linear
+-> ttg.x : sc.Expr := sc_arg 0
+-> ttg.y : sc.Expr := sc_arg 1
+-> ttg.xy : sc.Expr := sc_product ttg.x ttg.y
+-> ttg.mix : sc.Expr := sc_sum sc_one (sc_sum ttg.y ttg.xy)
+-> ttg.third : sc.Expr := sc_product ttg.xy (sc_arg 2)
+-> ttg.power (e : sc.Expr) : ℕ → sc.Expr
+  | 0 => sc_one
+  | k+1 => sc_product e (ttg.power e k)
+
++ ttg.two : db.tour_size 0 ttg.x = 4 ∧ ¬db.tour_strict 0 4 ttg.x
+  decide
+
++ ttg.mixed : db.tour_size 1 ttg.mix = 15 ∧ db.tour_size 2 ttg.mix = 17 ∧
+    db.tour_size 3 ttg.mix = 20 ∧ db.tour_size 8 ttg.mix = 34
+  decide
+
++ ttg.gain : sc.gain db.old (db.oldBelow 3) (sc.num db.old 20) (db.tour 3 ttg.mix)
+  rw [db.tour_gain 3 20 (by decide)]; decide
+
++ ttg.tie : db.tour_size 2 ttg.xy = 8 ∧ ¬db.tour_strict 2 8 ttg.xy ∧
+    db.tour_size 4 ttg.third = 12 ∧ ¬db.tour_strict 4 12 ttg.third
+  decide
+
++ ttg.too_large : ¬db.oldBelow 2 (sc.num db.old 9) (db.tour 2 ttg.xy)
+  rw [db.tour_size_iff 2 9 (by decide),ttg.tie.1]; decide
+
++ ttg.power_order : db.oldBelow 8 (sc.num db.old 160) (db.tour 8 (ttg.power ttg.x 20))
+  rw [db.tour_size_iff 8 160 (by decide),db.tour_fast_size]; decide
+
++ ttg.deep : db.polygon_fast 30 32 (ttg.power ttg.x 64) = 512 ∧
+    ¬db.polygon_fast_strict 30 32 512 (ttg.power ttg.x 64)
+  decide
+
++ ttg.mixed_fallback : ¬sc.homogeneous ttg.mix ∧ db.polygon_fast 3 5 ttg.mix = 20 ∧
+    db.polygon_fast_strict 3 5 20 ttg.mix
+  decide
+
+-- Eight rows, four columns. The rows need not be distinct.
+-> ttg.table (i k : ℕ) : ℕ := if k = 1 then (3*i+1)%4 else (i+k)%4
+
++ ttg.counts : dpg.equal_counts 4 8 ttg.table
+  decide
+
++ ttg.order : db.oldBelow 2 (sc.num db.old 16)
+    (db.polygon_sum 2 (fun i => i) 8 (dpg.periodic (2+2) ttg.table) ttg.xy)
+  rw [db.polygon_table 2 _ (dpg.id 4) 8 (by decide) ttg.table ttg.counts ttg.xy 16 (by decide)]
+  decide
+
++ ttg.invalid : ¬dpg.equal_counts 4 7 ttg.table ∧
+    ¬dpg.equal_counts 4 8 (fun i j => if j = 2 then 1 else (i+j)%4) ∧
+    ¬dpg.equal_counts 4 8 (fun i j => i)
+  decide
+
++ ttg.linear : db.tour_size 101 (sc_arg 9) = 104
+  rw [(db.tour_linear 101 (by decide) 9).1]; decide

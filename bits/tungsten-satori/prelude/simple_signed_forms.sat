@@ -1,0 +1,55 @@
+-- Signed reciprocal gaps. These forms need not be positive at first.
+import simple_pairing_converse
+import mixed_frame_contraction
+import finite_semidefinite_gram
+
+-> fsw.data (k n : ℕ) (A B : ℕ → ℕ → ℝ) (w : ℕ → ℝ) : Prop :=
+  spn.frame k n A B ∧ ∀ i < n, spn.gap k A B i*w i = 1
+
+-> fsw.form (k n : ℕ) (A : ℕ → ℕ → ℝ) (w x y : ℕ → ℝ) : ℝ :=
+  ∑ i < n, w i*finite_l2.dot k (A i) x*finite_l2.dot k (A i) y
+
+-> fsw.mix (k n : ℕ) (A B : ℕ → ℕ → ℝ) (w x y u v : ℕ → ℝ) : ℝ :=
+  ∑ i < n, w i*mxf.mix k A B x u i*mxf.mix k A B y v i
+
++ fsw.turn (k n : ℕ) (A B : ℕ → ℕ → ℝ) (w : ℕ → ℝ) (h : fsw.data k n A B w) :
+    fsw.data k n B A w
+  refine ⟨?_,?_⟩
+  · intro i hi j hj; rw [finite_l2.dot_comm,h.1 j hj i hi]; constructor <;> intro f <;> omega
+  · intro i hi; rw [spn.gap,finite_l2.dot_comm]; exact h.2 i hi
+
++ fsw.psd (k n : ℕ) (A : ℕ → ℕ → ℝ) (w : ℕ → ℝ)
+    (p : ∀ x, 0 ≤ fsw.form k n A w x x) : fpd.form (fsw.form k n A w)
+  refine ⟨?_,p,?_⟩
+  · intro x y; apply sum_below.congr; intro i hi; ring
+  · intro x y z c; unfold fsw.form; rw [←sum_const_mul.real,←sum_sub.real]
+    apply sum_below.congr; intro i hi
+    rw [finite_l2.dot_comm k (A i) (fun t => x t-c*y t),fp.subtract,
+      finite_l2.dot_comm k x (A i),finite_l2.dot_comm k y (A i)]; ring
+
++ fsw.level (k n : ℕ) (A B : ℕ → ℕ → ℝ) (w : ℕ → ℝ) (h : fsw.data k n A B w)
+    (j : ℕ) (hj : j < n) :
+    fsw.form k n A w (B j) (B j) = 1+(∑ i < n, w i)
+  have t : (∑ i < n, fp.unit j i) = 1
+    unfold fp.unit; simpa using sum_below.single.real (fun i => 1) n j hj
+  rw [←t,←sum_add.real]; apply sum_below.congr; intro i hi
+  change w i*finite_l2.dot k (A i) (B j)*finite_l2.dot k (A i) (B j) = fp.unit j i + w i
+  rw [mul_assoc.real,←pow_two.real,spn.value k n A B h.1 i j hi hj,fp.sym n _ (fp.id n) i j hi hj]
+  linear_combination (fp.unit j i)*(h.2 i hi)
+
++ fsw.sample (k n : ℕ) (A B : ℕ → ℕ → ℝ) (w : ℕ → ℝ) (h : fsw.data k n A B w)
+    (j : ℕ) (hj : j < n) (x y : ℕ → ℝ) :
+    fsw.mix k n A B w x y (A j) (A j) =
+      fsw.form k n A w x y+finite_l2.dot k (A j) x*finite_l2.dot k (A j) y
+  let v := fun i => finite_l2.dot k (A i) x*finite_l2.dot k (A i) y
+  have z : finite_l2.dot k (A j) x*finite_l2.dot k (A j) y = finite_l2.dot n v (fp.unit j)
+    rw [fp.read n j v hj,v_def]
+  rw [z]; unfold fsw.form; unfold finite_l2.dot; rw [←sum_add.real]
+  apply sum_below.congr; intro i hi
+  have e : w i*(finite_l2.dot k (B i) (A j))^2 = w i+fp.unit j i
+    rw [spn.value k n B A (fsw.turn k n A B w h).1 i j hi hj,fp.sym n _ (fp.id n) i j hi hj]
+    linear_combination (fp.unit j i)*((fsw.turn k n A B w h).2 i hi)
+  change w i*mxf.mix k A B x (A j) i*mxf.mix k A B y (A j) i =
+    w i*finite_l2.dot k (A i) x*finite_l2.dot k (A i) y+v i*fp.unit j i
+  unfold mxf.mix; rw [v_def]
+  linear_combination (finite_l2.dot k (A i) x*finite_l2.dot k (A i) y)*e

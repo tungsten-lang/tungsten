@@ -1,0 +1,64 @@
+-- Report an actual violated cut. Code 0 means success, 1 means
+-- separate the endpoints along dh.side, and i+2 isolates site i.
+import dyadic_fan_together
+
+-> dh.scan (good : ℕ → Prop) : ℕ → ℕ
+  | 0 => 0
+  | n+1 => if good n then dh.scan good n else n+2
+
++ dh.scan_spec (good : ℕ → Prop) (d : ℕ) :
+    (dh.scan good d = 0 ∧ ∀ i < d, good i) ∨
+      ∃ i < d, dh.scan good d = i+2 ∧ ¬good i
+  induction d with d ih
+  · left; exact ⟨rfl,by intro i hi; exfalso; omega⟩
+  · rw [succ_eq_add_one.nat]; by_cases g : good d
+    · have e : dh.scan good (d+1) = dh.scan good d := by simp only [dh.scan,if_pos g]
+      rw [e]; obtain a | b := ih
+      · left; refine ⟨a.1,?_⟩; intro i hi; by_cases t : i = d
+        · rw [t]; exact g
+        · exact a.2 i (by omega)
+      · obtain ⟨i,u,v,w⟩ := b; right; exact ⟨i,by omega,v,w⟩
+    · right; exact ⟨d,by omega,by simp only [dh.scan,if_neg g],g⟩
+
+-> db.fan_obstruction (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) : ℕ :=
+  if dh.need d u v t n c ≤ k+dh.limit d a b u v then
+    dh.scan (fun i => u i+v i+dh.hits n P c i ≤ a i+b i) d
+  else 1
+
++ db.fan_clear (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) :
+    db.fan_obstruction d a b k u v t n P c = 0 ↔ db.oldBelow d (db.request d u v t n P c) (db.fan d a b k)
+  rw [db.fan_exact]; unfold dh.cuts; unfold db.fan_obstruction
+  by_cases h : dh.need d u v t n c ≤ k+dh.limit d a b u v
+  · rw [if_pos h]; obtain y | r := dh.scan_spec (fun i => u i+v i+dh.hits n P c i ≤ a i+b i) d
+    · exact ⟨by intro e; exact ⟨h,y.2⟩,by intro g; exact y.1⟩
+    · obtain ⟨i,hi,e,f⟩ := r; constructor
+      · intro t; exfalso; omega
+      · intro g; exfalso; exact f (g.2 i hi)
+  · rw [if_neg h]; constructor
+    · intro e; exfalso; omega
+    · intro g; exfalso; exact h g.1
+
++ dh.side_fails (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (h : ¬dh.need d u v t n c ≤ k+dh.limit d a b u v) :
+    dh.split d a b k (dh.side a b u v) < dh.split d u v t (dh.side a b u v)+(∑ j < n, c j)
+  by_contra bad; apply h; rw [←dh.best_side,←dh.split_shift]; omega
+
++ db.fan_failure (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (h : db.fan_obstruction d a b k u v t n P c ≠ 0) :
+    (db.fan_obstruction d a b k u v t n P c = 1 ∧
+      dh.split d a b k (dh.side a b u v) < dh.split d u v t (dh.side a b u v)+(∑ j < n, c j)) ∨
+    ∃ i < d, db.fan_obstruction d a b k u v t n P c = i+2 ∧
+      dh.together d a b (fun x => x = i) <
+        dh.together d u v (fun x => x = i) + dh.toll d n P c (fun x => x = i)
+  unfold db.fan_obstruction at h ⊢
+  by_cases g : dh.need d u v t n c ≤ k+dh.limit d a b u v
+  · rw [if_pos g] at h ⊢; obtain y | r := dh.scan_spec (fun i => u i+v i+dh.hits n P c i ≤ a i+b i) d
+    · exfalso; exact h y.1
+    · obtain ⟨i,hi,e,f⟩ := r; right; refine ⟨i,hi,e,?_⟩; unfold dh.together
+      rw [dh.toll_one d n P c i hi,dh.singleton d i hi (fun x => u x+v x),dh.singleton d i hi (fun x => a x+b x)]
+      omega
+  · left; rw [if_neg g]; exact ⟨rfl,dh.side_fails d a b k u v t n P c g⟩

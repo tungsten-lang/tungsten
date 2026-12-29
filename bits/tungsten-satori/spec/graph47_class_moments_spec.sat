@@ -1,0 +1,12 @@
+import graph47_class_moments
+
++ rqt.pair_totals : g47.totals fp.unit 0 1 = 56 ∧ g47.totals fp.unit 165 1 = 72 ∧
+    g47.totals (fun i j => 0) 165 0 = 0
+  decide
+
++ rqt.separation : 32 < 44 ∧ 44 < 56-10 ∧ 18+10 < 30
+  decide
+
++ rqt.threshold_graph (F A : ℕ → ℕ → ℝ) (h : srg.regular 165 36 3 9 F) (a : g47.class 320 F A) :
+    srg.regular 165 36 3 9 (g47.read310 A)
+  exact srg.transport 165 36 3 9 F _ h (g47.threshold F A A h a (by intro i hi j hj; rfl))

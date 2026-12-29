@@ -1,0 +1,44 @@
+-- In the enlarged support a product enumerates the pairs of blocks
+-- with the right index varying fastest. Only in-range indices matter.
+import dyadic_factor_power
+
++ dm.ident (M N : da.Form) (p : ∀ F, M.eval F = N.eval F) : da.Iso M N
+  refine ⟨fun _ i => i,fun _ i => i,?_⟩; intro A B h
+  have e : A = B := by funext x; exact h x x (by intro s; exact ⟨rfl,rfl⟩)
+  rw [e,p]
+
++ dm.bundles (m : ℕ) (U V : ℕ → da.Form) (p : ∀ j < m, da.Iso (U j) (V j)) :
+    da.Iso (da.bundle m U) (da.bundle m V)
+  have q : ∀ j, da.Iso (U j) (if j < m then V j else U j)
+    intro j; by_cases h : j < m
+    · rw [if_pos h]; exact p j h
+    · rw [if_neg h]; exact da.refl _
+  refine da.trans _ _ _ (da.bundles m U _ q) ?_
+  apply dm.ident; intro F; simp [da.bundle]
+  apply sum_below.congr; intro j hj; rw [if_pos hj]
+
++ dm.cross (d : ℕ) (xs ys : list db.Cell) :
+    da.Iso (da.tensor d 1 (db.cross ys xs)) (da.product (da.tensor d 1 ys) (da.tensor d 1 xs))
+  have q := da.bundle_product (length ys) (length xs) (da.letter d 1 ys) (da.letter d 1 xs)
+    (by intro i; exact da.finite_cell d 1 _)
+  unfold da.tensor; rw [ds.length]
+  refine da.trans _ _ _ ?_ q
+  apply dm.bundles; intro z hz
+  obtain ⟨a,b⟩ := ds.split _ _ z hz
+  have e := ds.lookup xs ys _ _ a b; rw [div_add_mod.nat] at e
+  unfold da.letter; rw [e]
+  have r := da.cell_mul d 1 (list.getD db.unit xs (z / length ys)) (list.getD db.unit ys (z % length ys)) (by left; rfl)
+  exact da.trans _ _ _ r (da.comm _ _ (da.finite_cell d 1 (list.getD db.unit xs (z / length ys))) (da.finite_cell d 1 (list.getD db.unit ys (z % length ys))))
+
++ dm.new_iff (d : ℕ) (X Y : db.New) :
+    db.newBelow d X Y ↔ da.Order (da.arity d 1) (da.tensor d 1 (db.newBlocks X)) (da.tensor d 1 (db.newBlocks Y))
+  unfold db.newBelow; rw [da.open_iff]
+  exact da.equivalent d 1 (db.newBlocks X) (db.newBlocks Y) (by left; rfl) (by left; rfl) (dr.nonempty db.unit Y.blocks)
+
++ db.mul_new (d : ℕ) (X Y Z : db.New) (xy : db.newBelow d X Y) :
+    db.newBelow d (db.new.mul X Z) (db.new.mul Y Z)
+  rw [dm.new_iff]; rw [dc.mul,dc.mul]
+  have x := da.finite_tensor d 1 (db.newBlocks X); have y := da.finite_tensor d 1 (db.newBlocks Y)
+  have z := da.finite_tensor d 1 (db.newBlocks Z)
+  have p := dm.factor _ _ _ _ x y z ((dm.new_iff d X Y).mp xy)
+  exact da.change _ _ _ _ _ (dm.cross d (db.newBlocks X) (db.newBlocks Z)) (dm.cross d (db.newBlocks Y) (db.newBlocks Z)) (da.finite_product _ _ z x) (da.finite_tensor d 1 (db.cross (db.newBlocks Z) (db.newBlocks Y))) p

@@ -1,0 +1,63 @@
+-- Record only the nonzero polynomials that can change a truth
+-- value. In particular the identically zero atom causes no cut.
+import sign_formula
+
+-> qf.keep (p : list ℝ) : list ℝ := if ic.zeros p then [1] else p
+
+-> qf.guard : qf.Form → list ℝ
+  | qf_pos p => qf.keep p
+  | qf_eq p => qf.keep p
+  | qf_or a b => ic.mul (qf.guard a) (qf.guard b)
+  | qf_and a b => ic.mul (qf.guard a) (qf.guard b)
+
++ qf.keep_live (p : list ℝ) : ¬ic.zeros (qf.keep p)
+  unfold qf.keep; by_cases z : ic.zeros p
+  · rw [if_pos z]; decide
+  · rw [if_neg z]; exact z
+
++ qf.guard_live (f : qf.Form) : ¬ic.zeros (qf.guard f)
+  intro bad; induction f with p h p h a b i j h a b i j h
+  · exact qf.keep_live p h
+  · exact qf.keep_live p h
+  · exact ic.nonzero_mul (qf.guard a) (qf.guard b) (by intro z; exact i z) (by intro z; exact j z) h
+  · exact ic.nonzero_mul (qf.guard a) (qf.guard b) (by intro z; exact i z) (by intro z; exact j z) h
+
+-> qf.stable (P : ℝ → Prop) (t : ℝ) : Prop :=
+  ∃ r : ℝ, 0 < r ∧ ∀ x, |x-t| < r → (P x ↔ P t)
+
++ qf.atom (p : list ℝ) (t : ℝ) (h : ic.eval t (qf.keep p) ≠ 0) :
+    ∃ r : ℝ, 0 < r ∧ ∀ x, |x-t| < r →
+      (0 < ic.eval x p ↔ 0 < ic.eval t p) ∧ (ic.eval x p = 0 ↔ ic.eval t p = 0)
+  by_cases z : ic.zeros p
+  · refine ⟨1,by decide,?_⟩; intro x near
+    rw [ic.zeros_eval _ z x,ic.zeros_eval _ z t]; decide
+  · unfold qf.keep at h; rw [if_neg z] at h
+    by_cases pos : 0 < ic.eval t p
+    · obtain ⟨r,u,g⟩ := mesh.above _ t 0 (ic.eval_cont p t) pos
+      refine ⟨r,u,?_⟩; intro x near
+      have w := g x near; constructor <;> constructor <;> intro e <;> linarith
+    · have c := continuous_at.sub (fun _ => 0) (fun y => ic.eval y p) t (continuous_at.const 0 t) (ic.eval_cont p t)
+      obtain ⟨r,u,g⟩ := mesh.above _ t 0 c (by linarith)
+      refine ⟨r,u,?_⟩; intro x near
+      have w := g x near; constructor <;> constructor <;> intro e <;> linarith
+
++ qf.factors (p q : list ℝ) (t : ℝ) (nz : ic.eval t (ic.mul p q) ≠ 0) :
+    ic.eval t p ≠ 0 ∧ ic.eval t q ≠ 0
+  rw [ic.eval_mul] at nz
+  constructor <;> intro e <;> rw [e] at nz <;> apply nz <;> ring
+
++ qf.off (f : qf.Form) (t : ℝ) (h : ic.eval t (qf.guard f) ≠ 0) :
+    qf.stable (fun x => qf.at x f) t
+  induction f with p h p h a b i j h a b i j h
+  · obtain ⟨r,u,g⟩ := qf.atom p t h
+    exact ⟨r,u,by intro x near; exact (g x near).1⟩
+  · obtain ⟨r,u,g⟩ := qf.atom p t h
+    exact ⟨r,u,by intro x near; exact (g x near).2⟩
+  · obtain ⟨l,k⟩ := qf.factors (qf.guard a) (qf.guard b) t h
+    obtain ⟨r,u,g⟩ := i l; obtain ⟨s,v,w⟩ := j k
+    refine ⟨min r s,lt_min.real _ _ _ u v,?_⟩; intro x near
+    simp only [qf.at]; rw [g x (by linarith [min_le_left.real r s]),w x (by linarith [min_le_right.real r s])]
+  · obtain ⟨l,k⟩ := qf.factors (qf.guard a) (qf.guard b) t h
+    obtain ⟨r,u,g⟩ := i l; obtain ⟨s,v,w⟩ := j k
+    refine ⟨min r s,lt_min.real _ _ _ u v,?_⟩; intro x near
+    simp only [qf.at]; rw [g x (by linarith [min_le_left.real r s]),w x (by linarith [min_le_right.real r s])]

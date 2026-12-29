@@ -1,0 +1,71 @@
+-- Project a parametric Cauchy index to a sum of signs in x.
+-- No symbolic quotient or root list is used by the algorithm.
+import section_pseudodivision
+import section_faces
+import cauchy_reciprocity
+
+-> bp.edge (p q : list (list ℝ)) : list (list ℝ) :=
+  bp.sub [bp.pair p q 1 (-1)] [bp.pair p q 0 1]
+
++ bp.edge_at (p q : list (list ℝ)) :
+    bp.generic (fun x => cq.sum x (bp.edge p q) = cq.net (cq.pair (bp.at x p) (bp.at x q)) 0 1)
+  apply bp.lift _ _ (bp.both _ _ (bp.pair_at p q 1 (-1) (by decide)) (bp.pair_at p q 0 1 (by decide)))
+  intro x u; unfold bp.edge; rw [bp.sub_at]; simp only [cq.sum,add_zero.real]
+  unfold cq.net; linarith [u.1,u.2]
+
+-> bp.rem (p q : list (list ℝ)) : list (list ℝ) := (bp.divide (bp.trim q) p).rows
+
++ bp.rem_short (p q : list (list ℝ)) (nz : ¬bp.zeros q) : length (bp.rem p q) < length q
+  have i := bp.short (bp.trim q) (bp.leading q nz).1 p
+  have j := bp.trim_length q; unfold bp.rem; omega
+
+-> bp.index (p q : list (list ℝ)) (x : ℝ) : ℝ := cq.net (cq.index (bp.at x p) (bp.at x q)) 0 1
+
++ bp.step_index (p q : list (list ℝ)) (a : ¬bp.zeros p) (b : ¬bp.zeros q) :
+    bp.generic (fun x => bp.index p q x = cq.sum x (bp.edge p q) - bp.index q (bp.rem p q) x)
+  have v := bp.both _ _ (bp.live p a) (bp.except _ (bp.leading q b).2)
+  apply bp.lift _ _ (bp.both _ _ v (bp.edge_at p q)); intro x h
+  obtain ⟨u,g⟩ := h
+  have d := bp.division x (bp.trim q) u.2 p
+  obtain ⟨w,e⟩ := d.rem
+  have f : ∀ t, ic.eval t (bp.at x (bp.rem p q)) =
+      ic.eval x (bp.divide (bp.trim q) p).factor * ic.eval t (bp.at x p) - ic.eval t (bp.at x q)*ic.eval t w
+    intro t; unfold bp.rem; rw [e t,bp.trim_eval]
+  unfold bp.index; rw [g]
+  exact cq.reciprocity _ _ _ w _ d.pos u.1 f 0 1 (by decide)
+
+-> bp.chain : ℕ → list (list ℝ) → list (list ℝ) → list (list ℝ)
+  | 0, p, q => []
+  | n+1, p, q => if bp.zeros q then [] else if length q ≤ 1 then bp.edge p q else bp.sub (bp.edge p q) (bp.chain n q (bp.rem p q))
+
++ bp.zero_index (p q : list (list ℝ)) (z : bp.zeros q) (x : ℝ) : bp.index p q x = 0
+  unfold bp.index; unfold cq.net; unfold cq.index
+  rw [cq.stop _ _ _ (bp.zeros_at q z x),cq.stop _ _ _ (bp.zeros_at q z x)]; ring
+
++ bp.chain_at (n : ℕ) : ∀ p q, ¬bp.zeros p → length q ≤ n →
+    bp.generic (fun x => cq.sum x (bp.chain n p q) = bp.index p q x)
+  induction n with p q nz len n ih p q nz len
+  · have z : bp.zeros q
+      cases q with r rs
+      · decide
+      · change length rs+1 ≤ 0 at len; omega
+    apply bp.always; intro x; rw [bp.zero_index p q z]; rfl
+  · rw [succ_eq_add_one.nat] at len ⊢
+    by_cases z : bp.zeros q
+    · apply bp.always; intro x
+      simp only [bp.chain,if_pos z,bp.zero_index p q z,cq.sum]
+    · have m := bp.rem_short p q z
+      have k := ih q (bp.rem p q) z (by omega)
+      apply bp.lift _ _ (bp.both _ _ (bp.step_index p q nz z) k)
+      intro x v
+      by_cases small : length q ≤ 1
+      · have r : bp.zeros (bp.rem p q)
+          have l : length (bp.rem p q) = 0 := by omega
+          have e : ∀ t : list (list ℝ), length t = 0 → bp.zeros t
+            intro t len; cases t with a ts
+            · decide
+            · change length ts+1 = 0 at len; omega
+          exact e _ l
+        simp only [bp.chain,if_neg z,if_pos small]
+        linarith [v.1,bp.zero_index q (bp.rem p q) r x]
+      · simp only [bp.chain,if_neg z,if_neg small,bp.sub_at,v.2]; exact v.1.symm

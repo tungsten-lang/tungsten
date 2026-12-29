@@ -1,0 +1,61 @@
+-- Put the unrestricted product in the last coordinate. All
+-- other coordinates come from four independent linear factors.
+import alternating_rank
+import matching_rank_barrier
+
+-> sfm.simple (x y : ℝ) (k r : ℕ)
+    (U V : ℕ → ℕ → ℝ) (A B C D : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < k, ∀ j < k, ∀ l < k, ∀ m < k,
+    sfm.kernel x y i j l m = U i j*V l m+(∑ u < r, A i u*B j u*C l u*D m u)
+
++ sfm.paired (x y : ℝ) (k r : ℕ)
+    (U V : ℕ → ℕ → ℝ) (A B C D : ℕ → ℕ → ℝ)
+    (t : sfm.simple x y k r U V A B C D) :
+    sfm.factor x y k r U V (fun i j u => A i u*B j u) (fun l m u => C l u*D m u)
+  intro i hi j hj l hl m hm
+  rw [t i hi j hj l hl m hm]; congr 1
+  apply sum_below.congr; intro u hu; ring
+
+-> sfm.pad (r : ℕ) (U A B : ℕ → ℕ → ℝ) (i j t : ℕ) : ℝ :=
+  if t = r then U i j else A i t*B j t
+
++ sfm.split (k r : ℕ) (U A B : ℕ → ℕ → ℝ) :
+    alt.split k r (sfm.pad r U A B) (fun t i => A i t) (fun t i => B i t)
+  intro t ht i hi j hj; unfold sfm.pad; rw [if_neg (by omega)]
+
++ sfm.matrix_of_simple (x y : ℝ) (k r : ℕ)
+    (U V : ℕ → ℕ → ℝ) (A B C D : ℕ → ℕ → ℝ)
+    (t : sfm.simple x y k r U V A B C D) :
+    sfm.matrix k (r+1) x y (sfm.pad r U A B) (sfm.pad r V C D)
+  intro i hi j hj l hl m hm
+  have e : (∑ u < r, sfm.pad r U A B i j u*sfm.pad r V C D l m u) =
+      (∑ u < r, A i u*B j u*C l u*D m u)
+    apply sum_below.congr; intro u hu
+    unfold sfm.pad; rw [if_neg (by omega),if_neg (by omega)]; ring
+  unfold finite_l2.dot; rw [sum_below_succ,e,t i hi j hj l hl m hm]
+  unfold sfm.pad; ring
+
++ sfm.view (x : ℝ) (k r : ℕ)
+    (U V : ℕ → ℕ → ℝ) (A B C D : ℕ → ℕ → ℝ)
+    (t : sfm.simple x (-x) k r U V A B C D) :
+    alt.rep k (r+1) x (sfm.pad r U A B) (sfm.pad r V C D)
+  exact sfm.matrix_of_simple x (-x) k r U V A B C D t
+
++ sfm.alternating (x : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 3 ≤ k)
+    (U V : ℕ → ℕ → ℝ) (A B C D : ℕ → ℕ → ℝ)
+    (t : sfm.simple x (-x) k r U V A B C D) :
+    (k-1)*(k+4) ≤ 2*(r+1)
+  exact alt.rank k r a x p _ _ (sfm.view x k r U V A B C D t) _ _ _ _ (sfm.split k r U A B) (sfm.split k r V C D)
+
++ sfm.all_signs (x y : ℝ) (p : x ≠ 0) (k r : ℕ) (a : 3 ≤ k)
+    (U V : ℕ → ℕ → ℝ) (A B C D : ℕ → ℕ → ℝ)
+    (t : sfm.simple x y k r U V A B C D) :
+    k*(k+1) ≤ 2*(r+1)
+  by_cases q : y = -x
+  · rw [q] at t
+    have h := sfm.alternating x p k r a U V A B C D t
+    have e : (k-1)*(k+4)+(k+4) = k*(k+4)
+      have b : k-1+1 = k := by omega
+      have c := congrArg (fun z => z*(k+4)) b; linarith
+    linarith
+  · exact sfm.overhead x y p (by linarith) k r U V _ _ (sfm.paired x y k r U V A B C D t)

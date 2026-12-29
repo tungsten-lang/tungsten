@@ -766,6 +766,14 @@ direct DRAT proofs separately from those historical results. Use
 includes the model on stdout. An UNSAT answer leaves `proof.drat` or
 `proof.drat.gz` in that directory.
 
+For conflict graphs on subsets, `wassat certify input.cnf --independent-drat proof.drat`
+can prove bounds by counting disjoint pairs, triples and four-sets.
+For two-color instances with short exclusions and longer sets to hit,
+`wassat certify input.cnf --color-drat proof.drat.gz` records a propagation
+proof as the search rules out each choice. Both methods are available to
+`compete`. The [subset and two-color measurements](docs/sc2024-uniform.md#subset-and-two-color-proofs)
+are audited separately with `python3 benchmarks/sc2024_uniform.py --layers`.
+
 The [first SC2024 measurements](docs/sc2024-coverage.md) cover 355 inputs.
 The [follow-up](docs/sc2024-followup.md) records timed trials on all 144
 open inputs. The [third pass](docs/sc2024-long.md) covers the remaining

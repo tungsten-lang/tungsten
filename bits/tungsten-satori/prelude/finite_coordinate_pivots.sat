@@ -1,0 +1,37 @@
+-- Extract independent rows satisfying a linear invariant. The
+-- witness condition is local to a chosen subset of coordinates.
+import finite_biorthogonal
+
+-> fbi.linear (G : (ℕ → ℝ) → Prop) : Prop :=
+  ∀ u v c, G u → G v → G (fun i => u i-c*v i)
+
+-> fbi.escape (r m : ℕ) (G : (ℕ → ℝ) → Prop) : Prop :=
+  ∀ t : ℕ → ℕ, (∀ i < m, t i < r) →
+    ∃ u j, G u ∧ (∀ i < m, u (t i) = 0) ∧ j < r ∧ u j ≠ 0
+
++ fbi.pivots (n r : ℕ) (p : r ≤ n) (G : (ℕ → ℝ) → Prop) (g : fbi.linear G) (m : ℕ)
+    (h : ∀ l < m, fbi.escape r l G) :
+    ∃ A B t c, fbi.pair n m A B ∧ (∀ i < m, G (A i)) ∧
+      (∀ i < m, t i < r) ∧ ∀ i < m, B i = fbi.eval (t i) (c i)
+  induction m with h m ih h
+  · refine ⟨fun i => fp.unit i,fun i => fp.unit i,fun i => i,fun i => 1,?_,?_,?_,?_⟩
+    · intro i hi; omega
+    · intro i hi; omega
+    · intro i hi; omega
+    · intro i hi; omega
+  · obtain ⟨A,B,t,c,b,y,s,l⟩ := ih (by intro j hj; exact h j (by omega))
+    obtain ⟨u,j,q,w,v,z⟩ := h m (by omega) t s
+    let a := fbi.eval j (u j)
+    have o : fbi.orth n m B u
+      intro i hi; rw [l i hi,fbi.read n (t i) (by have x := s i hi; omega),w i hi,mul_zero.real]
+    have e : finite_l2.dot n u a = 1 := by rw [a_def]; exact fbi.pivot n j (by omega) u z
+    refine ⟨fbi.clear n m A u a,fbi.more m B a,fun i => if i = m then j else t i,fun i => if i = m then u j else c i,fbi.extend n m A B b u a o e,?_,?_,?_⟩
+    · intro i hi; unfold fbi.clear; by_cases d : i = m
+      · rw [if_pos d]; exact q
+      · rw [if_neg d]; exact g _ _ _ (y i (by omega)) q
+    · intro i hi; by_cases d : i = m
+      · rw [if_pos d]; exact v
+      · rw [if_neg d]; exact s i (by omega)
+    · intro i hi; unfold fbi.more; by_cases d : i = m
+      · rw [if_pos d,if_pos d,if_pos d]; exact a_def
+      · rw [if_neg d,if_neg d,if_neg d]; exact l i (by omega)

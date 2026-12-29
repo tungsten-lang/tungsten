@@ -1,0 +1,13 @@
+import graph47_short_code
+
++ rqt.cut : g47.keep 309 = 309 ∧ g47.keep 310 = 320 ∧ g47.keep 619 = 629 ∧
+    g47.keep 620 = 319 ∧ g47.keep 621 = 639 ∧ g47.keep 894 = 912
+  decide
+
++ rqt.kept (B : ℕ → ℕ → ℝ) (P Q : ℕ → ℕ) :
+    g47.grow B P Q 319 = B 620 ∧ g47.grow B P Q 912 = B 894
+  have e : g47.keep 620 = 319 ∧ g47.keep 894 = 912 := by decide
+  rw [←e.1,←e.2,g47.retained _ P Q 620 (by decide),g47.retained _ P Q 894 (by decide)]; exact ⟨by rfl,by rfl⟩
+
++ rqt.equivalent : (∃ B P Q, g47.code895 B P Q) ↔ ∃ B, g47.rank913 B
+  rw [←g47.code895_iff,g47.rank913_iff]

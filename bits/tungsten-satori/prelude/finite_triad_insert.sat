@@ -1,0 +1,42 @@
+-- The small gaps follow from the earlier two-normal criterion.
+import finite_triad_restore
+
+-> fjr.room (k d : ℕ) : Prop := d < k ∧ 2*(d*(d-1)) ≤ 23*(k+1)
+
++ fjr.less (k d m : ℕ) (b : fjr.room k d) (l : m ≤ d) : fjr.room k m
+  have v : m*(m-1) ≤ d*(d-1)
+    have y : m-1 ≤ d-1 := by omega
+    nlinarith
+  obtain ⟨u,w⟩ := b
+  exact ⟨by omega,by omega⟩
+
++ fjr.small (k d : ℕ) (g : 47 ≤ k) (l : d ≤ 23) : fjp.room k d
+  have s : d-1 ≤ 22 := by omega
+  have t : d*(d-1) ≤ 23*22 := by nlinarith
+  exact ⟨by omega,by omega⟩
+
++ fjr.cast (k d : ℕ) (b : fjr.room k d) (a : ℝ) (z : a^2 = (k:ℝ)+2) (l : 23 < d) :
+    2*((d:ℝ)*((d:ℝ)-1)) ≤ 23*(a^2-1)
+  have t := (cast_le.real _ _).mpr b.2
+  have c : ((23:ℕ):ℝ) = 23 := by decide
+  have q : ((2:ℕ):ℝ) = 2 := by decide
+  have g : ((d-1:ℕ):ℝ)+1 = (d:ℝ)
+    have e : d-1+1 = d := by omega
+    rw [←cast_one.real,←cast_add.real,e]
+  have y : ((d-1:ℕ):ℝ) = (d:ℝ)-1 := by linarith
+  simp only [cast_mul.real,cast_add.real,cast_one.real,c,q,y] at t; linarith
+
++ fjr.insert (k n l : ℕ) (u : 47 ≤ k) (y : 2*(n+(l+1)) = k*(k+1)) (b : fjr.room k (l+1))
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+  by_cases j : l+1 ≤ 23
+  · exact fjp.insert k n l u y (fjr.small k (l+1) u j) a A p z h
+  have f := fqr.span k n (l+1) (by omega) (by have w := b.1; omega) y a A p z h
+  have m : n+l+1 = n+(l+1) := by omega
+  obtain ⟨T,e,t,g⟩ := fqm.extend_matrices k n l (by rw [m]; exact y) a A p z h
+  have v : (k:ℝ)+1 = a^2-1 := by linarith
+  rw [m,v] at e; rw [m] at t
+  have s := b.1
+  have room := fjr.cast k (l+1) b a z (by omega)
+  exact fjr.restore k n (l+1) T a _ e t A g f (by nlinarith) (by omega) u s p z room

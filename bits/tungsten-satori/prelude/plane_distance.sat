@@ -1,0 +1,74 @@
+-- Measure disagreement by the rank of the symmetric difference.
+-- A test which fails on all errors gives identical answers on the
+-- two inputs. This remains true after any common restriction.
+import plane_rank
+
+-> pg.diff (P Q : ℝ × ℝ → Prop) (z : ℝ × ℝ) : Prop := ¬(P z ↔ Q z)
+-> pg.distance (P Q : ℝ × ℝ → Prop) : pg.Dimension := pg.rank (pg.diff P Q)
+-> pg.agree (t : pg.Test) (P Q : ℝ × ℝ → Prop) : Prop := ¬pg.large (pg.diff P Q) t
+
++ pg.agree_iff (t : pg.Test) (P Q : ℝ × ℝ → Prop) :
+    pg.agree t P Q ↔ ¬pg.flag (pg.distance P Q) t
+  unfold pg.distance; rw [pg.flag_rank]; rfl
+
++ pg.identical_iff (P Q : ℝ × ℝ → Prop) :
+    pg.distance P Q = pg_empty ↔ ∀ z, P z ↔ Q z
+  unfold pg.distance; rw [pg.rank_empty]; constructor
+  · intro h z; by_contra w; exact h ⟨z,w⟩
+  · intro e h; obtain ⟨z,k⟩ := h; exact k (e z)
+
++ pg.symmetric (P Q : ℝ × ℝ → Prop) : pg.distance P Q = pg.distance Q P
+  unfold pg.distance; apply pg.rank_change; intro z; unfold pg.diff; tauto
+
++ pg.triangle (P Q R : ℝ × ℝ → Prop) :
+    pg.le (pg.distance P R) (pg.join (pg.distance P Q) (pg.distance Q R))
+  unfold pg.distance; rw [←pg.rank_or]; apply pg.rank_mono
+  intro z; simp only [pg.diff]; tauto
+
++ pg.agree_trans (t : pg.Test) (P Q R : ℝ × ℝ → Prop)
+    (i : pg.agree t P Q) (j : pg.agree t Q R) : pg.agree t P R
+  rw [pg.agree_iff] at i j ⊢
+  intro h; have k := (pg.le_iff _ _).mp (pg.triangle P Q R) t h
+  rw [pg.flag_join] at k; tauto
+
++ pg.agree_symm (t : pg.Test) (P Q : ℝ × ℝ → Prop) (h : pg.agree t P Q) : pg.agree t Q P
+  rw [pg.agree_iff] at h ⊢; rw [pg.symmetric]; exact h
+
++ pg.context (t : pg.Test) (P Q : ℝ × ℝ → Prop) (h : pg.agree t P Q)
+    (F : ℝ × ℝ → Prop → Prop) (e : ∀ z a b, (a ↔ b) → (F z a ↔ F z b)) :
+    pg.agree t (fun z => F z (P z)) (fun z => F z (Q z))
+  intro k; apply h
+  have i : ∀ z, pg.diff (fun w => F w (P w)) (fun w => F w (Q w)) z → pg.diff P Q z
+    intro z u v; exact u (e z (P z) (Q z) v)
+  exact pg.large_mono _ _ i t k
+
++ pg.preserve (t : pg.Test) (P Q : ℝ × ℝ → Prop) (h : pg.agree t P Q) :
+    pg.large P t ↔ pg.large Q t
+  have i := pg.large_mono P (fun z => Q z ∨ pg.diff P Q z) (by intro z; unfold pg.diff; tauto) t
+  have j := pg.large_mono Q (fun z => P z ∨ pg.diff P Q z) (by intro z; unfold pg.diff; tauto) t
+  rw [pg.large_or] at i j; unfold pg.agree at h; tauto
+
++ pg.agree_of_sub (t : pg.Test) (P Q : ℝ × ℝ → Prop) (sub : ∀ z, P z → Q z)
+    (i : ¬pg.large Q t) : ¬pg.large P t
+  intro h; exact i (pg.large_mono P Q sub t h)
+
++ pg.local_test (t : pg.Test) (P Q : ℝ × ℝ → Prop) :
+    pg.agree t P Q ↔ ∀ R : ℝ × ℝ → Prop,
+      pg.large (fun z => R z ∧ P z) t ↔ pg.large (fun z => R z ∧ Q z) t
+  constructor
+  · intro h R
+    exact pg.preserve t _ _ (pg.context t P Q h (fun z a => R z ∧ a) (by intro z a b k; tauto))
+  · intro e
+    have none : ¬pg.large (fun _ => False) t
+      have k : pg.rank (fun _ => False) = pg_empty
+        rw [pg.rank_empty]; intro h; obtain ⟨z,w⟩ := h; exact w
+      rw [←pg.flag_rank,k]; cases t <;> decide
+    have a := e (fun z => ¬Q z); have b := e (fun z => ¬P z)
+    have i : ¬pg.large (fun z => ¬Q z ∧ P z) t
+      rw [a]; exact pg.agree_of_sub t _ _ (by intro z; tauto) none
+    have j : ¬pg.large (fun z => ¬P z ∧ Q z) t
+      rw [←b]; exact pg.agree_of_sub t _ _ (by intro z; tauto) none
+    unfold pg.agree
+    refine pg.agree_of_sub t _ (fun z => (¬Q z ∧ P z) ∨ (¬P z ∧ Q z)) ?_ ?_
+    · intro z; simp only [pg.diff]; tauto
+    · rw [pg.large_or]; tauto

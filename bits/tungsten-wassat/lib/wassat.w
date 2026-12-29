@@ -215,6 +215,7 @@ use chain_table_drat
 use closure_drat
 use quotient_drat
 use branch_drat
+use monochrome_drat
 use cover_drat
 use overlap_drat
 use residue_drat
@@ -262,6 +263,7 @@ use proof_portfolio
     ["--bin-drat", "prove a partition bound in DRAT"],
     ["--block-drat", "prove block parity with guarded column counts in DRAT"],
     ["--branch-drat", "write a propagation tree in DRAT"],
+    ["--color-drat", "prove two-color hitting set bounds in DRAT (.gz for gzip)"],
     ["--local-drat", "prove shuffled truth tables by branching on their inputs"],
     ["--bva-drat", "prove a bounded variable addition reduction in DRAT"],
     ["--byte-drat", "reprove byte equivalences in DRAT"],
@@ -665,6 +667,7 @@ use proof_portfolio
     return WassatAdderConservation.new(i64[2],deadline).run(formula,proof) == -1
   return wassat_assertion_split(formula, deadline, i64[6], false, writer) if mode == "--assertions"
   return wassat_branch_drat(formula, writer, deadline) if mode == "--branch-drat"
+  return wassat_monochrome_drat(formula,writer,deadline) if mode == "--color-drat"
   return wassat_branch_drat(formula, writer, deadline, true) if mode == "--local-drat"
   return WassatClosureDRAT.new(writer,formula["nvars"],deadline).prove(formula) if mode == "--closure-drat"
   return wassat_trace_prefix(formula,deadline,WassatTraceDRAT.new(writer)) if mode == "--trace-drat"
@@ -789,7 +792,7 @@ use proof_portfolio
         width = 32 if args[2] == "--sum-drat" && width < 32
         # Even a small word circuit can introduce the full start table.
         width = WASSAT_REACH_PROOF_EXTRA if args[2] == "--reach-drat" && width < WASSAT_REACH_PROOF_EXTRA
-        packable = args[2] == "--ramsey-drat" || args[2] == "--closure-drat" || args[2] == "--circuit-drat"
+        packable = args[2] == "--ramsey-drat" || args[2] == "--closure-drat" || args[2] == "--circuit-drat" || args[2] == "--color-drat"
         writer = WassatProjectedDRAT.new(tmp, part, width, packable && dest.ends_with?(".gz"))
         closed = wassat_projected_proof(args[2], formula, writer, clock_ms()+4900000)
         writer.flush if closed

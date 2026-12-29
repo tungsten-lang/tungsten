@@ -1,0 +1,13 @@
+import finite_central_signs
+
++ cmt.three (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws 13 F G T)
+    (p : fhn.pair 13 F G) (o : α) (a : fcm.range 13 3 F) (b : fcm.range 13 3 G) :
+    ∃ x, fpl.seed 13 F T x
+  obtain ⟨U,q⟩ := fcm.intersect 13 3 3 F G a b
+  exact fcm.seed 13 F G T h p o _ U q (by decide)
+
++ cmt.four (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws 17 F G T)
+    (p : fhn.pair 17 F G) (o : α) (a : fcm.range 17 4 F) (b : fcm.range 17 4 G) :
+    ∃ x, fpl.seed 17 F T x
+  obtain ⟨U,q⟩ := fcm.intersect 17 4 4 F G a b
+  exact fcm.seed 17 F G T h p o _ U q (by decide)

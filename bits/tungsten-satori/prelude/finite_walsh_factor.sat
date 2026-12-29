@@ -1,0 +1,49 @@
+-- The signs of an integral matrix of real rank at most d occur
+-- in the order 2^d Walsh matrix, allowing repeated indices.
+import finite_walsh_lift
+
+-> wcp.integral (k m l : ℕ) (X Y : ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < m, ∀ j < l, wph.whole (wcp.dot k X Y i j)
+
++ wcp.lift (k m l d : ℕ) (X Y : ℕ → ℕ → ℝ) (i j : ℕ)
+    (hi : i < m) (hj : j < l) (a : fpar.rem (wcp.dot k X Y i j) 1)
+    (g : wcp.integral k m l X Y)
+    (f : wcp.table k m l d (wcp.rest k X (X i) (Y j)) Y) :
+    wcp.table k m l (d+1) X Y
+  obtain ⟨U,V,h,t,e⟩ := f
+  refine ⟨fun s => wcp.tag d (U s) (wcp.dot k X Y s j),fun o => wcp.tag d (V o) (wcp.dot k X Y i o),?_,?_,?_⟩
+  · intro s hs; exact (wcp.index d _ _ (h s hs)).1
+  · intro o ho; exact (wcp.index d _ _ (t o ho)).1
+  · intro s hs o ho; rw [wcp.high d _ _ _ _ (h s hs) (t o ho),e s hs o ho]
+    unfold wcp.dot; rw [wcp.rest,wcp.eval]
+    exact wph.update _ _ _ _ a (g s hs o ho) (g s hs j hj) (g i hi o ho)
+
++ wcp.factor (k m l : ℕ) (Y : ℕ → ℕ → ℝ) : ∀ d n : ℕ, ∀ X P Q : ℕ → ℕ → ℝ,
+    k ≤ n+d → fbi.pair k n P Q → (∀ i < m, fbi.orth k n Q (X i)) →
+    wcp.integral k m l X Y → wcp.table k m l d X Y
+  intro d; induction d with n X P Q b h u g d ih n X P Q b h u g
+  · apply wcp.even; intro i hi j hj
+    have e := fbi.full k n P Q h (by omega) _ (u i hi)
+    have a : wcp.dot k X Y i j = 0
+      unfold wcp.dot; unfold finite_l2.dot; apply sum_below.eq_zero.real
+      intro o ho; rw [e o ho]; ring
+    exact ⟨0,by rw [a]; decide⟩
+  · rw [succ_eq_add_one.nat] at b ⊢
+    by_cases z : ∃ i < m, ∃ j < l, fpar.rem (wcp.dot k X Y i j) 1
+    · obtain ⟨i,hi,j,hj,a⟩ := z
+      obtain ⟨R,v⟩ := wcp.extend k n P Q (X i) (Y j) h (u i hi) (fpar.nonzero _ a)
+      apply wcp.lift k m l d X Y i j hi hj a g
+      apply ih (n+1) _ R (fbi.more n Q (Y j)) (by omega) v
+      · intro s hs; exact wcp.keep k n Q _ _ _ (u i hi) (u s hs)
+      · intro s hs o ho; unfold wcp.dot; rw [wcp.rest,wcp.eval]
+        exact wph.cross _ _ _ _ a (g s hs o ho) (g s hs j hj) (g i hi o ho)
+    · apply wcp.even; intro i hi j hj
+      obtain w | w := wph.cases _ (g i hi j hj)
+      · exact w
+      · exfalso; exact z ⟨i,hi,j,hj,w⟩
+
++ wcp.unrestricted (k m l : ℕ) (X Y : ℕ → ℕ → ℝ)
+    (g : wcp.integral k m l X Y) : wcp.table k m l k X Y
+  apply wcp.factor k m l Y k 0 X fp.unit fp.unit (by omega) _ _ g
+  · intro i hi; omega
+  · intro i hi j hj; omega

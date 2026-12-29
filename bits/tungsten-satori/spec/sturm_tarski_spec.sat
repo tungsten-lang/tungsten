@@ -1,0 +1,73 @@
+import sturm_enumeration
+
+-> st.p : list ℝ := [-2,0,1]
+-> st.q : list ℝ := ic.mul st.p st.p
+-> st.r : list ℝ := ic.mul st.q st.q
+-> st.mixed : list ℝ := ic.mul [0,0,0,1] st.q
+
++ st.repeated : cq.twice (-2) 2 st.r = 4
+  decide
+
++ st.multiplicities : cq.twice (-2) 2 st.mixed = 6 ∧
+    cq.twice (-2) 0 st.mixed = 2 ∧ cq.twice 0 2 st.mixed = 2
+  decide
+
++ st.endpoint : cq.twice (-1) 1 [0,0,-1,0,1] = 2 ∧ cq.twice 0 1 [0,0,-1,0,1] = 0
+  decide
+
++ st.distinct : ∃ ts, cq.roots st.mixed 2 ts (-2) ∧ (length ts : ℝ) = 3
+  obtain ⟨ts,u⟩ := cq.enumerate st.mixed (by decide) (-2) 2
+  have e := cq.count st.mixed (by decide) (-2) 2 (by decide) ts u
+  exact ⟨ts,u,by linarith [st.multiplicities.1]⟩
+
++ st.balance : cq.net (cq.query st.q [0,1]) (-2) 2 = 0 ∧ cq.net (cq.loss st.q [0,1]) (-2) 2 = 4
+  decide
+
++ st.common : cq.net (cq.loss st.q st.p) (-2) 2 = 0 ∧ cq.net (cq.query st.r st.p) (-2) 2 = 0
+  decide
+
++ st.padded : cq.twice 0 2 [-2,0,1,0,0] = 2 ∧ cq.twice 0 2 [3,0,0] = 0
+  decide
+
++ st.zero : cq.test (-1) 1 [] ∧ cq.test (-1) 1 [0,0,0] ∧ ¬cq.strict (-1) 1 [0,0,0]
+  decide
+
++ st.constant : cq.test (-3) 3 [2] ∧ cq.strict (-3) 3 [2] ∧ ¬cq.test (-3) 3 [-1]
+  decide
+
++ st.single : cq.test 1 1 [-1,1] ∧ ¬cq.strict 1 1 [-1,1] ∧ cq.strict 2 2 [-1,1]
+  decide
+
++ st.axis : cq.test 0 1 [0,1,-1] ∧ ¬cq.strict 0 1 [0,1,-1] ∧ ¬cq.test 0 1 [0,-1,1]
+  decide
+
++ st.irrational : cq.test 1 2 st.r ∧ ¬cq.strict 1 2 st.r
+  decide
+
++ st.checked : ic.on_interval 1 2 st.r
+  exact (cq.exact 1 2 st.r (by decide)).mp st.irrational.1
+
++ st.tight : ¬cq.test 1 2 [399,0,-400,0,100]
+  decide
+
++ st.refuted : ∃ x, 1 ≤ x ∧ x ≤ 2 ∧ ic.eval x [399,0,-400,0,100] < 0
+  exact (cq.counterexample 1 2 _ (by decide)).mp st.tight
+
++ st.outside : cq.strict 2 3 st.r ∧ ¬cq.test (-1) 0 [0,1]
+  decide
+
+#axioms cq.monotone
+#axioms cq.flat
+#axioms cq.cancel
+#axioms cq.pole_length
+#axioms cq.chain_jump
+#axioms cq.query_jump
+#axioms cq.no_loss
+#axioms cq.exact
+#axioms cq.strict_iff
+#axioms cq.enumerate
+#axioms cq.sturm_tarski
+#axioms cq.count
+#axioms st.distinct
+#axioms st.checked
+#axioms st.refuted

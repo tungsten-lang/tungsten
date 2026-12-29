@@ -1,0 +1,59 @@
+-- A sign functional supported on the contractions has the right length.
+import normal_edge_signs
+import finite_crossing_factor
+
++ nef.eval (k : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (v x y : ℕ → ℝ) :
+    fcm.eval k (fun i j => v i*v j-M 0 i j) x y =
+      finite_l2.dot k x v*finite_l2.dot k y v-fbt.B k M y x 0
+  rw [fcm.eval,fbt.B,fbi.map,fbt.rows,finite_l2.dot_comm k (fp.apply k (M 0) y),finite_l2.dot_comm k y v]
+  unfold finite_l2.dot; rw [←sum_mul_const.real,←sum_sub.real]; apply sum_below.congr; intro i hi
+  rw [fp.apply,finite_l2.dot]
+  rw [←sum_const_mul.real,←sum_const_mul.real,←sum_const_mul.real,←sum_sub.real]
+  apply sum_below.congr; intro j hj; ring
+
++ nef.length (k n d : ℕ) (o : 0 < n) (l : 0 < d) (lt : d < k)
+    (T : ℕ → ℕ → ℕ → ℝ) (r c a : ℝ) (h : smq.data k (n+d) T r c)
+    (A : ℕ → ℕ → ℝ) (e : ∀ i < n, T i = smq.dyad (A i)) (f : flr.detect k n A)
+    (M : ℕ → ℕ → ℕ → ℝ) (m : M = fbt.tail n T) (s : ∀ j < d, smq.sym (M j))
+    (g : ∀ j < d, smq.tr k (M j) = a)
+    (t : fhn.tests d n (fun i => fbt.B k M (A i)) A)
+    (u : ∀ i < n, ∀ j < d, fbt.B k M (A i) (A i) j = 1)
+    (v : ℕ → ℝ) (y : ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1)
+    (b : ∀ x, (∀ i < n, ∀ w, finite_l2.dot d w (fbt.B k M (A i) x) = 0) → finite_l2.dot k x v = 0) :
+    finite_l2.dot k v v = a
+  let Q := fun i j => v i*v j-M 0 i j
+  have S : smq.sym Q := by intro i j; rw [Q_def,s 0 l i j]; ring
+  have G : ∀ i < n, fcm.eval k Q (A i) (A i) = 0
+    intro i hi; rw [Q_def,nef.eval,u i hi 0 l,←pow_two.real,y i hi]; ring
+  obtain ⟨C,w,W⟩ := fxt.prefix k n d T r c h A e Q S G
+  rw [←m] at W
+  -- The common kernel detects the constant coefficient on the prefix.
+  obtain ⟨x,j,hx,z,nz⟩ := fbi.kernel k d lt (fbt.rows k M (A 0))
+  have X : ∀ i < n, ∀ p, finite_l2.dot d p (fbt.B k M (A i) x) = 0
+    intro i hi p
+    have D := (t.1 i hi 0 o).1 x x
+    have E : finite_l2.dot d (fbt.B k M (A 0) x) (fbt.B k M (A 0) x) = 0
+      apply flr.zero; intro j0 h0; exact hx j0 h0
+    rw [E] at D
+    exact flr.zero d p (fbt.B k M (A i) x) (fsq.norm_zero d (fbt.B k M (A i) x) D)
+  have Y : ∀ p, finite_l2.dot d p (fbt.B k M x x) = 0
+    intro p; rw [fbt.pair]; apply flr.span k n A f
+    intro i hi; rw [←fbt.pair,fbt.flip k d M s]; exact X i hi p
+  have J : fop.form k n A x x ≠ 0
+    intro q; apply nz
+    have q0 := fsq.norm_zero n (fbi.map k A x) q
+    exact f x (by intro i hi; exact q0 i hi) j z
+  have Z : C = 0
+    by_contra bad; apply mul_ne_zero.real _ _ bad J
+    have R := W x x
+    rw [Q_def,nef.eval,b x X,←fp.read d 0 _ l,finite_l2.dot_comm d _ (fp.unit 0),Y,Y] at R
+    linarith
+  let D := fpl.add d w (fp.unit 0)
+  have V : ∀ x y, finite_l2.dot d D (fbt.B k M x y) = finite_l2.dot k x v*finite_l2.dot k y v
+    intro u0 v0
+    have R := W u0 v0
+    rw [Q_def,nef.eval,fbt.swap k M v0 u0 0 (s 0 l),Z] at R
+    rw [D_def,fpl.sum,finite_l2.dot_comm d (fp.unit 0),fp.read d 0 _ l]; linarith
+  apply fbt.length k d M (A 0) D v a _ _ V
+  · intro i hi; rw [g i hi,u 0 o i hi]; ring
+  rw [V,←pow_two.real,y 0 o]

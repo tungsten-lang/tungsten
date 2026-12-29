@@ -224,11 +224,11 @@ fn __udp_resolve(family, host_wv, port_wv, passive, out_ss, out_len_ptr) (i64, i
     raw_store_u32(sc, 0, 1)
   raw_store_u32(sc, 4, family ## u32)
   raw_store_u32(sc, 8, 2)
-  gc_blk = __rt_gc_blocking_enter()
-  err = getaddrinfo(name_ptr, sc + 56, sc, sc + 48) ## i64
-  __rt_gc_blocking_leave(gc_blk)
+  err = __dns_resolve(name_ptr, sc + 56, sc, sc + 48, 0, 0, 0)
   res = ptr_load_u64(sc, 48) ## i64
   if err != 0 || res == 0
+    # A short string may have moved to another worker's ring while parked.
+    name_ptr = w_rt_as_str(host_wv) if name_ptr != 0
     gs = ccall_nobox("gai_strerror", err) ## i64
     glen = gs != 0 ? strlen(gs) : 0
     nlen = name_ptr != 0 ? strlen(name_ptr) : 1
@@ -453,17 +453,162 @@ fn __dns_state_get() i64
   p = raw_atomic_load_u64(slot) ## i64
   if p != 0
     return p
-  nb = calloc(1, 160) ## i64
+  nb = calloc(1, 320) ## i64
   if nb == 0
     return 0
   pthread_mutex_init(nb, 0)
   pthread_cond_init(nb + 64, 0)
+  pthread_mutex_init(nb + 160, 0)
+  pthread_cond_init(nb + 224, 0)
   if raw_atomic_cas_u64(slot, 0 ## u64, nb ## u64) != 0
     return nb
+  pthread_cond_destroy(nb + 224)
+  pthread_mutex_destroy(nb + 160)
   pthread_cond_destroy(nb + 64)
   pthread_mutex_destroy(nb)
   free(nb)
   raw_atomic_load_u64(slot) ## i64
+
+# A process-wide FIFO for blocking name service calls. The DNSService
+# connection has its own mutex. Never hold the queue lock during lookup.
+# pool = dns_state + 160: mutex, cond, head, tail, outstanding, workers.
+# Jobs hold only native data. In particular, w_rt_as_str can return an
+# address in the submitting worker's short-string ring.
+fn __dns_worker_address(dummy) (i64) i64
+  ll <<~IR
+    ; tungsten:alwaysinline
+    entry:
+      %p = ptrtoint ptr @__w_dns_worker to i64
+      ret i64 %p
+  IR
+
+fn __dns_run(host, service, hints, result, query, end_ms) (i64 i64 i64 i64 i64 i64) i64
+  on macos
+    if query != 0
+      return __dns_darwin_raw(host, query, end_ms)
+  getaddrinfo(host, service, hints, result)
+
+fn __w_dns_worker(pool) (i64) i64
+  Tungsten.export!("__w_dns_worker", "ptr(ptr)")
+  while true
+    pthread_mutex_lock(pool)
+    while raw_load_u64(pool, 128) == 0
+      pthread_cond_wait(pool + 64, pool)
+    job = raw_load_u64(pool, 128) ## i64
+    following = raw_load_u64(job, 0)
+    raw_store_u64(pool, 128, following)
+    if following == 0
+      raw_store_u64(pool, 136, 0)
+    pthread_mutex_unlock(pool)
+    fd = raw_load_i32(job, 16) ## i64
+    if raw_atomic_load_u64(job + 8) == 0
+      host = raw_load_u64(job, 32) ## i64
+      service = raw_load_u64(job, 40) ## i64
+      query = raw_load_u64(job, 56) ## i64
+      end_ms = raw_load_u64(job, 64) ## i64
+      rc = __dns_run(host, service, job + 72, job + 48, query, end_ms)
+      raw_store_u64(job, 24, rc ## u64)
+    pthread_mutex_lock(pool)
+    raw_store_u64(pool, 144, raw_load_u64(pool, 144) - 1)
+    pthread_mutex_unlock(pool)
+    # Publish before waking. If the caller timed out, only this worker
+    # can reclaim the request and any late getaddrinfo result.
+    if raw_atomic_cas_u64(job + 8, 0 ## u64, 1 ## u64) == 0
+      res = raw_load_u64(job, 48) ## i64
+      if res != 0
+        freeaddrinfo(res)
+      free(job)
+    # EOF stays readable even when completion beats registration. Closing
+    # avoids a SIGPIPE race with a caller that has already timed out.
+    close(fd ## i32)
+  0
+
+fn __dns_enqueue(pool, job, deadline) (i64 i64 i64) i64
+  fds = stack_alloc(16)
+  pthread_mutex_lock(pool)
+  while raw_load_u64(pool, 144) >= 64
+    pthread_mutex_unlock(pool)
+    if __sched_deadline_expired?(deadline) != 0
+      return -2
+    w_goroutine_yield()
+    pthread_mutex_lock(pool)
+  count = raw_load_u64(pool, 144) ## i64
+  workers = raw_load_u64(pool, 152) ## i64
+  if workers < 4 && count >= workers
+    if pthread_create(fds, 0, __dns_worker_address(0), pool) == 0
+      pthread_detach(raw_load_u64(fds, 0) ## i64)
+      raw_store_u64(pool, 152, (workers + 1) ## u64)
+    elsif workers == 0
+      pthread_mutex_unlock(pool)
+      return -1
+  if pipe(fds) != 0
+    pthread_mutex_unlock(pool)
+    return -1
+  rd = raw_load_i32(fds, 0) ## i64
+  wr = raw_load_i32(fds, 4) ## i64
+  __sched_fcntl3(rd, 2, 1)
+  __sched_fcntl3(wr, 2, 1)
+  raw_store_u32(job, 16, wr ## u32)
+  tail = raw_load_u64(pool, 136) ## i64
+  if tail != 0
+    raw_store_u64(tail, 0, job ## u64)
+  else
+    raw_store_u64(pool, 128, job ## u64)
+  raw_store_u64(pool, 136, job ## u64)
+  raw_store_u64(pool, 144, (count + 1) ## u64)
+  pthread_cond_signal(pool + 64)
+  pthread_mutex_unlock(pool)
+  rd
+
+# Only the TCP path supplies a cancellable deadline. A Darwin query owns
+# its timeout internally and is joined before the caller boxes the answers.
+fn __dns_resolve(host, service, hints, result, query, end_ms, deadline) (i64 i64 i64 i64 i64 i64 i64) i64
+  Tungsten.noinline!
+  if w_rt_get_g_current() != 0 && host != 0
+    addr = stack_alloc(16)
+    if query != 0 || (inet_pton(2, host, addr) != 1 && inet_pton(__udp_af_inet6() ## i32, host, addr) != 1)
+      st = __dns_state_get()
+      n = strlen(host) + 1
+      m = service == 0 ? 0 : strlen(service) + 1
+      job = calloc(1, 120 + n + m) ## i64
+      if job != 0 && st != 0
+        memcpy(job + 120, host, n)
+        raw_store_u64(job, 32, (job + 120) ## u64)
+        if m != 0
+          memcpy(job + 120 + n, service, m)
+          raw_store_u64(job, 40, (job + 120 + n) ## u64)
+        raw_store_u64(job, 56, query ## u64)
+        raw_store_u64(job, 64, end_ms ## u64)
+        if hints != 0
+          memcpy(job + 72, hints, 48)
+        rd = __dns_enqueue(st + 160, job, deadline)
+        if rd >= 0
+          while raw_atomic_load_u64(job + 8) == 0
+            if w_socket_park_until(rd, 1, deadline) == 0 && __sched_deadline_expired?(deadline) != 0
+              if raw_atomic_cas_u64(job + 8, 0 ## u64, 2 ## u64) != 0
+                close(rd ## i32)
+                return -1
+          close(rd ## i32)
+          rc = raw_load_u64(job, 24) ## i64
+          if result != 0
+            raw_store_u64(result, 0, raw_load_u64(job, 48))
+          free(job)
+          return rc
+        if rd == -2
+          free(job)
+          return -1
+        # Queue setup failed, possibly after yielding under backpressure.
+        # Use the stable native copies for the synchronous fallback.
+        gc_blk = __rt_gc_blocking_enter()
+        rc = __dns_run(job + 120, raw_load_u64(job, 40) ## i64, hints, result, query, end_ms)
+        __rt_gc_blocking_leave(gc_blk)
+        free(job)
+        return rc
+      free(job)
+  gc_blk = __rt_gc_blocking_enter()
+  rc = __dns_run(host, service, hints, result, query, end_ms)
+  __rt_gc_blocking_leave(gc_blk)
+  rc
 
 fn __dns_now_ms() i64
   __w_clock_ns_raw() / 1_000_000
@@ -511,25 +656,14 @@ fn __dns_query_done?(q) (i64) bool
     return true
   d4 && raw_load_i32(q, 1056) > 0 && (__dns_now_ms() - (raw_load_u64(q, 1080) ## i64)) > 30
 
-fn __dns_lookup_darwin(host_val, timeout_val) (i64, i64) i64
-  host = w_rt_as_str(host_val)
-  timeout = __wv_is_int?(timeout_val) ? __wv_as_int(timeout_val) : 5000
+fn __dns_darwin_raw(host, q, deadline) (i64 i64 i64) i64
   st = __dns_state_get()
-  if st == 0
-    return 0
-  q = calloc(1, 1136) ## i64
-  if q == 0
-    return 0
-  deadline = __dns_now_ms() + timeout
-  gc_blk = __rt_gc_blocking_enter()
   pthread_mutex_lock(st)
   if raw_load_u64(st, 128) == 0
     if __net_sext32(ccall_nobox("DNSServiceCreateConnection", st + 128)) != 0
       raw_store_u64(st, 128, 0)
       pthread_mutex_unlock(st)
-      __rt_gc_blocking_leave(gc_blk)
-      free(q)
-      return 0
+      return 1
   gen = raw_load_u64(st, 144)
   raw_store_u64(q, 1088, raw_load_u64(st, 128))
   err = __net_sext32(ccall_nobox("DNSServiceGetAddrInfo", q + 1088, 86016 ## i64, 0 ## i64, 3 ## i64, host, __net_dns_reply_cb_addr(0), q))
@@ -539,9 +673,7 @@ fn __dns_lookup_darwin(host_val, timeout_val) (i64, i64) i64
       raw_store_u64(st, 128, 0)
       raw_store_u64(st, 144, gen + 1)
     pthread_mutex_unlock(st)
-    __rt_gc_blocking_leave(gc_blk)
-    free(q)
-    return 0
+    return 1
   timed_out = 0
   while !__dns_query_done?(q)
     if gen != raw_load_u64(st, 144)
@@ -585,7 +717,19 @@ fn __dns_lookup_darwin(host_val, timeout_val) (i64, i64) i64
   if sub != 0 && gen == raw_load_u64(st, 144)
     ccall_nobox("DNSServiceRefDeallocate", sub)
   pthread_mutex_unlock(st)
-  __rt_gc_blocking_leave(gc_blk)
+  timed_out
+
+fn __dns_lookup_darwin(host_val, timeout_val) (i64, i64) i64
+  host = w_rt_as_str(host_val)
+  timeout = __wv_is_int?(timeout_val) ? __wv_as_int(timeout_val) : 5000
+  st = __dns_state_get()
+  if st == 0
+    return 0
+  q = calloc(1, 1136) ## i64
+  if q == 0
+    return 0
+  deadline = __dns_now_ms() + timeout
+  timed_out = __dns_resolve(host, 0, 0, 0, q, deadline, 0)
   n4 = raw_load_i32(q, 1056) ## i64
   n6 = raw_load_i32(q, 1060) ## i64
   if (timed_out != 0 || raw_load_i32(q, 1072) != 0) && n4 == 0 && n6 == 0
@@ -614,9 +758,7 @@ fn __dns_lookup_posix(host_val) (i64) i64
     return 0
   raw_store_u32(sc, 8, 1)
   host_c = w_rt_as_str(host_val)
-  gc_blk = __rt_gc_blocking_enter()
-  err = getaddrinfo(host_c, 0, sc, sc + 48) ## i64
-  __rt_gc_blocking_leave(gc_blk)
+  err = __dns_resolve(host_c, 0, sc, sc + 48, 0, 0, 0)
   if err == -2 || err == -5 || err == 8 || err == 7
     free(sc)
     out0 = w_array_new(65, 3)

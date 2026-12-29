@@ -1,0 +1,36 @@
+import finite_frame_distance
+import finite_equiangular_pair
+
++ tjq.member (A : ℕ → ℕ → ℝ) (h : fqm.data 7 28 3 A) (x : ℕ → ℝ)
+    (q : finite_l2.dot 7 x x = 3) (e : fqh.distance 7 28 A x ≤ 1) :
+    ∃ i < 28, fqh.line 7 x (A i) ∧ fqh.weight 7 A x i ≠ 0
+  exact fqh.member 7 28 A 3 h x q e
+
++ tjq.forty_seven (A : ℕ → ℕ → ℝ) (h : fqm.data 47 1128 7 A)
+    (x : ℕ → ℝ) (q : finite_l2.dot 47 x x = 7) (b : ∀ i < 1128, ¬fqh.line 47 x (A i)) :
+    49 ≤ fqh.distance 47 1128 A x
+  obtain ⟨t,p⟩ := fqh.outside 47 1128 A 7 h x q b
+  by_contra e; obtain ⟨j,f⟩ := p (by omega); omega
+
++ tjq.sharp : ∃ A x, fqm.data 2 3 2 A ∧ finite_l2.dot 2 x x = 2 ∧ fqh.distance 2 3 A x = 3
+  obtain ⟨u,v,h⟩ := fqm.complete_pair 2 1 (by decide) 2 (fun i j => 1) (by decide) (by decide) (by decide)
+  let A := fqm.append_pair 1 (fun i j => 1) u v
+  let x := fun i : ℕ => if i = 0 then (1:ℝ) else -1
+  have e : fqm.data 2 3 2 A := by rw [A_def]; exact h
+  have l : finite_l2.dot 2 x x = 2 := by rw [x_def]; decide
+  have r : A 0 = (fun j => 1) := by rw [A_def,fqm.append_pair,fbi.more,if_neg (by decide),if_neg (by decide)]
+  have b : ∀ i < 3, ¬fqh.line 2 x (A i)
+    intro i hi w
+    have g := fqh.same 2 x (A i) w (A 0)
+    rw [e.2.2.2.2 0 (by decide) i hi,r,x_def] at g
+    have t : (finite_l2.dot 2 (fun j => 1) (fun i => if i = 0 then 1 else -1))^2 = 0 := by decide
+    rw [t,fp.unit] at g; by_cases f : i = 0
+    · rw [if_pos f] at g; linarith [cast_nonneg.real 2]
+    · rw [if_neg f] at g; linarith
+  have lower := (fqh.outside 2 3 A 2 e x l b).1
+  have upper : fqh.distance 2 3 A x ≤ 3
+    rw [fqh.distance]; unfold sel.count
+    have t : ∀ i < 3, sel.hit (fqh.weight 2 A x i ≠ 0) ≤ 1
+      intro i hi; unfold sel.hit; by_cases z : fqh.weight 2 A x i ≠ 0 <;> simp [z]
+    have y := sum_below.le_const.nat _ 1 3 t; rw [mul_one.nat] at y; exact y
+  exact ⟨A,x,e,l,by omega⟩

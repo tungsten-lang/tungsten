@@ -1,0 +1,38 @@
+-- The last local matrix may have arbitrary real entries.
+-- Round it only after taking powers. The other sites and the
+-- source atoms supply the dyadic multipliers of its modular error.
+import dyadic_weight_order
+
+-> dl.prefix (n h : ℕ) (W : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  ∀ s < n, ∀ i j, seg.dyadic h (W s i j)
+
++ dl.prod (n h : ℕ) (f : ℕ → ℝ) (p : ∀ i < n, seg.dyadic h (f i)) :
+    seg.dyadic (h*n) (da.prod f n)
+  induction n with p n ih p
+  · rw [mul_zero.nat]; exact da.one 0
+  · rw [succ_eq_add_one.nat,left_distrib.nat,mul_one.nat]
+    exact db.dyadic_mul _ _ _ _ (ih (by intro i hi; exact p i (by omega))) (p n (by omega))
+
++ dl.round (n h H : ℕ) (low : h ≤ H) (W : ℕ → ℕ → ℕ → ℝ) (w : dl.prefix n h W) :
+    ∃ V : ℕ → ℕ → ℕ → ℝ, (∀ s i j, seg.dyadic H (V s i j)) ∧
+      (∀ s < n, ∀ i j, V s i j = W s i j) ∧ ∀ i j, seg.error H (W n i j) (V n i j)
+  obtain ⟨r,u⟩ := choice.function (fun x y => seg.dyadic H y ∧ seg.error H x y) (dr.modular H)
+  refine ⟨fun s i j => if s < n then W s i j else r (W s i j),?_,?_,?_⟩
+  · intro s i j; by_cases p : s < n
+    · rw [if_pos p]; exact dt.pad _ _ _ (w s p i j) low
+    · rw [if_neg p]; exact (u _).1
+  · intro s hs i j; rw [if_pos hs]
+  · intro i j; rw [if_neg (by omega)]; exact (u _).2
+
++ dl.act (n h b g c H m : ℕ) (le : c+b+g+h*n ≤ H)
+    (M : da.Form) (p : da.Listing M m g) (size : (m:ℝ) ≤ 2^b)
+    (W V : ℕ → ℕ → ℕ → ℝ) (w : dl.prefix n h W)
+    (a : ∀ s < n, ∀ i j, V s i j = W s i j) (r : ∀ i j, seg.error H (W n i j) (V n i j)) (x : ℕ → ℕ) :
+    seg.error c (da.act (n+1) M W x) (da.act (n+1) M V x)
+  obtain ⟨t,y,z,u⟩ := p
+  unfold da.act; rw [u,u]; apply seg.contract_error c b _ _ _ size
+  intro i hi; apply dt.scale (c+b) g _ _ _ (z i)
+  have e := da.prod_eq (fun s => V s (x s) (y i s)) (fun s => W s (x s) (y i s)) n (by intro s hs; exact a s hs _ _)
+  simp only [da.prod,e]
+  have f := dl.prod n h (fun s => W s (x s) (y i s)) (by intro s hs; exact w s hs _ _)
+  exact dt.scale (c+b+g) (h*n) _ _ _ f (dt.weaken _ H _ _ (r (x n) (y i n)) le)

@@ -1,0 +1,69 @@
+-- Reuse the two-variable rule language after substitution.
+-- All atoms in the original rule see the same minimizing triple.
+import dyadic_triangle_charts
+import dyadic_pair_formula
+
+-> trf.truth (x y z : ℝ) : qp.Rule → Prop
+  | qp_lt a b => trf.at a x y z < trf.at b x y z
+  | qp_eq a b => trf.at a x y z = trf.at b x y z
+  | qp_and p q => trf.truth x y z p ∧ trf.truth x y z q
+  | qp_or p q => trf.truth x y z p ∨ trf.truth x y z q
+  | qp_not p => ¬trf.truth x y z p
+
+-> trf.lower (c : ℕ) : qp.Rule → qp.Rule
+  | qp_lt a b => qp_lt (trf.cross c a b) (trf.cross c b a)
+  | qp_eq a b => qp_eq (trf.cross c a b) (trf.cross c b a)
+  | qp_and p q => qp_and (trf.lower c p) (trf.lower c q)
+  | qp_or p q => qp_or (trf.lower c p) (trf.lower c q)
+  | qp_not p => qp_not (trf.lower c p)
+
++ trf.lower_at (d : ℕ) (x y : ℝ) (k : db.rate_region d x y) (r : qp.Rule) :
+    fq.at x y (qp.form (trf.lower (trf.chart d x y) r)) ↔ trf.truth x y (db.third_rate d x y) r
+  induction r with a b a b p q i j p q i j p i
+  · simp only [trf.lower,qp.form,fq.at,trf.truth]
+    rw [bq.gap_eval,←trf.lt d x y k a b]; constructor <;> intro h <;> linarith
+  · simp only [trf.lower,qp.form,fq.at,trf.truth]
+    rw [bq.gap_eval,←trf.eq d x y k a b]; constructor <;> intro h <;> linarith
+  · simp only [trf.lower,qp.form,fq.at,trf.truth,i,j]
+  · simp only [trf.lower,qp.form,fq.at,trf.truth,i,j]
+  · simp only [trf.lower,qp.form,fq.neg_at,trf.truth,i]
+
+-> trf.split : qp.Rule := qp_lt (sc_arg 0) (sc_arg 1)
+-> trf.pull (d : ℕ) (r : qp.Rule) : qp.Rule :=
+  if d = 0 then trf.lower 0 r else
+    qp_or (qp_and (qp_not trf.split) (trf.lower 1 r)) (qp_and trf.split (trf.lower 2 r))
+
++ trf.pull_at (d : ℕ) (x y : ℝ) (k : db.rate_region d x y) (r : qp.Rule) :
+    fq.at x y (qp.form (trf.pull d r)) ↔ trf.truth x y (db.third_rate d x y) r
+  rw [←trf.lower_at d x y k r]
+  unfold trf.pull; unfold trf.chart
+  by_cases h : d = 0
+  · rw [if_pos h,if_pos h]
+  · have s : fq.at x y (qp.form trf.split) ↔ x < y
+      simp only [trf.split,qp.form,fq.at,bq.gap_eval]
+      change 0 < y-x ↔ x < y
+      constructor <;> intro v <;> linarith
+    rw [if_neg h,if_neg h]
+    simp only [qp.form,fq.at,fq.neg_at,s]
+    by_cases e : y ≤ x
+    · have g : ¬x < y := by linarith
+      rw [if_pos e]; tauto
+    · have g : x < y := by linarith
+      rw [if_neg e]; tauto
+
+-> trf.sat (d : ℕ) (r : qp.Rule) : Prop := qp.sat d (trf.pull d r)
+-> trf.valid (d : ℕ) (r : qp.Rule) : Prop := ¬trf.sat d (qp_not r)
+
++ trf.rates (d : ℕ) (r : qp.Rule) :
+    trf.sat d r ↔ ∃ x y, db.rate_region d x y ∧ trf.truth x y (db.third_rate d x y) r
+  unfold trf.sat; rw [qp.rates]
+  constructor
+  · intro p; obtain ⟨x,y,k,u⟩ := p; exact ⟨x,y,k,(trf.pull_at d x y k r).mp u⟩
+  · intro p; obtain ⟨x,y,k,u⟩ := p; exact ⟨x,y,k,(trf.pull_at d x y k r).mpr u⟩
+
++ trf.all (d : ℕ) (r : qp.Rule) :
+    trf.valid d r ↔ ∀ x y, db.rate_region d x y → trf.truth x y (db.third_rate d x y) r
+  unfold trf.valid; rw [trf.rates]; simp only [trf.truth]
+  constructor
+  · intro p x y k; by_contra bad; exact p ⟨x,y,k,bad⟩
+  · intro p t; obtain ⟨x,y,k,u⟩ := t; exact u (p x y k)

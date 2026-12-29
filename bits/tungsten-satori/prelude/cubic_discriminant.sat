@@ -1,0 +1,75 @@
+-- Use the negative of the usual discriminant so all tests have
+-- the same orientation. A repeated negative root can zero this
+-- expression without forcing the quadratic discriminant to vanish.
+import cubic_negative_root
+
+-> hc.det (a b c d : ℝ) : ℝ :=
+  4*a*c*c*c+4*b*b*b*d+27*a*a*d*d-(b*b*c*c+18*a*b*c*d)
+
++ hc.det_factor (a e f r : ℝ) :
+    hc.det a (e+a*r) (f+e*r) (f*r) = (a*r*r-e*r+f)^2*hc.delta a e f
+  unfold hc.det; unfold hc.delta; ring
+
++ hc.split (a e f r u v : ℝ) :
+    hc.form a (e+a*r) (f+e*r) (f*r) u v = (u+r*v)*hc.quad a e f u v
+  unfold hc.form; unfold hc.quad; ring
+
++ hc.split_ok (a e f r : ℝ) (pr : 0 < r) :
+    hc.ok a (e+a*r) (f+e*r) (f*r) ↔ hc.qok a e f
+  constructor
+  · intro p u v i j
+    have z := p u v i j; rw [hc.split] at z
+    by_cases pos : 0 < u+r*v
+    · exact hc.unscale _ _ pos z
+    · have t := mul_nonneg.real r v (by linarith) j
+      have h : u = 0 := by linarith
+      have k : v = 0
+        by_contra bad; have w := mul_pos.real r v pr (by linarith); linarith
+      rw [h,k]; unfold hc.quad; linarith
+  · intro p u v i j; rw [hc.split]
+    have t := mul_nonneg.real r v (by linarith) j
+    exact mul_nonneg.real _ _ (by linarith) (p u v i j)
+
++ hc.det_ok (a e f r : ℝ) (pa : 0 < a) (pf : 0 < f) (pr : 0 < r)
+    (q : 0 ≤ hc.det a (e+a*r) (f+e*r) (f*r)) : hc.qok a e f
+  apply (hc.qsign a e f).mpr; refine ⟨by linarith,by linarith,?_⟩
+  by_cases p : 0 ≤ e
+  · left; exact p
+  · right; rw [hc.det_factor] at q
+    have m := mul_pos.real _ _ (mul_pos.real _ _ pa pr) pr
+    have n := mul_pos.real (0-e) r (by linarith) pr
+    have z : 0 < a*r*r-e*r+f := by nlinarith
+    have pos : 0 < (a*r*r-e*r+f)^2 := by nlinarith [mul_pos.real _ _ z z]
+    exact hc.unscale _ _ pos q
+
++ hc.mixed (a b c d : ℝ) (pa : 0 < a) (pd : 0 < d) :
+    hc.ok a b c d ↔ (0 ≤ b ∨ 0 ≤ hc.det a b c d) ∧ (0 ≤ c ∨ 0 ≤ hc.det a b c d)
+  obtain ⟨r,e,f,pr,pf,hb,hc1,hd⟩ := hc.factor a b c d pa pd
+  rw [hb,hc1,hd]
+  constructor
+  · intro p
+    have k := (hc.split_ok a e f r pr).mp p
+    obtain h | h := ((hc.qsign a e f).mp k).2.2
+    · have u := mul_pos.real _ _ pa pr
+      have v := mul_nonneg.real e r h (by linarith)
+      exact ⟨by left; linarith,by left; linarith⟩
+    · have q : 0 ≤ hc.det a (e+a*r) (f+e*r) (f*r)
+        rw [hc.det_factor]; exact mul_nonneg.real _ _ (sq_nonneg.real (a*r*r-e*r+f)) h
+      exact ⟨by right; exact q,by right; exact q⟩
+  · intro p
+    by_cases ok : 0 ≤ hc.det a (e+a*r) (f+e*r) (f*r)
+    · exact (hc.split_ok a e f r pr).mpr (hc.det_ok a e f r pa pf pr ok)
+    · have b0 : 0 ≤ e+a*r
+        obtain w | w := p.1
+        · exact w
+        · exfalso; exact ok w
+      have c0 : 0 ≤ f+e*r
+        obtain w | w := p.2
+        · exact w
+        · exfalso; exact ok w
+      intro u v i j
+      have s := mul_nonneg.real _ _ (mul_nonneg.real _ _ (mul_nonneg.real a u (by linarith) i) i) i
+      have t := mul_nonneg.real _ _ (mul_nonneg.real _ _ (mul_nonneg.real _ _ b0 i) i) j
+      have w := mul_nonneg.real _ _ (mul_nonneg.real _ _ (mul_nonneg.real _ _ c0 i) j) j
+      have z := mul_nonneg.real _ _ (mul_nonneg.real _ _ (mul_nonneg.real _ _ (mul_nonneg.real f r (by linarith) (by linarith)) j) j) j
+      unfold hc.form; linarith

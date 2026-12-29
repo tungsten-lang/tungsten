@@ -18,7 +18,7 @@ use ../lib/satori
 
 -> check_natural(k,size,dim)
   input = TestString.new(k)
-  fit = NaturalBracket.new(k+1).build(input)
+  fit = PrincipalPlan.new(k+1).construct().build(input)
   if fit.size != size || fit.matrices.size != dim || fit.dual.size != k+4
     raise "wrong natural dimension"
   fit.matrices.each_with_index -> (x,j)
@@ -50,4 +50,14 @@ check_natural(5,8,36)
 check_natural(8,5,24)
 check_natural(7,10,55)
 check_natural(12,7,48)
-<< "Verified four rescaled natural matrix embeddings"
+check_natural(16,27,78)
+check_natural(22,26,52)
+# E6 has a string of degree 22 too. The smaller F4 must win.
+a = PrincipalPlan.new(23)
+b = PrincipalPlan.new(17)
+c = PrincipalPlan.new(15)
+if a.family != "F4" || a.cost != 52 || a.matches["E6"] != 78 ||
+    b.family != "E6" || b.cost != 78 || b.matches["F4"] != nil ||
+    c.family != "sp" || c.cost != 36 || c.matches["F4"] != 52
+  raise "wrong principal character or construction cost"
+<< "Verified six rescaled classical and exceptional embeddings"

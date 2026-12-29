@@ -1,0 +1,23 @@
+-- Project finite predecessor sets onto either coordinate. In the
+-- second projection keep the first coordinate fixed.
+import sample_pairs
+
++ lp.first_edge (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : lp.Projects r f g)
+    (z : ℝ × ℝ) (h : lp.domain (tf.pairs r f) z) : lp.edge r.l r.h g (fst z)
+  have v := pr.cover z h.1
+  by_contra bad; have e := pr.realize (fst z) v bad
+  apply bad; apply lp.bound r.l r.h g (fst z) v
+  refine fc.project (lx.before (tf.pairs r f) z) _ fst h.2 ?_
+  intro x w
+  have i := w.1.1; have j := w.1.2.1
+  obtain ⟨y,u⟩ := (tf.column r f x i j).mp ((e x i j).mp w.1.2.2)
+  exact ⟨(x,y),⟨u,by left; exact w.2⟩,rfl⟩
+
++ lp.boundary (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : lp.Projects r f g)
+    (z : ℝ × ℝ) (h : lp.domain (tf.pairs r f) z) : lp.good r f g z
+  refine ⟨lp.first_edge r f g pr z h,?_⟩
+  apply lp.bound _ _ _ _ (lp.vertical r f z h.1)
+  refine fc.project (lx.before (tf.pairs r f) z) _ snd h.2 ?_
+  intro y w
+  have p := lp.lift r f g (fst z) y (pr.cover z h.1) w.1
+  exact ⟨(fst z,y),⟨p,by right; exact ⟨rfl,w.2⟩⟩,rfl⟩

@@ -1,0 +1,8 @@
+import finite_supported_inverse
+
+-- The generalized inverse works on the entire image, even at rank zero.
++ svt.inverse (k : ℕ) (H : ℕ → ℕ → ℝ) (s : fsv.sym k H) :
+    ∃ r : ℕ, ∃ P X, fp.proj k P ∧ smq.tr k P = (r:ℝ) ∧ fsv.sym k X ∧
+      ∀ i < k, ∀ j < k, finite_l2.dot k (H i) (X j) = P i j
+  obtain ⟨r,P,X,h,e⟩ := fsv.inverse k H s
+  exact ⟨r,P,X,h.2.1,e,h.2.2.2.1,h.2.2.2.2.2⟩

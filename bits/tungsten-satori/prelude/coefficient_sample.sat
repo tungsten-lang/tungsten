@@ -1,0 +1,49 @@
+-- A concrete counterexample, not just an existence test. Keep
+-- the better grid point at each merge, breaking ties on the left.
+import coefficient_reflection
+import grid_detection
+import interval_decomposition
+
+-> ic.better (xs : list ℝ) (x y : ℝ) : ℝ :=
+  if ic.eval x xs ≤ ic.eval y xs then x else y
+
+-> ic.sample (xs : list ℝ) : ℕ → ℝ → ℝ → ℝ
+  | 0, l, h => ic.better xs l h
+  | n+1, l, h => ic.better xs (ic.sample xs n l ((l+h)/2)) (ic.sample xs n ((l+h)/2) h)
+
++ ic.better_mem (xs : list ℝ) (l h x y : ℝ)
+    (u : l ≤ x ∧ x ≤ h) (v : l ≤ y ∧ y ≤ h) :
+    l ≤ ic.better xs x y ∧ ic.better xs x y ≤ h
+  unfold ic.better
+  by_cases z : ic.eval x xs ≤ ic.eval y xs
+  · rw [if_pos z]; exact u
+  · rw [if_neg z]; exact v
+
++ ic.sample_mem (xs : list ℝ) (n : ℕ) :
+    ∀ l h, l ≤ h → l ≤ ic.sample xs n l h ∧ ic.sample xs n l h ≤ h
+  induction n with l h ord n ih l h ord
+  · exact ic.better_mem xs l h l h ⟨by linarith,ord⟩ ⟨ord,by linarith⟩
+  · obtain ⟨a,b⟩ := ih l ((l+h)/2) (by linarith)
+    obtain ⟨c,d⟩ := ih ((l+h)/2) h (by linarith)
+    exact ic.better_mem xs l h (ic.sample xs n l ((l+h)/2)) (ic.sample xs n ((l+h)/2) h) ⟨a,by linarith⟩ ⟨by linarith,d⟩
+
++ ic.better_neg (xs : list ℝ) (x y : ℝ) (p : ic.eval x xs < 0 ∨ ic.eval y xs < 0) :
+    ic.eval (ic.better xs x y) xs < 0
+  unfold ic.better
+  by_cases z : ic.eval x xs ≤ ic.eval y xs
+  · rw [if_pos z]; obtain a | b := p <;> linarith
+  · rw [if_neg z]; obtain a | b := p <;> linarith
+
++ ic.sample_cover (xs : list ℝ) :
+    grid.Cover (fun x => ic.eval x xs < 0) (fun n l h => ic.eval (ic.sample xs n l h) xs < 0)
+  constructor
+  · intro l h p; exact ic.better_neg xs l h p
+  · intro n l h p
+    exact ic.better_neg xs (ic.sample xs n l ((l+h)/2)) (ic.sample xs n ((l+h)/2) h) p
+
++ ic.sample_eventual (l h : ℝ) (xs : list ℝ) (p : ¬ic.on_interval l h xs) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ic.eval (ic.sample xs m l h) xs < 0
+  by_contra miss; apply p
+  intro x lo hi; by_contra bad
+  apply miss
+  exact grid.strict (fun t => ic.eval t xs) (fun _ => 0) _ (ic.sample_cover xs) l h x lo hi (ic.eval_cont _ x) (continuous_at.const 0 x) (by linarith)

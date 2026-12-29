@@ -1,0 +1,56 @@
+import dyadic_pair_minimum
+-> mdp.x : sc.Expr := sc_arg 0
+-> mdp.y : sc.Expr := sc_arg 1
+-> mdp.all : qp.Rule := qp_eq sc_one sc_one
+-> mdp.open : qp.Rule := qp_lt sc_one mdp.x
+-> mdp.up : qp.Rule := qp_and (qp_eq mdp.x sc_one) (qp_lt sc_one mdp.y)
+-> mdp.none : qp.Rule := qp_and (qp_eq mdp.x sc_one) (qp_eq mdp.y sc_one)
+-> mdp.c : tf.Point := tf.Point.mk (alg.Root.mk [12,-26,18,-4] 1 (5/4)) (tf.Root.mk [[12],[-26],[18],[-4]] 1 (5/4))
+-> mdp.corner : qp.Rule := qp_and (qp_eq mdp.x sc_one) (qp_eq mdp.y (sc_sum sc_one sc_one))
+
++ mdp.pending : qp.minimum 1 mdp.all 1 1 = lm_more
+  decide
+
++ mdp.closed : qp.minimum 1 mdp.all 2 2 = lm_hit mdp.c
+  decide
+
++ mdp.first_missing : qp.minimum 1 mdp.open 2 2 = lm_no_min
+  decide
+
++ mdp.second_missing : qp.minimum 1 mdp.up 0 2 = lm_no_min
+  decide
+
++ mdp.infeasible : qp.minimum 0 mdp.none 0 0 = lm_empty
+  decide
+
++ mdp.bound : qp.minimum 0 mdp.corner 0 0 =
+    lm_hit (tf.Point.mk (alg.Root.mk [1,-1] 1 2) (tf.Root.mk [[2],[-1]] 1 2))
+  decide
+
++ mdp.absent (s : ℝ) (hs : 0 < s) :
+    (∃ z, qp.attained 1 s mdp.up z) ∧ ¬∃ z, lx.rank (qp.attained 1 s mdp.up) 0 z
+  exact (qp.no_minimum_iff 1 s hs mdp.up).mp ⟨0,2,mdp.second_missing⟩
+
++ mdp.uniform :
+    ∃ V, sc.Val db.new (db.newBelow 1) V ∧ tf.Value mdp.c.a mdp.c.b (V db.ap) (V db.bp) ∧
+      ∀ s : ℝ, 0 < s → qp.points 1 s mdp.all (fun X => s*log (V X)) ∧
+        (∀ z, qp.attained 1 s mdp.all z → ¬lx.lt z (V db.ap,V db.bp)) ∧
+        ∀ g, qp.test mdp.c g ↔ qp.holds (fun X => s*log (V X)) g
+  exact qp.minimized 1 mdp.all 2 2 mdp.c mdp.closed
+
++ mdp.least (s : ℝ) (hs : 0 < s) : lx.rank (qp.attained 1 s mdp.all) 0 (1,1)
+  have a := qp.minimum_ok 1 s hs mdp.all 2 2
+  rw [mdp.closed] at a; simp only [lm.ok] at a
+  obtain ⟨z,v,k⟩ := a.2; unfold lx.names at v
+  have e := v.first.only 1 (by decide) (by decide) (by decide)
+  have t := v.second; rw [←e] at t
+  have u := t.only 1 (by decide) (by decide) (by decide)
+  rw [fc.eta z,←e,←u] at k; exact k
+
+#axioms mdp.least
+#axioms qp.minimum_ok
+#axioms qp.minimum_eventual
+#axioms qp.minimum_iff
+#axioms qp.no_minimum_iff
+#axioms mdp.absent
+#axioms mdp.uniform

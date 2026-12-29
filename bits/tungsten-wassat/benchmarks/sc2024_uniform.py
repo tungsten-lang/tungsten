@@ -16,9 +16,19 @@ CONFIG = main.DIRECT.with_name("sc2024-uniform-config.json")
 LEDGER = main.DIRECT.with_name("sc2024-uniform.json")
 CANDIDATE = main.DIRECT.with_name("sc2024-candidate.json")
 CANDIDATE_RELEASE = "5488e2274bd2af3c63380b00c46f6866e2e1e232699afae01ed8952e6b6b54fb"
+CAPACITY = main.DIRECT.with_name("sc2024-capacity.json")
+CAPACITY_RELEASE = "2b4db11fd704bb954979d29f95024ae7bb695e550a88c9ed2ffd91baca8c04ba"
+LAYERS = main.DIRECT.with_name("sc2024-layers.json")
+LAYERS_RELEASE = "0953b5e6d244aa97eec4d0177e80026a9263026b030f801d2b224dd3f3426038"
+BUILDS = {
+    "pinned": (LEDGER, None),
+    "candidate": (CANDIDATE, CANDIDATE_RELEASE),
+    "capacity": (CAPACITY, CAPACITY_RELEASE),
+    "layers": (LAYERS, LAYERS_RELEASE),
+}
 CONFIG_HASH = "d14f31edaa9de148f70973ed3069bfd981a1938c7b45619531c35a926dfbc278"
 MODEL_CHECK = "38be50ae328c148d6c95574750a4b72a38777397aedc9e09575ee33d958cfbe3"
-PACKED = {"obligation-drat", "circuit-drat", "paired-cover-drat", "closure-drat"}
+PACKED = {"obligation-drat", "circuit-drat", "paired-cover-drat", "closure-drat", "color-drat"}
 TRIM = {"scout", "heavy", "staged", "bva-drat"}
 PROOFS = PACKED | TRIM | {
     "mdd-drat", "local-drat", "cases-drat", "bdd-drat", "hall-drat", "rank-drat", "mux-drat",
@@ -29,12 +39,15 @@ PROOFS = PACKED | TRIM | {
 }
 
 
-def config(candidate=False):
+def config(candidate=False, *, build="pinned"):
     if main.digest(CONFIG) != CONFIG_HASH:
         raise ValueError("configuration changed")
+    if build not in BUILDS or (candidate and build != "pinned"):
+        raise ValueError("select one known release")
     settings = json.loads(CONFIG.read_text())
-    if candidate:
-        settings["executable_sha256"] = CANDIDATE_RELEASE
+    digest = BUILDS["candidate" if candidate else build][1]
+    if digest:
+        settings["executable_sha256"] = digest
     return settings
 
 
@@ -63,6 +76,8 @@ def validate(row, original, result, settings):
             raise ValueError("wrong model dimensions")
         expected = "check", MODEL_CHECK, []
     else:
+        if mode == "color-drat" and row["solver_sha256"] != LAYERS_RELEASE:
+            raise ValueError("color proof unavailable on this release")
         if (mode not in PROOFS or not main.SHA256.fullmatch(row.get("proof_sha256", ""))
                 or type(row["proof_bytes"]) is not int or not 0 < row["proof_bytes"]
                 or type(row["written"]) is not int or not 0 < row["written"] <= settings["cap_mib"] * 2**20
@@ -119,13 +134,13 @@ def check_archive(folder, row):
                 raise ValueError("DRAT archive mismatch")
 
 
-def gaps(rows, archives=None, *, candidate=False):
+def gaps(rows, archives=None, *, candidate=False, build="pinned"):
     # The previous audit defines eligibility and the expected verdict,
     # never a fallback for a missing measurement.
     originals, eligible = main.audit()
     for r in json.loads(main.REVIEW.read_text()):
         originals[r["instanceid"]] = r
-    settings = config(candidate)
+    settings = config(candidate, build=build)
     seen = set()
     for row in rows:
         key = row["instanceid"]
@@ -147,8 +162,8 @@ def audit(rows, archives=None):
     return gaps(rows, archives)[0]
 
 
-def solve(binary, cnf, work, *, candidate=False):
-    settings = config(candidate)
+def solve(binary, cnf, work, *, candidate=False, build="pinned"):
+    settings = config(candidate, build=build)
     if main.digest(binary) != settings["executable_sha256"]:
         raise ValueError("unexpected Wassat binary")
     env = {k: v for k, v in os.environ.items() if k in ("HOME", "PATH", "TMPDIR")}
@@ -159,7 +174,12 @@ def solve(binary, cnf, work, *, candidate=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--candidate", action="store_true", help="use the separate Hall and round-robin release")
+    releases = parser.add_mutually_exclusive_group()
+    parser.set_defaults(build="pinned")
+    for name, description in (("candidate", "Hall and round-robin"), ("capacity", "serial table growth"),
+                              ("layers", "subset and two-color proofs")):
+        releases.add_argument("--" + name, dest="build", action="store_const", const=name,
+                              help="use the separate release for " + description)
     parser.add_argument("--archives", type=Path, help="rehash outputs, reports and retained proofs")
     listing = parser.add_mutually_exclusive_group()
     listing.add_argument("--missing", action="store_true", help="show previously decided inputs missing on this build")
@@ -167,13 +187,14 @@ if __name__ == "__main__":
     parser.add_argument("--solve", type=Path, nargs=3, metavar=("WASSAT", "CNF", "EMPTY_DIR"),
                         help="exec the fixed build and configuration under an external 5000 s wall limit")
     args = parser.parse_args()
+    build = args.build
     if args.solve:
-        solve(*args.solve, candidate=args.candidate)
-    records = json.loads((CANDIDATE if args.candidate else LEDGER).read_text())
-    missing, undecided = gaps(records, args.archives, candidate=args.candidate)
+        solve(*args.solve, build=build)
+    ledger = BUILDS[build][0]
+    records = json.loads(ledger.read_text())
+    missing, undecided = gaps(records, args.archives, build=build)
     counts = Counter(r["result"] for r in records)
     remaining = len(missing) + len(undecided)
-    build = "candidate" if args.candidate else "pinned"
     print(f'{len(records)}/{len(records) + remaining} checked on {build} build, {counts["sat"]} models, '
           f'{counts["unsat"]} direct DRAT proofs, {remaining} remaining '
           f'({len(missing)} previous decisions, {len(undecided)} without a decision)')

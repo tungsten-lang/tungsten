@@ -1,0 +1,56 @@
+-- Recover the previous rank-seven test from the same two
+-- statistics and compare thresholds without evaluating powers.
+import five_price_peak
+
++ fp.old (f g : ℕ → ℕ → ℕ) :
+    db.graph_rank_order f g ↔ db.graph_cuts f g ∧ fr.pay (db.graph_peak f g) (db.graph_margin f g)
+  let a := (log 7-2*log 2)/2
+  let b := 3*log 2-log 7
+  have e : db.graph_prices a b f g ↔ db.graph_rank_order f g
+    unfold db.graph_prices; unfold fp.All
+    have l : 2*a+b = log 2 := by linarith
+    have t : 6*a+2*b = log 7 := by linarith
+    rw [l,t]; rfl
+  rw [←e,db.graph_prices_iff a b (by linarith [fr.le_seven]) (by linarith [fr.positive]),fr.pay_iff]
+  unfold fr.allowed; rw [a_def,b_def]
+  constructor <;> intro h <;> have w := h.2 <;> exact ⟨h.1,by linarith⟩
+
+-> fp.alpha : ℝ := 3*(log 2) / 10
+-> fp.beta : ℝ := 4*(log 2) / 10
+-> fp.cap : ℝ := 13*(log 2) / 5
+
++ fp.weights : 2*fp.alpha+fp.beta = log 2 ∧ 6*fp.alpha+2*fp.beta = fp.cap
+  unfold fp.alpha; unfold fp.beta; unfold fp.cap; constructor <;> ring
+
++ fp.threshold (R b : ℕ) :
+    fp.alpha*(R:ℝ) ≤ fp.beta*(b:ℝ) ↔ 3*R ≤ 4*b
+  have l := log_pos 2 (by decide)
+  have t : ((3:ℕ):ℝ) = 3 := by decide
+  have u : ((4:ℕ):ℝ) = 4 := by decide
+  unfold fp.alpha; unfold fp.beta; rw [←cast_le.real,cast_mul.real,cast_mul.real,t,u]
+  constructor
+  · intro h; by_contra z
+    have r := mul_lt_mul_of_pos_right.real (4*(b:ℝ)) (3*(R:ℝ)) _ (by linarith) l
+    linarith
+  · intro h; linarith [mul_le_mul_of_nonneg_right.real _ _ (log 2) h (by linarith)]
+
++ fp.improves (R b : ℕ) (p : fr.pay R b) : 3*R ≤ 4*b
+  have w : 13*log 2 ≤ 5*log 7
+    have t := (log_le_log (2^13) (7^5) (by decide) (by decide)).mpr (by decide)
+    rw [log_pow 2 13 (by decide),log_pow 7 5 (by decide)] at t
+    have a : ((5:ℕ):ℝ) = 5 := by decide
+    have l : ((13:ℕ):ℝ) = 13 := by decide
+    rw [a,l] at t; exact t
+  have r := (fr.pay_iff R b).mp p; unfold fr.allowed at r
+  apply (fp.threshold R b).mp
+  have n : 0 ≤ (R:ℝ)+2*(b:ℝ) := by linarith [cast_nonneg.real R,cast_nonneg.real b]
+  unfold fp.alpha; unfold fp.beta; linarith [mul_le_mul_of_nonneg_left.real _ _ _ w n]
+
+-> db.graph_sum_order (f g : ℕ → ℕ → ℕ) : Prop := db.graph_prices fp.alpha fp.beta f g
+
++ db.graph_sum_iff (f g : ℕ → ℕ → ℕ) :
+    db.graph_sum_order f g ↔ db.graph_cuts f g ∧ 3*db.graph_peak f g ≤ 4*db.graph_margin f g
+  have l := log_pos 2 (by decide)
+  have a : 0 ≤ fp.alpha := by unfold fp.alpha; linarith
+  have b : 0 < fp.beta := by unfold fp.beta; linarith
+  unfold db.graph_sum_order; rw [db.graph_prices_iff _ _ a b,fp.threshold]

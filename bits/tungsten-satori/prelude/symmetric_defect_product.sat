@@ -1,0 +1,47 @@
+-- Pairing an offset against the opposite null line reads its
+-- own coordinate. In particular no ordinary offset can vanish.
+import symmetric_simple_rigidity
+
++ sdl.detect (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) (l : 2 < k) (A B C D : ℕ → ℕ → ℝ)
+    (g : alt.split k r X A B) (e : alt.split k r Y C D)
+    (s t : ℕ) (a : s < r) (b : t < r) :
+    sdl.offset k x X C D t s ≠ 0
+  have m := sdl.reverse k r x X Y h
+  have v := sdl.rigid k r x X Y h l A B C D g e
+  have q := sdl.rigid k r x Y X m l C D A B e g
+  obtain ⟨u,p,f⟩ := sdl.pivot k r x Y X m l C D A B e g v t b
+  intro bad
+  have z := sdl.unique k r x X Y h l A B C D g e q s a _ (sdl.null k r x X Y h C D e q t b) bad
+  have y : finite_l2.dot (r+1) (fun i => alt.eval k X (C t) (D t) i-2*x*fp.unit t i) u = 0
+    unfold finite_l2.dot; apply sum_below.eq_zero.real; intro i hi
+    have w := z i hi; unfold sdl.offset at w; rw [w]; ring
+  rw [fp.subtract,alt.closed k (r+1) X (C t) (D t) u p,finite_l2.dot_comm,fp.read (r+1) t _ (by omega)] at y
+  exact mul_ne_zero.real x (u t) h.1 f (by linarith)
+
+-> sdl.product (k r : ℕ) (x : ℝ) (A B C D : ℕ → ℕ → ℝ) (u v : ℕ → ℝ) : Prop :=
+  (∀ i < r, u i ≠ 0 ∧ v i ≠ 0) ∧
+    ∀ i < r, ∀ j < r, finite_l2.dot k (A i) (C j)*finite_l2.dot k (B i) (D j) =
+      2*x*fp.unit j i+u i*v j
+
++ sdl.factor (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) (l : 2 < k) (A B C D : ℕ → ℕ → ℝ)
+    (g : alt.split k r X A B) (e : alt.split k r Y C D) :
+    ∃ u v, sdl.product k r x A B C D u v
+  have a : 0 < r
+    have y := h.2.1; have z := mul_le_mul_left.nat k 1 (k+1) (by omega); linarith
+  have q := sdl.rigid k r x Y X (sdl.reverse k r x X Y h) l C D A B e g
+  let F := sdl.offset k x X C D
+  have d : ∀ s < r, ∀ t < r, F t s ≠ 0
+    intro s hs t ht; rw [F_def]; exact sdl.detect k r x X Y h l A B C D g e s t hs ht
+  have p : ∀ t < r, alt.null k (r+1) Y (F t)
+    intro t ht; rw [F_def]; exact sdl.null k r x X Y h C D e q t ht
+  refine ⟨F 0,fun j => F j 0/F 0 0,?_,?_⟩
+  · intro i hi; refine ⟨d i hi 0 a,?_⟩
+    intro z; have m := mul_div_cancel.real (F i 0) (F 0 0) (d 0 a 0 a); rw [z] at m
+    exact d 0 a i hi (by linarith)
+  · intro i hi j hj
+    have z := sdl.line k r x X Y h _ _ (p 0 a) (p j hj) 0 (by omega) (d 0 a 0 a) i (by omega)
+    have w : F j i = finite_l2.dot k (A i) (C j)*finite_l2.dot k (B i) (D j)-2*x*fp.unit j i
+      rw [F_def]; unfold sdl.offset; rw [alt.entry k r X A B g (C j) (D j) i hi]
+    linarith

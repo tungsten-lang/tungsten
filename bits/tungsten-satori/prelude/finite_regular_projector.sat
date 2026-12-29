@@ -1,0 +1,41 @@
+-- Affine combinations of I, J and the adjacency matrix. Three
+-- scalar equations certify a scaled projection on any SRG.
+import finite_regular_graph
+import finite_projection_gram
+
+-> srg.op (a b c : ℝ) (F : ℕ → ℕ → ℝ) (i j : ℕ) : ℝ :=
+  a*fp.unit i j+b+c*F i j
+
++ srg.action (n : ℕ) (a b c : ℝ) (F : ℕ → ℕ → ℝ) (i : ℕ) (hi : i < n) (x : ℕ → ℝ) :
+    finite_l2.dot n (srg.op a b c F i) x = a*x i+b*(∑ j < n, x j)+c*finite_l2.dot n (F i) x
+  have t : a*x i = a*finite_l2.dot n x (fp.unit i) := by rw [fp.read n i x hi]
+  rw [t]; unfold finite_l2.dot
+  rw [←sum_const_mul.real,←sum_const_mul.real,←sum_const_mul.real,←sum_add.real,←sum_add.real]
+  apply sum_below.congr; intro j hj; rw [srg.op]; ring
+
++ srg.op_sum (n : ℕ) (d l u : ℝ) (F : ℕ → ℕ → ℝ) (h : srg.regular n d l u F)
+    (a b c : ℝ) (i : ℕ) (hi : i < n) :
+    (∑ j < n, srg.op a b c F i j) = a+(n:ℝ)*b+c*d
+  have t : (∑ j < n, fp.unit i j) = 1
+    rw [←sum_below.single.real (fun j => 1) n i hi]; apply sum_below.congr; intro j hj; unfold fp.unit; ring
+  unfold srg.op
+  rw [sum_add.real,sum_add.real,sum_const.real,sum_const_mul.real,sum_const_mul.real,t,h.2.1 i hi]; ring
+
++ srg.projector (n : ℕ) (d l u : ℝ) (F : ℕ → ℕ → ℝ) (h : srg.regular n d l u F)
+    (a b c r : ℝ) (p : a^2+c^2*(d-u) = r*a)
+    (q : 2*a*b+(n:ℝ)*b^2+2*b*c*d+c^2*u = r*b) (z : 2*a*c+c^2*(l-u) = r*c) :
+    fpr.law n r (srg.op a b c F)
+  intro i hi j hj
+  rw [srg.action n a b c F i hi,srg.op_sum n d l u F h a b c j hj]
+  rw [finite_l2.dot_comm n (F i),srg.action n a b c F j hj,h.2.1 i hi,h.2.2 j hj i hi]
+  rw [srg.op,h.1.2.2 j hj i hi,fp.sym n _ (fp.id n) j i hj hi]
+  linear_combination (fp.unit i j)*p+q+(F i j)*z
+
++ srg.gram (n k : ℕ) (d l u : ℝ) (F : ℕ → ℕ → ℝ) (h : srg.regular n d l u F)
+    (a b c r : ℝ) (w : 0 < r) (t : (n:ℝ)*(a+b) = (k:ℝ)*r)
+    (p : a^2+c^2*(d-u) = r*a) (q : 2*a*b+(n:ℝ)*b^2+2*b*c*d+c^2*u = r*b)
+    (z : 2*a*c+c^2*(l-u) = r*c) :
+    ∃ X, ∀ i < n, ∀ j < n, finite_l2.dot k (X i) (X j) = srg.op a b c F i j
+  apply fpr.gram n r w k _ (srg.projector n d l u F h a b c r p q z)
+  rw [←t,←sum_const.real]; apply sum_below.congr
+  intro i hi; rw [srg.op,h.1.1 i hi,fp.unit,if_pos (by rfl)]; ring

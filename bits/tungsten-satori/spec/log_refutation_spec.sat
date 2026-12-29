@@ -1,0 +1,123 @@
+-- Scalar failures, strict edges, two elimination levels, and
+-- malformed proofs of failure on unions.
+import log_union_refutation
+
+-> rft.lo : fme.Row := fme.Row.mk 0 0 1 0 (1/2) True
+-> rft.hi : fme.Row := fme.Row.mk 0 0 0 1 2 True
+-> rft.strict : fme.Row := fme.Row.mk 0 0 0 2 4 False
+-> rft.left : fme.Row := fme.Row.mk 1 0 0 0 (1/2) True
+-> rft.right : fme.Row := fme.Row.mk 0 1 0 0 2 True
+-> rft.zero (w : Prop) : fme.Row := fme.Row.mk 1 1 2 2 1 w
+-> rft.edge : list fme.Row := [rft.lo,rft.strict]
+-> rft.line : list fme.Row := [rft.lo,rft.hi]
+-> rft.dot : list fme.Row := [rft.lo,rft.hi,rft.left,rft.right]
+-> rft.four : list fme.Row :=
+  [fme.Row.mk 0 0 1 0 1 True, fme.Row.mk 1 0 0 1 (1/2) True,
+   fme.Row.mk 0 1 1 0 1 True, fme.Row.mk 0 0 0 1 1 True]
+
+-> rft.a : frc.Step (frc.Step ℕ) := frc_keep (frc_keep 0)
+-> rft.b : frc.Step (frc.Step ℕ) := frc_keep (frc_cross 0 1)
+-> rft.c : frc.Step (frc.Step ℕ) := frc_cross (frc_keep 2) (frc_keep 3)
+-> rft.d : frc.Step (frc.Step ℕ) := frc_cross (frc_cross 0 1) (frc_cross 2 3)
+
++ rft.flat : frc.check [rft.zero False] False False rft.a
+  decide
+
++ rft.weak : ¬frc.check [rft.zero True] False False rft.a
+  decide
+
++ rft.open : frc.check rft.edge False False rft.b
+  decide
+
++ rft.closed : ¬frc.check rft.line False False rft.b
+  decide
+
++ rft.fiber : frc.check rft.line False True rft.b
+  decide
+
++ rft.scalar : frc.check rft.four False False rft.d
+  decide
+
++ rft.four_refs : length (frc.core rft.four rft.d) = 4
+  decide
+
++ rft.extract : frc.check rft.edge False False (frc.find rft.edge False False)
+  decide
+
++ rft.core_size : length (frc.core rft.four (frc.find rft.four False False)) = 2
+  decide
+
++ rft.missing : ¬frc.check [] False False rft.a
+  decide
+
++ rft.bad_index : ¬frc.check rft.edge False False (frc_keep (frc_cross 0 2))
+  decide
+
++ rft.reversed : ¬frc.check rft.edge False False (frc_keep (frc_cross 1 0))
+  decide
+
++ rft.needs_flat : ¬frc.check [fme.Row.mk 0 0 1 0 (1/2) True] False False rft.a
+  decide
+
++ rft.outer_flat : ¬frc.check [rft.left] False False rft.a
+  decide
+
++ rft.same_side : ¬frc.check [rft.lo,rft.lo] False False rft.b
+  decide
+
++ rft.reordered : ¬frc.check [rft.strict,rft.lo] False False rft.b
+  decide
+
++ rft.reused : ¬fme.query [rft.hi,rft.strict,rft.lo] False False
+  apply frc.transfer rft.edge _ False False rft.b rft.open
+  rw [←list.all_iff]; decide
+
++ rft.singleton : frc.verify rft.dot pg_many (frc_two rft.c rft.b)
+  decide
+
++ rft.swapped : ¬frc.verify rft.dot pg_many (frc_two rft.b rft.c)
+  decide
+
++ rft.partial : ¬frc.verify rft.dot pg_many (frc_one rft.c)
+  decide
+
++ rft.extra : ¬frc.verify rft.dot pg_area (frc_two rft.c rft.b)
+  decide
+
++ rft.vertical : ¬frc.verify [rft.left,rft.right] pg_many (frc.prove [rft.left,rft.right] pg_many)
+  decide
+
++ rft.thin : frc.verify rft.line pg_area (frc.prove rft.line pg_area)
+  decide
+
++ rft.empty_union : frc.reject pg_some [] []
+  decide
+
++ rft.empty_polygon : ¬frc.reject pg_some [[]] (frc.search [[]] pg_some)
+  decide
+
+-> rft.xs : list (list fme.Row) := [rft.edge,rft.four]
+
++ rft.all : frc.reject pg_some rft.xs (frc.search rft.xs pg_some)
+  decide
+
++ rft.short : ¬frc.reject pg_some rft.xs [frc_one rft.b]
+  decide
+
++ rft.long : ¬frc.reject pg_some [rft.edge] [frc_one rft.b,frc_one rft.b]
+  decide
+
++ rft.later : ¬frc.reject pg_some [rft.edge,rft.line] (frc.search [rft.edge,rft.line] pg_some)
+  decide
+
++ rft.impossible : ¬∃ z, fme.contains rft.xs z
+  exact (frc.reject_iff rft.xs pg_some).mp rft.all
+
++ rft.finite : set.finite (fme.region rft.dot)
+  have h := (fme.test_iff rft.dot pg_many).mpr
+  by_contra k; exact frc.test_sound rft.dot pg_many _ rft.singleton (h k)
+
+#axioms rft.extract
+#axioms rft.reused
+#axioms rft.impossible
+#axioms rft.finite

@@ -1978,6 +1978,9 @@ fn __gc_adopt_word_locked(st_addr, w, exact_slot) (i64, i64, i64) i64
     else
       return 0
 
+  if kind == 4 && (WClosureMetaView.at(cand)$gc_flags & 1) != 0
+    # A borrowed block may occur inside a local array during GC.enable.
+    return 0
   if kind == 2
     am = WArrayMetaView.at(cand)
     if am$size < 0 || am$cap < 0 || am$start < 0 || am$start + am$size > am$cap

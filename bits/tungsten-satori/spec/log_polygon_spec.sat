@@ -1,0 +1,69 @@
+-- Unbounded, degenerate and strict logarithmic polygons.
+import log_union
+
+-> fxt.lo : fme.Row := fme.Row.mk 0 0 1 0 (1/3) True
+-> fxt.hi : fme.Row := fme.Row.mk 0 0 0 1 3 True
+-> fxt.open : fme.Row := fme.Row.mk 0 0 0 2 9 False
+-> fxt.ge : fme.Row := fme.Row.mk 3 1 7 7 (1/2) True
+-> fxt.le : fme.Row := fme.Row.mk 1 3 0 0 2 True
+-> fxt.slant : fme.Row := fme.Row.mk 1 0 0 1 1 False
+-> fxt.second : fme.Row := fme.Row.mk 0 1 1 0 1 True
+-> fxt.dot : list fme.Row := [fxt.lo,fxt.hi,fxt.ge,fxt.le]
+
++ fxt.whole : fme.rank [] = pg_open
+  decide
+
++ fxt.one_side : fme.rank [fxt.lo] = pg_open
+  decide
+
++ fxt.open_parallel : fme.rank [fxt.lo,fxt.open] = pg_empty
+  decide
+
++ fxt.parallel : fme.rank [fxt.lo,fxt.hi] = pg_curve
+  decide
+
++ fxt.second_axis : fme.rank [fxt.ge,fxt.le] = pg_curve
+  decide
+
++ fxt.singleton : fme.rank fxt.dot = pg_finite
+  decide
+
++ fxt.sloping : fme.rank [fxt.slant,fxt.second] = pg_empty
+  decide
+
++ fxt.oblique : fme.rank [fxt.lo,fxt.slant,fxt.le] = pg_empty
+  decide
+
++ fxt.unbounded : fme.rank [fxt.hi,fxt.slant,fxt.ge] = pg_open
+  decide
+
++ fxt.line : fme.query [fxt.lo,fxt.hi] True False ∧ ¬fme.query [fxt.lo,fxt.hi] False True
+  decide
+
++ fxt.vertical : ¬fme.query [fxt.le,fxt.ge] True False ∧ fme.query [fxt.le,fxt.ge] False True
+  decide
+
++ fxt.zero : fme.rank [fme.Row.mk 2 2 4 4 1 False] = pg_empty
+  decide
+
++ fxt.flat : fme.rank [fme.Row.mk 2 2 4 4 1 True] = pg_open
+  decide
+
++ fxt.repeat : fme.dimension [fxt.dot,fxt.dot] = pg_finite
+  decide
+
++ fxt.intersection : fme.dimension (fme.meet [[fxt.lo],[fxt.hi]] [[fxt.ge,fxt.le]]) = pg_curve
+  decide
+
++ fxt.test : fme.run [fxt.dot,[fxt.lo,fxt.hi]] pg_many
+  decide
+
++ fxt.thin : ¬fme.run [fxt.dot,[fxt.lo,fxt.hi]] pg_area
+  decide
+
++ fxt.real : ¬set.finite (fme.contains [fxt.dot,[fxt.lo,fxt.hi]])
+  exact (fme.run_iff _ pg_many).mp fxt.test
+
+#axioms fxt.open_parallel
+#axioms fxt.singleton
+#axioms fxt.real

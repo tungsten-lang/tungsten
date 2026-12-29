@@ -1,0 +1,71 @@
+-- Instantiate any verified rectangle projection on dyadic rates.
+-- For interval projections the guard is specific to the chosen plan.
+import dyadic_diagnosis
+import shared_evidence
+
+-> mp.rule (engine : mp.Plan) (d : ℕ) (f : qp.Rule) (t : pg.Test) : Prop :=
+  mp.flag engine qp.square (qp.target d f) t
+
++ mp.rule_iff (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f : qp.Rule) (t : pg.Test) :
+    mp.rule engine d f t ↔ pg.flag (qp.dimension d f) t
+  unfold mp.rule; unfold qp.target
+  rw [mp.flag_iff engine valid,←tf.flag,ev.prune_eq,qp.dim_rect]
+
++ mp.rates (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f : qp.Rule) (t : pg.Test) (s : ℝ) (hs : 0 < s) :
+    mp.rule engine d f t ↔ pg.large (qp.attained d s f) t
+  rw [mp.rule_iff engine valid,qp.flag d s hs]
+
++ mp.rank (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f : qp.Rule) :
+    mp.dimension engine qp.square (qp.target d f) = qp.dimension d f
+  unfold qp.target; rw [mp.dimension_eq engine valid,ev.prune_eq,qp.dim_rect]
+
+-> mp.evidence (engine : mp.Plan) (d : ℕ) (f : qp.Rule) (t : pg.Test) (c : ev.Proof) : Prop :=
+  mp.check engine qp.square (qp.target d f) t c
+
+-> mp.exhibit (engine : mp.Plan) (d : ℕ) (f : qp.Rule) (t : pg.Test) (n : ℕ) : ev.Proof :=
+  mp.find engine qp.square (qp.target d f) t qp.hints n
+
++ mp.evidence_iff (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f : qp.Rule) (t : pg.Test) :
+    pg.flag (qp.dimension d f) t ↔ ∃ c, mp.evidence engine d f t c
+  rw [←mp.rule_iff engine valid]; unfold mp.rule; unfold mp.evidence; exact mp.exists_iff engine valid _ _ _
+
++ mp.exhibit_complete (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f : qp.Rule) (t : pg.Test) (h : pg.flag (qp.dimension d f) t) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → mp.evidence engine d f t (mp.exhibit engine d f t n)
+  rw [←mp.rule_iff engine valid] at h; unfold mp.rule at h; rw [mp.flag_iff engine valid] at h
+  obtain ⟨k,p⟩ := mp.complete engine valid _ _ _ h
+  unfold mp.evidence; unfold mp.exhibit; exact ⟨k,by intro n j; exact p n j qp.hints⟩
+
++ mp.verified (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f : qp.Rule) (t : pg.Test) (c : ev.Proof) (ok : mp.evidence engine d f t c) :
+    qp.verify d f c.point
+  unfold mp.evidence at ok; unfold qp.verify
+  exact ev.restore qp.square (qp.constrained d f) c.point (mp.sound engine valid _ _ _ _ ok).2.1
+
+-> mp.confirm (engine : mp.Plan) (d : ℕ) (f g : qp.Rule) (t : pg.Test) (c : qp.Conflict) : Prop :=
+  mp.evidence engine d (qp.isolate f g c.side) t c.proof
+
++ mp.compatible (engine : mp.Plan) (d : ℕ) (f g : qp.Rule) (t : pg.Test) (c : qp.Conflict)
+    (k : c.proof.mode ≠ ev_x) : mp.confirm engine d f g t c ↔ qp.confirm d f g t c
+  unfold mp.confirm; unfold mp.evidence; unfold qp.confirm; unfold qp.evidence
+  exact mp.same engine _ _ _ _ _ k
+
++ mp.restriction (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f g : qp.Rule) (t : pg.Test) (c : qp.Conflict)
+    (ok : mp.confirm engine d f g t c) :
+    pg.flag (qp.dimension d (qp_and (qp.context f g c.side) (qp.keep f g c.side))) t ∧
+      qp.dimension d (qp_and (qp.context f g c.side) (qp.lose f g c.side)) = pg_empty
+  unfold mp.confirm at ok
+  have h := (mp.evidence_iff engine valid d (qp.isolate f g c.side) t).mpr ⟨c.proof,ok⟩
+  unfold qp.isolate at h; exact ⟨h,qp.never d (qp.lose f g c.side)⟩
+
++ mp.counterexample (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f g : qp.Rule) (t : pg.Test) (c : qp.Conflict)
+    (ok : mp.confirm engine d f g t c) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ tf.Value c.proof.point.a c.proof.point.b (V db.ap) (V db.bp) ∧
+      ∀ a : ℝ, 0 < a → spectral.Point (db.Ndata d a) (fun X => a*log (V X)) ∧
+        qp.holds (fun X => a*log (V X)) (qp.keep f g c.side) ∧
+        ¬qp.holds (fun X => a*log (V X)) (qp.lose f g c.side) ∧
+        ∀ p, qp.test c.proof.point p ↔ qp.holds (fun X => a*log (V X)) p
+  unfold mp.confirm at ok
+  have h := mp.verified engine valid d _ t _ ok
+  obtain ⟨V,v,b,w⟩ := qp.verified d _ _ h
+  refine ⟨V,v,b,?_⟩; intro a i; obtain ⟨k,u,j⟩ := w a i
+  simp only [qp.isolate,qp.context,qp.holds] at u
+  exact ⟨k,u.2,u.1,j⟩

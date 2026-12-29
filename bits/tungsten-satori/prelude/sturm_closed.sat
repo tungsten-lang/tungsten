@@ -1,0 +1,77 @@
+-- Outward signs include both endpoints, counting a singleton once.
+import sturm_enumeration
+
+-> cq.closed (l h : ℝ) (p : list ℝ) : ℝ := cq.query p [1] h 1 - cq.query p [1] l (-1)
+
++ cq.up (p : list ℝ) (nz : ¬ic.zeros p) (t : ℝ) :
+    cq.query p [1] t (-1) ≤ cq.query p [1] t 1
+  have v := cq.root_jump p nz t; unfold cq.jump at v
+  by_cases z : ic.eval t p = 0
+  · rw [if_pos z] at v; linarith
+  · rw [if_neg z] at v; linarith
+
++ cq.across (p : list ℝ) (nz : ¬ic.zeros p) (l h : ℝ) (lt : l < h) :
+    cq.query p [1] l 1 ≤ cq.query p [1] h (-1)
+  exact cq.monotone _ (cq.query_germs p [1]) l h lt (by intro t i j; exact cq.up p nz t)
+
++ cq.bounds (p : list ℝ) (nz : ¬ic.zeros p) (l h : ℝ) (le : l ≤ h) :
+    cq.query p [1] l (-1) ≤ cq.query p [1] h (-1) ∧ cq.query p [1] l 1 ≤ cq.query p [1] h 1
+  by_cases z : l = h
+  · rw [z]; constructor <;> linarith
+  · have e := cq.across p nz l h (by linarith)
+    constructor <;> linarith [cq.up p nz l,cq.up p nz h]
+
++ cq.skip (p : list ℝ) (nz : ¬ic.zeros p) (l h : ℝ) (lt : l < h)
+    (no : ∀ x, l < x → x < h → ic.eval x p ≠ 0) :
+    cq.query p [1] h (-1) = cq.query p [1] l 1
+  have f := (cq.free l h p lt nz).mpr no
+  unfold cq.twice at f; unfold cq.net at f; linarith
+
++ cq.empty (p : list ℝ) (nz : ¬ic.zeros p) (l h : ℝ) (le : l ≤ h)
+    (no : ∀ x, l ≤ x → x ≤ h → ic.eval x p ≠ 0) : cq.closed l h p = 0
+  have a := cq.root_jump p nz l; rw [if_neg (no l (by linarith) le)] at a
+  have b := cq.root_jump p nz h; rw [if_neg (no h le (by linarith))] at b
+  unfold cq.jump at a b; unfold cq.closed
+  by_cases z : l = h
+  · rw [z]; exact b
+  · linarith [cq.skip p nz l h (by linarith) (by intro x i j; exact no x (by linarith) (by linarith))]
+
++ cq.two_roots (p : list ℝ) (nz : ¬ic.zeros p) (l h x y : ℝ)
+    (i : l ≤ x) (m : x < y) (j : y ≤ h) (a : ic.eval x p = 0) (b : ic.eval y p = 0) :
+    4 ≤ cq.closed l h p
+  have u := cq.root_jump p nz x; rw [if_pos a] at u
+  have v := cq.root_jump p nz y; rw [if_pos b] at v
+  unfold cq.jump at u v; unfold cq.closed
+  linarith [(cq.bounds p nz l x i).1,cq.across p nz x y m,(cq.bounds p nz y h j).2]
+
++ cq.closed_one (p : list ℝ) (nz : ¬ic.zeros p) (l h t : ℝ)
+    (i : l ≤ t) (j : t ≤ h) (z : ic.eval t p = 0) :
+    cq.closed l h p = 2 ↔ ∀ x, l ≤ x → x ≤ h → ic.eval x p = 0 → x = t
+  constructor
+  · intro e x a b w
+    by_cases s : x < t
+    · linarith [cq.two_roots p nz l h x t a s j w z]
+    · by_cases r : t < x
+      · linarith [cq.two_roots p nz l h t x i r b z w]
+      · linarith
+  · intro one
+    have left : cq.query p [1] t (-1) = cq.query p [1] l (-1)
+      by_cases k : l = t
+      · rw [k]
+      · have v := cq.root_jump p nz l
+        have u : ic.eval l p ≠ 0 := by intro w; exact k (one l (by linarith) (by linarith) w)
+        rw [if_neg u] at v; unfold cq.jump at v
+        have a : ∀ x, l < x → x < t → ic.eval x p ≠ 0
+          intro x g f w; linarith [one x (by linarith) (by linarith) w]
+        linarith [cq.skip p nz l t (by linarith) a]
+    have right : cq.query p [1] h 1 = cq.query p [1] t 1
+      by_cases k : h = t
+      · rw [k]
+      · have v := cq.root_jump p nz h
+        have u : ic.eval h p ≠ 0 := by intro w; exact k (one h (by linarith) (by linarith) w)
+        rw [if_neg u] at v; unfold cq.jump at v
+        have a : ∀ x, t < x → x < h → ic.eval x p ≠ 0
+          intro x g f w; linarith [one x (by linarith) (by linarith) w]
+        linarith [cq.skip p nz t h (by linarith) a]
+    have v := cq.root_jump p nz t; rw [if_pos z] at v
+    unfold cq.jump at v; unfold cq.closed; linarith

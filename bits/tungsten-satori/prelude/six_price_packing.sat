@@ -1,0 +1,19 @@
+-- Consequences for plans with rounded powers and term costs.
+import six_dual_prices
+import dyadic_six_planes
+
++ cw6.round (p : cw6.Plan) (X Y Z : ℕ) (u : cw6.fits p X Y Z)
+    (x y z L : ℝ) (a : 0 ≤ x) (b : 0 ≤ y) (c : 0 ≤ z) (l : 0 ≤ L)
+    (t : (∃ f h, cw6.Family p.n p.a p.b p.c p.d p.e p.f p.k f h) →
+      trw.accepts p.q p.n p.a p.b p.c p.k x y z L) :
+    (X:ℝ)*x+(Y:ℝ)*y+(Z:ℝ)*z ≤ (p.D:ℝ)*L
+  obtain ⟨r,i,j,o⟩ := u
+  obtain ⟨q,e,h,m,v,f,w⟩ := r
+  exact dlx.packed _ _ _ _ _ _ _ _ _ _ q h i j o w x y z L a b c l (t (cw6.matching p.n p.a p.b p.c p.d p.e p.f p.k p.m _ m e v ((cw6.supply_iff p).mp f)))
+
++ cw6.packed (p : cw6.Plan) (X Y Z : ℕ) (u : cw6.fits p X Y Z)
+    (U L : ℝ) (a : 0 ≤ U) (l : 0 ≤ L) (w : cw6.dual p.q U L) :
+    (X:ℝ)*U+(Y:ℝ)*U+(Z:ℝ)*U ≤ (p.D:ℝ)*L
+  apply cw6.round p X Y Z u U U U L a a a l
+  intro t
+  exact cw6.accept _ _ _ _ _ _ _ _ _ u.1.2.2.1 u.1.2.1 t U L l w

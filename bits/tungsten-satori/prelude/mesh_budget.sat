@@ -1,0 +1,47 @@
+-- A leaf test may have its own unbounded search. A single budget
+-- suffices for both searches, even without monotone leaf answers,
+-- provided that successful leaves eventually stay successful.
+import interval_mesh
+
+-> mesh.cut (test : ℕ → ℝ → ℝ → Prop) (m : ℕ) : ℕ → ℝ → ℝ → Prop
+  | 0, l, h => test m l h
+  | k+1, l, h => test m l h ∨ (mesh.cut test m k l ((l+h)/2) ∧ mesh.cut test m k ((l+h)/2) h)
+
++ mesh.cut_ok (test : ℕ → ℝ → ℝ → Prop) (P : ℝ → Prop)
+    (leaf : ∀ n l h, l ≤ h → test n l h → ∀ x, l ≤ x → x ≤ h → P x) (m k : ℕ) :
+    ∀ l h, l ≤ h → mesh.cut test m k l h → ∀ x, l ≤ x → x ≤ h → P x
+  induction k with l h ord p x lo hi k ih l h ord p x lo hi
+  · exact leaf m l h ord p x lo hi
+  · rw [succ_eq_add_one.nat] at p; simp only [mesh.cut] at p
+    obtain u | u := p
+    · exact leaf m l h ord u x lo hi
+    · by_cases a : x ≤ (l+h)/2
+      · exact ih l _ (by linarith) u.1 x lo a
+      · exact ih ((l+h)/2) h (by linarith) u.2 x (by linarith) hi
+
+-> mesh.ready (test : ℕ → ℝ → ℝ → Prop) (k : ℕ) (l h : ℝ) : Prop :=
+  ∃ n : ℕ, ∀ m j : ℕ, n ≤ m → k ≤ j → mesh.cut test m j l h
+
++ mesh.combine (test : ℕ → ℝ → ℝ → Prop) (good : ℝ → ℝ → Prop)
+    (leaf : ∀ l h, good l h → ∃ n : ℕ, ∀ m : ℕ, n ≤ m → test m l h) :
+    mesh.Search good (mesh.ready test)
+  constructor
+  · intro l h p; obtain ⟨n,f⟩ := leaf l h p
+    use n; intro m j le ord
+    cases j with k
+    · exact f m le
+    · rw [succ_eq_add_one.nat]; simp only [mesh.cut]; left; exact f m le
+  · intro k l h p q; obtain ⟨a,f⟩ := p; obtain ⟨b,g⟩ := q
+    use a+b; intro m j le ord
+    cases j with i
+    · omega
+    · rw [succ_eq_add_one.nat]; simp only [mesh.cut]; right
+      exact ⟨f m i (by omega) (by omega),g m i (by omega) (by omega)⟩
+
++ mesh.diagonal (test : ℕ → ℝ → ℝ → Prop) (good : ℝ → ℝ → Prop)
+    (leaf : ∀ l h, good l h → ∃ n : ℕ, ∀ m : ℕ, n ≤ m → test m l h)
+    (a b : ℝ) (ord : a ≤ b) (local : mesh.local good a b) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → mesh.cut test m m a b
+  obtain ⟨k,g⟩ := mesh.eventual good _ (mesh.combine test good leaf) a b ord local
+  obtain ⟨n,f⟩ := g k (by omega)
+  use k+n; intro m le; exact f m m (by omega) (by omega)

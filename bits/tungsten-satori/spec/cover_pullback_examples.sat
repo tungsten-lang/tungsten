@@ -1,0 +1,11 @@
+import cover_pullback
+
++ separation.restrict (a b : α → α → α → α → Prop) (paint : α → β)
+    (sub : ∀ i j k l, a i j k l → b i j k l)
+    (ok : separation.valid b paint) : separation.valid a paint
+  exact separation.pullback a b (fun x => x) paint sub ok
+
++ separation.mass (u s t r : ℝ) (mass : u+s+t = 1)
+    (budget : u+s ≤ 1-r) (positive : 0 < r) : 0 < t
+  have bound := separation.tail u s t r mass budget
+  linarith

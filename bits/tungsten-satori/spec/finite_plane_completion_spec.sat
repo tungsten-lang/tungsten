@@ -1,0 +1,15 @@
+import finite_plane_completion
+
++ pxt.edge47 : fpl.room 47 14 ∧ ¬fpl.room 47 15 ∧ ¬fhn.room 47 12
+  decide
+
++ pxt.twelve (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1116 A A 48 1) :
+    ∃ B, fqm.data 47 1128 7 B ∧ ∀ i < 1116, B i = A i
+  exact fpl.complete 47 (by decide) 7 (by decide) (by decide) 12 1116 (by decide) (by decide) A h
+
++ pxt.zero (A : ℕ → ℕ → ℝ) (h : sqf.frame 9 45 A A 10 1)
+    (a : ℝ) (p : 0 < a) (z : a^2 = 11) : ∃ B, fqm.data 9 45 a B ∧ ∀ i < 45, B i = A i
+  exact fpl.complete 9 (by decide) a p (by rw [z]; decide) 0 45 (by decide) (by decide) A h
+
++ pxt.thresholds : fpl.room 9 6 ∧ fpl.room 9 7 ∧ ¬fpl.room 9 8
+  decide

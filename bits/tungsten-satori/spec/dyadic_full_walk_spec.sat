@@ -1,0 +1,42 @@
+import dyadic_full_walk
+
+-> xfs.pentagon (i j : ℕ) : Prop := i+1 = j ∨ (i = 0 ∧ j = 4)
+-> xfs.loop (i j : ℕ) : Prop := i = 1 ∧ j = 1
+-> xfs.separate (i j : ℕ) : Prop :=
+  (i = 0 ∧ j = 3) ∨ (i = 2 ∧ j = 3) ∨ (i = 4 ∧ j = 1)
+
++ xfs.empty (s : ℝ) (hs : 0 < s) : db.full_on 0 s (fun i j => False)
+  exact db.full_by_cut 0 s hs (fun i j => False) (fun i => False) (by decide)
+
++ xfs.pair (s : ℝ) (hs : 0 < s) : db.full_on 0 s (fun i j => i ≠ j)
+  exact db.full_by_cut 0 s hs (fun i j => i ≠ j) (fun i => i = 0) (by decide)
+
++ xfs.self (s : ℝ) (hs : 0 < s) : ¬db.full_on 0 s xfs.loop
+  exact db.no_full_walk 0 s hs xfs.loop (fun i => 1) 0 (by decide)
+
++ xfs.components (s : ℝ) (hs : 0 < s) : db.full_on 4 s xfs.separate
+  exact db.full_by_cut 4 s hs xfs.separate (fun i => i = 1 ∨ i = 3) (by decide)
+
++ xfs.odd (s : ℝ) (hs : 0 < s) : ¬db.full_on 3 s xfs.pentagon
+  exact db.no_full_walk 3 s hs xfs.pentagon (list.getD 0 [0,1,2,3,4,0]) 2 (by decide)
+
++ xfs.open : ¬xw.odd_walk 3 xfs.pentagon (fun i => i) 1
+  decide
+
++ xfs.absent : ¬xw.odd_walk 3 xfs.pentagon (list.getD 0 [0,1,2,0]) 1
+  decide
+
++ xfs.inactive : ¬xw.odd_walk 1 xfs.pentagon (list.getD 0 [0,1,2,3,4,0]) 2
+  decide
+
++ xfs.mono : ¬xw.coloring 4 xfs.separate (fun i => i = 1)
+  decide
+
++ xfs.anchored (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ)
+    (h : spectral.Point (db.Odata 2 s) H) (p : dhx.edge H 0 2 = s*log 2)
+    (a : 0 < dhx.edge H 0 1) (b : dhx.edge H 0 1 < s*log 2) :
+    ∀ j < 4, dhx.edge H 1 j ≠ s*log 2
+  intro j hj e
+  obtain l | r := (db.diameter_graph 2 s hs H h 0 2 (by decide) (by decide) p 1 j (by decide) hj).mp e
+  · have z := l.1; linarith
+  · have z := r.1; linarith

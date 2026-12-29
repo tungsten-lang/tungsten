@@ -90,15 +90,19 @@ regardless of input).
 normally allocates a fresh result array per execution. For an ordinary local
 reassignment, the compiler now consumes the old allocation automatically when
 its lexical-scope analysis proves a fresh array seed, pure fused updates, and
-no alias, capture, argument, store, return, or unknown use. Read-only `[]`,
-`size`, and `length` uses are allowed. A runtime guard still requires an owned
-array with matching element width and sufficient capacity; otherwise it
-allocates fresh. The reused output may also be an input to the expression, so
+no alias, capture, argument, store, return, or unknown use. Scalar indexing,
+`size`, and `length` reads are allowed. A range subscript creates a shared
+view, so it prevents automatic reuse of the parent. Fused expressions can
+still read overlapping slices and write a fresh result. The runtime checks
+ownership, element width and outstanding views before reusing a buffer.
+The reused output may also be an input to the expression, so
 that path deliberately omits fresh-output noalias metadata.
 
 `## reuse` remains the explicit user-assertion contract for cases the static
 proof cannot establish, and gives the site a persistent output buffer just as
-`f64[n] ## reuse` does. In `runtime_overheads.w`, 11 alternating single-thread
+`f64[n] ## reuse` does. If a slice still shares that buffer, the next execution
+allocates a fresh one. Other aliases remain the caller's responsibility.
+In `runtime_overheads.w`, 11 alternating single-thread
 pairs on an M5 Max measured ordinary reassignment before/after automatic reuse:
 
 | n | fresh allocation | automatic reuse | speedup |

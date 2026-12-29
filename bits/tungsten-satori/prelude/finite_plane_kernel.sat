@@ -1,0 +1,57 @@
+-- If the central action is zero on the two normal directions
+-- on each side, all commutators vanish on its image.
+import finite_plane_alternation
+
+-> fpl.kill (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (i j a b : α) (w : ℕ → ℝ) : Prop :=
+  finite_l2.dot d (fpl.com T i j (F a)) w = 0 ∧ finite_l2.dot d (fpl.com T i j (F b)) w = 0 ∧
+  finite_l2.dot d (fpl.com T i j (G a)) w = 0 ∧ finite_l2.dot d (fpl.com T i j (G b)) w = 0
+
++ fpl.radical (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (s : fpl.small d F) (r : fpl.small d G)
+    (i j a b : α) (p : finite_l2.dot d (fpl.com T i j (F a)) (G b) ≠ 0) (w : ℕ → ℝ) (k : fpl.kill d F G T i j a b w)
+    (l m : α) (z : ℕ → ℝ) : finite_l2.dot d (fpl.com T l m z) w = 0
+  obtain ⟨u,v,e⟩ := h.1 z
+  have A := fpl.left_plane d F G T h s i j a b p w k.1 k.2.1 (fpl.com T l m (F u)) (fpl.ff d F G T h l m u)
+  have B := fpl.right_plane d F G T h r i j a b p w k.2.2.1 k.2.2.2 (fpl.com T l m (G v)) (fpl.gg d F G T h l m v)
+  rw [fpl.skew d F G T h,fpl.right d F G z u v e,fpl.skew d F G T h l m w (F u),
+    fpl.skew d F G T h l m w (G v),A,B]; ring
+
++ fpl.other (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (q : fpl.parallel d F G T) (i j a b x y : α)
+    (w : fpl.kill d F G T i j a b (T x (F y))) :
+    fpl.kill d F G T i j a b (T x (G y))
+  refine ⟨?_,?_,?_,?_⟩
+  · rw [(q i j x a y).2,w.2.2.1]
+  · rw [(q i j x b y).2,w.2.2.2]
+  · rw [(q i j x a y).1,w.1]
+  rw [(q i j x b y).1,w.2.1]
+
++ fpl.cut (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (q : fpl.parallel d F G T) (i j a b x : α)
+    (t : fpl.center T x) (u : finite_l2.dot d (fpl.com T i j (F b)) (T a (F x)) = 0)
+    (v : finite_l2.dot d (fpl.com T i j (G b)) (T a (F x)) = 0) :
+    fpl.kill d F G T i j a b (T x (F a)) ∧ fpl.kill d F G T i j a b (T x (F b))
+  rw [fpl.cf d F G T h a x] at u v
+  have e : ∀ l m, finite_l2.dot d (fpl.com T i j (G l)) (T x (F m)) = -finite_l2.dot d (fpl.com T i j (G m)) (T x (F l))
+    intro l m; rw [fpl.central_skew d F G T h x t,(q i j x m l).2]
+  have g := fpl.central_skew d F G T h x t i j
+  refine ⟨⟨?_,u,?_,v⟩,⟨?_,?_,?_,?_⟩⟩
+  · linarith [g (F a) (F a)]
+  · linarith [e a a]
+  · linarith [g (F a) (F b)]
+  · linarith [g (F b) (F b)]
+  · linarith [e a b]
+  linarith [e b b]
+
++ fpl.propagate (d : ℕ) (F G : α → ℕ → ℝ) (T : α → (ℕ → ℝ) → ℕ → ℝ) (h : fpl.laws d F G T)
+    (s : fpl.small d F) (r : fpl.small d G)
+    (i j a b : α) (p : finite_l2.dot d (fpl.com T i j (F a)) (G b) ≠ 0) (q : fpl.parallel d F G T) (x : α) (t : fpl.center T x)
+    (u : finite_l2.dot d (fpl.com T i j (F b)) (T a (F x)) = 0)
+    (v : finite_l2.dot d (fpl.com T i j (G b)) (T a (F x)) = 0) (z : ℕ → ℝ) :
+    fpl.kill d F G T i j a b (T x z)
+  obtain ⟨A,B⟩ := fpl.cut d F G T h q i j a b x t u v
+  have M := fpl.other d F G T h q i j a b x a A
+  have N := fpl.other d F G T h q i j a b x b B
+  have l : ∀ w, fpl.kill d F G T i j a b (T x w) → finite_l2.dot d (fpl.com T i j w) (T x z) = 0
+    intro w g; rw [fpl.central_skew d F G T h x t,fpl.radical d F G T h s r i j a b p (T x w) g i j z]; ring
+  exact ⟨l _ A,l _ B,l _ M,l _ N⟩

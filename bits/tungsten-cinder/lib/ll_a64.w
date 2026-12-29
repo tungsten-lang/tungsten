@@ -14,6 +14,7 @@ use ./ll_opt
 use ./ll_sites
 use ./lto
 use ./ll_a64_loops
+use ./ll_a64_indexed
 use ./ll_a64_dot
 use ./ll_a64_count
 use ./ll_a64_gcd
@@ -23,6 +24,7 @@ use ./ll_a64_short
 use ./ll_a64_pairs
 use ./ll_a64_vec
 use ./ll_a64_int
+use ./ll_a64_machine
 use ./par
 
 # Return `w` in `1..63` if `v == (1 << w) - 1` (low-bit contiguous mask for single-inst `ubfx`), else `0`.
@@ -45,6 +47,13 @@ use ./par
   return CC_HI if pred == :ugt
   return CC_HS if pred == :uge
   CC_NE
+
+# Choose NZCV that satisfies cc when a conditional compare is skipped.
+-> lla64_flags_for(cc)
+  return 4 if cc == CC_EQ || cc == CC_LE
+  return 2 if cc == CC_HS || cc == CC_HI
+  return 8 if cc == CC_LT
+  0
 
 -> ll_is_inline_zero_memset?(ins)
   return false if ins.op != :intrinsic || ins.pred != "memset.p0.i64" || ins.extra == nil || ins.extra.size() < 3
@@ -120,6 +129,13 @@ use ./par
   entries = [["w_method_call_cached_0", 0], ["w_method_call_cached_1", 1],
              ["w_method_call_cached_1_any", 1], ["w_method_call_cached_2", 2],
              ["w_method_call_cached_2_any", 2], ["w_fast_idx_get", :index], ["w_fast_size", :size]]
+  # The separate PIC ABI proves a second 24-byte way is available.
+  entries.push(["w_method_call_pic_0", 0])
+  entries.push(["w_method_call_pic_1", 1])
+  entries.push(["w_method_call_pic_1_any", 1])
+  entries.push(["w_method_call_pic_2", 2])
+  entries.push(["w_method_call_pic_2_any", 2])
+  entries.push(["w_method_call_pic_3_any", 3])
   ["bit_length", "scan0", "scan1", "tstbit", "perfect_square_p", "popcount", "hamdist", "cmpabs"].each ->(query)
     name = "w_bigint_" + query
     calls[info.sym_to_id[name]] = :bit_query if lla64_runtime_import?(ctx, name)
@@ -131,11 +147,21 @@ use ./par
     if span != nil && info.fn_spans[span][0].index("\"tungsten-bigint-compare\"") != nil
       calls[cmp_id] = :bit_query
       ctx.callee_cache[cmp_id] = :skip
+  # Only these annotated definitions promise the tagged array and
+  # low-word conversion layouts. Never infer them from a name alone.
+  [["__w_array_get_i64_fast", :word_get, "\"tungsten-array-get-i64\""],
+   ["__w_cast_i64_fast", :word_cast, "\"tungsten-cast-i64\""]].each ->(spec)
+    sid = info.sym_to_id[spec[0]]
+    next if sid == nil || info.sym_kind[sid] != LLSYM_DEF_FN || ctx.alias_sym_id[sid] != nil
+    span = info.fn_span_by_sym_id[sid]
+    calls[spec[1]] = sid if span != nil && info.fn_spans[span][0].index(spec[2]) != nil
   if lla64_runtime_import?(ctx, "w_fast_to_s")
     calls[:to_s] = ll_runtime_target(ctx, info.sym_to_id["w_fast_to_s"], "__cinder_fast_to_s")
     if lla64_runtime_import?(ctx, "w_fast_size")
       calls[:digits] = ll_runtime_target(ctx, info.sym_to_id["w_fast_size"], "__cinder_decimal_size")
   entries.push(["w_fast_idx_set", :index_set])
+  calls[info.sym_to_id["w_array_byte_sum"]] = :byte_sum if lla64_runtime_import?(ctx, "w_array_byte_sum")
+  calls[info.sym_to_id["w_bigint_loop_add"]] = :loop_add if lla64_runtime_import?(ctx, "w_bigint_loop_add")
   entries.push(["w_div", :float_div])
   entries.push(["w_num_to_float", :to_float])
   calls[:type_table] = lla64_runtime_import?(ctx, "__rt_state_slot_addr") && lla64_runtime_import?(ctx, "__rt_class_table_addr") && lla64_runtime_import?(ctx, "w_type_class_register_wv")
@@ -207,10 +233,12 @@ use ./par
   calls
 
 + LLA64FuncCompiler
+  ro :loop_arg_limit, :call_inputs
   rw :fn_ir, :mod_info, :is_macho, :opt_cfg, :rodata_buf, :a
   rw :out_arg_bytes, :local_base, :save_off, :save_bytes, :asm_spill_off, :body_frame_bytes
   rw :has_inline_asm, :has_any_call, :has_tls_call, :has_returns_twice, :has_wide128, :omit_frame
   rw :do_peephole, :do_simd, :has_cssc, :has_fp8, :slot_reg_g, :slot_reg_f, :leaf_reg_live, :vec_reg_q, :used_cs_g, :used_cs_f
+  rw :call_region, :fallthrough_bid
   rw :blk_labels, :l_epi, :edge_labels, :edge_list
 
   -> new(@fn_ir, @mod_info, @is_macho, @opt_cfg = nil, @rodata_buf = nil)
@@ -224,15 +252,24 @@ use ./par
     @asm_spill_off = 0
     @body_frame_bytes = 0
     @has_inline_asm = false
+    @direct_asm = nil
+    @spill_asm = false
     @has_any_call = false
     @has_tls_call = false
+    @first_volatile = R_X2
+    @loop_arg_limit = R_X7
+    @copy_end = -1
     @has_returns_twice = false
     @has_wide128 = false
     @whole_vecs = false   # holds vectors of `ll_vec128.w`: `ll_a64_vec.w` gives out the FP registers
     @wide_pairs = nil
     @omit_frame = false
+    @tail_leaf = false
+    @cmp_successor = -1
     @do_peephole = @opt_cfg.pass_enabled?("peephole")
     cpu = @opt_cfg.cpu()
+    if @is_macho && cpu.arch == "arm64" && @opt_cfg.opt_level >= 3 && !@opt_cfg.debug
+      @a.loop_alignment = @opt_cfg.tuning().macho_loop_alignment()
     @do_simd = @opt_cfg.pass_enabled?("simd") && (cpu.arch != "arm64" || cpu.has?("neon"))
     @pair_fp = @do_simd && @opt_cfg.opt_level >= 3
     @split_early_shifts = @opt_cfg.mtune == "" ? cpu.name == "apple-m3" : @opt_cfg.mtune.starts_with?("apple-m3")
@@ -240,6 +277,8 @@ use ./par
     @return_ready = false
     @has_cssc = @opt_cfg.cpu().has?("cssc")
     @has_fp8 = @opt_cfg.cpu().has?("fp8")
+    @loop_constants = nil
+    @ic_offset = 0
     @slot_reg_g = {}
     @slot_reg_f = {}
     @leaf_reg_live = []    # of v25..v31, those with values that live across blocks
@@ -260,6 +299,15 @@ use ./par
       @has_any_call = true
       @has_tls_call = true
     found
+
+  # v16 is reserved for instruction selection. Only a fixed number of
+  # complete vectors is safe here. Leave volatile and variable fills alone.
+  -> inline_byte_fill?(ins)
+    return false if !@do_simd || ins.extra == nil || ins.extra.size() != 4
+    args = ins.extra
+    size = args[2]
+    return false if size[1] != LLOP_IMM || size[2] < 16 || size[2] > 64 || (size[2] & 15) != 0
+    args[1][1] == LLOP_VAL && args[3][1] == LLOP_IMM && args[3][2] == 0
 
   # All operands of scalar arithmetic here already have registers.
   # Immediate loads, conversions and other lowerings can overwrite
@@ -321,83 +369,181 @@ use ./par
       pairs[ins.dst] = reg
     nil
 
-  # The Darwin TLV resolver preserves x2..x7. Find slots whose
-  # values never survive an ordinary call in small functions. Limit
-  # both incoming and outgoing arguments to x0/x1 so parallel argument
-  # moves cannot overwrite a promoted value.
-  -> tls_caller_saved_slots()
+  # One bit per logical slot. A color can be recycled for several SSA
+  # values, so a single range spanning a call disqualifies the whole slot.
+  # Reserve incoming ABI registers. The Darwin TLV resolver preserves
+  # x2..x7. Integer loop kernels also use x2..x6.
+  -> caller_saved_slots()
     blocks = @fn_ir.blocks
-    return 0 if blocks.size() > 32 || @fn_ir.n_params > 2 || @fn_ir.phi_stage_off > 256
-    # One bit per eight-byte slot. Bound both mask size and analysis cost.
+    nb = blocks.size()
+    return 0 if nb > 128 || @fn_ir.n_params >= 8 || @fn_ir.phi_stage_off > 256
+    @arg_conflicts = Array.new(8, 0)
+    @first_volatile = @fn_ir.n_params > 2 ? @fn_ir.n_params : 2
     slots = @fn_ir.val_slot
-    live_in = Array.new(blocks.size(), nil)
+    gen = Array.new(nb, 0)
+    through = Array.new(nb, 0)
+    across = Array.new(nb, 0)
+    live_in = Array.new(nb, 0)
     buf = [0, 0, 0, 0]
     destroyed = 0
-    # PHI inputs are read at the end of their own predecessors.
-    # Both successors are possible, so union those reads per block.
-    edge_uses = Array.new(blocks.size(), 0)
+    # A PHI reads its inputs on the incoming edges.
     blocks.each ->(block)
       block.phis.each ->(phi)
         phi.extra.each ->(arg)
           if arg[1] == LLOP_VAL
             off = slots[arg[2]]
             if off >= 0
-              edge_uses[arg[0]] = edge_uses[arg[0]] | (1 << (off >> 3))
-    # Inlined continuations need not be in source order. Visit a block
-    # only after its successors. Fall back on cycles (loop kernels can
-    # use x2/x3) or if the bounded scan cannot order the graph.
-    remaining = blocks.size()
+              gen[arg[0]] = gen[arg[0]] | (1 << (off >> 3))
+
+    # Summarize the instructions once. A live-out value reaches an
+    # ordinary call iff no definition kills it up to and including the
+    # last call. Its return value is defined *after* the clobber.
+    bi = 0
+    while bi < nb
+      block = blocks[bi]
+      insts = block.insts
+      ii = insts.size() - 1
+      return 0 if ii < 0
+      term = insts[ii]
+      return 0 if !(term.op in (:br :cond_br :ret :ret_void :unreachable))
+      # A late inlined continuation often jumps to an earlier block.
+      # Only cycles need the loop scratch reservation. Check for an
+      # irreducible cycle too if there is no natural loop header.
+      if @first_volatile < R_X7 && ((term.op == :br && term.v0 <= bi) || (term.op == :cond_br && (term.v1 <= bi || term.v2 <= bi)))
+        @first_volatile = R_X7 if @fn_ir.loop_headers != nil || ll_guard_in_cycle?(blocks, bi)
+      live = gen[bi]
+      keep = -1
+      while ii >= 0
+        ins = insts[ii]
+        if ins.dst >= 0 && slots[ins.dst] >= 0
+          mask = -1 ^ (1 << (slots[ins.dst] >> 3))
+          live = live & mask
+          keep = keep & mask
+        if ins.op == :call
+          return 0 if ins.k0 != LLOP_SYM || ins.extra == nil || !direct_gpr_args?(ins)
+          # Arguments are staged from high to low. A slot read at
+          # argument i cannot occupy a later argument register. It can
+          # already occupy i, or a lower one that is written afterwards.
+          pending = 0
+          index = 0
+          while index < ins.extra.size()
+            @arg_conflicts[index] = @arg_conflicts[index] | pending if index >= R_X2
+            arg = ins.extra[index]
+            if arg[1] == LLOP_VAL
+              off = slots[arg[2]]
+              pending = pending | (1 << (off >> 3)) if off >= 0
+            index += 1
+          destroyed = destroyed | live
+          across[bi] = across[bi] | keep
+        elsif ins.clobbers_scratch_regs?() && !(ins.op == :intrinsic && ins.pred == "threadlocal.address.p0")
+          return 0
+        n = ins.collect_val_uses(buf, -1)
+        return 0 if n < 0
+        j = 0
+        while j < n
+          off = slots[buf[j]]
+          live = live | (1 << (off >> 3)) if off >= 0
+          j += 1
+        ii -= 1
+      pi = 0
+      while pi < block.phis.size()
+        off = slots[block.phis[pi].dst]
+        keep = keep & (-1 ^ (1 << (off >> 3))) if off >= 0
+        live = live & (-1 ^ (1 << (off >> 3))) if off >= 0
+        pi += 1
+      gen[bi] = live
+      through[bi] = keep
+      bi += 1
+
+    # Solve the monotone live-in equations, including backedges. Never
+    # allocate from a partial solution if an irreducible CFG takes too long.
     rounds = 0
-    while remaining > 0
-      return 0 if rounds == 4
-      rounds += 1
-      before = remaining
-      bi = blocks.size()
+    while rounds < 8
+      changed = false
+      bi = nb
       while bi > 0
         bi -= 1
-        next if live_in[bi] != nil
-        insts = blocks[bi].insts
-        ii = insts.size() - 1
-        return 0 if ii < 0
-        term = insts[ii]
-        live = 0
+        term = blocks[bi].insts.last()
+        outgoing = 0
         if term.op == :br
-          live = live_in[term.v0]
-          next if live == nil
+          outgoing = live_in[term.v0]
         elsif term.op == :cond_br
-          next if live_in[term.v1] == nil || live_in[term.v2] == nil
-          live = live_in[term.v1] | live_in[term.v2]
-        elsif term.op != :ret && term.op != :ret_void && term.op != :unreachable
-          return 0
-        live = live | edge_uses[bi]
-        while ii >= 0
-          ins = insts[ii]
-          if ins.dst >= 0 && slots[ins.dst] >= 0
-            live = live & (-1 ^ (1 << (slots[ins.dst] >> 3)))
-          if ins.op == :call
-            return 0 if ins.k0 != LLOP_SYM || ins.extra == nil || ins.extra.size() > 2 || !direct_gpr_args?(ins)
-            destroyed = destroyed | live
-          elsif ins.clobbers_scratch_regs?() && !(ins.op == :intrinsic && ins.pred == "threadlocal.address.p0")
-            return 0
-          n = ins.collect_val_uses(buf, -1)
-          return 0 if n < 0
-          j = 0
-          while j < n
-            off = slots[buf[j]]
-            live = live | (1 << (off >> 3)) if off >= 0
-            j += 1
-          ii -= 1
-        # Kill all results of the parallel copy before adding any edge
-        # inputs in the predecessors. A slot can be both read and written.
-        pi = 0
-        while pi < blocks[bi].phis.size()
-          off = slots[blocks[bi].phis[pi].dst]
-          live = live & (-1 ^ (1 << (off >> 3))) if off >= 0
-          pi += 1
-        live_in[bi] = live
-        remaining -= 1
-      return 0 if remaining == before
-    -1 ^ destroyed
+          outgoing = live_in[term.v1] | live_in[term.v2]
+        destroyed = destroyed | (outgoing & across[bi])
+        incoming = gen[bi] | (outgoing & through[bi])
+        if incoming != live_in[bi]
+          live_in[bi] = incoming
+          changed = true
+      return -1 ^ destroyed if !changed
+      rounds += 1
+    0
+
+  # Use only registers left after coloring SSA values, including those
+  # live across calls. A register is immutable from the prologue through
+  # every exit, so loops with several latches or side entrances are safe.
+  # Score only operands which actually need a register on AArch64.
+  -> promote_loop_constants(pool)
+    weights = @fn_ir.block_weights
+    return nil if weights == nil || @used_cs_g.size() >= pool.size() || @has_inline_asm
+    score = {}
+    bi = 0
+    while bi < weights.size()
+      weight = weights[bi]
+      block = @fn_ir.blocks[bi]
+      bi += 1
+      next if weight <= 1
+      ii = 0
+      while ii < block.insts.size()
+        ins = block.insts[ii]
+        ii += 1
+        op = ins.op
+        if op == :store && ins.k0 == LLOP_IMM && ins.ty >= LLTY_I8 && ins.ty <= LLTY_I64 && !ins.guarded_access?()
+          value = ins.v0
+        elsif op == :switch && @do_peephole
+          value = sparse_switch_mask(ins)
+          next if value == nil
+        elsif op == :call && @do_peephole && ins.k0 == LLOP_SYM && @mod_info.sym_list[ins.v0] == "w_strbuf_append" && direct_gpr_args?(ins)
+          bytes = append_literal_bytes(ins)
+          next if bytes == nil || bytes.size() == 0 || bytes.size() > 5
+          value = append_literal_word(ins, bytes.size())
+        elsif op == :umulh && ins.ty == LLTY_I64 && ins.k1 == LLOP_IMM
+          # Strength reduction introduces full-width reciprocals after
+          # ordinary LICM. Each use may cost a MOVZ and three MOVKs.
+          value = ins.v1
+        elsif (op == :mul || op == :add || op == :sub) && (ins.ty == LLTY_I64 || ins.ty == LLTY_I32)
+          if ins.k1 == LLOP_IMM
+            value = ins.v1
+          elsif ins.k0 == LLOP_IMM
+            value = ins.v0
+          else
+            next
+          if op == :mul
+            next if ll_is_pow2_pos?(value) || lla64_shifted_mul?(LLOP_IMM, value)
+          elsif ins.k1 == LLOP_IMM || op == :add
+            # ADD/SUB also take a twelve-bit immediate shifted by 12.
+            imm = ins.ty == LLTY_I32 ? ll_sext_ty(value, LLTY_I32) : value
+            next if imm > -4096 && imm < 4096
+            next if (imm & 4095) == 0 && imm >= -16773120 && imm <= 16773120
+        else
+          next
+        next if value == 0
+        cost = value >= -65536 && value <= 65535 ? 1 : 2
+        cost = 4 if op == :umulh && (value > 4294967295 || value < -4294967296)
+        score[value] = (score[value] || 0) + weight * cost
+    return nil if score.size() == 0
+    ranked = []
+    score.keys().each ->(v)
+      ranked.push([v, score[v]])
+    lla64_sort_slot_candidates(ranked)
+    @loop_constants = {}
+    i = 0
+    # Bound the extra save/restore cost even in a function with many loops.
+    while i < ranked.size() && i < 3 && @used_cs_g.size() < pool.size()
+      reg = pool[@used_cs_g.size()]
+      @used_cs_g.push(reg)
+      @loop_constants[ranked[i][0]] = reg
+      i += 1
+    nil
 
   # The imported runtime calls either libc malloc or the heap guard
   # through this word. Both keep the caller on its current thread.
@@ -418,8 +564,16 @@ use ./par
       pool_sid = @mod_info.sym_to_id[CINDER_RT_ALIAS + CINDER_RT_POOL]
       pool_sid = nil if pool_sid != nil && @mod_info.sym_kind[pool_sid] != LLSYM_TLS
     pool_values = nil
+    # x28 already holds the thread's cache base. Bias it towards the
+    # hottest constant slot, leaving every actual probe inside the loop.
+    ic_weights = nil
+    if @fn_ir.uses_ic && @opt_cfg.opt_level >= 3 && @opt_cfg.pass_enabled?("licm")
+      ic_weights = @fn_ir.block_weights
+    ic_weight = 1
+    ic_values = nil
     back_edge = false
     max_stack_args = 0
+    store_arm = false
     max_phis = 0
     wide_phi = false
     tls_phi = false
@@ -436,6 +590,8 @@ use ./par
     while bi < @fn_ir.blocks.size()
       blk = @fn_ir.blocks[bi]
       max_phis = blk.phis.size() if blk.phis.size() > max_phis
+      if blk.insts.size() == 2 && blk.insts[0].op == :store && blk.insts[0].pred == :array_data && blk.insts[1].op == :br
+        store_arm = true
       pi_t = 0
       while pi_t < blk.phis.size()
         wide_phi = true if blk.phis[pi_t].ty > LLTY_PTR && !blk.phis[pi_t].whole_vector?()
@@ -453,11 +609,26 @@ use ./par
         check_sym_tls_call(ins.k0, ins.v0)
         check_sym_tls_call(ins.k1, ins.v1)
         check_sym_tls_call(ins.k2, ins.v2)
+        if op == :gep && ic_weights != nil && ic_weights[bi] >= ic_weight && ic_weights[bi] > 1 && ins.k0 == LLOP_SYM && ins.v0 == @fn_ir.ic_sym_id && ins.dst >= 0
+          offset = constant_gep_offset(ins)
+          if offset != nil && offset >= 0 && offset <= 16777215
+            if ic_weights[bi] > ic_weight
+              ic_weight = ic_weights[bi]
+              @ic_offset = offset
+              ic_values = []
+            ic_values.push(ins.dst) if offset == @ic_offset
         if op == :call_asm
           pool_sid = nil
           # Even an empty template may stage arguments in x0..x7.
           needs_frame = true
-          @has_inline_asm = true if ins.extra[0] != ""
+          if ins.extra[0] != ""
+            @has_inline_asm = true
+            body = direct_asm_body(ins)
+            if body == nil
+              @spill_asm = true
+            else
+              @direct_asm = {} if @direct_asm == nil
+              @direct_asm[ins.dst] = body
           if ins.extra[1] != nil
             ai_t = 0
             while ai_t < ins.extra[1].size()
@@ -481,7 +652,7 @@ use ./par
             while ai_t < ins.extra.size()
               check_sym_tls_call(ins.extra[ai_t][1], ins.extra[ai_t][2])
               ai_t += 1
-          if ins.pred == "memcpy.p0.p0.i64" || ins.pred == "memmove.p0.p0.i64" || (ins.pred == "memset.p0.i64" && !ll_is_inline_zero_memset?(ins)) || ins.pred == "threadlocal.address.p0" || ins.pred == "sin.f64" || ins.pred == "cos.f64" || ins.pred == "tan.f64" || ins.pred == "exp.f64" || ins.pred == "log.f64" || ins.pred == "pow.f64" || ins.pred == "sin.f32" || ins.pred == "cos.f32" || ins.pred == "tan.f32" || ins.pred == "exp.f32" || ins.pred == "log.f32" || ins.pred == "pow.f32"
+          if ins.pred == "memcpy.p0.p0.i64" || ins.pred == "memmove.p0.p0.i64" || (ins.pred == "memset.p0.i64" && !ll_is_inline_zero_memset?(ins) && !inline_byte_fill?(ins)) || ins.pred == "threadlocal.address.p0" || ins.pred == "sin.f64" || ins.pred == "cos.f64" || ins.pred == "tan.f64" || ins.pred == "exp.f64" || ins.pred == "log.f64" || ins.pred == "pow.f64" || ins.pred == "sin.f32" || ins.pred == "cos.f32" || ins.pred == "tan.f32" || ins.pred == "exp.f32" || ins.pred == "log.f32" || ins.pred == "pow.f32"
             @has_any_call = true
           elsif ins.pred == "frameaddress.p0"
             needs_frame = true
@@ -538,14 +709,16 @@ use ./par
       pool_values = nil
     # Make the fixed address known before coloring. Otherwise its
     # unused live range can evict a real value from x19..x27.
-    if @fn_ir.val_slot == nil || pool_values != nil || @whole_vecs
+    fixed = ic_values != nil ? ic_values : pool_values
+    if @fn_ir.val_slot == nil || fixed != nil || @whole_vecs
       promote = @opt_cfg.opt_level >= 2 && @opt_cfg.pass_enabled?("reg-promote")
       homes = @whole_vecs ? assign_vector_registers() : nil
-      ll_assign_stack_slots(@fn_ir, promote, pool_values, homes)
+      ll_assign_stack_slots(@fn_ir, promote, fixed, homes)
     if pool_values != nil
       @fn_ir.uses_ic = true
       @fn_ir.ic_sym_id = pool_sid
-      @slot_reg_g[@fn_ir.val_slot[pool_values[0]]] = R_X28
+    if fixed != nil
+      @slot_reg_g[@fn_ir.val_slot[fixed[0]]] = R_X28
 
     # Check incoming stack parameters (`> 8` GPR or `> 8` FP params require FP-relative stack access)
     has_in_stack_params = false
@@ -563,6 +736,8 @@ use ./par
         has_in_stack_params = true if pg > 8
       pi += 1
 
+    scalar_calls = false
+    available = 0
     # Promote hottest scalar slots into hardware registers when `-freg-promote` is active!
     if @opt_cfg.pass_enabled?("reg-promote") && !@fn_ir.is_preserve_most && !@has_returns_twice && @fn_ir.slot_is_fp != nil
       fast_map = @fn_ir.fast_slots
@@ -601,7 +776,12 @@ use ./par
       # cold FP slots. Any spill at [sp + off] would overwrite its caller.
       # With no PHIs or calls, x0..x8 and x12..x15 are free throughout
       # the body. Keep x9..x11 and x16..x17 available for instruction selection.
-      can_leaf = @opt_cfg.pass_enabled?("leaf-frame-elim") && !@opt_cfg.debug && !@opt_cfg.frame_pointers && !needs_frame && !@has_any_call && !@fn_ir.uses_ic && !has_in_stack_params && @fn_ir.alloca_bytes == 0 && max_phis == 0
+      can_leaf = @opt_cfg.pass_enabled?("leaf-frame-elim") && !@opt_cfg.debug && !@opt_cfg.frame_pointers && !needs_frame && !@fn_ir.uses_ic && !has_in_stack_params && @fn_ir.alloca_bytes == 0
+      if can_leaf && @has_any_call
+        can_leaf = @do_peephole && @opt_cfg.opt_level >= 3 && !@has_wide128 && !@has_tls_call && !@has_inline_asm && f_slot_n == 0 && g_slot_n <= 13 && max_phis <= 1 && tail_dispatch?()
+        @tail_leaf = can_leaf
+      elsif max_phis > 0
+        can_leaf = false
       if can_leaf && @has_wide128
         @wide_pairs = wide_leaf_pairs()
         can_leaf = @wide_pairs != nil
@@ -653,28 +833,38 @@ use ./par
 
       cs_g_pool = @fn_ir.uses_ic ? [R_X19, R_X20, R_X21, R_X22, R_X23, R_X24, R_X25, R_X26, R_X27] : [R_X19, R_X20, R_X21, R_X22, R_X23, R_X24, R_X25, R_X26, R_X27, R_X28]
       available = 0
-      if @is_macho && @has_tls_call && !@has_wide128 && !needs_frame && @opt_cfg.opt_level >= 3
-        available = tls_caller_saved_slots()
-      next_arg = R_X2
-      busy = nil
+      # The same liveness proof applies to ordinary scalar wrappers.
+      scalar_calls = @has_any_call && !@has_tls_call && !@has_inline_asm && !@fn_ir.uses_ic && f_slot_n == 0 && g_slot_n <= 32
+      if ((@is_macho && @has_tls_call) || scalar_calls) && !@has_wide128 && !needs_frame && @opt_cfg.opt_level >= 3
+        available = caller_saved_slots()
       taken = 0
-      if available == 0 && g_cands.size() > 0 && @opt_cfg.opt_level >= 2
+      busy = nil
+      if g_cands.size() > 0 && @opt_cfg.opt_level >= 2
         busy = LLA64IntRegs.new(@fn_ir, self, @has_tls_call).busy_registers(g_cands, @slot_reg_g, pg < 8 ? pg : 8)
       gi = 0
-      while gi < g_cands.size() && (busy != nil || @used_cs_g.size() < cs_g_pool.size())
+      while gi < g_cands.size()
         off = g_cands[gi][0]
-        free = busy == nil || gi >= busy.size() ? -1 : lla64_free_caller_reg(busy[gi] | taken)
-        if available != 0 && next_arg <= arg_limit && (available & (1 << (off >> 3))) != 0
-          @slot_reg_g[off] = next_arg
-          next_arg += 1
-        elsif free >= 0
-          @slot_reg_g[off] = free
-          taken = taken | (1 << free)
+        chosen = -1
+        if available != 0 && (available & (1 << (off >> 3))) != 0
+          r = @first_volatile
+          while r <= arg_limit
+            if (taken & (1 << r)) == 0 && (@arg_conflicts[r] & (1 << (off >> 3))) == 0
+              chosen = r
+              break
+            r += 1
+        if chosen < 0 && busy != nil && gi < busy.size()
+          chosen = lla64_free_caller_reg(busy[gi] | taken)
+        if chosen >= 0
+          @slot_reg_g[off] = chosen
+          @loop_arg_limit = chosen - 1 if chosen <= @loop_arg_limit
+          taken = taken | (1 << chosen)
         elsif g_cands[gi][1] >= 3 && @used_cs_g.size() < cs_g_pool.size()
           r = cs_g_pool[@used_cs_g.size()]
           @slot_reg_g[off] = r
           @used_cs_g.push(r)
         gi += 1
+      if @opt_cfg.opt_level >= 3 && @opt_cfg.pass_enabled?("licm")
+        promote_loop_constants(cs_g_pool)
       # Assign the hottest live ranges first, using the most restricted
       # compatible register class before paying for a callee save.
       next_local = R_D17
@@ -740,7 +930,7 @@ use ./par
         while ii < blk.insts.size()
           ins = blk.insts[ii]
           op = ins.op
-          if op == :call || op == :frem || (op == :call_asm && ins.extra[0] != "") || (op == :intrinsic && (ins.pred == "memcpy.p0.p0.i64" || ins.pred == "memmove.p0.p0.i64" || (ins.pred == "memset.p0.i64" && !ll_is_inline_zero_memset?(ins))))
+          if op == :call || op == :frem || (op == :call_asm && ins.extra[0] != "") || (op == :intrinsic && (ins.pred == "memcpy.p0.p0.i64" || ins.pred == "memmove.p0.p0.i64" || (ins.pred == "memset.p0.i64" && !ll_is_inline_zero_memset?(ins) && !inline_byte_fill?(ins))))
             blk_has_call = true
           elsif is_sym_tls_call?(ins.k0, ins.v0) || is_sym_tls_call?(ins.k1, ins.v1) || is_sym_tls_call?(ins.k2, ins.v2)
             blk_has_call = true
@@ -754,6 +944,10 @@ use ./par
             qi += 1
         bi += 1
 
+    # A short indexed loop may select the destination of a guarded
+    # store. Share the outgoing area with calls outside that region.
+    if store_arm && max_phis > 0 && max_stack_args == 0 && @do_peephole && @opt_cfg.opt_level >= 3 && @opt_cfg.apple_m3_schedule?(@is_macho) && @opt_cfg.pass_enabled?("if-conversion")
+      max_stack_args = 1
     @out_arg_bytes = ((max_stack_args * 8 + 15) / 16) * 16
     @local_base = @out_arg_bytes
     # Only wide copies and edges that can invoke a TLS resolver need
@@ -764,7 +958,9 @@ use ./par
     # copies. Only unpromoted scalars need physical stack locations.
     # Preserve the shared layout for wide values and resolver edges
     # that can use the stack for simultaneous PHI copies.
-    scalar = @has_tls_call && !tls_phi && !wide_phi && !@has_wide128 && !needs_frame
+    # An ordinary call loop can loan an unused saved register to a
+    # hotter slot. Its boundary saves need the original slot offsets.
+    scalar = (@has_tls_call || (scalar_calls && available != 0)) && @fn_ir.loop_headers == nil && !tls_phi && !wide_phi && !@has_wide128 && !needs_frame
     if scalar && @fn_ir.slot_is_fp != nil && @fn_ir.alloca_bytes == 0 && !@fn_ir.is_preserve_most && @opt_cfg.opt_level >= 3
       @spill_offsets = {}
       off = 0
@@ -778,7 +974,7 @@ use ./par
 
     if @fn_ir.is_preserve_most
       @save_bytes = 208    # x1..x15 (120->128) + x19..x28 (80) = 208 bytes (16-byte aligned)
-    elsif @has_inline_asm
+    elsif @spill_asm
       @save_bytes = 80     # x19..x28 (5 pairs = 80 bytes)
     else
       ng_pairs = (@used_cs_g.size() + 1) / 2
@@ -787,7 +983,7 @@ use ./par
       @save_bytes = ng_pairs * 16 + nf_pairs * 16 + ic_pair
 
     @asm_spill_off = @save_off + @save_bytes
-    asm_spill_bytes = (@has_inline_asm && @used_cs_g.size() > 0) ? 80 : 0
+    asm_spill_bytes = (@spill_asm && @used_cs_g.size() > 0) ? 80 : 0
     @body_frame_bytes = ((@asm_spill_off + asm_spill_bytes + 15) / 16) * 16
 
     nil
@@ -798,12 +994,17 @@ use ./par
   -> slot_sp_off(val_id)
     @local_base + @fn_ir.val_slot[val_id]
 
+  -> constant_gep_offset(ins)
+    return ins.v1 if ins.extra == nil
+    return nil if ins.extra.size() != 1 || ins.extra[0][0] != LLOP_IMM
+    ins.v1 + ins.extra[0][1] * ins.extra[0][2]
+
   # Materialize symbol address into `rd`
   -> load_sym_addr(rd, sym_id, addend = 0)
     if sym_id == @fn_ir.ic_sym_id && @fn_ir.uses_ic
-      # Cached thread-local address in x28.
+      addend -= @ic_offset
       if addend == 0
-        @a.mov_r(rd, R_X28)
+        @a.mov_r(rd, R_X28) if rd != R_X28
       else
         @a.add_sp_imm(rd, R_X28, addend, R_X17)
       return nil
@@ -827,6 +1028,12 @@ use ./par
     nil
 
   # Load 64-bit integer/ptr operand `(kind, val)` into `rd`
+  # A just-written slot and its source register still agree until the
+  # next instruction or label. Only reuse the requested register. Other
+  # scratch choices may be clobbered while staging the second operand.
+  -> slot_copy_live?(slot, rd)
+    @copy_end == @a.buf.len && @copy_end != @a.last_bind && @copy_slot == slot && @copy_source == rd
+
   -> load_op64(rd, kind, val, ty = 64)
     if kind == LLOP_VAL
       raw_sl = @fn_ir.val_slot[val]
@@ -838,10 +1045,11 @@ use ./par
         else
           @a.ldr_w(rd, R_SP, spill_offset(raw_sl), R_X17)
         return nil
-      if pr != nil
-        @a.mov_r(rd, pr) if rd != pr
-      else
-        @a.ldr_x(rd, R_SP, spill_offset(raw_sl), R_X17)
+      if !slot_copy_live?(raw_sl, rd)
+        if pr != nil
+          @a.mov_r(rd, pr) if rd != pr
+        else
+          @a.ldr_x(rd, R_SP, spill_offset(raw_sl), R_X17)
       # Canonicalize narrow integer widths if needed
       if ty == LLTY_I1
         @a.and_xi(rd, rd, 1)
@@ -865,6 +1073,10 @@ use ./par
       @a.mov_r(pr, rs) if pr != rs
     else
       @a.str_x(rs, R_SP, spill_offset(raw_sl), R_X17)
+    if @do_peephole && pr != rs && rs != R_X17
+      @copy_end = @a.buf.len
+      @copy_slot = raw_sl
+      @copy_source = rs
     nil
 
   # Return promoted GPR directly for 64-bit/ptr SSA values, else materialize into `scratch_r`.
@@ -872,6 +1084,9 @@ use ./par
     if kind == LLOP_VAL && (ty == LLTY_I64 || ty == LLTY_PTR)
       pr = @slot_reg_g[@fn_ir.val_slot[val]]
       return pr if pr != nil
+    if kind == LLOP_IMM && @loop_constants != nil && ty == LLTY_I64
+      reg = @loop_constants[val]
+      return reg if reg != nil
     load_op64(scratch_r, kind, val, ty)
     scratch_r
 
@@ -886,17 +1101,16 @@ use ./par
     if kind == LLOP_VAL
       pr = @slot_reg_g[@fn_ir.val_slot[val]]
       return pr if pr != nil
-      @a.ldr_x(scratch_r, R_SP, spill_offset(@fn_ir.val_slot[val]), R_X17)
+      load_op64(scratch_r, kind, val, LLTY_I64)
       return scratch_r
-    load_op64(scratch_r, kind, val, LLTY_I64)
-    scratch_r
+    reg_op64(scratch_r, kind, val)
 
   # Return canonical `i1` (`0` or `1`) operand directly in its promoted GPR (zero redundant `and #1`!).
   -> reg_op_i1(scratch_r, kind, val)
     if kind == LLOP_VAL
       pr = @slot_reg_g[@fn_ir.val_slot[val]]
       return pr if pr != nil
-      @a.ldr_x(scratch_r, R_SP, spill_offset(@fn_ir.val_slot[val]), R_X17)
+      load_op64(scratch_r, kind, val, LLTY_I64)
       return scratch_r
     if kind == LLOP_IMM
       @a.movz_x(scratch_r, val & 1)
@@ -915,13 +1129,7 @@ use ./par
       @a.mov_r(R_X0, res_r)
       @return_ready = true
       return nil
-    raw_sl = @fn_ir.val_slot[val_id]
-    pr = @slot_reg_g[raw_sl]
-    if pr != nil
-      @a.mov_r(pr, res_r) if pr != res_r
-    else
-      @a.str_x(res_r, R_SP, spill_offset(raw_sl), R_X17)
-    nil
+    store_val64(val_id, res_r)
 
   # Load 128-bit / `<2 x i64>` operand `(kind, val)` into `(rd_lo, rd_hi)`
   -> load_op128(rd_lo, rd_hi, kind, val)
@@ -1053,25 +1261,46 @@ use ./par
       @a.str_d(ds, R_SP, spill_offset(raw_sl), R_X17)
     nil
 
+  -> phi_arg(ph, pred)
+    j = 0
+    while j < ph.extra.size()
+      return ph.extra[j] if ph.extra[j][0] == pred
+      j += 1
+    nil
+
   # Jump directly to the join if every incoming value is already
   # in the slot assigned to its PHI result.
-  -> identity_edge?(pred, phis)
+  # A call-input join reads x0 even if its ordinary slot coalesced.
+  # Apply this to regional loop edges as well as global branch targets.
+  -> identity_edge?(pred, succ)
+    return false if @call_inputs != nil && @call_inputs[succ.id]
+    phis = succ.phis
     slots = @fn_ir.val_slot
     pi = 0
     while pi < phis.size()
       ph = phis[pi]
       return false if ph.ty != LLTY_I64 && ph.ty != LLTY_PTR && !(@whole_vecs && ll_fp_bank?(ph.ty))
-      j = 0
-      while j < ph.extra.size() && ph.extra[j][0] != pred
-        j += 1
-      return false if j == ph.extra.size()
-      arg = ph.extra[j]
-      return false if arg[1] != LLOP_VAL || slots[ph.dst] < 0 || slots[ph.dst] != slots[arg[2]]
+      arg = phi_arg(ph, pred)
+      return false if arg == nil || arg[1] != LLOP_VAL || slots[ph.dst] < 0 || slots[ph.dst] != slots[arg[2]]
       pi += 1
+    true
+
+  -> call_predecessors
+    if @call_preds == nil
+      @call_preds = ll_live_predecessors(@fn_ir.blocks, nil)
+      # Charge even failed searches. Nested or irreducible loops may
+      # otherwise walk the same large subgraph once per PHI block.
+      @region_budget = 4 * @fn_ir.blocks.size()
+    @call_preds
+
+  -> region_block_available?(id)
+    return false if @region_budget <= 0 || (@lowered != nil && @lowered[id])
+    @region_budget -= 1
     true
 
   # Return branch target label for jumping from `pred_bid` -> `succ_bid` (creating a PHI copy thunk if `succ` has PHIs!)
   -> branch_target_label(pred_bid, succ_bid)
+    return @call_region.target(pred_bid, succ_bid) if @call_region != nil
     succ = @fn_ir.blocks[succ_bid]
     if succ.phis.size() == 0
       # Inlined void wrappers often leave a chain of empty exit blocks.
@@ -1101,7 +1330,7 @@ use ./par
               if last.v2 < succ.id && @fn_ir.blocks[last.v2].phis.size() > 0
                 return target
       return @blk_labels[succ_bid]
-    if @do_peephole && identity_edge?(pred_bid, succ.phis)
+    if @do_peephole && identity_edge?(pred_bid, succ)
       return @blk_labels[succ_bid]
     key = pred_bid.to_s() + ":" + succ_bid.to_s()
     existing = @edge_labels[key]
@@ -1314,7 +1543,11 @@ use ./par
     if width == 0
       @a.logical_imm(:and, 64, rd, rn, enc)
       @a.movk_x(rd, tag, 3)
-    elsif rd != rn && width < 48
+    elsif width == 48
+      # MOVK overwrites exactly the bits the mask would have cleared.
+      @a.mov_r(rd, rn) if rd != rn
+      @a.movk_x(rd, tag, 3)
+    elsif rd != rn
       # MOVZ clears the gap between the payload and the tag.
       @a.movz_x(rd, tag, 3)
       @a.bfxil_x(rd, rn, 0, width)
@@ -1412,6 +1645,37 @@ use ./par
     commit_dst64(ins.dst, rd)
     true
 
+  # Positive non-power-of-two divisor d. With k = floor(log2 d), rounding
+  # 2^(64+k)/d up introduces error < 2^63/2^(64+k) < 1/d for every i64.
+  # The product therefore never crosses another quotient boundary. A
+  # negative exact multiple lands just below its quotient, so adding the
+  # sign bit after floor division implements truncation towards zero too.
+  -> emit_signed_const_div(ins)
+    d = ins.v1
+    k = 0
+    v = d
+    while v > 1
+      v = v >> 1
+      k += 1
+    wide = (1 ## int) << 64
+    # Keep the division at arbitrary precision. Only the result fits i64.
+    reciprocal = ((wide << k) + d - 1) / d
+    multiplier = (reciprocal - wide) ## i64
+    x = reg_op_raw(R_X9, ins.k0, ins.v0)
+    rd = dst_reg64(ins.dst)
+    # The unsigned multiplier's high bit is set. SMULH uses m - 2^64.
+    @a.mov_imm64(R_X10, multiplier)
+    @a.smulh_x(R_X11, x, R_X10)
+    @a.add_r(R_X11, R_X11, x)
+    @a.asr_xi(R_X11, R_X11, k)
+    if ins.op == :srem
+      @a.add_r(R_X11, R_X11, x, 63, 1)
+      @a.mov_imm64(R_X10, d)
+      @a.msub_x(rd, R_X11, R_X10, x)
+    else
+      @a.add_r(rd, R_X11, x, 63, 1)
+    commit_dst64(ins.dst, rd)
+
   # MADD and MSUB have the same wrapping semantics as the individual
   # operations. A mask on the product can also disappear if the only use
   # of the sum retains a low field wholly preserved by that mask.
@@ -1475,6 +1739,27 @@ use ./par
     lhs = reg_op64(R_X10, k, v)
     kind = ins.op == :shl ? 0 : (ins.op == :lshr ? 1 : 2)
     @a.cmp_r(lhs, src, ins.v1, kind)
+    emit_conditional_edge(bid, br, lla64_icmp_cc(cmp.pred))
+    true
+
+  # A high-field equality against a small negative signed value needs
+  # only ASR and CMN. Compare the full field and keep the original edges.
+  -> try_high_mask_branch?(bid, ins, insts, ii)
+    return false if ii + 2 != insts.size() || ins.k0 != LLOP_VAL || ins.k1 != LLOP_IMM || ins.v1 >= 0
+    cmp = insts[ii]
+    return false if cmp.op != :icmp || cmp.ty != LLTY_I64 || (cmp.pred != :eq && cmp.pred != :ne)
+    return false if cmp.k0 != LLOP_VAL || cmp.v0 != ins.dst || cmp.k1 != LLOP_IMM || cmp.v1 >= 0
+    br = insts[ii + 1]
+    return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst
+    uses = @fn_ir.val_uses
+    return false if uses == nil || uses[ins.dst] != 1 || uses[cmp.dst] != 1
+    shift = lla64_low_ones_width(ins.v1 ^ -1)
+    return false if shift < 1 || shift > 63 || (cmp.v1 & ins.v1) != cmp.v1
+    imm = 0 - (cmp.v1 >> shift)
+    return false if imm < 1 || imm > 4095
+    src = reg_op64(R_X9, ins.k0, ins.v0)
+    @a.asr_xi(R_X9, src, shift)
+    @a.cmn_i(R_X9, imm)
     emit_conditional_edge(bid, br, lla64_icmp_cc(cmp.pred))
     true
 
@@ -1575,7 +1860,8 @@ use ./par
         return -1 if ins.pred != :eq && ins.pred != :ne
         return i if ins.k0 == LLOP_VAL && ins.v0 == mask.dst && ins.k1 == LLOP_IMM && ins.v1 == 0
         return -1
-      return -1 if ins.op != :add && ins.op != :mul && ins.op != :ashr && ins.op != :lshr
+      neg = ins.op == :sub && ins.k0 == LLOP_IMM && ins.v0 == 0 && ins.k1 == LLOP_VAL
+      return -1 if !neg && ins.op != :add && ins.op != :mul && ins.op != :ashr && ins.op != :lshr
       i += 1
     -1
 
@@ -1792,6 +2078,14 @@ use ./par
     return 0 if !@do_peephole || @fn_ir.val_uses == nil
     count = @fn_ir.val_uses[dst]
     return 0 if count < 1 || ii + count > insts.size()
+    # A select can compute -x immediately after the comparison. Skip
+    # that instruction only if the select below can consume it as CNEG.
+    first = ii
+    if neg == nil && count == 1 && ii + 1 < insts.size()
+      candidate = insts[ii]
+      if candidate.op == :sub && candidate.ty == LLTY_I64 && candidate.k0 == LLOP_IMM && candidate.v0 == 0 && candidate.k1 == LLOP_VAL && @fn_ir.val_uses[candidate.dst] == 1
+        neg = candidate
+        ii += 1
     # A pending negation can be folded only if a select reads both x and
     # -x. The use of x keeps its original register live up to the select.
     negate_at = -1
@@ -1835,13 +2129,14 @@ use ./par
         @a.csel_x(rd, r1, r2, cc)
       commit_dst64(user.dst, rd)
       i += 1
-    count
+    count + (ii - first)
 
   # Branch on two comparisons without saving Boolean temporaries.
   # CCMP conditionally performs the second compare. If it is skipped,
   # supply flags that make the final condition false for AND, true for OR.
   -> try_compare_pair?(bid, insts)
-    first = insts[0]; second = insts[1]; both = insts[2]; br = insts[3]
+    n = insts.size()
+    first = insts[0]; second = insts[n - 3]; both = insts[n - 2]; br = insts[n - 1]
     return false if first.op != :icmp || second.op != :icmp || first.ty != LLTY_I64 || second.ty != LLTY_I64
     return false if first.k0 != LLOP_VAL || second.k0 != LLOP_VAL
     return false if first.k1 != LLOP_VAL && first.k1 != LLOP_IMM
@@ -1851,21 +2146,28 @@ use ./par
     return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != both.dst
     uses = @fn_ir.val_uses
     return false if uses == nil || uses[first.dst] != 1 || uses[second.dst] != 1 || uses[both.dst] != 1
+    # A tag test often precedes a masked-pointer null test. AND (unlike
+    # ANDS) preserves the first compare's flags. Keep the masked value
+    # in its assigned home since it can also feed the taken branch.
+    if n == 5
+      mask = insts[1]
+      return false if mask.op != :and || mask.ty != LLTY_I64 || mask.k0 != LLOP_VAL || mask.k1 != LLOP_IMM || mask.dst != second.v0
+      enc = a64_encode_bitmask_imm(mask.v1, 64)
+      return false if enc < 0
     cc = lla64_icmp_cc(second.pred)
     invert = both.op == :or ? 1 : 0
     test = lla64_icmp_cc(first.pred) ^ invert
-    # NZCV = 0000 satisfies NE, LO, LS, GE and GT. Set Z, C or N
-    # for the remaining predicates.
-    need = cc ^ (invert ^ 1)
-    flags = 0
-    flags = 4 if need == CC_EQ || need == CC_LE
-    flags = 2 if need == CC_HS || need == CC_HI
-    flags = 8 if need == CC_LT
+    flags = lla64_flags_for(cc ^ (invert ^ 1))
     a = reg_op64(R_X9, first.k0, first.v0)
     if first.k1 == LLOP_IMM && first.v1 >= 0 && first.v1 <= 4095
       @a.cmp_i(a, first.v1)
     else
       @a.cmp_r(a, reg_op64(R_X10, first.k1, first.v1))
+    if n == 5
+      src = reg_op64(R_X9, mask.k0, mask.v0)
+      dst = dst_reg64(mask.dst)
+      @a.logical_imm(:and, 64, dst, src, enc)
+      commit_dst64(mask.dst, dst)
     b = reg_op64(R_X9, second.k0, second.v0)
     if second.k1 == LLOP_IMM && second.v1 >= 0 && second.v1 <= 31
       @a.ccmp_xi(b, second.v1, flags, test)
@@ -1914,6 +2216,112 @@ use ./par
     return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst
     @fn_ir.val_uses != nil && @fn_ir.val_uses[cmp.dst] == 1
 
+  # Thread a loop's continue edge through a one-increment latch. The
+  # latch PHI may use a different register from the header PHI, even
+  # when the value is unchanged on this path. Require the composed
+  # copies to be identities and leave the other path's moves intact.
+  -> try_continue_edge?(bid, taken, other, cond, test_reg)
+    blocks = @fn_ir.blocks
+    tail = blocks[taken]
+    return false if tail.phis.empty?() || tail.insts.size() != 2 || tail.insts[1].op != :br
+    hdr = blocks[tail.insts[1].v0]
+    return false if hdr.id >= bid || hdr.insts.size() != 2 || hdr.phis.size() != tail.phis.size() + 1
+    return false if @lowered != nil && (@lowered[hdr.id] || @lowered[taken])
+    inc = tail.insts[0]
+    return false if inc.op != :add || inc.ty != LLTY_I64 || inc.k0 != LLOP_VAL || inc.k1 != LLOP_IMM
+    return false if inc.v1 <= 0 || inc.v1 > 4095 || @fn_ir.val_uses[inc.dst] != 1
+    cmp = hdr.insts[0]
+    br = hdr.insts[1]
+    return false if cmp.op != :icmp || cmp.ty != LLTY_I64 || cmp.k0 != LLOP_VAL || cmp.v0 != inc.v0
+    return false if cmp.k1 != LLOP_VAL || br.op != :cond_br || br.v1 != bid || br.v2 == bid
+    return false if br.k0 != LLOP_VAL || br.v0 != cmp.dst || @fn_ir.val_uses[cmp.dst] != 1
+    slots = @fn_ir.val_slot
+    idx = @slot_reg_g[slots[inc.v0]]
+    return false if idx == nil || slots[inc.dst] != slots[inc.v0] || !blocks[bid].phis.empty?()
+    inputs = {}
+    tail.phis.each ->(ph)
+      return false if ph.ty != LLTY_I64 || @fn_ir.val_uses[ph.dst] != 1
+      arg = phi_arg(ph, bid)
+      return false if arg == nil || arg[1] != LLOP_VAL
+      inputs[ph.dst] = arg[2]
+    hdr.phis.each ->(ph)
+      arg = phi_arg(ph, tail.id)
+      return false if ph.ty != LLTY_I64 || arg == nil || arg[1] != LLOP_VAL
+      if ph.dst == inc.v0
+        return false if arg[2] != inc.dst
+      elsif inputs[arg[2]] != ph.dst
+        return false
+    target = branch_target_label(bid, other)
+    cond == CC_EQ ? @a.cbnz_x(test_reg, target) : @a.cbz_x(test_reg, target)
+    @a.add_i(idx, idx, inc.v1)
+    @a.cmp_r(idx, reg_op64(R_X10, cmp.k1, cmp.v1))
+    @a.b_cond(lla64_icmp_cc(cmp.pred), @blk_labels[bid])
+    @a.b(branch_target_label(hdr.id, br.v2))
+    true
+
+  # A chain of guards can send the same values back to a loop header
+  # from many blocks. Put one copy sequence beside the first guard.
+  # Include the destination, operand kinds and values in PHI order.
+  -> latch_copy_key(pred, dest)
+    # Local copies trade a fallthrough for a shorter branch. Keep the
+    # old layout for small functions. Use the same 32 bytes per block
+    # estimate as the assembler buffer until we know the actual size.
+    return nil if @fn_ir.blocks.size() < 256 && @a.buf.len < 8192
+    return nil if dest >= pred || @a.labels[@blk_labels[dest]] < 0
+    phis = @fn_ir.blocks[dest].phis
+    return nil if phis.empty?() || phis.size() > 2 || phis[0].extra.size() < 3
+    return nil if identity_edge?(pred, @fn_ir.blocks[dest])
+    key = "latch:" + dest.to_s()
+    i = 0
+    while i < phis.size()
+      ph = phis[i]
+      return nil if ph.ty != LLTY_I64 && ph.ty != LLTY_PTR
+      arg = phi_arg(ph, pred)
+      return nil if arg == nil || (arg[1] != LLOP_VAL && arg[1] != LLOP_IMM)
+      key = key + ":" + arg[1].to_s() + "/" + arg[2].to_s()
+      i += 1
+    key
+
+  # Combine a conditional backedge and a high-tag test that returns
+  # to the same PHIs. The tag can only be tested when the first check
+  # misses. ASR leaves NZCV alone and CCMN can encode a small negative
+  # tag without materializing the mask or the comparison constant.
+  -> tagged_latch(bid, taken, other, cond, latch)
+    blocks = @fn_ir.blocks
+    guard = blocks[other]
+    ops = guard.insts
+    return nil if other <= bid || !guard.phis.empty?() || ops.size() != 3 || @fn_ir.val_uses == nil
+    mask = ops[0]
+    test = ops[1]
+    br = ops[2]
+    return nil if mask.op != :and || mask.ty != LLTY_I64 || mask.k0 != LLOP_VAL || mask.k1 != LLOP_IMM || mask.v1 != -281474976710656
+    return nil if test.op != :icmp || test.pred != :eq || test.ty != LLTY_I64 || test.k0 != LLOP_VAL || test.v0 != mask.dst || test.k1 != LLOP_IMM
+    tag = 0 - (test.v1 >> 48)
+    return nil if tag < 1 || tag > 31 || (test.v1 & 0xFFFF_FFFF_FFFF) != 0
+    return nil if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != test.dst || br.v2 != taken || @fn_ir.val_uses[mask.dst] != 1
+    @switch_preds = ll_incoming_counts(blocks) if @switch_preds == nil
+    return nil if @switch_preds[other] != 1 || @a.labels[@blk_labels[other]] >= 0 || latch_copy_key(other, taken) != latch
+    # An inlined helper may check the same condition again. Bypass
+    # it only when its other edge performs the very same copies.
+    dest = br.v1
+    repeated = @fn_ir.val_uses[test.dst] == 2
+    if repeated
+      check = blocks[dest]
+      return nil if !check.phis.empty?() || check.insts.size() != 1 || @switch_preds[dest] != 1 || @a.labels[@blk_labels[dest]] >= 0
+      again = check.insts[0]
+      return nil if again.op != :cond_br || again.k0 != LLOP_VAL || again.v0 != test.dst || again.v2 != taken || latch_copy_key(dest, taken) != latch
+      dest = again.v1
+    elsif @fn_ir.val_uses[test.dst] != 1
+      return nil
+    return nil if !blocks[dest].phis.empty?() || (@lowered != nil && (@lowered[other] || @lowered[br.v1] || @lowered[dest]))
+    src = reg_op64(R_X9, mask.k0, mask.v0)
+    @a.asr_xi(R_X9, src, 48)
+    @a.ccmn_xi(R_X9, tag, 0, cond ^ 1)
+    @lowered = {} if @lowered == nil
+    @lowered[other] = true
+    @lowered[br.v1] = true if repeated
+    dest
+
   # Keep copies for the fallthrough edge directly after the conditional
   # branch. The branch must skip them, and other predecessors must land
   # after them. A rotated latch still selects PHI inputs from the header.
@@ -1922,14 +2330,35 @@ use ./par
     taken = invert ? cbr.v2 : cbr.v1
     other = invert ? cbr.v1 : cbr.v2
     cond = invert ? (cc ^ 1) : cc
-    target = branch_target_label(bid, taken)
     near_br = @fn_ir.blocks.size() < 2000
+    if near_br && test_reg != -1 && @call_region == nil && other == @fallthrough_bid && @do_peephole && @opt_cfg.opt_level >= 3
+      return nil if try_continue_edge?(bid, taken, other, cond, test_reg)
+    latch = nil
+    if near_br && @call_region == nil && @do_peephole && @opt_cfg.opt_level >= 3
+      latch = latch_copy_key(bid, taken)
+    target = latch == nil ? branch_target_label(bid, taken) : @edge_labels[latch]
+    local_copy = target == nil
+    if local_copy
+      if test_reg == -1 && other == @fallthrough_bid
+        dest = tagged_latch(bid, taken, other, cond, latch)
+        if dest != nil
+          other = dest
+          cond = CC_NE
+      target = @a.new_label()
+      cond = cond ^ 1
     if test_reg == -1
       near_br ? @a.b_cond(cond, target) : @a.b_cond_far(cond, target)
     elsif cond == CC_EQ
       near_br ? @a.cbz_x(test_reg, target) : @a.cbz_x_far(test_reg, target)
     else
       near_br ? @a.cbnz_x(test_reg, target) : @a.cbnz_x_far(test_reg, target)
+    if local_copy
+      copy = @a.new_label()
+      @edge_labels[latch] = copy
+      @a.bind(copy)
+      emit_phi_moves_for_edge(bid, taken)
+      @a.b(@blk_labels[taken])
+      @a.bind(target)
     if other == @fallthrough_bid
       emit_phi_moves_for_edge(bid, other) if @fn_ir.blocks[other].phis.size() > 0
     else
@@ -2052,6 +2481,9 @@ use ./par
     succ = @fn_ir.blocks[succ_bid]
     phis = succ.phis
     return nil if phis.size() == 0
+    if @call_inputs != nil && @call_inputs[succ_bid]
+      arg = phi_arg(phis[0], pred_bid)
+      return load_op64(R_X0, arg[1], arg[2], phis[0].ty)
 
     moves = []
     scalar = true
@@ -2190,52 +2622,59 @@ use ./par
     pi = 0
     while pi < @fn_ir.n_params
       pty = @fn_ir.param_tys[pi]
+      # Keep the ABI cursor for dead arguments. A later parameter can
+      # be in another bank or at a naturally aligned stack offset.
+      unused = @do_peephole && @fn_ir.val_uses != nil && @fn_ir.val_uses[pi] == 0
       if pty == LLTY_F64 || pty == LLTY_F32 || pty == LLTY_F16
         if fi < 8
-          store_val_f64(pi, fi)
+          store_val_f64(pi, fi) unless unused
           fi += 1
         else
           # stack parameters: packed on macOS as the caller packs them (stack_arg_size)
           sz = stack_arg_size(pty)
           st_off = (st_off + sz - 1) & (0 - sz)
-          if sz == 4
-            a.ldr_s(R_D16, R_FP, 16 + st_off, R_X17)
-          elsif sz == 2
-            a.ldr_h_fp(R_D16, R_FP, 16 + st_off, R_X17)
-          else
-            a.ldr_d(R_D16, R_FP, 16 + st_off, R_X17)
-          store_val_f64(pi, R_D16)
+          if !unused
+            if sz == 4
+              a.ldr_s(R_D16, R_FP, 16 + st_off, R_X17)
+            elsif sz == 2
+              a.ldr_h_fp(R_D16, R_FP, 16 + st_off, R_X17)
+            else
+              a.ldr_d(R_D16, R_FP, 16 + st_off, R_X17)
+            store_val_f64(pi, R_D16)
           st_off += sz
       elsif pty == LLTY_I128
         gi = wide_arg_start(gi)
         if gi <= 6
-          store_val128(pi, gi, gi + 1)
+          store_val128(pi, gi, gi + 1) unless unused
           gi += 2
         else
           gi = 8
           st_off = (st_off + 15) & -16
-          a.ldr_x(R_X9, R_FP, 16 + st_off, R_X17)
-          a.ldr_x(R_X10, R_FP, 24 + st_off, R_X17)
-          store_val128(pi, R_X9, R_X10)
+          if !unused
+            a.ldr_x(R_X9, R_FP, 16 + st_off, R_X17)
+            a.ldr_x(R_X10, R_FP, 24 + st_off, R_X17)
+            store_val128(pi, R_X9, R_X10)
           st_off += 16
       else
         if gi < 8
-          a.and_xi(gi, gi, 1) if pty == LLTY_I1
-          store_val64(pi, gi)
+          if !unused
+            a.and_xi(gi, gi, 1) if pty == LLTY_I1
+            store_val64(pi, gi)
           gi += 1
         else
           sz = stack_arg_size(pty)
           st_off = (st_off + sz - 1) & (0 - sz)
-          if sz == 1
-            a.ldrb(R_X9, R_FP, 16 + st_off, R_X17)
-          elsif sz == 2
-            a.ldrh(R_X9, R_FP, 16 + st_off, R_X17)
-          elsif sz == 4
-            a.ldr_w(R_X9, R_FP, 16 + st_off, R_X17)
-          else
-            a.ldr_x(R_X9, R_FP, 16 + st_off, R_X17)
-          a.and_xi(R_X9, R_X9, 1) if pty == LLTY_I1
-          store_val64(pi, R_X9)
+          if !unused
+            if sz == 1
+              a.ldrb(R_X9, R_FP, 16 + st_off, R_X17)
+            elsif sz == 2
+              a.ldrh(R_X9, R_FP, 16 + st_off, R_X17)
+            elsif sz == 4
+              a.ldr_w(R_X9, R_FP, 16 + st_off, R_X17)
+            else
+              a.ldr_x(R_X9, R_FP, 16 + st_off, R_X17)
+            a.and_xi(R_X9, R_X9, 1) if pty == LLTY_I1
+            store_val64(pi, R_X9)
           st_off += sz
       pi += 1
 
@@ -2246,12 +2685,21 @@ use ./par
         a.mov_r(R_X28, R_X0)
       else
         a.addr_tls_elf(R_X28, ic_nm)
+      a.add_sp_imm(R_X28, R_X28, @ic_offset) if @ic_offset != 0
+    if @loop_constants != nil
+      @loop_constants.keys().each ->(v)
+        a.mov_imm64(@loop_constants[v], v)
     nil
 
   # A pair has a signed scaled offset. The save area is always near
   # the top of the frame, even when locals put it beyond SP + 504.
   # Keep offsets identical for saves, restores and the assembly spill area.
   -> emit_save_pairs(restore, off, regs, first, count, fp)
+    # Paired stores can delay an independent reload when the adjacent
+    # register is a late accumulator. On M3 the shorter prologue and
+    # epilogue paid off for four or more pairs. Keep smaller saves
+    # independent when both SP-relative offsets fit.
+    split = !fp && regs != nil && @is_macho && @opt_cfg.opt_level >= 3 && (count < 8 || !@opt_cfg.apple_m3_schedule?(@is_macho))
     i = 0
     while i < count
       r = regs == nil ? first + i : regs[i]
@@ -2261,11 +2709,7 @@ use ./par
         disp = off <= 504 ? off : off - @body_frame_bytes
         if fp
           restore ? @a.ldp_d(r, r2, base, disp) : @a.stp_d(r, r2, base, disp)
-        # A paired store can make either reload wait for both values on
-        # Apple silicon. In a caller loop a late accumulator can then
-        # delay the next index. Split ordinary GPR saves at -O3 when
-        # both offsets fit the unsigned scaled immediate (0..4095).
-        elsif @is_macho && @opt_cfg.opt_level >= 3 && regs != nil && off + 8 <= 4095 * 8
+        elsif split && off + 8 <= 4095 * 8
           if restore
             @a.ldr_x(r, R_SP, off)
             @a.ldr_x(r2, R_SP, off + 8)
@@ -2289,7 +2733,7 @@ use ./par
     if @fn_ir.is_preserve_most
       off = emit_save_pairs(restore, off, nil, R_X1, 15, false)
       emit_save_pairs(restore, off, nil, R_X19, 10, false)
-    elsif @has_inline_asm
+    elsif @spill_asm
       emit_save_pairs(restore, off, nil, R_X19, 10, false)
     else
       off = emit_save_pairs(restore, off, @used_cs_g, 0, @used_cs_g.size(), false)
@@ -2374,6 +2818,63 @@ use ./par
     a.bind(l_dn)
     nil
 
+  # Pair consecutive ordinary word accesses. Each address must be the
+  # same live SSA base, optionally with a private constant GEP. No move
+  # across an intervening instruction, atomic access or volatile access.
+  -> adjacent_words(insts, start)
+    uses = @fn_ir.val_uses
+    return 0 if uses == nil
+    i = start
+    ga = insts[i]
+    if ga.op == :gep
+      return 0 if ga.k0 != LLOP_VAL || uses[ga.dst] != 1
+      i += 1
+    else
+      ga = nil
+    return 0 if i + 1 >= insts.size()
+    lo = insts[i]
+    store = lo.op == :store
+    return 0 if !store && lo.op != :load
+    return 0 if (lo.ty != LLTY_I64 && lo.ty != LLTY_PTR) || lo.guarded_access?() || lo.v2 != 0
+    return 0 if (store ? lo.k1 : lo.k0) != LLOP_VAL
+    base = store ? lo.v1 : lo.v0
+    off = 0
+    if ga != nil
+      return 0 if ga.dst != base
+      base = ga.v0
+      off = constant_gep_offset(ga)
+      return 0 if off == nil || off < -512 || off > 504 || (off & 7) != 0
+    i += 1
+    gb = insts[i]
+    high = base
+    if gb.op == :gep
+      return 0 if gb.k0 != LLOP_VAL || gb.v0 != base || uses[gb.dst] != 1 || constant_gep_offset(gb) != off + 8
+      high = gb.dst
+      i += 1
+    elsif off != -8
+      return 0
+    return 0 if i >= insts.size()
+    hi = insts[i]
+    return 0 if hi.op != lo.op || hi.ty != lo.ty || hi.guarded_access?() || hi.v2 != 0
+    if store
+      return 0 if hi.k1 != LLOP_VAL || hi.v1 != high
+      return 0 if lo.k0 != LLOP_VAL && !(lo.k0 == LLOP_IMM && lo.v0 == 0)
+      return 0 if hi.k0 != LLOP_VAL && !(hi.k0 == LLOP_IMM && hi.v0 == 0)
+      addr = reg_op64(R_X10, LLOP_VAL, base, LLTY_PTR)
+      x = lo.k0 == LLOP_IMM ? R_XZR : reg_op64(R_X9, lo.k0, lo.v0, lo.ty)
+      y = hi.k0 == LLOP_IMM ? R_XZR : reg_op64(R_X11, hi.k0, hi.v0, hi.ty)
+      @a.stp_x(x, y, addr, off)
+    else
+      return 0 if hi.k0 != LLOP_VAL || hi.v0 != high
+      x = dst_reg64(lo.dst, R_X9)
+      y = dst_reg64(hi.dst, R_X11)
+      return 0 if x == y
+      addr = reg_op64(R_X10, LLOP_VAL, base, LLTY_PTR)
+      @a.ldp_x(x, y, addr, off)
+      commit_dst64(lo.dst, x)
+      commit_dst64(hi.dst, y)
+    i + 1 - start
+
   # ARM64 integer loads already clear the high bits. Keep an adjacent
   # widening conversion in the load when no other use needs the raw value.
   # Return the number of consumed instructions, or zero for an address
@@ -2385,7 +2886,8 @@ use ./par
       # A byte index into a word array uses the unscaled address form.
       return 0 if stride != size && !(stride == 1 && size == 8)
     else
-      return 0 if offset < 0 || (offset & (size - 1)) != 0 || offset >= (4096 * size)
+      if size != 8 || offset < -256 || offset > 255
+        return 0 if offset < 0 || (offset & (size - 1)) != 0 || offset >= (4096 * size)
     signed = false
     dst = load.dst
     if @do_peephole && pos < insts.size() && size < 8 && ty != LLTY_I1 && !load.guarded_access?()
@@ -2699,11 +3201,105 @@ use ./par
     a.bind(done)
     true
 
-  # x0 holds the receiver, followed by the method name or index if
-  # present. The cache is last. Keep all arguments intact on misses.
-  -> try_native_call?(ins, sym, kind)
+  # w_array_byte_sum(arr, first, last). A dot product with ones sums
+  # four bytes per lane. Limit the entire reduction to 2^24 bytes so
+  # even an all-255 input fits u32. Keep x0..x2 for the runtime on a
+  # missed guard, including short ranges and empty outer reductions.
+  -> try_array_byte_sum?(ins, sym)
+    return false if !@do_simd || @opt_cfg.opt_level < 3 || !@opt_cfg.apple_m3_schedule?(@is_macho)
+    return false if !@opt_cfg.cpu().has?("dotprod") || !@opt_cfg.pass_enabled?("unroll-loops")
+    args = ins.extra
+    return false if ins.ty2 >= 0 || args == nil || args.size() != 3
+    return false if args[0][0] != LLTY_I64 || args[1][0] != LLTY_I64 || args[2][0] != LLTY_I64
+    a = @a
+    slow = a.new_label()
+    group = a.new_label()
+    tail = a.new_label()
+    done = a.new_label()
+    # Whole-view reductions start at zero. The signed lower-bound
+    # check on the count also rejects empty and reversed ranges.
+    from_zero = args[1][1] == LLOP_IMM && args[1][2] == 0
+    count = from_zero ? R_X2 : R_X10
+    a.movz_x(R_X10, 0xFFF4)
+    a.cmp_r(R_X10, R_X0, 48, 1)
+    a.b_cond(CC_NE, slow)
+    if !from_zero
+      a.tbnz(R_X1, 63, slow)
+      a.cmp_r(R_X1, R_X2)
+      a.b_cond(CC_GE, slow)
+    a.and_xi(R_X9, R_X0, 0x0000_FFFF_FFFF_FFF0)
+    a.ldrb(R_X10, R_X9, 1)
+    a.cmp_i(R_X10, 8)
+    a.b_cond(CC_NE, slow)
+    a.ldrsw(R_X10, R_X9, 8)
+    a.cmp_r(R_X2, R_X10)
+    a.b_cond(CC_GT, slow)
+    a.sub_r(count, R_X2, R_X1) if !from_zero
+    a.cmp_i(count, 64)
+    a.b_cond(CC_LT, slow)
+    a.mov_imm64(R_X11, 16777216)
+    a.cmp_r(count, R_X11)
+    a.b_cond(CC_HI, slow)
+    a.ldrsw(R_X11, R_X9, 4)
+    a.ldr_x(R_X9, R_X9, 16)
+    a.add_r(R_X9, R_X9, R_X11)
+    a.add_r(R_X9, R_X9, R_X1) if !from_zero
+    a.lsr_xi(R_X11, count, 6)
+    a.movz_x(R_X12, 1)
+    a.dup_16b_g(R_D16, R_X12)
+    i = 0
+    while i < 4
+      a.movi_zero_16b(R_D4 + i)
+      i += 1
+    a.bind_loop(group)
+    a.ldp_q(R_D2, R_D3, R_X9, 32)
+    a.ldp_q_post(R_D0, R_D1, R_X9, 64)
+    i = 0
+    while i < 4
+      a.udot_4s(R_D4 + i, R_D0 + i, R_D16)
+      i += 1
+    a.subs_i(R_X11, R_X11, 1)
+    a.b_cond(CC_NE, group)
+    a.add_4s(R_D4, R_D4, R_D5)
+    a.add_4s(R_D6, R_D6, R_D7)
+    a.add_4s(R_D4, R_D4, R_D6)
+    a.addv_4s(R_D4, R_D4)
+    a.fmov_w_s(R_X0, R_D4)
+    a.and_xi(R_X10, count, 63)
+    a.cbz_x(R_X10, done)
+    a.bind(tail)
+    a.ldrb(R_X11, R_X9)
+    a.add_i(R_X9, R_X9, 1)
+    a.add_r(R_X0, R_X0, R_X11)
+    a.subs_i(R_X10, R_X10, 1)
+    a.b_cond(CC_NE, tail)
+    a.b(done)
+    a.bind(slow)
+    a.bl_sym(sym)
+    a.bind(done)
+    true
+
+  # x0 holds the receiver. The cache is last. Restore a deferred
+  # literal selector in x1 before handing a miss to the runtime.
+  -> try_native_call?(ins, sym, kind, insts, after, deferred_name, direct_hit)
     return false if ins.ty != LLTY_I64
+    return try_array_byte_sum?(ins, sym) if kind == :byte_sum
     return try_bit_query?(ins, sym) if kind == :bit_query
+    if kind == :loop_add
+      args = ins.extra
+      return false if ins.ty2 >= 0 || args == nil || args.size() != 3
+      return false if args[0][0] != LLTY_I64 || args[1][0] != LLTY_I64 || args[2][0] != LLTY_I64
+      # For a dynamic delta, only the ownership pass's private seed
+      # sentinel lets us omit the borrow check. Zero selects that form.
+      zero = ll_wrap_i64(0xFFFA000000000000)
+      step = 0
+      if args[1][1] == LLOP_IMM
+        step = args[1][2] - zero
+        return false if step <= 0 || step >= 4096
+      elsif args[1][1] != LLOP_VAL || args[2][1] != LLOP_IMM || args[2][2] != zero
+        return false
+      lla64_loop_increment(@a, sym, step)
+      return true
     if kind == :sort_i32
       return false if ins.ty2 >= 0 || ins.extra == nil || ins.extra.size() != 1 || ins.extra[0][0] != LLTY_I64
       @a.bl_sym(@is_macho ? ("_" + LLA64_SORT_NAME) : LLA64_SORT_NAME)
@@ -2720,7 +3316,7 @@ use ./par
     return false if kind == :to_float
     if kind == :index_i64
       return false if ins.pred != :loop_index || !lla64_binary_i64_signature?(ins)
-      emit_hash_index_i64(sym)
+      emit_hash_index_i64(sym, tagged_integer_key?(ins.extra[1], insts, after))
       return true
     if kind == :integer_add
       return false if ins.pred != :integer_add || !lla64_binary_i64_signature?(ins)
@@ -2731,6 +3327,7 @@ use ./par
       @a.bl_sym(@is_macho ? ("_" + LLA64_GCD_NAME) : LLA64_GCD_NAME)
       return true
     args = ins.extra
+    paired = @mod_info.sym_list[ins.v0].starts_with?("w_method_call_pic_")
     cache = kind == :size ? 1 : (kind == :index ? 2 : kind + 2)
     return false if ins.ty2 >= 0 && ins.ty2 <= cache
     return false if args.size() != cache + 1 || args[cache][0] != LLTY_PTR
@@ -2741,6 +3338,7 @@ use ./par
     a = @a
     fallback = a.new_label()
     done = a.new_label()
+    primary = nil
     if kind == :index
       emit_boxed_index(fallback, R_X1, fallback, nil)
     elsif kind == 0 && args[1][1] == LLOP_IMM && (args[1][2] | 1) == (0xFFF9_0006_65F6_F749 ## i64) && @mod_info.native_calls[:type_table]
@@ -2752,7 +3350,7 @@ use ./par
       emit_boxed_index(fallback, R_X2, other, cache)
       a.b(done)
       a.bind(other)
-      emit_cached_method(cache, kind, fallback)
+      primary = emit_cached_method(cache, kind, fallback, paired)
     elsif kind == :size
       # Arrays store their length as a nonnegative i32 at offset 8.
       a.asr_xi(R_X9, R_X0, 48)
@@ -2763,17 +3361,45 @@ use ./par
       a.movz_x(R_X0, 0xFFFA, 3)
       a.orr_r(R_X0, R_X0, R_X10)
     else
-      emit_cached_method(cache, kind, fallback)
+      primary = emit_cached_method(direct_hit ? R_X28 : cache, kind, fallback, paired, direct_hit)
     a.b(done)
     a.bind(fallback)
+    if direct_hit
+      a.mov_r(R_X3, R_X28)
+      a.mov_r(R_X2, R_X1)
+    a.mov_imm64(R_X1, deferred_name) if deferred_name != nil
     a.bl_sym(sym)
+    if primary != nil
+      a.b(done)
+      a.bind(primary)
+      emit_method_hit(direct_hit ? R_X28 : cache, kind, fallback, direct_hit)
     a.bind(done)
     true
+
+  # A freshly packed i48 already proved the key tag. Check both the
+  # payload mask and the tag and follow the exact SSA operands. OR
+  # alone does not prove this when the input can have high bits set.
+  -> tagged_integer_key?(key, insts, after)
+    return false if key[1] != LLOP_VAL || after < 3
+    tag = insts[after - 2]
+    payload = insts[after - 3]
+    return false if tag.dst != key[2] || tag.op != :or || tag.ty != LLTY_I64
+    return false if tag.k1 != LLOP_IMM || tag.v1 != -1688849860263936
+    return false if tag.k0 != LLOP_VAL || tag.v0 != payload.dst || payload.op != :and
+    payload.ty == LLTY_I64 && payload.k1 == LLOP_IMM && payload.v1 >= 0 && payload.v1 < 281474976710656
+
+  # Select a schedule from the target, independent of the compiler host.
+  # A tuning request must never enable unavailable instructions.
+  -> integer_probe
+    cpu = @opt_cfg.cpu()
+    return :scalar if !@do_simd || cpu.arch != "arm64" || !cpu.has?("neon")
+    return :m3 if @opt_cfg.apple_m3_schedule?(@is_macho)
+    :neon
 
   # WHash stores u32 dense indices, then uses those to index parallel
   # key/value arrays. Keep x0 and x1 intact for w_index_raw_i64 until
   # we have an exact match and a small integer to unbox.
-  -> emit_hash_index_i64(sym)
+  -> emit_hash_index_i64(sym, integer)
     a = @a
     slow = a.new_label()
     done = a.new_label()
@@ -2789,28 +3415,115 @@ use ./par
     a.and_xi(R_X10, R_X9, (0xFFFF_0000_0000_000F ## i64))
     a.cbnz_x(R_X10, array)
     a.cbz_x(R_X9, slow)
-    a.asr_xi(R_X10, R_X1, 48)
-    a.cmn_i(R_X10, 6)
-    a.b_cond(CC_EQ, mix)
-    a.cmn_i(R_X10, 7)
-    a.b_cond(CC_NE, hash_slow)
-    a.ubfx_x(R_X11, R_X1, 1, 3)
-    a.cmp_i(R_X11, 5)
-    a.b_cond(CC_HI, hash_slow)
+    short_key = nil
+    if !integer
+      a.asr_xi(R_X10, R_X1, 48)
+      a.cmn_i(R_X10, 6)
+      short_key = a.new_label()
+      a.b_cond(CC_NE, short_key)
+    # The insertion ordinal is a useful first guess for a dense integer
+    # domain. Verify the full tagged key: deletion, compaction, arbitrary
+    # insertion order and mixed keys need no new table invariant.
+    a.ubfx_x(R_X11, R_X1, 0, 48)
+    a.ldr_w(R_X12, R_X9, 12)
+    a.cmp_r(R_X11, R_X12)
+    a.b_cond(CC_HS, mix)
+    a.ldp_x(R_X13, R_X14, R_X9, 16)
+    a.ldr_x_idx(R_X17, R_X13, R_X11)
+    a.cmp_r(R_X17, R_X1)
+    a.b_cond(CC_NE, mix)
+    a.ldr_x_idx(R_X16, R_X14, R_X11)
+    a.b(unbox)
+    if !integer
+      a.bind(short_key)
+      a.cmn_i(R_X10, 7)
+      a.b_cond(CC_NE, hash_slow)
+      a.ubfx_x(R_X11, R_X1, 1, 3)
+      a.cmp_i(R_X11, 5)
+      a.b_cond(CC_HI, hash_slow)
+
 
     # w_rt_hash_value_fast uses SplitMix64 on the entire tagged word.
+    strategy = integer_probe()
+    constants = nil
     a.bind(mix)
+    if strategy == :m3
+      constants = a.new_label()
+      a.adr(R_X12, constants)
+      a.ldp_x(R_X12, R_X16, R_X12)
     a.eor_r(R_X11, R_X1, R_X1, 30, 1)
-    a.mov_imm64(R_X12, -4658895280553007687)
+    a.mov_imm64(R_X12, -4658895280553007687) if constants == nil
     a.mul_x(R_X11, R_X11, R_X12)
     a.eor_r(R_X11, R_X11, R_X11, 27, 1)
-    a.mov_imm64(R_X12, -7723592293110705685)
-    a.mul_x(R_X11, R_X11, R_X12)
+    a.mov_imm64(R_X16, -7723592293110705685) if constants == nil
+    a.mul_x(R_X11, R_X11, R_X16)
     a.eor_r(R_X11, R_X11, R_X11, 31, 1)
     a.ldr_w(R_X12, R_X9, 4)
     a.ldp_x(R_X13, R_X14, R_X9, 16)
     a.ldr_x(R_X15, R_X9, 32)
+    # Group probe for integer-only tables. Match the high seven hash
+    # bits OR an empty slot. SHRN packs four bits per candidate. Check
+    # the full key at the first candidate and continue linearly on a
+    # fingerprint collision. CTZ(0) = 64 skips a whole group.
+    if strategy != :scalar
+      a.add_r(R_X17, R_X15, R_X12, 2)
     a.sub_i(R_X12, R_X12, 1)
+    if strategy == :scalar
+      a.b(probe)
+    else
+      a.ldrb(R_X16, R_X9, 8)
+      a.tbz(R_X16, 3, probe)
+      if !integer
+        a.cmn_i(R_X10, 6)
+        a.b_cond(CC_NE, probe)
+      a.lsr_xi(R_X16, R_X11, 57)
+      a.and_r(R_X11, R_X11, R_X12)
+      a.add_r(R_X9, R_X17, R_X11)
+      a.ldr_q(R_D0, R_X9)
+      a.dup_16b_g(R_D1, R_X16)
+      a.cmeq_16b(R_D2, R_D2, R_D2)
+      a.cmeq_16b(R_D1, R_D0, R_D1)
+      a.cmeq_16b(R_D2, R_D0, R_D2)
+      a.orr_16b(R_D1, R_D1, R_D2)
+      a.shrn_8b_8h(R_D1, R_D1, 4)
+      a.fmov_x_d(R_X16, R_D1)
+      if @has_cssc
+        a.ctz_x(R_X16, R_X16)
+      else
+        a.rbit_x(R_X16, R_X16)
+        a.clz_x(R_X16, R_X16)
+      a.add_r(R_X11, R_X11, R_X16, 2, 1)
+      # A group with no match or empty continues at the next slot.
+      # Otherwise the candidate is occupied or empty (never deleted).
+      # Use a safe in-bounds index for misses and select tagged zero
+      # without a hard-to-predict hit/miss branch. Full keys still decide
+      # fingerprint collisions. The scalar path handles tombstones.
+      a.tbnz(R_X16, 6, probe)
+      a.and_r(R_X11, R_X11, R_X12)
+      a.ldrsw_idx(R_X16, R_X15, R_X11)
+      a.cmp_i(R_X16, 0)
+      # -1 is the empty sentinel. XOR with the sign mask maps it to
+      # zero without a flags dependency, preserving every valid index.
+      a.eor_r(R_X9, R_X16, R_X16, 63, 2)
+      a.ldr_x_idx(R_X17, R_X13, R_X9)
+      a.ldr_x_idx(R_X9, R_X14, R_X9)
+      a.movz_x(R_X16, 0xFFFA, 3)
+      a.csel_x(R_X16, R_X9, R_X16, CC_GE)
+      a.ccmp_xr(R_X17, R_X1, 4, CC_GE)
+      a.b_cond(CC_NE, advance)
+    a.bind(unbox)
+    a.asr_xi(R_X17, R_X16, 48)
+    a.cmn_i(R_X17, 6)
+    a.b_cond(CC_NE, slow)
+    a.sbfx_x(R_X0, R_X16, 0, 48)
+    a.b(done)
+
+    if constants != nil
+      # Reached only by PC-relative data loads. The preceding branch
+      # skips both literals, including on a dense ordinal hit.
+      a.bind(constants)
+      a.buf.put_u64_le(-4658895280553007687)
+      a.buf.put_u64_le(-7723592293110705685)
     a.bind(probe)
     a.and_r(R_X11, R_X11, R_X12)
     a.ldrsw_idx(R_X16, R_X15, R_X11)
@@ -2819,12 +3532,7 @@ use ./par
     a.cmp_r(R_X17, R_X1)
     a.b_cond(CC_NE, mismatch)
     a.ldr_x_idx(R_X16, R_X14, R_X16)
-    a.bind(unbox)
-    a.asr_xi(R_X17, R_X16, 48)
-    a.cmn_i(R_X17, 6)
-    a.b_cond(CC_NE, slow)
-    a.sbfx_x(R_X0, R_X16, 0, 48)
-    a.b(done)
+    a.b(unbox)
 
     # An empty slot terminates a search with nil (w_to_i64(nil) == 0).
     # A deleted slot continues the probe, wrapping through the capacity mask.
@@ -2839,13 +3547,17 @@ use ./par
     # can require runtime equality, so restart before skipping that key.
     a.bind(mismatch)
     a.asr_xi(R_X16, R_X17, 48)
-    a.cmp_r(R_X16, R_X10)
-    a.b_cond(CC_NE, hash_slow)
-    a.cmn_i(R_X10, 6)
-    a.b_cond(CC_EQ, advance)
-    a.ubfx_x(R_X16, R_X17, 1, 3)
-    a.cmp_i(R_X16, 5)
-    a.b_cond(CC_HI, hash_slow)
+    if integer
+      a.cmn_i(R_X16, 6)
+      a.b_cond(CC_NE, hash_slow)
+    else
+      a.cmp_r(R_X16, R_X10)
+      a.b_cond(CC_NE, hash_slow)
+      a.cmn_i(R_X10, 6)
+      a.b_cond(CC_EQ, advance)
+      a.ubfx_x(R_X16, R_X17, 1, 3)
+      a.cmp_i(R_X16, 5)
+      a.b_cond(CC_HI, hash_slow)
     a.bind(advance)
     a.add_i(R_X11, R_X11, 1)
     a.b(probe)
@@ -3005,34 +3717,71 @@ use ./par
     a.cbz_x(R_X16, fallback)
     a.blr(R_X16)
 
-  # Match w_method_call_cached_{0,1,2} in core/runtime/objects.w.
+  # Match the single and paired probes in core/runtime/objects.w.
   # Subtracting the instance tag yields an aligned, nonzero pointer
   # exactly when the low nibble was 4 and the receiver was >= 16.
-  -> emit_cached_method(cache, arity, fallback)
+  -> emit_cached_method(cache, arity, fallback, paired, direct_hit = false)
     a = @a
     a.sub_i(R_X9, R_X0, 4)
-    a.and_xi(R_X10, R_X9, (0xFFFF_0000_0000_000F ## i64))
-    a.cbnz_x(R_X10, fallback)
-    a.cbz_x(R_X9, fallback)
-    a.cbz_x(cache, fallback)
+    # A bad tag forces Z, otherwise test the untagged pointer for zero.
+    a.tst_imm_x(R_X9, a64_encode_bitmask_imm((0xFFFF_0000_0000_000F ## i64), 64))
+    a.ccmp_xi(R_X9, 0, 4, CC_EQ)
+    a.b_cond(CC_EQ, fallback)
+    a.cbz_x(cache, fallback) if !direct_hit
     a.ldrh(R_X10, R_X9)
-    a.ldar(R_X11, cache, 64)
+    emit_method_key(cache)
     a.orr_xi(R_X10, R_X10, 4294967296)
     a.cmp_r(R_X11, R_X10)
+    primary = nil
+    offset = 0
+    if paired
+      # The primary call returns directly to the continuation. Separate
+      # indirect calls let the predictor learn one target per way.
+      primary = a.new_label()
+      a.b_cond(CC_EQ, primary)
+      # A second way is at a fixed byte displacement. Use the same
+      # acquire semantics for both key reads and both payload fields.
+      if @opt_cfg.cpu().has?("rcpc-immo") && @opt_cfg.cpu().has?("rcpc")
+        offset = 24
+        a.ldapur(R_X11, cache, 64, offset)
+      else
+        a.add_i(R_X14, cache, 24)
+        cache = R_X14
+        emit_method_key(cache)
+      a.cmp_r(R_X11, R_X10)
     a.b_cond(CC_NE, fallback)
+    emit_method_hit(cache, arity, fallback, direct_hit, offset)
+    primary
+
+  -> emit_method_hit(cache, arity, fallback, direct_hit, offset = 0)
+    a = @a
     # Recheck the publication key after acquiring both payload fields.
-    a.add_i(R_X12, cache, 8)
-    a.add_i(R_X13, cache, 16)
-    a.ldar(R_X12, R_X12, 32)
-    a.ldar(R_X16, R_X13, 64)
-    a.ldar(R_X11, cache, 64)
+    if @opt_cfg.cpu().has?("rcpc-immo") && @opt_cfg.cpu().has?("rcpc")
+      a.ldapur(R_X12, cache, 32, offset + 8)
+      a.ldapur(R_X16, cache, 64, offset + 16)
+    else
+      a.add_i(R_X12, cache, 8)
+      a.add_i(R_X13, cache, 16)
+      a.ldar(R_X12, R_X12, 32)
+      a.ldar(R_X16, R_X13, 64)
+    if offset == 0
+      emit_method_key(cache)
+    else
+      a.ldapur(R_X11, cache, 64, offset)
     a.cbz_x(R_X16, fallback)
     a.cmp_r(R_X11, R_X10)
     a.ccmp_xi(R_X12, arity, 0, CC_EQ)
     a.b_cond(CC_NE, fallback)
-    a.mov_r(R_X1, R_X2) if arity >= 1
+    a.mov_r(R_X1, R_X2) if arity >= 1 && !direct_hit
     a.mov_r(R_X2, R_X3) if arity >= 2
+    a.mov_r(R_X3, R_X4) if arity >= 3
     a.blr(R_X16)
+
+  -> emit_method_key(cache)
+    if @opt_cfg.cpu().has?("rcpc")
+      @a.ldapr_x(R_X11, cache)
+    else
+      @a.ldar(R_X11, cache, 64)
 
   # A short string becomes its symbol by setting bit zero in w_str_to_sym.
   -> array_reader?(value)
@@ -3067,29 +3816,44 @@ use ./par
     a.add_r(R_X10, R_X10, R_X11)
     a.ldr_x_idx(dst, R_X12, R_X10)
 
-  # After argument setup x0 is the StringBuffer and x1 the literal.
-  # Keep both intact for growth in w_strbuf_append. The fast path
-  # returns the original buffer in x0. WStrBufView in strings.w has
-  # flags at 0, data at 8, size at 16 and capacity at 24.
-  -> try_append_literal?(ins, sym)
+  # Delay materializing the boxed literal in x1 until the growth path.
+  # An immediate string needs no slab. Require the runtime import so a
+  # local definition with the same name keeps its own semantics.
+  -> append_literal_bytes(ins)
     args = ins.extra
-    return false if ins.ty != LLTY_I64 || args.size() != 2 || args[0][0] != LLTY_I64
-    return false if @mod_info.sym_kind[ins.v0] != LLSYM_EXT_FN || @mod_info.slab_buf == nil
+    return nil if ins.ty != LLTY_I64 || args.size() != 2 || args[0][0] != LLTY_I64
+    return nil if @mod_info.sym_kind[ins.v0] != LLSYM_EXT_FN
     bytes = ll_literal_bytes(@mod_info, args[1])
-    return false if bytes == nil || bytes.size() < 6 || bytes.size() > 61
+    bytes != nil && bytes.size() <= 61 ? bytes : nil
+
+  -> append_literal_word(ins, n)
+    (ins.extra[1][2] >> 4) & ((1 << (8 * (n < 4 ? n : 4))) - 1)
+
+  # WStrBufView in strings.w has flags at 0, data at 8, size at 16 and
+  # capacity at 24. Leave the buffer in x0 on every path.
+  -> emit_append_literal(ins, bytes, sym)
+    args = ins.extra
+    return nil if bytes.size() == 0
     n = bytes.size()
-    src = ((args[1][2] >> 4) & 0xFFFFFF) * 32 + 2
     a = @a
     grow = a.new_label()
     done = a.new_label()
+    state = @call_region != nil ? @call_region.append_state : nil
+    size = state == nil ? R_X4 : state[0]
+    cap = state == nil ? R_X5 : state[1]
     a.and_xi(R_X2, R_X0, -16)
     a.ldr_x(R_X3, R_X2, 8)
-    a.ldp_x(R_X4, R_X5, R_X2, 16)
-    a.add_i(R_X6, R_X4, n)
-    a.cmp_r(R_X6, R_X5)
+    if state == nil
+      a.ldr_x(size, R_X2, 16)
+      a.ldr_x(cap, R_X2, 24)
+    a.add_r(R_X3, R_X3, size)
+    a.add_i(size, size, n)
+    a.cmp_r(size, cap)
     a.b_cond(CC_HS, grow)
-    a.add_r(R_X3, R_X3, R_X4)
-    a.addr_sym_local(R_X5, "__static_slab", src)
+    a.str_x(size, R_X2, 16)
+    if n >= 6
+      src = ((args[1][2] >> 4) & 0xFFFFFF) * 32 + 2
+      a.addr_sym_local(R_X5, "__static_slab", src)
     # Overlap the final chunk with the preceding copy to avoid
     # reading or writing a single byte past the end of the literal.
     if n >= 16
@@ -3105,13 +3869,23 @@ use ./par
       if n > 8
         a.ldr_x(R_X7, R_X5, n - 8)
         a.str_x(R_X7, R_X3, n - 8)
-    else
+    elsif n >= 6
       a.ldr_w(R_X7, R_X5)
       a.str_w(R_X7, R_X3)
       a.ldr_w(R_X7, R_X5, n - 4)
       a.str_w(R_X7, R_X3, n - 4)
-    a.str_x(R_X6, R_X2, 16)
-    a.strb(R_XZR, R_X3, n)
+    else
+      # Pack the terminator into the final store for odd lengths. Never
+      # spill an eight-byte word past the available capacity for an SSO.
+      data_reg = reg_op64(R_X7, LLOP_IMM, append_literal_word(ins, n))
+      if n <= 2
+        a.strh(data_reg, R_X3)
+      else
+        a.str_w(data_reg, R_X3)
+      if n == 5
+        a.mov_imm64(R_X7, bytes[4])
+        a.strh(R_X7, R_X3, 4)
+    a.strb(R_XZR, R_X3, n) if n >= 6 || n == 2 || n == 4
     i = 0
     while i < n && bytes[i] < 128
       i += 1
@@ -3119,11 +3893,57 @@ use ./par
       a.ldrb(R_X7, R_X2)
       a.and_xi(R_X7, R_X7, -65)
       a.strb(R_X7, R_X2)
-    a.b(done)
-    a.bind(grow)
-    a.bl_sym(sym)
+    if state != nil
+      @call_region.append_misses.push([grow, done, args[1][2], sym])
+    else
+      a.b(done)
+      a.bind(grow)
+      a.mov_imm64(R_X1, args[1][2])
+      a.bl_sym(sym)
     a.bind(done)
+    nil
+
+  # Verify the final CFG again after inlining and all other passes.
+  # No hidden calls or stack arguments may overwrite the link register
+  # or the caller's frame. Keep runtime substitutions on the usual path.
+  -> tail_dispatch?
+    return false if !ll_tail_dispatch?(@fn_ir)
+    @fn_ir.blocks.each ->(blk)
+      # A single scalar PHI is copied directly. Exclude loop headers
+      # and any edge that could need a stack staging area.
+      blk.phis.each ->(phi)
+        return false if phi.ty != LLTY_I64 && phi.ty != LLTY_PTR
+        phi.extra.each ->(edge)
+          return false if edge[0] >= blk.id || (edge[1] != LLOP_VAL && edge[1] != LLOP_IMM)
+      blk.insts.each ->(ins)
+        return false if ins.op == :intrinsic || ins.op == :frem || ins.op == :call_asm
+        if ins.op == :call
+          return false if @mod_info.native_calls != nil && @mod_info.native_calls[ins.v0] != nil
+          return false if @has_fp8 && ll_fp8_converter_kind(@mod_info.sym_list[ins.v0]) != 0
     true
+
+  # Stage a destination only if a later argument needs its original
+  # value. x9..x11 and x16..x17 are outside the leaf register pool.
+  -> emit_tail_dispatch(ins)
+    args = ins.extra
+    deferred = []
+    i = 0
+    while i < args.size()
+      arg = args[i]
+      rd = i
+      j = i + 1
+      while j < args.size()
+        if args[j][1] == LLOP_VAL && @slot_reg_g[@fn_ir.val_slot[args[j][2]]] == i
+          rd = i < 3 ? R_X9 + i : R_X16 + i - 3
+          deferred.push([i, rd])
+          break
+        j += 1
+      load_op64(rd, arg[1], arg[2], arg[0])
+      i += 1
+    deferred.each ->(move)
+      @a.mov_r(move[0], move[1])
+    sym = @mod_info.sym_list[ins.v0]
+    @a.b_sym(@is_macho ? ("_" + sym) : sym)
 
   # A fixed list of up to eight integer or pointer operands already
   # has the right register indices. Other calls need ABI classification.
@@ -3159,6 +3979,67 @@ use ./par
         i += 1
     !@has_fp8 || ll_fp8_converter_kind(@mod_info.sym_list[user.v0]) == 0
 
+  # All predecessors unconditionally transfer a single scalar to a
+  # first-argument PHI. x0 is free on each edge and already holds any
+  # call result. Do not change the color of the PHI's other slot users.
+  -> call_input_phi?(join)
+    return false if join.phis.size() != 1 || join.insts.empty?()
+    phi = join.phis[0]
+    return false if phi.ty != LLTY_I64 && phi.ty != LLTY_PTR
+    user = join.insts[0]
+    return false if user.op != :call || !forward_scalar?(phi, user)
+    native = @mod_info.native_calls
+    return false if native != nil && native[user.v0] != nil
+    name = @mod_info.sym_list[user.v0]
+    return false if name == "w_strbuf_append" || name == "w_puts"
+    from_call = false
+    i = 0
+    while i < phi.extra.size()
+      arg = phi.extra[i]
+      pred = @fn_ir.blocks[arg[0]]
+      return false if pred.insts.empty?() || pred.insts.last().op != :br || pred.insts.last().v0 != join.id
+      return false if arg[1] != LLOP_VAL && arg[1] != LLOP_IMM
+      n = pred.insts.size()
+      if n > 1 && arg[1] == LLOP_VAL
+        producer = pred.insts[n - 2]
+        if producer.op == :call && producer.dst == arg[2] && @fn_ir.val_uses[producer.dst] == 1
+          from_call = true
+      i += 1
+    from_call
+
+  # The ABI result already occupies x0. Keep it there through a
+  # private low payload and a replacement high halfword, including a
+  # constant XOR before the mask. No other uses may need the old bits.
+  -> return_tagged_call?(call, ops, i)
+    return false if call.ty != LLTY_I64 || @fn_ir.val_uses == nil || @fn_ir.val_uses[call.dst] != 1 || @call_region != nil
+    left = ops.size() - i
+    return false if left != 3 && left != 4
+    value = call.dst
+    if left == 4
+      flip = ops[i]
+      return false if flip.op != :xor || flip.ty != LLTY_I64 || flip.k0 != LLOP_VAL || flip.v0 != value || flip.k1 != LLOP_IMM || @fn_ir.val_uses[flip.dst] != 1
+      value = flip.dst
+      i += 1
+    mask = ops[i]
+    pack = ops[i + 1]
+    term = ops[i + 2]
+    return false if mask.op != :and || mask.ty != LLTY_I64 || mask.k0 != LLOP_VAL || mask.v0 != value || mask.k1 != LLOP_IMM || mask.v1 != 0xFFFF_FFFF_FFFF
+    return false if pack.op != :or || pack.ty != LLTY_I64 || pack.k0 != LLOP_VAL || pack.v0 != mask.dst || pack.k1 != LLOP_IMM || (pack.v1 & mask.v1) != 0
+    return false if @fn_ir.val_uses[mask.dst] != 1 || @fn_ir.val_uses[pack.dst] != 1
+    if term.op == :br
+      exit_block = @fn_ir.blocks[term.v0]
+      return false if !exit_block.phis.empty?() || !forwards_return?(exit_block, pack.dst)
+    elsif term.op != :ret || term.k0 != LLOP_VAL || term.v0 != pack.dst
+      return false
+    @a.eor_xi(R_X0, R_X0, flip.v1) if left == 4
+    @a.movk_x(R_X0, (pack.v1 >> 48) & 65535, 3)
+    if !@omit_frame && @body_frame_bytes == 0 && !@has_inline_asm
+      @a.ldp_post(R_FP, R_LR, R_SP, 16)
+      @a.ret()
+    else
+      emit_return()
+    true
+
   # A fused producer may be consumed while visiting an earlier instruction.
   # Reserve X0 only for its final write, never for the whole shared slot.
   -> immediate_return_id(bid, insts)
@@ -3184,20 +4065,195 @@ use ./par
     return value if op == :intrinsic && (producer.pred == "fshl.i32" || producer.pred == "fshr.i32" || producer.pred == "fshl.i64" || producer.pred == "fshr.i64")
     -1
 
-  -> emit_block(bid, blk)
-    @return_id = @do_peephole ? immediate_return_id(bid, blk.insts) : -1
+  # A variable shift on A64 uses the low six bits. A clear bit
+  # rejects the key. A set bit still needs the full comparisons,
+  # since negative and out-of-range keys can alias a case.
+  -> sparse_switch_mask(ins)
+    cases = ins.extra
+    return nil if ins.ty != LLTY_I64 || cases.size() < 4 || cases.size() > 12
+    low = 64
+    high = 0
+    mask = 0 ## u64
+    cases.each ->(entry)
+      v = entry[0]
+      return nil if v < 0 || v > 63
+      low = v if v < low
+      high = v if v > high
+      mask = mask | ((1 ## u64) << v)
+    return nil if high - low + 1 < 4 * cases.size()
+    mask ## i64
+
+  # A short sorted switch can reuse the midpoint comparison for both
+  # equality and partition. Unsigned comparison sends negative inputs
+  # to the upper half, where they miss every nonnegative key.
+  -> try_split_switch?(bid, ins, key)
+    cases = ins.extra
+    n = cases.size()
+    return false if ins.ty != LLTY_I64 || n < 5 || n > 7 || @fn_ir.blocks.size() >= 2000
+    prev = -1
+    cases.each ->(arm)
+      return false if arm[0] <= prev || arm[0] > 4095
+      prev = arm[0]
+    mid = n >> 1
+    upper = @a.new_label()
+    miss = branch_target_label(bid, ins.v1)
+    @a.cmp_i(key, cases[mid][0])
+    @a.b_cond(CC_HI, upper)
+    @a.b_cond(CC_EQ, branch_target_label(bid, cases[mid][1]))
+    i = 0
+    while i < n
+      if i == mid
+        @a.b(miss)
+        @a.bind(upper)
+      else
+        @a.cmp_i(key, cases[i][0])
+        @a.b_cond(CC_EQ, branch_target_label(bid, cases[i][1]))
+      i += 1
+    @a.b(miss)
+    true
+
+  # An entry is already one branch wide. If the ABI registers match,
+  # use the worker relocation directly instead of a branch to a branch.
+  -> table_tail?(target)
+    block = @fn_ir.blocks[target]
+    return false if !block.phis.empty?() || block.insts.size() != 2
+    call = block.insts[0]
+    return false if call.op != :call
+    i = 0
+    while i < call.extra.size()
+      arg = call.extra[i]
+      return false if arg[1] != LLOP_VAL || @slot_reg_g[@fn_ir.val_slot[arg[2]]] != i
+      i += 1
+    true
+
+  # For clustered integer keys, dispatch through a bounded sequence of
+  # local branches. Each entry goes through the usual PHI edge thunk.
+  # Indexing is unsigned after subtraction, so both ends share a guard.
+  -> try_branch_table?(bid, ins, key)
+    n = ins.extra.size()
+    return false if ins.ty != LLTY_I64 || n < 8 || n > 96
+    low = 4095
+    high = 0
+    ins.extra.each ->(entry)
+      v = entry[0]
+      return false if v < 0 || v > 4095
+      low = v if v < low
+      high = v if v > high
+    span = high - low + 1
+    return false if span > 96 || span > 5 * n
+    arms = Array.new(span, ins.v1)
+    ins.extra.each ->(entry)
+      arms[entry[0] - low] = entry[1]
+    table = @a.new_label()
+    @a.sub_i(R_X10, key, low)
+    @a.cmp_i(R_X10, span)
+    miss = branch_target_label(bid, ins.v1)
+    if @tail_leaf
+      @a.b_cond(CC_HS, miss)
+      @switch_preds = ll_incoming_counts(@fn_ir.blocks) if @switch_preds == nil
+    else
+      @a.b_cond_far(CC_HS, miss)
+    @a.adr(R_X11, table)
+    @a.add_r(R_X11, R_X11, R_X10, 2)
+    @a.br(R_X11)
+    @a.bind(table)
+    arms.each ->(target)
+      if @tail_leaf && target != ins.v1 && table_tail?(target)
+        name = @mod_info.sym_list[@fn_ir.blocks[target].insts[0].v0]
+        @a.b_sym(@is_macho ? ("_" + name) : name)
+        if @switch_preds[target] == 1
+          @lowered = {} if @lowered == nil
+          @lowered[target] = true
+      else
+        @a.b(branch_target_label(bid, target))
+    true
+
+  # Put a sparse loop's miss and backedge in a single straight line.
+  # sparse_default_last has already proved that the arms are empty
+  # and contiguous. Only subsume them if no other edge enters an arm.
+  -> try_sparse_latch?(ins, key, join)
+    return false if @call_region != nil || (@lowered != nil && @lowered[join])
+    blocks = @fn_ir.blocks
+    latch = blocks[join]
+    if latch.phis.size() != 1 || latch.insts.empty?() || latch.insts.size() > 16
+      return false
+    back = latch.insts.last()
+    return false if back.op != :br || back.v0 >= ins.v1 || blocks[back.v0].phis.size() > 8
+    # Bound the distance to the short test-bit branch. In particular
+    # don't move calls, inline assembly or other switches into the gap.
+    latch.insts.each ->(op)
+      return false unless op.op in (:add :sub :mul :and :or :xor :shl :lshr :ashr :br)
+    ph = latch.phis[0]
+    return false if ph.ty != LLTY_I64 || ph.extra.size() != ins.extra.size() + 1
+    rd = @slot_reg_g[@fn_ir.val_slot[ph.dst]]
+    return false if rd == nil || rd == key
+    @switch_preds = ll_incoming_counts(blocks) if @switch_preds == nil
+    i = ins.v1
+    while i < join
+      edge = phi_arg(ph, i)
+      return false if @switch_preds[i] != 1 || edge == nil || edge[1] != LLOP_IMM
+      return false if edge[2] < 0 || edge[2] > 65535
+      i += 1
+    hit = @a.new_label()
+    @a.tbnz(R_X10, 0, hit)
+    @a.mov_imm64(rd, phi_arg(ph, ins.v1)[2])
+    @sparse_hits = {label: hit, term: ins, key: key, rd: rd, join: join}
+    @lowered = {} if @lowered == nil
+    i = ins.v1
+    while i < join
+      @lowered[i] = true
+      i += 1
+    true
+
+  # On a possible hit, materialize each constant before comparing.
+  # The taken edge goes directly to the latch without another jump.
+  # A modulo-64 alias must still select the default.
+  -> emit_sparse_hits(latch)
+    hits = @sparse_hits
+    @sparse_hits = nil
+    ins = hits[:term]
+    ph = latch.phis[0]
+    target = @blk_labels[latch.id]
+    # M3 prefers separating the first comparison from the latch's
+    # branches. Neither the miss nor the hit executes this padding.
+    @a.align_bytes(16)
+    @a.bind(hits[:label])
+    ins.extra.each ->(entry)
+      @a.mov_imm64(hits[:rd], phi_arg(ph, entry[1])[2])
+      @a.cmp_i(hits[:key], entry[0])
+      @a.b_cond(CC_EQ, target)
+    @a.mov_imm64(hits[:rd], phi_arg(ph, ins.v1)[2])
+    @a.b(target)
+
+  -> emit_block(bid, blk, local_latch = false)
+    @return_id = @do_peephole && @call_region == nil ? immediate_return_id(bid, blk.insts) : -1
     @return_ready = false
-    forwarded = false
+    forwarded = @call_inputs != nil && @call_inputs[bid] == true
     a = @a
     flag_idx = -1
     pending = nil
     packed = nil
     insts = blk.insts
-    return nil if @do_peephole && insts.size() == 4 && try_compare_pair?(bid, insts)
+    return nil if @do_peephole && (insts.size() == 4 || insts.size() == 5) && try_compare_pair?(bid, insts)
     ii = 0
     n = insts.size()
+    machine = nil
+    plan = @call_inputs != nil
     while ii < n
       ins = insts[ii]
+      prepared = false
+      if plan && pending == nil && !forwarded
+        if machine == nil && (ins.ty == LLTY_I64 || (ins.op == :load && ins.ty == LLTY_PTR)) && ins.dst >= 0 && ins.op != :call && ii + 1 < n
+          machine = lla64_machine_region(self, insts, ii, -1, local_latch ? -1 : bid)
+        if machine != nil
+          machine.encode(a)
+          ii = machine.stop
+          ins = insts[ii]
+          prepared = true
+          if machine.exit_op == :ret
+            emit_return()
+            return nil
+          machine = nil
       ii += 1
       op = ins.op
 
@@ -3217,6 +4273,11 @@ use ./par
           ii += 2
           next
 
+      if @do_peephole && @opt_cfg.opt_level >= 3 && (op == :gep || op == :load || op == :store) && ii + 1 < n && pending == nil
+        count = adjacent_words(insts, ii - 1)
+        if count > 0
+          ii += count - 1
+          next
       if @pair_fp && op == :load && ins.ty == LLTY_F64 && ii + 5 <= n && @fn_ir.val_uses[ins.dst] == 1
         pair = LLA64FPPair.new(self, insts, ii - 1)
         if pair.match?()
@@ -3340,18 +4401,16 @@ use ./par
         else
           raise "Cinder arm64: unsupported store type " + ty.to_s()
       elsif op == :gep
-        # Collapse single constant-index `extra` (`gep i8, ptr %p, i64 0/8/16`) into `const_off`!
-        gep_is_const = ins.extra == nil
-        gep_off = ins.v1
-        if !gep_is_const && ins.extra.size() == 1 && ins.extra[0][0] == LLOP_IMM
-          gep_is_const = true
-          gep_off = ins.v1 + ins.extra[0][1] * ins.extra[0][2]
+        gep_off = constant_gep_offset(ins)
+        gep_is_const = gep_off != nil
         # Peephole: fold single-use constant-offset GEP directly into immediately following `[rbase, #off]` load/store!
         folded_gep = false
-        if @do_peephole && ins.k0 != LLOP_SYM && gep_is_const && gep_off >= 0 && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1
+        if @do_peephole && ins.k0 != LLOP_SYM && gep_is_const && gep_off >= -256 && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1
           nxt = insts[ii]
           goff = gep_off
-          if nxt.op == :load && nxt.v2 == 0 && nxt.ordering == nil && nxt.k0 == LLOP_VAL && nxt.v0 == ins.dst
+          if goff < 0 && nxt.ty != LLTY_I64 && nxt.ty != LLTY_PTR
+            nil
+          elsif nxt.op == :load && nxt.v2 == 0 && nxt.ordering == nil && nxt.k0 == LLOP_VAL && nxt.v0 == ins.dst
             lty = nxt.ty
             if lty > 0 && lty <= LLTY_PTR && !nxt.guarded_access?()
               rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
@@ -3369,7 +4428,7 @@ use ./par
               ii += 1; folded_gep = true
           elsif nxt.op == :store && nxt.v2 == 0 && nxt.ordering == nil && nxt.k1 == LLOP_VAL && nxt.v1 == ins.dst && !(nxt.k0 == LLOP_VAL && nxt.v0 == ins.dst)
             sty = nxt.ty
-            if (sty == LLTY_I64 || sty == LLTY_PTR) && (goff & 7) == 0 && goff <= 32760
+            if (sty == LLTY_I64 || sty == LLTY_PTR) && ((goff >= 0 && (goff & 7) == 0 && goff <= 32760) || (goff >= -256 && goff <= 255))
               rbase = reg_op64(R_X10, ins.k0, ins.v0, LLTY_PTR)
               rv = (nxt.k0 == LLOP_IMM && nxt.v0 == 0) ? R_XZR : reg_op64(R_X9, nxt.k0, nxt.v0, sty)
               a.str_x(rv, rbase, goff)
@@ -3484,6 +4543,8 @@ use ./par
             ii += consumed
             next
         if @do_peephole && ty == LLTY_I64 && (op == :shl || op == :lshr || op == :ashr) && try_shift_compare?(bid, ins, insts, ii)
+          return nil
+        if @do_peephole && op == :and && ty == LLTY_I64 && try_high_mask_branch?(bid, ins, insts, ii)
           return nil
         if @do_peephole && (op == :lshr || op == :and) && ty == LLTY_I64 && try_field_branch?(bid, ins, insts, ii)
           ii += 5
@@ -3604,6 +4665,8 @@ use ./par
           next
         elsif @do_peephole && (ty == LLTY_I32 || ty == LLTY_I64) && ins.k1 == LLOP_IMM && (op == :sdiv || op == :srem || op == :udiv || op == :urem) && try_pow2_div?(ins)
           next
+        elsif @do_peephole && @opt_cfg.opt_level >= 3 && ty == LLTY_I64 && ins.k1 == LLOP_IMM && ins.v1 > 1 && (op == :sdiv || op == :srem)
+          emit_signed_const_div(ins)
         elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && op == :and && ii < n && insts[ii].op == :or && try_masked_tag?(ins, insts[ii])
           ii += 1
         elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && op == :and && lla64_low_ones_width(ins.v1) > 0
@@ -3621,8 +4684,9 @@ use ./par
           rd = dst_reg64(as_ins.dst, R_X9)
           a.sbfx_x(rd, r0, 0, 64 - ins.v1)
           commit_dst64(as_ins.dst, rd)
-        elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && op == :lshr && ins.v1 >= 1 && ins.v1 <= 63 && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1 && insts[ii].op == :and && (insts[ii].ty == LLTY_I64 || insts[ii].ty == LLTY_PTR) && insts[ii].k0 == LLOP_VAL && insts[ii].v0 == ins.dst && insts[ii].k1 == LLOP_IMM && lla64_low_ones_width(insts[ii].v1) > 0 && (ins.v1 + lla64_low_ones_width(insts[ii].v1)) <= 64
-          # 1-instruction unsigned bitfield extract (`ubfx`: radix byte `(x >> s) & 255`, tag mode `(v >> 1) & 7`!)
+        elsif @do_peephole && (ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && (op == :lshr || op == :ashr) && ins.v1 >= 1 && ins.v1 <= 63 && ii < n && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1 && insts[ii].op == :and && (insts[ii].ty == LLTY_I64 || insts[ii].ty == LLTY_PTR) && insts[ii].k0 == LLOP_VAL && insts[ii].v0 == ins.dst && insts[ii].k1 == LLOP_IMM && lla64_low_ones_width(insts[ii].v1) > 0 && (ins.v1 + lla64_low_ones_width(insts[ii].v1)) <= 64
+          # The field ends at or below bit 63, so the low mask removes
+          # every sign-extension bit even after an arithmetic shift.
           an_ins = insts[ii]
           ii += 1
           r0 = reg_op64(R_X9, ins.k0, ins.v0, ty)
@@ -3638,6 +4702,17 @@ use ./par
             if consumed > 0
               ii += consumed + 1
               next
+          # If-conversion can put the negate ahead of the sign test.
+          # Match both arms and both uses before eliding the negate.
+          if ii + 1 < n && ins.k1 == LLOP_VAL && @fn_ir.val_uses != nil && @fn_ir.val_uses[ins.dst] == 1
+            cmp = insts[ii]
+            sel = insts[ii + 1]
+            if cmp.op == :icmp && cmp.ty == LLTY_I64 && cmp.k0 == LLOP_VAL && cmp.v0 == ins.v1 && cmp.k1 == LLOP_IMM && cmp.v1 == 0 && @fn_ir.val_uses[cmp.dst] == 1
+              if sel.op == :select && sel.ty == LLTY_I64 && sel.k0 == LLOP_VAL && sel.v0 == cmp.dst && sel.k1 == LLOP_VAL && sel.k2 == LLOP_VAL
+                if (sel.v1 == ins.dst && sel.v2 == ins.v1) || (sel.v2 == ins.dst && sel.v1 == ins.v1)
+                  a.cmp_i(reg_op64(R_X9, ins.k1, ins.v1), 0)
+                  ii += 1 + emit_flag_users(bid, cmp.dst, insts, ii + 1, lla64_icmp_cc(cmp.pred), ins)
+                  next
           r1 = reg_op64(R_X9, ins.k1, ins.v1)
           rd = dst_reg64(ins.dst)
           a.neg_x(rd, r1)
@@ -3836,7 +4911,24 @@ use ./par
           elsif !(@do_peephole && (ty == LLTY_I32 || ty == LLTY_I64 || ty == LLTY_PTR) && ins.k1 == LLOP_IMM && try_arithmetic_imm?(ins))
             r0 = (ty == LLTY_I32) ? reg_op_raw(R_X9, ins.k0, ins.v0) : reg_op64(R_X9, ins.k0, ins.v0, ty)
             r1 = (ty == LLTY_I32) ? reg_op_raw(R_X10, ins.k1, ins.v1) : reg_op64(R_X10, ins.k1, ins.v1, ty)
-            ty == LLTY_I32 ? a.cmp_w(r0, r1) : a.cmp_r(r0, r1)
+            if ty == LLTY_I32
+              a.cmp_w(r0, r1)
+            elsif @do_peephole && ty == LLTY_I64 && ins.k0 == LLOP_VAL && ins.k1 == LLOP_VAL
+              # A comparison followed by one B.cond leaves the same
+              # flags on its fallthrough. No other predecessor, reload,
+              # PHI move or intervening instruction may enter here.
+              reuse = ii == 1 && bid == @cmp_successor && a.buf.len == @cmp_end + 4 && @cmp_left == ins.v0 && @cmp_right == ins.v1
+              if reuse
+                @switch_preds = ll_incoming_counts(@fn_ir.blocks) if @switch_preds == nil
+                reuse = @switch_preds[bid] == 1 && blk.phis.empty?()
+              a.cmp_r(r0, r1) if !reuse
+              if !reuse && ii < n && insts[ii].op == :cond_br && insts[ii].v0 == ins.dst && (insts[ii].v1 == @fallthrough_bid || insts[ii].v2 == @fallthrough_bid)
+                @cmp_successor = @fallthrough_bid
+                @cmp_end = a.buf.len
+                @cmp_left = ins.v0
+                @cmp_right = ins.v1
+            else
+              a.cmp_r(r0, r1)
           cc = lla64_icmp_cc(ty == LLTY_I1 ? ll_i1_icmp_pred(ins.pred) : ins.pred)
           consumed = emit_flag_users(bid, ins.dst, insts, ii, cc)
           if consumed > 0
@@ -4410,7 +5502,7 @@ use ./par
           # A hoisted TLS address already lives in x28. Use it as the
           # base directly, keeping the load inside the loop.
           base = R_X0
-          if @fn_ir.uses_ic && cargs[0][1] == LLOP_SYM && cargs[0][2] == @fn_ir.ic_sym_id
+          if @fn_ir.uses_ic && @ic_offset == 0 && cargs[0][1] == LLOP_SYM && cargs[0][2] == @fn_ir.ic_sym_id
             base = R_X28
           else
             load_op64(R_X0, cargs[0][1], cargs[0][2], LLTY_PTR)
@@ -4461,6 +5553,15 @@ use ./par
             while zoff < zlen
               a.str_x(R_XZR, R_X10, zoff)
               zoff += 8
+          elsif inline_byte_fill?(ins)
+            dst = reg_op64(R_X10, cargs[0][1], cargs[0][2], LLTY_PTR)
+            # DUP reads only the low byte, including from a promoted GPR.
+            byte = reg_op_raw(R_X9, cargs[1][1], cargs[1][2])
+            a.dup_16b_g(R_D16, byte)
+            size = cargs[2][2]
+            a.stp_q(R_D16, R_D16, dst) if size >= 32
+            a.stp_q(R_D16, R_D16, dst, 32) if size == 64
+            a.str_q(R_D16, dst, size - 16) if (size & 16) != 0
           else
             load_op64(R_X0, cargs[0][1], cargs[0][2], LLTY_PTR)
             load_op64(R_X1, cargs[1][1], cargs[1][2], LLTY_I8)
@@ -4485,26 +5586,33 @@ use ./par
           while ai < aargs.size() && ai < 8
             load_op64(ai, aargs[ai][1], aargs[ai][2], LLTY_I64)
             ai += 1
-          ng_cs = @used_cs_g.size()
-          if ng_cs > 0
-            csi = 0
-            while csi < ng_cs
-              a.str_x(@used_cs_g[csi], R_SP, @asm_spill_off + csi * 8, R_X17)
-              csi += 1
-          ai = 0
-          while ai < aargs.size() && ai < 8
-            a.mov_r(20 + ai, ai)
-            ai += 1
-          op_regs = [19, 20, 21, 22, 23, 24, 25, 26, 27, 28]
-          st = A64AsmState.new(a)
-          st.assemble_text(a64_asm_unescape(tmpl, op_regs))
-          a.mov_r(R_X9, R_X19) if ins.dst >= 0
-          if ng_cs > 0
-            csi = 0
-            while csi < ng_cs
-              a.ldr_x(@used_cs_g[csi], R_SP, @asm_spill_off + csi * 8, R_X17)
-              csi += 1
-          store_val64(ins.dst, R_X9) if ins.dst >= 0
+          body = @direct_asm != nil ? @direct_asm[ins.dst] : nil
+          if body != nil
+            # Inputs are already in x0..x7. The verified template writes
+            # only caller-saved scratch registers and its final x0 result.
+            A64AsmState.new(a).assemble_text(body)
+            store_val64(ins.dst, R_X0)
+          else
+            ng_cs = @used_cs_g.size()
+            if ng_cs > 0
+              csi = 0
+              while csi < ng_cs
+                a.str_x(@used_cs_g[csi], R_SP, @asm_spill_off + csi * 8, R_X17)
+                csi += 1
+            ai = 0
+            while ai < aargs.size() && ai < 8
+              a.mov_r(20 + ai, ai)
+              ai += 1
+            op_regs = [19, 20, 21, 22, 23, 24, 25, 26, 27, 28]
+            st = A64AsmState.new(a)
+            st.assemble_text(a64_asm_unescape(tmpl, op_regs))
+            a.mov_r(R_X9, R_X19) if ins.dst >= 0
+            if ng_cs > 0
+              csi = 0
+              while csi < ng_cs
+                a.ldr_x(@used_cs_g[csi], R_SP, @asm_spill_off + csi * 8, R_X17)
+                csi += 1
+            store_val64(ins.dst, R_X9) if ins.dst >= 0
       elsif op == :call && @has_fp8 && ins.dst >= 0 && ins.k0 == LLOP_SYM && ins.extra.size() == 1 && ll_fp8_converter_kind(@mod_info.sym_list[ins.v0]) != 0
         # The runtime's FP8 converters (core/runtime/arrays.w) as FEAT_FP8
         # instructions; same results as the calls, bit for bit.
@@ -4527,6 +5635,7 @@ use ./par
           a.umov_w_b(R_X9, R_D0, 0)
         store_val64(ins.dst, R_X9)
       elsif op == :call
+        return emit_tail_dispatch(ins) if @tail_leaf
         cargs = ins.extra
         slab_puts_off = -1
         if @do_peephole && ins.dst < 0 && ins.k0 == LLOP_SYM && @mod_info.sym_list[ins.v0] == "w_puts" && cargs.size() == 1 && cargs[0][1] == LLOP_IMM
@@ -4548,7 +5657,7 @@ use ./par
           sret_op = nil
           st_off = 0
           # A forwarded first argument is already in X0 or V0.
-          first_arg = forwarded ? 1 : 0
+          first_arg = prepared ? cargs.size() : (forwarded ? 1 : 0)
           ai = direct ? cargs.size() : first_arg
           forwarded = false
           while ai < cargs.size()
@@ -4619,14 +5728,34 @@ use ./par
           # Load indirect callee into `R_X16` (IP0) so `R_X8` stays free for ARM64 `sret`!
           if ins.k0 != LLOP_SYM
             load_op64(R_X16, ins.k0, ins.v0, LLTY_PTR)
-          gi = reg_g_ops.size() - 1
+          native = ins.k0 == LLOP_SYM ? @mod_info.native_calls : nil
+          kind = native != nil ? native[ins.v0] : nil
+          # On a hit the first argument replaces the selector in x1.
+          # A literal selector can be materialized only on a miss. Zero-arg
+          # specializations may inspect x1 themselves (notably to_f).
+          deferred_name = nil
+          if direct && (kind == 1 || kind == 2 || kind == 3) && cargs.size() == kind + 3
+            deferred_name = cargs[1][2] if cargs[1][0] == LLTY_I64 && cargs[1][1] == LLOP_IMM
+          # A one-argument hit needs the receiver and argument in x0/x1.
+          # The biased TLS slot already lives in x28. Materialize the
+          # runtime's selector, x2 and x3 only on a miss. Array probes
+          # and arbitrary cache pointers still need the ordinary ABI.
+          direct_hit = false
+          if kind == 1 && deferred_name != nil && @ic_offset > 0 && !array_reader?(deferred_name) && ins.ty == LLTY_I64
+            slot = cargs[3]
+            if cargs[0][0] == LLTY_I64 && cargs[2][0] == LLTY_I64 && slot[0] == LLTY_PTR && slot[1] == LLOP_VAL
+              direct_hit = @slot_reg_g[@fn_ir.val_slot[slot[2]]] == R_X28
+          literal = nil
+          if direct && @do_peephole && ins.k0 == LLOP_SYM && @mod_info.sym_list[ins.v0] == "w_strbuf_append"
+            literal = append_literal_bytes(ins)
+          gi = direct_hit ? 2 : (literal != nil ? 0 : reg_g_ops.size() - 1)
           while gi >= first_arg
             ca = reg_g_ops[gi]
-            if ca != nil
+            if ca != nil && (gi != 1 || deferred_name == nil)
               if ca[0] == LLTY_I128
                 load_op128(gi, gi + 1, ca[1], ca[2])
               else
-                load_op64(gi, ca[1], ca[2], ca[0])
+                load_op64(direct_hit && gi == 2 ? R_X1 : gi, ca[1], ca[2], ca[0])
             gi -= 1
           if sret_op != nil
             load_op64(R_X8, sret_op[1], sret_op[2], LLTY_PTR)
@@ -4635,18 +5764,24 @@ use ./par
           if ins.k0 == LLOP_SYM
             cal_nm = @mod_info.sym_list[ins.v0]
             sym = @is_macho ? ("_" + cal_nm) : cal_nm
-            native = @mod_info.native_calls
-            kind = native != nil ? native[ins.v0] : nil
-            handled = kind != nil && try_native_call?(ins, sym, kind)
-            if !handled && (!@do_peephole || cal_nm != "w_strbuf_append" || !try_append_literal?(ins, sym))
+            handled = kind != nil && try_native_call?(ins, sym, kind, insts, ii, deferred_name, direct_hit)
+            if literal != nil
+              emit_append_literal(ins, literal, sym)
+              next if ins.dst < 0 || @fn_ir.val_uses[ins.dst] == 0
+            elsif !handled
+              a.mov_imm64(R_X1, deferred_name) if deferred_name != nil
               a.bl_sym(sym)
           else
             a.blr(R_X16)
           a.site = nil
 
           if ins.dst >= 0 && ins.ty != LLTY_VOID
+            return nil if @do_peephole && @opt_cfg.opt_level >= 3 && return_tagged_call?(ins, insts, ii)
             forwarded = @do_peephole && ii < n && forward_scalar?(ins, insts[ii])
             next if forwarded
+            if plan && pending == nil && ii < n && (ins.ty == LLTY_I64 || ins.ty == LLTY_PTR) && @fn_ir.val_uses[ins.dst] > 0
+              machine = lla64_machine_region(self, insts, ii, ins.dst, local_latch ? -1 : bid)
+              next if machine != nil
             if @do_peephole && ii + 2 == n && zero_branch?(insts[ii], insts[ii + 1])
               cmp = insts[ii]
               if cmp.ty == ins.ty && cmp.k0 == LLOP_VAL && cmp.v0 == ins.dst && @fn_ir.val_uses[ins.dst] == 1
@@ -4673,8 +5808,16 @@ use ./par
           emit_return()
           next
         succ_bid = ins.v0
-        next if @do_peephole && succ_bid != @fallthrough_bid && try_phi_return?(bid, @fn_ir.blocks[succ_bid])
-        emit_phi_moves_for_edge(bid, succ_bid) if @fn_ir.blocks[succ_bid].phis.size() > 0
+        if @call_region != nil
+          if succ_bid == @fallthrough_bid
+            emit_phi_moves_for_edge(bid, succ_bid)
+          else
+            a.b(@call_region.target(bid, succ_bid))
+          next
+        if !prepared
+          next if @do_peephole && succ_bid != @fallthrough_bid && try_phi_return?(bid, @fn_ir.blocks[succ_bid])
+          emit_phi_moves_for_edge(bid, succ_bid) if @fn_ir.blocks[succ_bid].phis.size() > 0
+        next if local_latch
         next if @do_peephole && succ_bid < bid && try_rotate_latch?(bid, succ_bid)
         a.b(@blk_labels[succ_bid]) if succ_bid != @fallthrough_bid
       elsif op == :cond_br
@@ -4684,6 +5827,18 @@ use ./par
         # reg_op64 already canonicalizes narrow values and reuses
         # promoted 64-bit operands without a move.
         key = reg_op64(R_X9, ins.k0, ins.v0, ins.ty)
+        miss = nil
+        if @do_peephole && @opt_cfg.opt_level >= 3
+          bits = sparse_switch_mask(ins)
+          next if bits == nil && try_branch_table?(bid, ins, key)
+          next if bits == nil && try_split_switch?(bid, ins, key)
+          if bits != nil
+            a.lsr_x(R_X10, reg_op64(R_X10, LLOP_IMM, bits), key)
+            # An empty default moved next to the join has no PHI moves.
+            direct = @sparse_defaults != nil && @sparse_defaults[bid] != nil
+            next if direct && try_sparse_latch?(ins, key, @sparse_defaults[bid])
+            miss = a.new_label()
+            a.tbz(R_X10, 0, direct ? @blk_labels[ins.v1] : miss)
         cases = ins.extra
         ci = 0
         while ci < cases.size()
@@ -4697,8 +5852,13 @@ use ./par
           else
             a.mov_imm64(R_X10, cv)
             a.cmp_r(key, R_X10)
-          a.b_cond_far(CC_EQ, branch_target_label(bid, cb))
+          target = branch_target_label(bid, cb)
+          if miss != nil && @fn_ir.blocks.size() < 2000
+            a.b_cond(CC_EQ, target)
+          else
+            a.b_cond_far(CC_EQ, target)
           ci += 1
+        a.bind(miss) if miss != nil
         if ins.v1 == @fallthrough_bid
           emit_phi_moves_for_edge(bid, ins.v1) if @fn_ir.blocks[ins.v1].phis.size() > 0
         else
@@ -4726,7 +5886,199 @@ use ./par
         raise "Cinder arm64: unsupported instruction " + op.to_s() + " in " + @fn_ir.name
     nil
 
-  # 1-instruction tail-call fast path (`b _callee`) for pure forwarding wrappers (saves 15 insts + frame on 1,500+ runtime exports!)
+  # A single inline-asm expression returning its result can use the argument
+  # registers in place. No SSA values live across it. Only accept straight-line
+  # GPR kernels with declared caller-saved temporaries and a final write to x0.
+  -> try_emit_asm_leaf?(ins, result)
+    return false if @opt_cfg.opt_level < 3 || ins.dst < 0 || result.op != :ret || result.ty != LLTY_I64
+    return false if result.k0 != LLOP_VAL || result.v0 != ins.dst || ins.pred == nil
+    args = ins.extra[1]
+    n = args.size()
+    return false if n == 0 || n != @fn_ir.n_params
+    i = 0
+    while i < n
+      arg = args[i]
+      return false if @fn_ir.param_tys[i] != LLTY_I64 || arg[1] != LLOP_VAL || arg[2] != i
+      i += 1
+    body = direct_asm_body(ins)
+    return false if body == nil
+    A64AsmState.new(@a).assemble_text(body)
+    @a.ret()
+    true
+
+  # Validate the same register contract for a leaf and an embedded
+  # expression. The latter stages its arguments like a call. The allocator
+  # already excludes caller-saved GPRs for values live across assembly.
+  -> direct_asm_body(ins)
+    return nil if !@do_peephole || @opt_cfg.opt_level < 3 || ins.dst < 0 || ins.pred == nil
+    args = ins.extra[1]
+    n = args.size()
+    return nil if n == 0 || n > 8
+    constraints = ins.pred.split(",")
+    return nil if constraints.size() <= n || constraints[0] != "=r"
+    i = 0
+    while i < n
+      arg = args[i]
+      return nil if arg[0] != LLTY_I64
+      return nil if constraints[i + 1] != "r"
+      i += 1
+    scratch = {}
+    i = n + 1
+    while i < constraints.size()
+      c = constraints[i]
+      if c != "~{memory}" && c != "~{cc}"
+        return nil if !c.starts_with?("~{x") || !c.ends_with?("}")
+        reg = c.slice(2, c.size() - 3)
+        parsed = a64_asm_parse_reg(reg)
+        return nil if parsed == nil || parsed[0] < n || parsed[0] > 17
+        scratch[reg] = true
+      i += 1
+    body = a64_asm_unescape(ins.extra[0], [0, 0, 1, 2, 3, 4, 5, 6, 7]).strip()
+    return nil if body.index(";") != nil || body.index("!") != nil
+    lines = body.split("\n")
+    return nil if lines.size() == 0
+    i = 0
+    while i < lines.size()
+      line = lines[i].strip()
+      sep = line.index(" ")
+      return nil if sep == nil
+      op = line.slice(0, sep)
+      operands = a64_asm_split_ops(line.slice(sep + 1, line.size() - sep - 1))
+      if i == lines.size() - 1
+        return nil if (op != "mov" && op != "cset") || operands.size() != 2 || operands[0] != "x0"
+      elsif op == "ldp" || op == "stp"
+        return nil if operands.size() != 3 || !operands[2].ends_with?("]")
+        return nil if op == "ldp" && (!scratch[operands[0]] || !scratch[operands[1]])
+      elsif op == "ldr" || op == "str"
+        return nil if operands.size() != 2 || !operands[1].ends_with?("]")
+        return nil if op == "ldr" && !scratch[operands[0]]
+      elsif op == "adds" || op == "adcs" || op == "subs" || op == "sbcs"
+        return nil if operands.size() != 3 || !scratch[operands[0]]
+      else
+        return nil
+      i += 1
+    body
+
+  # Fold the second self-call of a pure integer recurrence into a backedge.
+  # The first call stays in source order. Addition, multiplication and the
+  # bitwise monoids are associative on wrapping i64. Restrict this to a
+  # local definition with exactly the guard, base and two-call expression.
+  -> try_emit_recursive_fold?
+    return false if !@do_peephole || @opt_cfg.opt_level < 3 || @opt_cfg.frame_pointers || @opt_cfg.debug
+    fn_ir = @fn_ir
+    info = @mod_info
+    return false if fn_ir.is_preserve_most || fn_ir.uses_ic || fn_ir.alloca_bytes != 0
+    blocks = fn_ir.blocks
+    return false if info == nil || !fn_ir.is_internal || fn_ir.n_params != 1 || blocks.size() != 3
+    return false if fn_ir.param_tys[0] != LLTY_I64 || fn_ir.ret_ty != LLTY_I64
+    entry = blocks[0]
+    return false if entry.insts.size() != 2 || !entry.phis.empty?()
+    cmp = entry.insts[0]; br = entry.insts[1]
+    return false if cmp.op != :icmp || cmp.ty != LLTY_I64 || cmp.k0 != LLOP_VAL || cmp.v0 != 0 || cmp.k1 != LLOP_IMM
+    return false if br.op != :cond_br || br.k0 != LLOP_VAL || br.v0 != cmp.dst || br.v1 == br.v2 || br.v1 == 0 || br.v2 == 0
+    base = blocks[br.v1]; body = blocks[br.v2]
+    if base.insts.size() == 6
+      tmp = base; base = body; body = tmp
+    return false if !base.phis.empty?() || !body.phis.empty?() || base.insts.size() != 1 || body.insts.size() != 6
+    ret = base.insts[0]
+    return false if ret.op != :ret || ret.ty != LLTY_I64 || ret.k0 != LLOP_VAL || ret.v0 != 0
+    ops = body.insts
+    i = 0
+    while i < 4
+      arg = ops[i]; call = ops[i + 1]
+      return false if (arg.op != :sub && arg.op != :add) || arg.ty != LLTY_I64 || arg.k0 != LLOP_VAL || arg.v0 != 0 || arg.k1 != LLOP_IMM
+      return false if call.op != :call || call.ty != LLTY_I64 || call.k0 != LLOP_SYM || info.sym_list[call.v0] != fn_ir.name
+      return false if call.extra == nil || call.extra.size() != 1
+      actual = call.extra[0]
+      return false if actual[0] != LLTY_I64 || actual[1] != LLOP_VAL || actual[2] != arg.dst
+      i += 2
+    fold = ops[4]; finish = ops[5]
+    return false if fold.ty != LLTY_I64 || fold.k0 != LLOP_VAL || fold.v0 != ops[1].dst || fold.k1 != LLOP_VAL || fold.v1 != ops[3].dst
+    return false if finish.op != :ret || finish.k0 != LLOP_VAL || finish.v0 != fold.dst
+    op = fold.op
+    return false if op != :add && op != :mul && op != :or && op != :xor && op != :and
+    identity = op == :mul ? 1 : (op == :and ? -1 : 0)
+    return false if cmp.v1 < 0 || cmp.v1 > 4095
+    return false if ops[0].v1 < 0 || ops[0].v1 > 4095 || ops[2].v1 < 0 || ops[2].v1 > 4095
+    # The base result is the incoming argument. Put the guard before
+    # the frame so terminating calls do not touch the stack.
+    stop = lla64_icmp_cc(cmp.pred)
+    stop = stop ^ 1 if base.id == br.v2
+    start = @a.new_label()
+    again = @a.new_label()
+    done = @a.new_label()
+    @a.bind(start)
+    @a.cmp_i(R_X0, cmp.v1)
+    @a.b_cond(stop, done)
+    @a.stp_pre(R_FP, R_LR, R_SP, -32)
+    @a.mov_sp(R_FP, R_SP)
+    @a.stp_x(R_X19, R_X20, R_SP, 16)
+    @a.mov_r(R_X19, R_X0)
+    @a.mov_imm64(R_X20, identity)
+    @a.bind_loop(again)
+    if ops[0].op == :sub
+      @a.sub_i(R_X0, R_X19, ops[0].v1)
+    else
+      @a.add_i(R_X0, R_X19, ops[0].v1)
+    @a.bl(start)
+    if ops[2].op == :sub
+      @a.sub_i(R_X19, R_X19, ops[2].v1)
+    else
+      @a.add_i(R_X19, R_X19, ops[2].v1)
+    emit_fold(op, R_X20, R_X0)
+    @a.cmp_i(R_X19, cmp.v1)
+    @a.b_cond(stop ^ 1, again)
+    emit_fold(op, R_X0, R_X19)
+    @a.ldp_x(R_X19, R_X20, R_SP, 16)
+    @a.ldp_post(R_FP, R_LR, R_SP, 32)
+    @a.bind(done)
+    @a.ret()
+    true
+
+  -> emit_fold(op, dst, x)
+    if op == :add
+      @a.add_r(dst, x, R_X20)
+    elsif op == :mul
+      @a.mul_x(dst, x, R_X20)
+    elsif op == :and
+      @a.and_r(dst, x, R_X20)
+    elsif op == :or
+      @a.orr_r(dst, x, R_X20)
+    else
+      @a.eor_r(dst, x, R_X20)
+
+  # In worker(make(), a, b), the first result is already in x0.
+  # Save just the live inputs across make, reload them into their final
+  # argument registers and restore the link register before the tail.
+  -> try_prefixed_tail?(make, worker)
+    return false if @opt_cfg.opt_level < 3 || @fn_ir.has_returns_twice
+    return false if make.op != :call || make.k0 != LLOP_SYM || make.ty2 >= 0 || make.extra == nil || !make.extra.empty?()
+    return false if make.dst < 0 || (make.ty != LLTY_I64 && make.ty != LLTY_PTR)
+    args = worker.extra
+    n = args.size()
+    return false if n < 2 || n > 3 || args[0][0] != make.ty || args[0][1] != LLOP_VAL || args[0][2] != make.dst
+    if @mod_info.native_calls != nil
+      return false if @mod_info.native_calls[make.v0] != nil || @mod_info.native_calls[worker.v0] != nil
+    i = 1
+    while i < n
+      arg = args[i]
+      return false if arg[1] != LLOP_VAL || arg[2] >= @fn_ir.n_params || arg[0] != @fn_ir.param_tys[arg[2]]
+      i += 1
+    first = @mod_info.sym_list[make.v0]
+    second = @mod_info.sym_list[worker.v0]
+    @a.stp_pre(R_FP, R_LR, R_SP, -16)
+    @a.mov_sp(R_FP, R_SP)
+    @a.stp_pre(args[1][2], n == 3 ? args[2][2] : R_XZR, R_SP, -16)
+    @a.bl_sym(@is_macho ? ("_" + first) : first)
+    @a.ldp_post(R_X1, n == 3 ? R_X2 : R_XZR, R_SP, 16)
+    @a.ldp_post(R_FP, R_LR, R_SP, 16)
+    @a.b_sym(@is_macho ? ("_" + second) : second)
+    true
+
+  # A forwarding wrapper needs no frame if the outgoing values can be
+  # prepared in their incoming registers. Each argument may independently
+  # strip tag bits or add a field offset. Extra fixed integer constants
+  # must fit in the remaining argument registers.
   -> try_emit_tail_wrapper?
     return false if !@do_peephole || @opt_cfg.debug || @opt_cfg.frame_pointers || @fn_ir.is_preserve_most || @fn_ir.uses_ic || @fn_ir.alloca_bytes != 0
     return false if @fn_ir.blocks.size() != 1 || @fn_ir.blocks[0].phis.size() != 0 || @fn_ir.n_params > 8
@@ -4740,12 +6092,14 @@ use ./par
     return false if n < 2 || n > 12
     ret_i = insts[n - 1]
     call_i = insts[n - 2]
-    return false if call_i.op != :call || call_i.ty2 >= 0 || call_i.k0 != LLOP_SYM || call_i.extra == nil || call_i.extra.size() != @fn_ir.n_params
+    return try_emit_asm_leaf?(call_i, ret_i) if n == 2 && call_i.op == :call_asm
+    return false if call_i.op != :call || call_i.ty2 >= 0 || call_i.k0 != LLOP_SYM || call_i.extra == nil || call_i.extra.size() < @fn_ir.n_params || call_i.extra.size() > 8
     # A jump leaves no return address in this function to find the call by.
     return false if call_i.at != nil
     if ret_i.op == :ret
       return false if ret_i.ty != LLTY_I64 && ret_i.ty != LLTY_PTR
       return false if ret_i.k0 != LLOP_VAL || ret_i.v0 != call_i.dst || (call_i.ty != LLTY_I64 && call_i.ty != LLTY_PTR)
+      return true if n == 3 && try_prefixed_tail?(insts[0], call_i)
     elsif ret_i.op != :ret_void
       return false
     alias_p = {}
@@ -4753,18 +6107,50 @@ use ./par
     while pi < @fn_ir.n_params
       alias_p[pi] = pi
       pi += 1
+    # Once a chain changes a register, later uses must read its latest
+    # value, including the final call. Reject forks and stale aliases
+    # before emitting any code.
+    latest = {}
     ii = 0
     while ii < n - 2
       ins = insts[ii]
-      if (ins.op == :ptrtoint || ins.op == :inttoptr || ins.op == :copy || ins.op == :bitcast) && (ins.ty == LLTY_I64 || ins.ty == LLTY_PTR) && ins.k0 == LLOP_VAL && alias_p[ins.v0] != nil
-        alias_p[ins.dst] = alias_p[ins.v0]
+      return false if ins.k0 != LLOP_VAL || (ins.ty != LLTY_I64 && ins.ty != LLTY_PTR)
+      reg = alias_p[ins.v0]
+      return false if reg == nil || (latest[reg] != nil && latest[reg] != ins.v0)
+      if ins.op == :and || ins.op == :add || ins.op == :sub
+        return false if ins.ty != LLTY_I64 || ins.k1 != LLOP_IMM
+        return false if ins.op != :and && (ins.v1 < 0 || ins.v1 >= 4096)
+        latest[reg] = ins.dst
+      elsif ins.op == :ptrtoint || ins.op == :inttoptr || ins.op == :copy || ins.op == :bitcast
+        latest[reg] = ins.dst if latest[reg] != nil
       else
         return false
+      alias_p[ins.dst] = reg
       ii += 1
     ai = 0
-    while ai < @fn_ir.n_params
+    while ai < call_i.extra.size()
       ca = call_i.extra[ai]
-      return false if (ca[0] != LLTY_I64 && ca[0] != LLTY_PTR) || ca[1] != LLOP_VAL || alias_p[ca[2]] != ai
+      return false if ca[0] != LLTY_I64 && ca[0] != LLTY_PTR
+      if ai < @fn_ir.n_params
+        return false if ca[1] != LLOP_VAL || alias_p[ca[2]] != ai
+        return false if latest[ai] != nil && latest[ai] != ca[2]
+      elsif ca[1] != LLOP_IMM
+        return false
+      ai += 1
+    ii = 0
+    while ii < n - 2
+      ins = insts[ii]
+      reg = alias_p[ins.v0]
+      if ins.op == :and
+        @a.and_xi(reg, reg, ins.v1)
+      elsif ins.op == :add
+        @a.add_i(reg, reg, ins.v1)
+      elsif ins.op == :sub
+        @a.sub_i(reg, reg, ins.v1)
+      ii += 1
+    ai = @fn_ir.n_params
+    while ai < call_i.extra.size()
+      @a.mov_imm64(ai, call_i.extra[ai][2])
       ai += 1
     cal_nm = @mod_info.sym_list[call_i.v0]
     if @mod_info.native_calls != nil && @mod_info.native_calls[call_i.v0] == :gcd && lla64_binary_i64_signature?(call_i)
@@ -4786,11 +6172,219 @@ use ./par
     @a.b_sym(@is_macho ? ("_" + cal_nm) : cal_nm)
     true
 
+  # Delay the frame until the slow successor of a guarded tail call.
+  # The prefix is straight-line, possibly with a second short-circuit
+  # comparison. No PHIs, side entrances or stack arguments are allowed.
+  # Reserve x0..x7 for the original arguments until both guards pass.
+  -> guarded_tail_prefix
+    blocks = @fn_ir.blocks
+    return nil if blocks.size() < 3 || @fn_ir.n_params > 8 || @omit_frame || @opt_cfg.debug || @opt_cfg.frame_pointers
+    return nil if @fn_ir.is_preserve_most || @fn_ir.uses_ic || @has_returns_twice || @has_tls_call
+    return nil if @fn_ir.ret_ty != LLTY_I64 && @fn_ir.ret_ty != LLTY_PTR
+    head = blocks[0].insts
+    n = head.size()
+    return nil if n < 2 || n > 14 || head[n - 1].op != :cond_br
+    br = head[n - 1]
+    slow = br.v1 == 1 ? br.v2 : br.v1
+    return nil if (br.v1 != 1 && br.v2 != 1) || (slow != 2 && slow != 3) || slow >= blocks.size()
+    return nil if !blocks[slow].phis.empty?()
+    # Blocks are numbered by first reference. The miss can precede
+    # the worker even when the worker comes first in the source.
+    fast = slow - 1
+    if slow == 2 && blocks.size() > 3 && blocks[1].insts.size() == 2 && blocks[1].insts[1].op == :cond_br
+      fast = 3
+    guards = fast == 1 ? 1 : 2
+    body = blocks[fast].insts
+    m = body.size()
+    return nil if m < 2 || m > 6
+    call = body[m - 2]
+    result = body[m - 1]
+    return nil if call.op != :call || call.k0 != LLOP_SYM || call.ty2 >= 0 || call.extra == nil || call.extra.size() > 8
+    return nil if result.op != :ret || result.k0 != LLOP_VAL || result.v0 != call.dst || call.ty != @fn_ir.ret_ty
+    return nil if @mod_info.native_calls != nil && @mod_info.native_calls[call.v0] != nil
+    incoming = ll_incoming_counts(blocks)
+    bi = 0
+    return nil if incoming[fast] != 1 || !blocks[fast].phis.empty?()
+    while bi < guards
+      return nil if incoming[bi] != (bi == 0 ? 0 : 1) || !blocks[bi].phis.empty?()
+      bi += 1
+
+    regs = {}
+    i = 0
+    while i < @fn_ir.n_params
+      ty = @fn_ir.param_tys[i]
+      return nil if ty != LLTY_I64 && ty != LLTY_PTR
+      regs[i] = i
+      i += 1
+    # Build the whole plan before committing a single instruction.
+    uses = @fn_ir.val_uses || ll_count_uses(@fn_ir)
+    prefix = []
+    return nil if !guarded_ops?(head, n - 2, regs, prefix, uses)
+    tests = []
+    bi = 0
+    while bi < guards
+      ops = blocks[bi].insts
+      return nil if bi > 0 && ops.size() != 2
+      cmp = ops[ops.size() - 2]
+      branch = ops[ops.size() - 1]
+      return nil if cmp.op != :icmp || cmp.ty != LLTY_I64 || cmp.k0 != LLOP_VAL || regs[cmp.v0] == nil
+      return nil if branch.op != :cond_br || branch.k0 != LLOP_VAL || branch.v0 != cmp.dst || uses[cmp.dst] != 1
+      return nil if cmp.k1 != LLOP_IMM && (cmp.k1 != LLOP_VAL || regs[cmp.v1] == nil)
+      return nil if cmp.k1 == LLOP_IMM && (cmp.v1 < 0 || cmp.v1 > (bi == 0 ? 4095 : 31))
+      cc = lla64_icmp_cc(cmp.pred)
+      hit = bi + 1 == guards ? fast : bi + 1
+      if branch.v2 == hit && branch.v1 == slow
+        cc = cc ^ 1
+      elsif branch.v1 != hit || branch.v2 != slow
+        return nil
+      tests.push([cmp, cc])
+      bi += 1
+
+    # Only definitions used beyond the guard need their normal homes.
+    live = Array.new(@fn_ir.n_vals, 0)
+    bi = slow
+    while bi < blocks.size()
+      blocks[bi].add_uses(live) if bi != fast
+      bi += 1
+    saves = []
+    prefix.each ->(step)
+      dst = step[0].dst
+      if live[dst] > 0
+        sl = @fn_ir.val_slot[dst]
+        r = @slot_reg_g[sl]
+        # The guard uses x9..x15. A spare argument register above the
+        # incoming parameters is disjoint from both it and the prologue.
+        return nil if sl < 0 || (r != nil && r < R_X19 && (r < @fn_ir.n_params || r > R_X7))
+        saves.push([dst, regs[dst]])
+    tail = []
+    return nil if !guarded_ops?(body, m - 2, regs, tail, uses)
+    i = 0
+    while i < call.extra.size()
+      arg = call.extra[i]
+      return nil if arg[0] != LLTY_I64 && arg[0] != LLTY_PTR
+      # Moves run from low to high, with no argument cycle.
+      return nil if arg[1] != LLOP_IMM && (arg[1] != LLOP_VAL || regs[arg[2]] == nil || regs[arg[2]] < i)
+      i += 1
+    [slow, regs, prefix, tests, tail, call, saves, fast]
+
+  # Assign only volatile registers. Collapse a private field address
+  # and its signed extension into one load, never replay it on a miss.
+  -> guarded_ops?(ops, n, regs, steps, uses)
+    i = 0
+    while i < n
+      ins = ops[i]
+      return false if ins.k0 != LLOP_VAL || regs[ins.v0] == nil
+      offset = 0
+      base = regs[ins.v0]
+      if ins.op == :gep
+        return false if ins.extra != nil || ins.v1 < 0 || ins.v1 > 255 || uses[ins.dst] != 1 || i + 1 >= n
+        offset = ins.v1
+        i += 1
+        return false if ops[i].op != :load || ops[i].k0 != LLOP_VAL || ops[i].v0 != ins.dst
+        ins = ops[i]
+      if ins.op == :load
+        return false if ins.v2 != 0 || ins.guarded_access?()
+        if ins.ty == LLTY_I32
+          return false if uses[ins.dst] != 1 || i + 1 >= n
+          i += 1
+          ext = ops[i]
+          return false if ext.op != :sext || ext.k0 != LLOP_VAL || ext.v0 != ins.dst || ext.ty != LLTY_I64
+          ins = ext
+        elsif ins.ty != LLTY_I64 && ins.ty != LLTY_PTR
+          return false
+      elsif ins.op == :xor
+        return false if ins.ty != LLTY_I64 || ins.k1 != LLOP_VAL || regs[ins.v1] == nil
+      elsif ins.op != :and || ins.ty != LLTY_I64 || ins.k1 != LLOP_IMM
+        return false
+      r = R_X9 + regs.size() - @fn_ir.n_params
+      return false if r > R_X15
+      regs[ins.dst] = r
+      steps.push([ins, base, offset])
+      i += 1
+    true
+
+  -> emit_guarded_ops(steps, regs)
+    steps.each ->(step)
+      ins = step[0]
+      rd = regs[ins.dst]
+      if ins.op == :load
+        @a.ldr_x(rd, step[1], step[2])
+      elsif ins.op == :sext
+        @a.ldrsw(rd, step[1], step[2])
+      elsif ins.op == :and
+        @a.and_xi(rd, step[1], ins.v1)
+      else
+        @a.eor_r(rd, step[1], regs[ins.v1])
+
+  -> emit_guarded_tail(plan)
+    regs = plan[1]
+    emit_guarded_ops(plan[2], regs)
+    slow = @a.new_label()
+    cc = nil
+    plan[3].each ->(test)
+      cmp = test[0]
+      lhs = regs[cmp.v0]
+      if cc == nil
+        if cmp.k1 == LLOP_IMM
+          @a.cmp_i(lhs, cmp.v1)
+        else
+          @a.cmp_r(lhs, regs[cmp.v1])
+      elsif cmp.k1 == LLOP_IMM
+        @a.ccmp_xi(lhs, cmp.v1, lla64_flags_for(test[1] ^ 1), cc)
+      else
+        @a.ccmp_xr(lhs, regs[cmp.v1], lla64_flags_for(test[1] ^ 1), cc)
+      cc = test[1]
+    @a.b_cond(cc ^ 1, slow)
+    emit_guarded_ops(plan[4], regs)
+    call = plan[5]
+    i = 0
+    while i < call.extra.size()
+      arg = call.extra[i]
+      if arg[1] == LLOP_IMM
+        @a.mov_imm64(i, arg[2])
+      elsif i != regs[arg[2]]
+        @a.mov_r(i, regs[arg[2]])
+      i += 1
+    name = @mod_info.sym_list[call.v0]
+    @a.b_sym(@is_macho ? ("_" + name) : name)
+    @a.bind(slow)
+    nil
+
   -> branches_to_pair?(block, x, y)
     insts = block.insts
     return false if insts.size() == 0
     br = insts[insts.size() - 1]
     br.op == :cond_br && ((br.v1 == x && br.v2 == y) || (br.v1 == y && br.v2 == x))
+
+  # A failed membership test is the common path through a sparse switch.
+  # Put the default copy next to the shared join so it falls through.
+  # Only permute a contiguous run of empty arms. PHIs retain their
+  # original edge IDs and the last comparison can still miss on an alias.
+  -> sparse_default_last(blocks, i)
+    ops = blocks[i].insts
+    return nil if ops.size() == 0
+    term = ops[ops.size() - 1]
+    return nil if term.op != :switch || sparse_switch_mask(term) == nil
+    first = term.v1
+    # A nonempty loop exit can sit between the switch and its arms.
+    # Only move it when the header branches to the switch or that exit.
+    if first != i + 1
+      return nil if first != i + 2 || i == 0 || !branches_to_pair?(blocks[i - 1], i, i + 1)
+    join = first + term.extra.size() + 1
+    # The short test-bit branch crosses all the arm copies. Keep
+    # large parallel copies on the local trampoline path.
+    return nil if join >= blocks.size() || blocks[join].phis.size() > 4
+    if first == i + 2
+      tail = blocks[join].insts
+      return nil if tail.empty?() || tail.last().op != :br || tail.last().v0 != i - 1
+    term.extra.each ->(entry)
+      return nil if entry[1] <= first || entry[1] >= join
+    j = first
+    while j < join
+      arm = blocks[j]
+      return nil if arm.phis.size() != 0 || arm.insts.size() != 1 || arm.insts[0].op != :br || arm.insts[0].v0 != join
+      j += 1
+    join
 
   # In a loop with a break the source order is often body, exit, latch.
   # Emit body, latch, exit so continuing costs just the loop backedge.
@@ -4798,8 +6392,32 @@ use ./par
   -> loop_layout
     blocks = @fn_ir.blocks
     order = nil
-    i = 1
+    sparse = @call_region == nil && @opt_cfg.opt_level >= 3 && @opt_cfg.apple_m3_schedule?(@is_macho)
+    # A jump-only preheader may have been folded into an entry switch.
+    i = sparse ? 0 : 1
     while i + 2 < blocks.size()
+      if sparse
+        join = sparse_default_last(blocks, i)
+        if join != nil
+          order = {} if order == nil
+          @sparse_defaults = {} if @sparse_defaults == nil
+          @sparse_defaults[i] = join
+          first = blocks[i].insts.last().v1
+          pos = i + 1
+          arm = first + 1
+          while arm < join
+            order[pos] = arm
+            pos += 1
+            arm += 1
+          order[pos] = first
+          if first == i + 2
+            order[pos + 1] = join
+            order[pos + 2] = i + 1
+          i = join + 1
+          next
+        if i == 0
+          i += 1
+          next
       # A PHI can mention the latch before either branch target. In that
       # case the parser numbers the latch first, ahead of the loop body.
       if branches_to_pair?(blocks[i - 1], i + 1, i + 2)
@@ -4875,7 +6493,12 @@ use ./par
           prior = blocks[to - 1].insts
           if prior.size() > 0
             jump = prior[prior.size() - 1]
-            break if jump.op == :br && jump.v0 == to
+            # In an inline cache loop the short path through a tag
+            # conversion should reach the next probe by fallthrough.
+            # Give it priority over a call or a longer conversion.
+            if jump.op == :br && jump.v0 == to
+              break if @ic_offset == 0 || term.op != :br || prior.size() < 2
+              break if prior.size() <= ops.size() && prior[prior.size() - 2].op != :call
             break if jump.op == :cond_br && (jump.v1 == to || jump.v2 == to)
         # Blocks below start have already been emitted. Pulling a
         # later latch ahead of a SIMD header could rotate a test into
@@ -4890,8 +6513,8 @@ use ./par
     order
 
   -> compile
-    if try_emit_tail_wrapper?()
-      # The to_float fast path branches to a label of its own.
+    if try_emit_tail_wrapper?() || (@fn_ir.blocks.size() == 3 && try_emit_recursive_fold?())
+      # Both the recursive entry and the to_float guard use local labels.
       if !@a.patch_fixups()
         raise "Cinder LL->A64 fixup overflow in function " + @fn_ir.name
       return @a
@@ -4899,24 +6522,67 @@ use ./par
       row = LLA64DotRow.new(@fn_ir, @a)
       row.emit() if row.match?()
     compute_layout()
+    if @has_any_call && @do_peephole && !@tail_leaf && !@has_returns_twice && !@fn_ir.is_preserve_most && @fn_ir.val_uses != nil && @opt_cfg.pass_enabled?("machine-ir")
+      @call_inputs = {}
     bi = 0
     while bi < @fn_ir.blocks.size()
+      if @call_inputs != nil && call_input_phi?(@fn_ir.blocks[bi])
+        @call_inputs[bi] = true
       @blk_labels.push(@a.new_label())
       bi += 1
     @l_epi = @a.new_label()
+    plan = nil
+    if @do_peephole && @opt_cfg.opt_level >= 3 && @opt_cfg.pass_enabled?("leaf-frame-elim") && @a.buf.len == 0
+      plan = guarded_tail_prefix()
+    emit_guarded_tail(plan) if plan != nil
     emit_prologue()
+    if plan != nil
+      plan[6].each ->(save)
+        store_val64(save[0], save[1])
     pred_count = nil
     @lowered = nil
-    layout = @do_peephole ? loop_layout() : nil
-    layout = forward_layout() if layout == nil && @do_peephole && @opt_cfg.opt_level >= 3
+    @sparse_defaults = nil
+    @sparse_hits = nil
+    @switch_preds = nil
+    layout = nil
     pos = 0
+    if plan != nil
+      pos = plan[0]
+      if plan[7] > pos
+        @lowered = {}
+        @lowered[plan[7]] = true
+    elsif @do_peephole
+      layout = loop_layout()
+      layout = forward_layout() if layout == nil && @opt_cfg.opt_level >= 3
     while pos < @fn_ir.blocks.size()
       bi = layout != nil && layout[pos] != nil ? layout[pos] : pos
       pos += 1
       @fallthrough_bid = layout != nil && layout[pos] != nil ? layout[pos] : pos
       blk = @fn_ir.blocks[bi]
-      @a.bind(@blk_labels[bi])
+      # Rotation targets the sparse switch body, past the header test.
+      # On M3 Max, group its mask, branch and miss path at a 32-byte
+      # function-relative offset. The separate exit between the switch
+      # and its arms proves the join branches back to the preceding guard
+      # (see sparse_default_last). Keep the padding off the backedge.
+      if @a.loop_alignment > 4 && @sparse_defaults != nil && @sparse_defaults[bi] != nil && blk.insts.last().v1 == bi + 2
+        guard = @fn_ir.blocks[bi - 1].insts
+        if guard.size() == 2 && guard[0].op == :icmp && guard[0].ty == LLTY_I64
+          @a.align_bytes(32)
+      # Bind once, before any fast-path guard. All incoming edges
+      # must still run the guard. A rotated body can have its own
+      # backedge after the one-time setup.
+      if @a.loop_alignment > 4 && @fn_ir.loop_headers != nil && @fn_ir.loop_headers[bi]
+        @a.bind_loop(@blk_labels[bi])
+      else
+        @a.bind(@blk_labels[bi])
       next if @lowered != nil && @lowered[bi]
+      if @sparse_hits != nil && bi == @sparse_hits[:join]
+        # The only intervening blocks are the elided arms. A rotated
+        # latch must explicitly branch on both edges past the hit code.
+        @fallthrough_bid = -1
+        emit_block(bi, blk)
+        emit_sparse_hits(blk)
+        next
       if @do_simd && !@whole_vecs && blk.insts.size() == 2 && blk.phis.size() > 0 && blk.phis.size() <= 2 && blk.insts[0].op == :icmp
         pred_count = ll_incoming_counts(@fn_ir.blocks) if pred_count == nil
         if @opt_cfg.opt_level >= 3 && blk.insts[0].k1 == LLOP_IMM
@@ -4938,6 +6604,26 @@ use ./par
           @lowered = {} if @lowered == nil
           @lowered[bi] = true
           @lowered[kernel.body.id] = true
+          next
+      if @do_peephole && @opt_cfg.opt_level >= 3 && blk.insts.size() == 2 && blk.phis.size() > 0 && blk.phis.size() <= 6 && blk.insts[0].op == :icmp
+        pred_count = ll_incoming_counts(@fn_ir.blocks) if pred_count == nil
+        indexed = LLA64IndexedLoop.new(self, blk)
+        if indexed.match?(pred_count)
+          indexed.emit()
+          if indexed.receiver == nil
+            @lowered = {} if @lowered == nil
+            @lowered[bi] = true
+            indexed.region.each ->(part)
+              @lowered[part.id] = true
+            next
+      if @do_peephole && @opt_cfg.opt_level >= 3 && !blk.phis.empty?() && @opt_cfg.pass_enabled?("reg-promote")
+        loop_call = LLA64CallLoop.new(self, blk)
+        if loop_call.match?()
+          loop_call.emit()
+          @lowered = {} if @lowered == nil
+          @lowered[bi] = true
+          loop_call.region.each ->(part)
+            @lowered[part.id] = true
           next
       emit_block(bi, blk)
     emit_phi_edge_thunks()
@@ -5055,6 +6741,7 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
 
 + LLA64ParResults
   rw :regions, :region_cap, :ctl, :by_key, :names, :stripped, :n_workers, :n_used, :prof_us, :n_cached
+  rw :previous, :backing
 
   -> new
     @regions = []
@@ -5145,7 +6832,7 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
 # worker claims `LLA64_PAR_CLAIM` consecutive functions at a time from the front of its own range and, once that
 # is used up, from the ranges of the others. Neighbours in a module call the same helpers, so a worker that
 # stays in one range prepares far fewer inline candidates than one fed from all over the module.
--> lla64_par_worker(wi, ctl, region, cap, bounds, src, src_ptr, mod_info, inl_ctx, is_macho, cfg, rodata, parent_pid, prof)
+-> lla64_par_worker(wi, ctl, region, cap, bounds, src, src_ptr, mod_info, inl_ctx, is_macho, cfg, rodata, parent_pid, prof, previous)
   cinder_par_silence_stderr() if env("CINDER_PAR_DEBUG") != "1"
   spans = mod_info.fn_spans
   n_rng = bounds.size() - 1
@@ -5174,6 +6861,7 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
     while k < k_end && !full
       span = spans[k]
       k += 1
+      next if previous != nil && previous.by_key[span[1]] != nil
       if prof
         ts0 = clock
         fn_ir = ll_parse_function(src, src_ptr, mod_info, span, false)
@@ -5245,7 +6933,7 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
 
 # Compile the module's functions in `cfg.jobs` forked workers and return what they produced, or nil when the
 # module is compiled in this process (one job, a small module, pass statistics wanted, no `fork` here).
--> lla64_par_compile(src, src_ptr, mod_info, inl_ctx, is_macho, cfg, rodata, prof)
+-> lla64_par_compile(src, src_ptr, mod_info, inl_ctx, is_macho, cfg, rodata, prof, reuse = nil)
   jobs = cfg.jobs
   return nil if jobs == nil || jobs < 2 || cfg.print_passes
   spans = mod_info.fn_spans
@@ -5273,6 +6961,8 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
   return nil if ctl == 0
   res = LLA64ParResults.new()
   res.ctl = ctl
+  if reuse != nil
+    res.previous = reuse.load(inl_ctx, is_macho)
   # Each worker may hold as many bytes as the module has IR: several times what all of them produce together.
   cap = (((total + 4194304) >> 14) + 1) << 14
   res.region_cap = cap
@@ -5285,7 +6975,7 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
     res.regions.push(region)
     pid = cinder_par_fork()
     if pid == 0
-      lla64_par_worker(wi, ctl, region, cap, bounds, src, src_ptr, mod_info, inl_ctx, is_macho, cfg, rodata, parent_pid, prof)
+      lla64_par_worker(wi, ctl, region, cap, bounds, src, src_ptr, mod_info, inl_ctx, is_macho, cfg, rodata, parent_pid, prof, res.previous)
     break if pid < 0
     pids.push(pid)
     wi += 1
@@ -5373,6 +7063,10 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
 
 -> lla64_compile_span_into(src, src_ptr, mod_info, span, inl_ctx, is_macho, cfg, writer, fn_offsets, ref_syms, ref_wl, prof, prof_sec, par = nil)
   if par != nil
+    if par.previous != nil
+      old = par.previous.by_key[span[1]]
+      if old != nil
+        return lla64_par_emit(par.previous, old, writer, is_macho, fn_offsets, ref_syms, ref_wl)
     rec = par.by_key[span[1]]
     if rec != nil
       return lla64_par_emit(par, rec, writer, is_macho, fn_offsets, ref_syms, ref_wl)
@@ -5447,13 +7141,13 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
   nil
 
 # Compile an entire `.ll` text string into `MachO64Writer` (`is_macho = true`) or `Elf64Writer` (`is_macho = false`)!
--> cinder_compile_ll_a64(src, is_macho = true, opt_cfg = nil, compact_calls = false, runtime_slice = false)
+-> cinder_compile_ll_a64(src, is_macho = true, opt_cfg = nil, compact_calls = false, runtime_slice = false, reuse = nil)
   prof = env("CINDER_PROFILE") == "1"
   t_p = [clock, ~0.0, ~0.0, ~0.0]
   cfg = opt_cfg != nil ? opt_cfg : cinder_opt_from_env(2)
   src = src + "                        " if cinder_blen(src) <= 16
   writer = is_macho ? MachO64Writer.new(opt_cfg != nil ? opt_cfg.os_version : "") : Elf64Writer.new(ELF_EM_AARCH64)
-  mod_info = ll_scan_module_and_emit_globals(src, writer, is_macho)
+  mod_info = ll_scan_module_and_emit_globals(src, writer, is_macho, reuse)
   t_p[1] = clock
   src_ptr = cinder_heap_str_ptr(wvalue_bits(src) ## i64)
   cpu = cfg.cpu()
@@ -5511,7 +7205,7 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
   # functions are compiled up front (`par`), and the loops below emit them in the same order as without.
   prof_sec = [~0.0, ~0.0, ~0.0]
   t_par0 = clock
-  par = lla64_par_compile(src, src_ptr, mod_info, inl_ctx, is_macho, cfg, writer.rodata, prof)
+  par = lla64_par_compile(src, src_ptr, mod_info, inl_ctx, is_macho, cfg, writer.rodata, prof, reuse)
   t_par1 = clock
   n_compiled = 0
   drop_dead_int = !cfg.debug && cfg.pass_enabled?("dce")
@@ -5558,7 +7252,8 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
   add_sid = mod_info.sym_to_id["w_add"]
   if mod_info.native_calls != nil && add_sid != nil && mod_info.native_calls[add_sid] == :integer_add && ref_syms[LLA64_ADD_NAME] == true
     helper = LLFunc.new(LLA64_ADD_NAME, true, false, LLTY_I64, [LLTY_I64, LLTY_I64])
-    lla64_emit_func_to_writer(writer, is_macho, helper, lla64_bigint_add(is_macho), fn_offsets, ref_syms)
+    interleave = cfg.tuning().prefer?(is_macho, "carry-interleave", "carry-ahead")
+    lla64_emit_func_to_writer(writer, is_macho, helper, lla64_bigint_add(is_macho, interleave), fn_offsets, ref_syms)
   sort_sid = mod_info.sym_to_id["w_array_sort"]
   if mod_info.native_calls != nil && sort_sid != nil && mod_info.native_calls[sort_sid] == :sort_i32 && ref_syms[LLA64_SORT_NAME] == true
     helper = LLFunc.new(LLA64_SORT_NAME, true, false, LLTY_I64, [LLTY_I64])
@@ -5572,6 +7267,7 @@ LLA64_PAR_STALL_SEC = 300         # workers that finish no function for this lon
       prof_sec[2] = prof_sec[2] + par.prof_us[2] / ~1000000.0
       n_cached += par.n_cached
       ccall("w_eputs", "\[cinder-profile\] workers: n=" + par.n_workers.to_s() + " compiled=" + par.n_used.to_s() + " of " + n_compiled.to_s() + " wall_ms=" + ((t_par1 - t_par0) * ~1000.0).to_i().to_s() + " emit_ms=" + ((t_par2 - t_par1) * ~1000.0).to_i().to_s() + " (phase times below are summed over workers)")
+    reuse.store(mod_info.fn_spans, par, prof) if reuse != nil
     par.release()
 
   lla64_finish_exports(writer, fn_offsets, pending, taken) if share_entries

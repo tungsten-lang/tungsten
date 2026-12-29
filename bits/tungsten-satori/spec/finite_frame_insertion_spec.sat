@@ -1,0 +1,11 @@
+import finite_frame_insertion
+
++ tvq.open_step (A : ℕ → ℕ → ℝ) (g : sqf.frame 47 1121 A A 48 1) :
+    ∃ v, finite_l2.dot 47 v v = 7 ∧ ∀ i < 1121, (finite_l2.dot 47 (A i) v)^2 = 1
+  exact fqm.insert 47 1121 6 (by decide) (by decide) (by decide) 7 A (by decide) (by decide) g
+
++ tvq.strict : (7-1)*(7-1) < 47+2 ∧ ¬(8-1)*(8-1) < 47+2
+  decide
+
++ tvq.span (A : ℕ → ℕ → ℝ) (u : sqf.frame 7 25 A A 8 1) : flr.detect 7 25 A
+  exact fqm.spanning 7 25 2 (by decide) (by decide) (by decide) 3 A (by decide) (by decide) u

@@ -1,0 +1,40 @@
+-- Apply the indicator calculation over a specified root extension.
+import sign_cardinality
+import tower_refinement
+
+-> tf.fold : fq.Form → (list (list ℝ) → ℝ) → ℝ
+  | fq_pos p, k => (k p + k (br.mul p p))/2
+  | fq_eq p, k => k [[1]] - k (br.mul p p)
+  | fq_or a b, k => tf.fold a k + tf.fold b k - tf.fold a (fun p => tf.fold b (fun q => k (br.mul p q)))
+  | fq_and a b, k => tf.fold a (fun p => tf.fold b (fun q => k (br.mul p q)))
+
++ tf.fold_at (x : ℝ) (f : fq.Form) : ∀ k : list (list ℝ) → ℝ, ∀ u : list ℝ → ℝ,
+    (∀ p, k p = u (bp.at x p)) → tf.fold f k = fc.fold (fq.fiber x f) u
+  induction f with p k u e p k u e a b i j k u e a b i j k u e
+  · simp only [tf.fold,fq.fiber,fc.fold,e,bp.mul]
+  · simp only [tf.fold,fq.fiber,fc.fold,e,bp.mul,bp.at,fx.one]
+  · simp only [tf.fold,fq.fiber,fc.fold]; rw [i k u e,j k u e]
+    have w : ∀ p, tf.fold b (fun q => k (br.mul p q)) = fc.fold (fq.fiber x b) (fun q => u (ic.mul (bp.at x p) q))
+      intro p; apply j; intro q; rw [e,bp.mul]
+    rw [i (fun p => tf.fold b (fun q => k (br.mul p q))) (fun r => fc.fold (fq.fiber x b) (fun q => u (ic.mul r q))) w]
+  · simp only [tf.fold,fq.fiber,fc.fold]; apply i; intro p; apply j; intro q; rw [e,bp.mul]
+
+-> tf.cuts (a : alg.Root) (f : fq.Form) : list (list ℝ) :=
+  if tf.zeros a (tf.equation a f) then tf.guard a f else tf.equation a f
+
++ tf.cuts_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (f : fq.Form) :
+    bp.at x (tf.cuts a f) = fc.cuts (fq.fiber x f)
+  unfold tf.cuts; unfold fc.cuts; rw [tf.zeros_at a x v,tf.equation_at a x v]
+  by_cases z : ic.zeros (qf.equation (fq.fiber x f))
+  · rw [if_pos z,if_pos z]; exact tf.guard_at a x v f
+  · rw [if_neg z,if_neg z]; exact tf.equation_at a x v f
+
+-> tf.open_count (a : alg.Root) (l h : ℝ) (f : fq.Form) : ℝ :=
+  tf.fold f (fun q => tf.query a l h (tf.cuts a f) q / 2)
+
++ tf.open_count_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (ord : l < h) (f : fq.Form) :
+    tf.open_count a l h f = fc.open_count (fc.cuts (fq.fiber x f)) (fq.fiber x f) l h
+  have nz : ¬ic.zeros (bp.at x (tf.cuts a f)) := by rw [tf.cuts_at a x v]; exact fc.live _
+  unfold tf.open_count; unfold fc.open_count
+  apply tf.fold_at; intro q
+  rw [tf.query_at a x v l h ord (tf.cuts a f) q nz,tf.cuts_at a x v]

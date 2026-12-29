@@ -1,0 +1,30 @@
+-- Only the orbit used for the successive sign choices needs to
+-- carry the involutions. Their squares need not be global identities.
+import finite_invariant_seed
+
+-> fjb.squares (d n : ℕ) (A : ℕ → α) (H : α → (ℕ → ℝ) → ℕ → ℝ) (v : ℕ → ℝ) : Prop :=
+  ∀ i < n, ∀ z, finite_l2.dot d (H (A i) (H (A i) v)) z = finite_l2.dot d v z
+
++ fjb.first (d n : ℕ) (A : ℕ → α) (S : α → ℕ → ℝ) (H : α → (ℕ → ℝ) → ℕ → ℝ)
+    (h : fjb.laws d S H) (u : α)
+    (id : ∀ i z, finite_l2.dot d (H u (S i)) z = finite_l2.dot d (S i) z)
+    (p : ∀ i < n, ∀ z, finite_l2.dot d (H (A i) (S (A i))) z = finite_l2.dot d (S u) z)
+    (x : α) (e : fjb.center d H x) : fjb.squares d n A H (H x (S x))
+  have a : fjb.squares d n A H (S u)
+    intro i hi z; rw [h.1 (A i),h.2.1 (A i) u,id,←h.1 (A i),p i hi]
+  have b : fjb.squares d n A H (S x)
+    intro i hi z
+    rw [h.1 (A i),h.1 (A i),←id x,h.2.1 u x,←h.1 (A i),←h.1 (A i),
+      ←fjb.slide d H h.1 x e (A i) (A i) (S u),a i hi,←h.1 x,h.2.1 x u,id]
+  intro i hi z
+  rw [←fjb.slide d H h.1 x e,b i hi,←h.1 x]
+
++ fjb.next (d n : ℕ) (A : ℕ → α) (H : α → (ℕ → ℝ) → ℕ → ℝ) (h : fjb.adj d H)
+    (x : α) (e : fjb.center d H x) (q : ∀ v, fjb.quiet d H (H x v))
+    (v : ℕ → ℝ) (s : fjb.squares d n A H (H x v)) (j : α) :
+    fjb.squares d n A H (H j (H x v))
+  intro i hi z
+  have k : ∀ y, finite_l2.dot d (H (A i) (H j (H x v))) y = finite_l2.dot d (H j (H x (H (A i) v))) y
+    intro y; rw [q v (A i) j,h j (H (A i) (H x v)),←e (A i),←h j]
+  rw [h (A i),k,←h (A i),q (H (A i) v) (A i) j,h j,h (A i) (H x (H (A i) v)),
+    e (A i),←h (A i),s i hi,←h j]

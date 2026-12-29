@@ -1,0 +1,89 @@
+-- Affine lower bounds on triangle prices. When at least one
+-- coefficient is nonnegative, a minimum is attained at a two-edge
+-- corner or, with an unused ordinary site, at the origin.
+import dyadic_triangle_floor
+import dyadic_wire_region
+
++ dc4.upper_half (L x y z a b c t : ℝ) (u : x ≤ L) (v : y ≤ L)
+    (per : 2*L ≤ x+y+z) (p : 0 ≤ c) (f : a ≤ c) (g : b ≤ c)
+    (h : t ≤ (a+b)*L) : t ≤ a*x+b*y+c*z
+  have i := mul_nonneg.real (c-a) (L-x) (by linarith) (by linarith)
+  have j := mul_nonneg.real (c-b) (L-y) (by linarith) (by linarith)
+  have k := mul_nonneg.real c (x+y+z-2*L) p (by linarith)
+  nlinarith
+
++ dc4.lower_half (L x y z a b c t : ℝ) (pos : 0 < L)
+    (u : x ≤ y+z) (v : y ≤ x+z) (w : z ≤ x+y) (per : x+y+z ≤ 2*L)
+    (o : t ≤ 0) (f : t ≤ (a+b)*L) (g : t ≤ (b+c)*L) (h : t ≤ (a+c)*L) :
+    t ≤ a*x+b*y+c*z
+  have i := mul_nonneg.real (x+y-z) ((a+b)*L-t) (by linarith) (by linarith)
+  have j := mul_nonneg.real (y+z-x) ((b+c)*L-t) (by linarith) (by linarith)
+  have k := mul_nonneg.real (x+z-y) ((a+c)*L-t) (by linarith) (by linarith)
+  have m := mul_nonneg.real (2*L-(x+y+z)) (0-t) (by linarith) (by linarith)
+  by_contra bad
+  have q := mul_pos.real L (t-(a*x+b*y+c*z)) pos (by linarith)
+  nlinarith
+
++ dc4.affine (L x y z a b c t : ℝ) (pos : 0 < L)
+    (hi : x ≤ L) (hj : y ≤ L) (hk : z ≤ L)
+    (u : x ≤ y+z) (v : y ≤ x+z) (w : z ≤ x+y)
+    (active : 0 ≤ a ∨ 0 ≤ b ∨ 0 ≤ c) (origin : t ≤ 0 ∨ 2*L ≤ x+y+z)
+    (f : t ≤ (a+b)*L) (g : t ≤ (b+c)*L) (h : t ≤ (a+c)*L) :
+    t ≤ a*x+b*y+c*z
+  by_cases per : 2*L ≤ x+y+z
+  · by_cases i : a ≤ c
+    · by_cases j : b ≤ c
+      · apply dc4.upper_half L x y z a b c t hi hj per _ i j f
+        obtain l | r := active; linarith; obtain l | r := r <;> linarith
+      · have p : 0 ≤ b := by obtain l | r := active; linarith; obtain l | r := r <;> linarith
+        linarith [dc4.upper_half L x z y a c b t hi hk (by linarith) p (by linarith) (by linarith) h]
+    · by_cases j : a ≤ b
+      · have p : 0 ≤ b := by obtain l | r := active; linarith; obtain l | r := r <;> linarith
+        linarith [dc4.upper_half L x z y a c b t hi hk (by linarith) p j (by linarith) h]
+      · have p : 0 ≤ a := by obtain l | r := active; linarith; obtain l | r := r <;> linarith
+        linarith [dc4.upper_half L y z x b c a t hj hk (by linarith) p (by linarith) (by linarith) g]
+  · obtain o | p := origin
+    · exact dc4.lower_half L x y z a b c t pos u v w (by linarith) o f g h
+    · exact False.elim (per p)
+
++ db.triangle_corners (d : ℕ) (s : ℝ) (hs : 0 < s) :
+    db.triangle d s (s*log 2) (s*log 2) 0 ∧
+    db.triangle d s 0 (s*log 2) (s*log 2) ∧ db.triangle d s (s*log 2) 0 (s*log 2) ∧
+    (0 < d → db.triangle d s 0 0 0)
+  have p := mul_pos.real _ _ hs (log_pos 2 (by decide))
+  have f := (db.third_zero d s (s*log 2) (s*log 2) hs).mpr ⟨rfl,by linarith,by linarith,by intro e; rfl⟩
+  have g := db.triangle_flip d s _ _ _ hs f
+  exact ⟨f,g,db.triangle_swap d s _ _ _ hs g,by intro hd; exact (db.third_zero d s 0 0 hs).mpr ⟨rfl,by decide,by linarith,by intro e; omega⟩⟩
+
++ db.triangle_affine (d : ℕ) (s : ℝ) (hs : 0 < s) (a b c t : ℝ)
+    (active : 0 ≤ a ∨ 0 ≤ b ∨ 0 ≤ c ∨ 0 ≤ t) :
+    (∀ x y z : ℝ, db.triangle d s x y z → t ≤ a*x+b*y+c*z) ↔
+      t ≤ (a+b)*(s*log 2) ∧ t ≤ (b+c)*(s*log 2) ∧ t ≤ (a+c)*(s*log 2) ∧ (0 < d → t ≤ 0)
+  constructor
+  · intro r; obtain ⟨f,g,h,u⟩ := db.triangle_corners d s hs
+    refine ⟨?_,?_,?_,?_⟩
+    · nlinarith [r _ _ _ f]
+    · nlinarith [r _ _ _ g]
+    · nlinarith [r _ _ _ h]
+    · intro hd; nlinarith [r _ _ _ (u hd)]
+  · intro k x y z r; obtain ⟨f,g,h,u⟩ := k
+    have p := mul_pos.real _ _ hs (log_pos 2 (by decide))
+    have good : 0 ≤ a ∨ 0 ≤ b ∨ 0 ≤ c
+      obtain e | v := active
+      · left; exact e
+      · obtain e | v := v
+        · right; left; exact e
+        · obtain e | v := v
+          · right; right; exact e
+          · by_cases q : 0 ≤ a
+            · left; exact q
+            · right; left; by_contra no
+              nlinarith [mul_pos.real (0-(a+b)) (s*log 2) (by linarith) p]
+    have w := db.triangle_constraints d s x y z hs r
+    obtain ⟨i,j⟩ := (abs_le.real _ _).mp w.1
+    have l := db.triangle_bounds d s _ _ _ hs r
+    have o : t ≤ 0 ∨ 2*(s*log 2) ≤ x+y+z
+      by_cases e : d = 0
+      · right; rw [e] at r; exact db.triangle_floor s x y z r
+      · left; exact u (by omega)
+    exact dc4.affine (s*log 2) x y z a b c t p l.1.2 l.2.1.2 l.2.2.2 (by linarith) (by linarith) w.2.1 good o f g h

@@ -1,0 +1,64 @@
+-- The output has one common tag and three independent alphabets,
+-- in order opposite sites 0, 1, 2. Unused local digits must be zero.
+import dyadic_sum_algorithm
+import dyadic_cycle_values
+
+-> lzr.full (s : ℕ) : Prop := s < 3
+-> lzr.target (k A B C : ℕ) : da.Form :=
+  da.product (dj.diag k lzr.full) (da.product (dj.diag A (dj.ends 1 2))
+    (da.product (dj.diag B (dj.ends 0 2)) (dj.diag C (dj.ends 0 1))))
+
++ lzr.finite (k A B C : ℕ) : da.Finite (lzr.target k A B C)
+  unfold lzr.target; apply da.finite_product
+  · exact dj.finite _ _
+  · apply da.finite_product
+    · exact dj.finite _ _
+    · apply da.finite_product <;> exact dj.finite _ _
+
++ lzr.tag (k : ℕ) (x : ℕ → ℕ) :
+    da.value 3 (dj.diag k lzr.full) x = db.bit (x 0 < k ∧ x 0 = x 1 ∧ x 1 = x 2)
+  change (∑ i < k, db.bit (∀ s < 3, x s = dj.label lzr.full i s)) = db.bit (x 0 < k ∧ x 0 = x 1 ∧ x 1 = x 2)
+  have u : ∀ i, (∀ s < 3, x s = dj.label lzr.full i s) ↔ x 0 = i ∧ x 1 = i ∧ x 2 = i
+    intro i; simp [dj.label,lzr.full] <;> tauto
+  simp only [u]; rw [dc4.single k _ (by intro i j p q; rw [←p.1,←q.1])]
+  have e : (∃ i < k, x 0 = i ∧ x 1 = i ∧ x 2 = i) ↔ x 0 < k ∧ x 0 = x 1 ∧ x 1 = x 2
+    constructor
+    · intro t; obtain ⟨i,h,p,q,r⟩ := t; exact ⟨by omega,by omega,by omega⟩
+    · intro t; obtain ⟨p,q,r⟩ := t; exact ⟨x 0,p,rfl,q.symm,by omega⟩
+  rw [e]
+
++ lzr.axis0 (m : ℕ) (x : ℕ → ℕ) :
+    da.value 3 (dj.diag m (dj.ends 1 2)) x = db.bit (x 0 = 0 ∧ x 1 < m ∧ x 1 = x 2)
+  change (∑ t < m, db.bit (∀ s < 3, x s = dj.label (dj.ends 1 2) t s)) = db.bit (x 0 = 0 ∧ x 1 < m ∧ x 1 = x 2)
+  have u : ∀ t, (∀ s < 3, x s = dj.label (dj.ends 1 2) t s) ↔ x 0 = 0 ∧ x 1 = t ∧ x 2 = t
+    intro t; simp [dj.label,dj.ends] <;> tauto
+  simp only [u]; rw [dc4.single m _ (by intro i j p q; rw [←p.2.1,←q.2.1])]
+  have e : (∃ t < m, x 0 = 0 ∧ x 1 = t ∧ x 2 = t) ↔ x 0 = 0 ∧ x 1 < m ∧ x 1 = x 2
+    constructor
+    · intro h; obtain ⟨t,l,p,q,r⟩ := h; exact ⟨p,by omega,by omega⟩
+    · intro h; obtain ⟨p,q,r⟩ := h; exact ⟨x 1,q,p,rfl,r.symm⟩
+  rw [e]
+
++ lzr.axis1 (m : ℕ) (x : ℕ → ℕ) :
+    da.value 3 (dj.diag m (dj.ends 0 2)) x = db.bit (x 1 = 0 ∧ x 0 < m ∧ x 0 = x 2)
+  change (∑ t < m, db.bit (∀ s < 3, x s = dj.label (dj.ends 0 2) t s)) = db.bit (x 1 = 0 ∧ x 0 < m ∧ x 0 = x 2)
+  have u : ∀ t, (∀ s < 3, x s = dj.label (dj.ends 0 2) t s) ↔ x 1 = 0 ∧ x 0 = t ∧ x 2 = t
+    intro t; simp [dj.label,dj.ends] <;> tauto
+  simp only [u]; rw [dc4.single m _ (by intro i j p q; rw [←p.2.1,←q.2.1])]
+  have e : (∃ t < m, x 1 = 0 ∧ x 0 = t ∧ x 2 = t) ↔ x 1 = 0 ∧ x 0 < m ∧ x 0 = x 2
+    constructor
+    · intro h; obtain ⟨t,l,p,q,r⟩ := h; exact ⟨p,by omega,by omega⟩
+    · intro h; obtain ⟨p,q,r⟩ := h; exact ⟨x 0,q,p,rfl,r.symm⟩
+  rw [e]
+
++ lzr.axis2 (m : ℕ) (x : ℕ → ℕ) :
+    da.value 3 (dj.diag m (dj.ends 0 1)) x = db.bit (x 2 = 0 ∧ x 0 < m ∧ x 0 = x 1)
+  change (∑ t < m, db.bit (∀ s < 3, x s = dj.label (dj.ends 0 1) t s)) = db.bit (x 2 = 0 ∧ x 0 < m ∧ x 0 = x 1)
+  have u : ∀ t, (∀ s < 3, x s = dj.label (dj.ends 0 1) t s) ↔ x 2 = 0 ∧ x 0 = t ∧ x 1 = t
+    intro t; simp [dj.label,dj.ends] <;> tauto
+  simp only [u]; rw [dc4.single m _ (by intro i j p q; rw [←p.2.1,←q.2.1])]
+  have e : (∃ t < m, x 2 = 0 ∧ x 0 = t ∧ x 1 = t) ↔ x 2 = 0 ∧ x 0 < m ∧ x 0 = x 1
+    constructor
+    · intro h; obtain ⟨t,l,p,q,r⟩ := h; exact ⟨p,by omega,by omega⟩
+    · intro h; obtain ⟨p,q,r⟩ := h; exact ⟨x 0,q,p,rfl,r.symm⟩
+  rw [e]

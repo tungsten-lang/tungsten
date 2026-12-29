@@ -1,0 +1,44 @@
+-- An abstract sampling criterion. Every accepted boundary is sampled,
+-- and a missed earlier interior point forces an earlier interior sample.
+import lex_initial
+
++ lp.sufficient (P S B : ℝ × ℝ → Prop) (fin : set.finite S) (sub : ∀ z, S z → P z)
+    (boundary : ∀ z, lp.domain P z → B z) (sample : ∀ z, P z → B z → S z)
+    (detect : ∀ z t, P z → B z → lx.before P z t → ¬B t → ∃ u, lx.before S z u ∧ ¬B u)
+    (z : ℝ × ℝ) : lp.initial S B z ↔ lp.domain P z
+  constructor
+  · intro h; have p := sub z h.1; refine ⟨p,?_⟩
+    apply set.finite_mono (lx.before P z) S _ fin
+    intro t a; apply sample t a.1; by_contra k
+    obtain ⟨u,v,w⟩ := detect z t p h.2.1 a k; exact w (h.2.2 u v)
+  · intro h; have b := boundary z h; refine ⟨sample z h.1 b,b,?_⟩
+    intro t u; exact boundary t (lp.earlier P z t h ⟨sub t u.1,u.2⟩)
+
+-> lp.truncate (test : tf.Point → Prop) : lx.Result → lx.Result
+  | lx_list cs => lx_list (lp.take test cs)
+  | lx_infinite => lx_infinite
+  | lx_more => lx_more
+
++ lp.done (test : tf.Point → Prop) (a : lx.Result) : lx.done (lp.truncate test a) ↔ lx.done a
+  cases a with cs <;> simp only [lp.truncate,lx.done]
+
++ lp.truncate_ok (V test : tf.Point → Prop) (S B P : ℝ × ℝ → Prop)
+    (fin : set.finite S) (eval : ∀ c z, lx.names c z → (test c ↔ B z))
+    (eq : ∀ z, lp.initial S B z ↔ P z) (a : lx.Result) (u : lx.ok V S a) :
+    lx.ok V P (lp.truncate test a)
+  cases a with cs
+  · exact lx.change V _ _ _ eq (lp.take_ok V test B eval cs S u)
+  · change ¬set.finite S at u; exfalso; exact u fin
+  · trivial
+
++ lp.truncation (V test : tf.Point → Prop) (S B P : ℝ × ℝ → Prop)
+    (E : ℕ → ℕ → lx.Result) (h : lx.Enumeration V S E) (fin : set.finite S)
+    (eval : ∀ c z, lx.names c z → (test c ↔ B z)) (eq : ∀ z, lp.initial S B z ↔ P z) :
+    lx.Enumeration V P (fun n m => lp.truncate test (E n m))
+  refine ⟨?_,?_,?_⟩
+  · intro n m; exact lp.truncate_ok V test S B P fin eval eq _ (h.sound n m)
+  · obtain ⟨j,w⟩ := h.eventual
+    exact ⟨j,by intro n m i k; exact (lp.done test _).mpr (w n m i k)⟩
+  · intro n m k j a b u
+    have e := h.stable n m k j a b ((lp.done test _).mp u)
+    rw [e]

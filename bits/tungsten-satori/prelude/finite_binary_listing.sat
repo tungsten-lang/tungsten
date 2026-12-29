@@ -1,0 +1,58 @@
+-- Select all ones of a real zero-one vector. The sum identity
+-- transports arbitrary test functions, including row products.
+import finite_selection
+import finite_projector
+import sum_support
+
+-> sel.bits (n : ℕ) (x : ℕ → ℝ) : Prop := ∀ i < n, x i = 0 ∨ x i = 1
+
+-> sel.full (n m : ℕ) (x : ℕ → ℝ) (T : ℕ → ℕ) : Prop :=
+  (∀ i < m, T i < n ∧ x (T i) = 1) ∧
+  (∀ i < m, ∀ j < m, T i = T j → i = j) ∧
+  ∀ f : ℕ → ℝ, (∑ j < m, f (T j)) = ∑ i < n, x i*f i
+
++ sel.total (n : ℕ) (x : ℕ → ℝ) (b : sel.bits n x) :
+    ((sel.count n (fun i => x i = 1)):ℝ) = ∑ i < n, x i
+  unfold sel.count; rw [cast_sum.real]; apply sum_below.congr
+  intro i hi; unfold sel.hit
+  obtain t | t := b i hi <;> rw [t] <;> decide
+
+-> sel.multiplicity (m : ℕ) (T : ℕ → ℕ) (i : ℕ) : ℝ :=
+  ∑ j < m, fp.unit (T j) i
+
++ sel.transfer (n m : ℕ) (T : ℕ → ℕ) (g : ∀ j < m, T j < n) (f : ℕ → ℝ) :
+    (∑ i < n, sel.multiplicity m T i*f i) = ∑ j < m, f (T j)
+  have t : (∑ i < n, sel.multiplicity m T i*f i) = ∑ i < n, ∑ j < m, f i*fp.unit (T j) i
+    apply sum_below.congr; intro i hi; rw [sel.multiplicity,mul_comm.real,sum_const_mul.real]
+  rw [t,sum_below.swap.real]; apply sum_below.congr
+  intro j hj; exact sum_below.single.real f n (T j) (g j hj)
+
++ sel.exact_list (n m : ℕ) (x : ℕ → ℝ) (b : sel.bits n x) (p : (∑ i < n, x i) = (m:ℝ)) :
+    ∃ T, sel.full n m x T
+  have q := sel.total n x b
+  rw [p,cast_inj.real] at q
+  obtain ⟨T,g,u⟩ := sel.choose n (fun i => x i = 1) m (by omega)
+  have t : ∀ i < n, 0 ≤ x i-sel.multiplicity m T i
+    intro i hi
+    by_cases a : ∃ j < m, T j = i
+    · obtain ⟨j,hj,e⟩ := a; rw [←e,(g j hj).2]
+      have f : sel.multiplicity m T (T j) = 1
+        rw [←sum_below.single.real (fun l => 1) m j hj]
+        apply sum_below.congr; intro l hl; unfold fp.unit
+        by_cases v : l = j
+        · rw [v]; simp
+        · rw [if_neg (by intro s; exact v (u l hl j hj s.symm)),if_neg v]; ring
+      rw [f]; linarith
+    · have f : sel.multiplicity m T i = 0
+        apply sum_below.eq_zero.real; intro j hj; rw [if_neg (by intro e; exact a ⟨j,hj,e.symm⟩)]
+      rw [f]; obtain e | e := b i hi <;> linarith
+  have y := sel.transfer n m T (by intro j hj; exact (g j hj).1) (fun i => 1)
+  have w : (∑ i < n, sel.multiplicity m T i*1) = ∑ i < n, sel.multiplicity m T i
+    apply sum_below.congr; intro i hi; ring
+  rw [w,sum_const.real] at y
+  have z := (sum_below.eq_zero_iff.real (fun i => x i-sel.multiplicity m T i) n t).mp (by rw [sum_sub.real,p,y]; ring)
+  refine ⟨T,g,u,?_⟩; intro f
+  rw [←sel.transfer n m T (by intro j hj; exact (g j hj).1) f]
+  apply sum_below.congr; intro i hi
+  have h : sel.multiplicity m T i = x i := by linarith [z i hi]
+  rw [h]

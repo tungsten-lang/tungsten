@@ -1,0 +1,80 @@
+-- Return one of three outcomes. At arity zero or for a quadratic
+-- difference the minimum decides immediately, independently of depth.
+import dyadic_wire_minimum_gap
+
+inductive ic.Result | ic_proved | ic_refuted | ic_unknown
+
+-> db.wire_decide (a b : sc.Expr) (n d : ℕ) : ic.Result :=
+  if db.low_degree a b d then
+    if db.poly a (db.wire_argmin a b d) ≤ db.poly b (db.wire_argmin a b d) then ic_proved else ic_refuted
+  else if db.wire_check a b n d then ic_proved else if db.wire_counter a b n d then ic_refuted else ic_unknown
+
++ db.decide_low (a b : sc.Expr) (n d : ℕ) (p : db.low_degree a b d) :
+    (db.wire_decide a b n d = ic_proved ↔ db.oldBelow d (db.wire_expr a) (db.wire_expr b)) ∧
+    (db.wire_decide a b n d = ic_refuted ↔ ¬db.oldBelow d (db.wire_expr a) (db.wire_expr b))
+  unfold db.wire_decide
+  rw [if_pos p,db.quadratic_order a b d p]
+  by_cases h : db.poly a (db.wire_argmin a b d) ≤ db.poly b (db.wire_argmin a b d)
+  · rw [if_pos h]; simp [h]
+  · rw [if_neg h]; simp [h]; decide
+
++ db.decide_sound (a b : sc.Expr) (n d : ℕ) (p : db.wire_decide a b n d = ic_proved) :
+    db.oldBelow d (db.wire_expr a) (db.wire_expr b)
+  by_cases q : db.low_degree a b d
+  · exact (db.decide_low a b n d q).1.mp p
+  · unfold db.wire_decide at p; rw [if_neg q] at p
+    by_cases w : db.wire_check a b n d
+    · exact db.wire_check_sound a b n d w
+    · rw [if_neg w] at p
+      by_cases r : db.wire_counter a b n d
+      · rw [if_pos r] at p; exfalso; have bad : ic_refuted ≠ ic_proved := (by decide); exact bad p
+      · rw [if_neg r] at p; exfalso; have bad : ic_unknown ≠ ic_proved := (by decide); exact bad p
+
++ db.refutation_sound (a b : sc.Expr) (n d : ℕ) (p : db.wire_decide a b n d = ic_refuted) :
+    ¬db.oldBelow d (db.wire_expr a) (db.wire_expr b)
+  by_cases q : db.low_degree a b d
+  · exact (db.decide_low a b n d q).2.mp p
+  · unfold db.wire_decide at p; rw [if_neg q] at p
+    by_cases w : db.wire_check a b n d
+    · rw [if_pos w] at p; exfalso; have bad : ic_proved ≠ ic_refuted := (by decide); exact bad p
+    · rw [if_neg w] at p
+      by_cases r : db.wire_counter a b n d
+      · exact db.wire_counter_sound a b n d r
+      · rw [if_neg r] at p; exfalso; have bad : ic_unknown ≠ ic_refuted := (by decide); exact bad p
+
++ db.accept_checked (a b : sc.Expr) (n d : ℕ) (p : db.wire_check a b n d) :
+    db.wire_decide a b n d = ic_proved
+  by_cases q : db.low_degree a b d
+  · exact (db.decide_low a b n d q).1.mpr (db.wire_check_sound a b n d p)
+  · unfold db.wire_decide; rw [if_neg q,if_pos p]
+
++ db.accept_counter (a b : sc.Expr) (n d : ℕ) (p : db.wire_counter a b n d) :
+    db.wire_decide a b n d = ic_refuted
+  have f := db.wire_counter_sound a b n d p
+  by_cases q : db.low_degree a b d
+  · exact (db.decide_low a b n d q).2.mpr f
+  · have bad : ¬db.wire_check a b n d
+      intro c; exact f (db.wire_check_sound a b n d c)
+    unfold db.wire_decide; rw [if_neg q,if_neg bad,if_pos p]
+
++ db.decide_refutation (a b : sc.Expr) (d : ℕ) :
+    ¬db.oldBelow d (db.wire_expr a) (db.wire_expr b) ↔
+      ∃ n : ℕ, ∀ m : ℕ, n ≤ m → db.wire_decide a b m d = ic_refuted
+  constructor
+  · intro p; obtain ⟨n,h⟩ := db.eventual_counter a b d p
+    use n; intro m le; exact db.accept_counter a b m d (h m le)
+  · intro f; obtain ⟨n,h⟩ := f
+    exact db.refutation_sound a b n d (h n (by omega))
+
++ db.decide_strict (a b : sc.Expr) (d : ℕ) (s : ℝ) (hs : 0 < s)
+    (gap : sc.strict (db.Odata d s) s (db.wire_expr a) (db.wire_expr b)) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → db.wire_decide a b m d = ic_proved
+  have p := (db.strict_wire_iff d s hs a b).mp gap
+  cases d with d
+  · have u := p 2 (by decide) (by decide) (by intro e; rfl)
+    use 0; intro m le; apply db.accept_checked
+    change db.poly a 2 ≤ db.poly b 2; linarith
+  · have h : ∀ q : ℝ, 1 ≤ q → q ≤ 2 → ic.at a q < ic.at b q
+      intro q lo hi; exact p q lo hi (by intro e; omega)
+    obtain ⟨n,t⟩ := ic.eventual_check a b 1 2 (by decide) h
+    use n; intro m le; exact db.accept_checked a b m (d+1) (t m le)

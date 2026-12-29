@@ -1,0 +1,50 @@
+-- Replace any one of four factors by a perturbation at one site.
+-- Cycling the factors gives sparse corrections without expanding
+-- products of indicator sums.
+import finite_graph_differences
+
++ fqm.cycle (n : ℕ) (x y z w : ℕ → ℝ) :
+    fqm.product n x y z w = fqm.product n y z w x
+  apply sum_below.congr; intro i hi; ring
+
++ fqm.spike (n i : ℕ) (hi : i < n) (b : ℝ) (E : ℕ → ℕ → ℝ) (x y z : ℕ → ℝ) :
+    fqm.product n (gnb.shift b E i) x y z = fqm.product n x y z (E i)-b*x i*y i*z i
+  have t : (∑ j < n, b*fp.unit i j*x j*y j*z j) = b*x i*y i*z i
+    rw [←sum_below.single.real (fun j => b*x j*y j*z j) n i hi]
+    apply sum_below.congr; intro j hj; ring
+  rw [←t]; unfold fqm.product; rw [←sum_sub.real]; apply sum_below.congr
+  intro j hj; rw [gnb.shift]; ring
+
++ fqm.last (n : ℕ) (x y z w : ℕ → ℝ) :
+    fqm.product (n+1) x y z w = fqm.product n x y z w+x n*y n*z n*w n
+  unfold fqm.product; rw [sum_below_succ]
+
++ gnb.off (n : ℕ) (E : ℕ → ℕ → ℝ) (h : srg.graph n E) (b : ℝ)
+    (i j : ℕ) (hi : i < n) (hj : j < n) (v : i ≠ j) : gnb.shift b E i j = E j i
+  rw [gnb.shift,fp.unit,if_neg (by omega),h.2.2 i hi j hj]; ring
+
+-> gnb.ones (i : ℕ) : ℝ := 1
+
+-> gnb.three (n : ℕ) (E : ℕ → ℕ → ℝ) (i j l : ℕ) : ℝ :=
+  fqm.product n (E i) (E j) (E l) gnb.ones
+
+-> gnb.four (n : ℕ) (E : ℕ → ℕ → ℝ) (i j l m : ℕ) : ℝ :=
+  fqm.product n (E i) (E j) (E l) (E m)
+
++ gnb.three_shift (n : ℕ) (E : ℕ → ℕ → ℝ) (h : srg.graph n E) (b : ℝ)
+    (i j l : ℕ) (hi : i < n) (hj : j < n) (hl : l < n) (u : i ≠ j) (v : i ≠ l) (w : j ≠ l) :
+    fqm.product n (gnb.shift b E i) (gnb.shift b E j) (gnb.shift b E l) gnb.ones =
+    gnb.three n E i j l-b*(E i j*E i l+E i j*E j l+E i l*E j l)
+  rw [fqm.spike n i hi,fqm.spike n j hj,fqm.spike n l hl,fqm.cycle]
+  rw [gnb.off n E h b j i hj hi (by omega),gnb.off n E h b l i hl hi (by omega),gnb.off n E h b l j hl hj (by omega)]
+  unfold gnb.three; unfold gnb.ones; ring
+
++ gnb.four_shift (n : ℕ) (E : ℕ → ℕ → ℝ) (h : srg.graph n E) (b : ℝ)
+    (i j l m : ℕ) (hi : i < n) (hj : j < n) (hl : l < n) (hm : m < n)
+    (u : i ≠ j) (v : i ≠ l) (w : i ≠ m) (p : j ≠ l) (q : j ≠ m) (r : l ≠ m) :
+    fqm.product n (gnb.shift b E i) (gnb.shift b E j) (gnb.shift b E l) (gnb.shift b E m) =
+    gnb.four n E i j l m-b*(E i j*E i l*E i m+E i j*E j l*E j m+E i l*E j l*E l m+E i m*E j m*E l m)
+  rw [fqm.spike n i hi,fqm.spike n j hj,fqm.spike n l hl,fqm.spike n m hm]
+  rw [gnb.off n E h b j i hj hi (by omega),gnb.off n E h b l i hl hi (by omega),gnb.off n E h b l j hl hj (by omega)]
+  rw [gnb.off n E h b m i hm hi (by omega),gnb.off n E h b m j hm hj (by omega),gnb.off n E h b m l hm hl (by omega)]
+  unfold gnb.four; ring

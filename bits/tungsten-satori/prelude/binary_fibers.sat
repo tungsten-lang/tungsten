@@ -1,0 +1,77 @@
+-- For a b-bit observation of a binary string, at most b positions
+-- cannot be the first place of disagreement within some fiber.
+-- The order of inspection is arbitrary and may even have ties.
+import dyadic_capacity
+import slice_rectangles
+
+-> bf.short (b : ℕ) (f : ℕ → ℕ) : Prop := ∀ x, f x < 2^b
+
+-> bf.join (c : ℕ) (f g : ℕ → ℕ) (x : ℕ) : ℕ := 2^c*f x+g x
+
++ bf.pack (b c : ℕ) (f g : ℕ → ℕ) (p : bf.short b f) (q : bf.short c g) :
+    bf.short (b+c) (bf.join c f g)
+  intro x; rw [pow_add.nat]; exact dr.join_lt _ _ _ _ (p x) (q x)
+
++ bf.unpack (c : ℕ) (f g : ℕ → ℕ) (q : bf.short c g) (x y : ℕ) (h : bf.join c f g x = bf.join c f g y) :
+    f x = f y ∧ g x = g y
+  have a := da.qr _ (f x) (g x) (q x)
+  have d := da.qr _ (f y) (g y) (q y)
+  unfold bf.join at h; rw [h] at a; exact ⟨by rw [a.1,←d.1],by rw [a.2,←d.2]⟩
+
++ bf.record (S : ℕ → Prop) (n : ℕ) :
+    ∃ c : ℕ, ∃ g, bf.short c g ∧ (c:ℝ) = (∑ i < n, db.bit (S i)) ∧
+      ∀ x y, g x = g y → ∀ i < n, S i → binary.bit x i = binary.bit y i
+  induction n with n ih
+  · refine ⟨0,fun _ => 0,by intro x; decide,?_,by intro x y h i hi; omega⟩
+    simp [sum_below]
+  · obtain ⟨c,g,q,e,h⟩ := ih
+    rw [succ_eq_add_one.nat,sum_below_succ]
+    by_cases a : S n
+    · have p : bf.short 1 (fun x => binary.bit x n) := by intro x; exact binary.bit_lt x n
+      refine ⟨c+1,bf.join 1 g (fun x => binary.bit x n),bf.pack _ _ _ _ q p,?_,?_⟩
+      · rw [cast_succ.real,e]; simp [db.bit,a]
+      · intro x y r i hi u
+        obtain ⟨l,v⟩ := bf.unpack _ _ _ p x y r
+        by_cases t : i = n
+        · rw [t]; exact v
+        · exact h x y l i (by omega) u
+    · refine ⟨c,g,q,?_,?_⟩
+      · rw [e]; simp [db.bit,a]
+      · intro x y r i hi u
+        have ne : i ≠ n := by intro eq; rw [eq] at u; exact a u
+        exact h x y r i (by omega) u
+
+-> bf.earlier (n : ℕ) (ord : ℕ → ℕ) (i x y : ℕ) : Prop :=
+  ∀ j < n, ord j < ord i → binary.bit x j = binary.bit y j
+
+-> bf.free (n : ℕ) (ord f : ℕ → ℕ) (i : ℕ) : Prop :=
+  ∃ x y, f x = f y ∧ bf.earlier n ord i x y ∧ binary.bit x i = 1 ∧ binary.bit y i = 0
+
++ bf.recover (n : ℕ) (ord f : ℕ → ℕ) (x y : ℕ) (same : f x = f y)
+    (p : ∀ i < n, bf.free n ord f i → binary.bit x i = binary.bit y i) :
+    ∀ i < n, binary.bit x i = binary.bit y i
+  have run : ∀ t, ∀ i < n, ord i < t → binary.bit x i = binary.bit y i
+    intro t; induction t with i hi lt t ih i hi lt
+    · omega
+    · have e : bf.earlier n ord i x y := by intro j hj h; exact ih j hj (by omega)
+      by_contra bad; apply bad; apply p i hi
+      have a := binary.bit_lt x i; have b := binary.bit_lt y i
+      by_cases u : binary.bit x i = 1
+      · exact ⟨x,y,same,e,u,by omega⟩
+      · exact ⟨y,x,same.symm,by intro j hj h; exact (e j hj h).symm,by omega,by omega⟩
+  intro i hi; exact run (ord i+1) i hi (by omega)
+
++ bf.count (n b : ℕ) (ord f : ℕ → ℕ) (p : bf.short b f) :
+    (∑ i < n, (1-db.bit (bf.free n ord f i))) ≤ (b:ℝ)
+  obtain ⟨c,g,q,e,h⟩ := bf.record (bf.free n ord f) n
+  have le : 2^n ≤ (2:ℕ)^(b+c)
+    apply nat.inj_bound _ _ (bf.join c f g)
+    · intro x hx; exact bf.pack _ _ _ _ p q x
+    · intro x hx y hy r
+      obtain ⟨u,v⟩ := bf.unpack c f g q x y r
+      rw [←binary.reconstruct n x hx,←binary.reconstruct n y hy]
+      exact binary.pack_congr n _ _ (bf.recover n ord f x y u (h x y v))
+  have l : n ≤ b+c := by by_contra bad; have k := pow_lt_pow_right.nat 2 (b+c) n (by decide) (by omega); omega
+  have r := (cast_le.real n (b+c)).mpr l
+  rw [cast_add.real,e] at r
+  rw [sum_sub.real,sum_const.real]; linarith

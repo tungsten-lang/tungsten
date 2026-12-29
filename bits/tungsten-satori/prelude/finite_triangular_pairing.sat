@@ -1,0 +1,46 @@
+-- Combine two biorthogonal systems. Only the upper right block
+-- has to vanish. Correcting the tests leaves all rows intact.
+import finite_pair_reconstruction
+
+-> fbi.stack (m : ℕ) (A C : ℕ → ℕ → ℝ) (i : ℕ) : ℕ → ℝ :=
+  if i < m then A i else C (i-m)
+
++ fbi.project (n l : ℕ) (C D : ℕ → ℕ → ℝ) (x y : ℕ → ℝ)
+    (p : fbi.orth n l D x) :
+    finite_l2.dot n x (fbi.rest n l D C y) = finite_l2.dot n x y
+  rw [fbi.rest_dot,fbi.adjoint]
+  have z : finite_l2.dot l (fbi.map n C y) (fbi.map n D x) = 0
+    apply sum_below.eq_zero.real; intro i hi
+    change finite_l2.dot n (C i) y*finite_l2.dot n (D i) x = 0
+    rw [p i hi,mul_zero.real]
+  rw [z]; ring
+
++ fbi.stack_pair (n m l : ℕ) (A B C D : ℕ → ℕ → ℝ)
+    (p : fbi.pair n m A B) (q : fbi.pair n l C D)
+    (h : ∀ i < m, fbi.orth n l D (A i)) :
+    ∃ F, fbi.pair n (m+l) (fbi.stack m A C) F
+  refine ⟨fbi.stack m (fun j => fbi.rest n l D C (B j)) D,?_⟩
+  intro i hi j hj; unfold fbi.stack
+  by_cases a : i < m
+  · rw [if_pos a]; by_cases b : j < m
+    · rw [if_pos b,fbi.project n l C D _ _ (h i a),p i a j b]
+    · rw [if_neg b,if_neg (by omega),finite_l2.dot_comm]; exact h i a _ (by omega)
+  · rw [if_neg a]; by_cases b : j < m
+    · rw [if_pos b,if_neg (by omega)]
+      exact fbi.residual n l D C (fbi.flip n l C D q) (B j) (i-m) (by omega)
+    · rw [if_neg b,q (i-m) (by omega) (j-m) (by omega)]
+      by_cases e : i = j
+      · rw [if_pos (by omega),if_pos e]
+      · rw [if_neg (by omega),if_neg e]
+
++ fbi.three (n m l k : ℕ) (A B C D E F : ℕ → ℕ → ℝ)
+    (p : fbi.pair n m A B) (q : fbi.pair n l C D) (r : fbi.pair n k E F)
+    (u : ∀ i < m, fbi.orth n l D (A i)) (v : ∀ i < m, fbi.orth n k F (A i))
+    (w : ∀ i < l, fbi.orth n k F (C i)) : m+l+k ≤ n
+  obtain ⟨G,g⟩ := fbi.stack_pair n m l A B C D p q u
+  have t : ∀ i < m+l, fbi.orth n k F (fbi.stack m A C i)
+    intro i hi; unfold fbi.stack; by_cases a : i < m
+    · rw [if_pos a]; exact v i a
+    · rw [if_neg a]; exact w _ (by omega)
+  obtain ⟨H,h⟩ := fbi.stack_pair n (m+l) k _ G E F g r t
+  exact fbi.bound _ _ _ _ h

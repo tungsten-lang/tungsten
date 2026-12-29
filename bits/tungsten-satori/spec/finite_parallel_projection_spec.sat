@@ -1,0 +1,15 @@
+import finite_parallel_projection
+
+-- Two columns in each matrix are equal, one is zero.
+-- The second matrix uses another coordinate plane.
+-> ovt.col (a i j : ℕ) : ℝ :=
+  if i = 2 then 0 else fp.unit (a+i%2) j
+
++ ovt.match : ∀ a < 2, ∀ i < 4, ∀ j < 4,
+    finite_l2.dot 3 (ovt.col a i) (ovt.col a j) = finite_l2.dot 3 (ovt.col 0 i) (ovt.col 0 j)
+  decide
+
++ ovt.same : ∃ r : ℕ, ∃ P, ∀ i < 2, fov.done 3 4 (fun j => ovt.col i (j%4)) (P i) ∧ fp.loss 3 (P i) = (r:ℝ)
+  obtain ⟨r,P,h,_⟩ := fov.parallel 3 2 (fun i j => ovt.col i (j%4)) (by decide)
+    (by intro i hi x y; exact ovt.match i hi (x%4) (by omega) (y%4) (by omega)) 4
+  exact ⟨r,P,h⟩

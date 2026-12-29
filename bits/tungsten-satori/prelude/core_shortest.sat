@@ -1,0 +1,67 @@
+-- Search by increasing cardinality. The supplied cap must cover
+-- at least one counterexample. No assumption about tie breaking
+-- enters the specification.
+import core_selections
+
+-> mco.optimal (xs : list α) (p : list α → Prop) (ys : list α) : Prop :=
+  mco.sub ys xs ∧ ¬p ys ∧ ∀ zs, mco.sub zs xs → ¬p zs → length ys ≤ length zs
+
+-> mco.below (xs : list α) (p : list α → Prop) (n : ℕ) : Prop :=
+  ∀ zs, length zs < n → mco.sub zs xs → p zs
+
+-> mco.found (xs : list α) (p : list α → Prop) (n : ℕ) : Prop :=
+  ∃ zs, length zs ≤ n ∧ mco.sub zs xs ∧ ¬p zs
+
++ mco.no_shorter (xs : list α) (p : list α → Prop) (ys : list α) :
+    mco.optimal xs p ys ↔ mco.sub ys xs ∧ ¬p ys ∧ mco.below xs p (length ys)
+  constructor
+  · intro h; refine ⟨h.1,h.2.1,?_⟩
+    intro zs m v; by_contra k; have t := h.2.2 zs v k; omega
+  · intro h; refine ⟨h.1,h.2.1,?_⟩
+    intro zs v k; by_contra m; exact k (h.2.2 zs (by omega) v)
+
+-> mco.first (p : list α → Prop) : list (list α) → list α
+  | [] => []
+  | ys :: zss => if p ys then mco.first p zss else ys
+
++ mco.first_ok (p : list α → Prop) (zss : list (list α)) (h : ¬all p zss) :
+    mco.first p zss ∈ zss ∧ ¬p (mco.first p zss)
+  induction zss with h ys zss ih h
+  · simp only [all] at h
+  · simp only [all] at h; simp only [mco.first,mem_cons]; by_cases v : p ys
+    · rw [if_pos v]; have a := ih (by tauto); exact ⟨by right; exact a.1,a.2⟩
+    · rw [if_neg v]; exact ⟨by left; rfl,v⟩
+
++ mco.level (xs : list α) (p : list α → Prop) (n : ℕ) (k : mco.below xs p n)
+    (h : ¬all p (mco.choices xs n)) :
+    mco.optimal xs p (mco.first p (mco.choices xs n))
+  have a := mco.first_ok p _ h
+  have b := list.all_mem _ _ _ a.1 (mco.range xs n)
+  rw [mco.no_shorter]; refine ⟨b.2,a.2,?_⟩
+  intro zs m v; exact k zs (by omega) v
+
+-> mco.scan (xs : list α) (p : list α → Prop) : ℕ → ℕ → list α
+  | 0, n => mco.first p (mco.choices xs n)
+  | k + 1, n => if all p (mco.choices xs n) then mco.scan xs p k (n+1)
+    else mco.first p (mco.choices xs n)
+
++ mco.scan_ok (xs : list α) (p : list α → Prop) (d : mco.down p) (k : ℕ) :
+    ∀ n, mco.below xs p n → mco.found xs p (n+k) → mco.optimal xs p (mco.scan xs p k n)
+  induction k with n m h k ih n m h
+  · simp only [mco.scan]; apply mco.level xs p n m
+    intro v; obtain ⟨zs,l,u,w⟩ := h
+    exact w (mco.cover xs n p d v zs (by omega) u)
+  · simp only [succ_eq_add_one.nat,mco.scan]; by_cases e : all p (mco.choices xs n)
+    · rw [if_pos e]; apply ih (n+1)
+      · intro zs l u; exact mco.cover xs n p d e zs (by omega) u
+      · have t : n+1+k = n+(k+1) := by omega
+        rw [t]; exact h
+    · rw [if_neg e]; exact mco.level xs p n m e
+
+-> mco.solve (xs : list α) (p : list α → Prop) (k : ℕ) : list α := mco.scan xs p k 0
+
++ mco.solve_ok (xs : list α) (p : list α → Prop) (d : mco.down p)
+    (k : ℕ) (h : mco.found xs p k) : mco.optimal xs p (mco.solve xs p k)
+  apply mco.scan_ok xs p d k 0
+  · intro zs m u; exfalso; omega
+  · rw [zero_add.nat]; exact h

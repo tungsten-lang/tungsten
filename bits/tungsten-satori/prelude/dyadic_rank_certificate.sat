@@ -1,0 +1,52 @@
+-- A rank certificate lists one local column per site for every summand.
+-- The columns have one dyadic height bound, independent of tensor power.
+import dyadic_triangle_inequality
+
+-> da.Decomp (n r h : ℕ) (M : da.Form) : Prop :=
+  ∃ W : ℕ → ℕ → ℕ → ℝ, (∀ s i j, seg.dyadic h (W s i j)) ∧
+    ∀ x, (∑ j < r, da.prod (fun s => W s (x s) j) n) = da.value n M x
+
++ da.decomp_iff (n r h : ℕ) (M : da.Form) :
+    da.Decomp n r h M ↔ da.Exact n h M (dj.diag r (fun _ => True))
+  unfold da.Decomp; unfold da.Exact; simp [da.act,dj.diag,dj.label]
+
+-- Number the tagged copies of the unit consecutively at every site.
++ dj.next (r : ℕ) :
+    da.Iso (da.cat (dj.diag r (fun _ => True)) da.unit) (dj.diag (r+1) (fun _ => True))
+  refine ⟨fun _ i => if db.fst i = 0 then db.snd i else r,
+    fun _ j => if j < r then db.pair 0 j else db.pair 1 0,?_⟩
+  intro A B f
+  simp [da.cat,da.unit,da.atom,one_mul.real,dj.diag,sum_below_succ]
+  congr 1
+  · apply sum_below.congr; intro i hi; apply f; intro s
+    change (if db.fst (db.pair 0 i) = 0 then db.snd (db.pair 0 i) else r) = i ∧
+      (if i < r then db.pair 0 i else db.pair 1 0) = db.pair 0 i
+    rw [(db.pair_spec _ _).1,(db.pair_spec _ _).2,if_pos hi]; exact ⟨rfl,rfl⟩
+  · apply f; intro s
+    change (if db.fst (db.pair 1 0) = 0 then db.snd (db.pair 1 0) else r) = r ∧
+      (if r < r then db.pair 0 r else db.pair 1 0) = db.pair 1 0
+    rw [(db.pair_spec _ _).1,if_neg (by omega),if_neg (by omega)]; exact ⟨rfl,rfl⟩
+
++ dj.copies (d r : ℕ) :
+    da.Iso (rd.form d (seg.more db.new db.new.one r)) (dj.diag (r+1) (fun _ => True))
+  induction r with r ih
+  · have u : da.Iso da.unit (dj.diag 1 (fun _ => True))
+      refine ⟨fun _ i => i,fun _ i => i,?_⟩; intro A B f
+      simp [da.unit,da.atom,dj.diag,dr.one_sum,dj.label]
+      apply f; intro s; exact ⟨rfl,rfl⟩
+    exact da.trans _ _ _ (dsym.form_one d) u
+  · exact da.trans _ _ _ (dsym.form_add d (seg.more db.new db.new.one r) db.new.one)
+      (da.trans _ _ _ (da.cats _ _ _ _ ih (dsym.form_one d)) (dj.next (r+1)))
+
++ dj.numeral (d r : ℕ) (pos : 0 < r) :
+    da.Iso (rd.form d (sc.num db.new r)) (dj.diag r (fun _ => True))
+  have f := dj.copies d (r-1)
+  have e : r-1+1 = r := by omega
+  rw [e] at f; exact f
+
++ db.rank_bound (d r h : ℕ) (X : db.New) (M : da.Form)
+    (pos : 0 < r) (rep : da.Iso (rd.form d X) M) (fin : da.Finite M)
+    (cert : da.Decomp (d+3) r h M) : db.newBelow d X (sc.num db.new r)
+  have a := da.exact_order (d+3) h _ _ fin (dj.finite r (fun _ => True)) ((da.decomp_iff _ _ _ _).mp cert)
+  apply (dsym.new_order d X _).mpr
+  exact da.change _ _ _ _ _ rep (dj.numeral d r pos) fin (da.finite_tensor d 1 (db.newBlocks (sc.num db.new r))) a

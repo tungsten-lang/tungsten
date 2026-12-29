@@ -1,0 +1,88 @@
+-- Mixed-radix ranking. A digit is a local position. Its
+-- contribution is the position times the suffix cardinality.
+import core_access
+
+-> mri.digit (p : α → Prop) : list α → ℕ
+  | [] => 0
+  | x :: xs => if p x then 0 else mri.digit p xs + 1
+
++ mri.digit_eq (p q : α → Prop) (xs : list α) (h : ∀ a ∈ xs, p a ↔ q a) :
+    mri.digit p xs = mri.digit q xs
+  induction xs with h a xs ih h
+  · rfl
+  · have k := h a (by rw [mem_cons]; left; rfl)
+    have e := ih (by intro x m; exact h x (by rw [mem_cons]; right; exact m))
+    simp only [mri.digit,k,e]
+
++ mri.pick_block (w : ℕ) (get : ℕ → list (list α)) (i : ℕ) (h : i < w)
+    (a : α) (xs : list α) (m : a ∈ xs) :
+    mri.block w get xs (mri.digit (fun x => x = a) xs * w + i) =
+      map (fun v => a :: v) (get i)
+  induction xs with m b xs ih m
+  · exact False.elim m
+  · by_cases e : b = a
+    · rw [e]; simp only [mri.digit,zero_mul.nat,zero_add.nat,mri.block,if_pos h]
+    · rw [mem_cons] at m
+      have k : a ∈ xs := by obtain v | v := m; exact False.elim (e v.symm); exact v
+      have j : (mri.digit (fun x => x = a) xs+1)*w+i = mri.digit (fun x => x = a) xs*w+i+w := by ring
+      have u : ¬mri.digit (fun x => x = a) xs*w+i+w < w := by omega
+      have z : mri.digit (fun x => x = a) xs*w+i+w-w = mri.digit (fun x => x = a) xs*w+i := by omega
+      simp only [mri.digit,if_neg e,j,mri.block,if_neg u,z]; exact ih k
+
+-> mri.number (r : β → α → Prop) : list (list α) → list β → ℕ
+  | [], ws => 0
+  | xs :: xss, [] => 0
+  | xs :: xss, w :: ws => mri.digit (r w) xs * mco.ways xss + mri.number r xss ws
+
+-> mri.rank (xss : list (list α)) (v : list α) : ℕ :=
+  mri.number (fun a b => b = a) xss v
+
++ mri.rank_cons (xs : list α) (xss : list (list α)) (a : α) (v : list α) :
+    mri.rank (xs :: xss) (a :: v) =
+      mri.digit (fun b => b = a) xs * mco.ways xss + mri.rank xss v
+  rfl
+
++ mri.seek_rank (xss : list (list α)) :
+    ∀ v, v ∈ mco.grid xss → mri.seek xss (mri.rank xss v) = [v]
+  induction xss with v h xs xss ih v h
+  · simp only [mco.grid,mem_cons,mem_nil] at h; rw [h]; rfl
+  · rw [mco.grid_step] at h; obtain ⟨a,us,m,k,e⟩ := h
+    have p := ih us k
+    have l := (mri.read xss _ us p).1
+    rw [e,mri.rank_cons]
+    rw [mri.step,mri.pick_block (mco.ways xss) (mri.seek xss) (mri.rank xss us) l a xs m,p]; rfl
+
++ mri.rank_lt (xss : list (list α)) (v : list α) (m : v ∈ mco.grid xss) :
+    mri.rank xss v < mco.ways xss
+  exact (mri.read xss _ v (mri.seek_rank xss v m)).1
+
++ mri.rank_seek (xss : list (list α)) (h : all mco.unique xss)
+    (i : ℕ) (v : list α) (e : mri.seek xss i = [v]) : mri.rank xss v = i
+  have m := (mri.read xss i v e).2.1
+  exact mri.only xss h v _ i (mri.seek_rank xss v m) e
+
+-- The unchecked number function is used under a membership
+-- proof. Reject arbitrary malformed vectors by decoding the result.
+-> mri.locate (xss : list (list α)) (v : list α) : list ℕ :=
+  if mri.seek xss (mri.rank xss v) = [v] then [mri.rank xss v] else []
+
++ mri.locate_hit (xss : list (list α)) (v : list α) (m : v ∈ mco.grid xss) :
+    mri.locate xss v = [mri.rank xss v]
+  rw [mri.locate,if_pos (mri.seek_rank xss v m)]
+
++ mri.locate_miss (xss : list (list α)) (v : list α) (m : ¬v ∈ mco.grid xss) :
+    mri.locate xss v = []
+  have h : ¬mri.seek xss (mri.rank xss v) = [v]
+    intro k; exact m ((mri.read xss _ v k).2.1)
+  rw [mri.locate,if_neg h]
+
++ mri.inverse (xss : list (list α)) (h : all mco.unique xss) (i : ℕ) (v : list α) :
+    mri.locate xss v = [i] ↔ mri.seek xss i = [v]
+  constructor
+  · intro e; by_cases m : v ∈ mco.grid xss
+    · rw [mri.locate_hit xss v m] at e
+      have a := (mco.parts _ _ _ _ e).1; rw [←a]; exact mri.seek_rank xss v m
+    · rw [mri.locate_miss xss v m] at e
+      have l : length ([] : list ℕ) = 1 := by rw [e]; rfl
+      simp only [length] at l
+  · intro e; rw [mri.locate_hit xss v (mri.read xss i v e).2.1,mri.rank_seek xss h i v e]

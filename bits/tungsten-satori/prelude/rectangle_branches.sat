@@ -1,0 +1,60 @@
+-- Expand disjunctions, simplifying identities and removing
+-- inconsistent conjunctions before running any elimination.
+import clause_pruning
+
+-> pg.clean : list fq.Form → list fq.Form
+  | [] => []
+  | a :: xs => if a = fq_pos [] then pg.clean xs else a :: pg.clean xs
+
++ pg.clean_at (x y : ℝ) (xs : list fq.Form) :
+    pg.any (fq.at x y) (pg.clean xs) ↔ pg.any (fq.at x y) xs
+  induction xs with a xs i
+  · rfl
+  · simp only [pg.clean]; by_cases h : a = fq_pos []
+    · rw [if_pos h,h]; simp only [pg.any,i]; have k := pg.bot x y; tauto
+    · rw [if_neg h]; simp only [pg.any,i]
+
+-> pg.dnf : fq.Form → list fq.Form
+  | fq_pos p => if all ic.zeros p then [] else [fq_pos p]
+  | fq_eq p => if all ic.zeros p then [fq_eq []] else [fq_eq p]
+  | fq_or a b => pg.dnf a ++ pg.dnf b
+  | fq_and a b => pg.clean (pg.cross pg.meet (pg.dnf b) (pg.dnf a))
+
++ pg.dnf_at (x y : ℝ) (f : fq.Form) : pg.any (fq.at x y) (pg.dnf f) ↔ fq.at x y f
+  induction f with p p a b i j a b i j
+  · simp only [pg.dnf]; by_cases k : all ic.zeros p
+    · rw [if_pos k]; simp only [pg.any,fq.at,bq.zero p x y k]
+    · rw [if_neg k]; simp only [pg.any]
+  · simp only [pg.dnf]; by_cases k : all ic.zeros p
+    · rw [if_pos k]; simp only [pg.any,fq.at,bq.zero p x y k,br.value]
+    · rw [if_neg k]; simp only [pg.any]
+  · simp only [pg.dnf,pg.any_append,i,j,fq.at]
+  · simp only [pg.dnf,pg.clean_at,pg.any_cross (fq.at x y) pg.meet (pg.meet_at x y),i,j,fq.at]
+
+-> pg.region (D : ℝ × ℝ → Prop) (f : fq.Form) (z : ℝ × ℝ) : Prop :=
+  D z ∧ fq.at (fst z) (snd z) f
+
++ pg.dnf_region (D : ℝ × ℝ → Prop) (f : fq.Form) (z : ℝ × ℝ) :
+    pg.any (fun a => pg.region D a z) (pg.dnf f) ↔ pg.region D f z
+  unfold pg.region; rw [pg.any_restrict (fq.at (fst z) (snd z)) (D z),pg.dnf_at]
+
+-> pg.branches (solve : fq.Form → pg.Dimension) (f : fq.Form) : pg.Dimension :=
+  pg.combine_dims solve (pg.dnf f)
+
++ pg.branches_ok (D : ℝ × ℝ → Prop) (solve : fq.Form → pg.Dimension)
+    (ok : ∀ f, solve f = pg.rank (pg.region D f)) (f : fq.Form) :
+    pg.branches solve f = solve f
+  exact pg.combine_eq solve (pg.region D) ok (pg.dnf f) f (pg.dnf_region D f)
+
+-> tf.split_dim (r : tf.Rect) (f : fq.Form) : pg.Dimension :=
+  pg.branches (tf.dimension r) f
+
++ tf.split_eq (r : tf.Rect) (f : fq.Form) : tf.split_dim r f = tf.dimension r f
+  unfold tf.split_dim
+  have h : ∀ a, tf.dimension r a = pg.rank (pg.region (fun z => tf.inside r (fst z) (snd z)) a)
+    intro a; rw [tf.rank_eq]; apply pg.rank_change; intro z; rfl
+  exact pg.branches_ok (fun z => tf.inside r (fst z) (snd z)) (tf.dimension r) h f
+
++ tf.split_iff (r : tf.Rect) (f : fq.Form) (k : pg.Dimension) :
+    tf.split_dim r f = k ↔ pg.kind (tf.pairs r f) k
+  rw [tf.split_eq,tf.dimension_iff]

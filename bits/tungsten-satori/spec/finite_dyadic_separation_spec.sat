@@ -1,0 +1,32 @@
+import finite_dyadic_separation
+
++ twt.sizes : fwt.width 12 2 = 78 ∧ fwt.width 12 3 = 298 ∧ fwt.width 13 3 = 377
+  decide
+
++ twt.full : fwt.width 5 0 = 0 ∧ fwt.width 5 5 = 31 ∧ fwt.width 5 9 = 31
+  decide
+
++ twt.truncate : ∃ X Y, fwt.approx 12 3 298 X Y
+  have g := fwt.truncate 12 3
+  have e : fwt.width 12 3 = 298 := by decide
+  rw [e] at g; exact g
+
++ twt.signed : ¬fwt.near 2 ((-7)/3+2)
+  apply fwt.not_near
+  · exact ⟨3,0-1,by decide⟩
+  · exact ⟨6,0,by decide⟩
+
++ twt.sixteen : fwt.near 3 ((-29)/3)
+  exact ⟨1,by decide,1,0-2,by decide⟩
+
++ twt.separate : ∃ n : ℕ, ∀ l : ℕ, n ≤ l → fwt.detect l (-4/9)
+  apply fwt.eventual
+  · exact ⟨0-4,9,by decide,by decide⟩
+  · decide
+
++ twt.discrepancy (X Y : ℕ → ℕ → ℝ) (I J : ℕ → ℕ)
+    (h : ∀ i < 106, ∀ j < 106, i ≠ j → finite_l2.dot 26 (X i) (Y j) = walsh.row 12 (I i) (J j))
+    (p : ∀ i < 106, fwt.detect 2 (finite_l2.dot 26 (X i) (Y i) - walsh.row 12 (I i) (J i))) : False
+  have g := fwt.rigidity 26 106 12 2 X Y I J h p
+  have z : ¬(106 ≤ 26+1+fwt.width 12 2) := by decide
+  exact z g

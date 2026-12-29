@@ -1,0 +1,44 @@
+-- Enforce the feasible region once per conjunction, including
+-- the extra arity-zero inequality xy ≥ 2.
+import log_dnf
+import dyadic_rule_arity
+
+-> mlp.two : sc.Expr := sc_sum sc_one sc_one
+-> mlp.xy : sc.Expr := sc_product (sc_arg 0) (sc_arg 1)
+
+-> mlp.square : list fme.Row :=
+  [mlp.row sc_one (sc_arg 0) True, mlp.row (sc_arg 0) mlp.two True,
+   mlp.row sc_one (sc_arg 1) True, mlp.row (sc_arg 1) mlp.two True]
+
+-> mlp.box (d : ℕ) : list fme.Row :=
+  if d = 0 then mlp.row mlp.two mlp.xy True :: mlp.square else mlp.square
+
++ mlp.square_at (u v : ℝ) :
+    all (fme.holds u v) mlp.square ↔ bi.in_range (exp u) ∧ bi.in_range (exp v)
+  have a : mr.mono sc_one := by decide
+  have b : mr.mono (sc_arg 0) := by decide
+  have c : mr.mono (sc_arg 1) := by decide
+  have e : mr.mono mlp.two := by decide
+  simp only [mlp.square,all,mlp.row_at _ _ True a b,mlp.row_at _ _ True b e,
+    mlp.row_at _ _ True a c,mlp.row_at _ _ True c e,mx.weak]
+  change (1 ≤ exp u ∧ exp u ≤ 2 ∧ 1 ≤ exp v ∧ exp v ≤ 2) ↔ bi.in_range (exp u) ∧ bi.in_range (exp v)
+  unfold bi.in_range; tauto
+
++ mlp.box_at (d : ℕ) (u v : ℝ) :
+    fme.region (mlp.box d) (u,v) ↔ db.rate_region d (exp u) (exp v)
+  have a : fme.holds u v (mlp.row mlp.two mlp.xy True) ↔ 2 ≤ exp u * exp v
+    rw [mlp.row_at _ _ _ (by decide) (by decide),mx.weak]; rfl
+  change all (fme.holds u v) (mlp.box d) ↔ db.rate_region d (exp u) (exp v)
+  unfold mlp.box; unfold db.rate_region; by_cases e : d = 0
+  · rw [if_pos e]; simp only [all,a,mlp.square_at,e]; tauto
+  · rw [if_neg e,mlp.square_at]; tauto
+
+-> mlp.compile (d : ℕ) (f : qp.Rule) : list (list fme.Row) :=
+  fme.meet [mlp.box d] (mlp.clauses f False)
+
++ mlp.model (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (u v : ℝ) :
+    fme.contains (mlp.compile d f) (u,v) ↔ qp.simultaneous d f (exp u,exp v)
+  rw [mlp.compile,fme.meet_at,mlp.clauses_at f k u v False,
+    qp.rates_at d f _ 1 (by linarith),←qp.attained_xy d 1 (by linarith)]
+  have j : ¬False := by tauto
+  rw [if_neg j]; simp only [fme.contains,pg.any,mlp.box_at]

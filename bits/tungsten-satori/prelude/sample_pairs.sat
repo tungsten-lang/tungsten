@@ -1,0 +1,33 @@
+-- Sample the projection, then each sampled fiber. The same boundary
+-- test used in minimum search can be run on any named pair.
+import sample_projection
+import tower_minimum
+
+-> lp.samples (r : tf.Rect) (f : fq.Form) (g : qf.Form) (z : ℝ × ℝ) : Prop :=
+  tf.pairs r f z ∧ lp.node r.l r.h g (fst z) ∧ lp.node r.u r.w (fq.fiber (fst z) f) (snd z)
+
+-> lp.good (r : tf.Rect) (f : fq.Form) (g : qf.Form) (z : ℝ × ℝ) : Prop :=
+  lp.edge r.l r.h g (fst z) ∧ lp.edge r.u r.w (fq.fiber (fst z) f) (snd z)
+
++ lp.test_at (r : tf.Rect) (f : fq.Form) (g : qf.Form) (c : tf.Point) (z : ℝ × ℝ)
+    (v : lx.names c z) : lm.test r f g c ↔ lp.good r f g z
+  unfold lx.names at v; unfold lm.test; unfold lp.good; unfold lp.edge
+  rw [tf.sign_at c.a _ v.first,tf.sign2_at c.a c.b _ _ v,tf.zero,tf.zero,←bp.eval,
+    lx.ycuts_at c.a _ v.first]
+
++ lp.good_node (r : tf.Rect) (f : fq.Form) (g : qf.Form) (z : ℝ × ℝ)
+    (h : tf.pairs r f z) (b : lp.good r f g z) : lp.samples r f g z
+  exact ⟨h,lp.edge_node _ _ _ _ b.1,lp.edge_node _ _ _ _ b.2⟩
+
+-> lp.nodes (r : tf.Rect) (f : fq.Form) (x : ℝ) (z : ℝ × ℝ) : Prop :=
+  fst z = x ∧ fc.sol r.u r.w (qf_eq (qf.support r.u r.w (fq.fiber x f))) (snd z)
+
++ lp.row_finite (r : tf.Rect) (f : fq.Form) (x : ℝ) : set.finite (lp.nodes r f x)
+  refine fc.project _ _ (fun y => (x,y)) (lp.node_finite r.u r.w (fq.fiber x f)) ?_
+  intro z w; refine ⟨snd z,w.2,?_⟩; rw [←w.1]; exact (fc.eta z).symm
+
++ lp.finite (r : tf.Rect) (f : fq.Form) (g : qf.Form) : set.finite (lp.samples r f g)
+  have a := set.finite_bind _ (lp.nodes r f) (lp.node_finite r.l r.h g) (lp.row_finite r f)
+  apply set.finite_mono _ _ _ a
+  intro z h; have i := h.1.1
+  exact ⟨fst z,⟨i.1,i.2.1,h.2.1⟩,rfl,i.2.2.1,i.2.2.2,h.2.2⟩

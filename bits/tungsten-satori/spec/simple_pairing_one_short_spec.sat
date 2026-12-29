@@ -1,0 +1,13 @@
+import simple_pairing_one_short
+
++ tfm.seven : fqm.near 7 27
+  exact (fqm.classify 7 27 (by decide) (by decide) (by decide)).mpr (by decide)
+
++ tfm.twenty_three : fqm.near 23 275
+  exact (fqm.classify 23 275 (by decide) (by decide) (by decide)).mpr (by decide)
+
++ tfm.no_six : ¬fqm.near 6 20
+  rw [fqm.classify 6 20 (by decide) (by decide) (by decide)]; decide
+
++ tfm.no_forty_six : ¬fqm.near 46 1080
+  rw [fqm.classify 46 1080 (by decide) (by decide) (by decide)]; decide

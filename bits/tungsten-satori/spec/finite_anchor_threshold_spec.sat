@@ -1,0 +1,13 @@
+import finite_anchor_threshold
+
++ cmt.three_gap : ((15:ℝ)-4)*(15-1) < 4*49 ∧ ¬fpl.room 47 15
+  decide
+
++ cmt.four_gap : fcm.room 47 17 ∧ fcm.room 47 18
+  exact ⟨fcm.linear 47 17 (by decide) (by decide),fcm.eighteen⟩
+
++ cmt.next_gap : ¬(((19:ℝ)-4-1)*(19-1) < 5*49)
+  decide
+
++ cmt.large : fcm.room 119 41
+  exact fcm.linear 119 41 (by decide) (by decide)

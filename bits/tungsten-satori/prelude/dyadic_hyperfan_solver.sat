@@ -1,0 +1,89 @@
+-- A positive answer uses a fractional cover. A negative answer
+-- uses a violated cut. On independent free supports these exhaust
+-- all possibilities, even with arbitrarily overlapping pinned pages.
+import dyadic_proportional_cover
+
+-> dhx.accept (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) : Prop :=
+  dhx.local d a b u v n P c ∧ dhx.room d a b k u v t n P c (dhx.plan d P c (dh.side a b u v) (dhx.gap a b u v))
+
+-> dhx.pass (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) : Prop :=
+  dhx.local d a b u v n P c ∧ dhx.enough d a b k u v t n P c (dh.side a b u v) ∧
+    dhx.enough d a b k u v t n P c (dhx.move d n P c (dh.side a b u v) (dhx.gap a b u v))
+
+-> db.hyperfan_decide (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) : dnet.Result :=
+  if dhx.accept d a b k u v t n P c then dnet_yes else
+    if dhx.family d n P ∧ ¬dhx.pass d a b k u v t n P c then dnet_no else dnet_unknown
+
++ dhx.accepted (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (yes : dhx.accept d a b k u v t n P c) :
+    db.oldBelow d (db.hyperfan d u v t n P c) (db.fan d a b k)
+  exact db.proportional_cover d a b k u v t n P c (dhx.plan d P c (dh.side a b u v) (dhx.gap a b u v)) yes.1 (dhx.allowed d n P c (dh.side a b u v) (dhx.gap a b u v)) yes.2
+
++ dhx.tested (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (w : dhx.family d n P) (ok : db.oldBelow d (db.hyperfan d u v t n P c) (db.fan d a b k)) :
+    dhx.pass d a b k u v t n P c
+  obtain ⟨l,h⟩ := db.hyperfan_necessary d a b k u v t n P c w ok
+  exact ⟨l,h _,h _⟩
+
++ dhx.accept_of_pass (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (w : dhx.family d n P) (sep : db.independent_requests d n P) (pass : dhx.pass d a b k u v t n P c) :
+    dhx.accept d a b k u v t n P c
+  have y := dhx.moved_budget d a b k u v t n P c w sep pass.2.2
+  unfold dhx.budget at y
+  have z : dhx.deficit d a b k u v t n c ≤ ∑ j < n, dhx.plan d P c (dh.side a b u v) (dhx.gap a b u v) j
+    unfold dhx.deficit; omega
+  refine ⟨pass.1,z,?_⟩; intro i hi
+  have t := dhx.independent_fits d n P c (dh.side a b u v) (dhx.gap a b u v) sep i hi
+  rw [mul_comm.nat (dhx.gap a b u v i)]
+  exact mul_le_mul.nat _ _ _ _ z t (by omega) (by omega)
+
++ db.hyperfan_yes (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (e : db.hyperfan_decide d a b k u v t n P c = dnet_yes) :
+    db.oldBelow d (db.hyperfan d u v t n P c) (db.fan d a b k)
+  unfold db.hyperfan_decide at e; by_cases h : dhx.accept d a b k u v t n P c
+  · exact dhx.accepted d a b k u v t n P c h
+  · rw [if_neg h] at e; by_cases bad : dhx.family d n P ∧ ¬dhx.pass d a b k u v t n P c
+    · rw [if_pos bad] at e; exfalso; have t : dnet_no ≠ dnet_yes := by decide; exact t e
+    · rw [if_neg bad] at e; exfalso; have t : dnet_unknown ≠ dnet_yes := by decide; exact t e
+
++ db.hyperfan_no (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (e : db.hyperfan_decide d a b k u v t n P c = dnet_no) :
+    ¬db.oldBelow d (db.hyperfan d u v t n P c) (db.fan d a b k)
+  intro ok; unfold db.hyperfan_decide at e; by_cases h : dhx.accept d a b k u v t n P c
+  · rw [if_pos h] at e; have t : dnet_yes ≠ dnet_no := by decide; exact t e
+  · rw [if_neg h] at e; by_cases bad : dhx.family d n P ∧ ¬dhx.pass d a b k u v t n P c
+    · exact bad.2 (dhx.tested d a b k u v t n P c bad.1 ok)
+    · rw [if_neg bad] at e; have t : dnet_unknown ≠ dnet_no := by decide; exact t e
+
++ db.hyperfan_complete (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (w : dhx.family d n P) (sep : db.independent_requests d n P) :
+    db.hyperfan_decide d a b k u v t n P c = dnet_yes ∨ db.hyperfan_decide d a b k u v t n P c = dnet_no
+  unfold db.hyperfan_decide; by_cases h : dhx.accept d a b k u v t n P c
+  · left; rw [if_pos h]
+  · have f : dhx.family d n P ∧ ¬dhx.pass d a b k u v t n P c :=
+      ⟨w,by intro z; exact h (dhx.accept_of_pass d a b k u v t n P c w sep z)⟩
+    right; rw [if_neg h,if_pos f]
+
+-> db.hyperfan_room (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ) : ℕ :=
+  k+dh.limit d a b u v+(∑ j < n, dhx.plan d P c (dh.side a b u v) (dhx.gap a b u v) j)-dh.need d u v 0 n c
+
++ db.hyperfan_range (d : ℕ) (a b : ℕ → ℕ) (k : ℕ) (u v : ℕ → ℕ) (t n : ℕ)
+    (P : ℕ → ℕ → Prop) (c : ℕ → ℕ)
+    (w : dhx.family d n P) (sep : db.independent_requests d n P) :
+    db.oldBelow d (db.hyperfan d u v t n P c) (db.fan d a b k) ↔
+      db.oldBelow d (db.hyperfan d u v 0 n P c) (db.fan d a b k) ∧
+      t ≤ db.hyperfan_room d a b k u v n P c
+  rw [db.hyperfan_exact d a b k u v t n P c w sep,db.hyperfan_exact d a b k u v 0 n P c w sep]
+  unfold dhx.budget; unfold db.hyperfan_room; unfold dh.need; constructor
+  · intro h; have e := h.2; exact ⟨⟨h.1,by omega⟩,by omega⟩
+  · intro h; have e := h.1.2; have v := h.2; exact ⟨h.1.1,by omega⟩

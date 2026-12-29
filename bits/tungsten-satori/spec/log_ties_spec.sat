@@ -1,0 +1,140 @@
+-- Equal values may have different source positions. The tests
+-- distinguish the absence of an optimum from an empty optimum.
+import log_essential
+
+-> ties1.x : fme.Row := fme.Row.mk 1 0 0 0 1 True
+-> ties1.y : fme.Row := fme.Row.mk 0 0 1 0 1 True
+-> ties1.u : fme.Row := fme.Row.mk 0 1 0 0 1 False
+-> ties1.v : fme.Row := fme.Row.mk 0 0 0 1 1 False
+-> ties1.w : fme.Row := fme.Row.mk 0 1 0 0 1 True
+-> ties1.z : fme.Row := fme.Row.mk 0 0 0 0 1 False
+-> ties1.a : list fme.Row := [ties1.x,ties1.u,ties1.u]
+-> ties1.b : list fme.Row := [ties1.x,ties1.u,ties1.x,ties1.u]
+-> ties1.c : list fme.Row := [ties1.x,ties1.y,ties1.u,ties1.v]
+-> ties1.d : list fme.Row := phx.triangle ++ [ties1.z]
+-> ties1.p : list fme.Row := [ties1.x,ties1.w,ties1.x]
+-> ties1.loop : list fme.Row := phx.diagonals ++ phx.diagonals
+-> ties1.xs (i : ℕ) : Prop := i = 0 ∨ i = 2
+-> ties1.ends (i : ℕ) : Prop := i = 0 ∨ i = 3
+
++ ties1.none : mnc.ties [] [] pg_some = []
+  decide
+
++ ties1.live : mnc.ties [] [ties1.x,ties1.y] pg_many = []
+  decide
+
++ ties1.nonvacuous : mnc.forced [] [ties1.x] pg_area = []
+  decide
+
++ ties1.no_hit : ¬mnc.blocks [] [ties1.x] pg_area (fun i => True)
+  decide
+
++ ties1.background : mnc.ties phx.triangle ties1.b pg_some = [[]]
+  decide
+
++ ties1.empty : mnc.forced phx.triangle ties1.b pg_some = []
+  decide
+
++ ties1.free : ¬mnc.blocks phx.triangle ties1.b pg_some (fun i => True)
+  decide
+
++ ties1.first : mnc.ties [] ties1.a pg_some = [[0,1],[0,2]]
+  decide
+
++ ties1.force : mnc.forced [] ties1.a pg_some = [0]
+  decide
+
++ ties1.value : mnc.required [] ties1.a pg_some ties1.u
+  decide
+
++ ties1.absent : ¬mnc.required [] ties1.a pg_some ties1.y
+  decide
+
++ ties1.group : mnc.blocks [] ties1.a pg_some (fun i => 0 < i)
+  decide
+
++ ties1.skip : ¬mnc.blocks [] ties1.a pg_some (fun i => i = 1)
+  decide
+
++ ties1.reverse : mnc.within [] ties1.a pg_some (mnc.bind [] ties1.a pg_some [2,0])
+  decide
+
++ ties1.canonical : ¬([2,0] ∈ mnc.ties [] ties1.a pg_some)
+  decide
+
++ ties1.duplicate : ¬mnc.within [] ties1.a pg_some (mnc.bind [] ties1.a pg_some [0,1,1])
+  decide
+
++ ties1.both : mnc.ties [] ties1.b pg_some = [[0,1],[0,3],[1,2],[2,3]]
+  decide
+
++ ties1.shared : mnc.forced [] ties1.b pg_some = []
+  decide
+
++ ties1.essential : mnc.required [] ties1.b pg_some ties1.x ∧ mnc.required [] ties1.b pg_some ties1.u
+  decide
+
++ ties1.hits : mnc.blocks [] ties1.b pg_some ties1.xs
+  decide
+
++ ties1.miss : ¬mnc.blocks [] ties1.b pg_some ties1.ends
+  decide
+
++ ties1.disjoint : mnc.ties [] ties1.c pg_some = [[0,2],[1,3]]
+  decide
+
++ ties1.cover : mnc.blocks [] ties1.c pg_some ties1.ends
+  decide
+
++ ties1.switch : mnc.ties [ties1.x] ties1.a pg_some = [[1],[2]]
+  decide
+
++ ties1.fixed : ¬mnc.required [ties1.x] ties1.a pg_some ties1.x
+  decide
+
++ ties1.pin : mnc.ties [] ties1.p pg_area = [[0,1],[1,2]]
+  decide
+
++ ties1.interval : mnc.ties [] ties1.p pg_many = []
+  decide
+
++ ties1.diagonal : mnc.ties [] phx.diagonals pg_many = [[0,1,2,3]]
+  decide
+
++ ties1.axis : mnc.ties [] phx.diagonals pg_area = [[0,1],[2,3]]
+  decide
+
++ ties1.sixteen : length (mnc.ties [] ties1.loop pg_many) = 16
+  decide
+
++ ties1.smaller : mnc.ties [] ties1.d pg_some = [[3]]
+  decide
+
++ ties1.indispensable : mnc.forced [] ties1.d pg_some = [3]
+  decide
+
++ ties1.still_fails : mnc.ties [] phx.triangle pg_some = [[0,1,2]]
+  decide
+
++ ties1.larger : mco.lower (mco.without (frc.keys ties1.d) (fun i => i = 3)) (mnc.good [] ties1.d pg_some) 3
+  decide
+
++ ties1.limit : ¬mco.lower (mco.without (frc.keys ties1.d) (fun i => i = 3)) (mnc.good [] ties1.d pg_some) 4
+  decide
+
++ ties1.all_orders (w : mnc.Cert) (h : mnc.within [] ties1.a pg_some w) :
+    0 ∈ w.ids ∧ ties1.u ∈ mnc.rows ties1.a w.ids
+  have a := (mnc.forced_iff [] ties1.a pg_some 0).mp (by decide)
+  have b := (mnc.required_iff [] ties1.a pg_some ties1.u).mp ties1.value
+  exact ⟨a.2 w h,b.2 w h⟩
+
+#axioms mco.ordered
+#axioms mco.optimal_iff
+#axioms mco.deletion
+#axioms mnc.ties_once
+#axioms mnc.ties_iff
+#axioms mnc.tie_complete
+#axioms mnc.forced_iff
+#axioms mnc.required_iff
+#axioms mnc.deletion
+#axioms ties1.all_orders

@@ -1,0 +1,134 @@
+-- Verify both polarities, exact size certificates, arity bounds,
+-- universal laws and substitution modulo finitely many pairs.
+import log_monomial_laws
+
+-> rmd.x : sc.Expr := sc_arg 0
+-> rmd.y : sc.Expr := sc_arg 1
+-> rmd.three : sc.Expr := sc_sum mlp.two sc_one
+-> rmd.x2 : sc.Expr := sc_product rmd.x rmd.x
+-> rmd.y2 : sc.Expr := sc_product rmd.y rmd.y
+-> rmd.a : qp.Rule := qp_eq rmd.x2 mlp.two
+-> rmd.b : qp.Rule := qp_eq rmd.y2 mlp.two
+-> rmd.c : qp.Rule := qp_eq rmd.x2 rmd.three
+-> rmd.d : qp.Rule := qp_eq rmd.y2 rmd.three
+-> rmd.e : qp.Rule := qp_eq mlp.xy mlp.two
+-> rmd.grid : qp.Rule := qp_and (qp_or rmd.a rmd.c) (qp_or rmd.b rmd.d)
+-> rmd.cut : qp.Rule := qp_lt (sc_product mlp.two mlp.xy) rmd.three
+-> rmd.strip : qp.Rule := qp_and (qp_lt mlp.two mlp.xy) (qp_lt mlp.xy rmd.three)
+-> rmd.skew : qp.Rule := qp_eq (sc_product mlp.two (sc_product rmd.x2 rmd.x)) (sc_product rmd.three rmd.y2)
+-> rmd.point : qp.Rule := qp_and rmd.a rmd.b
+-> rmd.thin : qp.Rule := qp_and rmd.a (qp_not rmd.b)
+-> rmd.other : qp.Rule := qp_eq (sc_sum rmd.x rmd.y) mlp.two
+-> rmd.tiny : qp.Rule := qp_lt mlp.xy sc_one
+-> rmd.out : qp.Rule := qp_or rmd.cut rmd.tiny
+-> rmd.order : qp.Rule := qp_not rmd.tiny
+
+-> rmd.first : frc.No := frc_one (frc_keep (frc_cross 0 5))
+-> rmd.second : frc.No := frc_one (frc_cross (frc_keep 0) (frc_cross 2 4))
+-> rmd.r : fw.Root := fw.Root.mk 2 2
+-> rmd.p : fw.Pair := fw.Pair.mk rmd.r rmd.r
+-> rmd.w : fw.Cert := fw.Cert.mk rmd.p rmd.p rmd.p
+-> rmd.pin : frc.No := frc_two (frc_cross (frc_keep 6) (frc_keep 5)) (frc_keep (frc_cross 8 7))
+
++ rmd.literal : mlp.reject 0 rmd.cut pg_some [rmd.first]
+  decide
+
++ rmd.produced : mlp.reject 0 rmd.cut pg_some (mlp.refute 0 rmd.cut pg_some)
+  decide
+
++ rmd.more_room : ¬mlp.reject 1 rmd.cut pg_some [rmd.first]
+  decide
+
++ rmd.wrong_index : ¬mlp.reject 0 rmd.cut pg_some [frc_one (frc_keep (frc_cross 0 6))]
+  decide
+
++ rmd.missing : ¬mlp.reject 0 rmd.out pg_some [rmd.first]
+  decide
+
++ rmd.cover : mlp.reject 0 rmd.out pg_some [rmd.first,rmd.first]
+  decide
+
++ rmd.higher : mlp.reject 1 rmd.tiny pg_some [rmd.second]
+  decide
+
++ rmd.not_ready : ¬mlp.reject 1 rmd.other pg_some (mlp.refute 1 rmd.other pg_some)
+  decide
+
++ rmd.valid : mlp.reject 1 (qp_not rmd.order) pg_some [rmd.second]
+  decide
+
++ rmd.negative : mlp.review 0 rmd.cut pg_some (frc_no [rmd.first])
+  decide
+
++ rmd.positive : mlp.review 0 rmd.point pg_some (frc_yes rmd.w)
+  decide
+
++ rmd.false_yes : ¬mlp.review 0 rmd.cut pg_some (frc_yes rmd.w)
+  decide
+
++ rmd.false_no : ¬mlp.review 0 rmd.point pg_some (frc_no [rmd.first])
+  decide
+
++ rmd.search_no : mlp.review 0 rmd.cut pg_some (mlp.answer 0 rmd.cut pg_some)
+  decide
+
++ rmd.search_yes : mlp.review 1 rmd.cut pg_area (mlp.answer 1 rmd.cut pg_area)
+  decide
+
++ rmd.hand : mlp.validate 0 rmd.point (frc_few rmd.w [rmd.pin])
+  decide
+
++ rmd.forged : ¬mlp.validate 0 rmd.point (frc_thin rmd.w [rmd.pin])
+  decide
+
++ rmd.bad_upper : ¬mlp.validate 0 rmd.point (frc_few rmd.w [rmd.first])
+  decide
+
++ rmd.bad_lower : ¬mlp.validate 0 rmd.strip (frc_rich rmd.w)
+  decide
+
++ rmd.empty : mlp.validate 0 rmd.out (mlp.classify 0 rmd.out) ∧ frc.grade (mlp.classify 0 rmd.out) = pg_empty
+  decide
+
++ rmd.finite : mlp.validate 0 rmd.grid (mlp.classify 0 rmd.grid) ∧ frc.grade (mlp.classify 0 rmd.grid) = pg_finite
+  decide
+
++ rmd.curve : mlp.validate 0 rmd.skew (mlp.classify 0 rmd.skew) ∧ frc.grade (mlp.classify 0 rmd.skew) = pg_curve
+  decide
+
++ rmd.open : mlp.validate 0 rmd.strip (mlp.classify 0 rmd.strip) ∧ frc.grade (mlp.classify 0 rmd.strip) = pg_open
+  decide
+
++ rmd.puncture : mlp.validate 0 rmd.thin (mlp.classify 0 rmd.thin)
+  decide
+
++ rmd.no_change : mlp.reject 1 (qp.changed rmd.thin rmd.a) pg_many
+    (mlp.refute 1 (qp.changed rmd.thin rmd.a) pg_many)
+  decide
+
++ rmd.changed : ¬mlp.reject 1 (qp.changed rmd.thin rmd.a) pg_some
+    (mlp.refute 1 (qp.changed rmd.thin rmd.a) pg_some)
+  decide
+
++ rmd.empty_rates (s : ℝ) (i : 0 < s) : ¬∃ z, qp.attained 0 s rmd.cut z
+  exact (mlp.excluded 0 rmd.cut (by decide) pg_some s i).mp ⟨[rmd.first],rmd.literal⟩
+
++ rmd.each (d : ℕ) (s : ℝ) (i : 0 < s) (H : db.New → ℝ) (h : spectral.Point (db.Ndata d s) H) :
+    qp.holds H rmd.order
+  exact (mlp.all_law rmd.order (by decide)).mp ⟨[rmd.second],rmd.valid⟩ d s i H h
+
++ rmd.size (s : ℝ) (i : 0 < s) : pg.kind (qp.attained 0 s rmd.point) pg_finite
+  exact mlp.kind 0 rmd.point (frc_few rmd.w [rmd.pin]) rmd.hand s i
+
++ rmd.substitution (d : ℕ) (h : qp.Rule) :
+    mlp.rule d (qp_and h rmd.thin) pg_many ↔ mlp.rule d (qp_and h rmd.a) pg_many
+  have a := mlp.rewrite_all rmd.thin rmd.a (by decide) (by decide) pg_many
+  exact a.mp ⟨mlp.refute 1 (qp.changed rmd.thin rmd.a) pg_many,rmd.no_change⟩ d h
+
+#axioms rmd.literal
+#axioms rmd.hand
+#axioms rmd.no_change
+#axioms rmd.empty_rates
+#axioms rmd.each
+#axioms rmd.size
+#axioms rmd.substitution

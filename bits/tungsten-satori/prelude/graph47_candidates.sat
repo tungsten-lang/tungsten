@@ -1,0 +1,48 @@
+-- If a prefix extends, all its individually available rows
+-- are mutually compatible. Compare bits only on the 165 columns.
+import graph47_forced_rows
+
+-> g47.different (b x : ℕ → ℝ) : Prop := ¬(∀ i < 165, b i = x i)
+
+-> g47.consistent (m : ℕ) (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) : Prop :=
+  ∀ c b d x, g47.fits m F B C c b → g47.fits m F B C d x → g47.different b x →
+    g47.link c d (finite_l2.dot 165 b x)
+
+-> g47.supply (m n : ℕ) (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) : Prop :=
+  ∃ D E, (∀ i < n, g47.fits m F B C (E i) (D i)) ∧
+    ∀ i < n, ∀ j < n, i ≠ j → g47.different (D i) (D j)
+
+-> g47.completable (m : ℕ) (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) : Prop :=
+  ∃ D E, g47.family 960 F D E ∧ g47.prefix m B C D E
+
++ g47.separate_bits (m : ℕ) (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (g : g47.family m F B C)
+    (i j : ℕ) (hi : i < m) (hj : j < m) (e : i ≠ j) : g47.different (B i) (B j)
+  intro w
+  have a := (g.1 i hi).2
+  have d : finite_l2.dot 165 (B i) (B j) = 66
+    rw [←g47.self (B i) ⟨a.1,a.2.1⟩]
+    unfold finite_l2.dot; apply sum_below.congr; intro l hl; rw [w l hl]
+  have z := g.2 i hi j hj e; rw [g47.link,d] at z
+  by_cases t : C i = C j
+  · rw [if_pos t] at z; obtain o | o := z <;> linarith
+  · rw [if_neg t] at z; obtain o | o := z <;> linarith
+
++ g47.no_conflict (m : ℕ) (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ)
+    (h : srg.regular 165 36 3 9 F) (l : 912 ≤ m) (r : m ≤ 960) (t : g47.completable m F B C) :
+    g47.consistent m F B C
+  obtain ⟨D,E,g,p⟩ := t
+  intro c b d x u v w
+  obtain ⟨i,hi,_,a,f⟩ := g47.forced m F D E h g l r c b (g47.fits_prefix m F B D C E p c b u)
+  obtain ⟨j,hj,_,s,z⟩ := g47.forced m F D E h g l r d x (g47.fits_prefix m F B D C E p d x v)
+  have q : i ≠ j
+    intro e; apply w; intro l1 ht; rw [f l1 ht,z l1 ht,e]
+  have y : finite_l2.dot 165 b x = finite_l2.dot 165 (D i) (D j)
+    unfold finite_l2.dot; apply sum_below.congr; intro l1 ht; rw [f l1 ht,z l1 ht]
+  rw [a,s,y]; exact g.2 i hi j hj q
+
++ g47.enough (m n : ℕ) (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ)
+    (r : m+n ≤ 960) (t : g47.completable m F B C) : g47.supply m n F B C
+  obtain ⟨D,E,g,p⟩ := t
+  refine ⟨fun i => D (m+i),fun i => E (m+i),?_,?_⟩
+  · intro i hi; exact g47.available m F B D C E p g (m+i) (by omega) (by omega)
+  · intro i hi j hj e; exact g47.separate_bits 960 F D E g (m+i) (m+j) (by omega) (by omega) (by omega)

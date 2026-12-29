@@ -1,0 +1,74 @@
+-- Translate a signed real interval to [0,h-l]. Split the translated
+-- coefficients into two nonnegative lists, each monotone on that ray.
+import coefficient_cone
+import interval_mesh
+import interval_extrema
+
+-> ic.shift (l : ℝ) : list ℝ → list ℝ
+  | [] => []
+  | a :: xs => ic.add [a] (ic.mul [l,1] (ic.shift l xs))
+
++ ic.shift_eval (l x : ℝ) (xs : list ℝ) :
+    ic.eval x (ic.shift l xs) = ic.eval (l+x) xs
+  induction xs with a xs ih
+  · rfl
+  · simp only [ic.shift,ic.eval_add,ic.eval_mul,ic.eval,ih]; ring
+
+-> ic.plus_part : list ℝ → list ℝ
+  | [] => []
+  | a :: xs => (if 0 ≤ a then a else 0) :: ic.plus_part xs
+
+-> ic.minus_part : list ℝ → list ℝ
+  | [] => []
+  | a :: xs => (if 0 ≤ a then 0 else 0-a) :: ic.minus_part xs
+
++ ic.parts_nn (xs : list ℝ) :
+    ic.nonneg (ic.plus_part xs) ∧ ic.nonneg (ic.minus_part xs)
+  unfold ic.nonneg
+  induction xs with a xs ih
+  · decide
+  · by_cases p : 0 ≤ a
+    · simp only [ic.plus_part,ic.minus_part,if_pos p,all]
+      exact ⟨⟨p,ih.1⟩,ih.2⟩
+    · simp only [ic.plus_part,ic.minus_part,if_neg p,all]
+      exact ⟨ih.1,by linarith,ih.2⟩
+
++ ic.signed_eval (xs : list ℝ) (x : ℝ) :
+    ic.eval x xs = ic.eval x (ic.plus_part xs) - ic.eval x (ic.minus_part xs)
+  induction xs with a xs ih
+  · simp only [ic.eval]; ring
+  · by_cases p : 0 ≤ a
+    · simp only [ic.plus_part,ic.minus_part,ic.eval,if_pos p,ih]; ring
+    · simp only [ic.plus_part,ic.minus_part,ic.eval,if_neg p,ih]; ring
+
++ ic.eval_mono (xs : list ℝ) (p : ic.nonneg xs) (x y : ℝ) (lo : 0 ≤ x) (le : x ≤ y) :
+    ic.eval x xs ≤ ic.eval y xs
+  unfold ic.nonneg at p
+  induction xs with p a xs ih p
+  · simp [ic.eval]
+  · simp only [all] at p
+    have e := mul_le_mul.real x y _ _ le (ih p.2) (ic.sound x lo xs p.2) (by linarith)
+    simp only [ic.eval]; linarith
+
+-> ic.cell (xs : list ℝ) (l h : ℝ) : Prop :=
+  ic.eval h (ic.minus_part xs) ≤ ic.eval l (ic.plus_part xs)
+
++ ic.cell_ok (xs : list ℝ) (l h : ℝ) (lo : 0 ≤ l) (p : ic.cell xs l h)
+    (x : ℝ) (a : l ≤ x) (b : x ≤ h) : 0 ≤ ic.eval x xs
+  have u := ic.eval_mono _ (ic.parts_nn xs).1 l x lo a
+  have v := ic.eval_mono _ (ic.parts_nn xs).2 x h (by linarith) b
+  unfold ic.cell at p; rw [ic.signed_eval]; linarith
+
++ ic.cell_local (xs : list ℝ) (l h : ℝ)
+    (p : ∀ x, l ≤ x → x ≤ h → 0 < ic.eval x xs) : mesh.local (ic.cell xs) l h
+  intro x lo hi
+  have e := p x lo hi; rw [ic.signed_eval] at e
+  set y := (ic.eval x (ic.plus_part xs)+ic.eval x (ic.minus_part xs))/2 with eq
+  obtain ⟨r,u,f⟩ := mesh.above (fun t => ic.eval t (ic.plus_part xs)) x y (ic.eval_cont _ x) (by linarith)
+  have c := continuous_at.sub (fun _ => 0) (fun t => ic.eval t (ic.minus_part xs)) x (continuous_at.const 0 x) (ic.eval_cont _ x)
+  obtain ⟨s,v,g⟩ := mesh.above (fun t => 0-ic.eval t (ic.minus_part xs)) x (0-y) c (by linarith)
+  refine ⟨min r s,lt_min.real _ _ _ u v,?_⟩
+  intro a b low ord high left right
+  have w := f a (by linarith [min_le_left.real r s])
+  have z := g b (by linarith [min_le_right.real r s])
+  unfold ic.cell; linarith

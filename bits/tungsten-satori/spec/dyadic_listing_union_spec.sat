@@ -1,0 +1,34 @@
+import dyadic_listing_union
+
+-> jb.x : sc.Expr := sc_arg 0
+-> jb.y : sc.Expr := sc_arg 1
+-> jb.two : sc.Expr := sc_sum sc_one sc_one
+-> jb.point (x y : sc.Expr) : qp.Rule := qp_and (qp_eq jb.x x) (qp_eq jb.y y)
+-> jb.f : qp.Rule := qp_or (jb.point jb.two sc_one) (jb.point sc_one jb.two)
+-> jb.g : qp.Rule := qp_or (jb.point sc_one sc_one) (jb.point jb.two sc_one)
+-> jb.rule : qp.Rule := qp_or jb.f jb.g
+
++ jb.need : qp.enumerate 0 jb.rule 0 0 = lx_more
+  decide
+
++ jb.two_pairs : lx.count (qp.branches 0 jb.rule 0 0) = fc_exact 2
+  decide
+
++ jb.three_pairs : lx.count (qp.branches 1 jb.rule 0 0) = fc_exact 3
+  decide
+
++ jb.far : lx.select 2 (qp.branches 0 jb.rule 0 0) = lx_end
+  decide
+
++ jb.diagonal : qp.branches 1 (qp_or jb.f (qp_eq jb.x jb.y)) 0 0 = lx_infinite
+  decide
+
++ jb.count : qp.count 0 jb.rule 1 = fc_exact 2
+  have k := qp.branches_count 0 jb.rule 0 0 1 (by decide) (by decide)
+  rw [←k]; exact jb.two_pairs
+
+#axioms qp.merge_ok
+#axioms qp.branches_ok
+#axioms qp.branches_iff
+#axioms qp.branches_list
+#axioms jb.count

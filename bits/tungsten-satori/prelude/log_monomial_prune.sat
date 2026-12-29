@@ -1,0 +1,89 @@
+-- Incremental monomial solver. Start in the dyadic rate region.
+-- The unguarded compiler, like mlp.compile, needs mlp.ready to
+-- interpret its rows. Public queries fall back on other rules.
+import log_pruned_union
+import log_monomial_count
+
+-> mlp.prune (d : ℕ) (f : qp.Rule) : list (list fme.Row) :=
+  hp.walk f False [mlp.box d]
+
++ mlp.live (d : ℕ) (f : qp.Rule) : all phx.feasible (mlp.prune d f)
+  apply hp.walk_live
+  unfold mlp.box; by_cases h : d = 0
+  · rw [if_pos h]; decide
+  · rw [if_neg h]; decide
+
++ mlp.prune_at (d : ℕ) (f : qp.Rule) (z : ℝ × ℝ) :
+    fme.contains (mlp.prune d f) z ↔ fme.contains (mlp.compile d f) z
+  rw [mlp.prune,hp.walk_at,mlp.compile,fme.meet_at]
+
++ mlp.prune_model (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (u v : ℝ) :
+    fme.contains (mlp.prune d f) (u,v) ↔ qp.simultaneous d f (exp u,exp v)
+  rw [mlp.prune_at,mlp.model d f k]
+
++ mlp.prune_dim (d : ℕ) (f : qp.Rule) (k : mlp.ready f) :
+    fme.dimension (mlp.prune d f) = qp.dimension d f
+  rw [←mlp.projection d f k,fme.dimension_eq,fme.dimension_eq]
+  exact pg.rank_change _ _ (mlp.prune_at d f)
+
+-> hp.nonempty : list (list fme.Row) → Prop
+  | [] => False
+  | rs :: xs => True
+
++ hp.any (xs : list (list fme.Row)) (k : all phx.feasible xs) :
+    hp.nonempty xs ↔ fme.run xs pg_some
+  cases xs with k rs xs i k
+  · rfl
+  · simp only [all] at k; constructor
+    · intro h; change phx.feasible rs ∨ fme.run xs pg_some; left; exact k.1
+    · intro h; trivial
+
+-> hp.run (xs : list (list fme.Row)) : pg.Test → Prop
+  | pg_some => hp.nonempty xs
+  | pg_many => fme.run xs pg_many
+  | pg_area => fme.run xs pg_area
+
++ hp.run_at (xs : list (list fme.Row)) (k : all phx.feasible xs) (t : pg.Test) :
+    hp.run xs t ↔ pg.flag (fme.dimension xs) t
+  rw [←fme.run_at]; cases t
+  · exact hp.any xs k
+  · rfl
+  · rfl
+
+-> mlp.quick (d : ℕ) (f : qp.Rule) (t : pg.Test) : Prop :=
+  if mlp.ready f then hp.run (mlp.prune d f) t else mlp.rule d f t
+
++ mlp.quick_iff (d : ℕ) (f : qp.Rule) (t : pg.Test) :
+    mlp.quick d f t ↔ mlp.rule d f t
+  unfold mlp.quick; by_cases k : mlp.ready f
+  · rw [if_pos k,hp.run_at _ (mlp.live d f),mlp.prune_dim d f k,mlp.rule_iff,mr.rule_iff]
+  · rw [if_neg k]
+
++ mlp.quick_rates (d : ℕ) (f : qp.Rule) (t : pg.Test) (s : ℝ) (hs : 0 < s) :
+    mlp.quick d f t ↔ pg.large (qp.attained d s f) t
+  rw [mlp.quick_iff,mlp.rates d f t s hs]
+
++ mlp.prune_sat (d : ℕ) (f : qp.Rule) (k : mlp.ready f) :
+    hp.nonempty (mlp.prune d f) ↔ qp.sat d f
+  rw [←mlp.sat,←mlp.quick_iff,mlp.quick,if_pos k]; rfl
+
+-> mlp.quick_count (d : ℕ) (f : qp.Rule) (n : ℕ) : fc.Answer :=
+  if mlp.ready f then fme.count (mlp.prune d f) else mlp.count d f n
+
++ mlp.prune_count (d : ℕ) (f : qp.Rule) :
+    fme.count (mlp.prune d f) = fme.count (mlp.compile d f)
+  have a := fc.transfer _ _ _ (mlp.prune_at d f) (fme.count_ok (mlp.prune d f))
+  exact fc.same _ _ _ a (fme.count_ok (mlp.compile d f)) (fme.count_done (mlp.prune d f)) (fme.count_done (mlp.compile d f))
+
++ mlp.quick_count_eq (d : ℕ) (f : qp.Rule) (n : ℕ) :
+    mlp.quick_count d f n = mlp.count d f n
+  unfold mlp.quick_count; by_cases k : mlp.ready f
+  · rw [if_pos k,mlp.prune_count]
+    have h := mlp.count_ok d 1 (by linarith) f n
+    have a := fc.transfer (qp.simultaneous d f) (qp.attained d 1 f) _ (by intro z; exact qp.rates_at d f z 1 (by linarith)) (mlp.count_log d f k)
+    exact fc.same _ _ _ a h (fme.count_done (mlp.compile d f)) (mlp.done d f k n)
+  · rw [if_neg k]
+
++ mlp.quick_count_ok (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (n : ℕ) :
+    fc.correct (qp.attained d s f) (mlp.quick_count d f n)
+  rw [mlp.quick_count_eq]; exact mlp.count_ok d s hs f n

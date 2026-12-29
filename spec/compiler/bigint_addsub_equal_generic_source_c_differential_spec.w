@@ -1,7 +1,7 @@
 # spec: compiled -- interpreter: Unsupported ccall_nobox 'w_bigint_alloc_hot8_raw' in interpreter
 # Compiled-only direct native/C differential for the generic equal-width
-# add/sub leaves at every width from 5 through 23 (the fixed widths 8 and
-# 16 are exercised through the same generic wrapper here as a cross-check).
+# add/sub leaves through 25 words, then across the 32-word pool boundary.
+# The fixed widths also exercise the generic wrapper as a cross-check.
 
 + BigInt
   -> __spec_header_size
@@ -77,8 +77,10 @@
     i += 1
 
 width = 5
-while width <= 23
+while width <= 25
   run_width(width, 4_000)
   width += 1
+[31, 32, 33].each ->(words)
+  run_width(words, 500)
 
 << "PASS BigInt generic equal-width add/sub direct source/C differential"

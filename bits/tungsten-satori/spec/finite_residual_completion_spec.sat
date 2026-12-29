@@ -1,0 +1,18 @@
+import finite_residual_completion
+
++ rqt.eight (A P : ℕ → ℕ → ℝ) (h : sqf.frame 47 1120 A A 48 1) (t : fqr.test 47 1120 39 7 A P) :
+    ∃ B, fqm.data 47 1128 7 B ∧ ∀ i < 1120, B i = A i
+  exact fqr.complete 47 (by decide) 7 (by decide) (by decide) 8 1120 39 (by decide) (by decide) A P h t
+
++ rqt.eight_any (A P : ℕ → ℕ → ℝ) (h : sqf.frame 47 1120 A A 48 1) (t : fqr.test 47 1120 39 7 A P)
+    (v : ℕ → ℝ) (b : finite_l2.dot 47 v v = 7) (g : ∀ i < 1120, (finite_l2.dot 47 (A i) v)^2 = 1) :
+    ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1120, B i = A i) ∧ B 1120 = v
+  exact fqr.any 47 1120 7 39 (by decide) (by decide) (by decide) 7 A P (by decide) (by decide) h t v b g
+
++ rqt.full_gap (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1081 A A 48 1) (t : fqr.test 47 1081 0 7 A fp.unit) :
+    ∃ B, fqm.data 47 1128 7 B ∧ (∀ i < 1081, B i = A i) ∧
+      ∀ x, finite_l2.dot 47 x x = 7 →
+        ((∀ i < 1081, (finite_l2.dot 47 (A i) x)^2 = 1) ↔ ∃ i < 1128, 1081 ≤ i ∧ fqh.line 47 x (B i))
+  have e := fqr.unique 47 1081 47 0 (by decide) (by decide) (by decide) 7 A fp.unit (by decide) (by decide) h t
+  have y : 1081+47 = 1128 := by decide
+  rw [y] at e; exact e

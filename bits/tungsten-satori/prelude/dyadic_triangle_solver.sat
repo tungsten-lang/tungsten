@@ -1,0 +1,90 @@
+-- Sound three-way comparison. When all target exponents are larger
+-- than their supply counterparts, groups of three can be paid for
+-- with seven copies each. This last sufficient test can be inconclusive.
+import dyadic_triangle_subrank
+import dyadic_cycle_bound
+
+-> dnet.triplets (X Y : dnet.Word) : ℕ :=
+  min (X.a-Y.a) (min (X.b-Y.b) (X.c-Y.c))
+
+-> dnet.rest (X Y : dnet.Word) (t : ℕ) : ℕ :=
+  (X.a-Y.a-t)+(X.b-Y.b-t)+(X.c-Y.c-t)
+
+-> dnet.pay (X Y : dnet.Word) (t : ℕ) : Prop :=
+  X.m*7^t*2^(dnet.rest X Y t) ≤ Y.m
+
++ dnet.allowance (m n t r : ℕ) (p : 0 < m) (q : 0 < n)
+    (e : m*7^t*2^r ≤ n) :
+    log (m:ℝ)+(t:ℝ)*log 7+(r:ℝ)*log 2 ≤ log (n:ℝ)
+  have b := (cast_le.real _ _).mpr e
+  have two : ((2:ℕ):ℝ) = 2 := by decide
+  have seven : ((7:ℕ):ℝ) = 7 := by decide
+  rw [cast_mul.real,cast_mul.real,cast_pow.real,cast_pow.real,two,seven] at b
+  have f := dnet.positive m p
+  have a := pow_pos.real 7 t (by decide)
+  have h := pow_pos.real 2 r (by decide)
+  have k := (log_le_log _ _ (mul_pos.real _ _ (mul_pos.real _ _ f a) h) (dnet.positive n q)).mpr b
+  rw [log_mul _ _ (mul_pos.real _ _ f a) h,log_mul _ _ f a,log_pow 7 t (by decide),log_pow 2 r (by decide)] at k
+  exact k
+
++ dnet.axis (a b t : ℕ) (x : ℝ) (lo : 0 ≤ x) (hi : x ≤ 1*log 2) :
+    ((a:ℝ)-(b:ℝ))*x ≤ (t:ℝ)*x+(((a-b-t):ℕ):ℝ)*log 2
+  have f := (cast_le.real a (b+t+(a-b-t))).mpr (by omega)
+  rw [cast_add.real,cast_add.real] at f
+  have u := mul_le_mul_of_nonneg_right.real _ _ x f lo
+  have v := mul_le_mul_of_nonneg_left.real _ _ (((a-b-t):ℕ):ℝ) hi (cast_nonneg.real _)
+  nlinarith
+
++ dnet.seven (d : ℕ) (X Y : dnet.Word) (t : ℕ) (p : 0 < X.m) (q : 0 < Y.m)
+    (budget : dnet.pay X Y t) : db.newBelow d (dnet.tensor X) (dnet.tensor Y)
+  apply (dnet.order d X Y p q).mpr
+  intro x y z f
+  have b := dnet.allowance X.m Y.m t (dnet.rest X Y t) p q budget
+  unfold dnet.rest at b; rw [cast_add.real,cast_add.real] at b
+  obtain ⟨u,v,w⟩ := db.triangle_bounds d 1 x y z (by decide) f
+  have c := mul_le_mul_of_nonneg_left.real _ _ (t:ℝ) (db.triangle_cap d 1 x y z f) (cast_nonneg.real t)
+  have i := dnet.axis X.a Y.a t x u.1 u.2
+  have j := dnet.axis X.b Y.b t y v.1 v.2
+  have k := dnet.axis X.c Y.c t z w.1 w.2
+  nlinarith
+
+inductive dnet.Result | dnet_yes | dnet_no | dnet_unknown
+
+-> db.triangle_decide (d : ℕ) (X Y : dnet.Word) : dnet.Result :=
+  if 0 < X.m ∧ 0 < Y.m then
+    if dnet.check d X Y then
+      if dnet.covered X Y ∨ dnet.pay X Y (dnet.triplets X Y) then dnet_yes else dnet_unknown
+    else dnet_no
+  else dnet_unknown
+
++ db.triangle_yes (d : ℕ) (X Y : dnet.Word) (e : db.triangle_decide d X Y = dnet_yes) :
+    db.newBelow d (dnet.tensor X) (dnet.tensor Y)
+  unfold db.triangle_decide at e
+  by_cases h : 0 < X.m ∧ 0 < Y.m
+  · rw [if_pos h] at e; by_cases t : dnet.check d X Y
+    · rw [if_pos t] at e
+      by_cases ok : dnet.covered X Y ∨ dnet.pay X Y (dnet.triplets X Y)
+      · obtain u | v := ok
+        · exact (db.triangle_compare d X Y h.1 h.2 u).mpr t
+        · exact dnet.seven d X Y _ h.1 h.2 v
+      · rw [if_neg ok] at e; exfalso; have bad : dnet_unknown ≠ dnet_yes := by decide; exact bad e
+    · rw [if_neg t] at e; exfalso; have bad : dnet_no ≠ dnet_yes := by decide; exact bad e
+  · rw [if_neg h] at e; exfalso; have bad : dnet_unknown ≠ dnet_yes := by decide; exact bad e
+
++ db.triangle_no (d : ℕ) (X Y : dnet.Word) (e : db.triangle_decide d X Y = dnet_no) :
+    ¬db.newBelow d (dnet.tensor X) (dnet.tensor Y)
+  intro u; unfold db.triangle_decide at e
+  by_cases h : 0 < X.m ∧ 0 < Y.m
+  · rw [if_pos h,if_pos (dnet.necessary d X Y h.1 h.2 u)] at e
+    by_cases ok : dnet.covered X Y ∨ dnet.pay X Y (dnet.triplets X Y)
+    · rw [if_pos ok] at e; exfalso; have bad : dnet_yes ≠ dnet_no := by decide; exact bad e
+    · rw [if_neg ok] at e; exfalso; have bad : dnet_unknown ≠ dnet_no := by decide; exact bad e
+  · rw [if_neg h] at e; exfalso; have bad : dnet_unknown ≠ dnet_no := by decide; exact bad e
+
++ db.triangle_complete (d : ℕ) (X Y : dnet.Word) (p : 0 < X.m) (q : 0 < Y.m) (ok : dnet.covered X Y) :
+    db.triangle_decide d X Y = dnet_yes ∨ db.triangle_decide d X Y = dnet_no
+  have h : 0 < X.m ∧ 0 < Y.m := by exact ⟨p,q⟩
+  unfold db.triangle_decide; rw [if_pos h]
+  by_cases k : dnet.check d X Y
+  · left; rw [if_pos k,if_pos (by left; exact ok)]
+  · right; rw [if_neg k]

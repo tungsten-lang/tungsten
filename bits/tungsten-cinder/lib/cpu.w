@@ -285,13 +285,111 @@ CINDER_HOST_CPU = []
 
 # ---- Tuning profiles --------------------------------------------------------
 
-CINDER_TUNING_KNOBS = ["inline-threshold-o1", "inline-threshold-o2", "inline-threshold-o3"]
+CINDER_TUNING_KNOBS = ["inline-threshold-o1", "inline-threshold-o2", "inline-threshold-o3", "macho-text-align", "macho-loop-align", "macho-page-fit"]
+# These tables describe throughput in femtoseconds per 64-bit word.
+# Columns are LDP at leads 1,2,4 followed by LDR at the same leads.
+# Rebuild with bench/schedule_profile.rb and the M3 Max schedule.csv.
+CINDER_LOAD_ORDERS = ["ldp-1", "ldp-2", "ldp-4", "ldr-1", "ldr-2", "ldr-4"]
+CINDER_M3_SUM = [74089, 76473, 75758, 74565, 74863, 75161]
+CINDER_M3_XOR_SUM = [87857, 87976, 89049, 87619, 86486, 86665]
+["macho-sum-", "macho-xor-", "elf-sum-", "elf-xor-"].each ->(prefix)
+  CINDER_LOAD_ORDERS.each ->(order)
+    CINDER_TUNING_KNOBS.push(prefix + order)
+
+# Checked integer_schedule.rb and branch controls, in femtoseconds
+# per operation. Each choice compares measurements of the same loop.
+CINDER_M3_INTEGER = {
+  "address-index" => 1523733,
+  "address-pair" => 2079487,
+  "carry-ahead" => 278473,
+  "carry-interleave" => 277996,
+  "data-branch" => 3434539,
+  "data-select" => 645876,
+  "mul1-madd" => 833035,
+  "mul1-split" => 1116037,
+  "mul4-madd" => 277042,
+  "mul4-split" => 277042,
+  "stable-branch" => 621200,
+  "stable-select" => 641704
+}
+CINDER_M3_INTEGER.keys().each ->(name)
+  CINDER_TUNING_KNOBS.push("macho-" + name)
+  CINDER_TUNING_KNOBS.push("elf-" + name)
 
 + CinderTuning
   ro :chip, :source, :values
 
   -> new(@chip, @source = "builtin")
     @values = {"inline-threshold-o1" => 15, "inline-threshold-o2" => 75, "inline-threshold-o3" => 120}
+    # Minimum alignment of live Mach-O text atoms after dead stripping.
+    # Larger floors hurt other loops in the M3 Max placement sweep.
+    @values["macho-text-align"] = @chip == "apple-m3-max" ? 16 : 4
+    @values["macho-loop-align"] = @chip == "apple-m3-max" ? 8 : 4
+
+    @values["macho-page-fit"] = @chip == "apple-m3-max" ? 4096 : 0
+
+    m3 = @chip == "apple-m3" || @chip.starts_with?("apple-m3-")
+    i = 0
+    CINDER_M3_INTEGER.keys().each ->(name)
+      @values["macho-" + name] = m3 ? CINDER_M3_INTEGER[name] : 0
+      @values["elf-" + name] = 0
+    while i < CINDER_LOAD_ORDERS.size()
+      order = CINDER_LOAD_ORDERS[i]
+      @values["macho-sum-" + order] = m3 ? CINDER_M3_SUM[i] : 0
+      @values["macho-xor-" + order] = m3 ? CINDER_M3_XOR_SUM[i] : 0
+      @values["elf-sum-" + order] = 0
+      @values["elf-xor-" + order] = 0
+      i += 1
+
+  -> macho_text_alignment
+    n = get("macho-text-align")
+    n == 16 || n == 32 || n == 64 ? n : 4
+
+  # Large callers on the M3 Max are sensitive to their start modulo 64.
+  # Keep the ordinary floor for other chips and explicit alignment changes.
+  -> macho_page_text_alignment
+    floor = macho_text_alignment()
+    @chip == "apple-m3-max" && floor == 16 && macho_loop_alignment() == 8 ? 64 : floor
+
+  # Maximum extra bytes per atom. An explicit change to the alignment
+  # profile disables page fitting. The linker also caps overall growth.
+  -> macho_page_fit
+    n = get("macho-page-fit")
+    return 0 if @chip != "apple-m3-max" || macho_text_alignment() != 16 || macho_loop_alignment() != 8
+    n > 0 && n <= 4096 ? n : 0
+
+  # Both the object writer and the final linker must preserve the base
+  # alignment. The writer guarantees eight bytes for compiled functions.
+  -> macho_loop_alignment
+    get("macho-loop-align") == 8 && macho_text_alignment() >= 8 ? 8 : 4
+
+  # Keep the old selection for unmeasured targets, incomplete pairs
+  # and ties within 2%. A profile changes order, never ISA legality.
+  -> prefer?(macho, first, second, fallback = false)
+    prefix = macho ? "macho-" : "elf-"
+    x = get(prefix + first)
+    y = get(prefix + second)
+    return fallback if x == nil || y == nil || x <= 0 || y <= 0 || x > 1000000000 || y > 1000000000
+    return true if x * 102 < y * 100
+    return false if y * 102 < x * 100
+    fallback
+
+  # Score only complete profiles. Prefer fewer instructions when costs
+  # are within 2%, then the smallest load lead (shorter live ranges).
+  # A zero or invalid entry disables the model for that kernel.
+  -> reduction_schedule(macho, mapped)
+    prefix = (macho ? "macho-" : "elf-") + (mapped ? "xor-" : "sum-")
+    costs = []
+    best = 0
+    CINDER_LOAD_ORDERS.each ->(order)
+      cost = get(prefix + order)
+      return [4, true] if cost <= 0 || cost > 1000000000
+      costs.push(cost)
+      best = cost if best == 0 || cost < best
+    i = 0
+    while costs[i] * 100 > best * 102
+      i += 1
+    [1 << (i % 3), i < 3]
 
   -> get(knob)
     @values[knob]

@@ -1,0 +1,110 @@
+-- Checking the supplied point comes first. Invalid certificates
+-- are distinct from valid points whose prefix is still pending.
+import lex_inverse_rank
+import lex_validation
+
+inductive lp.Position | lp_invalid | lp_valid (a : fc.Answer)
+
+-> lp.read (f : list tf.Point → fc.Answer) : lx.Result → fc.Answer
+  | lx_list cs => f cs
+  | lx_infinite => fc_more
+  | lx_more => fc_more
+
+-> lp.position (V : tf.Point → Prop) (c : tf.Point) (a : lx.Result) : lp.Position :=
+  if V c then lp_valid (lp.read (lp.index c) a) else lp_invalid
+
+-> lp.result (b : fc.Answer) : lp.Position → Prop
+  | lp_invalid => False
+  | lp_valid a => a = b
+
++ lp.invalid (V : tf.Point → Prop) (c : tf.Point) (a : lx.Result) :
+    lp.position V c a = lp_invalid ↔ ¬V c
+  unfold lp.position; by_cases i : V c
+  · rw [if_pos i]; constructor
+    · intro h
+      have k : lp.result (lp.read (lp.index c) a) lp_invalid := by rw [←h]; simp only [lp.result]
+      exfalso; exact k
+    · intro h; exfalso; exact h i
+  · rw [if_neg i]; exact ⟨by intro t; exact i,by intro t; rfl⟩
+
++ lp.read_done (c : tf.Point) (cs : list tf.Point) : fc.done (lp.index c cs)
+  have g : ∀ n m, fc.done (lp.compare n m)
+    intro n m; unfold lp.compare; by_cases k : n = m
+    · rw [if_pos k]; trivial
+    · rw [if_neg k]; trivial
+  unfold lp.index; exact g (length cs : ℝ) (length (lp.below c cs) : ℝ)
+
++ lp.read_ok (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (e : lp.Search V P E) (n m : ℕ) (d : lx.done (E n m))
+    (c : tf.Point) (z : ℝ × ℝ) (v : lx.names c z) (p : P z) :
+    fc.correct (lx.before P z) (lp.read (lp.index c) (E n m)) ∧ fc.done (lp.read (lp.index c) (E n m))
+  have u := e.enum.sound n m
+  obtain ⟨cs,k⟩ := lx.finite_list _ _ _ u d e.finite
+  rw [k] at u ⊢
+  exact ⟨lp.index_ok V P cs u c z v p,lp.read_done c cs⟩
+
++ lp.position_done (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (e : lp.Search V P E) (ok : lx.sound V P) (n m : ℕ) (d : lx.done (E n m))
+    (c : tf.Point) (b : fc.Answer) (t : fc.done b) :
+    lp.position V c (E n m) = lp_valid b ↔
+      V c ∧ ∃ z, lx.names c z ∧ P z ∧ fc.correct (lx.before P z) b
+  unfold lp.position; by_cases i : V c
+  · rw [if_pos i]
+    constructor
+    · intro a; obtain ⟨z,v,p⟩ := ok c i
+      have w := (lp.read_ok V P E e n m d c z v p).1
+      have q : lp.result b (lp_valid (lp.read (lp.index c) (E n m))) := by rw [a]; simp only [lp.result]
+      simp only [lp.result] at q; rw [q] at w; exact ⟨i,z,v,p,w⟩
+    · intro h; obtain ⟨u,z,v,p,k⟩ := h
+      have w := lp.read_ok V P E e n m d c z v p
+      rw [fc.same _ _ _ w.1 k w.2 t]
+  · rw [if_neg i]; constructor
+    · intro h; have w : lp.result b lp_invalid := by rw [h]; simp only [lp.result]
+      exfalso; exact w
+    · intro h; exfalso; exact i h.1
+
++ lp.unresolved (a : lx.Result) (h : ¬lx.done a) : a = lx_more
+  cases a with cs
+  · exfalso; exact h (by trivial)
+  · exfalso; exact h (by trivial)
+  · rfl
+
++ lp.position_iff (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (e : lp.Search V P E) (ok : lx.sound V P) (n m : ℕ)
+    (c : tf.Point) (b : fc.Answer) (t : fc.done b) :
+    lp.position V c (E n m) = lp_valid b ↔
+      lx.done (E n m) ∧ V c ∧ ∃ z, lx.names c z ∧ P z ∧ fc.correct (lx.before P z) b
+  by_cases d : lx.done (E n m)
+  · rw [lp.position_done V P E e ok n m d c b t]; tauto
+  · constructor
+    · intro h; exfalso; rw [lp.unresolved _ d] at h
+      have a : lp.result b (lp.position V c lx_more) := by rw [h]; simp only [lp.result]
+      unfold lp.position at a; by_cases i : V c
+      · rw [if_pos i] at a; simp only [lp.result,lp.read] at a; rw [←a] at t; exact t
+      · rw [if_neg i] at a; exact a
+    · intro h; exfalso; exact d h.1
+
++ lp.roundtrip (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (e : lp.Search V P E) (ok : lx.sound V P) (n m i : ℕ) (c : tf.Point)
+    (h : lx.select i (E n m) = lx_hit c) :
+    lp.position V c (E n m) = lp_valid (fc_exact (i : ℝ))
+  have d : lx.done (E n m)
+    by_contra k; rw [lp.unresolved _ k] at h
+    have a : lx.correct (fun _ => False) P i (lx.select i lx_more) := by trivial
+    rw [h] at a; simp only [lx.correct] at a; tauto
+  obtain ⟨v,z,q,p,r⟩ := lp.hit V P E e i n m c h
+  exact (lp.position_iff V P E e ok n m c (fc_exact (i : ℝ)) (by trivial)).mpr ⟨d,v,z,q,p,r⟩
+
++ lp.pending (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (E : ℕ → ℕ → lx.Result)
+    (e : lp.Search V P E) (n m : ℕ) (c : tf.Point) :
+    lp.position V c (E n m) = lp_valid fc_more ↔ V c ∧ ¬lx.done (E n m)
+  constructor
+  · intro h
+    have k : lp.result fc_more (lp.position V c (E n m)) := by rw [h]; simp only [lp.result]
+    unfold lp.position at k; by_cases i : V c
+    · rw [if_pos i] at k; refine ⟨i,?_⟩; intro d
+      obtain ⟨cs,j⟩ := lx.finite_list _ _ _ (e.enum.sound n m) d e.finite
+      rw [j] at k; simp only [lp.result,lp.read] at k
+      have u := lp.read_done c cs; rw [k] at u; exact u
+    · rw [if_neg i] at k; exfalso; exact k
+  · intro h; unfold lp.position; rw [if_pos h.1,lp.unresolved _ h.2]; rfl

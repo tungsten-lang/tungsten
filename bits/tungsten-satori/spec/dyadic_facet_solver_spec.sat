@@ -1,0 +1,37 @@
+import dyadic_facet_split
+
+-> fts.x : sc.Expr := sc_arg 0
+-> fts.y : sc.Expr := sc_arg 1
+-> fts.z : sc.Expr := sc_arg 2
+-> fts.yz : sc.Expr := sc_product fts.y fts.z
+-> fts.xyz : sc.Expr := sc_product fts.x fts.yz
+
++ fts.weak : db.facet_test 0 trf.four fts.xyz
+  rw [db.facet_fast]; decide
+
++ fts.tight : ¬db.facet_strict 0 trf.four fts.xyz
+  rw [db.facet_fast_strict]; decide
+
++ fts.false : ¬db.facet_test 1 trf.four fts.xyz
+  rw [db.facet_fast]; decide
+
++ fts.edge : db.facet_test 1 fts.x fts.yz
+  rw [db.facet_fast]; decide
+
++ fts.strict : db.facet_strict 0 (sc_sum fts.x sc_one) fts.xyz
+  rw [db.facet_fast_strict]; decide
+
++ fts.fail : ¬db.facet_test 0 fts.x fts.z
+  rw [db.facet_fast]; decide
+
++ fts.rule : trf.sat 0 (qp_and (qp_eq fts.x fts.z) (qp_lt fts.y fts.z))
+  decide
+
++ fts.total : db.facet_test 1 (sc_sum sc_one (sc_sum sc_one sc_one)) (sc_sum fts.x (sc_sum fts.y fts.z))
+  rw [db.facet_fast]; decide
+
++ fts.order : db.newBelow 1 (db.pair_expr fts.x) (db.tri_expr fts.yz)
+  exact (db.facet_test_iff 1 fts.x fts.yz).mp fts.edge
+
++ fts.gain : sc.gain db.new (db.newBelow 0) (db.pair_expr (sc_sum fts.x sc_one)) (db.tri_expr fts.xyz)
+  exact (db.facet_gain_iff 0 _ _).mp fts.strict

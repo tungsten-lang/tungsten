@@ -1,0 +1,53 @@
+-- A missing coordinate in the null line would make an
+-- ordinary column biorthogonal to all other columns.
+import symmetric_sparse_contraction
+
+-> sdl.diff (X : ℕ → ℕ → ℕ → ℝ) (i j : ℕ) : ℕ → ℝ :=
+  fun t => X i j t-1*X j i t
+
+-> sdl.sym (k r : ℕ) (X : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  ∀ i < k, ∀ j < k, ∀ t < r+1, X i j t = X j i t
+
++ sdl.skew (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) (i j : ℕ) (a : i < k) (b : j < k) :
+    alt.good k (r+1) X Y (sdl.diff X i j)
+  constructor
+  · intro l u m v
+    change finite_l2.dot (r+1) (fun t => X i j t-1*X j i t) (Y l m) = 0
+    rw [fp.subtract,h.2.2 i a j b l u m v,h.2.2 j b i a l u m v,sfm.symmetric_kernel x i j l m]; ring
+  · intro v g; change finite_l2.dot (r+1) (fun t => X i j t-1*X j i t) v = 0
+    rw [fp.subtract,finite_l2.dot_comm,finite_l2.dot_comm (r+1) (X j i),g i a j b,g j b i a]; ring
+
++ sdl.other (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) (w : ℕ → ℝ) (f : alt.good k (r+1) X Y w)
+    (s : ℕ) (a : s < r+1) (p : w s ≠ 0) : sdl.sym k r Y
+  intro i hi j hj t ht
+  have e := (sdl.skew k r x Y X (sdl.reverse k r x X Y h) i j hi hj).1
+  have q := sdl.dual k r x X Y h w _ f.1 e s a p (f.2 _ e) t ht
+  unfold sdl.diff at q; linarith
+
++ sdl.twin (k r : ℕ) (Y : ℕ → ℕ → ℕ → ℝ) (C D : ℕ → ℕ → ℝ)
+    (e : alt.split k r Y C D) (q : sdl.sym k r Y) (t : ℕ) (a : t < r) :
+    sfm.twin k (C t) (D t)
+  intro i hi j hj; rw [←e t a i hi j hj,←e t a j hj i hi,q i hi j hj t (by omega)]
+
+-> sdl.offset (k : ℕ) (x : ℝ) (X : ℕ → ℕ → ℕ → ℝ) (C D : ℕ → ℕ → ℝ) (t : ℕ) : ℕ → ℝ :=
+  fun i => alt.eval k X (C t) (D t) i-2*x*fp.unit t i
+
++ sdl.null (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) (C D : ℕ → ℕ → ℝ)
+    (e : alt.split k r Y C D) (q : sdl.sym k r Y) (t : ℕ) (a : t < r) :
+    alt.null k (r+1) Y (sdl.offset k x X C D t)
+  intro i hi j hj
+  change finite_l2.dot (r+1) (fun l => alt.eval k X (C t) (D t) l-2*x*fp.unit t l) (Y i j) = 0
+  rw [fp.subtract,sfm.contract _ _ _ _ _ _ h.2.2 (C t) (D t) i j hi hj]
+  rw [finite_l2.dot_comm (r+1) (fp.unit t) _,fp.read _ t _ (by omega),e t a i hi j hj]
+  linear_combination -(x)*(sdl.twin k r Y C D e q t a i hi j hj)
+
++ sdl.at (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) (A B C D : ℕ → ℕ → ℝ)
+    (g : alt.split k r X A B) (e : alt.split k r Y C D) (q : sdl.sym k r Y)
+    (s : ℕ) (b : s < r) (u : ∀ w, alt.null k (r+1) Y w → w s = 0) :
+    ∀ t < r, finite_l2.dot k (A s) (C t)*finite_l2.dot k (B s) (D t) = 2*x*fp.unit t s
+  intro t ht; have z := u _ (sdl.null k r x X Y h C D e q t ht)
+  unfold sdl.offset at z; rw [alt.entry k r X A B g (C t) (D t) s b] at z; linarith

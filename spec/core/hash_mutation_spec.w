@@ -17,6 +17,11 @@ key_kinds[:same] = 2
 check("hash.key_kind.string", key_kinds["same"], 1)
 check("hash.key_kind.symbol", key_kinds[:same], 2)
 check("hash.key_kind.size", key_kinds.size(), 2)
+key_kinds.delete(:same)
+check("hash.key_kind.deleted", key_kinds[:same], nil)
+check("hash.key_kind.absent", key_kinds.has_key?(:same), false)
+key_kinds.delete(:same)
+check("hash.key_kind.other_live", key_kinds["same"], 1)
 
 # Char and Codepoint immediates are stable keys.
 char_keys = {}
@@ -75,5 +80,27 @@ returned = {a: 1}
 check("hash.each.nonlocal_return", leave_hash_each(returned), "left")
 returned[:after_return] = 3
 check("hash.each.nonlocal_return_unwound", returned[:after_return], 3)
+
+# A rescued inner traversal must leave the outer guard in force. A deleted
+# key is a fresh insertion even when its slot can be reused.
+nested = {a: 1, b: 2, c: 3, d: 4, e: 5}
+blocked = false
+nested.each -> (key, value)
+  if key == :a
+    begin
+      nested.each -> (k, v)
+        nested[:e] = 9
+        nested.delete(:c)
+        raise "stop inner"
+    rescue error
+      nil
+    begin
+      nested[:c] = 6
+    rescue error
+      blocked = error.to_s().include?("during iteration")
+check("hash.each.nested_guard", blocked, true)
+check("hash.each.nested_overwrite", nested[:e], 9)
+nested[:c] = 7
+check("hash.each.reinsert_order", nested.keys(), [:a, :b, :d, :e, :c])
 
 << "hash mutation: all green"

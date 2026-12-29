@@ -60,6 +60,21 @@ RSpec.describe "core filesystem APIs" do
     end
   end
 
+  it "writes just the bytes visible in a nested u8 view" do
+    Dir.mktmpdir("tungsten-byte-view") do |dir|
+      path = File.join(dir, "bytes.bin")
+      run(<<~W)
+        bytes = u8[6]
+        bytes[2] = 65
+        bytes[4] = 255
+        File.write("#{path}") -> (file)
+          file.write(bytes.slice_view(1, 5).slice_view(1, 3))
+      W
+
+      expect(File.binread(path).bytes).to eq([ 65, 0, 255 ])
+    end
+  end
+
   it "opens files with managed block syntax" do
     Dir.mktmpdir("tungsten-file-open") do |dir|
       path = File.join(dir, "open.txt")

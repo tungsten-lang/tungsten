@@ -1,0 +1,47 @@
+-- A transverse intersection belongs to the dyadic spectrum exactly
+-- when its log coordinates meet the box and arity constraints.
+import log_intersection
+import log_monomial_count
+
+-> mlp.det (p q : mlp.Line) : ℝ := mlp.X p*mlp.Y q-mlp.Y p*mlp.X q
+-> mlp.u (p q : mlp.Line) : ℝ := (mlp.H p*mlp.Y q-mlp.Y p*mlp.H q)/mlp.det p q
+-> mlp.v (p q : mlp.Line) : ℝ := (mlp.X p*mlp.H q-mlp.H p*mlp.X q)/mlp.det p q
+-> mlp.intersection (p q : mlp.Line) : qp.Rule := qp_and (mlp.equation p) (mlp.equation q)
+-> mlp.candidate (p q : mlp.Line) : ℝ × ℝ := (exp (mlp.u p q),exp (mlp.v p q))
+-> mlp.allowed (d : ℕ) (p q : mlp.Line) : Prop := ray.box d (mlp.u p q) (mlp.v p q)
+
++ mlp.recognized (p q : mlp.Line) (a : mlp.ok p) (b : mlp.ok q) :
+    mlp.ready (mlp.intersection p q)
+  change mlp.ok p ∧ mlp.ok q; exact ⟨a,b⟩
+
++ mlp.transverse (p q : mlp.Line) (a : mlp.ok p) (b : mlp.ok q) (i : mlp.det p q ≠ 0)
+    (u v : ℝ) :
+    fq.at (exp u) (exp v) (qp.form (mlp.intersection p q)) ↔ u = mlp.u p q ∧ v = mlp.v p q
+  change (fq.at (exp u) (exp v) (qp.form (mlp.equation p)) ∧
+    fq.at (exp u) (exp v) (qp.form (mlp.equation q))) ↔ u = mlp.u p q ∧ v = mlp.v p q
+  rw [mlp.equation_at p a,mlp.equation_at q b]
+  exact mlp.solve2 (mlp.X p) (mlp.Y p) (mlp.X q) (mlp.Y q) (mlp.H p) (mlp.H q) u v i
+
++ mlp.log_box (d : ℕ) (u v : ℝ) : db.rate_region d (exp u) (exp v) ↔ ray.box d u v
+  constructor
+  · intro a; have k := ray.logs d _ _ a; rw [log_exp,log_exp] at k; exact k
+  · exact ray.rates d u v
+
++ mlp.at_exp (d : ℕ) (p q : mlp.Line) (a : mlp.ok p) (b : mlp.ok q) (i : mlp.det p q ≠ 0)
+    (u v : ℝ) :
+    qp.simultaneous d (mlp.intersection p q) (exp u,exp v) ↔
+      ray.box d u v ∧ u = mlp.u p q ∧ v = mlp.v p q
+  rw [qp.rates_at d _ _ 1 (by linarith),←qp.attained_xy d 1 (by linarith),mlp.log_box,mlp.transverse p q a b i]
+
++ mlp.pin (d : ℕ) (p q : mlp.Line) (a : mlp.ok p) (b : mlp.ok q) (i : mlp.det p q ≠ 0)
+    (z : ℝ × ℝ) :
+    qp.simultaneous d (mlp.intersection p q) z ↔ mlp.allowed d p q ∧ z = mlp.candidate p q
+  cases z with x y; constructor
+  · intro h; have g := mlp.positive d _ x y h
+    have k := mlp.at_exp d p q a b i (log x) (log y)
+    rw [exp_log x g.1,exp_log y g.2] at k
+    obtain ⟨w,r,s⟩ := k.mp h
+    rw [r,s] at w
+    refine ⟨w,?_⟩
+    rw [mlp.candidate,←r,←s,exp_log x g.1,exp_log y g.2]
+  · intro h; rw [h.2,mlp.candidate,mlp.at_exp d p q a b i]; exact ⟨h.1,rfl,rfl⟩

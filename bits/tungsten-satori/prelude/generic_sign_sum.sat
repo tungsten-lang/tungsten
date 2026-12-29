@@ -1,0 +1,102 @@
+-- The sign sum is locally constant off its guard polynomial.
+-- Generic statements about its value therefore hold at every
+-- regular interior point, even if the original guard was different.
+import generic_polynomial
+import polynomial_radical
+import critical_sampling
+
+-- Normalize after each merge so a shared zero has multiplicity
+-- one and the scalar produced by Euclidean division does not grow.
+-> ss.monic (p : list ℝ) : list ℝ := ic.scale (1/ic.lead (ic.trim p)) (ic.trim p)
+
++ ss.monic_iff (p : list ℝ) (nz : ¬ic.zeros p) (x : ℝ) :
+    ic.eval x (ss.monic p) = 0 ↔ ic.eval x p = 0
+  unfold ss.monic; rw [ic.eval_scale,ic.trim_eval]
+  have i := mul_div_cancel.real 1 (ic.lead (ic.trim p)) (ic.leading p nz).2
+  constructor
+  · intro z; obtain a | b := (mul_eq_zero.real _ _).mp z
+    · rw [a] at i; exfalso; linarith
+    · exact b
+  · intro z; rw [z]; ring
+
+-> ss.roots (p : list ℝ) : list ℝ := ss.monic (alg.radical p)
+
++ ss.roots_iff (p : list ℝ) (nz : ¬ic.zeros p) (x : ℝ) :
+    ic.eval x (ss.roots p) = 0 ↔ ic.eval x p = 0
+  obtain ⟨t,k⟩ := ic.nonzero_value _ nz
+  have u := ic.eval_nz (alg.radical p) t (by intro z; exact k ((alg.radical_iff _ nz t).mp z))
+  unfold ss.roots; rw [ss.monic_iff _ u x,alg.radical_iff p nz x]
+
+-> ss.guard : list (list ℝ) → list ℝ
+  | [] => [1]
+  | p :: ps => ss.roots (ic.mul (qf.keep p) (ss.guard ps))
+
++ ss.live (ps : list (list ℝ)) : ¬ic.zeros (ss.guard ps)
+  induction ps with z p ps ih z
+  · have k : ¬ic.zeros [1] := by decide
+    exact k z
+  · have v := ic.nonzero_mul (qf.keep p) (ss.guard ps) (qf.keep_live p) (by intro u; exact ih u)
+    obtain ⟨x,u⟩ := ic.nonzero_value _ v
+    exact u ((ss.roots_iff _ v x).mp (ic.zeros_eval _ z x))
+
++ ss.near (p : list ℝ) (x : ℝ) (nz : ic.eval x (qf.keep p) ≠ 0) :
+    ∃ r : ℝ, 0 < r ∧ ∀ y, |y-x| < r → cq.sign (ic.eval y p) = cq.sign (ic.eval x p)
+  by_cases z : ic.zeros p
+  · exact ⟨1,by decide,by intro y w; rw [ic.zeros_eval _ z x,ic.zeros_eval _ z y]⟩
+  · unfold qf.keep at nz; rw [if_neg z] at nz
+    obtain ⟨r,i,f⟩ := cq.sign_near p x 1 nz
+    obtain ⟨s,j,g⟩ := cq.sign_near p x (-1) nz
+    refine ⟨min r s,lt_min.real _ _ _ i j,?_⟩
+    intro y w; by_cases e : y = x
+    · rw [e]
+    · by_cases u : x < y
+      · exact f y (by linarith [min_le_left.real r s]) (by linarith)
+      · exact g y (by linarith [min_le_right.real r s]) (by linarith)
+
++ ss.local (ps : list (list ℝ)) (x : ℝ) (nz : ic.eval x (ss.guard ps) ≠ 0) :
+    ∃ r : ℝ, 0 < r ∧ ∀ y, |y-x| < r → cq.sum y ps = cq.sum x ps
+  induction ps with nz p ps ih nz
+  · exact ⟨1,by decide,by intro y u; rfl⟩
+  · have k := ic.nonzero_mul (qf.keep p) (ss.guard ps) (qf.keep_live p) (ss.live ps)
+    have w : ic.eval x (ic.mul (qf.keep p) (ss.guard ps)) ≠ 0
+      intro bad; exact nz ((ss.roots_iff _ k x).mpr bad)
+    obtain ⟨a,b⟩ := qf.factors (qf.keep p) (ss.guard ps) x w
+    obtain ⟨r,i,f⟩ := ss.near p x a
+    obtain ⟨s,j,g⟩ := ih b
+    refine ⟨min r s,lt_min.real _ _ _ i j,?_⟩
+    intro y w; simp only [cq.sum]
+    rw [f y (by linarith [min_le_left.real r s]),g y (by linarith [min_le_right.real r s])]
+
++ ss.transfer (ps : list (list ℝ)) (l h : ℝ) (P : ℝ → Prop)
+    (ok : bp.generic (fun y => l ≤ y → y ≤ h → P (cq.sum y ps)))
+    (x : ℝ) (i : l < x) (j : x < h) (nz : ic.eval x (ss.guard ps) ≠ 0) : P (cq.sum x ps)
+  obtain ⟨p,u,f⟩ := ok; obtain ⟨t,v⟩ := ic.nonzero_value p u
+  obtain ⟨r,k,g⟩ := ss.local ps x nz
+  obtain ⟨y,a,b,w,n⟩ := ic.dense_near p t v l h x r (by linarith) (by linarith) (by linarith) k
+  rw [←g y w]; exact f y n a b
+
+-> ss.base (l h : ℝ) (ps : list (list ℝ)) : list ℝ :=
+  ic.mul (ic.mul (cq.lin l) (cq.lin h)) (ss.guard ps)
+
+-> ss.cuts (l h : ℝ) (ps : list (list ℝ)) : list ℝ := alg.radical (ss.base l h ps)
+
++ ss.base_live (l h : ℝ) (ps : list (list ℝ)) : ¬ic.zeros (ss.base l h ps)
+  exact ic.nonzero_mul _ _ (ic.nonzero_mul _ _ (cq.lin_live l) (cq.lin_live h)) (ss.live ps)
+
++ ss.ends (l h : ℝ) (ps : list (list ℝ)) :
+    ic.eval l (ss.cuts l h ps) = 0 ∧ ic.eval h (ss.cuts l h ps) = 0
+  unfold ss.cuts
+  rw [alg.radical_iff _ (ss.base_live l h ps),alg.radical_iff _ (ss.base_live l h ps)]
+  simp only [ss.base,ic.eval_mul,cq.lin_eval]; constructor <;> ring
+
++ ss.regular (l h : ℝ) (ps : list (list ℝ)) (x : ℝ) (i : l < x) (j : x < h) :
+    ic.eval x (ss.cuts l h ps) ≠ 0 ↔ ic.eval x (ss.guard ps) ≠ 0
+  have e := alg.radical_iff _ (ss.base_live l h ps) x
+  constructor
+  · intro a
+    exact (qf.factors (ic.mul (cq.lin l) (cq.lin h)) (ss.guard ps) x (by intro z; exact a (e.mpr z))).2
+  · intro b z; have u := e.mp z
+    simp only [ss.base,ic.eval_mul,cq.lin_eval] at u
+    obtain g | f := (mul_eq_zero.real _ _).mp u
+    · obtain y | y := (mul_eq_zero.real _ _).mp g <;> linarith
+    · exact b f

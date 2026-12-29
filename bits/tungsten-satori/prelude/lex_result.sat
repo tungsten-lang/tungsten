@@ -1,0 +1,80 @@
+-- A finite answer contains a complete list of certificates.
+-- An infinite side settles the union even if another side is pending.
+import lex_listing
+
+inductive lx.Result | lx_list (cs : list tf.Point) | lx_infinite | lx_more
+
+-> lx.done : lx.Result → Prop
+  | lx_list cs => True
+  | lx_infinite => True
+  | lx_more => False
+
+-> lx.ok (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) : lx.Result → Prop
+  | lx_list cs => lx.items V cs P
+  | lx_infinite => ¬set.finite P
+  | lx_more => True
+
++ lx.transfer (V : tf.Point → Prop) (P Q : ℝ × ℝ → Prop) (a : lx.Result)
+    (e : ∀ z, P z ↔ Q z) (h : lx.ok V P a) : lx.ok V Q a
+  cases a with cs
+  · exact lx.change V cs P Q e h
+  · change ¬set.finite P at h; change ¬set.finite Q; intro k
+    exact h (set.finite_mono P Q (by intro z v; exact (e z).mp v) k)
+  · trivial
+
++ lx.empty (V : tf.Point → Prop) (P : ℝ × ℝ → Prop) (e : ∀ z, ¬P z) :
+    lx.ok V P (lx_list [])
+  exact e
+
+-> lx.join : lx.Result → lx.Result → lx.Result
+  | lx_list cs, lx_list ds => lx_list (cs ++ ds)
+  | lx_list cs, lx_infinite => lx_infinite
+  | lx_list cs, lx_more => lx_more
+  | lx_infinite, b => lx_infinite
+  | lx_more, lx_list ds => lx_more
+  | lx_more, lx_infinite => lx_infinite
+  | lx_more, lx_more => lx_more
+
++ lx.join_ok (V : tf.Point → Prop) (P Q R : ℝ × ℝ → Prop) (a b : lx.Result)
+    (u : lx.ok V P a) (v : lx.ok V Q b) (e : ∀ z, R z ↔ P z ∨ Q z)
+    (lt : ∀ z t, P z → Q t → lx.lt z t) : lx.ok V R (lx.join a b)
+  have l : set.finite R → set.finite P
+    intro k; exact set.finite_mono P R (by intro x t; apply (e x).mpr; left; exact t) k
+  have r : set.finite R → set.finite Q
+    intro k; exact set.finite_mono Q R (by intro x t; apply (e x).mpr; right; exact t) k
+  cases a with cs
+  · cases b with ds
+    · exact lx.append V cs ds P Q R u v e lt
+    · change ¬set.finite Q at v; change ¬set.finite R; intro k; exact v (r k)
+    · trivial
+  · change ¬set.finite P at u; change ¬set.finite R; intro k; exact u (l k)
+  · cases b with ds
+    · trivial
+    · change ¬set.finite Q at v; change ¬set.finite R; intro k; exact v (r k)
+    · trivial
+
++ lx.join_done (a b : lx.Result) (u : lx.done a) (v : lx.done b) : lx.done (lx.join a b)
+  cases a with cs
+  · cases b with ds
+    · trivial
+    · trivial
+    · exfalso; exact v
+  · trivial
+  · exfalso; exact u
+
++ lx.join_stable (a b c d : lx.Result) (i : lx.done a → a = c)
+    (j : lx.done b → b = d) (k : lx.done (lx.join a b)) : lx.join a b = lx.join c d
+  cases a with cs
+  · cases b with ds
+    · rw [←i (by trivial),←j (by trivial)]
+    · rw [←i (by trivial),←j (by trivial)]
+    · exfalso; exact k
+  · rw [←i (by trivial)]; rfl
+  · cases b with ds
+    · exfalso; exact k
+    · rw [←j (by trivial)]
+      cases c with ts
+      · rfl
+      · rfl
+      · rfl
+    · exfalso; exact k

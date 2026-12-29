@@ -1,0 +1,55 @@
+-- The least third rate is attained. The very same valuation
+-- realizes the selected triple at all positive scales.
+import dyadic_triangle_rules
+
+-> trf.minimizes (d : ℕ) (V : db.New → ℝ) : Prop :=
+  V db.ab = db.third_rate d (V db.ap) (V db.bp)
+
++ trf.region (d : ℕ) (V : db.New → ℝ) (v : sc.Val db.new (db.newBelow d) V) :
+    db.rate_region d (V db.ap) (V db.bp)
+  exact (db.pair_spectrum d (V db.ap) (V db.bp)).mp ⟨V,v,rfl,rfl⟩
+
++ trf.sat_iff (d : ℕ) (r : qp.Rule) :
+    trf.sat d r ↔ ∃ V, sc.Val db.new (db.newBelow d) V ∧ trf.minimizes d V ∧
+      trf.truth (V db.ap) (V db.bp) (V db.ab) r
+  rw [trf.rates]
+  constructor
+  · intro p; obtain ⟨x,y,k,h⟩ := p
+    obtain ⟨V,v,i,j,l⟩ := db.third_attained d x y k
+    refine ⟨V,v,?_,?_⟩
+    · unfold trf.minimizes; rw [i,j,l]
+    · rw [i,j,l]; exact h
+  · intro p; obtain ⟨V,v,a,b⟩ := p
+    unfold trf.minimizes at a; rw [a] at b
+    exact ⟨V db.ap,V db.bp,trf.region d V v,b⟩
+
++ trf.uniform (d : ℕ) (r : qp.Rule) (h : trf.sat d r) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ trf.minimizes d V ∧
+      trf.truth (V db.ap) (V db.bp) (V db.ab) r ∧ ∀ s, 0 < s →
+      spectral.Point (db.Ndata d s) (fun X => s*log (V X))
+  obtain ⟨V,v,t,u⟩ := (trf.sat_iff d r).mp h
+  exact ⟨V,v,t,u,by intro s p; exact sc.point db.new _ s p V v⟩
+
++ trf.valid_iff (d : ℕ) (r : qp.Rule) :
+    trf.valid d r ↔ ∀ V, sc.Val db.new (db.newBelow d) V → trf.minimizes d V →
+      trf.truth (V db.ap) (V db.bp) (V db.ab) r
+  unfold trf.valid; rw [trf.sat_iff]; simp only [trf.truth]
+  constructor
+  · intro p V v k; by_contra bad; exact p ⟨V,v,k,bad⟩
+  · intro p t; obtain ⟨V,v,k,u⟩ := t; exact u (p V v k)
+
++ trf.product (V : db.New → ℝ) (v : sc.Val db.new (db.newBelow 0) V) :
+    trf.minimizes 0 V ↔ V db.ap*V db.bp*V db.ab = 4
+  have p := mul_pos.real _ _ (v.positive db.ap) (v.positive db.bp)
+  change V db.ab = 4/(V db.ap*V db.bp) ↔ V db.ap*V db.bp*V db.ab = 4
+  constructor
+  · intro a; rw [a,mul_comm.real,mul_div_cancel.real _ _ (by linarith)]
+  · intro a; rw [←a,mul_div_cancel_left.real _ _ (by linarith)]
+
++ db.facet_rule_iff (r : qp.Rule) :
+    trf.sat 0 r ↔ ∃ V, sc.Val db.new (db.newBelow 0) V ∧
+      V db.ap*V db.bp*V db.ab = 4 ∧ trf.truth (V db.ap) (V db.bp) (V db.ab) r
+  rw [trf.sat_iff]
+  constructor
+  · intro p; obtain ⟨V,v,k,u⟩ := p; exact ⟨V,v,(trf.product V v).mp k,u⟩
+  · intro p; obtain ⟨V,v,k,u⟩ := p; exact ⟨V,v,(trf.product V v).mpr k,u⟩

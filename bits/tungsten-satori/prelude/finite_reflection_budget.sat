@@ -1,0 +1,34 @@
+-- For d below 31 the trace bound permits seven tests, and only
+-- six at d = 22. Beyond that the uniform bound suffices.
+import finite_joint_cost
+
++ fjp.budget (d : ℕ) (r c : ℝ) (l : 22 ≤ d) (p : 48 ≤ r)
+    (b : (d:ℝ)*((d:ℝ)-1) < 11*r) (t : c*(r+(d:ℝ)) ≤ (d:ℝ)*((d:ℝ)-1)) :
+    ∃ j m : ℕ, (d:ℝ)-(j:ℝ)-2 < (d:ℝ)-c ∧ 0 < (d:ℝ)-c ∧ j ≤ m+m+1 ∧
+      3*(j+1) < d ∧ j+j+(m+1)+(2+(m+1)) < d ∧ 2*(j+j+(m+1)+2)+j+2 < 2*d
+  have y : 22 ≤ (d:ℝ)
+    have w : ((22:ℕ):ℝ) = 22 := by decide
+    linarith [(cast_le.real _ _).mpr l]
+  by_cases h : d = 22
+  · have w : (d:ℝ) = 22 := by rw [h]; decide
+    have m : ((5:ℕ):ℝ) = 5 := by decide
+    have cap : c < 7
+      by_contra bad
+      nlinarith [mul_le_mul_of_nonneg_right.real 7 c (r+(d:ℝ)) (by linarith) (by linarith),
+        mul_nonneg.real (22-(d:ℝ)) (d:ℝ) (by linarith) (by linarith)]
+    exact ⟨5,2,by linarith,by linarith,by decide,by omega,by omega,by omega⟩
+  by_cases g : d ≤ 30
+  · have w : (d:ℝ) ≤ 30
+      have u : ((30:ℕ):ℝ) = 30 := by decide
+      linarith [(cast_le.real _ _).mpr g]
+    have m : ((6:ℕ):ℝ) = 6 := by decide
+    have cap : c < 8
+      by_contra bad
+      nlinarith [mul_le_mul_of_nonneg_right.real 8 c (r+(d:ℝ)) (by linarith) (by linarith),
+        mul_nonneg.real (30-(d:ℝ)) (d:ℝ) (by linarith) (by linarith)]
+    exact ⟨6,3,by linarith,by linarith,by decide,by omega,by omega,by omega⟩
+  have m : ((9:ℕ):ℝ) = 9 := by decide
+  have cap : c < 11
+    by_contra bad
+    nlinarith [mul_le_mul_of_nonneg_right.real 11 c (r+(d:ℝ)) (by linarith) (by linarith)]
+  exact ⟨9,4,by linarith,by linarith,by decide,by omega,by omega,by omega⟩

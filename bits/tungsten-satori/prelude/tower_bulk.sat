@@ -1,0 +1,34 @@
+-- Detect infinitely many y at a specific algebraic x without
+-- treating an identically zero specialization as a finite cut.
+import tower_indicator
+
+-> tf.free (a : alg.Root) (f : fq.Form) : fq.Form :=
+  fq_and f (fq_pos (br.mul (tf.guard a f) (tf.guard a f)))
+
++ tf.free_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (f : fq.Form) :
+    fq.fiber x (tf.free a f) = fc.free (fq.fiber x f)
+  simp only [tf.free,fc.free,fq.fiber,bp.mul,tf.guard_at a x v]
+
+-> tf.nodes (a : alg.Root) (l h : ℝ) (f : fq.Form) : list (list ℝ) :=
+  bp.slope (tf.base a l h f)
+
++ tf.nodes_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (f : fq.Form) :
+    bp.at x (tf.nodes a l h f) = ic.slope (qf.base l h (fq.fiber x f))
+  unfold tf.nodes; unfold tf.base
+  rw [bp.slope_at,bp.mul,bp.mul,fq.lin_at,fq.lin_at,tf.guard_at a x v]; rfl
+
+-> tf.bulk (a : alg.Root) (l h : ℝ) (f : fq.Form) : Prop :=
+  tf.zeros a (tf.equation a f) ∧ l < h ∧
+    tf.trace a l h (tf.nodes a l h f) (fq.terms (tf.free a f)) ≠ 0
+
++ tf.bulk_at (a : alg.Root) (x : ℝ) (v : alg.Value a x) (l h : ℝ) (f : fq.Form) :
+    tf.bulk a l h f ↔ fc.bulk l h (fq.fiber x f)
+  unfold tf.bulk; unfold fc.bulk; rw [tf.zeros_at a x v,tf.equation_at a x v]
+  by_cases i : l < h
+  · have nz : ¬ic.zeros (bp.at x (tf.nodes a l h f))
+      rw [tf.nodes_at a x v]; exact fc.node_live _ _ _
+    rw [tf.trace_at a x v l h i _ nz,fq.terms_at,tf.nodes_at a x v,tf.free_at a x v]
+    unfold qf.at_root; trivial
+  · constructor
+    · intro u; exfalso; exact i u.2.1
+    · intro u; exfalso; exact i u.2.1

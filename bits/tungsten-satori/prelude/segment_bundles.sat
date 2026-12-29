@@ -1,0 +1,162 @@
+-- The old tensors, and the two new binary wires ap and bp. The tag is
+-- 0 for an old tensor, 1 for ap, and any larger tag for bp. Repetitions
+-- are harmless since the whole tuple is prescribed simultaneously.
+import spectral_extension
+
+structure seg.Label α := (tag : ℕ) (arg : α)
+
+-> seg.read (X : α → β) (l r : β) (i : seg.Label α) : β :=
+  if i.tag = 0 then X i.arg else if i.tag = 1 then l else r
+
+-- A term means n direct copies of a product. Keep the multiplicity
+-- separate: adjoining the trivial p leg to an old direct sum would
+-- not give a direct sum on the enlarged support.
+structure seg.Term α := (n : ℕ) (body : list α) (u : ℕ) (v : ℕ)
+
+-> seg.cost (X : α → ℝ) (l r : ℝ) (t : seg.Term α) : ℝ :=
+  sum_list t.body X + (t.u : ℝ)*l + (t.v : ℝ)*r
+
+-> seg.price (s : ℝ) (X : α → ℝ) (l r : ℝ) (t : seg.Term α) : ℝ :=
+  (t.n : ℝ) * spectral.value s (seg.cost X l r t)
+
+-> seg.total (s : ℝ) (X : α → ℝ) (l r : ℝ) (ts : list (seg.Term α)) : ℝ :=
+  sum_list ts (seg.price s X l r)
+
+-> seg.times (t w : seg.Term α) : seg.Term α :=
+  seg.Term.mk (t.n*w.n) (t.body ++ w.body) (t.u+w.u) (t.v+w.v)
+
++ seg.append (X : α → ℝ) (xs ys : list α) :
+    sum_list (xs ++ ys) X = sum_list xs X + sum_list ys X
+  induction xs with x xs ih
+  · simp [append,sum_list]
+  · simp [append,sum_list,ih]; ring
+
++ seg.multiply (s : ℝ) (X : α → ℝ) (l r : ℝ) (t w : seg.Term α) :
+    seg.price s X l r (seg.times t w) = seg.price s X l r t * seg.price s X l r w
+  have eq : seg.cost X l r (seg.times t w) = seg.cost X l r t + seg.cost X l r w
+    simp [seg.cost,seg.times,seg.append]; ring
+  unfold seg.price; rw [eq,spectral.value_add]; simp [seg.times]; ring
+
++ seg.atom (s : ℝ) (i : seg.Label α) :
+    ∃ t : seg.Term α, 0 < t.n ∧ ∀ X l r,
+      seg.price s X l r t = exp (seg.read X l r i / s)
+  by_cases a : i.tag = 0
+  · refine ⟨seg.Term.mk 1 [i.arg] 0 0,by decide,?_⟩
+    intro X l r; simp [seg.price,seg.cost,seg.read,a,spectral.value,sum_list]; rfl
+  by_cases b : i.tag = 1
+  · refine ⟨seg.Term.mk 1 [] 1 0,by decide,?_⟩
+    intro X l r; simp [seg.price,seg.cost,seg.read,a,b,spectral.value,sum_list]
+  · refine ⟨seg.Term.mk 1 [] 0 1,by decide,?_⟩
+    intro X l r; simp [seg.price,seg.cost,seg.read,a,b,spectral.value,sum_list]
+
++ seg.monomial (s : ℝ) (m : (seg.Label α → ℝ) → ℝ) (h : spectral.monomial s m) :
+    ∃ t : seg.Term α, 0 < t.n ∧ ∀ X l r, seg.price s X l r t = m (seg.read X l r)
+  apply h (fun f => ∃ t : seg.Term α, 0 < t.n ∧ ∀ X l r, seg.price s X l r t = f (seg.read X l r))
+  · intro n hn; refine ⟨seg.Term.mk n [] 0 0,hn,?_⟩
+    intro X l r; simp [seg.price,seg.cost,spectral.value,sum_list,div_def.real,exp_zero]
+  · intro i k
+    obtain ⟨w,pw,ew⟩ := seg.atom s i
+    induction k with k ih
+    · refine ⟨seg.Term.mk 1 [] 0 0,by decide,?_⟩
+      intro X l r; simp [seg.price,seg.cost,spectral.value,sum_list,exp_zero]; rw [div_def.real,zero_mul.real,exp_zero]
+    · obtain ⟨t,pt,et⟩ := ih
+      refine ⟨seg.times t w,mul_pos.nat _ _ pt pw,?_⟩
+      intro X l r
+      rw [seg.multiply,et,ew,← exp_add,succ_eq_add_one.nat,cast_succ.real]; congr 1; ring
+  · intro f g hf hg
+    obtain ⟨t,pt,et⟩ := hf; obtain ⟨w,pw,ew⟩ := hg
+    refine ⟨seg.times t w,mul_pos.nat _ _ pt pw,?_⟩
+    intro X l r; rw [seg.multiply,et,ew]
+
+-> seg.valid (ts : list (seg.Term α)) : Prop :=
+  (∃ t, t ∈ ts) ∧ all (fun t : seg.Term α => 0 < t.n) ts
+
++ seg.polynomial (s : ℝ) (p : (seg.Label α → ℝ) → ℝ) (h : spectral.polynomial s p) :
+    ∃ ts : list (seg.Term α), seg.valid ts ∧ ∀ X l r, seg.total s X l r ts = p (seg.read X l r)
+  apply h (fun f => ∃ ts : list (seg.Term α), seg.valid ts ∧ ∀ X l r, seg.total s X l r ts = f (seg.read X l r))
+  · intro m hm
+    obtain ⟨t,pt,et⟩ := seg.monomial s m hm
+    refine ⟨[t],⟨⟨t,by simp⟩,by simp [all,pt]⟩,?_⟩
+    intro X l r; simp [seg.total,sum_list,et]
+  · intro f g hf hg
+    obtain ⟨ts,vt,et⟩ := hf; obtain ⟨ws,vw,ew⟩ := hg
+    refine ⟨ts ++ ws,⟨?_,(list.all_append _ ts ws).mpr ⟨vt.2,vw.2⟩⟩,?_⟩
+    · by_contra no
+      obtain ⟨t,ht⟩ := vt.1
+      have none : all (fun _ => False) (ts ++ ws)
+        apply list.all_of_mem; intro u hu; exact no ⟨u,hu⟩
+      exact list.all_mem _ ts t ht ((list.all_append _ ts ws).mp none).1
+    · intro X l r; rw [← et,← ew]; exact seg.append _ ts ws
+
+-- Amplification can produce unequal exponents on the left. Multiply
+-- BOTH sides by the same product ap^v bp^u. Every price is positive,
+-- so the strict inequality and its multiplicative gap both survive.
+-> seg.balanced (t : seg.Term α) : seg.Term α :=
+  seg.Term.mk t.n t.body (t.u+t.v) (t.u+t.v)
+
+-> seg.pad (s : ℝ) (t : seg.Term α) (i : α) (v : seg.Label α → ℝ) : ℝ :=
+  exp ((t.v : ℝ)*(v (seg.Label.mk 1 i)/s)) * exp ((t.u : ℝ)*(v (seg.Label.mk 2 i)/s))
+
++ seg.pad_mon (s : ℝ) (t : seg.Term α) (i : α) : spectral.monomial s (seg.pad s t i)
+  intro P c pow mul
+  exact mul _ _ (pow (seg.Label.mk 1 i) t.v) (pow (seg.Label.mk 2 i) t.u)
+
++ seg.balance (s : ℝ) (t : seg.Term α) (i : α) (X : α → ℝ) (l r : ℝ) :
+    seg.price s X l r (seg.balanced t) = seg.price s X l r t * seg.pad s t i (seg.read X l r)
+  have hl : seg.read X l r (seg.Label.mk 1 i) = l := by simp [seg.read]
+  have hr : seg.read X l r (seg.Label.mk 2 i) = r := by simp [seg.read]
+  have f : ∀ a b : ℝ, a*(b/s) = (a*b)/s := by intro a b; exact (mul_div_assoc.real a b s).symm
+  have eq : seg.cost X l r (seg.balanced t) = seg.cost X l r t + ((t.v : ℝ)*l + (t.u : ℝ)*r)
+    simp [seg.balanced,seg.cost]; ring
+  unfold seg.price; unfold seg.pad
+  rw [hl,hr,f,f,← exp_add,← add_div.real,eq,spectral.value_add,mul_assoc.real]
+  rfl
+
+-- Failure of insertion would give one balanced product and a finite
+-- supply, with as large a gap at the requested tuple as we need.
++ seg.separate (N : spectral.Data β) (rank : spectral.ranked N)
+    (s : ℝ) (hs : 0 < s) (emb : α → β) (ap bp : β) (i : α) (X : α → ℝ)
+    (l r F : ℝ) (pos : 0 < F)
+    (no : ¬ ∃ G, spectral.Point N G ∧ ∀ j, G (seg.read emb ap bp j) = seg.read X l r j) :
+    ∃ t : seg.Term α, ∃ ts, 0 < t.n ∧ t.u = t.v ∧ seg.valid ts ∧
+      F * seg.total s X l r ts < seg.price s X l r t ∧
+      ∀ G, spectral.Point N G →
+        seg.price s (fun x => G (emb x)) (G ap) (G bp) t <
+        seg.total s (fun x => G (emb x)) (G ap) (G bp) ts
+  by_contra none
+  apply no; apply spectral.prescribe N rank (seg.read emb ap bp) (seg.read X l r)
+  intro ids e pe
+  by_contra bad
+  have pf : 0 < 2*F := by linarith
+  obtain ⟨m,p,hm,hp,small,cover⟩ := spectral.amplify s (seg.read X l r) e hs pe ids (1/(2*F)) (one_div_pos.real _ pf)
+  obtain ⟨w,pw,ew⟩ := seg.monomial s m hm
+  have pad := seg.pad_mon s w i
+  have twice : spectral.polynomial s (fun v => p v + p v)
+    intro P c add; exact add _ _ (hp P c add) (hp P c add)
+  obtain ⟨ts,valid,et⟩ := seg.polynomial s _ (spectral.distribute s _ _ twice pad)
+  apply none
+  refine ⟨seg.balanced w,ts,pw,rfl,valid,?_,?_⟩
+  · rw [et,seg.balance s w i,ew]
+    have h := mul_lt_mul_of_pos_left.real _ _ _ small pf
+    have eq : ∀ z : ℝ, 2*F*(1/(2*F)*z) = z
+      intro z; rw [← mul_assoc.real,mul_inv_cancel.real _ (by linarith),one_mul.real]
+    rw [eq] at h
+    have key := mul_lt_mul_of_pos_right.real _ _ _ h (spectral.mon_pos s _ pad (seg.read X l r))
+    nlinarith
+  · intro G h
+    set V := seg.read (fun x => G (emb x)) (G ap) (G bp) with hv
+    have agree : ∀ j, V j = G (seg.read emb ap bp j)
+      intro j; rw [hv]; unfold seg.read
+      by_cases a : j.tag = 0
+      · rw [if_pos a,if_pos a]
+      · rw [if_neg a,if_neg a]
+        by_cases b : j.tag = 1
+        · rw [if_pos b,if_pos b]
+        · rw [if_neg b,if_neg b]
+    have le : m V ≤ p V
+      apply cover V; by_contra near
+      apply bad; refine ⟨G,h,?_⟩
+      intro j hj; rw [← agree]; by_contra fail; exact near ⟨j,hj,by linarith⟩
+    have strict : m V < p V + p V := by linarith [spectral.mon_pos s m hm V]
+    rw [et,seg.balance s w i,ew,← hv]
+    exact mul_lt_mul_of_pos_right.real _ _ _ strict (spectral.mon_pos s _ pad V)

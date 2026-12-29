@@ -1,0 +1,34 @@
+-- Isolate an arbitrary number of disjoint tags with a weighted
+-- progression condition on every surviving mixed triple.
+import six_conflicts
+import six_grading
+import isolated_slice
+
+prop_structure cw6.Family (n a b c d e f k : ℕ) (F H : ℕ → ℕ) :=
+  member : ∀ i < k, F i < 7^n ∧ cw6.layer n a b c d e f (F i)
+  face : ∀ i < k, ∀ j < k, ∀ l < k, ∀ t < 7^n, hist.size 7 5 n t = 0 → cw6.mix n (F i) (F j) (F l) t →
+    H i+2*H j = 3*H l ∧ (H i = H j → i = j ∧ j = l)
+
++ cw6.clear (n a b c d e f w : ℕ) (g : cw6.layer n a b c d e f w) : hist.size 7 5 n w = 0
+  exact g.2.2.2.2.2.2
+
++ cw6.matching (n a b c d e f k m : ℕ) (L : ℕ → ℕ) (q : 0 < m) (g : a+b+c+d+e+f = n)
+    (room : cw6.room a b c d e f m L) (cap : cw6.enough n a b c d e f k m) :
+    ∃ F H, cw6.Family n a b c d e f k F H
+  have E := cw6.population n a b c d e f k m g cap
+  have D : ∀ i < 7^n, cw6.layer n a b c d e f i → 2*sel.count (7^n) (cw6.conflict n a b c d e f i) ≤ m
+    intro i hi; exact cw6.sparse n a b c d e f m L room i
+  obtain ⟨w,v,F,hw,r,u⟩ := linw.isolate 7 m n k (cw6.layer n a b c d e f) (cw6.conflict n a b c d e f) (by decide) q D E
+  refine ⟨F,fun i => cw6.load cw6.A m n (F i) w,?_,?_⟩
+  · intro i hi; exact ⟨(r i hi).1,(r i hi).2.1⟩
+  · intro i hi j hj l hl t ht s p
+    obtain ⟨a0,b0,c0,d0⟩ := r i hi
+    obtain ⟨a1,b1,c1,d1⟩ := r j hj
+    obtain ⟨a2,b2,c2,d2⟩ := r l hl
+    obtain ⟨prog,coincide⟩ := cw6.progression m n _ _ _ _ w v c1 c2 (cw6.clear _ _ _ _ _ _ _ _ b1) (cw6.clear _ _ _ _ _ _ _ _ b2) s p
+    refine ⟨prog,?_⟩; intro eq; have hit := coincide eq
+    have layer := cw6.preserve n a b c d e f _ _ _ t p b0 b1 b2 s
+    have x := d0 t ht (by refine ⟨layer,?_⟩; left; exact p.1) (by rw [hit,c0])
+    have y := d1 t ht (by refine ⟨layer,?_⟩; right; left; exact p.2.1) (by rw [hit,c1])
+    have z := d2 t ht (by refine ⟨layer,?_⟩; right; right; exact p.2.2) (by rw [hit,c2])
+    exact ⟨u i hi j hj (by rw [x,y]),u j hj l hl (by rw [y,z])⟩

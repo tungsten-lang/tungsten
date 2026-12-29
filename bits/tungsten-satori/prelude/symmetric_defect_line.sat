@@ -1,0 +1,57 @@
+-- At one coordinate above the symmetric rank, null vectors
+-- on either side are determined by one pivot. Nonzero null
+-- vectors on opposite sides must pair nontrivially.
+import matching_simple_rank
+
+-> sdl.fit (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ) : Prop :=
+  x ≠ 0 ∧ 2*r = k*(k+1) ∧ sfm.matrix k (r+1) x x X Y
+
++ sdl.reverse (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) : sdl.fit k r x Y X
+  exact ⟨h.1,h.2.1,sfm.transpose _ _ _ _ _ _ h.2.2⟩
+
++ sdl.pair (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) :
+    ∃ P Q, fbi.pair (r+1) r P Q ∧
+      (∀ v, alt.null k (r+1) X v → fbi.orth (r+1) r P v) ∧
+      (∀ v, alt.null k (r+1) Y v → fbi.orth (r+1) r Q v)
+  obtain ⟨p,y,t⟩ := h
+  obtain ⟨m,a,d,s,l⟩ := sfm.list k
+  have e : m = r := by omega
+  rw [e] at l
+  let P := fun i u => sfm.weight x x (a i) (d i)*X (a i) (d i) u
+  let Q := fun i => Y (a i) (d i)
+  refine ⟨P,Q,?_,?_,?_⟩
+  · intro i hi j hj
+    have g := l.1 i hi; have w := l.1 j hj
+    rw [←sfm.restrict x x p (by linarith) k r a d l i j hi hj]
+    rw [←t (a i) (by omega) (d i) (by omega) (a j) (by omega) (d j) (by omega)]
+    unfold finite_l2.dot; rw [←sum_const_mul.real]
+    apply sum_below.congr; intro u hu; rw [P_def,Q_def]; ring
+  · intro v u i hi; have g := l.1 i hi
+    have z := u (a i) (by omega) (d i) (by omega)
+    rw [finite_l2.dot_comm] at z
+    have f : finite_l2.dot (r+1) (P i) v = sfm.weight x x (a i) (d i)*finite_l2.dot (r+1) (X (a i) (d i)) v
+      unfold finite_l2.dot; rw [←sum_const_mul.real]
+      apply sum_below.congr; intro j hj; rw [P_def]; ring
+    rw [f,z]; ring
+  · intro v u i hi; have g := l.1 i hi
+    rw [finite_l2.dot_comm,Q_def]; exact u _ (by omega) _ (by omega)
+
++ sdl.line (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) (u v : ℕ → ℝ)
+    (p : alt.null k (r+1) Y u) (q : alt.null k (r+1) Y v)
+    (i : ℕ) (a : i < r+1) (b : u i ≠ 0) :
+    ∀ j < r+1, v j = (v i/u i)*u j
+  obtain ⟨P,Q,t,_,f⟩ := sdl.pair k r x X Y h
+  exact fbi.line (r+1) r P Q t (by omega) u v (f u p) (f v q) i a b
+
++ sdl.dual (k r : ℕ) (x : ℝ) (X Y : ℕ → ℕ → ℕ → ℝ)
+    (h : sdl.fit k r x X Y) (u v : ℕ → ℝ)
+    (p : alt.null k (r+1) Y u) (q : alt.null k (r+1) X v)
+    (i : ℕ) (a : i < r+1) (b : u i ≠ 0) (d : finite_l2.dot (r+1) u v = 0) :
+    ∀ j < r+1, v j = 0
+  obtain ⟨P,Q,t,g,f⟩ := sdl.pair k r x X Y h
+  have l := fbi.extend (r+1) r P Q t u _ (f u p) (fbi.pivot (r+1) i a u b)
+  have e := fbi.keep (r+1) r P u (fbi.eval i (u i)) v (g v q) d
+  exact fbi.full (r+1) (r+1) _ _ (fbi.flip _ _ _ _ l) (by omega) v e

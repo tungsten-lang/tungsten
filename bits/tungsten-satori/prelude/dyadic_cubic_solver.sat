@@ -1,0 +1,73 @@
+-- Public two-wire comparison. In the arity-zero case the test
+-- includes only attainable rates, even when the band collapses.
+import dyadic_cubic_band
+import dyadic_solver_extension
+
+-> bc.eligible (a b : sc.Expr) : Prop := bc.low (bq.gap a b)
+-> bc.applies (a b : sc.Expr) : Prop := sw.both_ways bc.eligible a b
+
++ bc.extension : sw.Extension bc.test bc.eligible
+  constructor
+  · exact bc.test_ok
+  · intro d a b h p; exact bc.test_eventual d a b h p
+
+-> db.cubic_solve (d : ℕ) (a b : sc.Expr) (n : ℕ) : bi.Answer := sw.extend bc.test d a b n
+
++ db.cubic_sound (d : ℕ) (a b : sc.Expr) (n : ℕ) : sw.correct d a b (db.cubic_solve d a b n)
+  exact sw.extend_ok _ _ bc.extension d a b n
+
++ db.cubic_yes (d : ℕ) (a b : sc.Expr) (n : ℕ) (p : db.cubic_solve d a b n = bi_yes) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  have h := db.cubic_sound d a b n; rw [p] at h; exact h
+
++ db.cubic_no_iff (d : ℕ) (a b : sc.Expr) (n : ℕ) (x y : ℝ) :
+    db.cubic_solve d a b n = bi_no x y ↔ db.quadratic_solve d a b n = bi_no x y
+  exact sw.extend_no _ _ bc.extension d a b n x y
+
++ db.cubic_no (d : ℕ) (a b : sc.Expr) (n : ℕ) (x y : ℝ) (p : db.cubic_solve d a b n = bi_no x y) :
+    ¬db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  exact db.quadratic_no d a b n x y ((db.cubic_no_iff d a b n x y).mp p)
+
++ db.cubic_separator (d : ℕ) (a b : sc.Expr) (n : ℕ) (x y : ℝ)
+    (p : db.cubic_solve d a b n = bi_no x y) (s : ℝ) (hs : 0 < s) :
+    ∃ G, spectral.Point (db.Ndata d s) G ∧ G db.ap = s*log x ∧ G db.bp = s*log y ∧
+      G (db.pair_expr b) < G (db.pair_expr a)
+  exact db.quadratic_separator d a b n x y ((db.cubic_no_iff d a b n x y).mp p) s hs
+
++ db.cubic_preserves (d : ℕ) (a b : sc.Expr) (n : ℕ) (p : db.quadratic_solve d a b n = bi_yes) :
+    db.cubic_solve d a b n = bi_yes
+  exact sw.extend_preserves bc.test d a b n p
+
++ db.cubic_positive (d : ℕ) (a b : sc.Expr) (deg : bc.applies a b)
+    (p : db.newBelow d (db.pair_expr a) (db.pair_expr b)) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → db.cubic_solve d a b m = bi_yes
+  unfold db.cubic_solve
+  exact sw.extend_positive bc.test bc.eligible bc.extension d a b deg p
+
++ db.cubic_negative (d : ℕ) (a b : sc.Expr)
+    (p : ¬db.newBelow d (db.pair_expr a) (db.pair_expr b)) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → ∃ x y, db.cubic_solve d a b m = bi_no x y
+  obtain ⟨n,f⟩ := db.quadratic_negative d a b p
+  use n; intro m le; obtain ⟨x,y,h⟩ := f m le
+  exact ⟨x,y,(db.cubic_no_iff d a b m x y).mpr h⟩
+
++ db.cubic_iff (d : ℕ) (a b : sc.Expr) (deg : bc.applies a b) :
+    db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔ ∃ n, db.cubic_solve d a b n = bi_yes
+  constructor
+  · intro p; obtain ⟨n,f⟩ := db.cubic_positive d a b deg p; exact ⟨n,f n (by omega)⟩
+  · intro p; obtain ⟨n,h⟩ := p; exact db.cubic_yes d a b n h
+
++ db.cubic_refute_iff (d : ℕ) (a b : sc.Expr) :
+    ¬db.newBelow d (db.pair_expr a) (db.pair_expr b) ↔ ∃ n, ∃ x y, db.cubic_solve d a b n = bi_no x y
+  constructor
+  · intro p; obtain ⟨n,f⟩ := db.cubic_negative d a b p; exact ⟨n,f n (by omega)⟩
+  · intro p; obtain ⟨n,x,y,h⟩ := p; exact db.cubic_no d a b n x y h
+
++ db.cubic_complete (d : ℕ) (a b : sc.Expr) (deg : bc.applies a b) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m →
+      (db.cubic_solve d a b m = bi_yes ∨ ∃ x y, db.cubic_solve d a b m = bi_no x y)
+  by_cases p : db.newBelow d (db.pair_expr a) (db.pair_expr b)
+  · obtain ⟨n,f⟩ := db.cubic_positive d a b deg p
+    use n; intro m le; left; exact f m le
+  · obtain ⟨n,f⟩ := db.cubic_negative d a b p
+    use n; intro m le; right; exact f m le

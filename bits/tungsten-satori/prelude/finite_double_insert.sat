@@ -1,0 +1,42 @@
+-- The small gaps follow from the earlier skew criterion.
+import finite_double_restore
+import finite_skew_insert
+
+-> fjn.room (k d : ℕ) : Prop := d < k ∧ d*(d-1) < 9*(k+1)
+
++ fjn.less (k d m : ℕ) (b : fjn.room k d) (l : m ≤ d) : fjn.room k m
+  have v : m*(m-1) ≤ d*(d-1)
+    have y : m-1 ≤ d-1 := by omega
+    nlinarith
+  obtain ⟨u,w⟩ := b
+  exact ⟨by omega,by omega⟩
+
++ fjn.small (k d : ℕ) (g : 47 ≤ k) (l : d ≤ 20) : fja.room k d
+  have s : d-1 ≤ 19 := by omega
+  have t : d*(d-1) ≤ 20*19 := by nlinarith
+  exact ⟨by omega,by omega⟩
+
++ fjn.cast (k d : ℕ) (b : fjn.room k d) (a : ℝ) (z : a^2 = (k:ℝ)+2) (l : 20 < d) :
+    (d:ℝ)*((d:ℝ)-1) < 9*(a^2-1)
+  have t := (cast_lt.real _ _).mpr b.2
+  have c : ((9:ℕ):ℝ) = 9 := by decide
+  have g : ((d-1:ℕ):ℝ)+1 = (d:ℝ)
+    have e : d-1+1 = d := by omega
+    rw [←cast_one.real,←cast_add.real,e]
+  have y : ((d-1:ℕ):ℝ) = (d:ℝ)-1 := by linarith
+  simp only [cast_mul.real,cast_add.real,cast_one.real,c,y] at t; linarith
+
++ fjn.insert (k n l : ℕ) (u : 47 ≤ k) (y : 2*(n+(l+1)) = k*(k+1)) (b : fjn.room k (l+1))
+    (a : ℝ) (A : ℕ → ℕ → ℝ) (p : 0 < a) (z : a^2 = (k:ℝ)+2)
+    (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
+    ∃ v, finite_l2.dot k v v = a ∧ ∀ i < n, (finite_l2.dot k (A i) v)^2 = 1
+  by_cases j : l+1 ≤ 20
+  · exact fjc.insert k n l u y (fjn.small k (l+1) u j) a A p z h
+  have f := fqr.span k n (l+1) (by omega) (by have w := b.1; omega) y a A p z h
+  have m : n+l+1 = n+(l+1) := by omega
+  obtain ⟨T,e,t,g⟩ := fqm.extend_matrices k n l (by rw [m]; exact y) a A p z h
+  have v : (k:ℝ)+1 = a^2-1 := by linarith
+  rw [m,v] at e; rw [m] at t
+  have s := b.1
+  have room := fjn.cast k (l+1) b a z (by omega)
+  exact fjn.restore k n (l+1) T a _ e t A g f (by nlinarith) (by omega) s p z room

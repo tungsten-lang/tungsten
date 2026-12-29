@@ -1144,11 +1144,31 @@ MACHO_SHA256_FN_PTR = i64[3]
   out.put_u32_le(0)
   nil
 
+# A small function can straddle two Apple VM pages even when just its
+# entry fits on the first. Spend at most 1 KiB on these small gaps.
+# Retain the larger allowance for functions that nearly fill a page.
+-> macho_page_fit_padding(addr, size, limit, budget)
+  if size < 12288
+    return 0 if size < 64 || size > 4096
+    limit = 1024 if limit > 1024
+  elsif size > MACHO_PAGE_SIZE
+    # Ignore the complete pages between the entry and the final
+    # fragment. A nearly full last page can spill into one more page
+    # for exactly the same reason as a nearly full single page.
+    size = ((size - 1) & (MACHO_PAGE_SIZE - 1)) + 1
+    return 0 if size < 12288
+  remaining = MACHO_PAGE_SIZE - (addr & (MACHO_PAGE_SIZE - 1))
+  return 0 if remaining >= size || remaining > limit || remaining > budget || (remaining & 3) != 0
+  remaining
+
 + MachO64ExecLinker
   rw :explicit_objs, :archives, :dylibs, :export_dynamic, :sdk_ver_u32, :info_plist_buf
   rw :dlopen_handles, :p_dladdr, :dlinfo_arr, :sym_ord_cache
 
-  -> new
+  -> new(tuning = nil)
+    @min_text_align = tuning == nil ? 4 : tuning.macho_text_alignment()
+    @page_text_align = tuning == nil ? 4 : tuning.macho_page_text_alignment()
+    @page_fit = tuning == nil ? 0 : tuning.macho_page_fit()
     @explicit_objs = []
     @archives = []
     @dylibs = ["/usr/lib/libSystem.B.dylib"]
@@ -1352,6 +1372,76 @@ MACHO_SHA256_FN_PTR = i64[3]
     @sym_ord_cache[sym_name] = ord
     ord
 
+  # The text base depends on the load commands. Use its final address so
+  # a page boundary in the buffer is also a page boundary in the image.
+  # Limit cumulative padding to 1/64 of the regular text layout.
+  -> layout_text(active_objs, text_base)
+    text_buf = ByteBuf.new(65536)
+    extra = 0
+    limit = @page_fit
+    min_text_align = @min_text_align
+    page_text_align = @page_text_align
+    oi = 0
+    while oi < active_objs.size()
+      obj = active_objs[oi]
+      si = 1
+      while si < obj.sections.size()
+        sec = obj.sections[si]
+        k = sec.out_kind
+        if k == MEXEC_TEXT
+          if sec.ds_enabled
+            sec.out_off = text_buf.len
+            a_st = sec.atom_starts
+            a_en = sec.atom_ends
+            a_lv = sec.atom_live
+            a_oo = sec.atom_out_off
+            obj_src_base = obj.bb.raw_ptr() + obj.base_off + sec.foff
+            na = a_st.size()
+            ai_c = 0
+            while ai_c < na
+              if a_lv[ai_c] != 0
+                st_o = a_st[ai_c]
+                en_o = a_en[ai_c]
+                al_a = (st_o & 63) == 0 ? 64 : ((st_o & 15) == 0 ? 16 : 4)
+                al_a = min_text_align if al_a < min_text_align
+                # The M3 Max layout sweep covered 4 to 32 KiB. A 12 KiB
+                # threshold protects large callers without moving as many
+                # unrelated loops. See benchmarks/blood/armreuse/thresholds.csv.
+                al_a = page_text_align if al_a < page_text_align && en_o - st_o >= 12288
+                if (text_buf.len & 3) == 0
+                  while (text_buf.len & (al_a - 1)) != 0
+                    text_buf.put_u32_le(0xD503201F)   # ARM64 NOP
+                else
+                  text_buf.align_to(al_a, 0)
+                alen = en_o - st_o
+                if limit > 0 && ((text_base + text_buf.len) & (MACHO_PAGE_SIZE - 1)) + alen > MACHO_PAGE_SIZE
+                  pad = macho_page_fit_padding(text_base + text_buf.len, alen, limit, ((text_buf.len - extra) >> 6) - extra)
+                  extra += pad
+                  while pad > 0
+                    text_buf.put_u32_le(0xD503201F)
+                    pad -= 4
+                a_oo[ai_c] = text_buf.len
+                if alen > 0
+                  text_buf.reserve(alen)
+                  cinder_raw_memcpy(text_buf.raw_ptr() + text_buf.len, obj_src_base + st_o, alen)
+                  text_buf.len += alen
+              ai_c += 1
+          else
+            if (sec.align_pow2 >= 4) && ((text_buf.len & 3) == 0)
+              while (text_buf.len & (sec.align_pow2 - 1)) != 0
+                text_buf.put_u32_le(0xD503201F)   # ARM64 NOP
+            else
+              text_buf.align_to(sec.align_pow2, 0)
+            sec.out_off = text_buf.len
+            if sec.size > 0
+              text_buf.reserve(sec.size)
+              cinder_raw_memcpy(text_buf.raw_ptr() + text_buf.len, obj.bb.raw_ptr() + obj.base_off + sec.foff, sec.size)
+              text_buf.len += sec.size
+        si += 1
+      oi += 1
+    text_buf.align_to(4, 0)
+    text_buf
+
   # Link all inputs into a signed `MH_EXECUTE` `ByteBuf` (`ident_name` used in `CS_CodeDirectory`).
   -> link_to_buf(ident_name = "a.out")
     return nil if @explicit_objs.size() == 0
@@ -1474,7 +1564,8 @@ MACHO_SHA256_FN_PTR = i64[3]
             # Only split regular, relocation-free constants. Leave literal
             # pools, attributed sections and fixed layouts intact.
             split_data = sec.out_kind == MEXEC_RODATA && sec.sectname == "__const" && sec.flags == 0 && !sec.keep_layout
-            if (sec.out_kind == MEXEC_TEXT || split_data) && sec.size > 0 && nsym_o > 0
+            split_atoms = sec.out_kind == MEXEC_TEXT || split_data
+            if split_atoms && sec.size > 0 && nsym_o > 0
               # Collect each symbol and its offset within the section.
               s_offs = i64[0]
               s_idxs = i64[0]
@@ -1488,8 +1579,8 @@ MACHO_SHA256_FN_PTR = i64[3]
                   off = obj.sym_nval[sy] - sec.in_addr
                   # N_ALT_ENTRY is an interior label, and a section-end
                   # symbol depends on the full layout. Keep both intact.
-                  if split_data && (((obj.sym_ndesc[sy] ## i64) & 0x0200) != 0 || off < 0 || off >= sec.size)
-                    split_data = false
+                  if ((obj.sym_ndesc[sy] ## i64) & 0x0200) != 0 || (split_data && (off < 0 || off >= sec.size))
+                    split_atoms = false
                     break
                   if off >= 0 && off < sec.size
                     ordered = false if off < last_off
@@ -1499,7 +1590,7 @@ MACHO_SHA256_FN_PTR = i64[3]
                 sy += 1
 
               n_ts = s_offs.size()
-              if n_ts > 0 && (sec.out_kind == MEXEC_TEXT || split_data)
+              if n_ts > 0 && split_atoms
                 # Iterative heapsort ascending by `(off, sy)` in O(n log n)
                 # The object writer usually emits the constants in address
                 # order. Equal offsets are already in symbol-index order.
@@ -1810,8 +1901,7 @@ MACHO_SHA256_FN_PTR = i64[3]
         si += 1
       oi += 1
 
-    # ---- Step 3: Concatenate kept sections into merged buffers & record per-section offsets ----
-    text_buf   = ByteBuf.new(65536)
+    # ---- Step 3: Lay out non-text sections to determine load command sizes ----
     rodata_buf = ByteBuf.new(32768)
     dconst_buf = ByteBuf.new(4096)
     data_buf   = ByteBuf.new(4096)
@@ -1829,45 +1919,7 @@ MACHO_SHA256_FN_PTR = i64[3]
       while si < obj.sections.size()
         sec = obj.sections[si]
         k = sec.out_kind
-        if k == MEXEC_TEXT
-          if sec.ds_enabled
-            sec.out_off = text_buf.len
-            a_st = sec.atom_starts
-            a_en = sec.atom_ends
-            a_lv = sec.atom_live
-            a_oo = sec.atom_out_off
-            obj_src_base = obj.bb.raw_ptr() + obj.base_off + sec.foff
-            na = a_st.size()
-            ai_c = 0
-            while ai_c < na
-              if a_lv[ai_c] != 0
-                st_o = a_st[ai_c]
-                en_o = a_en[ai_c]
-                al_a = (st_o & 63) == 0 ? 64 : ((st_o & 15) == 0 ? 16 : 4)
-                if (text_buf.len & 3) == 0
-                  while (text_buf.len & (al_a - 1)) != 0
-                    text_buf.put_u32_le(0xD503201F)   # ARM64 NOP
-                else
-                  text_buf.align_to(al_a, 0)
-                a_oo[ai_c] = text_buf.len
-                alen = en_o - st_o
-                if alen > 0
-                  text_buf.reserve(alen)
-                  cinder_raw_memcpy(text_buf.raw_ptr() + text_buf.len, obj_src_base + st_o, alen)
-                  text_buf.len += alen
-              ai_c += 1
-          else
-            if (sec.align_pow2 >= 4) && ((text_buf.len & 3) == 0)
-              while (text_buf.len & (sec.align_pow2 - 1)) != 0
-                text_buf.put_u32_le(0xD503201F)   # ARM64 NOP
-            else
-              text_buf.align_to(sec.align_pow2, 0)
-            sec.out_off = text_buf.len
-            if sec.size > 0
-              text_buf.reserve(sec.size)
-              cinder_raw_memcpy(text_buf.raw_ptr() + text_buf.len, obj.bb.raw_ptr() + obj.base_off + sec.foff, sec.size)
-              text_buf.len += sec.size
-        elsif k == MEXEC_RODATA
+        if k == MEXEC_RODATA
           rodata_buf.align_to(sec.align_pow2, 0)
           sec.out_off = rodata_buf.len
           if sec.ds_enabled
@@ -1948,7 +2000,6 @@ MACHO_SHA256_FN_PTR = i64[3]
         bss_total += (cinfo[0] > 0 ? cinfo[0] : 1)
       cki += 1
 
-    text_buf.align_to(4, 0)
     has_tls = tvars_buf.len > 0 || tdata_buf.len > 0 || tbss_total > 0
     if has_tls && tdata_buf.len == 0 && tbss_total == 0
       tbss_total = 8
@@ -1998,6 +2049,7 @@ MACHO_SHA256_FN_PTR = i64[3]
     cur_t = hdr_end
     text_sec_foff = cur_t
     text_sec_vaddr = MACHO_TEXT_VMADDR + cur_t
+    text_buf = layout_text(active_objs, text_sec_vaddr)
     cur_t += text_buf.len
 
     stubs_foff = macho_align_up(cur_t, 4)

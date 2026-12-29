@@ -1,0 +1,127 @@
+import shared_evidence
+
+-> mxt.r : tf.Rect := tf.Rect.mk 1 2 1 2
+-> mxt.unit : tf.Rect := tf.Rect.mk 0 2 0 1
+-> mxt.graph : fq.Form := fq_eq [[0,1],[0],[-1]]
+-> mxt.boundary : fq.Form := fq_eq [[-2],[0,1]]
+-> mxt.inside : fq.Form := fq_pos [[-2],[0,1]]
+-> mxt.product : fq.Form := fq_or mxt.boundary mxt.inside
+-> mxt.curve : fq.Form := fq_and mxt.graph mxt.product
+-> mxt.radical : fq.Form := fq_eq [[2,0,-1]]
+-> mxt.at (r : tf.Rect) (f : fq.Form) (x : ℝ) : Prop := qf.at x (mx.project r f)
+-> mxt.lower : fq.Form := fq_pos [[0,-1],[],[],[1]]
+-> mxt.upper : fq.Form := fq_pos [[0,1],[],[],[],[],[-1]]
+-> mxt.band : fq.Form := fq_and mxt.lower mxt.upper
+-> mxt.fifth : fq.Form := fq_eq [[0,-1],[],[],[],[],[1]]
+-> mxt.switch : fq.Form := fq_pos [[],[],[1,-1]]
+-> mxt.tied : fq.Form := fq_and mxt.graph mxt.fifth
+-> mxt.zero : fq.Form := fq_eq [[],[1]]
+-> mxt.weak : qf.Form := qf_or (qf_pos [-4,0,0,1]) (qf_eq [-4,0,0,1])
+-> mxt.reverse : qf.Form := qf_or (qf_pos [4,0,0,-1]) (qf_eq [4,0,0,-1])
+-> mxt.above : qf.Form := qf_and (qf_pos [-4,0,0,1]) (qf_pos [-2,2])
+
++ mxt.compiled : mx.project mxt.r mxt.curve = qf_or (qf_and mxt.weak mxt.reverse) mxt.above
+  decide
+
++ mxt.not_independent : ¬mxt.at mxt.r mxt.curve (3/2)
+  decide
+
++ mxt.individual : mxt.at mxt.r mxt.graph (3/2) ∧ mxt.at mxt.r mxt.product (3/2)
+  decide
+
++ mxt.near_below : ¬mxt.at mxt.r mxt.curve (1587/1000)
+  decide
+
++ mxt.near_above : mxt.at mxt.r mxt.curve (1588/1000)
+  decide
+
++ mxt.cubic : mxt.at mxt.unit mxt.band (1/2)
+  decide
+
++ mxt.open_end : ¬mxt.at mxt.unit mxt.band 1
+  decide
+
++ mxt.open_start : ¬mxt.at mxt.unit mxt.band 0
+  decide
+
++ mxt.no_contact : ¬mxt.at mxt.unit (fq_and mxt.fifth mxt.upper) (1/2)
+  decide
+
++ mxt.contact : mxt.at mxt.unit mxt.tied 1
+  decide
+
++ mxt.miss : ¬mxt.at mxt.unit mxt.tied (3/4)
+  decide
+
++ mxt.common_zero : mxt.at mxt.unit (fq_and mxt.tied mxt.zero) 0
+  decide
+
++ mxt.branch : mxt.at mxt.unit (fq_or mxt.tied mxt.band) (2/3)
+  decide
+
++ mxt.drop : ¬mxt.at mxt.r (fq_and mxt.graph mxt.switch) 1
+  decide
+
++ mxt.negative : ¬mxt.at mxt.r (fq_and mxt.graph mxt.switch) 2
+  decide
+
++ mxt.positive : mxt.at mxt.unit (fq_and mxt.graph mxt.switch) (1/2)
+  decide
+
++ mxt.singleton : mxt.at (tf.Rect.mk 0 1 1 1) mxt.tied 1
+  decide
+
++ mxt.empty : ¬mxt.at (tf.Rect.mk 0 1 1 0) mxt.tied 1
+  decide
+
++ mxt.signed : mxt.at (tf.Rect.mk 0 1 (-1) 0) (fq_eq [[0,1],[],[-1]]) (1/2)
+  decide
+
++ mxt.retain : mx.project mxt.r (fq_and mxt.radical mxt.graph) = qf_eq [2,0,-1]
+  decide
+
++ mxt.excluded : ¬mx.sat mxt.r (fq_and mxt.radical mxt.curve)
+  decide
+
++ mxt.geometric : mp.flag mx.plan mxt.r mxt.curve pg_many
+  decide
+
++ mxt.fallback : ¬mx.ready (fq_and mxt.graph (fq_pos [[0,1],[1],[-1]]))
+  decide
+
++ mxt.mixed : mx.ready (fq_and mxt.graph (fq_and mxt.upper mxt.lower))
+  decide
+
++ mxt.no_sign : mx.shrink 1 2 (qf_pos [-8,0,0,1]) = qf_pos []
+  decide
+
++ mxt.inclusive : mx.shrink 1 2 (qf_or (qf_pos [8,0,0,-1]) (qf_eq [8,0,0,-1])) = qf_eq []
+  decide
+
++ mxt.same_guard : mx.shrink (-1) 1 (qf_pos [2,0,-1]) = qf_pos [2,0,-1]
+  decide
+
+-- Read the computed projection back as an ordinary real theorem.
++ mxt.threshold (x : ℝ) (i : 1 ≤ x) (j : x ≤ 2) :
+    (∃ y : ℝ, 1 ≤ y ∧ y ≤ 2 ∧ y*y = x ∧ 2 ≤ x*y) ↔ 4 ≤ x*x*x
+  have b : ∀ y, fq.at x y mxt.curve ↔ y*y = x ∧ 2 ≤ x*y
+    intro y; simp only [mxt.curve,mxt.product,mxt.graph,mxt.inside,mxt.boundary,fq.at,br.value,ic.eval]
+    constructor
+    · intro k; obtain u | u := k.2 <;> constructor <;> nlinarith [k.1]
+    · intro k; refine ⟨by nlinarith [k.1],?_⟩; by_cases e : x*y = 2
+      · left; nlinarith
+      · right; nlinarith [k.2]
+  have c := mx.project_at mxt.r mxt.curve x i j
+  rw [mxt.compiled,nx.column] at c; simp only [b,mxt.r] at c
+  have d : (∃ y, 1 ≤ y ∧ y ≤ 2 ∧ y*y = x ∧ 2 ≤ x*y) ↔ qf.at x (qf_or (qf_and mxt.weak mxt.reverse) mxt.above) := c.symm
+  rw [d]; simp only [mxt.weak,mxt.reverse,mxt.above,qf.at,ic.eval]
+  constructor
+  · intro k; obtain u | u := k
+    · obtain v | v := u.1 <;> nlinarith
+    · nlinarith [u.1]
+  · intro k; by_cases e : 4 = x*x*x
+    · left; constructor <;> right <;> nlinarith
+    · right; constructor
+      · nlinarith
+      · have u : x ≠ 1 := by intro z; rw [z] at k; linarith
+        linarith

@@ -1,0 +1,80 @@
+import dyadic_quadratic_complete
+
+-> quad.x : sc.Expr := sc_arg 0
+-> quad.y : sc.Expr := sc_arg 1
+-> quad.xx : sc.Expr := sc_product quad.x quad.x
+-> quad.yy : sc.Expr := sc_product quad.y quad.y
+-> quad.four : sc.Expr := sc_product (sc_sum sc_one sc_one) (sc_sum sc_one sc_one)
+-> quad.left : sc.Expr := sc_product quad.four (sc_product quad.xx quad.y)
+-> quad.right : sc.Expr := sc_sum (sc_product quad.xx quad.xx) (sc_product quad.four quad.yy)
+
+-- The moving zero set is y = x²/2, away from the diagonal.
++ quad.identity (x y : ℝ) :
+    bi.at quad.right x y - bi.at quad.left x y = (x*x-2*y)^2
+  change x*x*(x*x)+(1+1)*(1+1)*(y*y)-(1+1)*(1+1)*(x*x*y) = (x*x-2*y)^2
+  ring
+
++ quad.interior : db.rate_region 0 (7/4) (49/32) ∧
+    bi.at quad.left (7/4) (49/32) = bi.at quad.right (7/4) (49/32)
+  decide
+
++ quad.before : db.region_solve 0 quad.left quad.right 1 = bi_more ∧
+    db.region_solve 1 quad.left quad.right 1 = bi_more
+  decide
+
++ quad.after : db.quadratic_solve 0 quad.left quad.right 0 = bi_yes ∧
+    db.quadratic_solve 1 quad.left quad.right 0 = bi_yes
+  decide
+
++ quad.order : db.newBelow 0 (db.pair_expr quad.left) (db.pair_expr quad.right)
+  exact db.quadratic_yes 0 quad.left quad.right 0 quad.after.1
+
++ quad.swap : ¬bq.low (bq.gap (bi.turn quad.left) (bi.turn quad.right)) ∧
+    db.quadratic_solve 0 (bi.turn quad.left) (bi.turn quad.right) 0 = bi_yes
+  decide
+
++ quad.complete (d : ℕ) :
+    db.newBelow d (db.pair_expr quad.left) (db.pair_expr quad.right) ↔
+      ∃ n, db.quadratic_solve d quad.left quad.right n = bi_yes
+  exact db.quadratic_iff d quad.left quad.right (by decide)
+
+-> quad.high : sc.Expr :=
+  sc_sum (sc_product quad.x quad.xx) (sc_product quad.y quad.yy)
+-> quad.two : sc.Expr := sc_sum sc_one sc_one
+-> quad.xy : sc.Expr := sc_product quad.x quad.y
+
++ quad.cubic : ¬bq.applies quad.two quad.high
+  decide
+
++ quad.cancel : bq.applies (sc_sum quad.left quad.high) (sc_sum quad.right quad.high) ∧
+    db.quadratic_solve 1 (sc_sum quad.left quad.high) (sc_sum quad.right quad.high) 0 = bi_yes
+  decide
+
++ quad.fallback : db.quadratic_solve 1 quad.two quad.high 0 = bi_yes
+  decide
+
++ quad.domain : db.quadratic_solve 0 quad.two quad.xy 0 = bi_yes ∧
+    db.quadratic_solve 1 quad.two quad.xy 0 = bi_no 1 1
+  decide
+
++ quad.false : ¬db.newBelow 1 (db.pair_expr quad.two) (db.pair_expr quad.xy)
+  exact db.quadratic_no 1 quad.two quad.xy 0 1 1 quad.domain.2
+
++ quad.separate (s : ℝ) (hs : 0 < s) :
+    ∃ G, spectral.Point (db.Ndata 1 s) G ∧ G db.ap = s*log 1 ∧ G db.bp = s*log 1 ∧
+      G (db.pair_expr quad.xy) < G (db.pair_expr quad.two)
+  exact db.quadratic_separator 1 quad.two quad.xy 0 1 1 quad.domain.2 s hs
+
+#axioms bq.chart_zero
+#axioms db.quadratic_chart
+#axioms bq.accept_ok
+#axioms db.quadratic_sound
+#axioms db.quadratic_no_iff
+#axioms db.quadratic_preserves
+#axioms db.quadratic_iff
+#axioms db.quadratic_refute_iff
+#axioms db.quadratic_complete
+#axioms db.quadratic_separator
+#axioms quad.order
+#axioms quad.false
+#axioms quad.separate

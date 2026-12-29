@@ -1,0 +1,20 @@
+import simple_pairing_positive
+
++ twp.constant (A B : ℕ → ℕ → ℝ) (h : spn.frame 7 28 A B)
+    (p : ∀ i < 28, 1 < (finite_l2.dot 7 (A i) (B i))^2) :
+    ∀ i < 28, (finite_l2.dot 7 (A i) (B i))^2 = 9
+  have g : ∀ i < 28, 0 < spn.gap 7 A B i
+    intro i hi; unfold spn.gap; linarith [p i hi]
+  intro i hi
+  have t := spn.rigid 7 28 (by decide) (by decide) A B h g i hi i hi
+  rw [t,fp.unit]; decide
+
++ twp.forced (A B : ℕ → ℕ → ℝ) (h : spn.frame 24 300 A B) :
+    ∃ i < 300, spn.gap 24 A B i < 0
+  by_contra t
+  have g : ∀ i < 300, 0 < spn.gap 24 A B i
+    intro i hi
+    have z : ¬spn.gap 24 A B i < 0 := by intro s; exact t ⟨i,hi,s⟩
+    have a := spn.nonzero 24 300 A B h i hi; linarith
+  obtain ⟨i,hi,p⟩ := spn.vary 24 300 (by decide) (by decide) (by decide) A B h
+  exact p (spn.positive_gaps 24 300 (by decide) (by decide) A B h g i hi 0 (by decide))

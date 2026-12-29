@@ -1,0 +1,47 @@
+-- Fixing the positions of one symbol leaves two choices elsewhere.
+import ternary_support
+import finite_slicing
+
++ sel.guard (n : ℕ) (P : ℕ → Prop) (a : Prop) :
+    sel.count n (fun i => a ∧ P i) = sel.hit a * sel.count n P
+  unfold sel.count; rw [←sum_const_mul.nat]; apply sum_congr.nat; intro i hi
+  by_cases t : a <;> simp [sel.hit,t]
+
++ trw.fiber_step (s n x : ℕ) (p : s < 3) :
+    sel.count (3^(n+1)) (trw.agree s (n+1) x) =
+      (if x%3 = s then 1 else 2)*sel.count (3^n) (trw.agree s n (x/3))
+  rw [trw.split]
+  have a : ∀ j < 3, sel.count (3^n) (fun i => trw.agree s (n+1) x (i*3+j)) =
+      sel.hit (x%3 = s ↔ j = s)*sel.count (3^n) (trw.agree s n (x/3))
+    intro j hj; rw [←sel.guard]; unfold sel.count; apply sum_congr.nat; intro i hi
+    exact sel.same _ _ (trw.test s n x i j hj)
+  rw [a 0 (by decide),a 1 (by decide),a 2 (by decide)]
+  have h : s = 0 ∨ s = 1 ∨ s = 2 := by omega
+  obtain r | r | r := h <;> by_cases u : x%3 = s <;> rw [r] at u ⊢ <;> simp [sel.hit,u] <;> omega
+
++ trw.fiber (s n : ℕ) (p : s < 3) :
+    ∀ x, sel.count (3^n) (trw.agree s n x)*2^(trw.size s n x) = 2^n
+  induction n with x n ih x
+  · simp [sel.count,sel.hit,sum_below,trw.agree,trw.size]
+  · rw [succ_eq_add_one.nat,trw.fiber_step _ _ _ p,pow_succ.nat]
+    have a := ih (x/3)
+    rw [←a]
+    by_cases e : x%3 = s <;> simp [trw.size,sel.hit,e,pow_add.nat] <;> ring
+
++ trw.degree (n x a : ℕ) (p : ∀ s < 3, a ≤ trw.size s n x) :
+    sel.count (3^n) (trw.adj n x) ≤ 3*2^(n-a)
+  have v : ∀ s < 3, sel.count (3^n) (trw.agree s n x) ≤ 2^(n-a)
+    intro s h; have w := trw.fiber s n h x
+    have b := pow_le_pow_right.nat 2 a (trw.size s n x) (by decide) (p s h)
+    have t := pow_le_pow_right.nat 2 n (n-a+a) (by decide) (by omega)
+    rw [pow_add.nat] at t
+    by_contra bad; have u : 2^(n-a) < sel.count (3^n) (trw.agree s n x) := by omega
+    linarith [mul_lt_mul_of_pos_right.nat _ _ _ u (pow_pos.nat 2 a (by decide)),
+      mul_le_mul_left.nat (sel.count (3^n) (trw.agree s n x)) _ _ b]
+  have e : ∀ y < 3^n, trw.adj n x y → ∃ s < 3, trw.agree s n x y
+      intro y hy u; obtain i | i | i := u
+        · exact ⟨0,by decide,i⟩
+        · exact ⟨1,by decide,i⟩
+        · exact ⟨2,by decide,i⟩
+  have t := sel.cover (3^n) 3 (trw.adj n x) (fun s => trw.agree s n x) e
+  exact le_trans.nat _ _ _ t (sum_below.le_const.nat _ _ _ v)

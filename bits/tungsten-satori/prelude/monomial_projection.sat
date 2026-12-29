@@ -1,0 +1,43 @@
+-- Compile each comparison to at most one cut. Boolean combinations
+-- may share or repeat cuts. Neither affects the sweep proof.
+import monomial_directions
+import direction_classifier
+
+-> mr.roots (a b : sc.Expr) : list ℝ :=
+  sweep.breaks (mr.X b-mr.X a) (mr.Y b-mr.Y a)
+
+-> mr.cuts : qp.Rule → list ℝ
+  | qp_lt a b => mr.roots a b
+  | qp_eq a b => mr.roots a b
+  | qp_and f g => mr.cuts f ++ mr.cuts g
+  | qp_or f g => mr.cuts f ++ mr.cuts g
+  | qp_not f => mr.cuts f
+
++ mr.line (a b : sc.Expr) (t : ℝ) :
+    mr.diff t (1-t) a b = sweep.line (mr.X b-mr.X a) (mr.Y b-mr.Y a) t
+  unfold mr.diff; simp only [mr.linear,sweep.line]; ring
+
++ mr.fixed (a b : sc.Expr) (l h x y : ℝ) (i : sweep.inside l h x) (j : sweep.inside l h y)
+    (k : ¬pg.any (sweep.inside l h) (mr.roots a b)) :
+    sweep.same (mr.diff x (1-x) a b) (mr.diff y (1-y) a b)
+  rw [mr.line,mr.line]; exact sweep.fixed _ _ l h k x y i j
+
++ mr.const (l h x y : ℝ) (i : sweep.inside l h x) (j : sweep.inside l h y)
+    (f : qp.Rule) (k : ¬pg.any (sweep.inside l h) (mr.cuts f)) :
+    mr.test x (1-x) f ↔ mr.test y (1-y) f
+  induction f with a b k a b k f g u v k f g u v k f u k <;> simp only [mr.cuts,pg.any_append] at k
+  · exact (mr.fixed a b l h x y i j k).1
+  · exact (mr.fixed a b l h x y i j k).2
+  · have m := u (by tauto); have n := v (by tauto); simp only [mr.test,m,n]
+  · have m := u (by tauto); have n := v (by tauto); simp only [mr.test,m,n]
+  · simp only [mr.test,u k]
+
++ mr.stable (f : qp.Rule) : sweep.stable (mr.dir f) (mr.cuts f) 0 1
+  intro l h a b k x y i j; exact mr.const l h x y i j f k
+
+-> mr.fast (d : ℕ) (f : qp.Rule) : pg.Dimension :=
+  ray.rank d (mr.test 0 0 f) (mr.dir f) (mr.cuts f)
+
++ mr.fast_eq (d : ℕ) (f : qp.Rule) (k : mr.ready f) : mr.fast d f = qp.dimension d f
+  rw [qp.rank_eq d 1 (by linarith)]
+  exact ray.rank_eq d _ _ _ (mr.model d 1 (by linarith) f k) (mr.cuts f) (mr.stable f)

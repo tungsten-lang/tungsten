@@ -1,0 +1,98 @@
+-- For one specified nonzero polynomial, project all conditions at
+-- its roots together. Existence has a nonnegative integer weight.
+import fiber_terms
+import fiber_samples
+
+-> fq.inside (f : fq.Form) (x : ℝ) : Prop := ∃ y, 0 < y ∧ y < 1 ∧ fq.at x y f
+
++ fq.trace_nn (p : list ℝ) (f : qf.Form) (nz : ¬ic.zeros p) :
+    0 ≤ cq.net (cq.trace p (qf.terms f)) 0 1
+  have u : cq.rises (cq.trace p (qf.terms f)) 0 1
+    intro x i j; have e := cq.trace_jump p (qf.terms f) nz x; unfold cq.jump at e
+    by_cases z : ic.eval x p = 0
+    · rw [if_pos z] at e; linarith [(qf.compile f x).1]
+    · rw [if_neg z] at e; linarith
+  have v := cq.monotone _ (cq.trace_germs p (qf.terms f)) 0 1 (by decide) u
+  unfold cq.net; linarith
+
+-> fq.hit (f : fq.Form) (x : ℝ) (p : list (list ℝ)) : Prop :=
+  ∃ y, 0 < y ∧ y < 1 ∧ ic.eval y (bp.at x p) = 0 ∧ fq.at x y f
+
++ fq.weigh (f : fq.Form) (x : ℝ) (p : list (list ℝ)) (nz : ¬ic.zeros (bp.at x p)) :
+    qf.weight (fq.hit f x p) (cq.sum x (fq.trace p (fq.terms f)))
+  rw [fq.trace_at x p nz,fq.terms_at]
+  have a := fq.trace_nn _ (fq.fiber x f) nz
+  have e := qf.at_root_iff 0 1 _ (fq.fiber x f) (by decide) nz
+  refine ⟨a,?_⟩; constructor
+  · intro h; obtain ⟨y,i,j,z,u⟩ := h
+    have w := e.mpr ⟨y,i,j,z,(fq.fiber_at x y f).mpr u⟩
+    unfold qf.at_root at w; linarith
+  · intro h
+    obtain ⟨y,i,j,z,u⟩ := e.mp (by unfold qf.at_root; linarith)
+    exact ⟨y,i,j,z,(fq.fiber_at x y f).mp u⟩
+
++ fq.forget (f : fq.Form) (x : ℝ) (p : list (list ℝ)) (h : fq.hit f x p) : fq.inside f x
+  obtain ⟨y,i,j,z,u⟩ := h
+  exact ⟨y,i,j,u⟩
+
+-> fq.both (f : fq.Form) (p : list (list ℝ)) : list (list ℝ) :=
+  fq.trace p (fq.terms f) ++ fq.trace (bp.slope (fq.base p)) (fq.terms f)
+
+-> fq.full (f : fq.Form) : list (list ℝ) := fq.walk f (fq.both f)
+
++ fq.full_at (f : fq.Form) (x : ℝ) : qf.weight (fq.inside f x) (cq.sum x (fq.full f))
+  obtain ⟨p,e,w⟩ := fq.walk_at f x (fq.both f)
+  unfold fq.full; rw [w]; unfold fq.both; rw [cq.sum_add]
+  have h : bp.at x (bp.slope (fq.base p)) = ic.slope (qf.base 0 1 (fq.fiber x f))
+    rw [bp.slope_at,fq.base_at x f p e]
+  have a := fq.weigh f x p (by rw [e]; exact qf.guard_live _)
+  have b := fq.weigh f x (bp.slope (fq.base p)) (by rw [h]; exact fq.slope_live _)
+  have k := qf.or_weight _ _ _ _ a b
+  refine ⟨k.1,?_⟩; rw [←k.2]; constructor
+  · intro v; obtain ⟨y,i,j,u⟩ := v
+    obtain ⟨t,r,s,z,m⟩ := qf.sample 0 1 (fq.fiber x f) y i j ((fq.fiber_at x y f).mpr u)
+    obtain c | d := fq.split (fq.fiber x f) t r s z
+    · left; exact ⟨t,r,s,by rw [e]; exact c,(fq.fiber_at x t f).mp m⟩
+    · right; exact ⟨t,r,s,by rw [h]; exact d,(fq.fiber_at x t f).mp m⟩
+  · intro v; obtain c | d := v
+    · exact fq.forget _ _ _ c
+    · exact fq.forget _ _ _ d
+
+-- When a formula implies an equation, its roots suffice unless
+-- that equation vanishes identically at the current parameter.
+-- Prefer an equation known to be nonzero on every fiber. This
+-- avoids a full sample calculation for the exceptional branch.
+-> fq.prefer_right (a b : list (list ℝ)) : Prop :=
+  bp.zeros a ∨ (¬fx.fixed a ∧ fx.fixed b)
+
+-> fq.equation : fq.Form → list (list ℝ)
+  | fq_pos p => []
+  | fq_eq p => p
+  | fq_or a b => br.mul (fq.equation a) (fq.equation b)
+  | fq_and a b => if fq.prefer_right (fq.equation a) (fq.equation b) then fq.equation b else fq.equation a
+
++ fq.required (f : fq.Form) (x y : ℝ) (v : fq.at x y f) : br.value x y (fq.equation f) = 0
+  induction f with p v p v a b i j v a b i j v
+  · rfl
+  · exact v
+  · simp only [fq.at,fq.equation,br.mul_eval] at v ⊢
+    obtain u | u := v
+    · rw [i u]; ring
+    · rw [j u]; ring
+  · simp only [fq.at,fq.equation] at v ⊢
+    by_cases z : fq.prefer_right (fq.equation a) (fq.equation b)
+    · rw [if_pos z]; exact j v.2
+    · rw [if_neg z]; exact i v.1
+
+-> fq.project (f : fq.Form) : list (list ℝ) :=
+  fx.section (fq.equation f) (fun _ => fq.full f) (fun _ => fq.trace (fq.equation f) (fq.terms f))
+
++ fq.project_at (f : fq.Form) (x : ℝ) : qf.weight (fq.inside f x) (cq.sum x (fq.project f))
+  unfold fq.project; rw [fx.section_at]
+  by_cases z : ic.zeros (bp.at x (fq.equation f))
+  · rw [if_pos z]; exact fq.full_at f x
+  · rw [if_neg z]; have a := fq.weigh f x (fq.equation f) z
+    refine ⟨a.1,?_⟩; rw [←a.2]; constructor
+    · intro v; obtain ⟨y,i,j,h⟩ := v
+      exact ⟨y,i,j,by rw [bp.eval]; exact fq.required _ _ _ h,h⟩
+    · exact fq.forget _ _ _

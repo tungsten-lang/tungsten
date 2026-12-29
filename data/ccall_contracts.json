@@ -5198,6 +5198,55 @@
       }
     },
     {
+      "symbol": "w_bigint_loop_add",
+      "compiler": {
+        "symbol": "w_bigint_loop_add",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 3,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_bigint_loop_add",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 3,
+        "source": "core/runtime/bigint_rt.w"
+      }
+    },
+    {
       "symbol": "w_bigint_mod",
       "compiler": {
         "symbol": "w_bigint_mod",
@@ -5671,6 +5720,47 @@
       },
       "runtime": {
         "symbol": "w_bigint_shl",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 2,
+        "source": "core/runtime/bigint_rt.w"
+      }
+    },
+    {
+      "symbol": "w_bigint_shl_limb",
+      "compiler": {
+        "symbol": "w_bigint_shl_limb",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 2,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_bigint_shl_limb",
         "return": {
           "llvm": "i64",
           "abi": "value"
@@ -12909,372 +12999,6 @@
       }
     },
     {
-      "symbol": "w_method_call_cached_0",
-      "compiler": {
-        "symbol": "w_method_call_cached_0",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "ptr",
-            "abi": "raw"
-          }
-        ],
-        "arity": 3,
-        "source": "compiler/lib/emitter/primitives.w"
-      },
-      "runtime": {
-        "symbol": "w_method_call_cached_0",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "ptr",
-            "abi": "raw"
-          }
-        ],
-        "arity": 3,
-        "source": "core/runtime/objects.w"
-      }
-    },
-    {
-      "symbol": "w_method_call_cached_1",
-      "compiler": {
-        "symbol": "w_method_call_cached_1",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "ptr",
-            "abi": "raw"
-          }
-        ],
-        "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w"
-      },
-      "runtime": {
-        "symbol": "w_method_call_cached_1",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "ptr",
-            "abi": "raw"
-          }
-        ],
-        "arity": 4,
-        "source": "core/runtime/objects.w"
-      }
-    },
-    {
-      "symbol": "w_method_call_cached_1_any",
-      "compiler": {
-        "symbol": "w_method_call_cached_1_any",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "ptr",
-            "abi": "raw"
-          }
-        ],
-        "arity": 4,
-        "source": "compiler/lib/emitter/primitives.w"
-      },
-      "runtime": {
-        "symbol": "w_method_call_cached_1_any",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "ptr",
-            "abi": "raw"
-          }
-        ],
-        "arity": 4,
-        "source": "core/runtime/objects.w"
-      }
-    },
-    {
-      "symbol": "w_method_call_cached_2",
-      "compiler": {
-        "symbol": "w_method_call_cached_2",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "ptr",
-            "abi": "raw"
-          }
-        ],
-        "arity": 5,
-        "source": "compiler/lib/emitter/primitives.w"
-      },
-      "runtime": {
-        "symbol": "w_method_call_cached_2",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "ptr",
-            "abi": "raw"
-          }
-        ],
-        "arity": 5,
-        "source": "core/runtime/objects.w"
-      }
-    },
-    {
-      "symbol": "w_method_call_cached_2_any",
-      "compiler": {
-        "symbol": "w_method_call_cached_2_any",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "ptr",
-            "abi": "raw"
-          }
-        ],
-        "arity": 5,
-        "source": "compiler/lib/emitter/primitives.w"
-      },
-      "runtime": {
-        "symbol": "w_method_call_cached_2_any",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "ptr",
-            "abi": "raw"
-          }
-        ],
-        "arity": 5,
-        "source": "core/runtime/objects.w"
-      }
-    },
-    {
-      "symbol": "w_method_call_cached_3_any",
-      "compiler": {
-        "symbol": "w_method_call_cached_3_any",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "ptr",
-            "abi": "raw"
-          }
-        ],
-        "arity": 6,
-        "source": "compiler/lib/emitter/primitives.w"
-      },
-      "runtime": {
-        "symbol": "w_method_call_cached_3_any",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "ptr",
-            "abi": "raw"
-          }
-        ],
-        "arity": 6,
-        "source": "core/runtime/objects.w"
-      }
-    },
-    {
       "symbol": "w_method_call_fast",
       "compiler": {
         "symbol": "w_method_call_fast",
@@ -13328,6 +13052,372 @@
           }
         ],
         "arity": 4,
+        "source": "core/runtime/objects.w"
+      }
+    },
+    {
+      "symbol": "w_method_call_pic_0",
+      "compiler": {
+        "symbol": "w_method_call_pic_0",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "ptr",
+            "abi": "raw"
+          }
+        ],
+        "arity": 3,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_method_call_pic_0",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "ptr",
+            "abi": "raw"
+          }
+        ],
+        "arity": 3,
+        "source": "core/runtime/objects.w"
+      }
+    },
+    {
+      "symbol": "w_method_call_pic_1",
+      "compiler": {
+        "symbol": "w_method_call_pic_1",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "ptr",
+            "abi": "raw"
+          }
+        ],
+        "arity": 4,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_method_call_pic_1",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "ptr",
+            "abi": "raw"
+          }
+        ],
+        "arity": 4,
+        "source": "core/runtime/objects.w"
+      }
+    },
+    {
+      "symbol": "w_method_call_pic_1_any",
+      "compiler": {
+        "symbol": "w_method_call_pic_1_any",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "ptr",
+            "abi": "raw"
+          }
+        ],
+        "arity": 4,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_method_call_pic_1_any",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "ptr",
+            "abi": "raw"
+          }
+        ],
+        "arity": 4,
+        "source": "core/runtime/objects.w"
+      }
+    },
+    {
+      "symbol": "w_method_call_pic_2",
+      "compiler": {
+        "symbol": "w_method_call_pic_2",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "ptr",
+            "abi": "raw"
+          }
+        ],
+        "arity": 5,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_method_call_pic_2",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "ptr",
+            "abi": "raw"
+          }
+        ],
+        "arity": 5,
+        "source": "core/runtime/objects.w"
+      }
+    },
+    {
+      "symbol": "w_method_call_pic_2_any",
+      "compiler": {
+        "symbol": "w_method_call_pic_2_any",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "ptr",
+            "abi": "raw"
+          }
+        ],
+        "arity": 5,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_method_call_pic_2_any",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "ptr",
+            "abi": "raw"
+          }
+        ],
+        "arity": 5,
+        "source": "core/runtime/objects.w"
+      }
+    },
+    {
+      "symbol": "w_method_call_pic_3_any",
+      "compiler": {
+        "symbol": "w_method_call_pic_3_any",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "ptr",
+            "abi": "raw"
+          }
+        ],
+        "arity": 6,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_method_call_pic_3_any",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "ptr",
+            "abi": "raw"
+          }
+        ],
+        "arity": 6,
         "source": "core/runtime/objects.w"
       }
     },
@@ -14533,6 +14623,39 @@
       }
     },
     {
+      "symbol": "w_rt_hash_new_with_cap",
+      "compiler": {
+        "symbol": "w_rt_hash_new_with_cap",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "raw"
+          }
+        ],
+        "arity": 1,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_rt_hash_new_with_cap",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/hash_rt.w"
+      }
+    },
+    {
       "symbol": "w_runtime_dir",
       "compiler": {
         "symbol": "w_runtime_dir",
@@ -15118,6 +15241,55 @@
       }
     },
     {
+      "symbol": "w_strbuf_append_decimal",
+      "compiler": {
+        "symbol": "w_strbuf_append_decimal",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 3,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_strbuf_append_decimal",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 3,
+        "source": "core/runtime/strings.w"
+      }
+    },
+    {
       "symbol": "w_strbuf_new",
       "compiler": {
         "symbol": "w_strbuf_new",
@@ -15291,6 +15463,47 @@
       }
     },
     {
+      "symbol": "w_string_byte_at_raw",
+      "compiler": {
+        "symbol": "w_string_byte_at_raw",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "raw"
+          }
+        ],
+        "arity": 2,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_string_byte_at_raw",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 2,
+        "source": "core/runtime/objects.w"
+      }
+    },
+    {
       "symbol": "w_string_byte_length",
       "compiler": {
         "symbol": "w_string_byte_length",
@@ -15321,6 +15534,55 @@
         ],
         "arity": 1,
         "source": "core/runtime/strings.w"
+      }
+    },
+    {
+      "symbol": "w_string_byte_sum",
+      "compiler": {
+        "symbol": "w_string_byte_sum",
+        "return": {
+          "llvm": "i64",
+          "abi": "raw"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "raw"
+          },
+          {
+            "llvm": "i64",
+            "abi": "raw"
+          }
+        ],
+        "arity": 3,
+        "source": "compiler/lib/emitter/primitives.w"
+      },
+      "runtime": {
+        "symbol": "w_string_byte_sum",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 3,
+        "source": "core/runtime/objects.w"
       }
     },
     {
@@ -23671,31 +23933,6 @@
       ]
     },
     {
-      "symbol": "w_bigint_add16_equal_finish_raw",
-      "native": {
-        "symbol": "w_bigint_add16_equal_finish_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 2,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
       "symbol": "w_bigint_add1_1_finish_raw",
       "native": {
         "symbol": "w_bigint_add1_1_finish_raw",
@@ -23825,31 +24062,6 @@
       ]
     },
     {
-      "symbol": "w_bigint_add24_equal_finish_raw",
-      "native": {
-        "symbol": "w_bigint_add24_equal_finish_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 2,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
       "symbol": "w_bigint_add2_equal_finish_raw",
       "native": {
         "symbol": "w_bigint_add2_equal_finish_raw",
@@ -23900,49 +24112,28 @@
       ]
     },
     {
-      "symbol": "w_bigint_add4_equal_finish_raw",
+      "symbol": "w_bigint_add_equal_wide_raw",
       "native": {
-        "symbol": "w_bigint_add4_equal_finish_raw",
+        "symbol": "w_bigint_add_equal_wide_raw",
         "return": {
           "llvm": "i64",
-          "abi": "value"
+          "abi": "word"
         },
         "args": [
           {
             "llvm": "i64",
-            "abi": "value"
+            "abi": "word"
           },
           {
             "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 2,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
-      "symbol": "w_bigint_add8_equal_finish_raw",
-      "native": {
-        "symbol": "w_bigint_add8_equal_finish_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
+            "abi": "word"
           },
           {
             "llvm": "i64",
-            "abi": "raw"
+            "abi": "word"
           }
         ],
-        "arity": 2,
+        "arity": 3,
         "source": "core/runtime/bigint_rt.w"
       },
       "call_modes": [
@@ -23969,22 +24160,6 @@
       "call_modes": [
         "ccall_nobox",
         "ccall_rawargs"
-      ]
-    },
-    {
-      "symbol": "w_bigint_alloc_hot128_raw",
-      "native": {
-        "symbol": "w_bigint_alloc_hot128_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [],
-        "arity": 0,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
       ]
     },
     {
@@ -25339,60 +25514,6 @@
       ]
     },
     {
-      "symbol": "w_bigint_mul1_16_finish_raw",
-      "native": {
-        "symbol": "w_bigint_mul1_16_finish_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 2,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
-      "symbol": "w_bigint_mul1_16_kernel_raw",
-      "native": {
-        "symbol": "w_bigint_mul1_16_kernel_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "raw"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 3,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
       "symbol": "w_bigint_mul1_1_finish_raw",
       "native": {
         "symbol": "w_bigint_mul1_1_finish_raw",
@@ -25411,60 +25532,6 @@
           }
         ],
         "arity": 2,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
-      "symbol": "w_bigint_mul1_24_finish_raw",
-      "native": {
-        "symbol": "w_bigint_mul1_24_finish_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 2,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
-      "symbol": "w_bigint_mul1_24_kernel_raw",
-      "native": {
-        "symbol": "w_bigint_mul1_24_kernel_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "raw"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 3,
         "source": "core/runtime/bigint_rt.w"
       },
       "call_modes": [
@@ -25497,60 +25564,6 @@
       ]
     },
     {
-      "symbol": "w_bigint_mul1_32_finish_raw",
-      "native": {
-        "symbol": "w_bigint_mul1_32_finish_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 2,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
-      "symbol": "w_bigint_mul1_32_kernel_raw",
-      "native": {
-        "symbol": "w_bigint_mul1_32_kernel_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "raw"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 3,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
       "symbol": "w_bigint_mul1_3_finish_raw",
       "native": {
         "symbol": "w_bigint_mul1_3_finish_raw",
@@ -25569,114 +25582,6 @@
           }
         ],
         "arity": 2,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
-      "symbol": "w_bigint_mul1_40_finish_raw",
-      "native": {
-        "symbol": "w_bigint_mul1_40_finish_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 2,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
-      "symbol": "w_bigint_mul1_40_kernel_raw",
-      "native": {
-        "symbol": "w_bigint_mul1_40_kernel_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "raw"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 3,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
-      "symbol": "w_bigint_mul1_48_finish_raw",
-      "native": {
-        "symbol": "w_bigint_mul1_48_finish_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 2,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
-      "symbol": "w_bigint_mul1_48_kernel_raw",
-      "native": {
-        "symbol": "w_bigint_mul1_48_kernel_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "raw"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 3,
         "source": "core/runtime/bigint_rt.w"
       },
       "call_modes": [
@@ -25727,60 +25632,6 @@
           }
         ],
         "arity": 2,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
-      "symbol": "w_bigint_mul1_64_finish_raw",
-      "native": {
-        "symbol": "w_bigint_mul1_64_finish_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 2,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
-      "symbol": "w_bigint_mul1_64_kernel_raw",
-      "native": {
-        "symbol": "w_bigint_mul1_64_kernel_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "raw"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 3,
         "source": "core/runtime/bigint_rt.w"
       },
       "call_modes": [
@@ -25856,6 +25707,35 @@
           }
         ],
         "arity": 2,
+        "source": "core/runtime/bigint_rt.w"
+      },
+      "call_modes": [
+        "ccall_nobox"
+      ]
+    },
+    {
+      "symbol": "w_bigint_mul1_wide_raw",
+      "native": {
+        "symbol": "w_bigint_mul1_wide_raw",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "raw"
+          },
+          {
+            "llvm": "i64",
+            "abi": "raw"
+          },
+          {
+            "llvm": "i64",
+            "abi": "raw"
+          }
+        ],
+        "arity": 3,
         "source": "core/runtime/bigint_rt.w"
       },
       "call_modes": [
@@ -25963,31 +25843,6 @@
       ]
     },
     {
-      "symbol": "w_bigint_mul2_finish_raw",
-      "native": {
-        "symbol": "w_bigint_mul2_finish_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 2,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
       "symbol": "w_bigint_mul3_finish_raw",
       "native": {
         "symbol": "w_bigint_mul3_finish_raw",
@@ -26006,60 +25861,6 @@
           }
         ],
         "arity": 2,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
-      "symbol": "w_bigint_mul4_finish_raw",
-      "native": {
-        "symbol": "w_bigint_mul4_finish_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 2,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
-      "symbol": "w_bigint_mul4_first_row_raw",
-      "native": {
-        "symbol": "w_bigint_mul4_first_row_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "raw"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 3,
         "source": "core/runtime/bigint_rt.w"
       },
       "call_modes": [
@@ -26916,59 +26717,9 @@
       ]
     },
     {
-      "symbol": "w_bigint_sqr2_finish_raw",
-      "native": {
-        "symbol": "w_bigint_sqr2_finish_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 2,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
       "symbol": "w_bigint_sqr3_finish_raw",
       "native": {
         "symbol": "w_bigint_sqr3_finish_raw",
-        "return": {
-          "llvm": "i64",
-          "abi": "value"
-        },
-        "args": [
-          {
-            "llvm": "i64",
-            "abi": "value"
-          },
-          {
-            "llvm": "i64",
-            "abi": "raw"
-          }
-        ],
-        "arity": 2,
-        "source": "core/runtime/bigint_rt.w"
-      },
-      "call_modes": [
-        "ccall_nobox"
-      ]
-    },
-    {
-      "symbol": "w_bigint_sqr4_finish_raw",
-      "native": {
-        "symbol": "w_bigint_sqr4_finish_raw",
         "return": {
           "llvm": "i64",
           "abi": "value"
@@ -27270,6 +27021,39 @@
       ]
     },
     {
+      "symbol": "w_bigint_sub_ordered_raw",
+      "native": {
+        "symbol": "w_bigint_sub_ordered_raw",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 4,
+        "source": "core/runtime/bigint_rt.w"
+      },
+      "call_modes": [
+        "ccall_nobox"
+      ]
+    },
+    {
       "symbol": "w_bigint_tdiv",
       "native": {
         "symbol": "w_bigint_tdiv",
@@ -27514,6 +27298,35 @@
           }
         ],
         "arity": 2,
+        "source": "core/runtime/bigint_rt.w"
+      },
+      "call_modes": [
+        "ccall_nobox"
+      ]
+    },
+    {
+      "symbol": "w_bigint_xor_wide_raw",
+      "native": {
+        "symbol": "w_bigint_xor_wide_raw",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 3,
         "source": "core/runtime/bigint_rt.w"
       },
       "call_modes": [
@@ -45895,6 +45708,35 @@
       ]
     },
     {
+      "symbol": "w_rt_bigint_div_half",
+      "native": {
+        "symbol": "w_rt_bigint_div_half",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 3,
+        "source": "core/runtime/bigint_div_fft_gmp.w"
+      },
+      "call_modes": [
+        "ccall_nobox"
+      ]
+    },
+    {
       "symbol": "w_rt_bigint_div_release_recip_thread",
       "native": {
         "symbol": "w_rt_bigint_div_release_recip_thread",
@@ -45930,6 +45772,39 @@
           }
         ],
         "arity": 1,
+        "source": "core/runtime/bigint_div_fft_gmp.w"
+      },
+      "call_modes": [
+        "ccall_nobox"
+      ]
+    },
+    {
+      "symbol": "w_rt_bigint_div_word",
+      "native": {
+        "symbol": "w_rt_bigint_div_word",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 4,
         "source": "core/runtime/bigint_div_fft_gmp.w"
       },
       "call_modes": [
@@ -46075,6 +45950,101 @@
       ]
     },
     {
+      "symbol": "w_rt_bigint_mod_equal",
+      "native": {
+        "symbol": "w_rt_bigint_mod_equal",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 4,
+        "source": "core/runtime/bigint_div_fft_gmp.w"
+      },
+      "call_modes": [
+        "ccall_nobox"
+      ]
+    },
+    {
+      "symbol": "w_rt_bigint_mod_half",
+      "native": {
+        "symbol": "w_rt_bigint_mod_half",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 3,
+        "source": "core/runtime/bigint_div_fft_gmp.w"
+      },
+      "call_modes": [
+        "ccall_nobox"
+      ]
+    },
+    {
+      "symbol": "w_rt_bigint_mod_word",
+      "native": {
+        "symbol": "w_rt_bigint_mod_word",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 4,
+        "source": "core/runtime/bigint_div_fft_gmp.w"
+      },
+      "call_modes": [
+        "ccall_nobox"
+      ]
+    },
+    {
       "symbol": "w_rt_bigint_mul_dispatch",
       "native": {
         "symbol": "w_rt_bigint_mul_dispatch",
@@ -46142,6 +46112,39 @@
           }
         ],
         "arity": 5,
+        "source": "core/runtime/bigint_rt.w"
+      },
+      "call_modes": [
+        "ccall_nobox"
+      ]
+    },
+    {
+      "symbol": "w_rt_bigint_mul_split_small",
+      "native": {
+        "symbol": "w_rt_bigint_mul_split_small",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          },
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 4,
         "source": "core/runtime/bigint_rt.w"
       },
       "call_modes": [

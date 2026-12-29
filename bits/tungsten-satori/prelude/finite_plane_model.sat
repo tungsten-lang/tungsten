@@ -1,0 +1,59 @@
+-- Construct the operators. The parameter set and the two
+-- contractions need no choice of linear coordinates.
+import finite_plane_commutator
+
++ fpl.turn (d : ℕ) (F G L : α → ℕ → ℝ)
+    (T : (ℕ → ℝ) → ℕ → ℝ) (h : fpl.act d F G L T)
+    (x : α) (u : ℕ → ℝ) (i j : α)
+    (e : ∀ z, finite_l2.dot d u z = finite_l2.dot d (F i) z + finite_l2.dot d (G j) z) :
+    finite_l2.dot d (T (G x)) u = finite_l2.dot d (L x) (G i) + finite_l2.dot d (L x) (F j)
+  rw [fpl.right d F G u i j e,h.2.2.2.1,h.2.2.2.2]
+
++ fpl.rotated (d : ℕ) (F G : α → ℕ → ℝ) (s : fpl.span d F G)
+    (u : ℕ → ℝ) (i j : α)
+    (e : ∀ z, finite_l2.dot d u z = finite_l2.dot d (F i) z + finite_l2.dot d (G j) z)
+    (p : fhn.pair d F G) (w : ℕ → ℝ) (a : ∀ y, finite_l2.dot d w (F y) = finite_l2.dot d u (G y))
+    (b : ∀ y, finite_l2.dot d w (G y) = finite_l2.dot d u (F y)) (z : ℕ → ℝ) :
+    finite_l2.dot d w z = finite_l2.dot d (G i) z + finite_l2.dot d (F j) z
+  obtain ⟨k,l,c⟩ := s z
+  have r := fpl.right d F G z k l c
+  rw [r,r (G i),r (F j),a,b,e,e (F l),p.1 i l,p.1 j k,p.2 i k,p.2 j l]; ring
+
++ fpl.model (d : ℕ) (B : α → α → ℕ → ℝ) (o r : α) (s : fpl.span d (B o) (B r))
+    (p : fhn.pair d (B o) (B r))
+    (e : ∀ i j z, finite_l2.dot d (B i j) z = finite_l2.dot d (B j i) z)
+    (m : ∀ i j x y, finite_l2.dot d (B i x) (B j y) = finite_l2.dot d (B j x) (B i y)) :
+    ∃ T, fpl.laws d (B o) (B r) T ∧ (∀ x z, finite_l2.dot d (T o (B r x)) z = finite_l2.dot d (B r x) z) ∧
+      ∀ i x z, finite_l2.dot d (T i (B o x)) z = finite_l2.dot d (B i x) z
+  obtain ⟨S,a⟩ := fpl.flipper d (B o) (B r) s p
+  have b : ∀ i, ∃ t, fpl.act d (B o) (B r) (B i) t
+    intro i; exact fpl.make d (B o) (B r) (B i) s p S a (m i o) (m i r)
+  obtain ⟨T,h⟩ := choice.function (fun i t => fpl.act d (B o) (B r) (B i) t) b
+  have f : ∀ i x z, finite_l2.dot d (T i (B o x)) z = finite_l2.dot d (B i x) z
+    intro i; exact (h i).2.2.1
+  have g : ∀ i x u j k, (∀ z, finite_l2.dot d u z = finite_l2.dot d (B o j) z+finite_l2.dot d (B r k) z) →
+      finite_l2.dot d (T i (B r x)) u = finite_l2.dot d (B i x) (B r j)+finite_l2.dot d (B i x) (B o k)
+    intro i; exact fpl.turn d (B o) (B r) (B i) (T i) (h i)
+  have q : ∀ j y u v, (∀ z, finite_l2.dot d (B j y) z = finite_l2.dot d (B o u) z+finite_l2.dot d (B r v) z) →
+      ∀ z, finite_l2.dot d (T j (B r y)) z = finite_l2.dot d (B o v) z+finite_l2.dot d (B r u) z
+    intro j y u v t z
+    have l := fpl.rotated d (B o) (B r) s (B j y) u v t p (T j (B r y)) ((h j).2.2.2.1 y) ((h j).2.2.2.2 y) z
+    linarith
+  have l : ∀ x z, finite_l2.dot d (T o (B r x)) z = finite_l2.dot d (B r x) z
+    intro x z; apply fpl.dual d (B o) (B r) s (T o (B r x)) (B r x)
+    · intro y; rw [(h o).2.2.2.1,p.2]
+    intro y; rw [(h o).2.2.2.2,p.1]
+  refine ⟨T,?_,l,f⟩
+  refine ⟨s,by intro i; exact (h i).1,by intro i; exact (h i).2.1,?_,?_,?_,?_,?_⟩
+  · intro x y; apply fpl.ext d _ _ ((h x).1 (B o y)) ((h y).1 (B o x))
+    intro z; rw [f,f y,e]
+  · intro x y; apply fpl.ext d _ _ ((h x).1 (B r y)) ((h y).1 (B r x))
+    intro z; obtain ⟨i,j,t⟩ := s z
+    rw [g x y z i j t,g y x z i j t,e x y,e x y (B o j)]
+  · intro i j x y
+    rw [f,f j x,finite_l2.dot_comm d (B i x),finite_l2.dot_comm d (B j x),f j y,f i y,m]
+  · intro i j x y; obtain ⟨u,v,t⟩ := s (B j y)
+    rw [g i x _ v u (q j y u v t),f i x,finite_l2.dot_comm d (B i x) (T j (B o y)),f j y,t,finite_l2.dot_comm d (B o u),finite_l2.dot_comm d (B r v)]; ring
+  intro i j x y; obtain ⟨u,v,t⟩ := s (B j y)
+  have l : ∀ z, finite_l2.dot d (T j (B o y)) z = finite_l2.dot d (B o u) z+finite_l2.dot d (B r v) z := by intro z; rw [f,t]
+  rw [g i x _ u v l,f i x,finite_l2.dot_comm d (B i x) (T j (B r y)),q j y u v t,finite_l2.dot_comm d (B o v),finite_l2.dot_comm d (B r u)]; ring

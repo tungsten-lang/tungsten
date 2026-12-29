@@ -1,0 +1,48 @@
+-- Extraction uses projection. Replay of a supplied witness follows
+-- the unexpanded rule and verifies the arity constraints directly.
+import log_rule_replay
+
+-> mlp.find (d : ℕ) (f : qp.Rule) (t : pg.Test) : fw.Cert :=
+  fw.search (mlp.compile d f) t
+
+-> fw.rates (w : fw.Cert) : ℝ × ℝ := (exp (fw.val w.xs.lo),exp (fw.val w.ys.lo))
+
++ mlp.run_iff (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (t : pg.Test) :
+    fme.run (mlp.compile d f) t ↔ mlp.rule d f t
+  rw [fme.run_at,mlp.projection d f k,mlp.rule_iff,mr.rule_iff]
+
++ mlp.sound (d : ℕ) (f : qp.Rule) (t : pg.Test) (w : fw.Cert) (h : mlp.check d f t w) :
+    mlp.rule d f t
+  have a := (mlp.check_at d f t w).mp h
+  exact (mlp.run_iff d f a.1 t).mp (fw.valid_sound _ _ _ a.2).1
+
++ mlp.verified (d : ℕ) (f : qp.Rule) (t : pg.Test) (w : fw.Cert) (h : mlp.check d f t w) :
+    qp.simultaneous d f (fw.rates w)
+  have a := (mlp.check_at d f t w).mp h
+  exact (mlp.model d f a.1 (fw.val w.xs.lo) (fw.val w.ys.lo)).mp (fw.valid_sound _ _ _ a.2).2
+
++ mlp.complete (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (t : pg.Test) (h : mlp.rule d f t) :
+    mlp.check d f t (mlp.find d f t)
+  unfold mlp.find; apply (mlp.check_at _ _ _ _).mpr
+  exact ⟨k,fw.search_ok _ _ ((mlp.run_iff d f k t).mpr h)⟩
+
++ mlp.check_iff (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (t : pg.Test) :
+    mlp.check d f t (mlp.find d f t) ↔ mlp.rule d f t
+  exact ⟨mlp.sound d f t _,mlp.complete d f k t⟩
+
++ mlp.certified (d : ℕ) (f : qp.Rule) (k : mlp.ready f) (t : pg.Test) (s : ℝ) (hs : 0 < s) :
+    (∃ w, mlp.check d f t w) ↔ pg.large (qp.attained d s f) t
+  rw [←mlp.rates d f t s hs]; constructor
+  · intro h; obtain ⟨w,a⟩ := h; exact mlp.sound d f t w a
+  · intro h; exact ⟨mlp.find d f t,mlp.complete d f k t h⟩
+
++ mlp.one_pair (f : qp.Rule) (t : pg.Test) (w : fw.Cert) (h : mlp.check 0 f t w) :
+    ∀ d, qp.simultaneous d f (fw.rates w)
+  exact (qp.common f _).mp (mlp.verified 0 f t w h)
+
++ mlp.one_certificate (f : qp.Rule) (k : mlp.ready f) (t : pg.Test) :
+    (∀ d, mlp.rule d f t) ↔ ∃ w, ∀ d, mlp.check d f t w
+  constructor
+  · intro a; refine ⟨mlp.find 0 f t,?_⟩; intro d
+    exact mlp.reuse 0 d (by intro j; rfl) f t _ (mlp.complete 0 f k t (a 0))
+  · intro a; obtain ⟨w,h⟩ := a; intro d; exact mlp.sound d f t w (h d)

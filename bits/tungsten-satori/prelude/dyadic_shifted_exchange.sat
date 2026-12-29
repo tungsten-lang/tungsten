@@ -1,0 +1,60 @@
+-- Replace the two matching blocks by integral pairings. All scalar
+-- terms use a single unit each, even before taking tensor powers.
+import dyadic_paired_forms
+import dyadic_shifted_units
+import dyadic_scalar_exchange
+
++ xy.cross_map (d k : ℕ) (p : 2 ≤ d) (a : 0 < k) :
+    xw.from d (xz.third k) (xy.at (d+2) (xy.cross k))
+  have r : dsa.int (1:ℝ) := ⟨1,int_cast_one.real.symm⟩
+  have s : dsa.int (16:ℝ) := ⟨16,by decide⟩
+  have t : dsa.int (-(2:ℝ)) := dsa.neg 2 ⟨2,by decide⟩
+  have b : ∀ x i, dsa.int (xy.affine k (-xy.m k) 1 (fun j => xw.R j x) i)
+    intro x i; exact xy.affine_int k _ _ (dsa.neg _ (xy.num k)) r _ (by intro j; exact dsa.bit _) i
+  have e : ∀ x i, dsa.int (xy.affine k 16 (-2) (fun j => xw.R j x) i)
+    intro x i; exact xy.affine_int k _ _ s t _ (by intro j; exact dsa.bit _) i
+  have l : ∀ x i, dsa.int (xw.L i x) := by intro x i; exact dsa.bit _
+  have u := xy.block d k p a (fun x i => xw.L i x) (fun x => xy.affine k (-xy.m k) 1 (fun j => xw.R j x)) (fun x i => xw.L i x) (fun x => xy.affine k 16 (-2) (fun j => xw.R j x)) l b l e
+  obtain ⟨W,w,f⟩ := u; refine ⟨W,w,?_⟩; intro x; rw [f]
+  change (∑ j < k, xw.A (d+2) x j*xy.affine k (-xy.m k) 1 (xw.B x) j)*
+    (∑ i < k, xw.C x i*xy.affine k 16 (-2) (xw.D x) i) = xy.at (d+2) (xy.cross k) x
+  rw [xy.pairing,xy.pairing]; unfold xy.at; unfold xy.cross; ring
+
+-> xy.source (k : ℕ) : db.Old :=
+  xz.bundle (db.old.add (xz.matchings k) db.old.one) db.old.one db.old.one k
+
++ xy.realize (d k : ℕ) (p : 2 ≤ d) (a : 0 < k) :
+    xw.from d (xy.source k) (fun x => 16*xy.m k*da.value (d+2) (xw.form k 2 3) x)
+  have t : dsa.int (-(16*xy.m k)) := dsa.neg _ (dsa.mul 16 _ (by exact ⟨16,by decide⟩) (xy.num k))
+  have r := xw.scale d _ _ (xw.reverse d k p a) _ t
+  have s := xw.add d _ _ _ _ (xw.add d _ _ _ _ r (xy.cross_map d k p a)) (xy.extra_map d p k)
+  let F := fun i j => xy.at (d+2) (fun a b c e => xy.pair k a b c e i j)
+  let G := fun i => xy.at (d+2) (fun a b c e => xy.diag k a b c e i)
+  have u := xz.attach d _ db.old.one db.old.one _ F G s (by rw [F_def]; exact xy.pair_map d p k) (by rw [G_def]; exact xy.diag_map d p k) k
+  obtain ⟨W,w,f⟩ := u; refine ⟨W,w,?_⟩; intro x
+  unfold xy.source; unfold xz.matchings; rw [f,F_def,G_def,xw.target (d+2) k (by omega) x]
+  exact xy.identity k (xw.A (d+2) x) (xw.B x) (xw.C x) (xw.D x)
+
++ db.shifted_exchange (d k : ℕ) (p : 2 ≤ d) (a : 0 < k) (e : k ≠ 8) :
+    db.oldBelow d (xw.lines k 2 3) (xy.source k)
+  have m := da.finite_product _ _ (dj.finite k (dj.ends 0 2)) (dj.finite k (dj.ends 1 3))
+  have y : 16*xy.m k ≠ 0
+    have t : (k:ℝ) ≠ 8
+      intro h; apply e
+      have l : ((8:ℕ):ℝ) = 8 := by decide
+      have u := (cast_le.real k 8).mp (by rw [l,h]; decide)
+      have v := (cast_le.real 8 k).mp (by rw [l,h]; decide)
+      omega
+    unfold xy.m; intro h; apply t; linarith
+  have i := xw.lines_iso d k 2 3 a (by omega) (by omega)
+  exact xw.scaled_below d _ _ _ i m _ y (xy.realize d k p a)
+
++ db.shifted_bound (d k : ℕ) (p : 2 ≤ d) (a : 0 < k) (e : k ≠ 8)
+    (V : db.Old → ℝ) (v : sc.Val db.old (db.oldBelow d) V) :
+    V (dal.edge 0 2 k)*V (dal.edge 1 3 k) ≤
+    V (dal.edge 0 3 k)*V (dal.edge 1 2 k)+V (dal.edge 2 3 k)*V (dal.edge 0 1 k) +
+    (k:ℝ)*((k:ℝ)+1)/2+1
+  have h := v.mono _ _ (db.shifted_exchange d k p a e)
+  unfold xy.source at h; rw [xz.bundle_price d V v,v.one] at h
+  unfold xz.matchings at h; unfold xz.third at h; unfold xw.lines at h
+  rw [v.add,v.add,v.mul,v.mul,v.mul,v.one] at h; linarith

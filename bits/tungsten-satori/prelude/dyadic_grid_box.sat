@@ -1,0 +1,68 @@
+-- Restrict a finite grid to a translated box. There is no condition
+-- on coordinates above the last active site, which the grid sets to 0.
+import dyadic_active_sites
+
++ dm.box (a b c : ℕ → ℕ) (n : ℕ) :
+    ∀ F G : (ℕ → ℕ) → ℝ, (∀ x, F x = if ∀ s < n, a s ≤ x s ∧ x s < a s+b s
+      then G (fun s => x s - a s) else 0) →
+    db.grid (fun s => a s + (b s + c s)) n F = db.grid b n G
+  induction n with F G h n ih F G h
+  · have t : ∀ s < 0, a s ≤ 0 ∧ 0 < a s+b s := by intro s hs; omega
+    simp only [db.grid,h,if_pos t]; congr 1; funext s; omega
+  · rw [succ_eq_add_one.nat] at h ⊢
+    simp only [db.grid]; rw [sum_below.split.real,sum_below.split.real]
+    have out : ∀ j, (j < a n ∨ a n+b n ≤ j) →
+        db.grid (fun s => a s + (b s + c s)) n (fun q => F (fun s => if s = n then j else q s)) = 0
+      intro j hj; apply dr.grid_zero; intro q; rw [h]; apply if_neg
+      intro bad; have e := bad n (by omega); rw [if_pos (by rfl)] at e; omega
+    have lo : (∑ j < a n, db.grid (fun s => a s + (b s + c s)) n
+        (fun q => F (fun s => if s = n then j else q s))) = 0
+      apply sum_below.eq_zero.real; intro j hj; exact out j (by left; exact hj)
+    have hi : (∑ j < c n, db.grid (fun s => a s + (b s + c s)) n
+        (fun q => F (fun s => if s = n then a n+(b n+j) else q s))) = 0
+      apply sum_below.eq_zero.real; intro j hj; exact out _ (by right; omega)
+    rw [lo,hi,zero_add.real,add_zero.real]
+    apply sum_below.congr; intro j hj; apply ih; intro x
+    rw [h]
+    have e : (∀ s < n+1, a s ≤ (if s = n then a n+j else x s) ∧
+          (if s = n then a n+j else x s) < a s+b s) ↔
+        (∀ s < n, a s ≤ x s ∧ x s < a s+b s)
+      constructor
+      · intro p s hs; have q := p s (by omega); rw [if_neg (by omega)] at q; exact q
+      · intro p s hs; by_cases t : s = n
+        · rw [if_pos t,t]; omega
+        · rw [if_neg t]; exact p s (by omega)
+    rw [e]
+    have v : (fun s => (if s = n then a n+j else x s) - a s) =
+        (fun s => if s = n then j else x s-a s)
+      funext s; by_cases t : s = n
+      · rw [if_pos t,if_pos t,t]; omega
+      · rw [if_neg t,if_neg t]
+    rw [v]
+
++ dm.grid_add (m : ℕ → ℕ) (n : ℕ) :
+    ∀ F G H : (ℕ → ℕ) → ℝ, (∀ x, F x = G x + H x) →
+    db.grid m n F = db.grid m n G + db.grid m n H
+  induction n with F G H h n ih F G H h
+  · exact h (fun _ => 0)
+  · rw [succ_eq_add_one.nat]; simp only [db.grid]
+    apply sum_below.add.real; intro j hj; apply ih; intro x; exact h _
+
++ dm.grid_split (m t : ℕ → ℕ) (n : ℕ) (F G H : (ℕ → ℕ) → ℝ)
+    (h : ∀ x, F x = (if ∀ s < n, x s < m s then G x else 0) +
+      (if ∀ s < n, m s ≤ x s then H (fun s => x s-m s) else 0)) :
+    db.grid (fun s => m s+t s) n F = db.grid m n G + db.grid t n H
+  have a := dm.box (fun _ => 0) m t n (fun x => if ∀ s < n, x s < m s then G x else 0) G
+  have b := dm.box m t (fun _ => 0) n
+    (fun x => if ∀ s < n, m s ≤ x s ∧ x s < m s+t s then H (fun s => x s-m s) else 0) H
+  simp only [zero_add.nat,sub_zero.nat] at a
+  simp only [add_zero.nat] at b
+  have p : (∀ x : ℕ → ℕ, (if ∀ s < n, x s < m s then G x else 0) =
+      (if ∀ s < n, 0 ≤ x s ∧ x s < m s then G x else 0))
+    intro x; congr 1; apply da.check; intro s hs; constructor <;> intro u <;> omega
+  rw [←a p,←b (by intro x; trivial)]
+  have r := dm.grid_add (fun s => m s+t s) n F
+    (fun x => if ∀ s < n, x s < m s then G x else 0)
+    (fun x => if ∀ s < n, m s ≤ x s then H (fun s => x s-m s) else 0) h
+  rw [r]; congr 1; apply dt.grid_eq; intro x hx; congr 1
+  apply da.check; intro s hs; have y := hx s hs; constructor <;> intro u <;> omega

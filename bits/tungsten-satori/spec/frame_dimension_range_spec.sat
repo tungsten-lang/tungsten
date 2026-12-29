@@ -1,0 +1,37 @@
+import frame_dimension_range
+
++ frd.small : sqf.exists_at 2 ∧ sqf.exists_at 3 ∧ sqf.exists_at 7 ∧ sqf.exists_at 23
+  exact ⟨(sqf.small 2 (by decide) (by decide)).mpr (by decide),
+    (sqf.small 3 (by decide) (by decide)).mpr (by decide),
+    (sqf.small 7 (by decide) (by decide)).mpr (by decide),
+    (sqf.small 23 (by decide) (by decide)).mpr (by decide)⟩
+
++ frd.exception : ¬sqf.rational (2+frs.phi) (1+frs.phi*1)
+  exact sqf.irrational_three 6 frs.ico frs.ico _ _ (2+frs.phi) frs.three (by decide) (by linarith [frs.positive]) (by linarith [frs.positive]) (by linarith [frs.relation])
+
++ frd.next (k : ℕ) (t : 23 < k) (h : sqf.exists_at k) : 47 ≤ k
+  by_contra bad
+  obtain a | a := (sqf.small k (by omega) (by omega)).mp h
+  · omega
+  · obtain b | b := a
+    · omega
+    · obtain c | c := b <;> omega
+
+-- Here k+2 is a square. Only the parity argument excludes it.
++ frd.even (A B : ℕ → ℕ → ℝ) : ¬sqf.frame 34 595 A B 35 1
+  intro h
+  have t := sqf.even_rank 34 595 (by decide) A B 35 1 h (by decide) 3 (by decide)
+  omega
+
++ frd.edge : 47+2 = (2*3+1:ℕ)^2
+  decide
+
++ frd.fixed (k n : ℕ) (a : 1 < k) (y : 2*n = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (d e : ℝ) (l : 0 < d) (g : 0 < e)
+    (p : sqf.frame k n A B d e)
+    (h : mxp.score (k:ℝ) (mfl.charge k n) < mkc.opt) :
+    k = 23 ∧ n = 276 ∧ d = 24*e
+  have w := (sqf.best k n a y A B d e l g p).2.1.mp h
+  have z := sqf.any_ratio k n a y A B d e l g p
+  have b : ((23:ℕ):ℝ) = 23 := by decide
+  rw [w,b] at z; rw [w] at y; exact ⟨w,by omega,by linarith⟩

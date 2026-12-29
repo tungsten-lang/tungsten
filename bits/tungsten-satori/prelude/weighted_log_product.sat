@@ -1,0 +1,52 @@
+-- A two-term weighted product bound. Keep the weights arbitrary
+-- so the same argument can be specialized to integer certificates.
+import realx
+
++ wlp.tangent (x N p t : ℝ) (a : 0 < x) (b : 0 < N) (c : 0 < p) (d : 0 < t) :
+    N*p*(log x+log t-log (N*p)) ≤ x*t-N*p
+  have u := mul_pos.real _ _ a d; have v := mul_pos.real _ _ b c
+  have h := log_le_sub_one (x*t/(N*p)) (div_pos.real _ _ u v)
+  rw [log_div _ _ u v,log_mul _ _ a d] at h
+  have k := mul_le_mul_of_nonneg_right.real _ _ (N*p) h (by linarith)
+  linarith [mul_div_cancel.real (x*t) (N*p) (by linarith)]
+
++ wlp.mean (x y N p q : ℝ) (a : 0 < x) (b : 0 < y) (c : 0 < p) (d : 0 < q) (h : x+y ≤ N) :
+    p*log x+q*log y+(p+q)*log (p+q) ≤ p*log (N*p)+q*log (N*q)
+  have v : 0 < N := by linarith
+  have t := wlp.tangent x N p (p+q) a v c (by linarith)
+  have u := wlp.tangent y N q (p+q) b v d (by linarith)
+  have z := mul_le_mul_of_nonneg_right.real _ _ (p+q) h (by linarith)
+  by_contra bad
+  have f : p*log (N*p)+q*log (N*q) < p*log x+q*log y+(p+q)*log (p+q) := by linarith
+  linarith [mul_lt_mul_of_pos_left.real _ _ N f v]
+
+-- All real inequalities in the numerical side condition can be
+-- replaced by this one comparison of positive natural powers.
+-> wlp.test (N p q L K : ℕ) : Prop :=
+  (N*p)^(p*L)*(N*q)^(q*L) ≤ (p+q)^((p+q)*L)*2^K
+
++ wlp.log_pair (a b m n : ℕ) (x : 0 < a) (y : 0 < b) :
+    log ((a^m*b^n:ℕ):ℝ) = (m:ℝ)*log (a:ℝ)+(n:ℝ)*log (b:ℝ)
+  have u := (cast_pos.real _).mpr x; have v := (cast_pos.real _).mpr y
+  rw [cast_mul.real,cast_pow.real,cast_pow.real,log_mul _ _ (pow_pos.real _ m u) (pow_pos.real _ n v)]
+  rw [log_pow _ _ u,log_pow _ _ v]
+
++ wlp.log_test (N p q L K : ℕ) (a : 0 < N) (b : 0 < p) (c : 0 < q) :
+    wlp.test N p q L K ↔
+    (p:ℝ)*(L:ℝ)*log ((N:ℝ)*(p:ℝ))+(q:ℝ)*(L:ℝ)*log ((N:ℝ)*(q:ℝ)) ≤
+      ((p:ℝ)+(q:ℝ))*(L:ℝ)*log ((p:ℝ)+(q:ℝ))+(K:ℝ)*log 2
+  have f := mul_pos.nat _ _ a b; have g := mul_pos.nat _ _ a c
+  have h : 0 < p+q := by omega
+  have x := mul_pos.nat _ _ (pow_pos.nat _ (p*L) f) (pow_pos.nat _ (q*L) g)
+  have y := mul_pos.nat _ _ (pow_pos.nat _ ((p+q)*L) h) (pow_pos.nat 2 K (by decide))
+  have e : ((2:ℕ):ℝ) = 2 := by decide
+  unfold wlp.test; rw [←cast_le.real,←log_le_log _ _ ((cast_pos.real _).mpr x) ((cast_pos.real _).mpr y)]
+  rw [wlp.log_pair _ _ _ _ f g,wlp.log_pair _ 2 _ _ h (by decide)]
+  simp only [cast_mul.real,cast_add.real,e]
+
++ wlp.bound (N p q L K : ℕ) (a : 0 < N) (b : 0 < p) (c : 0 < q)
+    (fit : wlp.test N p q L K) (x y : ℝ) (u : 0 < x) (v : 0 < y) (h : x+y ≤ (N:ℝ)) :
+    (L:ℝ)*((p:ℝ)*log x+(q:ℝ)*log y) ≤ (K:ℝ)*log 2
+  have t := wlp.mean x y (N:ℝ) (p:ℝ) (q:ℝ) u v ((cast_pos.real _).mpr b) ((cast_pos.real _).mpr c) h
+  have r := (wlp.log_test N p q L K a b c).mp fit
+  linarith [mul_le_mul_of_nonneg_left.real _ _ (L:ℝ) t (cast_nonneg.real L)]

@@ -1,0 +1,10 @@
+import finite_crossed_energy
+
++ svt.energy (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (s : ∀ t < d, smq.sym (M t))
+    (c : fbt.cross k d M) (g : fsv.simplex k d M)
+    (P X : ℕ → ℕ → ℝ) (h : fsv.inv k (fbt.total d M) P X) :
+    smq.tr k P ≤ smq.inner d (fsv.avg k M X) (fsv.avg k M X)
+  rw [fsv.energy k d M s c g _ P X (by rfl) h]
+  have a : 0 ≤ ∑ t < d, (smq.inner k X (M t))^2
+    apply sum_nonneg.real; intro i hi; nlinarith
+  linarith

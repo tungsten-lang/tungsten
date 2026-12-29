@@ -1,0 +1,45 @@
+import simple_walsh_optimum
+import frame_small_examples
+import simple_mod_eight
+
++ bdt.integer : 6*20*20 = 6*20+((6+1)*32+6^2+6*20)*6
+  decide
+
++ bdt.rational :
+    (17/3:ℝ)*20*20 = (17/3)*20+((17/3+1)*32+(17/3)^2+(17/3)*20)*6 + 2/3
+  decide
+
++ bdt.empty : ¬spn.exists_at 6 21
+  intro t; obtain ⟨A,B,h⟩ := t; exact spn.no_six A B h
+
++ bdt.cost (y : ℝ) : ¬sfm.realizes 6 21 1 y
+  intro t; obtain ⟨U,V,A,B,C,D,h⟩ := t
+  have b := sfm.six_rank 1 y (by decide) 21 U V A B C D h; omega
+
++ bdt.border : wbr.fit 7 27 6
+  let Y := fun i j => frs.right i j/2
+  have t : spn.frame 7 28 frs.left Y := by rw [Y_def]; decide
+  have n : sel.count 28 (sws.bad 7 frs.left Y) = 0
+    have l : ∀ i < 28, finite_l2.dot 7 (frs.left i) (Y i) = 3 := by rw [Y_def]; decide
+    unfold sel.count; apply sum_below.eq_zero.nat; intro i hi
+    change sel.hit (fpar.exception (finite_l2.dot 7 (frs.left i) (Y i))) = 0
+    rw [l i hi]; unfold sel.hit
+    rw [if_neg (by intro p; exact fpar.incompatible 3 ⟨0,1,by decide⟩ p)]
+  exact spn.border 7 28 0 26 6 (by decide) (by decide) _ _ t n (by decide) (by decide) (by decide)
+
++ bdt.band : wbr.gate 6 21 6 ∧ ¬forr.test 6 20 32
+  decide
+
++ bdt.other : wbr.gate 9 45 8 ∧ wbr.gate 11 66 9 ∧ wbr.gate 17 153 11
+  decide
+
++ bdt.nine (A B : ℕ → ℕ → ℝ) (h : spn.frame 9 45 A B) :
+    sel.count 45 (sws.bad 9 A B) = 0
+  have z := spn.optimal 9 45 8 (by decide) (by decide) A B h (by decide)
+  omega
+
++ bdt.hit (A B : ℕ → ℕ → ℝ) (h : spn.frame 10 55 A B)
+    (e : 0 < sel.count 55 (sws.bad 10 A B)) :
+    9 ≤ swt.hits 10 55 2 A B
+  have f := spn.eight 10 55 1 (by decide) (by decide) A B h (by omega) (by decide)
+  omega

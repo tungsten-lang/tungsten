@@ -511,9 +511,9 @@
     if body.tag != :lam || !["real", "rat"].include?(body.ty.name)
       return nil
     ty = body.ty
-    # The binary decic needs eleven coordinates. Above nine variables
+    # A binary form of degree k has k+1 coordinates. Above nine variables
     # restrict the search to a single copy with a small stabilizer.
-    width = @extension == :input ? 11 : 8
+    width = @extension == :input ? 23 : 8
     while body.tag == :lam && axes.size < width && ty_eq(body.ty, ty)
       opened = dest_lam_fresh(body, axes)
       body = opened[1]
@@ -536,6 +536,8 @@
           result = certificate.input_minimum()
           if certificate.uses_carrier
             @needs_carrier = true
+          if certificate.uses_f4
+            @needs_f4 = true
           if certificate.uses_strings
             @needs_strings = true
           if certificate.uses_rank
@@ -635,6 +637,9 @@
             if @cross != :bounds
               @session.run_import("algebra.sl2_diagram")
               out[0] += "\nimport algebra.sl2_diagram"
+          if @needs_f4 && !out[0].include?("import algebra.quotient_f4")
+            @session.run_import("algebra.quotient_f4")
+            out[0] += "\nimport algebra.quotient_f4"
           if @needs_strings && !out[0].include?("import algebra.sl2_cubic")
             @session.run_import("algebra.sl2_cubic")
             out[0] = out[0].replace("algebra.metric_gap","algebra.sl2_cubic")

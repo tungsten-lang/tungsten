@@ -1,0 +1,36 @@
+-- Subtract one omitted row after squaring. This gives independent
+-- evaluation functionals on every proper sublist of a sign pairing.
+import finite_dot_square
+import finite_hyperplane_dot
+import simple_pairing_minor
+
++ spn.subrank (k r d m : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame k r A B)
+    (S : ℕ → ℕ) (b : ∀ i < m, S i < r) (e : ∀ i < m, ∀ j < m, S i = S j → i = j)
+    (z : m < r) (U V : ℕ → ℕ → ℝ)
+    (g : ∀ i < r, ∀ j < m, finite_l2.dot d (U i) (V j) = (finite_l2.dot k (A i) (B (S j)))^2) : m ≤ d
+  obtain ⟨T,p,_⟩ := sel.outside r m 1 S (by omega)
+  obtain ⟨t,a⟩ := p 0 (by decide)
+  let c := fun i => (finite_l2.dot k (A (S i)) (B (S i)))^2-1
+  let X := fun i => fdj.scale (1/c i) (fun l => U (S i) l-1*U (T 0) l)
+  apply fbi.bound d m X V
+  intro i hi j hj
+  rw [X_def,fdj.left,fp.subtract,g _ (b i hi) j hj,g _ t j hj,(h _ t _ (b j hj)).mpr (a j hj)]
+  by_cases q : i = j
+  · have u : c i ≠ 0
+      intro f; rw [c_def] at f
+      exact (h _ (b i hi) _ (b i hi)).mp (by linarith) (by rfl)
+    rw [if_pos q,←q,one_mul.real]
+    rw [c_def] at u ⊢
+    exact mul_div_cancel.real 1 _ u
+  · rw [if_neg q,(h _ (b i hi) _ (b j hj)).mpr (by intro v; exact q (e i hi j hj v))]; ring
+
++ spn.hyperplane (d r m : ℕ) (A B : ℕ → ℕ → ℝ) (h : spn.frame (d+1) r A B)
+    (S : ℕ → ℕ) (b : ∀ i < m, S i < r) (e : ∀ i < m, ∀ j < m, S i = S j → i = j)
+    (z : m < r) (w : ℕ → ℝ) (p : ℕ) (v : p < d+1) (a : w p ≠ 0)
+    (g : ∀ i < m, finite_l2.dot (d+1) (B (S i)) w = 0) : 2*m ≤ d*(d+1)
+  obtain ⟨L,R,u⟩ := fqt.restrict d p v w a
+  obtain ⟨X,Y,f⟩ := fqt.squares d
+  have s : m ≤ fwt.width d 2
+    apply spn.subrank (d+1) r _ m A B h S b e z (fun i => X (L (A i))) (fun j => Y (R (B (S j))))
+    intro i hi j hj; rw [f,u _ _ (g j hj)]
+  rw [←fwt.triangle]; omega

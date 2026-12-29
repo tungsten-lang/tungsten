@@ -9,6 +9,23 @@ import subprocess
 import tempfile
 
 
+def color(open_case):
+    # The full interval is symmetric. A certificate must also cover
+    # the reflected choices skipped by the decision-only search.
+    n = 57 if open_case else 58
+    return [[sign * (start + j * step) for j in range(width)]
+            for width, sign in ((3, 1), (8, -1))
+            for step in range(1, n)
+            for start in range(1, n + 1 - (width - 1) * step)]
+
+
+def reversed_color(open_case):
+    # At most three true and four false variables. Exercise the
+    # opposite polarity with quadruple exclusions.
+    vertices = range(1, 8 if open_case else 9)
+    return [[-x for x in c] for c in combinations(vertices, 4)] + list(combinations(vertices, 5))
+
+
 def matching(open_case):
     rows = [[10, 11], [-10, 12], [-11, 12], [-13]]
     # The three vertices are visible only after resolution and propagation.
@@ -364,8 +381,27 @@ def mycielski(open_case):
 
 def independent(open_case):
     # Demand four true vertices in two edges plus an isolated vertex.
-    n, k = 5, 4
     rows = [[-1, -2]] + ([] if open_case else [[-3, -4]])
+    return exact_count(rows, 5, 4)
+
+
+def subset_packing(points, demand):
+    n = 1 << points
+    rows = [[-1-a, -1-b] for a, b in combinations(range(n), 2)
+            if (a ^ b).bit_count() == 1 or
+            ((a ^ b).bit_count() == 2 and a.bit_count() == b.bit_count())]
+    return exact_count(rows, n, demand)
+
+
+def subset_layers(open_case):
+    rows = subset_packing(5, 7)
+    if open_case:
+        # Without this insertion edge a seventh vertex fits.
+        rows.remove([-1, -2])
+    return rows
+
+
+def exact_count(rows, n, k):
     prev = []
     v = n+1
     for x in range(1, n+1):
@@ -930,7 +966,9 @@ def exercise(binary, checker, folder, fixture, arm=None):
             env["WASSAT_DRAT_ARM"] = arm
         cmd = [binary, cnf, "--sequential", "--drat", proof]
     else:
-        modes = {balance: "matching", partial_hall: "hall", triple_capacity: "hall", wide_resource: "resource",
+        modes = {reversed_color: "color", subset_layers: "independent",
+                 balance: "matching", partial_hall: "hall",
+                 triple_capacity: "hall", wide_resource: "resource",
                  binary_hall: "hall", empty_binary_domain: "hall", round_robin: "roster",
                  shared_slots: "slot", tight_slots: "slot", projected_cases: "cases",
                  full_resolution: "resolution", full_tables: "tables", sum_counts: "sum",
@@ -950,7 +988,8 @@ def exercise(binary, checker, folder, fixture, arm=None):
         cnf.write_text(f"p cnf {n} {len(rows)}\n" +
                        "".join(" ".join(map(str, row)) + " 0\n" for row in rows))
         r = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=20)
-        if fixture in (paired_cover, obligation, empty_obligation, dead_guard, circuit, ramsey, sparse_ramsey,
+        if fixture in (color, reversed_color, paired_cover, obligation, empty_obligation, dead_guard,
+                       circuit, ramsey, sparse_ramsey,
                        closure, xor_closure, mux_closure, swept_closure, conflicting_closure, incremental_closure):
             archive = proof.with_suffix(".drat.gz")
             compressed = subprocess.run([*cmd[:-1], archive], env=env, capture_output=True, timeout=20)
@@ -992,7 +1031,8 @@ if __name__ == "__main__":
                     ordinary_product, recoded_product, word_product, small_product,
                     sum_counts, mdd, quota, circuit, closure, mux_closure, xor_closure, swept_closure,
                     conflicting_closure, incremental_closure,
-                    overlap, split, branches, ramsey, sparse_ramsey, path, independent, mycielski,
+                    overlap, split, branches, color, reversed_color, ramsey, sparse_ramsey,
+                    path, independent, subset_layers, mycielski,
                     paired_cover, local, obligation, empty_obligation, dead_guard, teacher)
         for fixture in fixtures:
             exercise(args.wassat.resolve(), args.drat_trim.resolve(), Path(tmp), fixture)

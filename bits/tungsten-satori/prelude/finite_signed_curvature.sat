@@ -1,0 +1,44 @@
+-- The signed test image differs from its projection only by
+-- the common normal. Thus its defect in crossing is a single wedge.
+import finite_normal_extension_signs
+import finite_signed_detection
+
++ fja.projected (d : ℕ) (S : α → ℕ → ℝ) (B : α → α → ℕ → ℝ) (T : α → α → α)
+    (m : fvc.model d S B T) (w : ℕ → ℝ) (g : fpl.normal d S w)
+    (i x : α) (c : ℝ) (r : fpl.inside d S (fun l => B i x l-c*w l)) (z : ℕ → ℝ) :
+    finite_l2.dot d (S (T i x)) z = finite_l2.dot d (B i x) z-c*finite_l2.dot d w z
+  obtain ⟨y,h⟩ := r
+  have f : ∀ v, finite_l2.dot d (S y) v = finite_l2.dot d (B i x) v-c*finite_l2.dot d w v
+    intro v; rw [finite_l2.dot_comm,←h,finite_l2.dot_comm,fp.subtract]
+  have q : ∀ v, fvc.dot d S (T i x) v = fvc.dot d S y v
+    intro v; rw [m i x,fvc.dot,f,g v]; ring
+  let u := fun j => S (T i x) j-S y j
+  have p : finite_l2.dot d u u = 0
+    rw [u_def,fpl.sub,finite_l2.dot_comm d (S (T i x)),finite_l2.dot_comm d (S y),fpl.sub,fpl.sub]
+    have b := q y; have a := q (T i x); rw [fvc.dot] at a b; linarith
+  have t := flr.zero d z u (fsq.norm_zero d _ p)
+  rw [finite_l2.dot_comm,u_def,fpl.sub,f] at t; linarith
+
++ fja.remove (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (p : ∀ i < d, smq.sym (M i))
+    (g : fbt.cross k d M) (u v w : ℕ → ℝ)
+    (f : fpl.normal d (fbt.B k M u) w) (l : fpl.normal d (fbt.B k M v) w)
+    (h : finite_l2.dot d w w = 1) (pair : fhn.pair d (fbt.B k M u) (fbt.B k M v))
+    (b : fxt.thin d (fbt.B k M u) (fbt.B k M v)) (s : fva.split d (fbt.B k M u) (fbt.B k M v) w)
+    (a : ℝ) (e : a*a = 1)
+    (i : ℕ → ℝ) (r : fva.side d (fbt.B k M u) (fbt.B k M v) a i)
+    (x : ℕ → ℝ) :
+    fpl.inside d (fvc.avg d (fbt.B k M u) (fbt.B k M v) a)
+      (fun j => fbt.B k M i x j-finite_l2.dot d w (fbt.B k M i x)*w j)
+  let z := fun j => fbt.B k M i x j-finite_l2.dot d w (fbt.B k M i x)*w j
+  have n : finite_l2.dot d w z = 0
+    rw [finite_l2.dot_comm,z_def,fp.subtract,finite_l2.dot_comm,h]; ring
+  have eq : ∀ y, finite_l2.dot d z (fbt.B k M u y) = a*finite_l2.dot d z (fbt.B k M v y)
+    intro y
+    rw [z_def,fp.subtract,fp.subtract,f y,l y,finite_l2.dot_comm d (fbt.B k M i x),
+      finite_l2.dot_comm d (fbt.B k M i x) (fbt.B k M v y),
+      fbt.flip k d M p _ i x,fbt.flip k d M p (fbt.B k M v y) i x,
+      finite_l2.dot_comm d (fbt.B k M u y),finite_l2.dot_comm d (fbt.B k M v y),
+      fbt.exchange k d M p g x i u y,fbt.exchange k d M p g x i v y,r (fbt.B k M x y)]; ring
+  rw [←z_def]
+  exact (fvc.inside k d (fbt.B k M u) (fbt.B k M v) (fbt.rows k M u) (fbt.rows k M v)
+    (by rw [fbt.B]) (by rw [fbt.B]) a z (fva.image k d (fbt.rows k M u) (fbt.rows k M v) w s pair f l h b a z n eq e))

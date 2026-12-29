@@ -1,0 +1,36 @@
+-- Intersect the signed kernel with additional scalar constraints.
+-- Project their normals onto the signed image before stacking.
+import finite_signed_opposite
+
++ fvc.constrain (d c m : ℕ) (F G : α → ℕ → ℝ) (a : ℝ) (S : α → ℕ → ℝ)
+    (e : S = fvc.avg d F G a) (o : fvc.onto d S)
+    (U : ℕ → ℕ → ℝ) (h : ∀ z, fbi.orth d c U z → ∃ x, fva.side d F G a x ∧
+      ∀ v, finite_l2.dot d z (S v) = fvc.dot d S x v)
+    (P : ℕ → ℕ → ℝ) :
+    ∃ V, ∀ z, fbi.orth d (c+m) V z → ∃ x, (fva.side d F G a x ∧ fbi.orth d m P (F x)) ∧
+      ∀ v, finite_l2.dot d z (S v) = fvc.dot d S x v
+  obtain ⟨R,u⟩ := choice.function (fun z x => ∀ v, finite_l2.dot d z (S v) = finite_l2.dot d (S x) (S v)) o
+  let Y := fun i => S (R (P i))
+  refine ⟨fbi.stack c U Y,?_⟩; intro z t
+  obtain ⟨p,q⟩ := flr.stack d c m U Y z t
+  obtain ⟨x,r,g⟩ := h z p
+  refine ⟨x,⟨r,?_⟩,g⟩; intro i hi
+  have b := q i hi
+  rw [Y_def,finite_l2.dot_comm,g,fvc.dot,finite_l2.dot_comm,←u,e,finite_l2.dot_comm,fvc.same d _ _ a x r] at b
+  rw [finite_l2.dot_comm]; exact b
+
++ fvc.escape (d t m l : ℕ) (F G : α → ℕ → ℝ) (a : ℝ) (S : α → ℕ → ℝ)
+    (e : S = fvc.avg d F G a) (j : fvc.large d t F G a)
+    (P Q : ℕ → ℕ → ℝ) (b : t+(m+l) < d) :
+    ∃ x, (fva.side d F G a x ∧ fbi.orth d m P (F x)) ∧ fbi.orth d l Q (S x) ∧ fvc.dot d S x x ≠ 0
+  obtain ⟨U,h⟩ := j
+  obtain ⟨z,i,v,g,n⟩ := fbi.kernel d (t+(m+l)) b (fbi.stack t U (fbi.stack m P Q))
+  obtain ⟨p,u⟩ := flr.stack d t (m+l) U (fbi.stack m P Q) z v
+  obtain ⟨q,r⟩ := flr.stack d m l P Q z u
+  obtain ⟨x,f,y⟩ := h z p
+  have s : ∀ w, finite_l2.dot d w z = finite_l2.dot d w (S x)
+    intro w; rw [y,e,finite_l2.dot_comm d w (fvc.avg d F G a x),fvc.same d F G a x f,finite_l2.dot_comm]
+  refine ⟨x,⟨f,by intro j0 hj; rw [←y]; exact q j0 hj⟩,by intro j0 hj; rw [←s]; exact r j0 hj,?_⟩
+  intro l0
+  have z0 : finite_l2.dot d z z = 0 := by rw [s,finite_l2.dot_comm,s (S x)]; exact l0
+  exact n (fsq.norm_zero d z z0 i g)

@@ -1,0 +1,72 @@
+-- A total order with a strict unit gap gives a nonempty, bounded
+-- rational cut for each object. All denominators are strictly positive.
+import strassen_numerals
+
++ sc.pos (n : ℕ) (p : 0 < n) : 0 < (n : ℝ)
+  have v := (cast_lt.real 0 n).mpr p
+  rw [cast_zero.real] at v; exact v
+
++ sc.fraction (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (safe : sc.safe B R)
+    (x : α) (m n k l : ℕ) (pm : 0 < m) (pn : 0 < n) (pk : 0 < k) (pl : 0 < l)
+    (lo : R (sc.num B m) (B.mul (sc.num B n) x)) (hi : R (B.mul (sc.num B l) x) (sc.num B k)) :
+    (m:ℝ)/(n:ℝ) ≤ (k:ℝ)/(l:ℝ)
+  have a := h.trans _ _ _ (sc.num_mul B R h m l pm pl).2 (h.mul _ _ (sc.num B l) lo)
+  have b := sc.chain B R h _ _ _ _ (sc.cross B R h (sc.num B n) x (sc.num B l))
+    (h.mul _ _ x (h.laws.times (sc.num B n) (sc.num B l))) (sc.cross B R h (sc.num B l) (sc.num B n) x)
+  have c := h.trans _ _ _ (h.mul _ _ (sc.num B n) hi) (sc.num_mul B R h k n pk pn).1
+  have t := sc.num_reflect B R h safe (m*l) (k*n) (mul_pos.nat k n pk pn) (sc.chain B R h _ _ _ _ a b c)
+  have e := (cast_le.real _ _).mpr t
+  rw [cast_mul.real,cast_mul.real] at e
+  exact (div_le_div_iff.real _ _ _ _ (sc.pos n pn) (sc.pos l pl)).mpr e
+
+-> sc.cut (B : seg.Ops α) (R : α → α → Prop) (x : α) (r : ℝ) : Prop :=
+  ∃ m n : ℕ, 0 < m ∧ 0 < n ∧ R (sc.num B m) (B.mul (sc.num B n) x) ∧ r = (m:ℝ)/(n:ℝ)
+
+-> sc.price (B : seg.Ops α) (R : α → α → Prop) (x : α) (v : ℝ) : Prop :=
+  ∀ k n : ℕ, 0 < k → 0 < n →
+    (R (sc.num B k) (B.mul (sc.num B n) x) → (k:ℝ) ≤ (n:ℝ)*v) ∧
+    (R (B.mul (sc.num B n) x) (sc.num B k) → (n:ℝ)*v ≤ (k:ℝ))
+
++ sc.cap (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (safe : sc.safe B R)
+    (x : α) (k l : ℕ) (pk : 0 < k) (pl : 0 < l) (hi : R (B.mul (sc.num B l) x) (sc.num B k)) :
+    upper_bound (sc.cut B R x) ((k:ℝ)/(l:ℝ))
+  intro r hr; unfold sc.cut at hr
+  obtain ⟨m,n,pm,pn,lo,e⟩ := hr
+  rw [e]; exact sc.fraction B R h safe x m n k l pm pn pk pl lo hi
+
++ sc.price_exists (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (safe : sc.safe B R)
+    (bound : sc.bounded B R) (x : α) : ∃ v, sc.price B R x v
+  obtain ⟨u,pu,up⟩ := bound x
+  have one : sc.num B 1 = B.one := by rfl
+  have lo : R (sc.num B 1) (B.mul (sc.num B 1) x)
+    rw [one]; exact h.laws.bottom _
+  have hi : R (B.mul (sc.num B 1) x) (sc.num B u)
+    rw [one]; exact h.trans _ _ _ (h.laws.unit x).1 up
+  have ne : ∃ r, sc.cut B R x r
+    use ((1:ℕ):ℝ)/((1:ℕ):ℝ); exact ⟨1,1,by decide,by decide,lo,rfl⟩
+  obtain ⟨v,hv⟩ := sup_exists (sc.cut B R x) ne ⟨(u:ℝ)/((1:ℕ):ℝ),sc.cap B R h safe x u 1 pu (by decide) hi⟩
+  use v; intro k n pk pn
+  rw [mul_comm.real (n:ℝ) v]
+  refine ⟨?_,?_⟩
+  · intro a; apply (div_le_iff.real _ _ _ (sc.pos n pn)).mp
+    apply hv.1; unfold sc.cut; exact ⟨k,n,pk,pn,a,rfl⟩
+  · intro a; apply (le_div_iff.real _ _ _ (sc.pos n pn)).mp
+    exact hv.2 _ (sc.cap B R h safe x k n pk pn a)
+
++ sc.grid (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R) (total : sc.total R)
+    (bound : sc.bounded B R) (x : α) :
+    ∃ k : ℕ, 0 < k ∧ R (sc.num B k) x ∧ R x (sc.num B (k+1))
+  obtain ⟨m,hm,least⟩ := nat.exists_least (fun n => 0 < n ∧ R x (sc.num B n)) (bound x)
+  obtain ⟨pm,up⟩ := hm
+  by_cases e : m = 1
+  · rw [e] at up
+    have one : sc.num B 1 = B.one := by rfl
+    refine ⟨1,by decide,?_,h.trans _ _ _ up (sc.num_mono B R h 1 (1+1) (by decide) (by decide))⟩
+    rw [one]; exact h.laws.bottom x
+  · have p : 0 < m-1 := by omega
+    have eq : m-1+1 = m := by omega
+    refine ⟨m-1,p,?_,?_⟩
+    · obtain l | l := total (sc.num B (m-1)) x
+      · exact l
+      · exact False.elim (least (m-1) (by omega) ⟨p,l⟩)
+    · rw [eq]; exact up

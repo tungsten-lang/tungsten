@@ -97,6 +97,24 @@ kept_box = []
   f = (x * x) * ~1.5
   [r, f]
 
+-> shifted_reads(x, count)
+  i = 0
+  sum = 0
+  while i < 128
+    sum += (x << count).bit_length
+    i += 1
+  sum
+
+-> shifted_words(xs) (Array)
+  sum = 0 ## i64
+  i = 0 ## i64
+  while i < 256
+    value = xs[i & 3] ## big
+    shifted = value << 13
+    sum += (shifted ## i64) & 16777215
+    i += 1
+  sum
+
 -> squares_with_temps(x0, n, m)
   x = x0
   i = 0
@@ -128,6 +146,15 @@ kt = kept_by_method(big)
 check("a method that keeps its argument", kept_box[0] == big * 3 && kt == big * big)
 mk = mixed_kinds(big)
 check("non-integer results of integer temporaries", mk[0] * 3 == big * big && mk[1] > 0)
+check("zero shift can alias its witness", shifted_reads(big, 0) == 128 * big.bit_length)
+check("shift result differs from its witness", shifted_reads(big, 13) == 128 * (big.bit_length + 13))
+words = []
+i = 0
+while i < 4
+  words.push(((1 ## int) << (255 + i)) + i)
+  i += 1
+check("reused shift temporaries", shifted_words(words) == 64 * 6 * 8192)
+check("source remains live after pool reuse", words[3] == ((1 ## int) << 258) + 3)
 check("temporaries fed to calls in a loop", squares_with_temps(big, 30, (1 ## int) << 3000) == squares_ref(big, 30, (1 ## int) << 3000))
 
 # Memory: 4,000 rounds of a 100,000-bit square with its temporaries kept every

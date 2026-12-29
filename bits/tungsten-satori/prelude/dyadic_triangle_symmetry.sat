@@ -1,0 +1,53 @@
+-- The two generating site transpositions permute the three wire
+-- prices. Keep the entire triple to record the third price as well.
+import dyadic_triangle_forms
+import dyadic_wire_interval
+
+-> db.triangle (d : ℕ) (s x y z : ℝ) : Prop :=
+  ∃ H, spectral.Point (db.Ndata d s) H ∧ H db.ap = x ∧ H db.bp = y ∧ H db.ab = z
+
++ db.triangle_swap (d : ℕ) (s x y z : ℝ) (hs : 0 < s) (t : db.triangle d s x y z) :
+    db.triangle d s y x z
+  obtain ⟨G,g,a,b,c⟩ := t
+  obtain ⟨H,h,f⟩ := db.swap_point d d (d+1) (by omega) (by omega) s hs G g
+  have u : dsym.swap d (d+1) d = d+1 := by rfl
+  have v : dsym.swap d (d+1) (d+1) = d := by simp [dsym.swap,if_neg (by omega)]
+  have w : dsym.swap d (d+1) (d+2) = d+2 := by unfold dsym.swap; rw [if_neg (by omega),if_neg (by omega)]
+  have ab : dsym.matches d (dsym.swap d (d+1)) db.ap db.bp
+    apply dsym.match_edge d d (d+1) (d+1) (d+2) db.ap db.bp (dsym.ap d)
+    rw [v,w]; exact dsym.bp d
+  have ba : dsym.matches d (dsym.swap d (d+1)) db.bp db.ap
+    apply dsym.match_edge d d (d+1) d (d+2) db.bp db.ap (dsym.bp d)
+    rw [u,w]; exact dsym.ap d
+  have cc : dsym.matches d (dsym.swap d (d+1)) db.ab db.ab
+    apply dsym.match_edge d d (d+1) d (d+1) db.ab db.ab (dsym.ab d)
+    rw [u,v,dsym.edge_eq]; exact dsym.ab d
+  exact ⟨H,h,by rw [f _ _ ab,b],by rw [f _ _ ba,a],by rw [f _ _ cc,c]⟩
+
++ db.triangle_flip (d : ℕ) (s x y z : ℝ) (hs : 0 < s) (t : db.triangle d s x y z) :
+    db.triangle d s z y x
+  obtain ⟨G,g,a,b,c⟩ := t
+  obtain ⟨H,h,f⟩ := db.swap_point d d (d+2) (by omega) (by omega) s hs G g
+  have u : dsym.swap d (d+2) d = d+2 := by rfl
+  have v : dsym.swap d (d+2) (d+1) = d+1 := by unfold dsym.swap; rw [if_neg (by omega),if_neg (by omega)]
+  have w : dsym.swap d (d+2) (d+2) = d := by simp [dsym.swap,if_neg (by omega)]
+  have ac : dsym.matches d (dsym.swap d (d+2)) db.ap db.ab
+    apply dsym.match_edge d d (d+2) (d+1) (d+2) db.ap db.ab (dsym.ap d)
+    rw [v,w,dsym.edge_eq]; exact dsym.ab d
+  have bb : dsym.matches d (dsym.swap d (d+2)) db.bp db.bp
+    apply dsym.match_edge d d (d+2) d (d+2) db.bp db.bp (dsym.bp d)
+    rw [u,w,dsym.edge_eq]; exact dsym.bp d
+  have ca : dsym.matches d (dsym.swap d (d+2)) db.ab db.ap
+    apply dsym.match_edge d d (d+2) d (d+1) db.ab db.ap (dsym.ab d)
+    rw [u,v,dsym.edge_eq]; exact dsym.ap d
+  exact ⟨H,h,by rw [f _ _ ac,c],by rw [f _ _ bb,b],by rw [f _ _ ca,a]⟩
+
++ db.triangle_first (d : ℕ) (s x y z : ℝ) (t : db.triangle d s x y z) :
+    0 ≤ x ∧ x ≤ s*log 2
+  obtain ⟨H,h,a,b,c⟩ := t
+  have r := db.wire_range (d+1) s _ (db.rotate_point d s H h)
+  rw [db.rotated_price d s H h,a] at r; exact r
+
++ db.triangle_bounds (d : ℕ) (s x y z : ℝ) (hs : 0 < s) (t : db.triangle d s x y z) :
+    (0 ≤ x ∧ x ≤ s*log 2) ∧ (0 ≤ y ∧ y ≤ s*log 2) ∧ (0 ≤ z ∧ z ≤ s*log 2)
+  exact ⟨db.triangle_first _ _ _ _ _ t,db.triangle_first _ _ _ _ _ (db.triangle_swap d s x y z hs t),db.triangle_first _ _ _ _ _ (db.triangle_flip d s x y z hs t)⟩

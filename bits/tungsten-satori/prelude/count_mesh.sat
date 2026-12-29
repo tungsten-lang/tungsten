@@ -1,0 +1,53 @@
+-- Sum counts adaptively over all distinct first roots. The
+-- isolation depth is independent of how fibers are counted.
+import count_cell
+
+-> fc.run (p : list ℝ) (g : alg.Root → fc.Answer) : ℕ → ℝ → ℝ → Prop → fc.Answer
+  | 0, l, h, left => fc.leaf p g l h left
+  | n+1, l, h, left => if fc.done (fc.leaf p g l h left) then fc.leaf p g l h left
+      else fc.add (fc.run p g n l ((l+h)/2) left) (fc.run p g n ((l+h)/2) h False)
+
++ fc.run_ok (p : list ℝ) (P : ℝ → ℝ → Prop) (g : alg.Root → fc.Answer) (ev : fc.counter P g)
+    (n : ℕ) : ∀ l h left, fc.correct (fc.cell p P l h left) (fc.run p g n l h left)
+  induction n with l h left n ih l h left
+  · exact fc.leaf_ok p P g ev l h left
+  · rw [succ_eq_add_one.nat]; simp only [fc.run]
+    by_cases d : fc.done (fc.leaf p g l h left)
+    · rw [if_pos d]; exact fc.leaf_ok p P g ev l h left
+    · rw [if_neg d]
+      exact fc.add_ok _ _ _ _ _ (ih l ((l+h)/2) left) (ih ((l+h)/2) h False) (fc.split p P l h left) (fc.disjoint p P l h left)
+
+-> fc.ready (p : list ℝ) (n : ℕ) (l h : ℝ) : Prop :=
+  ∀ g : alg.Root → fc.Answer, (∀ a, fc.done (g a)) → ∀ left : Prop, fc.done (fc.run p g n l h left)
+
++ fc.mesh (p : list ℝ) : mesh.Search (alg.isolating_cell p) (fc.ready p)
+  constructor
+  · intro l h k g w left; change fc.done (fc.leaf p g l h left)
+    unfold fc.leaf; by_cases s : alg.has p l h
+    · rw [if_pos s]; obtain u | u := k
+      · exfalso; exact u s
+      · rw [if_pos u]; by_cases c : left ∨ ic.eval l p ≠ 0
+        · rw [if_pos c]; exact w _
+        · rw [if_neg c]; trivial
+    · rw [if_neg s]; trivial
+  · intro n l h i j g w left
+    simp only [fc.run]; by_cases d : fc.done (fc.leaf p g l h left)
+    · rw [if_pos d]; exact d
+    · rw [if_neg d]; exact fc.add_done _ _ (i g w left) (j g w False)
+
++ fc.eventual (p : list ℝ) (nz : ¬ic.zeros p) (l h : ℝ) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → fc.ready p n l h
+  by_cases ord : l ≤ h
+  · exact mesh.eventual _ _ (fc.mesh p) l h ord (alg.local p nz l h)
+  · have z : ¬alg.has p l h
+      intro t; obtain ⟨x,a,b,u⟩ := (alg.has_iff p l h).mp t; exact ord (by linarith)
+    refine ⟨0,?_⟩; intro n i g w left
+    have k : fc.done (fc.leaf p g l h left) := by unfold fc.leaf; rw [if_neg z]; trivial
+    cases n with m
+    · exact k
+    · rw [succ_eq_add_one.nat]; simp only [fc.run,if_pos k]
+
++ fc.run_stable (p : list ℝ) (P : ℝ → ℝ → Prop) (g : alg.Root → fc.Answer) (ev : fc.counter P g)
+    (l h : ℝ) (left : Prop) (n m : ℕ) (u : fc.done (fc.run p g n l h left))
+    (v : fc.done (fc.run p g m l h left)) : fc.run p g n l h left = fc.run p g m l h left
+  exact fc.same _ _ _ (fc.run_ok p P g ev n l h left) (fc.run_ok p P g ev m l h left) u v

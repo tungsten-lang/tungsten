@@ -1,0 +1,76 @@
+-- A list denotes a sum of polynomial signs. Concatenation adds
+-- weights and pairwise products multiply them.
+import sturm_roots
+
+-> cq.sum (x : ℝ) : list (list ℝ) → ℝ
+  | [] => 0
+  | p :: ps => cq.sign (ic.eval x p)+cq.sum x ps
+
+-> cq.times : list (list ℝ) → list (list ℝ) → list (list ℝ)
+  | [], qs => []
+  | p :: ps, qs => map (ic.mul p) qs ++ cq.times ps qs
+
++ cq.sum_add (x : ℝ) (ps qs : list (list ℝ)) :
+    cq.sum x (ps ++ qs) = cq.sum x ps + cq.sum x qs
+  induction ps with p ps ih
+  · simp [append,cq.sum]
+  · simp only [append,cq.sum,ih]; ring
+
++ cq.sum_scale (x : ℝ) (p : list ℝ) (qs : list (list ℝ)) :
+    cq.sum x (map (ic.mul p) qs) = cq.sign (ic.eval x p)*cq.sum x qs
+  induction qs with q qs ih
+  · simp [map,cq.sum]
+  · simp only [map,cq.sum,ic.eval_mul,cq.mul,ih]; ring
+
++ cq.sum_times (x : ℝ) (ps qs : list (list ℝ)) :
+    cq.sum x (cq.times ps qs) = cq.sum x ps*cq.sum x qs
+  induction ps with p ps ih
+  · simp [cq.times,cq.sum]
+  · simp only [cq.times,cq.sum,cq.sum_add,cq.sum_scale,ih]; ring
+
+-> cq.trace (p : list ℝ) : list (list ℝ) → ℝ → ℝ → ℝ
+  | [], x, d => 0
+  | q :: qs, x, d => cq.query p q x d + cq.trace p qs x d
+
++ cq.trace_germs (p : list ℝ) (qs : list (list ℝ)) : cq.germs (cq.trace p qs)
+  induction qs with q qs ih
+  · intro t d k; exact ⟨1,by decide,by intro x near side; rfl⟩
+  · intro t d k
+    obtain ⟨r,i,f⟩ := cq.query_germs p q t d k
+    obtain ⟨s,j,g⟩ := ih t d k
+    refine ⟨min r s,lt_min.real _ _ _ i j,?_⟩
+    intro x near side; simp only [cq.trace]
+    rw [f x (by linarith [min_le_left.real r s]) side,g x (by linarith [min_le_right.real r s]) side]
+
++ cq.trace_jump (p : list ℝ) (qs : list (list ℝ)) (nz : ¬ic.zeros p) (t : ℝ) :
+    cq.jump (cq.trace p qs) t = (if ic.eval t p = 0 then 2*cq.sum t qs else 0)
+  induction qs with q qs ih
+  · unfold cq.jump; simp only [cq.trace,cq.sum]
+    by_cases z : ic.eval t p = 0
+    · rw [if_pos z] <;> ring
+    · rw [if_neg z] <;> ring
+  · have e : cq.jump (cq.trace p (q :: qs)) t = cq.jump (cq.query p q) t + cq.jump (cq.trace p qs) t
+      unfold cq.jump; simp only [cq.trace]; ring
+    rw [e,cq.query_jump p q nz t,ih]
+    by_cases z : ic.eval t p = 0
+    · simp only [if_pos z,cq.sum]; ring
+    · simp only [if_neg z] <;> ring
+
++ cq.trace_zero (p : list ℝ) (qs : list (list ℝ)) (l h : ℝ) (ord : l < h) (nz : ¬ic.zeros p)
+    (nn : ∀ x, 0 ≤ cq.sum x qs) :
+    cq.net (cq.trace p qs) l h = 0 ↔ ∀ t, l < t → t < h → ic.eval t p = 0 → cq.sum t qs = 0
+  have r : cq.rises (cq.trace p qs) l h
+    intro t i j
+    have e := cq.trace_jump p qs nz t; unfold cq.jump at e
+    by_cases z : ic.eval t p = 0
+    · rw [if_pos z] at e; linarith [nn t]
+    · rw [if_neg z] at e; linarith
+  rw [cq.flat _ (cq.trace_germs p qs) l h ord r]
+  constructor
+  · intro f t i j z
+    have e := cq.trace_jump p qs nz t; rw [if_pos z] at e; linarith [f t i j]
+  · intro f t i j
+    rw [cq.trace_jump p qs nz t]
+    by_cases z : ic.eval t p = 0
+    · rw [if_pos z,f t i j z]; ring
+    · rw [if_neg z]

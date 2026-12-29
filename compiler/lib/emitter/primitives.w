@@ -296,9 +296,9 @@
   # definitions and the guarded-fallback callsites (their only callers).
   out << declare_fn_attrs("w_bigint_add_mut", "preserve_mostcc " + wv, wv2, "nounwind cold")
   out << declare_fn_attrs("w_bigint_sub_mut", "preserve_mostcc " + wv, wv2, "nounwind cold")
-  # Consumed +/- by an already-decoded positive literal magnitude. The second
-  # i64 is raw 1/2, not a boxed WValue; lowering only selects these entries at
-  # sites already admitted by the ordinary mutate-if-unique proof.
+  # Consumed +/- by a raw magnitude. Besides small literals, addition
+  # accepts a nonnegative partial from a counted accumulator. Both
+  # entries require the ordinary mutate-if-unique proof.
   out << declare_fn_attrs("w_bigint_add_small_mut", wv, join_arg_types2(wv, "i64"), "nounwind")
   out << declare_fn_attrs("w_bigint_sub_small_mut", wv, join_arg_types2(wv, "i64"), "nounwind")
   out << declare_fn_attrs("w_bigint_mul_mut", "preserve_mostcc " + wv, wv2, "nounwind cold")
@@ -322,7 +322,7 @@
   out << declare_fn_attrs("w_bigint_sub_word_dest", "preserve_mostcc " + wv, wv3, "nounwind cold")
   out << declare_fn_attrs("w_bigint_mul_word_dest", "preserve_mostcc " + wv, wv3, "nounwind cold")
   out << declare_fn("w_mul", wv, wv2)
-  out << declare_fn_attrs("w_bigint_mul_builtin_exact", wv, wv2, "nounwind")
+  out << declare_boxed_call("w_bigint_mul_builtin_exact")
   out << declare_fn("w_pow", wv, wv2)
   out << declare_fn("w_div", wv, wv2)
   out << declare_fn("w_mod", wv, wv2)
@@ -346,10 +346,11 @@
   out << declare_fn("w_gt", wv, wv2)
   out << declare_fn("w_spaceship", wv, wv2)
   out << declare_fn("w_bigint_release_dead_distinct", wv, wv2)
-  out << declare_fn("w_bigint_add", wv, wv2)
-  out << declare_fn("w_bigint_sub", wv, wv2)
-  out << declare_fn("w_bigint_div", wv, wv2)
-  out << declare_fn("w_bigint_mod", wv, wv2)
+  out << declare_boxed_call("w_bigint_add")
+  out << declare_fn("w_bigint_loop_add", wv, wv3)
+  out << declare_boxed_call("w_bigint_sub")
+  out << declare_boxed_call("w_bigint_div")
+  out << declare_boxed_call("w_bigint_mod")
   out << declare_fn("bigint_add_any", wv, wv2)
   out << declare_fn("bigint_sub_any", wv, wv2)
   out << declare_fn("bigint_mul_any", wv, wv2)
@@ -358,8 +359,9 @@
   out << declare_fn("w_bigint_and_c", wv, wv2)
   out << declare_fn("w_bigint_or_c", wv, wv2)
   out << declare_fn("w_bigint_xor_c", wv, wv2)
-  out << declare_fn("w_bigint_shl", wv, wv2)
-  out << declare_fn("w_bigint_shr", wv, wv2)
+  out << declare_boxed_call("w_bigint_shl")
+  out << declare_boxed_call("w_bigint_shl_limb")
+  out << declare_boxed_call("w_bigint_shr")
   out << declare_fn("w_bigint_negate_alias", wv, wv)
   out << declare_fn("w_bigint_abs_alias", wv, wv)
   out << declare_fn("w_string_to_i_direct", wv, wv)
@@ -380,6 +382,7 @@
   out << declare_fn("w_str_add_lhs", wv, wv2)
   out << declare_fn("w_fast_append_str", wv, wv2)
   out << declare_fn("w_strbuf_append_any", wv, wv2)
+  out << declare_fn("w_strbuf_append_decimal", wv, wv3)
   out << declare_fn("w_str_concat_i64", wv, join_arg_types3(wv, "i64", wv))
   out << declare_fn("w_i64_concat_str", wv, join_arg_types3("i64", wv, wv))
   out << declare_fn("w_str_concat_int_wv", wv, wv3)
@@ -483,6 +486,10 @@
   # allocate, and cache a result. A whole-function memory(none) or memory(read)
   # contract would therefore let LLVM miscompile valid rope calls. Byte length
   # is the exception: it reads a rope's cached total_len without flattening.
+  out << declare_fn("w_string_byte_sum", "i64", join_arg_types3(wv, "i64", "i64"))
+  out << declare_fn("w_string_byte_at_raw", wv, join_arg_types2(wv, "i64"))
+  out << "declare i64 @w_decimal_width_i64(i64) nounwind memory(none)\n"
+  out << "declare i64 @w_decimal_byte_i64(i64, i64, i64) nounwind memory(none)\n"
   out << declare_fn("w_string_idx_raw", wv, join_arg_types2(wv, "i64"))
   out << declare_fn("w_string_slice_raw", wv, join_arg_types3(wv, "i64", "i64"))
   out << declare_fn_attrs("w_string_byte_length", "i64", "i64", "nounwind willreturn memory(read)")
@@ -493,8 +500,8 @@
   out << declare_fn("w_string_repeat", wv, wv2)
   out << declare_fn("w_string_count", wv, wv2)
 
-  # Hashes
   out << declare_fn("w_hash_new", wv, "")
+  out << declare_fn("w_rt_hash_new_with_cap", wv, "i64")
   out << declare_fn("w_hash_reuse_or_new", wv, "ptr")
   out << declare_fn("w_hash_set", wv, wv3)
   out << declare_fn("w_hash_get", wv, wv2)
@@ -507,12 +514,12 @@
   out << declare_fn("w_method_call", wv, wv3)
   out << declare_fn("w_method_call_fast", wv, wv2_ptr_i32)
   out << declare_fn("w_method_call_cached", wv, join_arg_types5(wv, wv, "ptr", "i32", "ptr"))
-  out << declare_fn("w_method_call_cached_0", wv, join_arg_types3(wv, wv, "ptr"))
-  out << declare_fn("w_method_call_cached_1", wv, join_arg_types4(wv, wv, wv, "ptr"))
-  out << declare_fn("w_method_call_cached_2", wv, join_arg_types5(wv, wv, wv, wv, "ptr"))
-  out << declare_fn("w_method_call_cached_1_any", wv, join_arg_types4(wv, wv, wv, "ptr"))
-  out << declare_fn("w_method_call_cached_2_any", wv, join_arg_types5(wv, wv, wv, wv, "ptr"))
-  out << declare_fn("w_method_call_cached_3_any", wv, join_arg_types6(wv, wv, wv, wv, wv, "ptr"))
+  out << declare_fn("w_method_call_pic_0", wv, join_arg_types3(wv, wv, "ptr"))
+  out << declare_fn("w_method_call_pic_1", wv, join_arg_types4(wv, wv, wv, "ptr"))
+  out << declare_fn("w_method_call_pic_2", wv, join_arg_types5(wv, wv, wv, wv, "ptr"))
+  out << declare_fn("w_method_call_pic_1_any", wv, join_arg_types4(wv, wv, wv, "ptr"))
+  out << declare_fn("w_method_call_pic_2_any", wv, join_arg_types5(wv, wv, wv, wv, "ptr"))
+  out << declare_fn("w_method_call_pic_3_any", wv, join_arg_types6(wv, wv, wv, wv, wv, "ptr"))
   out << declare_fn("w_fast_sym_get", wv, join_arg_types3(wv, wv, "ptr"))
   out << declare_fn("w_fast_sym_set", wv, join_arg_types4(wv, wv, wv, "ptr"))
   out << declare_fn("w_fast_idx_get", wv, join_arg_types3(wv, wv, "ptr"))
@@ -1057,6 +1064,12 @@
     return ["i32", "i32", "i32", "i32", "i32", "i32", "i32"]
   nil
 
+# Shared with direct-call lowering, ownership and the pre-render verifier.
+-> declare_boxed_call(name)
+  spec = runtime_call_contract(name)
+  args = Array.new(spec[:arity], "i64")
+  declare_fn(name, "i64", args.join(", "))
+
 -> declare_fn(name, ret_type, arg_types_str)
   declare_fn_attrs(name, ret_type, arg_types_str, "nounwind")
 
@@ -1190,7 +1203,7 @@
   # parse, and that lexer has no heredoc support. Heredocs work only in the
   # self-hosted compiler and user programs.
   out = StringBuffer(2200)
-  out << "define private i64 @__w_array_get_i64_fast(i64 %arr, i64 %i) alwaysinline nounwind {\n"
+  out << "define private i64 @__w_array_get_i64_fast(i64 %arr, i64 %i) alwaysinline nounwind \"tungsten-array-get-i64\" {\n"
   out << "entry:\n"
   # v5: arrays ride W_TAG_ARRAY (0xFFF4) — the five-instruction object-
   # space + subtag guard collapses to one tag compare (65524 = 0xFFF4).
@@ -1806,18 +1819,185 @@
   out << "}\n"
   out.to_s()
 
-# Release of a dead integer temporary (ownership.w, int_temp_releases): only a
-# heap BigInt owns storage, so inline ints and every other kind fall through
-# on one tag test and the runtime call (which checks the witnesses) is taken
-# only for BigInts.
--> int_temp_release_helper_ir()
+# For the M3 Max LLVM target. Four independent dot products with ones
+# avoid widening each byte all the way to i64. Even 2^24 bytes of 255
+# fit u32. The slow call preserves the runtime's -1 sentinel contract.
+-> array_byte_sum_helper_ir()
+  <<~IR
+    declare <4 x i32> @llvm.aarch64.neon.udot.v4i32.v16i8(<4 x i32>, <16 x i8>, <16 x i8>)
+    declare i32 @llvm.vector.reduce.add.v4i32(<4 x i32>)
+    define private i64 @__w_array_byte_sum_fast(i64 %arr, i64 %first, i64 %last) alwaysinline nounwind {
+    entry:
+      %tag = lshr i64 %arr, 48
+      %array = icmp eq i64 %tag, 65524
+      %startok = icmp sge i64 %first, 0
+      %ordered = icmp slt i64 %first, %last
+      %range = and i1 %startok, %ordered
+      %n = sub i64 %last, %first
+      %adjusted = sub i64 %n, 64
+      %fits = icmp ule i64 %adjusted, 16777152
+      %candidate = and i1 %array, %range
+      %check = and i1 %candidate, %fits
+      br i1 %check, label %header, label %slow
+    header:
+      %bits = and i64 %arr, 281474976710640
+      %base = inttoptr i64 %bits to ptr
+      %wp = getelementptr i8, ptr %base, i64 1
+      %w = load i8, ptr %wp
+      %bytes = icmp eq i8 %w, 8
+      %np = getelementptr i8, ptr %base, i64 8
+      %len32 = load i32, ptr %np, align 4
+      %len = sext i32 %len32 to i64
+      %inside = icmp sle i64 %last, %len
+      %ok = and i1 %bytes, %inside
+      br i1 %ok, label %setup, label %slow
+    setup:
+      %sp = getelementptr i8, ptr %base, i64 4
+      %s32 = load i32, ptr %sp, align 4
+      %s = sext i32 %s32 to i64
+      %offset = add i64 %s, %first
+      %dp = getelementptr i8, ptr %base, i64 16
+      %slots = load ptr, ptr %dp, align 8
+      %data = getelementptr i8, ptr %slots, i64 %offset
+      %end = and i64 %n, -64
+      br label %group
+    group:
+      %i = phi i64 [ 0, %setup ], [ %next, %group ]
+      %a = phi <4 x i32> [ zeroinitializer, %setup ], [ %ra, %group ]
+      %b = phi <4 x i32> [ zeroinitializer, %setup ], [ %rb, %group ]
+      %c = phi <4 x i32> [ zeroinitializer, %setup ], [ %rc, %group ]
+      %d = phi <4 x i32> [ zeroinitializer, %setup ], [ %rd, %group ]
+      %p0 = getelementptr i8, ptr %data, i64 %i
+      %p1 = getelementptr i8, ptr %p0, i64 16
+      %p2 = getelementptr i8, ptr %p0, i64 32
+      %p3 = getelementptr i8, ptr %p0, i64 48
+      %x = load <16 x i8>, ptr %p0, align 1
+      %y = load <16 x i8>, ptr %p1, align 1
+      %z = load <16 x i8>, ptr %p2, align 1
+      %w3 = load <16 x i8>, ptr %p3, align 1
+      %ra = call <4 x i32> @llvm.aarch64.neon.udot.v4i32.v16i8(<4 x i32> %a, <16 x i8> %x, <16 x i8> splat (i8 1))
+      %rb = call <4 x i32> @llvm.aarch64.neon.udot.v4i32.v16i8(<4 x i32> %b, <16 x i8> %y, <16 x i8> splat (i8 1))
+      %rc = call <4 x i32> @llvm.aarch64.neon.udot.v4i32.v16i8(<4 x i32> %c, <16 x i8> %z, <16 x i8> splat (i8 1))
+      %rd = call <4 x i32> @llvm.aarch64.neon.udot.v4i32.v16i8(<4 x i32> %d, <16 x i8> %w3, <16 x i8> splat (i8 1))
+      %next = add i64 %i, 64
+      %complete = icmp eq i64 %next, %end
+      br i1 %complete, label %reduce, label %group
+    reduce:
+      %ab = add <4 x i32> %ra, %rb
+      %cd = add <4 x i32> %rc, %rd
+      %all = add <4 x i32> %ab, %cd
+      %sum = call i32 @llvm.vector.reduce.add.v4i32(<4 x i32> %all)
+      %full = icmp eq i64 %end, %n
+      br i1 %full, label %done, label %tail
+    tail:
+      %j = phi i64 [ %end, %reduce ], [ %inc, %tail ]
+      %part = phi i32 [ %sum, %reduce ], [ %plus, %tail ]
+      %p = getelementptr i8, ptr %data, i64 %j
+      %byte = load i8, ptr %p
+      %word = zext i8 %byte to i32
+      %plus = add i32 %part, %word
+      %inc = add i64 %j, 1
+      %lastbyte = icmp eq i64 %inc, %n
+      br i1 %lastbyte, label %done, label %tail
+    done:
+      %total = phi i32 [ %sum, %reduce ], [ %plus, %tail ]
+      %result = zext i32 %total to i64
+      ret i64 %result
+    slow:
+      %fallback = call i64 @w_array_byte_sum(i64 %arr, i64 %first, i64 %last)
+      ret i64 %fallback
+    }
+  IR
+
+# String and Symbol share a tag. The low bit distinguishes them. Keep
+# the original two-way dispatch for every other receiver, including ropes.
+-> string_to_i_helper_ir()
   out = StringBuffer(480)
+  out << "define private i64 @__w_fast_to_i(i64 %r, ptr %ic) alwaysinline {\n"
+  out << "entry:\n"
+  out << "  %tag = and i64 %r, -281474976710655\n"
+  out << "  %str = icmp eq i64 %tag, -1970324836974592\n"
+  out << "  br i1 %str, label %parse, label %send\n"
+  out << "parse:\n"
+  out << "  %value = call i64 @w_string_to_i_direct(i64 %r)\n"
+  out << "  ret i64 %value\n"
+  out << "send:\n"
+  out << "  %other = call i64 @w_method_call_pic_0(i64 %r, i64 " + inline_name_text("to_i") + ", ptr %ic)\n"
+  out << "  ret i64 %other\n"
+  out << "}\n"
+  out.to_s()
+
+# Only the parse arm produces a fresh integer. A user-defined to_i
+# may return an alias of its receiver or any other borrowed value.
+-> parsed_int_release_helper_ir()
+  out = StringBuffer(400)
+  out << "define private void @__w_parsed_int_release(i64 %r, i64 %t) alwaysinline nounwind {\n"
+  out << "entry:\n"
+  out << "  %tag = and i64 %r, -281474976710655\n"
+  out << "  %str = icmp eq i64 %tag, -1970324836974592\n"
+  out << "  %bits = lshr i64 %t, 48\n"
+  out << "  %big = icmp eq i64 %bits, 65531\n"
+  out << "  %drop = and i1 %str, %big\n"
+  out << "  br i1 %drop, label %release, label %done\n"
+  out << "release:\n"
+  out << "  call void @w_bigint_release_extern(i64 %t)\n"
+  out << "  br label %done\n"
+  out << "done:\n"
+  out << "  ret void\n"
+  out << "}\n"
+  out.to_s()
+
+# Release of a dead integer temporary (ownership.w, int_temp_releases): only a
+# heap BigInt owns storage. Witness count is constant at each call site.
+# Expose the common zero and one witness cases to the runtime importer.
+-> int_temp_release_helper_ir()
+  out = StringBuffer(1500)
+  # Share the single-witness body. Inlining the pool return at each
+  # call site substantially increases code size even for cold uses.
+  out << "define private void @__w_int_temp_release_one(i64 %t, i64 %w1) noinline nounwind {\n"
+  out << "entry:\n"
+  # Match w_int_temp_release exactly. A different integer cannot alias
+  # the result. A noninteger may own it indirectly. The BigInt tag
+  # alone is insufficient for either value without a nonzero payload.
+  out << "  %wt = lshr i64 %w1, 48\n"
+  out << "  %small = icmp eq i64 %wt, 65530\n"
+  out << "  %heap = icmp eq i64 %wt, 65531\n"
+  out << "  %wp = and i64 %w1, 281474976710648\n"
+  out << "  %valid = icmp ne i64 %wp, 0\n"
+  out << "  %large = and i1 %heap, %valid\n"
+  out << "  %integer = or i1 %small, %large\n"
+  out << "  %different = icmp ne i64 %w1, %t\n"
+  out << "  %safe = and i1 %integer, %different\n"
+  out << "  %tp = and i64 %t, 281474976710648\n"
+  out << "  %alive = icmp ne i64 %tp, 0\n"
+  out << "  %ok = and i1 %safe, %alive\n"
+  out << "  br i1 %ok, label %drop, label %done\n"
+  out << "drop:\n"
+  out << "  call void @w_bigint_release_extern(i64 %t)\n"
+  out << "  br label %done\n"
+  out << "done:\n"
+  out << "  ret void\n"
+  out << "}\n"
   out << "define private void @__w_int_temp_release(i64 %n, i64 %t, i64 %w1, i64 %w2, i64 %w3) alwaysinline nounwind {\n"
   out << "entry:\n"
   out << "  %tag = and i64 %t, -281474976710656\n"
   out << "  %big = icmp eq i64 %tag, -1407374883553280\n"
   out << "  br i1 %big, label %release, label %done\n"
   out << "release:\n"
+  # An owned slot has no alias witnesses. Expose its one-argument
+  # release to the runtime importer after checking the BigInt tag.
+  out << "  %direct = icmp eq i64 %n, 0\n"
+  out << "  br i1 %direct, label %drop, label %check\n"
+  out << "drop:\n"
+  out << "  call void @w_bigint_release_extern(i64 %t)\n"
+  out << "  br label %done\n"
+  out << "check:\n"
+  out << "  %one = icmp eq i64 %n, 1\n"
+  out << "  br i1 %one, label %witness, label %many\n"
+  out << "witness:\n"
+  out << "  call void @__w_int_temp_release_one(i64 %t, i64 %w1)\n"
+  out << "  br label %done\n"
+  out << "many:\n"
   out << "  call void @w_int_temp_release(i64 %n, i64 %t, i64 %w1, i64 %w2, i64 %w3)\n"
   out << "  br label %done\n"
   out << "done:\n"
@@ -1947,7 +2127,8 @@
 
 -> to_i64_fast_helper_ir(helper_name = "__w_to_i64_fast", slow_fn = "w_expect_i64")
   out = StringBuffer(480)
-  out << "define private i64 @" + helper_name + "(i64 %v) alwaysinline nounwind {\n"
+  marker = helper_name == "__w_cast_i64_fast" ? " \"tungsten-cast-i64\"" : ""
+  out << "define private i64 @" + helper_name + "(i64 %v) alwaysinline nounwind" + marker + " {\n"
   out << "entry:\n"
   out << "  %hi = lshr i64 %v, 48\n"
   out << "  %isi = icmp eq i64 %hi, 65530\n"
@@ -1957,6 +2138,32 @@
   out << "  %p = ashr i64 %s, 16\n"
   out << "  ret i64 %p\n"
   out << "slow:\n"
+  # Match __to_i64_slow: the sign flag toggles the signed size. Zero
+  # has no readable low limb. Leave other numeric conversions to the host.
+  if helper_name == "__w_cast_i64_fast"
+    out << "  %big = icmp eq i64 %hi, 65531\n"
+    out << "  %bits = and i64 %v, 281474976710648\n"
+    out << "  %valid = icmp ne i64 %bits, 0\n"
+    out << "  %ptrtag = and i1 %big, %valid\n"
+    out << "  br i1 %ptrtag, label %header, label %other\n"
+    out << "header:\n"
+    out << "  %base = inttoptr i64 %bits to ptr\n"
+    out << "  %np = getelementptr i8, ptr %base, i64 4\n"
+    out << "  %n = load i32, ptr %np, align 4\n"
+    out << "  %zero = icmp eq i32 %n, 0\n"
+    out << "  br i1 %zero, label %empty, label %low\n"
+    out << "empty:\n"
+    out << "  ret i64 0\n"
+    out << "low:\n"
+    out << "  %lp = getelementptr i8, ptr %base, i64 16\n"
+    out << "  %word = load i64, ptr %lp, align 8\n"
+    out << "  %neg = icmp slt i32 %n, 0\n"
+    out << "  %flip = trunc i64 %v to i1\n"
+    out << "  %minus = xor i1 %neg, %flip\n"
+    out << "  %opp = sub i64 0, %word\n"
+    out << "  %result = select i1 %minus, i64 %opp, i64 %word\n"
+    out << "  ret i64 %result\n"
+    out << "other:\n"
   out << "  %sv = call i64 @" + slow_fn + "(i64 %v)\n"
   out << "  ret i64 %sv\n"
   out << "}\n"
@@ -2063,13 +2270,37 @@
   <<~IR
     define private void @__w_value_release_loop_fast(i64 %n, i64 %k0, i64 %s0, i64 %n0, i64 %s1, i64 %n1) alwaysinline nounwind {
     entry:
+      ; With no other intermediates an in-place update transfers the
+      ; previous value to its successor. No tag or ownership test is due.
+      %single = icmp eq i64 %n, 0
+      %same = icmp eq i64 %s0, %n0
+      %reuse = and i1 %single, %same
+      br i1 %reuse, label %done, label %changed
+    changed:
       %s0.tag = and i64 %s0, -281474976710656
       %s0.big = icmp eq i64 %s0.tag, -1407374883553280
       %has_extra = icmp sgt i64 %n, 0
       %need_chk = or i1 %s0.big, %has_extra
       br i1 %need_chk, label %chk_extra, label %done
     chk_extra:
-      br i1 %s0.big, label %slow, label %chk1
+      br i1 %s0.big, label %previous, label %chk1
+    previous:
+      ; A loop with no intermediates owns a previous BigInt distinct
+      ; from its seed and successor, provided the successor is integer.
+      br i1 %single, label %one, label %slow
+    one:
+      %owned = icmp ne i64 %s0, %k0
+      ; Contiguous tags FFFA and FFFB, excluding reserved low payloads.
+      %offset = sub i64 %n0, -1688849860263936
+      %integer = icmp ult i64 %offset, 562949953421312
+      %payload = sub i64 %n0, -1407374883553280
+      %valid = icmp uge i64 %payload, 8
+      %number = and i1 %integer, %valid
+      %release = and i1 %owned, %number
+      br i1 %release, label %drop, label %done
+    drop:
+      call void @w_bigint_release_extern(i64 %s0)
+      br label %done
     chk1:
       %s1.tag = and i64 %s1, -281474976710656
       %s1.big = icmp eq i64 %s1.tag, -1407374883553280

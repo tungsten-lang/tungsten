@@ -1,0 +1,63 @@
+-- A required equation in x may already isolate the only possible
+-- first coordinate. In that case we can defer elimination entirely.
+import tower_certificate
+import quadratic_rows
+
+-> tf.constant : list (list ℝ) → list ℝ
+  | [] => []
+  | r :: rs => if all ic.zeros rs then r else []
+
++ tf.constant_at (p : list (list ℝ)) (x y : ℝ) (z : br.value x y p = 0) :
+    ic.eval x (tf.constant p) = 0
+  cases p with r rs
+  · rfl
+  · simp only [tf.constant]
+    by_cases h : all ic.zeros rs
+    · rw [if_pos h]; simp only [br.value,bq.zero rs x y h] at z; linarith
+    · rw [if_neg h]; rfl
+
+-> tf.xeq : fq.Form → list ℝ
+  | fq_pos p => []
+  | fq_eq p => tf.constant p
+  | fq_or f g => ic.mul (tf.xeq f) (tf.xeq g)
+  | fq_and f g => if ic.zeros (tf.xeq f) then tf.xeq g else tf.xeq f
+
++ tf.required (f : fq.Form) (x y : ℝ) : fq.at x y f → ic.eval x (tf.xeq f) = 0
+  induction f with p v p v a b i j v a b i j v
+  · rfl
+  · exact tf.constant_at p x y v
+  · simp only [fq.at,tf.xeq,ic.eval_mul] at v ⊢
+    obtain u | u := v
+    · rw [i u]; ring
+    · rw [j u]; ring
+  · simp only [fq.at,tf.xeq] at v ⊢
+    by_cases z : ic.zeros (tf.xeq a)
+    · rw [if_pos z]; exact j v.2
+    · rw [if_neg z]; exact i v.1
+
+-- The shortcut is a search plan, not an existence test. Even a
+-- unique forced root may have an empty fiber. Always check the pair.
+-> tf.plan (r : tf.Rect) (f : fq.Form) (fallback : ℕ → qf.Form) : qf.Form :=
+  if alg.valid (alg.Root.mk (tf.xeq f) r.l r.h) then qf_eq (tf.xeq f) else fallback 0
+
++ tf.column (r : tf.Rect) (f : fq.Form) (x : ℝ) (i : r.l ≤ x) (j : x ≤ r.h) :
+    qf.sat r.u r.w (fq.fiber x f) ↔ ∃ y, tf.inside r x y ∧ fq.at x y f
+  rw [qf.sat_iff]; constructor
+  · intro h; obtain ⟨y,a,b,c⟩ := h
+    exact ⟨y,⟨i,j,a,b⟩,(fq.fiber_at x y f).mp c⟩
+  · intro h; obtain ⟨y,k,v⟩ := h
+    exact ⟨y,k.2.2.1,k.2.2.2,(fq.fiber_at x y f).mpr v⟩
+
++ tf.plan_at (r : tf.Rect) (f : fq.Form) (fallback : ℕ → qf.Form)
+    (pr : tf.Projects r f (fallback 0)) (ok : tf.holds r f) :
+    tf.Projects r f (tf.plan r f fallback)
+  unfold tf.plan
+  by_cases k : alg.valid (alg.Root.mk (tf.xeq f) r.l r.h)
+  · rw [if_pos k]; intro x i j; rw [tf.column r f x i j]
+    obtain ⟨t,v⟩ := (alg.valid_iff _).mp k
+    constructor
+    · intro z; obtain ⟨u,y,w,h⟩ := ok
+      have e : x = u := by rw [v.only x i j z,v.only u w.1 w.2.1 (tf.required f u y h)]
+      rw [e]; exact ⟨y,w,h⟩
+    · intro h; obtain ⟨y,w,z⟩ := h; exact tf.required f x y z
+  · rw [if_neg k]; exact pr

@@ -1,0 +1,63 @@
+-- Pull off a fixed factor at actual output coordinates. The dyadic
+-- height of its entry is the precision cost, independent of the maps.
+import dyadic_sum_forms
+
+-> da.low (x : ℕ → ℕ) (s : ℕ) : ℕ := db.fst (x s)
+-> da.ok (s i : ℕ) : Prop := db.pair (db.fst i) (db.snd i) = i
+
++ da.pair_eq (n : ℕ) (x y z : ℕ → ℕ) :
+    (∀ s < n, x s = da.pair y z s) ↔
+      ((∀ s < n, da.ok s (x s)) ∧ (∀ s < n, da.low x s = y s) ∧ ∀ s < n, da.tail x s = z s)
+  rw [←da.all,←da.all]; apply da.check; intro s hs
+  unfold da.pair; unfold da.ok; unfold da.low; unfold da.tail
+  constructor
+  · intro e; rw [e,(db.pair_spec _ _).1,(db.pair_spec _ _).2]; exact ⟨rfl,rfl,rfl⟩
+  · intro h; rw [←h.2.1,←h.2.2]; exact h.1.symm
+
++ da.separate (M N : da.Form) (p : da.Finite M) (q : da.Finite N)
+    (f g : (ℕ → ℕ) → ℝ) :
+    M.eval (fun y => N.eval (fun z => f y*g z)) = M.eval f * N.eval g
+  simp only [da.scale N q]
+  have e : (fun y => f y*N.eval g) = (fun y => N.eval g*f y) := by funext y; ring
+  rw [e,da.scale M p,mul_comm.real]
+
++ da.val_mul (n : ℕ) (M N : da.Form) (p : da.Finite M) (q : da.Finite N) (x : ℕ → ℕ) :
+    da.value n (da.product M N) x =
+      db.bit (∀ s < n, da.ok s (x s))*(da.value n M (da.low x)*da.value n N (da.tail x))
+  unfold da.value; rw [←da.separate M N p q,←da.scale M p]; simp [da.product]
+  congr 1; funext y; rw [←da.scale N q]; congr 1; funext z
+  rw [db.bit_mul,db.bit_mul,da.pair_eq]
+
+-> da.cross (W V : ℕ → ℕ → ℕ → ℝ) (s i j : ℕ) : ℝ :=
+  W s (db.fst i) (db.fst j)*V s (db.snd i) (db.snd j)
+
++ da.act_mul (n : ℕ) (M N : da.Form) (p : da.Finite M) (q : da.Finite N)
+    (W V : ℕ → ℕ → ℕ → ℝ) (x : ℕ → ℕ) :
+    da.act n (da.product M N) (da.cross W V) x =
+      da.act n M W (da.low x) * da.act n N V (da.tail x)
+  unfold da.act; rw [←da.separate M N p q]; simp [da.product]
+  congr 1; funext y; congr 1; funext z
+  rw [←da.prod_mul]; apply da.prod_eq; intro s hs
+  unfold da.cross; unfold da.pair; rw [(db.pair_spec _ _).1,(db.pair_spec _ _).2]; rfl
+
+-> da.Bound (n b : ℕ) (M : da.Form) : Prop := ∀ x, seg.dyadic b (da.value n M x)
+
++ da.bound (n : ℕ) (M : da.Form) (p : da.Finite M) : ∃ b, da.Bound n b M
+  obtain ⟨m,h,a,y,u,v⟩ := p
+  obtain ⟨b,hb⟩ := dr.big (m:ℝ)
+  use h+b; intro x; unfold da.value; rw [v]; apply seg.dyadic_sum h b _ _ hb
+  intro i; rw [mul_comm.real]; exact dr.mask _ _ _ (u i)
+
++ da.fixed (n m h b c : ℕ) (Z M N : da.Form) (z : da.Finite Z) (p : da.Finite M) (q : da.Finite N)
+    (a : da.Bound n b Z) (t : da.Cert n m h (c+b) M N) :
+    da.Cert n m h c (da.product Z M) (da.product Z N)
+  obtain ⟨W,u,v⟩ := t
+  refine ⟨fun j s i k => db.bit (da.ok s i)*da.cross (fun _ x y => db.bit (x = y)) (W j) s i k,?_,?_⟩
+  · intro j s i k; unfold da.cross; apply dr.mask; exact dr.mask _ _ _ (u j s (db.snd i) (db.snd k))
+  · intro x
+    have eq : ∀ j, da.act n (da.product Z N) (fun s i k => db.bit (da.ok s i)*da.cross (fun _ x y => db.bit (x = y)) (W j) s i k) x =
+        db.bit (∀ s < n, da.ok s (x s))*(da.value n Z (da.low x)*da.act n N (W j) (da.tail x))
+      intro j
+      rw [da.mask n _ (da.finite_product Z N z q) (da.cross (fun _ x y => db.bit (x = y)) (W j)) da.ok x,da.act_mul n Z N z q,da.identity]
+    rw [da.val_mul n Z M z p]; simp only [eq,sum_const_mul.real]
+    exact da.mask_error _ _ _ _ (dt.scale c b _ _ _ (a (da.low x)) (v (da.tail x)))

@@ -76,6 +76,14 @@ grep -q 'target probe cache validation: PASS' "$TMP/validation.log"
 
 cmp "$TMP/first.ll" "$TMP/disk.ll"
 cmp "$TMP/first.ll" "$TMP/disabled.ll"
-cmp "$TMP/first.ll" "$TMP/variant.ll"
+# Explicit target triples cannot inherit the host-only CPU guards.
+# Compare the variant against its own uncached lowering.
+run_compile "$TMP/cache" compiler/test/fixtures/simple.w variant-disabled \
+  env TUNGSTEN_TARGET=arm64-apple-macosx14.0 TUNGSTEN_TARGET_CACHE=0
+cmp "$TMP/variant-disabled.ll" "$TMP/variant.ll"
+if grep -q '__bigint_bw_xor16_result' "$TMP/variant.ll"; then
+  echo "host-only M3 Max path leaked into a cross target" >&2
+  exit 1
+fi
 
 echo "target probe cache: PASS"

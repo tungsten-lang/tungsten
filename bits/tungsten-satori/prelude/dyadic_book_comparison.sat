@@ -1,0 +1,100 @@
+-- The two extreme points give cut obstructions. Between them we
+-- can retain a wire from each later page, or spend two pages on
+-- the two-diagonal construction.
+import dyadic_book_prices
+
+-> dbook.cuts (d k b q t : ℕ) : Prop :=
+  q+t ≤ d*k+b ∧ (d = 0 ∨ q ≤ 2*k)
+
+-> dbook.room (d k b q t : ℕ) : Prop :=
+  d ≤ 2 ∨ q ≤ k ∨ (d-1)*q+t ≤ (d-1)*(2*k)+b
+
++ db.book_necessary (d k b q t : ℕ) (u : db.oldBelow d (db.diagonal_wire q t) (db.book d k b)) :
+    dbook.cuts d k b q t
+  have c := (dbook.order d k b q t).mp u
+  have p : 0 < 1*log 2 := by linarith [log_pos 2 (by decide)]
+  constructor
+  · obtain ⟨H,h,e,a⟩ := db.path_top d 1 (by decide)
+    have f := c H h; rw [e,a] at f
+    apply (cast_le.real _ _).mp; rw [cast_add.real,cast_add.real,cast_mul.real]
+    by_contra bad
+    have g := mul_lt_mul_of_pos_right.real ((d:ℝ)*(k:ℝ)+(b:ℝ)) ((q:ℝ)+(t:ℝ)) _ (by linarith) p
+    nlinarith
+  · by_cases z : d = 0
+    · left; exact z
+    · right
+      obtain ⟨H,h,e,a⟩ := db.path_bottom d (by omega) 1 (by decide)
+      have f := c H h; rw [e,a] at f
+      have two : ((2:ℕ):ℝ) = 2 := by decide
+      apply (cast_le.real _ _).mp; rw [cast_mul.real,two]
+      by_contra bad
+      have g := mul_lt_mul_of_pos_right.real (2*(k:ℝ)) (q:ℝ) _ (by linarith) p
+      nlinarith
+
++ dbook.light (L W P d k b q t : ℝ) (w : 0 ≤ W) (hi : W ≤ L)
+    (f : L+(d-1)*W ≤ P) (pos : 0 ≤ k) (small : q ≤ k) (cap : q+t ≤ d*k+b) :
+    q*L+t*W ≤ k*P+b*W
+  have a := mul_le_mul_of_nonneg_left.real _ _ k f pos
+  have c := mul_le_mul_of_nonneg_right.real _ _ W cap w
+  have r := mul_nonneg.real (k-q) (L-W) (by linarith) (by linarith)
+  nlinarith
+
++ dbook.heavy (L W P d k b q t : ℝ) (w : 0 ≤ W)
+    (f : L+(d-1)*W ≤ P) (g : 2*L ≤ P)
+    (lo : k ≤ q) (up : q ≤ 2*k) (cap : (d-1)*q+t ≤ (d-1)*(2*k)+b) :
+    q*L+t*W ≤ k*P+b*W
+  have a := mul_le_mul_of_nonneg_left.real _ _ (2*k-q) f (by linarith)
+  have c := mul_le_mul_of_nonneg_left.real _ _ (q-k) g (by linarith)
+  have r := mul_le_mul_of_nonneg_right.real _ _ W cap w
+  nlinarith
+
++ dbook.mix (d k b q t : ℕ) (hd : 2 ≤ d) (big : k < q)
+    (cut : dbook.cuts d k b q t) (ok : dbook.room d k b q t) :
+    ((d:ℝ)-1)*(q:ℝ)+(t:ℝ) ≤ ((d:ℝ)-1)*(2*(k:ℝ))+(b:ℝ)
+  have e : (d-1)*q+t ≤ (d-1)*(2*k)+b
+    obtain a | r := ok
+    · have h := cut.1; have z : d = 2 := by omega
+      rw [z] at h ⊢; omega
+    · obtain c | u := r; omega; exact u
+  have u := (cast_le.real _ _).mpr e
+  have f : ((d-1:ℕ):ℝ) = (d:ℝ)-1
+    have j : d-1+1 = d := by omega
+    have a : (((d-1+1):ℕ):ℝ) = (d:ℝ) := by rw [j]
+    rw [cast_succ.real] at a; linarith
+  have two : ((2:ℕ):ℝ) = 2 := by decide
+  simp only [cast_add.real,cast_mul.real,f,two] at u; exact u
+
++ db.book_sufficient (d k b q t : ℕ) (cut : dbook.cuts d k b q t) (ok : dbook.room d k b q t) :
+    db.oldBelow d (db.diagonal_wire q t) (db.book d k b)
+  apply (dbook.order d k b q t).mpr
+  intro H h
+  obtain ⟨lo,hi⟩ := db.wire_range d 1 H h
+  have cap := (cast_le.real _ _).mpr cut.1
+  rw [cast_add.real,cast_add.real,cast_mul.real] at cap
+  have f := db.book_floor d 1 H h
+  by_cases z : d = 0
+  · rw [z] at h cap ⊢; rw [db.wire_zero_arity 1 H h] at lo ⊢
+    have n : dpath.total 0 H = 0 := by rfl
+    rw [n]; rw [cast_zero.real] at cap
+    nlinarith [mul_le_mul_of_nonneg_right.real _ _ _ cap lo]
+  have u : q ≤ 2*k := by obtain a | a := cut.2; omega; exact a
+  have up := (cast_le.real _ _).mpr u
+  have two : ((2:ℕ):ℝ) = 2 := by decide
+  rw [cast_mul.real,two] at up
+  by_cases one : d = 1
+  · rw [one] at h cap ⊢; rw [cast_one.real] at cap
+    have g : 2*(1*log 2) ≤ H db.wire + dpath.total 1 H
+      unfold dpath.total; rw [dr.one_sum]; unfold dc4.path; linarith [db.old_perimeter 1 H h]
+    have a := mul_le_mul_of_nonneg_left.real _ _ (k:ℝ) g (cast_nonneg.real k)
+    have c := mul_le_mul_of_nonneg_right.real _ _ _ cap lo
+    have r := mul_nonneg.real (2*(k:ℝ)-(q:ℝ)) (1*log 2-H db.wire) (by linarith) (by linarith)
+    nlinarith
+  by_cases small : q ≤ k
+  · exact dbook.light _ _ _ _ _ _ _ _ lo hi f (cast_nonneg.real k) ((cast_le.real _ _).mpr small) cap
+  · have g := db.path_sum d (by omega) 1 H h
+    have l := (cast_le.real k q).mpr (by omega)
+    exact dbook.heavy _ _ _ _ _ _ _ _ lo f g l up (dbook.mix d k b q t (by omega) (by omega) cut ok)
+
++ db.book_compare (d k b q t : ℕ) (ok : dbook.room d k b q t) :
+    db.oldBelow d (db.diagonal_wire q t) (db.book d k b) ↔ dbook.cuts d k b q t
+  exact ⟨db.book_necessary d k b q t,by intro c; exact db.book_sufficient d k b q t c ok⟩

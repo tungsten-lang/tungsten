@@ -1,0 +1,55 @@
+-- List every attainable pair of natural rank. One checked valuation
+-- realizes a hit with the same index at every positive scale.
+import sample_enumeration
+import lex_rank_query
+import dyadic_rate_count
+
+-> qp.prefix (d : ℕ) (f : qp.Rule) : ℕ → ℕ → lx.Result :=
+  lp.prefix qp.square (qp.constrained d f) (fun _ => qp.some d f)
+
++ qp.prefix_ok (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    lp.Search (tf.verify qp.square (qp.constrained d f)) (qp.attained d s f) (qp.prefix d f)
+  unfold qp.prefix
+  have w := lp.search qp.square (qp.constrained d f) (fun _ => qp.some d f) (qp.projection d f)
+  exact lp.transport _ _ _ _ (qp.attained_at d s hs f) w
+
++ qp.prefix_eventual (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) :
+    ∃ j cs, lx.items (tf.verify qp.square (qp.constrained d f)) cs (lp.domain (qp.attained d s f)) ∧
+      ∀ n m : ℕ, j ≤ n → j ≤ m → qp.prefix d f n m = lx_list cs
+  exact lp.settle _ _ _ (qp.prefix_ok d s hs f)
+
++ qp.prefix_stable (d : ℕ) (f : qp.Rule) (n m k j : ℕ)
+    (a : lx.done (qp.prefix d f n m)) (b : lx.done (qp.prefix d f k j)) :
+    qp.prefix d f n m = qp.prefix d f k j
+  exact lx.agree _ _ _ (qp.prefix_ok d 1 (by decide) f).enum n m k j a b
+
+-> qp.ordinal (d : ℕ) (f : qp.Rule) (i n m : ℕ) : lx.Lookup :=
+  lx.select i (qp.prefix d f n m)
+
++ qp.ordinal_hit (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (i n m : ℕ) (c : tf.Point)
+    (k : qp.ordinal d f i n m = lx_hit c) :
+    qp.verify d f c ∧ ∃ z, lx.names c z ∧ lx.rank (qp.attained d s f) i z
+  unfold qp.verify; unfold qp.ordinal at k
+  exact lp.hit _ _ _ (qp.prefix_ok d s hs f) i n m c k
+
++ qp.ordinal_iff (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule)
+    (i : ℕ) (z : ℝ × ℝ) :
+    (∃ n m c, qp.ordinal d f i n m = lx_hit c ∧ lx.names c z) ↔ lx.rank (qp.attained d s f) i z
+  unfold qp.ordinal; exact lp.named_iff _ _ _ (qp.prefix_ok d s hs f) i z
+
++ qp.ordinal_end (d : ℕ) (s : ℝ) (hs : 0 < s) (f : qp.Rule) (i n m : ℕ) (u : lx.done (qp.prefix d f n m)) :
+    qp.ordinal d f i n m = lx_end ↔ ¬∃ z, lx.rank (qp.attained d s f) i z
+  unfold qp.ordinal; exact lp.end_iff _ _ _ (qp.prefix_ok d s hs f) n m u i
+
++ qp.ordinal_selected (d : ℕ) (f : qp.Rule) (i n m : ℕ) (c : tf.Point)
+    (hit : qp.ordinal d f i n m = lx_hit c) :
+    ∃ V, sc.Val db.new (db.newBelow d) V ∧ tf.Value c.a c.b (V db.ap) (V db.bp) ∧
+      ∀ s : ℝ, 0 < s → qp.points d s f (fun X => s*log (V X)) ∧
+        lx.rank (qp.attained d s f) i (V db.ap,V db.bp) ∧
+        ∀ g, qp.test c g ↔ qp.holds (fun X => s*log (V X)) g
+  have ok := (qp.ordinal_hit d 1 (by decide) f i n m c hit).1
+  obtain ⟨V,v,b,w⟩ := qp.verified d f c ok
+  refine ⟨V,v,b,?_⟩; intro s hs
+  obtain ⟨p,u,t⟩ := w s hs
+  obtain ⟨z,g,r⟩ := (qp.ordinal_hit d s hs f i n m c hit).2
+  refine ⟨⟨p,u⟩,?_,t⟩; rw [lx.unique c (V db.ap,V db.bp) z b g]; exact r

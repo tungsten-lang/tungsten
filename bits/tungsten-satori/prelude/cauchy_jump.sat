@@ -1,0 +1,56 @@
+-- A zero of the intermediate remainder produces two equal jumps
+-- with opposite signs. Common factors have already disappeared
+-- from the two consecutive sign products.
+import cauchy_chain
+
++ cq.pair_flat (a b : list ℝ) (t : ℝ) (i : ic.eval t a ≠ 0) (j : ic.eval t b ≠ 0) :
+    cq.jump (cq.pair a b) t = 0
+  unfold cq.jump; unfold cq.pair
+  simp only [cq.away a t _ i,cq.away b t _ j]; ring
+
++ cq.exchange (a b u : list ℝ) (t : ℝ) (i : ic.eval t a ≠ 0) (j : ic.eval t b = 0) :
+    cq.jump (cq.pair a b) t = cq.jump (cq.pair b (cq.residual a b u)) t
+  have e : ic.eval t (cq.residual a b u) = ic.eval t a := by rw [cq.residual_eval,j]; ring
+  have nz : ic.eval t (cq.residual a b u) ≠ 0 := by rw [e]; exact i
+  unfold cq.jump; unfold cq.pair
+  simp only [cq.away a t _ i,cq.away (cq.residual a b u) t _ nz,e]; ring
+
++ cq.chain_jump (t : ℝ) (k : ℕ) :
+    ∀ p q c a b, length q ≤ k → ¬ic.zeros c →
+    (∀ x, ic.eval x p = ic.eval x c*ic.eval x a) →
+    (∀ x, ic.eval x q = ic.eval x c*ic.eval x b) →
+    (ic.eval t a ≠ 0 → cq.jump (cq.chain k p q) t = 0) ∧
+    (ic.eval t b ≠ 0 → cq.jump (cq.chain k p q) t = cq.jump (cq.pair a b) t)
+  induction k with p q c a b len live f g k ih p q c a b len live f g
+  · have z : ic.zeros q := by by_contra nz; have l := ic.nz_length q nz; omega
+    constructor
+    · intro i; unfold cq.jump; change (0:ℝ)-0 = 0; ring
+    · intro j; exfalso
+      apply ic.nonzero_mul c b live (ic.eval_nz b t j)
+      apply ic.zeros_of_agree; intro x pos
+      rw [ic.eval_mul,←g x,ic.zeros_eval _ z]; rfl
+  · rw [succ_eq_add_one.nat] at len ⊢
+    by_cases z : ic.zeros q
+    · constructor
+      · intro i; unfold cq.jump; rw [cq.stop _ p q z,cq.stop _ p q z]; ring
+      · intro j; exfalso
+        apply ic.nonzero_mul c b live (ic.eval_nz b t j)
+        apply ic.zeros_of_agree; intro x pos
+        rw [ic.eval_mul,←g x,ic.zeros_eval _ z]; rfl
+    · have s := cq.short p q z
+      have h := ih q (cq.rem p q) c b (cq.residual a b (cq.quot p q)) (by omega) live g (cq.step_factor p q c a b z f g)
+      have step := cq.step_jump k p q c a b t z live f g
+      constructor
+      · intro i; by_cases j : ic.eval t b = 0
+        · have v : ic.eval t (cq.residual a b (cq.quot p q)) ≠ 0 := by rw [cq.residual_eval,j]; nlinarith
+          linarith [h.2 v,cq.exchange a b (cq.quot p q) t i j]
+        · linarith [h.1 j,cq.pair_flat a b t i j]
+      · intro j; linarith [h.1 j]
+
+-> cq.index (p q : list ℝ) (t d : ℝ) : ℝ := cq.chain (length q) p q t d
+
++ cq.regular (p q : list ℝ) (t : ℝ) (nz : ic.eval t p ≠ 0) :
+    cq.jump (cq.index p q) t = 0
+  have f : ∀ x, ic.eval x p = ic.eval x [1]*ic.eval x p := by intro x; simp only [ic.eval]; ring
+  have g : ∀ x, ic.eval x q = ic.eval x [1]*ic.eval x q := by intro x; simp only [ic.eval]; ring
+  exact (cq.chain_jump t (length q) p q [1] p q (by omega) (by decide) f g).1 nz

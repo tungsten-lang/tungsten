@@ -1,0 +1,43 @@
+-- Three missing lines, including the empty list in the plane.
+-- For k >= 3 the unordered set of three lines is also forced.
+import finite_frame_completion
+
++ fqm.complete_three (k n : ℕ) (y : 2*(n+3) = k*(k+1)) (a : ℝ) (A : ℕ → ℕ → ℝ)
+    (p : 0 < a) (z : a^2 = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
+    ∃ B, fqm.data k (n+3) a B ∧ ∀ i < n, B i = A i
+  by_cases g : 3 ≤ k
+  · have t : (3-1)*(3-1) < k+2 := by omega
+    exact fqm.complete_many k g a p z 3 n y t A h
+  have e : k = 2
+    by_contra bad
+    have r : k = 0 ∨ k = 1 := by omega
+    obtain b | b := r <;> rw [b] at y <;> omega
+  rw [e] at y z ⊢
+  have f : n = 0 := by omega
+  have v : a = 2
+    have t : ((2:ℕ):ℝ) = 2 := by decide
+    rw [t] at z; nlinarith
+  obtain ⟨u,w,r⟩ := fqm.complete_pair 2 1 (by decide) 2 (fun i j => 1) (by decide) (by decide) (by decide)
+  have l : n+3 = 1+2 := by omega
+  rw [l,v]
+  exact ⟨fqm.append_pair 1 (fun i j => 1) u w,r,by intro i hi; omega⟩
+
++ fqm.three_iff (k n : ℕ) (u : 3 ≤ k) (y : 2*(n+3) = k*(k+1)) (a : ℝ) (A : ℕ → ℕ → ℝ)
+    (p : 0 < a) (z : a^2 = (k:ℝ)+2) (h : sqf.frame k n A A ((k:ℝ)+1) 1) :
+    ∃ B, fqm.data k (n+3) a B ∧ (∀ i < n, B i = A i) ∧
+      ∀ x, finite_l2.dot k x x = a →
+        ((∀ i < n, (finite_l2.dot k (A i) x)^2 = 1) ↔
+          fqh.line k x (B n) ∨ fqh.line k x (B (n+1)) ∨ fqh.line k x (B (n+2)))
+  obtain ⟨B,t,e,f⟩ := fqm.recognize k n 3 u y (by omega) a A p z h
+  refine ⟨B,t,e,?_⟩; intro x q; rw [f x q]
+  constructor
+  · intro g; obtain ⟨j,hj,l,r⟩ := g
+    have b : j = n ∨ j = n+1 ∨ j = n+2 := by omega
+    obtain c | c | c := b
+    · left; rw [←c]; exact r
+    · right; left; rw [←c]; exact r
+    · right; right; rw [←c]; exact r
+  intro g; obtain c | c | c := g
+  · exact ⟨n,by omega,by omega,c⟩
+  · exact ⟨n+1,by omega,by omega,c⟩
+  · exact ⟨n+2,by omega,by omega,c⟩

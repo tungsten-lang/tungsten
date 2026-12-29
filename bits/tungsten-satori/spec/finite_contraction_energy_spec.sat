@@ -1,0 +1,11 @@
+import finite_contraction_energy
+
+-> xtt.U (i j : ℕ) : ℝ := if i = 0 then 2*fp.unit i j else 3*fp.unit i j
+
++ xtt.rows : smq.inner 2 fp.unit (fhn.gram 2 xtt.U) = 13
+  rw [fxt.rows 2 2 xtt.U fp.unit (by decide)]; decide
+
+-- A one-coordinate probe need not have mean zero.
++ xtt.combo (z : ℕ → ℝ) :
+    48*finite_l2.dot 1 z z ≤ smq.inner 1 (fov.combo 1 (fun i j k => 7) z) (fov.combo 1 (fun i j k => 7) z)
+  exact fxt.combo 1 1 (fun i j k => 7) (by decide) z

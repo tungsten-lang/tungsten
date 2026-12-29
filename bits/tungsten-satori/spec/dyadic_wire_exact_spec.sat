@@ -1,0 +1,85 @@
+import dyadic_wire_formula
+import dyadic_wire_limit
+
+-> wt.x : sc.Expr := sc_arg 0
+-> wt.square : sc.Expr := sc_product wt.x wt.x
+-> wt.two : sc.Expr := ic.integer 1
+-> wt.root : qw.Rule := qw_eq wt.square wt.two
+-> wt.high : qw.Rule := qw_lt (ic.integer 6) (ic.copies wt.x 5)
+-> wt.simultaneous : qw.Rule := qw_and wt.root wt.high
+-> wt.left : sc.Expr := ic.copies wt.square 4
+-> wt.right : sc.Expr := sc_sum (sc_product wt.square wt.square) (ic.integer 3)
+-> wt.near : sc.Expr := sc_sum (sc_product wt.square wt.square) (ic.integer 2)
+
+-- The equality forces the rate x = sqrt 2, where 5x exceeds 7.
++ wt.pos : qw.sat 1 wt.simultaneous
+  decide
+
++ wt.zero : ¬qw.sat 0 wt.simultaneous
+  decide
+
++ wt.one_point (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata 1 s) H ∧
+      H (db.wire_expr wt.square) = H (db.wire_expr wt.two) ∧
+      H (db.wire_expr (ic.integer 6)) < H (db.wire_expr (ic.copies wt.x 5))
+  exact (qw.sat_iff 1 s hs wt.simultaneous).mp wt.pos
+
++ wt.every_scale : ∃ V, sc.Val db.old (db.oldBelow 1) V ∧ ∀ s : ℝ, 0 < s →
+    spectral.Point (db.Odata 1 s) (fun X => s*log (V X)) ∧ qw.holds (fun X => s*log (V X)) wt.simultaneous
+  exact qw.uniform 1 wt.simultaneous wt.pos
+
++ wt.forced : qw.valid 1 (qw_or (qw_not wt.root) wt.high)
+  decide
+
++ wt.implication (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (p : spectral.Point (db.Odata 1 s) H)
+    (h : qw.holds H wt.root) : qw.holds H wt.high
+  have e := (qw.valid_iff 1 s hs (qw_or (qw_not wt.root) wt.high)).mp wt.forced H p
+  change ¬qw.holds H wt.root ∨ qw.holds H wt.high at e
+  obtain u | v := e
+  · exfalso; exact u h
+  · exact v
+
+-- Each endpoint is attainable, but the two equalities cannot be
+-- assigned to different valuations in a conjunction.
++ wt.shared : qw.sat 1 (qw_eq wt.x sc_one) ∧ qw.sat 1 (qw_eq wt.x wt.two) ∧
+    ¬qw.sat 1 (qw_and (qw_eq wt.x sc_one) (qw_eq wt.x wt.two))
+  decide
+
+-- The first gap is (x²−2)². Dropping one unit makes it negative.
++ wt.weak : db.wire_exact 1 wt.left wt.right
+  decide
+
++ wt.strict : ¬db.wire_exact_strict 1 wt.left wt.right ∧ db.wire_exact_strict 0 wt.left wt.right
+  decide
+
++ wt.order : db.oldBelow 1 (db.wire_expr wt.left) (db.wire_expr wt.right)
+  exact (db.wire_exact_iff 1 wt.left wt.right).mp wt.weak
+
++ wt.not_strict (s : ℝ) (hs : 0 < s) :
+    ¬sc.strict (db.Odata 1 s) s (db.wire_expr wt.left) (db.wire_expr wt.right)
+  intro p; exact wt.strict.1 ((db.wire_exact_strict_iff 1 s hs wt.left wt.right).mpr p)
+
++ wt.failure : ¬db.wire_exact 1 wt.left wt.near
+  decide
+
++ wt.reject : ¬db.oldBelow 1 (db.wire_expr wt.left) (db.wire_expr wt.near)
+  intro p; exact wt.failure ((db.wire_exact_iff 1 wt.left wt.near).mpr p)
+
++ wt.rate : ∃ n : ℕ, ∃ x : ℝ, db.wire_solve wt.left wt.near n 1 = ic_no x
+  exact (db.wire_exact_no 1 wt.left wt.near).mp wt.failure
+
+#axioms sc.exact_order
+#axioms db.wire_exact_iff
+#axioms db.wire_exact_strict_iff
+#axioms db.wire_exact_separator
+#axioms qw.translate
+#axioms qw.uniform
+#axioms qw.sat_iff
+#axioms qw.valid_iff
+#axioms wt.one_point
+#axioms wt.every_scale
+#axioms wt.implication
+#axioms wt.order
+#axioms wt.not_strict
+#axioms wt.reject
+#axioms wt.rate

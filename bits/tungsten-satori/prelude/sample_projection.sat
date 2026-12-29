@@ -1,0 +1,31 @@
+-- A required x equation may overestimate the projection. This
+-- shortcut is safe when every candidate x is already a boundary.
+import sample_interval
+import lex_truncate
+
+-> lp.plan (f : fq.Form) (g : ℕ → qf.Form) : qf.Form :=
+  if ic.zeros (tf.xeq f) then g 0 else qf_eq (tf.xeq f)
+
+prop_structure lp.Projects (r : tf.Rect) (f : fq.Form) (g : qf.Form) :=
+  cover : ∀ z, tf.pairs r f z → fc.sol r.l r.h g (fst z)
+  realize : ∀ t, fc.sol r.l r.h g t → ¬lp.edge r.l r.h g t → tf.Projects r f g
+
++ lp.plan_ok (r : tf.Rect) (f : fq.Form) (g : ℕ → qf.Form) (pr : tf.Projects r f (g 0)) :
+    lp.Projects r f (lp.plan f g)
+  unfold lp.plan; by_cases k : ic.zeros (tf.xeq f)
+  · rw [if_pos k]; refine ⟨?_,?_⟩
+    · intro z h; have i := h.1.1; have j := h.1.2.1
+      exact ⟨i,j,(pr _ i j).mpr ((tf.column r f _ i j).mpr ⟨snd z,h⟩)⟩
+    · intro t v p; exact pr
+  · rw [if_neg k]; refine ⟨?_,?_⟩
+    · intro z h; exact ⟨h.1.1,h.1.2.1,tf.required f _ _ h.2⟩
+    · intro t v p; exfalso; apply p
+      simp only [lp.edge,fc.hull,qf.equation,if_neg k]; exact v.2.2
+
++ lp.vertical (r : tf.Rect) (f : fq.Form) (z : ℝ × ℝ) (h : tf.pairs r f z) :
+    fc.sol r.u r.w (fq.fiber (fst z) f) (snd z)
+  exact ⟨h.1.2.2.1,h.1.2.2.2,(fq.fiber_at _ _ f).mpr h.2⟩
+
++ lp.lift (r : tf.Rect) (f : fq.Form) (g : qf.Form) (x y : ℝ)
+    (i : fc.sol r.l r.h g x) (j : fc.sol r.u r.w (fq.fiber x f) y) : tf.pairs r f (x,y)
+  exact ⟨⟨i.1,i.2.1,j.1,j.2.1⟩,(fq.fiber_at x y f).mp j.2.2⟩

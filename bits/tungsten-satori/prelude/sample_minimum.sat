@@ -1,0 +1,50 @@
+-- The first admissible sample is a true minimum exactly when it
+-- is a boundary. In particular an open interval can have a first
+-- sample without having a least point.
+import sign_select
+
+-> lm.low (l h : ℝ) (f : qf.Form) (x : ℝ) : Prop := fc.ranked (fc.sol l h f) 0 x
+
++ lm.boundary (l h : ℝ) (f : qf.Form) (x : ℝ) (v : lm.low l h f x) :
+    ic.eval x (qf.support l h f) = 0
+  have z := fc.rank_boundary l h f 0 x v
+  unfold fc.hull at z; unfold qf.support
+  by_cases e : ic.zeros (qf.equation f)
+  · rw [if_pos e] at z ⊢; exact qf.root_sample _ x z
+  · rw [if_neg e] at z ⊢; exact z
+
++ lm.first_iff (l h : ℝ) (f : qf.Form) (x : ℝ) (s : alg.First (qf.support l h f) f l h x) :
+    ic.eval x (fc.hull l h f) = 0 ↔ lm.low l h f x
+  constructor
+  · intro z; apply (fc.rank_zero _ x).mpr
+    refine ⟨⟨s.low,s.high,s.yes⟩,?_⟩; intro t u
+    obtain ⟨i,j,w⟩ := u
+    by_cases e : ic.zeros (qf.equation f)
+    · unfold fc.hull at z; rw [if_pos e] at z
+      have a : ∀ y, ic.eval y (qf.base l h f) ≠ 0 → qf.stable (fun v => qf.at v f) y
+        intro y nz; exact qf.off f y (qf.factors _ _ y nz).2
+      by_cases b : t = l
+      · apply s.least t i j _ w
+        unfold qf.support; rw [if_pos e,b]; exact qf.root_sample _ _ (qf.ends l h f).1
+      · by_contra bad
+        obtain ⟨y,k,m,g,p⟩ := qf.take_sample (fun v => qf.at v f) (qf.base l h f) l x a
+          (qf.ends l h f).1 z t (by linarith) (by linarith) w
+        have c : ic.eval y (qf.support l h f) = 0
+          unfold qf.support; rw [if_pos e]; exact g
+        linarith [s.least y (by linarith) (by linarith [s.high]) c p]
+    · apply s.least t i j _ w
+      unfold qf.support; rw [if_neg e]; exact qf.required f t w
+  · intro u; exact fc.rank_boundary l h f 0 x u
+
++ lm.first_unique (l h : ℝ) (f : qf.Form) (x t : ℝ)
+    (s : alg.First (qf.support l h f) f l h x) (v : lm.low l h f t) : x = t
+  have u := (fc.rank_zero _ t).mp v
+  have i := s.least t u.1.1 u.1.2.1 (lm.boundary l h f t v) u.1.2.2
+  linarith [u.2 x ⟨s.low,s.high,s.yes⟩]
+
++ lm.located (l h : ℝ) (f : qf.Form) (n : ℕ) (x : ℝ)
+    (ok : qf.sat l h f) (v : alg.Value (qf.locate l h f n) x) :
+    alg.First (qf.support l h f) f l h x
+  obtain ⟨t,u,b,k,g⟩ := (qf.locate_iff l h f).mp ok
+  have e := v.only t (b n).low (b n).high (by rw [(b n).poly]; exact u.zero)
+  rw [←e]; exact u

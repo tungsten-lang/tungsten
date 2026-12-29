@@ -1,0 +1,68 @@
+-- A normal complements the image of a map in a Euclidean space.
+-- No linear structure is needed on the common parameter type.
+import finite_crossing_factor
+
+-> fhn.normal (d : ℕ) (F : α → ℕ → ℝ) (v : ℕ → ℝ) : Prop :=
+  finite_l2.dot d v v = 1 ∧ (∀ x, finite_l2.dot d v (F x) = 0) ∧
+  ∀ t, ∃ y, ∀ u, finite_l2.dot d (F y) u = finite_l2.dot d t u - finite_l2.dot d v t*finite_l2.dot d v u
+
+-> fhn.pair (d : ℕ) (F G : α → ℕ → ℝ) : Prop :=
+  (∀ x y, finite_l2.dot d (F x) (F y) = finite_l2.dot d (G x) (G y)) ∧
+  ∀ x y, finite_l2.dot d (F x) (G y) = finite_l2.dot d (G x) (F y)
+
+-> fhn.link (d : ℕ) (F G : α → ℕ → ℝ) (v w : ℕ → ℝ) : Prop :=
+  ∀ x, finite_l2.dot d v (G x) = finite_l2.dot d w (F x)
+
+-> fhn.active (d : ℕ) (v : ℕ → ℝ) (G : α → ℕ → ℝ) : Prop :=
+  ∃ x, finite_l2.dot d v (G x) ≠ 0
+
++ fhn.reverse (d : ℕ) (F G : α → ℕ → ℝ) (v w : ℕ → ℝ) (e : fhn.link d F G v w) :
+    fhn.link d G F w v
+  intro x; exact (e x).symm
+
++ fhn.neg (d : ℕ) (F : α → ℕ → ℝ) (v : ℕ → ℝ) (h : fhn.normal d F v) :
+    fhn.normal d F (fdj.scale (-1) v)
+  refine ⟨by rw [fdj.mul,h.1]; ring,by intro x; rw [fdj.left,h.2.1 x]; ring,?_⟩
+  intro t; obtain ⟨y,g⟩ := h.2.2 t
+  exact ⟨y,by intro u; rw [g u,fdj.left,fdj.left]; ring⟩
+
++ fhn.products (d : ℕ) (F G : α → ℕ → ℝ) (v w : ℕ → ℝ)
+    (p : fhn.pair d F G) (a : fhn.normal d F v) (b : fhn.normal d G w) (x y : α) :
+    finite_l2.dot d v (G x)*finite_l2.dot d v (G y) =
+      finite_l2.dot d w (F x)*finite_l2.dot d w (F y)
+  obtain ⟨u,h⟩ := a.2.2 (G x)
+  obtain ⟨t,g⟩ := b.2.2 (F y)
+  have r := h (F t)
+  rw [a.2.1 t,p.1 u t,←p.2 x t,finite_l2.dot_comm d (G u),finite_l2.dot_comm d (F x),
+    g (G u),b.2.1 u,g (F x),p.2 y u,finite_l2.dot_comm d (G y),h (G y),
+    finite_l2.dot_comm d (F y) (F x),p.1 x y] at r
+  linarith
+
++ fhn.alternative (d : ℕ) (F G : α → ℕ → ℝ) (v w : ℕ → ℝ)
+    (p : fhn.pair d F G) (a : fhn.normal d F v) (b : fhn.normal d G w) :
+    fhn.link d F G v w ∨ ∀ x, finite_l2.dot d v (G x) = -finite_l2.dot d w (F x)
+  by_cases e : fhn.link d F G v w
+  · left; exact e
+  have f : ∃ x, finite_l2.dot d v (G x) ≠ finite_l2.dot d w (F x)
+    by_contra q; apply e; intro x; by_contra r; exact q ⟨x,r⟩
+  obtain ⟨x,g⟩ := f
+  have t := fhn.products d F G v w p a b x x
+  have r : finite_l2.dot d v (G x) + finite_l2.dot d w (F x) = 0
+    have j : (finite_l2.dot d v (G x)-finite_l2.dot d w (F x))*
+        (finite_l2.dot d v (G x)+finite_l2.dot d w (F x)) = 0 := by linarith
+    obtain z | z := (mul_eq_zero.real _ _).mp j
+    · exfalso; apply g; linarith
+    exact z
+  right; intro y
+  have j : finite_l2.dot d v (G x)*(finite_l2.dot d v (G y)+finite_l2.dot d w (F y)) = 0
+    linear_combination fhn.products d F G v w p a b x y + (finite_l2.dot d w (F y))*r
+  obtain z | z := (mul_eq_zero.real _ _).mp j
+  · exfalso; apply g; linarith
+  linarith
+
++ fhn.orient (d : ℕ) (F G : α → ℕ → ℝ) (v w : ℕ → ℝ)
+    (p : fhn.pair d F G) (a : fhn.normal d F v) (b : fhn.normal d G w) :
+    ∃ u, fhn.normal d G u ∧ fhn.link d F G v u
+  obtain h | h := fhn.alternative d F G v w p a b
+  · exact ⟨w,b,h⟩
+  exact ⟨fdj.scale (-1) w,fhn.neg d G w b,by intro x; rw [fdj.left,h x]; ring⟩

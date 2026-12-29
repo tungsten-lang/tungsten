@@ -1,0 +1,31 @@
+import simple_pairing_proper
+import simple_pairing_partial
+
++ twi.first (A B : ℕ → ℕ → ℝ) (h : spn.frame 24 300 A B) :
+    23 ≤ spn.inside 24 300 A B ∧ 12 ≤ spn.proper 24 300 A B
+  have l := spn.many_inner 24 300 (by decide) (by decide) (by decide) A B h
+  have g : sws.minimum 24 = 12 := by decide
+  have p := spn.proper_count 24 300 (by decide) (by decide) (by decide) A B h
+  omega
+
++ twi.last (A B : ℕ → ℕ → ℝ) (h : spn.frame 30 465 A B) :
+    29 ≤ spn.inside 30 465 A B ∧ 13 ≤ spn.proper 30 465 A B
+  have l := spn.many_inner 30 465 (by decide) (by decide) (by decide) A B h
+  have g : sws.minimum 30 = 13 := by decide
+  have p := spn.proper_count 30 465 (by decide) (by decide) (by decide) A B h
+  omega
+
++ twi.unsorted : fsw.large 3 (fun i => if i = 1 then -3 else 1/3) = 1
+  apply fsw.tally 3 1 _ (fun i => (i+1)%3) <;> decide
+
++ twi.border : fsw.admits 8 36 29 (fun i => 3)
+  decide
+
++ twi.excluded : ¬fsw.admits 8 36 30 (fun i => 3)
+  decide
+
++ twi.uniform : fsw.admits 7 28 28 (fun i => -3)
+  decide
+
++ twi.wrong : ¬fsw.admits 7 28 23 (fun i => if i = 2 then 5 else -3)
+  decide

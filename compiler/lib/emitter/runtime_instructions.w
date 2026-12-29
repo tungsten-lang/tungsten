@@ -1,5 +1,34 @@
 # Emitter runtime instructions — constants, calls, control flow, and objects.
 
+# A suspended frame keeps its saved registers on a steal. Hide the TLS
+# computation behind an observable, non-inlinable call so neither Cinder
+# nor LLVM can retain the old thread's base across an indirect suspension.
+-> worker_tls_helper_ir(slot)
+  "define internal ptr @__w_current_" + slot + "() noinline optnone nounwind {\nentry:\n  %p = call ptr @llvm.threadlocal.address.p0(ptr @" + slot + ")\n  %touch = load volatile i8, ptr %p, align 1\n  ret ptr %p\n}\n\n"
+
+-> emit_reuse_call(inst, fn_name, suffix)
+  temp = wire_get(inst, :temp)
+  slot = wire_get(inst, :slot)
+  if emitter_direct_export_state[:worker_tls]
+    return temp + ".slot = call ptr @__w_current_" + slot + "()\n  " + temp + " = call i64 @" + fn_name + "(ptr " + temp + ".slot" + suffix
+  temp + " = call i64 @" + fn_name + "(ptr @" + slot + suffix
+
+# Make the address computation visible to LLVM's loop optimizer. A GEP
+# directly on the TLS symbol can leave a Darwin TLV thunk in every iteration.
+# The cache contents still have to be loaded on each dispatch.
+-> append_method_cache_address(out, temp, id)
+  out << temp
+  if emitter_direct_export_state[:worker_tls]
+    out << ".tls = call ptr @__w_current_.ic()\n  "
+  else
+    out << ".tls = call ptr @llvm.threadlocal.address.p0(ptr @.ic)\n  "
+  out << temp
+  out << ".ic = getelementptr inbounds \[24 x i8], ptr "
+  out << temp
+  out << ".tls, i64 "
+  out << id
+  out << "\n  "
+
 -> render_runtime_instruction(inst, string_wvs, used_ptr_ids, phi_label_redirects = nil, fp_flags = "", arm64_target = true, windows_target = false, volatile_slots = false, emit_blockaddress_sites = true)
   op = wire_kind(inst)
 
@@ -516,17 +545,17 @@
   # calls. First call allocates and stores in the slot; subsequent calls
   # reset length and return the cached buffer. Zero malloc steady-state.
   when :call_reuse_or_new_array
-    wire_get(inst, :temp) + " = call i64 @w_array_reuse_or_new_empty(ptr @" + wire_get(inst, :slot) + ")"
+    emit_reuse_call(inst, "w_array_reuse_or_new_empty", ")")
   when :call_reuse_or_new_hash
-    wire_get(inst, :temp) + " = call i64 @w_hash_reuse_or_new(ptr @" + wire_get(inst, :slot) + ")"
+    emit_reuse_call(inst, "w_hash_reuse_or_new", ")")
   when :call_reuse_or_new_typed
-    wire_get(inst, :temp) + " = call i64 @w_array_reuse_or_new(ptr @" + wire_get(inst, :slot) + ", i64 " + wire_get(inst, :bits).to_s() + ", i64 " + wire_get(inst, :cap) + ")"
+    emit_reuse_call(inst, "w_array_reuse_or_new", ", i64 " + wire_get(inst, :bits).to_s() + ", i64 " + wire_get(inst, :cap) + ")")
   when :call_fused_out_reuse
-    wire_get(inst, :temp) + " = call i64 @w_fused_out_reuse_or_new(ptr @" + wire_get(inst, :slot) + ", i64 " + wire_get(inst, :bits).to_s() + ", i64 " + wire_get(inst, :cap) + ")"
+    emit_reuse_call(inst, "w_fused_out_reuse_or_new", ", i64 " + wire_get(inst, :bits).to_s() + ", i64 " + wire_get(inst, :cap) + ")")
   when :call_reuse_or_new_strbuf
-    wire_get(inst, :temp) + " = call i64 @w_strbuf_reuse_or_new(ptr @" + wire_get(inst, :slot) + ", i64 " + wire_get(inst, :cap) + ")"
+    emit_reuse_call(inst, "w_strbuf_reuse_or_new", ", i64 " + wire_get(inst, :cap) + ")")
   when :call_reuse_and_drain_or_new_hash
-    wire_get(inst, :temp) + " = call i64 @w_hash_reuse_and_drain_or_new(ptr @" + wire_get(inst, :slot) + ")"
+    emit_reuse_call(inst, "w_hash_reuse_and_drain_or_new", ")")
 
   # Recycle pool allocation (## recycle): pop from thread-local pool or alloc.
   when :call_recycle_or_new_array
@@ -578,11 +607,10 @@
     argc = wire_sequence_size(args)
     ic_ptr = wire_get(inst, :temp) + ".ic"
     ic_id = wire_get(inst, :ic_id).to_s()
-    ic_gep = ic_ptr + " = getelementptr inbounds \[24 x i8], ptr @.ic, i64 " + ic_id + "\n  "
     ic_arg = ", ptr " + ic_ptr
     name_val = wire_get(inst, :method_name_val)
     parts = StringBuffer(128 + argc * 64)
-    parts << ic_gep
+    append_method_cache_address(parts, wire_get(inst, :temp), ic_id)
     # Guarded devirtualization (lowering attaches devirt_fn/devirt_class when
     # the receiver's exact class is statically known): receiver is a WObject
     # (obj space, subtag 4) whose class_id (u16 at +0) equals @class.<C>'s
@@ -640,21 +668,21 @@
       else
         parts << dv_temp + " = " + call_keyword + " i64 @" + fb_fn + "(i64 " + wire_get(inst, :receiver) + ", i64 " + wire_sequence_get(args, 0) + ", i64 " + wire_sequence_get(args, 1) + ic_arg + ")"
     elsif argc == 0
-      parts << dv_temp + " = " + call_keyword + " i64 @w_method_call_cached_0(i64 " + wire_get(inst, :receiver) + ", i64 " + name_val + ic_arg + ")"
+      parts << dv_temp + " = " + call_keyword + " i64 @w_method_call_pic_0(i64 " + wire_get(inst, :receiver) + ", i64 " + name_val + ic_arg + ")"
     elsif sym_idx_get_call?(inst)
       parts << dv_temp + " = " + call_keyword + " i64 @w_fast_sym_get(i64 " + wire_get(inst, :receiver) + ", i64 " + wire_sequence_get(args, 0) + ic_arg + ")"
     elsif sym_idx_set_call?(inst)
       parts << dv_temp + " = " + call_keyword + " i64 @w_fast_sym_set(i64 " + wire_get(inst, :receiver) + ", i64 " + wire_sequence_get(args, 0) + ", i64 " + wire_sequence_get(args, 1) + ic_arg + ")"
     elsif scalar_source_one_call?(inst)
-      parts << dv_temp + " = " + call_keyword + " i64 @w_method_call_cached_1(i64 " + wire_get(inst, :receiver) + ", i64 " + name_val + ", i64 " + wire_sequence_get(args, 0) + ic_arg + ")"
+      parts << dv_temp + " = " + call_keyword + " i64 @w_method_call_pic_1(i64 " + wire_get(inst, :receiver) + ", i64 " + name_val + ", i64 " + wire_sequence_get(args, 0) + ic_arg + ")"
     elsif scalar_source_two_call?(inst)
-      parts << dv_temp + " = " + call_keyword + " i64 @w_method_call_cached_2(i64 " + wire_get(inst, :receiver) + ", i64 " + name_val + ", i64 " + wire_sequence_get(args, 0) + ", i64 " + wire_sequence_get(args, 1) + ic_arg + ")"
+      parts << dv_temp + " = " + call_keyword + " i64 @w_method_call_pic_2(i64 " + wire_get(inst, :receiver) + ", i64 " + name_val + ", i64 " + wire_sequence_get(args, 0) + ", i64 " + wire_sequence_get(args, 1) + ic_arg + ")"
     elsif argc == 1
-      parts << dv_temp + " = " + call_keyword + " i64 @w_method_call_cached_1_any(i64 " + wire_get(inst, :receiver) + ", i64 " + name_val + ", i64 " + wire_sequence_get(args, 0) + ic_arg + ")"
+      parts << dv_temp + " = " + call_keyword + " i64 @w_method_call_pic_1_any(i64 " + wire_get(inst, :receiver) + ", i64 " + name_val + ", i64 " + wire_sequence_get(args, 0) + ic_arg + ")"
     elsif argc == 2
-      parts << dv_temp + " = " + call_keyword + " i64 @w_method_call_cached_2_any(i64 " + wire_get(inst, :receiver) + ", i64 " + name_val + ", i64 " + wire_sequence_get(args, 0) + ", i64 " + wire_sequence_get(args, 1) + ic_arg + ")"
+      parts << dv_temp + " = " + call_keyword + " i64 @w_method_call_pic_2_any(i64 " + wire_get(inst, :receiver) + ", i64 " + name_val + ", i64 " + wire_sequence_get(args, 0) + ", i64 " + wire_sequence_get(args, 1) + ic_arg + ")"
     elsif argc == 3
-      parts << dv_temp + " = " + call_keyword + " i64 @w_method_call_cached_3_any(i64 " + wire_get(inst, :receiver) + ", i64 " + name_val + ", i64 " + wire_sequence_get(args, 0) + ", i64 " + wire_sequence_get(args, 1) + ", i64 " + wire_sequence_get(args, 2) + ic_arg + ")"
+      parts << dv_temp + " = " + call_keyword + " i64 @w_method_call_pic_3_any(i64 " + wire_get(inst, :receiver) + ", i64 " + name_val + ", i64 " + wire_sequence_get(args, 0) + ", i64 " + wire_sequence_get(args, 1) + ", i64 " + wire_sequence_get(args, 2) + ic_arg + ")"
     else
       stack_arr = "%__mcall_args"
       i = 0

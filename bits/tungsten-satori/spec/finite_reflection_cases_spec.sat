@@ -1,0 +1,14 @@
+import finite_reflection_cases
+
++ jpx.six : fjp.ready 22 48 7 16
+  exact fjp.six_early 22 48 7 16 (by decide) (by decide) (by decide) (by decide) (by decide)
+
++ jpx.seven : fjp.ready 23 48 7 16
+  exact fjp.seven_early 23 48 7 16 (by decide) (by decide) (by decide) (by decide) (by decide)
+
++ jpx.eight : fjp.ready 31 85 (sqrt 86) 23
+  apply fjp.eight 31 85 (sqrt 86) 23 (by decide)
+  · rw [(sqrt_spec 86 (by decide)).2]; decide
+  · decide
+  · decide
+  decide

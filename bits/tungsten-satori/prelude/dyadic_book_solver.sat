@@ -1,0 +1,80 @@
+-- Target q full binary diagonals and t independent binary wires.
+-- Supply k copies of each path and b direct endpoint wires.
+import dyadic_book_subrank
+import dyadic_triangle_solver
+
+-> db.book_decide (d k b q t : ℕ) : dnet.Result :=
+  if dbook.cuts d k b q t then
+    if dbook.room d k b q t then dnet_yes else dnet_unknown
+  else dnet_no
+
++ db.book_yes (d k b q t : ℕ) (e : db.book_decide d k b q t = dnet_yes) :
+    db.oldBelow d (db.diagonal_wire q t) (db.book d k b)
+  unfold db.book_decide at e
+  by_cases c : dbook.cuts d k b q t
+  · rw [if_pos c] at e
+    by_cases h : dbook.room d k b q t
+    · exact db.book_sufficient d k b q t c h
+    · rw [if_neg h] at e; exfalso; have bad : dnet_unknown ≠ dnet_yes := by decide; exact bad e
+  · rw [if_neg c] at e; exfalso; have bad : dnet_no ≠ dnet_yes := by decide; exact bad e
+
++ db.book_no_iff (d k b q t : ℕ) :
+    db.book_decide d k b q t = dnet_no ↔ ¬dbook.cuts d k b q t
+  unfold db.book_decide
+  by_cases c : dbook.cuts d k b q t
+  · rw [if_pos c]; constructor
+    · intro e
+      by_cases h : dbook.room d k b q t
+      · rw [if_pos h] at e; exfalso; have bad : dnet_yes ≠ dnet_no := by decide; exact bad e
+      · rw [if_neg h] at e; exfalso; have bad : dnet_unknown ≠ dnet_no := by decide; exact bad e
+    · intro h; exfalso; exact h c
+  · rw [if_neg c]; exact ⟨by intro h; exact c,by intro h; rfl⟩
+
++ db.book_no (d k b q t : ℕ) (e : db.book_decide d k b q t = dnet_no) :
+    ¬db.oldBelow d (db.diagonal_wire q t) (db.book d k b)
+  intro u; exact (db.book_no_iff d k b q t).mp e (db.book_necessary d k b q t u)
+
++ db.book_unknown (d k b q t : ℕ) :
+    db.book_decide d k b q t = dnet_unknown ↔
+      dbook.cuts d k b q t ∧ 2 < d ∧ k < q ∧ (d-1)*(2*k)+b < (d-1)*q+t
+  unfold db.book_decide
+  constructor
+  · intro e
+    by_cases c : dbook.cuts d k b q t
+    · rw [if_pos c] at e
+      by_cases h : dbook.room d k b q t
+      · rw [if_pos h] at e; exfalso; have bad : dnet_yes ≠ dnet_unknown := by decide; exact bad e
+      · refine ⟨c,?_,?_,?_⟩
+        · by_contra bad; apply h; left; omega
+        · by_contra bad; apply h; right; left; omega
+        · by_contra bad; apply h; right; right; omega
+    · rw [if_neg c] at e; exfalso; have bad : dnet_no ≠ dnet_unknown := by decide; exact bad e
+  · intro u; obtain ⟨c,p,r,a⟩ := u
+    have h : ¬dbook.room d k b q t := by intro l; obtain u | v := l; omega; obtain f | g := v <;> omega
+    rw [if_pos c,if_neg h]
+
++ db.book_complete (d k b q t : ℕ) (h : d ≤ 2 ∨ q ≤ k ∨ t ≤ b) :
+    db.book_decide d k b q t = dnet_yes ∨ db.book_decide d k b q t = dnet_no
+  unfold db.book_decide
+  by_cases c : dbook.cuts d k b q t
+  · have ok : dbook.room d k b q t
+      obtain a | z := h
+      · left; exact a
+      · obtain u | v := z
+        · right; left; exact u
+        · exact dbook.spare d k b q t c v
+    left; rw [if_pos c,if_pos ok]
+  · right; rw [if_neg c]
+
++ db.book_trade (d k b q t : ℕ) (small : q ≤ k) :
+    db.oldBelow d (db.diagonal_wire q t) (db.book d k b) ↔ q+t ≤ d*k+b
+  have ok : dbook.room d k b q t := by right; left; exact small
+  rw [db.book_compare d k b q t ok]; constructor
+  · intro c; exact c.1
+  · intro u; exact ⟨u,by right; omega⟩
+
++ db.book_retain (d : ℕ) (hd : 0 < d) :
+    db.oldBelow d (db.diagonal_wire 1 (d-1)) (db.book d 1 0) ∧
+    ¬db.oldBelow d (db.diagonal_wire 1 d) (db.book d 1 0)
+  rw [db.book_trade d 1 0 1 (d-1) (by decide),db.book_trade d 1 0 1 d (by decide)]
+  constructor <;> omega

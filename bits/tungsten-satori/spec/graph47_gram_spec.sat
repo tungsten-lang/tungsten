@@ -1,0 +1,11 @@
+import graph47_gram
+
++ rqt.first_entries : g47.base_gram fp.unit 0 0 = 7 ∧ g47.base_gram fp.unit 1 3 = -1 ∧
+    g47.cross_gram fp.unit (fun i => 0) 3 0 = -1 ∧ g47.cross_gram fp.unit (fun i => 0) 0 0 = 1
+  decide
+
++ rqt.row_gap (F X B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (p : g47.model F X) (u : g47.family 913 F B C)
+    (v : fsq.faithful 1081 (fqr.shift 168 (g47.gram F B C))) : g47.completable 913 F B C
+  have t := (g47.shift_iff F X B C h p u).mp v
+  exact g47.finish_rank F X h p 47 913 0 (by decide) (by decide) B fp.unit C u ((fqr.no_extra 47 1081 7 _ fp.unit).mpr t)

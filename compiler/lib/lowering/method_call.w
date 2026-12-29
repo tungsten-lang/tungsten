@@ -117,6 +117,13 @@
   method_name = node.name
 
   receiver_val = lower_expression(ctx, recv_node)
+  # Only an already unboxed machine integer is proof here. Its box could
+  # promote to BigInt, so require the conversion on both classes to be Core.
+  if method_name == "to_f" && node.block == nil && node.args.size() == 0 && receiver_val[:type] in (:raw_i64 :raw_int)
+    if (ctx[:mod][:method_tables_locked] == true || ctx[:mod][:auto_closed_world_devirt] == true) && core_operator_untouched?(ctx[:mod], "Int", "to_f") && core_operator_untouched?(ctx[:mod], "Integer", "to_f") && core_operator_untouched?(ctx[:mod], "BigInt", "to_f") && core_operator_untouched?(ctx[:mod], "Number", "to_f")
+      temp = next_temp(wfn)
+      emit_wire_sitofp_i64_f64(wfn, temp, receiver_val[:value])
+      return typed_value(:raw_f64, temp)
   receiver_reg = ensure_i64_value(wfn, receiver_val)
 
   # Lower args
@@ -323,6 +330,8 @@
         wire_set(call_inst, :fast_builtin, :push)
       elsif method_name == "to_s" && arg_regs.size() == 0 && core_operator_untouched?(ctx[:mod], "Object", "to_s") && core_operator_untouched?(ctx[:mod], "String", "to_s") && core_operator_untouched?(ctx[:mod], "Int", "to_s") && core_operator_untouched?(ctx[:mod], "Integer", "to_s") && core_operator_untouched?(ctx[:mod], "Symbol", "to_s") && core_operator_untouched?(ctx[:mod], "StringBuffer", "to_s") && core_operator_untouched?(ctx[:mod], "Nil", "to_s") && core_operator_untouched?(ctx[:mod], "Boolean", "to_s") && core_operator_untouched?(ctx[:mod], "True", "to_s") && core_operator_untouched?(ctx[:mod], "False", "to_s") && core_operator_untouched?(ctx[:mod], "BigInt", "to_s")
         wire_set(call_inst, :fast_builtin, :to_s)
+      elsif method_name == "to_i" && arg_regs.size() == 0 && node.block == nil && core_operator_untouched?(ctx[:mod], "String", "to_i") && env("TUNGSTEN_STRING_TYPED_CONVERT") != "0"
+        wire_set(call_inst, :fast_builtin, :to_i)
       elsif method_name == "has_key?" && arg_regs.size() == 1 && core_operator_untouched?(ctx[:mod], "Hash", "has_key?")
         wire_set(call_inst, :fast_builtin, :has_key)
       elsif method_name == "keys" && arg_regs.size() == 0 && core_operator_untouched?(ctx[:mod], "Hash", "keys")

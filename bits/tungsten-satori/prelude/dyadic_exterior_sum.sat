@@ -1,0 +1,34 @@
+-- Fold off-diagonal coefficients into unordered pairs.
+import arith
+
++ xw.triangle (f : ℕ → ℕ → ℝ) (z : ∀ i, f i i = 0) (n : ℕ) :
+    (∑ i < n, ∑ j < n, f i j) = ∑ j < n, ∑ i < j, (f i j+f j i)
+  induction n with n ih
+  · simp
+  · have e : (∑ i < n, ∑ j < n+1, f i j) = (∑ i < n, ∑ j < n, f i j) + ∑ i < n, f i n
+      rw [←sum_add.real]; apply sum_below.congr; intro i hi; rw [sum_below_succ]
+    rw [succ_eq_add_one.nat,sum_below_succ,e,ih,sum_below_succ,sum_below_succ,z,sum_add.real]; ring
+
+-- Subtracting the row diagonal before folding makes the first two
+-- factors separable. Only the last two sites need a binary diagonal.
+-> xw.wedge (c e : ℕ → ℝ) (i j : ℕ) : ℝ := c i*e j-c j*e i
+
++ xw.exchange (n : ℕ) (a b c e : ℕ → ℝ) :
+    (∑ i < n, ∑ j < n, a i*b j*c i*e j) =
+    (∑ i < n, ∑ j < n, a i*b j*c j*e i) +
+      ∑ j < n, ((∑ i < j, (a i+a j)*(b j-b i)*xw.wedge c e i j) +
+        a j*b j*(c j*(∑ i < n, e i)-(∑ i < n, c i)*e j))
+  let f := fun i j => (a i*b j-a i*b i)*xw.wedge c e i j
+  have r : (∑ i < n, ∑ j < n, a i*b j*c i*e j) =
+      (∑ i < n, ∑ j < n, a i*b j*c j*e i) + ((∑ i < n, ∑ j < n, f i j) +
+        ∑ i < n, a i*b i*(c i*(∑ j < n, e j)-(∑ j < n, c j)*e i))
+    rw [←sum_add.real,←sum_add.real]
+    apply sum_below.congr; intro i hi
+    rw [←sum_const_mul.real,←sum_mul_const.real,←sum_sub.real,←sum_const_mul.real,←sum_add.real,←sum_add.real]
+    apply sum_below.congr; intro j hj; rw [f_def]; unfold xw.wedge; ring
+  have z : ∀ i, f i i = 0
+    intro i; rw [f_def]; ring
+  have p : (∑ i < n, ∑ j < n, f i j) = ∑ j < n, ∑ i < j, (a i+a j)*(b j-b i)*xw.wedge c e i j
+    rw [xw.triangle f z]; apply sum_below.congr; intro j hj
+    apply sum_below.congr; intro i hi; rw [f_def]; unfold xw.wedge; ring
+  rw [r,p,sum_add.real]

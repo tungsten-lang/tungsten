@@ -869,7 +869,7 @@ fn w_event_submit_send_and_close(el, fd, buf, len, g) (i64, i64, i64, i64, i64) 
   -1
 
 # ---- Pure-Tungsten Runtime TLS, Unwind Swap, & Signal Helpers ----
-# `@__w_rt_sched_tls` layout (416 bytes):
+# `@__w_rt_sched_tls` layout (2576 bytes):
 #   +0   : held_mutex_head (u64)
 #   +8   : fft_re_buf (u64)
 #   +16  : fft_im_buf (u64)
@@ -889,6 +889,11 @@ fn w_event_submit_send_and_close(el, fd, buf, len, g) (i64, i64, i64, i64, i64) 
 #   +184 : g_current (u64)
 #   +192 : p_current (u64)
 #   +200 : g_scheduler_ctx (168B, +200..+367)
+#   +368 : cooperative test seed, logical tick and event count
+#   +392 : last eight test wake events (8 * 8B)
+#   +512 : inline string ring (256 slots)
+#   +2560: cooperative socket waits in flight
+#   +2568: cooperative dispatch count during socket waits
 
 fn __sched_errno_get() i64
   Tungsten.alwaysinline!
@@ -946,7 +951,7 @@ fn __sched_tls_get(dummy) (i64) i64
   t = ptr_load_u64(slot) ## i64
   if t != 0
     return t
-  t = calloc(1, 2560) ## i64
+  t = calloc(1, 2576) ## i64
   ptr_store_u64(slot, t ## u64)
   t
 
@@ -1445,11 +1450,11 @@ fn __sched_g_commit_park(g) (i64) i64
       return 0
   0
 
-fn __sched_g_wake_expired_deadlines(ev_loop, out_arr, max_out) (i64, i64, i64) i64
+fn __sched_g_wake_expired_deadlines(ev_loop, out_arr, max_out, test_now) (i64, i64, i64, i64) i64
   if max_out <= 0
     return 0
   count = 0 ## i64
-  now = ccall_nobox("__w_clock_ticks_raw") ## i64
+  now = test_now > 0 ? test_now : (ccall_nobox("__w_clock_ticks_raw") ## i64)
   csz = __sched_ctx_size(0)
   if ev_loop != 0
     msz = __sched_mutex_size(0)
@@ -1499,8 +1504,10 @@ fn __sched_poll_fd_blocking(fd, events, deadline_ticks) (i64, i64, i64) i64
 fn w_socket_park_until(fd_raw, events_raw, deadline_ticks) (i64, i64, i64) i64
   Tungsten.export!("w_socket_park_until")
   Tungsten.noinline!
-  if __sched_deadline_expired?(deadline_ticks) != 0
-    return 0
+  if deadline_ticks > 0
+    test_now = raw_load_u64(__sched_tls_get(0), 376) ## i64
+    if test_now > 0 ? test_now >= deadline_ticks : __sched_deadline_expired?(deadline_ticks) != 0
+      return 0
   fd = __sched_sext32(fd_raw)
   events = __sched_sext32(events_raw)
   g = w_rt_get_g_current()
@@ -1522,7 +1529,19 @@ fn w_socket_park_until(fd_raw, events_raw, deadline_ticks) (i64, i64, i64) i64
     raw_atomic_store_u32(g + csz + 8, 6)
     __sched_g_deadline_add(g)
     w_event_register(el, fd, events, g)
+    # A stolen task can resume on a different worker. Charge the original
+    # poller until resume. Its P lives in the process-wide worker array.
+    if p != 0
+      raw_atomic_fetch_add_u64(p + 48, 1 ## u64)
+    else
+      tls = __sched_tls_get(0)
+      raw_store_u64(tls, 2560, raw_load_u64(tls, 2560) + 1)
     w_ctx_swap(g, w_rt_scheduler_ctx_ptr())
+    if p != 0
+      raw_atomic_fetch_add_u64(p + 48, 0xFFFF_FFFF_FFFF_FFFF)
+    else
+      tls = __sched_tls_get(0)
+      raw_store_u64(tls, 2560, raw_load_u64(tls, 2560) - 1)
     timed_out = raw_load_i32(g, csz + 48)
     raw_store_u32(g, csz + 40, 0xFFFF_FFFF)
     raw_store_u32(g, csz + 44, 0)
@@ -1841,6 +1860,61 @@ fn __sched_enqueue(st, g) (i64, i64) i64
     __sched_enqueue_local_claimed(g)
   0
 
+# Internal, opt-in cooperative scheduling tests. A zero seed restores
+# normal FIFO dispatch. Replay never changes another thread's clock or the
+# shared worker queues. Supply deadlines in absolute test ticks to park.
+fn __w_sched_test_mode(seed, now) (i64 i64) i64
+  Tungsten.export!("__w_sched_test_mode")
+  tls = __sched_tls_get(0)
+  if raw_load_u64(tls, 2560) != 0 || raw_atomic_load_u32(__sched_state_get(0) + 1056) != 0
+    return -1
+  if seed != 0 && (seed < 0 || seed > 2147483647 || now <= 0)
+    return -1
+  raw_store_u64(tls, 368, seed ## u64)
+  raw_store_u64(tls, 376, (seed == 0 ? 0 : now) ## u64)
+  raw_store_u64(tls, 384, 0)
+  raw_store_u64(tls, 2568, 0)
+  0
+
+# The worker owns these eight most recent events. Zero means unavailable,
+# positive fd+1 means ready and negative -(fd+1) means timeout.
+fn __w_sched_test_event(age) (i64) i64
+  Tungsten.export!("__w_sched_test_event")
+  tls = __sched_tls_get(0)
+  count = raw_load_u64(tls, 384) ## i64
+  if age < 0 || age >= count || age >= 8
+    return 0
+  raw_load_u64(tls, 392 + (((count - age - 1) & 7) << 3)) ## i64
+
+fn __sched_test_record(tls, g, sign) (i64 i64 i64) i64
+  idx = raw_load_u64(tls, 384) ## i64
+  event = sign * ((raw_load_i32(g, __sched_ctx_size(0) + 40) ## i64) + 1)
+  raw_store_u64(tls, 392 + ((idx & 7) << 3), event ## u64)
+  raw_store_u64(tls, 384, (idx + 1) ## u64)
+  0
+
+# Move one seeded selection to the front. Keep the order of the other
+# tasks and use the regular dequeue path to clear the queued flag.
+fn __sched_test_choose(tls, first) (i64 i64) i64
+  csz = __sched_ctx_size(0)
+  seed = raw_load_u64(tls, 368) ## i64
+  seed = (seed * 1103515245 + 12345) & 2147483647
+  raw_store_u64(tls, 368, (seed == 0 ? 1 : seed) ## u64)
+  pos = (seed >> 8) % w_scheduler_queue_depth()
+  if pos == 0
+    return first
+  prev = first
+  while pos > 1
+    prev = raw_load_u64(prev, csz + 32) ## i64
+    pos -= 1
+  chosen = raw_load_u64(prev, csz + 32) ## i64
+  after = raw_load_u64(chosen, csz + 32) ## i64
+  raw_store_u64(prev, csz + 32, after ## u64)
+  if after == 0
+    raw_store_u64(tls, 72, prev ## u64)
+  raw_store_u64(chosen, csz + 32, first ## u64)
+  chosen
+
 fn __sched_dequeue(st) (i64) i64
   csz = __sched_ctx_size(0)
   if raw_atomic_load_u32(st + 1056) != 0
@@ -1858,6 +1932,8 @@ fn __sched_dequeue(st) (i64) i64
   tls = __sched_tls_get(0)
   g = raw_load_u64(tls, 64) ## i64
   if g != 0
+    if raw_load_u64(tls, 368) != 0
+      g = __sched_test_choose(tls, g)
     nxt = raw_load_u64(g, csz + 32) ## i64
     raw_store_u64(tls, 64, nxt ## u64)
     if nxt == 0
@@ -2000,8 +2076,67 @@ fn w_goroutine_current() i64
   Tungsten.noinline!
   w_rt_get_g_current()
 
+# Readiness wins a simultaneous deadline. The cooperative scheduler uses
+# the loop's heap, while the worker pool shares a deadline list.
+fn __sched_poll_waiters(st, p, el, timeout_ms, woken) (i64 i64 i64 i64 i64) i64
+  Tungsten.noinline!
+  tls = p == 0 ? __sched_tls_get(0) : 0
+  test_now = tls != 0 ? (raw_load_u64(tls, 376) ## i64) : 0
+  if test_now > 0
+    # A quiescent executor advances to the next pending deadline. Probe
+    # real readiness first at that tick, just like an ordinary wakeup.
+    if raw_load_u64(tls, 64) == 0
+      first = w_event_deadline_next(el)
+      if first > test_now
+        test_now = first
+        raw_store_u64(tls, 376, test_now ## u64)
+    timeout_ms = 0
+  n = w_event_poll(el, timeout_ms, woken, 256)
+  i = 0
+  while i < n
+    wg = ptr_load_u64(woken, i << 3) ## i64
+    if __sched_g_try_wake_impl(wg, 0, 0) != 0
+      if test_now > 0
+        __sched_test_record(tls, wg, 1)
+      if p == 0
+        __sched_enqueue(st, wg)
+      else
+        __sched_p_local_push(st, p, wg)
+    i += 1
+  exp = __sched_g_wake_expired_deadlines(p == 0 ? el : 0, woken, 256, test_now)
+  i = 0
+  while i < exp
+    wg = ptr_load_u64(woken, i << 3) ## i64
+    if test_now > 0
+      __sched_test_record(tls, wg, -1)
+    if p == 0
+      __sched_enqueue(st, wg)
+    else
+      __sched_p_local_push(st, p, wg)
+    i += 1
+  0
+
+# A task yielding back to the run queue must not starve parked sockets.
+# Use the same budget while main pumps tasks in a channel or mutex wait.
+fn __sched_coop_poll_due(tls, idle) (i64 i64) i64
+  Tungsten.alwaysinline!
+  if raw_load_u64(tls, 2560) == 0
+    return 0
+  ticks = raw_load_u64(tls, 2568) + 1
+  raw_store_u64(tls, 2568, ticks)
+  idle != 0 || (ticks & 63) == 0 ? 1 : 0
+
 fn __sched_run_one(st, save_buf) (i64, i64) i64
   g = __sched_dequeue(st)
+  tls = __sched_tls_get(0)
+  if g != 0 && raw_load_u64(tls, 32) == 0
+    raw_store_u64(tls, 32, w_event_init() ## u64)
+  if __sched_coop_poll_due(tls, g == 0 ? 1 : 0) != 0
+    el = raw_load_u64(tls, 32) ## i64
+    if el != 0
+      __sched_poll_waiters(st, 0, el, 0, stack_alloc(2048))
+      if g == 0
+        g = __sched_dequeue(st)
   if g == 0
     return 0
   __sched_claim_running_local(st, g)
@@ -2037,19 +2172,12 @@ fn w_scheduler_run() i64
         break
       el = raw_load_u64(tls, 32) ## i64
       if el != 0
-        n = w_event_poll(el, -1, woken, 256)
-        i = 0
-        while i < n
-          wg = ptr_load_u64(woken, i << 3) ## i64
-          if __sched_g_try_wake_impl(wg, 0, 0) != 0
-            __sched_enqueue(st, wg)
-          i += 1
-        exp = __sched_g_wake_expired_deadlines(el, woken, 256)
-        i = 0
-        while i < exp
-          __sched_enqueue(st, ptr_load_u64(woken, i << 3) ## i64)
-          i += 1
+        __sched_poll_waiters(st, 0, el, -1, woken)
       next
+    if __sched_coop_poll_due(tls0, 0) != 0
+      el = raw_load_u64(tls0, 32) ## i64
+      if el != 0
+        __sched_poll_waiters(st, 0, el, 0, woken)
     __sched_claim_running_local(st, g)
     w_rt_set_g_current(g)
     __sched_unwind_enter(st, g, save_buf)
@@ -2164,6 +2292,10 @@ fn __w_sched_p_thread_entry(p) (i64) i64
           g = __sched_p_fifo_take(procs + i * 2112)
         i += 1
     if g != 0
+      if (dispatches & 63) == 0 && raw_atomic_load_u64(p + 48) != 0
+        el = raw_load_u64(p, 40) ## i64
+        if el != 0
+          __sched_poll_waiters(st, p, el, 0, woken)
       __sched_claim_running(g)
       w_rt_set_g_current(g)
       __sched_unwind_enter(st, g, save_buf)
@@ -2178,18 +2310,7 @@ fn __w_sched_p_thread_entry(p) (i64) i64
     else
       el = raw_load_u64(p, 40) ## i64
       if el != 0
-        n = w_event_poll(el, 1, woken, 256)
-        i = 0
-        while i < n
-          wg = ptr_load_u64(woken, i << 3) ## i64
-          if __sched_g_try_wake_impl(wg, 0, 0) != 0
-            __sched_p_local_push(st, p, wg)
-          i += 1
-        exp = __sched_g_wake_expired_deadlines(0, woken, 256)
-        i = 0
-        while i < exp
-          __sched_p_local_push(st, p, ptr_load_u64(woken, i << 3) ## i64)
-          i += 1
+        __sched_poll_waiters(st, p, el, 1, woken)
       else
         __sched_nanosleep_ns(0, 100_000)
   free(woken)
@@ -3830,9 +3951,7 @@ fn __sched_connect_fd_impl(host, port, deadline_ticks, raise_errors) (i64, i64, 
   __sched_format_u64_dec(sc + 64, port)
   raw_store_u32(sc, 4, 2) # AF_INET
   raw_store_u32(sc, 8, 1) # SOCK_STREAM
-  gc_blk = __rt_gc_blocking_enter()
-  gai_rc = getaddrinfo(host, sc + 64, sc, sc + 48)
-  __rt_gc_blocking_leave(gc_blk)
+  gai_rc = __dns_resolve(host, sc + 64, sc, sc + 48, 0, 0, deadline_ticks)
   if gai_rc != 0
     if raise_errors != 0
       w_raise_cstr_msg("IOError: socket: DNS resolution failed")

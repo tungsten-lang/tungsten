@@ -1,0 +1,66 @@
+import dyadic_wire_interval
+
+-- Check that changing the interpretation of a site works even with
+-- asymmetric dimensions and with a nontrivial signed entry.
+-> rotation_test.array : db.Array :=
+  db.Array.mk 2 3 (fun _ => 5) 2 (fun i j q => if i = 1 ∧ j = 2 ∧ q 0 = 4 then -7 else 0)
+
++ rotation_test.signed :
+    db.entry 1 (rd.array 0 rotation_test.array) 2 4 (fun _ => 1) = -7/4 ∧
+    db.entry 1 (rd.array 0 rotation_test.array) 2 3 (fun _ => 1) = 0
+  decide
+
++ rotation_test.reflect (d : ℕ) (X Y : db.Old) :
+    db.newBelow d (db.rotate (db.old.add X Y)) (db.rotate (db.old.mul Y X)) ↔
+      db.oldBelow (d+1) (db.old.add X Y) (db.old.mul Y X)
+  exact db.rotate_iff d _ _
+
++ rotation_test.eight (d : ℕ) :
+    sc.same (db.newBelow d) (db.rotate (seg.power db.old db.wire 3)) (seg.power db.new db.ap 3)
+  exact rd.same d _ _ (rd.wire d 3)
+
++ rotation_test.third :
+    ∃ H, spectral.Point (db.Odata 1 3) H ∧ H db.wire = log 2
+  apply (db.wire_prices_iff 1 3 (log 2)).mpr
+  have p := log_pos 2 (by decide)
+  exact ⟨by decide,by linarith,by linarith,by intro h; omega⟩
+
++ rotation_test.rate (d : ℕ) :
+    ∃ V, sc.Val db.old (db.oldBelow (d+1)) V ∧ V db.wire = 3/2
+  apply (db.wire_values_iff (d+1) (3/2)).mpr
+  exact ⟨by decide,by decide,by intro h; omega⟩
+
++ rotation_test.zero_arity :
+    ¬(∃ V, sc.Val db.old (db.oldBelow 0) V ∧ V db.wire = 3/2)
+  rw [db.wire_values_iff]; decide
+
++ rotation_test.zero_scale (d : ℕ) :
+    (∃ H, spectral.Point (db.Odata d 0) H ∧ H db.wire = 0) ∧
+    ¬(∃ H, spectral.Point (db.Odata d 0) H ∧ H db.wire = 1)
+  rw [db.wire_prices_iff,db.wire_prices_iff,zero_mul.real]
+  exact ⟨⟨by decide,by decide,by decide,by intro h; rfl⟩,by intro t; have e := t.2.2.1; linarith⟩
+
++ rotation_test.negative (d : ℕ) : ¬(∃ H, spectral.Point (db.Odata d (-1)) H ∧ H db.wire = 0)
+  rw [db.wire_prices_iff]; intro t; have e := t.1; linarith
+
++ rotation_test.above (d : ℕ) : ¬(∃ V, sc.Val db.old (db.oldBelow d) V ∧ V db.wire = 5/2)
+  rw [db.wire_values_iff]; intro t; have e := t.2.1; linarith
+
+#axioms rd.valid
+#axioms rd.table
+#axioms rd.rotate
+#axioms db.rotate_iff
+#axioms rd.add
+#axioms rd.mul
+#axioms sc.pull_point
+#axioms sc.pull_val
+#axioms db.rotate_hom
+#axioms db.rotate_point
+#axioms db.rotate_val
+#axioms rd.diagonal
+#axioms rd.wire
+#axioms db.rotate_wire
+#axioms db.old_segment
+#axioms db.wire_prices_iff
+#axioms db.wire_values_iff
+#axioms db.wire_rate

@@ -1,0 +1,43 @@
+-- The upper bound is sharp for every arity. A maximizing valuation
+-- works at every positive scale. The ap coordinate distinguishes the
+-- extensions over one fixed old point, including both endpoints.
+import dyadic_wire_valuation
+
++ db.wire_range (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H) :
+    0 ≤ H db.wire ∧ H db.wire ≤ s*log 2
+  have cal : db.units db.old s (sc.num db.old 2) (s*log 2)
+    unfold db.units; right; refine ⟨1,rfl,?_⟩
+    have e : ((1+1:ℕ):ℝ) = 2 := by decide
+    rw [e]
+  have t := p.monotone db.wire (sc.num db.old 2) (db.wire_upper d)
+  rw [p.calibrated (sc.num db.old 2) (s*log 2) cal] at t
+  exact ⟨db.wire_nonneg d s H p,t⟩
+
++ db.max_wire (d : ℕ) :
+    ∃ V, sc.Val db.old (db.oldBelow d) V ∧ ∀ s : ℝ, 0 < s →
+      spectral.Point (db.Odata d s) (fun X => s*log (V X)) ∧ s*log (V db.wire) = s*log 2
+  obtain ⟨V,v,e⟩ := db.wire_valuation d
+  refine ⟨V,v,?_⟩; intro s hs; exact ⟨sc.point db.old _ s hs V v,by rw [e]⟩
+
++ db.full_segment (d : ℕ) (s : ℝ) (hs : 0 < s) :
+    ∃ (H : db.Old → ℝ) (G : ℝ → db.New → ℝ),
+      spectral.Point (db.Odata d s) H ∧ H db.wire = s*log 2 ∧
+      (∀ r : ℝ, 0 ≤ r → r ≤ 1 →
+        spectral.Point (db.Ndata d s) (G r) ∧ (∀ X, G r (db.lift X) = H X) ∧
+          G r db.ap = r*(s*log 2) ∧ G r db.bp = (1-r)*(s*log 2)) ∧
+      (∀ r t : ℝ, 0 ≤ r → r < t → t ≤ 1 → G r db.ap < G t db.ap)
+  obtain ⟨V,v,f⟩ := db.max_wire d
+  obtain ⟨p,w⟩ := f s hs
+  have family : ∀ r : ℝ, ∃ g : db.New → ℝ, 0 ≤ r → r ≤ 1 →
+      spectral.Point (db.Ndata d s) g ∧ (∀ X, g (db.lift X) = s*log (V X)) ∧
+        g db.ap = r*(s*log 2) ∧ g db.bp = (1-r)*(s*log 2)
+    intro r; by_cases h : 0 ≤ r ∧ r ≤ 1
+    · obtain ⟨g,q,e,a,b⟩ := db.insert d s hs (fun X => s*log (V X)) p r h.1 h.2
+      refine ⟨g,?_⟩; intro lo hi
+      exact ⟨q,e,by rw [a,w],by rw [b,w]⟩
+    · refine ⟨fun _ => 0,?_⟩; intro lo hi; exfalso; exact h ⟨lo,hi⟩
+  obtain ⟨G,q⟩ := choice.function _ family
+  refine ⟨fun X => s*log (V X),G,p,w,q,?_⟩
+  intro r t lo lt hi
+  rw [(q r lo (by linarith)).2.2.1,(q t (by linarith) hi).2.2.1]
+  exact mul_lt_mul_of_pos_right.real _ _ _ lt (mul_pos.real s _ hs (log_pos 2 (by decide)))

@@ -3,6 +3,42 @@ RSpec.describe "core array APIs" do
     Tungsten::Interpreter.new.run(code)
   end
 
+  it "keeps view writes visible through siblings until the writer grows" do
+    result = run(<<~W)
+      a = [8, 9, 10, 11]
+      v = a.slice_view(1, 3)
+      child = v.slice_view(-2, 5)
+      other = a.slice(2, 2)
+      child[0] = 23
+      v.unshift(5)
+      other[1] = 41
+      [a, v, child, other]
+    W
+
+    expect(result).to eq([ [ 8, 9, 23, 41 ], [ 5, 9, 23, 11 ], [ 23, 41 ], [ 23, 41 ] ])
+  end
+
+  it "keeps copy independent and bounds writes to typed views" do
+    expect(run(<<~W)).to eq([ 0, 1, 2 ])
+      a = u8[3]
+      v = a.slice_view(1, 2)
+      v[0] = 1
+      b = v.copy(0, 1)
+      b[0] = 2
+      [a[0], a[1], b[0]]
+    W
+    expect { run("a = u8[8]\nv = a.slice_view(1, 2)\nv[2] = 3") }.to raise_error(Tungsten::Error, /bounds/)
+  end
+
+  it "uses the same view semantics in the runtime entry point" do
+    expect(run(<<~W)).to eq([ 5, 8, 7 ])
+      a = [5, 6, 7]
+      v = ccall("w_array_view", a, 1, 2)
+      v[0] = 8
+      a
+    W
+  end
+
   it "sorts arrays with a stable in-place mergesort" do
     result = run(<<~W)
       records = [[2, "a"], [1, "b"], [2, "c"], [1, "d"]]

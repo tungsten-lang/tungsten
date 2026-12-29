@@ -1,0 +1,40 @@
+-- Expand a difference first, then test every row after y² for
+-- coefficientwise zero. Thus cancellation is allowed at any degree.
+import bivariate_coefficients
+import quadratic_interval_sign
+
+-> bq.rows : sc.Expr → list (list ℝ)
+  | sc_one => [[1]]
+  | sc_arg i => if i = 0 then [[0,1]] else [[],[1]]
+  | sc_sum a b => br.add (bq.rows a) (bq.rows b)
+  | sc_product a b => br.mul (bq.rows a) (bq.rows b)
+
++ bq.expand (a : sc.Expr) (x y : ℝ) : br.value x y (bq.rows a) = bi.at a x y
+  unfold bi.at
+  induction a with i a b u v a b u v
+  · simp [bq.rows,br.value,ic.eval,sc.eval]
+  · by_cases e : i = 0 <;> simp [bq.rows,br.value,ic.eval,sc.eval,e]
+  · simp only [bq.rows,br.add_eval,sc.eval,u,v]
+  · simp only [bq.rows,br.mul_eval,sc.eval,u,v]
+
+-> bq.gap (a b : sc.Expr) : list (list ℝ) :=
+  br.add (bq.rows b) (br.scale [-1] (bq.rows a))
+
++ bq.gap_eval (a b : sc.Expr) (x y : ℝ) :
+    br.value x y (bq.gap a b) = bi.at b x y - bi.at a x y
+  unfold bq.gap; rw [br.add_eval,br.scale_eval,bq.expand,bq.expand]; simp only [ic.eval]; ring
+
+-> bq.low (rs : list (list ℝ)) : Prop := all ic.zeros (list.tail (list.tail (list.tail rs)))
+-> bq.a (rs : list (list ℝ)) : list ℝ := list.getD [] (list.tail (list.tail rs)) 0
+-> bq.b (rs : list (list ℝ)) : list ℝ := list.getD [] (list.tail rs) 0
+-> bq.c (rs : list (list ℝ)) : list ℝ := list.getD [] rs 0
+
++ bq.zero (rs : list (list ℝ)) (x y : ℝ) (p : all ic.zeros rs) : br.value x y rs = 0
+  induction rs with p r rs ih p
+  · rfl
+  · simp only [all] at p; simp only [br.value,ic.zeros_eval r p.1,ih p.2]; ring
+
++ bq.truncate (rs : list (list ℝ)) (x y : ℝ) (p : bq.low rs) :
+    br.value x y rs = qm.value (ic.eval x (bq.a rs)) (ic.eval x (bq.b rs)) (ic.eval x (bq.c rs)) y
+  rw [←br.head x y rs,←br.head x y (list.tail rs),←br.head x y (list.tail (list.tail rs))]
+  rw [bq.zero _ x y p]; unfold bq.a; unfold bq.b; unfold bq.c; unfold qm.value; ring

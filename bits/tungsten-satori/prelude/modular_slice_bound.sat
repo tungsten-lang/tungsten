@@ -1,0 +1,58 @@
+-- Short observations on the three binary test strings suffice to
+-- bound a modular approximation. The witnesses use only -1,0,1.
+import binary_isolation
+
++ bf.digit (x y i : ℕ) : seg.dyadic 0 (bf.diff x y i)
+  have z : seg.dyadic 0 0 := by exact ⟨by decide,0,by decide⟩
+  have p : seg.dyadic 0 1 := by exact ⟨by decide,1,by decide⟩
+  have m : seg.dyadic 0 (-1) := by exact ⟨by decide,-1,by decide⟩
+  unfold bf.diff; unfold dx.bit; unfold db.bit
+  by_cases a : binary.bit x i = 1
+  · rw [if_pos a]; by_cases b : binary.bit y i = 1
+    · rw [if_pos b,sub_self.real]; exact z
+    · have e : (1:ℝ)-0 = 1 := by decide; rw [if_neg b,e]; exact p
+  · rw [if_neg a]; by_cases b : binary.bit y i = 1
+    · have e : (0:ℝ)-1 = -1 := by decide; rw [if_pos b,e]; exact m
+    · rw [if_neg b,sub_self.real]; exact z
+
++ bf.contract (c b n v w : ℕ) (x y : ℕ → ℝ) (size : (n:ℝ) ≤ 2^b)
+    (p : ∀ i < n, seg.error (c+b) (x i) (y i)) :
+    seg.error c (∑ i < n, bf.diff v w i*x i) (∑ i < n, bf.diff v w i*y i)
+  apply seg.contract_error _ _ _ _ _ size
+  intro i hi; exact dt.scale (c+b) 0 (bf.diff v w i) (x i) (y i) (bf.digit v w i) (by rw [add_zero.nat]; exact p i hi)
+
+-> bf.size (D : sl.Box) (b : ℕ) : Prop := (D.a:ℝ) ≤ 2^b ∧ (D.b:ℝ) ≤ 2^b ∧ (D.p:ℝ) ≤ 2^b
+
+-> bf.close (D : sl.Box) (K L : ℕ → ℕ → ℕ → ℝ) (c : ℕ) : Prop :=
+  ∀ i < D.a, ∀ j < D.b, ∀ k < D.p, seg.error c (K i j k) (L i j k)
+
++ bf.test (D : sl.Box) (K L : ℕ → ℕ → ℕ → ℝ) (b : ℕ) (s : bf.size D b)
+    (p : bf.close D K L (2+b+b+b)) (i j k l m n : ℕ) :
+    seg.error 2 (sl.test D K (bf.diff i j) (bf.diff k l) (bf.diff m n))
+                (sl.test D L (bf.diff i j) (bf.diff k l) (bf.diff m n))
+  unfold sl.test
+  apply bf.contract 2 b D.p m n _ _ s.2.2; intro z hz
+  apply bf.contract (2+b) b D.a i j _ _ s.1; intro x hx
+  apply bf.contract (2+b+b) b D.b k l _ _ s.2.1; intro y hy
+  exact p x hx y hy z hz
+
+-> bf.cover (D : sl.Box) (K : ℕ → ℕ → ℕ → ℝ) (r : ℝ) : Prop :=
+  ∃ a b c : ℕ, ∃ f g h : ℕ → ℕ, bf.short a f ∧ bf.short b g ∧ bf.short c h ∧
+    D.u*(a:ℝ)+D.v*(b:ℝ)+(c:ℝ) ≤ r ∧
+    ∀ i j k l m n, f i = f j → g k = g l → h m = h n →
+      sl.test D K (bf.diff i j) (bf.diff k l) (bf.diff m n) = 0
+
++ bf.robust (D : sl.Box) (A B : ℕ → ℕ) (t : sl.Regular D A B) (o : bf.ordered D.p A B)
+    (u : 0 ≤ D.u) (v : 0 ≤ D.v) (b : ℕ) (s : bf.size D b)
+    (K : ℕ → ℕ → ℕ → ℝ) (r : ℝ) (h : bf.cover D K r)
+    (err : bf.close D (sl.target A B) K (2+b+b+b)) : (D.p:ℝ) ≤ 16*r
+  obtain ⟨i,j,k,f,g,l,x,y,z,e,w⟩ := h
+  by_contra bad
+  obtain ⟨d,hd,p,q,t0⟩ := bf.pivot D A B t u v i j k f g l x y z (by linarith)
+  obtain ⟨a1,a2,ea,ha,ua⟩ := bf.forward D.a _ (t.left d hd) f p
+  obtain ⟨b1,b2,eb,hb,ub⟩ := bf.forward D.b _ (t.right d hd) g q
+  obtain ⟨c1,c2,ec,hc,uc⟩ := bf.reverse D.p d hd l t0
+  have a := bf.isolate D A B t o d hd (bf.diff a1 a2) (bf.diff b1 b2) (bf.diff c1 c2) ha hb hc ua ub uc
+  have r0 := bf.test D (sl.target A B) K b s err a1 a2 b1 b2 c1 c2
+  rw [a,w a1 a2 b1 b2 c1 c2 ea eb ec] at r0
+  exact dx.separate 0 (dr.exact 2 0) r0

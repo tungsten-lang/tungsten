@@ -1,0 +1,19 @@
+import finite_normal_completion
+import finite_fano_frame
+
++ nqt.correct_gap : fhn.room 47 11 ∧ ¬fhn.room 47 12 ∧ ¬((8-1)*(8-1) < 47+2)
+  decide
+
++ nqt.eight (A : ℕ → ℕ → ℝ) (h : sqf.frame 47 1120 A A 48 1) :
+    ∃ B, fqm.data 47 1128 7 B ∧ ∀ i < 1120, B i = A i
+  exact fhn.complete 47 (by decide) 7 (by decide) (by decide) 8 1120 (by decide) (by decide) A h
+
++ nqt.blocked : (∀ P, ¬fqr.test 7 24 3 3 fqr.by_line P) ∧
+    ∃ B, fqm.data 7 28 3 B ∧ ∀ i < 24, B i = fqr.by_line i
+  refine ⟨fqr.boundary7,?_⟩
+  apply fhn.complete 7 (by decide) 3 (by decide) (by decide) 4 24 (by decide) (by decide)
+  intro i hi j hj; exact fqr.blocks.2.2.2.2 i (by omega) j (by omega)
+
++ nqt.five : ∃ B, fqm.data 7 28 3 B ∧ ∀ i < 23, B i = fqr.by_line i
+  apply fhn.complete 7 (by decide) 3 (by decide) (by decide) 5 23 (by decide) (by decide)
+  intro i hi j hj; exact fqr.blocks.2.2.2.2 i (by omega) j (by omega)

@@ -1,0 +1,52 @@
+-- In the product ab ⊗ (ap ⊗ bp), label the three edges i, j, k.
+-- Its local coordinates read out (i,k), (i,j), (j,k), respectively.
+import dyadic_rank_three
+
+-> db.triangle_product : db.New := db.new.mul (db.new.mul db.bp db.ap) db.ab
+
+-> dtri.tensor (d : ℕ) : da.Form :=
+  da.product (dsym.edge d (d+1)) (da.product (dsym.edge (d+1) (d+2)) (dsym.edge d (d+2)))
+
++ dtri.iso (d : ℕ) : da.Iso (rd.form d db.triangle_product) (dtri.tensor d)
+  have a := da.trans _ _ _ (dsym.form_mul d db.bp db.ap) (da.congr _ _ _ _ (dsym.ap d) (dsym.bp d))
+  exact da.trans _ _ _ (dsym.form_mul d (db.new.mul db.bp db.ap) db.ab) (da.congr _ _ _ _ (dsym.ab d) a)
+
++ dtri.finite (d : ℕ) : da.Finite (dtri.tensor d)
+  have e : ∀ i j, da.Finite (dsym.edge i j)
+    intro i j; rw [dj.edge]; exact dj.finite _ _
+  exact da.finite_product _ _ (e d (d+1)) (da.finite_product _ _ (e (d+1) (d+2)) (e d (d+2)))
+
+-> dtri.row (d i j k : ℕ) : ℕ → ℕ :=
+  da.pair (dsym.digit d (d+1) i) (da.pair (dsym.digit (d+1) (d+2) j) (dsym.digit d (d+2) k))
+
+-> dtri.A (u i j : ℕ) : ℝ := db.bit (u = db.pair i (db.pair j 0))
+-> dtri.B (u j k : ℕ) : ℝ := db.bit (u = db.pair 0 (db.pair j k))
+-> dtri.C (u i k : ℕ) : ℝ := db.bit (u = db.pair i (db.pair 0 k))
+
++ dtri.entry (d i j k : ℕ) (x : ℕ → ℕ) :
+    db.bit (∀ s < d+3, x s = dtri.row d i j k s) =
+      dtri.prefix d x * (dtri.C (x d) i k * dtri.A (x (d+1)) i j * dtri.B (x (d+2)) j k)
+  have a := dtri.expand d x (fun s => db.bit (x s = dtri.row d i j k s))
+    (by intro s hs; simp [dtri.row,da.pair,dsym.digit,if_neg (by omega)]; rfl)
+  rw [da.prod_bit] at a
+  rw [a]; unfold dtri.C; unfold dtri.A; unfold dtri.B
+  simp [dtri.row,da.pair,dsym.digit,if_neg (by omega),if_pos (by omega)]
+
++ dtri.value (d : ℕ) (x : ℕ → ℕ) :
+    da.value (d+3) (dtri.tensor d) x = dtri.prefix d x *
+      (∑ i < 2, ∑ j < 2, ∑ k < 2, dtri.C (x d) i k * dtri.A (x (d+1)) i j * dtri.B (x (d+2)) j k)
+  change (∑ i < 2, ∑ j < 2, ∑ k < 2, db.bit (∀ s < d+3, x s = dtri.row d i j k s)) =
+    dtri.prefix d x * (∑ i < 2, ∑ j < 2, ∑ k < 2, dtri.C (x d) i k * dtri.A (x (d+1)) i j * dtri.B (x (d+2)) j k)
+  rw [←sum_const_mul.real]; apply sum_below.congr; intro i hi
+  rw [←sum_const_mul.real]; apply sum_below.congr; intro j hj
+  rw [←sum_const_mul.real]; apply sum_below.congr; intro k hk
+  exact dtri.entry d i j k x
+
++ dtri.decompose (d r h : ℕ) (A B C : ℕ → ℕ → ℝ)
+    (a : ∀ i j, seg.dyadic h (A i j)) (b : ∀ i j, seg.dyadic h (B i j))
+    (c : ∀ i j, seg.dyadic h (C i j))
+    (e : ∀ u v w, (∑ t < r, C u t * A v t * B w t) =
+      ∑ i < 2, ∑ j < 2, ∑ k < 2, dtri.C u i k * dtri.A v i j * dtri.B w j k) :
+    da.Decomp (d+3) r h (dtri.tensor d)
+  apply dtri.rank d r h (dtri.tensor d) C A B c a b
+  intro x; rw [dtri.value,e]

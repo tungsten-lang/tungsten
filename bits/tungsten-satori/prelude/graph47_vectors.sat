@@ -1,0 +1,53 @@
+import graph47_axes
+import graph47_residual
+import finite_frame_merge
+
+-> g47.top (i : ℕ) : ℕ → ℝ := fdj.join 3 (g47.pole i) (fun j => 0)
+-> g47.mid (X : ℕ → ℕ → ℝ) (i : ℕ) : ℕ → ℝ := fdj.join 3 g47.center (X i)
+-> g47.end (X B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (i : ℕ) : ℕ → ℝ :=
+  fdj.join 3 (g47.arm (C i)) (g47.lift X (B i))
+
++ g47.join (x y u v : ℕ → ℝ) :
+    finite_l2.dot 47 (fdj.join 3 x y) (fdj.join 3 u v) =
+    finite_l2.dot 3 x u + finite_l2.dot 44 y v
+  exact fdj.dot 3 44 x y u v
+
++ g47.sign (x : ℝ) (h : x = 0 ∨ x = 1) : (1-2*x)^2 = 1
+  obtain q | q := h <;> rw [q] <;> ring
+
++ g47.top_frame : sqf.frame 47 3 g47.top g47.top 48 1
+  intro i hi j hj; rw [g47.top,g47.join,fdj.zero,g47.poles i j hi hj]
+  unfold fp.unit; by_cases t : j = i <;> simp [t] <;> ring
+
++ g47.mid_frame (F X : ℕ → ℕ → ℝ) (h : srg.graph 165 F) (p : g47.model F X) :
+    sqf.frame 47 165 (g47.mid X) (g47.mid X) 48 1
+  intro i hi j hj
+  rw [g47.mid,g47.join,g47.distance,p i hi j hj,srg.op,fp.unit]
+  by_cases t : j = i
+  · rw [if_pos t,t,h.1 i hi]; ring
+  · rw [if_neg t]; obtain g | g := h.2.1 i hi j hj <;> rw [g] <;> ring
+
++ g47.code_dot (F X : ℕ → ℕ → ℝ) (p : g47.model F X)
+    (m : ℕ) (B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (u : g47.family m F B C)
+    (i j : ℕ) (hi : i < m) (hj : j < m) :
+    finite_l2.dot 47 (g47.end X B C i) (g47.end X B C j) =
+      (finite_l2.dot 165 (B i) (B j)-27+3*fp.unit (C i) (C j))/6
+  obtain ⟨c,g⟩ := u.1 i hi; obtain ⟨d,t⟩ := u.1 j hj
+  rw [g47.end,g47.join,g47.arms _ _ c d,g47.dot F X p _ _ g t]; ring
+
++ g47.end_frame (F X : ℕ → ℕ → ℝ) (p : g47.model F X)
+    (m : ℕ) (B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (u : g47.family m F B C) :
+    sqf.frame 47 m (g47.end X B C) (g47.end X B C) 48 1
+  intro i hi j hj; rw [g47.code_dot F X p m B C u i j hi hj]
+  by_cases t : i = j
+  · have b := (u.1 j hj).2
+    have e : finite_l2.dot 165 (B j) (B j) = 66
+      rw [←b.2.1]; unfold finite_l2.dot; apply sum_below.congr
+      intro l hl; obtain a | a := b.1 l hl <;> rw [a] <;> ring
+    rw [t,e,fp.unit,if_pos (by rfl),if_pos (by rfl)]; ring
+  · have e := u.2 i hi j hj t; unfold g47.link at e
+    unfold fp.unit; by_cases s : C i = C j
+    · rw [if_pos s] at e; rw [if_pos (by omega),if_neg (by omega)]
+      obtain r | r := e <;> rw [r] <;> ring
+    · rw [if_neg s] at e; rw [if_neg (by omega),if_neg (by omega)]
+      obtain r | r := e <;> rw [r] <;> ring

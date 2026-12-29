@@ -1,0 +1,112 @@
+-- Five-point metrics in pair-cut coordinates. At each vertex the
+-- six triangle slacks are nonnegative. Removing the minimum slack
+-- (a singleton cut) leaves a tight triangle at that vertex.
+import real_bounds
+import arith
+
+-> five.Zero (a b c d e f : ℝ) : Prop :=
+  0 ≤ a ∧ 0 ≤ b ∧ 0 ≤ c ∧ 0 ≤ d ∧ 0 ≤ e ∧ 0 ≤ f ∧
+  (∀ t, t ≤ a → t ≤ b → t ≤ c → t ≤ d → t ≤ e → t ≤ f → t ≤ 0)
+
++ five.hit (a b c d e f : ℝ) (h : five.Zero a b c d e f)
+    (h1 : 0 < a) (h2 : 0 < b) (h3 : 0 < c) (h4 : 0 < d) (h5 : 0 < e) (h6 : 0 < f) : False
+  obtain ⟨_,_,_,_,_,_,u⟩ := h
+  have v := lt_min.real _ _ _ h1 (lt_min.real _ _ _ h2 (lt_min.real _ _ _ h3 (lt_min.real _ _ _ h4 (lt_min.real _ _ _ h5 h6))))
+  have lo := (le_min_iff.real a _ _).mp (le_refl.real (min a (min b (min c (min d (min e f))))))
+  have p := (le_min_iff.real b _ _).mp lo.2
+  have q := (le_min_iff.real c _ _).mp p.2
+  have r := (le_min_iff.real d _ _).mp q.2
+  have s := (le_min_iff.real e _ _).mp r.2
+  have z := u _ lo.1 p.1 q.1 r.1 s.1 s.2
+  linarith
+
+-- m is the coefficient of the distinguished pair, the x and y
+-- are the incident edges, and z, v, w are opposite the three
+-- remaining vertices. A tight triangle away from the distinguished
+-- pair forces one incident coefficient to be at most m.
++ five.spoke (m x y z v w a b c d : ℝ)
+    (h : five.Zero (x+y+z) (x+v+a) (x+w+b) (y+v+c) (y+w+d) (v+w+m))
+    (p : 0 ≤ m+y+z) (q : 0 ≤ m+v+a) (r : 0 ≤ m+w+b)
+    (s : 0 ≤ m+v+c) (t : 0 ≤ m+w+d) :
+    m+v+w = 0 ∨ x ≤ m ∨ y ≤ m
+  by_cases u : m+v+w = 0
+  · left; exact u
+  · right; by_cases l : x ≤ m
+    · left; exact l
+    · right; by_contra n; have e := h.2.2.2.2.2.1
+      apply five.hit _ _ _ _ _ _ h <;> linarith
+
+-- If one spoke is tight through the pair then so are both others.
++ five.close (m z v w : ℝ) (neg : m < 0)
+    (a : m+v+w = 0) (b : 0 ≤ m+z+w) (c : 0 ≤ m+z+v)
+    (d : m+z+w = 0 ∨ 0 ≤ 2*m+v) (e : m+z+v = 0 ∨ 0 ≤ 2*m+w) :
+    m+2*z = 0 ∧ m+2*v = 0 ∧ m+2*w = 0
+  obtain p | q := d <;> obtain r | s := e <;> refine ⟨?_,?_,?_⟩ <;> linarith
+
++ five.large (m x y z v w : ℝ) (u : 0 ≤ m+x+z) (t : 0 ≤ m+y+z)
+    (h : m+v+w = 0 ∨ x ≤ m ∨ y ≤ m) : m+v+w = 0 ∨ 0 ≤ 2*m+z
+  obtain a | b := h
+  · left; exact a
+  · right; obtain l | r := b <;> linarith
+
++ five.all_small (m x r s y b c z v w : ℝ) (neg : m < 0)
+    (a : five.Zero (m+x+z) (m+r+v) (m+s+w) (x+r+c) (x+s+b) (r+s+y))
+    (d : five.Zero (m+y+z) (m+b+v) (m+c+w) (y+b+s) (y+c+r) (b+c+x))
+    (u : x ≤ m) (t : r ≤ m) (k : s ≤ m) : False
+  obtain ⟨l,n,o,p,q,f,_⟩ := a
+  apply five.hit _ _ _ _ _ _ d <;> linarith
+
++ five.pigeon (m x r s y b c z v w : ℝ) (neg : m < 0)
+    (a : five.Zero (m+x+z) (m+r+v) (m+s+w) (x+r+c) (x+s+b) (r+s+y))
+    (d : five.Zero (m+y+z) (m+b+v) (m+c+w) (y+b+s) (y+c+r) (b+c+x))
+    (u : x ≤ m ∨ y ≤ m) (t : r ≤ m ∨ b ≤ m) (k : s ≤ m ∨ c ≤ m) : False
+  have L := five.all_small m x r s y b c z v w neg a d
+  have R := five.all_small m y b c x r s z v w neg d a
+  obtain ⟨_,_,_,p,q,f,_⟩ := a
+  obtain ⟨_,_,_,g,h,j,_⟩ := d
+  obtain i | l := u <;> obtain n | o := t <;> obtain e | v1 := k
+  · exact L i n e
+  · linarith
+  · linarith
+  · linarith
+  · linarith
+  · linarith
+  · linarith
+  · exact R l o v1
+
+-- The three other pairs have coefficient exactly -m/2. Every
+-- incident coefficient is at least that large.
++ five.negative (m x r s y b c z v w : ℝ)
+    (a : five.Zero (m+x+z) (m+r+v) (m+s+w) (x+r+c) (x+s+b) (r+s+y))
+    (d : five.Zero (m+y+z) (m+b+v) (m+c+w) (y+b+s) (y+c+r) (b+c+x))
+    (i : five.Zero (x+y+z) (x+v+b) (x+w+c) (y+v+r) (y+w+s) (v+w+m))
+    (j : five.Zero (r+b+v) (r+w+c) (r+z+y) (b+w+s) (b+z+x) (w+z+m))
+    (k : five.Zero (s+c+w) (s+z+y) (s+v+b) (c+z+x) (c+v+r) (z+v+m))
+    (neg : m < 0) :
+    0 ≤ m+2*x ∧ 0 ≤ m+2*r ∧ 0 ≤ m+2*s ∧ 0 ≤ m+2*y ∧ 0 ≤ m+2*b ∧ 0 ≤ m+2*c ∧
+    m+2*z = 0 ∧ m+2*v = 0 ∧ m+2*w = 0
+  have no := five.pigeon m x r s y b c z v w neg a d
+  obtain ⟨l,n,o,_,_,_,_⟩ := a
+  obtain ⟨p,q,t,_,_,_,_⟩ := d
+  have g := five.spoke m x y z v w b c r s i p (by linarith) (by linarith) (by linarith) (by linarith)
+  have h := five.spoke m r b v w z c y s x j q (by linarith) (by linarith) (by linarith) (by linarith)
+  have f := five.spoke m s c w z v y b x r k t (by linarith) (by linarith) (by linarith) (by linarith)
+  have G := five.large _ _ _ _ _ _ l p g
+  have H := five.large _ _ _ _ _ _ n q h
+  have F := five.large _ _ _ _ _ _ o t f
+  have u := i.2.2.2.2.2.1; have e := j.2.2.2.2.2.1; have b1 := k.2.2.2.2.2.1
+  have all : m+2*z = 0 ∧ m+2*v = 0 ∧ m+2*w = 0
+    obtain w1 | g1 := g
+    · exact five.close m z v w neg w1 (by linarith) (by linarith)
+        (by obtain a1 | a2 := H; left; linarith; right; exact a2) F
+    · obtain w2 | h1 := h
+      · obtain ⟨b2,b3,b4⟩ := five.close m v w z neg w2 (by linarith) (by linarith)
+          (by obtain a1 | a2 := F; left; linarith; right; exact a2) G
+        exact ⟨b4,b2,b3⟩
+      · obtain w3 | f1 := f
+        · obtain ⟨b2,b3,b4⟩ := five.close m w z v neg w3 (by linarith) (by linarith)
+            (by obtain a1 | a2 := G; left; linarith; right; exact a2) H
+          exact ⟨b3,b4,b2⟩
+        · exfalso; exact no g1 h1 f1
+  obtain ⟨a1,a2,a3⟩ := all
+  refine ⟨?_,?_,?_,?_,?_,?_,a1,a2,a3⟩ <;> linarith

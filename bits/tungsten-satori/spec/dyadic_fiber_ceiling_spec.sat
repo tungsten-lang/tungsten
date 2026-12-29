@@ -1,0 +1,124 @@
+-- An actual signed matrix, sparse coordinates, and the tensor order.
+import dyadic_fiber_ceiling
+
+-> tceil.A (i j : ℕ) : ℝ := if i = 0 then (if j = 0 then -1 else 2) else (if j = 0 then 3 else 4)
+-> tceil.B (j k : ℕ) : ℝ := if j = 0 then (if k = 0 then 5 else -6) else (if k = 0 then 7 else 8)
+
++ tceil.signed :
+    mm2.product tceil.A tceil.B 0 0 = 9 ∧ mm2.product tceil.A tceil.B 0 1 = 22 ∧
+    mm2.product tceil.A tceil.B 1 0 = 43 ∧ mm2.product tceil.A tceil.B 1 1 = 14
+  decide
+
++ tceil.off_support : mm2.product tceil.A tceil.B 2 1 = 0
+  decide
+
++ tceil.symbolic (A B : ℕ → ℕ → ℝ) :
+    mm2.product A B 1 0 = A 1 0 * B 0 0 + A 1 1 * B 1 0
+  rw [mm2.correct A B 1 0 (by decide) (by decide),dj.two]
+
++ tceil.sparse : da.value (0+3) (dtri.tensor 0) (fun _ => 3) = 0
+  rw [dtri.value]; decide
+
++ tceil.live : da.value (0+3) (dtri.tensor 0) (dtri.row 0 1 0 1) = 1
+  rw [dtri.value]; decide
+
++ tceil.leading : da.value (1+3) (dtri.tensor 1) (fun _ => 1) = 0
+  rw [dtri.value]
+  have h : dtri.prefix 1 (fun _ => 1) = 0
+    unfold dtri.prefix; unfold db.bit; apply if_neg
+    intro bad; have e := bad 0 (by decide); omega
+  rw [h,zero_mul.real]
+
++ tceil.power (d n : ℕ) :
+    da.Exact (d+3) (1*n) (da.pow (dtri.tensor d) n) (da.pow (dj.diag 7 (fun _ => True)) n)
+  exact da.exact_power (d+3) 1 _ _ (dtri.finite d) (dj.finite 7 (fun _ => True)) ((da.decomp_iff _ _ _ _).mp (dtri.seven d)) n
+
++ tceil.no_eight (d : ℕ) (V : db.New → ℝ) (v : sc.Val db.new (db.newBelow d) V)
+    (a : V db.ap = 2) (b : V db.bp = 2) : V db.ab ≤ 7/4
+  have t := db.triangle_rate_cap d V v; rw [a,b] at t; linarith
+
++ tceil.tie (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (x y : ℝ)
+    (e : x+y+H db.wire = s*log 7) : ¬db.excludes d s H x y dtri.target [dtri.supply]
+  rw [db.seven_excludes d s hs]; linarith
+
+-- The row n=0 and the empty supply must not certify infeasibility.
++ tceil.invalid (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (x y : ℝ) (t : seg.Term db.Old)
+    (ts : list (seg.Term db.Old)) (e : t.n = 0) : ¬db.excludes d s H x y t ts
+  intro c; have u := c.1; omega
+
++ tceil.empty (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (x y : ℝ) (t : seg.Term db.Old) :
+    ¬db.excludes d s H x y t []
+  intro c; obtain ⟨w,u⟩ := c.2.2.1.1; simp at u
+
++ tceil.balanced (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (x y : ℝ) (t : seg.Term db.Old)
+    (ts : list (seg.Term db.Old)) (e : t.u ≠ t.v) : ¬db.excludes d s H x y t ts
+  intro c; exact e c.2.1
+
++ tceil.amplify (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (x y : ℝ)
+    (bad : s*log 7 < x+y+H db.wire) :
+    ∃ t : seg.Term db.Old, ∃ ts, 0 < t.n ∧ t.u = t.v ∧ seg.valid ts ∧
+      db.newBelow d (db.up [t]) (db.up ts) ∧ 1000 * seg.total s H x y ts < seg.price s H x y t
+  have h := (db.seven_excludes d s hs H x y).mpr bad
+  exact db.missing_pair d s hs H x y 1000 (by decide) (db.exclude_sound d s hs H _ _ _ _ h)
+
++ tceil.segment (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H)
+    (x y : ℝ) (a : 0 ≤ x) (b : 0 ≤ y) (e : x+y = H db.wire) :
+    ¬∃ t ts, db.excludes d s H x y t ts
+  exact (db.pair_at_iff d s hs H x y).mp (db.split_pair d s H p x y a b e)
+
++ tceil.collapse (d : ℕ) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d 0) H) :
+    db.pair_at d 0 H 0 0 ∧ ¬db.pair_at d 0 H 0 1
+  rw [db.pair_at_zero d H p,db.pair_at_zero d H p]; decide
+
++ tceil.exact_cut (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H) :
+    ∃ z : ℝ, 0 ≤ z ∧ (¬db.relative d s H db.spokes db.ab z) ∧
+      ∀ e : ℝ, 0 < e → db.relative d s H db.spokes db.ab (z+e)
+  obtain ⟨G,g,lo,hi,m,u⟩ := db.excess_ceiling d s H p
+  refine ⟨db.excess H G,lo,?_,?_⟩
+  · rw [u hs]; linarith
+  · intro e pe; rw [u hs]; linarith
+
++ tceil.symmetric (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H)
+    (X : db.New) (z : ℝ) : db.relative d s H X X z ↔ 0 < z
+  rw [db.relative_iff d s hs]; constructor
+  · intro h; obtain ⟨G,g,u,v⟩ := db.split_at d s H p 0 (by decide) (by decide)
+    linarith [h G g]
+  · intro h G g; linarith
+
++ tceil.limit (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (X Y : db.New)
+    (c : ∀ e : ℝ, 0 < e → db.relative d s H X Y e) (G : db.New → ℝ) (g : db.extension d s H G) :
+    G X ≤ G Y
+  have u : ∀ e : ℝ, 0 < e → db.relative d s H X Y (0+e)
+    intro e pe; rw [zero_add.real]; exact c e pe
+  linarith [(db.relative_weak d s hs H X Y 0).mpr u G g]
+
+-- A concrete relative certificate using only one old coordinate.
+-- At equality the same bound is weak and has no strict certificate.
+-> tceil.den : spgap.Word db.Old := spgap.Word.mk 1 []
+-> tceil.num : spgap.Word db.Old := spgap.Word.mk 1 [db.wire]
+
++ tceil.wire (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (z : ℝ) (p : H db.wire < z) :
+    db.relative d s H db.ab db.new.one z
+  unfold db.relative; unfold spgap.cert
+  refine ⟨tceil.den,[tceil.num],by decide,?_,?_,?_⟩
+  · exact ⟨⟨tceil.num,by simp⟩,by simp [all,tceil.num]⟩
+  · have o := db.order_new d
+    exact (o.laws.unit (db.new.mul db.ab db.new.one)).2
+  · have a : spectral.value s 0 = 1
+      unfold spectral.value; rw [div_def.real,zero_mul.real,exp_zero]
+    simp [sum_list,spgap.price,tceil.den,tceil.num,a]
+    exact (spgap.strict s _ _ hs).mpr p
+
++ tceil.wire_tie (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (p : spectral.Point (db.Odata d s) H) :
+    ¬db.relative d s H db.ab db.new.one (H db.wire)
+  intro c; obtain ⟨G,g,u,v⟩ := db.split_at d s H p 0 (by decide) (by decide)
+  have w := (db.relative_iff d s hs H _ _ _).mp c G g
+  unfold db.ab at w; rw [g.2 db.wire,g.1.calibrated db.new.one 0 (db.fixed db.new (db.newBelow d) s).unit] at w
+  linarith
+
+#axioms mm2.seven
+#axioms db.strassen_seven
+#axioms spectral.relative_comparison
+#axioms db.pair_at_iff
+#axioms db.excess_ceiling
+#axioms db.seven_excludes

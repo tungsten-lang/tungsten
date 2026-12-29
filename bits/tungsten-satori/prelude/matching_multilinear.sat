@@ -1,0 +1,39 @@
+-- Evaluate a coefficient identity on four vectors. The product
+-- of pairings and the list of simple terms stay separate.
+import matching_alternating_rank
+
+-> mmp.pair (k : ℕ) (U : ℕ → ℕ → ℝ) (a b : ℕ → ℝ) : ℝ :=
+  ∑ i < k, a i*(∑ j < k, b j*U i j)
+
+-> mmp.form (k : ℕ) (A : ℕ → ℕ → ℝ) (t : ℕ) (a : ℕ → ℝ) : ℝ :=
+  ∑ i < k, a i*A i t
+
++ mmp.last (k r : ℕ) (U A B : ℕ → ℕ → ℝ) (a b : ℕ → ℝ) :
+    alt.eval k (sfm.pad r U A B) a b r = mmp.pair k U a b
+  unfold alt.eval; unfold finite_l2.transform; unfold sfm.pad; unfold mmp.pair; trivial
+
++ mmp.term (k r : ℕ) (U A B : ℕ → ℕ → ℝ) (a b : ℕ → ℝ) (t : ℕ) (u : t < r) :
+    alt.eval k (sfm.pad r U A B) a b t = mmp.form k A t a*mmp.form k B t b
+  have e := alt.entry k r _ _ _ (sfm.split k r U A B) a b t u
+  rw [e,finite_l2.dot_comm k _ a,finite_l2.dot_comm k _ b]
+  unfold mmp.form; unfold finite_l2.dot; trivial
+
++ mmp.blocks (k r : ℕ) (U V A B C D : ℕ → ℕ → ℝ) (a b c e : ℕ → ℝ) :
+    finite_l2.dot (r+1) (alt.eval k (sfm.pad r U A B) a b) (alt.eval k (sfm.pad r V C D) c e) =
+      mmp.pair k U a b*mmp.pair k V c e+
+      ∑ t < r, mmp.form k A t a*mmp.form k B t b*mmp.form k C t c*mmp.form k D t e
+  unfold finite_l2.dot; rw [sum_below_succ,mmp.last,mmp.last,add_comm.real]
+  congr 1; apply sum_below.congr; intro t ht
+  rw [mmp.term _ _ _ _ _ _ _ _ ht,mmp.term _ _ _ _ _ _ _ _ ht]; ring
+
++ mmp.identity (x y : ℝ) (k r : ℕ) (U V A B C D : ℕ → ℕ → ℝ)
+    (h : sfm.simple x y k r U V A B C D) (a b c e : ℕ → ℝ) :
+    mmp.pair k U a b*mmp.pair k V c e+
+      (∑ t < r, mmp.form k A t a*mmp.form k B t b*mmp.form k C t c*mmp.form k D t e) =
+    x*(∑ i < k, ∑ j < k, a i*b j*c i*e j)+y*(∑ i < k, ∑ j < k, a i*b j*c j*e i)
+  have v := sfm.transpose _ _ _ _ _ _ (sfm.matrix_of_simple x y k r U V A B C D h)
+  rw [←mmp.blocks,alt.dot,←sum_const_mul.real,←sum_const_mul.real,←sum_add.real]
+  apply sum_below.congr; intro i hi
+  rw [←sum_const_mul.real,←sum_const_mul.real,←sum_const_mul.real,←sum_add.real]
+  apply sum_below.congr; intro j hj
+  rw [finite_l2.dot_comm,sfm.contract _ _ _ _ _ _ v c e i j hi hj]; ring

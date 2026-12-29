@@ -1,0 +1,59 @@
+-- First try the equations already present in the formula.
+-- Otherwise project, test for an interval, and add endpoint
+-- factors to the guard of the projected formula.
+import count_mesh_pair
+
+-> fc.hull (l h : ℝ) (g : qf.Form) : list ℝ :=
+  if ic.zeros (qf.equation g) then qf.base l h g else qf.equation g
+
++ fc.hull_live (l h : ℝ) (g : qf.Form) : ¬ic.zeros (fc.hull l h g)
+  unfold fc.hull; by_cases z : ic.zeros (qf.equation g)
+  · rw [if_pos z]; exact ic.nonzero_mul _ _ (ic.nonzero_mul _ _ (cq.lin_live l) (cq.lin_live h)) (qf.guard_live g)
+  · rw [if_neg z]; exact z
+
++ fc.hull_zero (l h : ℝ) (g : qf.Form) (no : ¬fc.bulk l h g) (x : ℝ) (u : fc.sol l h g x) :
+    ic.eval x (fc.hull l h g) = 0
+  unfold fc.hull; by_cases z : ic.zeros (qf.equation g)
+  · rw [if_pos z]; by_cases a : x = l
+    · rw [a]; exact (qf.ends l h g).1
+    · by_cases b : x = h
+      · rw [b]; exact (qf.ends l h g).2
+      · have w : ¬fc.wide l h g := by intro k; exact no ((fc.bulk_iff l h g).mpr k)
+        have t := fc.bound l h g w x (by linarith [u.1]) (by linarith [u.2.1]) u.2.2
+        unfold fc.cuts at t; rw [if_pos z] at t
+        unfold qf.base; rw [ic.eval_mul,t]; ring
+  · rw [if_neg z]; exact qf.required g x u.2.2
+
++ fc.project_many (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g)
+    (yes : fc.bulk r.l r.h g) : ¬set.finite (tf.pairs r f)
+  have k := (fc.wide_iff r.l r.h g).mp ((fc.bulk_iff r.l r.h g).mp yes)
+  refine fc.many _ _ k ?_
+  intro x u; obtain ⟨i,j,v⟩ := u
+  obtain ⟨y,w⟩ := (tf.column r f x i j).mp ((pr x i j).mp v)
+  exact ⟨y,w⟩
+
++ fc.project_cover (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g)
+    (no : ¬fc.bulk r.l r.h g) : fc.covers r f (fc.hull r.l r.h g)
+  intro x y i v; apply fc.hull_zero r.l r.h g no x
+  exact ⟨i.1,i.2.1,(pr x i.1 i.2.1).mpr ((tf.column r f x i.1 i.2.1).mpr ⟨y,i,v⟩)⟩
+
+-> fc.plan (r : tf.Rect) (f : fq.Form) (g : ℕ → qf.Form) (n : ℕ) : fc.Answer :=
+  if ic.zeros (tf.xeq f) then
+    if fc.bulk r.l r.h (g 0) then fc_infinite else fc.sum r f (fc.hull r.l r.h (g 0)) n
+  else fc.sum r f (tf.xeq f) n
+
++ fc.plan_ok (r : tf.Rect) (f : fq.Form) (g : ℕ → qf.Form) (pr : tf.Projects r f (g 0)) (n : ℕ) :
+    fc.correct (tf.pairs r f) (fc.plan r f g n)
+  unfold fc.plan; by_cases z : ic.zeros (tf.xeq f)
+  · rw [if_pos z]; by_cases b : fc.bulk r.l r.h (g 0)
+    · rw [if_pos b]; exact fc.project_many r f (g 0) pr b
+    · rw [if_neg b]; exact fc.sum_ok _ _ _ (fc.project_cover r f (g 0) pr b) n
+  · rw [if_neg z]; apply fc.sum_ok; intro x y u v; exact tf.required f x y v
+
++ fc.plan_eventual (r : tf.Rect) (f : fq.Form) (g : ℕ → qf.Form) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → fc.done (fc.plan r f g n)
+  unfold fc.plan; by_cases z : ic.zeros (tf.xeq f)
+  · rw [if_pos z]; by_cases b : fc.bulk r.l r.h (g 0)
+    · rw [if_pos b]; refine ⟨0,?_⟩; intro n i; trivial
+    · rw [if_neg b]; exact fc.sum_eventual r f _ (fc.hull_live r.l r.h (g 0))
+  · rw [if_neg z]; exact fc.sum_eventual r f _ z

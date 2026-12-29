@@ -1290,6 +1290,11 @@ loader_toolchain_state = {split_checked: false}
       # Legacy Base64 globals are source-defined bare calls.
       if call_receiver == nil && call_name in ("base64_encode" "base64_decode" "base64url_encode" "base64url_decode")
         consider_autoload_name("Base64", defined, registry, seen, pending)
+    # A local BigInt annotation can lower infix arithmetic directly to
+    # __w_bigint_*_src, even without a class reference or a method send.
+    if t == :assign && @bigint_predicates_unresolved && node.type_hint in ("big" "bigint" "bignum")
+      consider_autoload_name("BigInt", defined, registry, seen, pending)
+      @bigint_predicates_unresolved = false
     # Standalone ClassRef (Integer as a bare expression): same.
     if t == :class_ref
       consider_autoload_name(node.name, defined, registry, seen, pending)
@@ -1801,6 +1806,13 @@ loader_toolchain_state = {split_checked: false}
     normalized = output.join("/")
     if absolute
       return "/" + normalized
+    # A relative entry can reach the installed Core through ../../core
+    # and again through an absolute autoload. Give the same file one
+    # identity on the use stack. Keep checkout-relative bootstrap paths.
+    if normalized.starts_with?("core/") && @runtime_id == "compiled-runtime"
+      root = env("TUNGSTEN_ROOT")
+      if root != nil && root.starts_with?("/") && File.expand_path(normalized) == root + "/" + normalized
+        return root + "/" + normalized
     normalized
 
   # A file under a checkout's core/ is a Core module, and Core is one tree

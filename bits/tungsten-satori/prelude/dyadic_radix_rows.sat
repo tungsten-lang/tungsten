@@ -1,0 +1,51 @@
+-- Two correction columns give an integral numerator. Only the
+-- unrestricted site has to divide by 12 q².
+import dyadic_block_moments
+
+-> dlx.last (x : ℕ) : ℝ := if x = 0 then 1 else 3
+-> dlx.end (x : ℕ) : ℝ := if x = 0 then 1 else 0
+-> dlx.row (q x t : ℕ) : ℝ :=
+  if t < q then dlx.base q x t else if t = q then dlx.last x else dlx.end x
+-> dlx.mass (q t : ℕ) : ℝ := if t < q then 3 else if t = q then -(4*(q:ℝ)) else (q:ℝ)
+-> dlx.scale (q : ℕ) : ℝ := 12*(q:ℝ)*(q:ℝ)
+-> dlx.value (q x y : ℕ) : ℝ :=
+  ∑ t < q+2, dlx.row q x t * dlx.row q y t * dlx.mass q t
+
++ dlx.zero (q t : ℕ) : dlx.row q 0 t = 1
+  simp [dlx.row,dlx.base,dlx.last,dlx.end]
+
++ dlx.natural (q : ℕ) : dsa.int (q:ℝ)
+  induction q with q ih
+  · exact ⟨0,by decide⟩
+  · rw [succ_eq_add_one.nat,cast_add.real]; refine dsa.add _ _ ih ?_; exact ⟨1,by decide⟩
+
++ dlx.integer (q x t : ℕ) : dsa.int (dlx.row q x t)
+  by_cases e : x = 0
+  · rw [e,dlx.zero]; exact ⟨1,by decide⟩
+  unfold dlx.row; by_cases l : t < q
+  · rw [if_pos l]; unfold dlx.base; rw [if_neg e]
+    unfold dlx.delta; unfold db.bit; by_cases p : x = t+1
+    · rw [if_pos p,mul_one.real]
+      refine dsa.add _ _ ?_ ?_
+      · exact ⟨2,by decide⟩
+      have k : 2*(q:ℝ) = (q:ℝ)+(q:ℝ) := by ring
+      rw [k]; exact dsa.add _ _ (dlx.natural q) (dlx.natural q)
+    · rw [if_neg p,mul_zero.real,add_zero.real]; exact ⟨2,by decide⟩
+  rw [if_neg l]; by_cases u : t = q
+  · rw [if_pos u]; unfold dlx.last; rw [if_neg e]; exact ⟨3,by decide⟩
+  · rw [if_neg u]; unfold dlx.end; rw [if_neg e]; exact dsa.zero
+
++ dlx.evaluate (q x y : ℕ) :
+    dlx.value q x y = 3*(∑ i < q, dlx.base q x i*dlx.base q y i) -
+      4*(q:ℝ)*dlx.last x*dlx.last y + (q:ℝ)*dlx.end x*dlx.end y
+  have h : (∑ t < q, dlx.row q x t * dlx.row q y t * dlx.mass q t) =
+      3*(∑ i < q, dlx.base q x i*dlx.base q y i)
+    rw [←sum_const_mul.real]; apply sum_below.congr
+    intro i hi; unfold dlx.row; unfold dlx.mass; rw [if_pos hi,if_pos hi,if_pos hi]; ring
+  have a : q+2 = q+1+1 := by omega
+  unfold dlx.value; rw [a,sum_below_succ,sum_below_succ,h]
+  unfold dlx.row; unfold dlx.mass
+  have i : ¬q+1 < q := by omega
+  have j : ¬q+1 = q := by omega
+  have k : ¬q < q := by omega
+  simp [i,j,k]; ring

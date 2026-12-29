@@ -1,0 +1,52 @@
+-- Materialize a bounded function before the next round.
+-- Repeated calls to entries can then read one finite table.
+import difference_potentials
+import list_access
+
+-> fwc.tab : ℕ → (ℕ → α) → list α
+  | 0, f => []
+  | k+1, f => f 0 :: fwc.tab k (fun i => f (i+1))
+
++ fwc.fetch (z : α) (n : ℕ) :
+    ∀ f : ℕ → α, ∀ i < n, list.getD z (fwc.tab n f) i = f i
+  induction n with f i a n ih f i a
+  · omega
+  · by_cases e : i = 0
+    · rw [e]; rfl
+    · have t : i = i-1+1 := by omega
+      rw [t]; exact ih (fun j => f (j+1)) (i-1) (by omega)
+
+-> fwc.pack (n : ℕ) (W : ℕ → ℕ → ℝ) : list (list ℝ) := fwc.tab n (fun i => fwc.tab n (W i))
+-> fwc.at (T : list (list ℝ)) (i j : ℕ) : ℝ := list.getD 0 (list.getD [] T i) j
+
++ fwc.cell (n : ℕ) (W : ℕ → ℕ → ℝ) (i j : ℕ) (a : i < n) (b : j < n) :
+    fwc.at (fwc.pack n W) i j = W i j
+  unfold fwc.at; unfold fwc.pack
+  rw [fwc.fetch _ _ _ i a,fwc.fetch _ _ _ j b]
+
+-> fwc.stage (n m : ℕ) (T : list (list ℝ)) : list (list ℝ) :=
+  fwc.pack n (fwc.pivot (fwc.at T) m)
+-> fwc.table (n : ℕ) (W : ℕ → ℕ → ℝ) : ℕ → list (list ℝ)
+  | 0 => fwc.pack n W
+  | k+1 => fwc.stage n k (fwc.table n W k)
+
++ fwc.entry (n : ℕ) (W : ℕ → ℕ → ℝ) :
+    ∀ m, m ≤ n → ∀ i < n, ∀ j < n, fwc.at (fwc.table n W m) i j = fwc.close W m i j
+  induction m with t i a j b m ih t i a j b
+  · exact fwc.cell n W i j a b
+  · have c : m < n := by omega
+    have e := ih (by omega)
+    change fwc.at (fwc.pack n (fwc.pivot (fwc.at (fwc.table n W m)) m)) i j =
+      fwc.pivot (fwc.close W m) m i j
+    rw [fwc.cell _ _ _ _ a b]; unfold fwc.pivot
+    rw [e i a j b,e i a m c,e m c j b]
+
+-> fwc.check (n : ℕ) (W : ℕ → ℕ → ℝ) : Prop :=
+  fwc.safe n (fwc.at (fwc.table n W n))
+
++ fwc.check_iff (n : ℕ) (W : ℕ → ℕ → ℝ) :
+    fwc.check n W ↔ ∃ x, fwc.potential n W x
+  rw [←fwc.test]
+  constructor
+  · intro h i a; rw [←fwc.entry n W n (by omega) i a i a]; exact h i a
+  · intro h i a; rw [fwc.entry n W n (by omega) i a i a]; exact h i a

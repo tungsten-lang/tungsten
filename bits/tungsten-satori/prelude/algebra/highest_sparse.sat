@@ -1,0 +1,53 @@
+import algebra.highest_pairing
+import arith
+
+-- For a weight basis with at most one nonzero entry per generator
+-- row, verify its support once. Zero rows may use any in-range slot.
+-> hw.support (l d : ℕ) (E : ℕ → ℕ → ℕ → ℝ) (p : ℕ → ℕ → ℕ) : Prop :=
+  ∀ i < l, ∀ b < d, p i b < d ∧ ∀ j < d, j ≠ p i b → E i b j = 0
+
++ hw.pick (d : ℕ) (A B : ℕ → ℕ → ℝ) (b k j : ℕ)
+    (ok : j < d ∧ ∀ t < d, t ≠ j → A b t = 0) :
+    hw.product d A B b k = A b j * B j k
+  have one := sum_below.single.real (fun t => A b t * B t k) d j ok.1
+  rw [hw.product,← one]
+  apply sum_below.congr
+  intro t ht
+  by_cases hit : t = j
+  · rw [if_pos hit]; ring
+  rw [if_neg hit,ok.2 t ht hit]; ring
+
++ hw.leftDiag (d : ℕ) (v B : ℕ → ℕ → ℝ) (i b j : ℕ) (hb : b < d) :
+    hw.product d (hw.diag v i) B b j = v b i * B b j
+  have ok : b < d ∧ ∀ t < d, t ≠ b → hw.diag v i b t = 0 := by
+    refine ⟨hb,?_⟩; intro t ht ne; rw [hw.diag,if_neg ne]
+  rw [hw.pick d (hw.diag v i) B b j b ok,hw.diag,if_pos (by rfl)]
+
++ hw.rightDiag (d : ℕ) (v B : ℕ → ℕ → ℝ) (i b j : ℕ) (hj : j < d) :
+    hw.product d B (hw.diag v i) b j = B b j * v j i
+  have one := sum_below.single.real (fun t => B b t * v t i) d j hj
+  rw [hw.product,← one]
+  apply sum_below.congr
+  intro t ht; rw [hw.diag]
+  by_cases hit : t = j
+  · rw [if_pos hit,if_pos (by omega)]; ring
+  rw [if_neg hit,if_neg (by omega)]; ring
+
+-> hw.sparse (l d : ℕ) (a v : ℕ → ℕ → ℝ) (E F R : ℕ → ℕ → ℕ → ℝ) (p q : ℕ → ℕ → ℕ) : Prop :=
+  0 < d ∧ (∃ j < l, v 0 j ≠ 0) ∧ hw.parents l d F ∧ hw.recovery l d E R ∧
+  hw.support l d E p ∧ hw.support l d F q ∧
+  ∀ i < l, (∀ b < d, (∀ j < b+1, E i b j = 0) ∧ F i 0 b = 0) ∧
+    ∀ k < l, ∀ b < d, ∀ j < d,
+      E i b (p i b)*F k (p i b) j - F k b (q k b)*E i (q k b) j = (if i = k then 1 else 0)*hw.diag v i b j ∧
+      v b i*E k b j - E k b j*v j i = (0-a i k)*E k b j ∧
+      v b i*F k b j - F k b j*v j i = a i k*F k b j
+
++ hw.dense (l d : ℕ) (a v : ℕ → ℕ → ℝ) (E F R : ℕ → ℕ → ℕ → ℝ) (p q : ℕ → ℕ → ℕ)
+    (data : hw.sparse l d a v E F R p q) : hw.check l d a v E F R
+  obtain ⟨pos,live,parents,recovery,up,down,law⟩ := data
+  refine ⟨pos,live,parents,recovery,?_⟩
+  intro i hi; refine ⟨(law i hi).1,?_⟩
+  intro k hk b hb j hj
+  rw [hw.pick d (E i) (F k) b j (p i b) (up i hi b hb),hw.pick d (F k) (E i) b j (q k b) (down k hk b hb)]
+  rw [hw.leftDiag d v (E k) i b j hb,hw.rightDiag d v (E k) i b j hj,hw.leftDiag d v (F k) i b j hb,hw.rightDiag d v (F k) i b j hj]
+  exact (law i hi).2 k hk b hb j hj

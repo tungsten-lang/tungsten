@@ -1,0 +1,39 @@
+-- Aggregate the vertical counts over roots of a nonzero polynomial
+-- whose zero set covers the first projection of the solution set.
+import count_mesh
+import tower_count
+import tower_plan
+
+-> tf.pairs (r : tf.Rect) (f : fq.Form) (z : ℝ × ℝ) : Prop :=
+  tf.inside r (fst z) (snd z) ∧ fq.at (fst z) (snd z) f
+
+-> fc.covers (r : tf.Rect) (f : fq.Form) (p : list ℝ) : Prop :=
+  ∀ x y, tf.inside r x y → fq.at x y f → ic.eval x p = 0
+
++ fc.cell_iff (r : tf.Rect) (f : fq.Form) (p : list ℝ) (c : fc.covers r f p) (z : ℝ × ℝ) :
+    fc.cell p (tf.section r.u r.w f) r.l r.h True z ↔ tf.pairs r f z
+  constructor
+  · intro t; obtain ⟨i,j,k,e,a,b,w⟩ := t; exact ⟨⟨i,j,a,b⟩,w⟩
+  · intro t; obtain ⟨v,w⟩ := t; exact ⟨v.1,v.2.1,by left; trivial,c _ _ v w,v.2.2.1,v.2.2.2,w⟩
+
+-> fc.sum (r : tf.Rect) (f : fq.Form) (p : list ℝ) (n : ℕ) : fc.Answer :=
+  fc.run p (fun a => tf.count a r.u r.w f) n r.l r.h True
+
++ fc.sum_ok (r : tf.Rect) (f : fq.Form) (p : list ℝ) (c : fc.covers r f p) (n : ℕ) :
+    fc.correct (tf.pairs r f) (fc.sum r f p n)
+  have ev : fc.counter (tf.section r.u r.w f) (fun a => tf.count a r.u r.w f)
+    intro a x v; exact tf.count_ok a x v r.u r.w f
+  unfold fc.sum
+  exact fc.transfer _ _ _ (fc.cell_iff r f p c) (fc.run_ok p _ _ ev n r.l r.h True)
+
++ fc.sum_eventual (r : tf.Rect) (f : fq.Form) (p : list ℝ) (nz : ¬ic.zeros p) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → fc.done (fc.sum r f p n)
+  obtain ⟨k,w⟩ := fc.eventual p nz r.l r.h
+  refine ⟨k,?_⟩; intro n i
+  exact w n i (fun a => tf.count a r.u r.w f) (by intro a; exact tf.count_done a r.u r.w f) True
+
++ tf.pairs_iff (r : tf.Rect) (f : fq.Form) :
+    (∃ z, tf.pairs r f z) ↔ tf.holds r f
+  constructor
+  · intro h; obtain ⟨z,v⟩ := h; exact ⟨fst z,snd z,v⟩
+  · intro h; obtain ⟨x,y,v⟩ := h; exact ⟨(x,y),v⟩

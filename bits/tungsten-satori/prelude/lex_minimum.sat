@@ -1,0 +1,48 @@
+-- A lexicographic minimum first minimizes the projection and
+-- then the slice at exactly that first coordinate.
+import lex_position
+import sample_minimum
+
++ lm.zero (P : ℝ × ℝ → Prop) (z : ℝ × ℝ) :
+    lx.rank P 0 z ↔ P z ∧ ∀ t, P t → ¬lx.lt t z
+  unfold lx.rank; rw [fc.none]; constructor
+  · intro v; exact ⟨v.1,by intro t p g; exact v.2 ⟨t,p,g⟩⟩
+  · intro w; refine ⟨w.1,?_⟩; intro v
+    obtain ⟨t,p,g⟩ := v; exact w.2 t p g
+
++ lm.split (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g) (x y : ℝ) :
+    lx.rank (tf.pairs r f) 0 (x,y) ↔ lm.low r.l r.h g x ∧ lm.low r.u r.w (fq.fiber x f) y
+  unfold lm.low; rw [lm.zero,fc.rank_zero,fc.rank_zero]
+  constructor
+  · intro v
+    have w : tf.inside r x y ∧ fq.at x y f := v.1
+    have i := w.1.1; have j := w.1.2.1
+    have p := (fq.fiber_at x y f).mpr w.2
+    have q := (pr x i j).mpr ((tf.column r f x i j).mpr ⟨y,w⟩)
+    refine ⟨⟨⟨i,j,q⟩,?_⟩,⟨⟨w.1.2.2.1,w.1.2.2.2,p⟩,?_⟩⟩
+    · intro t a; obtain ⟨k,m,u⟩ := a
+      obtain ⟨b,h⟩ := (tf.column r f t k m).mp ((pr t k m).mp u)
+      by_contra bad; apply v.2 (t,b) h; left; change t < x; linarith
+    · intro t a; obtain ⟨k,m,u⟩ := a
+      have h : tf.pairs r f (x,t) := ⟨⟨i,j,k,m⟩,(fq.fiber_at x t f).mp u⟩
+      by_contra bad; apply v.2 (x,t) h; right; exact ⟨rfl,by change t < y; linarith⟩
+  · intro v
+    obtain ⟨⟨⟨i,j,q⟩,a⟩,⟨⟨k,m,u⟩,b⟩⟩ := v
+    refine ⟨⟨⟨i,j,k,m⟩,(fq.fiber_at x y f).mp u⟩,?_⟩
+    intro z w h; cases z with t s
+    have p : tf.inside r t s ∧ fq.at t s f := w
+    simp only [lx.lt,fc.first,fc.second] at h
+    obtain c | c := h
+    · have e := (pr t p.1.1 p.1.2.1).mpr ((tf.column r f t p.1.1 p.1.2.1).mpr ⟨s,p⟩)
+      linarith [a t ⟨p.1.1,p.1.2.1,e⟩]
+    · rw [c.1] at p
+      linarith [c.2,b s ⟨p.1.2.2.1,p.1.2.2.2,(fq.fiber_at x s f).mpr p.2⟩]
+
++ lm.pinned (r : tf.Rect) (f : fq.Form) (g : qf.Form) (pr : tf.Projects r f g) (x y : ℝ)
+    (a : alg.First (qf.support r.l r.h g) g r.l r.h x)
+    (b : alg.First (qf.support r.u r.w (fq.fiber x f)) (fq.fiber x f) r.u r.w y)
+    (z : ℝ × ℝ) (p : lx.rank (tf.pairs r f) 0 z) : z = (x,y)
+  cases z with t u
+  have w := (lm.split r f g pr t u).mp p
+  have e := lm.first_unique _ _ _ x t a w.1
+  rw [←e] at w ⊢; rw [lm.first_unique _ _ _ y u b w.2]

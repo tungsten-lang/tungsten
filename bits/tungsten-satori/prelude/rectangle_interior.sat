@@ -1,0 +1,51 @@
+-- An exact two-variable interior test. A positive answer has a
+-- tower certificate for a neighborhood. A negative answer supplies
+-- an explicit nonzero equation for the entire solution set.
+import plane_obstruction
+import plane_projection
+
++ pg.near_core (f : fq.Form) (x y : ℝ) (h : fq.at x y (pg.core f)) :
+    pg.near (fun u v => fq.at u v f) x y
+  have k := pg.local (all ic.zeros) x y f ((pg.core_at x y f).mp h)
+  refine pg.widen (fun u v => pg.at (all ic.zeros) u v f) _ x y k ?_
+  intro u v; exact pg.sound (all ic.zeros) u v (by intro p z; exact bq.zero p u v z) f
+
++ pg.open_rect (r : tf.Rect) (f : fq.Form) (h : pg.possible r f) : pg.box (tf.pairs r f)
+  obtain ⟨i,j,x,y,w,k⟩ := h
+  obtain ⟨t,s,g⟩ := pg.near_core f x y k
+  obtain ⟨a,b,l,m⟩ := pg.clip r.l r.h x t i w.1 w.2.1 s
+  obtain ⟨c,d,u,v⟩ := pg.clip r.u r.w y t j w.2.2.1 w.2.2.2 s
+  refine ⟨a,b,c,d,l,u,?_⟩; intro p q e h o n
+  obtain ⟨A,B,C⟩ := m p e h; obtain ⟨D,E,F⟩ := v q o n
+  have inside : tf.inside r p q := by unfold tf.inside; refine ⟨?_,?_,?_,?_⟩ <;> linarith
+  exact ⟨inside,g p q C F⟩
+
+-> tf.interior (r : tf.Rect) (f : fq.Form) : Prop :=
+  r.l < r.h ∧ r.u < r.w ∧ qf.sat r.l r.h (pg.project r (pg.core f))
+
++ tf.interior_possible (r : tf.Rect) (f : fq.Form) : tf.interior r f ↔ pg.possible r f
+  unfold tf.interior; rw [tf.project_iff r _ _ (pg.project_at r (pg.core f))]; rfl
+
++ tf.interior_no (r : tf.Rect) (f : fq.Form) (h : ¬tf.interior r f) :
+    ¬all ic.zeros (pg.envelope r f) ∧ pg.vanish (tf.pairs r f) (pg.envelope r f)
+  rw [tf.interior_possible] at h; exact ⟨pg.live_envelope r f,pg.obstruction r f h⟩
+
++ tf.interior_dense (r : tf.Rect) (f : fq.Form) : tf.interior r f ↔ pg.dense (tf.pairs r f)
+  constructor
+  · intro k; apply pg.rich_dense _ r (by intro x y t; exact t.1)
+    exact pg.box_rich _ (pg.open_rect r f ((tf.interior_possible r f).mp k))
+  · intro h; by_contra k; have z := tf.interior_no r f k; exact z.1 (h _ z.2)
+
++ tf.interior_rich (r : tf.Rect) (f : fq.Form) : tf.interior r f ↔ pg.rich (tf.pairs r f)
+  constructor
+  · intro k; exact pg.box_rich _ (pg.open_rect r f ((tf.interior_possible r f).mp k))
+  · intro h; exact (tf.interior_dense r f).mpr (pg.rich_dense _ r (by intro x y t; exact t.1) h)
+
++ tf.interior_iff (r : tf.Rect) (f : fq.Form) : tf.interior r f ↔ pg.box (tf.pairs r f)
+  constructor
+  · intro k; exact pg.open_rect r f ((tf.interior_possible r f).mp k)
+  · intro h; exact (tf.interior_rich r f).mpr (pg.box_rich _ h)
+
++ tf.interior_cert (r : tf.Rect) (f : fq.Form) :
+    tf.interior r f ↔ r.l < r.h ∧ r.u < r.w ∧ ∃ c, tf.verify r (pg.core f) c
+  rw [tf.interior_possible]; unfold pg.possible; rw [tf.exists_iff]

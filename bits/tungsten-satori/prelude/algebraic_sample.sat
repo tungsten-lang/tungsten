@@ -1,0 +1,78 @@
+-- Extract an equation implied by a Boolean formula when possible.
+-- Disjunction multiplies equations. For conjunction, either suffices.
+import root_refinement
+
+-> qf.equation : qf.Form → list ℝ
+  | qf_pos p => []
+  | qf_eq p => p
+  | qf_or a b => ic.mul (qf.equation a) (qf.equation b)
+  | qf_and a b => if ic.zeros (qf.equation a) then qf.equation b else qf.equation a
+
++ qf.required (f : qf.Form) (x : ℝ) : qf.at x f → ic.eval x (qf.equation f) = 0
+  induction f with p v p v a b i j v a b i j v
+  · rfl
+  · exact v
+  · simp only [qf.at,qf.equation,ic.eval_mul] at v ⊢
+    obtain u | u := v
+    · rw [i u]; ring
+    · rw [j u]; ring
+  · simp only [qf.at,qf.equation] at v ⊢
+    by_cases z : ic.zeros (qf.equation a)
+    · rw [if_pos z]; exact j v.2
+    · rw [if_neg z]; exact i v.1
+
+-> qf.support (l h : ℝ) (f : qf.Form) : list ℝ :=
+  if ic.zeros (qf.equation f) then qf.points l h f else qf.equation f
+
++ qf.support_live (l h : ℝ) (f : qf.Form) : ¬ic.zeros (qf.support l h f)
+  unfold qf.support; by_cases z : ic.zeros (qf.equation f)
+  · rw [if_pos z]; exact qf.points_live l h f
+  · rw [if_neg z]; exact z
+
++ qf.support_iff (l h : ℝ) (f : qf.Form) :
+    qf.sat l h f ↔ qf.restrict l h (qf.support l h f) f
+  rw [qf.sat_iff,qf.restrict_iff]; constructor
+  · intro ex; obtain ⟨x,i,j,w⟩ := ex
+    unfold qf.support; by_cases z : ic.zeros (qf.equation f)
+    · rw [if_pos z]
+      by_cases a : x = l
+      · rw [a] at w; exact ⟨l,by linarith,by linarith,qf.root_sample _ l (qf.ends l h f).1,w⟩
+      · by_cases b : x = h
+        · rw [b] at w; exact ⟨h,by linarith,by linarith,qf.root_sample _ h (qf.ends l h f).2,w⟩
+        · obtain ⟨t,u,v,c,d⟩ := qf.sample l h f x (by linarith) (by linarith) w
+          exact ⟨t,by linarith,by linarith,c,d⟩
+    · rw [if_neg z]; exact ⟨x,i,j,qf.required f x w,w⟩
+  · intro ex; obtain ⟨x,i,j,z,w⟩ := ex; exact ⟨x,i,j,w⟩
+
+-> qf.locate (l h : ℝ) (f : qf.Form) (n : ℕ) : alg.Root :=
+  alg.bisect (qf.support l h f) f n l h
+
+-> qf.accept (l h : ℝ) (f : qf.Form) (a : alg.Root) : Prop :=
+  l ≤ a.lo ∧ a.hi ≤ h ∧ alg.cert a f
+
++ qf.sound (l h : ℝ) (f : qf.Form) (a : alg.Root) (v : qf.accept l h f a) :
+    ∃ t, l ≤ t ∧ t ≤ h ∧ alg.Value a t ∧ qf.at t f
+  obtain ⟨t,u,w⟩ := (alg.cert_iff a f).mp v.2.2
+  exact ⟨t,by linarith [v.1,u.low],by linarith [v.2.1,u.high],u,w⟩
+
++ qf.locate_iff (l h : ℝ) (f : qf.Form) :
+    qf.sat l h f ↔ ∃ t, alg.First (qf.support l h f) f l h t ∧
+      (∀ n, alg.Box (qf.support l h f) l h t n (qf.locate l h f n)) ∧
+      ∃ k : ℕ, ∀ n : ℕ, k ≤ n → alg.Value (qf.locate l h f n) t
+  rw [qf.support_iff]; exact alg.refine_iff _ _ l h (qf.support_live l h f)
+
++ qf.complete (l h : ℝ) (f : qf.Form) (ok : qf.sat l h f) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → qf.accept l h f (qf.locate l h f n)
+  obtain ⟨t,u,b,k,g⟩ := (qf.locate_iff l h f).mp ok
+  refine ⟨k,?_⟩; intro n le
+  have v := b n
+  refine ⟨v.lower,v.upper,?_⟩
+  exact (alg.cert_iff (qf.locate l h f n) f).mpr ⟨t,g n le,u.yes⟩
+
++ qf.certificate_iff (l h : ℝ) (f : qf.Form) : qf.sat l h f ↔ ∃ a, qf.accept l h f a
+  constructor
+  · intro ok; obtain ⟨k,g⟩ := qf.complete l h f ok
+    exact ⟨qf.locate l h f k,g k (by omega)⟩
+  · intro ex; obtain ⟨a,v⟩ := ex
+    obtain ⟨t,i,j,u,w⟩ := qf.sound l h f a v
+    exact (qf.sat_iff l h f).mpr ⟨t,i,j,w⟩

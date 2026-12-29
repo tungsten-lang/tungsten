@@ -1,0 +1,55 @@
+-- Compare the new list once and call the original grid fallback.
+-- The refinement certificate avoids evaluating both optimizers.
+import dyadic_laser_bounds
+import dyadic_cap_refinement
+import dyadic_envelope_solver
+
+-> db.laser_decide (d : ℕ) (X Y : dnet.Word) : dnet.Result :=
+  if db.hull_check db.laser_bounds X Y then dnet_yes else db.grid_decide d X Y
+
++ db.laser_fallback (d : ℕ) (X Y : dnet.Word) :
+    db.laser_decide d X Y =
+      (if db.hull_check db.laser_bounds X Y then dnet_yes else db.envelope_decide d X Y)
+  unfold db.laser_decide; unfold db.envelope_decide
+  by_cases t : db.hull_check db.laser_bounds X Y
+  · rw [if_pos t,if_pos t]
+  · have f : ¬db.hull_check db.price_bounds X Y
+      intro h; exact t (dwg.refines _ _ lzr.legal dwg.legal_bounds (by decide) X Y h)
+    rw [if_neg f]
+
++ db.laser_yes (d : ℕ) (X Y : dnet.Word) (t : db.laser_decide d X Y = dnet_yes) :
+    db.newBelow d (dnet.tensor X) (dnet.tensor Y)
+  rw [db.laser_fallback] at t
+  by_cases e : db.hull_check db.laser_bounds X Y
+  · exact db.hull_word db.laser_bounds lzr.legal lzr.sound d X Y e
+  · rw [if_neg e] at t; exact db.envelope_yes d X Y t
+
++ db.laser_no (d : ℕ) (X Y : dnet.Word) (t : db.laser_decide d X Y = dnet_no) :
+    ¬db.newBelow d (dnet.tensor X) (dnet.tensor Y)
+  rw [db.laser_fallback] at t
+  by_cases e : db.hull_check db.laser_bounds X Y
+  · rw [if_pos e] at t; exfalso; have a : dnet_yes ≠ dnet_no := by decide; exact a t
+  · rw [if_neg e] at t; exact db.envelope_no d X Y t
+
++ db.laser_refines (d : ℕ) (X Y : dnet.Word) (t : db.envelope_decide d X Y ≠ dnet_unknown) :
+    db.laser_decide d X Y = db.envelope_decide d X Y
+  rw [db.laser_fallback]; by_cases e : db.hull_check db.laser_bounds X Y
+  · rw [if_pos e]
+    have f : db.envelope_decide d X Y ≠ dnet_no
+      intro u; exact db.envelope_no d X Y u (db.hull_word db.laser_bounds lzr.legal lzr.sound d X Y e)
+    have l : ∀ z : dnet.Result, z ≠ dnet_unknown → z ≠ dnet_no → dnet_yes = z
+      intro z i j; cases z
+      · rfl
+      · exfalso; exact j rfl
+      · exfalso; exact i rfl
+    exact l _ t f
+  · rw [if_neg e]
+
++ db.laser_gain (d : ℕ) (X Y : dnet.Word) (t : db.envelope_decide d X Y = dnet_unknown) :
+    db.laser_decide d X Y = dnet_yes ↔ db.hull_check db.laser_bounds X Y
+  rw [db.laser_fallback,t]
+  by_cases e : db.hull_check db.laser_bounds X Y
+  · rw [if_pos e]; exact ⟨fun _ => e,fun _ => rfl⟩
+  · rw [if_neg e]; constructor
+    · intro h; exfalso; have v : dnet_unknown ≠ dnet_yes := by decide; exact v h
+    · intro h; exfalso; exact e h

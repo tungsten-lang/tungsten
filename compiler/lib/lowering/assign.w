@@ -122,6 +122,8 @@
 
 -> lower_var(ctx, node)
   name = node.name
+  if ctx[:callback_values] != nil && ctx[:callback_values][name] != nil
+    return ctx[:callback_values][name]
   wfn = ctx[:func]
   mod = ctx[:mod]
 
@@ -871,7 +873,8 @@
     ctx[:closure_bindings][name] = node.value
     if ctx[:closure_noalloc_bindings] == nil
       ctx[:closure_noalloc_bindings] = {}
-    if wfn[:name] != "main" && (closure_binding_no_escape?(ctx, name) || closure_binding_consumed_by_next_stmt?(ctx, name))
+    ctx[:closure_noalloc_bindings][name] = nil
+    if stmt_position && wfn[:name] != "main" && ctx[:local_assignment_counts] != nil && ctx[:local_assignment_counts][name] == 1 && (plan_local_callback?(ctx, node, name) || closure_binding_no_escape?(ctx, name) || closure_binding_consumed_by_next_stmt?(ctx, name))
       ctx[:closure_noalloc_bindings][name] = true
   else
     ctx[:closure_bindings][name] = nil
@@ -1084,6 +1087,11 @@
     rd_tmp = next_temp(wfn)
     emit_wire_call_direct_i64(wfn, nil, [release_old, rd_a, rd_b], nil, nil, release_dest, nil, nil, rd_tmp)
     val = typed_value(:i64, rd_tmp)
+  elsif ctx[:mod][:elementwise_decisions] != nil
+    outer_assignment = ctx[:optimization_assignment]
+    ctx[:optimization_assignment] = node
+    val = lower_expression(ctx, node.value)
+    ctx[:optimization_assignment] = outer_assignment
   else
     val = lower_expression(ctx, node.value)
   if auto_reuse_set
@@ -1216,6 +1224,13 @@
         emit_store_global_unless_const(wfn, ctx, name, boxed)
       return typed_value(:raw_f32, raw_val)
 
+  # A captured local may be pinned to boxed storage even when its only
+  # definition produced a full-width scalar. Preserve that signedness for
+  # a proven immediate, nonescaping callback.
+  if val[:type] in (:raw_i64 :raw_u64) && node.type_hint == nil && ctx[:local_assignment_counts] != nil && ctx[:local_assignment_counts][name] == 1
+    if ctx[:boxed_machine_locals] == nil
+      ctx[:boxed_machine_locals] = {}
+    ctx[:boxed_machine_locals][name] = raw_value_machine_type(val[:type])
   val_reg = ensure_i64_value(wfn, val)
   if release_old != nil
     # Inline tag guard: inline ints (the seed, demoted values) skip the

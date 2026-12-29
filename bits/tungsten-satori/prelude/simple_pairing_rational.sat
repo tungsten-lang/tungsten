@@ -1,0 +1,47 @@
+-- In dimension at least four each exceptional diagonal entry
+-- can be recovered over the rationals from off-diagonal signs.
+import simple_pairing_bases
+import finite_missing_pairing
+
+-> fsl.rational (x : ℝ) : Prop := ∃ q : ℚ, (q:ℝ) = x
+
++ fsl.rationals : fsl.field fsl.rational
+  refine ⟨⟨0,rat_cast_zero.real⟩,?_,?_,?_,?_⟩
+  · intro a b p q; obtain ⟨u,r⟩ := p; obtain ⟨v,t⟩ := q
+    exact ⟨u+v,by rw [rat_cast_add.real,r,t]⟩
+  · intro a b p q; obtain ⟨u,r⟩ := p; obtain ⟨v,t⟩ := q
+    exact ⟨u-v,by rw [rat_cast_sub.real,r,t]⟩
+  · intro a b p q; obtain ⟨u,r⟩ := p; obtain ⟨v,t⟩ := q
+    exact ⟨u*v,by rw [rat_cast_mul.real,r,t]⟩
+  · intro a b p q h; obtain ⟨u,r⟩ := p; obtain ⟨v,t⟩ := q
+    exact ⟨u/v,by rw [rat_cast_div.real,r,t]⟩
+
++ fsl.sign (x : ℝ) (p : x^2 = 1) : fsl.rational x
+  have g : (x-1)*(x+1) = 0 := by linarith
+  obtain h | h := (mul_eq_zero.real _ _).mp g
+  · exact ⟨1,by rw [rat_cast_one.real]; linarith⟩
+  · exact ⟨0-1,by rw [rat_cast_sub.real,rat_cast_zero.real,rat_cast_one.real]; linarith⟩
+
++ spn.diagonal_in (F : ℝ → Prop) (f : fsl.field F) (g1 : F 1)
+    (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) (i : ℕ) (hi : i < r) :
+    F (finite_l2.dot k (A i) (B i))
+  have sign : ∀ x : ℝ, x^2 = 1 → F x
+    intro x e
+    obtain t | t := (mul_eq_zero.real (x-1) (x+1)).mp (by linarith)
+    · have v : x = 1 := by linarith
+      rw [v]; exact g1
+    · have v : x = 0-1 := by linarith
+      rw [v]; exact f.2.2.1 0 1 f.1 g1
+  obtain ⟨b,c⟩ := spn.support k r l y A B p
+  have a := (spn.support k r l y B A (spn.reverse k r A B p)).1
+  obtain ⟨T,P,g,h,s⟩ := fsb.find k r i A B a b c
+  apply fsl.complete F f k A B P T _ h s (A i) (B i)
+  · intro j hj t ht; exact sign _ ((p _ (g t ht).1 j hj.1).mpr (hj.2.2 t ht))
+  · intro j hj; have q := hj.2.1; exact sign _ ((p i hi j hj.1).mpr (by omega))
+  · intro t ht; exact sign _ ((p _ (g t ht).1 i hi).mpr (g t ht).2)
+
++ spn.rational (k r : ℕ) (l : 3 < k) (y : 2*r = k*(k+1))
+    (A B : ℕ → ℕ → ℝ) (p : spn.frame k r A B) (i : ℕ) (hi : i < r) :
+    fsl.rational (finite_l2.dot k (A i) (B i))
+  exact spn.diagonal_in fsl.rational fsl.rationals ⟨1,rat_cast_one.real⟩ k r l y A B p i hi

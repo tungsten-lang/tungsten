@@ -1,0 +1,49 @@
+-- Spectral order reflection gives exact cancellation. In the
+-- multiplicative case the common factor has strictly positive value.
+import strassen_duality
+
++ sc.separate (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (cap : sc.bounded B R) (closed : sc.PowerClosed B R) (s : ℝ) (hs : 0 < s) (X Y : α) :
+    ¬R X Y ↔ ∃ H, spectral.Point (db.system B R s) H ∧ H Y < H X
+  constructor
+  · intro bad; by_contra no; apply bad
+    apply (sc.duality B R h cap closed s hs X Y).mpr
+    intro H p; by_contra miss; apply no; exact ⟨H,p,by linarith⟩
+  · intro w r; obtain ⟨H,p,e⟩ := w
+    have t := p.monotone X Y r; linarith
+
++ sc.cancel_sum (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (cap : sc.bounded B R) (closed : sc.PowerClosed B R) (X Y T : α) :
+    R (B.add X T) (B.add Y T) ↔ R X Y
+  constructor
+  · intro p; apply (sc.val_order B R h cap closed X Y).mpr
+    intro V v; have e := v.mono _ _ p
+    rw [v.add,v.add] at e; linarith
+  · exact h.add X Y T
+
++ sc.cancel_product (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (cap : sc.bounded B R) (closed : sc.PowerClosed B R) (X Y T : α) :
+    R (B.mul X T) (B.mul Y T) ↔ R X Y
+  constructor
+  · intro p; apply (sc.val_order B R h cap closed X Y).mpr
+    intro V v; have e := v.mono _ _ p
+    rw [v.mul,v.mul] at e; by_contra bad
+    have t := mul_lt_mul_of_pos_right.real (V Y) (V X) (V T) (by linarith) (v.positive T)
+    linarith
+  · exact h.mul X Y T
+
++ sc.cancel_power (B : seg.Ops α) (R : α → α → Prop) (h : sc.Order B R)
+    (cap : sc.bounded B R) (closed : sc.PowerClosed B R) (X Y : α) (n : ℕ) (pn : 0 < n) :
+    R (seg.power B X n) (seg.power B Y n) ↔ R X Y
+  have ops := db.fixed B R 1
+  have p := sc.duality B R h cap closed 1 (by decide)
+  rw [p,p]
+  constructor
+  · intro r H q; have e := r H q
+    rw [seg.power_price _ 1 B ops H q,seg.power_price _ 1 B ops H q] at e
+    by_contra bad
+    have t := mul_lt_mul_of_pos_left.real (H Y) (H X) (n:ℝ) (by linarith) (sc.pos n pn)
+    linarith
+  · intro r H q
+    rw [seg.power_price _ 1 B ops H q,seg.power_price _ 1 B ops H q]
+    exact mul_le_mul_of_nonneg_left.real _ _ _ (r H q) (cast_nonneg.real n)

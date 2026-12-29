@@ -1,0 +1,73 @@
+-- A regular support has constant multiplicities at the ends
+-- and no repeated pair. The last field is the energy bound used
+-- below, so any support with that bound can use the same proof.
+import slice_cover
+
+prop_structure sl.Regular (D : sl.Box) (A B : ℕ → ℕ) :=
+  left : ∀ k < D.p, A k < D.a
+  right : ∀ k < D.p, B k < D.b
+  rows : ∀ f : ℕ → ℝ, (∑ k < D.p, f (A k)) = D.u * (∑ i < D.a, f i)
+  cols : ∀ f : ℕ → ℝ, (∑ k < D.p, f (B k)) = D.v * (∑ j < D.b, f j)
+  energy : ∀ x y : ℕ → ℝ, finite_l2.dot D.p (fun k => x (A k)*y (B k)) (fun k => x (A k)*y (B k)) ≤
+    finite_l2.dot D.a x x * finite_l2.dot D.b y y
+
++ sl.pivot (D : sl.Box) (A B : ℕ → ℕ) (t : sl.Regular D A B)
+    (X Y Z : ℕ → ℕ → ℝ) (a : fp.proj D.a X) (b : fp.proj D.b Y) (p : fp.proj D.p Z)
+    (cheap : 16 * sl.cost D X Y Z < (D.p:ℝ)) :
+    ∃ k < D.p, 15/16 < X (A k) (A k) ∧ 15/16 < Y (B k) (B k) ∧ 15/16 < Z k k
+  by_contra bad
+  have low : (D.p:ℝ)*(1/16) ≤
+      (∑ k < D.p, ((1-X (A k) (A k)) + (1-Y (B k) (B k)) + (1-Z k k)))
+    apply sum_below.const_le.real
+    intro k hk
+    have x := (fp.diagonal _ _ a _ (t.left k hk)).2
+    have y := (fp.diagonal _ _ b _ (t.right k hk)).2
+    have z := (fp.diagonal _ _ p k hk).2
+    by_contra no; apply bad; exact ⟨k,hk,by linarith,by linarith,by linarith⟩
+  rw [sum_add.real,sum_add.real,t.rows (fun i => 1-X i i),t.cols (fun j => 1-Y j j)] at low
+  unfold sl.cost at cheap; unfold fp.loss at cheap; linarith
+
++ sl.signal (D : sl.Box) (A B : ℕ → ℕ) (t : sl.Regular D A B)
+    (X Y Z : ℕ → ℕ → ℝ) (a : fp.proj D.a X) (b : fp.proj D.b Y) (p : fp.proj D.p Z)
+    (k : ℕ) (hk : k < D.p) (u : 15/16 < X (A k) (A k)) (v : 15/16 < Y (B k) (B k)) (w : 15/16 < Z k k) :
+    1/2 < sl.test D (sl.target A B) (X (A k)) (Y (B k)) (Z k)
+  rw [sl.target_test D A B t.left t.right]
+  set f := fun i => X (A k) (A i)*Y (B k) (B i) with ef
+  have bound : finite_l2.dot D.p f f ≤ 1
+    have e := t.energy (X (A k)) (Y (B k))
+    rw [a _ (t.left k hk) _ (t.left k hk),b _ (t.right k hk) _ (t.right k hk)] at e
+    have x := (fp.diagonal _ _ a _ (t.left k hk)).2
+    have y := (fp.diagonal _ _ b _ (t.right k hk)).2
+    have g := mul_le_mul_of_nonneg_right.real _ _ _ x (fp.diagonal _ _ b _ (t.right k hk)).1
+    rw [ef]; linarith
+  have near := fp.residual _ _ p k hk f
+  have z := (fp.diagonal _ _ p k hk).2
+  have r := mul_le_mul_of_nonneg_left.real _ _ (1-Z k k) bound (by linarith)
+  have gap : 225/256 < f k
+    rw [ef]
+    have g := mul_lt_mul_of_pos_right.real _ _ (Y (B k) (B k)) u (by linarith)
+    linarith
+  have dist : (finite_l2.dot D.p (Z k) f - f k)^2 < 1/16 := by linarith
+  have key : -(1/4) ≤ finite_l2.dot D.p (Z k) f - f k
+    by_contra no
+    set r1 := finite_l2.dot D.p (Z k) f - f k with er
+    have g := mul_pos.real (-1/4-r1) (-1/4-r1) (by linarith) (by linarith)
+    nlinarith
+  linarith
+
++ sl.robust (D : sl.Box) (A B : ℕ → ℕ) (t : sl.Regular D A B)
+    (K : ℕ → ℕ → ℕ → ℝ) (r e : ℝ) (h : sl.cover D K r)
+    (err : sl.close D (sl.target A B) K e) (small : sl.volume D*e ≤ 1/2) :
+    (D.p:ℝ) ≤ 16*r
+  obtain ⟨X,Y,Z,a,b,p,l,m,n,c,f⟩ := h fp.unit fp.unit fp.unit (fp.id _) (fp.id _) (fp.id _)
+  have free : sl.cost D fp.unit fp.unit fp.unit = 0 := by simp [sl.cost,fp.no_loss]
+  rw [free] at c
+  by_contra bad
+  obtain ⟨k,hk,u,v,w⟩ := sl.pivot D A B t X Y Z a b p (by linarith)
+  have sig := sl.signal D A B t X Y Z a b p k hk u v w
+  have z := f (X (A k)) (Y (B k)) (Z k) (fp.row _ _ _ (t.left k hk)) (fp.row _ _ _ (t.right k hk)) (fp.row _ _ k hk)
+  have bound := sl.error D _ _ (X (A k)) (Y (B k)) (Z k) e
+    (by intro i hi; exact fp.coeff _ _ a _ i (t.left k hk) hi)
+    (by intro j hj; exact fp.coeff _ _ b _ j (t.right k hk) hj)
+    (by intro i hi; exact fp.coeff _ _ p _ i hk hi) err
+  rw [z,abs_le.real] at bound; linarith [bound.2]

@@ -1,0 +1,30 @@
+-- A conjunction of closed sign tests survives specialization at
+-- exceptional parameter values. The interval must have positive width.
+import polynomial_sign_rules
+
++ sg.max_sign (a b : ℝ) : 0 ≤ max a b ↔ 0 ≤ a ∨ 0 ≤ b
+  constructor
+  · intro p
+    by_cases h : 0 ≤ a
+    · left; exact h
+    · right; by_contra bad
+      have q := max_lt.real a b 0 (by linarith) (by linarith); linarith
+  · intro p; obtain u | u := p
+    · linarith [le_max_left.real a b]
+    · linarith [le_max_right.real a b]
+
++ sg.specialize (a d : list ℝ) (na : ¬ic.zeros a) (nd : ¬ic.zeros d)
+    (l h : ℝ) (ord : l < h) (rule : sg.Rule)
+    (ok : ∀ x, l ≤ x → x ≤ h → ic.eval x a ≠ 0 → ic.eval x d ≠ 0 → sg.at x rule) :
+    sg.valid l h rule
+  induction rule with f ok f g ok b c u v ok
+  · exact ic.off_pair a d na nd _ l h ord (ic.eval_cont f) ok
+  · have cont : ∀ t, continuous_at (fun x => max (ic.eval x f) (ic.eval x g)) t
+      intro t; exact continuous_at.max _ _ t (ic.eval_cont f t) (ic.eval_cont g t)
+    have p := ic.off_pair a d na nd _ l h ord cont
+    intro x lo hi; apply (sg.max_sign (ic.eval x f) (ic.eval x g)).mp
+    exact p (by intro y i j k m; exact (sg.max_sign (ic.eval y f) (ic.eval y g)).mpr (ok y i j k m)) x lo hi
+  · simp only [sg.at] at ok
+    have p := u (by intro y i j k m; exact (ok y i j k m).1)
+    have q := v (by intro y i j k m; exact (ok y i j k m).2)
+    intro x lo hi; simp only [sg.at]; exact ⟨p x lo hi,q x lo hi⟩

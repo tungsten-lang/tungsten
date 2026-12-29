@@ -1,0 +1,80 @@
+-- Eliminate both variables on [l,h] × [0,1]. In the interior
+-- of each vertical interval, the projected weight includes all
+-- atoms at the same root. It may be positive at a single x.
+import fiber_trace
+import rectangle_strict
+import rectangle_decision
+
+-> fq.open_test (l h : ℝ) (f : fq.Form) : Prop := ¬ss.closed l h (fq.project f)
+
++ fq.open_iff (l h : ℝ) (f : fq.Form) :
+    fq.open_test l h f ↔ ∃ x, l ≤ x ∧ x ≤ h ∧ fq.inside f x
+  exact ss.exists_iff l h (fq.project f) (fq.inside f) (fq.project_at f)
+
+-> fq.holds (l h : ℝ) (f : fq.Form) : Prop :=
+  ∃ x y, l ≤ x ∧ x ≤ h ∧ 0 ≤ y ∧ y ≤ 1 ∧ fq.at x y f
+
+-> fq.search (l h : ℝ) (f : fq.Form) : Prop :=
+  qf.sat l h (fq.line 0 f) ∨ qf.sat l h (fq.line 1 f) ∨ fq.open_test l h f
+
++ fq.search_iff (l h : ℝ) (f : fq.Form) : fq.search l h f ↔ fq.holds l h f
+  unfold fq.search; rw [qf.sat_iff,qf.sat_iff,fq.open_iff]
+  constructor
+  · intro v; obtain a | b := v
+    · obtain ⟨x,i,j,u⟩ := a
+      exact ⟨x,0,i,j,by decide,by decide,(fq.line_at x 0 f).mp u⟩
+    · obtain c | d := b
+      · obtain ⟨x,i,j,u⟩ := c
+        exact ⟨x,1,i,j,by decide,by decide,(fq.line_at x 1 f).mp u⟩
+      · obtain ⟨x,i,j,y,r,s,u⟩ := d; exact ⟨x,y,i,j,by linarith,by linarith,u⟩
+  · intro v; obtain ⟨x,y,i,j,r,s,u⟩ := v
+    by_cases a : y = 0
+    · left; rw [a] at u; exact ⟨x,i,j,(fq.line_at x 0 f).mpr u⟩
+    · right; by_cases b : y = 1
+      · left; rw [b] at u; exact ⟨x,i,j,(fq.line_at x 1 f).mpr u⟩
+      · right; exact ⟨x,i,j,y,by linarith,by linarith,u⟩
+
+-- A single equality needs only a root test. An isolated strict
+-- inequality reduces to weak comparison of the opposite sign.
+-> fq.zero (l h : ℝ) (p : list (list ℝ)) : Prop :=
+  qf.sat l h (qf_eq (bp.plug 0 p)) ∨ qf.sat l h (qf_eq (bp.plug 1 p)) ∨ ¬bp.no_roots l h p
+
++ fq.zero_iff (l h : ℝ) (p : list (list ℝ)) : fq.zero l h p ↔ fq.holds l h (fq_eq p)
+  have e : (¬bp.no_roots l h p) ↔ fq.open_test l h (fq_eq p)
+    rw [bp.no_roots_iff,fq.open_iff]; constructor
+    · intro no; by_contra bad; apply no
+      intro x i j y a b z; exact bad ⟨x,i,j,y,a,b,z⟩
+    · intro v z; obtain ⟨x,i,j,y,a,b,k⟩ := v; exact z x i j y a b k
+  unfold fq.zero; rw [e]; exact fq.search_iff l h (fq_eq p)
+
+-> fq.sat (l h : ℝ) : fq.Form → Prop
+  | fq_pos p => ¬bp.test l h (br.scale bp.minus p)
+  | fq_eq p => fq.zero l h p
+  | fq_or a b => fq.sat l h a ∨ fq.sat l h b
+  | fq_and a b => fq.search l h (fq_and a b)
+
++ fq.sat_iff (l h : ℝ) (f : fq.Form) : fq.sat l h f ↔ fq.holds l h f
+  induction f with p p a b i j a b i j
+  · change (¬bp.test l h (br.scale bp.minus p)) ↔ fq.holds l h (fq_pos p)
+    rw [bp.negative_iff]; unfold fq.holds; simp only [br.scale_eval,fq.minus,fq.at]
+    constructor <;> intro z <;> obtain ⟨x,y,u,v,r,s,k⟩ := z <;> exact ⟨x,y,u,v,r,s,by linarith⟩
+  · exact fq.zero_iff l h p
+  · change (fq.sat l h a ∨ fq.sat l h b) ↔ fq.holds l h (fq_or a b)
+    rw [i,j]; constructor
+    · intro u; obtain v | w := u
+      · obtain ⟨x,y,r,s,m,n,k⟩ := v; exact ⟨x,y,r,s,m,n,by change fq.at x y a ∨ fq.at x y b; left; exact k⟩
+      · obtain ⟨x,y,r,s,m,n,k⟩ := w; exact ⟨x,y,r,s,m,n,by change fq.at x y a ∨ fq.at x y b; right; exact k⟩
+    · intro v; obtain ⟨x,y,r,s,m,n,k⟩ := v
+      change fq.at x y a ∨ fq.at x y b at k
+      obtain u | w := k
+      · left; exact ⟨x,y,r,s,m,n,u⟩
+      · right; exact ⟨x,y,r,s,m,n,w⟩
+  · exact fq.search_iff l h (fq_and a b)
+
+-> fq.valid (l h : ℝ) (f : fq.Form) : Prop := ¬fq.sat l h (fq.neg f)
+
++ fq.valid_iff (l h : ℝ) (f : fq.Form) :
+    fq.valid l h f ↔ ∀ x y, l ≤ x → x ≤ h → 0 ≤ y → y ≤ 1 → fq.at x y f
+  unfold fq.valid; rw [fq.sat_iff]; constructor
+  · intro u x y i j a b; by_contra bad; exact u ⟨x,y,i,j,a,b,(fq.neg_at f x y).mpr bad⟩
+  · intro u v; obtain ⟨x,y,i,j,a,b,k⟩ := v; exact (fq.neg_at f x y).mp k (u x y i j a b)

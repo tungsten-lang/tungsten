@@ -1,0 +1,139 @@
+-- Coordinate form of the restriction at one power. A slot indexes a
+-- summand after expanding the old tensor factors and the maps away from
+-- p. Its block identifies a particular direct-sum word and copy, with
+-- binary index bundles at a and b. Rows enumerate old output coordinates.
+-- All maps are extended by zero outside the finite index ranges.
+import segment_pairing
+
+structure seg.Frame α :=
+  (slots : ℕ)
+  (word : ℕ → list (seg.Term α))
+  (block : ℕ → ℕ)
+  (i : ℕ → ℕ)
+  (j : ℕ → ℕ)
+  (coeff : ℕ → ℕ → ℝ)
+
+-> seg.in_range (A : seg.Frame α) : Prop :=
+  ∀ k < A.slots, A.i k < 2^(seg.left (A.word (A.block k))) ∧
+    A.j k < 2^(seg.right (A.word (A.block k)))
+
+-- P is one row of the map at p, indexed by block and the two bundles.
+-> seg.apply_row (A : seg.Frame α) (P : ℕ → ℕ → ℕ → ℝ) (row : ℕ) : ℝ :=
+  ∑ k < A.slots, A.coeff row k * P (A.block k) (A.i k) (A.j k)
+
+-- The old system may only use separate endpoint maps joined by the
+-- new ab wires. Neither map sees the output row or both bundle indices.
+-> seg.link (A : seg.Frame α) (K : seg.Term α → ℕ)
+    (U V : ℕ → ℕ → ℕ → ℝ) (z i j : ℕ) : ℝ :=
+  ∑ k < 2^(seg.count K (A.word z)), U z i k * V z j k
+
+-> seg.pull (m : ℕ) (P : ℕ → ℕ → ℕ → ℕ → ℝ) (z i j : ℕ) : ℝ :=
+  ∑ l < m, P l z i j
+
++ seg.sum_rows (A : seg.Frame α) (m : ℕ) (P : ℕ → ℕ → ℕ → ℕ → ℝ) (row : ℕ) :
+    (∑ l < m, seg.apply_row A (P l) row) = seg.apply_row A (seg.pull m P) row
+  unfold seg.apply_row; rw [sum_below.swap.real]
+  apply sum_below.congr; intro k hk; unfold seg.pull; rw [sum_const_mul.real]
+
++ seg.factor (A : seg.Frame α) (bounds : seg.in_range A)
+    (rho : ℝ) (lo : 0 ≤ rho) (hi : rho ≤ 1) (h : ℕ)
+    (M : ℕ → ℕ → ℕ → ℝ) (dm : ∀ z i j, seg.dyadic h (M z i j)) :
+    ∃ U V : ℕ → ℕ → ℕ → ℝ,
+      (∀ z i k, seg.dyadic h (U z i k) ∧ seg.dyadic h (V z i k)) ∧
+      ∀ row, seg.apply_row A M row = seg.apply_row A (seg.link A (seg.wires rho) U V) row
+  refine ⟨fun z => seg.atA (seg.left (A.word z)) (seg.right (A.word z)) (M z),
+          fun z => seg.atB (seg.left (A.word z)) (seg.right (A.word z)) (M z),?_,?_⟩
+  · intro z i k; exact seg.endpoint_height h _ _ _ (dm z) i k
+  · intro row; unfold seg.apply_row; apply sum_below.congr; intro k hk
+    have route := seg.route _ _ _ (seg.capacity rho lo hi (A.word (A.block k)))
+      (M (A.block k)) _ _ (bounds k hk).1 (bounds k hk).2
+    unfold seg.link; rw [route]
+
+-- Here b,c,h are total exponents at the given power, not rates.
++ seg.contract (A : seg.Frame α) (bounds : seg.in_range A)
+    (rho : ℝ) (lo : 0 ≤ rho) (hi : rho ≤ 1) (m b c h : ℕ)
+    (size : (m : ℝ) ≤ 2^b) (target : ℕ → ℕ → ℝ)
+    (P : ℕ → ℕ → ℕ → ℕ → ℝ) (height : ∀ l z i j, seg.dyadic h (P l z i j))
+    (ok : ∀ row, ∀ l < m, seg.error (c+b) (target row l) (seg.apply_row A (P l) row)) :
+    ∃ U V : ℕ → ℕ → ℕ → ℝ,
+      (∀ z i k, seg.dyadic (h+b) (U z i k) ∧ seg.dyadic (h+b) (V z i k)) ∧
+      ∀ row, seg.error c (∑ l < m, target row l)
+        (seg.apply_row A (seg.link A (seg.wires rho) U V) row)
+  have dy : ∀ z i j, seg.dyadic (h+b) (seg.pull m P z i j)
+    intro z i j; apply seg.dyadic_sum h b m _ size; intro l; exact height l z i j
+  obtain ⟨U,V,bound,route⟩ := seg.factor A bounds rho lo hi _ (seg.pull m P) dy
+  refine ⟨U,V,bound,?_⟩; intro row
+  have e := seg.contract_error c b m (target row) (fun l => seg.apply_row A (P l) row) size (ok row)
+  rw [seg.sum_rows A m P row,route row] at e; exact e
+
+-- For each balanced product and supply, a chart fixes the entries of
+-- the contracted target, the matching p index in each old output row,
+-- and which frames arise from the supply and the other local maps.
+-- 'allowed n h copies A' uses height h at power n. Its meaning is a
+-- tensor-side input shared unchanged by the two restriction predicates.
+structure seg.Chart α :=
+  (entry : ℕ → ℕ → ℝ)
+  (pick : ℕ → ℕ → ℕ)
+  (allowed : ℕ → ℕ → ℕ → seg.Frame α → Prop)
+
+-- There are t.n copy blocks and 2^u diagonal index pairs per copy.
+-- The matched row is zero in all other selected slices. An off-support
+-- row has zero entry and can take any valid index.
+-> seg.slices (t : seg.Term α) (n : ℕ) : ℕ := (t.n * 2^t.u)^n
+
+-> seg.slice (C : seg.Chart α) (n row l : ℕ) : ℝ :=
+  C.entry n row * (if l = C.pick n row then 1 else 0)
+
++ seg.pair (C : seg.Chart α) (n row m : ℕ) (ok : C.pick n row < m) :
+    (∑ l < m, seg.slice C n row l) = C.entry n row
+  exact sum_below.single.real (fun _ => C.entry n row) m (C.pick n row) ok
+
++ seg.slice_count (t : seg.Term α) (n : ℕ) :
+    (seg.slices t n : ℝ) ≤ 2^((t.n+t.u)*n)
+  have cap : t.n * 2^t.u ≤ 2^(t.n+t.u)
+    rw [pow_add.nat]
+    have p := lt_two_pow.nat t.n
+    exact mul_le_mul_right.nat _ _ _ (by omega)
+  have e := pow_le_pow_left.nat (t.n * 2^t.u) (2^(t.n+t.u)) n (by omega) cap
+  rw [← pow_mul.nat] at e
+  have r := (cast_le.real _ _).mpr e
+  rw [cast_pow.real 2] at r
+  have eq : ((2 : ℕ) : ℝ) = 2 := by decide
+  rw [eq] at r; exact r
+
+-> seg.legal (C : seg.Chart α) (eps : ℝ) (n h : ℕ) (A : seg.Frame α) : Prop :=
+  seg.in_range A ∧ ∃ copies : ℕ, 0 < copies ∧
+    (copies : ℝ) ≤ exp (eps * (n : ℝ) * log 2) ∧ C.allowed n h copies A
+
+-- The full restriction is needed only on the diagonal slices selected
+-- by the pairing. The height rates are uniform in n, but may depend on
+-- both requested accuracies. Non-p maps and P can use different rates.
+-> seg.full (C : seg.Chart α) (t : seg.Term α) : Prop :=
+  ∀ eps : ℝ, 0 < eps → ∀ c : ℕ, 0 < c → ∃ g h N : ℕ, ∀ n : ℕ, N ≤ n →
+    ∃ A, seg.legal C eps n (g*n) A ∧ ∃ P : ℕ → ℕ → ℕ → ℕ → ℝ,
+      (∀ l z i j, seg.dyadic (h*n) (P l z i j)) ∧
+      ∀ row, ∀ l < seg.slices t n,
+        seg.error (c*n) (seg.slice C n row l) (seg.apply_row A (P l) row)
+
+-> seg.reduced (C : seg.Chart α) (K : seg.Term α → ℕ) : Prop :=
+  ∀ eps : ℝ, 0 < eps → ∀ c : ℕ, 0 < c → ∃ g h N : ℕ, ∀ n : ℕ, N ≤ n →
+    ∃ A, seg.legal C eps n (g*n) A ∧ ∃ U V : ℕ → ℕ → ℕ → ℝ,
+      (∀ z i k, seg.dyadic (h*n) (U z i k) ∧ seg.dyadic (h*n) (V z i k)) ∧
+      ∀ row, seg.error (c*n) (C.entry n row) (seg.apply_row A (seg.link A K U V) row)
+
++ seg.eliminate (C : seg.Chart α) (t : seg.Term α)
+    (pick : ∀ n row, C.pick n row < seg.slices t n)
+    (rho : ℝ) (lo : 0 ≤ rho) (hi : rho ≤ 1) (full : seg.full C t) :
+    seg.reduced C (seg.wires rho)
+  intro eps pe c pc
+  set b := t.n+t.u with hb
+  obtain ⟨g,h,N,tests⟩ := full eps pe (c+b) (by omega)
+  refine ⟨g,h+b,N,?_⟩; intro n large
+  obtain ⟨A,legal,P,dy,ok⟩ := tests n large
+  rw [right_distrib.nat] at ok
+  have size : (seg.slices t n : ℝ) ≤ 2^(b*n) := by rw [hb]; exact seg.slice_count t n
+  obtain ⟨U,V,height,close⟩ := seg.contract A legal.1 rho lo hi (seg.slices t n)
+    (b*n) (c*n) (h*n) size (seg.slice C n) P dy ok
+  refine ⟨A,legal,U,V,?_,?_⟩
+  · rw [right_distrib.nat]; exact height
+  · intro row; have e := close row; rw [seg.pair C n row _ (pick n row)] at e; exact e

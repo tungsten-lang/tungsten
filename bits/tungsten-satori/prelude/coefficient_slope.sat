@@ -1,0 +1,57 @@
+-- A formal derivative computed by the power rule, related directly
+-- to the divided difference already used by certificate replay.
+import coefficient_common
+
+-> ic.weigh : list ℝ → ℕ → list ℝ
+  | [], n => []
+  | a :: xs, n => ((n:ℝ)*a) :: ic.weigh xs (n+1)
+
+-> ic.slope (xs : list ℝ) : list ℝ := ic.weigh (list.tail xs) 1
+
++ ic.weigh_length (xs : list ℝ) : ∀ n, length (ic.weigh xs n) = length xs
+  induction xs with n a xs ih n
+  · rfl
+  · simp only [ic.weigh,length,ih]
+
++ ic.slope_length (xs : list ℝ) :
+    length (ic.slope xs) = length xs-1
+  unfold ic.slope; rw [ic.weigh_length]
+  cases xs with a xs
+  · decide
+  · change length xs = length xs+1-1; omega
+
++ ic.weigh_eval (t : ℝ) (xs : list ℝ) : ∀ n : ℕ,
+    ic.eval t (ic.weigh xs n) = ic.eval t (ic.suffix t xs)+((n:ℝ)-1)*ic.eval t xs
+  induction xs with n a xs ih n
+  · simp only [ic.weigh,ic.suffix,ic.eval]; ring
+  · simp only [ic.weigh,ic.eval,ic.suffix,ih,cast_succ.real]; ring
+
++ ic.slope_eval (t : ℝ) (xs : list ℝ) :
+    ic.eval t (ic.slope xs) = ic.eval t (ic.deflate t xs)
+  unfold ic.slope; unfold ic.deflate
+  rw [ic.weigh_eval]
+  have e : ((1:ℕ):ℝ) = 1 := by decide
+  rw [e]; ring
+
++ ic.weigh_zero (xs : list ℝ) : ∀ n, 0 < n → ic.zeros (ic.weigh xs n) → ic.zeros xs
+  induction xs with n p z a xs ih n p z
+  · decide
+  · change (n:ℝ)*a = 0 ∧ ic.zeros (ic.weigh xs (n+1)) at z
+    have h := (cast_lt.real _ _).mpr p
+    have k : ((0:ℕ):ℝ) = 0 := by decide
+    rw [k] at h
+    have e : a = 0
+      obtain u | v := (mul_eq_zero.real _ _).mp z.1 <;> linarith
+    change a = 0 ∧ ic.zeros xs
+    exact ⟨e,ih (n+1) (by omega) z.2⟩
+
++ ic.constant_of_flat (xs : list ℝ) (z : ic.zeros (ic.slope xs)) (x y : ℝ) :
+    ic.eval x xs = ic.eval y xs
+  have e := ic.weigh_zero (list.tail xs) 1 (by decide) z
+  rw [←ic.head x xs,←ic.head y xs,ic.zeros_eval _ e x,ic.zeros_eval _ e y]; ring
+
++ ic.constant_of_short (xs : list ℝ) (p : length xs ≤ 1) (x y : ℝ) :
+    ic.eval x xs = ic.eval y xs
+  apply ic.constant_of_flat
+  have e := ic.slope_length xs
+  by_contra nz; have u := ic.nz_length _ nz; omega

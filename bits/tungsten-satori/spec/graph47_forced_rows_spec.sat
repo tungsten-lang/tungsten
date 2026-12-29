@@ -1,0 +1,11 @@
+import graph47_forced_rows
+
++ tjq.first_missing (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (u : g47.family 960 F B C) (c : ℕ) (b : ℕ → ℝ) (p : g47.fits 912 F B C c b) :
+    ∃ i < 960, 912 ≤ i ∧ c = C i ∧ ∀ j < 165, b j = B i j
+  exact g47.forced 912 F B C h u (by decide) (by decide) c b p
+
++ tjq.none_left (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ) (h : srg.regular 165 36 3 9 F)
+    (u : g47.family 960 F B C) (c : ℕ) (b : ℕ → ℝ) : ¬g47.fits 960 F B C c b
+  intro p; obtain ⟨i,hi,v,_⟩ := g47.forced 960 F B C h u (by decide) (by decide) c b p
+  omega

@@ -1,0 +1,55 @@
+-- Use the odd denominator on each ordinary row. Division by
+-- two after subtracting the anchor preserves integrality.
+import simple_pairing_units
+import finite_walsh_compression
+
++ sws.den (x : ℕ → ℝ) : ∀ m, (∀ i < m, fpar.unit (x i)) →
+    ∃ D : ℕ → ℤ, ∀ i < m, fpar.rem ((D i):ℝ) 1 ∧ fpar.rem (((D i):ℝ)*x i) 1
+  intro m; induction m with h m ih h
+  · exact ⟨fun i => 0,by intro i hi; omega⟩
+  · rw [succ_eq_add_one.nat] at h ⊢
+    obtain ⟨D,g⟩ := ih (by intro i hi; exact h i (by omega))
+    obtain ⟨a,b,f⟩ := h m (by omega)
+    refine ⟨fun i => if i = m then 1+2*a else D i,?_⟩
+    intro i hi; by_cases p : i = m
+    · rw [p,if_pos (by omega)]
+      have t : ((2:ℤ):ℝ) = 2 := by decide
+      rw [int_cast_add.real,int_cast_one.real,int_cast_mul.real,t]
+      exact ⟨⟨a,by rfl⟩,⟨b,f⟩⟩
+    · rw [if_neg p]; exact g i (by omega)
+
++ sws.diag (x s d : ℝ) (g : fpar.rem d 1) (h : fpar.rem (d*x) 1) (f : s^2 = 1) :
+    wph.whole (d*(1/2)*(x-s))
+  obtain ⟨a,u⟩ := g; obtain ⟨b,v⟩ := h
+  obtain p | p := fpar.split _ f
+  · refine ⟨b-a,?_⟩; rw [int_cast_sub.real,p]; linarith
+  · refine ⟨b+a+1,?_⟩; rw [int_cast_add.real,int_cast_one.real,int_cast_add.real,p]; linarith
+
++ sws.side (x : ℝ) (d : ℤ) (g : fpar.rem x 0) : wph.whole ((d:ℝ)*(1/2)*x)
+  obtain ⟨a,u⟩ := g
+  refine ⟨d*a,?_⟩; rw [int_cast_mul.real,u]; ring
+
++ sws.decode (x s d : ℝ) (p : x^2 = 1) (q : s^2 = 1) (h : fpar.rem d 1) :
+    wph.sign (d*(1/2)*(x-s)) = x*s
+  obtain ⟨i,t⟩ := h
+  have a : wph.sign 0 = 1 := wph.even 0 ⟨0,by decide⟩
+  have b : wph.sign d = -1 := wph.odd d ⟨i,t⟩
+  have c : wph.sign (-d) = -1
+    apply wph.odd; refine ⟨0-1-i,?_⟩
+    rw [int_cast_sub.real,int_cast_sub.real,int_cast_zero.real,int_cast_one.real]; linarith
+  obtain u | u := fpar.split _ p <;> obtain v | v := fpar.split _ q <;> rw [u,v]
+  · have e : d*(1/2)*(1-1) = 0 := by ring
+    rw [e,a]; ring
+  · have e : d*(1/2)*(1- -1) = d := by ring
+    rw [e,b]; ring
+  · have e : d*(1/2)*(-1-1) = -d := by ring
+    rw [e,c]; ring
+  · have e : d*(1/2)*(-1- -1) = 0 := by ring
+    rw [e,a]; ring
+
+-> sws.mul (c : ℝ) (v : ℕ → ℝ) (i : ℕ) : ℝ := c*v i
+
++ sws.dot (k : ℕ) (c : ℝ) (v w : ℕ → ℝ) :
+    finite_l2.dot k (sws.mul c v) w = c*finite_l2.dot k v w
+  unfold finite_l2.dot; rw [←sum_const_mul.real]
+  apply sum_below.congr; intro i hi; unfold sws.mul; ring

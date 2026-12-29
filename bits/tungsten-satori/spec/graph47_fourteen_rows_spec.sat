@@ -1,0 +1,12 @@
+import graph47_fourteen_rows
+
++ pxt.early (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ)
+    (h : srg.regular 165 36 3 9 F) (u : g47.family 946 F B C) : g47.completable 946 F B C
+  exact g47.finish_fourteen 946 F B C h u (by decide) (by decide)
+
++ pxt.next (F B : ℕ → ℕ → ℝ) (C : ℕ → ℕ)
+    (h : srg.regular 165 36 3 9 F) (u : g47.family 948 F B C) : ∃ c b, g47.fits 948 F B C c b
+  exact g47.fourteen_fit 948 F B C h u (by decide) (by decide)
+
++ pxt.missing : 168+946+14 = 1128 ∧ 168+911+49 = 1128
+  decide

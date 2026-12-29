@@ -1,0 +1,49 @@
+import count_mesh
+
++ cm.twice : ¬fc.lists (fun x : ℕ => x = 2) [2,2]
+  intro w; have h := w 2
+  have bad : fc.hits (2 : ℕ) [2,2] ≠ fc.bit ((2 : ℕ) = 2) := by decide
+  exact bad h
+
++ cm.two : fc.size (fun x : ℕ => x = 3 ∨ x = 4) 2
+  have s := fc.union (fun x : ℕ => x = 3) (fun x : ℕ => x = 4) (fun x : ℕ => x = 3 ∨ x = 4)
+    1 1 (fc.atom 3) (fc.atom 4) (by intro x; trivial) (by intro x i j; omega)
+  have e : (1 : ℝ)+1 = 2 := by decide
+  rw [e] at s; exact s
+
++ cm.unique : ¬fc.size (fun x : ℕ => x = 3 ∨ x = 4) 3
+  intro h; have e := fc.unique _ _ _ cm.two h; linarith
+
++ cm.infinite : fc.add fc_more fc_infinite = fc_infinite ∧ fc.add fc_infinite fc_more = fc_infinite
+  decide
+
++ cm.pending : fc.add (fc_exact 0) fc_more = fc_more ∧ fc.add fc_more (fc_exact 5) = fc_more
+  decide
+
+-> cm.p : list ℝ := [0,0,-1,0,1]
+-> cm.g (a : alg.Root) : fc.Answer := fc_exact 1
+
+-- Roots -1,0,1. Zero belongs to the left child, even though it
+-- is a double root and each half contains two distinct roots.
++ cm.shallow : fc.run cm.p cm.g 1 (-1) 1 True = fc_more
+  decide
+
++ cm.ready : fc.run cm.p cm.g 2 (-1) 1 True = fc_exact 3
+  decide
+
++ cm.owner : fc.run cm.p cm.g 2 (-1) 1 False = fc_exact 2
+  decide
+
++ cm.midpoint : fc.run cm.p cm.g 0 0 0 True = fc_exact 1 ∧ fc.run cm.p cm.g 0 0 0 False = fc_exact 0
+  decide
+
++ cm.empty : fc.run cm.p cm.g 0 1 (-1) True = fc_exact 0
+  decide
+
+#axioms fc.unique
+#axioms fc.one_iff
+#axioms fc.add_ok
+#axioms fc.image
+#axioms fc.run_ok
+#axioms fc.eventual
+#axioms fc.run_stable

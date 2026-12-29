@@ -1,0 +1,42 @@
+-- Simultaneously control two observables on a single pair.
+import finite_average_overlap
+
++ fjn.lower (n d : ℕ) (w : ℕ → ℝ) (p : ∀ i < n, 0 ≤ w i) (m : ℝ)
+    (e : (∑ i < n, w i) = m) (N : ℕ → ℕ → ℕ → ℝ) (Y : ℕ → ℕ → ℝ)
+    (t b : ℝ) (pt : 0 < t)
+    (s : (∑ i < n, w i*(∑ j < n, w j*(Y i j)^2)) ≤ m*m*(t*(3-b)))
+    (g : ∀ i < n, ∀ j < n, 3*t ≤ t*smq.inner d (N i) (N j)+(Y i j)^2) :
+    m*m*b ≤ smq.inner d (fov.combo n N w) (fov.combo n N w)
+  let D := fov.combo n N w
+  have a : ∀ i < n, m*(3*t) ≤ t*smq.inner d D (N i)+(∑ j < n, w j*(Y i j)^2)
+    intro i hi
+    rw [smq.swap,D_def,fov.combine,←e,←sum_mul_const.real,←sum_const_mul.real,←sum_add.real]
+    apply sum_le.real; intro j hj
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ (g i hi j hj) (p j hj)]
+  have r : m*(m*(3*t)) ≤ t*smq.inner d D D+(∑ i < n, w i*(∑ j < n, w j*(Y i j)^2))
+    have h := fov.combine d n N w D
+    rw [←D_def] at h
+    rw [h,←e,←sum_mul_const.real,←sum_const_mul.real,←sum_add.real]
+    apply sum_le.real; intro i hi
+    rw [e]
+    linarith [mul_le_mul_of_nonneg_left.real _ _ _ (a i hi) (p i hi)]
+  rw [←D_def]; by_contra bad
+  have y : smq.inner d D D < m*m*b := by linarith
+  linarith [mul_lt_mul_of_pos_left.real _ _ _ y pt]
+
++ fjn.pick (n d : ℕ) (w : ℕ → ℝ) (p : ∀ i < n, 0 ≤ w i) (m : ℝ)
+    (e : (∑ i < n, w i) = m) (N : ℕ → ℕ → ℕ → ℝ) (Y : ℕ → ℕ → ℝ)
+    (t b : ℝ) (pt : 0 < t)
+    (s : (∑ i < n, w i*(∑ j < n, w j*(Y i j)^2)) ≤ m*m*(t*(3-b)))
+    (low : ∀ i < n, ∀ j < n, 2 ≤ smq.inner d (N i) (N j))
+    (high : smq.inner d (fov.combo n N w) (fov.combo n N w) < m*m*b) :
+    ∃ i < n, ∃ j < n, smq.inner d (N i) (N j) < 3 ∧ (Y i j)^2 < t
+  by_contra bad
+  have u : ∀ i < n, ∀ j < n, 3*t ≤ t*smq.inner d (N i) (N j)+(Y i j)^2
+    intro i hi j hj
+    by_cases a : smq.inner d (N i) (N j) < 3
+    · have h : t ≤ (Y i j)^2 := by by_contra g; exact bad ⟨i,hi,j,hj,a,by linarith⟩
+      linarith [mul_le_mul_of_nonneg_left.real _ _ t (low i hi j hj) (by linarith)]
+    have h : 3 ≤ smq.inner d (N i) (N j) := by linarith
+    nlinarith [mul_le_mul_of_nonneg_left.real _ _ t h (by linarith)]
+  linarith [fjn.lower n d w p m e N Y t b pt s u]

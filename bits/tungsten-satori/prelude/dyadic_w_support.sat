@@ -1,0 +1,66 @@
+-- Four-site W in a basis with the first bit flipped. Its words are
+-- 0000, 1100, 1010, 1001. All further sites are fixed at zero.
+import dyadic_sparse_table
+import dyadic_four_map
+
+-> xt.label (i s : ℕ) : ℕ :=
+  if s = 0 then (if i = 0 then 0 else 1) else if s = i then 1 else 0
+
+-> db.w_four : db.Old := db.sparse 4 xt.label
+
++ xt.bounds (d : ℕ) : xt.inside d 4 xt.label
+  intro i hi s hs; unfold xt.label
+  by_cases l : s = 0
+  · rw [if_pos l]; by_cases q : i = 0 <;> simp [q]
+  · rw [if_neg l]; by_cases q : s = i <;> simp [q]
+
++ xt.model (d : ℕ) (p : 2 ≤ d) :
+    da.Iso (dp.form d db.w_four) (xt.table 4 xt.label)
+  apply xt.active d 4 xt.label (by decide)
+  · exact xt.bounds d
+  · intro i hi s hs; unfold xt.label; rw [if_neg (by omega),if_neg (by omega)]
+
+-> xt.word (a b c e i : ℕ) : ℝ :=
+  db.bit (a = xt.label i 0)*db.bit (b = xt.label i 1)*db.bit (c = xt.label i 2)*db.bit (e = xt.label i 3)
+
+-> xt.poly (a b c e : ℕ) : ℝ := ∑ i < 4, xt.word a b c e i
+
++ xt.value (d : ℕ) (p : 2 ≤ d) (x : ℕ → ℕ) :
+    da.value (d+2) (xt.table 4 xt.label) x = xt.poly (x 0) (x 1) (x 2) (x 3)*xw.tail (d+2) x
+  rw [←da.identity]; unfold xt.poly; rw [←sum_mul_const.real]
+  change (∑ i < 4, da.prod (fun s => db.bit (x s = xt.label i s)) (d+2)) =
+    ∑ i < 4, xt.word (x 0) (x 1) (x 2) (x 3) i*xw.tail (d+2) x
+  apply sum_below.congr; intro i hi
+  have h : ∀ s, 4 ≤ s → db.bit (x s = xt.label i s) = db.bit (x s = 0)
+    intro s hs; unfold xt.label; rw [if_neg (by omega),if_neg (by omega)]
+  have t := xw.four (fun s => db.bit (x s = xt.label i s)) x h (d+2) (by omega)
+  rw [t]; unfold xt.word; ring
+
+-> xt.raw (s t u : ℕ) : ℝ :=
+  if s < 4 then (if u = 0 then db.bit (t < 2) else if s = 0 then -(db.bit (t = 1)) else db.bit (t = 0))
+  else db.bit (t = 0)
+
++ xt.int (s t u : ℕ) : dsa.int (xt.raw s t u)
+  unfold xt.raw; by_cases a : s < 4
+  · rw [if_pos a]; by_cases b : u = 0
+    · rw [if_pos b]; exact dsa.bit _
+    · rw [if_neg b]; by_cases c : s = 0
+      · rw [if_pos c]; exact dsa.neg _ (dsa.bit (t = 1))
+      · rw [if_neg c]; exact dsa.bit _
+  · rw [if_neg a]; exact dsa.bit _
+
+-> xt.box (a b c e : ℕ) : ℝ :=
+  db.bit (a < 2)*db.bit (b < 2)*db.bit (c < 2)*db.bit (e < 2) -
+  db.bit (a = 1)*db.bit (b = 0)*db.bit (c = 0)*db.bit (e = 0)
+
++ xt.action (d : ℕ) (p : 2 ≤ d) (x : ℕ → ℕ) :
+    da.act (d+2) (dj.diag 2 (fun _ => True)) xt.raw x =
+    xt.box (x 0) (x 1) (x 2) (x 3)*xw.tail (d+2) x
+  let w := fun i s => xt.raw s (x s) (dj.label (fun _ => True) i s)
+  have h : ∀ i, da.prod (w i) (d+2) = w i 0*xw.tail (d+2) x*w i 1*w i 2*w i 3
+    intro i; apply xw.four
+    · intro s hs; rw [w_def]; unfold xt.raw; rw [if_neg (by omega)]
+    · omega
+  have z : (∑ i < 2, da.prod (w i) (d+2)) = xt.box (x 0) (x 1) (x 2) (x 3)*xw.tail (d+2) x
+    simp [sum_below,h]; rw [w_def]; simp [xt.raw,dj.label,xt.box]; ring
+  rw [w_def] at z; exact z

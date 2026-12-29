@@ -1,0 +1,32 @@
+-- Establish the domain inside Satori. The denominator must be
+-- strictly positive. The width may vanish at any number of points.
+import rational_band
+import coefficient_strict_check
+
+-> rb.width (w : rb.Band) : list ℝ := ic.add w.p (ic.scale (-1) w.q)
+
++ rb.width_eval (w : rb.Band) (x : ℝ) :
+    ic.eval x (rb.width w) = ic.eval x w.p - ic.eval x w.q
+  unfold rb.width; rw [ic.eval_add,ic.eval_scale]; ring
+
+-> rb.check (w : rb.Band) (n : ℕ) : Prop :=
+  w.l ≤ w.h ∧ ic.above_zero w.l w.h n w.r ∧ ic.solve w.l w.h n (rb.width w) = ic_yes
+
++ rb.check_ok (w : rb.Band) (n : ℕ) (p : rb.check w n) : rb.admissible w
+  obtain ⟨ord,r,g⟩ := p
+  refine ⟨ord,?_⟩; intro x lo hi
+  have e := ic.yes_sound w.l w.h ord n (rb.width w) g x lo hi
+  rw [rb.width_eval] at e
+  exact ⟨ic.above_sound w.l w.h n w.r r x lo hi,by linarith⟩
+
++ rb.check_eventual (w : rb.Band) (ok : rb.admissible w) : ∃ n : ℕ, ∀ m : ℕ, n ≤ m → rb.check w m
+  have h : ic.on_interval w.l w.h (rb.width w)
+    intro x lo hi; rw [rb.width_eval]; linarith [(ok.2 x lo hi).2]
+  obtain ⟨i,f⟩ := ic.above_eventual w.l w.h ok.1 w.r (by intro x lo hi; exact (ok.2 x lo hi).1)
+  obtain ⟨j,g⟩ := ic.yes_eventual (rb.width w) w.l w.h ok.1 h
+  use i+j; intro m le; exact ⟨ok.1,f m (by omega),g m (by omega)⟩
+
++ rb.check_iff (w : rb.Band) : rb.admissible w ↔ ∃ n, rb.check w n
+  constructor
+  · intro h; obtain ⟨n,f⟩ := rb.check_eventual w h; exact ⟨n,f n (by omega)⟩
+  · intro h; obtain ⟨n,f⟩ := h; exact rb.check_ok w n f

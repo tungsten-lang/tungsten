@@ -1,0 +1,11 @@
+import simple_pairing_sixteen
+
++ xtt.old : fqm.near 47 1112 ↔ fqm.near 47 1113
+  rw [←fxt.short,←fov.short]
+
++ xtt.pair (m : ℕ) (S : ℕ → ℕ) (D : ℕ → ℝ) (p : sws.listing m 1128 S) :
+    spn.sample 47 1128 m S D ↔ fqm.near 47 1113 ∧ spn.pattern 47 m D
+  rw [spn.sample_sixteen m S D p,xtt.old]
+
++ xtt.range (n : ℕ) (l : 1112 ≤ n) (h : n ≤ 1128) : fqm.near 47 n ↔ fqm.near 47 1112
+  rw [←fxt.list n l h,←fxt.short]

@@ -1,0 +1,105 @@
+-- Keep the original notion of substitutability. Run only the test
+-- asked for on each oriented difference and verify any returned pair.
+import shared_dyadic
+
+-> mp.fails (engine : mp.Plan) (d : ℕ) (f g : qp.Rule) (t : pg.Test) (s : qp.Side) : Prop :=
+  mp.rule engine d (qp.isolate f g s) t
+
++ mp.fails_iff (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f g : qp.Rule) (t : pg.Test) (s : qp.Side) :
+    mp.fails engine d f g t s ↔ qp.fails d f g t s
+  unfold mp.fails; unfold qp.fails; rw [mp.rule_iff engine valid,qp.split_eq]
+
+-> mp.agrees (engine : mp.Plan) (d : ℕ) (f g : qp.Rule) (t : pg.Test) : Prop :=
+  ¬mp.fails engine d f g t qp_left ∧ ¬mp.fails engine d f g t qp_right
+
++ mp.agrees_iff (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f g : qp.Rule) (t : pg.Test) :
+    mp.agrees engine d f g t ↔ qp.agrees d f g t
+  unfold mp.agrees; rw [mp.fails_iff engine valid,mp.fails_iff engine valid]; have h := qp.sides d f g t; tauto
+
++ mp.substitute_iff (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f g : qp.Rule) (t : pg.Test) :
+    mp.agrees engine d f g t ↔ ∀ h, mp.rule engine d (qp_and h f) t ↔ mp.rule engine d (qp_and h g) t
+  rw [mp.agrees_iff engine valid,qp.substitute_iff]; simp only [mp.rule_iff engine valid]
+
+-> mp.direction (engine : mp.Plan) (d : ℕ) (f g : qp.Rule) (t : pg.Test) : qp.Side :=
+  if mp.fails engine d f g t qp_left then qp_left else qp_right
+
++ mp.direction_eq (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f g : qp.Rule) (t : pg.Test) :
+    mp.direction engine d f g t = qp.direction d f g t
+  unfold mp.direction; rw [mp.fails_iff engine valid]; rfl
+
++ mp.confirm_iff (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f g : qp.Rule) (t : pg.Test) :
+    ¬qp.agrees d f g t ↔ ∃ c, mp.confirm engine d f g t c
+  constructor
+  · intro h; have k := (qp.direction_iff d f g t).mpr h
+    unfold qp.fails at k; rw [qp.split_eq,mp.evidence_iff engine valid] at k
+    obtain ⟨p,w⟩ := k; refine ⟨qp.Conflict.mk (qp.direction d f g t) p,?_⟩
+    unfold mp.confirm; exact w
+  · intro h; obtain ⟨c,w⟩ := h
+    have k := (mp.restriction engine valid d f g t c w).1
+    change pg.flag (qp.dimension d (qp.isolate f g c.side)) t at k
+    rw [←qp.split_eq] at k
+    obtain ⟨p,u⟩ := (qp.conflict_iff d f g t c.side).mp k
+    exact qp.refutes d f g t (qp.Conflict.mk c.side p) u
+
+-> mp.attempt (engine : mp.Plan) (d : ℕ) (f g : qp.Rule) (t : pg.Test) (s : qp.Side) (n : ℕ) : qp.Conflict :=
+  qp.Conflict.mk s (mp.exhibit engine d (qp.isolate f g s) t n)
+
++ mp.assemble (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f g : qp.Rule) (t : pg.Test) (s : qp.Side) (p : ev.Proof)
+    (h : mp.evidence engine d (qp.isolate f g s) t p) : mp.confirm engine d f g t (qp.Conflict.mk s p)
+  unfold mp.confirm; exact h
+
++ mp.attempt_complete (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f g : qp.Rule) (t : pg.Test) (s : qp.Side) (h : qp.fails d f g t s) :
+    ∃ k : ℕ, ∀ n : ℕ, k ≤ n → mp.confirm engine d f g t (mp.attempt engine d f g t s n)
+  unfold qp.fails at h; rw [qp.split_eq] at h
+  obtain ⟨k,p⟩ := mp.exhibit_complete engine valid d (qp.isolate f g s) t h
+  refine ⟨k,?_⟩; intro n j; unfold mp.attempt
+  exact mp.assemble engine valid d f g t s _ (p n j)
+
+-> mp.diagnose (engine : mp.Plan) (d : ℕ) (f g : qp.Rule) (t : pg.Test) (n : ℕ) : qp.Diagnosis :=
+  if mp.agrees engine d f g t then qp_agree else
+    qp.report (mp.confirm engine d f g t) (mp.attempt engine d f g t (mp.direction engine d f g t) n)
+
++ mp.correct_at (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f g : qp.Rule) (t : pg.Test) (n : ℕ) :
+    qp.correct (qp.agrees d f g t) (mp.confirm engine d f g t) (mp.diagnose engine d f g t n)
+  unfold mp.diagnose; rw [mp.agrees_iff engine valid]; by_cases k : qp.agrees d f g t
+  · rw [if_pos k]; exact k
+  · rw [if_neg k]; exact qp.report_ok _ _ _ k
+
++ mp.agree_iff (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f g : qp.Rule) (t : pg.Test) (n : ℕ) :
+    mp.diagnose engine d f g t n = qp_agree ↔ qp.agrees d f g t
+  constructor
+  · intro h; have k := mp.correct_at engine valid d f g t n; rw [h] at k; exact k
+  · intro h; unfold mp.diagnose; rw [mp.agrees_iff engine valid,if_pos h]
+
++ mp.diagnose_sound (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f g : qp.Rule) (t : pg.Test) (n : ℕ) (c : qp.Conflict)
+    (h : mp.diagnose engine d f g t n = qp_conflict c) : mp.confirm engine d f g t c
+  have k := mp.correct_at engine valid d f g t n; rw [h] at k; exact k
+
++ mp.diagnose_complete (engine : mp.Plan) (valid : mp.valid engine) (d : ℕ) (f g : qp.Rule) (t : pg.Test) :
+    ¬qp.agrees d f g t ↔ ∃ k : ℕ, ∀ n : ℕ, k ≤ n → ∃ c, mp.diagnose engine d f g t n = qp_conflict c
+  constructor
+  · intro h; obtain ⟨k,p⟩ := mp.attempt_complete engine valid d f g t _ ((qp.direction_iff d f g t).mpr h)
+    refine ⟨k,?_⟩; intro n j
+    refine ⟨mp.attempt engine d f g t (qp.direction d f g t) n,?_⟩
+    unfold mp.diagnose; rw [mp.agrees_iff engine valid,if_neg h,mp.direction_eq engine valid]; unfold qp.report; rw [if_pos (p n j)]
+  · intro h; obtain ⟨k,p⟩ := h; obtain ⟨c,u⟩ := p k (by omega)
+    exact (mp.confirm_iff engine valid d f g t).mpr ⟨c,mp.diagnose_sound engine valid d f g t k c u⟩
+
+-- The answer is independent of the projection. An x-interval proof
+-- may depend on the guard, so transport existence, not a given point.
++ mp.independent (a b : mp.Plan) (u : mp.valid a) (v : mp.valid b)
+    (d : ℕ) (f : qp.Rule) (t : pg.Test) :
+    mp.rule a d f t ↔ mp.rule b d f t
+  rw [mp.rule_iff a u,mp.rule_iff b v]
+
++ mp.transport (a b : mp.Plan) (u : mp.valid a) (v : mp.valid b)
+    (d : ℕ) (f g : qp.Rule) (t : pg.Test) (c : qp.Conflict) (k : mp.confirm a d f g t c) :
+    ∃ n : ℕ, ∀ m : ℕ, n ≤ m → mp.confirm b d f g t (mp.attempt b d f g t c.side m)
+  apply mp.attempt_complete b v
+  unfold qp.fails; rw [qp.split_eq,mp.evidence_iff a u]
+  exact ⟨c.proof,k⟩
+
+-> mp.sections : mp.Plan := mp.Plan.mk nx.project
+
++ mp.sections_valid : mp.valid mp.sections
+  intro r f; exact nx.project_at r f

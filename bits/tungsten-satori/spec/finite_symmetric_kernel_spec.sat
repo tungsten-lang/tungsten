@@ -1,0 +1,15 @@
+import finite_symmetric_kernel
+
+-> tjq.left (i : ℕ) : ℕ := if i = 2 then 1 else 0
+-> tjq.right (i : ℕ) : ℕ := if i = 0 then 0 else 1
+-> tjq.sym : ℕ → ℕ → ℝ := stq.decode 3 tjq.left tjq.right (fun i => (i:ℝ)+1)
+
++ tjq.unpack : tjq.sym 0 1 = 2 ∧ tjq.sym 1 0 = 2 ∧ tjq.sym 1 1 = 3
+  decide
+
++ tjq.energy : smq.tr 2 tjq.sym = 4 ∧ smq.inner 2 tjq.sym tjq.sym = 18
+  decide
+
++ tjq.normal : ∃ D, smq.sym D ∧ smq.tr 2 D = 0 ∧ smq.inner 2 D D = 6 ∧ smq.inner 2 tjq.sym D = 0
+  obtain ⟨D,a,b,c,d⟩ := stq.traceless 2 1 (fun i => tjq.sym) (by intro i hi; exact stq.sym _ _ _ _) (by decide) 6 (by decide)
+  exact ⟨D,a,b,c,d 0 (by decide)⟩

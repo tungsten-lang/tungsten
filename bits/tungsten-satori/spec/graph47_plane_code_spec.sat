@@ -1,0 +1,13 @@
+import graph47_plane_code
+
++ pxt.locations : g47.keep 892 = 910 ∧ g47.keep 893 = 911 ∧ 310+310+273 = 893
+  decide
+
++ pxt.rows (B : ℕ → ℕ → ℝ) (P Q : ℕ → ℕ) (h : g47.code893 B P Q) :
+    ∃ D E, g47.table 960 D E ∧ ∀ i < 893, D (g47.keep i) = B i
+  obtain ⟨D,E,g,p⟩ := g47.restore911 _ h.2
+  refine ⟨D,E,(g47.table_of _ _ _ h.2.1 g).1,?_⟩
+  intro i hi; rw [(p _ (g47.keep893.bound i hi)).1,g47.retained _ P Q i (by omega)]
+
++ pxt.two_codes : (∃ B P Q, g47.code893 B P Q) ↔ ∃ B P Q, g47.code894 B P Q
+  rw [←g47.code893_iff,←g47.code894_iff]

@@ -1,0 +1,100 @@
+import segment_insertion
+
+-- At rho = 1/3 a word made of three ap wires and three bp wires
+-- needs three ab wires. Sizing each summand by its smaller end
+-- would supply zero and would fail on this mixed word.
+-> ins.a : seg.Term ℕ := seg.Term.mk 1 [] 3 0
+-> ins.b : seg.Term ℕ := seg.Term.mk 1 [] 0 3
+
++ ins.round_a : seg.wires (1/3) ins.a = 1
+  obtain ⟨lo,hi⟩ := seg.round (1/3) (by linarith) (by linarith) ins.a
+  have eq : seg.weight (1/3) ins.a.u ins.a.v = 1 := by decide
+  rw [eq] at lo hi
+  have l := (cast_le.real 1 (seg.wires (1/3) ins.a)).mp (by rw [cast_one.real]; exact lo)
+  have u := (cast_lt.real (seg.wires (1/3) ins.a) 2).mp (by simpa using hi)
+  omega
+
++ ins.round_b : seg.wires (1/3) ins.b = 2
+  obtain ⟨lo,hi⟩ := seg.round (1/3) (by linarith) (by linarith) ins.b
+  have eq : seg.weight (1/3) ins.b.u ins.b.v = 2 := by decide
+  rw [eq] at lo hi
+  have c : ((2 : ℕ) : ℝ) = 2 := by decide
+  have d : ((3 : ℕ) : ℝ) = 2+1 := by decide
+  have l := (cast_le.real 2 (seg.wires (1/3) ins.b)).mp (by rw [c]; exact lo)
+  have u := (cast_lt.real (seg.wires (1/3) ins.b) 3).mp (by rw [d]; exact hi)
+  omega
+
++ ins.mixed : seg.left [ins.a,ins.b] = 3 ∧ seg.right [ins.a,ins.b] = 3 ∧
+    seg.count (seg.wires (1/3)) [ins.a,ins.b] = 3
+  refine ⟨by decide,by decide,?_⟩
+  change seg.wires (1/3) ins.a + (seg.wires (1/3) ins.b + 0) = 3
+  rw [ins.round_a,ins.round_b]; decide
+
++ ins.route_left (M : ℕ → ℕ → ℝ) :
+    (∑ k < 2, seg.atA 1 2 M 1 k * seg.atB 1 2 M 3 k) = M 1 3
+  exact seg.route 1 2 1 (by left; decide) M 1 3 (by decide) (by decide)
+
++ ins.route_right (M : ℕ → ℕ → ℝ) :
+    (∑ k < 2, seg.atA 2 1 M 3 k * seg.atB 2 1 M 1 k) = M 3 1
+  exact seg.route 2 1 1 (by right; decide) M 3 1 (by decide) (by decide)
+
+-- Tight absolute error after four paired entries. Omitting the two
+-- extra accuracy bits would quadruple the allowed residual.
++ ins.both_errors : seg.error 3 (∑ i < 4, (32 + 1/32 : ℝ)) (∑ i < 4, (0 : ℝ))
+  apply seg.contract_error 3 2 4 _ _ (by decide)
+  intro i hi; exact ⟨1,by decide⟩
+
++ ins.too_large : ¬ (|(4 : ℝ)*(1/8)| ≤ 1/2^3) := by decide
+
+-- A fully specified one-slot contraction at every tensor power.
+-> ins.t : seg.Term ℕ := seg.Term.mk 1 [] 1 1
+-> ins.word : ℕ → list (seg.Term ℕ)
+  | 0 => []
+  | n+1 => ins.a :: ins.word n
+
+-> ins.frame (n : ℕ) : seg.Frame ℕ :=
+  seg.Frame.mk 1 (fun _ => ins.word n) (fun _ => 0) (fun _ => 0)
+    (fun _ => 0) (fun _ _ => 1)
+
+-> ins.chart : seg.Chart ℕ :=
+  seg.Chart.mk (fun _ _ => 1) (fun _ _ => 0)
+    (fun n h copies A => copies = 1 ∧ A = ins.frame n)
+
++ ins.pick : ∀ n row, ins.chart.pick n row < seg.slices ins.t n
+  intro n row; change 0 < (1 * 2^1 : ℕ)^n; exact pow_pos.nat _ _ (by decide)
+
++ ins.full : seg.full ins.chart ins.t
+  intro eps pe c pc
+  refine ⟨0,0,1,?_⟩; intro n hn
+  refine ⟨ins.frame n,?_,fun l z i j => if l = 0 then 1 else 0,?_,?_⟩
+  · refine ⟨?_,1,by decide,?_,?_⟩
+    · intro k hk; constructor <;> exact two_pow_pos.nat _
+    · rw [cast_one.real]; apply (one_le_exp_iff _).mpr
+      exact mul_nonneg.real _ _ (mul_nonneg.real eps (n : ℝ) (by linarith) (cast_nonneg.real n)) (log_nonneg 2 (by linarith))
+    · change (1 : ℕ) = 1 ∧ ins.frame n = ins.frame n; exact ⟨rfl,rfl⟩
+  · intro l z i j; exact seg.dyadic_bit _ l 0
+  · intro row l hl
+    have eq : seg.apply_row (ins.frame n) (fun z i j => if l = 0 then 1 else 0) row = seg.slice ins.chart n row l
+      change 0 + 1*(if l = 0 then (1 : ℝ) else 0) = 1*(if l = 0 then 1 else 0)
+      ring
+    rw [eq]; use (0 : ℤ)
+    have pos := one_div_pos.real _ (pow_pos.real 2 (c*n) (by linarith))
+    rw [int_cast_zero.real,mul_zero.real,abs_le.real]; constructor <;> linarith
+
++ ins.reduced (rho : ℝ) (lo : 0 ≤ rho) (hi : rho ≤ 1) :
+    seg.reduced ins.chart (seg.wires rho)
+  exact seg.eliminate ins.chart ins.t ins.pick rho lo hi ins.full
+
+#axioms seg.separate
+#axioms seg.blocks_price
+#axioms seg.capacity
+#axioms seg.route
+#axioms seg.dyadic_sum
+#axioms seg.contract_error
+#axioms seg.contract
+#axioms seg.eliminate
+#axioms seg.transfer
+#axioms seg.price_bound
+#axioms spectral.segment_insertion
+#axioms ins.mixed
+#axioms ins.reduced

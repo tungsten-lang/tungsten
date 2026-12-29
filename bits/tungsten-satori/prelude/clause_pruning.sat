@@ -1,0 +1,86 @@
+-- Detect contradictory pairs of atoms without projection. Compare
+-- coefficients by subtraction or addition to allow trailing zeros.
+import sign_branches
+
+-> pg.opposite (p q : list (list ℝ)) : Prop := all ic.zeros (br.add p q)
+-> pg.equal_poly (p q : list (list ℝ)) : Prop := pg.opposite p (br.scale bp.minus q)
+
++ pg.opposite_at (p q : list (list ℝ)) (h : pg.opposite p q) (x y : ℝ) :
+    br.value x y p + br.value x y q = 0
+  rw [←br.add_eval]; exact bq.zero _ _ _ h
+
++ pg.equal_at (p q : list (list ℝ)) (h : pg.equal_poly p q) (x y : ℝ) :
+    br.value x y p = br.value x y q
+  have e := pg.opposite_at p (br.scale bp.minus q) h x y
+  rw [br.scale_eval,fq.minus] at e; linarith
+
+-> pg.blocks (p : list (list ℝ)) : fq.Form → Prop
+  | fq_pos q => pg.opposite p q
+  | fq_eq q => pg.opposite p q ∨ pg.equal_poly p q
+  | fq_and a b => pg.blocks p a ∨ pg.blocks p b
+  | fq_or a b => pg.blocks p a ∧ pg.blocks p b
+
++ pg.blocks_at (p : list (list ℝ)) (x y : ℝ) (f : fq.Form)
+    (h : pg.blocks p f) (k : fq.at x y f) : br.value x y p ≤ 0
+  induction f with q h k q h k a b i j h k a b i j h k
+  · change 0 < br.value x y q at k; linarith [pg.opposite_at p q h x y]
+  · change br.value x y q = 0 at k; simp only [pg.blocks] at h
+    obtain u | u := h
+    · linarith [pg.opposite_at p q u x y]
+    · linarith [pg.equal_at p q u x y]
+  · simp only [pg.blocks,fq.at] at h k; obtain u | u := k
+    · exact i h.1 u
+    · exact j h.2 u
+  · simp only [pg.blocks,fq.at] at h k; obtain u | u := h
+    · exact i u k.1
+    · exact j u k.2
+
+-> pg.clash (b : fq.Form) : fq.Form → Prop
+  | fq_pos p => pg.blocks p b
+  | fq_eq p => False
+  | fq_and f g => pg.clash b f ∨ pg.clash b g
+  | fq_or f g => pg.clash b f ∧ pg.clash b g
+
++ pg.clash_at (x y : ℝ) (b : fq.Form) (k : fq.at x y b) (a : fq.Form)
+    (h : pg.clash b a) : ¬fq.at x y a
+  induction a with p h u p h u a c i j h u a c i j h u
+  · change 0 < br.value x y p at u; linarith [pg.blocks_at p x y b h k]
+  · exact h
+  · simp only [pg.clash,fq.at] at h u; obtain t | t := u
+    · exact i h.1 t
+    · exact j h.2 t
+  · simp only [pg.clash,fq.at] at h u; obtain t | t := h
+    · exact i t u.1
+    · exact j t u.2
+
+-- A useful special case of entailment is the same equation with
+-- reversed sign. Retaining both copies can turn an affine query
+-- into a full projection of a conjunction.
+-> pg.implies (a b : fq.Form) : Prop :=
+  pg.clash a (fq.neg b) ∨ pg.clash (fq.neg b) a
+
++ pg.implies_at (x y : ℝ) (a b : fq.Form) (h : pg.implies a b) (k : fq.at x y a) : fq.at x y b
+  by_contra bad; have t := (fq.neg_at b x y).mpr bad
+  obtain i | j := h
+  · exact pg.clash_at x y a k (fq.neg b) i t
+  · exact pg.clash_at x y (fq.neg b) t a j k
+
+-> pg.meet (a b : fq.Form) : fq.Form :=
+  if a = b then a else if pg.clash a b ∨ pg.clash b a then fq_pos [] else
+  if pg.implies a b then a else if pg.implies b a then b else pg.conj a b
+
++ pg.meet_at (x y : ℝ) (a b : fq.Form) :
+    fq.at x y (pg.meet a b) ↔ fq.at x y a ∧ fq.at x y b
+  unfold pg.meet; by_cases i : a = b
+  · rw [if_pos i,i]; tauto
+  · rw [if_neg i]; by_cases h : pg.clash a b ∨ pg.clash b a
+    · rw [if_pos h]; constructor
+      · intro k; exfalso; exact pg.bot x y k
+      · intro k; exfalso; obtain t | t := h
+        · exact pg.clash_at x y a k.1 b t k.2
+        · exact pg.clash_at x y b k.2 a t k.1
+    · rw [if_neg h]; by_cases j : pg.implies a b
+      · rw [if_pos j]; have k := pg.implies_at x y a b j; tauto
+      · rw [if_neg j]; by_cases t : pg.implies b a
+        · rw [if_pos t]; have k := pg.implies_at x y b a t; tauto
+        · rw [if_neg t]; exact pg.conj_at x y a b

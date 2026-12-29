@@ -1,0 +1,28 @@
+import simple_walsh_listing
+import frame_small_examples
+
+-> wmt.B (i j : ℕ) : ℝ := frs.right i j/2
+
++ wmt.seven : spn.frame 7 28 frs.left wmt.B
+  decide
+
++ wmt.none : sel.count 28 (sws.bad 7 frs.left wmt.B) = 0
+  have l : ∀ i < 28, finite_l2.dot 7 (frs.left i) (wmt.B i) = 3 := by decide
+  apply sum_below.eq_zero.nat; intro i hi
+  change sel.hit (fpar.exception (finite_l2.dot 7 (frs.left i) (wmt.B i))) = 0
+  rw [l i hi]; unfold sel.hit
+  rw [if_neg (by intro p; exact fpar.incompatible 3 ⟨0,1,by decide⟩ p)]
+
++ wmt.fit : sws.minor_fit 7 26 6
+  exact spn.walsh 7 28 0 26 6 (by decide) (by decide) _ _ wmt.seven wmt.none (by decide) (by decide) (by decide)
+
++ wmt.small : ¬sws.minor_fit 7 26 4
+  intro h; have e := sws.size _ _ _ h; omega
+
++ wmt.negative : wph.sign ((-3)*(1/2)*(-1-1)) = -1
+  rw [sws.decode (-1) 1 (-3) (by decide) (by decide) (by exact ⟨0-2,by decide⟩)]; ring
+
++ wmt.large (A B : ℕ → ℕ → ℝ) (g : spn.frame 26 351 A B)
+    (e : sel.count 351 (sws.bad 26 A B) = 13) :
+    sws.minor_fit 26 336 12
+  exact spn.walsh 26 351 13 336 12 (by decide) (by decide) A B g e (by decide) (by decide) (by decide)

@@ -65,25 +65,25 @@
 + StatisticsAccumulator
   -> new
     @count = 0
-    @sum = ~0.0
+    @raw_sum = ~0.0
     @compensation = ~0.0
     @moment_mean = ~0.0
     @m2 = ~0.0
     @minimum = nil
     @maximum = nil
 
-  ro :count, :compensation, :moment_mean, :m2, :minimum, :maximum
+  ro :count, :raw_sum, :compensation, :moment_mean, :m2, :minimum, :maximum
 
   -> empty?
     @count == 0
 
   -> sum
-    @sum + @compensation
+    @raw_sum + @compensation
 
   -> push(value)
     x = Statistics.scalar(value)
-    added = Statistics.compensated_add(@sum, @compensation, x)
-    @sum = added[0]
+    added = Statistics.compensated_add(@raw_sum, @compensation, x)
+    @raw_sum = added[0]
     @compensation = added[1]
 
     @count += 1
@@ -107,8 +107,8 @@
 
     if empty?
       @count = other.count
-      @sum = other.sum
-      @compensation = ~0.0
+      @raw_sum = other.raw_sum
+      @compensation = other.compensation
       @moment_mean = other.moment_mean
       @m2 = other.m2
       @minimum = other.minimum
@@ -123,8 +123,10 @@
     @moment_mean += delta * (other.count + ~0.0) / (combined_count + ~0.0)
     @count = combined_count
 
-    added = Statistics.compensated_add(@sum, @compensation, other.sum)
-    @sum = added[0]
+    # Rounding other.sum here can erase its correction before the raw sums cancel.
+    added = Statistics.compensated_add(
+      @raw_sum, @compensation + other.compensation, other.raw_sum)
+    @raw_sum = added[0]
     @compensation = added[1]
     @minimum = other.minimum if other.minimum < @minimum
     @maximum = other.maximum if other.maximum > @maximum

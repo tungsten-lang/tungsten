@@ -1,0 +1,49 @@
+-- Find a minimum-weight member of a bounded support. An empty
+-- prefix returns its length. The tie rule keeps the earlier site.
+import dyadic_fractional_cover
+
+-> dhx.step (P : ℕ → Prop) (g : ℕ → ℕ) (k i : ℕ) : ℕ :=
+  if P k then (if i < k ∧ g i ≤ g k then i else k) else (if i < k then i else k+1)
+
+-> dhx.pick (P : ℕ → Prop) (g : ℕ → ℕ) : ℕ → ℕ
+  | 0 => 0
+  | k+1 => dhx.step P g k (dhx.pick P g k)
+
+-> dhx.best (P : ℕ → Prop) (g : ℕ → ℕ) (k i : ℕ) : Prop :=
+  (i < k → P i) ∧ ∀ j < k, P j → i < k ∧ g i ≤ g j
+
++ dhx.step_best (P : ℕ → Prop) (g : ℕ → ℕ) (k i : ℕ) (h : dhx.best P g k i) :
+    dhx.best P g (k+1) (dhx.step P g k i)
+  unfold dhx.step; by_cases p : P k
+  · rw [if_pos p]; by_cases e : i < k ∧ g i ≤ g k
+    · rw [if_pos e]; refine ⟨by intro t; exact h.1 e.1,?_⟩; intro j hj a
+      by_cases t : j = k
+      · rw [t]; exact ⟨by omega,e.2⟩
+      · obtain ⟨u,v⟩ := h.2 j (by omega) a; exact ⟨by omega,v⟩
+    · rw [if_neg e]; refine ⟨by intro t; exact p,?_⟩; intro j hj a
+      by_cases t : j = k
+      · rw [t]; exact ⟨by omega,by omega⟩
+      · obtain ⟨u,v⟩ := h.2 j (by omega) a; have z : ¬g i ≤ g k := by intro l; exact e ⟨u,l⟩
+        exact ⟨by omega,by omega⟩
+  · rw [if_neg p]; by_cases e : i < k
+    · rw [if_pos e]; refine ⟨by intro t; exact h.1 e,?_⟩; intro j hj a
+      have u : j ≠ k := by intro v; rw [v] at a; exact p a
+      exact ⟨by omega,(h.2 j (by omega) a).2⟩
+    · rw [if_neg e]; refine ⟨by intro t; exfalso; omega,?_⟩; intro j hj a
+      have u : j ≠ k := by intro v; rw [v] at a; exact p a
+      exfalso; exact e (h.2 j (by omega) a).1
+
++ dhx.pick_best (P : ℕ → Prop) (g : ℕ → ℕ) (d : ℕ) :
+    dhx.best P g d (dhx.pick P g d)
+  induction d with d ih
+  · exact ⟨by intro t; exfalso; omega,by intro j hj a; exfalso; omega⟩
+  · rw [succ_eq_add_one.nat]; exact dhx.step_best P g d _ ih
+
++ dhx.pick_active (d : ℕ) (P Q : ℕ → Prop) (g : ℕ → ℕ)
+    (w : dhx.wide d P) (m : ¬db.crosses d (dhx.side d Q) P) :
+    dhx.pick P g d < d ∧ P (dhx.pick P g d)
+  obtain ⟨x,hx,f,z⟩ := dhx.center d Q P m
+  obtain ⟨j,hj,p,r⟩ := dhx.other d P w x
+  have b := dhx.pick_best P g d
+  have v := (b.2 j (by have t := f j hj p; omega) p).1
+  exact ⟨v,b.1 v⟩

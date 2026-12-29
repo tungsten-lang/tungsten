@@ -1,0 +1,34 @@
+-- The sum of one wire per edge admits n+1 units with a strict
+-- gain on every n-cycle with n >= 3. One more unit is impossible.
+import polygon_linear_rate
+import dyadic_tour_solver
+
++ db.tour_linear (d : ℕ) (p : 0 < d) (i : ℕ) :
+    db.tour_size d (sc_arg i) = d+3 ∧ db.tour_strict d (d+3) (sc_arg i)
+  have e : db.polygon_min d (d+2) (sc_arg i) = ((d+2:ℕ):ℝ)*dpg.center (d+2) := by rfl
+  have a := dpg.linear (d+2) (by omega)
+  have j : ((d+3:ℕ):ℝ) = ((d+2:ℕ):ℝ)+1
+    have g : d+3 = d+2+1 := by omega
+    rw [g,cast_succ.real]
+  constructor
+  · unfold db.tour_size
+    obtain ⟨x,y⟩ := db.polygon_size_bounds d (d+2) (sc_arg i)
+    rw [e] at x y
+    have l : d+3 ≤ db.polygon_size d (d+2) (sc_arg i)
+      by_contra bad
+      have r := (cast_le.real (db.polygon_size d (d+2) (sc_arg i)) (d+2)).mpr (by omega)
+      linarith [a.1]
+    have h : db.polygon_size d (d+2) (sc_arg i) ≤ d+3
+      by_contra bad
+      have r := (cast_le.real (d+3+1) (db.polygon_size d (d+2) (sc_arg i))).mpr (by omega)
+      rw [cast_succ.real] at r; linarith [a.2]
+    omega
+  · unfold db.tour_strict; rw [(dpg.tests d (d+2) (d+3) (sc_arg i)).2,e,j]; exact a.1
+
++ db.tour_units (d : ℕ) (p : 0 < d) :
+    db.oldBelow d (sc.num db.old (d+3)) (db.tour d (sc_arg 0)) ∧
+    sc.gain db.old (db.oldBelow d) (sc.num db.old (d+3)) (db.tour d (sc_arg 0)) ∧
+    ¬db.oldBelow d (sc.num db.old (d+4)) (db.tour d (sc_arg 0))
+  obtain ⟨k,t⟩ := db.tour_linear d p 0
+  rw [db.tour_size_iff d (d+3) (by omega),db.tour_gain d (d+3) (by omega),db.tour_size_iff d (d+4) (by omega),k]
+  exact ⟨by omega,t,by omega⟩

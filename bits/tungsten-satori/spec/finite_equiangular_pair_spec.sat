@@ -1,0 +1,14 @@
+import finite_equiangular_pair
+
++ tjq.plane : ∃ u v, fqm.data 2 3 2 (fqm.append_pair 1 (fun i j => 1) u v)
+  exact fqm.complete_pair 2 1 (by decide) 2 _ (by decide) (by decide) (by decide)
+
++ tjq.seven (A : ℕ → ℕ → ℝ) (t : sqf.frame 7 26 A A 8 1) :
+    ∃ u v, fqm.data 7 28 3 (fqm.append_pair 26 A u v)
+  exact fqm.complete_pair 7 26 (by decide) 3 A (by decide) (by decide) t
+
++ tjq.last (A : ℕ → ℕ → ℝ) (u v : ℕ → ℝ) :
+    fqm.append_pair 26 A u v 26 = u ∧ fqm.append_pair 26 A u v 27 = v
+  constructor
+  · rw [fqm.append_pair,fbi.more,if_neg (by decide),if_pos (by rfl)]
+  · rw [fqm.append_pair,fbi.more,if_pos (by decide)]

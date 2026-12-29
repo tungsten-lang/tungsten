@@ -1,0 +1,59 @@
+-- Reuse an enumeration for a further constraint. No new
+-- projection or root search is needed. Retain the original order.
+import lex_compare
+
+-> lx.filter (test : tf.Point → Prop) : list tf.Point → list tf.Point
+  | [] => []
+  | c :: cs => if test c then c :: lx.filter test cs else lx.filter test cs
+
++ lx.filter_ok (V W test : tf.Point → Prop) (Q : ℝ × ℝ → Prop)
+    (check : ∀ c, V c → test c → W c) (eval : ∀ c z, lx.names c z → (test c ↔ Q z))
+    (cs : list tf.Point) : ∀ P, lx.items V cs P →
+      lx.items W (lx.filter test cs) (fun z => P z ∧ Q z)
+  induction cs with P h c cs ih P h
+  · simp only [lx.items,lx.filter] at h ⊢; intro z v; exact h z v.1
+  · simp only [lx.items] at h; obtain ⟨v,z,a,b,g,k⟩ := h
+    have u := ih (lx.tail P z) k
+    simp only [lx.filter]; by_cases i : test c
+    · rw [if_pos i]; simp only [lx.items]
+      refine ⟨check c v i,z,a,⟨b,(eval c z a).mp i⟩,?_,?_⟩
+      · intro t w; exact g t ⟨w.1.1,w.2⟩
+      · refine lx.change _ _ _ _ ?_ u
+        intro t; unfold lx.tail; tauto
+    · rw [if_neg i]; refine lx.change _ _ _ _ ?_ u
+      intro t; constructor
+      · intro w; exact ⟨w.1.1,w.2⟩
+      · intro w; refine ⟨⟨w.1,?_⟩,w.2⟩
+        intro e; rw [e] at w; exact i ((eval c z a).mpr w.2)
+
+-> tf.filter (g : fq.Form) (cs : list tf.Point) : list tf.Point :=
+  lx.filter (fun c => tf.test c.a c.b g) cs
+
++ tf.filter_ok (r : tf.Rect) (f g : fq.Form) (cs : list tf.Point)
+    (h : lx.items (tf.verify r f) cs (tf.pairs r f)) :
+    lx.items (tf.verify r (fq_and f g)) (tf.filter g cs) (tf.pairs r (fq_and f g))
+  have check : ∀ c, tf.verify r f c → tf.test c.a c.b g → tf.verify r (fq_and f g) c
+    intro c v t; exact (tf.recheck r f c v g).mp t
+  have eval : ∀ c z, lx.names c z → (tf.test c.a c.b g ↔ fq.at (fst z) (snd z) g)
+    intro c z w; exact tf.test_at c.a c.b (fst z) (snd z) w g
+  have u := lx.filter_ok (tf.verify r f) (tf.verify r (fq_and f g)) (fun c => tf.test c.a c.b g) (fun z => fq.at (fst z) (snd z) g) check eval cs (tf.pairs r f) h
+  unfold tf.filter; refine lx.change _ _ _ _ ?_ u
+  intro z; simp only [tf.pairs,fq.at]; tauto
+
++ lx.cover (V : tf.Point → Prop) (cs : list tf.Point) :
+    ∀ P, lx.items V cs P → ∀ z, P z ↔ ∃ c, c ∈ cs ∧ lx.names c z
+  induction cs with P h z c cs ih P h z
+  · simp only [lx.items] at h; constructor
+    · intro u; exfalso; exact h z u
+    · intro u; obtain ⟨c,i,t⟩ := u; exfalso; exact i
+  · simp only [lx.items] at h; obtain ⟨v,x,b,p,g,w⟩ := h
+    have e := ih (lx.tail P x) w z
+    constructor
+    · intro t; by_cases k : z = x
+      · rw [k]; exact ⟨c,by change c = c ∨ c ∈ cs; left; rfl,b⟩
+      · obtain ⟨d,m,a⟩ := e.mp ⟨t,k⟩; exact ⟨d,by change d = c ∨ d ∈ cs; right; exact m,a⟩
+    · intro t; obtain ⟨d,m,a⟩ := t
+      have k : d = c ∨ d ∈ cs := m
+      obtain u | u := k
+      · rw [u] at a; rw [lx.unique c z x a b]; exact p
+      · exact (e.mpr ⟨d,u,a⟩).1

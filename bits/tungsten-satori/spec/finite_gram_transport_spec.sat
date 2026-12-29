@@ -1,0 +1,20 @@
+import finite_gram_transport
+
+-- An asymmetric family makes the order of the contractions visible.
+-> ovt.maps (i j l : ℕ) : ℝ :=
+  if i = 0 then fp.unit j l else if j = 0 then 2*fp.unit 1 l else 3*fp.unit 0 l
+
++ ovt.cross : smq.inner 2 (smq.dyad (fun i => (1:ℝ))) (fhn.gram 2 (fbt.rows 2 ovt.maps (fun i => 1))) = 25
+  decide
+
++ ovt.check : (∑ i < 2, ∑ j < 2, fop.form 2 2 fp.unit (ovt.maps i j)
+    (fov.combo 2 ovt.maps (fp.unit i) j)) = 15
+  rw [←fov.measure_sum 2 2 2 ovt.maps fp.unit fp.unit]; decide
+
+-- Equality in the square estimate when (H - 9I)x = 12y.
+-> ovt.A (i j : ℕ) : ℝ := if i = 0 then 9 else if i = 1 then 2 else 1
+-> ovt.error : ℕ → ℝ := fov.err 1 1 (fun i j => 9) (fun i => 1)
+
++ ovt.balance : 3*(8*fop.form 1 4 ovt.A (fun i => 1) (fun i => 6)-1272*6+48*36)+
+    finite_l2.dot 1 ovt.error ovt.error = 0
+  decide

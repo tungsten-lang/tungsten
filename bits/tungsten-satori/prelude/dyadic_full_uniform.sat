@@ -1,0 +1,58 @@
+-- Neighborhood sizes are uniform in the number of sites and in
+-- the old point. Only the scale, the expressions and the slack enter.
+import dyadic_full_transfer
+
++ dfn.radius (B t : ℝ) (b : 0 < B) (p : 0 < t) (D : ℕ) :
+    ∃ e : ℝ, ∃ n : ℕ, ∃ r : ℝ, 0 < n ∧ 0 < r ∧ (D:ℝ)*e < t ∧ 2*B ≤ (n:ℝ)*e ∧
+      ∀ x : ℝ, x ≤ r → (n:ℝ)*(((2^n:ℕ):ℝ)+1)*x ≤ B
+  let e := t/((D:ℝ)+1)
+  have l : 0 < (D:ℝ)+1 := by linarith [cast_nonneg.real D]
+  have i : 0 < e := by rw [e_def]; exact div_pos.real _ _ p l
+  have j : e*((D:ℝ)+1) = t := by rw [e_def]; exact mul_div_cancel.real t ((D:ℝ)+1) (by linarith)
+  obtain ⟨m,a⟩ := exists_nat_gt.real (2*B/e)
+  have v := (div_lt_iff.real _ _ _ i).mp a
+  let n := m+1
+  have h : 0 < n := by rw [n_def]; omega
+  have c : 2*B ≤ (n:ℝ)*e := by rw [n_def,cast_succ.real]; linarith
+  let K := (n:ℝ)*(((2^n:ℕ):ℝ)+1)
+  have y : 0 < K
+    rw [K_def]; exact mul_pos.real _ _ ((cast_pos.real n).mpr h) (by linarith [cast_nonneg.real (2^n)])
+  refine ⟨e,n,B/K,h,div_pos.real _ _ b y,by linarith,c,?_⟩
+  intro x q; have z := (le_div_iff.real x B K y).mp q
+  rw [K_def] at z; linarith
+
+-> db.uniform_near (s : ℝ) (a b : sc.Expr) (u : ℝ) : Prop :=
+  ∃ r : ℝ, 0 < r ∧ ∀ (d : ℕ) (H : db.Old → ℝ), spectral.Point (db.Odata d s) H →
+    s*log 2-H db.wire ≤ r → db.relative d s H (db.pair_expr a) (db.pair_expr b) u
+
++ db.uniform_near_iff (k : ℕ) (s : ℝ) (hs : 0 < s) (Z : db.Old → ℝ)
+    (z : spectral.Point (db.Odata k s) Z) (w : Z db.wire = s*log 2) (a b : sc.Expr) (u : ℝ) :
+    db.uniform_near s a b u ↔ db.relative k s Z (db.pair_expr a) (db.pair_expr b) u
+  constructor
+  · intro t; obtain ⟨r,p,q⟩ := t; exact q k Z z (by linarith)
+  · intro t
+    obtain ⟨J,j,m⟩ := db.relative_max k s Z z (db.pair_expr a) (db.pair_expr b)
+    have l := (db.relative_iff k s hs Z _ _ u).mp t J j
+    obtain ⟨e,n,r,p,v,gap,wide,near⟩ := dfn.radius (s*log 2) (u-(J (db.pair_expr a)-J (db.pair_expr b))) (mul_pos.real _ _ hs (log_pos 2 (by decide))) (by linarith) (db.full_degree a b)
+    refine ⟨r,v,?_⟩; intro d H h y; apply (db.relative_iff d s hs H _ _ u).mpr; intro G g
+    obtain ⟨F,f,c⟩ := db.full_transfer d k s hs H Z h z w n p e wide (near _ y) G g
+    linarith [c a b,m F f]
+
++ db.full_strict_uniform (s : ℝ) (hs : 0 < s) (a b : sc.Expr) :
+    db.full_strict a b ↔ db.uniform_near s a b 0
+  obtain ⟨Z,A,z,w,t⟩ := db.full_segment 0 s hs
+  rw [db.uniform_near_iff 0 s hs Z z w,db.full_certificate_iff 0 s hs Z z w]
+
++ db.full_weak_uniform (s : ℝ) (hs : 0 < s) (a b : sc.Expr) :
+    db.full_test a b ↔ ∀ e : ℝ, 0 < e → db.uniform_near s a b e
+  obtain ⟨Z,A,z,w,t⟩ := db.full_segment 0 s hs
+  rw [db.full_test_iff 0 s hs Z z w]
+  constructor
+  · intro i e p; apply (db.uniform_near_iff 0 s hs Z z w a b e).mpr
+    apply (db.relative_iff 0 s hs Z _ _ e).mpr; intro G g; linarith [i G g]
+  · intro i G g; by_contra bad
+    let e := G (db.pair_expr a)-G (db.pair_expr b)
+    have p : 0 < e := by rw [e_def]; linarith
+    have q := (db.uniform_near_iff 0 s hs Z z w a b e).mp (i e p)
+    have r := (db.relative_iff 0 s hs Z _ _ e).mp q G g
+    rw [e_def] at r; linarith

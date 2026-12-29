@@ -1,0 +1,42 @@
+-- The full Gram 48 I + J gives a lower bound even when
+-- the measurement direction has nonzero mean.
+import finite_projected_energy
+import finite_centered_contraction
+
++ fxt.combo (k d : ℕ) (M : ℕ → ℕ → ℕ → ℝ)
+    (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = 48*fp.unit i j+1)
+    (z : ℕ → ℝ) :
+    48*finite_l2.dot d z z ≤ smq.inner k (fov.combo d M z) (fov.combo d M z)
+  let t := ∑ i < d, z i
+  have h : ∀ i < d, smq.inner k (M i) (fov.combo d M z) = 48*z i+t
+    intro i hi; rw [fov.combine,←fp.read d i z hi,t_def,finite_l2.dot,←sum_const_mul.real,←sum_add.real]
+    apply sum_below.congr; intro j hj; rw [g i hi j hj]; ring
+  have b : smq.inner k (fov.combo d M z) (fov.combo d M z) = 48*finite_l2.dot d z z+t*t
+    have j : t*t = ∑ i < d, z i*t := by rw [sum_mul_const.real,t_def]
+    rw [fov.combine,j,finite_l2.dot,←sum_const_mul.real,←sum_add.real]
+    apply sum_below.congr; intro i hi; rw [smq.swap,h i hi]; ring
+  rw [b]; nlinarith
+
++ fxt.probe (k n d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (A : ℕ → ℕ → ℝ)
+    (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = 48*fp.unit i j+1)
+    (a : ∀ x, 151*finite_l2.dot k x x ≤ fop.form k n A x x) (z : ℕ → ℝ) :
+    7248*finite_l2.dot d z z ≤ ∑ i < n, finite_l2.dot k (fbt.vec k d M z (A i)) (fbt.vec k d M z (A i))
+  have e : ∀ i j, fbt.vec k d M z (A i) j = finite_l2.dot k (fov.combo d M z j) (A i)
+    intro i j; rw [fov.combo,finite_l2.dot_comm,fbi.adjoint,fbt.vec,finite_l2.transform,finite_l2.dot]
+    apply sum_below.congr; intro l hl; rw [fbt.rows,fp.apply,fbi.map]
+  have h : (∑ i < n, finite_l2.dot k (fbt.vec k d M z (A i)) (fbt.vec k d M z (A i))) =
+      ∑ j < k, fop.form k n A (fov.combo d M z j) (fov.combo d M z j)
+    unfold finite_l2.dot; rw [sum_below.swap.real]; apply sum_below.congr; intro j hj
+    rw [fop.fold]; apply sum_below.congr; intro i hi; rw [e]
+  have b : 151*smq.inner k (fov.combo d M z) (fov.combo d M z) ≤
+      ∑ j < k, fop.form k n A (fov.combo d M z j) (fov.combo d M z j)
+    unfold smq.inner; rw [←sum_const_mul.real]; apply sum_le.real; intro j hj; exact a _
+  rw [h]; linarith [fxt.combo k d M g z]
+
++ fxt.lower (k n d : ℕ) (M : ℕ → ℕ → ℕ → ℝ) (A R : ℕ → ℕ → ℝ)
+    (g : ∀ i < d, ∀ j < d, smq.inner k (M i) (M j) = 48*fp.unit i j+1)
+    (a : ∀ x, 151*finite_l2.dot k x x ≤ fop.form k n A x x) (r : fp.proj d R) :
+    7248*smq.tr d R ≤ ∑ i < n, smq.inner d R (fhn.gram k (fbt.rows k M (A i)))
+  simp only [fxt.rows k d _ R r]
+  rw [sum_below.swap.real,←fov.tr d R r,smq.inner,←sum_const_mul.real]
+  apply sum_le.real; intro j hj; exact fxt.probe k n d M A g a (R j)

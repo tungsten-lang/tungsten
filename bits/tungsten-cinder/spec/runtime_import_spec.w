@@ -179,6 +179,20 @@ LLVM
       raise "expected a direct load through the cached TLS base"
     if cached != (example == obj || example == indirect)
       raise "unexpected loop TLS address caching"
+  # A public fallback in the runtime must remain callable by its ABI
+  # name without disabling unrelated imports or copying its definition.
+  exported = IMPORT_RUNTIME.gsub("define internal i64 @slow(", "define i64 @slow(")
+  native = cinder_compile_ll_a64(exported, true, cfg, false, true)
+  data = native.build_bytes()
+  payload = cinder_extract_lto_from_slice(data, 0, data.len)
+  if payload == nil || payload.index("declare i64 @slow(i64 %x)") == nil || payload.index("define i64 @slow(") != nil
+    raise "expected a declaration for the public fallback"
+  if native.sym_map[macho_mangle(CINDER_RT_ALIAS + "slow")] != nil
+    raise "unexpected alias for the public fallback"
+  linked = cinder_compile_ll_a64(cinder_lto_merge_modules([div_caller, payload], true, cfg), true, cfg)
+  slow = linked.sym_map["_slow"]
+  if slow == nil || linked.sym_bind[slow] != MSYM_UNDEF || linked.sym_map["_w_bigint_tdiv"] != nil
+    raise "expected the inlined divider to call the public fallback"
   missing = IMPORT_RUNTIME.gsub("define internal i64 @slow(", "define internal i64 @unrelated(")
   bad = cinder_compile_ll_a64(missing, true, cfg, false, true)
   if bad.lto_payload.len != 0

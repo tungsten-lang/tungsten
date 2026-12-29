@@ -1141,6 +1141,14 @@ CINDER_RT_ROOTS = ["w_rt_bigint_from_u64", "w_bigint_release_extern", "w_value_f
     span = mod.fn_spans[idx]
     hdr = lto_normalize_define_hdr(span[0], mod.attr_groups, false)
     if !root && entries[name] == nil && hdr.index("alwaysinline") == nil
+      # A cold helper such as w_zero_division can itself be a runtime
+      # export. Keep its public call and ABI. Only private helpers need
+      # aliases, and missing definitions must still fail validation below.
+      sym = writer.sym_map[macho_mangle(name)]
+      if sym != nil && writer.sym_bind[sym] == MSYM_GLOBAL && writer.sym_sec[sym] == MSEC_TEXT
+        # Replace the normalized header's "define " and trailing " {".
+        out << "declare " << hdr.slice(7, hdr.size() - 9) << "\n"
+        next
       # Retain out-of-line calls through hidden aliases. Do not duplicate
       # the slow allocation paths, or expose private compiler names.
       ren[name] = CINDER_RT_ALIAS + name

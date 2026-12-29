@@ -1,0 +1,36 @@
+-- Use one spectral point for every support and every positive
+-- alphabet on a refinement. The map may have arbitrary fibers.
+import dyadic_site_surjection
+import dyadic_cut_signatures
+
++ db.pullback_alphabets (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (e : ℕ) (l : d ≤ e) (f : ℕ → ℕ) (v : dcopy.onto e d f) :
+    ∃ F, spectral.Point (db.Odata e s) F ∧
+      ∀ P k, 0 < k → F (db.alphabet k P) = H (db.alphabet k (five.side f (e+2) P))
+  obtain ⟨F,g,t⟩ := db.pullback_sites d s H h e l f v
+  refine ⟨F,g,?_⟩; intro P k p
+  have a := t P; unfold du.cost at a
+  have b := db.alphabet_price e s F g k P p
+  rw [a,←db.alphabet_price d s H h k (five.side f (e+2) P) p] at b
+  nlinarith [log_pos 2 (by decide)]
+
++ dcopy.cross (e d : ℕ) (f : ℕ → ℕ) (v : dcopy.onto e d f) (V W P : ℕ → Prop)
+    (t : ∀ i < e+2, W i ↔ V (f i)) :
+    db.crosses d V (five.side f (e+2) P) ↔ db.crosses e W P
+  constructor
+  · intro h; obtain ⟨a,ha,x,l⟩ := h.1; obtain ⟨b,hb,y,r⟩ := h.2
+    obtain ⟨i,hi,p,u⟩ := x; obtain ⟨j,hj,q,z⟩ := y
+    rw [←p] at l; rw [←q] at r
+    exact ⟨⟨i,hi,u,(t i hi).mpr l⟩,j,hj,z,by intro m; exact r ((t j hj).mp m)⟩
+  intro h; obtain ⟨i,hi,x,l⟩ := h.1; obtain ⟨j,hj,y,r⟩ := h.2
+  exact ⟨⟨f i,v.1 i hi,⟨i,hi,by rfl,x⟩,(t i hi).mp l⟩,f j,v.1 j hj,⟨j,hj,by rfl,y⟩,by intro u; exact r ((t j hj).mpr u)⟩
+
++ db.mixture_pullback (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (m : db.cut_mixture d n U w s)
+    (e : ℕ) (l : d ≤ e) (f : ℕ → ℕ) (v : dcopy.onto e d f)
+    (W : ℕ → ℕ → Prop) (t : ∀ k < n, ∀ i < e+2, W k i ↔ U k (f i)) :
+    db.cut_mixture e n W w s
+  obtain ⟨H,h,c⟩ := m
+  obtain ⟨F,g,r⟩ := db.pullback_sites d s H h e l f v
+  refine ⟨F,g,?_⟩; intro P p; obtain ⟨i,hi,a⟩ := p
+  have z : dhx.live d (five.side f (e+2) P) := ⟨f i,v.1 i hi,i,hi,by rfl,a⟩
+  rw [r P,c _ z]; unfold dmix.cost
+  apply sum_below.congr; intro k hk; rw [dcopy.cross e d f v _ _ P (t k hk)]

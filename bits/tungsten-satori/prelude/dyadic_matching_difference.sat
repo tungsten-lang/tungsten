@@ -1,0 +1,48 @@
+-- Compare differences of matching sums without separately
+-- bounding either of the two competing sums.
+import matching_ratio
+import dyadic_diameter_graph
+
+-> mratio.test (K A B C : ℝ) (z N w M : ℕ) : Prop :=
+  1 < K ∧ 0 < A ∧ 0 < B ∧ 0 ≤ C ∧ A^z < K^N ∧ B^w < K^M ∧ A+B+C < A*B
+
++ mratio.gap (K A B C : ℝ) (z N w M : ℕ) (e : mratio.test K A B C z N w M)
+    (s x y t X Y T : ℝ) (hs : 0 < s) (triangle : x ≤ y+t)
+    (a : X*log 2 = x*log K) (b : Y*log 2 = y*log K) (c : T*log 2 = t*log K)
+    (g : spectral.value s X ≤ spectral.value s Y+spectral.value s T+C) :
+    (z:ℝ)*(x-y) < (N:ℝ)*(s*log 2) ∨ (w:ℝ)*(x-t) < (M:ℝ)*(s*log 2)
+  obtain ⟨k,p,q,r,u,v,l⟩ := e
+  have f : X ≤ Y+T
+    by_contra bad
+    linarith [mul_lt_mul_of_pos_right.real (Y+T) X _ (by linarith) (log_pos 2 (by decide)),
+      mul_le_mul_of_nonneg_right.real _ _ (log K) triangle (by linarith [log_pos K k])]
+  have h := spectral.value_mono s X (Y+T) hs f; rw [spectral.value_add] at h
+  by_cases i : (z:ℝ)*(x-y) < (N:ℝ)*(s*log 2)
+  · left; exact i
+  right; by_contra j
+  have m := mratio.price s K x y X Y A hs k a b z N u (by linarith)
+  have n := mratio.price s K x t X T B hs k a c w M v (by linarith)
+  linarith [mratio.bound _ _ _ A B C (spectral.value_pos s T) p q r h g m n]
+
++ mratio.triangle (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (i j k l : ℕ)
+    (a : i < d+2) (b : j < d+2) (c : k < d+2) (e : l < d+2) :
+    dhx.edge H i k+dhx.edge H j l ≤ (dhx.edge H i l+dhx.edge H j k)+(dhx.edge H k l+dhx.edge H i j)
+  have x := dhx.triangle d s H h i j k b
+  have y := dhx.triangle d s H h i l k e
+  have u := dhx.triangle d s H h j i l a
+  have v := dhx.triangle d s H h j k l c
+  rw [dhx.reverse d s H h l k] at y; rw [dhx.reverse d s H h j i] at u; linarith
+
++ mratio.raw (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (p : 2 ≤ d)
+    (k : ℕ) (u : 0 < k) (A B C : ℝ) (z N w M : ℕ)
+    (cost : xy.cost d k C) (test : mratio.test (k:ℝ) A B C z N w M) :
+    (z:ℝ)*(dhx.edge H 0 2+dhx.edge H 1 3-(dhx.edge H 0 3+dhx.edge H 1 2)) < (N:ℝ)*(s*log 2) ∨
+    (w:ℝ)*(dhx.edge H 0 2+dhx.edge H 1 3-(dhx.edge H 2 3+dhx.edge H 0 1)) < (M:ℝ)*(s*log 2)
+  have e := cost _ (sc.evaluate db.old (db.oldBelow d) s hs H h)
+  simp only [] at e
+  have a := xz.sum_log d k 0 2 1 3 u s H h
+  have b := xz.sum_log d k 0 3 1 2 u s H h
+  have c := xz.sum_log d k 2 3 0 1 u s H h
+  have t := mratio.triangle d s H h 0 1 2 3 (by omega) (by omega) (by omega) (by omega)
+  exact (mratio.gap _ _ _ _ _ _ _ _ test s _ _ _ _ _ _ hs t a b c
+    (by rw [spectral.value_add,spectral.value_add,spectral.value_add]; exact e))

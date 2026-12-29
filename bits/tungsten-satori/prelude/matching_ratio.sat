@@ -1,0 +1,31 @@
+-- A multiplicative triangle and an additive exchange bound
+-- control the smaller of two ratios. This also works for
+-- nonsymmetric ratio thresholds.
+import dyadic_shifted_gap
+
++ mratio.bound (X Y Z A B C : ℝ) (c : 0 < Z)
+    (p : 0 < A) (q : 0 < B) (nonneg : 0 ≤ C) (t : X ≤ Y*Z) (m : X ≤ Y+Z+C)
+    (l : A*Y ≤ X) (r : B*Z ≤ X) : A*B ≤ A+B+C
+  have u : B ≤ Y
+    by_contra bad; linarith [mul_lt_mul_of_pos_right.real Y B Z (by linarith) c]
+  by_cases small : A*B ≤ A+B
+  · linarith
+  have w : A*B ≤ X := by linarith [mul_le_mul_of_nonneg_left.real _ _ A u (by linarith)]
+  have x := mul_le_mul_of_nonneg_left.real _ _ (A*B-A-B) w (by linarith)
+  have y := mul_le_mul_of_nonneg_left.real _ _ B l (by linarith)
+  have z := mul_le_mul_of_nonneg_left.real _ _ A r (by linarith)
+  have ab := mul_pos.real A B p q
+  have f := mul_le_mul_of_nonneg_left.real _ _ (A*B) m (by linarith)
+  by_contra bad; linarith [mul_lt_mul_of_pos_left.real (A+B+C) (A*B) (A*B) (by linarith) ab]
+
++ mratio.price (s K x y X Y R : ℝ) (hs : 0 < s) (k : 1 < K)
+    (a : X*log 2 = x*log K) (b : Y*log 2 = y*log K)
+    (z N : ℕ) (u : R^z < K^N) (t : (N:ℝ)*(s*log 2) ≤ (z:ℝ)*(x-y)) :
+    R*spectral.value s Y ≤ spectral.value s X
+  have q : (X-Y)*log 2 = (x-y)*log K := by linarith
+  have r : R ≤ spectral.value s (X-Y)
+    by_contra bad
+    linarith [xz.finish s K _ _ R hs k q z N (by linarith) u]
+  have g := mul_le_mul_of_nonneg_right.real _ _ (spectral.value s Y) r (by linarith [spectral.value_pos s Y])
+  have e : X-Y+Y = X := by ring
+  rw [←spectral.value_add,e] at g; exact g

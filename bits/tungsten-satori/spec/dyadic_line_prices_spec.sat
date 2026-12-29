@@ -1,0 +1,23 @@
+import dyadic_line_prices
+
+-- Interior sites, duplicate extrema and reversed endpoint order.
+-> linet.u (i : ℕ) : ℝ :=
+  if i = 0 then 3 else if i = 1 then 4 else if i = 2 then 2 else if i = 4 then 4 else 0
+
++ linet.bracket : ∃ i < 3, ∃ j < 3, linet.u i < linet.u j ∧ linet.u i ≤ 3 ∧ 3 ≤ linet.u j ∧
+    ∀ k < 3, linet.u k ≤ linet.u i ∨ linet.u j ≤ linet.u k
+  exact fpo.bracket 3 linet.u 3 (by decide) (by decide) (by decide)
+
++ linet.realize (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata 4 s) H ∧ dlin.chart 6 (fun k => linet.u k*(s*log 2)/4) H
+  have z := mul_pos.real s _ hs (log_pos 2 (by decide))
+  have e : ∀ i < 6, 0 ≤ linet.u i ∧ linet.u i ≤ 4 := by decide
+  have a0 : linet.u 3 = 0 := by decide
+  have a4 : linet.u 4 = 4 := by decide
+  apply db.line_point 4 s hs
+  · intro i hi; have a := e i hi
+    constructor
+    · linarith [mul_le_mul_of_nonneg_right.real _ _ (s*log 2) a.1 (by linarith)]
+    linarith [mul_le_mul_of_nonneg_right.real _ _ (s*log 2) a.2 (by linarith)]
+  · exact ⟨3,by decide,by rw [a0]; ring⟩
+  exact ⟨4,by decide,by rw [a4]; ring⟩

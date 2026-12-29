@@ -1,0 +1,45 @@
+-- Pin one preimage at a time by transpositions. Neither the
+-- resulting point nor the chosen copies depend on the support.
+import dyadic_preimage
+
+-> dcopy.onto (e d : ℕ) (f : ℕ → ℕ) : Prop :=
+  (∀ i < e+2, f i < d+2) ∧ ∀ j < d+2, ∃ i < e+2, f i = j
+
++ dcopy.swap (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (e : ℕ) (f : ℕ → ℕ) (i j : ℕ) (hi : i < e+2) (hj : j < e+2)
+    (v : dcopy.lift e (fun x => f (dsym.swap i j x)) s H) : dcopy.lift e f s H
+  obtain ⟨G,g,t⟩ := v
+  refine ⟨fun X => G (db.swap_old i j X),db.swap_old_point e i j hi hj s G g,?_⟩; intro P
+  have r := du.swap e i j hi hj s G g _ P (fun k => P (dsym.swap i j k)) (dj.form e P) (by intro k hk; rfl)
+  change G (db.swap_old i j (db.subset_diagonal P)) = du.cost H (five.side f (e+2) P)
+  rw [r,t]; apply du.congr d s H h; intro k hk
+  have u := dsym.inside_swap (e+2) i j hi hj
+  constructor
+  · intro z; obtain ⟨x,hx,a,b⟩ := z; exact ⟨dsym.swap i j x,u x hx,a,b⟩
+  intro z; obtain ⟨x,hx,a,b⟩ := z
+  exact ⟨dsym.swap i j x,u x hx,by rw [dsym.reverse,a],by rw [dsym.reverse]; exact b⟩
+
++ dcopy.align (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (e : ℕ) (l : d ≤ e) (m : ℕ) :
+    ∀ k, k+m = d+2 → ∀ f, dcopy.onto e d f → (∀ i < k, f i = i) → dcopy.lift e f s H
+  induction m with k a f v z m ih k a f v z
+  · have b := dcopy.pinned d s H h f (by intro i hi; exact z i (by omega)) (e-d)
+    have r : d+(e-d) = e := by omega
+    rw [r] at b; exact b v.1
+  have u : k < e+2 := by omega
+  obtain ⟨j,hj,t⟩ := v.2 k (by omega)
+  have g := dsym.inside_swap (e+2) k j u hj
+  have b : dcopy.onto e d (fun i => f (dsym.swap k j i))
+    constructor
+    · intro i hi; exact v.1 _ (g i hi)
+    intro x hx; obtain ⟨i,hi,p⟩ := v.2 x hx
+    exact ⟨dsym.swap k j i,g i hi,by rw [dsym.reverse,p]⟩
+  have r : ∀ i < k+1, f (dsym.swap k j i) = i
+    intro i hi; by_cases q : i = k
+    · rw [q]; simp [dsym.swap,t]
+    have o : i < k := by omega
+    have p : i ≠ j := by intro h; have x := z i o; rw [h,t] at x; omega
+    rw [dsym.swap,if_neg q,if_neg p,z i o]
+  exact dcopy.swap d s H h e f k j u hj (ih (k+1) (by omega) _ b r)
+
++ db.pullback_sites (d : ℕ) (s : ℝ) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H) (e : ℕ) (l : d ≤ e) (f : ℕ → ℕ) (v : dcopy.onto e d f) :
+    ∃ F, spectral.Point (db.Odata e s) F ∧ ∀ P, du.cost F P = du.cost H (five.side f (e+2) P)
+  exact dcopy.align d s H h e l (d+2) 0 (by omega) f v (by intro i hi; exfalso; omega)

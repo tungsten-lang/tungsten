@@ -1,0 +1,66 @@
+-- Every three-site support is full or has at most two elements.
+-- Extend the resulting point along any three-class quotient.
+import dyadic_three_signatures
+
++ dmix.congr (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (P Q : ℕ → Prop) (e : ∀ i < d+2, P i ↔ Q i) :
+    dmix.cost d n U w P = dmix.cost d n U w Q
+  unfold dmix.cost; apply sum_below.congr; intro k hk
+  have t : db.crosses d (U k) P ↔ db.crosses d (U k) Q
+    constructor
+    · intro r; obtain ⟨i,hi,x,a⟩ := r.1; obtain ⟨j,hj,y,b⟩ := r.2
+      exact ⟨⟨i,hi,(e i hi).mp x,a⟩,j,hj,(e j hj).mp y,b⟩
+    intro r; obtain ⟨i,hi,x,a⟩ := r.1; obtain ⟨j,hj,y,b⟩ := r.2
+    exact ⟨⟨i,hi,(e i hi).mpr x,a⟩,j,hj,(e j hj).mpr y,b⟩
+  rw [t]
+
++ db.three_site_mixture (n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s) (q : ∀ i < n, dmix.proper 1 (U i))
+    (pos : ∀ i < n, 0 ≤ w i) (sum : (∑ i < n, w i) = s*log 2) : db.cut_mixture 1 n U w s
+  obtain ⟨H,h,x,y,z⟩ := dmix.triangle n U w s hs q pos sum
+  refine ⟨H,h,?_⟩; intro P p
+  obtain u | u := dmix.cover_three P p
+  · have c : ∀ i < 1+2, P i ↔ i < 1+2 := by intro i hi; exact ⟨by intro e; exact hi,by intro e; exact u i hi⟩
+    have a := du.congr 1 s H h _ _ c
+    have b : du.cost H (fun i => i < 1+2) = s*log 2 := dpg.full 1 s H h
+    rw [a,b,←sum,dmix.cost]; apply sum_below.congr; intro k hk
+    obtain ⟨i,hi,l⟩ := (q k hk).1; obtain ⟨j,hj,r⟩ := (q k hk).2
+    have e : db.crosses 1 (U k) P := ⟨⟨i,hi,u i hi,l⟩,j,hj,u j hj,r⟩
+    rw [if_pos e]
+  obtain ⟨i,hi,j,hj,l,e⟩ := u
+  rw [du.congr 1 s H h P _ e,dmix.congr 1 n U w P _ e,dmix.charges 1 n U w i j hi hj]
+  by_cases r : i = j
+  · have o : du.cost H (dj.ends j j) = 0 := dj.loop_price 1 j hj s H h
+    rw [r,o]; symm
+    unfold dmix.dist; apply sum_below.eq_zero.real; intro k hk; rw [dmix.delta,if_pos (by rfl)]
+  have a : (i = 0 ∧ j = 1) ∨ (i = 0 ∧ j = 2) ∨ (i = 1 ∧ j = 2)
+    by_cases b : i = 1
+    · right; right; omega
+    by_cases c : j = 1
+    · left; omega
+    right; left; omega
+  obtain a | a | a := a
+  · rw [a.1,a.2]; exact x
+  · rw [a.1,a.2]; exact y
+  rw [a.1,a.2]; exact z
+
+-> dmix.ternary (d n : ℕ) (U : ℕ → ℕ → Prop) (f : ℕ → ℕ) : Prop :=
+  dcopy.onto d 1 f ∧ ∀ i < d+2, ∀ j < d+2, f i = f j → ∀ k < n, U k i ↔ U k j
+
+-> dmix.image (d : ℕ) (f : ℕ → ℕ) (U : ℕ → ℕ → Prop) (k : ℕ) : ℕ → Prop :=
+  five.side f (d+2) (U k)
+
++ dmix.quotient (d n : ℕ) (U : ℕ → ℕ → Prop) (f : ℕ → ℕ) (v : dmix.ternary d n U f) :
+    ∀ k < n, ∀ i < d+2, U k i ↔ dmix.image d f U k (f i)
+  intro k hk i hi; constructor
+  · intro t; exact ⟨i,hi,by rfl,t⟩
+  intro t; obtain ⟨j,hj,r,u⟩ := t; exact (v.2 j hj i hi r k hk).mp u
+
++ db.ternary_mixture (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (l : 1 ≤ d) (f : ℕ → ℕ) (v : dmix.ternary d n U f) (q : ∀ i < n, dmix.proper d (U i))
+    (pos : ∀ i < n, 0 ≤ w i) (sum : (∑ i < n, w i) = s*log 2) : db.cut_mixture d n U w s
+  have r := dmix.quotient d n U f v
+  have u : ∀ k < n, dmix.proper 1 (dmix.image d f U k)
+    intro k hk
+    obtain ⟨i,hi,x⟩ := (q k hk).1; obtain ⟨j,hj,y⟩ := (q k hk).2
+    exact ⟨⟨f i,v.1.1 i hi,(r k hk i hi).mp x⟩,f j,v.1.1 j hj,by intro a; exact y ((r k hk j hj).mpr a)⟩
+  have m := db.three_site_mixture n _ w s hs u pos sum
+  exact db.mixture_pullback 1 n _ w s m d l f v.1 U r

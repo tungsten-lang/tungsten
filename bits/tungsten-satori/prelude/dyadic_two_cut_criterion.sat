@@ -1,0 +1,58 @@
+-- The open segment between two cut profiles is either wholly
+-- realizable or wholly excluded. Both endpoints always exist.
+import dyadic_two_cuts
+
++ dmix.pair_cost (d : ℕ) (V W : ℕ → Prop) (u v : ℝ) (P : ℕ → Prop) :
+    dmix.cost d 2 (dmix.pair V W) (dmix.weights u v) P =
+      (if db.crosses d V P then u else 0)+(if db.crosses d W P then v else 0)
+  have l : dmix.pair V W 0 = V := by funext x; rw [dmix.pair,if_pos (by decide)]
+  have r : dmix.pair V W 1 = W := by funext x; rw [dmix.pair,if_neg (by decide)]
+  rw [dmix.cost,dj.two,l,r,dmix.weights,if_pos (by decide),if_neg (by decide)]
+
++ dmix.ends_only (d : ℕ) (V W : ℕ → Prop) (s u v : ℝ) (hs : 0 < s)
+    (p : dmix.proper d V) (q : dmix.proper d W) (sum : u+v = s*log 2) (z : u = 0 ∨ v = 0) :
+    db.two_cuts d V W s u v
+  obtain l | r := z
+  · obtain ⟨H,h,e⟩ := db.cut_point d W s hs q.1 q.2
+    refine ⟨H,h,?_⟩; intro P t
+    have g : v = s*log 2 := by linarith
+    rw [dmix.pair_cost,l,g,e P t]; by_cases f : db.crosses d V P
+    · rw [if_pos f]; ring
+    rw [if_neg f]; ring
+  obtain ⟨H,h,e⟩ := db.cut_point d V s hs p.1 p.2
+  refine ⟨H,h,?_⟩; intro P t
+  have g : u = s*log 2 := by linarith
+  rw [dmix.pair_cost,r,g,e P t]; by_cases f : db.crosses d W P
+  · rw [if_pos f]; ring
+  rw [if_neg f]; ring
+
++ db.crossing_exclusion (d : ℕ) (V W : ℕ → Prop) (s u v : ℝ) (hs : 0 < s)
+    (a : 0 < u) (b : 0 < v) (sum : u+v = s*log 2) (t : dmix.crossing d V W) :
+    ¬db.two_cuts d V W s u v
+  intro m
+  obtain ⟨i,hi,f,g⟩ := t.1.1; obtain ⟨j,hj,x,y⟩ := t.2.2
+  obtain ⟨k,hk,r,w⟩ := t.1.2; obtain ⟨l,hl,c,e⟩ := t.2.1
+  unfold dmix.flip at x c
+  have p := dmix.two_opposite V W i j (by tauto) (by tauto)
+  have q := dmix.two_opposite V W k l (by tauto) (by tauto)
+  have u0 : 0 < dmix.weights u v 0 := by rw [dmix.weights,if_pos (by decide)]; exact a
+  have v1 : 0 < dmix.weights u v 1 := by rw [dmix.weights,if_neg (by decide)]; exact b
+  have h := db.mixture_antipodes d 2 (dmix.pair V W) (dmix.weights u v) s hs
+    (dmix.two_nonneg u v (by linarith) (by linarith)) (by rw [dmix.two_sum,sum]) m i j k l hi hj hk hl
+    (by intro z hz h; exact p z hz) (by intro z hz h; exact q z hz)
+  obtain z | z := h
+  · have o := z 0 (by decide) u0; rw [dmix.pair,if_pos (by decide),if_pos (by decide)] at o; tauto
+  have o := z 1 (by decide) v1; rw [dmix.pair,if_neg (by decide),if_neg (by decide)] at o; tauto
+
++ db.two_cuts_iff (d : ℕ) (V W : ℕ → Prop) (s u v : ℝ) (hs : 0 < s)
+    (p : dmix.proper d V) (q : dmix.proper d W) (a : 0 ≤ u) (b : 0 ≤ v) (sum : u+v = s*log 2) :
+    db.two_cuts d V W s u v ↔ u = 0 ∨ v = 0 ∨ ¬dmix.crossing d V W
+  constructor
+  · intro m; by_cases x : u = 0
+    · left; exact x
+    right; by_cases y : v = 0
+    · left; exact y
+    right; intro t; exact db.crossing_exclusion d V W s u v hs (by linarith) (by linarith) sum t m
+  intro h; by_cases t : dmix.crossing d V W
+  · exact dmix.ends_only d V W s u v hs p q sum (by tauto)
+  exact db.two_compatible d V W s u v hs p q a b sum t

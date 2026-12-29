@@ -1,0 +1,41 @@
+-- Pair prices recover differences of block masses, even for
+-- signed input. Nonnegative input gives one-sided bounds as well.
+import cut_quartet
+
++ dmix.sum_gap (n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (a b x y : ℕ) :
+    dmix.dist n U w a x+dmix.dist n U w b y-(dmix.dist n U w a y+dmix.dist n U w b x) =
+    2*(dmix.block n U w a y x b-dmix.block n U w a x b y)
+  unfold dmix.dist; unfold dmix.block
+  rw [←sum_add.real,←sum_add.real,←sum_sub.real,←sum_sub.real,←sum_const_mul.real]
+  apply sum_below.congr; intro i hi; exact dmix.row _ _ _ _ _ _
+
++ dmix.other_row (V : ℕ → Prop) (w : ℝ) (a b x y : ℕ) :
+    dmix.delta V w a x+dmix.delta V w b y-(dmix.delta V w x y+dmix.delta V w a b) =
+      2*(dmix.part V w a b x y-dmix.part V w a x b y)
+  unfold dmix.delta; unfold dmix.part; unfold dmix.kind
+  by_cases i : V a <;> by_cases j : V b <;> by_cases k : V x <;> by_cases l : V y <;> simp [i,j,k,l] <;> ring
+
++ dmix.other_gap (n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (a b x y : ℕ) :
+    dmix.dist n U w a x+dmix.dist n U w b y-(dmix.dist n U w x y+dmix.dist n U w a b) =
+    2*(dmix.block n U w a b x y-dmix.block n U w a x b y)
+  unfold dmix.dist; unfold dmix.block
+  rw [←sum_add.real,←sum_add.real,←sum_sub.real,←sum_sub.real,←sum_const_mul.real]
+  apply sum_below.congr; intro i hi; exact dmix.other_row _ _ _ _ _ _
+
++ dmix.lower (n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (pos : ∀ i < n, 0 ≤ w i) (a b x y : ℕ) :
+    2*(dmix.block n U w a y x b+dmix.block n U w a b x y) ≤ dmix.dist n U w a x+dmix.dist n U w b y
+  unfold dmix.dist; unfold dmix.block
+  rw [←sum_add.real,←sum_add.real,←sum_const_mul.real]
+  apply sum_le.real; intro i hi; exact (dmix.row_mass _ _ (pos i hi) a b x y).1
+
++ dmix.upper (n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (pos : ∀ i < n, 0 ≤ w i) (a b x y : ℕ) :
+    dmix.dist n U w a y+dmix.dist n U w b x ≤ 2*((∑ i < n, w i)-dmix.block n U w a y x b)
+  unfold dmix.dist; unfold dmix.block
+  rw [←sum_add.real,←sum_sub.real,←sum_const_mul.real]
+  apply sum_le.real; intro i hi; exact (dmix.row_mass _ _ (pos i hi) a b x y).2
+
++ dmix.reverse (n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (a b : ℕ) : dmix.dist n U w b a = dmix.dist n U w a b
+  unfold dmix.dist; apply sum_below.congr; intro i hi
+  unfold dmix.delta; by_cases q : U i a ↔ U i b
+  · rw [if_pos (by tauto),if_pos q]
+  rw [if_neg (by tauto),if_neg q]

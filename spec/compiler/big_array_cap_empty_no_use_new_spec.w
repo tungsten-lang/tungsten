@@ -13,5 +13,4 @@ value = ccall_rawargs("w_big_array_new", ebits, cap)
 check("new.cap", value.cap, 7)
 check("new.size", value.size, 7)
 check("new.empty", value.empty?, false)
-ccall("w_bace_release", value)
 << "big-array no-use new: ok"

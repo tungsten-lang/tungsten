@@ -15,7 +15,17 @@ COMPILER="${TUNGSTEN_COMPILER:-$ROOT/bin/tungsten-compiler}"
 REAL_CC="${REAL_CC:-$(command -v clang)}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/tungsten-cache-location.XXXXXX")"
 TMP="$(cd "$TMP" && pwd -P)"
-trap 'rm -rf "$TMP"' EXIT INT TERM
+# A compile goes on storing its artifacts after it has started the program, so
+# a file can appear in a directory that is being removed.
+cleanup() {
+  local try
+  for try in 1 2 3 4 5 6 7 8 9 10; do
+    rm -rf "$TMP" 2>/dev/null && return
+    sleep 1
+  done
+  rm -rf "$TMP"
+}
+trap cleanup EXIT INT TERM
 
 PROJECT="$TMP/project"
 STORE="$TMP/home/.tungsten/cache"

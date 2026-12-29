@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "bundler"
 require "fileutils"
 require "open3"
 require "rbconfig"
@@ -8,8 +9,12 @@ require "tmpdir"
 
 root = File.expand_path("..", __dir__)
 ruby_root = File.join(root, "implementations/ruby")
-out, err, status = Open3.capture3({"BUNDLE_GEMFILE" => File.join(ruby_root, "Gemfile")},
-  "bundle", "exec", "rake", "build", chdir: ruby_root)
+# Under `bundle exec rake` the root bundle's gem directory hides the gems that
+# the Ruby implementation installs for itself.
+gems = {"BUNDLE_GEMFILE" => File.join(ruby_root, "Gemfile"), "BUNDLE_PATH" => ENV["BUNDLE_PATH"]}
+out, err, status = Bundler.with_unbundled_env do
+  Open3.capture3(gems, "bundle", "exec", "rake", "build", chdir: ruby_root)
+end
 abort out + err unless status.success?
 version = File.read(File.join(root, "VERSION")).strip
 package = File.join(ruby_root, "pkg/tungsten-lang-#{version}.gem")

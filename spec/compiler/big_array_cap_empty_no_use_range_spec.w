@@ -1,18 +1,19 @@
-# spec: compiled -- interpreter: unsupported ccall 'w_bace_seed'
-# w_bace_seed deliberately has no loader result mapping. The only operation
-# capable of scheduling BigArray here is the exact w_big_array_view_range hook.
+# spec: compiled -- interpreter: unsupported ccall 'w_big_array_new'
+# The loader maps the result of `ccall` and `ccall_rawargs`, not of
+# `ccall_nobox`, so the seed below does not schedule BigArray. Only the exact
+# w_big_array_view_range hook can.
 
 -> check(name, got, expected)
   if got != expected
     << "FAIL [name]: got=[got] expected=[expected]"
     exit(1)
 
-base = ccall("w_bace_seed")
-# A literal 0 reaches the runtime as nil, an open bound, so this is the whole
-# eight-element seed.
-value = ccall("w_big_array_view_range", base, 0, 0, true)
+base = ccall_nobox("w_big_array_new", 65 ## i64, 8 ## i64)
+# Two nil bounds, exclusive: the whole eight-element seed. The address in `base`
+# is a machine integer, so every argument is passed raw.
+nothing = 0 ## i64
+yes = 2 ## i64
+value = ccall_rawargs("w_big_array_view_range", base, nothing, nothing, yes)
 check("range.cap", value.cap, 8)
 check("range.empty", value.empty?, false)
-ccall("w_bace_release", value)
-ccall("w_bace_release", base)
 << "big-array no-use range: ok"

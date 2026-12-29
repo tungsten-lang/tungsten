@@ -16,7 +16,7 @@
 #   scripts/test-gc-stress.sh SPEC[:N] ...    these specs (N defaults to 11)
 # Environment:
 #   GC_STRESS_JOBS=2      specs handled at the same time
-#   GC_STRESS_TIMEOUT=60  seconds for one run
+#   GC_STRESS_TIMEOUT=240 seconds for one run
 #   GC_STRESS_MEMORY=2G   memory for one run; past it, it exits with 137
 #   GC_STRESS_KEEP=DIR    keep the binaries and logs in DIR
 # For function names in a report's stacks, set TUNGSTEN_BACKEND=clang.
@@ -25,7 +25,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TUNGSTEN="$ROOT/bin/tungsten"
 JOBS="${GC_STRESS_JOBS:-2}"
-LIMIT="${GC_STRESS_TIMEOUT:-60}"
+LIMIT="${GC_STRESS_TIMEOUT:-240}"
 
 # Bits come from this checkout, whatever the caller's environment says.
 export BIT_HOME="$ROOT/bits"

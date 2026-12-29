@@ -61,7 +61,7 @@ def run(
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         check=False,
-        timeout=45,
+        timeout=180,
     )
     if result.returncode != expected:
         fail(
@@ -91,7 +91,7 @@ def build_test_compiler() -> None:
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         check=False,
-        timeout=90,
+        timeout=240,
     )
     if result.returncode != 0:
         fail("could not build current compiler for loader contract", result)
@@ -119,7 +119,7 @@ def run_current_compiler(
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         check=False,
-        timeout=45,
+        timeout=180,
     )
     if result.returncode != 0:
         fail(

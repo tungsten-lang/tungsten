@@ -1,0 +1,27 @@
+-- Conditional coverage on a gap, and large coordinate incidences.
+import order
+
++ incidence.large (n k h c d : ℝ)
+    (bounds : 1 ≤ h*c+(n-h)*d)
+    (strict : k*c+(n-k)*d < 1)
+    (ordered : d ≤ c) : k < h
+  have gap : 0 < (h-k)*(c-d) := by
+    have eq : (h-k)*(c-d) = h*c+(n-h)*d-(k*c+(n-k)*d) := by ring
+    linarith
+  by_contra bad
+  have nonpos := mul_nonneg.real (k-h) (c-d) (by linarith) (by linarith)
+  have eq : (k-h)*(c-d) = 0-(h-k)*(c-d) := by ring
+  linarith
+
++ incidence.strip (a b c d x i j k l n : ℝ)
+    (ia : a*n ≤ i) (ib : b*n ≤ j)
+    (ic : c*n ≤ k) (id : d*n ≤ l)
+    (small : a+b+c ≤ 3*d) (p : 0 ≤ n)
+    (budget : i+j+k+l ≤ 4*x*n) :
+    (a+b+c)*n ≤ 3*x*n
+  have diff := mul_nonneg.real (3*d-(a+b+c)) n (by linarith) p
+  have eq : (a+b+c)*n = a*n+b*n+c*n := by ring
+  have aux : (3*d-(a+b+c))*n = 3*(d*n)-(a+b+c)*n := by ring
+  have three : 3*x*n = 3*(x*n) := by ring
+  have four : 4*x*n = 4*(x*n) := by ring
+  linarith

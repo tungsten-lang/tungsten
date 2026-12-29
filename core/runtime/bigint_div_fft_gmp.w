@@ -2511,16 +2511,26 @@ fn __bdiv_mod84_index(d1, d0) (i64 i64) i64
   Tungsten.alwaysinline!
   (d1 ^ d0) & 1023
 
-# Allocate the table after eight misses. A call here means neither
-# the 1024-entry table nor the inline pair had the normalized prefix.
+# Allocate the table after eight misses. The inline pair and
+# primary table slot have already missed on this prefix.
 fn __bdiv_mod84_fill(pool, d1, d0) (i64 i64 i64) i64
   Tungsten.noinline!
   tab = raw_load_u64(pool, 1992)
   if tab == 0
     tab = __bi_init_storage(pool + 1992, 24576)
   index = __bdiv_mod84_index(d1, d0)
+  # Equal low bits in the two prefix words cancel under XOR.
+  # On consecutive misses at one index, use the high word alone.
+  # The counter has already advanced, so its low bit selects the
+  # previous miss. Always verify both words at the alternate slot.
+  last = pool + 1944 + (raw_load_u64(pool, 1936) & 1) * 24
+  if __bdiv_mod84_index(raw_load_u64(last, 0), raw_load_u64(last, 8)) == index
+    index = d1 & 1023
+    other = tab + index * 16
+    if raw_load_u64(other, 0) == d1 && raw_load_u64(other, 8) == d0
+      return raw_load_u64(tab + 16384, index * 8)
   entry = tab + index * 16
-  v = __bdiv_invert_pi1(d1, d0)
+  v = __bdiv_refine_pi1(d1, d0, __bdiv_invert_direct(d1))
   raw_store_u64(entry, 0, d1)
   raw_store_u64(entry, 8, d0)
   raw_store_u64(tab + 16384, index * 8, v)
@@ -2535,9 +2545,6 @@ fn __bdiv_mod84_cold(cache, d1, d0) (i64 i64 i64) i64
   Tungsten.noinline!
   misses = raw_load_u8(cache, 25)
   if misses < 2
-    if misses == 1 && raw_load_u64(cache, 32) == 0
-      if raw_load_u64(cache, 48) == (d1 << 1) && raw_load_u64(cache, 40) == d0
-        return raw_load_u64(cache, 56) - raw_load_u8(cache, 26)
     base = __bdiv_invert_direct(d1)
     inv = __bdiv_refine_pi1(d1, d0, base)
     if misses == 0 && raw_load_u64(cache, 32) == 0
@@ -2555,6 +2562,12 @@ fn __bdiv_mod84_preinv(cache, d1, d0) (i64 i64 i64) i64
   Tungsten.alwaysinline!
   pool = raw_load_u64(cache, 0)
   if pool == 0
+    # The first key must still be empty for the saved prefix
+    # to be valid. Compare all three words before reusing it.
+    if raw_load_u8(cache, 25) == 1
+      mismatch = raw_load_u64(cache, 48) ^ (d1 << 1)
+      if (mismatch | raw_load_u64(cache, 32) | (raw_load_u64(cache, 40) ^ d0)) == 0
+        return raw_load_u64(cache, 56) - raw_load_u8(cache, 26)
     return __bdiv_mod84_cold(cache, d1, d0)
   # Keep the two most recent misses cheap for repeated divisors.
   s0 = pool + 1944

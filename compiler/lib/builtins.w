@@ -29,6 +29,7 @@ use builtin_arity
     "capitalize"      => [0, 0]
     "include?"        => [1, 1]
     "index"           => [1, 2]
+    "find_index"      => [1, 1]
     "rindex"          => [1, 2]
     "gsub"            => [2, 2]
     "concat"          => [1, 1]
@@ -130,11 +131,14 @@ use builtin_arity
   # engine; mirror that here. Closure values are [Environment, block-node]
   # pairs (see the :block arm of Interpreter#evaluate). Only block-taking
   # names promote: a lambda pushed with `arr.push(f)` must stay an argument.
-  if block == nil && args.size() > 0 && name in ("each" "map" "select" "reject" "reduce" "each_with_index" "map_with_index" "any?" "all?" "find" "count" "times")
+  if block == nil && args.size() > 0 && name in ("each" "map" "select" "reject" "reduce" "each_with_index" "map_with_index" "any?" "all?" "find" "find_index" "index" "count" "times")
     cand = args[args.size() - 1]
     if type(cand) == "Array" && cand.size() == 2 && is_ast_node?(cand[1]) && ast_kind(cand[1]) == :block
       block = cand
       args = args.copy(0, args.size() - 1)
+
+  if block == nil && args.size() == 0 && name in ("each" "map" "select" "reject" "each_with_index" "map_with_index" "find" "times")
+    raise "no block given"
 
   case name
   # -- I/O --
@@ -317,7 +321,7 @@ use builtin_arity
     recv.valid_utf8?()
 
   when "replace", "gsub"
-    args = [args[0], interp.w_to_s(args[1])]
+    args = [args[0], interp.closure?(args[1]) ? interp.text_argument(args[1]) : interp.w_to_s(args[1])]
     return text_method_asked_with(interp, name, recv, args) if asked_with_other?(recv, args)
     recv.replace(args[0], args[1])
 
@@ -345,7 +349,14 @@ use builtin_arity
     return text_method_asked_with(interp, name, recv, args) if asked_with_other?(recv, args)
     recv.include?(args[0])
 
-  when "index"
+  when "index", "find_index"
+    if block != nil
+      at = nil
+      i = 0
+      while at == nil && i < recv.size()
+        at = i if interp.truthy?(interp.call_block(block, [recv[i]]))
+        i += 1
+      return at
     # Optional second arg is the search start offset (String#index(needle,
     # offset)); the compiled engine honors it (w_ic_string_index), so forward
     # it rather than silently searching from 0.
@@ -664,38 +675,13 @@ use builtin_arity
     ccall("__w_file_rm", args[0])
 
   when "ljust"
-    s = recv
-    width = args[0]
-    fill = args.size() > 1 ? args[1] : " "
-    cur = s.size()
-    if cur >= width
-      return s
-    pad = (fill * (width - cur)).slice(0, width - cur)
-    s + pad
+    recv.ljust(args[0], args.size() > 1 ? args[1] : " ")
 
   when "rjust"
-    s = recv
-    width = args[0]
-    fill = args.size() > 1 ? args[1] : " "
-    cur = s.size()
-    if cur >= width
-      return s
-    pad = (fill * (width - cur)).slice(0, width - cur)
-    pad + s
+    recv.rjust(args[0], args.size() > 1 ? args[1] : " ")
 
   when "center"
-    s = recv
-    width = args[0]
-    fill = args.size() > 1 ? args[1] : " "
-    cur = s.size()
-    if cur >= width
-      return s
-    total = width - cur
-    left = total / 2
-    right = total - left
-    lf = (fill * left).slice(0, left)
-    rf = (fill * right).slice(0, right)
-    lf + s + rf
+    recv.center(args[0], args.size() > 1 ? args[1] : " ")
 
   when "round"
     if args.empty?()
@@ -713,7 +699,7 @@ builtin_names = [
   "cache_read", "cache_write",
   "exit", "type", "to_s", "to_i", "class",
   "length", "size", "chars", "split", "strip", "ltrim", "rtrim", "ascii?", "valid_utf8?", "replace", "starts_with?",
-  "ends_with?", "upcase", "downcase", "swapcase", "capitalize", "include?", "index", "rindex", "gsub", "concat",
+  "ends_with?", "upcase", "downcase", "swapcase", "capitalize", "include?", "index", "find_index", "rindex", "gsub", "concat",
   "append", "prepend",
   "reverse", "slice", "copy", "push", "pop", "shift", "unshift", "first", "last", "empty?", "nil?",
   "join", "sort", "flatten", "uniq", "delete", "each", "map", "select",

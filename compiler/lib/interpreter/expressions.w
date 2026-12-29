@@ -178,7 +178,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
 
     if ast_kind(target) == :var
       old = env.get(ast_get(target, :name))
-      result = apply_compound_op(op, old, new_val)
+      result = apply_binary_op(op, old, new_val)
       result = maybe_wrap_int_arith(op, result, old, new_val, target, ast_get(node, :value), env)
       # The result goes into the variable's own slot, as with `x = v`.
       if @machine_hints_seen && @overflow_mode != :promote && @overflow_mode != :trap
@@ -196,12 +196,12 @@ INTERPRETER_I64_MAX = 9223372036854775807
         s_obj = current_self()
         if type(s_obj) == "Hash" && s_obj[:rt] == :object && s_obj[:raw_ptr] != nil && interp_raw_view_info(s_obj[:w_class], field) != nil
           old = interp_raw_view_read_field(s_obj[:w_class], s_obj[:raw_ptr], field)
-          result = apply_compound_op(op, old, new_val)
+          result = apply_binary_op(op, old, new_val)
           return interp_raw_view_write_field(s_obj[:w_class], s_obj[:raw_ptr], field, result)
       old = @globals[name]
       if old == nil
         old = 0
-      result = apply_compound_op(op, old, new_val)
+      result = apply_binary_op(op, old, new_val)
       # Globals and ivars are boxed slots: only an enclosing Math.* block
       # changes their arithmetic.
       if @overflow_mode != nil
@@ -214,7 +214,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
       old = obj[:ivars][ast_get(target, :name)]
       if old == nil
         old = 0
-      result = apply_compound_op(op, old, new_val)
+      result = apply_binary_op(op, old, new_val)
       if @overflow_mode != nil
         result = maybe_wrap_int_arith(op, result, old, new_val, nil, nil, env)
       obj[:ivars][ast_get(target, :name)] = result
@@ -222,7 +222,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
 
     if ast_kind(target) == :view_field_var
       old = eval_view_field_var(target, env)
-      result = apply_compound_op(op, old, new_val)
+      result = apply_binary_op(op, old, new_val)
       return eval_view_field_var_set(target, result, env)
 
     # `h[k] += v` / `a[i] -= v` — the parser hands the target over as an
@@ -236,7 +236,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
       @at_node = node
       old = dispatch_method(recv, "\[]", [idx], nil, env)
       @at_node = node
-      result = apply_compound_op(op, old, new_val)
+      result = apply_binary_op(op, old, new_val)
       dispatch_method(recv, "\[]=", [idx, result], nil, env)
       return result
 
@@ -250,44 +250,11 @@ INTERPRETER_I64_MAX = 9223372036854775807
         @at_node = node
         old = dispatch_method(recv, ast_get(target, :name), [], nil, env)
         @at_node = node
-        result = apply_compound_op(op, old, new_val)
+        result = apply_binary_op(op, old, new_val)
         dispatch_method(recv, ast_get(target, :name) + "=", [result], nil, env)
         return result
 
     raise "Invalid compound assignment target"
-
-  -> apply_compound_op(op, left, right)
-    # Object operands dispatch their own operator method (`a *= b` -> a.*(b)),
-    # mirroring apply_binary_op's object arm. Without this, `result *= base`
-    # inside Hypercomplex#** fell through to the primitive `left * right` arm,
-    # which fed a whole object into the runtime multiply and died in as_int.
-    if type(left) == "Hash" && left.has_key?(:rt) && left[:rt] == :object
-      opn = object_binop_method_name(op, left)
-      if opn != nil
-        return dispatch_method(left, opn, [right], nil, nil)
-    if op == :PLUS
-      return left + right
-    if op == :MINUS
-      return left - right
-    if op == :STAR
-      return left * right
-    if op == :SLASH
-      return left / right
-    if op == :PERCENT
-      return left % right
-    if op == :POW
-      return left ** right
-    if op == :AMPERSAND
-      return left & right
-    if op == :PIPE
-      return left | right
-    if op == :CARET
-      return left ^ right
-    if op == :LSHIFT
-      return left << right
-    if op == :RSHIFT
-      return left >> right
-    raise "Unknown compound operator"
 
   # -- Binary operations --
 
@@ -592,6 +559,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
         # would compare fields structurally and diverge from native w_eq.
         return identical if op == :EQ
         return !identical
+    if internal_value?(right) || internal_value?(left)
+      result = operator_on_internal(op, left, right)
+      return result if result != nil
     if op == :PLUS
       # Strict string `+` — only text concatenates with text; a String
       # mixed with anything else is a TypeError, mirroring runtime w_add.
@@ -620,8 +590,6 @@ INTERPRETER_I64_MAX = 9223372036854775807
     if op == :POW
       return left ** right
     if op == :SLASH
-      if type(left) == "Hash" && left[:rt] == :range
-        return eval_range_step(left, right)
       return left / right
     if op == :PERCENT
       return left % right
@@ -708,16 +676,62 @@ INTERPRETER_I64_MAX = 9223372036854775807
     # compiled w_bit_shl.
     if op == :LSHIFT
       return "<<"
+    if op == :RSHIFT
+      return ">>"
     if op == :HADAMARD
       return "⊙"
     nil
 
   # The operator method an object operand answers. A class without its own
-  # `<<` keeps the `+` fallback, like the compiled w_bit_shl → w_add route.
+  # `<<` keeps the `+` fallback, like the compiled w_bit_shl → w_add route,
+  # and one without `>>` the `-` fallback.
   -> object_binop_method_name(op, obj)
     if op == :LSHIFT && lookup_method(obj[:w_class], "<<") == nil
       return "+"
+    if op == :RSHIFT && lookup_method(obj[:w_class], ">>") == nil
+      return "-"
     binop_method_name(op)
+
+  # Ranges, classes and objects are Hashes here, closures Arrays that hold
+  # their environment.
+  -> internal_value?(value)
+    t = type(value)
+    (t == "Hash" && value.has_key?(:rt)) || (t == "Array" && closure?(value))
+
+  # The runtime's operators must not see those: they would name the wrong type,
+  # join a closure to an array, or print an object's fields without end. Nil
+  # when `op` is no arithmetic operator.
+  -> operator_on_internal(op, left, right)
+    ln = w_type_name(left)
+    rn = w_type_name(right)
+    if op == :SLASH && ln == "Range" && rn == "Int"
+      return eval_range_step(left, right)
+    if op == :LSHIFT && !internal_value?(left)
+      if ln == "String" || ln == "StringBuffer"
+        return left << w_to_s(right)
+      if ln == "Array"
+        left.push(right)
+        return left
+    # A number and an object add either way round, as in runtime w_add.
+    if op == :PLUS && ln != "String" && type(right) == "Hash" && right[:rt] == :object
+      return dispatch_method(right, "+", [left], nil, nil)
+    if op == :PLUS
+      if ln == "String"
+        raise "TypeError: no implicit conversion of [rn] into String"
+      if rn == "String"
+        raise "TypeError: String can't be coerced into [ln]"
+      raise "TypeError: cannot add [ln] and [rn]"
+    if op == :MINUS
+      raise "TypeError: cannot subtract [rn] from [ln]"
+    if op == :STAR
+      raise "TypeError: cannot multiply [ln] by [rn]"
+    if op == :SLASH
+      raise "TypeError: cannot divide [ln] by [rn]"
+    if op == :PERCENT && ln != "String"
+      raise "TypeError: cannot take the remainder of [ln] by [rn]"
+    if op == :LSHIFT || op == :RSHIFT
+      raise "TypeError: cannot shift [ln] by [rn]"
+    nil
 
   # Range#/ (step): materialize `(a..b) / n` as [a, a+n, a+2n, ...] while
   # < b (or <= b for an inclusive range). Mirrors the compiled path's
@@ -743,6 +757,8 @@ INTERPRETER_I64_MAX = 9223372036854775807
       # w_neg -> `-@` instance dispatch.
       if type(operand) == "Hash" && operand.has_key?(:rt) && operand[:rt] == :object
         return dispatch_method(operand, "-@", [], nil, nil)
+      if internal_value?(operand)
+        raise "TypeError: cannot negate [w_type_name(operand)]"
       # Packed numerics (Quantity, Decimal, Currency, Float, BigInt) and
       # inline Int all go through w_neg. `0 - x` is host subtraction: it
       # rejects Quantity ("expected int, got numeric"), copies BigInt
@@ -779,6 +795,9 @@ INTERPRETER_I64_MAX = 9223372036854775807
     # A boolean converts to 1 / 0, as compiled code zero-extends a comparison.
     if value_type == "Boolean" && hint in ("u64" "i64" "u128" "i128" "u32" "i32" "u16" "i16" "u8" "i8")
       return value ? 1 : 0
+    # A Decimal or a fraction converts exactly, then wraps like any integer.
+    if value_type in ("Decimal" "Rational") && hint in ("u64" "i64" "u128" "i128" "u32" "i32" "u16" "i16" "u8" "i8")
+      return apply_type_hint(ccall("w_fraction_to_int", value), hint)
     if !(value_type in ("Int" "BigInt"))
       return value
     if hint == "u64"
@@ -1223,7 +1242,8 @@ INTERPRETER_I64_MAX = 9223372036854775807
 
   # -- Method calls --
 
-  -> eval_call(node, env)
+  # `open_block` is the block of a call that eval_breakable_call runs.
+  -> eval_call(node, env, open_block = nil)
     if interpreter_noinline_directive?(node)
       return nil
     if interpreter_slab_freeze_directive?(node)
@@ -1272,9 +1292,11 @@ INTERPRETER_I64_MAX = 9223372036854775807
       if ph_names != nil
         ph_call = Tungsten:AST:Call.new(ast_get(node, :receiver), ast_get(node, :name), ph_args, ast_get(node, :block))
         return evaluate(Tungsten:AST:Block.new(ph_names, [ph_call]), env)
-    block = nil
-    if ast_get(node, :block) != nil
+    block = open_block
+    if block == nil && ast_get(node, :block) != nil
       block = evaluate(ast_get(node, :block), env)
+      if block_can_break?(block) && !starts_thread?(node)
+        return eval_breakable_call(node, env, block)
     # Dispatch borrows the vector. Splat and keyword binders make their own
     # containers when arguments are exposed to the interpreted program.
     args = [] ## recycle
@@ -1343,6 +1365,8 @@ INTERPRETER_I64_MAX = 9223372036854775807
       # core/file.w) and so register its block-taking methods: decide the
       # block route only now.
       passthrough = block != nil && interpreter_method_takes_no_block?(method_name)
+      if passthrough && primitive_runtime_class(recv) != nil
+        passthrough = interpreter_method_takes_no_block?(method_name)
       # A host object's method takes the trailing block as its last argument.
       if passthrough && @host_classes.size() > 0 && host_class?(type(recv))
         passthrough = false
@@ -1383,19 +1407,75 @@ INTERPRETER_I64_MAX = 9223372036854775807
       return dispatch_each(result, block, env)
     result
 
-  # Array#each and Hash#each return the receiver on break. Catch it at the iterator
-  # boundary, after the yielded block and method frames have unwound.
-  # Explicit and implicit iteration must stop at the same boundary.
+  # `recv&.name(args)`: nil for a nil receiver, and the arguments are not
+  # evaluated. Else the ordinary call on the value just found.
+  -> eval_safe_nav(node, env)
+    recv = evaluate(ast_get(node, :receiver), env)
+    if recv == nil
+      return nil
+    call = ast_get(node, :_call)
+    if call == nil
+      @safe_calls += 1
+      found = Tungsten:AST:Var.new("&." + @safe_calls.to_s())
+      call = Tungsten:AST:Call.new(found, ast_get(node, :name), ast_get(node, :args), ast_get(node, :block))
+      call.loc = node.loc
+      ast_set(node, :_call, call)
+    env.define(ast_get(ast_get(call, :receiver), :name), recv)
+    eval_call(call, env)
+
+  # A `break` in a block ends the call that the block belongs to, however
+  # deep below that call the block runs. The call then gives nil, and `each`
+  # its receiver, as in open_block_break (lowering/method_call.w).
+  -> eval_breakable_call(node, env, block)
+    ast_set(ast_get(node, :block), :_ends_call, true)
+    @open_blocks.push(block)
+    begin
+      return eval_call(node, env, block)
+    rescue err
+      if left_by_break?(err, block)
+        return nil
+      raise err
+    ensure
+      @open_blocks.pop()
+
   -> dispatch_each(recv, block, env)
-    if (type(recv) != "Array" && type(recv) != "Hash") || !block_can_break?(block)
+    if !block_can_break?(block)
       return dispatch_method(recv, "each", [], block, env)
     begin
       return dispatch_method(recv, "each", [], block, env)
     rescue err
-      if err == "__SIGNAL__" && @signal[:type] == :break
-        @signal[:type] = nil
-        return recv
+      if left_by_break?(err, block)
+        return type(recv) == "Hash" && recv[:rt] == :range ? nil : recv
       raise err
+
+  -> left_by_break?(err, block)
+    if err != "__SIGNAL__" || @signal[:type] != :break_call || wvalue_bits(@signal[:value]) != wvalue_bits(block)
+      return false
+    @signal[:type] = nil
+    @signal[:value] = nil
+    true
+
+  # The block of `Thread.new` runs on its own.
+  -> starts_thread?(node)
+    recv = ast_get(node, :receiver)
+    recv != nil && ast_get(node, :name) == "new" && ast_kind(recv) in (:var :call :class_ref) && ast_get(recv, :name) == "Thread"
+
+  # A signal left the body of `block`. `next` ends the block. `break` goes on
+  # to the call the block belongs to; in a lambda it ends the lambda.
+  -> block_done?(err, block)
+    if err != "__SIGNAL__" || !(@signal[:type] in (:next :break))
+      return false
+    if @signal[:type] == :break && ast_get(block[1], :_ends_call) == true
+      i = @open_blocks.size() - 1
+      while i >= 0
+        if wvalue_bits(@open_blocks[i]) == wvalue_bits(block)
+          @signal[:type] = :break_call
+          @signal[:value] = block
+          return false
+        i -= 1
+      raise_typed("RuntimeError", "cannot return from block after enclosing function has exited")
+    @signal[:type] = nil
+    true
 
   # Trailing block on a method that declares no block of its own iterates
   # the call's RESULT (implicit `.each`). Mirrors lowering's

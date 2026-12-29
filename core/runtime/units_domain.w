@@ -2992,6 +2992,18 @@ fn w_decimal_to_int(v, mode_v) (i64 i64) i64
     return ccall_nobox("w_sub", q, __rt_box_int(1)) ## i64
   ccall_nobox("w_add", q, __rt_box_int(1)) ## i64
 
+# The integer that a machine-int cast (`x ## i64`) takes from a Decimal or a
+# Rational, as `to_i` gives it. Anything else that is no number gives 0.
+fn w_fraction_to_int(v) (i64) i64
+  Tungsten.export!("w_fraction_to_int")
+  if __units_is_decimal_any(v) != 0
+    return w_decimal_to_int(v, __rt_box_int(0))
+  if __dom_is_rational_any(v) != 0
+    sb = stack_alloc(16)
+    __dom_rational_parts(v, sb, sb + 8)
+    return ccall_nobox("w_div", raw_load_i64(sb, 0), raw_load_i64(sb, 8)) ## i64
+  __rt_box_int(0)
+
 fn w_decimal_round(r, digits_v) (i64 i64) i64
   Tungsten.export!("w_decimal_round")
   digits = __rt_is_int?(digits_v) != 0 ? __rt_unbox_int(digits_v) : 0

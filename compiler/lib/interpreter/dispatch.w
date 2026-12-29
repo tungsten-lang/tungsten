@@ -79,15 +79,13 @@
     if name == "class_name" && args.size() == 0
       if type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :class
         return "Class"
-      if type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :object
-        return recv[:w_class][:name]
-      return type(recv)
+      return w_type_name(recv)
     if name == "class" && args.size() == 0
       if type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :class
         return class_class_singleton()
       if type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :object
         return recv[:w_class]
-      cname = type(recv)
+      cname = w_type_name(recv)
       if @classes.has_key?(cname)
         return @classes[cname]
       stub = {rt: :class, name: cname, methods: {}, method_overloads: {}, class_methods: {}, class_method_overloads: {}, parent: nil}
@@ -191,6 +189,9 @@
     # Give those class methods first refusal before falling back to boot
     # builtins so traits such as Enumerable participate for primitive arrays.
     primitive_class = nil
+    # `text.slice(1..3)` is `text[1..3]`; a range is no runtime value here.
+    if name == "slice" && args.size() == 1 && type(recv) == "String" && type(args[0]) == "Hash" && args[0][:rt] == :range
+      return ccall("w_string_slice_range", recv, args[0][:from], args[0][:to], args[0][:exclusive] == true)
     # Compiled String and Symbol values share dispatch key 0xF9, so the source
     # String methods are also Symbol#to_s/#empty?/#size/#length. The tree walker
     # ordinarily distinguishes host Symbols from Strings; route these shared
@@ -374,7 +375,7 @@
       # engines.
       if primitive_class[:name] == "String" && name == "lchs"
         return ccall("w_method_call", recv, "lchs", args)
-      if primitive_class[:name] == "String" && name in ("=~" "match?") && args.size() == 1
+      if primitive_class[:name] in ("String" "Symbol") && name in ("=~" "match?") && args.size() == 1
         if !pattern_value?(args[0])
           raise_typed("TypeError", "no implicit conversion of " + w_type_name(args[0]) + " into Regex")
         return dispatch_method(args[0], "=~", [recv], nil, env)
@@ -411,25 +412,9 @@
             linear[0].set(linear[1], linear[0].get(linear[1]) + linear[2] * iterations)
             return nil
         reuse_env = reusable_block_environment(block)
-        if block_can_break?(block)
-          while unbounded || i < limit
-            begin
-              call_block1(block, i, reuse_env)
-            rescue err
-              if err == "__SIGNAL__" && @signal[:type] == :break
-                @signal[:type] = nil
-                break
-              elsif err == "__SIGNAL__" && @signal[:type] == :next
-                @signal[:type] = nil
-              else
-                raise err
-            i = i + 1
-        else
-          # call_block1 owns `next`; without a syntactic non-local break this
-          # second handler only rethrows ordinary errors, so omit it entirely.
-          while unbounded || i < limit
-            call_block1(block, i, reuse_env)
-            i = i + 1
+        while unbounded || i < limit
+          call_block1(block, i, reuse_env)
+          i = i + 1
         return nil
       if name == "step" && args.size() == 1
         raise "cannot call .step on unbounded range" if unbounded
@@ -437,23 +422,9 @@
           i = from
           limit = excl ? to : to + 1
           reuse_env = reusable_block_environment(block)
-          if block_can_break?(block)
-            while i < limit
-              begin
-                call_block1(block, i, reuse_env)
-              rescue err
-                if err == "__SIGNAL__" && @signal[:type] == :break
-                  @signal[:type] = nil
-                  break
-                elsif err == "__SIGNAL__" && @signal[:type] == :next
-                  @signal[:type] = nil
-                else
-                  raise err
-              i += args[0]
-          else
-            while i < limit
-              call_block1(block, i, reuse_env)
-              i += args[0]
+          while i < limit
+            call_block1(block, i, reuse_env)
+            i += args[0]
           return nil
         return eval_range_step(recv, args[0])
       if name == "map" && block != nil
@@ -767,13 +738,15 @@
     t = type(value)
     if t == "Hash" && value.has_key?(:rt)
       if value[:rt] == :class
-        return value[:name]
+        return "Class"
       if value[:rt] == :object
         return value[:w_class][:name]
       # `(1..2)` is stored as {rt: :range, ...}. type() reports the
       # language class, matching the runtime's g_tn_range.
       if value[:rt] == :range
         return "Range"
+    if t == "Array" && closure?(value)
+      return "Closure"
     t
 
   # Resolve the .w source FILE that defines `class_name` (REPL introspection,
@@ -1683,9 +1656,7 @@
       begin
         result = evaluate_body(ast_get(blk_node, :body), block_env)
       rescue err
-        if err == "__SIGNAL__" && @signal[:type] == :next
-          @signal[:type] = nil
-        else
+        if !block_done?(err, block_data)
           pending_error = err
       ensure
         @self_stack.pop()
@@ -1746,9 +1717,7 @@
       begin
         result = evaluate_body(ast_get(blk_node, :body), block_env)
       rescue err
-        if err == "__SIGNAL__" && @signal[:type] == :next
-          @signal[:type] = nil
-        else
+        if !block_done?(err, block_data)
           pending_error = err
       ensure
         @self_stack.pop()
@@ -1812,9 +1781,7 @@
       begin
         result = evaluate_body(ast_get(blk_node, :body), block_env)
       rescue err
-        if err == "__SIGNAL__" && @signal[:type] == :next
-          @signal[:type] = nil
-        else
+        if !block_done?(err, block_data)
           pending_error = err
       ensure
         @self_stack.pop()

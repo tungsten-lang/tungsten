@@ -1534,8 +1534,13 @@ LL_WARRAY_TBAA = "\n!31414 = !{!\"tungsten_tbaa_root\"}\n" +
         next
 
       is_local = rhs_hdr.starts_with?("private ") || rhs_hdr.starts_with?("internal ")
+      # A definition in another object may replace a weak one. Written as a
+      # strong one it is a duplicate symbol for any linker but Cinder's. Mach-O
+      # objects keep the strong one: there dyld would look up each weak symbol
+      # whenever a program starts.
+      is_weak = rhs_hdr.starts_with?("weak ") || rhs_hdr.starts_with?("weak_odr ") || rhs_hdr.starts_with?("linkonce ") || rhs_hdr.starts_with?("linkonce_odr ")
       m_bind = is_local ? MSYM_LOCAL : MSYM_GLOBAL
-      e_bind = is_local ? ESYM_LOCAL : ESYM_GLOBAL
+      e_bind = is_local ? ESYM_LOCAL : (is_weak ? ESYM_WEAK : ESYM_GLOBAL)
 
       # 4. Thread-local global (`@.ic`, `@reuse.site.0`)
       if rhs_hdr.index("thread_local ") != nil

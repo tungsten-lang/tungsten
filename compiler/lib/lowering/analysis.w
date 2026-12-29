@@ -890,7 +890,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   if !is_ast_node?(node)
     return nil
   t = ast_kind(node)
-  if t in (:fastmath_block :strictmath_block :overflow_block)
+  if t in (:on_guard :fastmath_block :strictmath_block :overflow_block)
     collect_raw_candidate_names_list(node[:body], names, hints, declared_types)
     return nil
 
@@ -1067,7 +1067,7 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   if !is_ast_node?(node)
     return nil
   t = ast_kind(node)
-  if t in (:fastmath_block :strictmath_block :overflow_block)
+  if t in (:on_guard :fastmath_block :strictmath_block :overflow_block)
     visit_promote_list(node[:body], records, declared_types, mod)
     return nil
 
@@ -1554,6 +1554,9 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     i += 1
   result
 
+# Every name assigned anywhere in `nodes`, blocks and subexpressions included
+# (`while (n = f(n)) > 0`), but not in nested definitions. An assignment missed
+# here leaves a stale value in the generated code.
 -> scan_assigns_for_params(nodes, assigned)
   if nodes == nil
     return nil
@@ -1561,13 +1564,20 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
   i = 0
   while i < n_nodes
     node = nodes[i]
+    i += 1
     if node == nil
-      i += 1
+      next
+    if type(node) == "Array"
+      scan_assigns_for_params(node, assigned)
+      next
+    if !is_ast_node?(node)
       next
     t = ast_kind(node)
+    if t in (:method_def :fn_def :class_def :module_def :trait_def)
+      next
+    # These wrappers are hashes; ast_children_nested does not look inside.
     if t in (:on_guard :fastmath_block :strictmath_block :overflow_block)
       scan_assigns_for_params(node[:body], assigned)
-      i += 1
       next
     case t
     when :assign, :compound_assign
@@ -1586,24 +1596,6 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     when :begin
       if node.rescue_var != nil
         assigned[node.rescue_var] = true
-      scan_assigns_for_params(node.body, assigned)
-      scan_assigns_for_params(node.rescue_body, assigned)
-      scan_assigns_for_params(node.ensure_body, assigned)
-    when :call
-      if node.block != nil && is_ast_node?(node.block)
-        scan_assigns_for_params(node.block.body, assigned)
-    when :if
-      scan_assigns_for_params(node.then_body, assigned)
-      scan_assigns_for_params(node.else_body, assigned)
-      elsifs = node.elsif_clauses
-      if elsifs != nil
-        n_elsifs = elsifs.size()
-        j = 0
-        while j < n_elsifs
-          scan_assigns_for_params(elsifs[j][1], assigned)
-          j += 1
-    when :while
-      scan_assigns_for_params(node.body, assigned)
     when :with, :parallel_with
       wbindings = node.bindings
       if wbindings != nil
@@ -1614,26 +1606,8 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
           if wb != nil && wb[0] != nil && is_ast_node?(wb[0]) && ast_kind(wb[0]) == :var && wb[0].name != nil
             assigned[wb[0].name] = true
           wi += 1
-      scan_assigns_for_params(node.body, assigned)
-    when :case
-      clauses = node.clauses
-      if clauses != nil
-        n_clauses = clauses.size()
-        j = 0
-        while j < n_clauses
-          scan_assigns_for_params(clauses[j].body, assigned)
-          j += 1
-      scan_assigns_for_params(node.else_body, assigned)
-    when :case_value
-      arms = node.arms
-      if arms != nil
-        n_arms = arms.size()
-        j = 0
-        while j < n_arms
-          scan_assigns_for_params(arms[j].body, assigned)
-          j += 1
-      scan_assigns_for_params(node.else_body, assigned)
-    i += 1
+    scan_assigns_for_params(ast_children_nested(node), assigned)
+  nil
 
 # Round-5 (2026-07-22): params whose body carries a machine-int annotated
 # reassign (`p = … ## u64`) get materialized as RAW machine entry slots in
@@ -1698,12 +1672,12 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
       scan_param_machine_hints(node.rescue_body, names, hints)
       scan_param_machine_hints(node.ensure_body, names, hints)
     when :case
-      clauses = node.clauses
-      if clauses != nil
-        n_clauses = clauses.size()
+      whens = node.whens
+      if whens != nil
+        n_whens = whens.size()
         j = 0
-        while j < n_clauses
-          scan_param_machine_hints(clauses[j].body, names, hints)
+        while j < n_whens
+          scan_param_machine_hints(whens[j].body, names, hints)
           j += 1
       scan_param_machine_hints(node.else_body, names, hints)
     when :case_value
@@ -1910,7 +1884,13 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
       if old == nil
         old = 0
       counts[tname] = old + 1
+    else
+      count_local_assignments(target, counts)
     count_local_assignments(node.value, counts)
+    return nil
+  # These wrappers are hashes; ast_children_nested does not look inside.
+  if kind in (:on_guard :fastmath_block :strictmath_block :overflow_block)
+    count_local_assignments(node[:body], counts)
     return nil
   if kind == :call
     count_local_assignments(node.receiver, counts)
@@ -1983,16 +1963,12 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
     count_local_assignments(wbindings, counts)
     count_local_assignments(node.body, counts)
     return nil
-  if kind == :hash_literal
-    count_local_assignments(node.entries, counts)
-    return nil
-
-  kids = ast_children(node)
-  n_kids = kids.size()
-  i = 0
-  while i < n_kids
-    count_local_assignments(kids[i], counts)
-    i += 1
+  if kind == :begin && node.rescue_var != nil
+    old = counts[node.rescue_var]
+    if old == nil
+      old = 0
+    counts[node.rescue_var] = old + 1
+  count_local_assignments(ast_children_nested(node), counts)
   nil
 
 # A single lexical write is not necessarily a dominating write: `if cond;
@@ -2830,12 +2806,12 @@ promote_scan_state = {filter: nil, def_filter: nil, skip_defs: false}
         pi_collect_local_types(node.block.body, local, mod, seen, dropped)
         pi_show_block_params(saved, local)
       if k == :case
-        clauses = node.clauses
-        if clauses != nil
-          n_clauses = clauses.size()
+        whens = node.whens
+        if whens != nil
+          n_whens = whens.size()
           j = 0
-          while j < n_clauses
-            pi_collect_local_types(clauses[j].body, local, mod, seen, dropped)
+          while j < n_whens
+            pi_collect_local_types(whens[j].body, local, mod, seen, dropped)
             j += 1
         pi_collect_local_types(node.else_body, local, mod, seen, dropped)
       if k == :case_value

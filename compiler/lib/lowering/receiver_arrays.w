@@ -862,6 +862,7 @@
           receiver_val = lower_expression(ctx, recv_node)
           receiver_reg = ensure_i64_value(wfn, receiver_val)
           spec_args = [receiver_reg]
+          leave = nil
           node_args = node.args
           n_node_args = node_args.size()
           si = 0
@@ -871,11 +872,12 @@
             si += 1
           if caller_has_block
             materialize_bindings(ctx)
-            closure_tv = lower_block_closure(ctx, node.block, iterator_block_param_types(recv_type, method_name))
+            leave = open_block_break(ctx, node.block, method_name == "each" && n_node_args == 0 ? receiver_reg : w_nil.to_s())
+            closure_tv = lower_block_closure(ctx, node.block, iterator_block_param_types(recv_type, method_name), false, block_break_frame(leave))
             spec_args.push(ensure_i64_value(wfn, closure_tv))
           temp = next_temp(wfn)
           emit_wire_call_direct_i64(wfn, nil, spec_args, nil, nil, mangled, nil, nil, temp)
-          return typed_value(:i64, temp)
+          return close_block_break(ctx, leave, typed_value(:i64, temp))
 
   # Fused raw subscript WRITE (round-3 bug 4, 2026-07-22 — write-side twin
   # of the read fusion in lower_machine_int_expression): `recv[i] = v` where

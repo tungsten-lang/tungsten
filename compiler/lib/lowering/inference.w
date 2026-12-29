@@ -515,6 +515,10 @@
       # A float operand stays a float, so `-~1.0 / ~0.0` takes the same
       # IEEE fdiv as `~1.0 / ~0.0`. An int operand keeps its own type.
       ot = infer_type(node.operand, var_types, fn_return_types, infer_maps)
+      # A negated 64-bit hex literal is signed, or beyond every machine type.
+      if op == :MINUS && ot == :u64 && ast_kind(node.operand) == :int
+        magnitude = node.operand.value
+        return magnitude >= 0 && (magnitude >> 62) < 2 ? :i64 : :int
       if ot == :float || ot == :f64 || ast_kind(node.operand) == :int || (ot != nil && is_machine_int_type(ot))
         return ot
   # The value of a two-way conditional (`c ? a : b`, or an if/else whose arms

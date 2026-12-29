@@ -25,6 +25,7 @@
     @return_frames = [0]
     @next_return_frame = 1
     @signal = {type: nil, value: nil, frame_id: nil, has_value: false}
+    @open_blocks = []
     # `Math.promote` / `Math.trap` / `Math.wrap` lexical overflow mode.
     # nil is the compiled default: wrapping i64 +/-/*, promoting untyped <<.
     @overflow_mode = nil
@@ -37,6 +38,7 @@
     @core_protected = false
     @type_tables_locked = false
     @method_tables_locked = false
+    @safe_calls = 0
     # Names of methods that take a block (note_block_method).
     @block_method_names = {}
     if argv_values == nil
@@ -374,6 +376,7 @@
     @method_stack = [nil]
     @return_frames = [0]
     @signal = {type: nil, value: nil, frame_id: nil, has_value: false}
+    @open_blocks = []
     @raised_value = nil
     @raised_message = nil
     @overflow_mode = spawn_mode
@@ -394,7 +397,7 @@
   # The per-goroutine part of the interpreter's state, in the order
   # restore_goroutine_context reinstalls it.
   -> goroutine_context
-    [@self_stack, @method_stack, @return_frames, @signal, @raised_value, @raised_message, @overflow_mode, @current_file, @at_node]
+    [@self_stack, @method_stack, @return_frames, @signal, @raised_value, @raised_message, @overflow_mode, @current_file, @at_node, @open_blocks]
 
   -> restore_goroutine_context(saved)
     @self_stack = saved[0]
@@ -406,6 +409,7 @@
     @overflow_mode = saved[6]
     @current_file = saved[7]
     @at_node = saved[8]
+    @open_blocks = saved[9]
     nil
 
   # Run the scheduler until no goroutine is live — the compiled end-of-main
@@ -833,6 +837,8 @@
       return eval_begin(node, env)
     if t == :rescue_expr
       return eval_rescue_expr(node, env)
+    if t == :safe_nav
+      return eval_safe_nav(node, env)
     if t == :yield
       return eval_yield(node, env)
     if t == :on_guard
@@ -1168,13 +1174,14 @@
     if block != nil
       return call_block1(block, elem)
     if args != nil && args.size() >= 1
+      raise "no block given" if args[0] == nil
       # A closure argument is the iteratee itself (paren-lambda spelling);
       # anything else is a method name to send (symbol-to-proc).
       cand = args[0]
       if type(cand) == "Array" && cand.size() == 2 && is_ast_node?(cand[1]) && ast_kind(cand[1]) == :block
         return call_block1(cand, elem)
       return dispatch_method(elem, "" + args[0].to_s(), [], nil, @env)
-    raise "expected a block or a method symbol"
+    raise "no block given"
 
   # ── Closed-form Σ (interpreter side) ────────────────────────────
   # If `f` is a Block whose body is an integer polynomial in its single
@@ -1389,6 +1396,7 @@
     if t == "Symbol"
       return value.to_s()
     if t == "Array"
+      return "<object>" if closure?(value)
       items = value.map -> (v)
         w_to_s(v)
       return "\[" + items.join(", ") + "]"
@@ -1406,7 +1414,7 @@
           m = lookup_method(obj_class, "to_s", 0)
           if m != nil
             return call_w_method(value, m, [], nil, @env)
-          return obj_class[:name] + " instance"
+          return "#<" + obj_class[:name] + ">"
       entries = value.keys().map -> (k)
         w_to_s(k) + ": " + w_to_s(value[k])
       return "{" + entries.join(", ") + "}"

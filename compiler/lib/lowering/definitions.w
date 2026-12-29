@@ -918,7 +918,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
             pname = param_runtime_name(p)
             if child_var_types[pname] == nil
               seed = param_infer_seed_type(obs[pidx])
-              if seed != nil
+              if seed != nil && (!is_machine_float_type(seed) || param_stays_float?(node, pname, child_var_types, mod))
                 child_var_types[pname] = seed
           pidx += 1
         if !definition_from_core?(node) && all_observed_params_int?(node.params, obs, child_var_types) && body_is_non_expanding_int?(node.body, node.params, node.name)
@@ -936,6 +936,15 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
       child_var_types[promote_names[pj]] = :i64
       pj += 1
   child_var_types
+
+# A parameter every caller passes a float may get a raw float slot only when
+# the body assigns it nothing but floats.
+-> param_stays_float?(node, name, known, mod)
+  if range_elision_assign_count(node.body, name) == 0
+    return true
+  assignments = {}
+  collect_scope_assignments(node.body, assignments)
+  assignments_store_type?(mod, assignments, known, name, :f64, {})
 
 # Return [raw-i64 ABI, narrow-int passthrough ABI] for one definition.  The
 # module prepass and body lowerer both call this exact predicate so source order
@@ -1622,6 +1631,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
         if !hcaptured
           child_var_types[hname] = param_hint_map[hname]
       hi += 1
+    settle_assigned_params(child_ctx, reassigned)
   pi = 0
   while pi < reassigned.size()
     pname = reassigned[pi]
@@ -2860,6 +2870,8 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   # kill facts for every other write they lower. Blocks build fresh ctxs
   # without the map, so a fact never crosses a closure boundary.
   reassigned = find_reassigned_params(body, param_names, child_ctx[:local_assignment_counts])
+  if reassigned.size() > 0
+    settle_assigned_params(child_ctx, reassigned)
   tag_facts = {}
   if node.is_class_method != true
     self_tag = overload_exact_tag_test(mod, class_name)

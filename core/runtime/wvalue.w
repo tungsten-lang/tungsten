@@ -471,7 +471,9 @@ fn __to_i64_slow(v) (i64) i64
     return 0
   if __wv_is_double?(v)
     return (__wv_unbox_f64(v)) ## i64
-  0
+  if v == 0
+    return 0
+  w_to_i64(ccall_nobox("w_fraction_to_int", v) ## i64)
 
 # An integer that compiled code needs as a machine word: a typed parameter, a
 # slot of an integer array. Unlike an explicit `## i64`, it converts nothing.
@@ -511,8 +513,8 @@ fn w_to_u64(v) (i64) u64
   if v == 2
     return 1 ## u64
   if __wv_is_double?(v)
-    return ((__wv_unbox_f64(v)) ## i64) ## u64
-  0 ## u64
+    return (__wv_unbox_f64(v)) ## u64
+  w_to_i64(v) ## u64
 
 fn w_float(d) (f64) i64
   Tungsten.export!("w_float", "i64(double)")

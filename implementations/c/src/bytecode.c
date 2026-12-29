@@ -652,7 +652,9 @@ static size_t opcode_size(uint8_t op) {
     case TC_OP_LOAD_LOCAL: return 5;     // op + u32 slot
     case TC_OP_STORE_LOCAL: return 5;    // op + u32 slot
     case TC_OP_JUMP: return 5;           // op + u32 target
-    case TC_OP_JUMP_IF_FALSE: return 5;  // op + u32 target
+    case TC_OP_JUMP_IF_FALSE:
+    case TC_OP_AND_JUMP:
+    case TC_OP_OR_JUMP: return 5;       // op + u32 target
     case TC_OP_CALL:
     case TC_OP_CALL_DISCARD: return 13;  // op + u32 name_id + u32 argc + u32 has_recv
     case TC_OP_ARRAY: return 5;          // op + u32 count
@@ -945,7 +947,7 @@ void tc_chunk_peephole(TcChunk *chunk) {
   size_t ip = 0;
   while (ip < chunk->count) {
     uint8_t op = chunk->code[ip];
-    if (op == TC_OP_JUMP || op == TC_OP_JUMP_IF_FALSE) {
+    if (op == TC_OP_JUMP || op == TC_OP_JUMP_IF_FALSE || op == TC_OP_AND_JUMP || op == TC_OP_OR_JUMP) {
       uint32_t t = (uint32_t)chunk->code[ip + 1] | ((uint32_t)chunk->code[ip + 2] << 8) |
                    ((uint32_t)chunk->code[ip + 3] << 16) | ((uint32_t)chunk->code[ip + 4] << 24);
       if (t <= chunk->count) is_target[t] = 1;
@@ -1175,6 +1177,8 @@ static const char *op_name(uint8_t op) {
     case TC_OP_RETURN: return "RETURN";
     case TC_OP_JUMP: return "JUMP";
     case TC_OP_JUMP_IF_FALSE: return "JUMP_IF_FALSE";
+    case TC_OP_AND_JUMP: return "AND_JUMP";
+    case TC_OP_OR_JUMP: return "OR_JUMP";
     case TC_OP_CALL: return "CALL";
     case TC_OP_CALL_DISCARD: return "CALL_DISCARD";
     case TC_OP_ARRAY: return "ARRAY";
@@ -1271,7 +1275,7 @@ void tc_dump_bytecode(const TcChunk *chunk) {
       uint32_t id = read_u32(chunk->code, &ip);
       printf(" %u", id);
       if (id < chunk->local_count) printf(" ; %s", chunk->locals[id].name);
-    } else if (op == TC_OP_JUMP || op == TC_OP_JUMP_IF_FALSE) {
+    } else if (op == TC_OP_JUMP || op == TC_OP_JUMP_IF_FALSE || op == TC_OP_AND_JUMP || op == TC_OP_OR_JUMP) {
       printf(" %u", read_u32(chunk->code, &ip));
     } else if (op == TC_OP_CALL || op == TC_OP_CALL_DISCARD) {
       uint32_t name = read_u32(chunk->code, &ip);

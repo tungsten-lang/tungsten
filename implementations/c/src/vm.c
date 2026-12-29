@@ -3336,6 +3336,8 @@ int tc_vm_run_args_status(const TcChunk *chunk, int argc, char **argv, TcValue *
     [TC_OP_POP]           = &&L_POP,
     [TC_OP_JUMP]          = &&L_JUMP,
     [TC_OP_JUMP_IF_FALSE] = &&L_JUMP_IF_FALSE,
+    [TC_OP_AND_JUMP]      = &&L_AND_JUMP,
+    [TC_OP_OR_JUMP]       = &&L_OR_JUMP,
     [TC_OP_CALL]          = &&L_CALL,
     [TC_OP_CALL_DISCARD]  = &&L_CALL_DISCARD,
     [TC_OP_ARRAY]         = &&L_ARRAY,
@@ -4682,6 +4684,24 @@ int tc_vm_run_args_status(const TcChunk *chunk, int argc, char **argv, TcValue *
         uint32_t target = read_u32_at(&chunk->code[vm.ip]);
         TcValue value = vm.stack[--vm.sp];
         vm.ip = falsey(value) ? target : vm.ip + 4;
+        NEXT();
+      }
+      L_AND_JUMP: {
+        if (falsey(vm.stack[vm.sp - 1])) {
+          vm.ip = read_u32_at(&chunk->code[vm.ip]);
+        } else {
+          vm.sp--;
+          vm.ip += 4;
+        }
+        NEXT();
+      }
+      L_OR_JUMP: {
+        if (falsey(vm.stack[vm.sp - 1])) {
+          vm.sp--;
+          vm.ip += 4;
+        } else {
+          vm.ip = read_u32_at(&chunk->code[vm.ip]);
+        }
         NEXT();
       }
       // L_CALL and L_CALL_DISCARD share their implementation via

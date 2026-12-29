@@ -545,8 +545,11 @@
     raw = "" + ast_get(node, :raw).to_s()
     parsed = interp_parse_duration(raw)
     if parsed[:mode] == 0
-      return ccall("w_duration_ns", parsed[:ns])
-    ccall("w_duration_months_ms", parsed[:months], parsed[:ms])
+      ns = parsed[:ns] ## i64
+      return ccall("w_duration_ns", ns)
+    months = parsed[:months] ## i64
+    ms = parsed[:ms] ## i64
+    ccall("w_duration_months_ms", months, ms)
 
   # Mirror of lowering/literals.w parse_duration — kept local so the
   # interpreter does not depend on the lowering chain.
@@ -1159,7 +1162,22 @@
       else
         pending = err
     if ast_get(node, :ensure_body) != nil
+      # What is on its way out here outlives the signals and errors of the
+      # ensure body.
+      type = @signal[:type]
+      value = @signal[:value]
+      frame_id = @signal[:frame_id]
+      has_value = @signal[:has_value]
+      raised = @raised_value
+      message = @raised_message
       evaluate_body(ast_get(node, :ensure_body), env)
+      if pending != nil
+        @signal[:type] = type
+        @signal[:value] = value
+        @signal[:frame_id] = frame_id
+        @signal[:has_value] = has_value
+        @raised_value = raised
+        @raised_message = message
     if pending != nil
       @at_node = failed_at
       raise pending

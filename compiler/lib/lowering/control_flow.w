@@ -1873,9 +1873,59 @@
   ctx[:unboxed_vars] = prev_unboxed
   nil
 
+# A loop over a range of machine integers counts in a raw slot, and the rest
+# of the scope reads a boxed variable. `with_var_read_elsewhere?` tells whether
+# anything there reads it at all: other statements, the scope around a block,
+# or a function that reads the top-level variable.
+-> with_var_read_elsewhere?(ctx, name)
+  if captured_from_parent?(ctx, name) || with_sets_global?(ctx, name)
+    return true
+  if ctx[:with_reads] == nil
+    ctx[:with_reads] = {}
+  if ctx[:with_reads][name] == nil
+    ctx[:with_reads][name] = reads_outside_with?(ctx[:fn_body] || ctx[:top_level_body], name)
+  ctx[:with_reads][name]
+
+-> with_sets_global?(ctx, name)
+  evr = ctx[:mod][:extern_var_refs]
+  stores_top_level?(ctx, name) && ctx[:mod][:top_level_vars][name] == true && (evr == nil || evr[name] == true)
+
+-> reads_outside_with?(node, name)
+  if node == nil
+    return false
+  if type(node) == "Array"
+    i = 0
+    while i < node.size()
+      if reads_outside_with?(node[i], name)
+        return true
+      i += 1
+    return false
+  if !is_ast_node?(node)
+    return false
+  k = ast_kind(node)
+  if k in (:method_def :fn_def :class_def :module_def :trait_def)
+    return false
+  if k in (:on_guard :fastmath_block :strictmath_block :overflow_block)
+    return reads_outside_with?(node[:body], name)
+  if k == :var || (k == :call && node.receiver == nil && node.name == name)
+    return node.name == name
+  if k == :assign && ast_kind(node.target) == :var
+    return reads_outside_with?(node.value, name)
+  if k == :with
+    own = false
+    i = 0
+    while i < node.bindings.size()
+      if reads_outside_with?(node.bindings[i][1], name)
+        return true
+      own = own || node.bindings[i][0].name == name
+      i += 1
+    return !own && reads_outside_with?(node.body, name)
+  reads_outside_with?(ast_children_nested(node), name)
+
 -> lower_with(ctx, node, as_expr = false, block_param = false)
   wfn = ctx[:func]
   own = nil
+  outward = []
   materialize_bindings(ctx)
   bindings = node.bindings
 
@@ -1961,12 +2011,30 @@
     # The bounds are lowered: from here on the name belongs to the block.
     if block_param
       own = shadow_block_params(ctx, [name])
+    elsif is_machine_int_type(from_type) && !(ctx[:var_types][name] != nil && is_raw_int_storage_type(ctx[:var_types][name])) && with_var_read_elsewhere?(ctx, name)
+      slot_type = "i64"
+      if range_elision_assign_count(node.body, name) == 0
+        outward.push(info)
+        info[:outer_slot] = ensure_var_slot(wfn, name)
+      else
+        # The loop body assigns it too: one boxed variable for both.
+        info[:boxed_type] = from_type
+        from_type = nil
     ensure_var_slot(wfn, name, slot_type)
     info[:start_raw] = start_raw
     info[:end_raw] = end_raw
     info[:cmp_op] = cmp_op
     info[:unbounded] = unbounded
     info[:from_type] = from_type
+    i += 1
+
+  # Every bound is lowered: count in a slot of the loop's own.
+  i = 0
+  while i < outward.size()
+    info = outward[i]
+    info[:sets_global] = with_sets_global?(ctx, info[:name])
+    info[:own] = shadow_block_params(ctx, [info[:name]])
+    ensure_var_slot(wfn, info[:name], machine_slot_type(info[:from_type]))
     i += 1
 
   # One result for the whole product. An empty loop yields nil and next
@@ -2031,12 +2099,26 @@
       elem = next_temp(wfn)
       emit_wire_call_direct_i64(wfn, nil, [info[:source], phi_reg], nil, nil, "w_array_get_i64", nil, nil, elem)
       emit_wire_store_i64(wfn, slot, elem)
+      if with_sets_global?(ctx, info[:name])
+        emit_store_global_unless_const(wfn, ctx, info[:name], elem)
       with_var_types.delete(info[:name])
     elsif is_machine_int_type(info[:from_type])
       emit_machine_store(wfn, info[:from_type], slot, phi_reg)
+      if info[:outer_slot] != nil
+        boxed = ensure_i64_value(wfn, typed_value(raw_machine_value_type(info[:from_type]), phi_reg))
+        emit_wire_store_i64(wfn, info[:outer_slot], boxed)
+        if info[:sets_global]
+          emit_store_global_unless_const(wfn, ctx, info[:name], boxed)
+    elsif info[:boxed_type] != nil
+      boxed = ensure_i64_value(wfn, typed_value(raw_machine_value_type(info[:boxed_type]), phi_reg))
+      emit_wire_store_i64(wfn, slot, boxed)
+      if with_sets_global?(ctx, info[:name])
+        emit_store_global_unless_const(wfn, ctx, info[:name], boxed)
     else
       boxed_tv = nanbox_int_emit(wfn, phi_reg)
       emit_wire_store_i64(wfn, slot, boxed_tv[:value])
+      if with_sets_global?(ctx, info[:name])
+        emit_store_global_unless_const(wfn, ctx, info[:name], boxed_tv[:value])
     if ctx[:bindings][info[:name]] != nil
       ctx[:bindings][info[:name]] = nil
     # Infer iteration variable type from range bounds
@@ -2085,6 +2167,10 @@
     else
       with_var_types[info[:name]] = with_saved_types[i]
     i -= 1
+  i = outward.size() - 1
+  while i >= 0
+    restore_block_params(ctx, outward[i][:own])
+    i -= 1
   ctx[:unboxed_vars] = with_outer_unboxed
   if own != nil
     restore_block_params(ctx, own)
@@ -2097,11 +2183,9 @@
 -> signal_block_exit(ctx, frame_reg, val_reg)
   wfn = ctx[:func]
   # Run the ensure bodies of begin regions opened inside this block
-  # function that the non-local return abandons (spec 4.6.5). eh_base is
-  # the current depth: only interleaved pops are needed here — the
-  # signal's longjmp restores w_exception_stack to the target frame's
-  # snapshot itself.
-  emit_transfer_unwind(ctx, wfn, 0, wfn[:eh_depth])
+  # function that the non-local return abandons (spec 4.6.5), and drop all
+  # its handlers: the runtime runs those still standing (__leave_to).
+  emit_transfer_unwind(ctx, wfn, 0, 0)
   if block_terminated(wfn)
     return nil
   # This longjmp never reaches the block function's ret/finalizer, so clean
@@ -2117,6 +2201,9 @@
   if loop_info == nil && ctx[:break_frame] != nil
     frame = lower_var(ctx, Tungsten:AST:Var.new(ctx[:break_frame]))
     return signal_block_exit(ctx, ensure_i64_value(wfn, frame), w_nil.to_s())
+  # A lambda, a thread or a goroutine belongs to no call: break leaves it.
+  if loop_info == nil && ctx[:is_block] == true
+    return lower_next(ctx)
   if loop_info != nil
     if loop_info[:before_body] != nil
       materialize_bindings_since(ctx, loop_info[:before_body])
@@ -3270,10 +3357,13 @@
   # Bare untyped rescue (`rescue_var == nil`) that does not re-raise after
   # `ensure` ignores the exception payload completely. Push a discard-marked
   # frame so runtime raise sites skip error-object allocation & formatting.
-  discard_err = node.rescue_var == nil && !(node.rescue_body == nil && node.ensure_body != nil)
+  # An `ensure` always asks what it caught: the exit of a block passes through.
+  discard_err = node.rescue_var == nil && node.ensure_body == nil
   push_fn = discard_err ? "w_exception_push_discard" : "w_exception_push"
+  if node.ensure_body != nil
+    push_fn = "w_exception_push_ensure"
 
-  # Push exception frame: buf = w_exception_push() / w_exception_push_discard()
+  # Push exception frame: buf = push_fn()
   buf = next_temp(wfn)
   emit_wire_call_direct_ptr(wfn, [], push_fn, buf)
 
@@ -3352,6 +3442,8 @@
   if node.rescue_var != nil
     ptr = ensure_var_slot(wfn, node.rescue_var)
     emit_wire_store_i64(wfn, ptr, err)
+    if stores_top_level?(ctx, node.rescue_var) && ctx[:mod][:top_level_vars][node.rescue_var] == true
+      emit_store_global_unless_const(wfn, ctx, node.rescue_var, err)
   rescue_recycle_depth = wfn[:scope_recycle_stack].size()
   emit_scope_push(wfn, rescue_sid, node.rescue_body)
   # A raise INSIDE the rescue body must still run this begin's ensure before
@@ -3365,7 +3457,7 @@
   rescue_fail_label = nil
   if rescue_guard
     guard_buf = next_temp(wfn)
-    emit_wire_call_direct_ptr(wfn, [], "w_exception_push", guard_buf)
+    emit_wire_call_direct_ptr(wfn, [], "w_exception_push_ensure", guard_buf)
     guard_sj = next_temp(wfn)
     emit_wire_setjmp(wfn, guard_buf, guard_sj)
     guard_cmp = next_temp(wfn)
@@ -3374,6 +3466,8 @@
     rescue_fail_label = next_label(wfn, "rescue.fail")
     emit_wire_cond_br(wfn, guard_cmp, rescue_fail_label, nil, rescue_body_label)
     start_block(wfn, rescue_body_label)
+    # No rescue for a block's exit: on to the handler just pushed.
+    emit_wire_call_direct_void(wfn, [err], "w_leave_again")
     wfn[:eh_depth] = wfn[:eh_depth] + 1
     eh_discard_push(wfn, false)
   if node.rescue_body != nil

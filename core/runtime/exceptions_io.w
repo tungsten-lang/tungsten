@@ -13,7 +13,8 @@
     u8  heap_owned
     u8  on_stack
     u8  discard_error
-    u8[5] _pad
+    u8  runs_ensure
+    u8[4] _pad
 
 # Tail of WBlockReturnFrame immediately after `jmp_buf buf`.
 + WBlockReturnTail
@@ -141,6 +142,7 @@ fn w_exception_frame_push(frame) (i64) i64
   ft$heap_owned = 0
   ft$on_stack = 1
   ft$discard_error = 0
+  ft$runs_ensure = 0
   ccall_nobox("__rt_exc_stack_set", frame)
   0
 
@@ -164,6 +166,15 @@ fn w_exception_push_discard() i64
   Tungsten.inline!
   frame = w_exception_push()
   WExceptionFrameTail.at(frame + __jmpbuf_bytes())$discard_error = 1
+  frame
+
+# A frame whose handler runs an `ensure` body. A `return` or `break` out of a
+# block stops there on its way out (__leave_to).
+fn w_exception_push_ensure() i64
+  Tungsten.export!("w_exception_push_ensure", "ptr")
+  Tungsten.inline!
+  frame = w_exception_push()
+  WExceptionFrameTail.at(frame + __jmpbuf_bytes())$runs_ensure = 1
   frame
 
 fn w_exception_wants_error() i64
@@ -546,6 +557,7 @@ fn w_reraise(msg) (i64) i64
   Tungsten.export!("w_reraise", "void")
   Tungsten.cold!
   Tungsten.noinline!
+  w_leave_again(msg)
   tls = WRtCoreTls.at(__rt_tls())
   if msg != 0 && (tls$loc_error ## i64) != msg
     # another error was raised and caught in between
@@ -692,7 +704,7 @@ fn w_block_return_signal(buf_bits, val) (i64, i64) i64
   Tungsten.export!("w_block_return_signal", "void(i64,i64)")
   Tungsten.cold!
   if buf_bits == 0
-    return w_raise_cstr_msg("RuntimeError: unexpected return from block")
+    return w_raise_error_value(wvalue_bits("RuntimeError"), wvalue_bits("unexpected return from block"))
   jb = __jmpbuf_bytes()
   tls_addr = __rt_tls()
   tls = WRtCoreTls.at(tls_addr)
@@ -700,23 +712,51 @@ fn w_block_return_signal(buf_bits, val) (i64, i64) i64
   target = buf_bits & 0xFFFF_FFFF_FFFF
   tt = WBlockReturnTail.at(target + jb)
   if tt$active == 0 || (tag != 0 && tag != ((tt$gen ## i64) & 0xFFFF))
-    return w_raise_cstr_msg("RuntimeError: cannot return from block after enclosing function has exited")
+    return w_raise_error_value(wvalue_bits("RuntimeError"), wvalue_bits("cannot return from block after enclosing function has exited"))
   f = tls$block_return_stack ## i64
   while f != 0 && f != target
     f = WBlockReturnTail.at(f + jb)$prev ## i64
   if f == 0
-    return w_raise_cstr_msg("RuntimeError: block return target is no longer active")
+    return w_raise_error_value(wvalue_bits("RuntimeError"), wvalue_bits("block return target is no longer active"))
+  tt$val = val ## u64
+  __leave_to(target)
+
+# Leave every frame above `target` and go on there. Handlers in between that
+# run an `ensure` come first: each is entered as for an error, with an exit
+# mark in its place (tag 0xFFF7, which no value has), and passes the mark on
+# through w_leave_again when its body is done. Handlers that only rescue are
+# dropped.
+fn __leave_to(target) (i64) i64
+  Tungsten.cold!
+  Tungsten.noinline!
+  jb = __jmpbuf_bytes()
+  tls_addr = __rt_tls()
+  tls = WRtCoreTls.at(tls_addr)
+  tt = WBlockReturnTail.at(target + jb)
+  target_es = tt$exception_stack ## i64
+  es = ccall_nobox("__rt_exc_stack_get") ## i64
+  while es != target_es && es != 0
+    if WExceptionFrameTail.at(es + jb)$runs_ensure != 0
+      return __raise((0xFFF7_0000_0000_0000 ## i64) | target)
+    w_exception_pop()
+    es = ccall_nobox("__rt_exc_stack_get") ## i64
   while tls$block_return_stack != 0 && (tls$block_return_stack ## i64) != target
     cur = tls$block_return_stack ## i64
     __br_deactivate(tls_addr, jb, cur)
     tls$block_return_stack = WBlockReturnTail.at(cur + jb)$prev
     __br_free(cur, jb)
-  target_es = tt$exception_stack ## i64
-  while ccall_nobox("__rt_exc_stack_get") != target_es && ccall_nobox("__rt_exc_stack_get") != 0
-    w_exception_pop()
   __cleanup_unwind_to(tls_addr, tt$cleanup_depth ## i64)
-  tt$val = val ## u64
   _longjmp(target, 1)
+  0
+
+# What a handler caught: an error, for which this does nothing, or the mark of
+# an exit that has to go on.
+fn w_leave_again(err) (i64) i64
+  Tungsten.export!("w_leave_again", "void")
+  Tungsten.cold!
+  Tungsten.noinline!
+  if ((err ## u64) >> 48) == 0xFFF7
+    __leave_to(err & 0xFFFF_FFFF_FFFF)
   0
 
 fn w_enable_catchable_die() i64

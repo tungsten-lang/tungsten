@@ -223,6 +223,9 @@
     parse_multiplication_from(parse_power())
 
   -> parse_multiplication_from(left)
+    # `*init, last = a` on the line after a block starts a statement.
+    if @current_type == TOK_STAR && @pos > 0 && parser_tok_type(@packed_tokens[@pos - 1]) == TOK_DEDENT
+      return left
     # Dot-prefix elementwise: `.* ./` share multiplication
     # precedence with their scalar counterparts.
     while @current_type in (TOK_STAR TOK_SLASH TOK_PERCENT T_DOT_STAR T_DOT_SLASH T_DOT_PRODUCT TOK_CROSS_PRODUCT TOK_HADAMARD TOK_KRONECKER)

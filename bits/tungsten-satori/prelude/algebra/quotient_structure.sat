@@ -49,6 +49,43 @@ prop_structure diagram.Structure (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) 
     cx.codim P n = 3 ∧ ∃ h x y a b c, fund.Triple n B P T (e 0) h x y ∧ fund.Module n B P h x y a b c ∧
       ∀ u v, cx.block n u → cx.block n v → fund.action n B P a b c u v
 
++ diagram.assemble (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r)
+    (l m : ℕ) (count : cx.codim T n = m) (pos : 0 < l) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) l e)
+    (x d : ℕ → (ℕ → ℂ)) (N : ∀ i < l, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i))
+    (G : tree.Graph l (fun i j => 0-complex.re (e j (x i))) (fun i => complex.re (K (d i) r))) :
+    diagram.Nodes n B P K T r l m e x d
+  have X : ∀ i < l, base.Axis n B P K T (e i) (x i) := by intro i hi; exact (N i hi).1
+  obtain ⟨c,b,p,F⟩ := tree.order l _ _ G (by omega)
+  obtain ⟨k,E,z,frame,joint,small⟩ := R.basis
+  have determined := lift.determine n B P S K T R sys zero r D l e L x d N
+  refine ⟨N,G,tree.derive l _ _ G,⟨c,b,p,F,family.recognize l _ _ G c b p F⟩,
+    ⟨S,determined,k,E,z,frame⟩,walk.generate n B P S K T R sys zero r D l e L x X determined,
+    cs.decompose n B P S K T R zero r D.regular,
+    (by intro y w H; exact cs.derive n B P S K T R sys zero r D l e L x d y w N H),
+    weight.realize n B P S K T R sys zero r D l e L x d N,?_,
+    invt.complete n B P S K T R sys zero r D l e L x X,?_,?_,?_,?_⟩
+  · intro a labels k v next ok
+    have table := stock.lift n B P K T r l e L x d N a labels k v next ok
+    refine ⟨?_,invt.list n B P S K T R sys zero r D l e L x X k _ table,?_⟩
+    · rw [← count]
+      exact invt.count n B P S K T R sys zero r D l e L x X k _ table
+    intro row j mark
+    exact stock.fundamental n B P S K T R sys zero r D l e L x d N a labels k v next ok row j mark
+  · intro k f A
+    rw [← count]
+    exact invt.count n B P S K T R sys zero r D l e L x X k f A
+  · intro t order
+    rw [← count]
+    exact signed.analyze n B P S K T R sys zero r D l e L x d N t order
+  · intro path
+    rw [← count]
+    exact chain.analyze n B P S K T R sys zero r D l e L x d N (fun i j => 0-complex.re (e j (x i))) (by intro k j; rfl) _ G (by omega) path
+  intro j hj k v table
+  have diag : ∀ b < l, 0-complex.re (e b (x b)) = -2 := by
+    intro b hb
+    rw [(X b hb).unit,rs.two,complex.add_re,complex.one_re]; ring
+  exact mini.build l _ _ G diag j k v table
+
 + diagram.analyze (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) : ∃ l m, diagram.Structure n B P K T r l m
   obtain ⟨l,m,C,cost,count⟩ := size.derive n B P S K T R sys zero r D
   obtain ⟨z,M⟩ := adj.highest n B P S K T R sys zero r D
@@ -57,36 +94,7 @@ prop_structure diagram.Structure (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) 
     obtain ⟨x,d,N,G⟩ := tree.realize n B P S K T R sys zero r D l e L
     have X : ∀ i < l, base.Axis n B P K T (e i) (x i) := by intro i hi; exact (N i hi).1
     obtain ⟨i,hi,pos⟩ := invt.pivot n B P S K T R sys zero r D l e L x X z M.1
-    obtain ⟨c,b,p,F⟩ := tree.order l _ _ G (by omega)
-    obtain ⟨k,E,z,frame,joint,small⟩ := R.basis
-    have determined := lift.determine n B P S K T R sys zero r D l e L x d N
-    refine ⟨x,d,N,G,tree.derive l _ _ G,⟨c,b,p,F,family.recognize l _ _ G c b p F⟩,
-      ⟨S,determined,k,E,z,frame⟩,walk.generate n B P S K T R sys zero r D l e L x X determined,
-      cs.decompose n B P S K T R zero r D.regular,
-      (by intro y w H; exact cs.derive n B P S K T R sys zero r D l e L x d y w N H),
-      weight.realize n B P S K T R sys zero r D l e L x d N,?_,
-      invt.complete n B P S K T R sys zero r D l e L x X,?_,?_,?_,?_⟩
-    · intro a labels k v next ok
-      have table := stock.lift n B P K T r l e L x d N a labels k v next ok
-      refine ⟨?_,invt.list n B P S K T R sys zero r D l e L x X k _ table,?_⟩
-      · rw [← count]
-        exact invt.count n B P S K T R sys zero r D l e L x X k _ table
-      intro row j mark
-      exact stock.fundamental n B P S K T R sys zero r D l e L x d N a labels k v next ok row j mark
-    · intro k f A
-      rw [← count]
-      exact invt.count n B P S K T R sys zero r D l e L x X k f A
-    · intro t order
-      rw [← count]
-      exact signed.analyze n B P S K T R sys zero r D l e L x d N t order
-    · intro path
-      rw [← count]
-      exact chain.analyze n B P S K T R sys zero r D l e L x d N (fun i j => 0-complex.re (e j (x i))) (by intro k j; rfl) _ G (by omega) path
-    intro j hj k v table
-    have diag : ∀ b < l, 0-complex.re (e b (x b)) = -2 := by
-      intro b hb
-      rw [(X b hb).unit,rs.two,complex.add_re,complex.one_re]; ring
-    exact mini.build l _ _ G diag j k v table
+    exact ⟨x,d,diagram.assemble n B P S K T R sys zero r D l m count (by omega) e L x d N G⟩
   obtain ⟨v,V,live,line⟩ := sys.lines z M.1.1
   refine ⟨z,v,M,V,live,?_,?_⟩
   · intro w x W X

@@ -34,7 +34,7 @@
       terms.push("([z] [j])*([x] [j])")
     sum_tree(terms)
 
-  -> emit(@carrier = nil,classified = false)
+  -> emit(@carrier = nil,classified = false,bounds_only = false)
     s = @name
     if @generators == nil
       raise "form: singular generator transport"
@@ -58,7 +58,7 @@
     pullback("generators","pullGenerators",@generators)
     pullback("forward","pullForward",@chart)
     if @carrier != nil
-      carrier_bound(classified)
+      carrier_bound(classified,bounds_only)
     elsif @d == 4
       basis_bound()
       source_bound()
@@ -93,8 +93,6 @@
       @lines.push("    (L : sl2.Lie.[@kind] mix o c br) (n : ℕ) (D : sl2.Dimension.[@kind] mix o n)")
       if law == "diagramBound"
         @lines.push("    (zero : β) (theory : cx.recognition n zero)")
-      elsif law == "rootBound"
-        @lines.push("    (zero : β) (theory : torus.recognition n zero)")
       elsif law == "smallBound"
         @lines.push("    (small : "+abstract_floor().to_s+" ≤ n → n < [@carrier] →")
         @lines.push("      ∃ (m : ℝ → ℝ → β → β → β) (zero : β) (d : ℕ → β → ℝ) (R : α → β → β) (dim r : ℕ),")
@@ -301,9 +299,9 @@
   -> linear_floor()
     @d == 6 ? 7 : 5
 
-  # Recover the triple and highest vector just once. Keep the absolute
-  # interval independent of both conditional proofs of sharpness.
-  -> carrier_bound(classified)
+  # Recover the triple and highest vector once. The interval and the
+  # sharp bound share the original input maps and simplicity hypotheses.
+  -> carrier_bound(classified,bounds_only)
     s = @name
     source_inputs("marked")
     k = @d-1
@@ -406,12 +404,13 @@
       @lines.push(mark+"L.space"+args)
       @lines.push("  have bounds := cx.bound.[@kind] mix o c br L n B P p Q zero theory e f h v t1 t2 t3 live t4 [k] t5 [@carrier] (by [branch]; constructor <;> rfl)")
       @lines.push("  omega")
-      @lines.push("-- [@grade] minimum assuming complex diagram recognition [@carrier]")
+    if !bounds_only
+      @lines.push("-- [@grade] sharp simple dimension bound [@carrier] from the input embeddings")
       assumptions("rootBound",s+".sourceBracket",s+".sourceAction")
       @lines.push("  obtain ⟨B,P,p,K,T,Q,R,C,central,system,analysis,liveForm⟩ := [@grade].cartanDecomposition mix o c br L n D"+args)
       @lines.push(mark+"L.space"+args)
-      @lines.push("  have data := torus.read n B P Q.quotient K T R zero theory C central system analysis")
-      @lines.push("  have bounds := cx.lower.[@kind] mix o c br L n B P p Q zero data e f h v t1 t2 t3 live t4 [k] t5 [@carrier] (by [branch]; constructor <;> rfl)")
+      @lines.push("  have data := torus.read n B P Q.quotient K T R system central analysis")
+      @lines.push("  have bounds := torus.lower.[@kind] mix o c br L n B P p Q data e f h v t1 t2 t3 live t4 [k] t5 [@carrier] (by [branch]; constructor <;> rfl)")
       @lines.push("  omega")
 
   # When one copy attains m+d, use the computed projector to prove

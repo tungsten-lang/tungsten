@@ -569,13 +569,17 @@ use injectivity of the input module and derive the independence of the
 two summands using a [finite rank argument](prelude/algebra/sl2_rank.sat).
 
 For the [binary quintic and octic](benchmarks/discovery/EXCEPTIONAL.md#binary-quintic-and-octic),
-`--prove-input --bounds` proves the minimum dimension lies in **18–36**
-and **15–24**, respectively. The [lower bounds](prelude/algebra/sl2_gap.sat)
-use simplicity, the input embeddings and Jacobi over ℚ or ℝ. The
-[upper bounds](lib/natural_bracket.w) give explicit simple brackets.
-`--prove-input --classified` also proves the sharp lower bounds of
-36 and 24 under additional hypotheses. Satori can now derive
-[carrier.Matrix](prelude/algebra/sl2_carrier.sat) from simplicity and
+plain `--prove-input` proves minimum simple extension dimensions of
+**36** and **24** over ℚ or ℝ. The generated `rootBound` uses the
+original input maps, their linearity, injectivity on the module,
+the source bracket and action identities, finite dimension and
+`sl2.Lie` (including simplicity). The [explicit brackets](lib/natural_bracket.w)
+attain the two bounds.
+
+Use `--bounds` to stop at the cheaper [intervals](prelude/algebra/sl2_gap.sat)
+18–36 and 15–24. Use `--classified` to include alternative conditional
+proofs and the fundamental modules of the two witnesses. One alternative
+derives [carrier.Matrix](prelude/algebra/sl2_carrier.sat) from simplicity and
 [a small real representation with a compatible form](prelude/algebra/sl2_realization.sat).
 The [pairing theorem](prelude/algebra/sl2_form.sat) constructs the
 required pairing for any finite-dimensional real split sl₂ action.
@@ -583,14 +587,12 @@ The [linear bound](prelude/algebra/sl2_linear.sat) proves that any
 nonzero representation of a competitor needs at least **7** or **5**
 dimensions over its representation field, real or complex.
 
-Both modes now [construct a simple complex quotient](prelude/algebra/sl2_scalar.sat)
+All three modes [construct a simple complex quotient](prelude/algebra/sl2_scalar.sat)
 from the source Lie algebra and its finite frame. The projection is
 faithful on the original algebra. For a real source of dimension n,
 [conjugation](prelude/algebra/sl2_descent.sat) forces the quotient
-dimension to be n or n/2. In `--classified` mode the
-[diagram proof](prelude/algebra/sl2_diagram.sat) excludes dimensions
-**18–35** and **15–23** under an explicit hypothesis supplying Cartan
-data and standard modules for small complex simple algebras.
+dimension to be n or n/2. The [diagram proof](prelude/algebra/sl2_diagram.sat)
+excludes competitors in dimensions **18–35** and **15–23**.
 
 The generated `rootDecomposition` proves that the quotient has a
 [nondegenerate Killing form](prelude/algebra/sl2_killing.sat) and a
@@ -603,7 +605,7 @@ root spaces, integral pairings and reflection closure. Satori
 [chooses simple roots](prelude/algebra/simple_roots.sat), constructs
 their [dual basis and fundamental weights](prelude/algebra/simple_basis.sat)
 and [proves the diagram is connected](prelude/algebra/connected_dynkin.sat).
-Both modes derive [the graph and dimension](prelude/algebra/quotient_structure.sat)
+All three modes derive [the graph and dimension](prelude/algebra/quotient_structure.sat)
 of the arbitrary simple quotient. Satori constructs an
 [ordered path or fork](prelude/algebra/dynkin_order.sat). Directed bonds
 and arm lengths determine the [possible families](prelude/algebra/dynkin_family.sat)
@@ -637,13 +639,16 @@ a self-dual module and pairs the other modules with their duals.
 For the reconstructed C₄ and A₄ brackets, `--classified` also
 [builds every fundamental representation](lib/fundamental_module.w).
 The proofs check the action, highest weight, irreducibility and invariant
-pairing of each module. For arbitrary competitors below complex
-dimension 36, `torus.recognition` now takes compatible numbering,
-exceptional root inventories and coordinates for the real carrier.
-Satori constructs the required actions and forms from
-[12 checked models](prelude/algebra/highest_tables.sat). These
-[remaining assumptions](benchmarks/discovery/EXCEPTIONAL.md#killing-form-and-root-spaces)
-still make the sharp lower bounds conditional.
+pairing of each module.
+
+For arbitrary competitors below complex dimension 36, the theorem
+`torus.recognition` [numbers the diagram](prelude/algebra/dynkin_numbering.sat)
+and [reorders the quotient's roots, coroots and duals](prelude/algebra/quotient_numbering.sat).
+It uses [checked exceptional root inventories](prelude/algebra/exceptional_inventory.sat)
+and [12 highest-weight models](prelude/algebra/highest_tables.sat).
+Satori [builds the representation space](prelude/algebra/highest_coordinates.sat)
+as a product of complex lines. The sharp bound requires no additional
+classification, representation or coordinate hypotheses.
 
 Satori derives the [Chevalley–Serre relations](prelude/algebra/chevalley_serre.sat)
 and [triangular decomposition](prelude/algebra/triangular_decomposition.sat)
@@ -671,7 +676,7 @@ Satori [constructs unitary examples](lib/unitary_certificate.w) with
 the input embeddings in su(4,3) and su(3,2). Their defining complex
 representations attain the linear bounds. The real dimension limits are detailed
 in the [benchmark notes](benchmarks/discovery/EXCEPTIONAL.md#unitary-competitors).
-Plain `--prove-input` still requires an unconditional exact minimum.
+The proof of `rootBound` uses the complex quotient in both cases.
 
 The [decomposition prelude](prelude/algebra/lie_decomposition.sat)
 constructs the Killing pairing over ℚ and ℝ from a finite dual frame.

@@ -194,6 +194,20 @@ prop_structure tree.Graph (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) 
   apply base.perp n B P S K T R _ _ _ _ Y Z
   rw [f _ J.1,rev]
 
++ tree.graph (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (m : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) m e)
+    (x d : ℕ → (ℕ → ℂ)) (N : ∀ i < m, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i)) :
+      tree.Graph m (fun i j => 0-complex.re (e j (x i))) (fun i => complex.re (K (d i) r))
+  refine ⟨?_,?_,tree.cut n B P S K T R sys r D m e L x d N⟩
+  · intro i hi p k walk
+    obtain ⟨z,Z,lt,non,off⟩ := tree.deduct n B P S K T R sys r D m e L x d N i hi p k walk
+    have pos := tree.chamber n B P S K T R sys r D z Z non
+    linarith
+  intro i hi j hj ne
+  obtain ⟨u,v,H,J,Q⟩ := D.edges _ _ _ _ (L.good i hi) (L.good j hj) (tree.diff T _ m e L i j hi hj ne) (N i hi).1 (N j hj).1
+  refine ⟨u,v,?_,?_,Q⟩
+  · rw [H,complex.sub_re,complex.zero_re,rs.num,complex.of_real_re]; ring
+  rw [J,complex.sub_re,complex.zero_re,rs.num,complex.of_real_re]; ring
+
 + tree.realize (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t) (r : (ℕ → ℂ)) (D : base.Basis n B P K T r) (m : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (L : size.List T (base.simple n B P T r) m e) :
     ∃ x d, (∀ i < m, base.Axis n B P K T (e i) (x i) ∧ base.Dual n B P T r (e i) (d i)) ∧
       tree.Graph m (fun i j => 0-complex.re (e j (x i))) (fun i => complex.re (K (d i) r))
@@ -207,13 +221,4 @@ prop_structure tree.Graph (m : ℕ) (a : ℕ → ℕ → ℝ) (h : ℕ → ℝ) 
       exact ⟨x,d,by intro b; exact ⟨X,F⟩⟩
     exact ⟨cx.zero,cx.zero,by intro h; omega⟩
   choose x d N using all
-  refine ⟨x,d,N,?_,?_,tree.cut n B P S K T R sys r D m e L x d N⟩
-  · intro i hi p k walk
-    obtain ⟨z,Z,lt,non,off⟩ := tree.deduct n B P S K T R sys r D m e L x d N i hi p k walk
-    have pos := tree.chamber n B P S K T R sys r D z Z non
-    linarith
-  intro i hi j hj ne
-  obtain ⟨u,v,H,J,Q⟩ := D.edges _ _ _ _ (L.good i hi) (L.good j hj) (tree.diff T _ m e L i j hi hj ne) (N i hi).1 (N j hj).1
-  refine ⟨u,v,?_,?_,Q⟩
-  · rw [H,complex.sub_re,complex.zero_re,rs.num,complex.of_real_re]; ring
-  rw [J,complex.sub_re,complex.zero_re,rs.num,complex.of_real_re]; ring
+  exact ⟨x,d,N,tree.graph n B P S K T R sys zero r D m e L x d N⟩

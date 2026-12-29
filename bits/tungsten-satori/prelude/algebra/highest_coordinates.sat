@@ -1,0 +1,179 @@
+import algebra.highest_carrier
+
+-- Build a carrier from ordinary products. Its elements are exactly
+-- the padded vectors, so the action can use the real dimension lemmas.
+prop_structure chart.Block (d : ℕ) (o : β) (p : β → (ℕ → ℂ)) (f : (ℕ → ℂ) → β) :=
+  zero : p o = cx.zero
+  inside : ∀ x, cx.block d (p x)
+  read : ∀ x, f (p x) = x
+  write : ∀ x, cx.block d x → p (f x) = x
+
+-> chart.exists (d : ℕ) (o : β) : Prop := ∃ p f, chart.Block d o p f
+
++ chart.one : chart.exists 1 complex.zero
+  refine ⟨(fun x i => if i = 0 then x else complex.zero),(fun z => z 0),?_,?_,?_,?_⟩
+  · funext i; by_cases h : i = 0
+    · rw [if_pos h,cx.zero]
+    rw [if_neg h,cx.zero]
+  · intro x i hi; rw [if_neg (by omega)]
+  · intro x; rw [if_pos (by rfl)]
+  intro x h; funext i
+  by_cases eq : i = 0
+  · rw [if_pos eq,eq]
+  rw [if_neg eq,h i (by omega)]
+
++ chart.first (a : α) (b : β) : fst (a,b) = a := by rfl
++ chart.second (a : α) (b : β) : snd (a,b) = b := by rfl
+
++ chart.extend (d : ℕ) (o : β) (old : chart.exists d o) :
+    chart.exists (d+1) (o,complex.zero)
+  obtain ⟨p,f,B⟩ := old
+  refine ⟨(fun x i => if i = d then snd x else p (fst x) i),(fun z => (f (fun i => if i < d then z i else complex.zero),z d)),?_,?_,?_,?_⟩
+  · funext i
+    by_cases h : i = d
+    · rw [if_pos h,chart.second,cx.zero]
+    rw [if_neg h,chart.first,B.zero]
+  · intro x i hi; rw [if_neg (by omega),B.inside (fst x) i (by omega)]
+  · intro x
+    have trim : (fun i => if i < d then (if i = d then snd x else p (fst x) i) else complex.zero) = p (fst x) := by
+      funext i
+      by_cases hi : i < d
+      · rw [if_pos hi,if_neg (by omega)]
+      rw [if_neg hi,B.inside (fst x) i (by omega)]
+    rw [trim,B.read,if_pos (by rfl)]
+    ext <;> rfl
+  intro x h
+  have inside : cx.block d (fun i => if i < d then x i else complex.zero) := by
+    intro i hi; rw [if_neg (by omega)]
+  funext i
+  rw [chart.first,chart.second]
+  by_cases eq : i = d
+  · rw [if_pos eq,eq]
+  rw [if_neg eq,B.write (fun i => if i < d then x i else complex.zero) inside]
+  by_cases hi : i < d
+  · rw [if_pos hi]
+  rw [if_neg hi,h i (by omega)]
+
+-- A biorthogonal family with separating coordinates reconstructs
+-- every real linear functional by a finite sum.
++ chart.dimension (m : ℝ → ℝ → β → β → β) (o : β) (d : ℕ) (e : ℕ → β) (c : ℕ → β → ℝ)
+    (S : sl2.Space.real m o c) (sep : ∀ x y, (∀ i < d, c i x = c i y) → x = y)
+    (dual : ∀ i < d, ∀ j < d, c i (e j) = if i = j then 1 else 0) :
+    sl2.Dimension.real m o d
+  refine ⟨e,c,S.lin,dual,?_⟩
+  intro g linear x
+  have zero : m 0 0 o o = o := by
+    apply S.sep; intro i; rw [S.lin,S.zero]; ring
+  have gz := linear 0 0 o o
+  rw [zero] at gz
+  have expand : ∀ k ≤ d, ∃ y, g y = (∑ i < k, g (e i)*c i x) ∧
+      ∀ i < d, c i y = if i < k then c i x else 0 := by
+    intro k
+    induction k with hk k ih hk
+    · refine ⟨o,?_,?_⟩
+      · rw [sum_below_zero]; linarith
+      intro i hi; rw [S.zero,if_neg (by omega)]
+    rw [succ_eq_add_one.nat] at hk ⊢
+    obtain ⟨y,h,read⟩ := ih (by omega)
+    refine ⟨m 1 (c k x) y (e k),?_,?_⟩
+    · rw [linear,h,sum_below_succ]; ring
+    intro i hi
+    rw [S.lin,read i hi,dual i hi k (by omega)]
+    by_cases eq : i = k
+    · rw [if_pos eq,if_neg (by omega),if_pos (by omega),eq]; ring
+    rw [if_neg eq]
+    by_cases left : i < k
+    · rw [if_pos left,if_pos (by omega)]; ring
+    rw [if_neg left,if_neg (by omega)]; ring
+  obtain ⟨y,h,read⟩ := expand d (by omega)
+  have eq := sep y x (by intro i hi; rw [read i hi,if_pos hi])
+  rw [← h,eq]
+
+-> chart.real (d : ℕ) (p : β → (ℕ → ℂ)) (i : ℕ) (x : β) : ℝ :=
+  if i < d then complex.re (p x i) else complex.im (p x (i-d))
+
+-> chart.unit (d j i : ℕ) : ℂ :=
+  if i < d then complex.mk (mini.node j i) (mini.node j (i+d)) else complex.zero
+
++ chart.carrier (d : ℕ) (o : β) (block : chart.exists d o) : hw.carrier d o
+  obtain ⟨p,f,B⟩ := block
+  set m := (fun a b x y => f (cx.add (cx.mul (complex.of_real a) (p x)) (cx.mul (complex.of_real b) (p y)))) with dm
+  set J := (fun x => f (cx.mul complex.I (p x))) with dj
+  have inject : ∀ x y, p x = p y → x = y := by
+    intro x y eq; rw [← B.read x,eq,B.read]
+  have lin : ∀ a b x y, p (m a b x y) = cx.add (cx.mul (complex.of_real a) (p x)) (cx.mul (complex.of_real b) (p y)) := by
+    intro a b x y; rw [dm]
+    apply B.write
+    exact cx.plus d _ _ (cx.scale d (complex.of_real a) (p x) (B.inside x)) (cx.scale d (complex.of_real b) (p y) (B.inside y))
+  have imag : ∀ x, p (J x) = cx.mul complex.I (p x) := by
+    intro x; rw [dj]; apply B.write; exact cx.scale d complex.I (p x) (B.inside x)
+  have sep : ∀ x y, (∀ i < d+d, chart.real d p i x = chart.real d p i y) → x = y := by
+    intro x y eq; apply inject
+    funext i
+    by_cases hi : i < d
+    · have re := eq i (by omega)
+      have im := eq (i+d) (by omega)
+      have sub : i+d-d = i := by omega
+      simp only [chart.real,if_pos hi] at re
+      have late : ¬ i+d < d := by omega
+      simp only [chart.real,if_neg late,sub] at im
+      exact complex.ext _ _ re im
+    rw [B.inside x i (by omega),B.inside y i (by omega)]
+  have S : sl2.Space.real m o (chart.real d p) := by
+    refine ⟨?_,?_,?_⟩
+    · intro x y h; exact sep x y (by intro i hi; exact h i)
+    · intro i; rw [chart.real,B.zero]
+      by_cases hi : i < d
+      · rw [if_pos hi,cx.zero,complex.zero_re]
+      rw [if_neg hi,cx.zero,complex.zero_im]
+    intro i a b x y
+    by_cases hi : i < d
+    · simp only [chart.real,if_pos hi,lin,cx.add,cx.mul] <;> ring
+    simp only [chart.real,if_neg hi,lin,cx.add,cx.mul] <;> ring
+  refine ⟨m,chart.real d p,J,p,f,S,?_,?_,B.zero,B.inside,B.read,B.write,lin,imag⟩
+  · apply chart.dimension m o (d+d) (fun j => f (chart.unit d j)) (chart.real d p) S sep
+    intro i hi j hj
+    have U : cx.block d (chart.unit d j) := by intro k hk; rw [chart.unit,if_neg (by omega)]
+    rw [chart.real,B.write (chart.unit d j) U]
+    by_cases first : i < d
+    · rw [if_pos first,chart.unit,if_pos first,mini.node]
+      by_cases eq : i = j
+      · rw [if_pos eq]; rfl
+      rw [if_neg eq]; rfl
+    have sub : i-d+d = i := by omega
+    rw [if_neg first,chart.unit,if_pos (by omega),sub,mini.node]
+    by_cases eq : i = j
+    · rw [if_pos eq]; rfl
+    rw [if_neg eq]; rfl
+  constructor
+  · intro a b x y; apply inject; funext i
+    simp only [imag,lin,cx.add,cx.mul] <;> ring
+  intro x; apply inject; funext i
+  simp only [imag,lin,cx.add,cx.mul,B.zero,cx.zero] <;> apply complex.ext <;> simp <;> ring
+
+-> chart.z2 : ℂ × ℂ := (complex.zero,complex.zero)
+-> chart.z3 : (ℂ × ℂ) × ℂ := (chart.z2,complex.zero)
+-> chart.z4 : ((ℂ × ℂ) × ℂ) × ℂ := (chart.z3,complex.zero)
+-> chart.z5 : (((ℂ × ℂ) × ℂ) × ℂ) × ℂ := (chart.z4,complex.zero)
+-> chart.z6 : ((((ℂ × ℂ) × ℂ) × ℂ) × ℂ) × ℂ := (chart.z5,complex.zero)
+-> chart.z7 : (((((ℂ × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ := (chart.z6,complex.zero)
+-> chart.z8 : ((((((ℂ × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ := (chart.z7,complex.zero)
+
++ chart.choices (d : ℕ) (lo : 2 ≤ d) (hi : d ≤ 8) :
+    hw.carrier d chart.z2 ∨ hw.carrier d chart.z3 ∨ hw.carrier d chart.z4 ∨ hw.carrier d chart.z5 ∨ hw.carrier d chart.z6 ∨ hw.carrier d chart.z7 ∨ hw.carrier d chart.z8
+  have b2 : chart.exists 2 chart.z2 := chart.extend 1 complex.zero chart.one
+  have b3 : chart.exists 3 chart.z3 := chart.extend 2 chart.z2 b2
+  have b4 : chart.exists 4 chart.z4 := chart.extend 3 chart.z3 b3
+  have b5 : chart.exists 5 chart.z5 := chart.extend 4 chart.z4 b4
+  have b6 : chart.exists 6 chart.z6 := chart.extend 5 chart.z5 b5
+  have b7 : chart.exists 7 chart.z7 := chart.extend 6 chart.z6 b6
+  have b8 : chart.exists 8 chart.z8 := chart.extend 7 chart.z7 b7
+  have cases : d = 2 ∨ d = 3 ∨ d = 4 ∨ d = 5 ∨ d = 6 ∨ d = 7 ∨ d = 8 := by omega
+  obtain eq | eq | eq | eq | eq | eq | eq := cases
+  · rw [eq]; left; exact chart.carrier 2 chart.z2 b2
+  · rw [eq]; right; left; exact chart.carrier 3 chart.z3 b3
+  · rw [eq]; right; right; left; exact chart.carrier 4 chart.z4 b4
+  · rw [eq]; right; right; right; left; exact chart.carrier 5 chart.z5 b5
+  · rw [eq]; right; right; right; right; left; exact chart.carrier 6 chart.z6 b6
+  · rw [eq]; right; right; right; right; right; left; exact chart.carrier 7 chart.z7 b7
+  · rw [eq]; right; right; right; right; right; right; exact chart.carrier 8 chart.z8 b8

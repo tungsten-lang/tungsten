@@ -1,7 +1,8 @@
 # Numerically responsible descriptive-statistics and streaming regressions.
-# Run in both engines:
+# Run on all three engines:
+#   bin/tungsten spec/core/statistics_spec.w
 #   bin/tungsten run --interpret spec/core/statistics_spec.w
-#   bin/tungsten compile spec/core/statistics_spec.w --out /tmp/statistics-spec
+#   bin/tungsten --ruby spec/core/statistics_spec.w
 
 use statistics
 
@@ -58,6 +59,36 @@ statistics_check("merge.count", merged.count == 4)
 statistics_check("merge.mean", merged.mean == ~2.5)
 statistics_check("merge.variance",
                  statistics_close?(merged.sample_variance, ~5.0 / ~3.0))
+
+# Either partition can hold the only copy of the unit lost to rounding.
+big = ~1.0e16
+neg = ~-1.0e16
+orders = [[big, ~1.0, neg], [big, neg, ~1.0], [~1.0, big, neg],
+          [~1.0, neg, big], [neg, ~1.0, big], [neg, big, ~1.0]]
+orders.each -> (xs)
+  first = Statistics.accumulator.push(xs[0])
+  rest = Statistics.accumulator.push(xs[1]).push(xs[2])
+  statistics_check("merge.split_one [xs]", first.merge(rest).sum == ~1.0)
+  pair = Statistics.accumulator.push(xs[0]).push(xs[1])
+  last = Statistics.accumulator.push(xs[2])
+  statistics_check("merge.split_two [xs]", pair.merge(last).sum == ~1.0)
+
+# An empty receiver must retain the correction for later observations.
+source = Statistics.accumulator.push(big).push(~1.0)
+copy = Statistics.accumulator.merge(source)
+statistics_check("merge.empty_then_push", copy.push(neg).sum == ~1.0)
+
+# Both partitions have a correction, and their large terms cancel.
+opposite = Statistics.accumulator.push(neg).push(~1.0)
+combined = source.merge(opposite).snapshot
+statistics_check("merge.both_compensated", combined.sum == ~2.0)
+statistics_check("merge.compensated_mean", combined.mean == ~0.5)
+
+# A correction created by merge can become the entire sum after cancellation.
+residual = Statistics.accumulator.push(big)
+residual.merge(Statistics.accumulator.push(~1.0)).push(neg)
+total = Statistics.accumulator.push(~2.0).merge(residual)
+statistics_check("merge.correction_once", total.sum == ~3.0)
 
 values = [~4.0, ~1.0, ~3.0, ~2.0]
 statistics_check("quantile.type7.lower",

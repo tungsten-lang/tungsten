@@ -63,10 +63,10 @@ class UniformTest(unittest.TestCase):
         self.assertEqual(uniform.config(candidate=True),
                          dict(uniform.config(), executable_sha256=uniform.CANDIDATE_RELEASE))
         self.assertEqual(uniform.manifest_digest(uniform.config()), uniform.CONFIG_HASH)
-        self.assertEqual(Counter(r["result"] for r in rows), {"sat": 43, "unsat": 33})
+        self.assertEqual(Counter(r["result"] for r in rows), {"sat": 43, "unsat": 35})
         previous, undecided = uniform.gaps(rows, candidate=True)
-        self.assertEqual((len(previous), len(undecided)), (282, 42))
-        self.assertEqual(len(set(previous) & set(uniform.audit(self.rows))), 22)
+        self.assertEqual((len(previous), len(undecided)), (280, 42))
+        self.assertEqual(len(set(previous) & set(uniform.audit(self.rows))), 20)
         with self.assertRaisesRegex(ValueError, "build"):
             uniform.gaps([self.model], candidate=True)
         with self.assertRaisesRegex(ValueError, "build"):
@@ -77,27 +77,47 @@ class UniformTest(unittest.TestCase):
     def test_candidate_attempts_cover_the_joint_proof_gap(self):
         candidate = json.loads(uniform.CANDIDATE.read_text())
         missing, _ = uniform.gaps(candidate, candidate=True)
-        outstanding = uniform.audit(self.rows).keys() & missing.keys()
+        original_gaps = uniform.audit(self.rows)
+        baseline = json.loads(uniform.LEDGER.with_name("sc2024-breaks-hall.json").read_text())
+        targets = original_gaps.keys() - {r["instanceid"] for r in baseline["trials"]}
+        self.assertEqual(len(targets), 22)
         originals, decisions = uniform.main.audit()
         settings = uniform.config(candidate=True)
         with uniform.LEDGER.with_name("sc2024-candidate-attempts.csv").open() as stream:
             rows = list(csv.DictReader(stream))
-        self.assertEqual(Counter(r["instanceid"] for r in rows), Counter(outstanding))
-        self.assertEqual(Counter(r["outcome"] for r in rows),
-                         {"unattempted": 11, "timeout": 7, "unknown": 2, "memory": 1, "no verdict": 1})
+        self.assertEqual({r["instanceid"] for r in rows}, targets)
+        self.assertEqual(len({r["trial_sha256"] for r in rows}), len(rows))
+        attempts = Counter()
+        latest = {}
+        codes = {"timeout": -9, "memory": -9, "disk": -9, "unknown": 0, "no verdict": 1, "verified": 20}
         for r in rows:
             key = r["instanceid"]
             self.assertEqual(decisions[key][0], "unsat")
-            self.assertEqual((r["name"], r["input_sha256"]), (missing[key], originals[key]["input_sha256"]))
-            if r["outcome"] == "unattempted":
-                self.assertFalse(any(r[k] for k in ("wall_s", "rc", "sampled_bytes", "sleep", "trial_sha256")))
-                continue
+            self.assertEqual((r["name"], r["input_sha256"]), (original_gaps[key], originals[key]["input_sha256"]))
             self.assertTrue(uniform.main.SHA256.fullmatch(r["trial_sha256"]))
             self.assertIn(r["sleep"], ("yes", "no"))
             self.assertTrue(0 <= int(r["sampled_bytes"]) <= settings["cap_mib"] * 2**20)
-            self.assertEqual(int(r["rc"]), {"timeout": -9, "unknown": 0, "memory": -9, "no verdict": 1}[r["outcome"]])
+            self.assertEqual(int(r["rc"]), codes[r["outcome"]])
             self.assertGreater(float(r["wall_s"]), 0)
             self.assertEqual(float(r["wall_s"]) >= settings["limit_s"], r["outcome"] == "timeout")
+            attempts[key] += 1
+            self.assertEqual(int(r["attempt"]), attempts[key])
+            if key in latest:
+                prior = latest[key]
+                self.assertTrue(prior["sleep"] == "yes" or prior["outcome"] in ("memory", "disk"))
+            latest[key] = r
+
+        self.assertEqual(sum(r["sleep"] == "yes" for r in rows), 3)
+        self.assertTrue(all(r["sleep"] == "no" for r in latest.values()))
+        self.assertEqual(Counter(r["outcome"] for r in latest.values()),
+                         {"timeout": 14, "unknown": 4, "no verdict": 2, "verified": 2})
+        verified = {key for key, r in latest.items() if r["outcome"] == "verified"}
+        self.assertEqual(targets - verified, original_gaps.keys() & missing.keys())
+        for row in candidate:
+            if row["instanceid"] in verified:
+                trial = latest[row["instanceid"]]
+                self.assertEqual(float(trial["wall_s"]), row["wall"])
+                self.assertEqual(row["result"], "unsat")
 
     def test_incompatible_trials(self):
         for r in (self.model, self.packed):

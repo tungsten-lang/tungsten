@@ -13,16 +13,16 @@ below measures progress on the 358 previously decided inputs.
 
 ## Candidate release
 
-The [candidate ledger](sc2024-candidate.json) contains 76 fresh runs
+The [candidate ledger](sc2024-candidate.json) contains 78 checked runs
 of the release with binary Hall and round-robin proofs. The executable
 digest is the only change to the [original configuration](sc2024-uniform-config.json).
 The 5,000-second limit includes proof generation. All 43 models and
-33 proofs passed independent checks on the original inputs.
+35 proofs passed independent checks on the original inputs.
 
 | Build | Checked | Overlap | Only on this build | Previously decided inputs still needed |
 | --- | ---: | ---: | ---: | ---: |
 | Original | 332 | 72 | 260 | 26 |
-| Candidate | 76 | 72 | 4 | 282 |
+| Candidate | 78 | 72 | 6 | 280 |
 
 The first candidate run covered the four new proof cases below and
 72 short regression cases. The four new proof hashes match the earlier
@@ -30,30 +30,41 @@ The first candidate run covered the four new proof cases below and
 byte for byte. For `Break_unsat_04_03.xml`, the new roster proof replaced
 the original CDCL proof and passed independent replay. The candidate
 still needs fresh measurements for 260 cases covered by the original
-build and 22 previously decided cases missing from both builds.
+build and 20 previously decided cases missing from both builds.
 The 42 inputs without a timed decision remain outside both ledgers.
 
-### Attempts on the 22 outstanding proofs
+### Two more direct proofs on the candidate release
 
-The [attempt ledger](sc2024-candidate-attempts.csv) lists the 22 UNSAT
-inputs still missing from both releases. The candidate used the same
-executable, environment, arguments and 15 GiB file cap as in its first
-76 checked results. Each run started with a fresh directory and an
-original CNF checked by competition ID and SHA-256.
+Wassat generated both proofs within 5,000 seconds using the same release,
+environment, arguments and 15 GiB file cap as the first 76 checked
+results. Each invocation started in a fresh directory with the original
+CNF checked by competition ID and SHA-256. Both proofs passed independent
+replay with `drat-trim -w`. Replay time is separate from generation time.
 
-**None of the first 11 attempts produced a complete proof.** Seven
-reached 5,000 seconds. Dodecahedron and periodic scheduling returned
-`UNKNOWN`. The 33-step Sokoban run exited with status 1 after its
-temporary trace reached 15,352 MiB. The last size sample was within
-8 MiB of the cap, but the log did not identify the cause of the exit.
-The memory guard stopped the hardware miter `6s281b35` at 4,972.857
-seconds. Eleven inputs were still unattempted when the queue stopped.
+| Input | Wassat mode | Proof bytes | Solver (s) | Replay (s) |
+| --- | --- | ---: | ---: | ---: |
+| `Kakuro-easy-097-ext.xml.hg_4` | `scout` | 1,053,134,813 | 1760.289357 | 169.033288 |
+| `sokoban-p20.sas.cr.25` | `heavy` | 9,391,078,621 | 1580.841289 | 797.789258 |
 
-The machine slept during the subgraph-isomorphism run and both hardware
-miter runs. The wall clock includes sleep, so the two affected timeouts
-and the memory interruption merit fresh trials. The ledger marks those
-rows and records the largest observed trace size in bytes. A zero means
-no proof data was observed. Partial traces earn no credit.
+The [attempt ledger](sc2024-candidate-attempts.csv) covers the 22 UNSAT
+inputs originally missing from both releases. It numbers attempts per
+input, retaining interrupted trials and the largest observed trace size
+in bytes. Zero means no proof data was observed. Only the last attempt
+for each input contributes to the table.
+
+| Group | Inputs | Verified | Timeout | UNKNOWN | Exit 1 without verdict |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First batch, unaffected by sleep | 8 | 0 | 5 | 2 | 1 |
+| Fresh retries after sleep | 3 | 0 | 3 | 0 | 0 |
+| Previously unattempted | 11 | 2 | 6 | 2 | 1 |
+| Total | 22 | 2 | 14 | 4 | 2 |
+
+The subgraph-isomorphism input and both hardware miters reached the
+full time limit on retry without sleep. The two 1-ZC-1024 instances
+returned `UNKNOWN` in under 480 seconds each. The four 1-ZC-512 cases
+timed out. The last sampled traces for 33-step Sokoban and string
+comparison were within 8 MiB and 2 MiB of the file cap, respectively.
+Both exited with status 1. The logs did not establish the cause.
 
 ## Four additional proofs on a separate release
 

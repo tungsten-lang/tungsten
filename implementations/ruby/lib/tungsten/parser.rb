@@ -134,6 +134,10 @@ module Tungsten
       @lexer_adapter ? @lexer_adapter.scan(pattern) : super
     end
 
+    def scan_arity
+      @lexer_adapter ? @lexer_adapter.scan_arity : super
+    end
+
     def skip(pattern)
       @lexer_adapter ? @lexer_adapter.skip(pattern) : super
     end
@@ -2483,8 +2487,7 @@ module Tungsten
       # (identifier names arrive pre-fused as ID_WITH_ARITY). Mirrors the
       # compiled parser's T_SLASH arity branch.
       if arity.nil? && (slash_with_arity || @token.type?(:"/"))
-        # The digits alone are the arity: `-> <=>/1 to_s` has a body, not 1 to_s.
-        digits = slash_with_arity ? nil : scan(/\d+/)
+        digits = slash_with_arity ? nil : scan_arity
         next_token unless slash_with_arity || digits
         if digits
           arity = digits.to_i

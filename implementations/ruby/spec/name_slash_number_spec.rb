@@ -34,6 +34,18 @@ RSpec.describe "a name, a slash and a number" do
         expect(run("-> add/2 @1 + @2\nadd(3, 4)")).to eq(7)
         expect(run("+ P\n  -> .twice/1 @1 * 2\nP.twice(4)")).to eq(8)
       end
+
+      it "reads the arity in an operator's name" do
+        expect(run("+ P\n  -> <=>/1\n    3\nP.new <=> 5")).to eq(3)
+        expect(run("+ P\n  -> ==(other) true\nP.new == 5")).to be(true)
+        # The slash is no division that goes on in the next line.
+        expect(run("+ P\n  -> +/1\n  # A comment.\n  -> two\n    2\nP.new.two")).to eq(2)
+      end
+
+      it "loads core source for a method that it does not know" do
+        expect(run("begin\n  5.no_such\nrescue e\n  e.message")).to eq("undefined method 'no_such' for Int")
+        expect(run("Regex.new(\"b\").match?(\"abc\")")).to be(true)
+      end
     end
   end
 

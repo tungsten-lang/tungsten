@@ -217,6 +217,13 @@ module Tungsten
       @token
     end
 
+    # The same as Lexer#scan_arity.
+    def scan_arity
+      digits = scan(/\d+/)
+      @prev_token_type = @last_significant_token_type = :INT if digits
+      digits
+    end
+
     # The code is a piece of `file` that starts at this place; `text` is all
     # of that file.
     def start_at(text, file, row, col)

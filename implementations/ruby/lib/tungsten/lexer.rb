@@ -250,6 +250,15 @@ module Tungsten
       @token
     end
 
+    # The digits after an operator's name are its arity and nothing more:
+    # `-> <=>/1 to_s` has a body, not `1 to_s`. The slash before them does not
+    # continue the line.
+    def scan_arity
+      digits = scan(/\d+/)
+      @prev_token_type = @last_significant_token_type = :INT if digits
+      digits
+    end
+
     def tokens
       list = []
       list << next_token.clone until @token.type?(:EOF)
@@ -667,9 +676,14 @@ module Tungsten
       elsif skip_scan(/<! /)
         token :"<!"
 
+      # an operator as the name of a method: `-> <=>/1`, `-> =~(subject)`
+      elsif @last_significant_token_type == :"->" &&
+            (text = scan(%r[(?![&<]\()(?:<=>|===|!==|[=!<>]=|[=!]~|\*\*|<<|>>|[<>+*/%&|^-])(?=/\d|\()]))
+        token text.to_sym
+
       # comparison operators, plus the swap operator <>
       # == != === !== =~ !~ < <= <=> >= > <-> <>
-      elsif (text = scan(%r[(?<=^|\s)(==|!=|===|!==|=~|!~|<>|<|<=|<=>|>=|>|<->)(?=\s|$)]))
+      elsif (text = scan(%r[(?<=^|\s)(==|!=|===|!==|=~|!~|<>|<(?!\()|<=|<=>|>=|>|<->)(?=\s|$|\()]))
         token text.to_sym
 
       # anonymous lambda with arity: ->/2, ->/3

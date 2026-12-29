@@ -339,15 +339,15 @@ import algebra.sl2_realization
 
 -- Count a six-string twice for the quintic. For the octic there
 -- is only room for a single nine-string under the contradiction.
-+ gap.bound.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
++ gap.heads.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
     (br : α → α → α) (L : sl2.Lie.real m o c br)
     (n : ℕ) (D : sl2.Dimension.real m o n)
     (e f h x : α) (he : br h e = m 2 0 e o) (hf : br h f = m (-2) 0 f o)
     (ef : br e f = h) (live : x ≠ o) (top : br e x = o)
     (k : ℕ) (weight : br h x = m (sl2.num.real k) 0 x o)
-    (bound : ℕ) (case : (k = 5 ∧ bound = 18) ∨ (k = 8 ∧ bound = 15)) : bound ≤ n
+    (distinct : 2 < k) : br h x ≠ o ∧ e ≠ o ∧
+    string.Head.real m o c (br e) (br f) (br h) k x ∧ string.Head.real m o c (br e) (br f) (br h) 2 e
   have V := L.space
-  have degree : k = 5 ∨ k = 8 := by omega
   have A := gap.action.real m o c br L e f h he hf ef
   have wt : ∀ i, c i (br h x) = sl2.num.real k*c i x := by
     intro i
@@ -376,6 +376,32 @@ import algebra.sl2_realization
     have two : sl2.num.real 2 = 2 := by rfl
     rw [he,V.lin,two]
     ring
+  exact ⟨active,ne,X,T⟩
+
++ gap.strings.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (n : ℕ) (D : sl2.Dimension.real m o n)
+    (e f h x : α) (he : br h e = m 2 0 e o) (hf : br h f = m (-2) 0 f o)
+    (ef : br e f = h) (live : x ≠ o) (top : br e x = o)
+    (k : ℕ) (weight : br h x = m (sl2.num.real k) 0 x o)
+    (distinct : 2 < k) : k+4 ≤ n
+  have A := gap.action.real m o c br L e f h he hf ef
+  obtain ⟨active,ne,X,T⟩ := gap.heads.real m o c br L n D e f h x he hf ef live top k weight (by omega)
+  obtain ⟨K,B,sym,inv,nonzero⟩ := gap.form.real m o c br L e f h A n D x active
+  have rank := string.two.real m o c (br e) (br f) (br h) A K B n D k x X live 2 e T ne (by omega)
+  omega
+
++ gap.bound.real (m : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real m o c br)
+    (n : ℕ) (D : sl2.Dimension.real m o n)
+    (e f h x : α) (he : br h e = m 2 0 e o) (hf : br h f = m (-2) 0 f o)
+    (ef : br e f = h) (live : x ≠ o) (top : br e x = o)
+    (k : ℕ) (weight : br h x = m (sl2.num.real k) 0 x o)
+    (bound : ℕ) (case : (k = 5 ∧ bound = 18) ∨ (k = 8 ∧ bound = 15)) : bound ≤ n
+  have V := L.space
+  have degree : k = 5 ∨ k = 8 := by omega
+  have A := gap.action.real m o c br L e f h he hf ef
+  obtain ⟨active,ne,X,T⟩ := gap.heads.real m o c br L n D e f h x he hf ef live top k weight (by omega)
   obtain ⟨K,B,sym,inv,nonzero⟩ := gap.form.real m o c br L e f h A n D x active
   have nz : K e (function.iterate (br f) 2 e) ≠ 0 := by
     intro bad
@@ -760,15 +786,15 @@ import algebra.sl2_realization
 
 -- Count a six-string twice for the quintic. For the octic there
 -- is only room for a single nine-string under the contradiction.
-+ gap.bound.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
++ gap.heads.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
     (br : α → α → α) (L : sl2.Lie.rat m o c br)
     (n : ℕ) (D : sl2.Dimension.rat m o n)
     (e f h x : α) (he : br h e = m 2 0 e o) (hf : br h f = m (-2) 0 f o)
     (ef : br e f = h) (live : x ≠ o) (top : br e x = o)
     (k : ℕ) (weight : br h x = m (sl2.num.rat k) 0 x o)
-    (bound : ℕ) (case : (k = 5 ∧ bound = 18) ∨ (k = 8 ∧ bound = 15)) : bound ≤ n
+    (distinct : 2 < k) : br h x ≠ o ∧ e ≠ o ∧
+    string.Head.rat m o c (br e) (br f) (br h) k x ∧ string.Head.rat m o c (br e) (br f) (br h) 2 e
   have V := L.space
-  have degree : k = 5 ∨ k = 8 := by omega
   have A := gap.action.rat m o c br L e f h he hf ef
   have wt : ∀ i, c i (br h x) = sl2.num.rat k*c i x := by
     intro i
@@ -797,6 +823,32 @@ import algebra.sl2_realization
     have two : sl2.num.rat 2 = 2 := by rfl
     rw [he,V.lin,two]
     ring
+  exact ⟨active,ne,X,T⟩
+
++ gap.strings.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (n : ℕ) (D : sl2.Dimension.rat m o n)
+    (e f h x : α) (he : br h e = m 2 0 e o) (hf : br h f = m (-2) 0 f o)
+    (ef : br e f = h) (live : x ≠ o) (top : br e x = o)
+    (k : ℕ) (weight : br h x = m (sl2.num.rat k) 0 x o)
+    (distinct : 2 < k) : k+4 ≤ n
+  have A := gap.action.rat m o c br L e f h he hf ef
+  obtain ⟨active,ne,X,T⟩ := gap.heads.rat m o c br L n D e f h x he hf ef live top k weight (by omega)
+  obtain ⟨K,B,sym,inv,nonzero⟩ := gap.form.rat m o c br L e f h A n D x active
+  have rank := string.two.rat m o c (br e) (br f) (br h) A K B n D k x X live 2 e T ne (by omega)
+  omega
+
++ gap.bound.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat m o c br)
+    (n : ℕ) (D : sl2.Dimension.rat m o n)
+    (e f h x : α) (he : br h e = m 2 0 e o) (hf : br h f = m (-2) 0 f o)
+    (ef : br e f = h) (live : x ≠ o) (top : br e x = o)
+    (k : ℕ) (weight : br h x = m (sl2.num.rat k) 0 x o)
+    (bound : ℕ) (case : (k = 5 ∧ bound = 18) ∨ (k = 8 ∧ bound = 15)) : bound ≤ n
+  have V := L.space
+  have degree : k = 5 ∨ k = 8 := by omega
+  have A := gap.action.rat m o c br L e f h he hf ef
+  obtain ⟨active,ne,X,T⟩ := gap.heads.rat m o c br L n D e f h x he hf ef live top k weight (by omega)
   obtain ⟨K,B,sym,inv,nonzero⟩ := gap.form.rat m o c br L e f h A n D x active
   have nz : K e (function.iterate (br f) 2 e) ≠ 0 := by
     intro bad

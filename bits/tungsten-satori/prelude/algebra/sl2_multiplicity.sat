@@ -710,6 +710,18 @@ prop_structure string.Form.rat (m : ℚ → ℚ → α → α → α) (o : α) (
   have bad := string.support.rat m o c E F H A K B a b z y Z Y i k nz
   exact diff bad.1.symm
 
++ string.two.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
+    (E F H : α → α) (A : sl2.Action.rat m o c E F H)
+    (K : α → α → ℚ) (B : string.Form.rat m o F H K)
+    (n : ℕ) (D : sl2.Dimension.rat m o n)
+    (a : ℕ) (x : α) (X : string.Head.rat m o c E F H a x) (nx : x ≠ o)
+    (b : ℕ) (y : α) (Y : string.Head.rat m o c E F H b y) (ny : y ≠ o) (diff : a ≠ b) :
+    a+b+2 ≤ n
+  have first := string.first.rat m o c E F H A K B n D a x X nx
+  have both := string.next.rat m o c E F H A K B n D b y Y ny (a+1) (fun i => function.iterate F i x) first (by intro j hj; exact ⟨a,x,j,X,diff,rfl⟩)
+  have rank := string.rank.rat m o n D _ _ both
+  omega
+
 + string.orthogonal.rat (m : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ)
     (E F H : α → α) (A : sl2.Action.rat m o c E F H)
     (K : α → α → ℚ) (B : string.Form.rat m o F H K)

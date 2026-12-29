@@ -294,10 +294,10 @@
     @d.times -> (i)
       @lines.push("    · rw \[← [s].undo"+(i+1).to_s+" x] <;> simp only \[[s].inverse,[vs]] <;> ring")
   -> abstract_floor()
-    @d == 6 ? 18 : 15
+    @d == 6 ? 18 : (@d == 9 ? 15 : @d+3)
 
   -> linear_floor()
-    @d == 6 ? 7 : 5
+    @d == 6 ? 7 : (@d+1) / 2
 
   # Recover the triple and highest vector once. The interval and the
   # sharp bound share the original input maps and simplicity hypotheses.
@@ -319,10 +319,24 @@
     defs = "de,df,dhh,dv,hh,hv,ch,cx,V.lin,V.zero,[s].commute,[s].derive,[s].basis,num"
     laws = ["br h e = mix 2 0 e o","br h f = mix (-2) 0 f o","br e f = h","br e v = o","br h v = mix (sl2.num.[@kind] [k]) 0 v o"]
     laws.each_with_index -> (law,i)
+      rules = defs
+      if i >= 3
+        # Check one closed row at a time. Expanding the full action
+        # under each projection of X duplicates every conditional row.
+        up = i == 3
+        generator = up ? "[s].basis 2" : "fun i => [k]*[s].basis 3 i"
+        row_names = []
+        @d.times -> (b)
+          j = b+1
+          row = (up ? "raise" : "weight")+j.to_s
+          rhs = up ? "0" : "[k]*[s].basis [@d] [j]"
+          @lines.push("  have [row] : [s].derive ([generator]) ([s].basis [@d]) [j] = [rhs] := by decide")
+          row_names.push(row)
+        rules = "de,dhh,dv,hv,cx,V.lin,V.zero,num,"+row_names.join(",")
       @lines.push("  have t"+(i+1).to_s+" : [law] := by")
       @lines.push("    apply V.sep")
       @lines.push("    intro j")
-      @lines.push("    simp only \[[defs]] <;> ring")
+      @lines.push("    simp only \[[rules]] <;> ring")
     @lines.push("  exact ⟨e,f,h,v,t1,t2,t3,live,t4,t5⟩")
     mark = "  obtain ⟨e,f,h,v,t1,t2,t3,live,t4,t5⟩ := [@grade].marked mix o c br "
     args = " A Z a z la lz inj aa az"
@@ -330,7 +344,10 @@
     @lines.push(mark+"L.space"+args)
     branch = @d == 6 ? "left" : "right"
     floor = abstract_floor()
-    @lines.push("  exact gap.bound.[@kind] mix o c br L n D e f h v t1 t2 t3 live t4 [k] t5 [floor] (by [branch]; constructor <;> rfl)")
+    if @d > 9
+      @lines.push("  exact gap.strings.[@kind] mix o c br L n D e f h v t1 t2 t3 live t4 [k] t5 (by omega)")
+    else
+      @lines.push("  exact gap.bound.[@kind] mix o c br L n D e f h v t1 t2 t3 live t4 [k] t5 [floor] (by [branch]; constructor <;> rfl)")
     @lines.push("-- [@grade] simple dimension bounds [floor] to [@carrier]")
     # Construct a simple complex quotient before any classification
     # premise enters the proof. The marked pair supplies noncommutativity.
@@ -362,11 +379,12 @@
     assumptions("linearBound",s+".sourceBracket",s+".sourceAction")
     @lines.push(mark+"L.space"+args)
     r = linear_floor()
-    @lines.push("  exact linear.simple.[@kind] mix o c br L m zero d R rep e f h v t1 t2 t3 live t4 [k] t5 dim r D size [r] (by [branch]; constructor <;> rfl)")
+    rank_proof = @d == 6 ? "left; constructor <;> rfl" : "right; omega"
+    @lines.push("  exact linear.simple.[@kind] mix o c br L m zero d R rep e f h v t1 t2 t3 live t4 [k] t5 dim r D size [r] (by [rank_proof])")
     @lines.push("+ [@grade].linearCost (r n : ℕ) (rank : [r] ≤ r) (cost : r*r ≤ n+1) : "+(r*r-1).to_s+" ≤ n")
     @lines.push("  have sq := carrier.square r [r] rank")
     @lines.push("  omega")
-    if classified
+    if classified && @d <= 9
       assumptions("classifiedBound",s+".sourceBracket",s+".sourceAction")
       @lines.push(mark+"V"+args)
       @lines.push("  apply carrier."+(@d == 6 ? "quintic" : "octic")+" n")
@@ -410,7 +428,7 @@
       @lines.push("  obtain ⟨B,P,p,K,T,Q,R,C,central,system,analysis,liveForm⟩ := [@grade].cartanDecomposition mix o c br L n D"+args)
       @lines.push(mark+"L.space"+args)
       @lines.push("  have data := torus.read n B P Q.quotient K T R system central analysis")
-      @lines.push("  have bounds := torus.lower.[@kind] mix o c br L n B P p Q data e f h v t1 t2 t3 live t4 [k] t5 [@carrier] (by [branch]; constructor <;> rfl)")
+      @lines.push("  have bounds := torus.lower.[@kind] mix o c br L n B P p Q data e f h v t1 t2 t3 live t4 [k] t5 [@carrier] factor.degree[k]")
       @lines.push("  omega")
 
   # When one copy attains m+d, use the computed projector to prove

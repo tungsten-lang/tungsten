@@ -568,31 +568,41 @@ examples attain dimensions 8, 10 and 14. Their source-coordinate proofs
 use injectivity of the input module and derive the independence of the
 two summands using a [finite rank argument](prelude/algebra/sl2_rank.sat).
 
-For the [binary quintic and octic](benchmarks/discovery/EXCEPTIONAL.md#binary-quintic-and-octic),
-plain `--prove-input` proves minimum simple extension dimensions of
-**36** and **24** over ℚ or ℝ. The generated `rootBound` uses the
-original input maps, their linearity, injectivity on the module,
-the source bracket and action identities, finite dimension and
-`sl2.Lie` (including simplicity). The [explicit brackets](lib/natural_bracket.w)
-attain the two bounds.
+For these [binary forms](benchmarks/discovery/EXCEPTIONAL.md#binary-quintic-and-octic),
+`discover-extension --prove-input` proves the minimum simple extension
+dimension over ℚ or ℝ.
 
-Use `--bounds` to stop at the cheaper [intervals](prelude/algebra/sl2_gap.sat)
-18–36 and 15–24. Use `--classified` to include alternative conditional
-proofs and the fundamental modules of the two witnesses. One alternative
-derives [carrier.Matrix](prelude/algebra/sl2_carrier.sat) from simplicity and
+| Degree | Minimum | Witness | Interval with `--bounds` |
+| ---: | ---: | --- | --- |
+| 5 | 36 | sp₈ | 18–36 |
+| 8 | 24 | sl₅ | 15–24 |
+| 12 | 48 | sl₇ | 16–48 |
+| 14 | 36 | sp₈ | 18–36 |
+
+The generated `rootBound` uses the original input maps, their linearity,
+injectivity on the module, the source bracket and action identities,
+finite dimension and `sl2.Lie` (including simplicity). The
+[explicit brackets](lib/natural_bracket.w) attain the bounds. For degree
+14 the eight-dimensional string itself preserves an alternating form,
+so its symmetric square gives the 36-dimensional witness.
+
+Use `--bounds` to stop at the cheaper [intervals](prelude/algebra/sl2_gap.sat).
+Use `--classified` for the fundamental modules of the witnesses. For the
+quintic and octic this also includes alternative conditional proofs.
+One derives [carrier.Matrix](prelude/algebra/sl2_carrier.sat) from simplicity and
 [a small real representation with a compatible form](prelude/algebra/sl2_realization.sat).
 The [pairing theorem](prelude/algebra/sl2_form.sat) constructs the
 required pairing for any finite-dimensional real split sl₂ action.
 The [linear bound](prelude/algebra/sl2_linear.sat) proves that any
-nonzero representation of a competitor needs at least **7** or **5**
-dimensions over its representation field, real or complex.
+nonzero representation of a competitor needs at least **7, 5, 7 or 8**
+dimensions, respectively, over its representation field.
 
 All three modes [construct a simple complex quotient](prelude/algebra/sl2_scalar.sat)
 from the source Lie algebra and its finite frame. The projection is
 faithful on the original algebra. For a real source of dimension n,
 [conjugation](prelude/algebra/sl2_descent.sat) forces the quotient
 dimension to be n or n/2. The [diagram proof](prelude/algebra/sl2_diagram.sat)
-excludes competitors in dimensions **18–35** and **15–23**.
+rules out every dimension below the four witnesses.
 
 The generated `rootDecomposition` proves that the quotient has a
 [nondegenerate Killing form](prelude/algebra/sl2_killing.sat) and a
@@ -641,11 +651,12 @@ For the reconstructed C₄ and A₄ brackets, `--classified` also
 The proofs check the action, highest weight, irreducibility and invariant
 pairing of each module.
 
-For arbitrary competitors below complex dimension 36, the theorem
-`torus.recognition` [numbers the diagram](prelude/algebra/dynkin_numbering.sat)
+For simple complex quotients of any rank, `torus.catalog` [numbers the diagram](prelude/algebra/dynkin_numbering.sat)
 and [reorders the quotient's roots, coroots and duals](prelude/algebra/quotient_numbering.sat).
 It uses [checked exceptional root inventories](prelude/algebra/exceptional_inventory.sat)
-and [12 highest-weight models](prelude/algebra/highest_tables.sat).
+to determine the exact dimension. Below complex dimension 52,
+`torus.recognition` also constructs the required actions and forms
+using [16 synthesized highest-weight models](prelude/algebra/highest_tables.sat).
 Satori [builds the representation space](prelude/algebra/highest_coordinates.sat)
 as a product of complex lines. The sharp bound requires no additional
 classification, representation or coordinate hypotheses.
@@ -658,6 +669,12 @@ proves that commutator expressions for the same quotient element
 give the same operators. This constructs the action and its dual
 on every quotient basis with matching numbered Cartan entries.
 Both actions are faithful and preserve the pairing together.
+
+`satori discover-highest --form symmetric A2` finds the highest weight
+(1,1) without supplied labels. The search uses the Weyl dimension
+formula to prune larger weights before building matrices. For example,
+`--dimension 14 --form alternating C3` finds (0,0,1), while requesting
+a symmetric form at the same dimension gives (0,1,0).
 
 `satori discover-highest A2 1,1` builds the eight-dimensional adjoint
 module from the two Dynkin labels. The [generator](lib/highest_certificate.w)

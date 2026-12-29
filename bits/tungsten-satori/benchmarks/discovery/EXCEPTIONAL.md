@@ -204,8 +204,8 @@ changes of coordinates on the traceless determinant exercise this search.
 For a candidate basis B, the solver recomputes the stabilizer and roots
 on Q(Bx). It groups monomials by common prefixes before multiplying by
 the linear forms. Linear substitution preserves degree, so a homogeneous
-quartic has at most 330 distinct terms in eight variables and 1,001 in
-eleven variables. The proof file includes the two inverse identities in every
+quartic has at most 330 distinct terms in eight variables, 1,001 in
+eleven variables and 3,060 in fifteen variables. The proof file includes the two inverse identities in every
 coordinate and an identity equating the rewritten polynomial to Q(Bx).
 
 ### Pruning by trace, signs and permutations
@@ -803,8 +803,8 @@ The [rank prelude](../../prelude/algebra/sl2_rank.sat) proves over ℚ
 and ℝ that a linear functional vanishing on the kernel extends to the
 ambient space. Elimination constructs all the needed functionals at
 once. Applying the finite rank bound proves d+3 ≤ n. This argument
-allows arbitrary additional summands. Inputs of ten or eleven variables
-currently use one copy and require a three-dimensional stabilizer.
+allows arbitrary additional summands. Inputs of ten through fifteen variables
+use one copy and require a three-dimensional stabilizer.
 
 #### Binary quintic and octic
 
@@ -829,10 +829,55 @@ Write Vₖ for the sl₂ string of dimension k+1.
   /tmp/satori --audit --no-cache /tmp/sl5.sat
 ```
 
+#### Binary forms of degrees 12 and 14
+
+| Invariant | Witness | Adjoint strings by highest weight | Interval with `--bounds` | Minimum |
+| --- | --- | --- | --- | ---: |
+| [Cubic in 13 coefficients](tensor_dodecic.sat) | sl(V₆) | 12, 10, 8, 6, 4, 2 | 16–48 | 48 |
+| [Quartic in 15 coefficients](tensor_tetradecic.sat) | sp(V₇) | 14, 10, 6, 2 | 18–36 | 36 |
+
+Run `ruby "$D/run.rb" --minima /tmp/satori` for both pairs. Here k is
+the degree of the binary form. Its k+1 coefficients are the variables of
+the invariant. The solver receives just that polynomial and recovers
+the stabilizer and the marked action.
+
+To reproduce the inputs, write the binary form F with binomial
+coefficients, so the coefficient of xᵏ⁻ⁱyⁱ is binom(k,i) times the
+i-th variable, starting at i = 0. Normalize the r-th transvectant
+(F,G)ᵣ by dividing the alternating sum of products of r-th derivatives
+by the falling factorials of both degrees.
+
+- For k = 12 the cubic is ((F,F)₆,F)₁₂ / 6. It has 25 monomials.
+- For k = 14 take Q = (F,F)₁₂. The quartic is 3(Q,Q)₄ / 2. It has
+  108 monomials after expansion.
+
+The initial [string bound](../../prelude/algebra/sl2_gap.sat) uses two
+independent strings of lengths k+1 and 3 for any k > 2. The sharp proof
+uses the same embeddings. It constructs the simple complex quotient,
+then tests the highest tensor slot in its defining representation.
+
+For k = 4t with t ≥ 2, the [slot proof](../../prelude/algebra/sl2_carrier.sat)
+requires at least 2t+1 coordinates in the linear case, 2t+5 in the
+orthogonal case and 2t+4 in the symplectic case (or dimension at least
+52). A single block of the wrong parity needs a second copy. Otherwise,
+at the borderline sizes the raising recurrence and transpose symmetry
+exclude offsets 0 and 2 in an exterior square and 1 in a symmetric
+square. For degree 12 the respective cost floors are 48, 55 and 55.
+
+For degree 14 the linear and symplectic cases need at least eight
+coordinates. An exterior square on eight would need a diagonal entry,
+which vanishes. Thus the orthogonal case needs at least nine. Both
+isometry bounds give 36, and the solver realizes the symplectic one.
+It checks the raising and weight equations row by row before combining
+them with the input maps. This keeps the simplifier from unfolding the
+whole action at every coordinate.
+
 [NaturalBracket](../../lib/natural_bracket.w) takes the string length
 from the stabilizer action. For odd k it uses a cross term with the
 trivial symplectic plane. For even k it starts with the matrix unit
 from the highest to the lowest line of the string of weight k/2.
+When k/2 is odd the string preserves an alternating form, and the
+matrix unit lies in the symplectic subalgebra.
 Repeated commutators with the raising operator, divided by the
 coefficients read from the input, give the remaining marked lines.
 The solver checks every matrix entry when reducing a commutator.
@@ -840,6 +885,8 @@ The printed certificate independently checks a left inverse on H ⊕ V,
 the restriction of the bracket, Jacobi and simplicity. No bound on
 the height of a bracket coefficient or the number of copies enters
 these constructions.
+
+#### Common proof and the quintic and octic refinements
 
 **From abstract simplicity.** The generated `marked` theorem recovers
 a triple e, f, h and a live highest vector x of weight k from the
@@ -1367,8 +1414,12 @@ codimension of the eigenspace equals the model dimension.
 
 **From the quotient to the sharp bound.** The generated `rootBound`
 applies the theorem [`torus.recognition`](../../prelude/algebra/sl2_diagram.sat)
-only below complex dimension 36. For larger quotients the comparison
-with the source dimension already gives the lower bound.
+only below complex dimension 52. This cap enters at the construction
+of a defining representation. The separate `torus.catalog` theorem
+constructs the numbered layout and exact root inventory at arbitrary
+rank, with the dimension given by the root count plus the rank.
+At dimension 52 or above the comparison with the source already
+suffices for all four bounds.
 
 1. From [`diagram.Structure`](../../prelude/algebra/quotient_structure.sat),
    [`number.order`](../../prelude/algebra/dynkin_numbering.sat) constructs
@@ -1382,11 +1433,13 @@ with the source dimension already gives the lower bound.
    [exceptional tables](../../prelude/algebra/exceptional_inventory.sat)
    certify 12, 48, 72, 126 and 240 roots for G₂, F₄, E₆, E₇ and E₈.
    The F₄ path starts at the short end, reversing the benchmark order.
-   Adding the rank leaves A₁–A₅, B₂–B₃, C₃, D₄ and G₂ below 36,
+   Adding the rank leaves A₁–A₆, B₂–B₄, C₃–C₄, D₄–D₅ and G₂ below 52,
    counting B₂ and C₂ once.
 3. [`torus.read`](../../prelude/algebra/sl2_diagram.sat) selects a
    [checked highest-weight model](../../prelude/algebra/highest_small.sat)
-   of complex dimension d between 2 and 8 with the required pairing.
+   of complex dimension d between 2 and 10 with the required pairing.
+   The [generator](highest_models.w) searches by dimension and form.
+   It needs no prior choice of highest node.
    [`chart.extend`](../../prelude/algebra/highest_coordinates.sat) adds
    one complex coordinate at a time. The resulting product has real
    dimension 2d and a proved inverse to the padded coordinate map.

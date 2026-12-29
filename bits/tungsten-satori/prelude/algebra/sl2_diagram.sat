@@ -334,6 +334,46 @@ prop_structure dyn.Data (q : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
   (s = 1 ∧ (r*r = 2*q+r ∨ (r = 7 ∧ q = 14))) ∨
   (s = 2 ∧ r*r+r = 2*q)
 
+-- Select directly from the rank formulas. This needs no enumeration
+-- of possible dimensions or assumption about the sign in types B/C.
++ dyn.choose (q : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ)
+    (D : dyn.Data q W t a b c) (lt : q < 52) :
+    ∃ s r, W s r ∧ dyn.price q s r ∧ 2 ≤ r ∧ r ≤ 10
+  have cap : ∀ s r, dyn.price q s r → r ≤ 10 := by
+    intro s r price
+    by_contra bad
+    have sq := carrier.square r 11 (by omega)
+    unfold dyn.price at price
+    omega
+  have family := D.family
+  unfold dyn.family at family
+  obtain ⟨simple,pos⟩ | ⟨pos,edge⟩ | ⟨branch,pos,arms⟩ := family
+  · obtain ⟨cost,w⟩ := D.chain simple
+    have price : dyn.price q 0 (a+1) := by
+      left; exact ⟨rfl,by rw [cost]; ring⟩
+    exact ⟨0,a+1,w,price,by omega,cap _ _ price⟩
+  · obtain ⟨two,one⟩ | ⟨two,x,y⟩ | ⟨three,x,y⟩ := edge
+    · obtain ⟨cost,rep⟩ := D.double two one
+      obtain sym | alt := rep
+      · have price : dyn.price q 1 (2*(b+1)+1) := by
+          right; left; refine ⟨rfl,?_⟩; left; rw [cost]; ring
+        exact ⟨1,2*(b+1)+1,sym,price,by omega,cap _ _ price⟩
+      have price : dyn.price q 2 (2*(b+1)) := by
+        right; right; exact ⟨rfl,by rw [cost]; ring⟩
+      exact ⟨2,2*(b+1),alt,price,by omega,cap _ _ price⟩
+    · have bad := D.middle two x y
+      omega
+    obtain ⟨cost,w⟩ := D.triple three x y
+    exact ⟨1,7,w,by rw [cost]; decide,by omega,by omega⟩
+  obtain ⟨one,last⟩ | ⟨one,two,lo,hi⟩ := arms
+  · obtain ⟨cost,w⟩ := D.fork branch one last
+    have sub : 2*(c+3)-1 = 2*c+5 := by omega
+    have price : dyn.price q 1 (2*(c+3)) := by
+      right; left; refine ⟨rfl,?_⟩; left; rw [cost,sub]; ring
+    exact ⟨1,2*(c+3),w,price,by omega,cap _ _ price⟩
+  have bad := D.exceptional branch one two lo hi
+  omega
+
 + dyn.select (q : ℕ) (W : ℕ → ℕ → Prop) (cases : dyn.small q W) :
     ∃ s r, W s r ∧ dyn.price q s r ∧ 2 ≤ r ∧ r ≤ 8
   unfold dyn.small at cases
@@ -409,7 +449,7 @@ prop_structure dyn.Data (q : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
     (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
     (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
     (k : ℕ) (hv : br h v = mix (sl2.num.real k) 0 v z)
-    (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) :
+    (bound : ℕ) (degree : factor.rule k bound) :
     bound ≤ cx.codim P n
   have model : carrier.Linear.real mix z br m o d (fun u => R (p u)) := by
     refine ⟨A.space,?_,?_,?_,?_⟩
@@ -441,7 +481,7 @@ prop_structure dyn.Data (q : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
   refine ⟨?_,range.2⟩
   by_cases small : cx.codim P n < 36
   · obtain ⟨m,d,R,J,r,A,price⟩ := cx.read n B P o known small
-    exact cx.limit.real mix z coord br L n B P p Q o m d R J r A price e f h v he hf ef nv ev k hv bound degree
+    exact cx.limit.real mix z coord br L n B P p Q o m d R J r A price e f h v he hf ef nv ev k hv bound (factor.basic k bound degree)
   omega
 
 + cx.bound.real (mix : ℝ → ℝ → α → α → α) (z : α) (coord : ℕ → α → ℝ)
@@ -467,7 +507,7 @@ prop_structure dyn.Data (q : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
     (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
     (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
     (k : ℕ) (hv : br h v = mix (sl2.num.rat k) 0 v z)
-    (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) :
+    (bound : ℕ) (degree : factor.rule k bound) :
     bound ≤ cx.codim P n
   have model : carrier.Linear.rat mix z br m o d (fun u => R (p u)) := by
     refine ⟨A.space,?_,?_,?_,?_⟩
@@ -499,7 +539,7 @@ prop_structure dyn.Data (q : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
   refine ⟨?_,range.2⟩
   by_cases small : cx.codim P n < 36
   · obtain ⟨m,d,R,J,r,A,price⟩ := cx.read n B P o known small
-    exact cx.limit.rat mix z coord br L n B P p Q o m d R J r A price e f h v he hf ef nv ev k hv bound degree
+    exact cx.limit.rat mix z coord br L n B P p Q o m d R J r A price e f h v he hf ef nv ev k hv bound (factor.basic k bound degree)
   omega
 
 + cx.bound.rat (mix : ℚ → ℚ → α → α → α) (z : α) (coord : ℕ → α → ℚ)
@@ -540,34 +580,46 @@ prop_structure dyn.Data (q : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
 
 -- The presentation is tied to the two lengths of the proved census.
 -- There is no dimension of an ambient or quotient algebra in this input.
-prop_structure dyn.Inventory (l m : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
-  chain : t = 1 → m = dyn.layers 2 2 l ∧ W 0 (a+1)
-  double : t = 2 → a = 1 → m = dyn.layers 4 2 l ∧ (W 1 (2*l+1) ∨ W 2 (2*l))
-  fork : t = 0 → a = 1 → b = 1 → m = dyn.layers 4 0 l ∧ W 1 (2*l)
-  exceptional : t = 0 → a = 1 → b = 2 → 2 ≤ c → c ≤ 4 → 72 ≤ m
+prop_structure dyn.Inventory (l m t a b c : ℕ) :=
+  chain : t = 1 → m = dyn.layers 2 2 l
+  double : t = 2 → a = 1 → m = dyn.layers 4 2 l
+  fork : t = 0 → a = 1 → b = 1 → m = dyn.layers 4 0 l
+  exceptional : t = 0 → a = 1 → b = 2 → 2 ≤ c → c ≤ 4 →
+    (l = 6 ∧ m = 72) ∨ (l = 7 ∧ m = 126) ∨ (l = 8 ∧ m = 240)
   middle : t = 2 → a = 2 → b = 2 → m = 48
-  triple : t = 3 → a = 1 → b = 1 → m = 12 ∧ W 1 7
+  triple : t = 3 → a = 1 → b = 1 → m = 12
+
+-- Only the construction of a defining action uses the dimension cap.
+prop_structure dyn.Models (l : ℕ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
+  chain : t = 1 → W 0 (a+1)
+  double : t = 2 → a = 1 → W 1 (2*l+1) ∨ W 2 (2*l)
+  fork : t = 0 → a = 1 → b = 1 → W 1 (2*l)
+  triple : t = 3 → a = 1 → b = 1 → W 1 7
 
 + dyn.account (l m q : ℕ) (cost : q = m+l) (W : ℕ → ℕ → Prop) (t a b c : ℕ)
-    (shape : dyn.family t a b c) (sizes : dyn.ranks l t a b c) (D : dyn.Inventory l m W t a b c) : dyn.Data q W t a b c
+    (shape : dyn.family t a b c) (sizes : dyn.ranks l t a b c) (D : dyn.Inventory l m t a b c)
+    (V : dyn.Models l W t a b c) : dyn.Data q W t a b c
   obtain ⟨line,fork,bond⟩ := sizes
   refine ⟨shape,?_,?_,?_,?_,?_,?_⟩
   · intro z
     have rank := line z
-    obtain ⟨roots,model⟩ := D.chain z
+    have roots := D.chain z
+    have model := V.chain z
     refine ⟨?_,model⟩
     rw [cost,roots,dyn.linear,rank]; ring
   · intro z small
     have length := bond (by omega)
     have rank : l = b+1 := by omega
-    obtain ⟨roots,model⟩ := D.double z small
+    have roots := D.double z small
+    have model := V.double z small
     rw [rank] at model
     refine ⟨?_,model⟩
     rw [cost,roots,dyn.signed,rank]; ring
   · intro z x y
     have length := fork z
     have rank : l = c+3 := by omega
-    obtain ⟨roots,model⟩ := D.fork z x y
+    have roots := D.fork z x y
+    have model := V.fork z x y
     rw [rank] at model
     refine ⟨?_,model⟩
     have eq : 2*(c+3)-1 = 2*c+5 := by omega
@@ -585,20 +637,23 @@ prop_structure dyn.Inventory (l m : ℕ) (W : ℕ → ℕ → Prop) (t a b c : �
     omega
   intro z x y
   have rank := bond (by omega)
-  obtain ⟨roots,model⟩ := D.triple z x y
+  have roots := D.triple z x y
+  have model := V.triple z x y
   exact ⟨by omega,model⟩
 
 -- Only the exceptional cases still need finite reflection tables.
 -> dyn.table (l : ℕ) (a : ℕ → ℕ → ℝ) (k : ℕ) : Prop :=
   ∃ entries v next, (∀ i < l, ∀ j < l, entries i j = a i j) ∧ stock.check l entries k v next
 
-prop_structure dyn.Models (l : ℕ) (A : ℕ → ℕ → ℝ) (W : ℕ → ℕ → Prop) (t a b c : ℕ) :=
-  chain : t = 1 → mini.path l A ∧ W 0 (a+1)
-  double : t = 2 → a = 1 → (signed.standard l 1 A ∨ signed.standard l 2 A) ∧ (W 1 (2*l+1) ∨ W 2 (2*l))
-  fork : t = 0 → a = 1 → b = 1 → signed.standard l 0 A ∧ W 1 (2*l)
-  exceptional : t = 0 → a = 1 → b = 2 → 2 ≤ c → c ≤ 4 → ∃ k, 72 ≤ k ∧ dyn.table l A k
+-- Numbering alone determines all inventories, including which
+-- orientation to use for a double or triple bond.
+prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) :=
+  chain : t = 1 → mini.path l A
+  double : t = 2 → a = 1 → signed.standard l 1 A ∨ signed.standard l 2 A
+  fork : t = 0 → a = 1 → b = 1 → signed.standard l 0 A
+  exceptional : t = 0 → a = 1 → b = 2 → 2 ≤ c → c ≤ 4 → ∃ k, ((l = 6 ∧ k = 72) ∨ (l = 7 ∧ k = 126) ∨ (l = 8 ∧ k = 240)) ∧ dyn.table l A k
   middle : t = 2 → a = 2 → b = 2 → dyn.table l A 48
-  triple : t = 3 → a = 1 → b = 1 → dyn.table l A 12 ∧ W 1 7
+  triple : t = 3 → a = 1 → b = 1 → dyn.table l A 12 ∧ tree.edge l A 1 0 ∧ A 1 0 = 3
 
 + dyn.measure (l t : ℕ) (pos : 2 ≤ l) :
     2*signed.half (l-1) t = if t = 0 then dyn.layers 4 0 l else dyn.layers 4 2 l
@@ -615,8 +670,8 @@ prop_structure dyn.Models (l : ℕ) (A : ℕ → ℕ → ℝ) (W : ℕ → ℕ �
   simp only [if_neg fork,dyn.signed]
 
 + dyn.census (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l m : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x d : ℕ → (ℕ → ℂ))
-    (N : diagram.Nodes n B P K T r l m e x d) (W : ℕ → ℕ → Prop) (t a b c : ℕ)
-    (D : dyn.Models l (fun i j => 0-complex.re (e j (x i))) W t a b c) : dyn.Inventory l m W t a b c
+    (N : diagram.Nodes n B P K T r l m e x d) (t a b c : ℕ)
+    (D : dyn.Layout l (fun i j => 0-complex.re (e j (x i))) t a b c) : dyn.Inventory l m t a b c
   have table : ∀ k, dyn.table l (fun i j => 0-complex.re (e j (x i))) k → m = k := by
     intro k H
     obtain ⟨entries,v,next,lab,check⟩ := H
@@ -628,36 +683,20 @@ prop_structure dyn.Models (l : ℕ) (A : ℕ → ℕ → ℝ) (W : ℕ → ℕ �
     rw [hit,dyn.measure l u order.1]
   refine ⟨?_,?_,?_,?_,?_,?_⟩
   · intro hit
-    obtain ⟨path,model⟩ := D.chain hit
-    refine ⟨?_,model⟩
-    rw [dyn.linear]; exact (N.natural path).2.1
+    rw [dyn.linear]; exact (N.natural (D.chain hit)).2.1
   · intro hit short
-    obtain ⟨order,model⟩ := D.double hit short
-    refine ⟨?_,model⟩
-    obtain left | right := order
+    obtain left | right := D.double hit short
     · have h := signed 1 left; rw [if_neg (by omega)] at h; exact h
     have h := signed 2 right; rw [if_neg (by omega)] at h; exact h
   · intro hit x y
-    obtain ⟨order,model⟩ := D.fork hit x y
-    have h := signed 0 order
-    rw [if_pos (by rfl)] at h; exact ⟨h,model⟩
+    have h := signed 0 (D.fork hit x y)
+    rw [if_pos (by rfl)] at h; exact h
   · intro hit x y p q
-    obtain ⟨k,lo,H⟩ := D.exceptional hit x y p q
-    rw [table k H]; exact lo
+    obtain ⟨k,count,H⟩ := D.exceptional hit x y p q
+    rw [table k H]; exact count
   · intro hit x y; exact table 48 (D.middle hit x y)
   intro hit x y
-  obtain ⟨H,model⟩ := D.triple hit x y
-  exact ⟨table 12 H,model⟩
-
--- Numbering alone determines all inventories, including which
--- orientation to use for a double or triple bond.
-prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) :=
-  chain : t = 1 → mini.path l A
-  double : t = 2 → a = 1 → signed.standard l 1 A ∨ signed.standard l 2 A
-  fork : t = 0 → a = 1 → b = 1 → signed.standard l 0 A
-  exceptional : t = 0 → a = 1 → b = 2 → 2 ≤ c → c ≤ 4 → ∃ k, 72 ≤ k ∧ dyn.table l A k
-  middle : t = 2 → a = 2 → b = 2 → dyn.table l A 48
-  triple : t = 3 → a = 1 → b = 1 → dyn.table l A 12 ∧ tree.edge l A 1 0 ∧ A 1 0 = 3
+  exact table 12 (D.triple hit x y).1
 
 + dyn.layout (l : ℕ) (A M : ℕ → ℕ → ℝ) (pos : 0 < l)
     (kind : number.Canonical l M) (labels : ∀ i < l, ∀ j < l, A i j = M i j) :
@@ -730,36 +769,32 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
 
 + dyn.realize (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (r : (ℕ → ℂ)) (l m : ℕ) (e : ℕ → ((ℕ → ℂ) → ℂ)) (x z : ℕ → (ℕ → ℂ)) (D : diagram.Nodes n B P K T r l m e x z) (t a b c : ℕ)
     (shape : dyn.family t a b c) (sizes : dyn.ranks l t a b c)
-    (small : m+l < 36) (layout : dyn.Layout l (fun i j => 0-complex.re (e j (x i))) t a b c) :
-    dyn.Models l (fun i j => 0-complex.re (e j (x i))) (hw.table l (fun i j => 0-complex.re (e j (x i)))) t a b c
-  have cap : ∀ j, (j = 1 ∨ j = 2) → signed.standard l j (fun i j => 0-complex.re (e j (x i))) → l ≤ 3 := by
+    (small : m+l < 52) (layout : dyn.Layout l (fun i j => 0-complex.re (e j (x i))) t a b c) :
+    dyn.Models l (hw.table l (fun i j => 0-complex.re (e j (x i)))) t a b c
+  have cap : ∀ j, (j = 1 ∨ j = 2) → signed.standard l j (fun i j => 0-complex.re (e j (x i))) → l ≤ 4 := by
     intro j kind order
     have cost := (D.signed j order).2
     rw [dyn.measure l j order.1,if_neg (by omega),dyn.signed] at cost
     by_contra bad
-    have bound := carrier.square l 4 (by omega)
+    have bound := carrier.square l 5 (by omega)
     have eq : 2*l*l = 2*(l*l) := by ring
     omega
-  refine ⟨?_,?_,?_,layout.exceptional,layout.middle,?_⟩
+  refine ⟨?_,?_,?_,?_⟩
   · intro hit
     have path := layout.chain hit
     have rank := sizes.1 hit
     have cost := (D.natural path).2.1
     have lo : 1 ≤ l := by unfold dyn.family at shape; omega
-    have hi : l ≤ 5 := by
+    have hi : l ≤ 6 := by
       by_contra bad
-      have bound := carrier.square l 6 (by omega)
+      have bound := carrier.square l 7 (by omega)
       have eq : l*(l+1) = l*l+l := by ring
       omega
     rw [← rank]
-    exact ⟨path,hw.chain l _ lo hi path⟩
+    exact hw.chain l _ lo hi path
   · intro hit one
     obtain p | p := layout.double hit one
-    · constructor
-      · left; exact p
-      left; exact hw.odd l _ (cap 1 (by left; rfl) p) p
-    constructor
-    · right; exact p
+    · left; exact hw.odd l _ (cap 1 (by left; rfl) p) p
     right; exact hw.symplectic l _ (cap 2 (by right; rfl) p) p
   · intro hit one last
     have order := layout.fork hit one last
@@ -768,16 +803,14 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
     have formula := dyn.even l
     have rank := sizes.2.1 hit
     have pos : 1 ≤ c := by unfold dyn.family at shape; omega
-    have four : l = 4 := by
+    have hi : l ≤ 5 := by
       by_contra bad
-      have bound := carrier.square l 5 (by omega)
+      have bound := carrier.square l 6 (by omega)
       have eq : 2*l*l = 2*(l*l) := by ring
       omega
-    refine ⟨order,?_⟩
-    rw [four] at order ⊢; exact hw.even _ order
+    exact hw.even l _ (by omega) hi order
   intro hit one last
   obtain ⟨tab,edge,label⟩ := layout.triple hit one last
-  refine ⟨tab,?_⟩
   have diag : ∀ i < l, 0-complex.re (e i (x i)) = -2 := by
     intro i hi; rw [(D.axes i hi).1.unit,rs.two,complex.add_re,complex.one_re]; ring
   have rank : l = 2 := by have q := sizes.2.2 (by omega); omega
@@ -785,27 +818,33 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
   rw [rank] at diag graph edge ⊢
   exact hw.triple _ _ graph diag 1 0 edge label
 
--- This is a theorem about arbitrary simple complex quotients.
--- No choice of coordinates or diagram is made by the caller.
-+ torus.recognition (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t)
-    (r : (ℕ → ℂ)) (l m : ℕ) (D : diagram.Structure n B P K T r l m) (small : cx.codim P n < 36) :
-    ∃ t a b c W, dyn.Data (cx.codim P n) W t a b c ∧ ∀ s d, W s d → hw.result n B P s d
+-- Arbitrary rank, including all five exceptional diagrams. The caller
+-- supplies neither a numbering nor an upper bound on the dimension.
++ torus.catalog (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t)
+    (r : (ℕ → ℂ)) (l m : ℕ) (D : diagram.Structure n B P K T r l m) :
+    ∃ e x z t a b c, diagram.Nodes n B P K T r l m e x z ∧ dyn.family t a b c ∧
+      dyn.ranks l t a b c ∧ dyn.Layout l (fun i j => 0-complex.re (e j (x i))) t a b c ∧
+      dyn.Inventory l m t a b c ∧ cx.codim P n = m+l
   obtain ⟨pos,e,x,z,M,N,normal,labels⟩ := number.quotient n B P S K T R sys zero r l m D
   obtain ⟨t,a,b,c,shape,sizes,layout⟩ := dyn.layout l (fun i j => 0-complex.re (e j (x i))) M pos normal labels
-  have price := D.dimension
+  exact ⟨e,x,z,t,a,b,c,N,shape,sizes,layout,dyn.census n B P K T r l m e x z N t a b c layout,D.dimension⟩
+
++ torus.recognition (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t)
+    (r : (ℕ → ℂ)) (l m : ℕ) (D : diagram.Structure n B P K T r l m) (small : cx.codim P n < 52) :
+    ∃ t a b c W, dyn.Data (cx.codim P n) W t a b c ∧ ∀ s d, W s d → hw.result n B P s d
+  obtain ⟨e,x,z,t,a,b,c,N,shape,sizes,layout,inventory,price⟩ := torus.catalog n B P S K T R sys zero r l m D
   have models := dyn.realize n B P K T r l m e x z N t a b c shape sizes (by omega) layout
   set W := hw.table l (fun i j => 0-complex.re (e j (x i))) with dw
-  have inventory := dyn.census n B P K T r l m e x z N W t a b c models
-  refine ⟨t,a,b,c,W,dyn.account l m (cx.codim P n) price W t a b c shape sizes inventory,?_⟩
+  refine ⟨t,a,b,c,W,dyn.account l m (cx.codim P n) price W t a b c shape sizes inventory models,?_⟩
   intro s d data; rw [dw] at data
   exact hw.realize n B P K T r l m e x z N (fun i j => 0-complex.re (e j (x i))) (by intro i hi j hj; rfl) s d data
 
 + torus.read (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t)
-    (analysis : ∃ r l m, diagram.Structure n B P K T r l m) (small : cx.codim P n < 36) :
-    ∃ s d, hw.result n B P s d ∧ dyn.price (cx.codim P n) s d ∧ 2 ≤ d ∧ d ≤ 8
+    (analysis : ∃ r l m, diagram.Structure n B P K T r l m) (small : cx.codim P n < 52) :
+    ∃ s d, hw.result n B P s d ∧ dyn.price (cx.codim P n) s d ∧ 2 ≤ d ∧ d ≤ 10
   obtain ⟨r,l,m,D⟩ := analysis
   obtain ⟨t,a,b,c,W,data,models⟩ := torus.recognition n B P S K T R sys zero r l m D small
-  obtain ⟨s,d,w,price,lo,hi⟩ := dyn.select _ W (dyn.classify _ W t a b c data small)
+  obtain ⟨s,d,w,price,lo,hi⟩ := dyn.choose _ W t a b c data small
   exact ⟨s,d,models s d w,price,lo,hi⟩
 
 + torus.consume.rat (mix : ℚ → ℚ → α → α → α) (z : α) (coord : ℕ → α → ℚ)
@@ -817,7 +856,7 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
     (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
     (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
     (k : ℕ) (hv : br h v = mix (sl2.num.rat k) 0 v z)
-    (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) :
+    (bound : ℕ) (degree : factor.rule k bound) :
     bound ≤ cx.codim P n
   obtain ⟨m,d,R,J,A,form⟩ := hw.convert n B P Q.quotient s r o coords model
   have price := cx.cost (cx.codim P n) s r m o R J cost form
@@ -827,17 +866,17 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
     (br : α → α → α) (L : sl2.Lie.rat mix z coord br)
     (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
     (Q : cx.Link.rat mix z br n B P p)
-    (known : cx.codim P n < 36 → ∃ s r, hw.result n B P s r ∧ dyn.price (cx.codim P n) s r ∧ 2 ≤ r ∧ r ≤ 8)
+    (known : cx.codim P n < 52 → ∃ s r, hw.result n B P s r ∧ dyn.price (cx.codim P n) s r ∧ 2 ≤ r ∧ r ≤ 10)
     (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
     (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
     (k : ℕ) (hv : br h v = mix (sl2.num.rat k) 0 v z)
-    (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) :
+    (bound : ℕ) (degree : factor.rule k bound) :
     bound ≤ cx.codim P n ∧ cx.codim P n ≤ n
   have range := cx.range n B P Q.quotient
   refine ⟨?_,range.2⟩
-  by_cases small : cx.codim P n < 36
+  by_cases small : cx.codim P n < 52
   · obtain ⟨s,r,model,cost,lo,hi⟩ := known small
-    obtain a | a | a | a | a | a | a := chart.choices r lo hi
+    obtain a | a | a | a | a | a | a | a | a := chart.choices r lo hi
     · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z2 a e f h v he hf ef nv ev k hv bound degree
     · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z3 a e f h v he hf ef nv ev k hv bound degree
     · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z4 a e f h v he hf ef nv ev k hv bound degree
@@ -845,6 +884,9 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
     · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z6 a e f h v he hf ef nv ev k hv bound degree
     · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z7 a e f h v he hf ef nv ev k hv bound degree
     · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z8 a e f h v he hf ef nv ev k hv bound degree
+    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z9 a e f h v he hf ef nv ev k hv bound degree
+    · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z10 a e f h v he hf ef nv ev k hv bound degree
+  have cap := factor.cap k bound degree
   omega
 
 + torus.consume.real (mix : ℝ → ℝ → α → α → α) (z : α) (coord : ℕ → α → ℝ)
@@ -856,7 +898,7 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
     (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
     (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
     (k : ℕ) (hv : br h v = mix (sl2.num.real k) 0 v z)
-    (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) :
+    (bound : ℕ) (degree : factor.rule k bound) :
     bound ≤ cx.codim P n
   obtain ⟨m,d,R,J,A,form⟩ := hw.convert n B P Q.quotient s r o coords model
   have price := cx.cost (cx.codim P n) s r m o R J cost form
@@ -866,17 +908,17 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
     (br : α → α → α) (L : sl2.Lie.real mix z coord br)
     (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
     (Q : cx.Link.real mix z br n B P p)
-    (known : cx.codim P n < 36 → ∃ s r, hw.result n B P s r ∧ dyn.price (cx.codim P n) s r ∧ 2 ≤ r ∧ r ≤ 8)
+    (known : cx.codim P n < 52 → ∃ s r, hw.result n B P s r ∧ dyn.price (cx.codim P n) s r ∧ 2 ≤ r ∧ r ≤ 10)
     (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
     (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
     (k : ℕ) (hv : br h v = mix (sl2.num.real k) 0 v z)
-    (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) :
+    (bound : ℕ) (degree : factor.rule k bound) :
     bound ≤ cx.codim P n ∧ cx.codim P n ≤ n
   have range := cx.range n B P Q.quotient
   refine ⟨?_,range.2⟩
-  by_cases small : cx.codim P n < 36
+  by_cases small : cx.codim P n < 52
   · obtain ⟨s,r,model,cost,lo,hi⟩ := known small
-    obtain a | a | a | a | a | a | a := chart.choices r lo hi
+    obtain a | a | a | a | a | a | a | a | a := chart.choices r lo hi
     · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z2 a e f h v he hf ef nv ev k hv bound degree
     · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z3 a e f h v he hf ef nv ev k hv bound degree
     · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z4 a e f h v he hf ef nv ev k hv bound degree
@@ -884,4 +926,7 @@ prop_structure dyn.Layout (l : ℕ) (A : (ℕ → ℕ → ℝ)) (t a b c : ℕ) 
     · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z6 a e f h v he hf ef nv ev k hv bound degree
     · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z7 a e f h v he hf ef nv ev k hv bound degree
     · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z8 a e f h v he hf ef nv ev k hv bound degree
+    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z9 a e f h v he hf ef nv ev k hv bound degree
+    · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z10 a e f h v he hf ef nv ev k hv bound degree
+  have cap := factor.cap k bound degree
   omega

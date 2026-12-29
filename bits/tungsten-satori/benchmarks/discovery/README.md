@@ -405,11 +405,18 @@ Negative tests change the intertwining identities, the embedding
 hypotheses and the dimension lower bound.
 
 Use `ruby "$D/run.rb" --minima /tmp/satori` to test the sharp bounds
-with plain `--prove-input`. A single run combines the rational quintic
-and real octic. The harness requires `rootBound` to use exactly the
-premises of `abstractBound`, checks the recovered generators and simple
-witnesses, then audits the full script. Raising either claimed minimum
-by one must fail.
+with plain `--prove-input`. The first session combines the rational
+quintic and real octic. The second combines [degree 12 over ℚ](tensor_dodecic.sat)
+and [degree 14 over ℝ](tensor_tetradecic.sat). The benchmark requires
+`rootBound` to have the same hypotheses as `abstractBound`. It verifies
+the source generators, simple witnesses, Cartan data and adjoint
+characters, then audits both scripts. Raising any minimum by one must fail.
+
+The two new cases check 126 and 95 classical characters respectively.
+The independent weighted diagram enumeration covers 921 and 516 diagrams.
+For degree 12 one B₄ candidate passes the adjoint test but fails the
+defining character test. For degree 14 no smaller candidate passes the
+adjoint test. Both B₄ and C₄ admit the degree-14 string at dimension 36.
 
 Both suites also run ten [dimension tests](carrier_checks.rb) on the
 [binary quintic and octic](EXCEPTIONAL.md#binary-quintic-and-octic).
@@ -474,8 +481,8 @@ separates all the roots. The search receives only the invariant polynomials.
 
 Use `ruby "$D/run.rb" --topology /tmp/satori` for the abstract
 quotient and diagram checks alone. The [Dynkin checks](dynkin_checks.rb)
-start from 29 Cartan matrices through E₈ and A₉, close the simple roots
-under reflections and check 186,172 ordered root pairs. They hide the
+start from 30 Cartan matrices through E₈ and A₉, close the simple roots
+under reflections and check 187,936 ordered root pairs. They hide the
 node order and change coordinates by a signed shear. After recovering
 the simple roots and Cartan entries they reconstruct the paths or forks
 and send the arm heights, shapes and dimensions to Satori for audit.
@@ -504,7 +511,7 @@ It checks the resulting exponent against the Cartan entry. Each
 the direct sum of the negative, Cartan and positive spaces modulo
 the ideal. Transposing the B₃ exponent table must fail.
 
-The [independent checks](classical_checks.rb) match all 1,284 classical
+The [independent checks](classical_checks.rb) match all 1,326 classical
 roots against signed vectors paired with their coroots. Coverage includes
 B₂–B₈, C₃–C₈ and D₄–D₈, with the rank-two double bond counted once.
 The [signed inventory checks](signed_checks.rb) apply the arbitrary-rank
@@ -513,12 +520,12 @@ theorem to these 18 diagrams and to each of B, C and D at ranks 9, 12,
 with independent ambient root lists. They skip the full root-pair and
 module searches.
 
-The benchmark recovers 55 minuscule orbits on 2,376 weight lines and
+The benchmark recovers 61 minuscule orbits on 2,502 weight lines and
 checks both the coroot criterion and the Weyl dimension product.
 Satori derives the generator relations, highest line, irreducibility
 and matching Cartan weights for each. It certifies 14 symmetric forms,
-15 alternating forms and 26 pairings with dual modules. For each of
-the 55 tables, `diagram.Descends` constructs actions preserving the
+15 alternating forms and 32 pairings with dual modules. For each of
+the 61 tables, `diagram.Descends` constructs actions preserving the
 pairing in every frame of a matching quotient. Tests damage the
 top coefficient, the zero padding and the path independence claim.
 Every A diagram exercises the arbitrary-rank
@@ -530,13 +537,17 @@ row, alter an ideal representative and swap the two transported actions.
 
 ### Highest-weight discovery
 
-Supply a finite Dynkin type and its comma-separated dominant integral
-labels. The following example has dimension 15 and a two-dimensional
-weight space at (1,0).
+Supply a finite Dynkin type. Omit the labels to search in increasing
+dimension, optionally fixing the exact dimension or the form. With
+explicit comma-separated labels the solver constructs that module.
+The first example has dimension 15 and a two-dimensional weight space
+at (1,0).
 
 ```sh
 /tmp/satori discover-highest A2 2,1 > /tmp/mixed-weight.sat &&
   /tmp/satori --audit --no-cache /tmp/mixed-weight.sat
+/tmp/satori discover-highest --dimension 14 --form alternating C3 > /tmp/alternating.sat &&
+  /tmp/satori --audit --no-cache /tmp/alternating.sat
 ruby "$D/run.rb" --topology /tmp/satori
 ```
 
@@ -548,15 +559,26 @@ from this faithful-action command. The default limit of 64 independent
 columns bounds the size of the emitted matrix checks. Set
 `--max-dimension N` before the type to change it.
 
-The [highest-weight benchmark](highest_checks.rb) runs the solver on
-two A₁ strings, A₂ at (1,1) and (2,1), the A₃ adjoint, the G₂ adjoint
-and the second fundamental C₃ module. It compares all 67 reported
+The [search](../../lib/highest_certificate.w) reflects simple coroots
+to generate the positive coroots. It visits each nonzero dominant
+weight once by adding nodes in nondecreasing order. The Weyl product
+increases on every branch, so a dimension above the cap rules out all
+descendants. The solver builds the module by lowering and checks the
+dimension again before testing its pairing. `--form` accepts `symmetric`,
+`alternating` or `none` (a non-self-dual module). A failed search or the
+order of the candidates is a solver result. The audit certifies the
+returned module and any exhibited pairing.
+
+The [highest-weight benchmark](highest_checks.rb) covers seven explicit
+weights and eight searches without labels. It distinguishes the two
+14-dimensional C₃ modules by symmetry, finds the A₂ adjoint and recovers
+the A₆, B₄, C₄, D₅ and G₂ defining weights. It compares all 142 reported
 multiplicities with the Weyl character formula by multiplying each
 character by the signed orbit sum of ρ. Satori audits the local matrices,
 invariant forms for self-dual cases, irreducibility, and eigenspace
 dimensions on matching quotients. The controls corrupt a recovery
 row, a repeated label, a multiplicity, a transpose sign and a Gram
-inverse. The same run tests the 12 models used in `torus.read`.
+inverse. The same run tests the 16 models used in `torus.read`.
 
 To reproduce the prelude tables from the repository root, run
 

@@ -141,6 +141,8 @@ module Tungsten
     W_DURATION_MONTHS_MIN = -(1 << 14)
 
     BUILTIN_METHODS = %w[to_s class class_name nil? is_a? respond_to? itself hash].freeze
+    # What every value and class answers.
+    UNIVERSAL_METHODS = %w[to_s hash nil? == != <=> is_a? respond_to?].to_h { |name| [name, true] }.freeze
     MACHINE_INT_HINTS = %w[i8 i16 i32 i64 i128 u8 u16 u32 u64 u128].freeze
     HIDDEN_RUBY_OBJECT_METHODS = {
       "object_id" => true,
@@ -358,6 +360,7 @@ module Tungsten
       # Files whose top level is executing right now, outermost first. A
       # `use` that resolves to one of them closes a cycle (E_LOAD_CYCLE).
       @use_stack = []
+      @deprecation_warnings = {}
       @current_file = nil
       @source = nil
       @file_sources = {}  # file_path => source_code
@@ -2090,6 +2093,26 @@ module Tungsten
       nil
     end
 
+    def warn_deprecated(name, message)
+      warning = "warning: #{name} is deprecated. #{message.tr("\r\n", " ")}"
+      return if @deprecation_warnings[warning]
+
+      @deprecation_warnings[warning] = true
+      warn warning
+    end
+
+    def referenced_class(klass)
+      warn_deprecated(klass.name, klass.deprecation) if klass.deprecation
+      klass
+    end
+
+    def register_deprecation(klass, node)
+      return unless node.deprecation
+
+      klass.deprecation = node.deprecation
+      referenced_class(klass) if @loaded_files.key?(@current_file) && @use_stack.last == @current_file
+    end
+
     def visit_class_def(node)
       # Class re-open: if a class with this name already exists, merge the
       # new methods/accessors/traits into it. First-declaration wins for
@@ -2121,6 +2144,7 @@ module Tungsten
         @orphan_classes.delete(node.name.to_s)&.each { |orphan| link_superclass(orphan, w_class) }
       end
       w_class.defining_env ||= @env
+      register_deprecation(w_class, node)
       core = core_source?(@current_file)
 
       effective_body = expand_on_guards(node.body)
@@ -2136,6 +2160,7 @@ module Tungsten
                                             splat_index: expr.splat_index, param_types: expr.param_types,
                                             class_method: class_method, block_param: expr.block,
                                             defining_env: @env, core: core)
+            w_method.deprecation = expr.deprecation
             if class_method
               w_class.define_class_method(expr.name.to_s, w_method)
             else
@@ -2646,6 +2671,11 @@ module Tungsten
           return tungsten_is_a?(recv, node.args[0].eval_in(self))
         end
 
+        if node.name == "respond_to?" && recv.is_a?(Runtime::WClass) && !block &&
+           small_arg_length_without_splat(node.args) == 1
+          return value_responds?(recv, node.args[0].eval_in(self).to_s)
+        end
+
         # Anonymous arrows are represented as nameless Def nodes by the Ruby
         # reference parser. They retain their defining environment and expose
         # the same call surface as compiled Block values.
@@ -2904,7 +2934,7 @@ module Tungsten
           # Module method call: Greetable.method
           if (w_module = @modules[name])
             profile_visit_call("module #{name}") if @profile_enabled
-            return w_module
+            return referenced_class(w_module)
           end
         end
 
@@ -3094,6 +3124,16 @@ module Tungsten
       !w_class.lookup_method(name).nil?
     end
 
+    def value_responds?(recv, name)
+      return true if UNIVERSAL_METHODS.key?(name)
+
+      case recv
+      when Runtime::WObject then !recv.w_class.lookup_method(name).nil?
+      when Runtime::WClass then !recv.lookup_class_method(name).nil?
+      else own_method?(recv, name) || !primitive_runtime_class(recv)&.lookup_method(name).nil?
+      end
+    end
+
     # Whether the engine answers `name` for a built-in value without core's source.
     def own_method?(recv, name)
       return true if TYPE_INFO_METHODS.key?(name) || ruby_method?(recv, name)
@@ -3112,6 +3152,7 @@ module Tungsten
     end
 
     def call_method(func, arg_nodes, block = nil)
+      warn_deprecated(func.name, func.deprecation) if func.deprecation
       if !@profile_enabled && !block
         intrinsic_result = call_function_intrinsic_from_nodes(func, arg_nodes)
         return intrinsic_result unless intrinsic_result.equal?(NO_DIRECT_CALL)
@@ -3828,6 +3869,8 @@ module Tungsten
     end
 
     def cached_simple_w_method_plan(method)
+      return if method.deprecation
+
       plan = method.simple_w_method_plan
       if plan
         return plan.equal?(SIMPLE_W_METHOD_UNSUPPORTED) ? nil : plan
@@ -4009,6 +4052,10 @@ module Tungsten
     end
 
     def execute_bound_w_method(recv, method, env, block, call_node)
+      if method.deprecation
+        separator = method.class_method ? "." : "#"
+        warn_deprecated("#{method.defining_class.name}#{separator}#{method.name}", method.deprecation)
+      end
       old_env = @env
       old_block = @current_block
       @env = env
@@ -5356,20 +5403,21 @@ module Tungsten
         const_ver = (@classes.size << 20) ^ (@modules.size << 8) ^ (@class_constant_names ? @class_constant_names.size : 0)
         if node.cached_const_env_version != const_ver
           name = node.name
+          # A bound constant such as OS = "linux" shadows a core autoload.
+          return @env.get(name) if @env.defined_locally_or_in_scope?(name)
+
           w_class = @classes[name] || try_autoload_core(name)
-          return w_class if w_class
+          return referenced_class(w_class) if w_class
 
           w_module = @modules[name]
-          return w_module if w_module
+          return referenced_class(w_module) if w_module
 
           namespaced = resolve_unique_namespaced_constant(name)
-          return namespaced if namespaced
+          return referenced_class(namespaced) if namespaced
 
           if @class_constant_names&.key?(name)
-            if !@env.defined_locally_or_in_scope?(name)
-              value = resolve_class_constant(name)
-              return value unless value.equal?(Environment::UNDEFINED)
-            end
+            value = resolve_class_constant(name)
+            return value unless value.equal?(Environment::UNDEFINED)
           else
             node.cached_const_env_version = const_ver
           end
@@ -5498,6 +5546,7 @@ module Tungsten
           w_method = Runtime::WMethod.new(expr.name, expr.args, expr.body, w_trait,
                                           splat_index: expr.splat_index, block_param: expr.block,
                                           defining_env: @env, core: core_source?(@current_file))
+          w_method.deprecation = expr.deprecation
           w_trait.define_method(expr.name.to_s, w_method)
         elsif accessor_declaration?(expr)
           define_accessor(w_trait, expr)
@@ -5534,12 +5583,14 @@ module Tungsten
       w_module = Runtime::WClass.new(node.name)
       w_module.defining_env = @env
       @modules[node.name] = w_module
+      register_deprecation(w_module, node)
 
       expand_on_guards(node.body).each do |expr|
         if expr.is_a?(Tungsten::AST::Def)
           w_method = Runtime::WMethod.new(expr.name, expr.args, expr.body, w_module,
                                           splat_index: expr.splat_index, block_param: expr.block,
-                                          defining_env: @env)
+                                          class_method: true, defining_env: @env)
+          w_method.deprecation = expr.deprecation
           w_module.define_method(expr.name.to_s, w_method)
         else
           evaluate(expr)
@@ -5604,7 +5655,7 @@ module Tungsten
       full_name = node.names.join(":")
       if node.names.length > 1
         found = @classes[full_name] || @modules[full_name] || resolve_unique_namespaced_constant(full_name)
-        return found if found
+        return referenced_class(found) if found
       end
 
       name = node.names.first
@@ -5616,6 +5667,7 @@ module Tungsten
       end
 
       undefined_name(name, node) unless result
+      referenced_class(result)
 
       node.names[1..].each do |n|
         runtime_error("'#{name}' is not a module", node: node) unless result.is_a?(Runtime::WClass)
@@ -6213,8 +6265,7 @@ module Tungsten
         arg = one_call_arg_node(arg_nodes)
         return NO_DIRECT_CALL unless arg
 
-        method_name = arg.eval_in(self).to_s
-        !hidden_ruby_object_method?(method_name) && recv.respond_to?(method_name)
+        value_responds?(recv, arg.eval_in(self).to_s)
       else
         NO_DIRECT_CALL
       end
@@ -6583,11 +6634,7 @@ module Tungsten
       when 7
         return NO_DIRECT_CALL unless len == 1
 
-        method_name = arg_nodes[0].eval_in(self).to_s
-        !!recv.w_class.lookup_method(method_name) ||
-          @method_builtins.key?(method_name) ||
-          BUILTIN_METHODS.include?(method_name) ||
-          TYPE_INFO_METHODS.key?(method_name)
+        value_responds?(recv, arg_nodes[0].eval_in(self).to_s)
       when 8
         len == 0 ? recv.hash : NO_DIRECT_CALL
       else
@@ -6672,6 +6719,7 @@ module Tungsten
     end
 
     def instantiate_from_nodes(w_class, arg_nodes, block = nil)
+      referenced_class(w_class)
       return Rational(*evaluate_args(arg_nodes)) if w_class.name == "Rational"
 
       check_superclass(w_class) if w_class.awaited_superclass
@@ -6892,8 +6940,15 @@ module Tungsten
       # UDPSocket (core/udp_socket.w): the handle is a Ruby UDPSocket here.
       when *UDP_CCALLS
         dispatch_udp_ccall(cname, args, node)
-      when "__w_file_read_dir"
-        invoke_builtin(@builtins.fetch("read_dir"), nil, [args[1]], nil)
+      when "__w_capture", "__w_system", "__w_read_file", "__w_read_file_bytes", "__w_file_size",
+           "__w_file_mtime_ns", "__w_file_read_dir", "__w_write_file"
+        name = cname == "__w_file_read_dir" ? "read_dir" : cname.delete_prefix("__w_")
+        begin
+          result = invoke_builtin(@builtins.fetch(name), nil, args.drop(1), nil)
+          name == "write_file" ? true : result
+        rescue SystemCallError
+          name == "write_file" ? false : nil
+        end
       # FileHandle (core/file.w): the handle is a Ruby IO here.
       when "__w_file_handle_open"
         begin
@@ -7543,11 +7598,7 @@ module Tungsten
       when 6
         tungsten_is_a?(recv, args[0])
       when 7
-        method_name = args[0].to_s
-        !!recv.w_class.lookup_method(method_name) ||
-          @method_builtins.key?(method_name) ||
-          BUILTIN_METHODS.include?(method_name) ||
-          TYPE_INFO_METHODS.key?(method_name)
+        value_responds?(recv, args[0].to_s)
       when 8 then recv.hash
       end
     end

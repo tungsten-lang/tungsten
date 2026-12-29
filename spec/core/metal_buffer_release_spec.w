@@ -45,6 +45,6 @@ while round < 48
   metal_buffer_write_i32(big, 0, round)
   metal_buffer_release(big)
   round += 1
-rss_kib = OS.capture("ps -o rss= -p $PPID").strip().to_i()
+rss_kib = capture("ps -o rss= -p $PPID").strip().to_i()
 check("48 released 256 MiB buffers keep RSS under 2 GiB (rss_kib=[rss_kib])", rss_kib > 0 && rss_kib < 2_097_152)
 << "metal_buffer_release_spec: all checks passed"

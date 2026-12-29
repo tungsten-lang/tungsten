@@ -22,7 +22,7 @@ if !Canvas.available?
   << "ALL PASS canvas_image_cache_spec (0 checks, stub build)"
   exit(0)
 
-TMP = "/tmp/tungsten_canvas_image_cache_spec_" + OS.capture("echo $PPID").strip()
+TMP = "/tmp/tungsten_canvas_image_cache_spec_" + capture("echo $PPID").strip()
 Dir.mkdir_p(TMP)
 
 # 4,200 distinct 2x2 PNGs: more files than the table's 4,096 slots.

@@ -2724,7 +2724,11 @@ on arm64
   # label 13 shifts the window up a word for a possible fifth digit.
   # The initial high word is below the normalized divisor's high
   # word, even for a carry (at most 63 bits). On later digits CCMP
-  # sets carry for saturation or loop exit. Only exit has x2 < 0.
+  # compares with x16, the high divisor word for an ordinary
+  # reciprocal or zero for the complement path. Ordinary digits
+  # loop straight to 11. At 10 compare the actual high word to
+  # distinguish the complement path from a possible saturation.
+  # Only exit has x2 < 0.
   # Label 11 uses the same reciprocal estimate and corrections as
   # __bdiv_udiv_qr_3by2, then subtracts the product of the low pair.
   # For an estimate e and top pair D, form N - (e + 1)D by
@@ -2733,6 +2737,8 @@ on arm64
   # the first correction is branchless. Usually the high word
   # proves the remainder is below D. At 9 compare the low words
   # only on a tie, and subtract D only for an underestimate.
+  # After the comparison consumes x13, load the next dividend word
+  # while the estimate is corrected. Both paths into 8 supply x13.
   # Start the high products of the low pair before the low half
   # needed by the final subtraction chain.
   # A zero reciprocal (14) means D = B^2 - c, 0 < c < B, B = 2^64.
@@ -2748,16 +2754,19 @@ on arm64
       ldp x10, x11, [x2, #16]
       cmp x6, #0
       csel x17, x5, xzr, ne
+      cmp x3, #0
+      csel x16, x11, xzr, ne
       ldp x7, x6, [x1, #32]
       ldp x5, x12, [x1, #48]
-      cbnz x4, 13f
-      cmp x12, x11
+      cmp x4, #0
+      ccmp x12, x11, #2, eq
       b.hs 13f
       str xzr, [x0, #32]
       mov x4, x12
       mov x2, #24
-    11:
+    15:
       cbz x3, 14f
+    11:
       mul x13, x4, x3
       umulh x12, x4, x3
       adds x13, x13, x5
@@ -2772,6 +2781,7 @@ on arm64
       adds x14, x6, x10
       adc x15, x5, x11
       cmp x5, x13
+      ldr x13, [x1, x2]
       cinc x12, x12, lo
       csel x6, x14, x6, hs
       csel x5, x15, x5, hs
@@ -2780,12 +2790,11 @@ on arm64
     8:
       orr x14, x17, x2
       cbz x14, 6f
-      ldr x13, [x1, x2]
       umulh x15, x12, x8
-      mul x16, x12, x9
+      mul x14, x12, x9
       umulh x4, x12, x9
+      adds x15, x15, x14
       mul x14, x12, x8
-      adds x15, x15, x16
       adc x4, x4, xzr
       subs x13, x13, x14
       sbcs x7, x7, x15
@@ -2798,7 +2807,7 @@ on arm64
     2:
       str x12, [x0, x2]
       subs x2, x2, #8
-      ccmp x4, x11, #2, hs
+      ccmp x4, x16, #2, hs
       b.lo 11b
       tbz x2, #63, 10f
       cbz x17, 7f
@@ -2811,7 +2820,6 @@ on arm64
       umulh x15, x12, x8
       mul x16, x12, x9
       umulh x4, x12, x9
-      ldr x13, [x1]
       mul x14, x12, x8
       adds x15, x15, x16
       adc x4, x4, xzr
@@ -2834,11 +2842,13 @@ on arm64
       mov x6, x5
       mov x5, x12
       mov x2, #32
-      b 11b
+      b 15b
     10:
+      cmp x4, x11
+      b.lo 14f
       b.hi 4f
       cmp x5, x10
-      b.lo 11b
+      b.lo 15b
     4:
       ldr x13, [x1, x2]
       mov x12, #-1
@@ -2850,10 +2860,8 @@ on arm64
       adc x4, x11, x12
       b 2b
     9:
-      b.hi 12f
-      cmp x6, x10
+      ccmp x6, x10, #2, eq
       b.lo 8b
-    12:
       add x12, x12, #1
       subs x6, x6, x10
       sbc x5, x5, x11
@@ -2870,6 +2878,7 @@ on arm64
       csel x14, xzr, x14, hs
       subs x6, x13, x14
       sbc x5, x15, xzr
+      ldr x13, [x1, x2]
       b 8b
     ASM
 
@@ -3067,8 +3076,8 @@ fn __bdiv_core_84(u, v, r_out, full_width, cache) (i64 i64 i64 i64 i64) i64
     un = scratch
     vn = un + 64
     top = __bdiv_normalize84(un, u, v, shift)
-  dinv = __bdiv_mod84_preinv(cache, raw_load_u64(vn, 24), raw_load_u64(vn, 16))
   q = __bi_alloc_exact_from_tls(cache, 8)
+  dinv = __bdiv_mod84_preinv(cache, raw_load_u64(vn, 24), raw_load_u64(vn, 16))
   __bdiv_divmod_84_words(q + 16, un, vn, dinv, top, scratch, r_out)
   # Only boxed callers guarantee eight significant words. A raw
   # numerator can have leading zeros even when r_out is null.

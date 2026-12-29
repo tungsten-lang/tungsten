@@ -151,7 +151,7 @@ check("string loop values are untouched", string_loop(100).size() == 270)
 # product and remainder before (about 130 MB); now only a few live at a time.
 mm = ((1 ## int) << 100_000) - 1
 r = modsq_loop((3 ## int) ** 1000, 3000, mm)
-rss_kib = OS.capture("ps -o rss= -p $PPID").strip().to_i()
+rss_kib = capture("ps -o rss= -p $PPID").strip().to_i()
 check("3,000 squarings at 100,000 bits stay under 60 MB (rss_kib=[rss_kib])", rss_kib > 0 && rss_kib < 61_440)
 check("and the result is still right", r % 1000003 == ((3 ## int) ** 1000).modpow((2 ## int) ** 3000, mm) % 1000003)
 << "loop_carried_release_spec: all checks passed"

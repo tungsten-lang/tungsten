@@ -10,6 +10,7 @@
     @idle_method_frames = []
     @idle_block_frames = []
     @classes = {}
+    @deprecation_warnings = {}
     @traits = {}
     # Top-level methods share the same overload rules as class methods, but
     # their legacy name lookup lives in Environment. Keep the complete
@@ -775,7 +776,7 @@
       return eval_method_def(node, env)
     if t == :fn_def
       return eval_fn_def(node, env)
-    if t == :class_def
+    if t == :class_def || t == :module_def
       return eval_class_def(node, env)
     if t == :trait_def
       return eval_trait_def(node, env)
@@ -922,6 +923,12 @@
         parts.pop()
     name
 
+  -> referenced_class(name)
+    klass = @classes[name]
+    if klass[:deprecation] != nil
+      warn_deprecated_once(@deprecation_warnings, klass[:deprecation])
+    klass
+
   # PascalCase class reference. Parser emits :class_ref for TOK_NAME
   # tokens, so this is reached without ever entering eval_var. Tries
   # autoload first so referencing `Integer` pulls in core/integer.w,
@@ -943,7 +950,7 @@
     # be hydrated here before returning the class object.
     try_autoload_class(name)
     if @classes.has_key?(name)
-      return @classes[name]
+      return referenced_class(name)
     raise_undefined_name(name, class_name_candidates(@classes))
 
   # First-segment constant-alias substitution: "WC:Route" with alias
@@ -1556,13 +1563,13 @@
     if !@classes.has_key?(name)
       try_autoload_class(name)
     if @classes.has_key?(name)
-      return @classes[name]
+      return referenced_class(name)
     # Bit constant alias: an all-caps head lexes as a constant, so
     # `WC:Migration` arrives here as a :var rather than a :class_ref.
     # Same first-segment substitution as eval_class_ref.
     expanded = expand_constant_alias(name)
     if expanded != nil && @classes.has_key?(expanded)
-      return @classes[expanded]
+      return referenced_class(expanded)
     # Match compiled lowering: a declared instance method is lexical to the
     # receiver and wins over a same-spelled module binding. This check must
     # precede @env below because method-frame Environment reads deliberately

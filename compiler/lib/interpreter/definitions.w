@@ -216,6 +216,11 @@
       # authoritative for a stub that has none.
       try_autoload_class(ast_get(node, :superclass))
       w_class[:superclass] = @classes[ast_get(node, :superclass)]
+    warning = deprecation_warning(node)
+    if warning != nil
+      w_class[:deprecation] = warning
+      if @loaded_files.include?(@current_file) && @use_stack.last() == @current_file
+        warn_deprecated_once(@deprecation_warnings, warning)
     if w_class[:class_methods] == nil
       w_class[:class_methods] = {}
     if w_class[:class_method_overloads] == nil
@@ -246,6 +251,7 @@
       if ast_kind(expr) == :method_def
         mbody = register_trailing_accessors(expr, ast_get(expr, :body), w_class)
         w_method = {rt: :method, name: ast_get(expr, :name), params: ast_get(expr, :params), body: mbody, w_class: w_class, file: @current_file, trait_default: from_trait, param_types: ast_get(expr, :param_types)}
+        w_method[:deprecation] = deprecation_warning(expr, class_name)
         if !from_trait && core_path != nil && @current_file == core_path && (class_name == "Array" || class_name == "String")
           w_method[:core_storage_class] = class_name
         if ast_get(expr, :is_class_method) == true
@@ -310,6 +316,7 @@
       m = overloads[i]
       if old_arity < 0 || m[:params].size() == old_arity
         alias_m = {rt: :method, name: new_name, params: m[:params], body: m[:body], w_class: m[:w_class], file: m[:file], trait_default: m[:trait_default], param_types: m[:param_types]}
+        alias_m[:deprecation] = m[:deprecation]
         register_instance_method(w_class, alias_m)
       i += 1
     nil
@@ -466,6 +473,7 @@
   # tables (correct results; memo is an optimization, not a semantic require).
   -> eval_fn_def(node, env)
     w_method = {rt: :method, name: ast_get(node, :name), params: ast_get(node, :params), body: ast_get(node, :body), param_types: ast_get(node, :param_types)}
+    w_method[:deprecation] = deprecation_warning(node)
     register_global_method(w_method)
     ast_get(node, :name)
 
@@ -1346,11 +1354,14 @@
 
   -> respond_to_method?(recv, method_name)
     method_name = method_name.to_s()
+    return true if method_name in ("to_s" "hash" "nil?" "==" "!=" "<=>" "is_a?" "respond_to?")
     if type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :object
       return lookup_method(recv[:w_class], method_name) != nil
     if type(recv) == "Hash" && recv.has_key?(:rt) && recv[:rt] == :class
       return lookup_class_method(recv, method_name) != nil
-    is_method_builtin?(method_name)
+    w_class = primitive_runtime_class(recv)
+    return true if w_class != nil && lookup_method(w_class, method_name) != nil
+    builtin_method_arity(type(recv), method_name) != nil || ccall("w_method_call", recv, "respond_to?", [method_name])
 
   -> is_a_class?(recv, klass)
     if klass == "Object" || (type(klass) == "Hash" && klass[:rt] == :class && klass[:name] == "Object")

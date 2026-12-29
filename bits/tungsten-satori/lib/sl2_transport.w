@@ -89,7 +89,7 @@
       @lines.push("    (model : carrier.Model.[@kind] mix o br n m zero d R)")
     elsif law == "factorBound" || law == "rangeBound"
       quotient_assumptions(law)
-    elsif ["abstractBound","smallBound","simpleQuotient","diagramBound","rootDecomposition","cartanDecomposition","rootBound","minimumModel"].include?(law)
+    elsif ["abstractBound","smallBound","simpleQuotient","diagramBound","rootDecomposition","cartanDecomposition","rootBound","minimumModel","reduction","restrictionBound"].include?(law)
       @lines.push("    (L : sl2.Lie.[@kind] mix o c br) (n : ℕ) (D : sl2.Dimension.[@kind] mix o n)")
       if law == "diagramBound"
         @lines.push("    (zero : β) (theory : cx.recognition n zero)")
@@ -136,6 +136,13 @@
         @lines.push("      torus.Cartan n B P T ∧ (∀ x, roots.null n B P T x ↔ T x) ∧ rs.System n B P K T ∧")
         @lines.push("      (∃ r l m, diagram.Structure n B P K T r l m) ∧")
       @lines.push("      ∃ h, T (p h) ∧ K (p h) (p h) ≠ complex.zero")
+    elsif law == "reduction"
+      @lines.push(az+" :")
+      @lines.push("    78 ≤ n ∨ ∃ B P p, cx.Link.[@kind] mix o br n B P p ∧ cx.codim P n = 52 ∧")
+      @lines.push("      hw.result n B P 1 26 ∧ ¬ (f4.Weighted n B P ∨ moment.Restriction n B P)")
+    elsif law == "restrictionBound"
+      @lines.push(az)
+      @lines.push("    (restriction : ∀ B P, cx.Simple n B P → cx.codim P n = 52 → f4.Weighted n B P ∨ moment.Restriction n B P) : 78 ≤ n")
     elsif law == "minimumModel"
       @lines.push(az+" (size : n = 52) :")
       @lines.push("    ∃ B P p, cx.Link.[@kind] mix o br n B P p ∧ cx.codim P n = 52 ∧ hw.result n B P 1 26")
@@ -436,6 +443,8 @@
       label = bound == @carrier ? "sharp simple" : "simple"
       @lines.push("-- [@grade] [label] dimension bound [bound] from the input embeddings")
       endpoint = k == 22 ? ["rootBound","minimumModel"] : ["rootBound"]
+      if k == 16
+        endpoint.push("reduction")
       endpoint.each -> (law)
         assumptions(law,s+".sourceBracket",s+".sourceAction")
         @lines.push("  obtain ⟨B,P,p,K,T,Q,R,C,central,system,analysis,liveForm⟩ := [@grade].cartanDecomposition mix o c br L n D"+args)
@@ -444,6 +453,19 @@
         @lines.push("  have bounds := torus.lower.[@kind] mix o c br L n B P p Q data e f h v t1 t2 t3 live t4 [k] t5 [bound] factor.degree[k]")
         if law == "rootBound"
           @lines.push("  omega")
+        elsif law == "reduction"
+          @lines.push("  have band := torus.between n B P Q.quotient K T R system central analysis")
+          @lines.push("  have gap := torus.between16.[@kind] mix o c br L n B P p Q band e f h v t1 t2 t3 live t4 t5")
+          @lines.push("  by_cases big : 78 ≤ n")
+          @lines.push("  · left; exact big")
+          @lines.push("  have dim : cx.codim P n = 52 := by omega")
+          @lines.push("  obtain ⟨r,l,m,U⟩ := analysis")
+          @lines.push("  have model := torus.f4 n B P Q.quotient K T R system central r l m U dim")
+          @lines.push("  right; exact ⟨B,P,p,Q,dim,model,f4.reject.[@kind] mix o c br L n B P p Q D dim e f h v t1 t2 t3 live t4 t5⟩")
+          assumptions("restrictionBound",s+".sourceBracket",s+".sourceAction")
+          @lines.push("  obtain big | ⟨B,P,p,Q,dim,model,bad⟩ := [@grade].reduction mix o c br L n D"+args)
+          @lines.push("  · exact big")
+          @lines.push("  exact False.elim (bad (restriction B P Q.quotient dim))")
         else
           # Equality forces the quotient to retain all 52 dimensions.
           @lines.push("  have dim : cx.codim P n = 52 := by omega")

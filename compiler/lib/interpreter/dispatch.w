@@ -990,6 +990,30 @@
       return true
     false
 
+  # A trailing default makes a method callable at every smaller arity down to
+  # its last required parameter. That range counts in the subclass before an
+  # ancestor's exact arity, and so does a method whose block was not given.
+  -> overload_in_range(overloads, argc, has_block)
+    without_block = nil
+    i = overloads.size() - 1
+    while i >= 0
+      m = overloads[i]
+      takes_block = method_takes_block?(m)
+      declared = m[:params].size()
+      if takes_block
+        declared -= 1
+      minimum = declared
+      pi = declared - 1
+      while pi >= 0 && ast_get(m[:params][pi], :default) != nil
+        minimum -= 1
+        pi -= 1
+      if argc >= minimum && argc <= declared
+        if takes_block == has_block
+          return m
+        without_block = m if takes_block && without_block == nil
+      i -= 1
+    without_block
+
   -> lookup_method_exact_arity(w_class, name, argc, has_block = false, args = nil)
     if w_class == nil
       return nil
@@ -1029,24 +1053,9 @@
         if overloads[i][:params].size() == argc
           return overloads[i]
         i -= 1
-      # A trailing default makes the method callable at every smaller arity
-      # down to its last required parameter. Resolve that compatible range in
-      # the subclass before walking to an ancestor's exact-arity method.
-      i = overloads.size() - 1
-      while i >= 0
-        m = overloads[i]
-        takes_block = method_takes_block?(m)
-        declared = m[:params].size()
-        if takes_block
-          declared -= 1
-        minimum = declared
-        pi = declared - 1
-        while pi >= 0 && ast_get(m[:params][pi], :default) != nil
-          minimum -= 1
-          pi -= 1
-        if takes_block == has_block && argc >= minimum && argc <= declared
-          return m
-        i -= 1
+      m = overload_in_range(overloads, argc, has_block)
+      if m != nil
+        return m
     lookup_method_exact_arity(w_class[:superclass], name, argc, has_block, args)
 
   -> lookup_method_fallback(w_class, name)
@@ -1096,21 +1105,9 @@
         if declared == argc && takes_block == has_block
           return method
         i -= 1
-      i = overloads.size() - 1
-      while i >= 0
-        method = overloads[i]
-        takes_block = method_takes_block?(method)
-        declared = method[:params].size()
-        if takes_block
-          declared -= 1
-        minimum = declared
-        pi = declared - 1
-        while pi >= 0 && ast_get(method[:params][pi], :default) != nil
-          minimum -= 1
-          pi -= 1
-        if takes_block == has_block && argc >= minimum && argc <= declared
-          return method
-        i -= 1
+      method = overload_in_range(overloads, argc, has_block)
+      if method != nil
+        return method
     lookup_class_method_exact_arity(w_class[:superclass], name, argc, has_block, args)
 
   -> lookup_class_method_fallback(w_class, name)
@@ -1234,6 +1231,8 @@
     out
 
   -> call_w_method(recv, method, args, block, env)
+    if method[:deprecation] != nil
+      warn_deprecated_once(@deprecation_warnings, method[:deprecation])
     if @sandboxed
       sandbox_enter_call()
       begin

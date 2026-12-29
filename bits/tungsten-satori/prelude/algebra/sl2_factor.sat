@@ -155,6 +155,25 @@ prop_structure factor.Natural (g : ℝ → ℝ → γ → γ → γ) (zero : γ)
   · rw [five,a]; exact factor.degree5
   rw [eight,b]; exact factor.degree8
 
+-- A concrete classical action supplies an actual tensor slot. Keep it
+-- separate from the dimension-52 fallback for unclassified quotients.
+-> factor.classical (k bound : ℕ) : Prop :=
+  ∃ t, ((k = 5 ∧ t = 7) ∨ 2*t ≤ k+2) ∧ bound+1 ≤ t*t ∧
+    ∀ d, carrier.slotData d k → bound ≤ d
+
++ factor.convert (k bound : ℕ) (law : factor.rule k bound) : factor.classical k bound
+  obtain ⟨t,rank,cost,step⟩ := law
+  refine ⟨t,rank,cost,?_⟩
+  intro d data; apply step d; right; exact data
+
++ factor.classical16 : factor.classical 16 78
+  refine ⟨9,by right; omega,by omega,?_⟩
+  intro n data
+  obtain ⟨r,⟨hr,cost⟩ | ⟨hr,cost⟩ | ⟨hr,cost⟩⟩ := carrier.fourData n 4 data (by omega)
+  · have sq := carrier.square r 9 hr; omega
+  · have sq := carrier.square r 13 hr; omega
+  have sq := carrier.square r 12 hr; omega
+
 + factor.limit (br : α → α → α) (z : α) (scale : ℕ → α → α)
     (proj : α → γ) (d : ℕ)
     (m : ℝ → ℝ → β → β → β) (o : β) (c : ℕ → β → ℝ) (S : γ → β → β) (J : β → β) (r : ℕ)
@@ -168,7 +187,7 @@ prop_structure factor.Natural (g : ℝ → ℝ → γ → γ → γ) (zero : γ)
     (simple : ∀ w, w ≠ z → (∀ u t, (∀ x, S (proj t) x = o) → ∀ x, S (proj (br u t)) x = o) →
       (∀ x, S (proj w) x = o) → ∀ w x, S (proj w) x = o)
     (nv : v ≠ z) (ev : br e v = z) (k : ℕ) (hv : br h v = scale k v)
-    (bound : ℕ) (degree : factor.rule k bound) : bound ≤ d
+    (bound : ℕ) (degree : factor.classical k bound) : bound ≤ d
   have comm : ∀ u x, S (proj u) (J x) = J (S (proj u) x) := by
     intro u x
     exact linear (proj u) x
@@ -184,7 +203,7 @@ prop_structure factor.Natural (g : ℝ → ℝ → γ → γ → γ) (zero : γ)
     have eq : r*t = t*r := by ring
     omega
   have M := paired.matrix br z scale m o c (fun u => S (proj u)) P e f h he hf ef simple d r D J im comm (factor.restrict proj d r m o S J iso)
-  have slot := carrier.detect d z (br e) (br h) scale M k v nv ev hv
+  have slot := carrier.detectData d z (br e) (br h) scale M k v nv ev hv
   exact exclude d slot
 
 + factor.minimum (br : α → α → α) (z : α) (scale : ℕ → α → α)
@@ -201,7 +220,7 @@ prop_structure factor.Natural (g : ℝ → ℝ → γ → γ → γ) (zero : γ)
     (nv : v ≠ z) (ev : br e v = z) (k : ℕ) (hv : br h v = scale k v)
     (bound : ℕ) (degree : (k = 5 ∧ bound = 36) ∨ (k = 8 ∧ bound = 24)) : bound ≤ d ∧ d ≤ n
   refine ⟨?_,factor.rank g zero proj I n d Q.span Q.frame⟩
-  exact factor.limit br z scale proj d m o c S J r Q.size Q.imag Q.comm Q.family P e f h v he hf ef simple nv ev k hv bound (factor.basic k bound degree)
+  exact factor.limit br z scale proj d m o c S J r Q.size Q.imag Q.comm Q.family P e f h v he hf ef simple nv ev k hv bound (factor.convert k bound (factor.basic k bound degree))
 
 + factor.bound.real (mix : ℝ → ℝ → α → α → α) (z : α) (br : α → α → α) (coord : ℕ → α → ℝ)
     (L : sl2.Lie.real mix z coord br)

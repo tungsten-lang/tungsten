@@ -390,7 +390,7 @@ use doors
   0
 
 # A timed-out persistent worker must not survive a rectangular campaign
-# epoch. Killing the controller thread triggers the runtime's OS.system
+# epoch. Killing the controller thread triggers the runtime's system()
 # cancellation cleanup, which terminates and waitpid-reaps that exact process
 # group; no process-name matching is involved.
 -> ffrc_persistent_force_stop(processes, active, process_lanes) i64

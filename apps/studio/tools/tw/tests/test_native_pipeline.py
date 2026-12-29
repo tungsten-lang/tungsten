@@ -50,7 +50,7 @@ class NativePipelineTests(unittest.TestCase):
                          markers=[dict(id='intro',kind='chapter',title='Intro',at=dict(ref='start',ms=0))])
             # A real program consumes the rational clock and geometry supplied
             # through studio to native worker pools, rather than fixed constants.
-            (root/'custom/scene.w').write_text('a = argv()\nraise "program clock missing" if env("TW_RATE_NUM") != "30000" || env("TW_RATE_DEN") != "1001"\nraise "program geometry missing" if env("TW_WIDTH") != "160" || env("TW_HEIGHT") != "90"\ni = a[1].to_i\nwhile i <= a[2].to_i\n  cmd = "cp " + a[0] + "/frames/00000.png " + a[3] + "/" + Motion.pad(i, 5) + ".png"\n  raise "fixture frame copy failed" if !OS.system(cmd)\n  i += 1\n')
+            (root/'custom/scene.w').write_text('a = argv()\nraise "program clock missing" if env("TW_RATE_NUM") != "30000" || env("TW_RATE_DEN") != "1001"\nraise "program geometry missing" if env("TW_WIDTH") != "160" || env("TW_HEIGHT") != "90"\ni = a[1].to_i\nwhile i <= a[2].to_i\n  cmd = "cp " + a[0] + "/frames/00000.png " + a[3] + "/" + Motion.pad(i, 5) + ".png"\n  raise "fixture frame copy failed" if !system(cmd)\n  i += 1\n')
             episode['shots']=[dict(id='scene',kind='program',at=dict(ref='start',ms=0),trans_in=dict(kind='cut',frames=0),
                                    program=dict(source='scene.w',data=['frames/00000.png'],run=['{root}','{first}','{last}','{dir}'],frames='{dir}/%05d.png',count='dur'))]
             for name in ('edit','short'):

@@ -898,11 +898,10 @@ W_INT_MASK = 281474976710655
     j.failed = true
     j.done = true
     return nil
-  OS.system("mkdir -p " + dir)
+  system("mkdir -p " + dir)
   base = dir + "/m" + clock_ms().to_s + "_" + funcs.size.to_s
   File.write(base + ".ll", sb.to_s)
-  st = OS.system(cc + " -O2 -shared -fPIC -Wno-override-module -o " + base + ".dylib " + base + ".ll 2>" + base + ".err")
-  if st != true && st != 0
+  if !system(cc + " -O2 -shared -fPIC -Wno-override-module -o " + base + ".dylib " + base + ".ll 2>" + base + ".err")
     j.failed = true
     j.done = true
     return nil

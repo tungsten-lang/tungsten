@@ -73,7 +73,7 @@ if !Canvas.available?
   << "ALL PASS canvas_spec ([passed.load()] checks, stub build)"
   exit(0)
 
-TMP = "/tmp/tungsten_canvas_spec_" + OS.capture("echo $PPID").strip()
+TMP = "/tmp/tungsten_canvas_spec_" + capture("echo $PPID").strip()
 
 # ---- construction, info, solid fills ----
 c = Canvas.new(64, 64)
@@ -516,11 +516,11 @@ i = 0
 while i < 200
   cycle(leak_img)
   i += 1
-rss0 = OS.capture("ps -o rss= -p $PPID").strip().to_i()
+rss0 = capture("ps -o rss= -p $PPID").strip().to_i()
 while i < 2000
   cycle(leak_img)
   i += 1
-rss1 = OS.capture("ps -o rss= -p $PPID").strip().to_i()
+rss1 = capture("ps -o rss= -p $PPID").strip().to_i()
 grow_mb = (rss1 - rss0) / 1024.0
 << "  rss after 200 cycles [rss0 / 1024] MB, after 2000 [rss1 / 1024] MB"
 check("2,000 create/draw/close cycles: every canvas freed", Canvas.stats[:canvases] == open_before)

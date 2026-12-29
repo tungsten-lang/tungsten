@@ -1,24 +1,44 @@
-# OS — operating system interface
-#
-# Everything here is about the world outside this process.
-# For process-level operations, see W.
+# OS — deprecated operating-system interface. See System, File and Dir.
+# Keep the original nil-on-failure reads and existence test for directories.
 
+@deprecated "Use capture() or system() for commands, File and Dir for files, and System.platform or System.arch for the target."
 + OS
-  # Commands
-  -> .capture(cmd)       # run command, return stdout as string
-  -> .system(cmd)        # run command, return exit status
+  # Explicit runtime names avoid recursively calling these same-named methods.
+  -> .capture(cmd)
+    ccall("__w_capture", cmd)
 
-  # Filesystem
+  -> .system(cmd)
+    ccall("__w_system", cmd)
+
   -> .directory?(path)
-  -> .exists?(path)
-  -> .file_mtime_ns(path)
-  -> .file_size(path)
-  -> .read_file(path)    # read file contents as string
-  -> .read_file_bytes(path)
-  -> .read_dir(path)
-  -> .write_file(path, data)
-  -> .file?(path)        # does the path exist?
+    file_directory?(path)
 
-  # Platform
-  -> .platform           # "macos", "linux", etc.
-  -> .arch               # "x86_64", "arm64", etc.
+  -> .exists?(path)
+    file_exists?(path)
+
+  -> .file?(path)
+    file_exists?(path)
+
+  -> .file_mtime_ns(path)
+    ccall("__w_file_mtime_ns", path)
+
+  -> .file_size(path)
+    ccall("__w_file_size", path)
+
+  -> .read_file(path)
+    ccall("__w_read_file", path)
+
+  -> .read_file_bytes(path)
+    ccall("__w_read_file_bytes", path)
+
+  -> .read_dir(path)
+    ccall("__w_file_read_dir", path)
+
+  -> .write_file(path, data)
+    ccall("__w_write_file", path, data)
+
+  -> .platform
+    System.platform
+
+  -> .arch
+    System.arch

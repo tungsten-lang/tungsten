@@ -120,6 +120,16 @@
     return "0.5772156649015329"
   nil
 
+-> lower_referenced_class(ctx, name)
+  # Defining a deprecated class can involve calls to its own helpers.
+  # Diagnose the caller, not the implementation of the deprecated API.
+  mod = ctx[:mod]
+  if ctx[:class_name] != name
+    warn_deprecated_once(mod[:deprecation_warnings], mod[:deprecated_classes][name])
+  temp = next_temp(ctx[:func])
+  emit_wire_load_class(ctx[:func], name, temp)
+  typed_value(:i64, temp)
+
 -> lower_var(ctx, node)
   name = node.name
   if ctx[:callback_values] != nil && ctx[:callback_values][name] != nil
@@ -287,17 +297,8 @@
       return typed_value(:i64, llvm_param_reg(name))
     i += 1
 
-  # Check if it's a built-in runtime class
-  if mark_builtin_class_used(mod, name)
-    temp = next_temp(wfn)
-    emit_wire_load_class(wfn, name, temp)
-    return typed_value(:i64, temp)
-
-  # Check if it's a class name (user-defined)
-  if mod[:known_classes][name] != nil
-    temp = next_temp(wfn)
-    emit_wire_load_class(wfn, name, temp)
-    return typed_value(:i64, temp)
+  if mark_builtin_class_used(mod, name) || mod[:known_classes][name] != nil
+    return lower_referenced_class(ctx, name)
 
   # Bit constant alias: a qualified reference whose first segment is a
   # registered `constant_alias` resolves by substitution — `WC:Route`
@@ -306,9 +307,7 @@
   if name.include?(":")
     aliased = constant_alias_expand(mod, name)
     if aliased != nil && mod[:known_classes][aliased] != nil
-      temp = next_temp(wfn)
-      emit_wire_load_class(wfn, aliased, temp)
-      return typed_value(:i64, temp)
+      return lower_referenced_class(ctx, aliased)
 
   # Unqualified class reference resolved via the enclosing namespace
   # chain (Ruby-style). A bare `Clean` inside a method of
@@ -321,9 +320,7 @@
   if !name.include?(":") && ctx[:class_name] != nil
     ns_resolved = resolve_class_in_namespace(mod, ctx[:class_name], name)
     if ns_resolved != nil
-      temp = next_temp(wfn)
-      emit_wire_load_class(wfn, ns_resolved, temp)
-      return typed_value(:i64, temp)
+      return lower_referenced_class(ctx, ns_resolved)
 
   # Built-in constants
   if name == "ARGV"
@@ -386,6 +383,7 @@
     return lower_expression(ctx, Tungsten:AST:Call.new(nil, name, [], nil))
   call_target = ctx[:mod][:known_calls][name]
   if call_target != nil
+    warn_deprecated_once(mod[:deprecation_warnings], mod[:deprecated_calls][name])
     # The source call has zero positional arguments, but the callee can still
     # own hidden/default slots. In particular `-> probe; block?` has one hidden
     # block slot which must receive nil here; omitting the LLVM argument lets a

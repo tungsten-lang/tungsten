@@ -1,4 +1,3 @@
-# spec: compiled -- interpreter: fails check 'capture stdout'
 # OS — operating-system interface: commands, files, platform (core/os.w).
 #
 # Run:
@@ -6,7 +5,6 @@
 #   bin/tungsten -o /tmp/os_spec spec/core/os_spec.w && /tmp/os_spec
 #
 # Run from the repository root (reads VERSION and core/traits).
-# Compiled lane: the interpreter returns nil for every OS method (see BUG below).
 
 use core/os
 
@@ -16,9 +14,6 @@ passed = Atomic.new(0)
   raise "FAIL " + name if !condition
   passed.increment()
   << "PASS " + name
-
-# BUG: under `bin/tungsten run --interpret` every OS class method (capture, system, exists?, read_file, ...) returns nil;
-# the intrinsics are only wired for the compiled engine. This spec is compiled-lane until that is fixed.
 
 # ---- commands ----
 check("capture stdout", OS.capture("echo hi") == "hi\n")
@@ -59,7 +54,7 @@ check("read_dir omits dot entries", !entries.include?(".") && !entries.include?(
 check("read_dir missing is nil", OS.read_dir("no/such/dir") == nil)
 
 # ---- writing ----
-tmp = OS.capture("mktemp -t tungsten_os_spec").strip
+tmp = OS.capture("mktemp -t tungsten_os_spec.XXXXXX").strip
 check("mktemp gave a path", tmp.size > 0 && OS.exists?(tmp))
 check("write_file returns true", OS.write_file(tmp, "héllo") == true)
 check("write_file round-trips utf-8", OS.read_file(tmp) == "héllo")
@@ -70,8 +65,15 @@ OS.system("rm -f " + tmp)
 check("cleanup removed temp file", !OS.exists?(tmp))
 
 # ---- platform ----
-# BUG: OS.platform and OS.arch return nil compiled (expected "macos" / "arm64" on this host)
-# check("platform", OS.platform == "macos")
-# check("arch", OS.arch == "arm64")
+check("platform", OS.platform == System.platform && type(OS.platform) == "String")
+check("arch", OS.arch == System.arch && type(OS.arch) == "String")
+on macos
+  check("macos", System.platform == "macos")
+on linux
+  check("linux", System.platform == "linux")
+on arm64
+  check("arm64", System.arch == "arm64")
+on x86_64
+  check("x86_64", System.arch == "x86_64")
 
 << "ALL PASS os_spec ([passed.load()] checks)"

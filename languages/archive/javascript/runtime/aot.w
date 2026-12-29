@@ -30,7 +30,8 @@
 # jsaot-1 cache, after the block-function / parameter-scope changes of 2026-11-22, YouTube's
 # main script died at startup with "ReferenceError: U is not defined" in
 # `function(N,G=""){var U=…;U.debugName=G;…}`; with an empty cache or BLADE_JS_AOT=0 it ran.)
-JS_AOT_VERSION = "jsaot-2"
+# The archived js-aot tier 0 already uses jsaot-3 in the same directory.
+JS_AOT_VERSION = "jsaot-4"
 JS_AOT_ON = [Env.get("BLADE_JS_AOT", "1") != "0"]
 JS_AOT_DEBUG = [Env.get("BLADE_JS_AOT_DEBUG", "") == "1"]
 # BLADE_JS_AOT_SYNC=1: build as soon as a function is hot and wait (tests).
@@ -283,7 +284,7 @@ JS_AOT_SWEPT = [false]
   if !JS_AOT_SWEPT[0]
     # builds cut off by an exit leave their temporaries (name-bN-time.*): sweep old ones
     JS_AOT_SWEPT[0] = true
-    OS.system("find '" + d + "' -name '*-" + JS_AOT_VERSION + "-b*' -mmin +10 -delete 2>/dev/null")
+    system("find '" + d + "' -name '*-" + JS_AOT_VERSION + "-b*' -mmin +10 -delete 2>/dev/null")
   d
 
 -> js_aot_cc
@@ -375,18 +376,17 @@ JS_AOT_SWEPT = [false]
 # dylib and manifest under their final names (a rename, so readers never see half a file).
 -> js_aot_build(u, cc, dir, base, final, text, man, ents)
   t0 = clock_ms()
-  OS.system("mkdir -p '" + dir + "'")
+  system("mkdir -p '" + dir + "'")
   File.write(base + ".ll", text)
-  st = OS.system(cc + " -O2 -shared -fPIC -Wno-override-module -o '" + base + ".dylib' '" + base + ".ll' 2>'" + base + ".err'")
-  ok = st == true || st == 0
+  ok = system(cc + " -O2 -shared -fPIC -Wno-override-module -o '" + base + ".dylib' '" + base + ".ll' 2>'" + base + ".err'")
   if ok
-    OS.system("mv -f '" + base + ".dylib' '" + final + ".dylib'")
+    system("mv -f '" + base + ".dylib' '" + final + ".dylib'")
     File.write(base + ".man", man)
-    OS.system("mv -f '" + base + ".man' '" + final + ".manifest'")
-    OS.system("rm -f '" + base + ".ll' '" + base + ".err'") if !JS_AOT_DEBUG[0]
+    system("mv -f '" + base + ".man' '" + final + ".manifest'")
+    system("rm -f '" + base + ".ll' '" + base + ".err'") if !JS_AOT_DEBUG[0]
   else
     # keep the IR and clang's message for a bug report, never a half-built library
-    OS.system("rm -f '" + base + ".dylib'")
+    system("rm -f '" + base + ".dylib'")
   u.result = [ok, final + ".dylib", ents, clock_ms() - t0]
   nil
 
@@ -407,9 +407,9 @@ JS_AOT_SWEPT = [false]
   ccall("w_eputs", "\[jsaot] built " + r[2].size.to_s + " functions in " + r[3].to_s + " ms for " + u.url.to_s.slice(0, 80)) if JS_AOT_DEBUG[0]
   # dlopen caches by path: copy to a fresh name per load
   p = r[1] + "." + clock_ms().to_s + ".so"
-  OS.system("cp '" + r[1] + "' '" + p + "'")
+  system("cp '" + r[1] + "' '" + p + "'")
   h = ccall("w_dlopen", p)
-  OS.system("rm -f '" + p + "'")
+  system("rm -f '" + p + "'")
   if h == nil
     u.failed = true
     return nil
@@ -453,9 +453,9 @@ JS_AOT_SWEPT = [false]
   if u.lib == nil
     p = js_aot_dir() + "/" + u.key_sha.slice(0, 32) + "-" + JS_AOT_VERSION + ".dylib"
     tmp = p + "." + clock_ms().to_s + ".so"
-    OS.system("cp '" + p + "' '" + tmp + "'")
+    system("cp '" + p + "' '" + tmp + "'")
     u.lib = ccall("w_dlopen", tmp)
-    OS.system("rm -f '" + tmp + "'")
+    system("rm -f '" + tmp + "'")
     if u.lib == nil
       u.failed = true
       return nil
@@ -1228,7 +1228,7 @@ declare double @llvm.fabs.f64(double)
 
   -> get_ident(name, sc)
     r = @jc.resolve(name, sc)
-    unsupported("with") if r.withs != nil
+    unsupported("dynamic scope") if r.dynamic_scopes != nil
     # a `+=` string-builder var (interp.w js_sb_*) is read through js_sb_get: interpreter only
     unsupported("string builder var") if r.kind == :slot && r.binding.sbuild
     if r.kind == :slot && @env_mode
@@ -1257,7 +1257,7 @@ declare double @llvm.fabs.f64(double)
 
   -> set_ident(name, sc, mode, v)
     r = @jc.resolve(name, sc)
-    unsupported("with") if r.withs != nil && mode != :init
+    unsupported("dynamic scope") if r.dynamic_scopes != nil
     unsupported("string builder var") if r.kind == :slot && r.binding.sbuild
     if r.kind == :slot
       b = r.binding
@@ -1709,7 +1709,7 @@ declare double @llvm.fabs.f64(double)
     a = n.a
     if op == "typeof" && a.kind == :ident
       r = @jc.resolve(a.str, sc)
-      unsupported("with") if r.withs != nil
+      unsupported("dynamic scope") if r.dynamic_scopes != nil
       return hcall(H_GTYPEOF, [kload(a.str)]) if r.kind == :global
     unsupported("delete") if op == "delete"
     v = gx(a, sc)

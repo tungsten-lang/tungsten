@@ -30,8 +30,8 @@ No production film media was rendered, published or staged by these checks.
   The native fixture renders a non-default `custom/edit.json` preview cut at
   30000/1001 into PCM MOV master/Short/share deliveries: 60 frames, 96096 samples.
   It verifies and promotes a bundle, stages that exact source release, and rejects
-  an incomplete replacement. Native worker tests cover both Process.spawn and
-  OS.system descendants ignoring TERM.
+  an incomplete replacement. Native worker tests cover descendants that
+  ignore TERM after being launched by `Process.spawn` or `system()`.
 - `media_transcode_spec.w`: **44/44**, `media_delivery_spec.w`: **20/20**
   (including four real 7680x4320 frames).
 - `media_precision_spec.w`: **21/21**. Both 1- and 2-channel P010 identity paths

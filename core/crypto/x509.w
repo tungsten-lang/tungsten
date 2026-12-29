@@ -618,7 +618,7 @@ SYSTEM_ROOTS_KEYCHAIN = "/System/Library/Keychains/SystemRootCertificates.keycha
   s = trust_roots_cached_pem()
   return s if s != nil
   kc = SYSTEM_ROOTS_KEYCHAIN
-  pem = OS.capture("/usr/bin/security find-certificate -a -p " + kc)
+  pem = capture("/usr/bin/security find-certificate -a -p " + kc)
   pem = "" if pem == nil
   path = trust_roots_cache_path()
   if path != nil && pem.index("-----BEGIN CERTIFICATE-----") != nil

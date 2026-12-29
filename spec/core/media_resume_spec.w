@@ -8,7 +8,7 @@ passed = Atomic.new(0)
 if !VideoEncoder.available?
   << "SKIP media_resume_spec: needs macOS"
   exit(0)
-TMP = "/tmp/tungsten_media_resume_" + OS.capture("echo $PPID").strip()
+TMP = "/tmp/tungsten_media_resume_" + capture("echo $PPID").strip()
 Dir.mkdir_p(TMP)
 MediaVerify.sync_test(TMP + "/src.mov", width: 160, height: 90, rate: [30000, 1001], seconds: 3, codec: :hevc10, chapters: [["Opening", 0]], tc_start: "01:00:00;00")
 opts = {codec: :hevc10, width: 320, height: 180, audio: :pcm, edit_lists: false, gop: 16, resume_dir: TMP + "/cache", retries: 0}
@@ -75,5 +75,5 @@ MediaVerify.sync_test(TMP + "/src.mov", width: 160, height: 90, rate: [30000, 10
 r = Transcode.run(TMP + "/src.mov", TMP + "/source_changed.mov", opts)
 check("changed source bytes invalidate the cache at the same pathname", r[:resumed_frames] == 0)
 check("no encoder, segment or mux handles remain", VideoEncoder.stats[:encoders] == 0 && VideoEncoder.stats[:segments] == 0 && VideoEncoder.stats[:muxes] == 0)
-OS.system("rm -rf " + TMP)
+system("rm -rf " + TMP)
 << "ALL PASS media_resume_spec ([passed.load()] checks)"

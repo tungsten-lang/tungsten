@@ -37,7 +37,7 @@ if !VideoEncoder.available?
   << "ALL PASS media_spec ([passed.load()] checks, stub build)"
   exit(0)
 
-TMP = "/tmp/tungsten_media_spec_" + OS.capture("echo $PPID").strip()
+TMP = "/tmp/tungsten_media_spec_" + capture("echo $PPID").strip()
 Dir.mkdir_p(TMP)
 
 # ---- codecs ----
@@ -333,5 +333,5 @@ back.release
 st = VideoEncoder.stats
 check("no native encoder, segment or mux left", st[:encoders] == 0 && st[:segments] == 0 && st[:segment_bytes] == 0)
 
-OS.system("rm -rf " + TMP)
+system("rm -rf " + TMP)
 << "ALL PASS media_spec ([passed.load()] checks)"

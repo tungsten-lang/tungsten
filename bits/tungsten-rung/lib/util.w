@@ -257,19 +257,19 @@ RUNG_VERSION = "0.1.0"
 # Local wall-clock stamps (for names and reports, never for durations).
 # Fixed command strings: nothing from a prompt or a model reaches a shell here.
 -> rung_timestamp
-  OS.capture("/bin/date '+%Y-%m-%d %H:%M:%S %z'").strip
+  capture("/bin/date '+%Y-%m-%d %H:%M:%S %z'").strip
 
 -> rung_stamp_compact
-  OS.capture("/bin/date '+%Y%m%d-%H%M%S'").strip
+  capture("/bin/date '+%Y%m%d-%H%M%S'").strip
 
 # ---- processes -----------------------------------------------------------------------
 
 RUNG_PID = {"pid" => ""}
 
-# This process's pid: the parent of the shell OS.capture starts.
+# The shell started by capture() reports this process as its parent.
 -> rung_my_pid
   if RUNG_PID["pid"] == ""
-    RUNG_PID["pid"] = OS.capture("echo $PPID").strip
+    RUNG_PID["pid"] = capture("echo $PPID").strip
   RUNG_PID["pid"]
 
 -> rung_pid_alive?(pid)

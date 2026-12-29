@@ -896,6 +896,9 @@ in Tungsten:AST
   out << "h{"
   out << ast_canonical_key(:node)
   out << ast_canonical_value(ast_kind(node))
+  if ast_get(node, :deprecation) != nil
+    out << ast_canonical_key(:deprecation)
+    out << ast_canonical_value(ast_get(node, :deprecation))
   kind_id = kind_id_table[ast_kind(node)]
   keys = kind_id == nil ? nil : slab_keys_table[kind_id]
   if keys != nil

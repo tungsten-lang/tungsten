@@ -45,7 +45,7 @@ rescue e2
 # Blocked ACTION: shelling out.
 system_raised = false
 begin
-  OS.system("true")
+  system("true")
 rescue e3
   system_raised = true
   check("sandbox.system.error_names_op", "[e3]".include?("system") == true)

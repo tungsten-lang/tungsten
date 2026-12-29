@@ -258,7 +258,7 @@ files.each ->(f)
   rtf = dur * (reps ## f64) * ~1000.0 / ms
   ref = f + ".ref.f32"
   if !File.exist?(ref)
-    OS.capture("/opt/homebrew/bin/ffmpeg -nostdin -loglevel error -y -i '[f]' -f f32le -c:a pcm_f32le '[ref]'")
+    capture("/opt/homebrew/bin/ffmpeg -nostdin -loglevel error -y -i '[f]' -f f32le -c:a pcm_f32le '[ref]'")
   rb = at_u8(File.read(ref))
   nr = rb.size / 4
   refv = f64[nr + 1]

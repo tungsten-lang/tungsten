@@ -1,0 +1,47 @@
+import algebra.sl2_diagram
+import algebra.highest_e7
+
+-- At 133 no classical rank has the required root count.
++ dyn.onlyE7 (l m t a b c : ℕ) (size : m+l = 133)
+    (shape : dyn.family t a b c) (ranks : dyn.ranks l t a b c)
+    (D : dyn.Inventory l m t a b c) : l = 7 ∧ t = 0 ∧ a = 1 ∧ b = 2 ∧ c = 3
+  unfold dyn.family at shape
+  have norm : 2*l*l = 2*(l*l) := by ring
+  obtain ⟨simple,pos⟩ | ⟨pos,edge⟩ | ⟨branch,pos,arms⟩ := shape
+  · have count := D.chain simple
+    rw [dyn.linear] at count
+    have prod : l*(l+1) = l*l+l := by ring
+    by_cases low : l ≤ 10
+    · have sq := mul_le_mul_left.nat l l 10 low; omega
+    have sq := carrier.square l 11 (by omega); omega
+  · obtain ⟨two,one⟩ | ⟨two,x,y⟩ | ⟨three,x,y⟩ := edge
+    · have count := D.double two one
+      rw [dyn.signed] at count
+      by_cases low : l ≤ 7
+      · have sq := mul_le_mul_left.nat l l 7 low; omega
+      have sq := carrier.square l 8 (by omega); omega
+    · have count := D.middle two x y
+      have rank := ranks.2.2 (by omega); omega
+    have count := D.triple three x y
+    have rank := ranks.2.2 (by omega); omega
+  obtain ⟨one,last⟩ | ⟨one,two,lo,hi⟩ := arms
+  · have count := D.fork branch one last
+    have price := dyn.even l
+    by_cases low : l ≤ 8
+    · have sq := mul_le_mul_left.nat l l 8 low; omega
+    have sq := carrier.square l 9 (by omega); omega
+  have count := D.exceptional branch one two lo hi
+  have rank := ranks.2.1 branch
+  obtain ⟨x,y⟩ | ⟨x,y⟩ | ⟨x,y⟩ := count <;> omega
+
++ torus.e7 (n : ℕ) (B : ((ℕ → ℂ) → (ℕ → ℂ) → (ℕ → ℂ))) (P : (ℕ → ℂ) → Prop) (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop) (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T) (zero : ∀ t, roots.null n B P T t ↔ T t)
+    (r : (ℕ → ℂ)) (l m : ℕ) (D : diagram.Structure n B P K T r l m) (size : cx.codim P n = 133) :
+    hw.result n B P 2 56
+  obtain ⟨e,x,z,t,a,b,c,N,shape,sizes,layout,inventory,price⟩ := torus.catalog n B P S K T R sys zero r l m D
+  obtain ⟨rank,fork,one,two,last⟩ := dyn.onlyE7 l m t a b c (by omega) shape sizes inventory
+  have labels := (layout.exceptional fork one two (by omega) (by omega)).2
+  rw [rank] at labels N
+  have sub : 7-4 = 3 := by omega
+  rw [sub] at labels
+  have table : ∀ i < 7, ∀ j < 7, small.E7.a i j = number.fork 2 3 i j := by decide
+  exact hw.realize n B P K T r 7 m e x z N small.E7.a (by intro i hi j hj; rw [table i hi j hj,labels i hi j hj]) 2 56 small.E7.table

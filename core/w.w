@@ -4,7 +4,7 @@
 # W.clock() and clock() are equivalent.
 #
 # Everything here is about *this process*.
-# For the outside world (files, commands, network), see OS.
+# For files see File and Dir. For commands use capture() and system().
 
 + W
   # Time

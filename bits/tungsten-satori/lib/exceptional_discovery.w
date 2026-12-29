@@ -1025,7 +1025,7 @@
       raise "form: unused axis"
 
 + ExtensionCertificate < ExceptionalCertificate
-  ro :uses_strings, :uses_rank, :uses_carrier, :uses_f4
+  ro :uses_strings, :uses_rank, :uses_carrier, :uses_f4, :uses_middle
 
   -> new(@source,@g,@ty,poly,height = nil,max_copies = nil,@dimension = nil,cross = false,simple = false)
     @unrestricted = cross == :unrestricted
@@ -1594,6 +1594,7 @@
       split_cartan()
       @uses_carrier = true
       @uses_f4 = !@bounds_only && @lie.fit.family == "F4"
+      @uses_middle = !@bounds_only && d == 17
       Sl2Transport.new(@source,@g,@ty,@lines,@frame).emit(@lie.n,@classified,@bounds_only)
       if [6,9].include?(d)
         UnitaryCertificate.new(@source+"Unitary",@ty,@lines,@lie.fit,d).emit(@source+"Stab")

@@ -1,5 +1,22 @@
 + Parser
 
+  # Keep the message on the definition itself. It follows the declaration
+  # through use splicing, AST cloning and the persistent parse cache.
+  -> parse_deprecated_definition
+    advance()
+    if @current_type != TOK_STRING || current_value().strip() == ""
+      raise compile_error_at(:E_PARSE_DEPRECATED, "@deprecated needs a nonempty literal message")
+    message = advance_value()
+    expect_type(TOK_NEWLINE)
+    skip_newlines()
+    if !(@current_type in (TOK_CLASS_DEF TOK_ARROW) || at_kw?("module") || at_kw?("fn"))
+      raise compile_error_at(:E_PARSE_DEPRECATED, "@deprecated must precede a module, class, method or fn")
+    definition = parse_expression()
+    if !(ast_kind(definition) in (:class_def :module_def :method_def :fn_def))
+      raise compile_error_at(:E_PARSE_DEPRECATED, "@deprecated needs a named declaration")
+    ast_set(definition, :deprecation, message)
+    definition
+
   -> parse_method_def
     type_hints = consume_type_hints()
     method_off = current_offset()
@@ -717,10 +734,22 @@
   -> parse_module
     expect_kw("module")
     name = expect_name_or_constant_value()
+    while @current_type == TOK_SYMBOL
+      name = name + ":" + current_value()
+      advance()
+    if @namespace_prefix != nil && !name.starts_with?(@namespace_prefix + ":")
+      name = @namespace_prefix + ":" + name
     skip_newlines()
     body = nil
     if @current_type == TOK_INDENT
+      prev_in_class = @in_class_body
+      @in_class_body = true
       body = parse_body()
+      @in_class_body = prev_in_class
+      # A module's receiver is the module itself, including for plain ->.
+      body.each -> (member)
+        if ast_kind(member) == :method_def
+          ast_set(member, :is_class_method, true)
     else
       body = []
     result = Tungsten:AST:ModuleDef.new(name, body)

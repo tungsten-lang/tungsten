@@ -1,4 +1,29 @@
 + System
+  # Follow the same target as an `on` guard, including cross-compilation.
+  -> .platform
+    on macos
+      return "macos"
+    on linux
+      return "linux"
+    on freebsd
+      return "freebsd"
+    on windows
+      return "windows"
+    on wasi
+      return "wasi"
+    "unknown"
+
+  -> .arch
+    on arm64
+      return "arm64"
+    on x86_64
+      return "x86_64"
+    on wasm32
+      return "wasm32"
+    on wasm64
+      return "wasm64"
+    "unknown"
+
   # Canonical absolute path of the running executable. This resolves symlinks
   # and does not depend on argv[0] or the process working directory.
   -> .executable_path

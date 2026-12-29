@@ -64,7 +64,7 @@ check("a fresh result its function also stores stays valid", sc == [1, 2, 3] && 
 # Memory: 200,000 rounds of zeros(64) + copy_list kept every array before (about
 # 220 MB); now each is freed at the end of its iteration.
 total = sizes(200_000)
-rss_kib = OS.capture("ps -o rss= -p $PPID").strip().to_i()
+rss_kib = capture("ps -o rss= -p $PPID").strip().to_i()
 check("200,000 rounds stay under 40 MB (rss_kib=[rss_kib])", rss_kib > 0 && rss_kib < 40_960)
 check("and the count is right", total == 200_000 * 133)
 << "fresh_heap_release_spec: all checks passed"

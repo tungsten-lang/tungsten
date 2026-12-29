@@ -209,7 +209,7 @@ use grade
     cs["run"].each ->(a)
       cmd = cmd + " " + shq(expand(a, h, nil, nil, nil))
     f = expand(cs["file"], h, nil, nil, nil)
-    die("program captions failed: " + cmd) if !OS.system(cmd + " > /dev/null 2>&1") || !File.exist?(f)
+    die("program captions failed: " + cmd) if !system(cmd + " > /dev/null 2>&1") || !File.exist?(f)
     out = parse_srt(File.read(f))
     mkdir_p(@build + "/programs")
     write_text(path, JSON.encode(out))
@@ -235,7 +235,7 @@ use grade
       src = d + "/program.w"
       write_text(src, pr["text"])
     t0 = clock_ms()
-    die("program compile failed: " + d + "/compile.log") if !OS.system(shq(compiler_path()) + " -o " + shq(bin + ".part") + " " + shq(src) + " > " + shq(d + "/compile.log") + " 2>&1")
+    die("program compile failed: " + d + "/compile.log") if !system(shq(compiler_path()) + " -o " + shq(bin + ".part") + " " + shq(src) + " > " + shq(d + "/compile.log") + " 2>&1")
     File.rename(bin + ".part", bin)
     << "program " + pr["prog"].slice(0, 12) + " compiled in " + (clock_ms() - t0).to_s + " ms"
     bin
@@ -297,7 +297,7 @@ use grade
     cmd = shq(bin)
     cs["run"].each ->(a)
       cmd = cmd + " " + shq(expand(a, h, nil, nil, nil))
-    out = OS.capture(cmd + " 2>/dev/null").strip.split("\n")
+    out = capture(cmd + " 2>/dev/null").strip.split("\n")
     die("program count failed: " + cmd) if out.size == 0
     n = out[out.size - 1].strip.to_i
     die("program count is not a positive number: " + cmd) if n <= 0

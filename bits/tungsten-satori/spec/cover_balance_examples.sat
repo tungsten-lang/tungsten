@@ -1,0 +1,12 @@
+import cover_balance
+
++ balance.eight (a hits bad : ℝ) (ha : 1 ≤ a)
+    (cost : hits ≤ a*12*38) (good : a*(457-bad) ≤ hits) :
+    1 ≤ bad
+  have bound := balance.count a 12 38 457 hits bad ha cost good
+  linarith
+
++ balance.strict (a hits bad : ℝ) (ha : 1 ≤ a)
+    (cost : hits ≤ a*12*38) (good : a*(457-bad) ≤ hits) :
+    0 < bad
+  exact balance.deficit a 12 38 457 hits bad ha (by linarith) cost good

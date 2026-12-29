@@ -88,7 +88,7 @@ changed source or delivery recipe cannot reuse stale segments. Direct media
 commands accept `--resume DIR`, `--timeout-ms N`, and `--cancel-file PATH`.
 
 Every toolkit stage owns its subprocess group. Nested supervisors and native
-Tungsten `Process.spawn` / `OS.system` workers inherit it through
+Tungsten workers launched by `Process.spawn` or `system()` inherit it through
 `TUNGSTEN_INHERIT_PROCESS_GROUP=1`, so a hard deadline also reaches worker pools. SIGINT/SIGTERM cancels active
 stages, sends TERM, then KILL after a short grace period. `stage_timeout` in
 seconds (default 3600), or `TW_STAGE_TIMEOUT`, bounds stages including FFmpeg QC,

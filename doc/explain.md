@@ -11,6 +11,13 @@ The parser saw a token that is not legal in this position.
 operators that need spaces (`n / 2` vs map `arr/map`). See
 `doc/getting-started/06-gotchas.md`.
 
+## E_PARSE_DEPRECATED
+
+`@deprecated` needs a nonempty literal message and a named declaration.
+
+**Fix:** Put a line such as `@deprecated "Use Tools:Current.run instead."`
+directly above a module, class, method or `fn`. Omit interpolation.
+
 ## E_PARSE_INVALID_ASSIGN_TARGET
 
 The left-hand side of `=` is not something that can be assigned (for example

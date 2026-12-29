@@ -18489,6 +18489,27 @@
       ]
     },
     {
+      "symbol": "__w_capture",
+      "native": {
+        "symbol": "__w_capture",
+        "return": {
+          "llvm": "i64",
+          "abi": "word"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "word"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/os.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "__w_clock",
       "native": {
         "symbol": "__w_clock",
@@ -19354,6 +19375,27 @@
       ]
     },
     {
+      "symbol": "__w_file_mtime_ns",
+      "native": {
+        "symbol": "__w_file_mtime_ns",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/exceptions_io.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "__w_file_pwd",
       "native": {
         "symbol": "__w_file_pwd",
@@ -19457,6 +19499,27 @@
       "symbol": "__w_file_rmdir",
       "native": {
         "symbol": "__w_file_rmdir",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/exceptions_io.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "__w_file_size",
+      "native": {
+        "symbol": "__w_file_size",
         "return": {
           "llvm": "i64",
           "abi": "value"
@@ -19901,6 +19964,48 @@
       ]
     },
     {
+      "symbol": "__w_read_file",
+      "native": {
+        "symbol": "__w_read_file",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/exceptions_io.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "__w_read_file_bytes",
+      "native": {
+        "symbol": "__w_read_file_bytes",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/exceptions_io.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
       "symbol": "__w_read_file_prefix",
       "native": {
         "symbol": "__w_read_file_prefix",
@@ -20008,6 +20113,27 @@
         ],
         "arity": 1,
         "source": "core/runtime/sched.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "__w_system",
+      "native": {
+        "symbol": "__w_system",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 1,
+        "source": "core/runtime/os.w"
       },
       "call_modes": [
         "ccall"
@@ -20433,6 +20559,31 @@
         ],
         "arity": 4,
         "source": "core/runtime/os.w"
+      },
+      "call_modes": [
+        "ccall"
+      ]
+    },
+    {
+      "symbol": "__w_write_file",
+      "native": {
+        "symbol": "__w_write_file",
+        "return": {
+          "llvm": "i64",
+          "abi": "value"
+        },
+        "args": [
+          {
+            "llvm": "i64",
+            "abi": "value"
+          },
+          {
+            "llvm": "i64",
+            "abi": "value"
+          }
+        ],
+        "arity": 2,
+        "source": "core/runtime/exceptions_io.w"
       },
       "call_modes": [
         "ccall"

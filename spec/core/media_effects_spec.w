@@ -363,7 +363,7 @@ fx.close
   dec.close
   r
 
-TMP = "/tmp/tungsten_media_effects_spec_" + OS.capture("echo $PPID").strip()
+TMP = "/tmp/tungsten_media_effects_spec_" + capture("echo $PPID").strip()
 Dir.mkdir_p(TMP)
 grey = flat(W, H, [128, 128, 128, 255])
 
@@ -397,5 +397,5 @@ check("effects on decoded surfaces", ok)
 check("effects of another size are refused", raises?("640x480") -> VideoEncoder.new(1280, 720, effects: fx))
 fx.close
 
-OS.capture("rm -rf [TMP]")
+system("rm -rf [TMP]")
 << "ALL PASS media_effects_spec ([passed.load()] checks)"

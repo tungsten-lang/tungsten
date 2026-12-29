@@ -476,7 +476,7 @@ use core/canvas
 -> sb_suite(dir, reps)
   me = ARGV0[0]
   run = ->(args)
-    << OS.capture(me + " " + args).strip
+    << capture(me + " " + args).strip
     0
   vids = ["h264_1080.mp4", "h264_4k.mp4", "hevc_1080.mp4", "hevc_4k.mp4"]
   vids.each ->(v)

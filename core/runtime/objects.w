@@ -1359,6 +1359,20 @@ fn __builtin_label(recv, key) (i64, u64) i64
   return wvalue_bits("Mmap") if key == 0x91
   0
 
+# Whether a built-in value has the method: from the source of its class, or from
+# the runtime itself.
+fn __value_responds?(recv, key, name) (i64, u64, i64) bool
+  Tungsten.cold!
+  Tungsten.noinline!
+  tc = WRtCoreState.at(__rt_state())$type_class_ptr ## i64
+  if key < 256 && tc != 0
+    tkey = (key == 0xF9 && (recv & 1) == 1 && ptr_load_u16(tc, 0xF7 << 1) > 0) ? 0xF7 : (key ## i64)
+    cid = ptr_load_u16(tc, tkey << 1) ## i64
+    if cid > 0 && __method_lookup_chain(ptr_load_u64(ccall_nobox("__rt_class_table_addr"), (cid - 1) << 3) ## i64, name, false, -1) != 0
+      return true
+  label = __builtin_label(recv, key)
+  label != 0 && __builtin_arity(label, w_rt_as_str(name)) >= 0
+
 # hi < 0 is a rest parameter; label is 0 for a method with Core source.
 fn __arity_error(label, sym, lo, hi, argc) (i64, i64, i64, i64, i64) i64
   Tungsten.cold!
@@ -2176,12 +2190,16 @@ fn w_method_dispatch(recv_in, name_in, args_arr_ptr, args_arr_wv) (i64, i64, i64
       return ccall_nobox("w_mul", recv, ptr_load_u64(slots) ## i64)
   if sym == w_str_to_sym(w_rt_string_from_u64x2(0x5F646E6F70736572, 0x3F6F74, 11)) && __argc_in?(argc, 1, 1) # :respond_to?
     mname = ptr_load_u64(slots) ## i64
+    if !(__wv_is_stringy?(mname) || __wv_is_rope?(mname))
+      return 1
+    if __arity_names?(wvalue_bits("to_s hash nil? == != <=> is_a? respond_to?"), w_rt_as_str(mname))
+      return 2
     if __wv_is_instance?(recv)
       cid = WObjectMetaView.at(recv & -16)$class_id ## i64
       return __method_lookup_chain(ptr_load_u64(ct, cid << 3) ## i64, mname, false, -1) != 0 ? 2 : 1
     if __wv_is_class?(recv)
       return __method_lookup_chain(recv & -16, mname, true, -1) != 0 ? 2 : 1
-    return 1
+    return __value_responds?(recv, key, mname) ? 2 : 1
   __arity_check(recv, key, 0, sym, argc)
 
   __trace_loc_from_miss()

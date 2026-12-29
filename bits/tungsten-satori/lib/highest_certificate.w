@@ -93,6 +93,25 @@
   -> sparse_rows?()
     @model.minuscule && @size > 10
 
+  # Beyond this size the cubic recovery and the commutator check
+  # together can exhaust the per-declaration evaluator budget.
+  -> path_rows?()
+    sparse_rows?() && @size > 32
+
+  -> paths(lines,h,ext)
+    dims = "[@rank] [@size] "
+    lines.push("+ [h]parents : hw.parents "+dims+h+"f")
+    lines.push("  unfold hw.parents")
+    lines.push("  decide")
+    lines.push("+ [h]recovery : hw.recovery "+dims+h+"e "+h+"r")
+    lines.push("  unfold hw.recovery")
+    lines.push("  decide")
+    lines.push("+ [h]paths : hw.paths "+dims+h+"a "+h+"v "+h+"e "+h+"f "+h+"up "+h+"down")
+    lines.push("  unfold hw.paths")
+    lines.push("  decide")
+    lines.push("+ [h]rows : hw.sparse "+ext)
+    lines.push("  exact hw.expand "+ext+" (by decide) [h]parents [h]recovery (by decide) (by decide) [h]paths")
+
   -> support(lines,name,ops)
     entries = ops.map -> (matrix)
       select("k",matrix.map(-> (row) row.empty?() ? "0" : row.keys.first.to_s))
@@ -112,9 +131,12 @@
       support(lines,h+"up",@raising)
       support(lines,h+"down",@lowering)
       ext = args+" "+h+"up "+h+"down"
-      lines.push("+ "+h+"rows : hw.sparse "+ext)
-      lines.push("  unfold hw.sparse")
-      lines.push("  decide")
+      if path_rows?()
+        paths(lines,h,ext)
+      else
+        lines.push("+ "+h+"rows : hw.sparse "+ext)
+        lines.push("  unfold hw.sparse")
+        lines.push("  decide")
       lines.push("+ "+h+"local : hw.check "+args)
       lines.push("  exact hw.dense "+ext+" "+h+"rows")
     else
@@ -133,9 +155,19 @@
       if inv == nil
         raise "roots: singular highest-weight form"
       matrix(lines,h+"inv",RationalBasis.new(inv.inverse).rows)
-      lines.push("+ "+h+"form : hw.paired "+@rank.to_s+" "+@size.to_s+" "+sign.to_s+" "+h+"e "+h+"f "+h+"q "+h+"inv")
-      lines.push("  unfold hw.paired")
-      lines.push("  decide")
+      pair = "[@rank] [@size] [sign] [h]e [h]f [h]q [h]inv"
+      if path_rows?()
+        mates = gram.map(-> (row) row.keys.first.to_s)
+        lines.push("-> [h]mate (b : ℕ) : ℕ := "+select("b",mates))
+        lines.push("+ [h]signed : hw.signedPair [pair] [h]mate")
+        lines.push("  unfold hw.signedPair")
+        lines.push("  decide")
+        lines.push("+ [h]form : hw.paired [pair]")
+        lines.push("  exact hw.pairDense [pair] [h]mate [h]signed")
+      else
+        lines.push("+ [h]form : hw.paired [pair]")
+        lines.push("  unfold hw.paired")
+        lines.push("  decide")
     lines.push("+ "+h+"table : hw.table "+@rank.to_s+" "+h+"a "+sign.to_s+" "+@size.to_s)
     if paired
       lines.push("  exact hw.with_form "+args+" "+sign.to_s+" "+h+"q "+h+"inv "+h+"local "+h+"form")
@@ -145,6 +177,7 @@
   # One exact principal specialization suffices. Its modulus exceeds
   # both sides of the proposed dimension equation, even for a bad guess.
   -> weyl(lines)
+    WeylCharacter.new(@cartan,@model.weights).emit(lines,"highest")
     search = HighestSearch.new(@cartan)
     inventory(lines,search,"highest.coroot")
     args = @rank.to_s+" "+search.positive.size.to_s+" highest.coroot"
@@ -399,9 +432,12 @@
     else
       raise usage
     base = cert.sparse_rows?() ? "algebra.highest_sparse" : "algebra.highest_pairing"
+    if cert.path_rows?()
+      base = "algebra.highest_paths"
     lines = ["import "+base,"-- highest labels "+cert.model.weights[0].join(",")]
     if options["--weyl"]
       lines.push("import algebra.weyl_dimension")
+      lines.push("import algebra.weyl_character")
     cert.emit(lines,"highest",cert.model.lowest(cert.model) != nil)
     cert.spectrum(lines,"highest")
     if options["--weyl"]

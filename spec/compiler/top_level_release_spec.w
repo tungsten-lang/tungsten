@@ -55,7 +55,7 @@ i = 0
 while i < 3000
   s = (s * s + i) % m
   i += 1
-rss_kib = OS.capture("ps -o rss= -p $PPID").strip().to_i()
+rss_kib = capture("ps -o rss= -p $PPID").strip().to_i()
 check("3,000 top-level rounds at 100,000 bits stay under 30 MB (rss_kib=[rss_kib])", rss_kib > 0 && rss_kib < 30_720)
 check("and the result is still below the modulus", s >= 0 && s < m)
 << "top_level_release_spec: all checks passed"

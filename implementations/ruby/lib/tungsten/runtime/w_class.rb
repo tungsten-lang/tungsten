@@ -18,7 +18,8 @@ module Tungsten
       end
 
       attr_accessor :name, :superclass, :methods, :traits, :version, :class_vars, :method_overloads,
-                    :class_methods, :class_method_overloads, :constants, :defining_env, :awaited_superclass
+                    :class_methods, :class_method_overloads, :constants, :defining_env, :awaited_superclass,
+                    :deprecation
 
       def initialize(name, superclass = nil)
         @name = name

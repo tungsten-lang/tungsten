@@ -25,6 +25,14 @@
       raise "ccall requires a runtime function name"
     cname = "" + args[0]
     case cname
+    # The OS compatibility facade uses the runtime spellings to avoid
+    # implicit self dispatch. Keep the builtin arity and sandbox gates.
+    when "__w_capture", "__w_system", "__w_read_file", "__w_read_file_bytes", "__w_file_size", "__w_file_mtime_ns", "__w_write_file"
+      name = cname.slice(4, cname.size() - 4)
+      operands = args.copy(1, args.size() - 1)
+      count = name == "write_file" ? 2 : 1
+      builtin_expect_argc(self, name, operands, nil, count, count)
+      return dispatch_builtin(self, name, nil, operands, nil)
     when "w_value_free_w"
       if args.size() != 2
         raise "w_value_free_w expects one value"

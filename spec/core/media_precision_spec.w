@@ -89,7 +89,7 @@ source = plane(64, 36, 1, 128)
     check("[backend] rejects a negative stride without wrapping buffer arithmetic", msg != nil && msg.include?("stride"))
     sc.free
 
-TMP = "/tmp/tungsten_media_precision_" + OS.capture("echo $PPID").strip()
+TMP = "/tmp/tungsten_media_precision_" + capture("echo $PPID").strip()
 Dir.mkdir_p(TMP)
 MediaVerify.sync_test(TMP + "/src.mov", width: 128, height: 72, seconds: 2, codec: :hevc10)
 dec = VideoDecoder.new(TMP + "/src.mov", format: :p010)
@@ -122,5 +122,5 @@ Env.delete("TUNGSTEN_MEDIA_TEST_STALL_DECODER")
 check("decoder timeout and early close are bounded", msg != nil && msg.include?("timed out") && clock_ms() - t0 < 2000)
 r = Transcode.run(TMP + "/src.mov", TMP + "/out.mov", codec: :prores422, width: 256, height: 144, audio: :pcm)
 check("Main10 to ProRes reports 10-bit decode and 10-bit output", r[:decode_bits] == 10 && MediaVerify.facts(TMP + "/out.mov", false, false)[:bit_depth] == 10)
-OS.system("rm -rf " + TMP)
+system("rm -rf " + TMP)
 << "ALL PASS media_precision_spec ([passed.load()] checks)"

@@ -7,7 +7,7 @@
 The standard library is lazily autoloaded from the `auto :Name, "path"` table
 in [`core/tungsten.w`](../core/tungsten.w): a class is invisible until it is
 registered there. This reference lists every registered class and trait
-(862 total), grouped by area, with its declaration, a one-line
+(863 total), grouped by area, with its declaration, a one-line
 summary from the source header, and a link to the source.
 
 
@@ -396,6 +396,7 @@ summary from the source header, and a link to the source.
 | `Nil` | `+ Nil` | — | [`core/nil.w`](../core/nil.w) |
 | `Number` | `+ Number` | Number — root of the numeric tower. Every concrete number is either a | [`core/number.w`](../core/number.w) |
 | `Object` | `+ Object < BlankSlate` | Object is the default root of all Tungsten objects. Object inherits from BlankSlate (the | [`core/object.w`](../core/object.w) |
+| `OS` | `+ OS` | OS — deprecated operating-system interface. See System, File and Dir. | [`core/os.w`](../core/os.w) |
 | `Path` | `+ Path` | Path — immutable filesystem path | [`core/path.w`](../core/path.w) |
 | `PatternSearch` | `+ PatternSearch` | Exact sequence matching for String bytes and indexed Arrays. | [`core/pattern_search.w`](../core/pattern_search.w) |
 | `Promise` | `+ Promise` | Promise — writable, exactly-once settlement for a read-only Future. | [`core/promise.w`](../core/promise.w) |

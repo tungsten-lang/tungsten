@@ -1,0 +1,144 @@
+import algebra.sl2_diagram
+import algebra.highest_middle
+
+-- Rank and inventory leave exactly four classical diagrams in this
+-- open interval. The orientation of the terminal bond still matters.
++ dyn.between (l m t a b c : ℕ) (lo : 52 < m+l) (hi : m+l < 78)
+    (shape : dyn.family t a b c) (ranks : dyn.ranks l t a b c)
+    (D : dyn.Inventory l m t a b c) :
+    (l = 7 ∧ m+l = 63 ∧ t = 1) ∨ (l = 5 ∧ m+l = 55 ∧ t = 2 ∧ a = 1) ∨
+    (l = 6 ∧ m+l = 66 ∧ t = 0 ∧ a = 1 ∧ b = 1)
+  unfold dyn.family at shape
+  have norm : 2*l*l = 2*(l*l) := by ring
+  obtain ⟨simple,pos⟩ | ⟨pos,edge⟩ | ⟨branch,pos,arms⟩ := shape
+  · have count := D.chain simple
+    rw [dyn.linear] at count
+    have prod : l*(l+1) = l*l+l := by ring
+    by_cases low : l ≤ 6
+    · have sq := mul_le_mul_left.nat l l 6 low; omega
+    by_cases high : 8 ≤ l
+    · have sq := carrier.square l 8 high; omega
+    have rank : l = 7 := by omega
+    rw [rank] at count; left; omega
+  · obtain ⟨two,one⟩ | ⟨two,x,y⟩ | ⟨three,x,y⟩ := edge
+    · have count := D.double two one
+      rw [dyn.signed] at count
+      by_cases low : l ≤ 4
+      · have sq := mul_le_mul_left.nat l l 4 low; omega
+      by_cases high : 6 ≤ l
+      · have sq := carrier.square l 6 high; omega
+      have rank : l = 5 := by omega
+      rw [rank] at count; right; left; omega
+    · have count := D.middle two x y
+      have rank := ranks.2.2 (by omega); omega
+    have count := D.triple three x y
+    have rank := ranks.2.2 (by omega); omega
+  obtain ⟨one,last⟩ | ⟨one,two,low,high⟩ := arms
+  · have count := D.fork branch one last
+    have price := dyn.even l
+    by_cases low : l ≤ 5
+    · have sq := mul_le_mul_left.nat l l 5 low; omega
+    by_cases high : 7 ≤ l
+    · have sq := carrier.square l 7 high; omega
+    have rank : l = 6 := by omega
+    rw [rank] at count price; right; right; omega
+  have count := D.exceptional branch one two low high; omega
+
++ torus.between (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop)
+    (S : cx.Simple n B P) (K : (ℕ → ℂ) → (ℕ → ℂ) → ℂ) (T : (ℕ → ℂ) → Prop)
+    (R : torus.Decomposition n B P K T) (sys : rs.System n B P K T)
+    (zero : ∀ t, roots.null n B P T t ↔ T t) (analysis : ∃ r l m, diagram.Structure n B P K T r l m)
+    (lo : 52 < cx.codim P n) (hi : cx.codim P n < 78) :
+    ∃ s d, hw.result n B P s d ∧ dyn.price (cx.codim P n) s d ∧ (d = 8 ∨ d = 10 ∨ d = 11 ∨ d = 12)
+  obtain ⟨r,l,m,D⟩ := analysis
+  obtain ⟨e,x,z,t,a,b,c,N,shape,sizes,layout,inventory,price⟩ := torus.catalog n B P S K T R sys zero r l m D
+  have model : ∀ s d, hw.table l (fun i j => 0-complex.re (e j (x i))) s d → hw.result n B P s d := by
+    intro s d data
+    exact hw.realize n B P K T r l m e x z N (fun i j => 0-complex.re (e j (x i))) (by intro i hi j hj; rfl) s d data
+  obtain ⟨rank,count,line⟩ | ⟨rank,count,two,one⟩ | ⟨rank,count,fork,one,last⟩ :=
+    dyn.between l m t a b c (by omega) (by omega) shape sizes inventory
+  · have p := layout.chain line
+    rw [rank] at p model
+    refine ⟨0,8,?_,by unfold dyn.price; omega,by omega⟩
+    apply model 0 8
+    have q : mini.path 7 small.A7.a := by unfold mini.path; decide
+    apply hw.change 7 small.A7.a _ 0 8 small.A7.table
+    intro i hi j hj; rw [p j hj i hi,q j hj i hi]
+  · have edge := layout.double two one
+    rw [rank] at edge model
+    obtain p | p := edge
+    · refine ⟨1,11,?_,by unfold dyn.price; omega,by omega⟩
+      apply model 1 11
+      exact hw.standard 5 1 _ small.B5.a 1 11 p (by unfold signed.standard; decide) small.B5.table
+    refine ⟨2,10,?_,by unfold dyn.price; omega,by omega⟩
+    apply model 2 10
+    exact hw.standard 5 2 _ small.C5.a 2 10 p (by unfold signed.standard; decide) small.C5.table
+  have p := layout.fork fork one last
+  rw [rank] at p model
+  refine ⟨1,12,?_,by unfold dyn.price; omega,by omega⟩
+  apply model 1 12
+  exact hw.standard 6 0 _ small.D6.a 1 12 p (by unfold signed.standard; decide) small.D6.table
+
+-> chart.z11 : (((((((((ℂ × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ := (chart.z10,complex.zero)
+-> chart.z12 : ((((((((((ℂ × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ) × ℂ := (chart.z11,complex.zero)
+
++ chart.middle (d : ℕ) (dims : d = 8 ∨ d = 10 ∨ d = 11 ∨ d = 12) :
+    hw.carrier d chart.z8 ∨ hw.carrier d chart.z10 ∨ hw.carrier d chart.z11 ∨ hw.carrier d chart.z12
+  have b2 : chart.exists 2 chart.z2 := chart.extend 1 complex.zero chart.one
+  have b3 : chart.exists 3 chart.z3 := chart.extend 2 chart.z2 b2
+  have b4 : chart.exists 4 chart.z4 := chart.extend 3 chart.z3 b3
+  have b5 : chart.exists 5 chart.z5 := chart.extend 4 chart.z4 b4
+  have b6 : chart.exists 6 chart.z6 := chart.extend 5 chart.z5 b5
+  have b7 : chart.exists 7 chart.z7 := chart.extend 6 chart.z6 b6
+  have b8 : chart.exists 8 chart.z8 := chart.extend 7 chart.z7 b7
+  have b9 : chart.exists 9 chart.z9 := chart.extend 8 chart.z8 b8
+  have b10 : chart.exists 10 chart.z10 := chart.extend 9 chart.z9 b9
+  have b11 : chart.exists 11 chart.z11 := chart.extend 10 chart.z10 b10
+  have b12 : chart.exists 12 chart.z12 := chart.extend 11 chart.z11 b11
+  obtain eq | eq | eq | eq := dims
+  · rw [eq]; left; exact chart.carrier 8 chart.z8 b8
+  · rw [eq]; right; left; exact chart.carrier 10 chart.z10 b10
+  · rw [eq]; right; right; left; exact chart.carrier 11 chart.z11 b11
+  rw [eq]; right; right; right; exact chart.carrier 12 chart.z12 b12
+
++ torus.between16.rat (mix : ℚ → ℚ → α → α → α) (z : α) (coord : ℕ → α → ℚ)
+    (br : α → α → α) (L : sl2.Lie.rat mix z coord br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (Q : cx.Link.rat mix z br n B P p)
+    (known : 52 < cx.codim P n → cx.codim P n < 78 → ∃ s r, hw.result n B P s r ∧ dyn.price (cx.codim P n) s r ∧ (r = 8 ∨ r = 10 ∨ r = 11 ∨ r = 12))
+    (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
+    (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
+    (hv : br h v = mix (sl2.num.rat 16) 0 v z) :
+    cx.codim P n ≤ 52 ∨ 78 ≤ cx.codim P n
+  by_cases lo : 52 < cx.codim P n
+  · right
+    by_cases hi : cx.codim P n < 78
+    · obtain ⟨s,r,model,cost,dims⟩ := known lo hi
+      obtain a | a | a | a := chart.middle r dims
+      · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z8 a e f h v he hf ef nv ev 16 hv 78 factor.classical16
+      · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z10 a e f h v he hf ef nv ev 16 hv 78 factor.classical16
+      · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z11 a e f h v he hf ef nv ev 16 hv 78 factor.classical16
+      · exact torus.consume.rat mix z coord br L n B P p Q s r model cost chart.z12 a e f h v he hf ef nv ev 16 hv 78 factor.classical16
+    omega
+  left; omega
+
++ torus.between16.real (mix : ℝ → ℝ → α → α → α) (z : α) (coord : ℕ → α → ℝ)
+    (br : α → α → α) (L : sl2.Lie.real mix z coord br)
+    (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (Q : cx.Link.real mix z br n B P p)
+    (known : 52 < cx.codim P n → cx.codim P n < 78 → ∃ s r, hw.result n B P s r ∧ dyn.price (cx.codim P n) s r ∧ (r = 8 ∨ r = 10 ∨ r = 11 ∨ r = 12))
+    (e f h v : α) (he : br h e = mix 2 0 e z) (hf : br h f = mix (-2) 0 f z)
+    (ef : br e f = h) (nv : v ≠ z) (ev : br e v = z)
+    (hv : br h v = mix (sl2.num.real 16) 0 v z) :
+    cx.codim P n ≤ 52 ∨ 78 ≤ cx.codim P n
+  by_cases lo : 52 < cx.codim P n
+  · right
+    by_cases hi : cx.codim P n < 78
+    · obtain ⟨s,r,model,cost,dims⟩ := known lo hi
+      obtain a | a | a | a := chart.middle r dims
+      · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z8 a e f h v he hf ef nv ev 16 hv 78 factor.classical16
+      · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z10 a e f h v he hf ef nv ev 16 hv 78 factor.classical16
+      · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z11 a e f h v he hf ef nv ev 16 hv 78 factor.classical16
+      · exact torus.consume.real mix z coord br L n B P p Q s r model cost chart.z12 a e f h v he hf ef nv ev 16 hv 78 factor.classical16
+    omega
+  left; omega

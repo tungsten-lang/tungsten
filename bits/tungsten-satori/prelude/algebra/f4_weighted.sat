@@ -1,0 +1,166 @@
+import algebra.quotient_f4
+import algebra.f4_moments
+import algebra.complex_triangular
+
+-- The numbered F₄ diagram starts at the short end. Evaluate the actual
+-- 48-root inventory used by dyn.census. At positive weights the Cartan
+-- subalgebra contributes nothing.
+-> f4.value (a b c d i : ℕ) : ℝ :=
+  exceptional.F4.roots i 0 * sl2.num.real a + exceptional.F4.roots i 1 * sl2.num.real b +
+  exceptional.F4.roots i 2 * sl2.num.real c + exceptional.F4.roots i 3 * sl2.num.real d
+
+-> f4.mult (a b c d k : ℕ) : ℕ :=
+  ∑ i < 48, if f4.value a b c d i = sl2.num.real k then 1 else 0
+
+-- Only three downward inequalities are needed once a drop at 16 is
+-- required. Do not discard nonprincipal, odd or singular diagrams.
++ f4.census : ∀ a < 3, ∀ b < 3, ∀ c < 3, ∀ d < 3,
+    f4.mult a b c d 16 ≤ f4.mult a b c d 18 ∨
+    f4.mult a b c d 3 < f4.mult a b c d 5 ∨
+    f4.mult a b c d 12 < f4.mult a b c d 14 ∨
+    f4.mult a b c d 14 < f4.mult a b c d 16
+  decide
+
++ f4.no16 (a b c d : ℕ) (ha : a < 3) (hb : b < 3) (hc : c < 3) (hd : d < 3)
+    (strings : ∀ k : ℕ, 0 < k → f4.mult a b c d (k+2) ≤ f4.mult a b c d k) :
+    f4.mult a b c d 16 = f4.mult a b c d 18
+  have first := strings 3 (by omega)
+  have low := strings 12 (by omega)
+  have high := strings 14 (by omega)
+  have last := strings 16 (by omega)
+  have table := f4.census a ha b hb c hc d hd
+  omega
+
+-- The remaining abstract bridge is the weighted Dynkin theorem for a
+-- triple in type F₄, together with the sl₂ weight string multiplicities.
+-- This hypothesis concerns every positive weight, independent of the
+-- target. The finite exclusion above does not assume an orbit list.
+-> f4.Weighted (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) : Prop :=
+  ∀ E F H, cx.block n E → cx.block n F → cx.block n H →
+    B H E = cx.mul (complex.of_real 2) E → B H F = cx.mul (complex.of_real (-2)) F → B E F = H →
+    ∃ a < 3, ∃ b < 3, ∃ c < 3, ∃ d < 3, ∀ k : ℕ, 0 < k →
+      f4.mult a b c d (k+2) ≤ f4.mult a b c d k ∧
+      ∀ v, cx.block n v → ¬ P v → B E v = cx.zero → B H v = cx.mul (complex.of_real (sl2.num.real k)) v →
+        f4.mult a b c d (k+2) < f4.mult a b c d k
+
+-- The restriction of the adjoint module contains the triple and any
+-- marked highest string of weight k > 2. Ask only for agreement of
+-- moments of the remaining strings with a full list of root values.
+-> moment.Restriction (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) : Prop :=
+  ∀ E F H, cx.block n E → cx.block n F → cx.block n H →
+    B H E = cx.mul (complex.of_real 2) E → B H F = cx.mul (complex.of_real (-2)) F → B E F = H →
+    ∀ k : ℕ, 2 < k → ∀ v, cx.block n v → ¬ P v → B E v = cx.zero →
+    B H v = cx.mul (complex.of_real (sl2.num.real k)) v →
+    ∀ K T, torus.Decomposition n B P K T → T H →
+    ∀ m u, size.List T (rs.root n B P T) m u →
+      ∃ l d, l ≤ cx.codim P n - (k+4) ∧ (∑ i < l, d i) = cx.codim P n - (k+4) ∧
+        (∀ i < l, 0 < d i ∧ d i ≤ cx.codim P n - (k+4) ∧ ∀ j < i, d j ≤ d i) ∧
+        moment.matches k l d m (fun i => complex.re (u i H)) 2 ∧
+        moment.matches k l d m (fun i => complex.re (u i H)) 4
+
+-- Construct the Cartan around this H. The diagram gives a complete
+-- root list on the same torus, so no separate coordinate model enters.
++ torus.f4Moments (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop)
+    (S : cx.Simple n B P) (dim : cx.codim P n = 52)
+    (H v : ℕ → ℂ) (h : cx.block n H) (live : cx.block n v)
+    (hit : ¬ P (B H v)) (span : cx.generates n P (kill.weight B H)) :
+    ∃ K T u, torus.Decomposition n B P K T ∧ T H ∧ size.List T (rs.root n B P T) 48 u ∧
+      108*(∑ i < 48, complex.re (u i H)^4) = 5*(∑ i < 48, complex.re (u i H)^2)^2
+  obtain ⟨K,T,R,mem,nz⟩ := torus.construct n B P S H v h live hit span
+  obtain ⟨C,central⟩ := tri.unconditional n B P S K T R
+  have system := rs.system n B P S K T R C central
+  have basis := base.derive n B P S K T R system central
+  obtain ⟨r,l,m,U⟩ := diagram.derive n B P S K T R system central basis
+  obtain ⟨e,x,z,t,a,b,c,N,shape,sizes,layout,inventory,price⟩ := torus.catalog n B P S K T R system central r l m U
+  obtain ⟨rank,two,first,last⟩ := dyn.onlyF4 l m t a b c (by omega) shape sizes inventory
+  have labels := (layout.middle two first last).2
+  rw [rank] at labels N
+  have rows := N.inventory (number.line 1 1 2) (by intro i hi j hj; exact (labels i hi j hj).symm)
+    48 exceptional.F4.roots exceptional.F4.next exceptional.F4.check
+  exact ⟨K,T,(fun i => stock.form 4 e (exceptional.F4.roots i)),R,mem,rows.2.1,quartic.trace e H⟩
+
++ f4.exclude (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop)
+    (S : cx.Simple n B P) (dim : cx.codim P n = 52)
+    (W : f4.Weighted n B P ∨ moment.Restriction n B P) (E F H v : ℕ → ℂ)
+    (hit : ¬ P (B H v)) (span : cx.generates n P (kill.weight B H))
+    (e : cx.block n E) (f : cx.block n F) (h : cx.block n H)
+    (he : B H E = cx.mul (complex.of_real 2) E) (hf : B H F = cx.mul (complex.of_real (-2)) F) (ef : B E F = H)
+    (live : cx.block n v) (nz : ¬ P v) (top : B E v = cx.zero)
+    (wt : B H v = cx.mul (complex.of_real (sl2.num.real 16)) v) : False
+  obtain labels | moments := W
+  · obtain ⟨a,ha,b,hb,c,hc,d,hd,strings⟩ := labels E F H e f h he hf ef
+    have eq := f4.no16 a b c d ha hb hc hd (by intro k hk; exact (strings k hk).1)
+    have bad := (strings 16 (by omega)).2 v live nz top wt
+    omega
+  obtain ⟨K,T,u,R,mem,roots,trace⟩ := torus.f4Moments n B P S dim H v h live hit span
+  obtain ⟨l,d,count,size,parts,second,fourth⟩ := moments E F H e f h he hf ef 16 (by omega) v live nz top wt K T R mem 48 u roots
+  have rest : cx.codim P n - (16+4) = 32 := by omega
+  rw [rest] at count size parts
+  exact moment.incompatible l d count size parts (fun i => complex.re (u i H)) second fourth trace
+
++ f4.reject.rat (mix : ℚ → ℚ → α → α → α) (o : α) (c : ℕ → α → ℚ) (br : α → α → α)
+    (L : sl2.Lie.rat mix o c br) (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (Q : cx.Link.rat mix o br n B P p) (D : sl2.Dimension.rat mix o n) (dim : cx.codim P n = 52)
+    (e f h v : α) (he : br h e = mix 2 0 e o) (hf : br h f = mix (-2) 0 f o)
+    (ef : br e f = h) (nv : v ≠ o) (ev : br e v = o) (hv : br h v = mix (sl2.num.rat 16) 0 v o) :
+    ¬ (f4.Weighted n B P ∨ moment.Restriction n B P)
+  intro W
+  have span := kill.weights.rat mix o c br L n B P p Q D e f h he hf ef
+  have active := cx.active.rat mix o c L.space v (br h v) nv 16 (by omega) hv
+  have hit := Q.faithful _ active
+  rw [Q.hom] at hit
+  have zero : p o = cx.zero := by
+    have z : mix 0 0 o o = o := by
+      apply L.space.sep
+      intro i
+      rw [L.space.lin,L.space.zero]
+      ring
+    have eq := Q.map 0 0 o o
+    rw [z] at eq
+    rw [eq]
+    funext i
+    simp only [cx.mul,cx.add,cx.zero] <;> ring
+  apply f4.exclude n B P Q.quotient dim W (p e) (p f) (p h) (p v) hit span (Q.inside e) (Q.inside f) (Q.inside h)
+  · rw [← Q.hom,he,Q.map,zero]; funext j; simp only [cx.add,cx.mul,cx.zero] <;> ring
+  · rw [← Q.hom,hf,Q.map,zero]; funext j; simp only [cx.add,cx.mul,cx.zero] <;> ring
+  · rw [← Q.hom,ef]
+  · exact Q.inside v
+  · exact Q.faithful v nv
+  · rw [← Q.hom,ev,zero]
+  have num : sl2.num.rat 16 = 16 := by decide
+  have real : sl2.num.real 16 = 16 := by decide
+  rw [← Q.hom,hv,Q.map,zero,num,real]
+  funext j; simp only [cx.add,cx.mul,cx.zero] <;> ring
+
++ f4.reject.real (mix : ℝ → ℝ → α → α → α) (o : α) (c : ℕ → α → ℝ) (br : α → α → α)
+    (L : sl2.Lie.real mix o c br) (n : ℕ) (B : (ℕ → ℂ) → (ℕ → ℂ) → ℕ → ℂ) (P : (ℕ → ℂ) → Prop) (p : α → ℕ → ℂ)
+    (Q : cx.Link.real mix o br n B P p) (D : sl2.Dimension.real mix o n) (dim : cx.codim P n = 52)
+    (e f h v : α) (he : br h e = mix 2 0 e o) (hf : br h f = mix (-2) 0 f o)
+    (ef : br e f = h) (nv : v ≠ o) (ev : br e v = o) (hv : br h v = mix (sl2.num.real 16) 0 v o) :
+    ¬ (f4.Weighted n B P ∨ moment.Restriction n B P)
+  intro W
+  have span := kill.weights.real mix o c br L n B P p Q D e f h he hf ef
+  have active := cx.active.real mix o c L.space v (br h v) nv 16 (by omega) hv
+  have hit := Q.faithful _ active
+  rw [Q.hom] at hit
+  have zero : p o = cx.zero := by
+    have z : mix 0 0 o o = o := by
+      apply L.space.sep
+      intro i
+      rw [L.space.lin,L.space.zero]
+      ring
+    have eq := Q.map 0 0 o o
+    rw [z] at eq
+    rw [eq]
+    funext i
+    simp only [cx.mul,cx.add,cx.zero] <;> ring
+  apply f4.exclude n B P Q.quotient dim W (p e) (p f) (p h) (p v) hit span (Q.inside e) (Q.inside f) (Q.inside h)
+  · rw [← Q.hom,he,Q.map,zero]; funext j; simp only [cx.add,cx.mul,cx.zero] <;> ring
+  · rw [← Q.hom,hf,Q.map,zero]; funext j; simp only [cx.add,cx.mul,cx.zero] <;> ring
+  · rw [← Q.hom,ef]
+  · exact Q.inside v
+  · exact Q.faithful v nv
+  · rw [← Q.hom,ev,zero]
+  have num : sl2.num.real 16 = 16 := by decide
+  rw [← Q.hom,hv,Q.map,zero,num]
+  funext j; simp only [cx.add,cx.mul,cx.zero] <;> ring

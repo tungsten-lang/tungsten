@@ -2,6 +2,7 @@
 
 require "bigdecimal"
 require_relative "runtime/compiler_intrinsics"
+require_relative "runtime/text_methods"
 require_relative "runtime/udp_sockets"
 require_relative "near_match"
 
@@ -66,6 +67,14 @@ module Tungsten
       @match_data.names.to_h { |name| [name, offset(name)] }
     end
 
+    def pre_match
+      @match_data.pre_match
+    end
+
+    def post_match
+      @match_data.post_match
+    end
+
     def to_a
       @match_data.to_a
     end
@@ -87,6 +96,7 @@ module Tungsten
 
   class Interpreter < Visitor
     include Runtime::CompilerIntrinsics
+    include Runtime::TextMethods
     include Runtime::UdpSockets
 
     W_NIL           = 0x0000_0000_0000_0000
@@ -1190,6 +1200,17 @@ module Tungsten
       node.value
     end
 
+    # Matches and leaves the groups in `$~`, `$0`, `$1`, ...
+    def regex_matches?(regex, subject)
+      match = regex.find(subject)
+      return false unless match
+
+      @globals["$~"] = match
+      @globals["$0"] = match[0]
+      match.captures.each_with_index { |capture, i| @globals["$#{i + 1}"] = capture }
+      true
+    end
+
     def visit_symbol(node)
       node.eval_in(self)
     end
@@ -1637,15 +1658,9 @@ module Tungsten
         end
         !tungsten_eq(left, right)
       when :"=~"
-        regex, subject = left.is_a?(Regexp) ? [left, right] : [right, left]
-        runtime_error("=~ requires a regex operand", node: node) unless regex.is_a?(Regexp)
-        match = regex.match(subject.to_s)
-        if match
-          @globals["$~"] = match
-          @globals["$0"] = match[0]
-          match.captures.each_with_index { |capture, i| @globals["$#{i + 1}"] = capture }
-        end
-        !!match
+        regex, subject = left.is_a?(Regex) ? [ left, right ] : [ right, left ]
+        runtime_error("=~ requires a regex operand", node: node) unless regex.is_a?(Regex)
+        regex_matches?(regex, subject)
       when :+
         return left + right if left.is_a?(Integer) && right.is_a?(Integer)
         if percent_value?(right) && !percent_value?(left)
@@ -2665,6 +2680,8 @@ module Tungsten
               when ::Integer then Tungsten::ByteArray.new([0] * args[0])
               else Tungsten::ByteArray.new
               end
+            elsif recv.name == "Regex"
+              Regex.new(*evaluate_args(node.args).first(2))
             else
               instantiate_from_nodes(recv, node.args)
             end
@@ -2782,8 +2799,7 @@ module Tungsten
                 source_result = call_primitive_source_method(recv, primitive_runtime_class(recv), node, block)
                 return source_result unless source_result.equal?(NO_DIRECT_CALL)
               end
-              # call_ruby_method_from_nodes answers Regexp#match_data itself.
-              undefined_method(recv, node) unless recv.is_a?(Regexp) && node.name == "match_data"
+              undefined_method(recv, node)
             end
             direct_result = call_ruby_method_from_nodes(recv, node.name, node.args, block)
             return direct_result unless direct_result.equal?(NO_DIRECT_CALL)
@@ -4342,13 +4358,8 @@ module Tungsten
         node.whens.each do |conditions, body|
           conditions.each do |cond|
             cond_val = cond.eval_in(self)
-            if cond_val.is_a?(Regexp)
-              if (match = cond_val.match(receiver_val.to_s))
-                @globals["$~"] = match
-                @globals["$0"] = match[0]
-                match.captures.each_with_index { |capture, i| @globals["$#{i + 1}"] = capture }
-                return body.eval_in(self)
-              end
+            if cond_val.is_a?(Regex)
+              return body.eval_in(self) if regex_matches?(cond_val, receiver_val)
             elsif cond_val.is_a?(Numeric)
               # Numeric when-matching follows == semantics: exact tower
               # crosses, floats isolated, literal whens adapt when exact.
@@ -5755,6 +5766,15 @@ module Tungsten
       "respond_to?" => 39
     }.freeze
 
+    # Surrogates are code points without a character.
+    def character(codepoint)
+      unless codepoint.between?(0, 0x10FFFF) && !codepoint.between?(0xD800, 0xDFFF)
+        raise ::RangeError, "#{codepoint} out of char range"
+      end
+
+      codepoint.chr(Encoding::UTF_8)
+    end
+
     def call_primitive_method_from_nodes(recv, name, arg_nodes, block)
       return NO_DIRECT_CALL if block
 
@@ -5774,8 +5794,10 @@ module Tungsten
           recv.load(key)
         when ::Array
           key.is_a?(::Range) ? Runtime::SharedArray.slice(recv, key) : recv[key]
-        when Runtime::WireSequence, ::String, Tungsten::ByteArray
+        when Runtime::WireSequence, Tungsten::ByteArray
           recv[key]
+        when ::String
+          text_slice(recv, key)
         else
           NO_DIRECT_CALL
         end
@@ -5851,7 +5873,7 @@ module Tungsten
         recv.is_a?(::Integer) && no_call_args?(arg_nodes) ? recv.to_f : NO_DIRECT_CALL
       when 13
         if recv.is_a?(::Integer) && no_call_args?(arg_nodes)
-          recv.chr(Encoding::UTF_8)
+          character(recv)
         else
           NO_DIRECT_CALL
         end
@@ -5899,10 +5921,12 @@ module Tungsten
         return NO_DIRECT_CALL unless recv.is_a?(::String)
 
         arg = one_call_arg_node(arg_nodes)
-        arg ? recv.start_with?(arg.eval_in(self).to_s) : NO_DIRECT_CALL
+        arg ? text_starts_with?(recv, [ arg.eval_in(self) ]) : NO_DIRECT_CALL
       when 24
         arg = one_call_arg_node(arg_nodes)
         return NO_DIRECT_CALL unless arg
+
+        return text_include?(recv, arg.eval_in(self)) if recv.is_a?(::String)
 
         recv.respond_to?(:include?) ? recv.include?(arg.eval_in(self)) : NO_DIRECT_CALL
       when 25
@@ -5912,7 +5936,7 @@ module Tungsten
         return NO_DIRECT_CALL unless len == 2
 
         pattern = arg_nodes[0].eval_in(self)
-        Runtime::Builtins.replace_all(recv, pattern, arg_nodes[1].eval_in(self))
+        text_replace_all(recv, pattern, arg_nodes[1].eval_in(self))
       when 26
         recv.is_a?(::Hash) && no_call_args?(arg_nodes) ? recv.keys : NO_DIRECT_CALL
       when 27
@@ -5930,9 +5954,9 @@ module Tungsten
 
         case len
         when 1
-          recv.slice(arg_nodes[0].eval_in(self))
+          text_slice(recv, arg_nodes[0].eval_in(self))
         when 2
-          recv.byteslice(arg_nodes[0].eval_in(self), arg_nodes[1].eval_in(self))
+          text_part(recv, arg_nodes[0].eval_in(self), arg_nodes[1].eval_in(self))
         else
           NO_DIRECT_CALL
         end
@@ -6401,11 +6425,6 @@ module Tungsten
 
       len = small_arg_length_without_splat(arg_nodes)
       return NO_DIRECT_CALL unless len
-
-      if recv.is_a?(Regexp) && name == "match_data" && len == 1 && !block
-        match_data = recv.match(arg_nodes[0].eval_in(self).to_s)
-        return match_data ? RegexMatchValue.new(match_data) : nil
-      end
 
       case len
       when 0
@@ -7191,6 +7210,7 @@ module Tungsten
     def tungsten_class_name(recv)
       case recv
       when Tungsten::Atomic       then "Atomic"
+      when Tungsten::Regex        then "Regex"
       when Tungsten::RegexMatchValue then "RegexMatch"
       when Tungsten::SmallArrayValue then "SmallArray"
       when Tungsten::ByteArray    then "ByteArray"
@@ -7243,6 +7263,7 @@ module Tungsten
     def class_object_for(recv)
       return class_class_singleton if recv.is_a?(Tungsten::Runtime::WClass)
       return recv.w_class if recv.respond_to?(:w_class) && recv.w_class
+      return @classes["Regex"] || try_autoload_core("Regex") if recv.is_a?(Regex)
       primitive_runtime_class(recv) || begin
         cname = tungsten_class_name(recv)
         @class_stub_cache ||= {}

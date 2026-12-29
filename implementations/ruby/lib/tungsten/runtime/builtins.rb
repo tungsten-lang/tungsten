@@ -477,18 +477,29 @@ module Tungsten
       RUBY_METHOD_BEHIND = %w[
         abs all? any? ceil chars clamp compact count delete downcase drop each each_with_index empty? even? fetch find
         first flat_map flatten floor join key? keys last map max merge min negative? none? odd? pop positive? push
-        reduce reject reverse rotate rotate! round select shift shuffle shuffle! size slice sort sort! split strip sum
-        take times to_f to_i uniq unshift values zero? zip
+        include? index length reduce reject reverse rindex rotate rotate! round scan select shift shuffle shuffle! size
+        slice sort sort! split strip sum take times to_f to_i to_regex uniq unshift values zero? zip
       ].to_h { |name| [ name, name ] }.merge(
         "starts_with?" => "start_with?", "ends_with?" => "end_with?", "includes?" => "include?", "has_key?" => "key?",
-        "index" => "index", "rindex" => "rindex", "length" => "length", "map_with_index" => "each_with_index",
-        "uniq_by" => "uniq", "stable_sort" => "sort", "mergesort!" => "sort!", "mean" => "sum", "stdev" => "inject",
-        "variance" => "inject", "median" => "sort"
+        "map_with_index" => "each_with_index", "uniq_by" => "uniq", "stable_sort" => "sort", "mergesort!" => "sort!",
+        "mean" => "sum", "stdev" => "inject", "variance" => "inject", "median" => "sort"
       ).freeze
 
+      # The builtins that take a Symbol as the text of its name.
+      TEXT_METHODS = %w[
+        count gsub include? includes? index rindex scan split sub to_regex
+      ].to_h { |name| [ name, true ] }.freeze
+
       def self.applies?(recv, name)
+        return false if recv.is_a?(Regex)
+        return true if text?(recv) && TEXT_METHODS.key?(name)
+
         behind = RUBY_METHOD_BEHIND[name]
         behind.nil? || recv.respond_to?(behind)
+      end
+
+      def self.text?(recv)
+        recv.is_a?(::String) || recv.is_a?(::Symbol)
       end
 
       def self.setup(interpreter, sandbox: false)
@@ -1363,14 +1374,6 @@ module Tungsten
         end
       end
 
-      # String#replace and #gsub. The replacement is literal on every engine:
-      # Ruby's two-argument gsub would read \', \1, ... in it as references.
-      def self.replace_all(text, pattern, replacement)
-        pattern = pattern.to_s if pattern.is_a?(Symbol)
-        literal = replacement.to_s
-        text.gsub(pattern) { literal }
-      end
-
       def self.register_method_builtins(interpreter)
         interpreter.define_method_builtin("type") do |recv, _args, _block|
           case recv
@@ -1515,37 +1518,35 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("starts_with?") do |recv, args, _block|
-          recv.start_with?(*args)
+          text?(recv) ? interpreter.text_starts_with?(recv, args) : recv.start_with?(*args)
         end
 
         interpreter.define_method_builtin("ends_with?") do |recv, args, _block|
-          recv.end_with?(*args)
+          text?(recv) ? interpreter.text_ends_with?(recv, args) : recv.end_with?(*args)
         end
 
         interpreter.define_method_builtin("replace") do |recv, args, _block|
-          replace_all(recv, args[0], args[1])
+          interpreter.text_replace_all(recv, args[0], args[1])
         end
 
         interpreter.define_method_builtin("gsub") do |recv, args, block|
-          if recv.is_a?(Regexp)
-            args[0].to_s.gsub(recv) { args[1].to_s }
-          elsif block
-            recv.gsub(args[0]) { |m| block.call(m) }
+          if block
+            recv.to_s.gsub(args[0]) { |m| block.call(m) }
           else
-            replace_all(recv, args[0], args[1])
+            interpreter.text_replace_all(recv, args[0], args[1])
           end
         end
 
         interpreter.define_method_builtin("sub") do |recv, args, block|
-          if recv.is_a?(Regexp)
-            args[0].to_s.sub(recv) { args[1].to_s }
-          elsif block
+          if block
             recv.to_s.sub(args[0]) { |m| block.call(m) }
-          elsif args[0].is_a?(String) || args[0].is_a?(Symbol)
-            recv.to_s.sub(args[0].to_s) { args[1].to_s }
           else
-            recv.to_s.sub(args[0]) { args[1].to_s }
+            interpreter.text_replace_first(recv, args[0], args[1])
           end
+        end
+
+        interpreter.define_method_builtin("scan") do |recv, args, _block|
+          text?(recv) ? interpreter.text_scan(recv, args[0]) : recv.scan(*args)
         end
 
         interpreter.define_method_builtin("map_with_index") do |recv, args, block|
@@ -1798,12 +1799,18 @@ module Tungsten
         end
 
         interpreter.define_method_builtin("split") do |recv, args, _block|
-          args.empty? ? recv.split : recv.split(args[0])
+          text?(recv) ? interpreter.text_split(recv, *args) : recv.split(*args)
+        end
+
+        interpreter.define_method_builtin("to_regex") do |recv, _args, _block|
+          Regex.new(recv.to_s.gsub(/[\\^$.|?*+()\[\]{}]/) { |sign| "\\#{sign}" })
         end
 
         interpreter.define_method_builtin("slice") do |recv, args, _block|
           if recv.is_a?(String) && args.length == 2
-            recv.byteslice(args[0], args[1])
+            interpreter.text_part(recv, *args)
+          elsif text?(recv) && args.length == 1
+            interpreter.text_slice(recv, args[0])
           else
             recv.slice(*args)
           end
@@ -1821,16 +1828,18 @@ module Tungsten
           recv.downcase
         end
 
-        interpreter.define_method_builtin("includes?") do |recv, args, _block|
-          recv.include?(args[0])
+        %w[include? includes?].each do |name|
+          interpreter.define_method_builtin(name) do |recv, args, _block|
+            text?(recv) ? interpreter.text_include?(recv, args[0]) : recv.include?(args[0])
+          end
         end
 
         interpreter.define_method_builtin("index") do |recv, args, _block|
-          args.size == 2 ? recv.index(args[0], args[1]) : recv.index(args[0])
+          text?(recv) ? interpreter.text_index(recv, *args) : recv.index(*args)
         end
 
         interpreter.define_method_builtin("rindex") do |recv, args, _block|
-          args.size == 2 ? recv.rindex(args[0], args[1]) : recv.rindex(args[0])
+          text?(recv) ? interpreter.text_rindex(recv, *args) : recv.rindex(*args)
         end
 
         interpreter.define_method_builtin("reverse") do |recv, _args, _block|
@@ -2250,7 +2259,9 @@ module Tungsten
         interpreter.define_method_builtin("count") do |recv, args, block|
           if block
             recv.count { |item| block.call(item) }
-          elsif args.any?
+          elsif text?(recv)
+            interpreter.text_count(recv, *args)
+          elsif !args.empty?
             recv.count(args[0])
           else
             recv.count

@@ -1,0 +1,121 @@
+# The methods of a text that look for another text or for a pattern.
+RSpec.describe "the methods of a text" do
+  def run(code)
+    Tungsten::Interpreter.new.run(code)
+  end
+
+  def answers(*expressions)
+    run("[#{expressions.join(", ")}]")
+  end
+
+  def error_of(expression)
+    run("begin\n  #{expression}\nrescue e\n  [e.class.name, e.message]")
+  end
+
+  it "splits at every separator, also at the ends" do
+    expect(run('"a,b,".split(",")')).to eq([ "a", "b", "" ])
+    expect(run('"a,b,,".split(",")')).to eq([ "a", "b", "", "" ])
+    expect(run('",".split(",")')).to eq([ "", "" ])
+    expect(run('"".split(",")')).to eq([])
+    expect(run('" a  b ".split(" ")')).to eq([ "", "a", "", "b", "" ])
+    expect(run('" a  b ".split')).to eq([ "", "a", "", "b", "" ])
+    expect(run('"héy".split("")')).to eq(%w[h é y])
+  end
+
+  it "splits at a pattern" do
+    expect(run('"a1b2".split(/\d/)')).to eq([ "a", "b", "" ])
+    expect(run('"a1b2c".split(/(\d)/)')).to eq(%w[a b c])
+    expect(run('"héy".split(/x*/)')).to eq([ "h", "é", "y", "" ])
+    expect(run('"".split(/\d/)')).to eq([ "" ])
+  end
+
+  it "counts occurrences of a text and matches of a pattern" do
+    expect(answers('"hello".count("lo")', '"aaaa".count("aa")', '"abc".count("x")', '"abc".count("")'))
+      .to eq([ 1, 2, 0, 0 ])
+    expect(answers('"a1b22".count(/\d/)', '"a1b22".count(/\d+/)', '"é1é".count(/\w/)')).to eq([ 3, 2, 3 ])
+  end
+
+  it "finds the first and last place of a text, in bytes" do
+    expect(answers('"héllo".index("l")', '"héllo".index("l", 4)', '"héllo".index("l", -1)', '"héllo".index("x")'))
+      .to eq([ 3, 4, nil, nil ])
+    expect(answers('"héllo".rindex("l")', '"héllo".rindex("")', '"lll".rindex("ll")', '"héllo".rindex("l", 3)'))
+      .to eq([ 4, 6, 1, 3 ])
+  end
+
+  it "finds the first and last place of a pattern, in bytes" do
+    expect(answers('"héllo".index(/l+/)', '"héllo".index(/l/, 4)', '"héllo".index(/l/, 2)', '"héllo".index(/x/)'))
+      .to eq([ 3, 4, 3, nil ])
+    expect(answers('"héllo".rindex(/l/)', '"héllo".rindex(/l/, 3)', '"héllo".rindex(/x/)')).to eq([ 4, 3, nil ])
+  end
+
+  it "tells whether a pattern matches" do
+    expect(answers('"a1".include?(/\d/)', '"a1".includes?(/x/)', '"a1".contains?(/\d/)')).to eq([ true, false, true ])
+    expect(answers('"a1b22".starts_with?(/a/)', '"a1b22".starts_with?(/1/)')).to eq([ true, false ])
+  end
+
+  it "takes several beginnings and ends" do
+    expect(answers('"abc".starts_with?("x", "a")', '"abc".ends_with?("x", "c")')).to eq([ true, true ])
+  end
+
+  it "answers slice and [] with the matched text" do
+    expect(answers('"a1b22".slice(/\d+/)', '"a1b22"[/b(\d)/]', '"a1b22"[/x/]', '"a1b22"["b2"]', '"a1b22".slice("x")'))
+      .to eq([ "1", "b2", nil, "b2", nil ])
+  end
+
+  it "keeps slices by position" do
+    expect(answers('"héllo"[1]', '"héllo"[-1]', '"héllo"[9]', '"héllo"[1..2]', '"héllo".slice(1, 2)'))
+      .to eq([ "é", "o", nil, "él", "é" ])
+    expect(answers('"abc"[8..9]', '"abc"[-9..1]', '"abc".slice(9, 1)', '"abc".slice(-9, 2)', '"abc"[10 ** 20]'))
+      .to eq([ "", "ab", "", "ab", nil ])
+  end
+
+  it "takes the name of a Symbol for a text" do
+    expect(answers('"abc".index(:b)', '"abc".include?(:x)', ':hello.index("l")', ':hello.count("l")'))
+      .to eq([ 1, false, 2, 2 ])
+  end
+
+  describe "an argument that is neither text nor pattern" do
+    calls = %w[index rindex include? includes? contains? starts_with? ends_with? count split scan]
+    values = {
+      "5" => "Int", "nil" => "Nil", "~1.5" => "Float", "10 ** 20" => "BigInt", "[1]" => "Array", "true" => "Boolean"
+    }
+
+    calls.product(values.keys).each do |call, value|
+      next if call == "split" && value == "nil"
+
+      it "is a TypeError for #{call}(#{value})" do
+        expect(error_of("\"abc\".#{call}(#{value})"))
+          .to eq([ "TypeError", "no implicit conversion of #{values[value]} into String" ])
+      end
+    end
+
+    it "is a TypeError for ends_with? with a pattern" do
+      expect(error_of('"abc".ends_with?(/c/)'))
+        .to eq([ "TypeError", "no implicit conversion of Regex into String" ])
+    end
+
+    it "is a TypeError where a position belongs" do
+      expect { run('"abc".slice(nil)') }.to raise_error(Tungsten::Error, /conversion of Nil into Int/)
+      expect { run('"abc"[true]') }.to raise_error(Tungsten::Error, /conversion of Boolean into Int/)
+      expect { run('"abc".index("b", "1")') }.to raise_error(Tungsten::Error, /conversion of String into Int/)
+    end
+  end
+
+  it "replaces literally" do
+    expect(answers('"a.b".gsub(".", "\\\\0")', '"a1".gsub(/\d/, "\\\\0")', '"abc".sub(:b, "x")', '"abc".replace("", "x")'))
+      .to eq([ 'a\0b', 'a\0', "axc", "abc" ])
+  end
+
+  describe "Int#chr" do
+    it "makes the character of a code point" do
+      expect(answers("233.chr", "0x1F600.chr", "0xD7FF.chr", "0x10FFFF.chr"))
+        .to eq([ "é", "\u{1F600}", "\u{D7FF}", "\u{10FFFF}" ])
+    end
+
+    [ -1, 0x110000, 0xD800, 0xDFFF, 2**62, 10**20, -(10**20) ].each do |number|
+      it "refuses #{number}" do
+        expect(error_of("(0 + #{number}).chr")).to eq([ "RangeError", "#{number} out of char range" ])
+      end
+    end
+  end
+end

@@ -60,6 +60,7 @@ module Tungsten
   autoload :Node,                "tungsten/node"
   autoload :Parser,              "tungsten/parser"
   autoload :Printer,             "tungsten/printer"
+  autoload :Regex,               "tungsten/regex"
   autoload :REPL,                "tungsten/repl"
   autoload :Target,              "tungsten/target"
   autoload :Token,               "tungsten/token"

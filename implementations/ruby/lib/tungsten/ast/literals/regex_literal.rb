@@ -5,11 +5,7 @@ module Tungsten::AST
     def initialize(pattern, options = "")
       @pattern = pattern.to_s
       @options = options.to_s
-      flags = 0
-      flags |= Regexp::IGNORECASE if @options.include?("i")
-      flags |= Regexp::MULTILINE if @options.include?("m")
-      flags |= Regexp::EXTENDED if @options.include?("x")
-      @value = Regexp.new(@pattern, flags)
+      @value = Tungsten::Regex.new(@pattern, @options)
     end
 
     def eval_in(_interp)

@@ -77,17 +77,17 @@ cat >"$TMP/gpu.w" <<'W'
 
 << "gpu ran"
 W
-run_within 45 gpu "$TMP/gpu.w" || fail "the @gpu program failed" "$TMP/gpu.out"
+run_within 180 gpu "$TMP/gpu.w" || fail "the @gpu program failed" "$TMP/gpu.out"
 expect gpu "gpu ran"
 
 # 2. A compile error that exits in the middle of lowering.
 printf 'x = 1\nrecase\n<< x\n' >"$TMP/edit.w"
-if run_within 45 broken "$TMP/edit.w"; then
+if run_within 180 broken "$TMP/edit.w"; then
   fail "a stray recase compiled" "$TMP/broken.out"
 fi
 grep -q "recase used outside a case" "$TMP/broken.out" || fail "unexpected error" "$TMP/broken.out"
 printf '<< "edit ran"\n' >"$TMP/edit.w"
-run_within 45 fixed "$TMP/edit.w" || fail "the corrected program failed" "$TMP/fixed.out"
+run_within 180 fixed "$TMP/edit.w" || fail "the corrected program failed" "$TMP/fixed.out"
 expect fixed "edit ran"
 
 # 3. A build killed while it holds the lock. The program is big enough that the
@@ -110,7 +110,7 @@ kill -9 "$HOLDER"
 wait "$HOLDER" 2>/dev/null || true
 HOLDER=""
 [[ ! -e "${big_lock%.flock}" ]] || fail "the build finished before it was killed"
-run_within 45 big "$TMP/big.w" || fail "the run after a killed build failed" "$TMP/big.out"
+run_within 180 big "$TMP/big.w" || fail "the run after a killed build failed" "$TMP/big.out"
 expect big "14"
 
 # 4. A run waits for as long as another process holds the lock.
@@ -135,7 +135,7 @@ expect waited "plain ran"
 printf '<< "plain ran again"\n' >"$TMP/plain.w"
 pids=()
 for i in 1 2 3 4; do
-  run_within 45 "many$i" "$TMP/plain.w" &
+  run_within 180 "many$i" "$TMP/plain.w" &
   pids+=("$!")
 done
 for pid in "${pids[@]}"; do

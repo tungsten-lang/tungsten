@@ -49,11 +49,14 @@ other = -nan
 << ~1.0 / -zero < 0
 << ~1.0 / zero.negate < 0
 
-# A character for every codepoint and only for those.
+# A character for every codepoint and only for those. Half a surrogate pair is
+# kept as its three bytes.
 << 65.chr + 233.chr + 8364.chr + 128512.chr
 << 0.chr.size
 << 1114111.chr.ord
-[-65, 55296, 57343, 1114112, 1180591620717411303424].each -> (n)
+[55296, 57343].each -> (n)
+  << n.chr.bytes.to_a
+[-65, 1114112, 1180591620717411303424].each -> (n)
   begin
     << n.chr
   rescue e: RangeError

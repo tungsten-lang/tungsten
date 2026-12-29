@@ -108,13 +108,14 @@
   # The character of the receiver's codepoint, as text. UTF-8 takes at most
   # four bytes, so it is built in registers as an inline String (length in
   # bits 1..3, byte i at bits 4+8i), without an allocation. A number that is
-  # no codepoint (negative, a surrogate, above 0x10FFFF) raises a RangeError.
+  # no codepoint (negative or above 0x10FFFF) raises a RangeError. A surrogate
+  # becomes its three bytes (WTF-8), as text from JavaScript or JSON needs it.
   -> chr
     ch_c = ($value & 0xFFFFFFFFFFFF) ## i64
     if (ch_c & 0x800000000000) != 0
       ch_c -= 281_474_976_710_656
     ch_tag = -1_970_324_836_974_592 ## i64  # 0xFFF9000000000000
-    if ch_c < 0 || ch_c > 0x10FFFF || (ch_c >= 0xD800 && ch_c <= 0xDFFF)
+    if ch_c < 0 || ch_c > 0x10FFFF
       return ccall("w_chr_range_error", self)
     if ch_c < 128
       return wvalue_from_bits((ch_tag | 2 | (ch_c << 4)) ## i64)

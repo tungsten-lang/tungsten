@@ -64,9 +64,9 @@
   six, and for negative powers of two.
 - **Numbers negate** — `negate` answered nil for every Int, Float and Decimal.
   `-x` of the float 0.0 is -0.0, so `~1.0 / -x` is minus infinity.
-- **`chr` rejects what is no codepoint** — a negative number, a surrogate, a
-  number above 0x10FFFF or a large integer raises a `RangeError` instead of
-  giving broken text. `0.chr` is a text of one zero byte, no longer empty.
+- **`chr` rejects what is no codepoint** — a negative number or one above
+  0x10FFFF raises a `RangeError` instead of giving broken text. `0.chr` is a
+  text of one zero byte, no longer empty.
 - **Large floats become the integer they hold** — `to_i`, `floor`, `ceil` and
   `round` of a Float or Decimal past 64 bits are exact on every engine. NaN and
   the infinities raise a `RangeError`. A cast (`x ## i64`, `x ## u64`) stops at

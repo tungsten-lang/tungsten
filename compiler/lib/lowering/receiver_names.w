@@ -587,42 +587,6 @@
         emit_wire_call_direct_i64(wfn, nil, [path_reg], nil, nil, "__w_file_mmap", nil, nil, temp)
         return typed_value(:i64, temp)
 
-    if recv_name == "OS"
-      args = node.args
-      os_target = nil
-      if method_name == "capture"
-        os_target = "__w_capture"
-      elsif method_name == "system"
-        os_target = "__w_system"
-      elsif method_name == "read_file"
-        os_target = "__w_read_file"
-      elsif method_name == "read_file_bytes"
-        os_target = "__w_read_file_bytes"
-      elsif method_name in ("file?" "exists?")
-        os_target = "__w_file_exists"
-      elsif method_name == "directory?"
-        os_target = "__w_file_directory"
-      elsif method_name == "read_dir"
-        os_target = "__w_file_read_dir"
-      elsif method_name == "file_size"
-        os_target = "__w_file_size"
-      elsif method_name == "file_mtime_ns"
-        os_target = "__w_file_mtime_ns"
-      if os_target != nil && args.size() == 1
-        arg_val = lower_expression(ctx, args[0])
-        arg_reg = ensure_i64_value(wfn, arg_val)
-        temp = next_temp(wfn)
-        emit_wire_call_direct_i64(wfn, nil, [arg_reg], nil, nil, os_target, nil, nil, temp)
-        return typed_value(:i64, temp)
-      if method_name == "write_file" && args.size() == 2
-        path_val = lower_expression(ctx, args[0])
-        path_reg = ensure_i64_value(wfn, path_val)
-        content_val = lower_expression(ctx, args[1])
-        content_reg = ensure_i64_value(wfn, content_val)
-        temp = next_temp(wfn)
-        emit_wire_call_direct_i64(wfn, nil, [path_reg, content_reg], nil, nil, "__w_write_file", nil, nil, temp)
-        return typed_value(:i64, temp)
-
     if recv_name == "Digest"
       args = node.args
       digest_target = nil

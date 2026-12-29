@@ -385,6 +385,7 @@
   auto :Nil,          "nil"
   auto :Number,       "number"
   auto :Object,       "object"
+  auto :OS,           "os"
   auto :Path,         "path"
   auto :PatternSearch, "pattern_search"
   auto :Promise,      "promise"

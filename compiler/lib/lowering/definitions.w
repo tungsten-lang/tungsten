@@ -2020,6 +2020,8 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
         nil
       elsif overload_group_dispatchable?(g) && expr.param_types != nil && has_body
         worker = ast_deep_clone(expr)
+        if ast_get(expr, :deprecation) != nil
+          ast_set(worker, :public_name, expr.name)
         worker.name = overload_internal_name("" + expr.name, expr.param_types)
         # Mark the worker as dispatcher-gated: every bare-name route to it
         # runs the synthesized dispatcher's is_a gate first, which is what
@@ -2402,6 +2404,7 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
       param_types: normalized_static_param_types(node),
       raw_abi: raw_abi,
       is_static: true,
+      deprecation: deprecation_warning(node, cname),
       accepts_block: accepts_block,
       param_count: node.params.size(),
       splat_index: method_splat_index(node),
@@ -2464,6 +2467,8 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
   # The constructor itself, minus the marker: keep its span, file and
   # signature annotations so it does not become a line-0 method either.
   stripped = Tungsten:AST:MethodDef.new(mdef.name, params, kept, mdef.type_hints, mdef.is_class_method, mdef.loc, mdef.loc_end)
+  if ast_get(mdef, :deprecation) != nil
+    ast_set(stripped, :deprecation, ast_get(mdef, :deprecation))
   if ast_get(mdef, :source_path) != nil
     stripped.source_path = mdef.source_path
   if mdef.param_types != nil
@@ -2614,6 +2619,40 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     emit_wire_ret_i64(wrapper_fn, nil, temp)
 
   finalize_function(wrapper_fn)
+
+# An erased receiver can select any implementation. Check at the selected
+# method's entry, never by matching a call's spelling against other classes.
+# Register the flag even on a cached WIRE hit, where the body isn't lowered.
+-> register_deprecated_method(mod, owner, node)
+  warning = deprecation_warning(node, owner)
+  flag = "deprecated." + wyhash64_hex_string(warning)
+  if mod[:deprecation_flags][flag] != nil
+    return flag
+  mod[:deprecation_flags][flag] = warning
+  mod[:top_level_vars][flag] = true
+  mod[:top_level_var_types][flag] = :i64
+  mod[:ccall_fns]["__w_raw_atomic_cas_u64"] = 3
+  mod[:ccall_fns]["w_eputs"] = 1
+  flag
+
+-> lower_deprecation_guard(ctx, node)
+  mod = ctx[:mod]
+  wfn = ctx[:func]
+  flag = register_deprecated_method(mod, ctx[:class_name], node)
+  address = next_temp(wfn)
+  emit_wire_ptr_to_i64(wfn, address, "@global." + llvm_safe_name(flag))
+  claimed = next_temp(wfn)
+  emit_wire_call_direct_i64(wfn, ["i64", "i64", "i64"], [address, "0", "1"], nil, nil, "__w_raw_atomic_cas_u64", nil, nil, claimed)
+  first = next_temp(wfn)
+  emit_wire_icmp_i64(wfn, claimed, "eq", "1", first)
+  notice = next_label(wfn, "deprecated.warn")
+  body = next_label(wfn, "deprecated.body")
+  emit_wire_cond_br(wfn, first, body, nil, notice)
+  start_block(wfn, notice)
+  text = lower_string(ctx, Tungsten:AST:String.new(mod[:deprecation_flags][flag]))
+  emit_wire_call_direct_i64(wfn, nil, [text[:value]], nil, nil, "w_eputs", nil, nil, next_temp(wfn))
+  emit_wire_br(wfn, body, nil, nil)
+  start_block(wfn, body)
 
 -> lower_class_method(ctx, class_name, node, override = nil)
   mod = ctx[:mod]
@@ -2809,6 +2848,8 @@ TYPED_INT_SHAPE_CTX = {promote_typed_context: true}
     block_return_frame: nil,
     yield_block_name: yield_block_name
   }
+  if ast_get(node, :deprecation) != nil
+    lower_deprecation_guard(child_ctx, node)
   # `## i64: name` param ascriptions type the BODY, same as they do for
   # top-level defs (populate_definition_var_types). lower_class_method
   # historically seeded only node.param_types, so class-method hints typed

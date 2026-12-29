@@ -13,11 +13,8 @@ A Tungsten _program_ is a sequence of top-level forms. There is no required `mai
     Program     = { TopLevel } EOF .
     TopLevel    = UseDirective
                 | NamespaceDecl
-                | ClassDef
+                | [ Deprecation ] ( ClassDef | ModuleDef | MethodDef | FnDef )
                 | TraitDef
-                | ModuleDef
-                | MethodDef
-                | FnDef
                 | GpuKernelDef
                 | Expression
                 | NL
@@ -48,9 +45,38 @@ A file-level `in Namespace` prefix rewrites subsequent bare class names so that 
 
 ### 3.1.3 Module definition
 
-    ModuleDef = "module" Identifier [ NL INDENT { TopLevel } DEDENT ] .
+    ModuleDef = "module" QualifiedName [ NL INDENT { TopLevel } DEDENT ] .
 
 Modules group related definitions under a name. Class and method forms inside a module body are defined in that module's scope.
+
+### 3.1.4 Deprecation
+
+    Deprecation = "@deprecated" LiteralString NL .
+
+Place `@deprecated` on its own line immediately before a module, class,
+method or function. The message must be a nonempty string literal without
+interpolation. A method inside a class or module can carry its own message.
+
+    @deprecated "Use Tools:Current instead."
+    module Tools:Legacy
+      -> run(value)
+        value
+
+    + Reader
+      @deprecated "Use read(path) instead."
+      -> load(path)
+        read(path)
+
+Explicitly loading a deprecated module or class with `use` warns even when
+the program makes no further reference to it. A reference also warns when
+the declaration was autoloaded. A method warning applies only to calls
+that resolve to that method. Definitions remain callable.
+
+Each distinct diagnostic goes to standard error once per program. The
+compiler warns at compilation when it can resolve a reference, including
+in check mode. A cached build repeats those diagnostics. When the target
+depends on the runtime receiver, the selected method warns on first call.
+Interpreters warn when they evaluate the inclusion, reference or call.
 
 ## 3.2 Significant indentation
 
@@ -231,7 +257,7 @@ Functions annotated `@gpu fn` are compiled through the Metal (or other GPU) dial
 
     Statement = Expression NL
               | ControlForm
-              | MethodDef
+              | [ Deprecation ] MethodDef
               | ...
               .
 

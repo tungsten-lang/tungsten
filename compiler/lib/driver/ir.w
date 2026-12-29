@@ -784,6 +784,7 @@ program_ast_hook = {fn: nil}
 
   strip_runtime_metadata = release_mode && !debug_enabled
   ir = compile(ast, display_source_path(file_path), verbose, frame_pointers, sidemap_path, strip_runtime_metadata, fast_mode, build_defines, math_mode, no_static_slab, loader.manifest_files())
+  g_incremental[:deprecations] = ast_get(ast, :deprecation_warnings)
   if intern_algo == "zstd"
     ir = rewrite_ir_static_slab_zstd(ir)
     emitter_last_artifact_state[:shard_plan] = nil

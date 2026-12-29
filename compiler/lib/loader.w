@@ -474,6 +474,10 @@ loader_toolchain_state = {split_checked: false}
         imported.expressions.each -> (imported_expr)
           expressions.push(imported_expr)
       else
+        # Explicit inclusion counts even without a subsequent reference.
+        # Autoload can bring in unrelated declarations from the same file.
+        if use_node != nil && ast_get(expr, :deprecation) != nil && ast_kind(expr) in (:module_def :class_def)
+          ast_set(expr, :explicit_use, true)
         expressions.push(expr)
       i += 1
     @use_stack.pop
@@ -1274,7 +1278,9 @@ loader_toolchain_state = {split_checked: false}
       consider_autoload_name("BigInt", defined, registry, seen, pending)
       @bigint_predicates_unresolved = false
     # Standalone ClassRef (Integer as a bare expression): same.
-    if t == :class_ref
+    # An all-caps class (OS, HTTP, CSV) is a :var even when used as a
+    # first-class value, without a call receiver to trigger autoload.
+    if t == :class_ref || (t == :var && registry[node.name] != nil)
       consider_autoload_name(node.name, defined, registry, seen, pending)
       if node.name == "ARGV"
         consider_autoload_name("Array", defined, registry, seen, pending)
@@ -1457,12 +1463,13 @@ loader_toolchain_state = {split_checked: false}
     nil
 
   -> cache_version
+    # v29: annotated declarations, explicit use and standalone constant autoload.
     # v28: the cache directory is shared between checkouts, so the key names
     # the toolchain root and the cwd that relative paths resolve against.
     # v27: installed packages can import bundled toolchain bit APIs.
     # v26: a time literal autoloads Time. v25 caches spliced the packed Date
     # class instead, so a cached program still called Time.parse on nil.
-    "loader-ast-v28"
+    "loader-ast-v29"
 
   # The compile/ directory of the shared build store, or TUNGSTEN_CACHE_DIR
   # when a run isolates itself. The same policy as the driver's

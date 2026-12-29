@@ -28,6 +28,7 @@ use return_inference
 use content_hash
 use builtin_arity
 use array_params
+use deprecation
 use lowering/pass_registry
 use lowering/signatures
 use lowering/types
@@ -194,6 +195,10 @@ use lowering/definitions
   # work by AST-node identity so lower_class_def can reuse it instead of
   # rebuilding arrays and synthesized nodes a second time.
   mod[:prepared_class_bodies] = {}
+  mod[:deprecation_warnings] = {}
+  mod[:deprecated_classes] = {}
+  mod[:deprecated_calls] = {}
+  mod[:deprecation_flags] = {}
   # First-declaration superclass links, resolved exactly as class creation
   # resolves them.  Reopens intentionally cannot replace this structural
   # relationship.  Exact-ivar proofs use the completed map to exclude both
@@ -344,6 +349,8 @@ use lowering/definitions
       expr_params = expr.params
       n_expr_params = expr_params.size()
       call_key = method_call_key_for_def(expr)
+      if ast_get(expr, :deprecation) != nil
+        mod[:deprecated_calls][call_key] = deprecation_warning(expr)
       fn_name = function_name_for_def(expr)
       param_count = n_expr_params
       analysis = method_lowering_analysis(expr)
@@ -402,6 +409,11 @@ use lowering/definitions
           if memo_tables[call_key] == nil
             memo_tables[call_key] = fn_name + ".memo"
     if expr_kind in (:class_def :module_def)
+      if ast_get(expr, :deprecation) != nil
+        warning = deprecation_warning(expr)
+        mod[:deprecated_classes][expr_name] = warning
+        if ast_get(expr, :explicit_use) == true
+          warn_deprecated_once(mod[:deprecation_warnings], warning)
       # Skip generic templates from known_classes / builtin marking —
       # they're not real classes. The specialization pass synthesizes
       # concrete defs that go through this path normally.
@@ -752,6 +764,8 @@ use lowering/definitions
           mnode_kind = ast_kind(mnode)
           mnode_name = mnode.name
           if mnode_kind == :method_def
+            if ast_get(mnode, :deprecation) != nil
+              register_deprecated_method(mod, cname, mnode)
             mnode_params = mnode.params
             n_mnode_params = mnode_params.size()
             mnode_body = mnode.body
@@ -1307,6 +1321,7 @@ use lowering/definitions
 
   # Initialize memo tables only for pure fns that are actually called.
   prepend_memo_table_initializers(main_fn, mod)
+  ast_set(ast, :deprecation_warnings, mod[:deprecation_warnings].keys())
 
   if verbose
     << ""

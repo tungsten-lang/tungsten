@@ -88,7 +88,7 @@ builder = Process.spawn(build_argv)
 build_status = builder.wait
 
 if build_status != 0 || !File.exist?(binary)
-  OS.system("rm -rf " + shq(work))
+  system("rm -rf " + shq(work))
   ccall("w_eputs", "tungsten sandbox: compile failed for " + source)
   if build_status == 0
     exit 1
@@ -96,7 +96,7 @@ if build_status != 0 || !File.exist?(binary)
 
 # macOS refuses to launch a freshly linked binary unsigned. Allowed to fail:
 # on Linux codesign is simply absent.
-OS.system("codesign --force -s - " + shq(binary) + " >/dev/null 2>&1 || true")
+system("codesign --force -s - " + shq(binary) + " >/dev/null 2>&1 || true")
 
 # Latch the gate for the child through the inherited environment.
 ccall("w_setenv", "TUNGSTEN_SANDBOX", "1")
@@ -112,5 +112,5 @@ while j < program_args.size
 
 child = Process.spawn(run_argv)
 code = child.wait
-OS.system("rm -rf " + shq(work))
+system("rm -rf " + shq(work))
 exit code

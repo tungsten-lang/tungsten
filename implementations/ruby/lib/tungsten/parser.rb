@@ -283,6 +283,23 @@ module Tungsten
       start_file = @token.file
       start_col = @token.col
 
+      if @token.type?(:IVAR) && @token.value.to_s == "@deprecated" && check(/\A[ \t]+["']/)
+        next_token_skip_space
+        unless @token.type?(:STRING) && !@token.value.strip.empty?
+          error "@deprecated needs a nonempty literal message"
+        end
+        message = @token.value
+        next_token_skip_space
+        check_for :NL
+        skip_statement_end
+        definition = parse_expression(allow_multi_assign: true)
+        unless definition.is_a?(ClassDef) || definition.is_a?(ModuleDef) || (definition.is_a?(Def) && definition.name)
+          error "@deprecated must precede a module, class, method or fn"
+        end
+        definition.deprecation = message
+        return definition
+      end
+
       # `- data` declarations are class-body STATEMENTS; allow_multi_assign
       # is only passed at statement level, which keeps a parenthesized
       # unary minus (`(-(x)).abs`) inside a class body out of this branch.
@@ -2205,10 +2222,16 @@ module Tungsten
       loc_col = @token.col
       next_token_skip_whitespace
 
-      check_for :NAME
+      check_for :NAME, :CONSTANT
       name = @token.value
       next_token
-      name = AST.intern_name("#{@namespace_prefix}:#{name}") if @namespace_prefix && !name.to_s.include?(":")
+      while @token.type?(:SYMBOL) && @token.value.to_s.match?(/\A:[A-Z]/)
+        name = AST.intern_name("#{name}#{@token.value}")
+        next_token
+      end
+      if @namespace_prefix && !name.to_s.start_with?("#{@namespace_prefix}:")
+        name = AST.intern_name("#{@namespace_prefix}:#{name}")
+      end
 
       skip_statement_end
 

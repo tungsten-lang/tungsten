@@ -227,6 +227,30 @@ Ruby; in Tungsten it is `ro :proof` (and a getter plus `-> note=(v)` /
 
 Classes construct without `.new` too: `Dog("Rex", "lab")`.
 
+## Deprecations
+
+Put `@deprecated "Use Tools:Current.run instead."` on the line above a
+module, class, method or `fn`. Give a literal message naming the replacement.
+The declaration stays usable. See [Deprecation](specification/03_grammar.md#314-deprecation)
+for warning behavior.
+
+`OS` is deprecated. Omit `use core/os` when using its replacements.
+
+| Old call | Replacement |
+| --- | --- |
+| `OS.capture(cmd)` | `capture(cmd)` returns stdout |
+| `OS.system(cmd)` | `system(cmd)` returns success as a boolean |
+| `OS.exists?(path)`, `OS.file?(path)` | `File.exist?(path)` includes directories |
+| `OS.directory?(path)` | `File.directory?(path)` |
+| `OS.file_size(path)`, `OS.file_mtime_ns(path)` | `File.size(path)`, `File.mtime_ns(path)` |
+| `OS.read_file(path)`, `OS.read_file_bytes(path)` | `File.read(path)`, `File.read_bytes(path)` raise `FileNotFound` on failure |
+| `OS.write_file(path, data)` | `File.write(path, data)` |
+| `OS.read_dir(path)` | `Dir.entries(path)` |
+| `OS.platform`, `OS.arch` | `System.platform`, `System.arch` report the target used by `on` guards |
+
+Use `File.file?(path)` for a regular-file check. Use `read_file(path)` or
+`read_file_bytes(path)` to keep the old `nil` result on a missing file.
+
 ## Traits
 
 ```tungsten

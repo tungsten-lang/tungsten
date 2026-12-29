@@ -486,18 +486,21 @@
 # Valid cached slot for this identity? Reads the manifest and revalidates
 # every recorded (path, mtime_ns). Any surprise → miss (rebuild).
 -> incremental_manifest_valid?(slot, identity)
+  warnings = []
   manifest = read_file(slot + ".manifest")
   if manifest == nil
     return false
   lines = manifest.split("\n")
   # >= 2: identity line plus at least one file row. A store always records
   # the runtime base sources, so a rowless manifest is truncation damage.
-  if lines.size() < 2 || lines[0] != identity
+  if lines.size() < 2 || lines[0] != identity || lines[1].index("\t") == nil
     return false
   i = 1
   while i < lines.size()
     line = lines[i]
-    if line != ""
+    if line.starts_with?("warning: ")
+      warnings.push(line)
+    elsif line != ""
       tab = line.index("\t")
       if tab == nil
         return false
@@ -509,7 +512,14 @@
     i += 1
   if !file?(slot + ".bin")
     return false
+  g_incremental[:deprecations] = warnings
   true
+
+# A warm build bypasses lowering. Replay only on a confirmed hit, after
+# every dependency and the installed binary have passed validation.
+-> replay_deprecations
+  g_incremental[:deprecations].each -> (warning)
+    ccall("w_eputs", warning)
 
 # Manifest check plus install: on success the cached binary + sidemap land
 # at out_path.
@@ -521,6 +531,7 @@
   # running process dies SIGKILL from code-sign invalidation).
   if !driver_copy_file_atomic(slot + ".bin", out_path, true)
     return false
+  replay_deprecations()
   # In use: keep the store's age sweep away (renewed at most once a day).
   raw_path = env("PATH")
   if raw_path != nil && raw_path != ""
@@ -563,6 +574,9 @@
     if gm != nil
       parts.push(gm.to_s() + "\t" + incremental_abs_path(gp))
     gi += 1
+  if g_incremental[:deprecations] != nil
+    g_incremental[:deprecations].each -> (warning)
+      parts.push(warning)
   # Unique staging names (concurrent writers of the same slot must never
   # interleave into one temp file) and manifest-last, atomic-rename
   # publication: a reader sees either the old pair or the new pair.
@@ -794,6 +808,7 @@
   ok = false
   begin
     if run_cache_current?(source_path, stage, binary)
+      replay_deprecations()
       ok = true
     else
       ok = compile_one(source_path, stage, false, verbose, intern_algo, false, true, false)

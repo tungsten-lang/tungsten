@@ -284,7 +284,7 @@ DNS_SYSTEM_TTL = 300
     nil
   if out.size == 0
     begin
-      OS.capture("scutil --dns").split("\n").each ->(ln)
+      capture("scutil --dns").split("\n").each ->(ln)
         t = dns_ws_split(ln.strip)
         if t.size >= 3 && t[0].starts_with?("nameserver")
           ip = ipv4_literal(t[2])

@@ -4,7 +4,7 @@ module Tungsten
   module Runtime
     class WMethod
       attr_accessor :name, :params, :body, :defining_class, :splat_index, :param_types, :class_method, :block_param,
-                    :has_return, :defining_env, :slot_names_template, :simple_w_method_plan
+                    :has_return, :defining_env, :slot_names_template, :simple_w_method_plan, :deprecation
 
       def initialize(name, params, body, defining_class = nil, splat_index: nil, param_types: nil, class_method: false, block_param: nil, defining_env: nil)
         @name = name

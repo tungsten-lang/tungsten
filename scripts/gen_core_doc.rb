@@ -38,7 +38,7 @@ def describe(file, name)
   decl = lines[declaration_index].strip
   comments = []
   index = declaration_index - 1
-  index -= 1 while index >= 0 && lines[index].strip.empty?
+  index -= 1 while index >= 0 && (lines[index].strip.empty? || lines[index].lstrip.start_with?("@deprecated "))
   while index >= 0 && lines[index].lstrip.start_with?("#")
     comments.unshift(lines[index].lstrip.sub(/\A(#+\s*)+/, ""))
     index -= 1

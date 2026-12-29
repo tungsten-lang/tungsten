@@ -1437,6 +1437,7 @@
         typed_key = default_key
         typed_target = ctx[:mod][:known_calls][typed_key]
     if typed_target != nil
+      warn_deprecated_once(ctx[:mod][:deprecation_warnings], ctx[:mod][:deprecated_calls][typed_key])
       # Raw-i64 ABI win: the typed-overload key already resolved to a fn
       # registered via lower_method_def's all-i64-params detection. Pass
       # raw ints, get raw return — no nanbox/nanunbox round-trip.
@@ -1488,6 +1489,7 @@
         fallback_target = ctx[:mod][:known_calls][fallback_key]
         fallback_types = ctx[:mod][:known_unique_typed_overload_param_types][arity_key]
         if fallback_target != nil && fallback_types != nil
+          warn_deprecated_once(ctx[:mod][:deprecation_warnings], ctx[:mod][:deprecated_calls][fallback_key])
           # This is the only resolution path that binds a call to a typed
           # signature WITHOUT the argument types matching it — it is reached
           # precisely because at least one argument's type is unknown. For a
@@ -1592,6 +1594,8 @@
     self_node = Tungsten:AST:Call.new(Tungsten:AST:Self.new, name, args, node.block)
     self_node.loc = node.loc
     return lower_method_call(ctx, self_node)
+
+  warn_deprecated_once(ctx[:mod][:deprecation_warnings], ctx[:mod][:deprecated_calls][name])
 
   # Raw-i64 ABI: when callee is a `## i64:`-annotated top-level fn, pass
   # raw ints directly and tag the return as :raw_i64. The boxing round-
@@ -1929,6 +1933,8 @@
 -> lower_direct_static_method_call(ctx, static_info, recv_node, args, block = nil)
   wfn = ctx[:func]
   receiver_val = lower_expression(ctx, recv_node)
+  if static_info[:deprecation] != nil
+    warn_deprecated_once(ctx[:mod][:deprecation_warnings], static_info[:deprecation])
   receiver_reg = ensure_i64_value(wfn, receiver_val)
   call_args = args
   if call_args == nil

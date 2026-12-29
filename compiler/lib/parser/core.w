@@ -999,6 +999,10 @@
           alias_name = advance_value()
           return Tungsten:AST:Call.new(nil, "constant_alias", [Tungsten:AST:String.new(alias_name), Tungsten:AST:String.new(@namespace_prefix)], nil)
     elsif entry_t == TOK_IVAR
+      # Only the attribute spelling claims this ivar. An assignment to
+      # @deprecated or a read of it is still an ordinary expression.
+      if tok_equal?(@current_packed, @source, "@deprecated") && peek_type() in (TOK_STRING TOK_STRING_INTERP)
+        return parse_deprecated_definition()
       # @fastmath / @strictmath scoped math-mode blocks.
       # Syntax: `@fastmath ->\n  body...` or inline `@fastmath -> expr`.
       # Lowering temporarily overrides ctx[:math_mode_override] to :fast/:strict

@@ -345,6 +345,12 @@
       base = method_asts[cur + "." + method_name]
       if base != nil
         found_any = true
+        if n_classes == 1 && mod[:deprecation_flags].size() > 0
+          exact = method_asts[cur + "." + method_name + "/" + argc.to_s()]
+          if exact == nil && def_accepts_arg_count?(base, argc)
+            exact = base
+          if exact != nil && ast_get(exact, :deprecation) != nil
+            warn_deprecated_once(mod[:deprecation_warnings], deprecation_warning(exact, cur))
         if def_accepts_arg_count?(base, argc)
           return nil
         # Several arguments for one parameter construct it from the receiver's

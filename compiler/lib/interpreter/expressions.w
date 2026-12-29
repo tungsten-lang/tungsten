@@ -1834,7 +1834,7 @@ INTERPRETER_I64_MAX = 9223372036854775807
     # Class constructor
     class_name = lexical_class_name(name, env)
     if @classes.has_key?(class_name)
-      return instantiate(@classes[class_name], args, env)
+      return instantiate(referenced_class(class_name), args, env)
 
     if current_self() != nil
       raise_typed("NoMethodError", undefined_method_message(current_self(), name))

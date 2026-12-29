@@ -8,6 +8,7 @@ use array_params
 use name_hints
 use builtins
 use target
+use deprecation
 
 use interpreter/runtime
 use interpreter/ccall

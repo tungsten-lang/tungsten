@@ -379,7 +379,13 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
           gty = "i128"
         globals_out << " = internal global "
         globals_out << gty
-        globals_out << " 0\n"
+        # A statically diagnosed method must stay quiet at runtime, even
+        # when the same program also calls it through a dynamic receiver.
+        warning = mod[:deprecation_flags] == nil ? nil : mod[:deprecation_flags][nm]
+        if warning != nil && mod[:deprecation_warnings][warning] == true
+          globals_out << " 1\n"
+        else
+          globals_out << " 0\n"
       ti += 1
     if tlv_keys.size() > 0
       globals_out << "\n"

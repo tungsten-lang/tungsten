@@ -1247,6 +1247,8 @@
     out
 
   -> call_w_method(recv, method, args, block, env)
+    if method[:deprecation] != nil
+      warn_deprecated_once(@deprecation_warnings, method[:deprecation])
     if @sandboxed
       sandbox_enter_call()
       begin

@@ -683,7 +683,7 @@ module Tungsten
 
       # comparison operators, plus the swap operator <>
       # == != === !== =~ !~ < <= <=> >= > <-> <>
-      elsif (text = scan(%r[(?<=^|\s)(==|!=|===|!==|=~|!~|<>|<(?!\()|<=|<=>|>=|>|<->)(?=\s|$|\()]))
+      elsif (text = scan(%r[(?<=^|\s)(==|!=|===|!==|=~|!~|<>|<|<=|<=>|>=|>|<->)(?=\s|$)]))
         token text.to_sym
 
       # anonymous lambda with arity: ->/2, ->/3

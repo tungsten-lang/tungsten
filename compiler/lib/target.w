@@ -128,12 +128,46 @@ target_probe_cache_state = {
     text = text + "; native CPU " + native_source.to_s()
   text
 
+# Native ARM flags need the selected compiler even for a frontend check.
+# Keep the normal PATH search and cache only confirmed positive probes, on
+# the same daily schedule as target layout. Never execute a path from disk.
+-> target_tool_probe_key(kind, path)
+  if !target_probe_cache_enabled?() || !target_probe_disk_cache_enabled?() || !path.starts_with?("/")
+    return nil
+  stat = file_stat_data(path, true)
+  if stat == nil || stat.size() < 13 || stat[11] == nil || stat[12] == nil
+    return nil
+  "host-tool-v1:" + kind + target_probe_cache_field(path) + target_probe_cache_field(stat[7]) + target_probe_cache_field(stat[11]) + target_probe_cache_field(stat[12])
+
+-> target_tool_confirmed?(key)
+  if key == nil
+    return false
+  entry = ccall("w_core_cache_read", target_probe_cache_path(key))
+  type(entry) == "Hash" && entry[:confirmed] == key && entry[:day] == target_probe_cache_today()
+
+-> target_tool_confirm(key)
+  if key != nil
+    ccall("w_core_cache_write", target_probe_cache_path(key), {confirmed: key, day: target_probe_cache_today()})
+  nil
+
 -> target_homebrew_formula_prefix(formula)
   key = ("brew:" + formula).to_sym()
   cached = host_cc_memo[key]
   if cached != nil
     return cached
+  probe = nil
+  conventional = nil
+  if formula == "llvm" && target_probe_disk_cache_enabled?()
+    brew = capture("command -v brew 2>/dev/null").strip()
+    if brew.ends_with?("/bin/brew")
+      conventional = brew.slice(0, brew.size() - 9) + "/opt/llvm"
+      probe = target_tool_probe_key("llvm-prefix", brew)
+      if target_tool_confirmed?(probe) && file?(conventional + "/bin/clang")
+        host_cc_memo[key] = conventional
+        return conventional
   prefix = capture("brew --prefix " + formula + " 2>/dev/null").strip()
+  if prefix == conventional
+    target_tool_confirm(probe)
   host_cc_memo[key] = prefix
   prefix
 
@@ -159,7 +193,13 @@ target_probe_cache_state = {
 -> host_cc_usable?(cc)
   if capture("test -x \"" + cc + "\" && echo y").strip() != "y"
     return false
-  host_cc_llvm_major(cc) >= 22
+  key = target_tool_probe_key("llvm22", cc)
+  if target_tool_confirmed?(key)
+    return true
+  if host_cc_llvm_major(cc) < 22
+    return false
+  target_tool_confirm(key)
+  true
 
 # The first LLVM clang >= 22 among: clang-N on PATH, highest N (up to 40)
 # first; Homebrew's llvm; Homebrew's llvm@N, highest N first. Else `clang`.

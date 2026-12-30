@@ -697,7 +697,7 @@ program_ast_hook = {fn: nil}
   wire_target[:cinder_arm64] = cinder_backend_selected?() && wire_target[:arm64]
   wire_target[:llvm_apple_m3_max] = !wire_target[:cinder_arm64] && detect_target()[:features].include?("apple_m3_max")
   configure_persistent_core_cache()
-  loader = Loader.new(verbose)
+  loader = Loader.new(verbose, native_session[:building] == true ? native_session[:inputs] : affected_state[:inputs])
   load_started_at = clock
   ast = loader.load_program_ast(file_path)
   if program_ast_hook[:fn] != nil
@@ -785,6 +785,8 @@ program_ast_hook = {fn: nil}
   strip_runtime_metadata = release_mode && !debug_enabled
   ir = compile(ast, display_source_path(file_path), verbose, frame_pointers, sidemap_path, strip_runtime_metadata, fast_mode, build_defines, math_mode, no_static_slab, loader.manifest_files())
   g_incremental[:deprecations] = ast_get(ast, :deprecation_warnings)
+  if affected_state[:empty] == true
+    return nil
   if intern_algo == "zstd"
     ir = rewrite_ir_static_slab_zstd(ir)
     emitter_last_artifact_state[:shard_plan] = nil

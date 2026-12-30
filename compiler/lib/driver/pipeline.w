@@ -432,7 +432,7 @@
   incremental_abs_path(runtime_objs) + ":" + (mt == nil ? "missing" : mt.to_s())
 
 -> link_artifact_cache_slot(ll_text, runtime_objs, needs_zstd)
-  if !incremental_cache_enabled?() || env("TUNGSTEN_LINK_CACHE") == "0"
+  if session_mode || !incremental_cache_enabled?() || env("TUNGSTEN_LINK_CACHE") == "0"
     return nil
   # A path-valued C include can itself include arbitrary headers. Reusing only
   # from its own mtime would be unsound, so leave FFI builds on the ordinary
@@ -517,8 +517,9 @@
 
 # A warm build bypasses lowering. Replay only on a confirmed hit, after
 # every dependency and the installed binary have passed validation.
--> replay_deprecations
-  g_incremental[:deprecations].each -> (warning)
+-> replay_deprecations(warnings)
+  return if warnings == nil
+  warnings.each -> (warning)
     ccall("w_eputs", warning)
 
 # Manifest check plus install: on success the cached binary + sidemap land
@@ -531,7 +532,7 @@
   # running process dies SIGKILL from code-sign invalidation).
   if !driver_copy_file_atomic(slot + ".bin", out_path, true)
     return false
-  replay_deprecations()
+  replay_deprecations(g_incremental[:deprecations])
   # In use: keep the store's age sweep away (renewed at most once a day).
   raw_path = env("PATH")
   if raw_path != nil && raw_path != ""
@@ -628,7 +629,7 @@
   # intermediate artifacts a cache hit would never produce).
   incr_slot = nil
   incr_id = nil
-  if !emit_wire && !emit_ll_only_arg && !keep_ll && incremental_env_s("TUNGSTEN_LL_PATH") == "" && incremental_env_s("TUNGSTEN_LL_DONE_MARKER") == "" && incremental_cache_enabled?
+  if !session_mode && !affected_mode && !emit_wire && !emit_ll_only_arg && !keep_ll && incremental_env_s("TUNGSTEN_LL_PATH") == "" && incremental_env_s("TUNGSTEN_LL_DONE_MARKER") == "" && incremental_cache_enabled?
     incr_id = incremental_identity(file_path, out_path)
     if incr_id != nil
       incr_slot = incremental_cache_slot(file_path, out_path, incr_id)
@@ -808,7 +809,7 @@
   ok = false
   begin
     if run_cache_current?(source_path, stage, binary)
-      replay_deprecations()
+      replay_deprecations(g_incremental[:deprecations])
       ok = true
     else
       ok = compile_one(source_path, stage, false, verbose, intern_algo, false, true, false)
@@ -840,10 +841,20 @@
 # or linking. This is the same stage-2 frontend used by executable builds, so
 # `tungsten -c` cannot accept a different language from `tungsten compile`.
 -> check_one(file_path, verbose = false)
-  loader = Loader.new(verbose)
-  ast = loader.load_program_ast(file_path)
-  compile_to_wire(ast, file_path, verbose, fast_mode, math_mode, loader.manifest_files())
-  gpu_preflight(ast, file_path)
+  slot = feedback_slot(file_path, "check", verbose)
+  if slot != nil && feedback_current?(slot[:previous])
+    feedback_trace("hit")
+    replay_deprecations(slot[:previous][:deprecations])
+  else
+    feedback_trace(slot == nil ? "bypass" : "miss")
+    inputs = slot == nil ? nil : {probes: {}, sources: {}}
+    loader = Loader.new(verbose, inputs)
+    ast = loader.load_program_ast(file_path)
+    lower_ast(ast, file_path, verbose, fast_mode, build_defines, math_mode, false, loader.manifest_files())
+    gpu = gpu_preflight(ast, file_path)
+    if slot != nil && gpu[:kernels].size() == 0 && loader_toolchain_state[:split_warning] != true && feedback_current?(inputs)
+      inputs[:deprecations] = ast_get(ast, :deprecation_warnings)
+      feedback_publish(slot, inputs)
   << "200 OK"
   true
 

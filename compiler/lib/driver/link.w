@@ -1369,7 +1369,7 @@
     cmd << dev_runtime_shell_quote(cache_dir)
     cmd << " -maxdepth 1 -type f \\( -name 'target-probe-*' -o -name 'native-arm-cpu-*'"
     if identity != nil
-      cmd << " -o -name 'core-wire-" + identity + "-*' -o -name 'library-wire-v1-" + identity + "-*' -o -name 'core-render-v1-" + identity + "-*'"
+      cmd << " -o -name 'core-wire-" + identity + "-*' -o -name 'library-wire-v1-" + identity + "-*' -o -name 'entry-wire-v1-" + identity + "-*' -o -name 'core-render-v1-" + identity + "-*'"
     cmd << " \\) -mtime +0 -exec touch {} + ; } ; "
   cmd << "true) >/dev/null 2>&1 &"
   system(cmd.to_s())

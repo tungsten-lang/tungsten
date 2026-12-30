@@ -1,5 +1,7 @@
 # Emitter artifact orchestration — module and function rendering.
 
+session_emitter = {setup: nil}
+
 # Pure WIRE ops whose instructions need no runtime declarations, call-site
 # recording, or cache dependency tracking during emit_artifact's prescan.
 -> init_emitter_prescan_skip_kinds()
@@ -102,6 +104,9 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   # Verbatim `ll <<~IR` bodies, concatenated: their `@name(` call targets are
   # invisible to the instruction scan below (see embedded_ir_calls?).
   embedded_ir_text = StringBuffer(256)
+  if session_emitter[:setup] != nil
+    embedded_ir_text << session_emitter[:setup]
+    ccall_needed["w_jit_load_object"] = 2
   fi = 0
   while fi < nfns_pre
     wfunc = mod[:functions][fi]
@@ -939,6 +944,8 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
   seams_str = seams_out.to_s()
   fn_out = body_fn_out
   fn_out << seams_str
+  if session_emitter[:setup] != nil
+    fn_out << session_emitter[:setup]
 
   # String constants that still need raw ptr access; slab emitted as constant array
   strings_out = emit_string_constants(mod[:strings], slab_info, used_ptr_ids)
@@ -1944,11 +1951,15 @@ emitter_prescan_skip_kinds = init_emitter_prescan_skip_kinds()
         out << max_mcall_argc.to_s()
         out << ", align 8\n"
       if f[:name] == "main"
+        if session_emitter[:setup] != nil
+          out << "  call void @__tw.session.await()\n"
         out << "  call void @w_preflight()\n"
       if f[:name] == "main" && slab_info != nil && slab_info[:slab_entries].size() > 0
         out << "  call void @w_slab_init_static(ptr @__static_slab, i32 "
         out << slab_info[:total_slots].to_s()
         out << ")\n"
+      if f[:name] == "main" && session_emitter[:setup] != nil
+        out << "  call void @__tw.session.init()\n"
       if f[:registers_trace_tables] == true
         out << "  call void @w_trace_tables(ptr @__w_trace_tables)\n"
     # Emit instructions in block

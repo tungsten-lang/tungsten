@@ -229,7 +229,7 @@ tungsten_tuning_environment() {
 #     all of them;
 #   - link results, parsed sources, lowered Core/library snapshots, function
 #     text, target probes and Ruby-host ASTs (linkbin-*, loader-parse-*,
-#     core-wire-*, library-wire-*, core-render-*, target-probe-*,
+#     core-wire-*, library-wire-*, entry-wire-*, check-v1-*, affected-v1-*, core-render-*, target-probe-*,
 #     native-arm-cpu-*, *.memo): all of them, because their names are
 #     digests that say nothing about who made them.
 # Runtime archives and companion objects are named by the content of their
@@ -241,7 +241,8 @@ tungsten_clear_cache() {
     while IFS= read -r -d '' f; do
       rm -f -- "$f" && count=$((count + 1))
     done < <(find "$dir" -maxdepth 1 -type f \( -name '*.memo' -o -name 'linkbin-*' -o -name 'irshard-*' \
-               -o -name 'loader-parse-*' -o -name 'core-wire-*' -o -name 'library-wire-*' \
+               -o -name 'loader-parse-*' -o -name 'core-wire-*' -o -name 'library-wire-*' -o -name 'entry-wire-*' \
+               -o -name 'check-v1-*' -o -name 'affected-v1-*' \
                -o -name 'core-render-*' -o -name 'target-probe-*' -o -name 'native-arm-cpu-*' \
                -o -name 'cinder-link-*' \) -print0 2>/dev/null)
     if [ -d "$dir/thinlto-cache" ]; then

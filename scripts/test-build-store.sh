@@ -75,6 +75,9 @@ make_cache() {
   : >"$dir/core-wire-1-2.twc"
   : >"$dir/library-wire-v1-1-2.twc"
   : >"$dir/library-wire-index-v1-1-2.twc"
+  : >"$dir/entry-wire-v1-1-2.twc"
+  : >"$dir/check-v1-1.twc"
+  : >"$dir/affected-v1-1.twc"
   : >"$dir/core-render-v1-1-2.twc"
   : >"$dir/target-probe-v1-1.twc"
   : >"$dir/native-arm-cpu-v1-1.twc"
@@ -97,14 +100,14 @@ SHARED="$TMP/shared-store"
 make_cache "$SHARED/compile"
 out="$(clean_env HOME="$TMP/nohome" TUNGSTEN_BUILD_STORE="$SHARED" bash "$STORE_SH" clear-cache /roots/mine)"
 case "$out" in
-  "Cleared 20 cache files ("*) ;;
+  "Cleared 23 cache files ("*) ;;
   *) fail "shared clear-cache reported: $out" ;;
 esac
 c="$SHARED/compile"
 # this root's incremental and run binaries are gone ...
 for gone in irbin-aaaa.manifest irbin-aaaa.bin irbin-aaaa.sidemap run/1111.wc run/1111.wc.id \
             linkbin-1.bin irshard-v1-1.o irshard-cinder-v1-1.bin irshard-cinder-functions-v1-1.bin loader-parse-1.twc loader-parse-1-manifest.twc core-wire-1-2.twc \
-            library-wire-v1-1-2.twc library-wire-index-v1-1-2.twc core-render-v1-1-2.twc target-probe-v1-1.twc \
+            library-wire-v1-1-2.twc library-wire-index-v1-1-2.twc entry-wire-v1-1-2.twc check-v1-1.twc affected-v1-1.twc core-render-v1-1-2.twc target-probe-v1-1.twc \
             native-arm-cpu-v1-1.twc cinder-link-v3-1.txt loader-ast-1.memo thinlto-cache; do
   [ ! -e "$c/$gone" ] || fail "shared clear-cache left $gone"
 done

@@ -13,6 +13,7 @@ use call_sites
 use core_reachability
 use emitter
 use target
+use native_session
 
 # Cached Core symbols cannot depend on a program-wide content-hash pass. Make
 # their original names LLVM-safe once, then replay the exact mapping into each
@@ -752,6 +753,10 @@ use target
   lower_started_at = clock()
   auto_closed_world = auto_closed_world_enabled?(ast)
   mod = lower_ast(ast, source_path, verbose, fast_mode, build_defines, math_mode, no_static_slab, source_manifest, release_mode, auto_closed_world)
+  if affected_state[:empty] == true
+    return nil
+  if native_session[:building] == true
+    session_prepare_host(mod, ast)
   incremental_core_cache_prepare_names(mod)
   t_lower = clock() - lower_started_at
 
@@ -923,6 +928,8 @@ use target
     << ""
     << incremental_core_cache_verbose_text(mod)
     << incremental_library_cache_verbose_text(mod)
+    if mod[:entry_wire_hits] != nil
+      << "  entry WIRE cache: " + mod[:entry_wire_hits].to_s() + " hits, " + mod[:entry_wire_misses].to_s() + " misses"
     library_file_profile = incremental_library_cache_file_profile_text(mod)
     if library_file_profile != nil
       << library_file_profile

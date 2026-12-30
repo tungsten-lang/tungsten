@@ -304,7 +304,7 @@ Protected, locked programs can now reuse raw pre-mid-end WIRE for a contiguous
 cohort of unchanged imported non-Core files. The cache begins at the exact
 warmed-Core string/counter boundary, restores the cohort's functions, then
 re-lowers its top-level startup while skipping definition bodies. Entry-file
-definitions and statements lower normally. Restored functions still traverse
+definitions have a separate cache described below. Restored functions still traverse
 CFG/SSA, ownership, free insertion, content hashing, and emission, so this
 removes source lowering without imposing an optimization or codegen boundary.
 
@@ -345,6 +345,154 @@ entry bodies with the same ABI, metadata and content invalidation, corruption
 repair, and a linked native cache-hit result. Release is tested without
 `--no-debug`. Exact self-host LLVM fixed point held at SHA-256
 `2562e51f40ebb55e1175b23b1448f2654cbd2ca99011305a143fad657ffe1346`.
+
+## Check and test feedback
+
+For a file that already passed `bin/tungsten -c`, a second check can return
+`200 OK` after validating its inputs. The compiler hashes the source bytes,
+including imports, Core files, the autoload registry and any Bitfile.lock it
+consults. It also repeats resolution probes so a new local file that shadows
+a package counts as a change. Neither matching timestamps nor matching sizes
+suffice. The slot includes the compiler executable, working directory,
+toolchain, unit registry, target features, command arguments and compiler
+environment. A changed input goes through normal checking and GPU preflight.
+Failures, split-toolchain warnings and GPU programs do not publish successes.
+Verbose checks and diagnostic reports bypass the shortcut.
+
+Use `TUNGSTEN_FEEDBACK_TRACE=1` to see check hits, misses and bypasses on
+stderr. `TUNGSTEN_CHECK_CACHE=0` disables only the check result cache. The
+ordinary parse caches still work. `TUNGSTEN_INCREMENTAL=0` disables check
+hits, test selection and entry method reuse.
+
+### Running affected tests
+
+`bin/tungsten run --release --affected tests.w` opts one native test file into
+selection. An ordinary run, the interpreter and the suite runners continue to
+execute the complete file. For example, put the following in tests.w.
+
+```text
+-> double(x) (i64) i64
+  x * 2
+-> four_times(x) (i64) i64
+  double(double(x))
+-> plus_one(x) (i64) i64
+  x + 1
+
+raise "bad product" if four_times(3) != 12
+exit(1) if plus_one(3) != 4
+```
+
+The first pass selects both guards. Change the body of `double` to
+`x + x` and the next run selects guard 1, even across an intervening check.
+Changing it to `x + x + 1` fails on every retry until the product is correct.
+The status line identifies guards by their one-based source order.
+
+The compiler lowers the whole file and validates each guard and callee
+before dropping any work. It walks direct calls backwards through WIRE
+before inlining. Changed method bodies dirty their transitive callers and
+changed guard expressions dirty their own tests. A changed declaration
+context invalidates all guards. An exact input hit can return without
+lowering. Only a successful execution or a proven empty selection advances
+the test record. Selected executables are temporary and never populate
+ordinary run slots. Both kinds of feedback records use the compiler's
+checksummed atomic snapshot format and are removed by `--clear-cache`.
+
+This first selector accepts closed files with explicitly typed scalar
+`i64` methods followed by independent top-level guards. A failure must
+exit with a constant status from 1 through 255 or raise a literal string.
+Imports can supply methods. The selector rejects unrecognized WIRE, dynamic
+dispatch, setup, I/O, arbitrary failure paths and shared mutable state.
+An unsupported file still runs in full, including on repeated invocations.
+Use ordinary runs for those files so the binary cache also applies.
+`scripts/test-feedback-cache.sh` checks selection, invalidation and failures.
+
+## Native edit sessions
+
+For repeated checks and full native runs, start a session in the directory
+where the program normally runs.
+
+```sh
+bin/tungsten run --release --session test.w
+```
+
+Wait for `session ready` on stderr and send one line at a time on stdin.
+Send `check`, `check report.w`, `run`, or `quit`. Each check or run finishes
+with `session done STATUS MODE` on stderr. Wait for this line before sending
+the next request. The program inherits stdout and stderr and sees EOF on
+stdin. Reserve lines beginning with `session done ` for the driver. Use
+trusted, noninteractive programs. A nonzero status belongs to that request.
+A failed check or run can be followed by an edit and another request.
+Use `quit` or close stdin to release the host and private directory.
+
+The compiler reuses the batch loader, frozen Core graph and disk snapshots.
+Each request validates the source contents and resolution probes, including
+previously missing paths. Checks and runs have separate manifests. Every
+`run` executes the whole program, even when no source changed or a check
+just passed. Session output never enters ordinary run or affected-test
+cache slots. CLI options, environment and working directory are fixed for
+the session. Restart after changing your compiler, backend binary, unit
+registry or shell environment. The compiler renews itself between requests
+at the batch worker memory threshold (1 GiB by default). A single-use
+checkpoint preserves the active runner, inherited socket and input
+manifests. The next request checks those inputs as usual. The compiler
+loads Core from the disk cache on the next full build. Without an active
+object runner, renewal starts a fresh session on the same connection.
+
+On macOS arm64 with Cinder the compiler can replace a native object for an
+edited leaf while keeping the host executable and test runner alive. It
+accepts up to 32 explicitly typed top-level `i64` methods in a stable Core
+program, each with up to eight `i64` parameters. Use a single expression
+on the line following the declaration, with parameters, integer constants
+and `+`, `-`, `*`, `&`, `|` or `^`. The actual WIRE must also be a single
+self-contained block. A gate installed before optimization prevents callers
+from incorporating a stale body. Each slot has a private object. The compiler
+reparses edited files, compares the other source lines, syntax trees and
+signatures, lowers the changed methods through WIRE, and runs Cinder with
+`-O3 -c` on each replacement. A signature, import, caller, or unsupported
+body change goes through the full compiler. A changed resolution probe
+forces the same fallback. Other targets use ordinary native linking. Set
+`TUNGSTEN_SESSION_OBJECTS=0` to measure resident Core alone.
+
+The persistent host waits on a private socket pair before preflight starts
+any runtime threads. Each request forks that clean image. The child runs
+preflight, loads the objects through the runtime's Mach-O loader, and
+executes main. Globals, JIT mappings and heap state disappear on child
+exit. Filesystem and other external effects persist as usual. The parent
+reports the child's wait status, including explicit exits and signals.
+Object load failure returns 125 and disables replacement for the rest of
+the session. A user exit of 125 also disables replacement. A lost reply
+fails the request without automatically replaying effects.
+
+Run `ruby scripts/test-native-session.rb` for the protocol, error recovery,
+host identity, input invalidation and object replacement checks. The
+[comparison harness](../../benchmarks/carnage/resident.rb) times a complete
+request, including the child, and a separate cold start.
+
+## Reusing entry methods after an edit
+
+An unchanged program still takes the existing binary shortcut. After a
+source edit the compiler parses the changed file, registers declarations
+and computes whole-program facts as usual. For a protected, closed program
+with at least 32 eligible entry methods it also keeps a snapshot of their
+raw WIRE, taken before optimization. The first version accepts top-level
+`->` methods with explicit `i64` arguments and result, local assignments,
+integer arithmetic, simple return guards and direct calls. It skips class
+and overload ambiguity and bodies that allocate shared module resources.
+
+The compiler and toolchain identity, entry path and Core key (including
+target, CPU and lowering options) select one replaceable `entry-wire-v1`
+file. The library ABI digest must agree. A change to a method's syntax
+tree or source positions invalidates that method and its transitive callers.
+Imported methods participate in this dependency check. Missing or unsupported
+callees also invalidate their callers. The compiler reruns the normal
+optimization and code generation passes on the combined module, so inlining
+can use the new bodies. Snapshot reads and writes cost time on clean builds
+and edits to widely used helpers.
+
+Use `-v` to see the entry WIRE hit and miss counts. Set
+`TUNGSTEN_ENTRY_WIRE_CACHE=0` for a comparison without this snapshot.
+`scripts/test-entry-wire-cache.sh` compares LLVM and symbol maps from
+independent compiler processes against cold builds.
 
 ## Imported-library reachability
 

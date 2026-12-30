@@ -82,6 +82,11 @@ fake_clang "$d/bin/clang-22" "clang-22" "Ubuntu clang version 22.1.8"
 fake_clang "$d/brew/opt/llvm/bin/clang" "brew-llvm" "Homebrew clang version 25.0.0"
 check_case path-clang "$d/bin/clang-24" "clang-24"
 
+# A confirmed PATH candidate cannot survive replacement at the same path.
+# Keep the cached daily target probes, but downgrade the first candidate.
+fake_clang "$d/bin/clang-24" "replaced" "Apple clang version 24.0.1"
+check_case path-clang "$d/bin/clang-22" "clang-22"
+
 # 2. A clang-N whose banner is Apple's or too old does not count; Homebrew's
 #    llvm is next.
 d="$TMP/brew-llvm"; world "$d"

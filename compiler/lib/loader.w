@@ -67,11 +67,12 @@ loader_toolchain_state = {split_checked: false}
   toolchain_real = capture("cd '" + toolchain_abs.gsub("'", "'\\''") + "' 2>/dev/null && pwd -P").strip()
   if core_real != "" && core_real == toolchain_real
     return nil
+  loader_toolchain_state[:split_warning] = true
   ccall("w_eputs", "warning: compiling against core/ in " + core_abs + " but runtime/ in " + toolchain_abs + "; set TUNGSTEN_ROOT (bin/tungsten does) to use one toolchain for both")
   nil
 
 + Loader
-  -> new(@verbose = false)
+  -> new(@verbose = false, @inputs = nil)
     @loaded_files = []
     @manifest_files = []
     @cacheable = false
@@ -98,6 +99,23 @@ loader_toolchain_state = {split_checked: false}
     # A `use` that resolves to one of them closes a cycle (E_LOAD_CYCLE).
     @use_stack = []
 
+  # Successful checks must also notice a newly shadowing file, Bitfile
+  # or lockfile. Keep negative probes as well as the bytes actually read.
+  -> resolution_file?(path)
+    found = file?(path)
+    if @inputs != nil
+      @inputs[:probes][path] = found
+    found
+
+  -> read_input(path)
+    source = read_file(path)
+    if @inputs != nil
+      if source == nil
+        @inputs[:incomplete] = true
+      else
+        @inputs[:sources][path] = wyhash64_hex_string(source)
+    source
+
   -> memory_parse_cache_enabled?
     loader_parse_cache_state[:enabled] == true && env("TUNGSTEN_FRONTEND_PARSE_CACHE") != "0" && @runtime_id == "compiled-runtime"
 
@@ -114,7 +132,7 @@ loader_toolchain_state = {split_checked: false}
     entry
 
   -> read_memory_parse_cache(resolved)
-    if !memory_parse_cache_enabled?
+    if @inputs != nil || !memory_parse_cache_enabled?
       return nil
     stat = memory_parse_cache_stat(resolved)
     entry = memory_parse_cache_entry(resolved)
@@ -193,7 +211,10 @@ loader_toolchain_state = {split_checked: false}
       loader_parse_cache_state[:exe_identity] = false
       @persistent_parse_cache_identity = false
       return nil
-    identity = ["compiler-bytes-v1", digest.to_s(), stat.size().to_s()].join("|")
+    # Unit membership changes tokenization, including for unmodified imports.
+    units = unit_names_registry_path()
+    registry = units == nil ? nil : digest_file64(units)
+    identity = ["compiler-bytes-v2", digest.to_s(), stat.size().to_s(), registry == nil ? "embedded" : u64_hex(registry)].join("|")
     loader_parse_cache_state[:exe_identity] = identity
     @persistent_parse_cache_identity = identity
     identity
@@ -242,7 +263,7 @@ loader_toolchain_state = {split_checked: false}
       file_id = ccall_nobox("w_loc_register_source_text", manifest[:path], nil)
     else
       if source == nil
-        source = read_file(manifest[:path])
+        source = read_input(manifest[:path])
         if source == nil
           return nil
         source = ccall("w_algebra_rewrite_source", source)
@@ -291,7 +312,7 @@ loader_toolchain_state = {split_checked: false}
       return nil
     probe = {manifest: manifest, ast_path: paths[:ast], manifest_path: paths[:manifest]}
     @persistent_parse_cache_probes[resolved] = probe
-    if !persistent_parse_stat_matches?(manifest, stat)
+    if @inputs != nil || !persistent_parse_stat_matches?(manifest, stat)
       return nil
     ast = persistent_parse_restore(probe)
     if ast == nil
@@ -321,10 +342,11 @@ loader_toolchain_state = {split_checked: false}
     if ast == nil || stat == nil
       loader_parse_cache_state[:disk_misses] = loader_parse_cache_state[:disk_misses] + 1
       return nil
-    manifest[:mtime] = stat[:mtime].to_s()
-    manifest[:ctime] = stat[:ctime].to_s()
-    manifest[:size] = stat[:size].to_s()
-    ccall("w_core_cache_write", probe[:manifest_path], manifest)
+    if !persistent_parse_stat_matches?(manifest, stat)
+      manifest[:mtime] = stat[:mtime].to_s()
+      manifest[:ctime] = stat[:ctime].to_s()
+      manifest[:size] = stat[:size].to_s()
+      ccall("w_core_cache_write", probe[:manifest_path], manifest)
     loader_parse_cache_state[:disk_hits] = loader_parse_cache_state[:disk_hits] + 1
     loader_parse_cache_state[:disk_fingerprint_hits] = loader_parse_cache_state[:disk_fingerprint_hits] + 1
     loader_parse_cache_state[:disk_used].push(probe[:ast_path])
@@ -449,7 +471,7 @@ loader_toolchain_state = {split_checked: false}
     if ast == nil
       ast = read_persistent_parse_cache(resolved)
     if ast == nil
-      source = read_file(resolved)
+      source = read_input(resolved)
       if source == nil
         raise compile_error(:E_LOAD_MISSING_FILE, "Could not load '" + path + "' (resolved to '" + resolved + "')", from_file, 1, 1)
       source = ccall("w_algebra_rewrite_source", source)
@@ -655,7 +677,7 @@ loader_toolchain_state = {split_checked: false}
       @contract_core_registry = registry
       return registry
     registry_path = @core_root + "/core/tungsten.w"
-    source = read_file(registry_path)
+    source = read_input(registry_path)
     if source != nil
       lexer = Lexer.new(source, registry_path)
       token_count = lexer.tokenize()
@@ -803,13 +825,13 @@ loader_toolchain_state = {split_checked: false}
     @core_root = project_root
     loader_warn_split_toolchain(project_root)
     registry_path = project_root + "/core/tungsten.w"
-    if !file?(registry_path)
+    if !resolution_file?(registry_path)
       return nil
     if @loaded_files.include?(registry_path)
       # Caller already loaded it — registry already merged inline, skip.
       @autoload_registry = {}
       return @autoload_registry
-    source = read_file(registry_path)
+    source = read_input(registry_path)
     if source == nil
       return nil
     lexer = Lexer.new(source, registry_path)
@@ -1679,7 +1701,7 @@ loader_toolchain_state = {split_checked: false}
       project_root = find_core_root(base_dir)
       if project_root != ""
         core_path = project_root + "/" + path + ".w"
-        if file?(core_path)
+        if resolution_file?(core_path)
           return normalize_load_path(core_path)
 
     if !resolved.starts_with?("/")
@@ -1689,10 +1711,10 @@ loader_toolchain_state = {split_checked: false}
         resolved = base_dir + "/" + resolved
 
     if !resolved.ends_with?(".w") && !resolved.ends_with?(".w0")
-      if file?(resolved + ".w") || from_file != nil || !file?(resolved)
+      if resolution_file?(resolved + ".w") || from_file != nil || !resolution_file?(resolved)
         resolved += ".w"
 
-    if file?(resolved)
+    if resolution_file?(resolved)
       return core_module_path(normalize_load_path(resolved), base_dir)
 
     # Bit resolution
@@ -1749,10 +1771,10 @@ loader_toolchain_state = {split_checked: false}
       root = roots[ri]
       if root != ""
         core_candidate = root + "/core/" + path + ".w"
-        if file?(core_candidate)
+        if resolution_file?(core_candidate)
           return normalize_load_path(core_candidate)
         lib_candidate = root + "/lib/" + path + ".w"
-        if file?(lib_candidate)
+        if resolution_file?(lib_candidate)
           return normalize_load_path(lib_candidate)
       ri += 1
 
@@ -1809,10 +1831,10 @@ loader_toolchain_state = {split_checked: false}
     while i >= 0
       if parts[i] == "core"
         checkout = i == 0 ? "" : parts[0...i].join("/") + "/"
-        if file?(checkout + "core/tungsten.w")
+        if resolution_file?(checkout + "core/tungsten.w")
           root = find_core_root(base_dir)
           candidate = root + "/" + parts[i...parts.size()].join("/")
-          return root != "" && file?(candidate) ? normalize_load_path(candidate) : path
+          return root != "" && resolution_file?(candidate) ? normalize_load_path(candidate) : path
       i -= 1
     path
 
@@ -1835,9 +1857,9 @@ loader_toolchain_state = {split_checked: false}
     if project_root == nil || project_root == ""
       return nil
     lock_path = project_root + "/Bitfile.lock"
-    if !file?(lock_path)
+    if !resolution_file?(lock_path)
       return nil
-    lines = read_file(lock_path).split("\n")
+    lines = read_input(lock_path).split("\n")
     i = 0
     while i < lines.size()
       line = lines[i].strip()
@@ -1854,12 +1876,12 @@ loader_toolchain_state = {split_checked: false}
 
   -> resolve_bit_package(package_dir, bit_name, sub_path, entry_file)
     candidate = package_dir + "/lib/" + entry_file
-    if file?(candidate)
+    if resolution_file?(candidate)
       return candidate
     if sub_path != ""
       namespace = bit_name.replace("tungsten-", "")
       candidate = package_dir + "/lib/" + namespace + "/" + sub_path + ".w"
-      if file?(candidate)
+      if resolution_file?(candidate)
         return candidate
     nil
 
@@ -1891,7 +1913,7 @@ loader_toolchain_state = {split_checked: false}
 
     if bit_name.starts_with?("tungsten-")
       candidate = bit_home + "/" + bit_name + "/lib/" + entry_file
-      if file?(candidate)
+      if resolution_file?(candidate)
         return candidate
       # Application-sized bits may keep internal modules under the same
       # namespace as their public entry, e.g. tungsten-metaflip exposes
@@ -1900,25 +1922,25 @@ loader_toolchain_state = {split_checked: false}
       if sub_path != ""
         namespace = bit_name.replace("tungsten-", "")
         candidate = bit_home + "/" + bit_name + "/lib/" + namespace + "/" + sub_path + ".w"
-        if file?(candidate)
+        if resolution_file?(candidate)
           return candidate
 
     # Try exact: bit_home/<name>/lib/<name>.w
     exact = bit_home + "/" + bit_name + "/lib/" + entry_file
-    if file?(exact)
+    if resolution_file?(exact)
       return exact
     if sub_path != ""
       namespace = bit_name.replace("tungsten-", "")
       namespaced = bit_home + "/" + bit_name + "/lib/" + namespace + "/" + sub_path + ".w"
-      if file?(namespaced)
+      if resolution_file?(namespaced)
         return namespaced
     # Try tungsten-prefixed: bit_home/tungsten-<name>/lib/<name>.w
     prefixed = bit_home + "/tungsten-" + bit_name + "/lib/" + entry_file
-    if file?(prefixed)
+    if resolution_file?(prefixed)
       return prefixed
     if sub_path != ""
       namespaced = bit_home + "/tungsten-" + bit_name + "/lib/" + bit_name + "/" + sub_path + ".w"
-      if file?(namespaced)
+      if resolution_file?(namespaced)
         return namespaced
     nil
 
@@ -1958,12 +1980,12 @@ loader_toolchain_state = {split_checked: false}
       i = parts.size()
       while i > 0
         candidate = parts[0...i].join("/")
-        if file?(candidate + "/Bitfile")
+        if resolution_file?(candidate + "/Bitfile")
           result = candidate
         i -= 1
       if result != ""
         return result
-    if file?("Bitfile")
+    if resolution_file?("Bitfile")
       return "."
     ""
 
@@ -1979,7 +2001,7 @@ loader_toolchain_state = {split_checked: false}
     # a source inside another checkout, or under an older install's tree, is
     # compiled against the core of the toolchain that links it.
     root = env("TUNGSTEN_ROOT")
-    if root != nil && root != "" && file?(root + "/core/tungsten.w")
+    if root != nil && root != "" && resolution_file?(root + "/core/tungsten.w")
       return root
     # Unset: the source's nearest checkout, then the cwd's, then the
     # compiler's own (nested worktrees resolve to themselves).
@@ -1993,10 +2015,10 @@ loader_toolchain_state = {split_checked: false}
         # (git worktrees under .claude/worktrees/, a vendored repo) silently
         # compiled the OUTER repo's core/ — stage identity checks then raced
         # against concurrent edits in the outer tree.
-        if file?(candidate + "/core/tungsten.w")
+        if resolution_file?(candidate + "/core/tungsten.w")
           return candidate
         i -= 1
-    if file?("core/tungsten.w")
+    if resolution_file?("core/tungsten.w")
       return "."
     # Self-located install root: a directly-invoked compiler binary (no
     # bin/tungsten wrapper exporting TUNGSTEN_ROOT) compiling a file whose
@@ -2010,7 +2032,7 @@ loader_toolchain_state = {split_checked: false}
         ei = eparts.size() - 1
         while ei > 0
           ecand = eparts[0...ei].join("/")
-          if file?(ecand + "/core/tungsten.w")
+          if resolution_file?(ecand + "/core/tungsten.w")
             return ecand
           ei -= 1
     ""

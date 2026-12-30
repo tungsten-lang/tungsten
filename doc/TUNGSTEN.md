@@ -76,8 +76,8 @@ COMMANDS
                          TUNGSTEN_CACHE_MAX_SIZE_MB (default 20000), the least
                          recently used ones. `cleanup --all` empties the store.
                          `tungsten --clear-cache` removes this toolchain's
-                         incremental binaries and every parse/Core/link
-                         snapshot, so the next build recompiles.
+                         incremental binaries, check and test records, and
+                         parse, WIRE and link snapshots.
     doctor               Check your toolchain (clang, make, zstd, compiler; lld on Linux)
                          Implemented in bash — works without a built compiler.
     fmt FILE             Format .w source
@@ -117,6 +117,8 @@ COMMANDS
 EXAMPLES
     tungsten --version
     tungsten --check file.w
+    tungsten run --release --affected tests.w
+    tungsten run --release --session tests.w
     tungsten -e "<< 'hello world'"
     tungsten start
     tungsten sandbox untrusted.w
@@ -146,7 +148,9 @@ OPTIONS
         frontend tests and other machine comparisons. Does not run the program.
 
     -c, --check
-        Check syntax and exit without executing. Prints '200 OK' on success.
+        Check syntax and types without executing. Prints '200 OK' on success.
+        Unchanged checks can reuse verified inputs. TUNGSTEN_CHECK_CACHE=0
+        disables the result cache.
 
     -d, --debug
         Include debug symbols, development safety checks, and full runtime
@@ -163,6 +167,18 @@ OPTIONS
 
     -i, --interactive
         Start the REPL, like `tungsten console`. Not combined with -e.
+
+        --affected
+        Run affected guards in one native test file. Supports independent
+        exit or raise assertions over typed integer methods. Runs the full
+        file when selection is unsafe. Checks preserve the last passing run.
+
+        --session
+        Keep the release compiler resident for one noninteractive program.
+        Wait for session ready. Send run, check, check PATH or quit on stdin.
+        Wait for session done STATUS MODE on stderr between requests.
+        Every run executes the full program with fresh state and stdin at EOF.
+        See doc/design/compiler-performance-next.md for object replacement.
 
         --interpret
         Run the program on the tree-walking interpreter instead of compiling

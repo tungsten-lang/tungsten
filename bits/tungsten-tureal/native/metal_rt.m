@@ -2,6 +2,7 @@
 #import <Metal/Metal.h>
 #include "metal_rt.h"
 #include "metal_display.h"
+#include "metal_map.h"
 
 typedef MTLAccelerationStructureInstanceDescriptor Placement;
 typedef struct {

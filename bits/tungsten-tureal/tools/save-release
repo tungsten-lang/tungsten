@@ -7,10 +7,17 @@ name=${2:-$(basename "$src")}
 test -s "$src" && test -f "$src"
 case "$name" in ""|*/*|.*|*[!A-Za-z0-9._-]*) exit 2 ;; esac
 here=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
-version=$(awk -F '"' '/^version / {print $2}' "$here/Bitfile")
+case "$name" in
+  Platte-*-macOS.zip)
+    version=$(cat "$here/trail/VERSION")
+    test "$name" = "Platte-$version-macOS.zip"
+    dir="$here/releases/Platte-$version" ;;
+  *)
+    version=$(awk -F '"' '/^version / {print $2}' "$here/Bitfile")
+    dir="$here/releases/$version" ;;
+esac
 printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
 case "$name" in *-"$version"-*|*-"$version".*) ;; *) echo "Release name must include $version" >&2; exit 2 ;; esac
-dir="$here/releases/$version"
 mkdir -p "$dir"
 temp=$(mktemp "$dir/.copy.XXXXXXXX")
 trap 'rm -f "$temp" "$temp.sha256"' EXIT

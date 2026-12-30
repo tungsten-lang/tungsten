@@ -2,7 +2,7 @@
 set -eu
 mkdir -p build
 key=$({
-  cat native/metal_rt.m native/metal_rt.h native/metal_field.h native/metal_display.h native/build-metal
+  cat native/metal_rt.m native/metal_rt.h native/metal_field.h native/metal_display.h native/metal_map.h native/build-metal
   uname -sm
   clang --version
   echo "${MACOSX_DEPLOYMENT_TARGET:-} ${SDKROOT:-}"

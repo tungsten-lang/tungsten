@@ -52,6 +52,7 @@ void tu_metal_pacing(bool active) {
 @public
     GLuint program,vao;
     TUOutput *spare;
+    BOOL raster;
 }
 @end
 @implementation TUDisplay
@@ -108,6 +109,7 @@ static TUOutput *outputImage(TUDisplay *display,id<MTLDevice> device,TUOutput *o
         width:w height:h mipmapped:NO];
     d.storageMode=MTLStorageModeShared;
     d.usage=MTLTextureUsageShaderWrite;
+    if(display->raster) d.usage|=MTLTextureUsageRenderTarget;
     if(display->program) {
         NSDictionary *properties=@{(id)kIOSurfaceWidth:@(w),(id)kIOSurfaceHeight:@(h),
             (id)kIOSurfaceBytesPerElement:@4,(id)kIOSurfacePixelFormat:@((uint32_t)'BGRA')};
@@ -135,7 +137,7 @@ static TUOutput *outputImage(TUDisplay *display,id<MTLDevice> device,TUOutput *o
             if(out->rectangle) return out;
         }
     }
-    d.pixelFormat=MTLPixelFormatRGBA8Unorm;
+    if(!display->raster) d.pixelFormat=MTLPixelFormatRGBA8Unorm;
     out->color=[device newTextureWithDescriptor:d];
     out->copy=[NSMutableData dataWithLength:w*h*4ul];
     return out->color && out->copy ? out : nil;
@@ -149,6 +151,10 @@ static const void *publish(TUDisplay *display,TUOutput *out,TUTraceStats *stats)
         NSUInteger w=out->color.width,h=out->color.height;
         if(stats->reused!=2)
             [out->color getBytes:out->copy.mutableBytes bytesPerRow:w*4 fromRegion:MTLRegionMake2D(0,0,w,h) mipmapLevel:0];
+        if(display->raster && stats->reused!=2) {
+            uint8_t *p=out->copy.mutableBytes;
+            for(NSUInteger i=0;i<w*h;i++,p+=4) { uint8_t r=p[2]; p[2]=p[0]; p[0]=r; }
+        }
         return out->copy.bytes;
     }
     GLint prev,vao,unit,texture;

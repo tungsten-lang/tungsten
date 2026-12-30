@@ -40,6 +40,15 @@ in Tureal
   -> text(x, y, s, size, color, font = 0, tracking = 0)
     ccall("w_tu_text", font, s, x, y, size, tracking, color)
 
+  -> measure(s,size,font = 0,tracking = 0)
+    ccall("w_tu_text_width",font,s,size,tracking)
+
+  -> centered(x,y,s,size,color,font = 0,tracking = 0)
+    text(x-measure(s,size,font,tracking) / 2,y,s,size,color,font,tracking)
+
+  -> triangle(ax,ay,bx,by,cx,cy,color)
+    ccall("w_tu_triangle_2d",ax,ay,bx,by,cx,cy,color)
+
   -> cap(x, y, s, color = 0x99c4c6ff)
     text(x, y, s, 14, color, 1, 2)
 

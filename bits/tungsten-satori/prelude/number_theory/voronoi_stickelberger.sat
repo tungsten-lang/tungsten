@@ -3142,6 +3142,10 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
     rw [← dchar.mod_eq_m39 chi.level chi.val hval.2.1 ((chi.level - 1) * s), hcong,
         dchar.mod_eq_m39 chi.level chi.val hval.2.1 (chi.level - s % chi.level)]
 
+-- The index shift of a reversed sum. Stated apart from its two uses: among their hypotheses
+-- (four more truncated differences) `omega` no longer closes it. TODO: restore that in `omega`.
++ vstick.rev_index_shift (i j : ℕ) (hi : i < j) : j + 1 - 1 - i = (j - 1 - i) + 1 := by omega
+
 + vstick.primitive_dft_trig_sum (chi : DChar) (hprim : dchar.is_primitive chi) (k n : ℕ)
     (hpar : chi.val (chi.level - 1) = complex.of_real (if k % 2 = 0 then 1 else -1)) :
     csum chi.level (fun t => complex.mul (chi.val t)
@@ -3207,7 +3211,7 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
           rw [h0]
           have hshift : csum j (fun i => f (j + 1 - 1 - i)) = csum j (fun i => f (i + 1))
             have hcongr : csum j (fun i => f (j + 1 - 1 - i)) = csum j (fun i => f ((j - 1 - i) + 1))
-              apply csum.congr; intro i hi; have : j + 1 - 1 - i = (j - 1 - i) + 1 := by omega; rw [this]
+              apply csum.congr; intro i hi; have : j + 1 - 1 - i = (j - 1 - i) + 1 := vstick.rev_index_shift i j hi; rw [this]
             rw [hcongr]; exact ih (fun u => f (u + 1))
           rw [hshift]
           -- Show csum j (fun i => f (i + 1)) + f 0 = csum (j + 1) f
@@ -4929,7 +4933,7 @@ prop_structure vstick.IsRingDChar (O : α → Prop) (o0 o1 : α) (oadd : α → 
       rw [h0]
       have hshift : csum j (fun i => f (j + 1 - 1 - i)) = csum j (fun i => f (i + 1))
         have hcongr : csum j (fun i => f (j + 1 - 1 - i)) = csum j (fun i => f ((j - 1 - i) + 1))
-          apply csum.congr; intro i hi; have : j + 1 - 1 - i = (j - 1 - i) + 1 := by omega; rw [this]
+          apply csum.congr; intro i hi; have : j + 1 - 1 - i = (j - 1 - i) + 1 := vstick.rev_index_shift i j hi; rw [this]
         rw [hcongr]; exact ih (fun u => f (u + 1))
       rw [hshift]
       have hhd := hhead j f

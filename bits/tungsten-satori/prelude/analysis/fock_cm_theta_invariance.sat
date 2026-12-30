@@ -5467,10 +5467,7 @@ private theorem fcti_emb_pair (d N n : ℕ) (hF : ctp.field_ok d N)
 
 private theorem fcti_cprod_c_ne_zero (m : ℕ) (f : ℕ → ℂ) (hf : ∀ r < m, f r ≠ complex.zero) :
     cprod_c m f ≠ complex.zero := by
-  induction m with k ih
-  · rw [cprod_c.zero_eq]; intro h; have hr : complex.re complex.one = complex.re complex.zero := by rw [h]; simp at hr
-  · rw [succ_eq_add_one.nat, cprod_c.succ_eq]
-    exact complex.mul_ne_zero _ _ (ih (fun r hr => hf r (by omega))) (hf k (by omega))
+  exact cprod_c.ne_zero m f hf
 
 private theorem fcti_cprod_c_inv (S : ℕ) (f : ℕ → ℂ) (hf : ∀ r < S, f r ≠ complex.zero) :
     complex.inv (cprod_c S f) = cprod_c S (fun r => complex.inv (f r)) := by

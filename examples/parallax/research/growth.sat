@@ -1,0 +1,9 @@
+-> odds : ℕ → ℕ
+  | 0 => 0
+  | n + 1 => odds n + (2 * n + 1)
+
++ square (n : ℕ) : odds n = n * n
+  induction n with n ih
+  · rfl
+  · simp [odds, ih]
+    ring

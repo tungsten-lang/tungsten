@@ -1,0 +1,48 @@
+stream|codec_name=h264|width=1920|height=1080|pix_fmt=yuv420p|r_frame_rate=30/1|duration=20.000000|nb_frames=600
+stream|codec_name=aac|sample_rate=48000|channels=2|r_frame_rate=0/0|duration=20.000000|nb_frames=940
+stream|codec_name=unknown|r_frame_rate=0/0|duration=20.000000|nb_frames=1
+    I:         -17.2 LUFS
+    Peak:       -1.7 dBFS
+frame=  600 fps=467 q=-0.0 Lsize=N/A time=00:00:20.00 bitrate=N/A speed=15.6x elapsed=0:00:01.28
+stream|codec_name=h264|width=1920|height=1080|pix_fmt=yuv420p|r_frame_rate=30/1|duration=12.000000|nb_frames=360
+stream|codec_name=aac|sample_rate=48000|channels=2|r_frame_rate=0/0|duration=12.000000|nb_frames=565
+stream|codec_name=unknown|r_frame_rate=0/0|duration=12.000000|nb_frames=1
+    I:         -17.3 LUFS
+    Peak:       -3.3 dBFS
+frame=  360 fps=0.0 q=-0.0 Lsize=N/A time=00:00:12.00 bitrate=N/A speed=20.5x elapsed=0:00:00.58
+stream|codec_name=h264|width=1920|height=1080|pix_fmt=yuv420p|r_frame_rate=30/1|duration=24.000000|nb_frames=720
+stream|codec_name=aac|sample_rate=48000|channels=2|r_frame_rate=0/0|duration=24.000000|nb_frames=1128
+stream|codec_name=unknown|r_frame_rate=0/0|duration=24.000000|nb_frames=1
+    I:         -29.4 LUFS
+    Peak:       -2.2 dBFS
+frame=  720 fps=532 q=-0.0 Lsize=N/A time=00:00:24.00 bitrate=N/A speed=17.7x elapsed=0:00:01.35
+stream|codec_name=h264|width=1920|height=1080|pix_fmt=yuv420p|r_frame_rate=30/1|duration=18.000000|nb_frames=540
+stream|codec_name=aac|sample_rate=48000|channels=2|r_frame_rate=0/0|duration=18.000000|nb_frames=846
+stream|codec_name=unknown|r_frame_rate=0/0|duration=18.000000|nb_frames=1
+    I:         -16.1 LUFS
+    Peak:       -3.2 dBFS
+frame=  540 fps=0.0 q=-0.0 Lsize=N/A time=00:00:18.00 bitrate=N/A speed=33.6x elapsed=0:00:00.53
+stream|codec_name=h264|width=1920|height=1080|pix_fmt=yuv420p|r_frame_rate=30/1|duration=18.000000|nb_frames=540
+stream|codec_name=aac|sample_rate=48000|channels=2|r_frame_rate=0/0|duration=18.000000|nb_frames=846
+stream|codec_name=unknown|r_frame_rate=0/0|duration=18.000000|nb_frames=1
+    I:         -18.2 LUFS
+    Peak:       -2.1 dBFS
+frame=  540 fps=516 q=-0.0 Lsize=N/A time=00:00:18.00 bitrate=N/A speed=17.2x elapsed=0:00:01.04
+stream|codec_name=h264|width=1920|height=1080|pix_fmt=yuv420p|r_frame_rate=30/1|duration=20.000000|nb_frames=600
+stream|codec_name=aac|sample_rate=48000|channels=2|r_frame_rate=0/0|duration=20.000000|nb_frames=940
+stream|codec_name=unknown|r_frame_rate=0/0|duration=20.000000|nb_frames=1
+    I:         -11.7 LUFS
+    Peak:       -3.2 dBFS
+frame=  600 fps=532 q=-0.0 Lsize=N/A time=00:00:20.00 bitrate=N/A speed=17.7x elapsed=0:00:01.12
+stream|codec_name=h264|width=1920|height=1080|pix_fmt=yuv420p|r_frame_rate=30/1|duration=30.000000|nb_frames=900
+stream|codec_name=aac|sample_rate=48000|channels=2|r_frame_rate=0/0|duration=30.000000|nb_frames=1409
+stream|codec_name=unknown|r_frame_rate=0/0|duration=30.000000|nb_frames=1
+    I:         -22.2 LUFS
+    Peak:       -3.2 dBFS
+frame=  900 fps=503 q=-0.0 Lsize=N/A time=00:00:30.00 bitrate=N/A speed=16.8x elapsed=0:00:01.79
+stream|codec_name=h264|width=1920|height=1080|pix_fmt=yuv420p|r_frame_rate=30/1|duration=6.000000|nb_frames=180
+stream|codec_name=aac|sample_rate=48000|channels=2|r_frame_rate=0/0|duration=6.000000|nb_frames=284
+stream|codec_name=unknown|r_frame_rate=0/0|duration=6.000000|nb_frames=1
+    I:         -25.9 LUFS
+    Peak:       -2.4 dBFS
+frame=  180 fps=0.0 q=-0.0 Lsize=N/A time=00:00:06.00 bitrate=N/A speed=60.1x elapsed=0:00:00.09

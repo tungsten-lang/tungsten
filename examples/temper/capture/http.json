@@ -1,0 +1,264 @@
+{
+  "Forge max / Hammer": {
+    "cmd": [
+      "work/forge_max"
+    ],
+    "tool": [
+      "../../bits/tungsten-hammer/bin/hammer",
+      "--max",
+      "-c",
+      "32",
+      "-w",
+      "2",
+      "-p",
+      "h11",
+      "-b",
+      "1",
+      "-d"
+    ],
+    "samples": [
+      {
+        "rps": 186620.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:62283/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  559.90K requests in 3.00s\n  186.62K req/s\n  40.05 MiB transferred (13.35 MiB/s)\n  2xx: 559903\n\n"
+      },
+      {
+        "rps": 193300.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:62283/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  579.92K requests in 3.00s\n  193.30K req/s\n  41.48 MiB transferred (13.83 MiB/s)\n  2xx: 579921\n\n"
+      },
+      {
+        "rps": 187610.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:62283/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  562.86K requests in 3.00s\n  187.61K req/s\n  40.26 MiB transferred (13.42 MiB/s)\n  2xx: 562855\n\n"
+      }
+    ],
+    "median": 187610.0
+  },
+  "Forge max / wrk": {
+    "cmd": [
+      "work/forge_max"
+    ],
+    "tool": [
+      "wrk",
+      "-c32",
+      "-t2",
+      "-d"
+    ],
+    "samples": [
+      {
+        "rps": 188180.81,
+        "log": "Running 3s test @ http://127.0.0.1:62283/\n  2 threads and 32 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency   124.60us   50.18us 480.00us   68.34%\n    Req/Sec    94.59k     3.92k  104.03k    67.74%\n  583388 requests in 3.10s, 41.73MB read\nRequests/sec: 188180.81\nTransfer/sec:     13.46MB\n"
+      },
+      {
+        "rps": 186148.48,
+        "log": "Running 3s test @ http://127.0.0.1:62283/\n  2 threads and 32 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency   127.57us   49.46us 363.00us   66.52%\n    Req/Sec    93.59k     3.69k  104.89k    75.81%\n  577056 requests in 3.10s, 41.27MB read\nRequests/sec: 186148.48\nTransfer/sec:     13.31MB\n"
+      },
+      {
+        "rps": 184393.79,
+        "log": "Running 3s test @ http://127.0.0.1:62283/\n  2 threads and 32 connections\n  Thread Stats   Avg      Stdev     Max   +/- Stdev\n    Latency   128.74us   46.48us 331.00us   66.65%\n    Req/Sec    92.68k     3.70k  100.24k    62.90%\n  571606 requests in 3.10s, 40.88MB read\nRequests/sec: 184393.79\nTransfer/sec:     13.19MB\n"
+      }
+    ],
+    "median": 186148.48
+  },
+  "Forge routes / Hammer": {
+    "cmd": [
+      "work/forge"
+    ],
+    "tool": [
+      "../../bits/tungsten-hammer/bin/hammer",
+      "--max",
+      "-c",
+      "32",
+      "-w",
+      "2",
+      "-p",
+      "h11",
+      "-b",
+      "1",
+      "-d"
+    ],
+    "samples": [
+      {
+        "rps": 106640.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:62548/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  319.93K requests in 3.00s\n  106.64K req/s\n  30.82 MiB transferred (10.27 MiB/s)\n  2xx: 319929\n\n"
+      },
+      {
+        "rps": 106490.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:62548/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  319.48K requests in 3.00s\n  106.49K req/s\n  30.77 MiB transferred (10.26 MiB/s)\n  2xx: 319477\n\n"
+      },
+      {
+        "rps": 106090.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:62548/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  318.27K requests in 3.00s\n  106.09K req/s\n  30.66 MiB transferred (10.22 MiB/s)\n  2xx: 318273\n\n"
+      }
+    ],
+    "median": 106490.0
+  },
+  "Rust std / Hammer": {
+    "cmd": [
+      "work/rust"
+    ],
+    "tool": [
+      "../../bits/tungsten-hammer/bin/hammer",
+      "--max",
+      "-c",
+      "32",
+      "-w",
+      "2",
+      "-p",
+      "h11",
+      "-b",
+      "1",
+      "-d"
+    ],
+    "samples": [
+      {
+        "rps": 164340.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:62689/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  493.05K requests in 3.00s\n  164.34K req/s\n  36.21 MiB transferred (12.07 MiB/s)\n  2xx: 493048\n\n"
+      },
+      {
+        "rps": 166570.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:62689/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  499.71K requests in 3.00s\n  166.57K req/s\n  36.70 MiB transferred (12.23 MiB/s)\n  2xx: 499715\n\n"
+      },
+      {
+        "rps": 166400.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:62689/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  499.23K requests in 3.00s\n  166.40K req/s\n  36.66 MiB transferred (12.22 MiB/s)\n  2xx: 499231\n\n"
+      }
+    ],
+    "median": 166400.0
+  },
+  "Go / Hammer": {
+    "cmd": [
+      "work/go"
+    ],
+    "tool": [
+      "../../bits/tungsten-hammer/bin/hammer",
+      "--max",
+      "-c",
+      "32",
+      "-w",
+      "2",
+      "-p",
+      "h11",
+      "-b",
+      "1",
+      "-d"
+    ],
+    "samples": [
+      {
+        "rps": 158380.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:62821/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  475.18K requests in 3.00s\n  158.38K req/s\n  58.46 MiB transferred (19.48 MiB/s)\n  2xx: 475184\n\n"
+      },
+      {
+        "rps": 158390.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:62821/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  475.20K requests in 3.00s\n  158.39K req/s\n  58.46 MiB transferred (19.49 MiB/s)\n  2xx: 475199\n\n"
+      },
+      {
+        "rps": 158310.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:62821/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  474.98K requests in 3.00s\n  158.31K req/s\n  58.43 MiB transferred (19.48 MiB/s)\n  2xx: 474978\n\n"
+      }
+    ],
+    "median": 158380.0
+  },
+  "Bun / Hammer": {
+    "cmd": [
+      "bun",
+      "bench/hello.js"
+    ],
+    "tool": [
+      "../../bits/tungsten-hammer/bin/hammer",
+      "--max",
+      "-c",
+      "32",
+      "-w",
+      "2",
+      "-p",
+      "h11",
+      "-b",
+      "1",
+      "-d"
+    ],
+    "samples": [
+      {
+        "rps": 180440.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:62956/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  541.35K requests in 3.00s\n  180.44K req/s\n  66.08 MiB transferred (22.03 MiB/s)\n  2xx: 541351\n\n"
+      },
+      {
+        "rps": 186590.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:62956/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  559.79K requests in 3.00s\n  186.59K req/s\n  68.33 MiB transferred (22.78 MiB/s)\n  2xx: 559789\n\n"
+      },
+      {
+        "rps": 187670.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:62956/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  563.02K requests in 3.00s\n  187.67K req/s\n  68.73 MiB transferred (22.91 MiB/s)\n  2xx: 563022\n\n"
+      }
+    ],
+    "median": 186590.0
+  },
+  "Deno / Hammer": {
+    "cmd": [
+      "deno",
+      "run",
+      "--allow-net=127.0.0.1",
+      "bench/hello.js"
+    ],
+    "tool": [
+      "../../bits/tungsten-hammer/bin/hammer",
+      "--max",
+      "-c",
+      "32",
+      "-w",
+      "2",
+      "-p",
+      "h11",
+      "-b",
+      "1",
+      "-d"
+    ],
+    "samples": [
+      {
+        "rps": 182520.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:63088/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  547.58K requests in 3.00s\n  182.52K req/s\n  66.84 MiB transferred (22.28 MiB/s)\n  2xx: 547578\n\n"
+      },
+      {
+        "rps": 175520.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:63088/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  526.61K requests in 3.00s\n  175.52K req/s\n  64.28 MiB transferred (21.43 MiB/s)\n  2xx: 526607\n\n"
+      },
+      {
+        "rps": 186720.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:63088/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  560.18K requests in 3.00s\n  186.72K req/s\n  68.38 MiB transferred (22.79 MiB/s)\n  2xx: 560185\n\n"
+      }
+    ],
+    "median": 182520.0
+  },
+  "Node / Hammer": {
+    "cmd": [
+      "node",
+      "bench/hello.js"
+    ],
+    "tool": [
+      "../../bits/tungsten-hammer/bin/hammer",
+      "--max",
+      "-c",
+      "32",
+      "-w",
+      "2",
+      "-p",
+      "h11",
+      "-b",
+      "1",
+      "-d"
+    ],
+    "samples": [
+      {
+        "rps": 137820.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:63235/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  413.47K requests in 3.00s\n  137.82K req/s\n  63.49 MiB transferred (21.16 MiB/s)\n  2xx: 413473\n\n"
+      },
+      {
+        "rps": 135430.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:63235/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  406.31K requests in 3.00s\n  135.43K req/s\n  62.39 MiB transferred (20.79 MiB/s)\n  2xx: 406307\n\n"
+      },
+      {
+        "rps": 125160.0,
+        "log": "\nHammer  HTTP/1.1\nhttp://127.0.0.1:63235/\n32 connections, 2 workers, 1 pipeline, 3s\n\nLatency:\n  avg    -\n  p50    -\n  p75    -\n  p90    -\n  p95    -\n  p99    -\n  p99.9  -\n  min    -\n  max    -\n\nSummary:\n  375.50K requests in 3.00s\n  125.16K req/s\n  57.65 MiB transferred (19.22 MiB/s)\n  2xx: 375497\n\n"
+      }
+    ],
+    "median": 135430.0
+  }
+}

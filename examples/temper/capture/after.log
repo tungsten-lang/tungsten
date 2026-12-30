@@ -1,0 +1,28 @@
+
+==> Runtime: pure-Tungsten runtime (core/runtime/*.w)
+    ready  pure-Tungsten slice (built on demand after Stage 0)
+
+==> Stage 0: implementations/c VM
+    CACHED stage0    0ms
+
+==> Stage 1: implementations/c VM compiles tungsten.w
+    built  runtime-w 23273ms
+    built  stage1 35010ms
+
+==> Cinder: zero-C direct compiler & linker
+    built  cinder 9772ms
+
+==> Stage 2: Stage-1 binary compiles tungsten.w (zero-C Cinder)
+    built  stage2 11166ms
+
+    VERIFIED stage 1 .ll == stage 2 .ll (43ms)
+
+    staged    bin/tungsten-compiler (C VM) (dev — not installable)
+
+==> Compiler images
+    built   build/compiler-images/tungsten-metal 456211ms
+    built   build/compiler-images/tungsten-repl 456550ms
+
+==> Bits: skipped
+
+==> Done (compiler 56080ms, runtime 34ms, bits: skipped 0ms)

@@ -1,0 +1,13 @@
+{
+  "model": "qwen4:35b-a3b-nvfp4",
+  "prompt": "What strikes you about the design of this programming language, Tungsten? Give your candid personal opinion in one sentence under 13 words. No slogans.\nc = 299_792_458 m/s\n<< c * 1 s | km\n<< 30 * (1/30)\n<< 0.1 + 0.2 == 0.3\nActual output\n299792.458 km\n1/1\ntrue\n",
+  "think": false,
+  "stream": false,
+  "keep_alive": 0,
+  "options": {
+    "num_ctx": 2048,
+    "seed": 101,
+    "num_predict": 70
+  },
+  "response": "Physical units baked into a general-purpose language is a bold, confusing choice."
+}

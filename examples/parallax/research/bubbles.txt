@@ -1,0 +1,9 @@
+SHA256 35ad6f8f58b4691c55e692141adf5f87cec49ec67cab7748be98f21e53ba00e8
+41062 unique bubbles. Counts and vented mass matched all 31 solver snapshots.
+20389 surface vents, 20673 collapses, 16492 focused jets.
+17626 caps drained across multiple ticks.
+Peak radius range 0.1337 to 2.7239 mm.
+First birth tick 7083, last termination tick 8074.
+print matched all 41062 completed bubble histories
+seal matched all 41062 completed bubble histories
+cold matched all 0 completed bubble histories

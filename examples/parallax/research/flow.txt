@@ -1,0 +1,5 @@
+Five viscosity checks passed. Shear test measured Δu = -3.039836883544922e-05 m/s, reference -3.0402008532185756e-05 m/s.
+31 snapshots, 87.89% lower mean RMS error against the prescribed expansion after projection.
+Highest sampled marker 189.17 mm above the initial level.
+Net mass removed by phase change 34.501 mg.
+The intro and trailer have identical solver measurements on all 24 common samples.

@@ -1,0 +1,28 @@
+26534 triangles, 6594 broken bonds. 1–503 triangles per flake, up to 26 flakes on one deposit.
+6594 broken bonds, 259 pieces, 3 freed by drops, 2 reached blood (0 drop-assisted).
+59 deposits, 40867 reaction steps, 23 retained under 1% organic matter plus carbon.
+1824 coated samples across 15 drops, 2 lost vapor support relative to clean metal.
+Smoke 12.76553 µg, gas 149.49890 µg, oxidized char 12.50596 µg.
+SHA256 035c5747d2a76e1cee19409a856b08916f10a984225b667f0da921731166a4c4
+Midair contacts 287, {"bounce" => 156, "merge" => 131}
+1813 W contacts, 1751 rebounds, 59 dry residues.
+1.059696 mg evaporated directly on the die using 2.7346518 J.
+2405 jet drops, 2904 splash drops, 443 collision products, 5116 impacts.
+4723 ripple sources above threshold on the first master frame after contact.
+Returned drops by number of children: {0 => 2293, 1 => 2778, 2 => 23, 3 => 17, 4 => 1, 5 => 2, 7 => 1, 8 => 1}
+Generation 0: 4341 flight segments, 2207 impacts, 2013 ripple sources, 1531 air pockets, 1160 air releases.
+Generation 1: 1935 flight segments, 1711 impacts, 1626 ripple sources, 63 air pockets, 50 air releases.
+Generation 2: 1166 flight segments, 1137 impacts, 1041 ripple sources, 2 air pockets, 0 air releases.
+Generation 3: 57 flight segments, 57 impacts, 39 ripple sources, 0 air pockets, 0 air releases.
+Generation 4: 4 flight segments, 4 impacts, 4 ripple sources, 0 air pockets, 0 air releases.
+1596 air pockets pinched off. 1210 resurfaced before the last step.
+58.5398 mg ejected, 57.1211 mg returned. Peak sampled detached mass 23.9728 mg.
+3 liquid drops still outside the bath, 3 retained on the W at the last tick.
+First and last arrival at ticks 7177.001 and 8930.683.
+31 independent in-flight mass, energy and event audits passed.
+print matched 111013 flake states
+print matched 7503 flight segments, 287 midair contacts with 25717 film samples and 40867 residue samples
+seal matched 17758 flake states
+seal matched 7285 flight segments, 287 midair contacts with 16492 film samples and 12883 residue samples
+cold matched 0 flake states
+cold matched 0 flight segments, 0 midair contacts with 0 film samples and 0 residue samples

@@ -1,0 +1,5 @@
+Following 259 original flakes through tick 9954. 16 returned, including 1 freed by droplets.
+Deposit 2218, fragment 29, droplet 2315, release 7974.0, contact 9218.2431640625.
+Flight 691.246 ms, mass 669.0108 ng. Stored 0.07577 plus fluid 0.00426, adhesion 0.07956 J/m².
+Plate 2218 has 392 triangles, 2 flakes and 1089 ticks.
+Plate 6383 has 1058 triangles, 26 flakes and 571 ticks.

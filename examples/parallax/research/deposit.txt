@@ -1,0 +1,3 @@
+Drop 2218, 1089 samples from tick 7906
+Dry 3.061500 µg, peak carbon 0.868636 µg, final mineral 0.039177 µg.
+Peak smoke rate 12.99991 µg/s, total 0.15905 µg.

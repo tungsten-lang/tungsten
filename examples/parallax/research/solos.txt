@@ -1,0 +1,3 @@
+Collapse, site 17779, ticks 7175 7189 7245, 1.17 mm at peak, original peak 0.1921105831861496
+Small burst, site 18030, ticks 7413 7435 7484, 0.59 mm at rupture, original peak 0.1415887326002121
+Large burst, site 7790, ticks 7767 7798 7831, 1.59 mm at rupture, original peak 1.5365160703659058

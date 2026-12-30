@@ -1,0 +1,152 @@
+PASS VideoToolbox opens H.264, HEVC, HEVC Main10, ProRes 422 and 422 HQ
+PASS converter == YuvFrame: nv12 siting left
+PASS converter == YuvFrame: nv12 siting center
+PASS converter == YuvFrame: nv12 siting topleft
+PASS converter == YuvFrame: p010 siting left
+PASS converter == YuvFrame: nv16 siting left
+PASS converter == YuvFrame: p210 siting left
+PASS converter == YuvFrame: BGRA input
+PASS converter == YuvFrame: RGB24 input
+PASS converter honours the stride
+PASS converter reads the mapped pixels
+PASS converter refuses a closed mapping
+PASS left-sited filter repeats the last column and row
+PASS every RGB triple: converter == YuvFrame, 8-bit 4:2:0
+PASS every RGB triple: converter == YuvFrame, 10-bit 4:2:2
+PASS every RGB triple: converter == YuvFrame, 8-bit 4:2:0 topleft
+PASS BT.709 red is Y'CbCr 63/102/240 (BT.601 would be 81/90/240)
+PASS three segments of 48, 1 and 20 frames
+PASS each segment has exactly one sync sample, first
+PASS H.264 segments start with an IDR slice (NAL 5)
+PASS no reordering: decode order is presentation order
+PASS parameter sets are identical across segments
+PASS a second encoder with the same settings emits byte-identical SPS/PPS
+PASS SPS: High profile, 640x360, VUI BT.709 1/1/1, limited range
+  H.264 VUI chroma_sample_loc_type: -1 (-1 = not signalled, which means 0 = left)
+PASS segment file round trip: frames, bytes, sync, parameter sets
+PASS segment file round trip: format description and samples
+PASS HEVC segments start with an IDR (IDR_W_RADL/IDR_N_LP)
+PASS HEVC: a second encoder emits byte-identical VPS/SPS/PPS
+PASS HEVC parameter sets depend on quality (so the mux must refuse mixing)
+PASS reordering: one sync sample per segment, first
+PASS reordering: decode order differs from presentation order
+/tmp/tungsten_media_spec_57335/reorder.mp4: OK
+  PASS video: 1 video track(s), 1 sample description(s), hvc1 640x360, read status 2
+  PASS cfr: rate 24/1, timescale 24000, 1000 ticks a frame, 0 of 79 durations differ, nominal 24 fps
+  PASS pts: 79 PTS (through the edit list, -4000 ticks) checked against frame x 1000/24000: 0 off
+  PASS frames: 79 frames, expected 79
+  PASS timecode: 1 tmcd track(s), start 00:00:00:00 (frame 0), expected 00:00:00:00; non-drop, quanta 24, spans 79 of 79 frames, associated 1
+  PASS colour: container ITU_R_709_2 / ITU_R_709_2 / ITU_R_709_2, full range false, chroma Left; SPS VUI primaries/transfer/matrix 1/1/1, full_range 0, chroma_sample_loc -1 (profile 1, level 63, 8-bit)
+  PASS faststart: moov before mdat: true (brand mp42)
+PASS a reordered master starting with a 1-frame segment verifies (DTS delay reserved, edit list applied)
+PASS edit_lists: audio muxes a reordered master that verifies (79 frames, 1 edts left)
+PASS edit_lists: false muxes a reordered master that verifies (79 frames, 0 edts left)
+PASS a segment file with header flag bit 0 set round-trips
+PASS w_media_source_hash is the file's SHA-256 (segment file)
+PASS w_media_source_hash is the file's SHA-256 (master, 140330 bytes)
+PASS mux wrote 74 frames
+/tmp/tungsten_media_spec_57335/concat.mp4: OK
+  PASS video: 1 video track(s), 1 sample description(s), avc1 640x360, read status 2
+  PASS cfr: rate 24/1, timescale 24000, 1000 ticks a frame, 0 of 74 durations differ, nominal 24 fps
+  PASS pts: 74 PTS (through the edit list, 0 ticks) checked against frame x 1000/24000: 0 off
+  PASS frames: 74 frames, expected 74
+  PASS timecode: 1 tmcd track(s), start 00:00:00:00 (frame 0), expected 00:00:00:00; non-drop, quanta 24, spans 74 of 74 frames, associated 1
+  PASS colour: container ITU_R_709_2 / ITU_R_709_2 / ITU_R_709_2, full range false, chroma Left; SPS VUI primaries/transfer/matrix 1/1/1, full_range 0, chroma_sample_loc -1 (profile 100, level 30, 8-bit)
+  PASS faststart: moov before mdat: true (brand mp42)
+PASS concatenated master verifies (CFR, exact PTS, tmcd, colour, faststart)
+PASS a segment with other parameter sets is refused
+PASS the mux stays usable after a refusal
+/tmp/tungsten_media_spec_57335/sync24.mp4: OK
+  PASS video: 1 video track(s), 1 sample description(s), avc1 640x360, read status 2
+  PASS cfr: rate 24/1, timescale 24000, 1000 ticks a frame, 0 of 144 durations differ, nominal 24 fps
+  PASS pts: 144 PTS (through the edit list, -4000 ticks) checked against frame x 1000/24000: 0 off
+  PASS frames: 144 frames, expected 144
+  PASS timecode: 1 tmcd track(s), start 00:00:00:00 (frame 0), expected 00:00:00:00; non-drop, quanta 24, spans 144 of 144 frames, associated 1
+  PASS audio: 1 audio track(s) aac  48000 Hz x 2; 288000 samples decoded, expected 288000; duration [144000, 24000] vs video [144000, 24000]; 1 edit(s), media starts at [2112, 48000]
+  PASS colour: container ITU_R_709_2 / ITU_R_709_2 / ITU_R_709_2, full range false, chroma Left; SPS VUI primaries/transfer/matrix 1/1/1, full_range 0, chroma_sample_loc -1 (profile 100, level 30, 8-bit)
+  PASS faststart: moov before mdat: true (brand mp42)
+  PASS sync: 3 flash frame(s) [12, 60, 108], 3 click(s); worst click offset 0.004 samples at 48000 Hz; flash frames as expected (0 frames off)
+  PASS bars: decoded 8-bit Y'CbCr of 8 bars at frame 0: max error 0 codes against BT.709 limited range, 21 against BT.601; decoded RGB within 1/255 of the encoded RGB
+PASS 24 fps MP4 + AAC: CFR, PTS, tmcd, audio length, colour, sync, bars
+/tmp/tungsten_media_spec_57335/sync24np.mp4: OK
+  PASS video: 1 video track(s), 1 sample description(s), avc1 640x360, read status 2
+  PASS cfr: rate 24/1, timescale 24000, 1000 ticks a frame, 0 of 120 durations differ, nominal 24 fps
+  PASS pts: 120 PTS (through the edit list, -4000 ticks) checked against frame x 1000/24000: 0 off
+  PASS frames: 120 frames, expected 120
+  PASS audio: 1 audio track(s) aac  48000 Hz x 2; 240000 samples decoded, expected 240000; duration [120000, 24000] vs video [120000, 24000]; 1 edit(s), media starts at [2112, 48000]
+  PASS colour: container ITU_R_709_2 / ITU_R_709_2 / ITU_R_709_2, full range false, chroma Left; SPS VUI primaries/transfer/matrix 1/1/1, full_range 0, chroma_sample_loc -1 (profile 100, level 30, 8-bit)
+  PASS faststart: moov before mdat: true (brand mp42)
+  PASS sync: 3 flash frame(s) [12, 60, 108], 3 click(s); worst click offset 0.004 samples at 48000 Hz; flash frames as expected (0 frames off)
+  PASS bars: decoded 8-bit Y'CbCr of 8 bars at frame 0: max error 0 codes against BT.709 limited range, 21 against BT.601; decoded RGB within 1/255 of the encoded RGB
+PASS 24 fps MP4 + AAC without a frame-count promise (audio overshoot trimmed)
+/tmp/tungsten_media_spec_57335/sync23976.mp4: OK
+  PASS video: 1 video track(s), 1 sample description(s), hvc1 640x360, read status 2
+  PASS cfr: rate 24000/1001, timescale 24000, 1001 ticks a frame, 0 of 144 durations differ, nominal 23.976024627685547 fps
+  PASS pts: 144 PTS (through the edit list, -4004 ticks) checked against frame x 1001/24000: 0 off
+  PASS frames: 144 frames, expected 144
+  PASS timecode: 1 tmcd track(s), start 01:00:00:00 (frame 86400), expected 01:00:00:00; non-drop, quanta 24, spans 144 of 144 frames, associated 1
+  PASS audio: 1 audio track(s) aac  48000 Hz x 2; 288288 samples decoded, expected 288288; duration [144144, 24000] vs video [144144, 24000]; 1 edit(s), media starts at [2112, 48000]
+  PASS colour: container ITU_R_709_2 / ITU_R_709_2 / ITU_R_709_2, full range false, chroma Left; SPS VUI primaries/transfer/matrix 1/1/1, full_range 0, chroma_sample_loc -1 (profile 1, level 63, 8-bit)
+  PASS faststart: moov before mdat: true (brand mp42)
+  PASS sync: 3 flash frame(s) [12, 60, 108], 3 click(s); worst click offset 0.005 samples at 48000 Hz; flash frames as expected (0 frames off)
+  PASS bars: decoded 8-bit Y'CbCr of 8 bars at frame 0: max error 0 codes against BT.709 limited range, 21 against BT.601; decoded RGB within 1/255 of the encoded RGB
+PASS 23.976 MP4 HEVC + AAC, tmcd from 01:00:00:00
+/tmp/tungsten_media_spec_57335/sync2997.mov: OK
+  PASS video: 1 video track(s), 1 sample description(s), avc1 640x360, read status 2
+  PASS cfr: rate 30000/1001, timescale 30000, 1001 ticks a frame, 0 of 180 durations differ, nominal 29.970029830932617 fps
+  PASS pts: 180 PTS (through the edit list, -4004 ticks) checked against frame x 1001/30000: 0 off
+  PASS frames: 180 frames, expected 180
+  PASS timecode: 1 tmcd track(s), start 00:59:59;00 (frame 107862), expected 00:59:59;00; drop, quanta 30, spans 180 of 180 frames, associated 1
+  PASS audio: 1 audio track(s) lpcm 48000 Hz x 2; 288288 samples decoded, expected 288288; duration [180180, 30000] vs video [180180, 30000]; 1 edit(s), media starts at [0, 48000]
+  PASS colour: container ITU_R_709_2 / ITU_R_709_2 / ITU_R_709_2, full range false, chroma Left; SPS VUI primaries/transfer/matrix 1/1/1, full_range 0, chroma_sample_loc -1 (profile 100, level 30, 8-bit)
+  PASS faststart: moov before mdat: true (brand qt  )
+  PASS sync: 3 flash frame(s) [15, 75, 135], 3 click(s); worst click offset 0 samples at 48000 Hz; flash frames as expected (0 frames off)
+  PASS bars: decoded 8-bit Y'CbCr of 8 bars at frame 0: max error 0 codes against BT.709 limited range, 21 against BT.601; decoded RGB within 1/255 of the encoded RGB
+PASS 29.97 MOV + 24-bit PCM, drop-frame tmcd from 00:59:59;00
+/tmp/tungsten_media_spec_57335/sync5994.mp4: OK
+  PASS video: 1 video track(s), 1 sample description(s), avc1 640x360, read status 2
+  PASS cfr: rate 60000/1001, timescale 60000, 1001 ticks a frame, 0 of 180 durations differ, nominal 59.940059661865234 fps
+  PASS pts: 180 PTS (through the edit list, -4004 ticks) checked against frame x 1001/60000: 0 off
+  PASS frames: 180 frames, expected 180
+  PASS timecode: 1 tmcd track(s), start 00:00:00;00 (frame 0), expected 00:00:00;00; drop, quanta 60, spans 180 of 180 frames, associated 1
+  PASS audio: 1 audio track(s) aac  48000 Hz x 2; 144144 samples decoded, expected 144144; duration [180180, 60000] vs video [180180, 60000]; 1 edit(s), media starts at [2112, 48000]
+  PASS colour: container ITU_R_709_2 / ITU_R_709_2 / ITU_R_709_2, full range false, chroma Left; SPS VUI primaries/transfer/matrix 1/1/1, full_range 0, chroma_sample_loc -1 (profile 100, level 31, 8-bit)
+  PASS faststart: moov before mdat: true (brand mp42)
+  PASS sync: 2 flash frame(s) [30, 150], 2 click(s); worst click offset 0.005 samples at 48000 Hz; flash frames as expected (0 frames off)
+  PASS bars: decoded 8-bit Y'CbCr of 8 bars at frame 0: max error 0 codes against BT.709 limited range, 21 against BT.601; decoded RGB within 1/255 of the encoded RGB
+PASS 59.94 MP4 + AAC, drop-frame tmcd from 00:00:00;00
+/tmp/tungsten_media_spec_57335/sync10.mov: OK
+  PASS video: 1 video track(s), 1 sample description(s), hvc1 640x360, read status 2
+  PASS cfr: rate 25/1, timescale 25000, 1000 ticks a frame, 0 of 100 durations differ, nominal 25 fps
+  PASS pts: 100 PTS (through the edit list, -4000 ticks) checked against frame x 1000/25000: 0 off
+  PASS frames: 100 frames, expected 100
+  PASS audio: 1 audio track(s) lpcm 48000 Hz x 2; 192000 samples decoded, expected 192000; duration [100000, 25000] vs video [100000, 25000]; 1 edit(s), media starts at [0, 48000]
+  PASS colour: container ITU_R_709_2 / ITU_R_709_2 / ITU_R_709_2, full range false, chroma Left; SPS VUI primaries/transfer/matrix 1/1/1, full_range 0, chroma_sample_loc -1 (profile 2, level 63, 10-bit)
+  PASS faststart: moov before mdat: true (brand qt  )
+  PASS sync: 2 flash frame(s) [12, 62], 2 click(s); worst click offset 0 samples at 48000 Hz; flash frames as expected (0 frames off)
+  PASS bars: decoded 10-bit Y'CbCr of 8 bars at frame 0: max error 0 codes against BT.709 limited range, 84 against BT.601; decoded RGB within 1/255 of the encoded RGB
+PASS 10-bit HEVC MOV verifies, bars at 10 bits
+/tmp/tungsten_media_spec_57335/syncnb.mp4: OK
+  PASS video: 1 video track(s), 1 sample description(s), avc1 640x360, read status 2
+  PASS cfr: rate 24/1, timescale 24000, 1000 ticks a frame, 0 of 120 durations differ, nominal 24 fps
+  PASS pts: 120 PTS (through the edit list, 0 ticks) checked against frame x 1000/24000: 0 off
+  PASS frames: 120 frames, expected 120
+  PASS audio: 1 audio track(s) aac  48000 Hz x 2; 240000 samples decoded, expected 240000; duration [120000, 24000] vs video [120000, 24000]; 1 edit(s), media starts at [2112, 48000]
+  PASS colour: container ITU_R_709_2 / ITU_R_709_2 / ITU_R_709_2, full range false, chroma Left; SPS VUI primaries/transfer/matrix 1/1/1, full_range 0, chroma_sample_loc -1 (profile 100, level 30, 8-bit)
+  PASS faststart: moov before mdat: true (brand mp42)
+  PASS sync: 3 flash frame(s) [12, 60, 108], 3 click(s); worst click offset 0.004 samples at 48000 Hz; flash frames as expected (0 frames off)
+  PASS bars: decoded 8-bit Y'CbCr of 8 bars at frame 0: max error 0 codes against BT.709 limited range, 21 against BT.601; decoded RGB within 1/255 of the encoded RGB
+PASS H.264 without B-frames (reorder: false), MP4 + AAC
+/tmp/tungsten_media_spec_57335/syncpr.mov: OK
+  PASS video: 1 video track(s), 1 sample description(s), apch 640x360, read status 2
+  PASS cfr: rate 24/1, timescale 24000, 1000 ticks a frame, 0 of 72 durations differ, nominal 24 fps
+  PASS pts: 72 PTS (through the edit list, 0 ticks) checked against frame x 1000/24000: 0 off
+  PASS frames: 72 frames, expected 72
+  PASS audio: 1 audio track(s) lpcm 48000 Hz x 2; 144000 samples decoded, expected 144000; duration [72000, 24000] vs video [72000, 24000]; 1 edit(s), media starts at [0, 48000]
+  PASS colour: container ITU_R_709_2 / ITU_R_709_2 / ITU_R_709_2, full range , chroma
+  PASS faststart: moov before mdat: true (brand qt  )
+  PASS sync: 2 flash frame(s) [12, 60], 2 click(s); worst click offset 0 samples at 48000 Hz; flash frames as expected (0 frames off)
+  PASS bars: decoded 10-bit Y'CbCr of 8 bars at frame 0: max error 0 codes against BT.709 limited range, 84 against BT.601; decoded RGB within 1/255 of the encoded RGB
+PASS ProRes 422 HQ MOV verifies
+PASS no native encoder, segment or mux left
+ALL PASS media_spec (50 checks)

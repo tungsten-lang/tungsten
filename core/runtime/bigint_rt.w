@@ -663,13 +663,20 @@ fn w_rt_bigint_finish_mag_sub(b) (i64) i64
 fn w_rt_bigint_finish_one_limb(mag, negative) (i64 i64) i64
   Tungsten.export!("w_rt_bigint_finish_one_limb")
   Tungsten.alwaysinline!
+  __bi_finish_one_limb(mag, negative, 0)
+
+# Reuse a caller's thread-local cache when available. Keep lookup lazy for
+# callers that can return an inline integer without touching the pool.
+fn __bi_finish_one_limb(mag, negative, cache) (i64 i64 i64) i64
+  Tungsten.alwaysinline!
   if mag == 0
     return __rt_box_int(0)
   if __rt_ule64(mag, 0x7FFF_FFFF_FFFF) != 0
     return __rt_box_int(negative != 0 ? (0 - mag) : mag)
   if negative != 0 && mag == 0x8000_0000_0000
     return __rt_box_int(0 - mag)
-  r = w_rt_bigint_alloc_raw_hot_exact(1)
+  slot = cache != 0 ? cache : __bi_tls_slot(0) ## i64
+  r = __bi_alloc_exact_from_tls(slot, 1)
   raw_store_u64(r + 16, 0, mag)
   raw_store_u32(r, 4, negative != 0 ? -1 : 1)
   __bi_box(r)
@@ -762,14 +769,16 @@ on arm64
   # independent loads from the ends. Any overlapping stores agree
   # because the destination is fresh. The last vector supplies the
   # high word without a load dependent on the paired store.
+  # Full 32-limb XOR blocks go straight into the unrolled loop.
   fn __asm_bn_bitwise(rp, ap, bp, n, op) (i64 i64 i64 i64 i64) i64
     asm <<~ASM
       tbz x4, #1, 5f
+      and x5, x3, #31
+      cbz x5, 6f
       cmp x3, #16
       b.lo 3f
-      and x5, x3, #15
-      cbnz x5, 9f
-      tbz x3, #4, 6f
+      cmp x5, #16
+      b.ne 9f
       sub x1, x1, #128
       sub x2, x2, #128
       sub x0, x0, #128
@@ -822,7 +831,8 @@ on arm64
       add x2, x2, #256
       add x0, x0, #256
       b.ne 6b
-      ldr x0, [x0, #-8]
+      ext.16b v3, v3, v3, #8
+      fmov x0, d3
       ret
     9:
       ldp q0, q1, [x1]
@@ -915,6 +925,7 @@ on arm64
   # A zero high word is the only case needing a scan or demotion.
   fn w_bigint_xor_wide_raw(ap, bp, n) (i64 i64 i64) i64
     Tungsten.export!("w_bigint_xor_wide_raw")
+    Tungsten.alwaysinline!
     r = __bi_alloc_hot_wide(__bi_tls_slot(0), n)
     top = __asm_bn_bitwise(r + 16, ap, bp, n, 2)
     raw_store_u32(r, 4, n)
@@ -4326,7 +4337,12 @@ fn __bi_shl_word_wide(mag, neg, k) (i64 i64 i64) i64
   hi = 0
   if bits != 0
     hi = ((mag ## u64) >> (64 - bits)) ## i64
-  len = words + (hi == 0 ? 1 : 2)
+  __bi_shl_fragments(mag << bits, hi, neg, words, words + (hi == 0 ? 1 : 2))
+
+# A constant whole-word shift already has both fragments and an exact
+# length. Pass them directly so the inliner sees the allocation class.
+fn __bi_shl_fragments(lo, hi, neg, words, len) (i64 i64 i64 i64 i64) i64
+  Tungsten.alwaysinline!
   tls = __bi_tls_slot(0)
   # A thread doing its first wide shift has neither a parked block
   # nor a pool. Avoid a second TLS lookup and the empty bucket walk.
@@ -4344,7 +4360,7 @@ fn __bi_shl_word_wide(mag, neg, k) (i64 i64 i64) i64
   else
     r = w_rt_bigint_alloc_raw(len)
     raw_memset(r + 16, 0, words * 8)
-  raw_store_u64(r + 16, words * 8, mag << bits)
+  raw_store_u64(r + 16, words * 8, lo)
   if hi != 0
     raw_store_u64(r + 24, words * 8, hi)
   raw_store_u32(r, 4, neg != 0 ? 0 - len : len)
@@ -4576,7 +4592,8 @@ fn w_bit_shl(a_in, b_in) (i64 i64) i64
       neg = a < 0 ? 1 : 0
       if (k & 63) != 0
         return __bi_shl_partial_word(mag, neg, k)
-      return __bi_shl_word_wide(mag, neg, k & -64)
+      words = k >> 6
+      return __bi_shl_fragments(mag, 0, neg, words, words + 1)
   __bi_shl_dispatch(a_in, b_in)
 
 fn __bi_shl_dispatch(a_in, b_in) (i64 i64) i64

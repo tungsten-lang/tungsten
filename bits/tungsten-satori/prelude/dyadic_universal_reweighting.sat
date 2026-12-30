@@ -1,0 +1,38 @@
+-- Quantifying over all positive weightings detects both
+-- improper rows and crossing pairs. The empty case is vacuous.
+import dyadic_compatible_mixture
+import dyadic_cut_reweighting
+
+-> dmix.valid (d n : ℕ) (U : ℕ → ℕ → Prop) : Prop :=
+  (∀ i < n, dmix.proper d (U i)) ∧ dmix.compatible d n U
+
++ dmix.live_row (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ)
+    (m : db.cut_mixture d n U w s) (pos : ∀ i < n, 0 ≤ w i) (e : (∑ i < n, w i) = s*log 2)
+    (i : ℕ) (hi : i < n) (u : 0 < w i) : dmix.proper d (U i)
+  obtain ⟨H,h,p⟩ := m
+  have f := p (fun j => j < d+2) ⟨0,by omega,by omega⟩
+  have t := dpg.full d s H h; unfold dpg.cost at t
+  have g := (dmix.full d n U w pos (fun j => j < d+2)).mp (by rw [←f,t,e]) i hi u
+  obtain ⟨a,ha,x,y⟩ := g.1; obtain ⟨b,hb,z,l⟩ := g.2
+  exact ⟨⟨a,ha,y⟩,b,hb,l⟩
+
++ db.reweight_criterion (d n : ℕ) (U : ℕ → ℕ → Prop) (s : ℝ) (hs : 0 < s) :
+    db.reweight d n U s ↔ dmix.valid d n U
+  constructor
+  · intro r; refine ⟨?_,db.reweight_necessary d n U s hs r⟩
+    intro i hi
+    have t := dmix.focus_pos n i i _ (mul_pos.real _ _ hs (log_pos 2 (by decide))) hi
+    have e := dmix.focus_sum n i i (s*log 2) hi hi
+    unfold db.reweight at r
+    have m := r (dmix.focus n i i (s*log 2)) (by intro k hk; exact t k) e
+    exact dmix.live_row d n U _ s m (by intro k hk; linarith [t k]) e i hi (t i)
+  intro p w u v
+  exact db.compatible_mixture d n U w s hs p.1 p.2 (by intro i hi; linarith [u i hi]) v
+
++ db.nonnegative_reweight_iff (d n : ℕ) (U : ℕ → ℕ → Prop) (s : ℝ) (hs : 0 < s) :
+    (∀ w : ℕ → ℝ, (∀ i < n, 0 ≤ w i) → (∑ i < n, w i) = s*log 2 → db.cut_mixture d n U w s)
+      ↔ dmix.valid d n U
+  constructor
+  · intro r; refine (db.reweight_criterion d n U s hs).mp ?_; intro w u e
+    exact r w (by intro i hi; linarith [u i hi]) e
+  intro p w u v; exact db.compatible_mixture d n U w s hs p.1 p.2 u v

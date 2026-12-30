@@ -1,0 +1,45 @@
+-- Contract a whole side of a split along its diagonal. The
+-- chosen site a indexes the row of the triangular test matrix.
+import dyadic_laminar_sides
+
+-> lam.local (d h : ℕ) (V : ℕ → Prop) (A : (ℕ → ℕ) → ℝ) : Prop :=
+  (∀ x, seg.dyadic h (A x)) ∧
+  ∀ x y, (∀ i < d+2, V i → x i = y i) → A x = A y
+
+-> lam.set (V : ℕ → Prop) (x : ℕ → ℕ) (k i : ℕ) : ℕ := if V i then k else x i
+
+-> lam.test (m : ℕ) (V : ℕ → Prop) (a : ℕ) (u v : ℕ → ℕ) (K : (ℕ → ℕ) → ℝ) (x : ℕ → ℕ) : ℝ :=
+  ∑ i < m, bf.diff (u (x a)) (v (x a)) i*K (lam.set V x i)
+
++ lam.keep (d m h b : ℕ) (sz : (m:ℝ) ≤ 2^b) (V W : ℕ → Prop) (a : ℕ) (ha : a < d+2) (z : V a)
+    (u v : ℕ → ℕ) (A : (ℕ → ℕ) → ℝ) (f : lam.local d h W A) (s : dmix.sub d V W) :
+    lam.local d (h+b) W (lam.test m V a u v A)
+  constructor
+  · intro x; unfold lam.test; apply seg.dyadic_sum h b m _ sz; intro i
+    have t := db.dyadic_mul _ _ _ _ (bf.digit (u (x a)) (v (x a)) i) (f.1 (lam.set V x i))
+    rw [zero_add.nat] at t; exact t
+  intro x y e; unfold lam.test; rw [e a ha (s a ha z)]
+  apply sum_below.congr; intro k hk; congr 1; apply f.2
+  intro i hi t; unfold lam.set; rw [e i hi t]
+
++ lam.pad (d h b : ℕ) (V : ℕ → Prop) (A : (ℕ → ℕ) → ℝ) (p : lam.local d h V A) :
+    lam.local d (h+b) V A
+  exact ⟨by intro x; exact dt.pad _ _ _ (p.1 x) (by omega),p.2⟩
+
++ lam.factor (d m h : ℕ) (V W : ℕ → Prop) (a : ℕ) (u v : ℕ → ℕ)
+    (A B : (ℕ → ℕ) → ℝ) (g : lam.local d h (dmix.flip W) B) (p : dmix.sub d V W) :
+    lam.test m V a u v (fun x => A x*B x) = (fun x => lam.test m V a u v A x*B x)
+  funext x; unfold lam.test; rw [←sum_mul_const.real]
+  apply sum_below.congr; intro k hk
+  have t : B (lam.set V x k) = B x
+    apply g.2; intro i hi l; rw [lam.set,if_neg (by intro q; exact l (p i hi q))]
+  rw [t,mul_assoc.real]
+
++ lam.other (d m h : ℕ) (V W : ℕ → Prop) (a : ℕ) (u v : ℕ → ℕ)
+    (A B : (ℕ → ℕ) → ℝ) (f : lam.local d h W A) (p : dmix.sub d V (dmix.flip W)) :
+    lam.test m V a u v (fun x => A x*B x) = (fun x => A x*lam.test m V a u v B x)
+  funext x; unfold lam.test; rw [←sum_const_mul.real]
+  apply sum_below.congr; intro k hk
+  have t : A (lam.set V x k) = A x
+    apply f.2; intro i hi l; rw [lam.set,if_neg (by intro q; exact p i hi q l)]
+  rw [t]; ring

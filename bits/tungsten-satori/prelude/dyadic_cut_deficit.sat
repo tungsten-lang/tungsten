@@ -1,0 +1,34 @@
+-- Twice the discrepancy on the entire support pays for the
+-- discrepancy on any one pair. The following is the local step.
+import dyadic_cut_increment
+
+-> dct.delta (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (H : db.Old → ℝ) (P : ℕ → Prop) : ℝ :=
+  dmix.cost d n U w P-du.cost H P
+
+-> dct.upper (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (H : db.Old → ℝ) : Prop :=
+  ∀ a < d+2, ∀ b < d+2, a ≠ b → dhx.edge H a b ≤ dmix.cost d n U w (dj.ends a b)
+
++ dct.local (d : ℕ) (s : ℝ) (hs : 0 < s) (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (P : ℕ → Prop) (a b x : ℕ) (ha : a < d+2) (hb : b < d+2) (hx : x < d+2)
+    (pa : P a) (pb : P b) (px : ¬P x) (ne : a ≠ b) :
+    2*(du.cost H (dstar.put P x)-du.cost H P) ≤ dhx.edge H a x+dhx.edge H b x-dhx.edge H a b
+  have t := db.intersect_price d P (dit.three a b x) ⟨a,ha,pa,by left; rfl⟩ s H h
+  have g := du.congr d s H h (du.join P (dit.three a b x)) (dstar.put P x)
+    (by intro i hi; unfold du.join; unfold dit.three; unfold dstar.put; by_cases u : i = a; rw [u]; tauto; by_cases v : i = b; rw [v]; tauto; tauto)
+  have l := du.congr d s H h (du.meet P (dit.three a b x)) (dj.ends a b)
+    (by intro i hi; unfold du.meet; unfold dit.three; unfold dj.ends; by_cases u : i = a; rw [u]; tauto; by_cases v : i = b; rw [v]; tauto; by_cases f : i = x; rw [f]; tauto; tauto)
+  rw [g,l] at t
+  have ax : a ≠ x := by intro q; rw [q] at pa; exact px pa
+  have bx : b ≠ x := by intro q; rw [q] at pb; exact px pb
+  have r := db.three_perimeter d a b x ha hb hx ne ax bx s hs H h
+  unfold dhx.edge at r ⊢; linarith
+
++ dct.step (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (P : ℕ → Prop) (a b x : ℕ) (ha : a < d+2) (hb : b < d+2) (hx : x < d+2)
+    (pa : P a) (pb : P b) (px : ¬P x) (ne : a ≠ b) (p : dct.projects d n U P a b x) :
+    2*(dct.delta d n U w H (dstar.put P x)-dct.delta d n U w H P) ≥
+      dct.delta d n U w H (dj.ends a x)+dct.delta d n U w H (dj.ends b x)-dct.delta d n U w H (dj.ends a b)
+  have r := dct.local d s hs H h P a b x ha hb hx pa pb px ne
+  unfold dhx.edge at r; unfold dct.delta
+  linarith [dct.increment d n U w P a b x ha hb hx pa pb p]

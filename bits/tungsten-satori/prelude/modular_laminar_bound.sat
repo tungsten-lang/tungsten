@@ -1,0 +1,30 @@
+-- Eliminate one minimal side at a time, carrying the surviving
+-- pivots and the remaining separation terms through the induction.
+import modular_laminar_loss
+
++ lam.sweep (d n m b : ℕ) (sz : (m:ℝ) ≤ 2^b) (V : ℕ → ℕ → Prop) (plan : lam.plan d n V)
+    (r : ℝ) (l : ℕ) : ∀ R, sel.count n R ≤ l → ∀ h G F K, lam.cover d n h V R K r →
+    lam.tri d n m V R G F → (∀ x, seg.error (2+l*b) (F x) (K x)) →
+    lam.live m G ≤ (l:ℝ)*((bf.width (h+l*b) b:ℝ)*r)
+  induction l with R c h G F K p t e l ih R c h G F K p t e
+  · have no : ¬∃ j < n, R j
+      intro u; obtain ⟨j,hj,w⟩ := u; have a := dct.less R j n hj w; omega
+    rw [lam.empty d n h m _ V R G F K r p no t e,cast_zero.real,zero_mul.real]; linarith
+  have pos := lam.pos d n h V R K r p
+  by_cases y : ∃ i < n, R i
+  · obtain ⟨j,hj,w,q⟩ := lam.first d n V plan R y
+    obtain ⟨a,ha,z⟩ := (plan.1 j hj).2
+    obtain ⟨s,f,short,le,g⟩ := lam.eliminate d n h m b sz V R j a ha z q K r p
+    obtain ⟨u,v,rows⟩ := lam.choose m f
+    have tr := lam.tri_test d n m V R G F t j a hj w ha z (plan.1 j hj).1 q f u v rows
+    rw [succ_eq_add_one.nat,right_distrib.nat,one_mul.nat,←add_assoc.nat] at e
+    have err := lam.contract m b (2+l*b) sz (V j) a u v F K e
+    have less := dct.less R j n hj w
+    have bound := ih (dct.drop R j) (by omega) (h+b) _ _ _ (g u v rows.1) tr err
+    have hi : bf.width h b ≤ bf.width (h+b+l*b) b := by unfold bf.width; omega
+    have z0 := mul_le_mul_of_nonneg_right.real _ _ _ ((cast_le.real _ _).mpr hi) pos
+    have eq : h+succ l*b = h+b+l*b := by rw [succ_eq_add_one.nat,right_distrib.nat,one_mul.nat]; omega
+    rw [eq,succ_eq_add_one.nat,cast_succ.real,right_distrib.real,one_mul.real]
+    linarith [lam.loss m s G f short]
+  rw [lam.empty d n h m _ V R G F K r p y t e]
+  exact mul_nonneg.real _ _ (cast_nonneg.real (succ l)) (mul_nonneg.real _ _ (cast_nonneg.real (bf.width (h+succ l*b) b)) pos)

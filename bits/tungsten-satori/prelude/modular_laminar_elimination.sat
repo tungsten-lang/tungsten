@@ -1,0 +1,59 @@
+-- Encode only observations along the side currently being
+-- eliminated. Zero rows are allowed at pivots lost to the code.
+import modular_laminar_cover
+
+-> lam.erase (d n h m b : ℕ) (V : ℕ → ℕ → Prop) (R : ℕ → Prop)
+    (j a : ℕ) (K : (ℕ → ℕ) → ℝ) (r : ℝ) : Prop :=
+  ∃ t : ℕ, ∃ f, bf.short t f ∧ (t:ℝ) ≤ (bf.width h b:ℝ)*r ∧
+    ∀ u v, (∀ k, f (u k) = f (v k)) →
+      lam.cover d n (h+b) V (dct.drop R j) (lam.test m (V j) a u v K) r
+
++ lam.kill (d m h b : ℕ) (sz : (m:ℝ) ≤ 2^b) (S : ℕ → Prop) (a : ℕ)
+    (A : (ℕ → ℕ) → ℝ) (p : lam.local d h S A) :
+    ∃ f, bf.short (bf.width h b) f ∧ ∀ u v, (∀ k, f (u k) = f (v k)) →
+      lam.test m S a u v A = (fun _ => 0)
+  obtain ⟨f,t,e⟩ := bf.observe m 1 h b (fun _ i => A (fun _ => i)) sz (by intro j i; exact p.1 _)
+  rw [mul_one.nat] at t; refine ⟨f,t,?_⟩; intro u v z; funext x
+  have g := e _ _ (z (x a)) 0 (by decide)
+  unfold finite_l2.dot at g; rw [←g]; unfold lam.test; apply sum_below.congr; intro i hi
+  congr 1; apply p.2; intro k hk l; rw [lam.set,if_pos l]
+
++ lam.combine (d n h m b : ℕ) (V : ℕ → ℕ → Prop) (R : ℕ → Prop) (j a : ℕ)
+    (K L : (ℕ → ℕ) → ℝ) (r s : ℝ) (p : lam.erase d n h m b V R j a K r) (q : lam.erase d n h m b V R j a L s) :
+    lam.erase d n h m b V R j a (fun x => K x+L x) (r+s)
+  obtain ⟨k,f,t,w,y⟩ := p; obtain ⟨l,g,c,o,z⟩ := q
+  refine ⟨k+l,bf.join l f g,bf.pack _ _ _ _ t c,by rw [cast_add.real,left_distrib.real]; linarith,?_⟩
+  intro u v e
+  have r0 := y u v (by intro i; exact (bf.unpack _ _ _ c _ _ (e i)).1)
+  have s0 := z u v (by intro i; exact (bf.unpack _ _ _ c _ _ (e i)).2)
+  have eq : lam.test m (V j) a u v (fun x => K x+L x) =
+      (fun x => lam.test m (V j) a u v K x+lam.test m (V j) a u v L x)
+    funext x; unfold lam.test; rw [←sum_add.real]; apply sum_below.congr; intro i hi; ring
+  rw [eq]; exact lam.add _ _ _ _ _ _ _ _ _ r0 s0
+
++ lam.eliminate (d n h m b : ℕ) (sz : (m:ℝ) ≤ 2^b) (V : ℕ → ℕ → Prop) (R : ℕ → Prop)
+    (j a : ℕ) (ha : a < d+2) (z : V j a)
+    (first : ∀ i < n, R i → dmix.sub d (V j) (V i) ∨ dmix.sub d (V j) (dmix.flip (V i)))
+    (K : (ℕ → ℕ) → ℝ) (r : ℝ) (p : lam.cover d n h V R K r) : lam.erase d n h m b V R j a K r
+  apply p (lam.erase d n h m b V R j a)
+  · refine ⟨0,fun _ => 0,bf.zero,by simp,?_⟩; intro u v e
+    have f : lam.test m (V j) a u v (fun _ => 0) = (fun _ => 0) := by funext x; simp [lam.test,sum_below.zero.real]
+    rw [f]; exact lam.zero _ _ _ _ _
+  · intro i hi y A B f g
+    by_cases eq : i = j
+    · rw [eq] at f g
+      obtain ⟨l,t,e⟩ := lam.kill d m h b sz (V j) a A f
+      refine ⟨bf.width h b,l,t,by simp,?_⟩; intro u v w
+      rw [lam.factor d m h (V j) (V j) a u v A B g (by intro x hx o; exact o),e u v w]
+      simp only [zero_mul.real]
+      exact lam.weaken d n _ V (dct.drop R j) (fun _ => 0) 0 1 (by decide) (lam.zero d n (h+b) V (dct.drop R j))
+    refine ⟨0,fun _ => 0,bf.zero,by simp; exact cast_nonneg.real _,?_⟩; intro u v w
+    obtain l | o := first i hi y
+    · rw [lam.factor d m h _ _ a u v A B g l]
+      exact lam.leaf d n (h+b) V (dct.drop R j) i hi ⟨y,eq⟩ _ _ (lam.keep d m h b sz _ _ a ha z u v A f l) (lam.pad d h b _ B g)
+    rw [lam.other d m h _ _ a u v A B f o]
+    exact lam.leaf d n (h+b) V (dct.drop R j) i hi ⟨y,eq⟩ _ _ (lam.pad d h b _ A f) (lam.keep d m h b sz _ _ a ha z u v B g o)
+  · exact lam.combine d n h m b V R j a
+  intro F x y l g; obtain ⟨t,f,c,e,u⟩ := g
+  refine ⟨t,f,c,le_trans.real _ _ _ e (mul_le_mul_of_nonneg_left.real _ _ _ l (cast_nonneg.real (bf.width h b))),?_⟩
+  intro i k w; exact lam.weaken _ _ _ _ _ _ _ _ l (u i k w)

@@ -1,0 +1,51 @@
+-- The root coordinate never moves. A triangular test preserves
+-- the diagonal at its free pivots and cannot create entries with
+-- an entire remaining side strictly above the root coordinate.
+import modular_laminar_elimination
+
+-> lam.tri (d n m : ℕ) (V : ℕ → ℕ → Prop) (R : ℕ → Prop) (G : ℕ → Prop) (F : (ℕ → ℕ) → ℝ) : Prop :=
+  (∀ x, ∀ j < n, R j → (∀ i < d+2, V j i → x 0 < x i) → F x = 0) ∧ ∀ k < m, G k → F (fun _ => k) = 1
+
+-> lam.rows (m : ℕ) (f u v : ℕ → ℕ) : Prop :=
+  (∀ k, f (u k) = f (v k)) ∧ (∀ k, ∀ j < k, bf.diff (u k) (v k) j = 0) ∧
+  ∀ k < m, bf.free m (fun j => j) f k → bf.diff (u k) (v k) k = 1
+
++ lam.choose (m : ℕ) (f : ℕ → ℕ) : ∃ u v, lam.rows m f u v
+  have p : ∀ k, ∃ x y, f x = f y ∧ (∀ j < k, bf.diff x y j = 0) ∧
+      (k < m → bf.free m (fun j => j) f k → bf.diff x y k = 1)
+    intro k; by_cases t : k < m ∧ bf.free m (fun j => j) f k
+    · obtain ⟨x,y,l,r,z⟩ := bf.forward m k t.1 f t.2
+      exact ⟨x,y,l,z,by intro a b; exact r⟩
+    exact ⟨0,0,rfl,by intro j hj; simp [bf.diff]; ring,by intro a b; exfalso; exact t ⟨a,b⟩⟩
+  obtain ⟨u,z⟩ := choice.function _ p; obtain ⟨v,y⟩ := choice.function _ z
+  exact ⟨u,v,by intro k; exact (y k).1,by intro k; exact (y k).2.1,by intro k; exact (y k).2.2⟩
+
++ lam.tri_test (d n m : ℕ) (V : ℕ → ℕ → Prop) (R G : ℕ → Prop) (F : (ℕ → ℕ) → ℝ)
+    (tri : lam.tri d n m V R G F) (k a : ℕ) (hk : k < n) (r : R k) (ha : a < d+2) (p : V k a) (z : ¬V k 0)
+    (first : ∀ i < n, R i → dmix.sub d (V k) (V i) ∨ dmix.sub d (V k) (dmix.flip (V i)))
+    (f u v : ℕ → ℕ) (w : lam.rows m f u v) :
+    lam.tri d n m V (dct.drop R k) (fun i => G i ∧ bf.free m (fun j => j) f i) (lam.test m (V k) a u v F)
+  constructor
+  · intro x i hi t h; unfold lam.test; apply sum_below.eq_zero.real; intro j hj
+    by_cases l : j < x a
+    · rw [w.2.1 _ _ l,zero_mul.real]
+    have q : ∀ y < d+2, V i y → lam.set (V k) x j 0 < lam.set (V k) x j y
+      intro y hy b; unfold lam.set; rw [if_neg z]
+      by_cases c : V k y
+      · rw [if_pos c]; obtain left | right := first i hi t.1
+        · have e := h a ha (left a ha p); omega
+        exfalso; exact right y hy c b
+      rw [if_neg c]; exact h y hy b
+    rw [tri.1 _ i hi t.1 q,mul_zero.real]
+  intro l hl g; unfold lam.test
+  have single : (∑ i < m, (1:ℝ)*(if i = l then 1 else 0)) = 1 := sum_below.single.real (fun _ => 1) m l hl
+  rw [←single]; apply sum_below.congr; intro i hi
+  by_cases e : i = l
+  · have t : lam.set (V k) (fun _ => l) l = (fun _ => l) := by funext j; simp [lam.set]
+    rw [if_pos e,e,t,tri.2 l hl g.1,w.2.2 l hl g.2]
+  rw [if_neg e,mul_zero.real]
+  by_cases b : i < l
+  · rw [w.2.1 _ _ b,zero_mul.real]
+  have q : ∀ y < d+2, V k y → lam.set (V k) (fun _ => l) i 0 < lam.set (V k) (fun _ => l) i y
+    intro y hy c; unfold lam.set; rw [if_neg z,if_pos c]; omega
+  rw [tri.1 _ k hk r q,mul_zero.real]

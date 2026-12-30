@@ -1,0 +1,20 @@
+import dyadic_split_subrank
+
+-> rankdemo.V (j i : ℕ) : Prop := if j = 0 then i = 1 else i = 1 ∨ i = 2
+
++ rankdemo.plan : lam.plan 2 2 rankdemo.V := by decide
+
++ rankdemo.example (Y : db.Old) (g : ℕ) (D : ℕ → ℕ)
+    (p : lrank.fits 2 rankdemo.V g (dp.form 2 Y) D)
+    (m k : ℕ) (pm : 0 < m) (t : db.oldBelow 2 (sc.num db.old m) (seg.power db.old Y k)) :
+    (m:ℝ) ≤ (sbox.mean 2 (fun _ => 1/2) D)^k
+  exact db.split_power_bound 2 2 rankdemo.V rankdemo.plan (fun _ => 1/2) (by decide) Y (sbox.mean 2 (fun _ => 1/2) D) ⟨g,lrank.leaf 2 rankdemo.V (fun _ => 1/2) _ _ _ p⟩ m k pm t
+
++ rankdemo.joint (s : ℝ) (hs : 0 < s) :
+    ∃ H, spectral.Point (db.Odata 2 s) H ∧ ∀ X Y a b,
+      lrank.price 2 2 rankdemo.V (fun _ => 1/2) X a → lrank.price 2 2 rankdemo.V (fun _ => 1/2) Y b →
+      H (db.old.add X Y) ≤ s*log (a+b)
+  obtain ⟨H,h,f⟩ := db.split_point 2 2 s hs rankdemo.V rankdemo.plan (fun _ => 1/2) (by decide)
+  refine ⟨H,h,?_⟩; intro X Y a b x y; apply f
+  obtain ⟨g,u⟩ := x; obtain ⟨k,v⟩ := y
+  exact ⟨g+k,lrank.iso _ _ _ _ _ _ _ (lrank.cat 2 2 rankdemo.V (fun _ => 1/2) g k _ _ a b u v) (da.symm _ _ (dp.sum 2 X Y))⟩

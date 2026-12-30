@@ -4256,6 +4256,31 @@ of the cuts it meets on both sides. `db.cut_mixture` asks for one
 old spectral point giving these prices simultaneously on all
 nonempty binary supports. No cyclic order is required.
 
+**The [universal criterion](../tungsten-satori/prelude/dyadic_universal_reweighting.sat)
+is pairwise compatibility.** For a proper family this says
+that every normalized positive weighting works exactly when
+no two cuts have all four intersections inhabited. The same
+criterion holds for all nonnegative weightings. At a single
+weighting one can [ignore rows of weight zero](../tungsten-satori/prelude/dyadic_active_mixture.sat).
+A crossing pair provides a bad positive reweighting. It does
+not settle the given weighting in general.
+
+The [general construction](../tungsten-satori/prelude/dyadic_compatible_mixture.sat)
+works with any number of branches. Orient the sides away from
+site zero. Each two oriented sides are nested or disjoint.
+A summand with witnessed dyadic decompositions of ranks Dᵢ
+across the cuts gets budget exp(Σ (wᵢ/L) log Dᵢ). One point
+obeys every such bound, adding budgets for sums. For a binary
+diagonal take rank two at cuts it crosses and rank one elsewhere.
+[Pair rigidity](../tungsten-satori/prelude/dyadic_compatible_prices.sat)
+then forces all support prices to be exact. In the [four-leaf
+tree](../tungsten-satori/spec/dyadic_compatible_mixture_spec.sat)
+with singleton cuts and 01|23 all of weight L/5, the pairs
+01 and 23 cost 2L/5, the other pairs cost 3L/5 and each triple
+costs 4L/5.
+
+Several special cases have shorter proofs.
+
 * [Two cuts](../tungsten-satori/prelude/dyadic_two_cut_criterion.sat)
   admit every mixture if one of their four intersections is empty.
   Otherwise they cross and only the two endpoints occur. Even
@@ -4285,7 +4310,7 @@ nonempty binary supports. No cyclic order is required.
   each site has weight L/4, each pair costs L/2 and each
   triple costs 3L/4.
 
-The construction uses a general [upper extension theorem](../tungsten-satori/prelude/spectral_upper_extension.sat).
+The star construction uses a general [upper extension theorem](../tungsten-satori/prelude/spectral_upper_extension.sat).
 For a probability distribution p on the sites, a finite form
 with at most Dᵢ labels at site i has budget exp(Σ pᵢ log Dᵢ).
 Add these budgets over a decomposition and multiply them
@@ -4300,7 +4325,7 @@ same partition on those sites. For **any** ordering of these three
 numbers, [the quartet bounds](../tungsten-satori/prelude/dyadic_quartet_weights.sat)
 require min(A,B) < 25L/54 and min(A,B) < T + 11L/24.
 These are necessary tests. General realizability for fixed
-weights remains open.
+weights on crossing families remains open.
 
 #### Weighted explanations for simultaneous budgets
 

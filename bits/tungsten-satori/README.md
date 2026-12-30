@@ -3885,6 +3885,20 @@ Optional:
   positive alphabet size at once. The [examples](spec/dyadic_star_alphabets_spec.sat)
   also use `db.box_power_bound` to rule out a five-entry
   diagonal in the square of a four-site binary box.
+* `import dyadic_universal_reweighting` gives the full criterion
+  for old spectral points at positive scale. Every normalized
+  positive weighting works exactly when all cuts are proper
+  and pairwise compatible. The [examples](spec/dyadic_compatible_mixture_spec.sat)
+  include a branching tree and a crossing row of weight zero.
+  `import dyadic_active_mixture` lets you omit zero rows from
+  the properness and compatibility tests for a given weighting.
+* `import dyadic_compatible_prices` recovers all support prices
+  from [upper bounds on pairs](spec/dyadic_compatible_prices_spec.sat).
+  `import dyadic_split_point` constructs one point subject to
+  all weighted split rank bounds. Its [finite estimate](spec/modular_partition_rank_spec.sat)
+  eliminates nested and disjoint sides one at a time.
+  `import dyadic_split_subrank` bounds [diagonal extraction
+  from powers](spec/dyadic_split_point_spec.sat) without a constant loss.
 * `import expression_finite_mean` carries geometric mean bounds
   through arbitrary positive expressions over a finite family.
   `sc.family_floor` applies the result to sums of realizations.

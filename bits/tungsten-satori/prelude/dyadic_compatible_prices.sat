@@ -1,0 +1,48 @@
+-- When the pair bounds are tight, enlarging a support cannot
+-- decrease its deficit. The full support has zero deficit.
+import dyadic_cut_rigidity
+import dyadic_star_alphabets
+
++ dct.extend (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (c : dmix.compatible d n U) (r : dct.upper d n U w H)
+    (p : ∀ i < n, dmix.proper d (U i)) (e : (∑ i < n, w i) = s*log 2) (k : ℕ) :
+    k ≤ d+2 → ∀ P, (∀ i < d+2, k ≤ i → P i) → dstar.multiple d P →
+      dct.delta d n U w H P ≤ 0
+  induction k with l P full m k ih l P full m
+  · have f : ∀ i < d+2, P i ↔ i < d+2
+      intro i hi; exact ⟨by intro q; exact hi,by intro q; exact full i hi (by omega)⟩
+    rw [dct.congr d n U w s H h P _ f,dct.all d n U w s H h p e]; linarith
+  by_cases v : P k
+  · apply ih (by omega) P _ m
+    intro i hi t; by_cases z : i = k
+    · rw [z]; exact v
+    exact full i hi (by omega)
+  obtain ⟨a,ha,y,hy,ay,u,t⟩ := m
+  obtain ⟨b,hb,g,ab,o⟩ := dct.project d n U c P a k ha (by omega) ⟨y,hy,t,ay⟩
+  have ak : a ≠ k := by intro f; rw [f] at u; exact v u
+  have bk : b ≠ k := by intro f; rw [f] at g; exact v g
+  have step := dct.step d n U w s hs H h P a b k ha hb (by omega) u g v ab o
+  have j : ∀ i < d+2, k ≤ i → dstar.put P k i
+    intro i hi z; by_cases f : i = k
+    · right; exact f
+    left; exact full i hi (by omega)
+  have f := ih (by omega) _ j ⟨a,ha,k,by omega,ak,by left; exact u,by right; rfl⟩
+  have q := db.compatible_pairs d n U w s hs H h c r p e
+  linarith [q a b ha hb ab,q a k ha (by omega) ak,q b k hb (by omega) bk]
+
++ db.compatible_prices (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (H : db.Old → ℝ) (h : spectral.Point (db.Odata d s) H)
+    (c : dmix.compatible d n U) (r : dct.upper d n U w H)
+    (p : ∀ i < n, dmix.proper d (U i)) (e : (∑ i < n, w i) = s*log 2)
+    (P : ℕ → Prop) (live : dhx.live d P) : du.cost H P = dmix.cost d n U w P
+  obtain ⟨a,ha,u⟩ := live
+  by_cases t : ∃ b < d+2, P b ∧ a ≠ b
+  · obtain ⟨b,hb,g,ab⟩ := t
+    have l := dct.extend d n U w s hs H h c r p e (d+2) (by omega) P
+      (by intro i hi j; exfalso; omega) ⟨a,ha,b,hb,ab,u,g⟩
+    have z := dct.invariant d n U w s hs H h c r (sel.count (d+2) P) P (by omega) a ha b hb ab u g
+    rw [db.compatible_pairs d n U w s hs H h c r p e a b ha hb ab] at z
+    unfold dct.delta at l z; linarith
+  apply dstar.singleton d s H h P a ha u
+  intro i hi g; by_contra j; exact t ⟨i,hi,g,by omega⟩

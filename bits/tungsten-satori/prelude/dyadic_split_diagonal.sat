@@ -1,0 +1,40 @@
+-- A binary diagonal has split rank at most two on every cut
+-- and at most one if the support is contained on one side.
+import dyadic_split_point
+
++ lrank.diag_two (V P : ℕ → Prop) : lrank.split V 1 2 (dj.diag 2 P)
+  have z : ∀ i, lrank.small 1 (da.atom 1 (dj.label P i))
+    intro i; exact lrank.pad 0 1 _ (lrank.atom (dj.label P i)) (by decide)
+  refine ⟨fun i => da.atom 1 (dj.label P i),fun i => da.atom 1 (dj.label P i),z,z,?_⟩
+  intro F; unfold dj.diag; apply sum_below.congr; intro i hi; simp [da.atom]
+  congr 1; funext j; simp [lrank.mix]
+
++ lrank.diag_left (V P : ℕ → Prop) (l : ∀ i, P i → V i) :
+    lrank.split V 1 1 (dj.diag 2 P)
+  have p : lrank.small 1 (dj.diag 2 P)
+    exact ⟨2,0,1,⟨fun _ => 1,dj.label P,by intro i; exact da.one 0,by intro F; simp [dj.diag]⟩,by decide,by decide⟩
+  have t : lrank.small 1 da.unit := lrank.pad 0 1 _ (lrank.atom (fun _ => 0)) (by decide)
+  refine ⟨fun _ => dj.diag 2 P,fun _ => da.unit,by intro i; exact p,by intro i; exact t,?_⟩
+  intro F; rw [dr.one_sum]; unfold dj.diag; apply sum_below.congr; intro i hi; simp [da.unit,da.atom]
+  congr 1; funext j; by_cases u : P j
+  · rw [if_pos (l j u)]
+  simp [lrank.mix,dj.label,u]
+
++ lrank.diag_right (V P : ℕ → Prop) (l : ∀ i, P i → ¬V i) :
+    lrank.split V 1 1 (dj.diag 2 P)
+  have p : lrank.small 1 (dj.diag 2 P)
+    exact ⟨2,0,1,⟨fun _ => 1,dj.label P,by intro i; exact da.one 0,by intro F; simp [dj.diag]⟩,by decide,by decide⟩
+  have t : lrank.small 1 da.unit := lrank.pad 0 1 _ (lrank.atom (fun _ => 0)) (by decide)
+  refine ⟨fun _ => da.unit,fun _ => dj.diag 2 P,by intro i; exact t,by intro i; exact p,?_⟩
+  intro F; rw [dr.one_sum]; simp only [da.unit,da.atom,one_mul.real,dj.diag]; apply sum_below.congr; intro i hi
+  congr 1; funext j; by_cases u : P j
+  · rw [if_neg (l j u)]
+  simp [lrank.mix,dj.label,u]
+
++ lrank.binary (d : ℕ) (V P : ℕ → Prop) :
+    lrank.split V 1 (if db.crosses d V P then 2 else 1) (dj.diag 2 (dal.visible d P))
+  by_cases e : db.crosses d V P
+  · rw [if_pos e]; exact lrank.diag_two V _
+  rw [if_neg e]; obtain l | r := dmix.one_side d V P e
+  · apply lrank.diag_left; intro i hi; exact l i hi.1 hi.2
+  apply lrank.diag_right; intro i hi; exact r i hi.1 hi.2

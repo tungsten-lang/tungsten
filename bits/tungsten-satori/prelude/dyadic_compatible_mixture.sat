@@ -1,0 +1,48 @@
+-- Realize all support prices at once for an arbitrary compatible
+-- family. Rows may repeat, be reversed, or have zero weight.
+import dyadic_split_diagonal
+
+-> lrank.root (U : ℕ → ℕ → Prop) (i : ℕ) : ℕ → Prop := dmix.side 0 (U i)
+
++ lrank.charge (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (P : ℕ → Prop) :
+    lrank.price d n (lrank.root U) (fun i => w i/(s*log 2)) (db.subset_diagonal P)
+      (spectral.value s (dmix.cost d n U w P))
+  let D := fun i => if db.crosses d (U i) P then 2 else 1
+  have q : lrank.fits n (lrank.root U) 1 (dj.diag 2 (dal.visible d P)) D
+    refine ⟨dj.finite _ _,?_,?_⟩
+    · intro i hi; rw [D_def]; by_cases t : db.crosses d (U i) P <;> simp [t]
+    intro i hi; rw [D_def,←dmix.same d 0 (U i) P]; exact lrank.binary d _ P
+  have t : sbox.mean n (fun i => w i/(s*log 2)) D = spectral.value s (dmix.cost d n U w P)
+    unfold sbox.mean; unfold spectral.value; congr 1
+    apply (eq_div_iff.real _ _ _ (by linarith)).mpr
+    rw [←sum_mul_const.real,dmix.cost]; apply sum_below.congr; intro i hi
+    rw [D_def]; by_cases l : db.crosses d (U i) P
+    · rw [if_pos l,if_pos l]
+      have g := mul_pos.real _ _ hs (log_pos 2 (by decide))
+      have two : ((2:ℕ):ℝ) = 2 := by decide
+      rw [two,mul_assoc.real,mul_comm.real (log 2) s,mul_div_cancel.real _ _ (by linarith)]
+    simp [l,log_one]
+  have z := da.trans _ _ _ (dal.binary d P) (dal.rep d 2 P (by decide))
+  rw [←t]; exact ⟨1,lrank.iso _ _ _ _ _ _ _ (lrank.leaf n (lrank.root U) (fun i => w i/(s*log 2)) 1 _ D q) (da.symm _ _ z)⟩
+
++ db.compatible_point (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (p : ∀ i < n, dmix.proper d (U i)) (c : dmix.compatible d n U)
+    (pos : ∀ i < n, 0 ≤ w i) (e : (∑ i < n, w i) = s*log 2) :
+    ∃ H, spectral.Point (db.Odata d s) H ∧
+      (∀ X r, lrank.price d n (lrank.root U) (fun i => w i/(s*log 2)) X r → H X ≤ s*log r) ∧
+      ∀ P, dhx.live d P → du.cost H P = dmix.cost d n U w P
+  have u := sbox.normalize n w _ (mul_pos.real _ _ hs (log_pos 2 (by decide))) pos e
+  obtain ⟨H,h,f⟩ := db.split_point d n s hs (lrank.root U) (lam.root d n U p c) _ u
+  have r : dct.upper d n U w H
+    intro a ha b hb ne
+    have z := f _ _ (lrank.charge d n U w s hs (dj.ends a b))
+    rw [spectral.log_value _ _ hs] at z; exact z
+  exact ⟨H,h,f,db.compatible_prices d n U w s hs H h c r p e⟩
+
++ db.compatible_mixture (d n : ℕ) (U : ℕ → ℕ → Prop) (w : ℕ → ℝ) (s : ℝ) (hs : 0 < s)
+    (p : ∀ i < n, dmix.proper d (U i)) (c : dmix.compatible d n U)
+    (pos : ∀ i < n, 0 ≤ w i) (e : (∑ i < n, w i) = s*log 2) :
+    db.cut_mixture d n U w s
+  obtain ⟨H,h,t,f⟩ := db.compatible_point d n U w s hs p c pos e
+  exact ⟨H,h,f⟩
